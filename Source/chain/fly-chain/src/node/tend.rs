@@ -1,0 +1,326 @@
+//! The rounds of the program: earlier outputs, posting, the watch, the state and housekeeping.
+//! Methods of `Node`, moved out of node.rs unchanged (0.5.3).
+
+use super::*;
+
+impl Node {
+    /// Fetch the outputs older than the blocks, while a wallet reads them.
+    pub(super) fn tend_old(&mut self, now: Instant) {
+        let Some(follow) = self.follow.as_ref() else {
+            return;
+        };
+        // nodes answer only for the archive header they have now, and
+        // where that is is known once the headers have caught up
+        if self.caught_up() {
+            if let Ok(Some(header)) = self.chain.header_at(archive_height(self.chain.tip().height)) {
+                self.old.serve_at(&header, follow.live());
+            }
+        }
+        for addr in self.old.expire(now) {
+            self.leave(addr, false, "no answer to requests for range proofs");
+        }
+        if !self.old.wanted(now) {
+            // lets go of what is held
+            self.old.plan(now, &[]);
+            return;
+        }
+        let mut able = self.able(now);
+        // the peers the blocks were caught up with stay connected: the search keeps to its eight
+        able.truncate(BULK_PEERS);
+        able.retain(|addr|self.bulk_available(*addr,now));
+        let mut failed = Vec::new();
+        for (addr, block, id) in self.old.plan(now, &able) {
+            let Some(link) = self.links.iter().find(|l| l.addr == addr) else {
+                continue;
+            };
+            if link.peer.send_rangeproof_segment_request(block, id).is_err() {
+                failed.push(addr);
+            } else {
+                self.note_bulk_request(addr);
+            }
+        }
+        for addr in failed {
+            self.leave(addr, false, "a request could not be sent");
+        }
+    }
+
+    /// The wallet's transactions: the kernels of the blocks applied since
+    /// the last look, and what is due with those not in a block.
+    pub(super) fn tend_post(&mut self, now: Instant) {
+        if self.outbox.is_empty() {
+            self.trail.clear();
+            return;
+        }
+        if !self.refresh_post_gate() { return; }
+        let at_tip = self.at_tip();
+        if let Some(follow) = self.follow.as_mut() {
+            for _ in 0..MAX_LOOKED {
+                let at = self.trail.at();
+                let recovery = self.cursor_history.recovery(at, &self.chain);
+                match follow.step_with_recovery(at, &self.chain, at_tip, recovery) {
+                    Ok(Step::Block(block)) => {
+                        self.outbox.block(block.height, &block.kernels);
+                        self.trail.push(Tip {
+                            height: block.height,
+                            hash: block.hash,
+                        });
+                    }
+                    Ok(Step::Rollback { .. }) => {
+                        // the chain has turned: back to the block where the branches part
+                        let chain = &self.chain;
+                        let parted = self.trail.back_to(|height| chain.hash_at(height));
+                        self.outbox.taken_back(parted);
+                    }
+                    Ok(Step::Reanchor(tip) | Step::ReanchorExtending(tip)) => {
+                        // the blocks kept begin above everything looked at
+                        if self.trail.at().is_some() {
+                            self.outbox.taken_back(None);
+                        }
+                        self.trail.clear();
+                        self.trail.push(tip);
+                    }
+                    Ok(Step::Nothing) | Err(Unknown) => break,
+                }
+            }
+        }
+        let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
+        let todo = self.outbox.tend(now, &peers);
+        self.carry_out(todo);
+        self.tell_watch();
+    }
+
+    /// Send what the outbox says is due.
+    pub(super) fn carry_out(&mut self, todo: Vec<Do>) {
+        let mut failed = Vec::new();
+        for item in todo {
+            match item {
+                Do::Stem { to, tx } => {
+                    if let Some(link) = self.control_links().find(|l| l.addr == to) {
+                        if link.peer.send_stem_transaction(&tx).is_err() {
+                            failed.push(to);
+                        }
+                    }
+                }
+                Do::Announce { to, tx } => {
+                    for link in self.control_links().filter(|l| to.contains(&l.addr)) {
+                        if link.peer.send_transaction(&tx).is_err() {
+                            failed.push(link.addr);
+                        }
+                    }
+                }
+                Do::Send { key, tx, fluff, turn } => {
+                    // the nodes it may go to: those this program knows of
+                    let mut nodes: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
+                    for c in self.candidates.iter().filter(|c| !c.bulk_only) {
+                        if !nodes.contains(&c.addr) {
+                            nodes.push(c.addr);
+                        }
+                    }
+                    let job = crate::send::Job {
+                        key: key.clone(),
+                        tx,
+                        fluff,
+                        turn,
+                        nodes,
+                    };
+                    let queued = self.sender.as_ref().is_some_and(|sender| sender.enqueue(job));
+                    if !queued {
+                        let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
+                        let more = self.outbox.sent(&key, Err("the transaction could not be handed to the sending thread".to_string()), Instant::now(), &peers);
+                        self.carry_out(more.into_iter().collect());
+                    }
+                }
+                Do::Ask { to, kernel } => {
+                    if let Some(link) = self.control_links().find(|l| l.addr == to) {
+                        if link.peer.send_tx_request(kernel).is_err() {
+                            failed.push(to);
+                        }
+                    }
+                }
+            }
+        }
+        for addr in failed {
+            self.leave(addr, false, "a transaction could not be sent");
+        }
+    }
+
+    /// Tell the network code which kernels to look out for and which
+    /// transactions it may give out.
+    pub(super) fn tell_watch(&self) {
+        let fresh = Watch {
+            kernels: self.outbox.watched(),
+            announced: self.outbox.announced(),
+        };
+        match self.watch.lock() {
+            Ok(mut slot) => *slot = fresh,
+            Err(poisoned) => *poisoned.into_inner() = fresh,
+        }
+    }
+
+    /// Collect the state: decide at which header, ask for what is wanted.
+    pub(super) fn tend_state(&mut self, now: Instant) {
+        self.drop_noncanonical_archive();
+        if !self.tend_cached_archive(now) {
+            return;
+        }
+        if let Some(fetch) = self.fetch.as_mut() {
+            fetch.retry_write(now);
+            if fetch.complete() || fetch.file_trouble() {
+                return;
+            }
+        }
+        // where nodes give their state out is known once the headers have
+        // caught up with them
+        if self.caught_up() {
+            let archive = archive_height(self.chain.tip().height);
+            let collecting = self.fetch.as_ref().map(|fetch| fetch.header().height);
+            if !self.wait_for_maturity_context(archive) && collecting.is_none_or(|height| height < archive) {
+                // nothing yet, or the network has moved on: nodes answer
+                // only for the archive header they have now
+                if let Ok(Some(header)) = self.chain.header_at(archive) {
+                    let preserved = matches!(self.cached_archive, CachedArchive::Ahead(_) | CachedArchive::OtherBranch);
+                    let dir = if preserved {
+                        self.data_dir.join(STAGED_ARCHIVE)
+                    } else {
+                        self.fetch.as_ref().map_or_else(|| self.data_dir.clone(), |fetch| fetch.directory().to_owned())
+                    };
+                    // the file is let go of before it is opened anew
+                    self.fetch = None;
+                    self.open_state(&dir, header, true);
+                    if self.fetch.as_ref().is_some_and(|fetch| fetch.header().height == archive) {
+                        self.again_from = collecting.or(self.again_from);
+                    }
+                }
+            }
+        }
+        // whoever has left too much unanswered is left before anything
+        // more is asked
+        let Some(fetch) = self.fetch.as_mut().filter(|fetch| !fetch.complete()) else {
+            return;
+        };
+        for addr in fetch.expire(now) {
+            self.leave(addr, false, "no answer to requests for the state");
+        }
+        let mut able = self.able(now);
+        able.retain(|addr|self.bulk_available(*addr,now));
+        if able.is_empty() {
+            return;
+        }
+        let Some(fetch) = self.fetch.as_mut() else {
+            return;
+        };
+        let block = fetch.header().hash();
+        let plan = fetch.plan(now, &able);
+        let mut failed = Vec::new();
+        for (addr, piece) in plan {
+            let Some(link) = self.links.iter().find(|l| l.addr == addr) else {
+                continue;
+            };
+            let sent = match piece {
+                Piece::Bitmap(id) => link.peer.send_bitmap_segment_request(block, id),
+                Piece::Output(id) => link.peer.send_output_segment_request(block, id),
+                Piece::RangeproofTail(id) => link.peer.send_rangeproof_segment_request(block, id),
+                Piece::KernelTail(id) => link.peer.send_kernel_segment_request(block, id),
+            };
+            if sent.is_err() {
+                failed.push(addr);
+            } else {
+                self.note_bulk_request(addr);
+                self.body_turn = true;
+            }
+        }
+        for addr in failed {
+            self.leave(addr, false, "a request could not be sent");
+        }
+    }
+
+    pub(super) fn keep_house(&mut self, now: Instant) {
+        self.gpu_point.advance(&self.chain, clock_ms() / 1000);
+        // connections that ended by themselves
+        let gone: Vec<SocketAddr> = self.links.iter().filter(|l| !l.peer.is_connected()).map(|l| l.addr).collect();
+        for addr in gone {
+            self.leave(addr, false, "the connection ended");
+        }
+        // connections that stay open and say nothing, not even to a ping
+        let quiet = if cfg!(feature = "test-net") && self.chain.net() == Net::Automated { SILENT_AFTER_TEST_NET } else { SILENT_AFTER };
+        let quiet = u64::try_from(quiet.as_millis()).unwrap_or(u64::MAX);
+        let heard_now = crate::adapter::heard_clock();
+        // this program itself stood still - the device slept, or a long
+        // piece of work kept it from sending its pings: that is not the
+        // nodes' silence, and they are given their time anew
+        if heard_now.saturating_sub(self.house_kept) >= STOOD_STILL_MS {
+            for link in &self.links {
+                link.heard.store(heard_now, Ordering::Relaxed);
+            }
+        }
+        self.house_kept = heard_now;
+        // anything a node sent counts (`Adapter::hear`), not only its pings
+        let silent: Vec<SocketAddr> = self.links.iter()
+            .filter(|l| heard_now.saturating_sub(l.heard.load(Ordering::Relaxed)) >= quiet)
+            .map(|l| l.addr)
+            .collect();
+        for addr in silent {
+            self.leave(addr, false, "the node has said nothing for too long");
+        }
+        self.discover(now);
+        // the request that is out: answered in full, or not at all
+        if let Some(pending) = self.asked {
+            match pending.verdict(now) {
+                Verdict::Done => self.close_request(),
+                Verdict::Silent => self.leave(pending.addr, false, "no answer to a request"),
+                Verdict::Full | Verdict::Wait => {}
+            }
+        }
+        self.connect_available(now);
+        // tell peers where this chain stands; their answer says where theirs does
+        let tip = self.chain.tip();
+        self.tip.work.store(tip.total_work, Ordering::Relaxed);
+        self.tip.height.store(tip.height, Ordering::Relaxed);
+        let mut failed = Vec::new();
+        for link in &mut self.links {
+            if now.saturating_duration_since(link.last_ping) >= PING_EVERY {
+                link.last_ping = now;
+                if link.peer.send_ping(Difficulty::from_num(tip.total_work.max(1)), tip.height).is_err() {
+                    failed.push(link.addr);
+                }
+            }
+        }
+        for addr in failed {
+            self.leave(addr, false, "a ping could not be sent");
+        }
+        // ask whoever claims the most work, if that is more than is verified
+        if self.asked.is_none() {
+            let best = self.control_links()
+                .filter(|l| l.rest_until <= now)
+                .max_by_key(|l| l.work)
+                .map(|l| (l.addr, l.work));
+            if let Some((addr, work)) = best {
+                if work > tip.total_work {
+                    self.ask(addr);
+                }
+            }
+        }
+        let transfer_waited = self.transfer_waited(now);
+        if transfer_waited {
+            self.tend_history_transfer(now);
+        }
+        if self.body_turn {
+            self.tend_blocks(now);
+            self.tend_state(now);
+        } else {
+            self.tend_state(now);
+            self.tend_blocks(now);
+        }
+        self.tend_old(now);
+        self.tend_rolling(now);
+        self.tend_kernel_history(now);
+        if !transfer_waited {
+            self.tend_history_transfer(now);
+        }
+        self.tend_post(now);
+        self.tend_accept(now);
+        if self.remark.as_ref().is_some_and(|(_, at)| now.saturating_duration_since(*at) > REMARK_FOR) {
+            self.remark = None;
+        }
+    }
+}

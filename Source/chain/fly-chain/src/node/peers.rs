@@ -1,0 +1,331 @@
+//! Links to nodes: who is asked what, forks looked into, switching and connecting.
+//! Methods of `Node`, moved out of node.rs unchanged (0.5.3).
+
+use super::*;
+
+impl Node {
+    pub(super) fn control_links(&self) -> impl Iterator<Item = &Link> {
+        self.links.iter().filter(|link| !link.bulk_only)
+    }
+
+    pub(super) fn bulk_available(&self, addr: SocketAddr, now: Instant) -> bool {
+        let Some(link) = self.links.iter().find(|l| l.addr == addr) else {
+            return false;
+        };
+        let gap_ok = link.last_bulk.is_none_or(|last| now.saturating_duration_since(last) >= REQUEST_GAP);
+        let bodies = self.follow.as_ref().map(|f| &f.queue).or(self.prefetched.as_ref())
+            .map_or(0, |q| q.outstanding(addr));
+        let state = self.fetch.as_ref().map_or(0, |f| f.outstanding(addr))
+            .saturating_add(self.rolling.as_ref().map_or(0, |rolling| rolling.outstanding(addr)));
+        let discovery = usize::from(link.discovery_ticket.load(Ordering::Acquire));
+        let headers = usize::from(self.asked.is_some_and(|pending| pending.addr == addr)
+            || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr)));
+        let outstanding = bodies.saturating_add(state).saturating_add(self.old.outstanding(addr))
+            .saturating_add(self.history_kernels.outstanding(addr))
+            .saturating_add(discovery).saturating_add(headers);
+        gap_ok && outstanding < crate::schedule::PER_PEER
+    }
+
+    pub(super) fn note_bulk_request(&mut self, addr: SocketAddr) {
+        if let Some(link) = self.links.iter_mut().find(|link| link.addr == addr) {
+            link.last_bulk = Some(Instant::now());
+        }
+    }
+
+    pub(super) fn our_work(&self) -> u64 {
+        self.chain.tip().total_work
+    }
+
+    pub(super) fn candidate(&mut self, addr: SocketAddr) -> Option<&mut Candidate> {
+        self.candidates.iter_mut().find(|c| c.addr == addr)
+    }
+
+    /// Leave a peer: now, and for the rest of the run if `for_good`.
+    pub(super) fn leave(&mut self, addr: SocketAddr, for_good: bool, why: &str) {
+        self.history_link_lost(addr);
+        if self.fork_probe.as_ref().is_some_and(|(peer, _)| *peer == addr) {
+            self.fork_probe = None;
+        }
+        if let Some(at) = self.links.iter().position(|l| l.addr == addr) {
+            let link = self.links.swap_remove(at);
+            link.peer.stop(why);
+        }
+        if self.asked.is_some_and(|asked| asked.addr == addr) {
+            self.asked = None;
+        }
+        if let Some(fetch) = &mut self.fetch {
+            fetch.forget(addr);
+        }
+        if let Some(rolling) = &mut self.rolling {
+            rolling.forget(addr);
+        }
+        if let Some(queue) = self.body_queue() {
+            queue.forget(addr);
+        }
+        self.old.forget(addr);
+        self.history_kernels.forget(addr);
+        let now = Instant::now();
+        if let Some(c) = self.candidate(addr) {
+            c.state = Try::Idle;
+            c.dropped = c.dropped || for_good;
+            c.next_try = later(now, c.wait);
+            c.wait = c.wait.saturating_mul(2).min(RETRY_MAX);
+        }
+    }
+
+    pub(super) fn ask(&mut self, addr: SocketAddr) {
+        if !self.bulk_available(addr, Instant::now())
+            || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr))
+        {
+            return;
+        }
+        let mut locator: Vec<Hash> = self.chain.locator().iter().map(|h| Hash::from_vec(h)).collect();
+        if self.point.autonomous() {
+            let genesis = Hash::from_vec(&self.chain.net().genesis_hash());
+            let cap = usize::try_from(grin_p2p::types::MAX_LOCATORS).unwrap_or(32);
+            if let Some((_, probe)) = self.fork_probe.as_ref().filter(|(peer, _)| *peer == addr) {
+                locator.insert(0, Hash::from_vec(&probe.hash()));
+                locator.truncate(cap);
+            }
+            if !locator.contains(&genesis) && cap > 0 {
+                locator.truncate(cap.saturating_sub(1));
+                locator.push(genesis);
+            }
+        }
+        let sent = self
+            .links
+            .iter()
+            .find(|l| l.addr == addr)
+            .map(|l| l.peer.send_header_request(locator).is_ok());
+        match sent {
+            Some(true) => {
+                let now = Instant::now();
+                self.note_bulk_request(addr);
+                self.asked = Some(Pending {
+                    addr,
+                    at: now,
+                    last: now,
+                    got: 0,
+                    progress: false,
+                });
+            }
+            Some(false) => self.leave(addr, false, "a request could not be sent"),
+            None => {}
+        }
+    }
+
+    /// The answer to the request that is out has ended: note what it was
+    /// worth, and let the peer rest if it was worth nothing.
+    pub(super) fn close_request(&mut self) {
+        let Some(pending) = self.asked.take() else {
+            return;
+        };
+        if let Some(link) = self.links.iter_mut().find(|l| l.addr == pending.addr) {
+            if pending.progress {
+                link.fruitless = 0;
+            } else {
+                let rest = ASK_AGAIN.saturating_mul(1u32.checked_shl(link.fruitless).unwrap_or(u32::MAX)).min(ASK_AGAIN_MAX);
+                link.rest_until = later(Instant::now(), rest);
+                link.fruitless = link.fruitless.saturating_add(1);
+            }
+        }
+    }
+
+    /// A peer can earn a replay by supplying stronger verified work. One
+    /// unfinished cursor stays in memory. A reconnect does not reset its
+    /// source's budget for starting a fresh investigation.
+    pub(super) fn investigate_fork(&mut self, from: SocketAddr, headers: &[BlockHeader]) -> std::io::Result<bool> {
+        let fresh = headers.iter().position(|h| self.chain.hash_at(h.height) != Some(fly_chain_headers::hash_bytes(h)));
+        let Some(batch) = fresh.and_then(|i| headers.get(i..)) else { return Ok(false) };
+        let Some(first) = batch.first() else { return Ok(false) };
+        let continuing = self.fork_probe.as_ref().is_some_and(|(peer, probe)|
+            *peer == from && first.prev_hash.as_bytes() == probe.hash());
+        if !continuing {
+            let now = Instant::now();
+            let Some(source) = self.candidate(from) else { return Ok(false) };
+            if now < source.next_fork_probe {
+                return Ok(false);
+            }
+            source.next_fork_probe = later(now, ASK_AGAIN_MAX);
+            let Some(probe) = self.chain.fork_probe(first)? else { return Ok(false) };
+            self.fork_probe = Some((from, probe));
+        }
+        let Some((_, probe)) = self.fork_probe.as_mut() else { return Ok(false) };
+        if !probe.extend(&self.chain, batch, unix_now()) {
+            self.fork_probe = None;
+            return Ok(false);
+        }
+        if probe.heavier_than(&self.chain) {
+            self.recovery = Some((from, self.our_work()));
+        }
+        Ok(true)
+    }
+
+    pub(super) fn take(&mut self, from: SocketAddr, headers: &[BlockHeader]) {
+        if !self.control_links().any(|l| l.addr == from) {
+            return;
+        }
+        let previous_work = self.our_work();
+        let follow = self.follow.as_ref();
+        let cursors = &mut self.cursor_history;
+        let dir = &self.data_dir;
+        let offered = match self.chain.offer_before_switch(headers, unix_now(), |chain, shared, height| {
+            cursors.before_switch(dir, chain, follow, shared, height)
+        }) {
+            Ok(offered) => offered,
+            Err(_) => {
+                self.file_trouble = true;
+                // A local write can fail after the peer has answered.
+                if let Some(pending) = self.asked.as_mut().filter(|pending| pending.addr == from) {
+                    pending.got = pending.got.saturating_add(headers.len());
+                    pending.last = Instant::now();
+                    if pending.got >= MAX_BATCH {
+                        self.asked = None;
+                    }
+                }
+                if self.chain.switch_pending() && self.switch_retry.is_none() {
+                    self.switch_retry = Some((from, later(Instant::now(), RETRY_FIRST), RETRY_FIRST));
+                }
+                return;
+            }
+        };
+        self.file_trouble = false;
+        self.held = offered.held;
+        if let Some(reject) = offered.bad {
+            self.remark = Some((
+                format!("a node sent a header that {}; it was left", reject_words(reject)),
+                Instant::now(),
+            ));
+            self.leave(from, true, "an invalid header");
+            return;
+        }
+        let mut probe_progress = false;
+        if self.point.autonomous()
+            && matches!(offered.outcome, Outcome::TooDeep { .. } | Outcome::Detached)
+            && self.asked.is_some_and(|p| p.addr == from)
+        {
+            match self.investigate_fork(from, headers) {
+                Ok(progress) => probe_progress = progress,
+                Err(_) => { self.file_trouble = true; return; }
+            }
+            if self.recovery.is_some() {
+                return;
+            }
+        }
+        if matches!(offered.outcome, Outcome::Switched { .. }) {
+            self.switched_from = Some((from, previous_work));
+            if self.chain.switch_pending() && self.switch_retry.is_none() {
+                self.switch_retry = Some((from, later(Instant::now(), RETRY_FIRST), RETRY_FIRST));
+            }
+        }
+        let detached = match offered.outcome {
+            Outcome::Detached => !probe_progress,
+            Outcome::TooDeep { depth } => {
+                self.remark = Some((
+                    format!("a node shows a branch that leaves the verified chain {depth} blocks back; it is not followed"),
+                    Instant::now(),
+                ));
+                false
+            }
+            _ => false,
+        };
+        // a branch that only waits has not made the chain longer or heavier
+        let selected_progress = matches!(offered.outcome, Outcome::Extended { .. } | Outcome::Switched { .. });
+        if selected_progress {
+            self.fork_probe = None;
+        }
+        let progress = selected_progress || probe_progress;
+        let mut strikes = 0;
+        if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
+            link.detached = if detached { link.detached.saturating_add(1) } else { 0 };
+            strikes = link.detached;
+        }
+        if strikes >= MAX_DETACHED {
+            self.leave(from, false, "answers that fit nowhere");
+            return;
+        }
+        let now = Instant::now();
+        let mut full = false;
+        if let Some(pending) = self.asked.as_mut().filter(|p| p.addr == from) {
+            pending.got = pending.got.saturating_add(headers.len());
+            pending.last = now;
+            pending.progress = pending.progress || progress;
+            full = pending.verdict(now) == Verdict::Full;
+        }
+        if full {
+            // a full answer has more behind it
+            let worth = self.asked.is_some_and(|p| p.progress);
+            self.close_request();
+            if worth && !offered.held {
+                self.ask(from);
+            }
+        } else if detached && self.asked.is_none() {
+            // news that hangs in the air: ask where it comes from
+            self.ask(from);
+        }
+    }
+
+    pub(super) fn tend_switch(&mut self, now: Instant) {
+        let Some((from, next, wait)) = self.switch_retry else { return };
+        if !self.chain.switch_pending() {
+            self.switch_retry = None;
+            return;
+        }
+        if now < next {
+            return;
+        }
+        let previous_work = self.our_work();
+        let follow = self.follow.as_ref();
+        let cursors = &mut self.cursor_history;
+        let dir = &self.data_dir;
+        let switched = self.chain.retry_switch(|chain, shared, height| {
+            cursors.before_switch(dir, chain, follow, shared, height)
+        });
+        match switched {
+            Ok(Outcome::Switched { .. }) => {
+                self.switch_retry = self.chain.switch_pending()
+                    .then_some((from, later(now, RETRY_FIRST), RETRY_FIRST));
+                self.file_trouble = false;
+                self.switched_from = Some((from, previous_work));
+                self.fork_probe = None;
+                self.refresh_waypoint();
+                self.drop_noncanonical_archive();
+            }
+            Ok(_) => {
+                self.switch_retry = None;
+                self.file_trouble = false;
+            }
+            Err(_) => {
+                self.file_trouble = true;
+                let delay = wait.saturating_mul(2).min(RETRY_MAX);
+                self.switch_retry = self.chain.switch_pending().then_some((from, later(now, delay), delay));
+            }
+        }
+    }
+
+    pub(super) fn connect(&mut self, addr: SocketAddr) {
+        let Some(bulk_only) = self.candidate(addr).map(|c| c.bulk_only) else { return };
+        let ticket = Arc::new(AtomicBool::new(false));
+        let local_fixture = cfg!(feature = "test-net") && self.chain.net() == Net::Automated;
+        let adapter = Arc::new(self.adapter.connection(addr, ticket.clone(), bulk_only, local_fixture));
+        let heard = adapter.heard.clone();
+        let (events, handshake) = (self.events.clone(), self.handshake.clone());
+        let route = self.route.clone();
+        let work = self.our_work().max(1);
+        let spawned = thread::Builder::new().name("fly-chain-connect".into()).spawn(move || {
+            let peer = route.connect(&addr, CONNECT_TIMEOUT)
+                .map_err(|_| "no connection".to_string())
+                .and_then(|conn| {
+                    // this process listens nowhere; it says so
+                    let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
+                    Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(work), nowhere, PeerAddr(addr), &handshake, adapter)
+                        .map(Arc::new)
+                        .map_err(|e| handshake_error(&e).to_string())
+                });
+            let _ = events.send(Event::Connected { addr, peer, ticket, heard });
+        });
+        if let Some(c) = self.candidate(addr) {
+            c.state = if spawned.is_ok() { Try::Pending } else { Try::Idle };
+        }
+    }
+}
