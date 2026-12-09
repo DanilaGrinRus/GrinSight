@@ -1206,6 +1206,7 @@ name = "fly-chain-tor"
 version = "0.1.0"
 dependencies = [
  "arti-client",
+ "fly-debug-log",
  "fly-tor-bridges",
  "getrandom 0.2.17",
  "rustls",
@@ -1213,6 +1214,10 @@ dependencies = [
  "tor-rtcompat",
  "url",
 ]
+
+[[package]]
+name = "fly-debug-log"
+version = "0.1.0"
 
 [[package]]
 name = "fly-tor-bridges"

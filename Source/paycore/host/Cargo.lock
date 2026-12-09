@@ -986,6 +986,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-debug-log"
+version = "0.1.0"
+
+[[package]]
 name = "fly-paycore-board-pipe"
 version = "0.1.0"
 dependencies = [
@@ -999,6 +1003,7 @@ dependencies = [
 name = "fly-paycore-bridge"
 version = "0.1.0"
 dependencies = [
+ "fly-debug-log",
  "fly-paycore-chain-pipe",
  "fly-paycore-chain-port",
  "fly-paycore-mailbox",
@@ -1055,6 +1060,7 @@ dependencies = [
  "chacha20poly1305 0.10.1",
  "ed25519-dalek",
  "ed25519-dalek-bip32",
+ "fly-debug-log",
  "fly-paycore-board-pipe",
  "fly-paycore-bridge",
  "fly-paycore-exchange-pipe",
@@ -1136,6 +1142,7 @@ dependencies = [
  "bech32 0.7.3",
  "byteorder",
  "ed25519-dalek",
+ "fly-debug-log",
  "fly-paycore-keys",
  "fly-paycore-mailbox",
  "fly-paycore-store",

@@ -1802,6 +1802,7 @@ dependencies = [
  "fly-chain-state",
  "fly-chain-tips",
  "fly-chain-tor",
+ "fly-debug-log",
  "fly-paycore-chain-pipe",
  "fly-paycore-chain-port",
  "fly-update",
@@ -1873,12 +1874,17 @@ name = "fly-chain-tor"
 version = "0.1.0"
 dependencies = [
  "arti-client",
+ "fly-debug-log",
  "fly-tor-bridges",
  "rustls",
  "tokio",
  "tor-rtcompat",
  "url",
 ]
+
+[[package]]
+name = "fly-debug-log"
+version = "0.1.0"
 
 [[package]]
 name = "fly-paycore-chain-pipe"
