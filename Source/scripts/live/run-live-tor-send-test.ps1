@@ -16,7 +16,7 @@
 # Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-tor-send-test.ps1
 # One network only:      ... -Network main      (or test)
 # Builds the program first (a few minutes the first time: Tor is a large piece of code). Uses the vendored
-# crates; downloads no code. Writes one log next to this script.
+# crates; downloads no code. Writes one log in the Source folder.
 param([ValidateSet('both', 'test', 'main')][string]$Network = 'both')
 $ErrorActionPreference = 'Continue'
 # the script lives in Source\scripts\live: the root is Source, two folders up

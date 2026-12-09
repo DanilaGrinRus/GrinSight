@@ -8,7 +8,7 @@
 # One network only:      ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-headers-test.ps1 -Network test      (or main)
 # A node of your own:    ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-headers-test.ps1 -Network test -Peer 192.168.1.5:13414
 # Builds the program first (a few minutes if it was not built before). Uses the vendored crates; downloads
-# nothing. Writes one log next to this script. The verified headers are kept in target\live-headers, so a
+# nothing. Writes one log in the Source folder. The verified headers are kept in target\live-headers, so a
 # second run shows what a restart finds ("opened: kept=...").
 param([ValidateSet('both', 'test', 'main')][string]$Network = 'both', [string[]]$Peer = @(), [int]$Seconds = 600)
 $ErrorActionPreference = 'Continue'

@@ -26,7 +26,7 @@
 #                        (with one node only, the sign "nodes of fewer than three networks" is up: every new
 #                        tip is then asked about, which is what the program should do)
 # Builds the program first (a few minutes if it was not built before). Uses the vendored crates; downloads
-# nothing. Writes one log next to this script. Headers, state and blocks are kept in target\live-headers (the
+# nothing. Writes one log in the Source folder. Headers, state and blocks are kept in target\live-headers (the
 # same directory the other live tests use), so what they collected is not fetched again.
 param([ValidateSet('both', 'test', 'main')][string]$Network = 'both', [string[]]$Peer = @(), [int]$Seconds = 1800)
 $ErrorActionPreference = 'Continue'

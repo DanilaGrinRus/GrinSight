@@ -2,7 +2,7 @@
 # THIS ONE USES THE NETWORK: it brings up Tor, announces an onion service of a key made for this run
 # (no wallet, no funds) and posts one request to it. Run from any folder:
 #   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-onion-test.ps1
-# Builds offline from vendor-crates. Writes one log next to this script.
+# Builds offline from vendor-crates. Writes one log in the Source folder.
 $ErrorActionPreference = 'Continue'
 # the script lives in Source\scripts\live: the root is Source, two folders up
 $root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))

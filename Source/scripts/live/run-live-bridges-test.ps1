@@ -2,7 +2,7 @@
 # THIS ONE USES THE NETWORK and, the first time, DOWNLOADS the official Tor Expert Bundle
 # (see get-tor-bridge-programs.ps1). No wallet, no funds. Run from any folder:
 #   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-bridges-test.ps1
-# Builds offline from vendor-crates. Writes one log next to this script.
+# Builds offline from vendor-crates. Writes one log in the Source folder.
 $ErrorActionPreference = 'Continue'
 # the script lives in Source\scripts\live: the root is Source, two folders up
 $root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))

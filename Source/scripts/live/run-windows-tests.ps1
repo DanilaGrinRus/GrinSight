@@ -1,6 +1,6 @@
 # GrinSight v0.2: build and test the payment core and the chain process on Windows.
 # Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-windows-tests.ps1
-# Writes one log next to this script. Changes nothing outside C:\DHW\GrinFlySight\core-v0.2; temporary files go to target\test-tmp
+# Writes one log in the Source folder. Changes nothing outside this Source folder; temporary files go to target\test-tmp
 # (one probe file is created and removed in the shell's own TEMP).
 $ErrorActionPreference = 'Continue'
 # the script lives in Source\scripts\live: the root is Source, two folders up

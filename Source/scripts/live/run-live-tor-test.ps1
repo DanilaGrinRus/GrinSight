@@ -2,7 +2,7 @@
 # THIS ONE USES THE NETWORK: the process connects to the Tor network (no relay, no wallet, no funds).
 # Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-tor-test.ps1
 # The first build is long (the Tor client is compiled). Uses the vendored crates of
-# C:\DHW\GrinSight\FlyClient\.tools; downloads nothing. Writes one log next to this script.
+# C:\DHW\GrinSight\FlyClient\.tools; downloads nothing. Writes one log in the Source folder.
 # Temporary files go to target-transport\test-tmp (one probe file is created and removed in the shell's own TEMP).
 $ErrorActionPreference = 'Continue'
 # the script lives in Source\scripts\live: the root is Source, two folders up

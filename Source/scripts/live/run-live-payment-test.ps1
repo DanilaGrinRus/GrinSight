@@ -26,7 +26,7 @@
 #                        the wallet's own search for its outputs is made every time.
 # It takes as long as restoring the wallet does, and then some minutes for the payment to get into a block.
 # Builds the chain program and the host first; uses the vendored crates; downloads no code. Writes one log
-# next to this script.
+# in the Source folder.
 param([Parameter(Mandatory = $true)][ValidateSet('test', 'main')][string]$Network, [string[]]$Peer = @(), [long]$Amount = 100000000, [switch]$Fresh, [switch]$Release)
 $ErrorActionPreference = 'Continue'
 # started with -File, PowerShell hands "a,b" over as one text: take it apart

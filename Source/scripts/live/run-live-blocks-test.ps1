@@ -10,7 +10,7 @@
 # One network only:      ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-blocks-test.ps1 -Network test      (or main)
 # A node of your own:    ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-blocks-test.ps1 -Network test -Peer 192.168.1.5:13414
 # Builds the program first (a few minutes if it was not built before). Uses the vendored crates; downloads
-# nothing. Writes one log next to this script. Headers, state and blocks are kept in target\live-headers (the
+# nothing. Writes one log in the Source folder. Headers, state and blocks are kept in target\live-headers (the
 # same directory the other live tests use), so what they collected is not fetched again, and a second run
 # shows what a restart finds ("blocks: ... kept=...").
 param([ValidateSet('both', 'test', 'main')][string]$Network = 'both', [string[]]$Peer = @(), [int]$Seconds = 3600, [int]$RollAfter = 0)

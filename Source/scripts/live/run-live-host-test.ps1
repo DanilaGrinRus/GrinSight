@@ -3,7 +3,7 @@
 # address it is given, no real wallet and no funds: the profile is a throw-away one on the test chain.
 # Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-host-test.ps1
 # Builds the transport program first (long if it was not built before). Uses the vendored crates;
-# downloads nothing. Writes one log next to this script. Temporary files go to target\test-tmp
+# downloads nothing. Writes one log in the Source folder. Temporary files go to target\test-tmp
 # (one probe file is created and removed in the shell's own TEMP).
 $ErrorActionPreference = 'Continue'
 # the script lives in Source\scripts\live: the root is Source, two folders up

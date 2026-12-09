@@ -27,7 +27,7 @@
 # A node of your own too:  ... -Own https://node.example:3413
 # Wait longer per node:    ... -Within 40          (20 seconds by default)
 # Builds the program first, INTO A DIRECTORY OF ITS OWN (target-tips), so that it can be run while another
-# test is going. Uses the vendored crates; downloads no code. Writes one log next to this script.
+# test is going. Uses the vendored crates; downloads no code. Writes one log in the Source folder.
 param([ValidateSet('test', 'main')][string]$Network = 'main', [string[]]$Own = @(), [ValidateRange(1, 300)][int]$Within = 20)
 $ErrorActionPreference = 'Continue'
 # started with -File, PowerShell hands "a,b" over as one text: take it apart

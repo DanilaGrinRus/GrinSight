@@ -27,7 +27,7 @@
 # Nodes of your own: ... -Peer 34.29.132.45:3414
 # More nodes:        ... -Nodes 4              (2 by default; each takes up to a couple of minutes)
 # Builds the program first, INTO A DIRECTORY OF ITS OWN (target-proofs), so that it can be run while another
-# live test is going. Uses the vendored crates; downloads no code. Writes one log next to this script.
+# live test is going. Uses the vendored crates; downloads no code. Writes one log in the Source folder.
 param([ValidateSet('test', 'main')][string]$Network = 'main', [string[]]$Peer = @(), [ValidateRange(1, 8)][int]$Nodes = 2, [int]$Seconds = 900)
 $ErrorActionPreference = 'Continue'
 # started with -File, PowerShell hands "a,b" over as one text: take it apart

@@ -11,7 +11,7 @@
 # From an empty disk:    ... -Fresh    Headers and state are fetched anew into a directory of this run
 #                        (target\live-fresh\...), so that the collection is measured; target\live-headers is left as it is.
 # Builds the program first (a few minutes if it was not built before). Uses the vendored crates; downloads
-# nothing. Writes one log next to this script. Headers and state are kept in target\live-headers (the same
+# nothing. Writes one log in the Source folder. Headers and state are kept in target\live-headers (the same
 # directory the header test uses), so a second run shows what a restart finds ("state: ... kept=...") and
 # goes on where the first one stopped.
 param([ValidateSet('both', 'test', 'main')][string]$Network = 'both', [string[]]$Peer = @(), [int]$Seconds = 1800, [switch]$Fresh)
