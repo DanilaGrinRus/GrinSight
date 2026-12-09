@@ -1,0 +1,105 @@
+// The data the window and the Rust code share: rows, operations, contacts, problems.
+// Moved out of app.slint unchanged (0.5.3); app.slint exports them as before.
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
+import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
+import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
+import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
+import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
+import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
+import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
+import { MyContactCard } from "contact-card.slint";
+import { ModulesWindow, ModulesApart } from "modules.slint";
+import { Welcome, WelcomeSheet } from "welcome.slint";
+import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
+import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
+import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
+
+export struct ProfileSearchRow {
+    path: string,
+    hint: string,
+    move-allowed: bool,
+    select-allowed: bool,
+}
+
+export struct StorageAccessRow {
+    path: string,
+    caption: string,
+}
+
+export struct Waiting {
+    who: string,
+    what: string,
+    action: string,
+    second: string,
+}
+
+export struct Op {
+    who: string,
+    sub: string,
+    amount: string,
+    // 0 plain, 1 money came, 2 needs attention
+    tone: int,
+    // the payment's Slatepack text can be shown again
+    show: bool,
+    cancelled: bool,
+    // An unsigned payment which the owner can cancel.
+    cancel: bool,
+}
+
+export struct Contact {
+    initial: string,
+    name: string,
+    last: string,
+    attention: bool,
+    // a payment to this contact is in a block (O63)
+    traded: bool,
+    // the owner compared the check code with this contact (O65)
+    checked: bool,
+    mismatch: bool,
+    // Automated comparison: idle, waiting, matches, mismatch, timed out,
+    // unavailable or missing details.
+    phrase: int,
+    peer-check-hint: bool,
+    // O75: when the newest message was, and how many came since the
+    // conversation was last open in this unlock
+    time: string,
+    unread: int,
+}
+
+// A line of the synchronisation block. tone: 0 plain, 1 good, 2 needs attention.
+export struct SyncRow {
+    label: string,
+    value: string,
+    tone: int,
+}
+
+// A trouble with two lines of help (О15).
+export struct Problem {
+    when: string,
+    what: string,
+    detail: string,
+    help: string,
+    open: bool,
+    // the wallet's processes can be started anew for this one (O66)
+    restart: bool,
+    retry-connection: bool,
+}
+
+// 0.5.1G: one line of Logs: one distinct error of this session
+export struct LogRow {
+    when: string,
+    source: string,
+    text: string,
+    count: int,
+}
+
+export struct ProblemReportRow {
+    title: string,
+    timing: string,
+    advice: string,
+    active: bool,
+}

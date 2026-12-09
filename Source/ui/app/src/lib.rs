@@ -72,6 +72,19 @@ mod tor;
 mod update_install;
 mod updates;
 
+/// app.slint and the parts it was split into in 0.5.3, as one text: for tests
+/// that look for what the window's source says.
+#[cfg(test)]
+pub(crate) const APP_SLINT: &str = concat!(
+    include_str!("../ui/app.slint"),
+    include_str!("../ui/app-types.slint"),
+    include_str!("../ui/app-settings.slint"),
+    include_str!("../ui/app-login.slint"),
+    include_str!("../ui/app-status.slint"),
+    include_str!("../ui/app-cards.slint"),
+    include_str!("../ui/app-dashboard.slint"),
+);
+
 use fly_safe_display::{address, amount, foreign_line, NAME_CHARS, NANO};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::path::{Path, PathBuf};

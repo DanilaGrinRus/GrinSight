@@ -1,0 +1,593 @@
+// The chain gauge, the status strip, payment delivery and the phone blocks.
+// Moved out of app.slint unchanged (0.5.3).
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
+import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
+import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
+import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
+import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
+import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
+import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
+import { MyContactCard } from "contact-card.slint";
+import { ModulesWindow, ModulesApart } from "modules.slint";
+import { Welcome, WelcomeSheet } from "welcome.slint";
+import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
+import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
+import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
+import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
+import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
+import { FoldHeading, ProblemsCard, Toggle, RelayRoute, RelayOptions, StartPanel, StartTabs, OptionRow, StorageWarning, StorageAccessSheet, LoginNetworkMode, LoginNetworkDescription, WalletRow, WalletChooser, WalletSwitchSheet, Login, OutputScanSheet } from "app-login.slint";
+
+// 0.4.9A: how far the wallet has checked the chain, as a ruler: the marked
+// part is checked, the mark is where the wallet stands, the right end is the tip.
+export component ChainGauge inherits Rectangle {
+    private property <color> ink: Gauge.good ? Theme.accent : Theme.warn;
+    callback clicked;
+    height: 36px;
+    border-radius: Theme.corner(6px);
+    background: touch.has-hover ? Theme.soft : transparent;
+    accessible-role: progress-indicator;
+    accessible-label: @tr("Chain checked") + " " + Gauge.from + " – " + Gauge.to;
+    accessible-value: Gauge.at;
+    accessible-value-minimum: 0.0;
+    accessible-value-maximum: 1.0;
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    VerticalLayout {
+    padding-left: 2px;
+    padding-right: 2px;
+    spacing: 2px;
+    Rectangle {
+        height: 18px;
+        for i in 41: Rectangle {
+            x: (parent.width - 1px) * i / 40;
+            y: parent.height - self.height;
+            width: 1px;
+            height: mod(i, 10) == 0 ? 11px : mod(i, 5) == 0 ? 8px : 5px;
+            background: i / 40 <= Gauge.at ? root.ink : Theme.line-strong;
+        }
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line-strong; }
+        Rectangle { y: parent.height - 1px; width: parent.width * Gauge.at; height: 1px; background: root.ink; }
+        Path {
+            x: max(0px, min(parent.width - 11px, parent.width * Gauge.at - 5.5px));
+            y: parent.height - 15px;
+            width: 11px;
+            height: 11px;
+            viewbox-width: 10;
+            viewbox-height: 10;
+            commands: "M 5 0 L 10 5 L 5 10 L 0 5 Z";
+            fill: root.ink;
+            stroke: Theme.bg;
+            stroke-width: 1px;
+        }
+    }
+    HorizontalLayout {
+        Text { text: Gauge.from; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; }
+        Rectangle { horizontal-stretch: 1; }
+        Text { text: Gauge.to; color: root.ink; font-family: "DejaVu Sans Mono"; font-size: 12px; }
+    }
+    }
+}
+
+// 0.4.9A: the instruments along the bottom of the computer window. Each
+// cell is a button to what it shows.
+export component StatusCell inherits Rectangle {
+    in property <string> label;
+    in property <string> says;
+    // 0 not in use, 3 coming up, 1 working, 2 needs attention
+    in property <int> tone;
+    callback clicked;
+    horizontal-stretch: 0;
+    min-width: cell.preferred-width;
+    border-radius: Theme.corner(6px);
+    background: touch.has-hover || focus.has-focus ? Theme.soft : transparent;
+    border-width: focus.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    accessible-role: button;
+    accessible-label: root.label + (root.says != "" ? " · " + root.says : "");
+    accessible-action-default => { root.clicked(); }
+    focus := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    cell := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        if root.tone >= 0: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 7px;
+                height: 7px;
+                border-radius: Theme.corner(3.5px);
+                border-width: 1px;
+                border-color: root.tone == 2 ? Theme.state-alert : root.tone == 0 ? Theme.state-off : root.tone == 3 ? Theme.state-busy : Theme.state-ok;
+                background: root.tone == 1 ? Theme.state-ok : root.tone == 2 ? Theme.state-alert : transparent;
+            }
+        }
+        Text { text: root.label; color: root.tone == 2 ? Theme.warn : root.tone < 0 ? Theme.accent : Theme.muted; font-size: 12px; vertical-alignment: center; }
+    }
+}
+
+// 0.4.9A: a lamp in the connection window: its mark, its state and the hint
+export component LampRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> state;
+    in property <string> hint;
+    in property <int> tone;
+    spacing: 10px;
+    accessible-role: text;
+    accessible-label: root.name + " · " + root.state + ". " + root.hint;
+    VerticalLayout {
+        alignment: start;
+        padding-top: 5px;
+        Rectangle {
+            width: 9px;
+            height: 9px;
+            border-radius: Theme.corner(4.5px);
+            border-width: 1.5px;
+            border-color: root.tone == 2 ? Theme.state-alert : root.tone == 0 ? Theme.state-off : root.tone == 3 ? Theme.state-busy : Theme.state-ok;
+            background: root.tone == 1 ? Theme.state-ok : root.tone == 2 ? Theme.state-alert : transparent;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 1px;
+        Text { text: root.name + " · " + root.state; color: root.tone == 2 ? Theme.warn : Theme.text; font-size: 14px; font-weight: 600; wrap: word-wrap; }
+        Text { text: root.hint; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+    }
+}
+
+export component StatusStrip inherits Rectangle {
+    in property <int> tor-tone;
+    in property <string> tor-line;
+    in property <int> tx-tone;
+    in property <string> tx-line;
+    in property <int> addr-tone;
+    in property <string> addr-line;
+    in property <bool> tor-on;
+    in property <bool> nostr-on;
+    in property <string> verified-chip;
+    in property <bool> verified-good;
+    in property <string> version;
+    // a phone: the four marks only
+    in property <bool> compact;
+    callback connection();
+    callback open(int);
+    height: root.compact ? 34px : 30px;
+    background: Theme.card;
+    border-radius: Theme.corner(8px);
+    border-width: 1px;
+    border-color: Theme.line;
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 2px;
+        // the two lamps: is Tor there, does Nostr get through
+        // 0.4.9A: on a computer the two lamps stand by Auto-receive
+        if root.compact: tor-lamp := StatusCell { label: "Tor · " + Lamps.tor; says: Lamps.tor-hint; tone: Lamps.tor-tone; clicked => { root.connection(); } }
+        if root.compact: nostr-lamp := StatusCell { label: "Nostr · " + Lamps.nostr; says: Lamps.nostr-hint; tone: Lamps.nostr-tone; clicked => { root.connection(); } }
+        // Snowflake: said on the strip itself, so that a slow start is not taken for a fault
+        if Lamps.snowflake && !root.compact: StatusCell { label: @tr("Snowflake: slower"); says: Lamps.tor-hint; tone: 3; clicked => { root.connection(); } }
+        Rectangle { horizontal-stretch: 1; }
+        if root.compact: StatusCell { label: @tr("Connection") + " ›"; tone: -1; clicked => { root.connection(); } }
+        if !root.compact: StatusCell { label: @tr("Connection and synchronisation") + " ›"; tone: -1; clicked => { root.connection(); } }
+        if !root.compact: StatusCell { label: root.verified-chip; tone: root.verified-good ? 1 : 3; clicked => { root.open(15); } }
+        if !root.compact: Text { text: root.version; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; vertical-alignment: center; }
+        if !root.compact: Rectangle { width: 6px; }
+    }
+}
+
+// 0.5.1G: GRIN's last price at the exchange, with the Grin sign for the word
+export component PriceNote inherits HorizontalLayout {
+    in property <string> line;
+    // 0.5.1G: the price is read at a glance, as large as a button's label,
+    // at the right edge under "Board and exchange"
+    spacing: 6px;
+    alignment: end;
+    accessible-role: text;
+    accessible-label: "GRIN = " + root.line;
+    VerticalLayout { alignment: center; GrinSign { size: 22px; tint: Theme.text; } }
+    Text { text: "= " + root.line; font-size: 18px; font-weight: 600; color: Theme.text; wrap: no-wrap; vertical-alignment: center; }
+}
+
+// 0.4.9A Прибор: how payments go, by Send and Receive
+export component PaymentDelivery inherits VerticalLayout {
+    in property <bool> compact;
+    // 0.5.1G: the board and exchange button and GRIN's price in the same row
+    in property <bool> with-modules;
+    in property <bool> tor-on;
+    in property <bool> nostr-on;
+    in property <bool> link-good;
+    in property <bool> addr-good;
+    property <bool> contact-route: Settings.contact-route(root.tor-on, root.nostr-on);
+    property <bool> non-tor-route: (Settings.direct-chat || Settings.chat-proxy != "") && root.contact-route;
+    spacing: 4px;
+    if Glaux.reply-window-expired: HorizontalLayout {
+        spacing: 8px;
+        Muted {
+            text: @tr("The delivery window for a saved payment reply expired. Check the payment in Recent payments.");
+            color: Theme.warn; wrap: word-wrap; horizontal-stretch: 1;
+        }
+        Btn { size: S; text: @tr("Dismiss"); clicked => { Glaux.reply-window-expired = false; } }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        // with the board in the row the choice speaks for itself; the line under it says the rest
+        if !root.compact && !root.with-modules: VerticalLayout { alignment: center; Muted { text: @tr("Payment delivery"); font-size: 13px; wrap: no-wrap; } }
+        // 0.5.2: the Tor / By hand choice is gone from here: Send asks how to
+        // deliver each payment, and "always by hand" is in Settings, Payments
+        // 0.5.1G: GlauxMail and the board are buttons of their own, as tall as
+        // the choice beside them; GRIN's price stands next to them, apart
+        if Glaux.available: glaux-button := Btn {
+            text: "GlauxMail";
+            size: M;
+            leading-icon: root.compact ? "" : Icons.send;
+            // 0.5.2: as wide as its word, like the choice beside it
+            horizontal-stretch: root.compact ? 1 : 0;
+            kind: Glaux.enabled && !Settings.by-hand ? BtnKind.tonal : BtnKind.outline;
+            clicked => { Glaux.open(); }
+        }
+        // 0.5.2: the exchange and the board open in windows of their own,
+        // which move freely; the block beside the payments keeps the chat
+        if root.with-modules && Marketplace.exchange-available: exchange-window-button := Btn {
+            text: @tr("Exchange service");
+            size: M;
+            kind: BtnKind.outline;
+            horizontal-stretch: 0;
+            clicked => {
+                Marketplace.modules-view = 2;
+                Marketplace.modules-open = true;
+                if Marketplace.exchange-enabled { Marketplace.exchange-refresh(); }
+            }
+        }
+        if root.with-modules && Marketplace.board-available: board-window-button := Btn {
+            text: @tr("Board") + Marketplace.board-count;
+            accessible-label: @tr("Board");
+            size: M;
+            kind: BtnKind.outline;
+            horizontal-stretch: 0;
+            clicked => {
+                Marketplace.modules-view = 1;
+                Marketplace.modules-open = true;
+            }
+        }
+        if !root.compact: Rectangle { horizontal-stretch: 1; }
+    }
+    HorizontalLayout {
+      spacing: 8px;
+      Muted {
+        font-size: 12px;
+        wrap: root.compact ? TextWrap.word-wrap : TextWrap.no-wrap;
+        overflow: elide;
+        min-width: 0px;
+        horizontal-stretch: 1;
+        text: Settings.by-hand ? @tr("By hand: every payment is a text you pass on yourself.") : root.non-tor-route ? @tr("Contact payments use the selected Nostr route.") : Glaux.enabled ? @tr("Choose GlauxMail contacts in Send.") : !root.tor-on ? @tr("Tor is switched off: every payment is a text you pass on yourself.") : (Settings.direct-chat || Settings.chat-proxy != "") ? @tr("Contact payments use manual Slatepack. Payments to a grin1 address still use Tor.") : (root.link-good || root.addr-good) ? "" : @tr("Tor is chosen, but delivery does not work now: payments go by hand.");
+      }
+      // GRIN's price apart from the button, under it at the right
+      if root.with-modules && Marketplace.price-line != "": price-line := PriceNote { line: Marketplace.price-line; }
+    }
+}
+
+// 0.4.9A: one part of the money: a small word over a number.
+export component MoneyCell inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <color> ink: Theme.text;
+    spacing: 1px;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    Text { text: root.label; color: Theme.muted; font-size: 12px; overflow: elide; }
+    Text { text: root.value; color: root.ink; font-family: "DejaVu Sans Mono"; font-size: 14px; overflow: elide; }
+}
+
+// 0.4.9C: the phone. One page shows one of four parts, picked in the bar
+// at the bottom: the wallet, its payments, its contacts, everything else.
+// The header says whose wallet it is, where it stands with the chain in
+// one word, and locks it.
+export component PhoneStatus inherits Rectangle {
+    in property <string> text;
+    in property <bool> good;
+    callback clicked();
+    height: 36px;
+    width: mark-row.preferred-width + 24px;
+    border-radius: Theme.corner(18px);
+    border-width: 1px;
+    border-color: Theme.line-strong;
+    background: mark-touch.pressed ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    mark-touch := TouchArea { clicked => { root.clicked(); } }
+    mark-row := HorizontalLayout {
+        x: 12px;
+        width: self.preferred-width;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.good ? Theme.state-ok : Theme.warn; } }
+        Text { text: root.text; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+    }
+}
+
+export component PhoneTop inherits HorizontalLayout {
+    in property <string> wallet-name;
+    in property <string> network;
+    in property <string> verified-chip;
+    in property <bool> verified-good;
+    in property <int> active-problems;
+    callback status();
+    callback problems();
+    callback lock();
+    height: 48px;
+    spacing: 8px;
+    VerticalLayout { alignment: center; Logo { width: 30px; height: 38px; } }
+    VerticalLayout {
+        alignment: center;
+        spacing: 1px;
+        horizontal-stretch: 1;
+        min-width: 0px;
+        if root.wallet-name != "": Text { text: root.wallet-name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
+        Text { text: root.network; color: Theme.muted; font-size: root.wallet-name != "" ? 12px : 14px; font-weight: 600; }
+    }
+    if root.active-problems > 0: VerticalLayout {
+        alignment: center;
+        Chip {
+            text: "! " + root.active-problems;
+            height: 36px;
+            accessible-role: button;
+            accessible-label: @tr("Problems");
+            accessible-action-default => { root.problems(); }
+            TouchArea { clicked => { root.problems(); } }
+        }
+    }
+    VerticalLayout { alignment: center; PhoneStatus { text: root.verified-chip; good: root.verified-good; clicked => { root.status(); } } }
+    VerticalLayout { alignment: center; IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } } }
+}
+
+// The money, large; what is on its way and what is set aside, as marks.
+export component PhoneBalance inherits VerticalLayout {
+    in property <bool> details-shown;
+    callback details();
+    in property <string> balance;
+    in property <string> balance-note;
+    in property <string> incoming;
+    spacing: 6px;
+    padding-top: 6px;
+    HorizontalLayout {
+        spacing: 8px;
+        Muted { text: @tr("Available"); font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+        my-details := Btn {
+            kind: root.details-shown ? tonal : outline;
+            size: S;
+            min-height: 44px;
+            leading-icon: Icons.contact-card;
+            text: @tr("My details");
+            horizontal-stretch: 0;
+            accessible-checkable: true;
+            accessible-checked: root.details-shown;
+            clicked => { root.details(); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Text { text: root.balance; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 44px; font-weight: 700; vertical-alignment: bottom; }
+        VerticalLayout { alignment: end; padding-bottom: 3px; GrinSign { size: 46px; } }
+    }
+    if Money.known && (Money.has-reserved || Money.has-maturing): HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        if Money.has-reserved: Chip { text: Money.reserved + " " + @tr("in reserve"); height: 26px; }
+        if Money.has-maturing: Chip { text: Money.maturing + " " + @tr("maturing"); fg: Theme.muted; fill: Theme.soft; height: 26px; }
+    }
+    if root.incoming != "": HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout { alignment: start; padding-top: 5px; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.warn; } }
+        Text { text: root.incoming; color: Theme.warn; font-size: 14px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
+    }
+    if Money.known && Money.searching: Muted { text: @tr("The search for your money is still running: the amount can grow."); font-size: 13px; wrap: word-wrap; color: Theme.warn; }
+    if !Money.known && root.balance-note != "": Muted { text: root.balance-note; font-size: 14px; wrap: word-wrap; }
+}
+
+export component PhoneNavItem inherits Rectangle {
+    in property <string> sign;
+    in property <string> label;
+    in property <bool> on;
+    // 0.5.0: new messages waiting behind the item
+    in property <int> count;
+    callback clicked();
+    horizontal-stretch: 1;
+    border-radius: Theme.corner(12px);
+    background: nav-touch.pressed ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    nav-touch := TouchArea { clicked => { root.clicked(); } }
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        HorizontalLayout { alignment: center; Icon { sign: root.sign; size: 22px; tint: root.on ? Theme.accent : Theme.muted; } }
+        Text { text: root.label; horizontal-alignment: center; font-size: 12px; font-weight: root.on ? 700 : 400; color: root.on ? Theme.accent : Theme.muted; overflow: elide; }
+    }
+    if root.count > 0: CountBadge { count: root.count; x: parent.width / 2 + 6px; y: 2px; }
+}
+
+export component PhoneNav inherits Rectangle {
+    in property <int> tab;
+    in property <int> unread-contacts;
+    callback pick(int);
+    height: 86px;
+    background: Theme.card;
+    Rectangle { y: 0px; height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 6px;
+        padding-bottom: 22px;
+        PhoneNavItem { sign: "M 3 7 L 21 7 L 21 19 L 3 19 Z M 3 11 L 21 11 M 16 15 L 18 15"; label: @tr("Wallet"); on: root.tab == 0; clicked => { root.pick(0); } }
+        PhoneNavItem { sign: "M 8 7 L 20 7 M 8 12 L 20 12 M 8 17 L 20 17 M 4 7 L 4.1 7 M 4 12 L 4.1 12 M 4 17 L 4.1 17"; label: @tr("Payments"); clicked => { root.pick(1); } }
+        // 0.5.0: on a phone the board is under «Contacts»
+        PhoneNavItem { sign: Icons.person; label: @tr("Contacts"); on: root.tab == 2; count: min(100, root.unread-contacts) + min(100, Marketplace.unseen); clicked => { root.pick(2); } }
+        PhoneNavItem { sign: Icons.more; label: @tr("More"); on: root.tab == 3; clicked => { root.pick(3); } }
+    }
+}
+
+// One line of the list under «More»: what it is, a word about it, and the way in.
+export component PhoneRow inherits Rectangle {
+    in property <string> sign;
+    in property <string> title;
+    in property <string> note;
+    in property <string> mark;
+    in property <bool> last;
+    callback clicked();
+    min-height: 56px;
+    background: row-touch.pressed ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-label: root.mark != "" ? root.title + " · " + root.mark : root.title;
+    accessible-action-default => { root.clicked(); }
+    row-touch := TouchArea { clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Icon { sign: root.sign; size: 22px; tint: Theme.accent; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            Text { text: root.title; color: Theme.text; font-size: 15px; wrap: word-wrap; }
+            if root.note != "": Text { text: root.note; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+        }
+        if root.mark != "": VerticalLayout { alignment: center; Chip { text: root.mark; height: 24px; } }
+        VerticalLayout { alignment: center; Icon { sign: Icons.chevron; size: 18px; tint: Theme.muted; } }
+    }
+    if !root.last: Rectangle { x: 12px; y: parent.height - 1px; width: parent.width - 24px; height: 1px; background: Theme.line; }
+}
+
+// One of the ways from the main screen of a phone: a sign and a word under it.
+export component PhoneTile inherits Rectangle {
+    in property <string> sign;
+    in property <string> label;
+    // 0.5.0: new messages waiting behind the tile
+    in property <int> count;
+    // what the tile opened is on the screen
+    in property <bool> selected;
+    callback clicked();
+    // equal shares of the row, whatever the length of the word
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    height: 72px;
+    border-radius: Theme.corner(14px);
+    border-width: 1px;
+    border-color: root.selected ? Theme.accent.with-alpha(0.6) : Theme.line;
+    background: tile-touch.pressed || root.selected ? Theme.soft : Theme.card;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    tile-touch := TouchArea { clicked => { root.clicked(); } }
+    // from the top, so the signs of a row stand on one line when a word takes two
+    VerticalLayout {
+        alignment: start;
+        spacing: 5px;
+        padding-top: 11px;
+        padding-left: 4px;
+        padding-right: 4px;
+        HorizontalLayout { alignment: center; Icon { sign: root.sign; size: 22px; tint: Theme.accent; } }
+        Text { text: root.label; horizontal-alignment: center; font-size: 12px; color: Theme.text; wrap: word-wrap; overflow: elide; }
+    }
+    if root.count > 0: CountBadge { count: root.count; x: parent.width - self.width - 6px; y: 6px; }
+}
+
+// Under the latest payments of a phone: one press to the windows asked for
+// most, which otherwise wait behind «Contacts» and «More». A module this
+// build does not have leaves its place to the others.
+export component PhoneWays inherits HorizontalLayout {
+    callback open(int);
+    callback connection();
+    callback board();
+    spacing: 8px;
+    // not switched on yet: the press asks for the consent the module needs
+    if Marketplace.exchange-available || Marketplace.exchange-enabled: PhoneTile {
+        sign: "M 4 8 L 18 8 M 14 4 L 18 8 L 14 12 M 20 16 L 6 16 M 10 12 L 6 16 L 10 20";
+        label: @tr("Exchange service");
+        clicked => { if (Marketplace.exchange-enabled) { Marketplace.exchange(); } else { Marketplace.consent = 2; } }
+    }
+    if Marketplace.board-available: PhoneTile {
+        sign: "M 3 4 L 21 4 L 21 20 L 3 20 Z M 7 8 L 11 8 L 11 12 L 7 12 Z M 14 8 L 17 8 M 14 11 L 17 11 M 7 16 L 17 16";
+        label: @tr("Board");
+        count: Marketplace.unseen;
+        clicked => { root.board(); }
+    }
+    PhoneTile { sign: Icons.file-text; label: @tr("Manage coins"); clicked => { root.open(13); } }
+    PhoneTile { sign: Icons.relay; label: @tr("Connection"); clicked => { root.connection(); } }
+}
+
+export component PhoneMore inherits VerticalLayout {
+    in property <string> version;
+    in property <int> active-problems;
+    in property <string> connection-line;
+    callback open(int);
+    callback connection();
+    callback settings();
+    callback problems();
+    callback lock();
+    spacing: 12px;
+    HorizontalLayout {
+        Heading { text: @tr("More"); font-size: 22px; horizontal-stretch: 1; vertical-alignment: center; }
+        VerticalLayout {
+            alignment: center;
+            WalletActions {
+                version: root.version;
+                version-in-header: true;
+                compact: true;
+                version-only: true;
+            }
+        }
+    }
+    // the exchange is offered before it is switched on: pressing it asks for the consent the module needs
+    if Marketplace.exchange-available || Marketplace.exchange-enabled: Card {
+        VerticalLayout {
+            PhoneRow { sign: "M 4 8 L 18 8 M 14 4 L 18 8 L 14 12 M 20 16 L 6 16 M 10 12 L 6 16 L 10 20"; title: @tr("Exchange"); note: Marketplace.exchange-enabled ? "GRIN / BTC · GRIN / USDT" : @tr("Off"); last: true; clicked => { if (Marketplace.exchange-enabled) { Marketplace.exchange(); } else { Marketplace.consent = 2; } } }
+        }
+    }
+    Card {
+        VerticalLayout {
+            PhoneRow { sign: Icons.relay; title: @tr("Connection"); note: root.connection-line; clicked => { root.connection(); } }
+            PhoneRow { sign: Icons.find; title: @tr("Details"); note: @tr("How far the wallet has checked the network, and what its programs say"); clicked => { root.open(15); } }
+            problems-row := PhoneRow { sign: "M 12 4 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.2"; title: @tr("Problems"); mark: root.active-problems > 0 ? "" + root.active-problems : ""; clicked => { root.problems(); } }
+            PhoneRow { sign: Icons.file-text; title: @tr("Manage coins"); clicked => { root.open(13); } }
+            PhoneRow { sign: Icons.find; title: @tr("Find coins"); last: true; clicked => { root.open(22); } }
+        }
+    }
+    Card {
+        VerticalLayout {
+            PhoneRow { sign: Icons.settings; title: @tr("Settings"); note: @tr("Appearance, security, payments, recovery, updates"); clicked => { root.settings(); } }
+            help-row := PhoneRow { sign: "M 21 12 C 21 17 17 21 12 21 C 7 21 3 17 3 12 C 3 7 7 3 12 3 C 17 3 21 7 21 12 Z M 9 9 C 9 6 15 6 15 9 C 15 11 12 11 12 13 M 12 17 L 12 17.2"; title: @tr("Help"); last: true; clicked => { WalletGuideData.open = true; } }
+        }
+    }
+}
+
+// 0.5.2: "Find coins", one link wherever the balance card puts it
+export component FindCoinsLink inherits VerticalLayout {
+    in property <bool> arrow: true;
+    callback clicked();
+    alignment: center;
+    find-outputs := Btn {
+        kind: text;
+        size: S;
+        text: @tr("Find coins");
+        link-arrow: root.arrow;
+        horizontal-stretch: 0;
+        clicked => { root.clicked(); }
+    }
+}

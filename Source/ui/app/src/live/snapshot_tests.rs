@@ -153,7 +153,7 @@ fn a_list_of_contacts_is_read_line_to_line() {
 /// unfolds below the fold; the state stands above the money.
 #[test]
 fn help_and_details_open_in_windows_of_their_own() {
-    let files = [include_str!("../../ui/app.slint"), include_str!("../../ui/flows.slint"), include_str!("../../ui/pages.slint"), include_str!("../../ui/parts.slint")];
+    let files = [crate::APP_SLINT, include_str!("../../ui/flows.slint"), include_str!("../../ui/pages.slint"), include_str!("../../ui/parts.slint")];
     for text in files {
         for (at, _) in text.match_indices("Ask {") {
             let rest = text.get(at..).unwrap_or_default();
@@ -206,7 +206,7 @@ fn old_outputs_rescan_acknowledgement_keeps_the_wallet_open() -> Result<(), Box<
 #[test]
 fn contacts_and_their_conversation_are_laid_out_as_agreed() -> crate::checked::TestResult {
     use crate::checked::Checked;
-    let app = include_str!("../../ui/app.slint").replace("\r\n", "\n");
+    let app = crate::APP_SLINT.replace("\r\n", "\n");
     let pages = include_str!("../../ui/pages.slint");
     let panel = app.get(app.find("component ConversationCard").unwrap_or(0)..).unwrap_or_default();
     let panel = panel.get(..panel.find("\n}\n").unwrap_or(panel.len())).unwrap_or_default();

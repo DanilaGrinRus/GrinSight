@@ -1,0 +1,663 @@
+// Settings and the sync sheet. Moved out of app.slint unchanged (0.5.3).
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
+import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
+import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
+import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
+import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
+import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
+import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
+import { MyContactCard } from "contact-card.slint";
+import { ModulesWindow, ModulesApart } from "modules.slint";
+import { Welcome, WelcomeSheet } from "welcome.slint";
+import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
+import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
+import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
+import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
+
+// The whole path of following the chain, with the wallet's own numbers (О14).
+// O73: the numbers of synchronisation, in a window of their own; what the
+// chain process says of itself in its own words is behind one more press.
+export component WalletStatusChip inherits Chip {
+    in property <bool> verified;
+    fg: verified ? Theme.state-ok : Theme.state-alert;
+    fill: verified ? #3DDC971A : #F2B53A1A;
+    height: 24px;
+}
+
+export component SyncSheet inherits Sheet {
+    in property <[SyncRow]> rows;
+    in property <string> wallet-status;
+    in property <bool> verified;
+    // what the chain process says about itself, a statement to a line
+    in property <[string]> words;
+    in property <string> previous-chain;
+    in property <bool> previous-chain-can-delete;
+    in property <bool> previous-chain-can-export;
+    in property <bool> previous-chain-busy;
+    in property <string> previous-chain-result;
+    in property <string> checkpoint-export-result;
+    in property <bool> checkpoint-export-success;
+    callback delete-previous-chain();
+    callback export-previous-chain-checkpoint();
+    property <bool> confirm-delete: false;
+    property <bool> raw: false;
+    title: @tr("Details");
+    card-width: 640px;
+    if root.wallet-status != "": HorizontalLayout {
+        alignment: start;
+        WalletStatusChip { text: root.wallet-status; verified: root.verified; }
+    }
+    for r in root.rows: HorizontalLayout {
+        spacing: 14px;
+        Text { text: r.label; color: Theme.muted; font-size: 14px; width: 200px; vertical-alignment: top; wrap: word-wrap; }
+        Text {
+            horizontal-stretch: 1;
+            min-width: 80px;
+            preferred-width: 80px;
+            text: r.value;
+            color: r.tone == 2 ? Theme.warn : r.tone == 1 ? Theme.text : Theme.muted;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+    }
+    if root.previous-chain != "": Rectangle { height: 1px; background: Theme.line; }
+    if root.previous-chain != "": Muted { text: root.previous-chain; }
+    if root.previous-chain-result != "": Muted { text: root.previous-chain-result; }
+    if root.checkpoint-export-result != "": Text {
+        text: root.checkpoint-export-result;
+        color: root.checkpoint-export-success ? Theme.state-ok : Theme.warn;
+        font-size: 14px;
+        wrap: word-wrap;
+    }
+    if root.previous-chain-can-export && !root.confirm-delete: HorizontalLayout {
+        alignment: start;
+        Btn {
+            text: @tr("Save previous checkpoint");
+            enabled: !root.previous-chain-busy;
+            opacity: root.previous-chain-busy ? 0.5 : 1;
+            clicked => { if !root.previous-chain-busy { root.export-previous-chain-checkpoint(); } }
+        }
+    }
+    if root.previous-chain-can-delete && !root.confirm-delete: HorizontalLayout {
+        alignment: start;
+        Btn {
+            kind: danger;
+            text: @tr("Delete previous chain data");
+            enabled: !root.previous-chain-busy;
+            opacity: root.previous-chain-busy ? 0.5 : 1;
+            clicked => { if !root.previous-chain-busy { root.confirm-delete = true; } }
+        }
+    }
+    if root.confirm-delete: Muted { text: @tr("Delete saved copies of previous chain data? Your current chain and saved checkpoints will be kept."); }
+    if root.confirm-delete: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Btn { kind: danger; danger-filled: true; text: @tr("Delete"); clicked => { root.confirm-delete = false; root.delete-previous-chain(); } }
+        Btn { text: @tr("Cancel"); clicked => { root.confirm-delete = false; } }
+    }
+    if root.words.length > 0: Rectangle { height: 1px; background: Theme.line; }
+    if root.words.length > 0: HorizontalLayout {
+        alignment: start;
+        Btn { size: S; text: root.raw ? @tr("Hide what the program reports") : @tr("What the program reports"); clicked => { root.raw = !root.raw; } }
+    }
+    if root.raw: VerticalLayout {
+        spacing: 6px;
+        for w in root.words: Text { text: w; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 13px; wrap: word-wrap; }
+    }
+}
+
+export component ReleaseOption inherits HorizontalLayout {
+    in property <bool> enabled: true;
+    spacing: 8px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text { text: @tr("Check for new versions at startup"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
+        // 0.4.9A: off in this version; the switch says so and cannot be pressed
+        Muted { text: @tr("Off in this version. New versions: the «Updates» button at the top."); }
+    }
+    VerticalLayout { alignment: center; ToggleChip { enabled: false; text: @tr("Off"); selected: false; accessible-label: @tr("Check for new versions at startup"); } }
+}
+
+// O73: what belongs to the program rather than to a payment, in one window.
+export component SettingsAction inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> explanation;
+    callback run();
+    in property <bool> action-enabled: true;
+    spacing: 8px;
+    Btn {
+        enabled: root.action-enabled;
+        text: root.label;
+        horizontal-stretch: 1;
+        clicked => { if root.action-enabled { root.run(); } }
+    }
+    VerticalLayout { alignment: center; Ask { title: root.label; text: root.explanation; } }
+}
+
+export component LanguageButton inherits Segment {
+    in property <string> code;
+    selected: Settings.language == code;
+    font-family: code == "ja" || code == "zh" || code == "ko" ? "Wallet CJK" : "Inter";
+    clicked => { Settings.select-language(code); }
+}
+
+export component SettingsSection inherits Card {
+    in property <string> heading;
+    background: Theme.card.mix(Theme.bg, 0.42);
+    border-radius: Theme.corner(12px);
+    VerticalLayout {
+        padding: 10px;
+        spacing: 7px;
+        if root.heading != "": Heading {
+            text: root.heading;
+            font-size: 14px;
+            font-weight: 700;
+            wrap: word-wrap;
+            accessible-role: text;
+            accessible-label: root.heading;
+        }
+        @children
+    }
+}
+
+export component AppearanceOption inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    callback choose();
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    spacing: 3px;
+    Muted { text: root.label; font-weight: 600; }
+    value-button := Btn {
+        // three choices in a row on a phone: a long word is shortened, never pushed out
+        elide-label: true;
+        text: root.value + "  ›";
+        accessible-label: root.label + " · " + root.value;
+        clicked => { root.choose(); }
+    }
+}
+
+export component SettingsEntry inherits HorizontalLayout {
+    in property <string> note;
+    in property <string> action;
+    callback run();
+    spacing: 8px;
+    Muted { text: root.note; min-width: 0px; horizontal-stretch: 1; vertical-alignment: center; }
+    VerticalLayout {
+        min-width: 0px;
+        preferred-width: 160px;
+        // Long actions such as "Проверить подключение" need the room.
+        max-width: 240px;
+        horizontal-stretch: 0;
+        alignment: center;
+        Btn {
+            text: root.action;
+            // Never let the caption run past the button's edge.
+            elide-label: true;
+            clicked => { root.run(); }
+        }
+    }
+}
+
+export component SettingsSaveError inherits VerticalLayout {
+    in property <bool> enabled: true;
+    spacing: 4px;
+    Text { text: Settings.apply-error == "" ? @tr("This choice could not be saved.") : Settings.apply-error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    HorizontalLayout {
+        alignment: start;
+        Btn { size: S; enabled: root.enabled; text: @tr("Try again"); clicked => { Settings.retry-save(); } }
+    }
+}
+
+export enum SettingsCategory { appearance, security, network, payments, recovery, updates }
+
+export component SettingsSheet inherits Sheet {
+    callback open(int);
+    callback bridges();
+    callback relays();
+    callback check-access();
+    in property <string> version;
+    in property <bool> live;
+    in property <int> file-action;
+    in property <bool> submitting;
+    in property <string> feedback;
+    in property <bool> checkpoint-has-waypoint;
+    in property <bool> checkpoint-can-decline;
+    in property <bool> checkpoint-can-retry;
+    callback remove-waypoint();
+    callback decline-transfer();
+    callback retry-transfer();
+    in property <string> checkpoint-export-result;
+    in property <bool> checkpoint-export-success;
+    in property <string> files-path;
+    in property <string> guard-path;
+    in property <bool> search-submitting;
+    // 0.5.2: recovery keeps what the 24 words do not bring back: the
+    // message key and the contact book
+    in property <bool> has-key;
+    in property <bool> book-busy;
+    in property <string> book-note;
+    in property <bool> book-good;
+    callback save-book();
+    callback add-book(string);
+    property <bool> book-adding;
+    property <string> book-text;
+    property <bool> backup-asking;
+    property <bool> backup-leaving;
+    property <int> confirmation: 0;
+    property <bool> available: root.file-action == 0 && !root.submitting && !root.search-submitting && root.confirmation == 0;
+    in property <bool> show-payments;
+    private property <SettingsCategory> category: root.show-payments ? payments : appearance;
+    // 0.5.2A: the line asked for one part of the settings
+    init => {
+        if Commands.settings-pane >= 0 {
+            root.category = Commands.settings-pane == 1 ? SettingsCategory.security
+                : Commands.settings-pane == 2 ? SettingsCategory.network
+                : Commands.settings-pane == 3 ? SettingsCategory.payments
+                : Commands.settings-pane == 4 ? SettingsCategory.recovery
+                : Commands.settings-pane == 5 ? SettingsCategory.updates : SettingsCategory.appearance;
+        }
+        Commands.settings-pane = -1;
+    }
+    private property <bool> narrow: root.width < 670px;
+    title: @tr("Settings");
+    card-width: 780px;
+    row-spacing: 10px;
+
+    if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError { }
+    GridLayout {
+        spacing: 10px;
+        VerticalLayout {
+            row: 0;
+            col: 0;
+            preferred-width: root.narrow ? 0px : 165px;
+            max-width: root.narrow ? 10000px : 165px;
+            horizontal-stretch: root.narrow ? 1 : 0;
+            alignment: start;
+            Segmented {
+                for item[i] in [
+                    { label: @tr("Appearance"), pane: SettingsCategory.appearance },
+                    { label: @tr("Security"), pane: SettingsCategory.security },
+                    { label: @tr("Connection"), pane: SettingsCategory.network },
+                    { label: @tr("Payments"), pane: SettingsCategory.payments },
+                    { label: @tr("Recovery"), pane: SettingsCategory.recovery },
+                    { label: @tr("Updates"), pane: SettingsCategory.updates },
+                ]: category-button := Segment {
+                    row: root.narrow ? floor(i / 2) : i;
+                    col: root.narrow ? mod(i, 2) : 0;
+                    text: item.label;
+                    selected: root.category == item.pane;
+                    horizontal-stretch: 1;
+                    clicked => { root.category = item.pane; }
+                }
+            }
+        }
+        VerticalLayout {
+            row: root.narrow ? 1 : 0;
+            col: root.narrow ? 0 : 1;
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            alignment: start;
+            if root.category == SettingsCategory.appearance: SettingsSection {
+                heading: @tr("Appearance");
+                // 0.5.2B: two interfaces in one program; Прибор is the stable one
+                if !Device.phone: Muted { text: @tr("Interface"); font-weight: 600; }
+                if !Device.phone: HorizontalLayout {
+                    spacing: 8px;
+                    for f[i] in [false, true]: Rectangle {
+                        height: 60px;
+                        horizontal-stretch: 1;
+                        border-radius: Theme.corner(12px);
+                        background: Theme.card;
+                        border-width: 1px;
+                        border-color: Theme.flow == f ? Theme.text : Theme.line;
+                        accessible-role: button;
+                        accessible-label: i == 0 ? @tr("Instrument") + " · " + @tr("Stable") : @tr("Stream") + " · " + @tr("In active testing");
+                        accessible-checked: Theme.flow == f;
+                        accessible-action-default => { Theme.flow = f; Settings.save(); }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 3px;
+                            Text { text: i == 0 ? @tr("Instrument") : @tr("Stream"); color: Theme.text; font-size: 14px; font-weight: 600; horizontal-alignment: center; }
+                            Text { text: i == 0 ? @tr("Stable") : @tr("In active testing"); color: i == 0 ? Theme.muted : Theme.warn; font-size: 12px; horizontal-alignment: center; }
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { Theme.flow = f; Settings.save(); } }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    // 0.4.9A: Прибор is the only theme; its colour is the choice
+                    if !Theme.flow: AppearanceOption { label: @tr("Colour"); value: Theme.tint-label; choose => { Theme.next(); Settings.save(); } }
+                    AppearanceOption { label: @tr("Language"); value: Settings.language.to-uppercase(); choose => { Settings.choose-language = true; } }
+                }
+                // 0.5.2A «Лента»: the colours as tiles, B/W first
+                if Theme.flow: HorizontalLayout {
+                    spacing: 8px;
+                    for t[i] in [Tint.mono, Tint.cyan, Tint.honey, Tint.emerald]: Rectangle {
+                        height: 64px;
+                        horizontal-stretch: 1;
+                        border-radius: Theme.corner(12px);
+                        background: Theme.card;
+                        border-width: 1px;
+                        border-color: Theme.tint == t ? Theme.text : Theme.line;
+                        accessible-role: button;
+                        accessible-label: i == 0 ? @tr("B/W") : i == 1 ? @tr("Cyan") : i == 2 ? @tr("Honey") : @tr("Emerald");
+                        accessible-checked: Theme.tint == t;
+                        accessible-action-default => { Theme.tint = t; Settings.save(); }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            HorizontalLayout { alignment: center; Rectangle { width: 20px; height: 20px; border-radius: 10px; background: i == 0 ? #ECEDEE : i == 1 ? #6FE0FF : i == 2 ? #FFC61A : #3DDC97; } }
+                            Text { text: i == 0 ? @tr("B/W") : i == 1 ? @tr("Cyan") : i == 2 ? @tr("Honey") : @tr("Emerald"); color: Theme.text; font-size: 12px; horizontal-alignment: center; }
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { Theme.tint = t; Settings.save(); } }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                HorizontalLayout {
+                    alignment: start;
+                    font-license := Btn {
+                        size: S;
+                        text: @tr("Font license");
+                        clicked => {
+                            Help.title = @tr("Font license");
+                            Help.text = Settings.font-license;
+                            Help.open = true;
+                        }
+                    }
+                }
+            }
+            if root.category == SettingsCategory.security: SettingsSection {
+                heading: @tr("Security");
+                SettingsEntry {
+                    note: Device.phone ? @tr("Change the password, see the words again, delete the wallet from this phone")
+                        : @tr("Change the password, see the words again, delete the wallet from this computer");
+                    action: @tr("Password and words");
+                    run => { root.open(7); }
+                }
+                if Settings.screenshots-switch: VerticalLayout {
+                    spacing: 4px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: @tr("Allow screenshots"); color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                        VerticalLayout {
+                            alignment: center;
+                            ToggleChip {
+                                text: Settings.screenshots-allowed ? @tr("On") : @tr("Off");
+                                accessible-label: @tr("Allow screenshots");
+                                selected: Settings.screenshots-allowed;
+                                clicked => {
+                                    Settings.screenshots-allowed = !Settings.screenshots-allowed;
+                                    Settings.save();
+                                }
+                            }
+                        }
+                    }
+                    Muted { text: @tr("The words and the password pages stay protected."); wrap: word-wrap; }
+                }
+                SettingsEntry {
+                    note: @tr("File permissions");
+                    action: @tr("Check access");
+                    run => { root.check-access(); }
+                }
+                if root.files-path != "" || root.guard-path != "": WalletPaths {
+                    files-path: root.files-path;
+                    guard-path: root.guard-path;
+                }
+            }
+            if root.category == SettingsCategory.network: SettingsSection {
+                heading: @tr("Connection");
+                if ConnectionCheck.available: SettingsEntry {
+                    note: ConnectionCheck.status;
+                    action: @tr("Check the connection");
+                    run => { ConnectionCheck.begin(); }
+                }
+                if ConnectionCheck.available && ConnectionCheck.direct-active: SettingsEntry {
+                    note: ConnectionCheck.offer;
+                    action: @tr("Back to Tor");
+                    run => { ConnectionCheck.return-tor(); }
+                }
+                if ConnectionCheck.available && ConnectionCheck.direct-active: HorizontalLayout {
+                    spacing: 8px;
+                    Muted { text: @tr("Don't ask again, work directly"); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    ToggleChip {
+                        text: ConnectionCheck.no-ask ? @tr("On") : @tr("Off");
+                        selected: ConnectionCheck.no-ask;
+                        accessible-label: @tr("Don't ask again, work directly");
+                        clicked => { ConnectionCheck.remember-direct(!ConnectionCheck.no-ask); }
+                    }
+                }
+                if ConnectionCheck.available: HorizontalLayout {
+                    spacing: 8px;
+                    Muted { text: @tr("Start with bridges where Tor is blocked"); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    ToggleChip {
+                        text: ConnectionCheck.blocked ? @tr("On") : @tr("Off");
+                        selected: ConnectionCheck.blocked;
+                        accessible-label: @tr("Start with bridges where Tor is blocked");
+                        clicked => { ConnectionCheck.choose(!ConnectionCheck.blocked, false); }
+                    }
+                }
+                if ConnectionCheck.available && ConnectionCheck.error != "": Muted { text: ConnectionCheck.error; wrap: word-wrap; }
+                SettingsEntry {
+                    note: @tr("Bridges, for where Tor is blocked");
+                    action: @tr("Tor bridges");
+                    run => { root.bridges(); }
+                }
+                SettingsEntry {
+                    note: @tr("Connection and relay addresses for Nostr");
+                    action: @tr("Nostr relays");
+                    run => { root.relays(); }
+                }
+                SettingsEntry {
+                    note: @tr("How far the wallet has checked the network, and what its programs say");
+                    action: @tr("Details");
+                    run => { root.open(15); }
+                }
+                // Прибор: the modules are switched here too, not only in the connection window
+                if Theme.instrument && (Marketplace.board-available || Marketplace.exchange-available): ModuleSettings {}
+            }
+            if root.category == SettingsCategory.payments: SettingsSection {
+                heading: @tr("Payments");
+                // 0.5.2: what the Tor / By hand switch of the main screen did
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: @tr("Always send by hand"); color: Theme.text; wrap: word-wrap; }
+                        Muted { text: @tr("Every payment is a Slatepack text you pass on yourself; the wallet delivers none by itself. Receiving does not change."); font-size: 12px; wrap: word-wrap; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        send-by-hand := ToggleChip {
+                            text: Settings.by-hand ? @tr("On") : @tr("Off");
+                            accessible-label: @tr("Always send by hand");
+                            selected: Settings.by-hand;
+                            clicked => { Settings.by-hand = !Settings.by-hand; Settings.save(); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: @tr("Sign contacts' replies automatically"); color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
+                    VerticalLayout {
+                        alignment: center;
+                        ToggleChip {
+                            text: Settings.auto-finalize-contacts ? @tr("On") : @tr("Off");
+                            accessible-label: @tr("Sign contacts' replies automatically");
+                            selected: Settings.auto-finalize-contacts;
+                            clicked => { Settings.auto-finalize-contacts = !Settings.auto-finalize-contacts; Settings.save(); }
+                        }
+                    }
+                }
+                if root.live: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: @tr("Show addresses for other networks"); color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
+                        VerticalLayout {
+                            alignment: center;
+                            ToggleChip {
+                                text: Settings.other-coins-enabled ? @tr("On") : @tr("Off");
+                                accessible-label: @tr("Show addresses for other networks");
+                                selected: Settings.other-coins-enabled;
+                                clicked => {
+                                    Settings.other-coins-enabled = !Settings.other-coins-enabled;
+                                    Settings.save();
+                                }
+                            }
+                        }
+                    }
+                    if Settings.other-coins-enabled: Btn {
+                        text: @tr("Receive other coins");
+                        clicked => { root.open(24); }
+                    }
+                }
+            }
+            if root.category == SettingsCategory.recovery: SettingsSection {
+                heading: @tr("Recovery");
+                Muted { text: @tr("The recovery words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."); }
+                Heading { text: @tr("Message key"); font-size: 14px; }
+                SettingsEntry {
+                    note: root.has-key ? @tr("Show the key to carry it to another wallet, or bring one from there")
+                        : @tr("Bring the key from another wallet");
+                    action: @tr("Message key");
+                    run => { root.open(26); }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                Heading { text: @tr("Contact book"); font-size: 14px; }
+                SettingsAction {
+                    label: @tr("Save the contact book…");
+                    explanation: @tr("One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again.");
+                    run => { root.save-book(); }
+                }
+                if Files.export-kind == "book" && Files.export-note != "": Muted { text: Files.export-note; }
+                book-action := SettingsAction {
+                    label: @tr("Bring a contact book");
+                    explanation: @tr("Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are.");
+                    run => { root.book-adding = !root.book-adding; }
+                }
+                if root.book-adding: TextBox { label: @tr("Contact cards (grinsight:contact?…)"); hint: "grinsight:contact?…"; text <=> root.book-text; box-height: 110px; }
+                if root.book-adding: HorizontalLayout {
+                    spacing: 8px;
+                    Btn { kind: primary; size: L; busy: root.book-busy; busy-text: @tr("Saving…"); text: @tr("Add these contacts"); horizontal-stretch: 1;
+                        clicked => { if (!root.book-busy) { root.add-book(root.book-text); } } }
+                    Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-adding = false; root.book-text = ""; } }
+                }
+                if root.book-note != "": Text { text: root.book-note; color: root.book-good ? Theme.accent : Theme.warn; font-size: 14px; wrap: word-wrap; }
+                // 0.5.2B: a sealed copy of the cards on Nostr, which the words bring back
+                if Marketplace.backup-available: Rectangle { height: 1px; background: Theme.line; }
+                if Marketplace.backup-available: HorizontalLayout {
+                    spacing: 8px;
+                    Heading { text: @tr("A copy on Nostr"); font-size: 14px; horizontal-stretch: 1; vertical-alignment: center; }
+                    ToggleChip {
+                        text: Marketplace.backup-on ? @tr("On") : @tr("Off");
+                        selected: Marketplace.backup-on;
+                        accessible-label: @tr("A copy on Nostr");
+                        clicked => {
+                            if Marketplace.backup-on { root.backup-leaving = true; root.backup-asking = false; } else { root.backup-asking = true; root.backup-leaving = false; }
+                        }
+                    }
+                }
+                if Marketplace.backup-available: Muted { text: @tr("A sealed copy of the contact cards on Nostr relays: after a restore from the words, they come back. No messages, no message key."); wrap: word-wrap; }
+                if Marketplace.backup-available && root.backup-asking: VerticalLayout {
+                    spacing: 8px;
+                    Muted { text: @tr("The copy is sealed with keys made from your words and goes through Tor. Relays see one key that now and then writes one sealed record of one size; they cannot read it. Whoever has your words can read it, as they can take your money."); wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Btn { kind: primary; text: @tr("Turn the copy on"); clicked => { root.backup-asking = false; Marketplace.backup("on", true); } }
+                        Btn { text: @tr("Cancel"); clicked => { root.backup-asking = false; } }
+                    }
+                }
+                if Marketplace.backup-available && root.backup-leaving: VerticalLayout {
+                    spacing: 8px;
+                    Muted { text: @tr("Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."); wrap: word-wrap; }
+                    if Marketplace.backup-found > 0: Text { text: @tr("The copy holds contacts that are not in the book: they will be gone with it."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Btn { kind: primary; text: @tr("Turn the copy off"); clicked => { root.backup-leaving = false; Marketplace.backup("off", true); } }
+                        Btn { text: @tr("Cancel"); clicked => { root.backup-leaving = false; } }
+                    }
+                }
+                if Marketplace.backup-available && Marketplace.backup-note != "": Muted { text: Marketplace.backup-note; wrap: word-wrap; }
+                if Marketplace.backup-available && Marketplace.backup-found > 0: HorizontalLayout {
+                    spacing: 8px;
+                    Muted { text: @tr("The copy holds contacts that are not in the book: {}.", Marketplace.backup-found); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    Btn { kind: primary; text: @tr("Bring them back"); clicked => { Marketplace.backup("restore", false); } }
+                }
+                if Marketplace.backup-available: SettingsAction {
+                    label: @tr("Look for a copy on Nostr");
+                    explanation: @tr("After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks. A contact removed from the book stays in the copy and can be offered again.");
+                    run => { Marketplace.backup("look", false); }
+                }
+                // what earlier versions left behind: shown only while it exists
+                if root.live && (root.checkpoint-has-waypoint || root.checkpoint-can-decline || root.checkpoint-can-retry): Rectangle { height: 1px; background: Theme.line; }
+                if root.live && root.available && root.checkpoint-has-waypoint: SettingsAction {
+                    label: @tr("Remove comparison point");
+                    explanation: @tr("Archive this comparison point? The wallet will stop checking this block against your other device.");
+                    run => { root.confirmation = 5; }
+                }
+                if root.live && root.available && root.checkpoint-can-decline: SettingsAction {
+                    label: @tr("Do not save the transfer file");
+                    explanation: @tr("Discard the saved index for the transfer file? You can still use the verified checkpoint on this device.");
+                    run => { root.confirmation = 6; }
+                }
+                if root.live && root.available && root.checkpoint-can-retry: SettingsAction {
+                    label: @tr("Retry the transfer file");
+                    explanation: @tr("Ask peers for the headers needed to prepare the transfer file.");
+                    run => { root.retry-transfer(); }
+                }
+                if root.checkpoint-export-result != "": Text {
+                    text: root.checkpoint-export-result;
+                    color: root.checkpoint-export-success ? Theme.accent : Theme.warn;
+                    font-size: 15px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                    accessible-label: root.checkpoint-export-result;
+                }
+                if root.confirmation != 0: VerticalLayout {
+                    spacing: 6px;
+                    Muted { text: root.confirmation == 5 ? @tr("Archive this comparison point? The wallet will stop checking this block against your other device.")
+                        : @tr("Discard the saved index for the transfer file? You can still use the verified checkpoint on this device."); }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Btn {
+                            kind: primary;
+                            size: L;
+                            text: root.confirmation == 5 ? @tr("Remove comparison point") : @tr("Do not save the transfer file");
+                            horizontal-stretch: 1;
+                            clicked => {
+                                if root.confirmation == 5 { root.remove-waypoint(); }
+                                else if root.confirmation == 6 { root.decline-transfer(); }
+                                root.confirmation = 0;
+                            }
+                        }
+                        Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.confirmation = 0; } }
+                    }
+                }
+                if root.file-action == 1: Muted { text: @tr("Importing checkpoint…"); }
+                if root.file-action == 2: Muted { text: @tr("Saving checkpoint…"); }
+                if root.submitting: Muted { text: @tr("Saving your startup choice…"); }
+                if root.feedback != "": Muted { text: root.feedback; }
+            }
+            if root.category == SettingsCategory.updates: SettingsSection {
+                heading: @tr("Updates");
+                if ReleaseNews.available: ReleaseOption { }
+                if ReleaseNews.available: Rectangle { height: 1px; background: Theme.line; }
+                if ReleaseNews.available: SettingsEntry {
+                    note: @tr("Installed {}", root.version);
+                    action: @tr("Release details");
+                    run => { ReleaseNews.link-error = false; ReleaseNews.menu-open = true; }
+                }
+                if !ReleaseNews.available: Muted { text: @tr("Update settings are unavailable in this build."); }
+            }
+        }
+    }
+}

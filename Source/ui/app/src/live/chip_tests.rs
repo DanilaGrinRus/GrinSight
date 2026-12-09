@@ -107,7 +107,7 @@ fn the_sign_to_show_a_text_stands_only_where_there_is_one() {
 /// The pending amount has a larger type size than a regular status chip.
 #[test]
 fn the_incoming_amount_uses_the_larger_chip_size() {
-    let app = include_str!("../../ui/app.slint");
+    let app = crate::APP_SLINT;
     assert!(app.contains("Chip { text: root.incoming; text-size: 15px; }"));
     assert!(include_str!("../../ui/parts.slint").contains("in property <length> text-size: 13px;"));
 }
