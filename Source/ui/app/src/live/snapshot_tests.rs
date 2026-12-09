@@ -1,0 +1,816 @@
+use super::*;
+
+/// "All payments" offers the Slatepack text again only where the wallet
+/// can give it: a payment prepared by hand that still waits for its
+/// reply. Not one sent to a contact, not a signed one, not an invoice.
+#[test]
+fn the_text_is_offered_again_only_where_there_is_one() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::Model;
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let row = |op: &str, state: &str, to: Option<&str>, invoice: bool, locked: bool| SendRow {
+        op: op.into(), state: state.into(), amount: 1_000_000_000, fee: 23_000_000, held: false, invoice, locked, session_expired: false, to: to.map(str::to_string), kernel_height: None, signed: false,
+        made: None,
+        slate_id: String::new(),
+        replaces: None,
+        replaced_by: None,
+        direct: false,
+        ..SendRow::default()
+    };
+    let same = || View {
+        sends: vec![
+            row("a", "prepared", None, false, false),
+            row("b", "prepared", Some("key"), false, false),
+            SendRow { kernel_height: Some(5), ..row("c", "confirmed", None, false, false) },
+            row("d", "prepared", None, true, false),
+            row("e", "prepared", None, false, true),
+            SendRow { made: Some(8), ..row("g", "cancelled", None, false, false) },
+        ],
+        incoming: vec![IncomingRow { value: 5, status: "confirmed".into(), slate_id: "f".into(), kernel_height: Some(9), ..IncomingRow::default() }],
+        found: vec![FoundRow { value: 3, height: 7, ..FoundRow::default() }],
+        history_tip: Some(20),
+        k_conf: 10,
+        ..View::default()
+    };
+    apply(&app, same());
+    // O49: by time, whatever the kind. What is still under way stands
+    // on top (e, d, b, a); then the incoming payment in block 9, the
+    // cancelled one made at block 8, the money without a record in
+    // block 7, the payment in block 5.
+    let lines: Vec<(String, bool)> = app.get_all_ops().iter().map(|o| (o.amount.to_string(), o.show)).collect();
+    let shown: Vec<bool> = lines.iter().map(|l| l.1).collect();
+    // O55: the one sent to a contact (b) opens from its line as well - to be cancelled there
+    assert_eq!(shown, vec![false, false, true, true, false, false, false, false]);
+    assert_eq!(lines.get(4).map(|l| l.0.as_str()), Some("+0.000000005"));
+    assert_eq!(lines.get(6).map(|l| l.0.as_str()), Some("+0.000000003"), "money that came with no record has its line");
+    assert_eq!(app.get_all_ops().iter().nth(6).map(|o| o.sub.to_string()).as_deref(), Some("in a block · the wallet is catching up with the tip · no payment record"), "this wallet is not at the tip");
+    assert_eq!(with(|f| f.op_rows.get(3).cloned()), Some(OpRef::Send("a".into())));
+    assert_eq!((app.get_ops_hidden(), app.get_op_contacts().iter().count()), (0, 0));
+    // O50: hidden through block 7, the two that ended by then are left
+    // out of the lists and counted; what is under way and what came
+    // after stay, each with the same way back to its text
+    crate::set_history_hidden(7);
+    apply(&app, same());
+    crate::set_history_hidden(0);
+    let amounts: Vec<String> = app.get_all_ops().iter().map(|o| o.amount.to_string()).collect();
+    assert_eq!((amounts.len(), app.get_ops_hidden()), (6, 2), "{amounts:?}");
+    assert!(!amounts.contains(&"+0.000000003".to_string()));
+    assert_eq!(with(|f| f.op_rows.get(3).cloned()), Some(OpRef::Send("a".into())));
+    // the table: the block in digits or a dash, and the direction
+    let first = app.get_all_ops().iter().next().map(|o| (o.block.to_string(), o.incoming));
+    let fifth = app.get_all_ops().iter().nth(4).map(|o| (o.block.to_string(), o.incoming));
+    assert_eq!((first, fifth), (Some(("—".to_string(), false)), Some(("9".to_string(), true))));
+    Ok(())
+}
+
+/// O67: a starting point more than 30 000 blocks below the checked
+/// chain is offered anew under "Waiting for you" - and no longer once
+/// one was made in this opening; a nearer one is only spoken of next to
+/// the button. Nothing is made without the owner.
+#[test]
+fn an_old_starting_point_is_offered_anew() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::Model;
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let says = |words: &str| crate::sync::Facts { answered: true,
+        chain: crate::sync::Part { configured: true, phase: "ready".into(), problem: words.into(), ..crate::sync::Part::default() },
+        checkpoint: checkpoint::Summary::read(&json!({"origin":"release"})),
+        ..crate::sync::Facts::default() };
+    let offered = |app: &App| app.get_waiting().iter().filter(|w| w.who == "Starting point").map(|w| (w.what.to_string(), w.action.to_string())).collect::<Vec<_>>();
+    apply(&app, View { sync: says("headers verified to 4150000 from a release starting point (4115520)"), ..View::default() });
+    assert_eq!(offered(&app), [("is 34 480 blocks below the checked chain — with a new one the wallet opens faster next time".to_string(), "Make a new point".to_string())]);
+    assert!(app.get_point_hint().contains("noticeably faster"));
+    assert_eq!(with(|f| f.waits.iter().filter(|w| matches!(w, Wait::Point(34_480))).count()), 1);
+    // nearer than that: spoken of, not offered
+    apply(&app, View { sync: says("headers verified to 4140000 from a release starting point (4115520)"), ..View::default() });
+    assert!(offered(&app).is_empty() && app.get_point_hint().contains("some time"));
+    apply(&app, View { sync: says("headers verified to 4120000 from a release starting point (4115520)"), ..View::default() });
+    assert!(offered(&app).is_empty() && app.get_point_hint().contains("almost nothing"));
+    // made in this opening: not offered again, though the chain process still counts from the old one
+    with(|f| f.point_made = Some("4 147 200".into()));
+    apply(&app, View { sync: says("headers verified to 4150000 from a release starting point (4115520)"), ..View::default() });
+    assert!(offered(&app).is_empty());
+    app.set_point_good(true);
+    say_again(&app);
+    assert_eq!(app.get_point_note(), "Your own starting point is made: block 4 147 200. The wallet starts from it at the next unlock.");
+    Ok(())
+}
+
+/// O65: the check code is shown only as six of the wallet's own words;
+/// and the address a payment names is said against the saved one.
+#[test]
+fn the_check_code_and_the_address_of_a_payment() {
+    assert_eq!(code_line(&json!({"words": ["able", "bird", "cat", "dog", "egg", "fox"]})), "able – bird – cat – dog – egg – fox");
+    for bad in [json!({"words": ["able", "bird", "cat", "dog", "egg"]}), json!({"words": ["able", "bird", "cat", "dog", "egg", "<b>"]}), json!({"words": ["able", "bird", "cat", "dog", "egg", ""]}), json!({})] {
+        assert_eq!(code_line(&bad), "", "{bad}");
+    }
+    assert_eq!(address_note(None, false, "grin1a"), "Address declared in the payment");
+    assert_eq!(address_note(Some("grin1a"), false, "grin1a"), "Address declared in the payment");
+    assert_eq!(address_note(Some("grin1a"), true, "grin1a"), "The address of the payment is the one you checked with this contact");
+    assert_eq!(address_note(Some("grin1a"), false, "grin1b"), "The payment names another address than the one saved for this contact");
+    assert!(address_note(Some("grin1a"), true, "grin1b").starts_with("Careful: the payment names another address"));
+}
+
+/// O64: the text pasted for an invoice made here has to be a payer's
+/// answer, and in the window of an invoice - the answer to that one.
+#[test]
+fn the_answer_to_an_invoice_is_checked_before_the_wallet_is_asked() {
+    let id = || Some("aa".to_string());
+    assert_eq!(invoice_answer(Some("I2"), id(), Some("aa")), Ok("aa".to_string()));
+    assert_eq!(invoice_answer(Some("I2"), id(), None), Ok("aa".to_string()));
+    assert_eq!(invoice_answer(Some("I2"), id(), Some("bb")), Err("This answers another invoice"));
+    assert_eq!(invoice_answer(Some("I2"), None, None), Err("The answer does not name its invoice"));
+    for stage in [Some("S1"), Some("S2"), Some("I1"), Some("unknown"), None] {
+        assert_eq!(invoice_answer(stage, id(), Some("aa")), Err("This is not a payer's answer to an invoice"), "{stage:?}");
+    }
+}
+
+/// O63: a list of contacts typed as two columns: keys and addresses go
+/// line to line, empty key lines are passed over, an address may be
+/// missing; a wrong line is named and then nothing is asked at all.
+#[test]
+fn a_list_of_contacts_is_read_line_to_line() {
+    let address = address_of_key(&[7; 32], false);
+    let address = address.as_str();
+    let list = contact_list("npub1aa\n\n  npub1bb  \nnpub1cc", &format!("\n\n{address}\n"), false);
+    assert!(list.is_ok(), "{list:?}");
+    let list = list.unwrap_or_default();
+    let seen: Vec<(String, bool)> = list.iter().map(|p| (text(p, "npub").unwrap_or_default(), p.get("address").is_some())).collect();
+    assert_eq!(seen, [("npub1aa".to_string(), false), ("npub1bb".to_string(), true), ("npub1cc".to_string(), false)]);
+    assert_eq!(contact_list("npub1aa\nkey", "", false), Err("Line 2: a message key starts with npub1".to_string()));
+    assert_eq!(contact_list("npub1aa\nnpub1bb", "\ngrin1broken", false), Err("Line 2: the address is broken or of the other network".to_string()));
+    assert_eq!(contact_list("npub1aa", address, true), Err("Line 1: the address is broken or of the other network".to_string()), "an address of the other network");
+    assert_eq!(contact_list(" \n", address, false), Err("There is no message key in the list".to_string()));
+    let many = "npub1x\n".repeat(201);
+    assert_eq!(contact_list(&many, "", false), Err("At most 200 contacts at once".to_string()));
+    assert_eq!(contact_list(&"npub1x\n".repeat(200), "", false).map(|l| l.len()), Ok(200));
+}
+
+/// O73: what a "?" says opens in the help window, never as small print
+/// under the thing; the details are a window too, not a card that
+/// unfolds below the fold; the state stands above the money.
+#[test]
+fn help_and_details_open_in_windows_of_their_own() {
+    let files = [include_str!("../../ui/app.slint"), include_str!("../../ui/flows.slint"), include_str!("../../ui/pages.slint"), include_str!("../../ui/parts.slint")];
+    for text in files {
+        for (at, _) in text.match_indices("Ask {") {
+            let rest = text.get(at..).unwrap_or_default();
+            let one = rest.get(..rest.find('}').unwrap_or(rest.len())).unwrap_or_default();
+            assert!(one.contains("title:") && one.contains("text:"), "an Ask without its words: {one}");
+        }
+        for unfolding in ["ask.open", "if root.asked", "if root.point-asked", "if root.parts-asked"] {
+            assert!(!text.contains(unfolding), "an answer that unfolds in place: {unfolding}");
+        }
+        assert!(!text.contains("sync-details"), "the details unfold in the page");
+    }
+    let app = files[0];
+    assert!(app.contains("if Help.open: Rectangle"));
+    assert!(app.contains("root.sheet == 15: SyncSheet"));
+    assert!(app.contains("root.sheet == 16: SettingsSheet"));
+    // the state is the first thing in the balance card, above "Available"
+    let card = app.get(app.find("component BalanceCard").unwrap_or(0)..).unwrap_or_default();
+    let (state, money) = (card.find("root.verified-chip").unwrap_or(usize::MAX), card.find("@tr(\"Available\")").unwrap_or(0));
+    assert!(state < money);
+    // the top row: the settings and the lock, nothing else
+    assert!(!app.contains("Btn { text: Settings.russian ? \"RU\" : \"EN\""));
+}
+
+#[test]
+fn old_outputs_rescan_acknowledgement_keeps_the_wallet_open() -> Result<(), Box<dyn std::error::Error>> {
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let left = std::rc::Rc::new(std::cell::Cell::new(false));
+    let left_event = left.clone();
+    app.on_leave(move || left_event.set(true));
+    app.set_page(1);
+    finish_output_rescan(&app, Some(&json!({"state":"done"})));
+    assert!(!app.get_search_active());
+    assert!(!app.get_search_feedback().is_empty());
+    app.set_search_submitting(true);
+    finish_output_rescan(&app, Some(&json!({"state":"reading", "next":0})));
+    assert!(app.get_search_active());
+    assert!(!app.get_search_submitting());
+    assert_eq!(app.get_page(), 1);
+    assert!(!left.get(), "scanning outputs cannot lock the wallet");
+    Ok(())
+}
+
+/// Contact actions remain available from the full-width conversation,
+/// with a separate confirmation for deletion. Verification settings
+/// stay in Settings.
+#[test]
+fn contacts_and_their_conversation_are_laid_out_as_agreed() -> crate::checked::TestResult {
+    use crate::checked::Checked;
+    let app = include_str!("../../ui/app.slint").replace("\r\n", "\n");
+    let pages = include_str!("../../ui/pages.slint");
+    let panel = app.get(app.find("component ConversationCard").unwrap_or(0)..).unwrap_or_default();
+    let panel = panel.get(..panel.find("\n}\n").unwrap_or(panel.len())).unwrap_or_default();
+    for sign in ["@tr(\"Send GRIN\")", "Icons.edit; says: @tr(\"Change the contact's details\")", "Icons.trash; says: @tr(\"Delete the contact\")"] {
+        assert!(panel.contains(sign), "{sign}");
+    }
+    assert!(!panel.contains("Sign {"), "the five signs of O63 are gone");
+    assert!(panel.contains("menu := PopupWindow") && pages.contains("menu := PopupWindow"));
+    assert!(!panel.contains("root.remove("), "a contact is never deleted without the window");
+    assert!(app.contains("root.remove-asking >= 0 && root.remove-asking < root.contacts.length: Rectangle"));
+    assert_eq!(app.matches("ask-remove(i) => { root.remove-asking = i; }").count(), 1, "the main screen asks in the window");
+    assert!(!app.contains("ask-remove(i) => { root.contact-remove"));
+    assert!(app.contains("root.menu-for >= 0 && root.menu-for < root.contacts.length: Rectangle"));
+    let link = app.get(app.find("component LinkCard").unwrap_or(0)..).unwrap_or_default();
+    let link = link.get(..link.find("\n}\n").unwrap_or(link.len())).unwrap_or_default();
+    assert!(!link.contains("make-point"), "the own point is not on the main screen");
+    let sync = app.get(app.find("component SyncSheet").unwrap_or(0)..).unwrap_or_default();
+    let sync = sync.get(..sync.find("\n}\n").unwrap_or(sync.len())).unwrap_or_default();
+    let settings = app.split("component SettingsSheet inherits Sheet").nth(1).checked()?.split("\n}\n").next().checked()?;
+    // 0.5.2: Recovery keeps the message key and the contact book; of the
+    // checkpoint tools only what earlier versions left behind is undone there
+    let actions = ["save-book", "remove-waypoint", "decline-transfer", "retry-transfer"];
+    for action in actions {
+        assert!(settings.contains(&format!("root.{action}()")));
+        assert!(!sync.contains(action));
+    }
+    for gone in ["recheck-history", "choose-comparison", "make-point", "save-checkpoint", "restore-release", "import-checkpoint", "rescan-outputs"] {
+        assert!(!settings.contains(gone), "{gone} is back in Settings");
+    }
+    // 0.5.2B: and "Look for a copy on Nostr"
+    assert!(settings.contains("Marketplace.backup(\"look\", false)"));
+    assert_eq!(settings.matches("SettingsAction {").count(), actions.len() + 2, "the actions, “Bring a contact book” and the copy on Nostr");
+    assert_eq!(settings.matches("explanation: @tr(").count(), actions.len() + 2);
+    Ok(())
+}
+
+/// The host starts at zero on unlock, including when delivery beats the first UI refresh.
+#[test]
+fn new_messages_are_counted_from_what_was_seen() {
+    let mut seen = std::collections::BTreeMap::<String, ReadMark>::new();
+    assert_eq!(unread(&mut seen, "a", 4), 4, "arrivals before the first refresh are unread");
+    seen.entry("a".into()).or_default().acknowledge(4);
+    assert_eq!(unread(&mut seen, "a", 4), 0);
+    assert_eq!(unread(&mut seen, "a", 6), 2);
+    seen.entry("a".into()).or_default().acknowledge(5);
+    assert_eq!(unread(&mut seen, "a", 6), 1, "older list cannot acknowledge the newer message");
+    seen.entry("a".into()).or_default().acknowledge(7);
+    assert_eq!(unread(&mut seen, "a", 6), 0, "a summary behind the actual display is harmless");
+    assert_eq!(unread(&mut seen, "a", 8), 1);
+    assert_eq!(unread(&mut seen, "a", 3), 3, "a new session starts at zero");
+    seen.entry("a".into()).or_default().acknowledge(3);
+    assert_eq!(unread(&mut seen, "a", 5), 2);
+    assert_eq!(unread(&mut seen, "b", 9), 9);
+}
+
+#[test]
+fn signed_invoice_notice_expires_on_its_block_timeout_or_lock() -> Result<(), Box<dyn std::error::Error>> {
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let start = Instant::now();
+    let row = |id: &str| IncomingRow { slate_id: id.into(), kernel_height: Some(7), ..Default::default() };
+    show_signed_notice(&app, "first".into(), start);
+    let next = start + Duration::from_secs(1);
+    show_signed_notice(&app, "next".into(), next);
+    expire_signed_notice(&app, start + SIGNED_NOTICE_TIME, &[row("first")]);
+    assert!(!app.get_signed_notice().is_empty());
+    app.set_wait_note("A separate payment error".into());
+    apply(&app, View { incoming: vec![row("next")], history_loaded: true, ..Default::default() });
+    assert!(app.get_signed_notice().is_empty());
+    assert_eq!(app.get_wait_note(), "A separate payment error");
+    show_signed_notice(&app, "offline".into(), next);
+    expire_signed_notice(&app, next + SIGNED_NOTICE_TIME, &[]);
+    assert!(app.get_signed_notice().is_empty());
+    show_signed_notice(&app, "closing".into(), next);
+    end_session(Some(&app));
+    assert!(app.get_signed_notice().is_empty());
+    Ok(())
+}
+
+#[test]
+fn incoming_history_tracks_late_inclusion_reorg_and_reconnect() {
+    let mut row = IncomingRow { abandoned: true, status: "preliminary".into(),
+        kernel_height: Some(100), ..IncomingRow::default() };
+    let late = incoming_words(&row, Some(101), 3, false);
+    assert!(late.0.contains("2"), "{late:?}");
+    assert_eq!(late.1, 2);
+    row.abandoned = false;
+    row.status = "confirmed".into();
+    assert_eq!(incoming_words(&row, Some(110), 3, false).1, 1);
+    assert_eq!(incoming_words(&row, Some(110), 3, true).1, 0);
+    row.abandoned = true;
+    row.kernel_height = None;
+    assert_eq!(incoming_words(&row, Some(99), 3, false).0, tr("abandoned", "брошен"));
+}
+
+#[test]
+fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::Model;
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    wire_chat_reader(&app);
+    let viewport = app.global::<crate::ui::ChatRead>();
+    let reported_visible = || viewport.invoke_displayed("Alice".into(), viewport.get_watermark());
+    app.set_page(4);
+    app.set_sheet(14);
+    let contact = |key: &str| ContactRec {
+        key: key.into(), npub: String::new(), shown: key.into(), raw_name: key.into(),
+        glaux: false, needs_signed_invite: false, address: None, checked: false,
+        phrase: contact_phrase::Phrase::Unavailable,
+    };
+    let view = |summaries| View {
+        contacts_known: true,
+        contacts: ["Alice", "Bob", "Chris"].into_iter().map(contact).collect(),
+        summaries, chat: Some(("Alice".into(), Vec::new())), ..View::default()
+    };
+    let summary = |key: &str, count, last_at, received| ConversationSummary {
+        key: key.into(), count, last_at, received: Some(received),
+    };
+    with(|f| f.chat = Some("Alice".into()));
+    apply(&app, view(Some(vec![summary("Alice", 100, 1, 0)])));
+    assert_eq!(app.get_unread_contacts(), 0);
+    apply(&app, view(Some(vec![summary("Alice", 100, 2, 2), summary("Bob", 1, 3, 0), summary("Chris", 1, 4, 0)])));
+    assert_eq!(app.get_contacts().iter().map(|c| c.unread).collect::<Vec<_>>(), [2, 0, 0]);
+    assert_eq!(app.get_recent_contacts().row_data(0), Some(0), "unread before newer outgoing messages");
+    apply(&app, view(None));
+    assert_eq!(app.get_unread_contacts(), 2);
+    apply(&app, View::default());
+    assert_eq!(app.get_contacts().iter().map(|c| c.unread).collect::<Vec<_>>(), [2, 0, 0],
+        "a failed address-book read keeps all three contacts and the unread badge");
+    app.set_sheet(0);
+    apply(&app, view(None));
+    assert_eq!(app.get_unread_contacts(), 2, "a hidden window cannot clear the badge");
+    app.show()?;
+    apply(&app, view(None));
+    assert_eq!(app.get_unread_contacts(), 2, "a visible window alone cannot clear the badge");
+    app.global::<crate::ui::Settings>().set_choose_language(true);
+    let mut covered = view(None);
+    covered.chat = Some(("Alice".into(), vec![(false, 1, "first".into(), String::new())]));
+    covered.chat_received = Some(1);
+    apply(&app, covered);
+    reported_visible();
+    assert_eq!(app.get_unread_contacts(), 2, "an overlay covers the loaded conversation");
+    app.global::<crate::ui::Settings>().set_choose_language(false);
+    let mut displayed = view(None);
+    displayed.chat = Some(("Alice".into(), vec![(false, 1, "first".into(), String::new())]));
+    displayed.chat_received = Some(1);
+    apply(&app, displayed);
+    #[cfg(target_os = "android")]
+    {
+        reported_visible();
+        assert_eq!(app.get_unread_contacts(), 2, "Android retains the badge until the Activity is ready");
+        crate::mobile_visibility::focus_test_surface();
+    }
+    reported_visible();
+    assert_eq!(app.get_unread_contacts(), 1, "the second incoming message was not in that snapshot");
+    let mut displayed = view(None);
+    displayed.chat = Some(("Alice".into(), vec![(false, 1, "first".into(), String::new()), (false, 2, "second".into(), String::new())]));
+    displayed.chat_received = Some(2);
+    apply(&app, displayed);
+    reported_visible();
+    assert_eq!(app.get_unread_contacts(), 0, "reading the conversation cleared its badge");
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn embedded_chat_shows_confirmed_payment_on_the_same_refresh() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::Model;
+
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    app.set_page(4);
+    let key = "Alice";
+    with(|f| f.chat = Some(key.into()));
+    for _ in 0..2 {
+        apply(&app, View {
+            contacts_known: true,
+            contacts: vec![ContactRec {
+                key: key.into(), npub: String::new(), shown: key.into(), raw_name: key.into(),
+                glaux: false, needs_signed_invite: false, address: None, checked: false,
+                phrase: contact_phrase::Phrase::Unavailable,
+            }],
+            chat: Some((key.into(), Vec::new())),
+            history_loaded: true,
+            history_tip: Some(1000),
+            sends: vec![SendRow {
+                to: Some(key.into()), state: "confirmed".into(), amount: 500_000_000,
+                kernel_height: Some(990), ..Default::default()
+            }],
+            received: vec![ReceivedRow {
+                slate_id: "incoming".into(), from: key.into(), value: 250_000_000, at: 1, auto: false,
+            }],
+            incoming: vec![IncomingRow {
+                slate_id: "incoming".into(), kernel_height: Some(995), ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let lines = app.get_chat_lines();
+        let mut payments = lines.iter().filter(|line| line.kind == 1);
+        assert!(payments.next().is_some_and(|line| line.mine && !line.warn && line.text.contains("0.5")));
+        assert!(payments.next().is_some_and(|line| !line.mine && !line.warn && line.text.contains("0.25")));
+        assert!(payments.next().is_none(), "refreshing again must not duplicate either payment");
+    }
+    Ok(())
+}
+
+/// O75: a payment to the contact stands among the messages by its time,
+/// each day has its line, and only payments to that contact are shown.
+#[test]
+fn payments_and_days_stand_among_the_messages() {
+    let day = 86_400u64;
+    let now = 10 * day + 3_600;
+    let lines: Vec<Said> = vec![(false, 9 * day + 100, "hi".into(), String::new()), (true, 10 * day + 60, "sent".into(), "relay_accepted".into()), (false, now - 60, "got it".into(), String::new())];
+    let send = |to: Option<&str>, state: &str, kernel: Option<u64>| SendRow { to: to.map(str::to_string), state: state.into(), amount: 500_000_000, kernel_height: kernel, ..SendRow::default() };
+    let all = plaques(&[send(Some("k"), "confirmed", Some(990)), send(Some("k"), "cancelled", None), send(None, "confirmed", Some(995)), send(Some("j"), "prepared", None)], Some(1000), now);
+    let pays = all.get("k").cloned().unwrap_or_default();
+    assert_eq!(pays.len(), 1, "a cancelled one and one to nobody are not shown");
+    assert_eq!(pays.first().map(|p| p.at), Some(now - 10 * 60), "ten blocks back, a minute a block");
+    assert!(pays.first().is_some_and(|p| p.state.contains("990") && !p.warn), "a deep payment names its block");
+    assert!(all.get("j").is_some_and(|p| p.first().is_some_and(|p| p.at == now && p.warn)), "under way: now, and not yet in a block");
+    let view = chat_view(&lines, &pays, now, false);
+    let kinds: Vec<i32> = view.iter().map(|l| l.kind).collect();
+    assert_eq!(kinds, [2, 0, 2, 0, 1, 0], "the payment stands between the messages by its time");
+    assert_eq!(view.first().map(|l| l.text.to_string()), Some(day_words(9 * day, now)));
+    assert_eq!(view.get(2).map(|l| l.text.as_str() == tr("Today", "Сегодня")), Some(true));
+    assert_eq!(day_words(9 * day + 5, now), tr("Yesterday", "Вчера"));
+    assert_eq!(day_words(2 * day, now), "03.01.1970");
+    // 0.5.2: a message says its date and time, the year only for another year
+    let shown = chat_time(1_796_535_000, 1_796_540_000);
+    assert!(shown.len() == 11 && shown.as_bytes().get(2) == Some(&b'.') && shown.as_bytes().get(8) == Some(&b':'), "{shown}");
+    assert_eq!(chat_time(2 * day, 1_796_540_000).len(), 16);
+
+    // 0.5.0: what the contact sent stands in the same conversation, on the contact's side
+    let got = |slate: &str, from: &str, at: u64, auto: bool| ReceivedRow { slate_id: slate.into(), from: from.into(), value: 1_250_000_000, at, auto };
+    let kept = |slate: &str, kernel: Option<u64>, abandoned: bool| IncomingRow { slate_id: slate.into(), value: 1_250_000_000, kernel_height: kernel, abandoned, ..IncomingRow::default() };
+    let mut all = plaques(&[send(Some("k"), "confirmed", Some(990))], Some(1000), now);
+    received_plaques(&mut all,
+        &[got("in-block", "k", now - 5_000, false), got("auto", "k", now - 30, true), got("let-go", "k", now - 20, false), got("other", "j", now - 10, false), got("nobody", "", now, false)],
+        &[kept("in-block", Some(995), false), kept("let-go", None, true), kept("other", None, false)], Some(1000), 10, false, now);
+    let pays = all.get("k").cloned().unwrap_or_default();
+    assert_eq!(pays.iter().map(|p| p.incoming).collect::<Vec<_>>(), [false, true, true], "the one let go is not shown");
+    let in_block = pays.get(1).cloned().unwrap_or_default();
+    assert_eq!((in_block.at, in_block.warn), (now - 5 * 60, false), "its block gives its time");
+    assert!(in_block.text.contains("1.25"), "{}", in_block.text);
+    let auto = pays.get(2).cloned().unwrap_or_default();
+    assert_eq!((auto.at, auto.warn, auto.state.as_str()), (now - 30, false, tr("accepted automatically", "принят автоматически")));
+    assert!(all.get("j").is_some_and(|p| p.first().is_some_and(|p| p.incoming && p.warn)), "answered, not in a block yet");
+    assert!(!all.contains_key(""));
+    let view = chat_view(&lines, &pays, now, false);
+    let sides: Vec<(i32, bool)> = view.iter().filter(|l| l.kind == 1).map(|l| (l.kind, l.mine)).collect();
+    assert_eq!(sides, [(1, true), (1, false), (1, false)], "sent is mine, received is theirs");
+}
+
+/// Completed and pending replacements from older wallets remain readable in history.
+#[test]
+fn a_payment_taken_back_says_so() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::Model;
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let row = |op: &str, state: &str| SendRow { op: op.into(), state: state.into(), amount: 2_000_000_000, fee: 23_000_000, signed: true, slate_id: format!("s-{op}"), ..SendRow::default() };
+    let plain = SendRow { direct: true, ..row("p", "finalized") };
+    let going = SendRow { replaced_by: Some("b".into()), ..row("a", "finalized") };
+    let taking = SendRow { replaces: Some("a".into()), ..row("b", "finalized") };
+    let all = [plain.clone(), going.clone(), taking.clone()];
+    assert_eq!(back_words(&plain, &all), None);
+    assert_eq!(back_words(&going, &all), Some("being taken back — one of the two will be in a block"));
+    assert_eq!(back_words(&taking, &all), None);
+    let unresolved = [SendRow { state: "contested".into(), ..going.clone() },
+                      SendRow { state: "contested".into(), ..taking.clone() }];
+    assert_eq!((back_words(&unresolved[0], &unresolved), back_words(&unresolved[1], &unresolved)), (None, None));
+    // the taking back is in a block
+    let won = [SendRow { state: "contested".into(), replaced_by: None, ..going.clone() }, SendRow { state: "confirmed".into(), ..taking.clone() }];
+    assert_eq!((back_words(&won[0], &won), back_words(&won[1], &won)), (Some("taken back — the money is yours again"), None));
+    // the first payment is
+    let lost = [SendRow { state: "confirmed".into(), replaced_by: None, ..going.clone() }, SendRow { state: "dead".into(), ..taking.clone() }];
+    assert_eq!((back_words(&lost[0], &lost), back_words(&lost[1], &lost)), (None, Some("did not work: the payment reached a block first")));
+    // a contested payment nothing replaced keeps the usual words
+    assert_eq!(back_words(&row("c", "contested"), &[row("c", "contested")]), None);
+
+    let incoming = vec![IncomingRow { value: 1, status: "waiting".into(), slate_id: "s-b".into(), ..IncomingRow::default() }];
+    let to_contact = SendRow { signed: false, to: Some("key".into()), ..row("u", "prepared") };
+    apply(&app, View { sends: vec![plain, going, taking, to_contact], incoming, history_tip: Some(20), k_conf: 10, ..View::default() });
+    let rows = with(|f| f.op_rows.clone());
+    assert!(rows.iter().filter(|r| matches!(r, OpRef::Signed { .. })).all(|r| !r.cancels()));
+    assert!(rows.contains(&OpRef::Send("u".into())));
+    assert_eq!(with(|f| f.direct_ops.iter().cloned().collect::<Vec<_>>()), ["p"]);
+    let names: Vec<String> = app.get_all_ops().iter().map(|o| o.who.to_string()).collect();
+    assert!(names.contains(&"To yourself: taking a payment back".to_string()), "{names:?}");
+    assert_eq!(names.len(), 4, "its arrival has no line of its own");
+    // O60: the doubt about Tor reaches the window to sign, with the ways out
+    let down = crate::sync::Facts { answered: true, transport: crate::sync::Part { configured: true, phase: "down".into(), ..crate::sync::Part::default() }, ..crate::sync::Facts::default() };
+    apply(&app, View { sync: down.clone(), ..View::default() });
+    assert!(app.get_sign_tor_doubt().starts_with("Tor is not working on this device now. A payment signed now may wait"), "{}", app.get_sign_tor_doubt());
+    assert!(!app.get_sign_bridges_offered(), "there is no probe helper on this test setup");
+    apply(&app, View { sync: crate::sync::Facts { tor_off: true, ..down.clone() }, ..View::default() });
+    assert_eq!(app.get_sign_tor_doubt(), "");
+    crate::set_direct(true);
+    apply(&app, View { sync: down, ..View::default() });
+    crate::set_direct(false);
+    assert_eq!(app.get_sign_tor_doubt(), "", "agreed for everything: nothing to ask");
+    assert_eq!((resend_params("ab", true), resend_params("ab", false)), (json!({"op": "ab", "direct": true}), json!({"op": "ab"})));
+    // K198: the kept agreement is said only where it matters
+    assert!(direct_note(true, true, false).starts_with("You agreed"));
+    assert_eq!((direct_note(true, false, false), direct_note(false, true, false), direct_note(true, true, true)), ("", "", ""));
+    Ok(())
+}
+
+/// K196: a payment the wallet made to itself - collecting outputs - is
+/// one line: what left is the fee, and its arrival has no line of its
+/// own. Another payment under another number is not touched, and what
+/// the owner is asked says how many, into what, and for what fee.
+#[test]
+fn a_payment_to_itself_is_one_line() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::Model;
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let send = |op: &str, slate: &str| SendRow { op: op.into(), state: "confirmed".into(), amount: 7_987_000_000, fee: 13_000_000, kernel_height: Some(50), slate_id: slate.into(), ..SendRow::default() };
+    // blocks well above anything another test hides the history through (O50): that setting is one for the program
+    let came = |slate: &str, value: u64| IncomingRow { value, status: "confirmed".into(), slate_id: slate.into(), kernel_height: Some(50), ..IncomingRow::default() };
+    let sends = vec![send("a", "s1"), send("b", "s2"), send("c", "")];
+    // K200: the sender's text is offered for the payment whose text the wallet keeps - not for one given up
+    let incoming = vec![came("s1", 7_987_000_000), IncomingRow { request_kept: true, ..came("s9", 4) }, came("", 6), IncomingRow { request_kept: true, abandoned: true, ..came("s8", 2) }];
+    assert_eq!(to_self(&sends, &incoming).into_iter().collect::<Vec<_>>(), ["s1"]);
+    apply(&app, View { sends, incoming, history_tip: Some(70), k_conf: 10, ..View::default() });
+    let mut lines: Vec<(String, String)> = app.get_all_ops().iter().map(|o| (o.who.to_string(), o.amount.to_string())).collect();
+    lines.sort();
+    assert_eq!(
+        lines,
+        [
+            ("Incoming".to_string(), "+0.000000002".to_string()),
+            ("Incoming".to_string(), "+0.000000004".to_string()),
+            ("Incoming".to_string(), "+0.000000006".to_string()),
+            ("Payment".to_string(), "−8.00".to_string()),
+            ("Payment".to_string(), "−8.00".to_string()),
+            ("To yourself: outputs collected".to_string(), "−0.013".to_string()),
+        ]
+    );
+    assert_eq!(with(|f| f.requests.iter().cloned().collect::<Vec<_>>()), ["s9"]);
+    let asked = collect_words(3, 7_987_000_000, 13_000_000);
+    assert!(asked.starts_with("Collect 3 outputs into one of 7.987 GRIN? The fee is 0.013 GRIN."), "{asked}");
+    Ok(())
+}
+
+/// A sum shown while the search for old outputs is still running says so:
+/// it may grow, and nobody should take it for the whole balance.
+#[test]
+fn a_balance_under_search_says_it_is_not_final() -> Result<(), Box<dyn std::error::Error>> {
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    apply(&app, View { balance: Some((6_217_000_000, 0, 0, true)), ..View::default() });
+    assert_eq!(app.get_balance(), "6.217");
+    assert!(app.get_balance_note().contains("the search for your money is still running"), "{}", app.get_balance_note());
+    apply(&app, View { balance: Some((6_218_000_000, 0, 0, false)), ..View::default() });
+    assert_eq!(app.get_balance(), "6.218");
+    assert!(!app.get_balance_note().contains("search"), "{}", app.get_balance_note());
+    Ok(())
+}
+
+/// The paying window shows the wallet's answer about an invoice whole
+/// or not at all: an amount, a fee, their sum, the cutoff, and whether
+/// it is paid already. A missing or misshapen part, an amount of zero
+/// or a sum that does not fit leave nothing to show.
+#[test]
+fn an_invoice_is_shown_whole_or_not_at_all() {
+    let whole = json!({ "slate_id": "aa", "amount": "2000000000", "fee": "23500000", "ttl_cutoff_height": 0, "paid_op": null });
+    assert_eq!(invoice_numbers(&whole), Some(InvoiceNumbers { amount: 2_000_000_000, fee: 23_500_000, total: 2_023_500_000, cutoff: 0, paid: false }));
+    let with_field = |key: &str, value: Value| {
+        let mut changed = whole.clone();
+        if let Some(fields) = changed.as_object_mut() {
+            fields.insert(key.to_string(), value);
+        }
+        changed
+    };
+    let mut paid = with_field("paid_op", json!("00112233445566778899aabbccddeeff"));
+    if let Some(fields) = paid.as_object_mut() {
+        fields.insert("ttl_cutoff_height".to_string(), json!(1234));
+    }
+    assert_eq!(invoice_numbers(&paid).map(|n| (n.paid, n.cutoff)), Some((true, 1234)));
+    for (key, bad) in [
+        ("amount", json!(null)),
+        ("amount", json!("0")),
+        ("amount", json!(2_000_000_000u64)),
+        ("amount", json!("2.0")),
+        ("fee", json!(null)),
+        ("fee", json!("-1")),
+        ("fee", json!(u64::MAX.to_string())),
+        ("ttl_cutoff_height", json!(null)),
+        ("ttl_cutoff_height", json!("12")),
+        ("paid_op", json!(true)),
+        ("paid_op", json!("")),
+    ] {
+        assert_eq!(invoice_numbers(&with_field(key, bad.clone())), None, "{key} = {bad}");
+    }
+    for key in ["amount", "fee", "ttl_cutoff_height", "paid_op"] {
+        let mut missing = whole.clone();
+        missing.as_object_mut().map(|fields| fields.remove(key));
+        assert_eq!(invoice_numbers(&missing), None, "without {key}");
+    }
+}
+
+/// Paying holds the wallet to both numbers the window showed: the
+/// amount and the fee, as the most the user agreed to.
+#[test]
+fn paying_an_invoice_names_the_amount_and_the_fee_shown() {
+    let flow = InvoiceFlow { request_id: None, existing_op: None, slate: "BEGINSLATEPACK. x. ENDSLATEPACK.".into(), amount: 1_500_000_000, fee: 23_500_000 };
+    assert_eq!(
+        invoice_pay_params(&flow),
+        json!({ "slate": "BEGINSLATEPACK. x. ENDSLATEPACK.", "max_amount": "1500000000", "max_fee": "23500000" })
+    );
+}
+
+/// A paid invoice is not said to be "going to the network": this
+/// wallet does not send it. Every other state reads as for a payment.
+#[test]
+fn a_paid_invoice_is_not_said_to_be_on_its_way() {
+    assert_eq!(invoice_reply_title(false), tr("Reply ready — send it to the invoice issuer", "Ответ готов — передайте его тому, кто выставил счёт"));
+    assert_eq!(invoice_reply_title(true), tr("Saved reply — send it to the invoice issuer", "Ответ сохранён — передайте его тому, кто выставил счёт"));
+    assert_ne!(send_state("finalized", true, false).0, send_state("finalized", false, false).0);
+    for state in ["prepared", "cancelled", "unknown", "confirmed", "contested", "dead", "?"] {
+        assert_eq!(send_state(state, true, false), send_state(state, false, false), "{state}");
+    }
+}
+
+/// Every payment that holds money without a signature has a line in
+/// «Ждут вас» with a way out of it, whoever prepared it and whenever:
+/// a held reply is signed or cancelled; a payment sent to a contact can
+/// be cancelled before the contact answers; one passed on by hand can
+/// be continued or cancelled without this window having prepared it; a
+/// payment locked after a restore has its own line and is never
+/// offered for a signature. What is signed, cancelled or released has
+/// none.
+#[test]
+fn nothing_prepared_is_left_without_a_way_out() {
+    let row = |state: &str, held: bool, locked: bool, to: Option<&str>| SendRow {
+        op: "aa".into(),
+        state: state.into(),
+        amount: 1,
+        fee: 1,
+        held,
+        invoice: false,
+        locked,
+        session_expired: false,
+        to: to.map(str::to_string),
+        kernel_height: None,
+        signed: false,
+        made: None,
+        slate_id: String::new(),
+        replaces: None,
+        replaced_by: None,
+        direct: false,
+        ..SendRow::default()
+    };
+    let kind = |row: &SendRow| match wait_of(row) {
+        None => "none",
+        Some(Wait::Sign(_)) => "sign",
+        Some(Wait::Reply(_)) => "reply",
+        Some(Wait::Sent(_)) => "sent",
+        Some(Wait::Locked { .. }) => "locked",
+        Some(Wait::Incoming(_)) => "incoming",
+        Some(Wait::Unsent(_)) => "unsent",
+        Some(Wait::Point(_)) => "point",
+        Some(Wait::KernelHistory { .. }) => "kernel history",
+    };
+    assert_eq!(kind(&row("prepared", false, false, None)), "reply");
+    assert_eq!(kind(&row("prepared", false, false, Some("bb"))), "sent");
+    assert_eq!(kind(&row("prepared", true, false, Some("bb"))), "sign");
+    assert_eq!(kind(&row("prepared", true, false, None)), "sign");
+    for (held, to) in [(false, None), (true, None), (false, Some("bb")), (true, Some("bb"))] {
+        assert_eq!(kind(&row("prepared", held, true, to)), "locked", "{held} {to:?}");
+    }
+    for state in ["cancelled", "released", "unknown", "finalized", "confirmed", "contested", "dead", ""] {
+        assert_eq!(kind(&row(state, true, true, Some("bb"))), "none", "{state}");
+    }
+}
+
+/// A payment from before a restore is neither "waiting for a reply"
+/// nor "cancelled" on the screen, before the reserve is released or
+/// after; and letting it go says so to the wallet, which an ordinary
+/// cancel never does.
+#[test]
+fn a_payment_from_before_a_restore_is_called_what_it_is() {
+    let waiting = send_state("prepared", false, false).0;
+    let cancelled = send_state("cancelled", false, false).0;
+    let locked = send_state("prepared", false, true).0;
+    let released = send_state("released", false, false).0;
+    assert!(locked != waiting && locked != cancelled && released != cancelled && released != locked);
+    assert_eq!(send_state("released", false, true).0, released);
+    assert_eq!(cancel_params("aa", false), json!({ "op": "aa" }));
+    assert_eq!(cancel_params("aa", true), json!({ "op": "aa", "release_locked": true }));
+}
+
+#[test]
+fn ended_signing_sessions_are_distinct_from_uncertain_and_saved_results() -> crate::checked::TestResult {
+    use crate::checked::{Checked, TestFailure};
+    let history = json!({
+        "sends": [
+            {"op":"a","state":"prepared","locked":true,"session_expired":true,"reply_held":true},
+            {"op":"b","state":"unknown"},
+            {"op":"c","state":"finalized","signed":true}
+        ],
+        "incoming": [
+            {"slate_id":"i","session_expired":true},
+            {"slate_id":"j","signature_unknown":true},
+            {"slate_id":"k","status":"confirmed","kernel_height":10}
+        ]
+    });
+    let view = gather_from(None, None, false, |method, _| Ok(if method == "paycore.history" { history.clone() } else { Value::Null }));
+    let [held, uncertain, saved] = view.sends.as_slice() else {
+        return Err(TestFailure::new("expected three outgoing rows"));
+    };
+    assert!(matches!(wait_of(held), Some(Wait::Locked { session_expired: true, .. })));
+    assert!(wait_of(uncertain).is_none());
+    assert!(wait_of(saved).is_none());
+    assert_ne!(outgoing_words(held), outgoing_words(uncertain));
+    assert_ne!(outgoing_words(uncertain), outgoing_words(saved));
+    let words = |i| -> crate::checked::TestResult<_> {
+        Ok(incoming_words(view.incoming.get(i).checked()?, Some(12), 2, false))
+    };
+    assert_ne!(words(0)?, words(1)?);
+    assert_ne!(words(1)?, words(2)?);
+    Ok(())
+}
+
+#[test]
+fn balance_and_verified_status_belong_to_one_wallet_state() {
+    // During the refresh an ordinary sync completes. Before it the
+    // balance was seven and the wallet behind, afterwards zero and at tip.
+    let mut synchronized = false;
+    let view = gather_from(None, None, false, |method, _params| {
+        let spendable = if synchronized { "0" } else { "7" };
+        let balance = json!({"spendable":spendable,"reserved":"0","immature":"0","incomplete":false});
+        let status = json!({"state":if synchronized {"at_tip"} else {"behind"},
+                            "tip_height":if synchronized {11} else {10},"selected_height":11,
+                            "confirmed_time":1800000000,"balance":balance});
+        let reply = match method {
+            "paycore.balance" => balance,
+            "paycore.wallet.chain_status" => status,
+            _ => return Ok(Value::Null),
+        };
+        synchronized = true;
+        Ok(reply)
+    });
+    let seen = view.balance.zip(view.sync.state).map(|(b, state)| (b.0, state));
+    assert!(matches!(seen, Some((7, ref s)) if s == "behind")
+         || matches!(seen, Some((0, ref s)) if s == "at_tip"), "{seen:?}");
+}
+
+/// 0.4.9B: the wallet's own record of the balance is read before the
+/// question the chain process answers itself, and the first read of an
+/// opening does not ask that question at all. A chain process busy
+/// applying its kept blocks does not hold the window back.
+#[test]
+fn an_opening_reads_the_balance_without_asking_the_chain_process() {
+    let read = |opening: bool| {
+        let mut asked = Vec::new();
+        let view = gather_from(None, None, opening, |method, _params| {
+            asked.push(method.to_string());
+            match method {
+                "paycore.wallet.chain_status" => Ok(json!({"state":"unknown",
+                    "balance":{"spendable":"7","reserved":"0","immature":"0","incomplete":false}})),
+                // the chain process does not answer
+                "paycore.chain.checkpoint_control" => Err(CallError::Gone),
+                _ => Ok(Value::Null),
+            }
+        });
+        (view.balance.map(|balance| balance.0), view.sync.state, asked)
+    };
+    let (balance, state, asked) = read(true);
+    assert_eq!((balance, state.as_deref()), (Some(7), Some("unknown")));
+    assert!(!asked.iter().any(|method| method == "paycore.chain.checkpoint_control"), "{asked:?}");
+    let (balance, _, asked) = read(false);
+    assert_eq!(balance, Some(7));
+    let at = |name: &str| asked.iter().position(|method| method == name);
+    assert!(at("paycore.wallet.chain_status").is_some()
+        && at("paycore.wallet.chain_status") < at("paycore.chain.checkpoint_control"), "{asked:?}");
+}
+
+/// The two words asked for are always two different ones among the
+/// wallet's words: 24, and 12 or 18 since 0.5.2.
+#[test]
+fn the_two_words_asked_for_are_different_and_among_the_24() {
+    let mut seen = std::collections::BTreeSet::new();
+    for from in (0..5000u32).chain([u32::MAX, u32::MAX - 1, 999_999_999]) {
+        let (a, b) = super::two_places(from, 24);
+        assert!((1..=24).contains(&a) && (1..=24).contains(&b) && a != b, "{from}: {a} {b}");
+        seen.insert((a, b));
+        for count in [12, 18] {
+            let (a, b) = super::two_places(from, count);
+            let top = i32::try_from(count).unwrap_or(0);
+            assert!((1..=top).contains(&a) && (1..=top).contains(&b) && a != b, "{from} of {count}: {a} {b}");
+        }
+    }
+    // not always the same two
+    assert!(seen.len() > 400, "{}", seen.len());
+}

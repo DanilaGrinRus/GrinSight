@@ -1,0 +1,69 @@
+use super::*;
+
+#[test]
+fn historical_kernel_confirmation_never_shows_an_archive_bound_as_a_block() {
+    let exact = SendRow {
+        state: "confirmed".into(),
+        kernel_from_history: true,
+        kernel_height: Some(100),
+        ..SendRow::default()
+    };
+    assert_eq!(outgoing_caption(&exact, Some(111)).0, "Kernel proved in history · confirmations: 12");
+    assert_eq!(exact.exact_kernel_height(), Some(100));
+    let bound = SendRow { kernel_height_bound: true, ..exact };
+    assert_eq!(outgoing_caption(&bound, Some(111)).0, "Kernel proved in history · at least 11 confirmations");
+    let archived_change = SendRow { kernel_from_history: false, ..bound.clone() };
+    assert_eq!(outgoing_caption(&archived_change, Some(111)).0, "found by the search for old money · in the chain by block 100");
+    assert_eq!(archived_change.exact_kernel_height(), None);
+    assert_eq!(bound.exact_kernel_height(), None);
+}
+
+/// K190: the block a payment is in counts as its first confirmation;
+/// an incoming payment says how many it has of how many make it
+/// "received", and nothing is counted without both blocks.
+#[test]
+fn confirmations_are_counted_and_said() {
+    assert_eq!(confirmations(Some(100), Some(100)), Some(1));
+    assert_eq!(confirmations(Some(100), Some(109)), Some(10));
+    assert_eq!(confirmations(Some(101), Some(100)), None, "a block above the tip");
+    assert_eq!(confirmations(None, Some(100)), None);
+    assert_eq!(confirmations(Some(100), None), None);
+    let row = |status: &str, kernel: Option<u64>| IncomingRow { value: 5, status: status.into(), slate_id: "a".into(), kernel_height: kernel, ..IncomingRow::default() };
+    assert_eq!(incoming_words(&row("preliminary", Some(100)), Some(102), 10, false), ("in a block · confirmations: 3 of 10".into(), 2));
+    assert_eq!(incoming_words(&row("confirmed", Some(100)), Some(111), 10, false), ("received · in block 100".into(), 1));
+    assert_eq!(incoming_words(&row("confirmed", None), Some(111), 10, false), ("received".into(), 1));
+    assert_eq!(incoming_words(&row("preliminary", None), Some(111), 10, false), ("preliminary".into(), 2));
+    assert_eq!(incoming_words(&row("not_confirmed", Some(100)), Some(111), 10, false), ("not in a block yet".into(), 2));
+    // O44: catching up is not "unconfirmed" for a payment that is in a block
+    assert_eq!(incoming_words(&row("preliminary", Some(100)), Some(102), 10, true), ("in a block · the wallet is catching up with the tip".into(), 0));
+    assert_eq!(incoming_words(&row("not_confirmed", None), Some(102), 10, true), ("not in a block yet".into(), 2));
+    assert_eq!(incoming_words(&row("confirmed", Some(100)), Some(111), 10, true).1, 0, "an old confirmed snapshot cannot certify the current branch");
+    // O50: hidden is what has ended at or below that block - never
+    // what is under way, and nothing while nothing was hidden
+    assert_eq!((hidden(7, 0), hidden(0, 0), hidden(7, 7), hidden(8, 7), hidden(u64::MAX, 7), hidden(0, 7)), (false, false, true, false, false, true));
+    // O49: money with no payment record has its words, and every
+    // operation its place in time
+    let found = |height: u64, by_search: bool, coinbase: bool| FoundRow { value: 5, height, by_search, coinbase, ..FoundRow::default() };
+    assert_eq!(found_words(&found(100, false, false), Some(111), 10, false), ("received · in block 100".into(), 1));
+    assert_eq!(found_words(&found(100, false, false), Some(102), 10, false), ("in a block · confirmations: 3 of 10 · no payment record".into(), 2));
+    assert_eq!(found_words(&found(100, false, true), Some(111), 10, false), ("a block reward · in block 100".into(), 1));
+    assert_eq!(found_words(&found(100, false, false), Some(102), 10, true), ("in a block · the wallet is catching up with the tip · no payment record".into(), 0));
+    assert_eq!(found_words(&found(100, true, false), Some(111), 10, false), ("found by the search for old money · in the chain by block 100".into(), 1));
+    assert_eq!(found_words(&found(100, false, false), None, 10, false), ("in a block · no payment record".into(), 2));
+    assert_eq!(found_words(&found(100, false, false), Some(100), 0, false).1, 1, "one confirmation is the least");
+    assert_eq!((op_time(Some(7), Some(5), true), op_time(None, Some(5), true), op_time(None, Some(5), false), op_time(None, None, false)), (7, u64::MAX, 5, 0));
+    // O47: the time of this opening
+    assert_eq!((span_words(0), span_words(45), span_words(192), span_words(3725)), ("0 s".into(), "45 s".into(), "3 min 12 s".into(), "1 h 02 min".into()));
+    assert_eq!(opening_time(false, 65, None), ("since opening: 1 min 05 s".into(), None));
+    assert_eq!(opening_time(true, 192, None), ("synced in 3 min 12 s".into(), Some(192)));
+    // once reached it stays, whatever happens later
+    assert_eq!(opening_time(true, 900, Some(192)), ("synced in 3 min 12 s".into(), Some(192)));
+    assert_eq!(opening_time(false, 900, Some(192)), ("synced in 3 min 12 s".into(), Some(192)));
+    // K192: the agreement to the direct way is said only when given
+    assert_eq!(resend_params("ab", false), json!({ "op": "ab" }));
+    assert_eq!(resend_params("ab", true), json!({ "op": "ab", "direct": true }));
+    let expired = IncomingRow { abandoned: true, ..row("not_confirmed", None) };
+    assert_eq!(incoming_words(&expired, Some(111), 10, false), ("abandoned".into(), 0));
+    let mined_late = IncomingRow { abandoned: true, ..row("confirmed", Some(100)) };
+    assert_eq!(incoming_words(&mined_late, Some(111), 10, false), ("received · in block 100".into(), 1));
+}
