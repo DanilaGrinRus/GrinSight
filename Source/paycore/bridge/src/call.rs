@@ -50,6 +50,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let ms = started.elapsed().as_millis();
         match &result {
             Ok(_) => fly_debug_log::dlog!(Bridge, Trace, "{method} ok {ms} ms"),
+            // a part that is not running answers every round the same way: a state, not news
+            Err(failed) if matches!(failed.kind, "no_onion" | "no_mailbox" | "no_chain") => {
+                fly_debug_log::dlog!(Bridge, Trace, "{method} failed {} ({}) {ms} ms", failed.kind, failed.code)
+            }
             Err(failed) => fly_debug_log::dlog!(Bridge, Debug, "{method} failed {} ({}) {ms} ms", failed.kind, failed.code),
         }
         match id {
