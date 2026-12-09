@@ -56,6 +56,16 @@ foreach ($crate in 'store', 'keys', 'mailbox', 'pipe-link', 'mailbox-pipe', 'cha
     Say "exit=$code seconds=$secs"
     $summary += "$crate exit=$code seconds=$secs"
 }
+# 0.5.3: the debug log, which the parts above and below write to
+Say "=== debug-log ==="
+Push-Location (Join-Path $root 'debug-log')
+$started = Get-Date
+cmd /c "cargo test --no-fail-fast 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
+$code = $LASTEXITCODE
+Pop-Location
+$secs = [int]((Get-Date) - $started).TotalSeconds
+Say "exit=$code seconds=$secs"
+$summary += "debug-log exit=$code seconds=$secs"
 # the chain process: the header chain from a starting point ("testkit" mines short test chains); the state
 # collected from segments ("testkit" there mines a real chain with the Grin node's code: about two minutes,
 # more the first time, when the elliptic curve code is built optimized); the program against nodes made of the

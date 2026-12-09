@@ -234,7 +234,17 @@ fn held<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Shared {
     fn set(&self, phase: Phase, problem: &str) {
-        *held(&self.state) = State { phase, problem: problem.to_string() };
+        let mut state = held(&self.state);
+        // the debug log (`GRINSIGHT_LOG=onion=...`): each change of phase
+        if state.phase != phase || state.problem != problem {
+            let note = if problem.is_empty() { String::new() } else { format!(": {problem}") };
+            if phase == Phase::Failed {
+                fly_debug_log::dlog!(Onion, Warn, "{phase:?}{note}");
+            } else {
+                fly_debug_log::dlog!(Onion, Info, "{phase:?}{note}");
+            }
+        }
+        *state = State { phase, problem: problem.to_string() };
     }
 }
 

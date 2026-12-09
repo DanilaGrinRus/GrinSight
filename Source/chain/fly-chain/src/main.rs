@@ -1161,6 +1161,7 @@ fn run_proofs(_: &[String]) -> ExitCode {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    fly_debug_log::dlog!(Chain, Info, "started: {}, version {}", args.first().map_or("the wallet's chain process", String::as_str), env!("CARGO_PKG_VERSION"));
     match args.first().map(String::as_str) {
         None => pipe(),
         Some(action @ ("genesis-transfer-status" | "decline-genesis-transfer")) => {

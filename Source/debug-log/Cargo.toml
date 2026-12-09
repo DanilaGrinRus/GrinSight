@@ -1,0 +1,10 @@
+[package]
+name = "fly-debug-log"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Debug log of GrinSight by part (chain, wallet, bridge, host, nostr, tor, onion, ui), off unless GRINSIGHT_LOG asks for it. No third-party code"
+
+[dependencies]
+
+[dev-dependencies]

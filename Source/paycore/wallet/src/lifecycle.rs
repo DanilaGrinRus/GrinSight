@@ -149,6 +149,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let body = ev.encode()?;
         let sealed = self.store.commit_sealed(KIND_EVENT, &body)?;
         self.st.apply(&ev)?;
+        fly_debug_log::dlog!(Wallet, Debug, "journal: {} (sealed)", ev.kind());
         Ok(sealed)
     }
 
@@ -223,6 +224,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.store.commit(KIND_EVENT, &body)?;
         let written = std::time::Instant::now();
         self.st.apply(&ev)?;
+        fly_debug_log::dlog!(Wallet, Trace, "journal: {}", ev.kind());
         let t = &mut self.timing;
         t.check = t.check.saturating_add(checked.saturating_duration_since(began));
         t.write = t.write.saturating_add(written.saturating_duration_since(checked));

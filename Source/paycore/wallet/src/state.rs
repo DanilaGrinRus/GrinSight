@@ -492,6 +492,55 @@ pub(crate) enum Event {
 }
 
 impl Event {
+    /// The kind of an event, for the debug log: its name and nothing it holds.
+    pub(crate) fn kind(&self) -> &'static str {
+        match self {
+            Event::Init { .. } => "init",
+            Event::Recovery { .. } => "recovery",
+            Event::SigningSessionEnded => "signing_session_ended",
+            Event::Prepared(..) => "prepared",
+            Event::Cancelled { .. } => "cancelled",
+            Event::ExpiredContactCancelled { .. } => "expired_contact_cancelled",
+            Event::Armed { .. } => "armed",
+            Event::Delivery { .. } => "delivery",
+            Event::ReplyHeld { .. } => "reply_held",
+            Event::IdentitySet { .. } => "identity_set",
+            Event::ContactSet { .. } => "contact_set",
+            Event::ContactRemoved { .. } => "contact_removed",
+            Event::MessageOut { .. } => "message_out",
+            Event::MessageIn { .. } => "message_in",
+            Event::MessageNote { .. } => "message_note",
+            Event::MessageArchived { .. } => "message_archived",
+            Event::ConversationCleared { .. } => "conversation_cleared",
+            Event::ArmedLate { .. } => "armed_late",
+            Event::Final { .. } => "final",
+            Event::Draft(..) => "draft",
+            Event::Broadcast { .. } => "broadcast",
+            Event::InvoicePaid(..) => "invoice_paid",
+            Event::InvoiceArmed { .. } => "invoice_armed",
+            Event::InvoiceFinal { .. } => "invoice_final",
+            Event::DraftAbandon { .. } => "draft_abandon",
+            Event::Advance { .. } => "advance",
+            Event::Rollback { .. } => "rollback",
+            Event::Reanchor { .. } => "reanchor",
+            Event::ResetLegacyChainEvidence => "reset_legacy_chain_evidence",
+            Event::EnableArchiveConflictUndo => "enable_archive_conflict_undo",
+            Event::EnableArchiveInstances => "enable_archive_instances",
+            Event::OldSearch { .. } => "old_search",
+            Event::Old { .. } => "old",
+            Event::AutoReceive { .. } => "auto_receive",
+            Event::Keep { .. } => "keep",
+            Event::ContactChecked { .. } => "contact_checked",
+            Event::ReceiptSeen { .. } => "receipt_seen",
+            Event::Direct { .. } => "direct",
+            Event::BranchMove { .. } => "branch_move",
+            Event::LegacyCounter { .. } => "legacy_counter",
+            Event::DraftKeyReused { .. } => "draft_key_reused",
+        }
+    }
+}
+
+impl Event {
     pub(crate) fn encode(&self) -> Result<Vec<u8>, CoreError> {
         serde_json::to_vec(self).map_err(|_| CoreError::Corrupt)
     }

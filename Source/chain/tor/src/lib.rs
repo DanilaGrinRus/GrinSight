@@ -259,6 +259,18 @@ impl Tor {
 
     /// Start a private client and allow the caller to cancel bootstrap.
     pub fn start_through_cancellable(data_dir: &Path, within: Duration, bridges: &TorBridges, program: &Path, cancelled: Option<&dyn Fn() -> bool>) -> Result<Tor, TorError> {
+        // the debug log (`GRINSIGHT_LOG=tor=...`): how the start went and how long it took
+        let began = std::time::Instant::now();
+        fly_debug_log::dlog!(Tor, Info, "chain's Tor: starting{}", if bridges.is_empty() { "" } else { " through bridges" });
+        let started = Self::start_inner(data_dir, within, bridges, program, cancelled);
+        match &started {
+            Ok(_) => fly_debug_log::dlog!(Tor, Info, "chain's Tor: ready in {} ms", began.elapsed().as_millis()),
+            Err(error) => fly_debug_log::dlog!(Tor, Warn, "chain's Tor: not started after {} ms: {error}", began.elapsed().as_millis()),
+        }
+        started
+    }
+
+    fn start_inner(data_dir: &Path, within: Duration, bridges: &TorBridges, program: &Path, cancelled: Option<&dyn Fn() -> bool>) -> Result<Tor, TorError> {
         let within = bounded(within)?;
         let deadline = std::time::Instant::now().checked_add(within).ok_or(TorError::Wait)?;
         // rustls has one provider for the whole process; Tor needs one
@@ -321,7 +333,11 @@ impl Tor {
     /// Dial through Tor and return the caller's already-paired local socket.
     /// The transient listener is closed before the caller receives the socket.
     pub fn stream(&self, host: &str, port: u16, within: Duration) -> Result<std::net::TcpStream, TorError> {
-        self.stream_cancellable(host, port, within, None)
+        let stream = self.stream_cancellable(host, port, within, None);
+        if let Err(error) = &stream {
+            fly_debug_log::dlog!(Tor, Debug, "chain's Tor: no stream to {host}:{port}: {error}");
+        }
+        stream
     }
 
     /// Open a paired stream with cancellation while dialing.

@@ -90,6 +90,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Apply one verified block. Own outputs are found by rewinding every
     /// range proof with the wallet seed.
     pub fn chain_advance(&mut self, a: &Advance) -> Result<(), CoreError> {
+        fly_debug_log::dlog!(Wallet, Debug, "chain: advance to {} with {} outputs", a.height, a.outputs.len());
         let began = std::time::Instant::now();
         let found = self.rewind_outputs(&a.outputs, Some(a.height))?;
         self.timing.keys = self.timing.keys.saturating_add(began.elapsed());
@@ -182,6 +183,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
 
     /// Undo every block above `height` (a reorg of at most [`R_UNDO`] blocks).
     pub fn chain_rollback(&mut self, height: u64) -> Result<(), CoreError> {
+        fly_debug_log::dlog!(Wallet, Info, "chain: roll back to {height}");
         self.commit_plain(Event::Rollback { height })
     }
 
@@ -197,6 +199,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// With no proof that the old position is on this chain, restart
     /// the complete search. Local signatures and input reservations survive.
     pub fn chain_reanchor(&mut self, height: u64, hash: [u8; 32]) -> Result<(), CoreError> {
+        fly_debug_log::dlog!(Wallet, Info, "chain: new anchor at {height}");
         self.commit_plain(Event::Reanchor {
             height, hash: hash.to_vec(), since: None, extends: Some(false),
         })

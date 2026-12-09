@@ -43,7 +43,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 )
             }
         };
+        let started = std::time::Instant::now();
         let result = self.dispatch(method, &Params(params));
+        // the debug log (`GRINSIGHT_LOG=bridge=...`): the method, the time
+        // and the error's kind; never the parameters or the reason
+        let ms = started.elapsed().as_millis();
+        match &result {
+            Ok(_) => fly_debug_log::dlog!(Bridge, Trace, "{method} ok {ms} ms"),
+            Err(failed) => fly_debug_log::dlog!(Bridge, Debug, "{method} failed {} ({}) {ms} ms", failed.kind, failed.code),
+        }
         match id {
             Some(id) => respond(id, result),
             None => String::new(),

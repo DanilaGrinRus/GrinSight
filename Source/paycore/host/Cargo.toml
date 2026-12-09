@@ -6,6 +6,7 @@ publish = false
 description = "The wallet process: opens a profile by password, runs the payment core and starts the transport process; speaks JSON-RPC lines on standard input and output"
 
 [dependencies]
+fly-debug-log = { path = "../../debug-log" }
 fly-paycore-mailbox = { path = "../mailbox" }
 fly-paycore-bridge = { path = "../bridge" }
 fly-paycore-wallet = { path = "../wallet" }

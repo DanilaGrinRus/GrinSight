@@ -265,6 +265,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 out.push(event);
             }
         }
+        if !out.is_empty() || waiting > 0 {
+            fly_debug_log::dlog!(Bridge, Debug, "delivery: {} published, {} payments and {} messages pending, {} waiting", out.len(), pending.len(), messages.len(), waiting);
+        }
         Ok(json!({ "published": out, "waiting": waiting }))
     }
 

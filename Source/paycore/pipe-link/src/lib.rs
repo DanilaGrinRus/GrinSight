@@ -35,6 +35,11 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+/// The variables of the debug log a started process is given when they are
+/// set here: the same names as `fly_debug_log::PASS_ON`, kept here so that
+/// this crate stays without dependencies.
+pub const LOG_PASS_ON: [&str; 2] = ["GRINSIGHT_LOG", "GRINSIGHT_LOG_DIR"];
+
 /// Tag of the first frame: the helper's configuration.
 pub const HELLO: u8 = 0x10;
 /// The helper is ready; the payload is the protocol version, one byte.
@@ -304,8 +309,9 @@ impl Link {
     }
 
     /// Start `program` and speak to it over its standard input and output.
-    /// The process gets nothing on its command line or in its environment;
-    /// it ends when the link is dropped.
+    /// The process gets nothing on its command line or in its environment
+    /// but the switches of the debug log (`LOG_PASS_ON`), and those only when
+    /// set; it ends when the link is dropped.
     pub fn spawn_begin(
         program: &Path,
         hello: &mut [u8],
@@ -333,6 +339,13 @@ impl Link {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .env_clear();
+        // 0.5.3: the debug log's switches, and nothing else, follow the
+        // process when they are set; they hold no secret
+        for name in LOG_PASS_ON {
+            if let Some(value) = std::env::var_os(name) {
+                command.env(name, value);
+            }
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

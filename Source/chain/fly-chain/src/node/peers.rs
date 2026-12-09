@@ -42,6 +42,7 @@ impl Node {
 
     /// Leave a peer: now, and for the rest of the run if `for_good`.
     pub(super) fn leave(&mut self, addr: SocketAddr, for_good: bool, why: &str) {
+        fly_debug_log::dlog!(Chain, Info, "node {addr} left{}: {why}", if for_good { " for good" } else { "" });
         self.history_link_lost(addr);
         if self.fork_probe.as_ref().is_some_and(|(peer, _)| *peer == addr) {
             self.fork_probe = None;
@@ -305,6 +306,7 @@ impl Node {
 
     pub(super) fn connect(&mut self, addr: SocketAddr) {
         let Some(bulk_only) = self.candidate(addr).map(|c| c.bulk_only) else { return };
+        fly_debug_log::dlog!(Chain, Debug, "connecting to {addr}{}", if bulk_only { " (bulk only)" } else { "" });
         let ticket = Arc::new(AtomicBool::new(false));
         let local_fixture = cfg!(feature = "test-net") && self.chain.net() == Net::Automated;
         let adapter = Arc::new(self.adapter.connection(addr, ticket.clone(), bulk_only, local_fixture));

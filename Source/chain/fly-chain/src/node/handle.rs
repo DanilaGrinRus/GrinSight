@@ -27,6 +27,7 @@ impl Node {
                             c.state = Try::Connected;
                             c.wait = RETRY_FIRST;
                         }
+                        fly_debug_log::dlog!(Chain, Info, "node {addr} connected: height {height}, pibd {pibd}, bulk only {bulk_only}");
                         self.links.push(Link {
                             bulk_only, discovery_ticket: ticket, asked_addresses: false, last_bulk: None,
                             addr,
@@ -42,6 +43,7 @@ impl Node {
                         });
                     }
                     Err(why) => {
+                        fly_debug_log::dlog!(Chain, Debug, "node {addr} not connected: {why}");
                         self.last_failure = Some(why);
                         if let Some(c) = self.candidate(addr) {
                             c.state = Try::Idle;

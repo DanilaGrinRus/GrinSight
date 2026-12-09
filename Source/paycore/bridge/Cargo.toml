@@ -6,6 +6,7 @@ publish = false
 description = "Adapter between the payment core and everything outside it: JSON-RPC 2.0 methods for the UI, ports for external modules"
 
 [dependencies]
+fly-debug-log = { path = "../../debug-log" }
 fly-paycore-wallet = { path = "../wallet" }
 fly-paycore-store = { path = "../store" }
 fly-paycore-mailbox = { path = "../mailbox" }

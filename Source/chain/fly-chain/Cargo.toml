@@ -6,6 +6,7 @@ publish = false
 description = "The chain process of GrinSight: connects to Grin nodes, verifies the header chain from a built-in starting point, collects the state at the nodes' archive header and answers the wallet process over a pipe"
 
 [dependencies]
+fly-debug-log = { path = "../../debug-log" }
 fly-chain-headers = { path = "../headers" }
 fly-chain-state = { path = "../state" }
 fly-chain-tips = { path = "../tips" }

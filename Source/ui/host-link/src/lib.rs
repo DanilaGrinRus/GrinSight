@@ -155,7 +155,9 @@ impl Client {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let mut line = Zeroizing::new(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string().into_bytes());
         line.push(b'\n');
-        self.send(Request { id, line, started, wait })
+        let result = self.send(Request { id, line, started, wait });
+        note(method, started, &result);
+        result
     }
 
     /// Calls `method` with ordinary `params` (an object, or null) and one
@@ -203,7 +205,9 @@ impl Client {
             serde_json::to_writer(&mut *line, secret).map_err(|_| CallError::Gone)?;
         }
         line.extend_from_slice(b"}}\n");
-        self.send(Request { id, line, started, wait })
+        let result = self.send(Request { id, line, started, wait });
+        note(method, started, &result);
+        result
     }
 
     fn send(&self, request: Request) -> Result<Value, CallError> {
@@ -239,6 +243,19 @@ impl Client {
                 Err(CallError::Timeout)
             }
         }
+    }
+}
+
+/// The debug log of a call (`GRINSIGHT_LOG=ui=...`): the method, how long
+/// it took and how it ended. Never the parameters, the answer or the
+/// host's message: only the error's name and code.
+fn note(method: &str, started: Instant, result: &Result<Value, CallError>) {
+    let ms = started.elapsed().as_millis();
+    match result {
+        Ok(_) => fly_debug_log::dlog!(Ui, Trace, "call {method} ok {ms} ms"),
+        Err(CallError::Rpc { code, name, .. }) => fly_debug_log::dlog!(Ui, Debug, "call {method} refused {name} ({code}) {ms} ms"),
+        Err(CallError::Timeout) => fly_debug_log::dlog!(Ui, Warn, "call {method} timed out after {ms} ms"),
+        Err(CallError::Gone) => fly_debug_log::dlog!(Ui, Warn, "call {method}: the wallet process is gone ({ms} ms)"),
     }
 }
 
@@ -326,6 +343,7 @@ fn read_loop(reader: Box<dyn Read + Send>, link: &Link, on_note: &(dyn Fn(Value)
         }
     }
     // The host is gone: wake everyone still waiting.
+    fly_debug_log::dlog!(Ui, Info, "the wallet process's output ended");
     if let Ok(mut state) = link.state.lock() {
         let interrupted_write = state.outbox.is_some() && state.writing.is_some();
         state.close();
@@ -467,7 +485,14 @@ impl Host {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let mut child = command.spawn()?;
+        let mut child = match command.spawn() {
+            Ok(child) => child,
+            Err(error) => {
+                fly_debug_log::dlog!(Ui, Error, "the wallet process did not start: {:?}", error.kind());
+                return Err(error);
+            }
+        };
+        fly_debug_log::dlog!(Ui, Info, "the wallet process started (pid {})", child.id());
         let stdout = child.stdout.take().ok_or(std::io::ErrorKind::BrokenPipe)?;
         let stdin = child.stdin.take().ok_or(std::io::ErrorKind::BrokenPipe)?;
         let child = Arc::new(Mutex::new(Some(child)));

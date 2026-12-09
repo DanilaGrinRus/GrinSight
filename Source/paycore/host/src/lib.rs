@@ -1586,6 +1586,33 @@ impl Host {
     }
 }
 
+/// The debug log of one request (`GRINSIGHT_LOG=host=...`): its method, the
+/// time and, for a refusal, the error's code. The request and the answer can
+/// hold a password or the words of a wallet: only the method is read from the
+/// one (into `Head`, which keeps nothing else) and only the code from the other.
+fn note_request(request: &str, started: std::time::Instant, reply: &str) {
+    if !fly_debug_log::enabled(fly_debug_log::Part::Host, fly_debug_log::Level::Debug) {
+        return;
+    }
+    let ms = started.elapsed().as_millis();
+    let method = serde_json::from_str::<Head>(request).ok().and_then(|head| head.method).unwrap_or_default();
+    let code = refusal_code(reply);
+    match code {
+        None => fly_debug_log::dlog!(Host, Trace, "{method} ok {ms} ms"),
+        Some(code) => fly_debug_log::dlog!(Host, Debug, "{method} refused ({code}) {ms} ms"),
+    }
+}
+
+/// The error code of an answer, read without parsing the answer (which can
+/// hold the words of a wallet): `None` for an answer with a result. The keys
+/// of an answer are written in order, so a refusal begins with its error.
+fn refusal_code(reply: &str) -> Option<i64> {
+    const MARK: &str = "{\"error\":{\"code\":";
+    let rest = reply.strip_prefix(MARK)?;
+    let end = rest.find(|c: char| c != '-' && !c.is_ascii_digit()).unwrap_or(rest.len());
+    rest.get(..end)?.parse::<i64>().ok()
+}
+
 fn phase_name(phase: Phase) -> &'static str {
     match phase {
         Phase::None => "none",
@@ -1622,9 +1649,11 @@ where
         Err(why) => {
             // the only thing ever written to standard error: a wrong start
             eprintln!("fly-paycore-host: {why}");
+            fly_debug_log::dlog!(Host, Error, "a wrong start: {why}");
             return 2;
         }
     };
+    fly_debug_log::dlog!(Host, Info, "started, version {}", env!("CARGO_PKG_VERSION"));
     let (lines, waiting) = mpsc::sync_channel::<Zeroizing<String>>(MAX_WAITING_OUTPUT);
     let dropped = Arc::new(AtomicU64::new(0));
     let missed = dropped.clone();
@@ -1672,7 +1701,12 @@ where
             Ok(Line::Text) => {
                 let reply = match std::str::from_utf8(&buf) {
                     Ok(text) if text.trim().is_empty() => Zeroizing::new(String::new()),
-                    Ok(text) => host.handle(text),
+                    Ok(text) => {
+                        let started = std::time::Instant::now();
+                        let reply = host.handle(text);
+                        note_request(text, started, &reply);
+                        reply
+                    }
                     Err(_) => answer(&Value::Null, Err(fail(-32700, "parse_error", ""))),
                 };
                 host.out.answer(reply);
@@ -1684,11 +1718,29 @@ where
         }
     }
     buf.zeroize();
+    fly_debug_log::dlog!(Host, Info, "the interface is gone (code {code}): locking and ending");
     // the interface is gone: lock, let the last lines out, and end
     host.lock();
     drop(host);
     let _ = writer.join();
     code
+}
+
+#[cfg(test)]
+mod note_tests {
+    use super::{answer, fail, refusal_code};
+    use serde_json::{json, Value};
+
+    /// The debug log reads the code of a refusal from the answer as the host
+    /// writes it, and nothing from an answer with a result.
+    #[test]
+    fn the_code_of_a_refusal_is_read_from_the_answer() {
+        let refused = answer(&json!(7), Err(fail(-32040, "locked", "")));
+        assert_eq!(refusal_code(&refused), Some(-32040));
+        let words = answer(&json!(8), Ok(json!({"error": {"code": 1}, "words": "\"error\":{\"code\":1"})));
+        assert_eq!(refusal_code(&words), None, "a result is not read, even one that looks like an error");
+        assert_eq!(refusal_code(&answer(&Value::Null, Ok(json!(true)))), None);
+    }
 }
 
 #[cfg(test)]

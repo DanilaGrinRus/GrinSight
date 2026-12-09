@@ -17,6 +17,7 @@
 | `installer/` | Установщик Windows (`grinsight.iss`) и переносной запускатель |
 | `vendor/` | Крейты Grin и libwallet с патчем #844, закреплённые зависимости |
 | `scripts/live/` | Прогоны тестов на Windows и на живых сетях (`run-windows-tests.ps1`, `run-transport-tests.ps1`, `run-live-*.ps1`) |
+| `debug-log/` | Журнал отладки по частям (цепь, кошелёк, мост, хост, Nostr, Tor, onion, окно): включается переменной `GRINSIGHT_LOG`, см. [README](debug-log/README.md) |
 | `tools-*` | Служебные программы: аудит исходников (`tools-audit`), выпуск (`tools-release`), доска (`tools-board`), обмен (`tools-exchange`) |
 | `test-support/` | Общий код тестов |
 | `web/dial` | Соединения веб-кошелька через шлюз (только wasm32-unknown-emscripten) |
@@ -36,6 +37,10 @@
 ## Тесты
 
 Тесты Windows запускают `scripts/live/run-windows-tests.ps1` (ядро и программа цепи) и `scripts/live/run-transport-tests.ps1` (транспорт и адаптер). Оба пишут журнал в `Source`, ничего не скачивают и в сеть не выходят. Прогоны на живых сетях (`run-live-*.ps1`) выходят в сеть и используют только новую пустую фразу.
+
+## Отладка
+
+Журнал отладки выключен, пока его не попросят: `GRINSIGHT_LOG=chain=debug,tor=info` (или `all=info`) перед запуском. Каждый процесс пишет свой файл в `GRINSIGHT_LOG_DIR` или в `%TEMP%\GrinSight-logs`. Подробно — [debug-log/README.md](debug-log/README.md).
 
 ## Правила
 

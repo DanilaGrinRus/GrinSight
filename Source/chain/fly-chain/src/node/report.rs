@@ -296,6 +296,19 @@ impl Node {
         }
         let mut slot = view.lock().unwrap_or_else(|e| e.into_inner());
         fresh.genesis_metrics = slot.genesis_metrics.clone();
+        // the debug log (`GRINSIGHT_LOG=chain=...`): a problem when it changes,
+        // and each stage line once, when it first appears
+        if fresh.problem != slot.problem {
+            match &fresh.problem {
+                Some(problem) => fly_debug_log::dlog!(Chain, Warn, "problem: {problem}"),
+                None => fly_debug_log::dlog!(Chain, Info, "problem cleared"),
+            }
+        }
+        if fly_debug_log::enabled(fly_debug_log::Part::Chain, fly_debug_log::Level::Info) {
+            for line in fresh.stage_lines.iter().filter(|line| !slot.stage_lines.contains(line)) {
+                fly_debug_log::dlog!(Chain, Info, "{line}");
+            }
+        }
         *slot = fresh;
     }
 }

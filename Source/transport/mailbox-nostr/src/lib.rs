@@ -464,11 +464,17 @@ impl<C: Connector> NostrMailbox<C> {
 
     fn well(&mut self, relay: usize) {
         if let Some(t) = self.trouble.get_mut(relay) {
+            if t.is_some() {
+                // the debug log (`GRINSIGHT_LOG=nostr=...`): a relay that is well again
+                fly_debug_log::dlog!(Nostr, Info, "relay {relay}: well again");
+            }
             *t = None;
         }
     }
 
     fn trouble_at(&mut self, relay: usize, words: String) {
+        // the same words the user is shown: the kind of failure and the relay, no contact
+        fly_debug_log::dlog!(Nostr, Warn, "relay {relay}: {words}");
         if let Some(t) = self.trouble.get_mut(relay) {
             *t = Some(words.clone());
         }
