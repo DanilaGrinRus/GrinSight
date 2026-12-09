@@ -1,6 +1,6 @@
 # GrinSight 0.5.2 · dependency security check
 
-This is a local engineering check of the 0.5.2 release, made by the builder. It is not an audit: an independent human cryptographic review is still open. The earlier review of 0.4.7A stays as it was, as the record of that release: [RELEASE-0.4.7A-SECURITY.md](RELEASE-0.4.7A-SECURITY.md).
+This is a local engineering check of the 0.5.2 release, made by the builder. It is not an audit: an independent human cryptographic review is still open. The earlier review of 0.4.7A stays as it was, as the record of that release: [RELEASE-0.4.7A-SECURITY.md](archive/RELEASE-0.4.7A-SECURITY.md).
 
 ## What was compared
 

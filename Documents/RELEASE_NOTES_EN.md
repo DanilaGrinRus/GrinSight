@@ -1,3 +1,11 @@
+# GrinSight 0.5.2C
+
+The first public release after 0.5.2A, with everything prepared as 0.5.2B. New outputs take the standard grin-wallet path `m/0/0/n`, so the same words show the same coins in both wallets; older outputs can be moved there in one transaction to yourself. The feed shows money spent by the same words in another program. A new first window opens once, after a wallet is created or restored.
+
+[Release notes](RELEASE-0.5.2C.md)
+
+---
+
 # GrinSight 0.5.2B
 
 Two approaches in one program: the Instrument panel, stable and on by default, and the Feed, a compact, smart design in active testing. Requests for GRIN in the conversation, Notifications with a payment's steps, giving up an unsigned incoming payment. Keys never repeat after a restore or on a second device, and invoices issued during the search for earlier coins are checked again. Contacts on Nostr with #grinsight, renewal and a sealed copy of the contact book. The node names itself GrinSight over Tor.
@@ -26,7 +34,7 @@ Deposits and withdrawals on OrkoSwap from a small window of the main screen, wit
 
 A new Mainnet wallet starts at point 4,134,220. The whole header history to it is covered by a RISC Zero proof, which the wallet checks itself. Added: WebTunnel bridges, bridges on macOS (Apple silicon only), a card for every payment with its kernel ID, a separate "Board and exchange" window, entering the 24 words in cells, and Logs in Problems.
 
-[Release notes](RELEASE-0.5.1G.md)
+[Release notes](archive/RELEASE-0.5.1G.md)
 
 ---
 
@@ -34,7 +42,7 @@ A new Mainnet wallet starts at point 4,134,220. The whole header history to it i
 
 Unattended receive is on by default, so payments arrive with the window closed on a phone. GlauxMail is a direct way without Tor: the wallet finds its own address - a router port, IPv6, the local network - and can punch through NAT after agreeing over Nostr. The chat and the exchange are tabs of one block on the main screen, with the modules in a window of their own. The send form has "Send all" and percentages; an unreadable piece of the archive and a sleeping computer no longer stop the sync.
 
-[Release notes](RELEASE-0.5.1.md)
+[Release notes](archive/RELEASE-0.5.1.md)
 
 ---
 
@@ -42,7 +50,7 @@ Unattended receive is on by default, so payments arrive with the window closed o
 
 A payment a contact sent stands in the conversation with them. A contact card is passed as text, a file or a QR code without the website, and the message key can be carried to another wallet for the password. The board counts the replies not yet seen and, on Android, says when one came. Text on the computer is sharper. The last release for Intel Macs.
 
-[Release notes](RELEASE-0.5.0.md)
+[Release notes](archive/RELEASE-0.5.0.md)
 
 ---
 
@@ -50,7 +58,7 @@ A payment a contact sent stands in the conversation with them. A contact card is
 
 The phone has a new layout with four sections at the bottom, and the 24 words are typed on the wallet's own keys, so the phone's keyboard never sees them. Several wallets live side by side, each with its own password. The exchange has an order book and limit orders, and is reached without Tor only with a permission of its own. An unfinished payment is cancelled from its own line, a new block is a calm state of the mark, and screenshots on the phone are allowed except on the pages of the password and of the words.
 
-[Release notes](RELEASE-0.4.9C.md)
+[Release notes](archive/RELEASE-0.4.9C.md)
 
 ---
 
@@ -58,7 +66,7 @@ The phone has a new layout with four sections at the bottom, and the 24 words ar
 
 The chain state is collected anew about once a week, so the file of blocks and the start no longer grow without end. The main window opens at once with the last known balance and does not wait for the chain process to apply its kept blocks; sending still waits for the check. "Cancel the payment" asks first. There is a macOS package again.
 
-[Release notes](RELEASE-0.4.9B.md)
+[Release notes](archive/RELEASE-0.4.9B.md)
 
 ---
 
@@ -66,7 +74,7 @@ The chain state is collected anew about once a week, so the file of blocks and t
 
 The chain syncs directly again while payments and messages stay on Tor, the connection check is patient with Snowflake, and sign-in no longer stalls. The Instrument theme in four colours, chat and board side by side in the main window, a lighter start, a two-tap payment to a contact, and Linux packages again.
 
-[Release notes](RELEASE-0.4.9A.md) · [Packages and signed manifest](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.9A)
+[Release notes](archive/RELEASE-0.4.9A.md) · [Packages and signed manifest](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.9A)
 
 ---
 
@@ -82,13 +90,13 @@ Windows and Android. A classifieds board over Nostr, an exchange module for Orko
 
 Nostr can be enabled without locking the wallet. Chats keep the draft if sending fails, and two wallets can compare their six check words from the conversation.
 
-[Release notes](RELEASE-0.4.8A.md) · [Packages and signed manifest](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8A)
+[Release notes](archive/RELEASE-0.4.8A.md) · [Packages and signed manifest](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8A)
 
 ---
 
 # GrinSight 0.4.8
 
-[Release notes](RELEASE-0.4.8.md) · [Packages and signed manifest](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8)
+[Release notes](archive/RELEASE-0.4.8.md) · [Packages and signed manifest](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8)
 
 ---
 
@@ -100,7 +108,7 @@ Windows portable can be updated by closing the wallet and replacing its EXE next
 
 On first opening, choose English, Russian, German, French, Simplified Chinese, Korean or Japanese. You can change the language later in Settings. The recovery form has a formatting example. The connection and sync panel shows a yellow indicator during verification. Once the wallet is ready, the panel shows a green indicator and “Ready to use”. The panel updates automatically in every theme. Automatic replies to contacts remain optional.
 
-[Release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.7A) · [Verification report](BOOTSTRAP-0.4.7A-ACCEPT.md) · [Security review](RELEASE-0.4.7A-SECURITY.md)
+[Release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.7A) · [Verification report](archive/BOOTSTRAP-0.4.7A-ACCEPT.md) · [Security review](archive/RELEASE-0.4.7A-SECURITY.md)
 
 ---
 
