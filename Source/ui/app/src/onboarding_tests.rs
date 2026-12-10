@@ -153,9 +153,10 @@ fn the_name_in_the_header_renames_the_wallet() -> Result<(), Box<dyn std::error:
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 800));
     let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 1280 * 800];
+        let size = window.size();
+        let mut frame = vec![PremultipliedRgbaColor::default(); (size.width * size.height) as usize];
         window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1280); });
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
     };
     let wallets = app.global::<crate::ui::Wallets>();
     wallets.set_names(crate::model(vec!["".into(), "Savings".into()]));
