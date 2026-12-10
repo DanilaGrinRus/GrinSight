@@ -53,6 +53,39 @@ export global ConnectionCheck {
     in-out property <bool> sync-over-tor;
     in property <bool> uses-tor;
     callback set-sync-over-tor(bool);
+    // 0.5.3: the ways to check; all unless the owner takes some away
+    in-out property <bool> try-direct: true;
+    in-out property <bool> try-obfs4: true;
+    in-out property <bool> try-snowflake: true;
+    in-out property <bool> try-webtunnel: true;
+    out property <bool> try-all: try-direct && try-obfs4 && try-snowflake && try-webtunnel;
+    out property <bool> try-any: try-direct || try-obfs4 || try-snowflake || try-webtunnel;
+}
+
+// 0.5.3: which ways to reach Tor are checked: «Check all», or ticks
+export component WaysToCheck inherits VerticalLayout {
+    in property <bool> enabled: true;
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 8px;
+        Muted { text: @tr("What to check"); font-size: 12px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+        Btn {
+            size: S;
+            enabled: root.enabled && !ConnectionCheck.try-all;
+            text: @tr("Check all");
+            clicked => {
+                ConnectionCheck.try-direct = true;
+                ConnectionCheck.try-obfs4 = true;
+                ConnectionCheck.try-snowflake = true;
+                ConnectionCheck.try-webtunnel = true;
+            }
+        }
+    }
+    WalletCheckBox { enabled: root.enabled; text: @tr("Tor directly"); checked <=> ConnectionCheck.try-direct; }
+    WalletCheckBox { enabled: root.enabled; text: @tr("obfs4 bridges"); checked <=> ConnectionCheck.try-obfs4; }
+    WalletCheckBox { enabled: root.enabled; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
+    WalletCheckBox { enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
+    if !ConnectionCheck.try-any: Muted { text: @tr("Tick at least one way."); color: Theme.warn; font-size: 12px; }
 }
 
 export component LoginConnectionQuestion inherits VerticalLayout {
@@ -83,9 +116,10 @@ export component LoginConnectionQuestion inherits VerticalLayout {
         color: Theme.warn; wrap: word-wrap;
     }
     if ConnectionCheck.error != "": Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
+    if root.first: WaysToCheck {}
     if root.first: HorizontalLayout {
         spacing: 8px;
-        Btn { kind: primary; text: @tr("Yes"); clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.automatic(true); } }
+        Btn { kind: primary; text: @tr("Yes"); enabled: ConnectionCheck.try-any; clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.automatic(true); } }
         Btn { text: @tr("No"); clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.automatic(false); } }
     }
     if !root.first: Btn { kind: primary; text: @tr("Wait for the check"); clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.sync-during-check(false); } }

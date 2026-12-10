@@ -5687,17 +5687,11 @@ msgstr "Bildschirm wird geschützt…"
 msgid "Appearance, security, payments, recovery, updates"
 msgstr "Aussehen, Sicherheit, Zahlungen, Wiederherstellung, Updates"
 
-msgid "Hide wallets"
-msgstr "Wallets ausblenden"
-
 msgid "Another wallet"
 msgstr "Anderes Wallet"
 
 msgid "Wallet {}"
 msgstr "Wallet {}"
-
-msgid "Each wallet has its own password and its own 24 words. The others stay on this device, locked."
-msgstr "Jedes Wallet hat sein eigenes Passwort und seine eigenen 24 Wörter. Die anderen bleiben gesperrt auf diesem Gerät."
 
 msgid "The other wallet could not be opened."
 msgstr "Das andere Wallet konnte nicht geöffnet werden."
@@ -8029,3 +8023,38 @@ msgstr "Die Netzwerkeinstellungen konnten nicht gelesen werden"
 #. runtime
 msgid "This folder already holds a wallet"
 msgstr "In diesem Ordner liegt bereits ein Wallet"
+
+msgid "From the archive: {}"
+msgstr "Aus dem Archiv: {}"
+
+msgid "A clean installation put these wallets aside. Tick the ones to bring back; they become wallets of this device again."
+msgstr "Eine saubere Installation hat diese Wallets beiseitegelegt. Haken Sie an, welche zurückkommen sollen; sie werden wieder Wallets dieses Geräts."
+
+msgid "Bring back the ticked"
+msgstr "Angehakte zurückholen"
+
+msgid "Bring back all"
+msgstr "Alle zurückholen"
+
+msgid "Each wallet has its own password and its own words. The others stay on this device, locked."
+msgstr "Jedes Wallet hat sein eigenes Passwort und seine eigenen Wörter. Die anderen bleiben gesperrt auf diesem Gerät."
+
+msgid "What to check"
+msgstr "Was prüfen"
+
+msgid "Check all"
+msgstr "Alle prüfen"
+
+msgid "Tor directly"
+msgstr "Tor direkt"
+
+msgid "Tick at least one way."
+msgstr "Haken Sie mindestens einen Weg an."
+
+#. runtime
+msgid "Wallets brought back: {}."
+msgstr "Zurückgeholte Wallets: {}."
+
+#. runtime
+msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
+msgstr "Zurückgeholte Wallets: {}. Nicht zurückgeholt: {} (kein freier Platz oder der Ordner ist in Gebrauch)."

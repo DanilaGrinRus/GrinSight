@@ -5687,17 +5687,11 @@ msgstr "画面を保護しています…"
 msgid "Appearance, security, payments, recovery, updates"
 msgstr "外観、セキュリティ、支払い、復元、更新"
 
-msgid "Hide wallets"
-msgstr "ウォレットを隠す"
-
 msgid "Another wallet"
 msgstr "別のウォレット"
 
 msgid "Wallet {}"
 msgstr "ウォレット {}"
-
-msgid "Each wallet has its own password and its own 24 words. The others stay on this device, locked."
-msgstr "ウォレットごとにパスワードと 24 個の単語があります。ほかのウォレットはロックされたままこの端末に残ります。"
 
 msgid "The other wallet could not be opened."
 msgstr "別のウォレットを開けませんでした。"
@@ -8029,3 +8023,38 @@ msgstr "ネットワーク設定を読み込めませんでした"
 #. runtime
 msgid "This folder already holds a wallet"
 msgstr "このフォルダーには既にウォレットがあります"
+
+msgid "From the archive: {}"
+msgstr "アーカイブから：{}"
+
+msgid "A clean installation put these wallets aside. Tick the ones to bring back; they become wallets of this device again."
+msgstr "クリーンインストールでこれらのウォレットはアーカイブに移されました。戻すものにチェックを付けると、再びこの端末のウォレットになります。"
+
+msgid "Bring back the ticked"
+msgstr "チェックしたものを戻す"
+
+msgid "Bring back all"
+msgstr "すべて戻す"
+
+msgid "Each wallet has its own password and its own words. The others stay on this device, locked."
+msgstr "ウォレットごとにパスワードと単語は別です。ほかのウォレットはこの端末でロックされたままです。"
+
+msgid "What to check"
+msgstr "確認する方法"
+
+msgid "Check all"
+msgstr "すべて確認"
+
+msgid "Tor directly"
+msgstr "Tor に直接"
+
+msgid "Tick at least one way."
+msgstr "少なくとも1つ選んでください。"
+
+#. runtime
+msgid "Wallets brought back: {}."
+msgstr "戻したウォレット：{}。"
+
+#. runtime
+msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
+msgstr "戻したウォレット：{}。戻せなかったもの：{}（空きがないか、フォルダーが使用中）。"

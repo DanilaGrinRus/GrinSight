@@ -7,6 +7,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Settings, Device } from "theme.slint";
 import { Btn, BtnKind, BtnSize, Heading, Muted, Logo, Segmented, Segment, Icon, Icons, IconBtn } from "parts.slint";
+import { WaysToCheck } from "connection.slint";
 
 export global Onboarding {
     in-out property <bool> open;
@@ -458,6 +459,8 @@ export component OnboardingWindow inherits Rectangle {
                             checked: Onboarding.bridges;
                             toggled => { Onboarding.bridges = !Onboarding.bridges; }
                         }
+                        // 0.5.3: which ways are checked: all, or those ticked
+                        if !Onboarding.direct: WaysToCheck {}
                         Rectangle { height: 1px; background: Theme.line; }
                         Check {
                             text: @tr("Create a Nostr key: one click");

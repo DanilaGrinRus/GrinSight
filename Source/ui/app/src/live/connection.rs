@@ -891,7 +891,28 @@ fn show_error(app: &App) {
     ).into());
 }
 
+/// 0.5.3: the ways the owner ticked to be checked (all of them unless they
+/// took some away): direct, obfs4, Snowflake, WebTunnel. Own lines are
+/// always checked.
+fn ticked_ways(app: &App) -> [bool; 4] {
+    let check = app.global::<ConnectionCheck>();
+    let ways = [check.get_try_direct(), check.get_try_obfs4(), check.get_try_snowflake(), check.get_try_webtunnel()];
+    // nothing ticked is not "check nothing": then all are checked
+    if ways.iter().any(|on| *on) { ways } else { [true; 4] }
+}
+
+fn ticked(ways: [bool; 4], mode: Mode) -> bool {
+    match mode {
+        Mode::Direct => ways[0],
+        Mode::Obfs4 => ways[1],
+        Mode::Snowflake => ways[2],
+        Mode::WebTunnel => ways[3],
+        Mode::Own => true,
+    }
+}
+
 fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>) {
+    let ways = ticked_ways(app);
     let result = STATE.with(|state| {
         let mut state = state.borrow_mut();
         if !state.unlocked { return false; }
@@ -918,8 +939,13 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         let remaining = if let Some((mode, _)) = choice {
             [Attempt { mode, seconds: budget(mode) }].into()
         } else {
-            plan(saved.as_ref().map(|(mode, _)| *mode).or_else(|| bridge.as_ref().map(|(mode, _)| *mode)),
-                blocked, with(|f| f.tor_program))
+            let mut planned = plan(saved.as_ref().map(|(mode, _)| *mode).or_else(|| bridge.as_ref().map(|(mode, _)| *mode)),
+                blocked, with(|f| f.tor_program));
+            // the owner's own choice of ways, for a check they started
+            if matches!(kind, CheckKind::Setup | CheckKind::Foreground) {
+                planned.retain(|attempt| ticked(ways, attempt.mode));
+            }
+            planned
         };
         let own = bridge.map(|(_, lines)| lines).unwrap_or_default();
         state.bridge_program_failed = false;

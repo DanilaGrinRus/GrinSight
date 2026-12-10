@@ -5687,17 +5687,11 @@ msgstr "화면을 보호하는 중…"
 msgid "Appearance, security, payments, recovery, updates"
 msgstr "모양, 보안, 결제, 복구, 업데이트"
 
-msgid "Hide wallets"
-msgstr "지갑 숨기기"
-
 msgid "Another wallet"
 msgstr "다른 지갑"
 
 msgid "Wallet {}"
 msgstr "지갑 {}"
-
-msgid "Each wallet has its own password and its own 24 words. The others stay on this device, locked."
-msgstr "지갑마다 비밀번호와 24개 단어가 따로 있습니다. 다른 지갑은 이 기기에 잠긴 채로 남습니다."
 
 msgid "The other wallet could not be opened."
 msgstr "다른 지갑을 열 수 없습니다."
@@ -8029,3 +8023,38 @@ msgstr "네트워크 설정을 읽을 수 없습니다"
 #. runtime
 msgid "This folder already holds a wallet"
 msgstr "이 폴더에는 이미 지갑이 있습니다"
+
+msgid "From the archive: {}"
+msgstr "보관함에서: {}"
+
+msgid "A clean installation put these wallets aside. Tick the ones to bring back; they become wallets of this device again."
+msgstr "새로 설치하면서 이 지갑들이 보관함으로 옮겨졌습니다. 되돌릴 지갑을 체크하면 다시 이 기기의 지갑이 됩니다."
+
+msgid "Bring back the ticked"
+msgstr "체크한 지갑 되돌리기"
+
+msgid "Bring back all"
+msgstr "모두 되돌리기"
+
+msgid "Each wallet has its own password and its own words. The others stay on this device, locked."
+msgstr "지갑마다 비밀번호와 단어가 따로 있습니다. 나머지는 이 기기에서 잠긴 채로 남습니다."
+
+msgid "What to check"
+msgstr "무엇을 확인할지"
+
+msgid "Check all"
+msgstr "모두 확인"
+
+msgid "Tor directly"
+msgstr "Tor 직접"
+
+msgid "Tick at least one way."
+msgstr "하나 이상 체크하세요."
+
+#. runtime
+msgid "Wallets brought back: {}."
+msgstr "되돌린 지갑: {}."
+
+#. runtime
+msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
+msgstr "되돌린 지갑: {}. 되돌리지 못함: {} (빈 자리가 없거나 폴더가 사용 중)."

@@ -315,3 +315,131 @@ mod tests {
         Ok(())
     }
 }
+
+/// 0.5.3: a wallet found in an archive the installer made on a clean
+/// installation (`GrinSight-old-<date>` beside the data folder).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Archived {
+    pub path: PathBuf,
+    /// `main` or `test`.
+    pub network: String,
+    /// When its files last changed, seconds since 1970 (UTC).
+    pub changed: u64,
+    /// The archive it lies in, by folder name.
+    pub archive: String,
+}
+
+/// The folders of archives beside the data folder the first wallet lives in.
+fn archives(first: &Path) -> Vec<PathBuf> {
+    let Some(root) = first.ancestors().find(|dir| {
+        dir.file_name().and_then(|name| name.to_str())
+            .is_some_and(|name| matches!(name.to_ascii_lowercase().as_str(), "grinsight" | "grinsightlight" | "grinsight-light"))
+    }) else { return Vec::new() };
+    let Some(parent) = root.parent() else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(parent) else { return Vec::new() };
+    let mut found: Vec<PathBuf> = entries.filter_map(Result::ok).filter_map(|entry| {
+        let name = entry.file_name().to_str()?.to_ascii_lowercase();
+        let archive = ["grinsight-old-", "grinsightlight-old-", "grinsight-light-old-"].iter().any(|start| name.starts_with(start));
+        let dir = std::fs::symlink_metadata(entry.path()).ok()?.is_dir();
+        (archive && dir).then(|| entry.path())
+    }).collect();
+    found.sort();
+    found
+}
+
+/// The newest change among the files right inside `dir`.
+fn changed(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).into_iter().flatten().filter_map(Result::ok)
+        .filter_map(|entry| entry.metadata().ok()?.modified().ok())
+        .filter_map(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|at| at.as_secs())
+        .max()
+        .unwrap_or(0)
+}
+
+/// Wallets lying in `dir` or in its folders down to `depth`; at most 40.
+fn wallets_in(dir: &Path, depth: u32, archive: &str, out: &mut Vec<Archived>) {
+    if out.len() >= 40 {
+        return;
+    }
+    if let Some(network) = network_of(dir) {
+        out.push(Archived { path: dir.to_path_buf(), network, changed: changed(dir), archive: archive.to_owned() });
+        return;
+    }
+    if depth == 0 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut dirs: Vec<PathBuf> = entries.filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .map(|entry| entry.path())
+        .collect();
+    dirs.sort();
+    for sub in dirs {
+        wallets_in(&sub, depth.saturating_sub(1), archive, out);
+    }
+}
+
+/// The wallets in the archives beside the data folder, newest first.
+pub(crate) fn archived(first: &Path) -> Vec<Archived> {
+    let mut out = Vec::new();
+    for archive in archives(first) {
+        let name = archive.file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned();
+        wallets_in(&archive, 4, &name, &mut out);
+    }
+    out.sort_by(|a, b| b.changed.cmp(&a.changed));
+    out
+}
+
+/// Moves an archived wallet in as the next wallet: its folder is renamed,
+/// nothing is copied. The number it got.
+pub(crate) fn bring_back(first: &Path, wallet: &Path) -> std::io::Result<u32> {
+    // only a wallet that the list found, in an archive beside the data folder
+    let inside = archives(first).iter().any(|archive| wallet.starts_with(archive));
+    if !inside || network_of(wallet).is_none() {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    let number = free(first).ok_or(std::io::ErrorKind::StorageFull)?;
+    let target = folder(first, number).ok_or(std::io::ErrorKind::InvalidInput)?;
+    if target.exists() {
+        // an empty folder of a free number goes, so that the rename lands
+        std::fs::remove_dir(&target)?;
+    }
+    std::fs::rename(wallet, &target)?;
+    Ok(number)
+}
+
+#[cfg(test)]
+mod archive_tests {
+    use super::*;
+
+    fn profile(dir: &Path, network: &str) -> std::io::Result<()> {
+        std::fs::create_dir_all(dir)?;
+        std::fs::write(dir.join("profile.json"), format!("{{\"format\":\"grinsight-fly-profile\",\"network\":\"{network}\"}}"))
+    }
+
+    /// The wallets of an installer's archive are found, newest first, and
+    /// one taken back becomes the next wallet; nothing else is touched.
+    #[test]
+    fn archived_wallets_are_found_and_brought_back() -> std::io::Result<()> {
+        let base = tempfile::tempdir()?;
+        let first = base.path().join("GrinSight").join("data").join("profile");
+        profile(&first, "main")?;
+        let old = base.path().join("GrinSight-old-20261201-101010").join("data");
+        profile(&old.join("profile"), "main")?;
+        profile(&old.join("profile-2"), "test")?;
+        std::fs::create_dir_all(base.path().join("Other-old-1").join("profile"))?;
+        profile(&base.path().join("Other-old-1").join("profile"), "main")?;
+        let found = archived(&first);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found.iter().all(|wallet| wallet.archive == "GrinSight-old-20261201-101010"));
+        assert!(found.iter().any(|wallet| wallet.network == "test"));
+        // what is not in an archive is not moved
+        assert!(bring_back(&first, &base.path().join("Other-old-1").join("profile")).is_err());
+        let number = bring_back(&first, &old.join("profile-2"))?;
+        assert_eq!(number, 2);
+        assert_eq!(network_of(&folder(&first, 2).ok_or(std::io::ErrorKind::NotFound)?).as_deref(), Some("test"));
+        assert_eq!(archived(&first).len(), 1);
+        Ok(())
+    }
+}

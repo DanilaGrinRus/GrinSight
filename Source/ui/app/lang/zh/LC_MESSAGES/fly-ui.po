@@ -5687,17 +5687,11 @@ msgstr "正在保护屏幕…"
 msgid "Appearance, security, payments, recovery, updates"
 msgstr "外观、安全、付款、恢复、更新"
 
-msgid "Hide wallets"
-msgstr "隐藏钱包"
-
 msgid "Another wallet"
 msgstr "另一个钱包"
 
 msgid "Wallet {}"
 msgstr "钱包 {}"
-
-msgid "Each wallet has its own password and its own 24 words. The others stay on this device, locked."
-msgstr "每个钱包都有自己的密码和 24 个助记词。其他钱包仍锁定在此设备上。"
 
 msgid "The other wallet could not be opened."
 msgstr "无法打开另一个钱包。"
@@ -8029,3 +8023,38 @@ msgstr "无法读取网络设置"
 #. runtime
 msgid "This folder already holds a wallet"
 msgstr "此文件夹中已有钱包"
+
+msgid "From the archive: {}"
+msgstr "来自归档：{}"
+
+msgid "A clean installation put these wallets aside. Tick the ones to bring back; they become wallets of this device again."
+msgstr "全新安装时这些钱包被移入了归档。勾选要恢复的钱包，它们会重新成为本设备的钱包。"
+
+msgid "Bring back the ticked"
+msgstr "恢复勾选的"
+
+msgid "Bring back all"
+msgstr "全部恢复"
+
+msgid "Each wallet has its own password and its own words. The others stay on this device, locked."
+msgstr "每个钱包都有自己的密码和助记词。其他钱包在本设备上保持锁定。"
+
+msgid "What to check"
+msgstr "检查哪些方式"
+
+msgid "Check all"
+msgstr "全部检查"
+
+msgid "Tor directly"
+msgstr "直接连接 Tor"
+
+msgid "Tick at least one way."
+msgstr "请至少勾选一种方式。"
+
+#. runtime
+msgid "Wallets brought back: {}."
+msgstr "已恢复钱包：{}。"
+
+#. runtime
+msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
+msgstr "已恢复钱包：{}。未能恢复：{}（没有空位或文件夹正被占用）。"

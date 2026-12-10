@@ -5687,17 +5687,11 @@ msgstr "Protection de l’écran…"
 msgid "Appearance, security, payments, recovery, updates"
 msgstr "Apparence, sécurité, paiements, récupération, mises à jour"
 
-msgid "Hide wallets"
-msgstr "Masquer les portefeuilles"
-
 msgid "Another wallet"
 msgstr "Autre portefeuille"
 
 msgid "Wallet {}"
 msgstr "Portefeuille {}"
-
-msgid "Each wallet has its own password and its own 24 words. The others stay on this device, locked."
-msgstr "Chaque portefeuille a son propre mot de passe et ses 24 mots. Les autres restent verrouillés sur cet appareil."
 
 msgid "The other wallet could not be opened."
 msgstr "L’autre portefeuille n’a pas pu être ouvert."
@@ -8029,3 +8023,38 @@ msgstr "Les réglages réseau n’ont pas pu être lus"
 #. runtime
 msgid "This folder already holds a wallet"
 msgstr "Ce dossier contient déjà un portefeuille"
+
+msgid "From the archive: {}"
+msgstr "Depuis l’archive : {}"
+
+msgid "A clean installation put these wallets aside. Tick the ones to bring back; they become wallets of this device again."
+msgstr "Une installation propre a mis ces portefeuilles de côté. Cochez ceux à reprendre ; ils redeviennent des portefeuilles de cet appareil."
+
+msgid "Bring back the ticked"
+msgstr "Reprendre ceux cochés"
+
+msgid "Bring back all"
+msgstr "Tout reprendre"
+
+msgid "Each wallet has its own password and its own words. The others stay on this device, locked."
+msgstr "Chaque portefeuille a son mot de passe et ses mots. Les autres restent verrouillés sur cet appareil."
+
+msgid "What to check"
+msgstr "Que vérifier"
+
+msgid "Check all"
+msgstr "Tout vérifier"
+
+msgid "Tor directly"
+msgstr "Tor directement"
+
+msgid "Tick at least one way."
+msgstr "Cochez au moins un moyen."
+
+#. runtime
+msgid "Wallets brought back: {}."
+msgstr "Portefeuilles repris : {}."
+
+#. runtime
+msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
+msgstr "Portefeuilles repris : {}. Non repris : {} (pas de place libre ou dossier utilisé)."
