@@ -4,7 +4,6 @@ use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-#[cfg(not(target_os = "emscripten"))]
 pub mod assets;
 
 /// Fixed peer name for both Tor and direct connections.

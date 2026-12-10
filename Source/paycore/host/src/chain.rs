@@ -34,8 +34,8 @@ pub type Inside = fn(&Config, Duration) -> Result<Starting, String>;
 /// The chain program as the host was started with it.
 #[derive(Clone)]
 pub struct ChainProgram {
-    /// The chain layer inside this program, where there are no processes
-    /// to start (the web wallet); then `program` names nothing.
+    /// A chain layer run inside this program instead of a process (the
+    /// host's tests use one); then `program` names nothing.
     pub inside: Option<Inside>,
     /// The chain program.
     pub program: PathBuf,

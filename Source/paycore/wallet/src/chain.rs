@@ -60,7 +60,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         };
         // An archive does not authenticate individual creation heights. Try both
         // proof formats, sharing the read-only scanner and retaining PMMR order.
-        #[cfg(not(target_family = "wasm"))]
         if birth.is_none() && outputs.len() >= 128 {
             let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
             let workers = cpus.min(4).min(outputs.len() / 64);

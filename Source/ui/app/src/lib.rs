@@ -402,14 +402,11 @@ fn parse_ui_preferences(text: &str) -> UiPreferences {
 fn lock_ui_preferences(path: &Path) -> std::io::Result<Option<std::fs::File>> {
     let directory = settings_directory(path);
     std::fs::create_dir_all(directory)?;
-    #[cfg(not(target_os = "emscripten"))]
     {
         let lock = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(directory.join("ui.lock"))?;
         lock.try_lock().map_err(std::io::Error::other)?;
         Ok(Some(lock))
     }
-    #[cfg(target_os = "emscripten")]
-    Ok(None)
 }
 
 fn read_ui_preferences(path: &Path) -> std::io::Result<UiPreferences> {
@@ -606,7 +603,6 @@ impl NetworkSettings {
     }
 }
 
-#[cfg(not(target_os = "emscripten"))]
 #[test]
 fn a_checked_network_policy_excludes_other_writes_until_unlock_finishes() -> std::io::Result<()> {
     let dir = tempfile::tempdir()?;

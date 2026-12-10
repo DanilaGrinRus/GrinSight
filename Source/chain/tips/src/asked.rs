@@ -1,8 +1,7 @@
 //! What comes of asking a source: its answer, or why there is none.
 //!
-//! Apart from the asking itself, so that a program that cannot ask (a page
-//! in a browser has no secure channel of its own making) still speaks of
-//! answers and failures in the same words.
+//! Apart from the asking itself, so that what is said of answers and
+//! failures does not depend on how the asking is done.
 use crate::said::Said;
 use std::fmt;
 use std::net::SocketAddr;

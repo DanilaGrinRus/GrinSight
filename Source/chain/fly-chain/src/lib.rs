@@ -39,9 +39,7 @@ pub mod node;
 pub mod old;
 pub mod post;
 pub mod probe;
-#[cfg(not(target_os = "emscripten"))]
 mod route_probe;
-#[cfg(not(target_os = "emscripten"))]
 pub use route_probe::{probe_node, probe_node_checked};
 pub mod schedule;
 pub mod send;
@@ -336,7 +334,6 @@ fn start_with(
     let route = match () {
         #[cfg(feature = "test-net")]
         () if fixture => net::Route::Loopback,
-        #[cfg(not(target_os = "emscripten"))]
         // The routed client extends the default budget for Snowflake.
         () if route_fixed && !sending.tor_off && sending.sync_over_tor => net::Route::tor(
             data_dir.clone(), sending.tor_bridges.clone(), std::time::Duration::from_secs(180),

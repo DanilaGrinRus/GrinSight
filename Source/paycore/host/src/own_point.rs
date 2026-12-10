@@ -120,7 +120,7 @@ impl OwnPoint {
         file.as_file_mut().write_all(b"\n")?;
         file.as_file_mut().sync_all()?;
         file.persist(target).map_err(|e| e.error)?;
-        #[cfg(all(unix, not(target_os = "emscripten")))]
+        #[cfg(unix)]
         File::open(directory)?.sync_all()?;
         Ok(height)
     }

@@ -33,7 +33,6 @@
 mod checked;
 
 pub mod chain;
-pub mod inline;
 pub mod onion;
 pub mod profile;
 mod session;

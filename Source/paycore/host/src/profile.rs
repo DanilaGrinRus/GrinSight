@@ -381,24 +381,10 @@ pub(crate) struct Lease {
     _file: File,
 }
 
-// On the single-threaded browser host, the virtual filesystem provides no
-// OS file locks. Keep the lease within the worker, like the journal lock.
-#[cfg(target_os = "emscripten")]
-thread_local! {
-    static LEASED: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
-}
 
-#[cfg(target_os = "emscripten")]
-impl Drop for Lease {
-    fn drop(&mut self) {
-        LEASED.with(|paths| paths.borrow_mut().retain(|p| p != &self.dir));
-    }
-}
 
 impl Lease {
     pub(crate) fn acquire(dir: &Path) -> Result<Self, ProfileError> {
-        #[cfg(target_os = "emscripten")]
-        let dir = &dir.canonicalize()?;
         let path = dir.join(LOCK);
         match check_file(&path) {
             Ok(()) | Err(ProfileError::Missing) => {}
@@ -412,19 +398,9 @@ impl Lease {
             options.mode(0o600);
         }
         let file = options.open(&path)?;
-        #[cfg(not(target_os = "emscripten"))]
         file.try_lock().map_err(|err| match err {
             fs::TryLockError::WouldBlock => ProfileError::Busy,
             fs::TryLockError::Error(error) => error.into(),
-        })?;
-        #[cfg(target_os = "emscripten")]
-        LEASED.with(|paths| {
-            let mut paths = paths.borrow_mut();
-            if paths.iter().any(|p| p == dir) {
-                return Err(ProfileError::Busy);
-            }
-            paths.push(dir.to_path_buf());
-            Ok(())
         })?;
         Ok(Self {
             dir: dir.to_path_buf(),
@@ -455,7 +431,7 @@ impl Lease {
         tmp.write_all(text.as_bytes())?;
         tmp.as_file().sync_all()?;
         let path = directory.join(FILE);
-        if replace || cfg!(target_os = "emscripten") {
+        if replace {
             tmp.persist(path).map_err(|err| err.error)?;
         } else {
             tmp.persist_noclobber(path).map_err(|err| match err.error.kind() {

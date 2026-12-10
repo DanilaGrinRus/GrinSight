@@ -307,10 +307,6 @@ fn locked_file(path: &Path, create: bool) -> Result<File, OpenError> {
         .truncate(false)
         .open(path)
         .map_err(io_error)?;
-    // Inside a page the module's file system is the module's alone and the
-    // system gives no file locks there; one chain layer at a time is kept
-    // by the module that starts it (web/wallet).
-    #[cfg(not(target_os = "emscripten"))]
     if file.try_lock().is_err() {
         return Err(OpenError::Busy);
     }
@@ -325,7 +321,6 @@ fn staged(dir: &Path) -> Result<File, OpenError> {
 
 fn shared_file(path: &Path) -> Result<File, OpenError> {
     let file = File::open(path).map_err(io_error)?;
-    #[cfg(not(target_os = "emscripten"))]
     file.try_lock_shared().map_err(|_| OpenError::Busy)?;
     Ok(file)
 }
@@ -1145,7 +1140,7 @@ mod depth_policy_tests {
 mod cache_io_tests {
     use super::*;
 
-    #[cfg(all(feature = "testkit", not(target_os = "emscripten")))]
+    #[cfg(feature = "testkit")]
     #[test]
     fn process_lock_survives_migration_and_reorg_and_restart_reads_the_new_prologue() -> io::Result<()> {
         const CHILD_DIR: &str = "GRINSIGHT_HEADERS_LOCK_TEST_DIR";

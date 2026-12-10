@@ -20,7 +20,6 @@
 | `debug-log/` | Журнал отладки по частям (цепь, кошелёк, мост, хост, Nostr, Tor, onion, окно): включается переменной `GRINSIGHT_LOG`, см. [README](debug-log/README.md) |
 | `tools-*` | Служебные программы: аудит исходников (`tools-audit`), выпуск (`tools-release`), доска (`tools-board`), обмен (`tools-exchange`) |
 | `test-support/` | Общий код тестов |
-| `web/dial` | Соединения веб-кошелька через шлюз (только wasm32-unknown-emscripten) |
 | `docs/` | Спецификации, ADR и история прототипа — см. [указатель](docs/README.md) |
 
 ## Сборка

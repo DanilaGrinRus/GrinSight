@@ -9,13 +9,11 @@ const STORE: &str = "gpu-point";
 // Kept outside the two generations so losing the store cannot silently
 // downgrade an enrolled profile to the ordinary bootstrap.
 const REQUIRED: &str = "zerorisk-required-v1";
-#[cfg(not(target_os = "emscripten"))]
 const RELEASE_RECEIPT: &[u8] = include_bytes!("GrinSight-Mainnet-4134220.gsz");
 
 pub(super) enum GpuPoint {
     Absent,
     Blocked(String),
-    #[cfg(not(target_os = "emscripten"))]
     Active {
         anchor: Box<gpu_point::anchor::Anchor<'static>>,
         phase: &'static str,
@@ -34,7 +32,6 @@ fn exists(path: &Path) -> io::Result<bool> {
 /// Publish both verified generations together. An interrupted first start leaves
 /// either no visible store or a complete one. Existing generations are reopened
 /// by the ordinary path, even if one is damaged or a newer anchor has been saved.
-#[cfg(not(target_os = "emscripten"))]
 fn install_release_store(dir: &Path, storage: &Path, now: u64) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     let stage = tempfile::Builder::new().prefix(".zerorisk-install-").tempdir_in(dir)?;
@@ -48,7 +45,6 @@ fn install_release_store(dir: &Path, storage: &Path, now: u64) -> io::Result<()>
     }
 }
 
-#[cfg(not(target_os = "emscripten"))]
 fn error_kind(why: &io::Error) -> Option<&'static str> {
     (matches!(why.kind(), io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem
         | io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded | io::ErrorKind::WriteZero)
@@ -67,14 +63,12 @@ impl GpuPoint {
 
     /// A verified anchor gates the wallet tip; the sampled proof adds nothing.
     pub(super) fn gates_tip(&self) -> bool {
-        #[cfg(not(target_os = "emscripten"))]
         if matches!(self, Self::Active { .. }) {
             return true;
         }
         false
     }
 
-    #[cfg(not(target_os = "emscripten"))]
     pub(super) fn anchor(&self) -> Option<&gpu_point::anchor::Anchor<'static>> {
         match self {
             Self::Active { anchor, .. } => Some(anchor),
@@ -126,20 +120,16 @@ impl GpuPoint {
                 return Err(io::Error::new(io::ErrorKind::NotFound,
                     "the verified ZeroRisk store is missing; restore the point file"));
             }
-            #[cfg(not(target_os = "emscripten"))]
             if net == Net::Main && *allow_release {
                 install_release_store(dir, &storage, now)?;
             } else {
                 return Ok(Self::Absent);
             }
-            #[cfg(target_os = "emscripten")]
-            return Ok(Self::Absent);
         }
         *allow_release = false;
         if net != Net::Main {
             return Err(io::Error::other("ZeroRisk points require Grin Mainnet"));
         }
-        #[cfg(not(target_os = "emscripten"))]
         {
             let store = gpu_point::store::Store::open(&storage)?;
             let anchor = Box::new(store.resume_observed(supplied.then_some(input.as_path()), now, progress)?);
@@ -153,17 +143,9 @@ impl GpuPoint {
                 error: None,
             })
         }
-        #[cfg(target_os = "emscripten")]
-        {
-            let _ = (now, progress);
-            Err(io::Error::other(
-                "ZeroRisk verification is unavailable on this target",
-            ))
-        }
     }
 
     pub(super) fn advance(&mut self, selected: &HeaderChain, now: u64) {
-        #[cfg(not(target_os = "emscripten"))]
         if let Self::Active {
             anchor,
             phase,
@@ -191,15 +173,12 @@ impl GpuPoint {
                 }
             }
         }
-        #[cfg(target_os = "emscripten")]
-        let _ = (selected, now);
     }
 
     pub(super) fn ready_for(&self, selected: &HeaderChain) -> bool {
         match self {
             Self::Absent => true,
             Self::Blocked(_) => false,
-            #[cfg(not(target_os = "emscripten"))]
             Self::Active { anchor, phase, .. } => {
                 *phase == "current"
                     && !selected.switch_pending()
@@ -212,7 +191,6 @@ impl GpuPoint {
         match self {
             Self::Absent => json!({"state":"absent"}),
             Self::Blocked(error) => json!({"state":"error","error":error}),
-            #[cfg(not(target_os = "emscripten"))]
             Self::Active {
                 anchor,
                 phase,
@@ -236,12 +214,10 @@ impl GpuPoint {
         match self {
             Self::Absent => None,
             Self::Blocked(why) => Some(format!("ZeroRisk point rejected: {why}")),
-            #[cfg(not(target_os = "emscripten"))]
             Self::Active { anchor, phase: "catching_up", .. } => Some(format!(
                 "Waiting for verified headers to catch up with the saved ZeroRisk anchor (selected block {}, anchor block {}).",
                 selected.tip().height, anchor.point().tip().height
             )),
-            #[cfg(not(target_os = "emscripten"))]
             Self::Active {
                 anchor,
                 phase,
@@ -250,7 +226,6 @@ impl GpuPoint {
                 "ZeroRisk anchor at block {} needs common verified headers with the selected chain (blocks {} to {}). Load a verified point on this chain with overlapping headers.",
                 anchor.point().tip().height, selected.start().height(), selected.tip().height
             )),
-            #[cfg(not(target_os = "emscripten"))]
             Self::Active { anchor, phase, error } => Some(format!(
                 "ZeroRisk anchor at block {}, selected tip {}: {}",
                 anchor.point().tip().height,
@@ -267,7 +242,6 @@ mod tests {
     use std::{error::Error, fs};
 
     #[test]
-    #[cfg(not(target_os = "emscripten"))]
     #[ignore = "uses the offline early GPU_POINT_FIXTURE receipt"]
     fn clock_correction_reopens_the_same_profile_in_one_start() -> Result<(), Box<dyn Error>> {
         let dir = tempfile::tempdir()?;
@@ -294,7 +268,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(not(target_os = "emscripten"))]
     #[test]
     #[ignore = "uses GPU_POINT_FIXTURE and the offline public header journal"]
     fn replay_serves_status_and_stops_without_losing_the_suffix() -> Result<(), Box<dyn Error>> {
@@ -346,7 +319,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(not(target_os = "emscripten"))]
     #[test]
     #[ignore = "uses the offline GPU_POINT_NEWER receipt"]
     fn retired_file_choice_uses_the_same_gpu_startup_checks_as_release() -> Result<(), Box<dyn Error>> {
@@ -387,7 +359,6 @@ mod tests {
     /// 0.5.2B: the built-in point is accepted only as it is: a changed byte
     /// in the result, in the proof or in the context is refused, whoever
     /// made the file. This is the check itself, not a comparison of files.
-    #[cfg(not(target_os = "emscripten"))]
     #[test]
     fn a_changed_byte_anywhere_in_the_built_in_point_is_refused() -> Result<(), Box<dyn Error>> {
         use gpu_point::resume::{PointError, VerifiedPoint};
@@ -411,7 +382,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(not(target_os = "emscripten"))]
     #[test]
     fn release_receipt_bootstraps_both_generations_only_once() -> Result<(), Box<dyn Error>> {
         let directory = tempfile::tempdir()?;
@@ -500,7 +470,6 @@ mod tests {
         }
     }
 
-    #[cfg(not(target_os = "emscripten"))]
     #[test]
     fn busy_store_keeps_the_node_responsive_then_rechecks_in_the_same_run(
     ) -> Result<(), Box<dyn Error>> {
@@ -574,7 +543,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(target_os = "emscripten"))]
     #[ignore = "uses the offline early GPU_POINT_FIXTURE receipt"]
     fn historic_point_outside_the_retained_headers_never_selects_a_wallet_tip(
     ) -> Result<(), Box<dyn Error>> {
@@ -599,7 +567,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(target_os = "emscripten"))]
     #[ignore = "uses the offline GPU_POINT_FIXTURE receipt"]
     fn real_point_survives_restart_with_spare_and_missing_input() -> Result<(), Box<dyn Error>> {
         let source = std::env::var_os("GPU_POINT_FIXTURE").ok_or("GPU_POINT_FIXTURE")?;

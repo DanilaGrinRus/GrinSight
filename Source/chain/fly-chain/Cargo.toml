@@ -19,23 +19,16 @@ grin_p2p = { path = "../../vendor/grin/p2p" }
 grin_util = { path = "../../vendor/grin/util" }
 chrono = "0.4"
 tempfile = "3.27"
+fly-chain-tor = { path = "../tor" }
+fly-chain-gpu-point = { path = "../gpu-point" }
+fly-update = { path = "../../update" }
 
 [target.'cfg(windows)'.dependencies]
 fly-windows-socket = { path = "windows-socket" }
 sysinfo = { version = "0.38.4", default-features = false, features = ["disk"] }
 
-[target.'cfg(all(unix, not(target_os = "emscripten")))'.dependencies]
+[target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.6", features = ["fs", "time"] }
-
-# Tor is a program of its own on a computer; a page has none.
-[target.'cfg(not(target_os = "emscripten"))'.dependencies]
-fly-chain-tor = { path = "../tor" }
-fly-chain-gpu-point = { path = "../gpu-point" }
-fly-update = { path = "../../update" }
-
-# In a page every connection goes through the gateway.
-[target.'cfg(target_os = "emscripten")'.dependencies]
-fly-web-dial = { path = "../../web/dial" }
 
 [features]
 # 0.5.2: the sampled proof of history (GSHP1, 8.3 MB) is no longer part of a
@@ -60,8 +53,6 @@ fly-chain-headers = { path = "../headers", features = ["testkit"] }
 fly-chain-state = { path = "../state", features = ["testkit"] }
 getrandom = "0.2"
 serde_json = "1"
-
-[target.'cfg(not(target_os = "emscripten"))'.dev-dependencies]
 fly-update = { path = "../../update", features = ["testkit"] }
 
 [[test]]

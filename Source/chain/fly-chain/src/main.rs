@@ -35,7 +35,6 @@
 //! The optional `header-proofs-probe` feature adds the standalone
 //! `proofs` diagnostic. The wallet does not use this diagnostic.
 #![forbid(unsafe_code)]
-#[cfg(not(target_os = "emscripten"))]
 mod release_check;
 use fly_chain::feed::{describe, Feed};
 use fly_chain::node::View;
@@ -1183,11 +1182,8 @@ fn main() -> ExitCode {
                 Err(_) => ExitCode::FAILURE,
             }
         }
-        #[cfg(not(target_os = "emscripten"))]
         Some("release-update") => release_check::update::run(&args),
-        #[cfg(not(target_os = "emscripten"))]
         Some("verify-update") => release_check::update::verify_local(&args),
-        #[cfg(not(target_os = "emscripten"))]
         Some("latest-stable-release") => {
             let [_, state, bridges] = args.as_slice() else { return ExitCode::from(2) };
             match release_check::latest(state.as_ref(), bridges.as_ref()) {
@@ -1195,7 +1191,6 @@ fn main() -> ExitCode {
                 None => ExitCode::FAILURE,
             }
         }
-        #[cfg(not(target_os = "emscripten"))]
         Some("probe-node") => {
             use std::io::{IsTerminal, Read};
             // Match the host's --chain-peer limit, allowing up to CRLF per address.
