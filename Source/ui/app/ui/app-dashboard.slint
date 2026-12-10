@@ -510,7 +510,7 @@ export component Dashboard inherits Rectangle {
         spacing: root.narrow ? 10px : 12px;
 
         if Device.phone: PhoneTop {
-            wallet-name: Wallets.list.length > 1 || Wallets.current > 1 ? root.shown-name : "GrinSight";
+            wallet-name: Wallets.names[Wallets.current] != "" || Wallets.list.length > 1 || Wallets.current > 1 ? root.shown-name : "GrinSight";
             network: root.network;
             verified-chip: root.verified-chip;
             verified-good: root.verified-good;

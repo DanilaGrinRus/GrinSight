@@ -17,6 +17,7 @@ import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
 import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
+import { WalletNameButton } from "wallet-name.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
 import { FoldHeading, ProblemsCard, Toggle, RelayRoute, RelayOptions, StartPanel, StartTabs, OptionRow, StorageWarning, StorageAccessSheet, LoginNetworkMode, LoginNetworkDescription, WalletRow, WalletChooser, WalletSwitchSheet, Login, OutputScanSheet } from "app-login.slint";
@@ -330,7 +331,8 @@ export component PhoneTop inherits HorizontalLayout {
         spacing: 1px;
         horizontal-stretch: 1;
         min-width: 0px;
-        if root.wallet-name != "": Text { text: root.wallet-name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
+        // 0.5.3: the name opens the wallet's menu, as on a computer
+        if root.wallet-name != "": WalletNameButton { text: root.wallet-name; ink: Theme.text; font-size: 16px; font-weight: 700; tall: 30px; }
         Text { text: root.network; color: Theme.muted; font-size: root.wallet-name != "" ? 12px : 14px; font-weight: 600; }
     }
     if root.active-problems > 0: VerticalLayout {

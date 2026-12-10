@@ -1,7 +1,7 @@
 // 0.5.3: the name of the open wallet in the header is a button: a menu to
 // rename the wallet or to open another one, the same in Прибор and in Лента.
 
-import { Theme, Wallets } from "theme.slint";
+import { Theme, Wallets, Device } from "theme.slint";
 import { Btn, BtnKind, Icon, Icons, MenuItem, Muted } from "parts.slint";
 import { Sheet, Field } from "flows.slint";
 import { Commands } from "flow.slint";
@@ -11,7 +11,8 @@ export component WalletNameButton inherits Rectangle {
     in property <color> ink: Theme.muted;
     in property <length> font-size: 14px;
     in property <int> font-weight: 400;
-    height: 32px;
+    in property <length> tall: Device.phone ? 40px : 32px;
+    height: root.tall;
     min-width: 0px;
     preferred-width: row.preferred-width;
     max-width: row.preferred-width;

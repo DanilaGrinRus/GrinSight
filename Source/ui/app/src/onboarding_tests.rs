@@ -165,6 +165,15 @@ fn the_name_in_the_header_renames_the_wallet() -> Result<(), Box<dyn std::error:
     let name = ElementHandle::find_by_accessible_label(&app, "Savings (1)")
         .find(|e| e.accessible_role() == Some(AccessibleRole::Button));
     assert!(name.is_some(), "the name is a button in the header");
+    // the phone's header too
+    app.global::<crate::ui::Device>().set_phone(true);
+    window.set_size(PhysicalSize::new(390, 844));
+    paint();
+    assert!(ElementHandle::find_by_accessible_label(&app, "Savings (1)")
+        .any(|e| e.accessible_role() == Some(AccessibleRole::Button)), "the name is a button on a phone");
+    app.global::<crate::ui::Device>().set_phone(false);
+    window.set_size(PhysicalSize::new(1280, 800));
+    paint();
     wallets.set_renaming(true);
     paint();
     press(&app, "Save the name")?;
