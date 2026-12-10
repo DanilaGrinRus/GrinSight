@@ -318,7 +318,8 @@ fn starting_nostr_keeps_a_contact_payment_waiting_for_readiness() -> Result<(), 
 fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dyn std::error::Error>> {
     use std::cell::Cell;
     let screen = Screen::new()?;
-    let (width, height) = (360, 720);
+    let (width, height) = (360, 860);
+    // 0.5.3: tall enough that the fee block under the MEMO link is laid out
     let app = screen.show(true, width, height)?;
     let calls = Rc::new(Cell::new(0u32));
     let seen = calls.clone();

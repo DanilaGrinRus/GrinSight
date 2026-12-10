@@ -235,6 +235,8 @@ pub(crate) struct Facts {
     pub wallet_info_answered: bool,
     /// The wallet opened more key branches than the risk budget allows.
     pub branch_budget_exceeded: bool,
+    /// 0.5.3: the words of this wallet are in use in another wallet too.
+    pub keys_used_elsewhere: bool,
     /// The Tor process for payments to and from the wallet's address, as
     /// `paycore.onion.status` describes it: `phase` is `none`, `starting`,
     /// `up`, `listening` or `failed`.
@@ -906,8 +908,10 @@ pub(crate) fn address_words_ru(said: &str) -> String {
             out.push(known);
         } else if let Some(port) = port {
             out.push(format!("{number} на другой порт (последний: {port})"));
-        } else if let Some(line) = part.strip_prefix("the last of them began: ") {
-            out.push(format!("последний из них начинался: {line}"));
+        } else if let Some(method) = part.strip_prefix("the last of them: a ").and_then(|m| m.strip_suffix(" request")) {
+            // 0.5.3: only a method from a short list comes from the address process
+            let method = if method.bytes().all(|b| b.is_ascii_uppercase()) { method } else { "?" };
+            out.push(if method == "other" || method == "?" { "последний из них: другой запрос".to_string() } else { format!("последний из них: запрос {method}") });
         } else {
             out.push(part.to_string());
         }
@@ -1168,6 +1172,8 @@ pub(crate) enum Kind {
     AutoReceiveSetup,
     /// More key branches than the risk budget (100) were opened.
     BranchBudget,
+    /// 0.5.3: the words are used in another wallet at the same time.
+    KeysElsewhere,
     /// Tor for the wallet's address does not work.
     AddressTor,
     /// A payment sent to an address through Tor did not get through.
@@ -1286,6 +1292,9 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
     if f.branch_budget_exceeded {
         out.push(one(Kind::BranchBudget, ""));
     }
+    if f.keys_used_elsewhere {
+        out.push(one(Kind::KeysElsewhere, ""));
+    }
     if !f.tor_off && f.onion.configured && f.onion.phase == "failed" {
         out.push(one(Kind::AddressTor, &f.onion.problem));
     }
@@ -1369,6 +1378,10 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
             tr("This wallet has opened many key branches", "Кошелёк открыл много ветвей ключей"),
             tr("More than 100 key branches were opened: after restores from the words, rollbacks of the wallet files or copies on other devices. Each new branch adds a very small chance that a key repeats. Payments still work. When convenient, move the money to a wallet made from new words.", "Открыто больше 100 ветвей ключей: после восстановлений по словам, откатов файлов кошелька или копий на других устройствах. Каждая новая ветвь немного повышает очень малый шанс повтора ключа. Платежи работают. Когда будет удобно, переведите деньги в кошелёк с новыми словами."),
         ),
+        Kind::KeysElsewhere => (
+            tr("These words are used in another wallet too", "Эти слова используются ещё в одном кошельке"),
+            tr("Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail.", "В цепи появились ключи этих слов, которые этот кошелёк не выдавал: те же слова использует другой кошелёк (grin-wallet или второй GrinSight). Этот кошелёк перешёл дальше этих ключей. Не держите оба открытыми одновременно: два кошелька могут выдать один и тот же ключ, и платёж не пройдёт."),
+        ),
         Kind::AutoReceiveSetup => (
             tr("Automatic receive could not be enabled", "Не удалось включить автоприём"),
             tr("The wallet could not save the setting. Check access to the wallet files. Incoming payments can still be approved manually.", "Кошелёк не смог сохранить настройку. Проверьте доступ к файлам кошелька. Входящие платежи можно принять вручную."),
@@ -1439,7 +1452,7 @@ impl Journal {
             Kind::AnchorStorage => facts.answered && facts.checkpoint.gpu_storage_failure.is_some(),
             Kind::ArchiveStorage => facts.answered && facts.checkpoint.archive_storage_failure.is_some(),
             Kind::ContactsRead => facts.contacts_read.is_some(),
-            Kind::AutoReceiveSetup | Kind::BranchBudget => facts.answered && facts.wallet_info_answered,
+            Kind::AutoReceiveSetup | Kind::BranchBudget | Kind::KeysElsewhere => facts.answered && facts.wallet_info_answered,
             Kind::NotSent => facts.answered && facts.chain.phase == "ready",
             Kind::DeliveryProblem => facts.answered && (facts.nostr_off || !facts.transport.configured
                 || facts.transport.phase == "ready"),
@@ -1939,12 +1952,17 @@ mod tests {
         assert_eq!(troubles(&f), vec![Trouble { kind: Kind::BranchBudget, detail: String::new() }]);
         let (what, help) = words(Kind::BranchBudget);
         assert!(what.contains("branches") && help.contains("100"));
+        // 0.5.3: the same words in another wallet
+        f.branch_budget_exceeded = false;
+        f.keys_used_elsewhere = true;
+        assert_eq!(troubles(&f), vec![Trouble { kind: Kind::KeysElsewhere, detail: String::new() }]);
+        assert!(words(Kind::KeysElsewhere).1.contains("same words"));
     }
 
     /// Every trouble has a name and a line of help, in both languages.
     #[test]
     fn every_trouble_has_help() {
-        for kind in [Kind::NoAnswer, Kind::NoChain, Kind::ChainDown, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem, Kind::AutoReceiveSetup, Kind::BranchBudget] {
+        for kind in [Kind::NoAnswer, Kind::NoChain, Kind::ChainDown, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem, Kind::AutoReceiveSetup, Kind::BranchBudget, Kind::KeysElsewhere] {
             let (what, help) = words(kind);
             assert!(!what.is_empty() && help.len() > 20 && help.ends_with('.'), "{kind:?}");
         }
@@ -2163,13 +2181,13 @@ mod tests {
     }
 
     /// The count of what came to the address is said in Russian part by
-    /// part, with the same numbers; what a foreign request began with is
-    /// shown as it came.
+    /// part, with the same numbers; of a foreign request only its method
+    /// from a short list is told (0.5.3).
     #[test]
     fn what_came_to_the_address_is_said_in_russian_with_the_same_numbers() {
         assert_eq!(
-            address_words_ru("came to the address: 2 handed to the wallet, 1 left without the wallet's answer, 9 not a wallet's request, the last of them began: GET /a, b HTTP/1.1, 5 silent, 1 malformed, 3 too large, 4 cut short, 7 to another port (last: 443)"),
-            "пришло на адрес: 2 передано кошельку, 1 осталось без ответа кошелька, 9 не запрос кошелька, последний из них начинался: GET /a, b HTTP/1.1, 5 молча, 1 с неверной формой, 3 слишком большие, 4 оборваны, 7 на другой порт (последний: 443)"
+            address_words_ru("came to the address: 2 handed to the wallet, 1 left without the wallet's answer, 9 not a wallet's request, the last of them: a GET request, 5 silent, 1 malformed, 3 too large, 4 cut short, 7 to another port (last: 443)"),
+            "пришло на адрес: 2 передано кошельку, 1 осталось без ответа кошелька, 9 не запрос кошелька, последний из них: запрос GET, 5 молча, 1 с неверной формой, 3 слишком большие, 4 оборваны, 7 на другой порт (последний: 443)"
         );
         // what is not the process's count is not touched
         assert_eq!(address_words_ru("something else"), "something else");

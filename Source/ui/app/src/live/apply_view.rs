@@ -17,7 +17,9 @@ pub(super) fn apply(app: &App, mut view: View) {
     view.sync.legacy_bridges_unreadable = connection::bridge_import_warning();
     with(|f| steady_chain(&mut f.chain_seen, &mut view.sync, Instant::now()));
     let coming = with(|f| {
-        f.block_coming = calm_block(new_block(&mut f.tip_seen, &view.sync, Instant::now()), view.signing_wait);
+        let now = Instant::now();
+        let coming = new_block(&mut f.tip_seen, &view.sync, now);
+        f.block_coming = calm_block(coming, view.signing_wait, settling(&f.tip_seen, &view.sync, now));
         f.block_coming
     });
     app.set_signing_wait(view.signing_wait.words().into());
@@ -591,6 +593,7 @@ pub(super) fn apply(app: &App, mut view: View) {
         }).collect();
         app.set_unread_contacts(rows.iter().map(|c| c.unread).fold(0, i32::saturating_add));
         app.set_contacts(model(rows));
+        address_book::refresh(app);
         activity.sort_unstable();
         // More than ever fit: the card shows as many as it has room for.
         app.set_recent_contacts(model(activity.into_iter().take(8).map(|(_, _, index)| index).collect()));
@@ -603,6 +606,10 @@ pub(super) fn apply(app: &App, mut view: View) {
     apart::read(app);
     if view.contacts_known {
         contact_phrase::pump(app);
+    }
+    // 0.5.3 (N3): the groups, once the contacts are known
+    if let Some(groups) = view.groups.take() {
+        super::groups::show(app, groups);
     }
 }
 

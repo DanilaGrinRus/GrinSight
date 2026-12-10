@@ -145,6 +145,10 @@ pub(crate) fn wire_commands(app: &App) {
             return;
         }
         let Ok(number) = u32::try_from(number) else { return };
+        // 0.5.3 (D4): "another wallet" makes it in a small window over this one
+        if number == 0 && super::new_wallet::offered() {
+            return super::new_wallet::open(&app);
+        }
         // the open wallet locks first; the chosen one then asks for its password
         with(|f| { f.switch_to = Some(number); f.switch_password = Zeroizing::new(String::new()); });
         app.invoke_leave();

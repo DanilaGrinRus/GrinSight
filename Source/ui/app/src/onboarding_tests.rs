@@ -202,5 +202,220 @@ fn the_window_says_its_words_in_every_language() {
     for word in ["Продолжить", "Weiter", "Continuer", "继续", "계속", "続ける"] {
         assert!(text.contains(word), "{word}");
     }
-    assert!(crate::APP_SLINT.contains("if root.page == 0 && Onboarding.open: OnboardingWindow"));
+    assert!(crate::APP_SLINT.contains("if root.page == 0 && Onboarding.open && !Onboarding.tour: OnboardingWindow"));
+}
+
+/// 0.5.3: the header of an open wallet shows the cards and the setup step by
+/// step again, in Прибор and in Лента; the cards end in the setup.
+#[test]
+fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_header_leads_to_the_cards_and_the_setup_again")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.show()?;
+    window.set_size(PhysicalSize::new(1500, 900));
+    let paint = || {
+        let size = window.size();
+        let mut frame = vec![PremultipliedRgbaColor::default(); (size.width * size.height) as usize];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
+    };
+    let onboarding = app.global::<Onboarding>();
+    let welcome = app.global::<crate::ui::Welcome>();
+    app.set_page(1);
+    app.set_sheet(0);
+    for flow in [false, true] {
+        app.global::<crate::ui::Theme>().set_flow(flow);
+        paint();
+        // the setup step by step, at once
+        press(&app, "Setup step by step")?;
+        assert!(welcome.get_open(), "flow {flow}");
+        welcome.set_open(false);
+        paint();
+        // the cards, then the setup
+        press(&app, "Getting to know Grin")?;
+        paint();
+        assert!(onboarding.get_open() && onboarding.get_tour() && onboarding.get_step() == 2);
+        assert!(shown(&app, "Getting started"), "the cards are shown over the wallet");
+        press(&app, "Next")?;
+        paint();
+        press(&app, "Next")?;
+        paint();
+        press(&app, "To the setup")?;
+        paint();
+        assert!(!onboarding.get_open() && !onboarding.get_tour());
+        assert!(welcome.get_open() && welcome.get_step() == 0, "the cards end in the setup");
+        welcome.set_open(false);
+        // closing the cards leaves the wallet as it was
+        press(&app, "Getting to know Grin")?;
+        paint();
+        press(&app, "Back")?;
+        paint();
+        assert!(!onboarding.get_open() && !onboarding.get_tour() && !welcome.get_open());
+        // the first start of a device is not opened on the page of the password by it
+        assert_eq!(app.get_page(), 1);
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// 0.5.3: on a computer the contacts open as the address book in a window of
+/// its own; a phone keeps its list, and so does a book with no one in it yet.
+#[test]
+fn the_contacts_open_as_an_address_book_in_a_window_of_its_own() {
+    assert!(crate::APP_SLINT.contains("if n == 14 && !Device.phone && root.contacts.length > 0 { root.address-book(); }"));
+    let book = include_str!("../ui/address-book.slint");
+    assert!(book.contains("export component AddressBookWindow inherits Window"));
+    assert!(book.contains("Find.matches(c.name, root.search)"), "searched as in the list");
+    assert!(book.contains("callback add();"), "a person can be added from it");
+    let apart = include_str!("live/apart.rs");
+    assert!(apart.contains("super::address_book::close();"), "it goes when the wallet locks");
+}
+
+/// 0.5.3: while the chain gauge shows in Лента, the stream still fills the
+/// window: its 520 px limit is drawn inside, not set on the column.
+#[test]
+fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_stream_fills_a_wide_window_while_the_chain_gauge_shows")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.show()?;
+    window.set_size(PhysicalSize::new(1640, 1000));
+    let paint = || {
+        let size = window.size();
+        let mut frame = vec![PremultipliedRgbaColor::default(); (size.width * size.height) as usize];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
+    };
+    app.global::<crate::ui::Theme>().set_flow(true);
+    app.set_page(1);
+    app.set_sheet(0);
+    for at in [1.0f32, 0.5] {
+        let gauge = app.global::<crate::ui::Gauge>();
+        gauge.set_shown(true);
+        gauge.set_at(at);
+        gauge.set_from("4142853".into());
+        gauge.set_to("4144293".into());
+        paint();
+        let add = ElementHandle::find_by_element_id(&app, "Dashboard::flow-add-contact").next()
+            .ok_or_else(|| TestFailure::new("the add-contact button of the people column"))?;
+        let right = add.absolute_position().x + add.size().width;
+        assert!(right > 1640.0 - 60.0, "gauge at {at}: the people column ends at {right}, not at the window's edge");
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// 0.5.3 (D4): the small window of a new wallet stands over the open one:
+/// its form, its words and the question at the end, in a wide window and on
+/// a narrow one.
+#[test]
+fn a_new_wallet_is_made_in_a_small_window_over_the_open_one() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::a_new_wallet_is_made_in_a_small_window_over_the_open_one")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    let made = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let seen = made.clone();
+    let new = app.global::<crate::ui::NewWallet>();
+    new.on_make(move |name, first, _, count| seen.borrow_mut().push(format!("{name}/{first}/{count}")));
+    app.show()?;
+    app.set_page(1);
+    for (width, height) in [(1100u32, 760u32), (360, 900)] {
+        window.set_size(PhysicalSize::new(width, height));
+        let paint = || {
+            let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
+            window.request_redraw();
+            window.draw_if_needed(|renderer| { renderer.render(&mut frame, width as usize); });
+        };
+        new.set_step(0);
+        new.set_open(true);
+        paint();
+        assert!(app.get_secret_on_screen(), "the form of a password is never captured");
+        assert!(shown(&app, "Make the wallet"));
+        assert!(shown(&app, "I have the words of a wallet"));
+        assert!(shown(&app, "12 words") && shown(&app, "18 words") && shown(&app, "24 words"));
+        new.set_words(std::rc::Rc::new(slint::VecModel::from((1..=24).map(|n| slint::SharedString::from(format!("word{n}"))).collect::<Vec<_>>())).into());
+        new.set_step(1);
+        paint();
+        assert!(shown(&app, "I wrote them down"));
+        new.set_ask(std::rc::Rc::new(slint::VecModel::from(vec![3, 11, 20])).into());
+        new.set_step(2);
+        paint();
+        assert!(shown(&app, "Word No. 3"));
+        new.set_title("Wallet 2".into());
+        new.set_step(3);
+        paint();
+        assert!(shown(&app, "Go to it now") && shown(&app, "Stay here"));
+        new.set_open(false);
+        paint();
+        assert!(!shown(&app, "Stay here"));
+    }
+    Ok(())
+}
+
+/// 0.5.3 (N3): the window of groups: the list, a new group and one group's
+/// conversation, wide and narrow.
+#[test]
+fn groups_are_listed_made_and_read_in_their_window() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::groups_are_listed_made_and_read_in_their_window")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.show()?;
+    app.set_page(1);
+    let groups = app.global::<crate::ui::Groups>();
+    let opened = std::rc::Rc::new(std::cell::Cell::new(-1));
+    let seen = opened.clone();
+    groups.on_open_group(move |i| seen.set(i));
+    for (width, height) in [(1100u32, 760u32), (360, 900)] {
+        window.set_size(PhysicalSize::new(width, height));
+        let paint = || {
+            let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
+            window.request_redraw();
+            window.draw_if_needed(|renderer| { renderer.render(&mut frame, width as usize); });
+        };
+        groups.set_list(std::rc::Rc::new(slint::VecModel::from(vec![crate::ui::GroupRow { name: "Friends".into(), members: "Ann, Bob".into(), when: "today".into() }])).into());
+        groups.set_view(0);
+        groups.set_open(true);
+        paint();
+        assert!(shown(&app, "New group"));
+        assert!(shown(&app, "Friends"));
+        press(&app, "Friends").ok();
+        ElementHandle::find_by_accessible_label(&app, "Friends").next().ok_or("no row")?.invoke_accessible_default_action();
+        assert_eq!(opened.get(), 0);
+        groups.set_picks(std::rc::Rc::new(slint::VecModel::from(vec![
+            crate::ui::PickRow { name: "Ann".into(), picked: false },
+            crate::ui::PickRow { name: "Bob".into(), picked: false },
+        ])).into());
+        groups.set_view(1);
+        paint();
+        assert!(shown(&app, "Create and send"));
+        groups.set_lines(std::rc::Rc::new(slint::VecModel::from(vec![
+            crate::ui::GroupLine { mine: false, from: "Ann".into(), text: "hello all".into(), when: "10:00".into(), state: "".into() },
+            crate::ui::GroupLine { mine: true, from: "".into(), text: "hi".into(), when: "10:01".into(), state: "sent".into() },
+        ])).into());
+        groups.set_title("Friends".into());
+        groups.set_view(2);
+        paint();
+        assert!(shown(&app, "Message"));
+        groups.set_open(false);
+        paint();
+        assert!(!shown(&app, "Create and send"));
+    }
+    Ok(())
 }

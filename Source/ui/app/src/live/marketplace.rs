@@ -1780,7 +1780,7 @@ fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
             "host.board.reply"
         }
         "contact_card" if m.get_board_phase() == "ready" && !thread.is_empty() => {
-            params.insert("name".into(), app.get_wallet_name().as_str().into());
+            params.insert("name".into(), crate::card_name(&app).as_str().into());
             "host.board.contact_card"
         }
         "glaux_offer"

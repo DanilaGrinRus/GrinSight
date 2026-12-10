@@ -37,6 +37,15 @@ pub(super) fn wire_more(app: &App) {
             app.set_chat_index(-1);
         }
     });
+    // 0.5.3: the address book in a window of its own; where none can be made, the list in the main window
+    let weak = app.as_weak();
+    app.on_address_book(move || {
+        let Some(app) = weak.upgrade() else { return };
+        if !address_book::open(&app) {
+            app.set_sheet_error(SharedString::new());
+            app.set_sheet(14);
+        }
+    });
     // O70: a conversation in a window of its own
     let weak = app.as_weak();
     app.on_chat_apart(move |index| {

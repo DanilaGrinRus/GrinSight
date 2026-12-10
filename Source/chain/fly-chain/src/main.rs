@@ -36,6 +36,7 @@
 //! `proofs` diagnostic. The wallet does not use this diagnostic.
 #![forbid(unsafe_code)]
 mod release_check;
+mod moat_fetch;
 use fly_chain::feed::{describe, Feed};
 use fly_chain::node::View;
 use fly_chain_headers::Net;
@@ -1076,9 +1077,17 @@ fn run_tor(args: &[String]) -> ExitCode {
     for source in &setup.sources {
         let started = Instant::now();
         let said = tor
-            .bridge(&source.host, source.port, fly_chain::send::REACH_WITHIN)
+            .stream(&source.host, source.port, fly_chain::send::REACH_WITHIN)
             .map_err(|e| e.to_string())
-            .and_then(|bridge| asker.ask_at(source, &[bridge.at], fly_chain::send::CALL_WITHIN).map_err(|e| e.to_string()));
+            .and_then(|stream| {
+                let peer = stream.peer_addr().map_err(|e| e.to_string())?;
+                let opened = std::sync::Mutex::new(Some((stream, peer)));
+                asker.clone().with_connector(move |_, _| {
+                    opened.lock().ok().and_then(|mut held| held.take())
+                        .ok_or_else(|| std::io::Error::other("the way through Tor is used up"))
+                })
+                .ask(source, fly_chain::send::CALL_WITHIN).map_err(|e| e.to_string())
+            });
         match said {
             Ok(answer) => {
                 api = api.saturating_add(1);
@@ -1184,6 +1193,8 @@ fn main() -> ExitCode {
         }
         Some("release-update") => release_check::update::run(&args),
         Some("verify-update") => release_check::update::verify_local(&args),
+        // 0.5.3: WebTunnel bridges from the Tor Project's service
+        Some("moat-webtunnel") => moat_fetch::run(&args),
         Some("latest-stable-release") => {
             let [_, state, bridges] = args.as_slice() else { return ExitCode::from(2) };
             match release_check::latest(state.as_ref(), bridges.as_ref()) {

@@ -81,8 +81,22 @@ export struct WalletSlot {
     current: bool,
 }
 
+// 0.5.3: a wallet found in an archive of a clean installation
+export struct ArchivedWallet {
+    // the date its files last changed
+    date: string,
+    // its network and the archive it lies in
+    detail: string,
+    chosen: bool,
+}
+
 export global Wallets {
     in-out property <bool> available;
+    in-out property <[ArchivedWallet]> archived;
+    in-out property <string> archive-note;
+    callback toggle-archived(int);
+    // all of them (true) or those ticked
+    callback bring-back(bool);
     in-out property <[WalletSlot]> list;
     // the number of the wallet this page opens; it may not exist yet
     in-out property <int> current: 1;
@@ -301,6 +315,10 @@ export global Settings {
     in-out property <bool> first-steps-due: false;
     // 0.5.2A: the owner closed the first window for good
     in-out property <bool> welcome-done: false;
+    // 0.5.3 (D1): the name on the owner's contact card, kept between
+    // launches ("" until chosen), and whether to stop asking for one
+    in-out property <string> card-name;
+    in-out property <bool> card-name-no-ask: false;
     in-out property <bool> direct-chat: false;
     in-out property <bool> payments-without-tor: false;
     in-out property <string> active-payment-route;

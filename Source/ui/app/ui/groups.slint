@@ -1,0 +1,152 @@
+// 0.5.3 (N3, first version): group conversations of the owner's contacts:
+// the list of groups, a new group (contacts ticked, a name, the first
+// message) and the conversation of one group. Only text.
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Device } from "theme.slint";
+import { Btn, BtnKind, BtnSize, Muted, Icons, IconBtn } from "parts.slint";
+import { Field, Sheet, WalletCheckBox } from "flows.slint";
+
+export struct GroupRow {
+    name: string,
+    members: string,
+    when: string,
+}
+
+export struct GroupLine {
+    mine: bool,
+    from: string,
+    text: string,
+    when: string,
+    state: string,
+}
+
+export struct PickRow {
+    name: string,
+    picked: bool,
+}
+
+export global Groups {
+    in-out property <bool> open;
+    // 0 the list, 1 a new group, 2 one group
+    in-out property <int> view;
+    in-out property <[GroupRow]> list;
+    in-out property <[PickRow]> picks;
+    in-out property <int> picked;
+    in-out property <string> title;
+    in-out property <string> members;
+    in-out property <string> note;
+    in-out property <[GroupLine]> lines;
+    in-out property <string> draft;
+    in-out property <bool> busy;
+    in-out property <string> error;
+    callback open-group(int);
+    callback back();
+    callback send(string);
+    callback start-new();
+    callback pick(int);
+    callback create(string, string);
+}
+
+export component GroupsSheet inherits Sheet {
+    property <string> name;
+    property <string> first;
+    title: Groups.view == 2 ? Groups.title : Groups.view == 1 ? @tr("New group") : @tr("Groups");
+    card-width: 560px;
+    close => { Groups.open = false; Groups.view = 0; Groups.back(); }
+    if Groups.view == 0: VerticalLayout {
+        spacing: 8px;
+        Muted { text: @tr("Conversations of several of your contacts at once. Only text: no payments in a group."); font-size: 12px; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: start;
+            Btn { kind: BtnKind.primary; leading-icon: Icons.plus; text: @tr("New group"); clicked => { root.name = ""; root.first = ""; Groups.start-new(); } }
+        }
+        if Groups.list.length == 0: Muted { text: @tr("No groups yet"); }
+        for g[i] in Groups.list: Rectangle {
+            height: 52px;
+            border-radius: 12px;
+            background: row.has-hover ? Theme.card : transparent;
+            accessible-role: button;
+            accessible-label: g.name;
+            accessible-action-default => { Groups.open-group(i); }
+            row := TouchArea { mouse-cursor: pointer; clicked => { Groups.open-group(i); } }
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    Text { text: g.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                    Text { text: g.members; color: Theme.muted; font-size: 12px; overflow: elide; }
+                }
+                Text { text: g.when; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+            }
+        }
+    }
+    if Groups.view == 1: VerticalLayout {
+        spacing: 8px;
+        Muted { text: @tr("Tick the contacts of the group: at least two."); font-size: 12px; wrap: word-wrap; }
+        for p[i] in Groups.picks: WalletCheckBox {
+            text: p.name;
+            checked: p.picked;
+            toggled => { Groups.pick(i); }
+        }
+        Field { label: @tr("Name of the group (optional)"); text <=> root.name; }
+        Field { label: @tr("First message"); text <=> root.first; }
+        if Groups.error != "": Text { text: Groups.error; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 8px;
+            Btn {
+                kind: BtnKind.primary;
+                busy: Groups.busy;
+                text: @tr("Create and send");
+                enabled: Groups.picked >= 2 && root.first != "";
+                clicked => { Groups.create(root.name, root.first); }
+            }
+            Btn { text: @tr("Back"); clicked => { Groups.error = ""; Groups.view = 0; } }
+        }
+    }
+    if Groups.view == 2: VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Btn { size: BtnSize.S; kind: BtnKind.text; text: "← " + @tr("Groups"); clicked => { Groups.back(); } }
+            Muted { text: Groups.members; font-size: 12px; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+        if Groups.note != "": Muted { text: Groups.note; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+        ScrollView {
+            min-height: 240px;
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+            VerticalLayout {
+                spacing: 6px;
+                alignment: end;
+                for line in Groups.lines: HorizontalLayout {
+                    alignment: line.mine ? end : start;
+                    Rectangle {
+                        max-width: 420px;
+                        border-radius: 12px;
+                        background: line.mine ? Theme.accent.with-alpha(0.16) : Theme.card;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 2px;
+                            if line.from != "": Text { text: line.from; color: Theme.accent; font-size: 12px; font-weight: 600; }
+                            Text { text: line.text; color: Theme.text; font-size: 14px; wrap: word-wrap; }
+                            Text { text: line.state != "" ? line.when + " · " + line.state : line.when; color: Theme.muted; font-size: 11px; }
+                        }
+                    }
+                }
+            }
+        }
+        if Groups.error != "": Text { text: Groups.error; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 8px;
+            Field { horizontal-stretch: 1; label: @tr("Message"); text <=> Groups.draft; accepted => { if !Groups.busy { Groups.send(Groups.draft); } } }
+            VerticalLayout {
+                alignment: end;
+                Btn { kind: BtnKind.primary; busy: Groups.busy; text: @tr("Send"); enabled: Groups.draft != ""; clicked => { Groups.send(Groups.draft); } }
+            }
+        }
+    }
+}

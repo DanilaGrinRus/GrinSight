@@ -25,9 +25,11 @@ fn read_bridges(bridges_file: &Path) -> Option<TorBridges> {
 pub(super) fn latest(state: &Path, bridges_file: &Path) -> Option<String> {
     let chosen = read_bridges(bridges_file)?;
     let tor = Tor::start_through(state, Duration::from_secs(75), &chosen, &own_program()).ok()?;
-    let endpoint = tor.bridge(HOST, 443, Duration::from_secs(15)).ok()?;
+    // 0.5.3: a stream paired to this process, not a listener another
+    // program on this computer could reach first
+    let stream = tor.stream(HOST, 443, Duration::from_secs(15)).ok()?;
     Asker::new()
         .ok()?
-        .latest_release_at(&[endpoint.at], Duration::from_secs(12))
+        .latest_release_on(stream, Duration::from_secs(12))
         .ok()
 }

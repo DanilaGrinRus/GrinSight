@@ -51,12 +51,15 @@ pub(super) struct View {
     /// reply: the operation, whether it failed, and why.
     pub(super) onion_sends: Vec<(String, bool, String)>,
     pub(super) summaries: Option<Vec<ConversationSummary>>,
+    /// 0.5.3 (N3): the group conversations gathered from all conversations
+    pub(super) groups: Option<Vec<super::groups::Group>>,
     /// The open conversation: (dir is out, at, text, state).
     pub(super) chat: Option<(String, Vec<Said>)>,
     /// Incoming watermark from the same RPC result as the conversation rows.
     pub(super) chat_received: Option<u64>,
 }
 
+#[derive(Clone)]
 pub(super) struct ConversationSummary {
     pub(super) key: String,
     pub(super) count: u64,
@@ -191,6 +194,7 @@ pub(super) fn gather_from(
     if let Ok(info) = call("paycore.info", json!({})) {
         view.sync.wallet_info_answered = matches!(info.get("auto_receive_error"), Some(Value::Null | Value::String(_)));
         view.sync.branch_budget_exceeded = info.get("branch_budget_exceeded").and_then(Value::as_bool).unwrap_or(false);
+        view.sync.keys_used_elsewhere = info.get("keys_used_elsewhere").and_then(Value::as_bool).unwrap_or(false);
         view.sync.auto_receive_error = text(&info, "auto_receive_error")
             .map(|reason| foreign_line(&reason, 160).text).unwrap_or_default();
         view.auto_on = match info.get("auto_receive_since") {
@@ -202,6 +206,9 @@ pub(super) fn gather_from(
     view.summaries = call("paycore.messages.summary", json!({})).ok().and_then(|sum| {
         sum.get("conversations")?.as_array()?.iter().map(ConversationSummary::read).collect()
     });
+    if let Some(summaries) = view.summaries.clone() {
+        view.groups = Some(super::groups::gather_from(&summaries, &mut call));
+    }
     if let Some(key) = chat {
         if let Ok(list) = call("paycore.messages.list", json!({ "key": key })) {
             if let Some(list) = apart::MessageList::read(&list) {

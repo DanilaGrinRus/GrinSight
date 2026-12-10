@@ -78,6 +78,8 @@ impl Preview {
 
 pub(super) fn attach(app: &App) {
     app.on_limit_send_precision(|typed| limit_precision(&typed).into());
+    app.on_send_memo_amount(|amount, memo| memo_amount(&amount, &memo).into());
+    app.on_send_memo_matches(|amount, memo| memo_matches(&amount, &memo));
     let share_app = app.as_weak();
     app.on_use_send_share(move |typed| share_app.upgrade().is_some_and(|app| use_share(&app, &typed)));
     let weak = app.as_weak();
@@ -105,6 +107,31 @@ fn limit_precision(typed: &str) -> String {
         }
         true
     }).collect()
+}
+
+/// 0.5.3: a MEMO of an exchange such as Gate: the decimals of the amount,
+/// one to nine digits (GRIN has nine places).
+fn memo_digits(memo: &str) -> Option<&str> {
+    let memo = memo.trim();
+    (1..=9).contains(&memo.len()).then_some(memo).filter(|m| m.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The amount with the whole GRIN as typed and the MEMO as its decimals;
+/// empty when the MEMO cannot be decimals of a GRIN amount.
+fn memo_amount(amount: &str, memo: &str) -> String {
+    let Some(memo) = memo_digits(memo) else { return String::new() };
+    let whole: String = amount.split(['.', ',']).next().unwrap_or("").chars().filter(char::is_ascii_digit).collect();
+    let whole = whole.trim_start_matches('0');
+    format!("{}.{memo}", if whole.is_empty() { "0" } else { whole })
+}
+
+/// Whether the decimals of the amount are exactly the MEMO, digit for digit.
+fn memo_matches(amount: &str, memo: &str) -> bool {
+    let Some(memo) = memo_digits(memo) else { return false };
+    let mut parts = amount.trim().splitn(2, ['.', ',']);
+    let whole = parts.next().unwrap_or("");
+    let decimals = parts.next().unwrap_or("");
+    !whole.is_empty() && whole.bytes().all(|b| b.is_ascii_digit()) && decimals == memo
 }
 
 const FULL_SHARE: u64 = 100 * fly_safe_display::NANO;
@@ -321,6 +348,19 @@ fn failed_quote_does_not_stall_an_unchanged_form() {
 #[test]
 fn limits_only_the_fraction_of_a_typed_or_pasted_amount() {
     assert_eq!(limit_precision("0,1325124855"), "0,132512485");
+    // 0.5.3: Gate's MEMO is the decimals of the amount
+    assert_eq!(memo_amount("10", "722413"), "10.722413");
+    assert_eq!(memo_amount("10.5", "722413"), "10.722413");
+    assert_eq!(memo_amount("", "722413"), "0.722413");
+    assert_eq!(memo_amount("010", "1598438"), "10.1598438");
+    assert_eq!(memo_amount("10", "1234567890"), "", "ten digits do not fit nine places");
+    assert_eq!(memo_amount("10", "72a413"), "");
+    assert!(memo_matches("10.722413", "722413"));
+    assert!(memo_matches("10,722413", "722413"));
+    assert!(!memo_matches("10.7224130", "722413"), "a zero more is another amount to the exchange's eye");
+    assert!(!memo_matches("10.72241", "722413"));
+    assert!(!memo_matches(".722413", "722413"));
+    assert!(!memo_matches("10.722413", ""));
     assert_eq!(limit_precision("12 345.12345678961"), "12 345.123456789");
     assert_eq!(limit_precision("123456789012"), "123456789012");
     assert_eq!(limit_precision("1.1234567890e3"), "1.123456789e");

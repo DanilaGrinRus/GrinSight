@@ -1389,9 +1389,6 @@ msgstr "Определить настройки Tor и Nostr автоматич�
 msgid "Yes"
 msgstr "Да"
 
-msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
-msgstr "Кошелёк по очереди проверит, как выйти в сеть Tor: напрямую, через мосты obfs4 и Snowflake. Он также проверит, какие релеи Nostr отвечают. Обычно это 1–2 минуты. Найденный способ запомнится, поменять его можно в настройках, раздел «Подключение»."
-
 msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
 msgstr "Если выбрать «Нет», узлы Grin и релеи Nostr увидят IP-адрес вашего устройства."
 
@@ -2796,17 +2793,11 @@ msgstr "Кошелёк"
 msgid "Appearance, security, payments, recovery, updates"
 msgstr "Оформление, безопасность, платежи, восстановление, обновления"
 
-msgid "Hide wallets"
-msgstr "Скрыть кошельки"
-
 msgid "Another wallet"
 msgstr "Другой кошелёк"
 
 msgid "Wallet {}"
 msgstr "Кошелёк {}"
-
-msgid "Each wallet has its own password and its own 24 words. The others stay on this device, locked."
-msgstr "У каждого кошелька свой пароль и свои 24 слова. Остальные остаются на этом устройстве закрытыми."
 
 msgid "The other wallet could not be opened."
 msgstr "Не удалось открыть другой кошелёк."
@@ -4032,9 +4023,6 @@ msgstr "Доска и биржа включаются после входа."
 msgid "Tor is blocked here: start with bridges"
 msgstr "Здесь Tor заблокирован — начинать с мостов"
 
-msgid "otherwise plain Tor is tried first, then obfs4 and Snowflake"
-msgstr "иначе сначала пробуется обычный Tor, потом obfs4 и Snowflake"
-
 msgid "Create a Nostr key: one click"
 msgstr "Создать ключ Nostr — в один клик"
 
@@ -4112,3 +4100,174 @@ msgstr "Переименовать кошелёк"
 
 msgid "Wallet menu"
 msgstr "Меню кошелька"
+
+msgid "Getting to know Grin"
+msgstr "Знакомство с Grin"
+
+msgid "Setup step by step"
+msgstr "Настройка шаг за шагом"
+
+msgid "How to send to Gate (MEMO)"
+msgstr "Как отправить на Gate (MEMO)"
+
+msgid "Hide: how to send to Gate (MEMO)"
+msgstr "Скрыть: как отправить на Gate (MEMO)"
+
+msgid "Gate takes the GRIN of all its users at one address. It tells whose payment it is by the amount: its decimals must be your MEMO."
+msgstr "Gate принимает GRIN всех пользователей на один адрес. Чей это платёж, биржа узнаёт по сумме: её дробная часть должна быть вашим MEMO."
+
+msgid "1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."
+msgstr "1. На Gate откройте «Активы» → «Пополнить» → GRIN и скопируйте адрес grin1… и ваш MEMO."
+
+msgid "2. Paste Gate's address above as the recipient."
+msgstr "2. Вставьте адрес Gate выше как адрес получателя."
+
+msgid "3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."
+msgstr "3. Сумма — это целые GRIN, точка и ваш MEMO: при MEMO 722413 и примерно 10 GRIN это 10.722413. Введите MEMO ниже — кошелёк сам подставит сумму."
+
+msgid "4. The network fee is paid on top: Gate gets exactly the amount. “Fee from amount” and “Automatic fee” are turned off for this payment."
+msgstr "4. Комиссия сети платится сверху: Gate получит ровно эту сумму. «Комиссия из суммы отправки» и «Автокомиссия» для этого платежа выключаются."
+
+msgid "5. Send it the way Gate's deposit page says: over Tor if it takes it, or as a Slatepack text by hand."
+msgstr "5. Отправьте так, как сказано на странице депозита Gate: по Tor, если биржа его принимает, или текстом Slatepack вручную."
+
+msgid "Your MEMO on Gate"
+msgstr "Ваш MEMO на Gate"
+
+msgid "The decimals of {} GRIN are your MEMO."
+msgstr "Дробная часть {} GRIN — ваш MEMO."
+
+msgid "The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."
+msgstr "Дробная часть суммы не совпадает с MEMO: Gate не зачислит её вам. Исправьте сумму или MEMO (до 9 цифр)."
+
+msgid "Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."
+msgstr "Если дробная часть не совпадёт с MEMO, деньги дойдут до биржи, но не до вашего счёта, и вернуть их сможет только поддержка Gate. Правила Gate могут меняться: перед отправкой сверьтесь со страницей депозита."
+
+msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
+msgstr "На визитке стоит «{}». Как вас будут видеть другие? Впишите имя ниже, оно сохранится для следующих визиток."
+
+msgid "Do not ask again"
+msgstr "Больше не спрашивать"
+
+msgid "Keep this name"
+msgstr "Запомнить это имя"
+
+msgid "With my message key: to move the profile to another device"
+msgstr "С моим ключом сообщений: чтобы перенести профиль на другое устройство"
+
+msgid "The file then holds the key to your messages. A password of the file is needed; keep the file as you keep the words."
+msgstr "Тогда в файле будет ключ к вашим сообщениям. Нужен пароль файла; храните файл так же, как слова."
+
+msgid "Give the file a password to carry the key."
+msgstr "Чтобы перенести ключ, задайте пароль файла."
+
+msgid "Wallet password, to take a message key from the book"
+msgstr "Пароль кошелька, чтобы взять ключ сообщений из книги"
+
+msgid "Only if the book was saved with the message key. The key from the book takes the place of this wallet's key: contacts compare the check code again."
+msgstr "Только если книга сохранена с ключом сообщений. Ключ из книги заменит ключ этого кошелька: с контактами нужно заново сверить код проверки."
+
+msgid "Wallet password"
+msgstr "Пароль кошелька"
+
+msgid "The wallet is made"
+msgstr "Кошелёк создан"
+
+msgid "The wallet you have open stays open while the new one is made."
+msgstr "Открытый кошелёк остаётся открытым, пока создаётся новый."
+
+msgid "Name (optional)"
+msgstr "Имя (необязательно)"
+
+msgid "The password again"
+msgstr "Пароль ещё раз"
+
+msgid "Making the wallet…"
+msgstr "Создаю кошелёк…"
+
+msgid "Make the wallet"
+msgstr "Создать кошелёк"
+
+msgid "I have the words of a wallet"
+msgstr "У меня есть слова кошелька"
+
+msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
+msgstr "Запишите слова на бумаге по порядку. Только по ним можно вернуть деньги этого кошелька."
+
+msgid "I wrote them down"
+msgstr "Я записал(а)"
+
+msgid "Type three of the words from your copy."
+msgstr "Введите три слова по вашей записи."
+
+msgid "Word No. {}"
+msgstr "Слово № {}"
+
+msgid "{} is ready. Go to it now? The wallet open now is locked then; you come back to it from the list of wallets."
+msgstr "{} готов. Перейти в него сейчас? Открытый кошелёк тогда закроется; вернуться к нему можно из списка кошельков."
+
+msgid "Go to it now"
+msgstr "Перейти сейчас"
+
+msgid "Stay here"
+msgstr "Остаться здесь"
+
+msgid "From the archive: {}"
+msgstr "Из архива: {}"
+
+msgid "A clean installation put these wallets aside. Tick the ones to bring back; they become wallets of this device again."
+msgstr "Чистая установка убрала эти кошельки в архив. Отметьте, какие вернуть: они снова станут кошельками этого устройства."
+
+msgid "Bring back the ticked"
+msgstr "Вернуть отмеченные"
+
+msgid "Bring back all"
+msgstr "Вернуть все"
+
+msgid "Each wallet has its own password and its own words. The others stay on this device, locked."
+msgstr "У каждого кошелька свой пароль и свои слова. Остальные остаются на этом устройстве закрытыми."
+
+msgid "What to check"
+msgstr "Что проверять"
+
+msgid "Check all"
+msgstr "Проверить все"
+
+msgid "Tor directly"
+msgstr "Tor напрямую"
+
+msgid "obfs4 bridges"
+msgstr "Мосты obfs4"
+
+msgid "Tick at least one way."
+msgstr "Отметьте хотя бы один способ."
+
+msgid "The wallet will try each ticked way to reach Tor in turn: directly, through obfs4, Snowflake and WebTunnel bridges. WebTunnel bridges are asked of the Tor Project through a CDN, so your provider does not see the request. It will also check which Nostr relays answer. This usually takes 1–3 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "Кошелёк по очереди попробует отмеченные способы подключиться к Tor: напрямую, через мосты obfs4, Snowflake и WebTunnel. Мосты WebTunnel запрашиваются у Tor Project через CDN, так что провайдер не видит этот запрос. Ещё он проверит, какие реле Nostr отвечают. Обычно это занимает 1–3 минуты. Рабочий способ запоминается; изменить его можно в «Настройках», раздел «Подключение»."
+
+msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
+msgstr "иначе сначала пробуется обычный Tor, затем obfs4, Snowflake и WebTunnel"
+
+msgid "Groups"
+msgstr "Группы"
+
+msgid "New group"
+msgstr "Новая группа"
+
+msgid "Conversations of several of your contacts at once. Only text: no payments in a group."
+msgstr "Переписка сразу с несколькими вашими контактами. Только текст: платежей в группе нет."
+
+msgid "No groups yet"
+msgstr "Групп пока нет"
+
+msgid "Tick the contacts of the group: at least two."
+msgstr "Отметьте контакты для группы: не меньше двух."
+
+msgid "Name of the group (optional)"
+msgstr "Название группы (необязательно)"
+
+msgid "First message"
+msgstr "Первое сообщение"
+
+msgid "Create and send"
+msgstr "Создать и отправить"

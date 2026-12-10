@@ -1,7 +1,8 @@
 //! Read GitHub's latest published stable release redirect, without following it.
 use super::{failure, limit, Asker, Failure};
 use std::io::{Read, Write};
-use std::net::SocketAddr;
+use std::net::{SocketAddr, TcpStream};
+use rustls::pki_types::ServerName;
 use std::time::{Duration, Instant};
 
 pub mod assets;
@@ -27,7 +28,24 @@ impl Asker {
         within: Duration,
     ) -> Result<String, Failure> {
         let deadline = Instant::now().checked_add(within).ok_or(Failure::Late)?;
-        let (mut tls, _) = self.secure_stream(HOST, addresses, deadline)?;
+        let (tls, _) = self.secure_stream(HOST, addresses, deadline)?;
+        Self::release_from(tls, deadline)
+    }
+
+    /// As [`latest_release_at`](Self::latest_release_at), over a connection
+    /// the caller made (through Tor, a stream already paired to this process).
+    pub fn latest_release_on(&self, socket: TcpStream, within: Duration) -> Result<String, Failure> {
+        let deadline = Instant::now().checked_add(within).ok_or(Failure::Late)?;
+        let peer = socket.peer_addr().map_err(|_| Failure::Connect)?;
+        let name = ServerName::try_from(HOST.to_owned()).map_err(|_| Failure::Name)?;
+        let (tls, _) = self.secure_on(name, (socket, peer), deadline)?;
+        Self::release_from(tls, deadline)
+    }
+
+    fn release_from(
+        mut tls: rustls::StreamOwned<rustls::ClientConnection, TcpStream>,
+        deadline: Instant,
+    ) -> Result<String, Failure> {
         limit(&tls.sock, deadline)?;
         tls.write_all(REQUEST)
             .and_then(|()| tls.flush())

@@ -5,7 +5,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
-import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
+import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView, WalletCheckBox } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
@@ -489,16 +489,12 @@ export component WalletRow inherits Rectangle {
 // 0.4.9C: which wallet the page of the password opens, and the way to the
 // others: each is listed with its number and network; a new one gets the
 // next free number and is then created or restored as the first was.
+// 0.5.3: always open, no button to unfold it: one press opens a wallet.
+// Wallets found in an archive of a clean installation are offered under it.
 export component WalletChooser inherits VerticalLayout {
     in property <bool> enabled: true;
     spacing: 6px;
-    Btn {
-        enabled: root.enabled;
-        leading-icon: Icons.person;
-        text: Wallets.open ? @tr("Hide wallets") : Wallets.list.length > 1 || Wallets.current > 1 ? Wallets.title(Wallets.current) + " · " + @tr("other wallets") : @tr("Another wallet");
-        clicked => { Wallets.open = !Wallets.open; }
-    }
-    if Wallets.open: Card {
+    Card {
         VerticalLayout {
             padding: 8px;
             spacing: 6px;
@@ -520,8 +516,29 @@ export component WalletChooser inherits VerticalLayout {
                 says: @tr("New wallet");
                 clicked => { Wallets.add(); }
             }
-            Muted { text: @tr("Each wallet has its own password and its own 24 words. The others stay on this device, locked."); font-size: 12px; wrap: word-wrap; }
             if Wallets.failed: Text { text: @tr("The other wallet could not be opened."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+            Muted { text: @tr("Each wallet has its own password and its own words. The others stay on this device, locked."); font-size: 12px; wrap: word-wrap; }
+        }
+    }
+    if Wallets.archived.length > 0: Card {
+        VerticalLayout {
+            padding: 8px;
+            spacing: 6px;
+            Text { text: @tr("From the archive: {}", Wallets.archived.length); color: Theme.text; font-size: 14px; font-weight: 600; }
+            Muted { text: @tr("A clean installation put these wallets aside. Tick the ones to bring back; they become wallets of this device again."); font-size: 12px; wrap: word-wrap; }
+            for wallet[i] in Wallets.archived: WalletCheckBox {
+                enabled: root.enabled;
+                text: wallet.date;
+                detail: wallet.detail;
+                checked: wallet.chosen;
+                toggled => { Wallets.toggle-archived(i); }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Btn { kind: BtnKind.primary; enabled: root.enabled; text: @tr("Bring back the ticked"); clicked => { Wallets.bring-back(false); } }
+                Btn { enabled: root.enabled; text: @tr("Bring back all"); clicked => { Wallets.bring-back(true); } }
+            }
+            if Wallets.archive-note != "": Muted { text: Wallets.archive-note; font-size: 12px; wrap: word-wrap; }
         }
     }
 }

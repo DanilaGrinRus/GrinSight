@@ -5,19 +5,15 @@
 //!
 //! The code that speaks to a node - TLS for a public node's API, the
 //! node's own network code for a stem transaction - works on an ordinary
-//! TCP connection. A [`Bridge`] gives it one: the stream through Tor is
-//! opened first, then a listener on this computer's loopback address takes
-//! exactly one connection and passes bytes both ways between the two.
+//! TCP connection. [`Tor::stream`] gives it one: the stream through Tor is
+//! opened first, then a pair of loopback sockets is made, and the listener
+//! is kept only until the caller's own end of the pair is accepted (any
+//! other connection to it is dropped), and is closed before the caller
+//! gets its socket. 0.5.3: the former bridge, a listener the caller
+//! connected to later, is gone - another program could take it first.
 //!
-//! What the bridge does not hide:
+//! What the stream does not hide:
 //!
-//! * another program on this computer can connect to the listener in the
-//!   moment between it being opened and the caller connecting. It then
-//!   holds a stream to the node the caller meant, and the caller's own
-//!   connection fails. Nothing the caller would have sent reaches it: the
-//!   bytes go nowhere until the caller writes them. TLS to a public node
-//!   is end to end; the node's own network code is not encrypted, but a
-//!   stem transaction is meant for the network anyway.
 //! * the exit relay of Tor sees what goes to the node, as the node does;
 //!   for TLS that is only the name of the server.
 //!
@@ -39,7 +35,7 @@ use arti_client::{ErrorKind, HasKind, TorClient};
 pub use fly_tor_bridges::{own_program, BridgeError, TorBridges};
 pub use fly_tor_bridges::probe::first_attempt;
 use std::fmt;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -48,8 +44,6 @@ use tor_rtcompat::PreferredRuntime;
 
 /// The longest any one wait may be.
 pub const MAX_WAIT: Duration = Duration::from_secs(300);
-/// How long a bridge waits for the caller to connect.
-pub const ACCEPT_WITHIN: Duration = Duration::from_secs(10);
 /// Name of the directory Tor keeps its state in, inside the data directory.
 pub const DIR: &str = "tor";
 
@@ -184,7 +178,7 @@ pub fn destination(host: &str, port: u16) -> Result<String, TorError> {
 pub fn public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
-            let [a, b, ..] = v4.octets();
+            let [a, b, c, ..] = v4.octets();
             !(v4.is_unspecified()
                 || v4.is_loopback()
                 || v4.is_private()
@@ -196,10 +190,12 @@ pub fn public(ip: IpAddr) -> bool {
                 // shared address space and the space for benchmarks
                 || (a == 100 && (64..128).contains(&b))
                 || (a == 198 && (b == 18 || b == 19))
+                // IETF protocol assignments (0.5.3)
+                || (a == 192 && b == 0 && c == 0)
                 || a >= 240)
         }
         IpAddr::V6(v6) => {
-            let [first, second, ..] = v6.segments();
+            let [first, second, third, fourth, fifth, sixth, ..] = v6.segments();
             !(v6.is_unspecified()
                 || v6.is_loopback()
                 || v6.is_multicast()
@@ -208,6 +204,11 @@ pub fn public(ip: IpAddr) -> bool {
                 || (first & 0xffc0) == 0xfe80
                 // documentation
                 || (first == 0x2001 && second == 0x0db8)
+                // 0.5.3: addresses that carry an IPv4 address inside: 6to4,
+                // Teredo and the well-known NAT64 prefix
+                || first == 0x2002
+                || (first == 0x2001 && second == 0)
+                || (first == 0x0064 && second == 0xff9b && third == 0 && fourth == 0 && fifth == 0 && sixth == 0)
                 || v6.to_ipv4_mapped().is_some())
         }
     }
@@ -368,47 +369,6 @@ impl Tor {
         socket.set_nonblocking(false).map_err(|_| TorError::Local)?;
         Ok(socket)
     }
-
-    /// Open a stream through Tor to `host` at `port`, waiting no longer
-    /// than `within`, and a listener on this computer for it. See
-    /// [`Bridge`].
-    pub fn bridge(&self, host: &str, port: u16, within: Duration) -> Result<Bridge, TorError> {
-        self.bridge_cancellable(host, port, within, None)
-    }
-
-    /// Open a bridge with cancellation while dialing.
-    pub fn bridge_cancellable(&self, host: &str, port: u16, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> Result<Bridge, TorError> {
-        let within = bounded(within)?;
-        let target = destination(host, port)?;
-        let client = self.client.clone();
-        let stream = self.runtime.block_on(cancellable(cancelled, async move {
-            tokio::time::timeout(within, client.connect((target.as_str(), port)))
-                .await
-                .map_err(|_| TorError::Late)?
-                .map_err(|e| TorError::Connect(e.kind()))
-        }))?;
-        let listener = self.runtime.block_on(tokio::net::TcpListener::bind(SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 0)));
-        let listener = listener.map_err(|_| TorError::Local)?;
-        let at = listener.local_addr().map_err(|_| TorError::Local)?;
-        self.runtime.spawn(async move {
-            // one connection, and only for so long
-            let Ok(Ok((mut local, _))) = tokio::time::timeout(ACCEPT_WITHIN, listener.accept()).await else {
-                return;
-            };
-            drop(listener);
-            let mut stream = stream;
-            let _ = tokio::io::copy_bidirectional(&mut local, &mut stream).await;
-        });
-        Ok(Bridge { at })
-    }
-}
-
-/// A listener on this computer's loopback address that takes one
-/// connection, within [`ACCEPT_WITHIN`], and passes it on through Tor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Bridge {
-    /// Where to connect.
-    pub at: SocketAddr,
 }
 
 #[cfg(test)]
@@ -443,7 +403,7 @@ mod tests {
         for bad in [
             "", "localhost", "node.localhost", "127.0.0.1", "10.0.0.5", "192.168.1.5", "172.16.0.1", "169.254.1.1",
             "100.64.0.1", "0.1.2.3", "224.0.0.1", "255.255.255.255", "198.18.0.1", "203.0.113.5", "::1", "fe80::1",
-            "fd00::1", "::ffff:10.0.0.1", "2001:db8::1", "[2a01:4f8::1]", "host:443", "https://api.grin.money",
+            "fd00::1", "::ffff:10.0.0.1", "2001:db8::1", "192.0.0.1", "2002:a00:1::1", "2001:0:4136:e378::1", "64:ff9b::a00:1", "[2a01:4f8::1]", "host:443", "https://api.grin.money",
             "user@host", "host/path", "a b", "host\\bad", "host?x", "line\nbreak",
         ] {
             assert_eq!(destination(bad, 443), Err(TorError::Destination), "{bad}");
@@ -512,19 +472,16 @@ mod tests {
     /// Only with `FLY_ALLOW_TOR=1`: Tor relays see this computer's address.
     #[test]
     #[ignore = "uses the Tor network"]
-    fn live_a_bridge_through_tor() {
+    fn live_a_stream_through_tor() {
         use std::io::{Read, Write};
         assert_eq!(std::env::var("FLY_ALLOW_TOR").as_deref(), Ok("1"));
         let root = temp("live");
         let tor = Tor::start(&root, Duration::from_secs(120)).unwrap();
-        let bridge = tor.bridge("example.com", 80, Duration::from_secs(60)).unwrap();
-        let mut local = std::net::TcpStream::connect(bridge.at).unwrap();
+        let mut local = tor.stream("example.com", 80, Duration::from_secs(60)).unwrap();
         local.write_all(b"HEAD / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n").unwrap();
         let mut answer = Vec::new();
         local.read_to_end(&mut answer).unwrap();
         assert!(answer.starts_with(b"HTTP/1.1 "));
-        // one connection only
-        assert!(std::net::TcpStream::connect_timeout(&bridge.at, Duration::from_secs(1)).is_err());
     }
 
     #[test]
@@ -556,8 +513,7 @@ mod tests {
         let started = std::time::Instant::now();
         let tor = Tor::start_through(&root, Duration::from_secs(280), &bridges, &program).unwrap();
         println!("Tor came up through {} bridges ({:?}) in {} s", bridges.len(), bridges.transports(), started.elapsed().as_secs());
-        let bridge = tor.bridge("example.com", 80, Duration::from_secs(90)).unwrap();
-        let mut local = std::net::TcpStream::connect(bridge.at).unwrap();
+        let mut local = tor.stream("example.com", 80, Duration::from_secs(90)).unwrap();
         local.write_all(b"HEAD / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n").unwrap();
         let mut answer = Vec::new();
         local.read_to_end(&mut answer).unwrap();

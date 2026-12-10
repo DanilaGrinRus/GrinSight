@@ -3858,9 +3858,6 @@ msgstr "Tor と Nostr を自動設定しますか？"
 msgid "Yes"
 msgstr "はい"
 
-msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
-msgstr "ウォレットは Tor への直接接続、obfs4 ブリッジ、Snowflake ブリッジを順に試し、どの Nostr リレーが応答するかも確認します。通常は 1 分から 2 分かかります。接続できた方法は保存され、設定の「接続」で変更できます。"
-
 msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
 msgstr "「いいえ」を選ぶと、Grin ノードと Nostr リレーに端末の IP アドレスが伝わります。"
 
@@ -5687,17 +5684,11 @@ msgstr "画面を保護しています…"
 msgid "Appearance, security, payments, recovery, updates"
 msgstr "外観、セキュリティ、支払い、復元、更新"
 
-msgid "Hide wallets"
-msgstr "ウォレットを隠す"
-
 msgid "Another wallet"
 msgstr "別のウォレット"
 
 msgid "Wallet {}"
 msgstr "ウォレット {}"
-
-msgid "Each wallet has its own password and its own 24 words. The others stay on this device, locked."
-msgstr "ウォレットごとにパスワードと 24 個の単語があります。ほかのウォレットはロックされたままこの端末に残ります。"
 
 msgid "The other wallet could not be opened."
 msgstr "別のウォレットを開けませんでした。"
@@ -7742,9 +7733,6 @@ msgstr "掲示板と取引所はログイン後にオンにします。"
 msgid "Tor is blocked here: start with bridges"
 msgstr "ここでは Tor がブロックされている：ブリッジから始める"
 
-msgid "otherwise plain Tor is tried first, then obfs4 and Snowflake"
-msgstr "そうでなければ通常の Tor を試し、次に obfs4 と Snowflake を試します"
-
 msgid "Create a Nostr key: one click"
 msgstr "Nostr の鍵を作成：ワンクリック"
 
@@ -7882,3 +7870,259 @@ msgstr "ウォレットの名前を変更"
 
 msgid "Wallet menu"
 msgstr "ウォレットのメニュー"
+
+msgid "Getting to know Grin"
+msgstr "Grin を知る"
+
+msgid "Setup step by step"
+msgstr "ステップごとの設定"
+
+msgid "How to send to Gate (MEMO)"
+msgstr "Gate への送り方（MEMO）"
+
+msgid "Hide: how to send to Gate (MEMO)"
+msgstr "閉じる：Gate への送り方（MEMO）"
+
+msgid "Gate takes the GRIN of all its users at one address. It tells whose payment it is by the amount: its decimals must be your MEMO."
+msgstr "Gate は全ユーザーの GRIN を一つのアドレスで受け取り、金額で誰の入金かを見分けます。金額の小数部分があなたの MEMO でなければなりません。"
+
+msgid "1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."
+msgstr "1. Gate で 資産 → 入金 → GRIN を開き、grin1… アドレスと MEMO をコピーします。"
+
+msgid "2. Paste Gate's address above as the recipient."
+msgstr "2. 上の受取人欄に Gate のアドレスを貼り付けます。"
+
+msgid "3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."
+msgstr "3. 金額は GRIN の整数部、小数点、MEMO です。MEMO が 722413 で約 10 GRIN なら 10.722413。下に MEMO を入力するとウォレットが金額を書きます。"
+
+msgid "4. The network fee is paid on top: Gate gets exactly the amount. “Fee from amount” and “Automatic fee” are turned off for this payment."
+msgstr "4. ネットワーク手数料は別に支払われ、Gate はちょうどその金額を受け取ります。この支払いでは「金額から手数料」と「自動手数料」はオフになります。"
+
+msgid "5. Send it the way Gate's deposit page says: over Tor if it takes it, or as a Slatepack text by hand."
+msgstr "5. Gate の入金ページの指示どおりに送ります：対応していれば Tor で、そうでなければ Slatepack テキストを手動で。"
+
+msgid "Your MEMO on Gate"
+msgstr "Gate でのあなたの MEMO"
+
+msgid "The decimals of {} GRIN are your MEMO."
+msgstr "{} GRIN の小数部分が MEMO です。"
+
+msgid "The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."
+msgstr "金額の小数部分が MEMO と一致しません。Gate は入金しません。金額か MEMO（9 桁まで）を直してください。"
+
+msgid "Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."
+msgstr "小数部分が MEMO と一致しないと、資金は取引所に届いてもアカウントには入らず、Gate のサポートしか返せません。Gate の規則は変わることがあるので、送る前に入金ページを確認してください。"
+
+#. runtime
+msgid "These words are used in another wallet too"
+msgstr "これらの単語は別のウォレットでも使われています"
+
+#. runtime
+msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
+msgstr "このウォレットが発行していないこれらの単語の鍵がチェーンに現れました。別のウォレット（grin-wallet または 2 つ目の GrinSight）が同じ単語を使っています。このウォレットはそれらの鍵を飛ばしました。両方を同時に開いたままにしないでください。2 つのウォレットが同じ鍵を発行し、支払いが失敗することがあります。"
+
+msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
+msgstr "名刺には「{}」と表示されています。相手にどう見せますか？下に名前を入力すると、次の名刺にも使われます。"
+
+msgid "Do not ask again"
+msgstr "今後は確認しない"
+
+msgid "Keep this name"
+msgstr "この名前を保存"
+
+msgid "With my message key: to move the profile to another device"
+msgstr "メッセージ鍵を含める：プロフィールを別の端末へ移すため"
+
+msgid "The file then holds the key to your messages. A password of the file is needed; keep the file as you keep the words."
+msgstr "この場合、ファイルにはメッセージの鍵が入ります。ファイルのパスワードが必要です。単語と同じように大切に保管してください。"
+
+msgid "Give the file a password to carry the key."
+msgstr "鍵を移すには、ファイルにパスワードを付けてください。"
+
+msgid "Wallet password, to take a message key from the book"
+msgstr "アドレス帳からメッセージ鍵を取り込むためのウォレットのパスワード"
+
+msgid "Only if the book was saved with the message key. The key from the book takes the place of this wallet's key: contacts compare the check code again."
+msgstr "アドレス帳をメッセージ鍵付きで保存した場合のみ。ファイルの鍵がこのウォレットの鍵に置き換わるため、連絡先と確認コードを照合し直してください。"
+
+msgid "Wallet password"
+msgstr "ウォレットのパスワード"
+
+#. runtime
+msgid "To carry the message key, give the file a password and enter the wallet's password"
+msgstr "メッセージ鍵を移すには、ファイルにパスワードを付け、ウォレットのパスワードを入力してください"
+
+#. runtime
+msgid "A message key may only come in a sealed book"
+msgstr "メッセージ鍵は封印されたアドレス帳からのみ受け付けます"
+
+#. runtime
+msgid "The book carries a message key: to put it into this wallet, bring the book again with the wallet's password."
+msgstr "アドレス帳にメッセージ鍵が含まれています。このウォレットに入れるには、ウォレットのパスワードを入れてもう一度読み込んでください。"
+
+#. runtime
+msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
+msgstr "アドレス帳のメッセージ鍵がこのウォレットに入りました。もう一方の端末では使わないでください。"
+
+msgid "The wallet is made"
+msgstr "ウォレットを作成しました"
+
+msgid "The wallet you have open stays open while the new one is made."
+msgstr "新しいウォレットを作る間、開いているウォレットはそのままです。"
+
+msgid "Name (optional)"
+msgstr "名前（任意）"
+
+msgid "The password again"
+msgstr "パスワード（確認）"
+
+msgid "Making the wallet…"
+msgstr "ウォレットを作成中…"
+
+msgid "Make the wallet"
+msgstr "ウォレットを作成"
+
+msgid "I have the words of a wallet"
+msgstr "ウォレットの単語を持っています"
+
+msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
+msgstr "単語を順番どおり紙に書いてください。このウォレットのお金を取り戻す唯一の手段です。"
+
+msgid "I wrote them down"
+msgstr "書き留めました"
+
+msgid "Type three of the words from your copy."
+msgstr "控えを見て、3つの単語を入力してください。"
+
+msgid "Word No. {}"
+msgstr "{} 番目の単語"
+
+msgid "{} is ready. Go to it now? The wallet open now is locked then; you come back to it from the list of wallets."
+msgstr "{} の準備ができました。今すぐ切り替えますか？開いているウォレットはロックされ、ウォレット一覧から戻れます。"
+
+msgid "Go to it now"
+msgstr "今すぐ切り替える"
+
+msgid "Stay here"
+msgstr "ここにとどまる"
+
+#. runtime
+msgid "There is no room for another wallet"
+msgstr "これ以上ウォレットを作る空きがありません"
+
+#. runtime
+msgid "Network settings could not be read"
+msgstr "ネットワーク設定を読み込めませんでした"
+
+#. runtime
+msgid "This folder already holds a wallet"
+msgstr "このフォルダーには既にウォレットがあります"
+
+msgid "From the archive: {}"
+msgstr "アーカイブから：{}"
+
+msgid "A clean installation put these wallets aside. Tick the ones to bring back; they become wallets of this device again."
+msgstr "クリーンインストールでこれらのウォレットはアーカイブに移されました。戻すものにチェックを付けると、再びこの端末のウォレットになります。"
+
+msgid "Bring back the ticked"
+msgstr "チェックしたものを戻す"
+
+msgid "Bring back all"
+msgstr "すべて戻す"
+
+msgid "Each wallet has its own password and its own words. The others stay on this device, locked."
+msgstr "ウォレットごとにパスワードと単語は別です。ほかのウォレットはこの端末でロックされたままです。"
+
+msgid "What to check"
+msgstr "確認する方法"
+
+msgid "Check all"
+msgstr "すべて確認"
+
+msgid "Tor directly"
+msgstr "Tor に直接"
+
+msgid "Tick at least one way."
+msgstr "少なくとも1つ選んでください。"
+
+#. runtime
+msgid "Wallets brought back: {}."
+msgstr "戻したウォレット：{}。"
+
+#. runtime
+msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
+msgstr "戻したウォレット：{}。戻せなかったもの：{}（空きがないか、フォルダーが使用中）。"
+
+msgid "The wallet will try each ticked way to reach Tor in turn: directly, through obfs4, Snowflake and WebTunnel bridges. WebTunnel bridges are asked of the Tor Project through a CDN, so your provider does not see the request. It will also check which Nostr relays answer. This usually takes 1–3 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "ウォレットはチェックした Tor への接続方法を順に試します：直接、または obfs4・Snowflake・WebTunnel ブリッジ経由。WebTunnel ブリッジは CDN を通じて Tor Project に要求するため、プロバイダーにはこの要求が見えません。どの Nostr リレーが応答するかも確認します。通常 1〜3 分かかります。使えた方法は記憶され、「設定」の「接続」で変更できます。"
+
+msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
+msgstr "そうでなければ、まず通常の Tor、次に obfs4、Snowflake、WebTunnel を試します"
+
+msgid "Groups"
+msgstr "グループ"
+
+msgid "New group"
+msgstr "新しいグループ"
+
+msgid "Conversations of several of your contacts at once. Only text: no payments in a group."
+msgstr "複数の連絡先と同時に会話します。テキストのみで、グループでは支払いはできません。"
+
+msgid "No groups yet"
+msgstr "まだグループはありません"
+
+msgid "Tick the contacts of the group: at least two."
+msgstr "グループの連絡先を2人以上選んでください。"
+
+msgid "Name of the group (optional)"
+msgstr "グループ名（任意）"
+
+msgid "First message"
+msgstr "最初のメッセージ"
+
+msgid "Create and send"
+msgstr "作成して送信"
+
+#. runtime
+msgid "Group"
+msgstr "グループ"
+
+#. runtime
+msgid "Not in your contacts, so they do not get your messages: {}"
+msgstr "連絡先にないため、あなたのメッセージは届きません：{}"
+
+#. runtime
+msgid "sent"
+msgstr "送信済み"
+
+#. runtime
+msgid "waiting to be delivered: {} of {}"
+msgstr "配信待ち：{} / {}"
+
+#. runtime
+msgid "No member of the group is your contact"
+msgstr "グループのメンバーに連絡先がいません"
+
+#. runtime
+msgid "Not sent to {} of {} members"
+msgstr "{} / {} 人に送信できませんでした"
+
+#. runtime
+msgid "Create a message key first"
+msgstr "先にメッセージ鍵を作成してください"
+
+#. runtime
+msgid "Pick at least two contacts"
+msgstr "連絡先を2人以上選んでください"
+
+#. runtime
+msgid "A group holds at most {} people"
+msgstr "グループは最大 {} 人です"
+
+#. runtime
+msgid "Write the first message"
+msgstr "最初のメッセージを書いてください"
+
+#. runtime
+msgid "The message is too long for a group: shorten it"
+msgstr "グループには長すぎるメッセージです。短くしてください"

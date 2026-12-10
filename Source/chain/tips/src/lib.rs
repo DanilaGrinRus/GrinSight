@@ -30,6 +30,7 @@ pub mod date;
 pub mod generation;
 pub mod http;
 pub mod memory;
+pub mod moat;
 pub mod point;
 pub mod round;
 pub mod said;

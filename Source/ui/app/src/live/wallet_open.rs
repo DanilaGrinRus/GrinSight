@@ -27,7 +27,32 @@ pub(super) fn show_wallets(app: &App) {
     let names = crate::wallets::names(&first);
     wallets.set_names(model((0..=crate::wallets::MOST).map(|number| SharedString::from(names.get(&number).map_or("", String::as_str))).collect()));
     wallets.set_can_add(crate::wallets::free(&first).is_some_and(|free| !here(free)));
+    show_archived(app, &first);
     wallets.set_available(true);
+}
+
+thread_local! {
+    /// 0.5.3: the wallets found in archives, and whether each is ticked.
+    static ARCHIVED: RefCell<Vec<(crate::wallets::Archived, bool)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn show_archived(app: &App, first: &std::path::Path) {
+    let found = crate::wallets::archived(first);
+    let rows = ARCHIVED.with(|list| {
+        let mut list = list.borrow_mut();
+        let before = std::mem::take(&mut *list);
+        // a tick the owner took away stays away while the list is read again
+        *list = found.into_iter().map(|wallet| {
+            let chosen = before.iter().find(|(old, _)| old.path == wallet.path).is_none_or(|(_, chosen)| *chosen);
+            (wallet, chosen)
+        }).collect();
+        list.iter().map(|(wallet, chosen)| crate::ui::ArchivedWallet {
+            date: if wallet.changed > 0 { super::chat::civil_date(wallet.changed).into() } else { SharedString::new() },
+            detail: format!("{} · {}", if wallet.network == "test" { "Testnet" } else { "Mainnet" }, wallet.archive).into(),
+            chosen: *chosen,
+        }).collect::<Vec<_>>()
+    });
+    app.global::<crate::ui::Wallets>().set_archived(model(rows));
 }
 
 /// Open another wallet: the wallet process is started again on its folder,
@@ -126,6 +151,38 @@ pub(super) fn wire_wallets(app: &App, notes: Notes) {
     wallets.on_add(move || {
         let Some(app) = weak.upgrade() else { return };
         if let Some(free) = crate::wallets::first().and_then(|first| crate::wallets::free(&first)) { open_wallet(&app, free, &notes); }
+    });
+    // 0.5.3: wallets from the archive of a clean installation
+    let weak = app.as_weak();
+    wallets.on_toggle_archived(move |index| {
+        let Some(app) = weak.upgrade() else { return };
+        let Ok(index) = usize::try_from(index) else { return };
+        ARCHIVED.with(|list| {
+            if let Some((_, chosen)) = list.borrow_mut().get_mut(index) { *chosen = !*chosen; }
+        });
+        if let Some(first) = crate::wallets::first() { show_archived(&app, &first); }
+    });
+    let weak = app.as_weak();
+    wallets.on_bring_back(move |all| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_page() != 0 || app.get_busy() { return; }
+        let Some(first) = crate::wallets::first() else { return };
+        let chosen: Vec<std::path::PathBuf> = ARCHIVED.with(|list| list.borrow().iter()
+            .filter(|(_, chosen)| all || *chosen).map(|(wallet, _)| wallet.path.clone()).collect());
+        let (mut brought, mut failed) = (0usize, 0usize);
+        for path in &chosen {
+            match crate::wallets::bring_back(&first, path) {
+                Ok(_) => brought = brought.saturating_add(1),
+                Err(_) => failed = failed.saturating_add(1),
+            }
+        }
+        let note = if failed == 0 {
+            fill(tr("Wallets brought back: {}.", "Возвращено кошельков: {}."), &[&brought.to_string()])
+        } else {
+            fill(tr("Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use).", "Возвращено кошельков: {}. Не удалось вернуть: {} (нет свободного места или папка занята)."), &[&brought.to_string(), &failed.to_string()])
+        };
+        app.global::<crate::ui::Wallets>().set_archive_note(note.into());
+        show_wallets(&app);
     });
     // 0.5.3: the open wallet is given a name, or loses it; only the window keeps it
     let weak = app.as_weak();

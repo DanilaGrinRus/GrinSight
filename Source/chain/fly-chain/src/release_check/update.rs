@@ -148,14 +148,26 @@ struct Update<'a> {
     phase: Phase,
     directory: &'a Path,
     bridges: &'a Path,
+    /// 0.5.3 (T4): where Tor keeps its state: shared with the check for a
+    /// new release, so that both use the same entry relays and directory
+    tor: &'a Path,
     direct: bool,
     version: &'a str,
     asset: Asset,
 }
 
 fn options(args: &[String]) -> Result<Update<'_>> {
-    let [_, phase, directory, bridges, route, version, kind] = args else {
-        return Err(Problem::Refused);
+    // 0.5.3 (T4): an eighth word names the shared folder of Tor; without
+    // it Tor keeps its state in the folder of the updates, as before
+    let (phase, directory, bridges, route, version, kind, tor) = match args {
+        [_, phase, directory, bridges, route, version, kind] => (phase, directory, bridges, route, version, kind, directory),
+        // only the window's own folder for it: absolute and named `release-tor`
+        [_, phase, directory, bridges, route, version, kind, tor]
+            if Path::new(tor).is_absolute() && Path::new(tor).file_name().is_some_and(|name| name == "release-tor") =>
+        {
+            (phase, directory, bridges, route, version, kind, tor)
+        }
+        _ => return Err(Problem::Refused),
     };
     let phase = match phase.as_str() {
         "check" => Phase::Check,
@@ -179,6 +191,7 @@ fn options(args: &[String]) -> Result<Update<'_>> {
         asset,
         directory: directory.as_ref(),
         bridges: bridges.as_ref(),
+        tor: tor.as_ref(),
     })
 }
 
@@ -230,7 +243,7 @@ impl Route {
         let bridges = read_bridges(config.bridges)
             .filter(|bridges| !bridges.is_empty())
             .ok_or(Problem::Network)?;
-        let directory = config.directory.to_owned();
+        let directory = config.tor.to_owned();
         let tor = wait_for_route("update-tor", TOR_BOOT, cancelled, move || {
             Tor::start_through(&directory, TOR_BOOT, &bridges, &own_program())
                 .map_err(|_| AssetError::Network)
@@ -238,32 +251,39 @@ impl Route {
         Ok(Self::Tor(Arc::new(tor)))
     }
 
-    fn addresses(
+    /// A connection to `host`: through Tor a stream already paired to this
+    /// process (0.5.3: no listener another program could reach first).
+    fn connect(
         &self,
         host: &str,
+        deadline: Instant,
         cancelled: &impl Fn() -> bool,
-    ) -> std::result::Result<Vec<SocketAddr>, AssetError> {
+    ) -> std::result::Result<(std::net::TcpStream, SocketAddr), AssetError> {
         let host = host.to_owned();
         match self {
             Self::Tor(tor) => {
                 let tor = Arc::clone(tor);
-                wait_for_route("update-tor-bridge", TOR_BRIDGE, cancelled, move || {
-                    let endpoint = tor
-                        .bridge(&host, 443, TOR_BRIDGE)
+                wait_for_route("update-tor-stream", TOR_BRIDGE, cancelled, move || {
+                    let stream = tor
+                        .stream(&host, 443, TOR_BRIDGE)
                         .map_err(|_| AssetError::Network)?;
-                    Ok(vec![endpoint.at])
+                    let peer = stream.peer_addr().map_err(|_| AssetError::Network)?;
+                    Ok((stream, peer))
                 })
             }
-            Self::Direct => wait_for_route("update-dns", DNS_WAIT, cancelled, move || {
-                let addresses = (host.as_str(), 443)
-                    .to_socket_addrs()
-                    .map_err(|_| AssetError::Network)?;
-                Ok(v4_first(
-                    addresses
-                        .filter(|addr| fly_chain_tor::public(addr.ip()))
-                        .collect(),
-                ))
-            }),
+            Self::Direct => {
+                let addresses = wait_for_route("update-dns", DNS_WAIT, cancelled, move || {
+                    let addresses = (host.as_str(), 443)
+                        .to_socket_addrs()
+                        .map_err(|_| AssetError::Network)?;
+                    Ok(v4_first(
+                        addresses
+                            .filter(|addr| fly_chain_tor::public(addr.ip()))
+                            .collect(),
+                    ))
+                })?;
+                fly_chain_tips::ask::reach(&addresses, deadline).map_err(|_| AssetError::Network)
+            }
         }
     }
 }
@@ -290,7 +310,7 @@ impl<C: Fn() -> bool> Source for Connection<'_, C> {
     ) -> std::result::Result<(), AssetError> {
         self.asker.release_asset(
             request,
-            &|host| self.route.addresses(host, self.cancelled),
+            &|host, deadline| self.route.connect(host, deadline, self.cancelled),
             self.cancelled,
             sink,
         )
@@ -820,6 +840,7 @@ mod tests {
             phase: Phase::Check,
             directory: Path::new(""),
             bridges: Path::new(""),
+            tor: Path::new(""),
             direct: false,
             version: LATEST,
             asset: Asset::WindowsPortable,
@@ -865,6 +886,14 @@ mod tests {
         args.push("https://localhost/".into());
         assert!(matches!(options(&args), Err(Problem::Refused)));
         args.pop();
+        // 0.5.3 (T4): the shared folder of Tor, and nothing else, as an eighth word
+        let shared = std::env::temp_dir().join("release-tor");
+        args.push(shared.to_string_lossy().into_owned());
+        assert_eq!(options(&args)?.tor, shared.as_path());
+        args.pop();
+        args.push("release-tor".into());
+        assert!(matches!(options(&args), Err(Problem::Refused)), "not a relative path");
+        args.pop();
         args.push("--public-key".into());
         args.push("test".into());
         assert!(matches!(options(&args), Err(Problem::Refused)));
@@ -899,6 +928,7 @@ mod tests {
             phase: Phase::Check,
             directory: dir.path(),
             bridges: &bridges,
+            tor: dir.path(),
             direct: false,
             version: LATEST,
             asset: Asset::WindowsPortable,

@@ -1201,8 +1201,18 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     button(&app, "Boris")?.invoke_accessible_default_action();
     assert_eq!(called.get(), 1);
 
+    // 0.5.3: on a computer the list asks for the address book in its own window;
+    // where none can be made, the list in the main window stands in for it
+    let book = Rc::new(Cell::new(0));
+    let asked = book.clone();
+    let weak = app.as_weak();
+    app.on_address_book(move || {
+        asked.set(asked.get() + 1);
+        if let Some(app) = weak.upgrade() { app.set_sheet(14); }
+    });
     button(&app, "Contact list")?.invoke_accessible_default_action();
     screen.paint(width);
+    assert_eq!(book.get(), 1);
     assert_eq!(app.get_sheet(), 14);
     button(&app, "Open conversation with Chris")?.invoke_accessible_default_action();
     assert_eq!(called.get(), 2);

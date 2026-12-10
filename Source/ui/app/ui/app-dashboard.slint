@@ -1,5 +1,6 @@
 // The main window of the desktop layout (Dashboard). Moved out of app.slint unchanged (0.5.3).
 
+import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
@@ -22,6 +23,7 @@ import { FoldHeading, ProblemsCard, Toggle, RelayRoute, RelayOptions, StartPanel
 import { ChainGauge, StatusCell, LampRow, StatusStrip, PriceNote, PaymentDelivery, MoneyCell, PhoneStatus, PhoneTop, PhoneBalance, PhoneNavItem, PhoneNav, PhoneRow, PhoneTile, PhoneWays, PhoneMore, FindCoinsLink } from "app-status.slint";
 import { BalanceCard, WaitCard, RequisitesCard, Avatar, ContactsCard, ContactState, RecentContacts, ConversationCard, GlauxSheet, ContactsSheet, SyncStage, LinkCard, OpsFilter, OpsLineRow, OpFact, FirstStepLine, FirstSteps, IncomingRow, IncomingBox, OpsCard } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
+import { GuideButtons } from "guide-buttons.slint";
 
 export component Dashboard inherits Rectangle {
     // 0.4.9A: the connection card in a window of its own (Прибор)
@@ -173,6 +175,8 @@ export component Dashboard inherits Rectangle {
                 spacing: 16px;
                 // 0.5.3: the name of the open wallet, with its menu, as in Прибор
                 VerticalLayout { alignment: center; horizontal-stretch: 0; WalletNameButton { text: root.shown-name; ink: Theme.text; font-size: 15px; font-weight: 600; } }
+                // 0.5.3: the cards and the setup again, beside the name
+                GuideButtons { words: root.width >= 1440px; }
                 VerticalLayout { alignment: center; horizontal-stretch: 1; flow-command := CommandLine { } }
                 // 0.5.2B-ref: what is left of the width stays here, so the checks,
                 // the network and Tor sit together on the right and keep their place
@@ -279,28 +283,34 @@ export component Dashboard inherits Rectangle {
                             }
                             // 0.5.2B: while the chain is being checked, how far it is, in the stream itself
                             if Gauge.shown && Gauge.at < 1: flow-sync := Rectangle {
+                                // 0.5.3: 520 px at most, drawn inside: a max-width here limited the
+                                // whole column, and the stream sat squeezed to the left while it showed
                                 height: 34px;
-                                max-width: 520px;
                                 accessible-role: button;
                                 accessible-label: @tr("Chain checked") + " " + Gauge.from + " – " + Gauge.to;
                                 accessible-value: Gauge.at;
                                 accessible-action-default => { root.open(15); }
-                                VerticalLayout {
-                                    spacing: 6px;
-                                    alignment: center;
-                                    HorizontalLayout {
-                                        spacing: 8px;
-                                        Text { text: @tr("Chain checked"); color: Theme.muted; font-size: 12px; horizontal-stretch: 1; }
-                                        Text { text: Gauge.from + " – " + Gauge.to; color: Gauge.good ? Theme.muted : Theme.warn; font-size: 12px; font-family: "DejaVu Sans Mono"; }
+                                Rectangle {
+                                    x: 0px;
+                                    width: min(parent.width, 520px);
+                                    height: parent.height;
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            Text { text: @tr("Chain checked"); color: Theme.muted; font-size: 12px; horizontal-stretch: 1; }
+                                            Text { text: Gauge.from + " – " + Gauge.to; color: Gauge.good ? Theme.muted : Theme.warn; font-size: 12px; font-family: "DejaVu Sans Mono"; }
+                                        }
+                                        Rectangle {
+                                            height: 3px;
+                                            border-radius: 2px;
+                                            background: Theme.line-strong;
+                                            Rectangle { x: 0px; width: parent.width * max(0, min(1, Gauge.at)); height: parent.height; border-radius: 2px; background: Gauge.good ? Theme.text : Theme.warn; }
+                                        }
                                     }
-                                    Rectangle {
-                                        height: 3px;
-                                        border-radius: 2px;
-                                        background: Theme.line-strong;
-                                        Rectangle { x: 0px; width: parent.width * max(0, min(1, Gauge.at)); height: parent.height; border-radius: 2px; background: Gauge.good ? Theme.text : Theme.warn; }
-                                    }
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.open(15); } }
                                 }
-                                TouchArea { mouse-cursor: pointer; clicked => { root.open(15); } }
                             }
                         }
                         // 0.5.2B-ref: the buttons under the money they move, not across
@@ -425,6 +435,8 @@ export component Dashboard inherits Rectangle {
                     spacing: 12px;
                     HorizontalLayout {
                         Text { text: @tr("People"); color: Theme.muted; font-size: 13px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
+                        // 0.5.3 (N3): group conversations
+                        VerticalLayout { alignment: center; Btn { size: S; kind: text; text: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } } }
                         flow-add-contact := IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
                     }
                     for c[i] in root.contacts: Rectangle {
@@ -532,6 +544,8 @@ export component Dashboard inherits Rectangle {
             if !root.narrow: VerticalLayout { alignment: center; WalletNameButton { text: root.shown-name; } }
             VerticalLayout { alignment: center; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 24px; } }
             Rectangle { horizontal-stretch: 1; }
+            // 0.5.3: the cards and the setup again, beside the updates
+            if !root.narrow: GuideButtons { words: root.width >= 1000px; }
             VerticalLayout {
                 alignment: center;
                 WalletActions {

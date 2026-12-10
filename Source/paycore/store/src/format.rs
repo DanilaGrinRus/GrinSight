@@ -22,6 +22,10 @@ pub(crate) const MAX_FILE_LEN: u64 = 512 * 1024 * 1024;
 // Exercise the actual writer and reader at their boundary in unit tests.
 #[cfg(test)]
 pub(crate) const MAX_FILE_LEN: u64 = 2048;
+/// Longest a single frame can be on disk: its length field, the fixed
+/// part, the largest body and the tag. A torn append leaves at most this
+/// many bytes after the last valid frame (0.5.3).
+pub(crate) const MAX_FRAME_WIRE: usize = 4 + FRAME_FIXED + MAX_BODY_LEN + TAG_LEN;
 /// Highest frame kind callers may use; higher values belong to the store.
 pub const MAX_USER_KIND: u8 = 0xEF;
 /// Frame the caller must commit after the guard check reported a rollback or

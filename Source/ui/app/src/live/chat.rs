@@ -209,6 +209,8 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
     let mut events: Vec<(u64, ChatLine)> = Vec::with_capacity(lines.len());
     for (out, at, words, state) in lines {
         if payment_request::read_answer(words).is_some() { continue; }
+        // 0.5.3 (N3): a group's message is shown in the group, not here
+        if super::groups::is_group(words) { continue; }
         let Some(ask) = payment_request::read_ask(words) else {
             events.push((*at, chat_line(*out, *at, words, state, now, glaux)));
             continue;
