@@ -4094,3 +4094,15 @@ msgstr "Ключа Nostr пока нет: создай его, и контакт
 
 msgid "Create a Nostr key"
 msgstr "Создать ключ Nostr"
+
+msgid "Waiting for Tor: it is still starting. The board connects once it is up."
+msgstr "Ждём Tor: он ещё запускается. Доска подключится, как только он поднимется."
+
+msgid "Waiting for Tor: it is still starting. The listings are read once it is up."
+msgstr "Ждём Tor: он ещё запускается. Объявления прочитаются, как только он поднимется."
+
+msgid "Ask the relays again"
+msgstr "Запросить у релеев заново"
+
+msgid "Asking the relays…"
+msgstr "Запрашиваем у релеев…"

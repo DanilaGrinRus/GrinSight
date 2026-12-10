@@ -7804,3 +7804,15 @@ msgstr "아직 Nostr 키가 없습니다. 만들면 연락처가 메시지와 �
 
 msgid "Create a Nostr key"
 msgstr "Nostr 키 만들기"
+
+msgid "Waiting for Tor: it is still starting. The board connects once it is up."
+msgstr "Tor를 기다리는 중: 아직 시작하고 있습니다. Tor가 켜지면 게시판이 연결됩니다."
+
+msgid "Waiting for Tor: it is still starting. The listings are read once it is up."
+msgstr "Tor를 기다리는 중: 아직 시작하고 있습니다. Tor가 켜지면 게시물을 읽습니다."
+
+msgid "Ask the relays again"
+msgstr "릴레이에 다시 요청"
+
+msgid "Asking the relays…"
+msgstr "릴레이에 요청 중…"

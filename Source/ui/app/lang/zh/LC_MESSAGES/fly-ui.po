@@ -7804,3 +7804,15 @@ msgstr "还没有 Nostr 密钥：创建后，联系人就能给你发消息和�
 
 msgid "Create a Nostr key"
 msgstr "创建 Nostr 密钥"
+
+msgid "Waiting for Tor: it is still starting. The board connects once it is up."
+msgstr "正在等待 Tor：它仍在启动。Tor 就绪后公告板会自动连接。"
+
+msgid "Waiting for Tor: it is still starting. The listings are read once it is up."
+msgstr "正在等待 Tor：它仍在启动。Tor 就绪后会读取信息。"
+
+msgid "Ask the relays again"
+msgstr "重新向中继请求"
+
+msgid "Asking the relays…"
+msgstr "正在向中继请求…"

@@ -7804,3 +7804,15 @@ msgstr "Noch kein Nostr-Schlüssel: Erstelle ihn, dann können Kontakte dir schr
 
 msgid "Create a Nostr key"
 msgstr "Nostr-Schlüssel erstellen"
+
+msgid "Waiting for Tor: it is still starting. The board connects once it is up."
+msgstr "Warte auf Tor: Es startet noch. Das Board verbindet sich, sobald es läuft."
+
+msgid "Waiting for Tor: it is still starting. The listings are read once it is up."
+msgstr "Warte auf Tor: Es startet noch. Die Anzeigen werden gelesen, sobald es läuft."
+
+msgid "Ask the relays again"
+msgstr "Relays erneut abfragen"
+
+msgid "Asking the relays…"
+msgstr "Relays werden abgefragt…"

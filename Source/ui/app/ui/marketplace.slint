@@ -127,6 +127,10 @@ export global Marketplace {
     out property <string> board-count: root.unseen > 0 ? " · " + (root.unseen > 99 ? "99+" : "" + root.unseen) : "";
     // 0.5.2: what the board process has been through while the feed has not come
     in-out property <string> board-diag;
+    // 0.5.3: Tor is still coming up; the board waits for it (not a relay that is silent)
+    in-out property <bool> tor-waiting;
+    // 0.5.3: the relays were just asked again; the button rests a few seconds
+    in-out property <bool> relays-asked;
     in-out property <string> board-phase;
     in-out property <string> board-route;
     in-out property <string> board-reason;
@@ -315,6 +319,8 @@ export global Marketplace {
 
     callback configure(string, bool);
     callback reload-board();
+    // 0.5.3: read the listings from the relays now, not at the next poll
+    callback ask-relays();
     // 0.5.2B-ref: the owner asks the board again, from the list of contacts: the
     // listings are read anew and the names of linked people compared once more
     callback refresh-names();
@@ -913,10 +919,14 @@ component BoardFeed inherits VerticalLayout {
     in property <string> place;
     in property <string> place-tag;
     in property <bool> footnote;
+    private property <bool> waiting-tor: Marketplace.tor-waiting && Marketplace.board-route != "direct";
     spacing: 8px;
     alignment: start;
     min-width: 0px;
-    if Marketplace.feed-state == "unavailable" || Marketplace.board-phase == "unavailable": MarketText {
+    if root.waiting-tor: MarketText {
+        text: @tr("Waiting for Tor: it is still starting. The listings are read once it is up."); color: Theme.muted;
+    }
+    if !root.waiting-tor && (Marketplace.feed-state == "unavailable" || Marketplace.board-phase == "unavailable"): MarketText {
         text: @tr("Could not read listings from a relay."); color: Theme.warn;
     }
     if Marketplace.feed.length == 0 && Marketplace.board-phase == "ready": MarketText {
@@ -924,7 +934,16 @@ component BoardFeed inherits VerticalLayout {
             : Marketplace.feed-state == "loading" ? @tr("Loading listings…") : "";
         color: Theme.muted;
     }
-    if Marketplace.board-diag != "": MarketText { text: Marketplace.board-diag; color: Theme.muted; font-size: 12px; }
+    if Marketplace.board-diag != "" && !root.waiting-tor: MarketText { text: Marketplace.board-diag; color: Theme.muted; font-size: 12px; }
+    if Marketplace.board-enabled && Marketplace.feed-state != "ready": HorizontalLayout {
+        alignment: start;
+        Btn {
+            text: Marketplace.relays-asked ? @tr("Asking the relays…") : @tr("Ask the relays again");
+            size: S;
+            enabled: !Marketplace.relays-asked && !root.waiting-tor;
+            clicked => { Marketplace.ask-relays(); }
+        }
+    }
     if root.columns > 1: HorizontalLayout {
         spacing: 12px;
         alignment: start;
@@ -1000,8 +1019,9 @@ export component BoardPanel inherits Card {
         spacing: 10px;
         padding: 12px;
         padding-top: 12px + root.tab-room;
-        // the feed or the owner's own listings, and a new one
-        GridLayout {
+        // the feed or the owner's own listings, and a new one; nothing of it
+        // while the board is off
+        if Marketplace.board-enabled: GridLayout {
             spacing: 8px;
             Segmented {
                 row: 0; col: 0;
@@ -1046,21 +1066,45 @@ export component BoardPanel inherits Card {
                 }
             }
         }
+        // 0.5.3: the board switched off: one card in the middle, the button
+        // at its own size, nothing stretched behind it
         if !Marketplace.board-enabled: VerticalLayout {
-            spacing: 8px;
-            MarketText {
-                text: @tr("We don't check listings or people.") + " " + @tr("The board holds no money and takes no part in the deal.");
-                color: Theme.muted;
-            }
-            Btn {
-                text: @tr("Enable classifieds");
-                kind: BtnKind.primary;
-                enabled: !Marketplace.board-busy;
-                clicked => { Marketplace.consent = 1; }
+            vertical-stretch: 1;
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    max-width: 520px;
+                    horizontal-stretch: 1;
+                    border-radius: Theme.corner(16px);
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    background: Theme.card;
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 10px;
+                        MarketHeading { text: @tr("Classifieds"); font-size: 20px; }
+                        MarketText { text: @tr("Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."); color: Theme.muted; }
+                        MarketText { text: "• " + @tr("We don't check listings or people."); }
+                        MarketText { text: "• " + @tr("The board holds no money and takes no part in the deal."); }
+                        MarketText { text: "• " + @tr("Listings on the board are public."); }
+                        HorizontalLayout {
+                            alignment: start;
+                            padding-top: 4px;
+                            Btn {
+                                text: @tr("Enable classifieds");
+                                kind: BtnKind.primary;
+                                enabled: !Marketplace.board-busy;
+                                clicked => { Marketplace.consent = 1; }
+                            }
+                        }
+                    }
+                }
             }
         }
         if Marketplace.board-enabled && Marketplace.board-phase != "ready": MarketText {
-            text: Marketplace.board-phase == "starting" ? @tr("Connecting…")
+            text: (Marketplace.board-phase == "starting" || Marketplace.board-phase == "unavailable") && Marketplace.tor-waiting && Marketplace.board-route != "direct" ? @tr("Waiting for Tor: it is still starting. The board connects once it is up.")
+                : Marketplace.board-phase == "starting" ? @tr("Connecting…")
                 : Marketplace.board-phase == "consent" ? @tr("Classifieds need separate permission to connect directly.")
                 : Marketplace.board-reason == "board_direct_relays" ? Marketplace.error-text("board_direct_relays")
                 : @tr("Classifieds are offline.");

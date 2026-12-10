@@ -469,6 +469,20 @@ fn pausing_abandons_ephemeral_work_and_clears_both_feed_scopes() -> TestResult {
 }
 
 #[test]
+fn asking_the_relays_again_moves_the_next_feed_read_to_now() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    let later = Instant::now() + Duration::from_secs(3600);
+    service.next_feed = [later; 2];
+    success(service.feed(&json!({"others": false, "view": "public"})))?;
+    assert_eq!(service.next_feed[0], later);
+    success(service.feed(&json!({"others": false, "view": "public", "refresh": true})))?;
+    assert!(service.next_feed[0] < later);
+    assert_eq!(service.next_feed[1], later);
+    Ok(())
+}
+
+#[test]
 fn board_host_replies_are_bounded_and_offer_a_cursor_for_remaining_content() -> TestResult {
     // host-link deliberately refuses a line longer than one MiB. Check a
     // feed and a conversation that would both exceed it without paging.

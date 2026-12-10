@@ -7804,3 +7804,15 @@ msgstr "Nostr の鍵はまだありません。作成すると連絡先からメ
 
 msgid "Create a Nostr key"
 msgstr "Nostr の鍵を作成"
+
+msgid "Waiting for Tor: it is still starting. The board connects once it is up."
+msgstr "Tor を待っています：まだ起動中です。起動すると掲示板が接続します。"
+
+msgid "Waiting for Tor: it is still starting. The listings are read once it is up."
+msgstr "Tor を待っています：まだ起動中です。起動すると掲載を読み込みます。"
+
+msgid "Ask the relays again"
+msgstr "リレーにもう一度問い合わせる"
+
+msgid "Asking the relays…"
+msgstr "リレーに問い合わせ中…"

@@ -859,6 +859,9 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     // 0.4.9A: the two lamps of the main screen
     let lamps = app.global::<ui::Lamps>();
     let (tone, words, hint) = sync::tor_lamp(facts);
+    // 0.5.3: while Tor is still coming up, the board says it waits for Tor
+    // rather than that no relay answered
+    app.global::<ui::Marketplace>().set_tor_waiting(tone == 3);
     lamps.set_tor_tone(tone);
     lamps.set_tor(words.into());
     lamps.set_tor_hint(hint.into());
