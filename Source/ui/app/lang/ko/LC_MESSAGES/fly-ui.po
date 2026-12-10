@@ -7888,3 +7888,39 @@ msgstr "Grin 알아보기"
 
 msgid "Setup step by step"
 msgstr "단계별 설정"
+
+msgid "How to send to Gate (MEMO)"
+msgstr "Gate로 보내는 방법 (MEMO)"
+
+msgid "Hide: how to send to Gate (MEMO)"
+msgstr "숨기기: Gate로 보내는 방법 (MEMO)"
+
+msgid "Gate takes the GRIN of all its users at one address. It tells whose payment it is by the amount: its decimals must be your MEMO."
+msgstr "Gate는 모든 사용자의 GRIN을 한 주소로 받습니다. 누구의 입금인지는 금액으로 구분합니다: 소수 부분이 MEMO여야 합니다."
+
+msgid "1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."
+msgstr "1. Gate에서 자산 → 입금 → GRIN을 열고 grin1… 주소와 MEMO를 복사하세요."
+
+msgid "2. Paste Gate's address above as the recipient."
+msgstr "2. 위의 받는 주소에 Gate 주소를 붙여 넣으세요."
+
+msgid "3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."
+msgstr "3. 금액은 정수 GRIN, 점, MEMO입니다: MEMO가 722413이고 약 10 GRIN이면 10.722413입니다. 아래에 MEMO를 입력하면 지갑이 금액을 채웁니다."
+
+msgid "4. The network fee is paid on top: Gate gets exactly the amount. “Fee from amount” and “Automatic fee” are turned off for this payment."
+msgstr "4. 네트워크 수수료는 별도로 지불되어 Gate는 정확히 그 금액을 받습니다. 이 결제에서는 '금액에서 수수료'와 '자동 수수료'가 꺼집니다."
+
+msgid "5. Send it the way Gate's deposit page says: over Tor if it takes it, or as a Slatepack text by hand."
+msgstr "5. Gate 입금 페이지 안내대로 보내세요: 지원하면 Tor로, 아니면 Slatepack 텍스트로 직접."
+
+msgid "Your MEMO on Gate"
+msgstr "Gate의 내 MEMO"
+
+msgid "The decimals of {} GRIN are your MEMO."
+msgstr "{} GRIN의 소수 부분이 MEMO입니다."
+
+msgid "The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."
+msgstr "금액의 소수 부분이 MEMO와 다릅니다: Gate가 입금 처리하지 않습니다. 금액이나 MEMO(최대 9자리)를 고치세요."
+
+msgid "Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."
+msgstr "소수 부분이 MEMO와 다르면 돈은 거래소에 도착하지만 계정에는 들어오지 않으며 Gate 고객지원만 돌려줄 수 있습니다. Gate 규칙은 바뀔 수 있으니 보내기 전에 입금 페이지를 확인하세요."

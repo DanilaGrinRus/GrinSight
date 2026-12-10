@@ -1,0 +1,74 @@
+// 0.5.3: the address book in a small window of its own, on a computer: it
+// can be moved beside the main one. Search as in the list of contacts; a
+// press on a name opens the conversation in the main window; «Add» opens
+// the main window's form for a contact. It belongs to the open wallet and
+// closes with it, as the conversations in windows of their own do.
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Settings, Find } from "theme.slint";
+import { Btn, BtnKind, BtnSize, CountBadge, Icons, IconBtn, Muted } from "parts.slint";
+import { Field } from "flows.slint";
+import { Contact } from "app-types.slint";
+import { Avatar, ContactState } from "app-cards.slint";
+
+export component AddressBookWindow inherits Window {
+    in property <[Contact]> contacts;
+    callback chat(int);
+    callback add();
+    callback all();
+    property <string> search;
+    title: @tr("Address book") + " · GrinSight";
+    icon: @image-url("../images/icon.png");
+    preferred-width: 360px;
+    preferred-height: 560px;
+    min-width: 300px;
+    min-height: 360px;
+    default-font-family: Settings.font-family;
+    background: Theme.bg;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: @tr("Address book"); color: Theme.text; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; leading-icon: Icons.plus; text: @tr("Add"); accessible-label: @tr("Add a contact"); clicked => { root.add(); } } }
+        }
+        if root.contacts.length > 0: Field { label: @tr("Find a contact"); hint: @tr("Find by name"); text <=> root.search; }
+        if root.contacts.length == 0: Muted { text: @tr("No contacts yet"); wrap: word-wrap; }
+        ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+            VerticalLayout {
+                spacing: 4px;
+                alignment: start;
+                for c[i] in root.contacts: Rectangle {
+                    private property <bool> matches: root.search == "" || Find.matches(c.name, root.search);
+                    visible: self.matches;
+                    height: self.matches ? 52px : 0px;
+                    border-radius: Theme.corner(10px);
+                    background: row-touch.has-hover ? Theme.soft : c.unread > 0 ? Theme.accent.with-alpha(0.14) : transparent;
+                    accessible-role: button;
+                    accessible-label: c.name;
+                    accessible-action-default => { root.chat(i); }
+                    row-touch := TouchArea { mouse-cursor: pointer; clicked => { root.chat(i); } }
+                    if self.matches: HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 10px;
+                        VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 34px; } }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                            ContactState { c: c; show-tick: true; font-size: 12px; min-width: 0px; }
+                        }
+                        if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Btn { size: BtnSize.S; kind: BtnKind.text; text: @tr("All contacts") + " · " + root.contacts.length; clicked => { root.all(); } }
+        }
+    }
+}

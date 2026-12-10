@@ -22,6 +22,7 @@ import { FoldHeading, ProblemsCard, Toggle, RelayRoute, RelayOptions, StartPanel
 import { ChainGauge, StatusCell, LampRow, StatusStrip, PriceNote, PaymentDelivery, MoneyCell, PhoneStatus, PhoneTop, PhoneBalance, PhoneNavItem, PhoneNav, PhoneRow, PhoneTile, PhoneWays, PhoneMore, FindCoinsLink } from "app-status.slint";
 import { BalanceCard, WaitCard, RequisitesCard, Avatar, ContactsCard, ContactState, RecentContacts, ConversationCard, GlauxSheet, ContactsSheet, SyncStage, LinkCard, OpsFilter, OpsLineRow, OpFact, FirstStepLine, FirstSteps, IncomingRow, IncomingBox, OpsCard } from "app-cards.slint";
 import { Dashboard } from "app-dashboard.slint";
+import { AddressBookWindow } from "address-book.slint";
 
 import "../fonts/Inter-Regular.otf";
 import "../fonts/WalletCJK.otf";
@@ -29,7 +30,7 @@ import "../fonts/Inter-SemiBold.otf";
 import "../fonts/DejaVuSansMono.ttf";
 import "../fonts/DejaVuSansMono-Bold.ttf";
 
-export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
+export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps }
 export { ContactPayment }
@@ -204,6 +205,8 @@ export component App inherits Window {
     callback send-prepare(string, int, string, bool);
     callback send-quote();
     pure callback limit-send-precision(string) -> string;
+    pure callback send-memo-amount(string, string) -> string;
+    pure callback send-memo-matches(string, string) -> bool;
     callback use-send-share(string) -> bool;
     callback send-form-left();
     callback out-reply(string);
@@ -363,6 +366,8 @@ export component App inherits Window {
     // O70: a conversation in a window of its own (a computer only), and
     // why one did not open
     callback chat-apart(int);
+    // 0.5.3: the address book in a window of its own, on a computer
+    callback address-book();
     in property <string> apart-note;
     // for the sample screens: the conversation that is open on the main screen
     in property <int> chat-picked-at-start: -1;
@@ -847,7 +852,11 @@ export component App inherits Window {
             auto-receive: root.auto-receive;
             leave => { root.leave(); }
             act(i, yes) => { root.act(i, yes); }
-            open(n) => { root.sheet-error = ""; root.security-note = ""; root.send-to = (n == 1 && root.tor-on && root.tor-address && !Settings.by-hand) ? -2 : -1; root.sheet = n; if n == 15 { root.load-previous-chain(); } }
+            open(n) => {
+                // 0.5.3: on a computer the contacts open as the address book in a window of its own
+                if n == 14 && !Device.phone && root.contacts.length > 0 { root.address-book(); }
+                else { root.sheet-error = ""; root.security-note = ""; root.send-to = (n == 1 && root.tor-on && root.tor-address && !Settings.by-hand) ? -2 : -1; root.sheet = n; if n == 15 { root.load-previous-chain(); } }
+            }
             identity-made: root.identity-made;
             auto-on: root.auto-on; auto-known: root.auto-known;
             chat(i) => { root.open-chat(i); }
@@ -1054,6 +1063,8 @@ export component App inherits Window {
             prepare(a, to, addr, automatic) => { if (!root.send-contact-picker) { root.send-prepare(a, to, addr, automatic); } }
             amount <=> root.send-amount;
             limit-precision(value) => { root.limit-send-precision(value) }
+            memo-amount(amount, memo) => { root.send-memo-amount(amount, memo) }
+            memo-matches(amount, memo) => { root.send-memo-matches(amount, memo) }
             use-share(value) => { root.use-send-share(value) }
             includes-fee <=> root.send-includes-fee;
             auto-fee <=> root.send-auto-fee;

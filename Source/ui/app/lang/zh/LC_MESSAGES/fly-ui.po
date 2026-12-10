@@ -7888,3 +7888,39 @@ msgstr "了解 Grin"
 
 msgid "Setup step by step"
 msgstr "分步设置"
+
+msgid "How to send to Gate (MEMO)"
+msgstr "如何发送到 Gate（MEMO）"
+
+msgid "Hide: how to send to Gate (MEMO)"
+msgstr "收起：如何发送到 Gate（MEMO）"
+
+msgid "Gate takes the GRIN of all its users at one address. It tells whose payment it is by the amount: its decimals must be your MEMO."
+msgstr "Gate 用同一个地址接收所有用户的 GRIN，并按金额识别付款人：金额的小数部分必须是您的 MEMO。"
+
+msgid "1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."
+msgstr "1. 在 Gate 打开 资产 → 充值 → GRIN，复制 grin1… 地址和您的 MEMO。"
+
+msgid "2. Paste Gate's address above as the recipient."
+msgstr "2. 将 Gate 的地址粘贴到上方的收款地址。"
+
+msgid "3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."
+msgstr "3. 金额 = 整数 GRIN + 小数点 + 您的 MEMO：MEMO 为 722413、约 10 GRIN 时即 10.722413。在下方输入 MEMO，钱包会自动填写金额。"
+
+msgid "4. The network fee is paid on top: Gate gets exactly the amount. “Fee from amount” and “Automatic fee” are turned off for this payment."
+msgstr "4. 网络手续费另外支付：Gate 会收到准确的金额。本次付款将关闭“手续费从金额中扣除”和“自动手续费”。"
+
+msgid "5. Send it the way Gate's deposit page says: over Tor if it takes it, or as a Slatepack text by hand."
+msgstr "5. 按 Gate 充值页面的说明发送：若支持 Tor 则通过 Tor，否则手动发送 Slatepack 文本。"
+
+msgid "Your MEMO on Gate"
+msgstr "您在 Gate 的 MEMO"
+
+msgid "The decimals of {} GRIN are your MEMO."
+msgstr "{} GRIN 的小数部分就是您的 MEMO。"
+
+msgid "The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."
+msgstr "金额的小数部分与 MEMO 不符：Gate 不会为您入账。请修改金额或 MEMO（最多 9 位）。"
+
+msgid "Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."
+msgstr "小数部分与 MEMO 不符时，资金会到达交易所但不会进入您的账户，只能通过 Gate 客服找回。Gate 可能更改规则：发送前请核对其充值页面。"

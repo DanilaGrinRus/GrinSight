@@ -7888,3 +7888,39 @@ msgstr "Grin を知る"
 
 msgid "Setup step by step"
 msgstr "ステップごとの設定"
+
+msgid "How to send to Gate (MEMO)"
+msgstr "Gate への送り方（MEMO）"
+
+msgid "Hide: how to send to Gate (MEMO)"
+msgstr "閉じる：Gate への送り方（MEMO）"
+
+msgid "Gate takes the GRIN of all its users at one address. It tells whose payment it is by the amount: its decimals must be your MEMO."
+msgstr "Gate は全ユーザーの GRIN を一つのアドレスで受け取り、金額で誰の入金かを見分けます。金額の小数部分があなたの MEMO でなければなりません。"
+
+msgid "1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."
+msgstr "1. Gate で 資産 → 入金 → GRIN を開き、grin1… アドレスと MEMO をコピーします。"
+
+msgid "2. Paste Gate's address above as the recipient."
+msgstr "2. 上の受取人欄に Gate のアドレスを貼り付けます。"
+
+msgid "3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."
+msgstr "3. 金額は GRIN の整数部、小数点、MEMO です。MEMO が 722413 で約 10 GRIN なら 10.722413。下に MEMO を入力するとウォレットが金額を書きます。"
+
+msgid "4. The network fee is paid on top: Gate gets exactly the amount. “Fee from amount” and “Automatic fee” are turned off for this payment."
+msgstr "4. ネットワーク手数料は別に支払われ、Gate はちょうどその金額を受け取ります。この支払いでは「金額から手数料」と「自動手数料」はオフになります。"
+
+msgid "5. Send it the way Gate's deposit page says: over Tor if it takes it, or as a Slatepack text by hand."
+msgstr "5. Gate の入金ページの指示どおりに送ります：対応していれば Tor で、そうでなければ Slatepack テキストを手動で。"
+
+msgid "Your MEMO on Gate"
+msgstr "Gate でのあなたの MEMO"
+
+msgid "The decimals of {} GRIN are your MEMO."
+msgstr "{} GRIN の小数部分が MEMO です。"
+
+msgid "The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."
+msgstr "金額の小数部分が MEMO と一致しません。Gate は入金しません。金額か MEMO（9 桁まで）を直してください。"
+
+msgid "Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."
+msgstr "小数部分が MEMO と一致しないと、資金は取引所に届いてもアカウントには入らず、Gate のサポートしか返せません。Gate の規則は変わることがあるので、送る前に入金ページを確認してください。"

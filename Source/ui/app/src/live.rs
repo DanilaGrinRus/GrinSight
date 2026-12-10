@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 use zeroize::{Zeroize, Zeroizing};
 
 pub(crate) mod apart;
+pub(crate) mod address_book;
 mod connection;
 
 pub(crate) fn release_recipe() -> Option<(bool, Arc<str>)> { connection::release_recipe() }

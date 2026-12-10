@@ -263,6 +263,8 @@ fn forget_where(matches: impl Fn(&Open) -> bool) {
 
 /// Closes every window: the wallet locks, or the main window goes.
 pub(crate) fn close_all() {
+    // 0.5.3: the address book in its window goes with them
+    super::address_book::close();
     let gone: Vec<Open> = OPEN.with(|o| std::mem::take(&mut *o.borrow_mut()));
     for w in gone {
         w.window.set_lines(model(Vec::new()));

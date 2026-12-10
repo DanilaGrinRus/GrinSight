@@ -1359,6 +1359,13 @@ export component SendSheet inherits Sheet {
     in property <string> quote-line;
     in property <string> quote-note;
     pure callback limit-precision(string) -> string;
+    // 0.5.3: an exchange that tells deposits apart by the decimals (Gate's MEMO)
+    pure callback memo-amount(string, string) -> string;
+    pure callback memo-matches(string, string) -> bool;
+    property <bool> memo-open;
+    property <string> memo;
+    private property <bool> memo-used: (root.to == -2 || root.to == -1) && root.memo-open && root.memo != "";
+    private property <bool> memo-good: !root.memo-used || root.memo-matches(root.amount, root.memo);
     callback use-share(string) -> bool;
     private property <string> share;
     private property <bool> share-valid: true;
@@ -1369,7 +1376,7 @@ export component SendSheet inherits Sheet {
         root.share = value;
         root.share-valid = root.use-share(value);
     }
-    private property <bool> can-prepare: !root.busy && !root.picker-open && root.quote-ready && !root.contact-waiting
+    private property <bool> can-prepare: !root.busy && !root.picker-open && root.quote-ready && !root.contact-waiting && root.memo-good
         && (root.to < 0 || root.selected-delivery);
     in-out property <int> to: -1;
     // "By hand" is chosen on the main screen: contacts and Tor are not offered
@@ -1556,6 +1563,49 @@ export component SendSheet inherits Sheet {
         hint: @tr("grin1… — for a payment proof"); mono: true; read-only: root.busy; text <=> root.address;
     }
     if !Theme.instrument && root.to == -2: Muted { text: @tr("The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."); }
+    // 0.5.3: to an exchange account on Gate: the MEMO is the decimals of the amount
+    if (root.to == -2 || root.to == -1) && !root.retrying: Btn {
+        size: S;
+        kind: BtnKind.text;
+        link-arrow: false;
+        text: root.memo-open ? @tr("Hide: how to send to Gate (MEMO)") : @tr("How to send to Gate (MEMO)");
+        enabled: !root.busy;
+        clicked => { root.memo-open = !root.memo-open; }
+    }
+    if (root.to == -2 || root.to == -1) && !root.retrying && root.memo-open: memo-box := Rectangle {
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.corner(8px);
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            Text { text: @tr("Gate takes the GRIN of all its users at one address. It tells whose payment it is by the amount: its decimals must be your MEMO."); color: Theme.text; font-size: 13px; wrap: word-wrap; }
+            Muted { text: @tr("1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."); font-size: 12px; wrap: word-wrap; }
+            Muted { text: @tr("2. Paste Gate's address above as the recipient."); font-size: 12px; wrap: word-wrap; }
+            Muted { text: @tr("3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."); font-size: 12px; wrap: word-wrap; }
+            Muted { text: @tr("4. The network fee is paid on top: Gate gets exactly the amount. “Fee from amount” and “Automatic fee” are turned off for this payment."); font-size: 12px; wrap: word-wrap; }
+            Muted { text: @tr("5. Send it the way Gate's deposit page says: over Tor if it takes it, or as a Slatepack text by hand."); font-size: 12px; wrap: word-wrap; }
+            memo-field := Field {
+                label: @tr("Your MEMO on Gate");
+                hint: "722413";
+                mono: true;
+                read-only: root.busy;
+                text <=> root.memo;
+                filter-edit(value) => {
+                    if value != "" {
+                        root.includes-fee = false;
+                        root.auto-fee = false;
+                        let next = root.memo-amount(root.amount, value);
+                        if next != "" { root.amount = next; }
+                    }
+                    return value;
+                }
+            }
+            if root.memo-used && root.memo-good: Text { text: @tr("The decimals of {} GRIN are your MEMO.", root.amount); color: Theme.state-ok; font-size: 13px; wrap: word-wrap; }
+            if root.memo-used && !root.memo-good: Text { text: @tr("The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+            Text { text: @tr("Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+        }
+    }
     if !Theme.instrument && root.to == -1: Muted { text: @tr("You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."); font-size: 12px; }
     send-amount-field := Field {
         label: root.includes-fee ? @tr("Amount including fee, GRIN") : @tr("Amount, GRIN");

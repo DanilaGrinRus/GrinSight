@@ -593,6 +593,7 @@ pub(super) fn apply(app: &App, mut view: View) {
         }).collect();
         app.set_unread_contacts(rows.iter().map(|c| c.unread).fold(0, i32::saturating_add));
         app.set_contacts(model(rows));
+        address_book::refresh(app);
         activity.sort_unstable();
         // More than ever fit: the card shows as many as it has room for.
         app.set_recent_contacts(model(activity.into_iter().take(8).map(|(_, _, index)| index).collect()));

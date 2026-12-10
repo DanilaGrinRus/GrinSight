@@ -262,3 +262,16 @@ fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std
     app.hide()?;
     Ok(())
 }
+
+/// 0.5.3: on a computer the contacts open as the address book in a window of
+/// its own; a phone keeps its list, and so does a book with no one in it yet.
+#[test]
+fn the_contacts_open_as_an_address_book_in_a_window_of_its_own() {
+    assert!(crate::APP_SLINT.contains("if n == 14 && !Device.phone && root.contacts.length > 0 { root.address-book(); }"));
+    let book = include_str!("../ui/address-book.slint");
+    assert!(book.contains("export component AddressBookWindow inherits Window"));
+    assert!(book.contains("Find.matches(c.name, root.search)"), "searched as in the list");
+    assert!(book.contains("callback add();"), "a person can be added from it");
+    let apart = include_str!("live/apart.rs");
+    assert!(apart.contains("super::address_book::close();"), "it goes when the wallet locks");
+}
