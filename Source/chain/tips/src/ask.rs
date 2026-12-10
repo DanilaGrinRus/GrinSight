@@ -231,6 +231,12 @@ impl Asker {
     }
 }
 
+/// A connection to the first of `addresses` that answers, before
+/// `deadline`, for callers that choose the addresses themselves.
+pub fn reach(addresses: &[SocketAddr], deadline: Instant) -> Result<(TcpStream, SocketAddr), Failure> {
+    direct(addresses, deadline)
+}
+
 fn direct(addresses: &[SocketAddr], deadline: Instant) -> Result<(TcpStream, SocketAddr), Failure> {
     if addresses.is_empty() {
         return Err(Failure::Name);

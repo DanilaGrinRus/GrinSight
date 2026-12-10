@@ -238,32 +238,39 @@ impl Route {
         Ok(Self::Tor(Arc::new(tor)))
     }
 
-    fn addresses(
+    /// A connection to `host`: through Tor a stream already paired to this
+    /// process (0.5.3: no listener another program could reach first).
+    fn connect(
         &self,
         host: &str,
+        deadline: Instant,
         cancelled: &impl Fn() -> bool,
-    ) -> std::result::Result<Vec<SocketAddr>, AssetError> {
+    ) -> std::result::Result<(std::net::TcpStream, SocketAddr), AssetError> {
         let host = host.to_owned();
         match self {
             Self::Tor(tor) => {
                 let tor = Arc::clone(tor);
-                wait_for_route("update-tor-bridge", TOR_BRIDGE, cancelled, move || {
-                    let endpoint = tor
-                        .bridge(&host, 443, TOR_BRIDGE)
+                wait_for_route("update-tor-stream", TOR_BRIDGE, cancelled, move || {
+                    let stream = tor
+                        .stream(&host, 443, TOR_BRIDGE)
                         .map_err(|_| AssetError::Network)?;
-                    Ok(vec![endpoint.at])
+                    let peer = stream.peer_addr().map_err(|_| AssetError::Network)?;
+                    Ok((stream, peer))
                 })
             }
-            Self::Direct => wait_for_route("update-dns", DNS_WAIT, cancelled, move || {
-                let addresses = (host.as_str(), 443)
-                    .to_socket_addrs()
-                    .map_err(|_| AssetError::Network)?;
-                Ok(v4_first(
-                    addresses
-                        .filter(|addr| fly_chain_tor::public(addr.ip()))
-                        .collect(),
-                ))
-            }),
+            Self::Direct => {
+                let addresses = wait_for_route("update-dns", DNS_WAIT, cancelled, move || {
+                    let addresses = (host.as_str(), 443)
+                        .to_socket_addrs()
+                        .map_err(|_| AssetError::Network)?;
+                    Ok(v4_first(
+                        addresses
+                            .filter(|addr| fly_chain_tor::public(addr.ip()))
+                            .collect(),
+                    ))
+                })?;
+                fly_chain_tips::ask::reach(&addresses, deadline).map_err(|_| AssetError::Network)
+            }
         }
     }
 }
@@ -290,7 +297,7 @@ impl<C: Fn() -> bool> Source for Connection<'_, C> {
     ) -> std::result::Result<(), AssetError> {
         self.asker.release_asset(
             request,
-            &|host| self.route.addresses(host, self.cancelled),
+            &|host, deadline| self.route.connect(host, deadline, self.cancelled),
             self.cancelled,
             sink,
         )

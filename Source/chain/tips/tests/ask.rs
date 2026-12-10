@@ -298,9 +298,9 @@ fn release_asset_authenticates_the_fixed_github_name_before_sending_any_request(
     };
     let result = asker()?.release_asset(
         &request,
-        &|host| {
+        &|host, deadline| {
             assert_eq!(host, HOST);
-            Ok(vec![server.at])
+            fly_chain_tips::ask::reach(&[server.at], deadline).map_err(|_| AssetError::Network)
         },
         &|| false,
         |_, _, _| Err(AssetError::Storage),

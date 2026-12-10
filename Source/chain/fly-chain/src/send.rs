@@ -120,7 +120,7 @@ pub(crate) enum Dial {
 /// An address on this computer that leads to `host` at `port` - unless the
 /// owner switched Tor off: then the Tor that runs is let go and nothing is
 /// reached.
-fn open(dial: &mut Dial, off: &AtomicBool, stop: &Stop, host: &str, port: u16) -> Result<SocketAddr, String> {
+fn open(dial: &mut Dial, off: &AtomicBool, stop: &Stop, host: &str, port: u16) -> Result<(TcpStream, SocketAddr), String> {
     if off.load(std::sync::atomic::Ordering::SeqCst) {
         dial.rest();
         return Err(TOR_DOWN.to_string());
@@ -155,8 +155,10 @@ impl Dial {
         }
     }
 
-    /// An address on this computer that leads to `host` at `port`.
-    fn open(&mut self, host: &str, port: u16, stop: &Stop) -> Result<SocketAddr, String> {
+    /// A connection that leads to `host` at `port`: through Tor a stream
+    /// already paired to this process (0.5.3: no listener on this computer
+    /// that another program could reach first).
+    fn open(&mut self, host: &str, port: u16, stop: &Stop) -> Result<(TcpStream, SocketAddr), String> {
         stop.check()?;
         match self {
             Dial::Routed(_) => Err(TOR_DOWN.to_string()),
@@ -172,7 +174,9 @@ impl Dial {
                 }
                 stop.check()?;
                 let tor = tor.as_ref().ok_or(TOR_DOWN)?;
-                tor.bridge_cancellable(host, port, REACH_WITHIN, Some(&|| stop.stopped())).map(|bridge| bridge.at).map_err(|e| e.to_string())
+                let stream = tor.stream_cancellable(host, port, REACH_WITHIN, Some(&|| stop.stopped())).map_err(|e| e.to_string())?;
+                let peer = stream.peer_addr().map_err(|e| e.to_string())?;
+                Ok((stream, peer))
             }
             #[cfg(feature = "test-net")]
             Dial::Straight { up } => {
@@ -180,11 +184,13 @@ impl Dial {
                     return Err(TOR_DOWN.to_string());
                 }
                 use std::net::ToSocketAddrs;
-                (host, port)
+                let peer = (host, port)
                     .to_socket_addrs()
                     .ok()
                     .and_then(|mut found| found.find(SocketAddr::is_ipv4))
-                    .ok_or_else(|| "Tor did not reach the node".to_string())
+                    .ok_or_else(|| "Tor did not reach the node".to_string())?;
+                let stream = crate::net::connect(&peer, REACH_WITHIN).map_err(|_| "Tor did not reach the node".to_string())?;
+                Ok((stream, peer))
             }
         }
     }
@@ -376,12 +382,14 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>) -> Result<Way, String> {
             let wait = if at.is_none() { REACH_WITHIN } else { CALL_WITHIN };
             stop.check()?;
             let cancel = stop.clone();
+            // the stream opened above serves one question, and only one
+            let opened = Mutex::new(at);
             let request = asker.clone().with_connector(move |source, within| {
                 let (socket, peer) = if let Some(route) = &route {
                     route.source(source, within, Some(&|| cancel.stopped()))?
                 } else {
-                    let peer = at.ok_or_else(|| io::Error::other("missing bridge address"))?;
-                    (crate::net::connect(&peer, within)?, peer)
+                    opened.lock().ok().and_then(|mut held| held.take())
+                        .ok_or_else(|| io::Error::other("the way through Tor is used up"))?
                 };
                 Ok((cancel.track(socket)?, peer))
             });
@@ -582,7 +590,7 @@ mod bridge_tests {
             let mut dial = Dial::of(dir.clone(), chosen.to_string(), false);
             let began = Instant::now();
             let got = dial.open("example.com", 80, &Stop::new(Arc::default()));
-            assert_eq!(got, Err("the Tor bridges cannot be used".to_string()), "{chosen}");
+            assert_eq!(got.err(), Some("the Tor bridges cannot be used".to_string()), "{chosen}");
             assert!(began.elapsed() < Duration::from_secs(5));
             // Tor was not started at all: it left nothing behind
             assert!(!dir.join(fly_chain_tor::DIR).join("cache").join("dir.sqlite3").exists());
@@ -592,7 +600,7 @@ mod bridge_tests {
         let dir = std::env::temp_dir().join(format!("fly-chain-send-off-{}", std::process::id()));
         assert!(std::fs::create_dir_all(&dir).is_ok());
         let mut off = Dial::of(dir.clone(), obfs4.to_string(), true);
-        assert_eq!(off.open("example.com", 80, &Stop::new(Arc::default())), Err(TOR_DOWN.to_string()));
+        assert_eq!(off.open("example.com", 80, &Stop::new(Arc::default())).err(), Some(TOR_DOWN.to_string()));
         assert!(matches!(off, Dial::Off));
         assert!(!dir.join(fly_chain_tor::DIR).exists());
     }

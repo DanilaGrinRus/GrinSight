@@ -1,9 +1,10 @@
 //! Bounded HTTPS requests to the official release repository and its asset hosts.
 use super::{Asker, HOST, MAX_HEADERS};
 use crate::ask::{limit, AGENT};
+use rustls::pki_types::ServerName;
 use std::{
     io::{self, Read, Write},
-    net::SocketAddr,
+    net::{SocketAddr, TcpStream},
     time::{Duration, Instant},
 };
 
@@ -320,7 +321,7 @@ impl Asker {
     pub fn release_asset(
         &self,
         request: &AssetRequest<'_>,
-        addresses: &impl Fn(&str) -> Result<Vec<SocketAddr>, AssetError>,
+        connect: &impl Fn(&str, Instant) -> Result<(TcpStream, SocketAddr), AssetError>,
         cancelled: &impl Fn() -> bool,
         sink: impl FnMut(u64, u64, &[u8]) -> Result<(), AssetError>,
     ) -> Result<(), AssetError> {
@@ -353,15 +354,20 @@ impl Asker {
         };
         for _ in 0..=REDIRECTS {
             active(cancelled)?;
-            let at = addresses(&target.host)?;
-            active(cancelled)?;
-            let connect = Instant::now()
+            let within = Instant::now()
                 .checked_add(CONNECT_WAIT)
                 .ok_or(AssetError::Network)?
                 .min(until);
+            // 0.5.3: the caller hands over the connection itself (through Tor
+            // a stream already paired to this process), not an address that
+            // another program on this computer could take first
+            let connection = connect(&target.host, within)?;
+            active(cancelled)?;
+            let name = ServerName::try_from(target.host.clone()).map_err(|_| AssetError::Network)?;
             let (mut tls, _) = self
-                .secure_stream(&target.host, &at, connect)
+                .secure_on(name, connection, within)
                 .map_err(|_| AssetError::Network)?;
+            let connect = within;
             limit(&tls.sock, connect).map_err(|_| AssetError::Network)?;
             tls.write_all(target.request(request.offset).as_bytes())
                 .and_then(|()| tls.flush())

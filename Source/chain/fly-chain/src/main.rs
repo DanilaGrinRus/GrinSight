@@ -1076,9 +1076,17 @@ fn run_tor(args: &[String]) -> ExitCode {
     for source in &setup.sources {
         let started = Instant::now();
         let said = tor
-            .bridge(&source.host, source.port, fly_chain::send::REACH_WITHIN)
+            .stream(&source.host, source.port, fly_chain::send::REACH_WITHIN)
             .map_err(|e| e.to_string())
-            .and_then(|bridge| asker.ask_at(source, &[bridge.at], fly_chain::send::CALL_WITHIN).map_err(|e| e.to_string()));
+            .and_then(|stream| {
+                let peer = stream.peer_addr().map_err(|e| e.to_string())?;
+                let opened = std::sync::Mutex::new(Some((stream, peer)));
+                asker.clone().with_connector(move |_, _| {
+                    opened.lock().ok().and_then(|mut held| held.take())
+                        .ok_or_else(|| std::io::Error::other("the way through Tor is used up"))
+                })
+                .ask(source, fly_chain::send::CALL_WITHIN).map_err(|e| e.to_string())
+            });
         match said {
             Ok(answer) => {
                 api = api.saturating_add(1);
