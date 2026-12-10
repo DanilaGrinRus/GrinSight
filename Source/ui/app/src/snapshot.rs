@@ -563,9 +563,13 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_feed(model(Vec::new()));
             market.set_feed_state("unavailable".into());
             market.set_board_diag(fill(tr("last read: no relay answered, {} s ago", "последнее чтение: ни одно реле не ответило, {} с назад"), &["12"]).into());
+            // the board goes through Tor, and Tor is not up yet
+            let route = market.get_board_route();
+            market.set_board_route("offline".into());
             market.set_tor_waiting(true);
             shot("modules-waiting-tor")?;
             market.set_tor_waiting(false);
+            market.set_board_route(route);
             shot("modules-relays-silent")?;
             let enabled = market.get_board_enabled();
             market.set_board_enabled(false);
