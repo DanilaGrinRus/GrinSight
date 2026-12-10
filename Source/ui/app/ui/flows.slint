@@ -799,7 +799,7 @@ component ShortPasswordChoice inherits VerticalLayout {
 }
 
 // 0.5.2: how many words a wallet is written with: 12, 18 or 24.
-component WordCountChoice inherits VerticalLayout {
+export component WordCountChoice inherits VerticalLayout {
     in-out property <int> count: 24;
     in property <bool> enabled: true;
     spacing: 6px;

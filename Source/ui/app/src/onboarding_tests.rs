@@ -329,7 +329,7 @@ fn a_new_wallet_is_made_in_a_small_window_over_the_open_one() -> Result<(), Box<
     let made = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
     let seen = made.clone();
     let new = app.global::<crate::ui::NewWallet>();
-    new.on_make(move |name, first, _| seen.borrow_mut().push(format!("{name}/{first}")));
+    new.on_make(move |name, first, _, count| seen.borrow_mut().push(format!("{name}/{first}/{count}")));
     app.show()?;
     app.set_page(1);
     for (width, height) in [(1100u32, 760u32), (360, 900)] {
@@ -345,6 +345,7 @@ fn a_new_wallet_is_made_in_a_small_window_over_the_open_one() -> Result<(), Box<
         assert!(app.get_secret_on_screen(), "the form of a password is never captured");
         assert!(shown(&app, "Make the wallet"));
         assert!(shown(&app, "I have the words of a wallet"));
+        assert!(shown(&app, "12 words") && shown(&app, "18 words") && shown(&app, "24 words"));
         new.set_words(std::rc::Rc::new(slint::VecModel::from((1..=24).map(|n| slint::SharedString::from(format!("word{n}"))).collect::<Vec<_>>())).into());
         new.set_step(1);
         paint();

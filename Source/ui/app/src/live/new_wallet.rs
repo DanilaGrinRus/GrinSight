@@ -77,7 +77,7 @@ pub(super) fn wire(app: &App) {
         app.invoke_copy_words();
     });
     let weak = app.as_weak();
-    window.on_make(move |name, first, second| {
+    window.on_make(move |name, first, second, count| {
         let Some(app) = weak.upgrade() else { return };
         let window = global(&app);
         if window.get_busy() || window.get_step() != 0 { return; }
@@ -102,6 +102,8 @@ pub(super) fn wire(app: &App) {
         if !crate::wallets::point(&mut base, &profile) { return; }
         let args = crate::chosen_args(&base, policy.direct, policy.tor_off, policy.nostr_off);
         let network = if app.get_testnet() { "test" } else { "main" };
+        // 12, 18 or 24 words, as on the page of a new wallet
+        let count = match count { count @ (12 | 18 | 24) => count, _ => 24 };
         let name = name.trim().to_string();
         window.set_error(SharedString::new());
         window.set_busy(true);
@@ -114,7 +116,7 @@ pub(super) fn wire(app: &App) {
             }
             let answer = host.client().call_secret(
                 "host.profile.create",
-                json!({ "network": network, "allow_short_password": false, "require_backup_confirmation": true, "word_count": 24 }),
+                json!({ "network": network, "allow_short_password": false, "require_backup_confirmation": true, "word_count": count }),
                 "password",
                 &first,
                 SLOW,
@@ -127,7 +129,7 @@ pub(super) fn wire(app: &App) {
             match out {
                 Ok((host, phrase, password)) => {
                     let words: Vec<SharedString> = phrase.split_whitespace().map(SharedString::from).collect();
-                    if words.len() != 24 {
+                    if !crate::words::whole(words.len()) {
                         return window.set_error(tr("The wallet sent no words", "Кошелёк не прислал слова").into());
                     }
                     let ask = three_of(words.len());
