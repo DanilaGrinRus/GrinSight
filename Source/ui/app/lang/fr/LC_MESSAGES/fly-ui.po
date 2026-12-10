@@ -7579,3 +7579,9 @@ msgstr "Le nom est enregistré."
 #. runtime
 msgid "The name could not be saved."
 msgstr "Le nom n’a pas pu être enregistré."
+
+msgid "Opening {}…"
+msgstr "Ouverture de {}…"
+
+msgid "The open wallet is locked; this one opens with its password."
+msgstr "Le portefeuille ouvert est verrouillé ; celui-ci s’ouvre avec son mot de passe."

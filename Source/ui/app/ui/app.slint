@@ -64,6 +64,11 @@ export component App inherits Window {
     in-out property <int> page: 0;
     // the phone: the part of the wallet page shown, and the opened mark of its header
     in-out property <int> phone-tab: 0;
+    // 0.5.3: the filter of the feed outlives a lock and a change of wallet
+    in-out property <int> flow-kind: 0;
+    // 0.5.3: another wallet is being opened from the feed: its name, while the
+    // window covers the page of the password; emptied once it is open or failed
+    in-out property <string> switching;
     in-out property <bool> phone-status;
     in property <string> version;
     in property <string> start-point;
@@ -101,6 +106,9 @@ export component App inherits Window {
         // 0.5.2B-ref: the first window opens once a wallet has been created or
         // restored (live.rs arms it), when that wallet is opened; after that it
         // is found in Help ("Where is the first window?")
+        // 0.5.3: the wallet chosen in the feed is open, or the opening went
+        // to another page (the backup of a new wallet): the cover goes
+        if root.page != 0 { root.switching = ""; }
         if root.page == 1 && Welcome.armed && Theme.flow {
             Welcome.armed = false; Welcome.step = 0; Welcome.open = true;
         }
@@ -773,6 +781,7 @@ export component App inherits Window {
             open-retired-point => { root.open-retired-point(); }
             ack-retired-point => { root.ack-retired-point(); }
             phone-tab <=> root.phone-tab;
+            flow-kind <=> root.flow-kind;
             phone-status <=> root.phone-status;
             wallet-name: root.wallet-name;
             address-full: root.address-full;
@@ -1862,4 +1871,22 @@ export component App inherits Window {
     words-probe := TextInput { width: 0px; height: 0px; visible: false; }
     words-blank := TextInput { text: " "; read-only: true; width: 0px; height: 0px; visible: false; }
     words-timer := Timer { interval: 60s; running: false; triggered => { root.clear-copied-words(); } }
+    // 0.5.3: while another wallet opens, the page of the password stays
+    // covered; a wrong password or a failure takes the cover away, so that
+    // the page says what went wrong
+    changed login-error => { if root.login-error != "" { root.switching = ""; } }
+    if root.switching != "" && root.page == 0: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: Theme.bg;
+        TouchArea {}
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            Text { text: @tr("Opening {}…", root.switching); color: Theme.text; font-size: 18px; font-weight: 600; horizontal-alignment: center; }
+            Text { text: @tr("The open wallet is locked; this one opens with its password."); color: Theme.muted; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+        }
+    }
 }

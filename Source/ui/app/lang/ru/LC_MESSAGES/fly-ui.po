@@ -3869,3 +3869,9 @@ msgstr "Сохранить имя"
 
 msgid "It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."
 msgstr "Имя показывается вместе с номером кошелька — номером его папки: «Сбережения (2)». Имя хранит только это окно; пароль не нужен."
+
+msgid "Opening {}…"
+msgstr "Открывается {}…"
+
+msgid "The open wallet is locked; this one opens with its password."
+msgstr "Открытый кошелёк закрыт; этот открывается своим паролем."

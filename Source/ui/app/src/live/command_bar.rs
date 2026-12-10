@@ -160,6 +160,8 @@ pub(crate) fn wire_commands(app: &App) {
         }
         let Some(number) = u32::try_from(number).ok().filter(|number| *number > 0) else { return };
         with(|f| { f.switch_to = Some(number); f.switch_password = password; });
+        // 0.5.3: the page of the password is covered until this wallet is open
+        app.set_switching(app.global::<crate::ui::Wallets>().invoke_title(i32::try_from(number).unwrap_or(1)));
         app.invoke_leave();
     });
 }
@@ -219,8 +221,13 @@ pub(super) fn switch_after_lock(app: &App) -> bool {
     let Some(notes) = with(|f| f.notes.clone()) else { return false };
     if number != 0 && !password.is_empty() {
         open_wallet_with(app, number, &notes, password);
+        // nothing started: the page of the password is shown as it is
+        if !app.get_busy() {
+            app.set_switching(SharedString::new());
+        }
         return true;
     }
+    app.set_switching(SharedString::new());
     if number == 0 {
         if let Some(free) = crate::wallets::first().and_then(|first| crate::wallets::free(&first)) {
             open_wallet(app, free, &notes);

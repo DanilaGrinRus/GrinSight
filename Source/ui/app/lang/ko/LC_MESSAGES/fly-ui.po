@@ -7579,3 +7579,9 @@ msgstr "이름을 저장했습니다."
 #. runtime
 msgid "The name could not be saved."
 msgstr "이름을 저장할 수 없습니다."
+
+msgid "Opening {}…"
+msgstr "{} 여는 중…"
+
+msgid "The open wallet is locked; this one opens with its password."
+msgstr "열려 있던 지갑은 잠겼고, 이 지갑은 자신의 비밀번호로 열립니다."

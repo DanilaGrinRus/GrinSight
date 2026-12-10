@@ -95,6 +95,8 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, password: 
                 show_wallets(app);
                 if !none && !password.is_empty() {
                     app.invoke_enter(password.as_str().into());
+                } else {
+                    app.set_switching(SharedString::new());
                 }
             }
             Err(_) => {
@@ -104,6 +106,7 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, password: 
                 });
                 let _ = crate::wallets::choose(&first, before);
                 wallets.set_failed(true);
+                app.set_switching(SharedString::new());
                 show_wallets(app);
             }
         }

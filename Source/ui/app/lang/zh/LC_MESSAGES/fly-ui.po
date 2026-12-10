@@ -7579,3 +7579,9 @@ msgstr "名称已保存。"
 #. runtime
 msgid "The name could not be saved."
 msgstr "名称无法保存。"
+
+msgid "Opening {}…"
+msgstr "正在打开 {}…"
+
+msgid "The open wallet is locked; this one opens with its password."
+msgstr "已打开的钱包已锁定；这个钱包用它自己的密码打开。"
