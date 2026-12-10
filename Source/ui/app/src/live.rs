@@ -65,6 +65,7 @@ mod network;
 mod wallet_open;
 mod host;
 mod command_bar;
+mod new_wallet;
 pub(crate) use self::messages::*;
 use self::view::*;
 pub(crate) use self::chain_status::*;
@@ -2258,6 +2259,7 @@ impl Live {
         other_coins::wire(app);
         wire_options(app, notes.clone());
         wire_wallets(app, notes.clone());
+        new_wallet::wire(app);
         wire_commands(app);
         own_notes(app);
         wire_tor(app);
@@ -2443,6 +2445,8 @@ impl Live {
                 app.set_search_feedback(SharedString::new());
                 // O74: words copied and still on the clipboard do not outlive the lock; O73: nor an open "?"
                 app.invoke_clear_copied_words();
+                // 0.5.3 (D4): a wallet being made over this one is let go with it
+                new_wallet::close(&app);
                 app.set_words_line(SharedString::new());
                 app.global::<crate::ui::Help>().set_open(false);
                 app.set_spend_kept(false);

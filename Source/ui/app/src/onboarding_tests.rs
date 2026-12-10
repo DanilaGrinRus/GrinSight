@@ -313,3 +313,53 @@ fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Bo
     app.hide()?;
     Ok(())
 }
+
+/// 0.5.3 (D4): the small window of a new wallet stands over the open one:
+/// its form, its words and the question at the end, in a wide window and on
+/// a narrow one.
+#[test]
+fn a_new_wallet_is_made_in_a_small_window_over_the_open_one() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::a_new_wallet_is_made_in_a_small_window_over_the_open_one")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    let made = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let seen = made.clone();
+    let new = app.global::<crate::ui::NewWallet>();
+    new.on_make(move |name, first, _| seen.borrow_mut().push(format!("{name}/{first}")));
+    app.show()?;
+    app.set_page(1);
+    for (width, height) in [(1100u32, 760u32), (360, 900)] {
+        window.set_size(PhysicalSize::new(width, height));
+        let paint = || {
+            let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
+            window.request_redraw();
+            window.draw_if_needed(|renderer| { renderer.render(&mut frame, width as usize); });
+        };
+        new.set_step(0);
+        new.set_open(true);
+        paint();
+        assert!(app.get_secret_on_screen(), "the form of a password is never captured");
+        assert!(shown(&app, "Make the wallet"));
+        assert!(shown(&app, "I have the words of a wallet"));
+        new.set_words(std::rc::Rc::new(slint::VecModel::from((1..=24).map(|n| slint::SharedString::from(format!("word{n}"))).collect::<Vec<_>>())).into());
+        new.set_step(1);
+        paint();
+        assert!(shown(&app, "I wrote them down"));
+        new.set_ask(std::rc::Rc::new(slint::VecModel::from(vec![3, 11, 20])).into());
+        new.set_step(2);
+        paint();
+        assert!(shown(&app, "Word No. 3"));
+        new.set_title("Wallet 2".into());
+        new.set_step(3);
+        paint();
+        assert!(shown(&app, "Go to it now") && shown(&app, "Stay here"));
+        new.set_open(false);
+        paint();
+        assert!(!shown(&app, "Stay here"));
+    }
+    Ok(())
+}

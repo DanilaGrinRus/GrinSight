@@ -7975,3 +7975,57 @@ msgstr "Le carnet contient une clé de messages : pour la mettre dans ce portefe
 #. runtime
 msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
 msgstr "La clé de messages du carnet est maintenant dans ce portefeuille. Ne l’utilisez plus sur l’autre appareil."
+
+msgid "The wallet is made"
+msgstr "Le portefeuille est créé"
+
+msgid "The wallet you have open stays open while the new one is made."
+msgstr "Le portefeuille ouvert reste ouvert pendant la création du nouveau."
+
+msgid "Name (optional)"
+msgstr "Nom (facultatif)"
+
+msgid "The password again"
+msgstr "Le mot de passe à nouveau"
+
+msgid "Making the wallet…"
+msgstr "Création du portefeuille…"
+
+msgid "Make the wallet"
+msgstr "Créer le portefeuille"
+
+msgid "I have the words of a wallet"
+msgstr "J’ai les mots d’un portefeuille"
+
+msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
+msgstr "Écrivez les mots sur papier, dans l’ordre. Ils sont le seul moyen de retrouver l’argent de ce portefeuille."
+
+msgid "I wrote them down"
+msgstr "Je les ai notés"
+
+msgid "Type three of the words from your copy."
+msgstr "Saisissez trois des mots d’après votre copie."
+
+msgid "Word No. {}"
+msgstr "Mot n° {}"
+
+msgid "{} is ready. Go to it now? The wallet open now is locked then; you come back to it from the list of wallets."
+msgstr "{} est prêt. Y aller maintenant ? Le portefeuille ouvert sera alors verrouillé ; vous y revenez depuis la liste des portefeuilles."
+
+msgid "Go to it now"
+msgstr "Y aller maintenant"
+
+msgid "Stay here"
+msgstr "Rester ici"
+
+#. runtime
+msgid "There is no room for another wallet"
+msgstr "Il n’y a pas de place pour un autre portefeuille"
+
+#. runtime
+msgid "Network settings could not be read"
+msgstr "Les réglages réseau n’ont pas pu être lus"
+
+#. runtime
+msgid "This folder already holds a wallet"
+msgstr "Ce dossier contient déjà un portefeuille"

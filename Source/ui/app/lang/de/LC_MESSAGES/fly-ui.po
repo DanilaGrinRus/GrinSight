@@ -7975,3 +7975,57 @@ msgstr "Das Buch enthält einen Nachrichtenschlüssel: Um ihn in dieses Wallet z
 #. runtime
 msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
 msgstr "Der Nachrichtenschlüssel aus dem Buch ist jetzt in diesem Wallet. Verwenden Sie ihn auf dem anderen Gerät nicht weiter."
+
+msgid "The wallet is made"
+msgstr "Das Wallet ist erstellt"
+
+msgid "The wallet you have open stays open while the new one is made."
+msgstr "Das geöffnete Wallet bleibt offen, während das neue erstellt wird."
+
+msgid "Name (optional)"
+msgstr "Name (optional)"
+
+msgid "The password again"
+msgstr "Das Passwort noch einmal"
+
+msgid "Making the wallet…"
+msgstr "Wallet wird erstellt…"
+
+msgid "Make the wallet"
+msgstr "Wallet erstellen"
+
+msgid "I have the words of a wallet"
+msgstr "Ich habe die Wörter eines Wallets"
+
+msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
+msgstr "Schreiben Sie die Wörter der Reihe nach auf Papier. Nur mit ihnen kommen Sie wieder an das Geld dieses Wallets."
+
+msgid "I wrote them down"
+msgstr "Ich habe sie aufgeschrieben"
+
+msgid "Type three of the words from your copy."
+msgstr "Geben Sie drei der Wörter aus Ihrer Abschrift ein."
+
+msgid "Word No. {}"
+msgstr "Wort Nr. {}"
+
+msgid "{} is ready. Go to it now? The wallet open now is locked then; you come back to it from the list of wallets."
+msgstr "{} ist bereit. Jetzt dorthin wechseln? Das geöffnete Wallet wird dann gesperrt; zurück kommen Sie über die Liste der Wallets."
+
+msgid "Go to it now"
+msgstr "Jetzt wechseln"
+
+msgid "Stay here"
+msgstr "Hier bleiben"
+
+#. runtime
+msgid "There is no room for another wallet"
+msgstr "Für ein weiteres Wallet ist kein Platz"
+
+#. runtime
+msgid "Network settings could not be read"
+msgstr "Die Netzwerkeinstellungen konnten nicht gelesen werden"
+
+#. runtime
+msgid "This folder already holds a wallet"
+msgstr "In diesem Ordner liegt bereits ein Wallet"

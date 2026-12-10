@@ -4181,3 +4181,45 @@ msgstr "Только если книга сохранена с ключом со
 
 msgid "Wallet password"
 msgstr "Пароль кошелька"
+
+msgid "The wallet is made"
+msgstr "Кошелёк создан"
+
+msgid "The wallet you have open stays open while the new one is made."
+msgstr "Открытый кошелёк остаётся открытым, пока создаётся новый."
+
+msgid "Name (optional)"
+msgstr "Имя (необязательно)"
+
+msgid "The password again"
+msgstr "Пароль ещё раз"
+
+msgid "Making the wallet…"
+msgstr "Создаю кошелёк…"
+
+msgid "Make the wallet"
+msgstr "Создать кошелёк"
+
+msgid "I have the words of a wallet"
+msgstr "У меня есть слова кошелька"
+
+msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
+msgstr "Запишите слова на бумаге по порядку. Только по ним можно вернуть деньги этого кошелька."
+
+msgid "I wrote them down"
+msgstr "Я записал(а)"
+
+msgid "Type three of the words from your copy."
+msgstr "Введите три слова по вашей записи."
+
+msgid "Word No. {}"
+msgstr "Слово № {}"
+
+msgid "{} is ready. Go to it now? The wallet open now is locked then; you come back to it from the list of wallets."
+msgstr "{} готов. Перейти в него сейчас? Открытый кошелёк тогда закроется; вернуться к нему можно из списка кошельков."
+
+msgid "Go to it now"
+msgstr "Перейти сейчас"
+
+msgid "Stay here"
+msgstr "Остаться здесь"

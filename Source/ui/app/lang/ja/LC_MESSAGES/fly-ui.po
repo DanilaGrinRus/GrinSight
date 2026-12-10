@@ -7975,3 +7975,57 @@ msgstr "アドレス帳にメッセージ鍵が含まれています。このウ
 #. runtime
 msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
 msgstr "アドレス帳のメッセージ鍵がこのウォレットに入りました。もう一方の端末では使わないでください。"
+
+msgid "The wallet is made"
+msgstr "ウォレットを作成しました"
+
+msgid "The wallet you have open stays open while the new one is made."
+msgstr "新しいウォレットを作る間、開いているウォレットはそのままです。"
+
+msgid "Name (optional)"
+msgstr "名前（任意）"
+
+msgid "The password again"
+msgstr "パスワード（確認）"
+
+msgid "Making the wallet…"
+msgstr "ウォレットを作成中…"
+
+msgid "Make the wallet"
+msgstr "ウォレットを作成"
+
+msgid "I have the words of a wallet"
+msgstr "ウォレットの単語を持っています"
+
+msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
+msgstr "単語を順番どおり紙に書いてください。このウォレットのお金を取り戻す唯一の手段です。"
+
+msgid "I wrote them down"
+msgstr "書き留めました"
+
+msgid "Type three of the words from your copy."
+msgstr "控えを見て、3つの単語を入力してください。"
+
+msgid "Word No. {}"
+msgstr "{} 番目の単語"
+
+msgid "{} is ready. Go to it now? The wallet open now is locked then; you come back to it from the list of wallets."
+msgstr "{} の準備ができました。今すぐ切り替えますか？開いているウォレットはロックされ、ウォレット一覧から戻れます。"
+
+msgid "Go to it now"
+msgstr "今すぐ切り替える"
+
+msgid "Stay here"
+msgstr "ここにとどまる"
+
+#. runtime
+msgid "There is no room for another wallet"
+msgstr "これ以上ウォレットを作る空きがありません"
+
+#. runtime
+msgid "Network settings could not be read"
+msgstr "ネットワーク設定を読み込めませんでした"
+
+#. runtime
+msgid "This folder already holds a wallet"
+msgstr "このフォルダーには既にウォレットがあります"

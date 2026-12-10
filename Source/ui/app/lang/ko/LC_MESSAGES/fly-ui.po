@@ -7975,3 +7975,57 @@ msgstr "주소록에 메시지 키가 들어 있습니다. 이 지갑에 넣으�
 #. runtime
 msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
 msgstr "주소록의 메시지 키가 이제 이 지갑에 있습니다. 다른 기기에서는 더 이상 사용하지 마세요."
+
+msgid "The wallet is made"
+msgstr "지갑이 만들어졌습니다"
+
+msgid "The wallet you have open stays open while the new one is made."
+msgstr "새 지갑을 만드는 동안 열린 지갑은 그대로 열려 있습니다."
+
+msgid "Name (optional)"
+msgstr "이름 (선택)"
+
+msgid "The password again"
+msgstr "비밀번호 다시 입력"
+
+msgid "Making the wallet…"
+msgstr "지갑을 만드는 중…"
+
+msgid "Make the wallet"
+msgstr "지갑 만들기"
+
+msgid "I have the words of a wallet"
+msgstr "지갑 단어가 있습니다"
+
+msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
+msgstr "단어를 순서대로 종이에 적으세요. 이 지갑의 돈을 되찾는 유일한 방법입니다."
+
+msgid "I wrote them down"
+msgstr "적어 두었습니다"
+
+msgid "Type three of the words from your copy."
+msgstr "적어 둔 것을 보고 단어 세 개를 입력하세요."
+
+msgid "Word No. {}"
+msgstr "{}번째 단어"
+
+msgid "{} is ready. Go to it now? The wallet open now is locked then; you come back to it from the list of wallets."
+msgstr "{}이(가) 준비되었습니다. 지금 이동할까요? 그러면 지금 열린 지갑은 잠기며, 지갑 목록에서 다시 돌아올 수 있습니다."
+
+msgid "Go to it now"
+msgstr "지금 이동"
+
+msgid "Stay here"
+msgstr "여기 머무르기"
+
+#. runtime
+msgid "There is no room for another wallet"
+msgstr "지갑을 더 만들 자리가 없습니다"
+
+#. runtime
+msgid "Network settings could not be read"
+msgstr "네트워크 설정을 읽을 수 없습니다"
+
+#. runtime
+msgid "This folder already holds a wallet"
+msgstr "이 폴더에는 이미 지갑이 있습니다"

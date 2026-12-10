@@ -7975,3 +7975,57 @@ msgstr "该通讯录文件含有消息密钥：要把它放入本钱包，请输
 #. runtime
 msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
 msgstr "通讯录文件中的消息密钥现已在本钱包中。请不要再在另一台设备上使用它。"
+
+msgid "The wallet is made"
+msgstr "钱包已创建"
+
+msgid "The wallet you have open stays open while the new one is made."
+msgstr "创建新钱包期间，当前打开的钱包保持打开。"
+
+msgid "Name (optional)"
+msgstr "名称（可选）"
+
+msgid "The password again"
+msgstr "再次输入密码"
+
+msgid "Making the wallet…"
+msgstr "正在创建钱包…"
+
+msgid "Make the wallet"
+msgstr "创建钱包"
+
+msgid "I have the words of a wallet"
+msgstr "我有钱包的助记词"
+
+msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
+msgstr "请按顺序把助记词写在纸上。只有凭它们才能找回这个钱包里的钱。"
+
+msgid "I wrote them down"
+msgstr "我已抄写"
+
+msgid "Type three of the words from your copy."
+msgstr "请根据您的抄写输入其中三个词。"
+
+msgid "Word No. {}"
+msgstr "第 {} 个词"
+
+msgid "{} is ready. Go to it now? The wallet open now is locked then; you come back to it from the list of wallets."
+msgstr "{} 已就绪。现在切换过去吗？当前钱包随后会锁定，可从钱包列表返回。"
+
+msgid "Go to it now"
+msgstr "现在切换"
+
+msgid "Stay here"
+msgstr "留在这里"
+
+#. runtime
+msgid "There is no room for another wallet"
+msgstr "没有空位再建一个钱包"
+
+#. runtime
+msgid "Network settings could not be read"
+msgstr "无法读取网络设置"
+
+#. runtime
+msgid "This folder already holds a wallet"
+msgstr "此文件夹中已有钱包"
