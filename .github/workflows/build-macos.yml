@@ -10,7 +10,8 @@ permissions:
   contents: read
 jobs:
   package:
-    runs-on: macos-15
+    # 0.5.3: macos-15 had no free runner for an hour; macos-14 is Apple silicon too
+    runs-on: macos-14
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
