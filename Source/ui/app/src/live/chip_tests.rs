@@ -170,13 +170,15 @@ fn a_new_block_is_not_catching_up() {
     // no answer in a round says nothing and forgets nothing
     assert!(!new_block(&mut seen, &crate::sync::Facts::default(), after(9)));
     assert!(new_block(&mut seen, &facts("behind", Some(100), Some(101)), after(10)));
-    // 0.5.3: a few seconds after the tip, the layer has not yet vouched for the new one
+    // 0.5.3: a few seconds after the tip a higher block is not yet vouched for
     let mut timeless = facts("behind", Some(100), Some(101));
     timeless.confirmed_time = None;
-    assert!(settling(&seen, after(11)) && !settling(&seen, after(20)));
-    assert!(new_block(&mut seen, &facts("behind", Some(100), None), after(11)), "no tip chosen yet");
-    assert!(new_block(&mut seen, &facts("behind", Some(100), Some(100)), after(11)), "the same block, not yet vouched for");
-    assert!(new_block(&mut seen, &timeless, after(11)), "the time not given yet");
+    assert!(settling(&seen, &timeless, after(11)) && !settling(&seen, &timeless, after(20)));
+    assert!(!settling(&seen, &facts("behind", Some(100), Some(100)), after(11)), "no higher block, nothing settles");
+    assert!(new_block(&mut seen, &facts("behind", Some(101), Some(101)), after(11)), "the new block, not yet vouched for");
+    assert!(new_block(&mut seen, &timeless, after(11)), "the time of the new block not given yet");
+    assert!(!new_block(&mut seen, &facts("behind", Some(100), None), after(11)), "no tip and no new block: the agreement is lost");
+    assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(100)), after(11)), "the same block it stood on");
     assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(104)), after(11)), "far behind is far behind at once");
     // later, what verification rests on is lost: that is not a new block, at once
     assert!(!new_block(&mut seen, &facts("behind", Some(100), None), after(20)), "the agreement on a tip is lost");

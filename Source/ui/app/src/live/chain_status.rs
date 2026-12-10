@@ -57,13 +57,17 @@ pub(super) const BLOCK_NEAR: u64 = 3;
 /// the new tip again and to vouch for it and for the time: for that moment
 /// the wallet is "behind" on the very block it stands on, or has no tip or
 /// time to give. Shown as it was, that flashed "CATCHING UP" over a wallet
-/// that was verified a moment before. For this short while after the tip it
-/// is the same calm state; longer, it is said as it is.
+/// that was verified a moment before. For this short while after the tip,
+/// and only when a block higher than that tip is seen, it is the same calm
+/// state; longer, or on the block it stood on, it is said as it is: a tip
+/// or a time lost without a new block is not a new block.
 pub(super) const BLOCK_SETTLE: Duration = Duration::from_secs(15);
 
-/// Whether the wallet stood at the tip within the last few seconds.
-pub(crate) fn settling(watch: &BlockWatch, now: Instant) -> bool {
-    watch.tip.is_some_and(|seen| now.saturating_duration_since(seen) <= BLOCK_SETTLE)
+/// Whether the wallet stood at the tip within the last few seconds and a
+/// block above that tip has come since.
+pub(crate) fn settling(watch: &BlockWatch, sync: &crate::sync::Facts, now: Instant) -> bool {
+    let higher = sync.wallet_height.max(sync.selected_height).zip(watch.height).is_some_and(|(seen, tip)| seen > tip);
+    higher && watch.tip.is_some_and(|seen| now.saturating_duration_since(seen) <= BLOCK_SETTLE)
 }
 
 /// When the wallet last stood at the tip, and when it last gave an answer
@@ -72,13 +76,15 @@ pub(crate) fn settling(watch: &BlockWatch, now: Instant) -> bool {
 pub(crate) struct BlockWatch {
     pub(super) tip: Option<Instant>,
     pub(super) sure: Option<Instant>,
+    /// the block the wallet stood on then
+    pub(super) height: Option<u64>,
 }
 
 pub(crate) fn new_block(watch: &mut BlockWatch, sync: &crate::sync::Facts, now: Instant) -> bool {
     let within = |seen: Option<Instant>, hold: Duration| seen.is_some_and(|seen| now.saturating_duration_since(seen) <= hold);
     match sync.state.as_deref() {
         Some("at_tip") => {
-            *watch = BlockWatch { tip: Some(now), sure: Some(now) };
+            *watch = BlockWatch { tip: Some(now), sure: Some(now), height: sync.wallet_height.max(sync.selected_height) };
             false
         }
         Some("behind") => {
@@ -88,7 +94,7 @@ pub(crate) fn new_block(watch: &mut BlockWatch, sync: &crate::sync::Facts, now: 
             };
             let near = gap.is_some_and(|gap| (1..=BLOCK_NEAR).contains(&gap));
             // a tip or a time not given yet, or the same block not yet vouched for
-            let settle = settling(watch, now) && gap.is_none_or(|gap| gap <= BLOCK_NEAR);
+            let settle = settling(watch, sync, now) && gap.is_none_or(|gap| gap <= BLOCK_NEAR);
             let coming = ((near && sync.confirmed_time.is_some()) || settle) && within(watch.tip, BLOCK_HOLD);
             if coming {
                 watch.sure = Some(now);
@@ -96,7 +102,7 @@ pub(crate) fn new_block(watch: &mut BlockWatch, sync: &crate::sync::Facts, now: 
             coming
         }
         // too busy to answer: only for as long as a busy answer is held elsewhere
-        Some("unknown") => within(watch.tip, BLOCK_HOLD) && (within(watch.sure, CHAIN_HOLD) || settling(watch, now)),
+        Some("unknown") => within(watch.tip, BLOCK_HOLD) && (within(watch.sure, CHAIN_HOLD) || settling(watch, sync, now)),
         // no answer at all in this round says nothing new
         None => false,
         Some(_) => {

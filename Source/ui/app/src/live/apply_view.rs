@@ -19,7 +19,7 @@ pub(super) fn apply(app: &App, mut view: View) {
     let coming = with(|f| {
         let now = Instant::now();
         let coming = new_block(&mut f.tip_seen, &view.sync, now);
-        f.block_coming = calm_block(coming, view.signing_wait, settling(&f.tip_seen, now));
+        f.block_coming = calm_block(coming, view.signing_wait, settling(&f.tip_seen, &view.sync, now));
         f.block_coming
     });
     app.set_signing_wait(view.signing_wait.words().into());
