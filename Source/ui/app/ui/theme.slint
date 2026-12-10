@@ -93,6 +93,8 @@ export global Wallets {
         return root.names[number] != "" ? root.names[number] + " (" + number + ")" : @tr("Wallet {}", number);
     }
     in-out property <bool> can-add;
+    // 0.5.3: the window to rename the open wallet, from the menu on its name
+    in-out property <bool> renaming;
     in-out property <bool> open;
     in-out property <bool> failed;
     callback pick(int);

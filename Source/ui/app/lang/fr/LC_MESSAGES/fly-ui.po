@@ -7876,3 +7876,9 @@ msgstr "au bloc {}"
 #. runtime
 msgid "not yet"
 msgstr "pas encore"
+
+msgid "Rename the wallet"
+msgstr "Renommer le portefeuille"
+
+msgid "Wallet menu"
+msgstr "Menu du portefeuille"

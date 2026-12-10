@@ -10,6 +10,7 @@ import { MyContactCard } from "contact-card.slint";
 import { ModulesWindow, ModulesApart } from "modules.slint";
 import { Welcome, WelcomeSheet } from "welcome.slint";
 import { Onboarding, OnboardingWindow, WaysSheet } from "onboarding.slint";
+import { RenameWalletSheet } from "wallet-name.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
@@ -1068,6 +1069,17 @@ export component App inherits Window {
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 18: GlauxSheet { close => { root.sheet = 0; } }
         // 0.5.2: a direct channel offered from a conversation, and one offered to the owner
+        // 0.5.3: renaming the open wallet, from the menu on its name
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0 && Wallets.renaming: RenameWalletSheet {
+            error: root.sheet-error;
+            busy: root.sheet-busy;
+            close => { Wallets.renaming = false; root.sheet-error = ""; }
+            save(name) => {
+                root.sheet-error = "";
+                root.rename-wallet(name);
+                if root.sheet-error == "" { Wallets.renaming = false; }
+            }
+        }
         if root.page == 1 && root.sheet == 0 && Commands.switch-ask > 0: WalletSwitchSheet {
             number: Commands.switch-ask;
             busy: root.busy;

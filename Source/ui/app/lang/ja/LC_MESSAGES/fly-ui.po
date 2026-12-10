@@ -7876,3 +7876,9 @@ msgstr "ブロック {}"
 #. runtime
 msgid "not yet"
 msgstr "まだ"
+
+msgid "Rename the wallet"
+msgstr "ウォレットの名前を変更"
+
+msgid "Wallet menu"
+msgstr "ウォレットのメニュー"

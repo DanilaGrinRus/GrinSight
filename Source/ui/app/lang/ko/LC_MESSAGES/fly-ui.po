@@ -7876,3 +7876,9 @@ msgstr "블록 {}"
 #. runtime
 msgid "not yet"
 msgstr "아직"
+
+msgid "Rename the wallet"
+msgstr "지갑 이름 바꾸기"
+
+msgid "Wallet menu"
+msgstr "지갑 메뉴"

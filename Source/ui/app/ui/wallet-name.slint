@@ -1,0 +1,83 @@
+// 0.5.3: the name of the open wallet in the header is a button: a menu to
+// rename the wallet or to open another one, the same in Прибор and in Лента.
+
+import { Theme, Wallets } from "theme.slint";
+import { Btn, BtnKind, Icon, Icons, MenuItem, Muted } from "parts.slint";
+import { Sheet, Field } from "flows.slint";
+import { Commands } from "flow.slint";
+
+export component WalletNameButton inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.muted;
+    in property <length> font-size: 14px;
+    in property <int> font-weight: 400;
+    height: 32px;
+    min-width: 0px;
+    preferred-width: row.preferred-width;
+    max-width: row.preferred-width;
+    border-radius: Theme.corner(8px);
+    border-width: focus.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    background: touch.has-hover ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-description: @tr("Wallet menu");
+    accessible-action-default => { menu.show(); }
+    row := HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 4px;
+        spacing: 4px;
+        Text { text: root.text; color: root.ink; font-size: root.font-size; font-weight: root.font-weight; vertical-alignment: center; overflow: elide; min-width: 0px; }
+        VerticalLayout { alignment: center; Icon { sign: "M 6 9 L 12 15 L 18 9"; size: 14px; tint: root.ink; } }
+    }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") { menu.show(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { focus.focus(); menu.show(); } }
+    menu := PopupWindow {
+        x: 0px;
+        y: root.height + 4px;
+        width: 270px;
+        Rectangle {
+            background: Theme.card.mix(Theme.bg, 0.45);
+            border-radius: Theme.corner(12px);
+            border-width: 1px;
+            border-color: Theme.line;
+            VerticalLayout {
+                padding: 6px;
+                MenuItem { sign: Icons.edit; text: @tr("Rename the wallet"); clicked => { Wallets.renaming = true; menu.close(); } }
+                if Wallets.available && (Wallets.list.length > 1 || Wallets.can-add): Rectangle { height: 1px; background: Theme.line; }
+                for slot in Wallets.available ? Wallets.list : []: VerticalLayout {
+                    if !slot.current && !slot.unavailable: MenuItem {
+                        sign: Icons.window;
+                        text: @tr("Open wallet {}", Wallets.title(slot.number));
+                        clicked => { Commands.switch-ask = slot.number; menu.close(); }
+                    }
+                }
+                if Wallets.available && Wallets.can-add: MenuItem { sign: Icons.plus; text: @tr("Another wallet"); clicked => { Commands.switch-wallet(0); menu.close(); } }
+            }
+        }
+    }
+}
+
+// the name alone, without the rest of «Password and words»
+export component RenameWalletSheet inherits Sheet {
+    in property <string> error;
+    in property <bool> busy;
+    callback save(string);
+    in-out property <string> name: Wallets.names[Wallets.current];
+    title: @tr("Rename the wallet");
+    card-width: 460px;
+    Muted { text: @tr("It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."); wrap: word-wrap; }
+    Field { label: @tr("Name"); text <=> root.name; input-height: 42px; }
+    if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: word-wrap; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Btn { text: @tr("Cancel"); clicked => { root.close(); } }
+        Btn { kind: BtnKind.primary; text: @tr("Save the name"); enabled: !root.busy; clicked => { root.save(root.name); } }
+    }
+}

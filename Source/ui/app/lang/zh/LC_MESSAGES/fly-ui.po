@@ -7876,3 +7876,9 @@ msgstr "在区块 {}"
 #. runtime
 msgid "not yet"
 msgstr "尚未"
+
+msgid "Rename the wallet"
+msgstr "重命名钱包"
+
+msgid "Wallet menu"
+msgstr "钱包菜单"

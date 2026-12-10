@@ -139,6 +139,53 @@ fn the_new_wallet_shows_the_three_ways_once_with_its_own_state() -> Result<(), B
 }
 
 #[test]
+fn the_name_in_the_header_renames_the_wallet() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_name_in_the_header_renames_the_wallet")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    let saved = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let kept = saved.clone();
+    app.on_rename_wallet(move |name| kept.borrow_mut().push(name.to_string()));
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 800));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1280 * 800];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1280); });
+    };
+    let wallets = app.global::<crate::ui::Wallets>();
+    wallets.set_names(crate::model(vec!["".into(), "Savings".into()]));
+    app.set_page(1);
+    paint();
+    // the name stands in the header as a button with a menu
+    let name = ElementHandle::find_by_accessible_label(&app, "Savings (1)")
+        .find(|e| e.accessible_role() == Some(AccessibleRole::Button));
+    assert!(name.is_some(), "the name is a button in the header");
+    wallets.set_renaming(true);
+    paint();
+    press(&app, "Save the name")?;
+    assert_eq!(saved.borrow().as_slice(), ["Savings".to_owned()]);
+    assert!(!wallets.get_renaming());
+    // a failure keeps the window open with its words
+    let weak = app.as_weak();
+    app.on_rename_wallet(move |_| {
+        if let Some(app) = weak.upgrade() { app.set_sheet_error("The name could not be saved.".into()); }
+    });
+    wallets.set_renaming(true);
+    paint();
+    press(&app, "Save the name")?;
+    assert!(wallets.get_renaming());
+    paint();
+    assert!(shown(&app, "The name could not be saved."));
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn the_window_says_its_words_in_every_language() {
     let text = include_str!("../ui/onboarding.slint");
     // the language step speaks every language before one is chosen

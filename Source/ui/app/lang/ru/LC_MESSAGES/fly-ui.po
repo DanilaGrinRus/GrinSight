@@ -4106,3 +4106,9 @@ msgstr "Запросить у релеев заново"
 
 msgid "Asking the relays…"
 msgstr "Запрашиваем у релеев…"
+
+msgid "Rename the wallet"
+msgstr "Переименовать кошелёк"
+
+msgid "Wallet menu"
+msgstr "Меню кошелька"

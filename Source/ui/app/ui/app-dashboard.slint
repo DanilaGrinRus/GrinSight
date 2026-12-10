@@ -21,6 +21,7 @@ import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageBut
 import { FoldHeading, ProblemsCard, Toggle, RelayRoute, RelayOptions, StartPanel, StartTabs, OptionRow, StorageWarning, StorageAccessSheet, LoginNetworkMode, LoginNetworkDescription, WalletRow, WalletChooser, WalletSwitchSheet, Login, OutputScanSheet } from "app-login.slint";
 import { ChainGauge, StatusCell, LampRow, StatusStrip, PriceNote, PaymentDelivery, MoneyCell, PhoneStatus, PhoneTop, PhoneBalance, PhoneNavItem, PhoneNav, PhoneRow, PhoneTile, PhoneWays, PhoneMore, FindCoinsLink } from "app-status.slint";
 import { BalanceCard, WaitCard, RequisitesCard, Avatar, ContactsCard, ContactState, RecentContacts, ConversationCard, GlauxSheet, ContactsSheet, SyncStage, LinkCard, OpsFilter, OpsLineRow, OpFact, FirstStepLine, FirstSteps, IncomingRow, IncomingBox, OpsCard } from "app-cards.slint";
+import { WalletNameButton } from "wallet-name.slint";
 
 export component Dashboard inherits Rectangle {
     // 0.4.9A: the connection card in a window of its own (Прибор)
@@ -127,7 +128,8 @@ export component Dashboard inherits Rectangle {
     in-out property <bool> phone-details;
     private property <[ContactPayment]> no-payments;
     // with several wallets side by side the header says which one is open
-    private property <string> shown-name: Wallets.list.length > 1 || Wallets.current > 1 ? Wallets.title(Wallets.current) : root.wallet-name;
+    // 0.5.3: a name the owner gave is shown even with one wallet
+    private property <string> shown-name: Wallets.names[Wallets.current] != "" || Wallets.list.length > 1 || Wallets.current > 1 ? Wallets.title(Wallets.current) : root.wallet-name;
     private property <length> deck-width: min(root.width, 1440px) - 46px;
     private property <length> deck-gap: 12px;
     // 0.5.2 Прибор: the payments' column a little wider
@@ -169,6 +171,8 @@ export component Dashboard inherits Rectangle {
                 padding-left: 32px;
                 padding-right: 24px;
                 spacing: 16px;
+                // 0.5.3: the name of the open wallet, with its menu, as in Прибор
+                VerticalLayout { alignment: center; horizontal-stretch: 0; WalletNameButton { text: root.shown-name; ink: Theme.text; font-size: 15px; font-weight: 600; } }
                 VerticalLayout { alignment: center; horizontal-stretch: 1; flow-command := CommandLine { } }
                 // 0.5.2B-ref: what is left of the width stays here, so the checks,
                 // the network and Tor sit together on the right and keep their place
@@ -524,7 +528,8 @@ export component Dashboard inherits Rectangle {
                 Text { text: "Grin"; color: Theme.text; font-size: 16px; font-weight: 700; vertical-alignment: center; }
                 Text { text: "Sight"; color: #F5B800; font-size: 16px; font-weight: 700; vertical-alignment: center; }
             }
-            if !root.narrow: Muted { text: root.shown-name; vertical-alignment: center; wrap: no-wrap; }
+            // 0.5.3: the name opens a menu: rename the wallet, open another
+            if !root.narrow: VerticalLayout { alignment: center; WalletNameButton { text: root.shown-name; } }
             VerticalLayout { alignment: center; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 24px; } }
             Rectangle { horizontal-stretch: 1; }
             VerticalLayout {
