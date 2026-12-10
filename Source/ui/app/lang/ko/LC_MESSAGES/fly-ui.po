@@ -8058,3 +8058,71 @@ msgstr "지갑은 체크한 Tor 연결 방식을 차례로 시도합니다: 직�
 
 msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
 msgstr "그렇지 않으면 일반 Tor를 먼저 시도하고, 이어서 obfs4, Snowflake, WebTunnel을 시도합니다"
+
+msgid "Groups"
+msgstr "그룹"
+
+msgid "New group"
+msgstr "새 그룹"
+
+msgid "Conversations of several of your contacts at once. Only text: no payments in a group."
+msgstr "여러 연락처와 한꺼번에 대화합니다. 텍스트만 가능하며 그룹에서는 결제가 없습니다."
+
+msgid "No groups yet"
+msgstr "아직 그룹이 없습니다"
+
+msgid "Tick the contacts of the group: at least two."
+msgstr "그룹에 넣을 연락처를 체크하세요: 최소 두 명."
+
+msgid "Name of the group (optional)"
+msgstr "그룹 이름 (선택)"
+
+msgid "First message"
+msgstr "첫 메시지"
+
+msgid "Create and send"
+msgstr "만들고 보내기"
+
+#. runtime
+msgid "Group"
+msgstr "그룹"
+
+#. runtime
+msgid "Not in your contacts, so they do not get your messages: {}"
+msgstr "연락처에 없어 메시지를 받지 못하는 사람: {}"
+
+#. runtime
+msgid "sent"
+msgstr "보냄"
+
+#. runtime
+msgid "waiting to be delivered: {} of {}"
+msgstr "전달 대기: {}/{}"
+
+#. runtime
+msgid "No member of the group is your contact"
+msgstr "그룹 구성원 중 연락처가 없습니다"
+
+#. runtime
+msgid "Not sent to {} of {} members"
+msgstr "{}/{} 명에게 보내지 못했습니다"
+
+#. runtime
+msgid "Create a message key first"
+msgstr "먼저 메시지 키를 만드세요"
+
+#. runtime
+msgid "Pick at least two contacts"
+msgstr "연락처를 두 명 이상 고르세요"
+
+#. runtime
+msgid "A group holds at most {} people"
+msgstr "그룹은 최대 {}명입니다"
+
+#. runtime
+msgid "Write the first message"
+msgstr "첫 메시지를 쓰세요"
+
+#. runtime
+msgid "The message is too long for a group: shorten it"
+msgstr "그룹에 보내기에는 메시지가 너무 깁니다. 줄여 주세요"

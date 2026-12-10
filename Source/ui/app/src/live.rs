@@ -66,6 +66,7 @@ mod wallet_open;
 mod host;
 mod command_bar;
 mod new_wallet;
+mod groups;
 pub(crate) use self::messages::*;
 use self::view::*;
 pub(crate) use self::chain_status::*;
@@ -2260,6 +2261,7 @@ impl Live {
         wire_options(app, notes.clone());
         wire_wallets(app, notes.clone());
         new_wallet::wire(app);
+        groups::wire(app);
         wire_commands(app);
         own_notes(app);
         wire_tor(app);
@@ -2447,6 +2449,9 @@ impl Live {
                 app.invoke_clear_copied_words();
                 // 0.5.3 (D4): a wallet being made over this one is let go with it
                 new_wallet::close(&app);
+                groups::forget();
+                app.global::<crate::ui::Groups>().set_open(false);
+                app.global::<crate::ui::Groups>().set_lines(model(Vec::new()));
                 app.set_words_line(SharedString::new());
                 app.global::<crate::ui::Help>().set_open(false);
                 app.set_spend_kept(false);

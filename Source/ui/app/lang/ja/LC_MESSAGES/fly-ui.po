@@ -8058,3 +8058,71 @@ msgstr "ウォレットはチェックした Tor への接続方法を順に試�
 
 msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
 msgstr "そうでなければ、まず通常の Tor、次に obfs4、Snowflake、WebTunnel を試します"
+
+msgid "Groups"
+msgstr "グループ"
+
+msgid "New group"
+msgstr "新しいグループ"
+
+msgid "Conversations of several of your contacts at once. Only text: no payments in a group."
+msgstr "複数の連絡先と同時に会話します。テキストのみで、グループでは支払いはできません。"
+
+msgid "No groups yet"
+msgstr "まだグループはありません"
+
+msgid "Tick the contacts of the group: at least two."
+msgstr "グループの連絡先を2人以上選んでください。"
+
+msgid "Name of the group (optional)"
+msgstr "グループ名（任意）"
+
+msgid "First message"
+msgstr "最初のメッセージ"
+
+msgid "Create and send"
+msgstr "作成して送信"
+
+#. runtime
+msgid "Group"
+msgstr "グループ"
+
+#. runtime
+msgid "Not in your contacts, so they do not get your messages: {}"
+msgstr "連絡先にないため、あなたのメッセージは届きません：{}"
+
+#. runtime
+msgid "sent"
+msgstr "送信済み"
+
+#. runtime
+msgid "waiting to be delivered: {} of {}"
+msgstr "配信待ち：{} / {}"
+
+#. runtime
+msgid "No member of the group is your contact"
+msgstr "グループのメンバーに連絡先がいません"
+
+#. runtime
+msgid "Not sent to {} of {} members"
+msgstr "{} / {} 人に送信できませんでした"
+
+#. runtime
+msgid "Create a message key first"
+msgstr "先にメッセージ鍵を作成してください"
+
+#. runtime
+msgid "Pick at least two contacts"
+msgstr "連絡先を2人以上選んでください"
+
+#. runtime
+msgid "A group holds at most {} people"
+msgstr "グループは最大 {} 人です"
+
+#. runtime
+msgid "Write the first message"
+msgstr "最初のメッセージを書いてください"
+
+#. runtime
+msgid "The message is too long for a group: shorten it"
+msgstr "グループには長すぎるメッセージです。短くしてください"

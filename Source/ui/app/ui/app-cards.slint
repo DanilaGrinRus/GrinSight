@@ -1,6 +1,7 @@
 // The cards of the main window: balance, waiting, requisites, contacts, conversation, GlauxMail, link, operations, incoming.
 // Moved out of app.slint unchanged (0.5.3).
 
+import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
@@ -527,6 +528,8 @@ export component ContactsCard inherits Card {
         HorizontalLayout {
             spacing: 8px;
             Heading { text: @tr("Your contacts"); font-size: 16px; vertical-alignment: center; horizontal-stretch: 1; }
+            // 0.5.3 (N3): group conversations
+            VerticalLayout { alignment: center; Btn { size: S; kind: text; text: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } } }
             IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
         }
         if root.contacts.length == 0: Muted { text: @tr("No contacts yet."); font-size: 14px; }

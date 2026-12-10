@@ -51,12 +51,15 @@ pub(super) struct View {
     /// reply: the operation, whether it failed, and why.
     pub(super) onion_sends: Vec<(String, bool, String)>,
     pub(super) summaries: Option<Vec<ConversationSummary>>,
+    /// 0.5.3 (N3): the group conversations gathered from all conversations
+    pub(super) groups: Option<Vec<super::groups::Group>>,
     /// The open conversation: (dir is out, at, text, state).
     pub(super) chat: Option<(String, Vec<Said>)>,
     /// Incoming watermark from the same RPC result as the conversation rows.
     pub(super) chat_received: Option<u64>,
 }
 
+#[derive(Clone)]
 pub(super) struct ConversationSummary {
     pub(super) key: String,
     pub(super) count: u64,
@@ -203,6 +206,9 @@ pub(super) fn gather_from(
     view.summaries = call("paycore.messages.summary", json!({})).ok().and_then(|sum| {
         sum.get("conversations")?.as_array()?.iter().map(ConversationSummary::read).collect()
     });
+    if let Some(summaries) = view.summaries.clone() {
+        view.groups = Some(super::groups::gather_from(&summaries, &mut call));
+    }
     if let Some(key) = chat {
         if let Ok(list) = call("paycore.messages.list", json!({ "key": key })) {
             if let Some(list) = apart::MessageList::read(&list) {

@@ -607,6 +607,10 @@ pub(super) fn apply(app: &App, mut view: View) {
     if view.contacts_known {
         contact_phrase::pump(app);
     }
+    // 0.5.3 (N3): the groups, once the contacts are known
+    if let Some(groups) = view.groups.take() {
+        super::groups::show(app, groups);
+    }
 }
 
 /// Takes what the transport brought since the last refresh.

@@ -8058,3 +8058,71 @@ msgstr "Das Wallet probiert nacheinander jeden angehakten Weg zu Tor: direkt, ü
 
 msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
 msgstr "sonst wird zuerst normales Tor versucht, dann obfs4, Snowflake und WebTunnel"
+
+msgid "Groups"
+msgstr "Gruppen"
+
+msgid "New group"
+msgstr "Neue Gruppe"
+
+msgid "Conversations of several of your contacts at once. Only text: no payments in a group."
+msgstr "Gespräche mit mehreren Ihrer Kontakte zugleich. Nur Text: keine Zahlungen in einer Gruppe."
+
+msgid "No groups yet"
+msgstr "Noch keine Gruppen"
+
+msgid "Tick the contacts of the group: at least two."
+msgstr "Haken Sie die Kontakte der Gruppe an: mindestens zwei."
+
+msgid "Name of the group (optional)"
+msgstr "Name der Gruppe (optional)"
+
+msgid "First message"
+msgstr "Erste Nachricht"
+
+msgid "Create and send"
+msgstr "Erstellen und senden"
+
+#. runtime
+msgid "Group"
+msgstr "Gruppe"
+
+#. runtime
+msgid "Not in your contacts, so they do not get your messages: {}"
+msgstr "Nicht in Ihren Kontakten, daher erhalten sie Ihre Nachrichten nicht: {}"
+
+#. runtime
+msgid "sent"
+msgstr "gesendet"
+
+#. runtime
+msgid "waiting to be delivered: {} of {}"
+msgstr "wartet auf Zustellung: {} von {}"
+
+#. runtime
+msgid "No member of the group is your contact"
+msgstr "Kein Mitglied der Gruppe ist Ihr Kontakt"
+
+#. runtime
+msgid "Not sent to {} of {} members"
+msgstr "An {} von {} Mitgliedern nicht gesendet"
+
+#. runtime
+msgid "Create a message key first"
+msgstr "Erstellen Sie zuerst einen Nachrichtenschlüssel"
+
+#. runtime
+msgid "Pick at least two contacts"
+msgstr "Wählen Sie mindestens zwei Kontakte"
+
+#. runtime
+msgid "A group holds at most {} people"
+msgstr "Eine Gruppe fasst höchstens {} Personen"
+
+#. runtime
+msgid "Write the first message"
+msgstr "Schreiben Sie die erste Nachricht"
+
+#. runtime
+msgid "The message is too long for a group: shorten it"
+msgstr "Die Nachricht ist für eine Gruppe zu lang: kürzen Sie sie"

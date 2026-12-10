@@ -8058,3 +8058,71 @@ msgstr "钱包会依次尝试勾选的连接 Tor 方式：直接连接，或通�
 
 msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
 msgstr "否则先尝试普通 Tor，然后是 obfs4、Snowflake 和 WebTunnel"
+
+msgid "Groups"
+msgstr "群组"
+
+msgid "New group"
+msgstr "新建群组"
+
+msgid "Conversations of several of your contacts at once. Only text: no payments in a group."
+msgstr "同时与多位联系人对话。仅文字：群组内不能付款。"
+
+msgid "No groups yet"
+msgstr "还没有群组"
+
+msgid "Tick the contacts of the group: at least two."
+msgstr "勾选群组成员：至少两位。"
+
+msgid "Name of the group (optional)"
+msgstr "群组名称（可选）"
+
+msgid "First message"
+msgstr "第一条消息"
+
+msgid "Create and send"
+msgstr "创建并发送"
+
+#. runtime
+msgid "Group"
+msgstr "群组"
+
+#. runtime
+msgid "Not in your contacts, so they do not get your messages: {}"
+msgstr "不在您的联系人中，因此收不到您的消息：{}"
+
+#. runtime
+msgid "sent"
+msgstr "已发送"
+
+#. runtime
+msgid "waiting to be delivered: {} of {}"
+msgstr "等待送达：{} / {}"
+
+#. runtime
+msgid "No member of the group is your contact"
+msgstr "群组中没有您的联系人"
+
+#. runtime
+msgid "Not sent to {} of {} members"
+msgstr "{} / {} 位成员未发送成功"
+
+#. runtime
+msgid "Create a message key first"
+msgstr "请先创建消息密钥"
+
+#. runtime
+msgid "Pick at least two contacts"
+msgstr "请至少选择两位联系人"
+
+#. runtime
+msgid "A group holds at most {} people"
+msgstr "一个群组最多 {} 人"
+
+#. runtime
+msgid "Write the first message"
+msgstr "请写第一条消息"
+
+#. runtime
+msgid "The message is too long for a group: shorten it"
+msgstr "消息对群组来说太长，请缩短"

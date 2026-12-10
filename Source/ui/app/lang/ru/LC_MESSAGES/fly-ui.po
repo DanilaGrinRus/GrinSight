@@ -4247,3 +4247,27 @@ msgstr "Кошелёк по очереди попробует отмеченны
 
 msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
 msgstr "иначе сначала пробуется обычный Tor, затем obfs4, Snowflake и WebTunnel"
+
+msgid "Groups"
+msgstr "Группы"
+
+msgid "New group"
+msgstr "Новая группа"
+
+msgid "Conversations of several of your contacts at once. Only text: no payments in a group."
+msgstr "Переписка сразу с несколькими вашими контактами. Только текст: платежей в группе нет."
+
+msgid "No groups yet"
+msgstr "Групп пока нет"
+
+msgid "Tick the contacts of the group: at least two."
+msgstr "Отметьте контакты для группы: не меньше двух."
+
+msgid "Name of the group (optional)"
+msgstr "Название группы (необязательно)"
+
+msgid "First message"
+msgstr "Первое сообщение"
+
+msgid "Create and send"
+msgstr "Создать и отправить"
