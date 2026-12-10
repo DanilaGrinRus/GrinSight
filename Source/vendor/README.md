@@ -6,7 +6,7 @@ compares it byte for byte.
 
 | Folder | Upstream | Base | Local patch | Check |
 |---|---|---|---|---|
-| `grin` | github.com/mimblewimble/grin | commit `27958344` (master, 2026-11-20), crates `chain core keychain p2p store util` | 19 files, +1470 −51 lines; by purpose in `PATCHES.md` | `tools-audit/check-vendor-grin.sh <grin checkout>` |
+| `grin` | github.com/mimblewimble/grin | commit `27958344` (master, 2026-11-20), crates `chain core keychain p2p store util` | 18 files, +1541 −53 lines; by purpose in `PATCHES.md` | `tools-audit/check-vendor-grin.sh <grin checkout>` |
 | `grin-wallet-upstream` | github.com/mimblewimble/grin-wallet | commit `f097811e` (tag v5.5.1), crates `libwallet config util` | 12 files, +306 −66: manifests, libwallet part of the stateless receive (#844) | `tools-audit/check-vendor-grin-wallet.sh <grin-wallet checkout>` |
 | `ring-0.17.14-page` | crates.io `ring` 0.17.14 | archive SHA-256 `a4689e6c…` | 1 file, +5: `emscripten` random source | `tools-audit/check-vendor-crate.sh ring-0.17.14-page <crate>` |
 | `lmdb-master-sys-0.2.6` | crates.io `lmdb-master-sys` 0.2.6 | archive SHA-256 `aaeb9bd2…` | 1 file, +3 −2: `advapi32` by target | `tools-audit/check-vendor-crate.sh lmdb-master-sys-0.2.6 <crate>` |
