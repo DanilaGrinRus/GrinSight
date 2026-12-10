@@ -1826,7 +1826,9 @@ export component App inherits Window {
             leave => { Onboarding.open = false; Onboarding.tour = false; }
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
-        if root.page == 1 && Marketplace.consent != 0 && (!Marketplace.apart-open || Marketplace.consent == 2 || Marketplace.consent == 4 || Marketplace.consent == 5): ModuleConsent {}
+        if root.page == 1 && Marketplace.consent != 0 && (!Marketplace.apart-open
+            || ((Marketplace.consent == 2 || Marketplace.consent == 4 || Marketplace.consent == 5)
+                && !(Theme.flow && Marketplace.modules-view == 2 && Marketplace.exchange-available))): ModuleConsent {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             nostr-available: root.nostr-on;
             // 0.5.1: a topic of Help takes the owner to its place

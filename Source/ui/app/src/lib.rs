@@ -53,6 +53,8 @@ mod login_layout_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod onboarding_tests;
 #[cfg(all(test, feature = "layout-audit"))]
+mod glyphs_tests;
+#[cfg(all(test, feature = "layout-audit"))]
 mod package01_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod card_tests;

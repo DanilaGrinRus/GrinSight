@@ -158,4 +158,8 @@ export component ModulesApart inherits Window {
     // 0.5.2: the board's consents (1, 3) here; the exchange and its consents
     // (2, 4) are in the main window
     if Marketplace.consent == 1 || Marketplace.consent == 3: ModuleConsent {}
+    // 0.5.3 «Лента»: the exchange opened into this window asks here too, in
+    // front of it, and not behind it in the main window
+    if Theme.flow && Marketplace.modules-view == 2 && Marketplace.exchange-available
+        && (Marketplace.consent == 2 || Marketplace.consent == 4 || Marketplace.consent == 5): ModuleConsent {}
 }
