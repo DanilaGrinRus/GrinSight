@@ -161,7 +161,12 @@ fn options(args: &[String]) -> Result<Update<'_>> {
     // it Tor keeps its state in the folder of the updates, as before
     let (phase, directory, bridges, route, version, kind, tor) = match args {
         [_, phase, directory, bridges, route, version, kind] => (phase, directory, bridges, route, version, kind, directory),
-        [_, phase, directory, bridges, route, version, kind, tor] => (phase, directory, bridges, route, version, kind, tor),
+        // only the window's own folder for it: absolute and named `release-tor`
+        [_, phase, directory, bridges, route, version, kind, tor]
+            if Path::new(tor).is_absolute() && Path::new(tor).file_name().is_some_and(|name| name == "release-tor") =>
+        {
+            (phase, directory, bridges, route, version, kind, tor)
+        }
         _ => return Err(Problem::Refused),
     };
     let phase = match phase.as_str() {
@@ -880,6 +885,14 @@ mod tests {
         assert!(!options(&args)?.direct);
         args.push("https://localhost/".into());
         assert!(matches!(options(&args), Err(Problem::Refused)));
+        args.pop();
+        // 0.5.3 (T4): the shared folder of Tor, and nothing else, as an eighth word
+        let shared = std::env::temp_dir().join("release-tor");
+        args.push(shared.to_string_lossy().into_owned());
+        assert_eq!(options(&args)?.tor, shared.as_path());
+        args.pop();
+        args.push("release-tor".into());
+        assert!(matches!(options(&args), Err(Problem::Refused)), "not a relative path");
         args.pop();
         args.push("--public-key".into());
         args.push("test".into());
