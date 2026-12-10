@@ -1,0 +1,526 @@
+// 0.5.3: the first start, before any wallet exists on the device: the
+// language, a greeting, three cards about Grin for one who does not know it,
+// and one window of choices. The choices wait for the first unlock of the
+// wallet made or restored next (live/connection.rs answers the connection
+// question with them; the window asks for the Nostr key at the feed).
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Settings, Device } from "theme.slint";
+import { Btn, BtnKind, BtnSize, Heading, Muted, Logo, Segmented, Segment, Icon, Icons } from "parts.slint";
+
+export global Onboarding {
+    in-out property <bool> open;
+    // 0 the language, 1 the greeting, 2 the cards, 3 the choices
+    in-out property <int> step;
+    in-out property <int> card;
+    // 0 everything through Tor, 1 everything directly, 2 by service
+    in-out property <int> mode;
+    in-out property <bool> payments-tor: true;
+    in-out property <bool> chain-tor: false;
+    in-out property <bool> bridges;
+    in-out property <bool> nostr: true;
+    in-out property <bool> publish;
+    in-out property <bool> sync-now: true;
+    // the window was answered in this run of the program
+    in-out property <bool> answered;
+    // its connection choices wait for the first unlock
+    in-out property <bool> pending;
+    // at the feed of that wallet: ask for the Nostr key once
+    in-out property <bool> key-due;
+    // the key made from here asks to publish the contact only if chosen
+    in-out property <bool> key-quiet;
+    out property <bool> direct: root.mode == 1 || (root.mode == 2 && !root.payments-tor);
+    out property <bool> chain: !root.direct && (root.mode == 0 || root.chain-tor);
+}
+
+component Pick inherits Rectangle {
+    in property <string> title;
+    in property <string> sub;
+    in property <bool> chosen;
+    in property <string> font: Settings.font-family;
+    callback clicked;
+    min-height: Device.phone ? 64px : 58px;
+    // the same width for each in a row, whatever its words
+    min-width: 0px;
+    preferred-width: 100px;
+    horizontal-stretch: 1;
+    border-radius: Theme.corner(12px);
+    border-width: root.chosen ? 2px : 1px;
+    border-color: root.chosen || focus.has-focus ? Theme.accent : Theme.line-strong;
+    background: root.chosen ? Theme.soft : touch.has-hover ? Theme.card : Theme.card;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-label: root.title;
+    accessible-description: root.sub;
+    accessible-action-default => { root.clicked(); }
+    VerticalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        alignment: center;
+        spacing: 3px;
+        Text { text: root.title; font-family: root.font; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+        Text { text: root.sub; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+    }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") { root.clicked(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { focus.focus(); root.clicked(); } }
+}
+
+// a box with a tick, its line and a smaller line under it
+component Check inherits Rectangle {
+    in property <string> text;
+    in property <string> detail;
+    in property <bool> enabled: true;
+    in property <bool> checked;
+    callback toggled();
+    min-height: Device.phone ? 48px : 40px;
+    border-radius: Theme.corner(8px);
+    border-width: focus.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    background: touch.has-hover && root.enabled ? Theme.soft : transparent;
+    opacity: root.enabled ? 1 : 0.5;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-label: root.text;
+    accessible-description: root.detail;
+    accessible-action-default => { if root.enabled { root.toggled(); } }
+    HorizontalLayout {
+        padding: 6px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 1px;
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: Theme.corner(6px);
+                border-width: root.checked ? 0px : 1.5px;
+                border-color: Theme.muted;
+                background: root.checked ? Theme.accent : transparent;
+                if root.checked: Icon { x: 2px; y: 2px; sign: Icons.tick; size: 16px; tint: Theme.on-accent; }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { text: root.text; color: Theme.text; font-size: 14px; font-weight: 500; wrap: word-wrap; }
+            if root.detail != "": Text { text: root.detail; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+        }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") { root.toggled(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { focus.focus(); root.toggled(); } }
+}
+
+component Note inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    border-radius: Theme.corner(14px);
+    border-width: 1px;
+    border-color: Theme.line-strong;
+    background: Theme.card;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: 600; wrap: word-wrap; }
+        Text { text: root.text; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+    }
+}
+
+component Point inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 8px;
+    Text { text: "•"; color: Theme.muted; font-size: 13px; }
+    Text { text: root.text; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+}
+
+// what Tor gives, or what it does not
+component TorSide inherits Rectangle {
+    in property <bool> good;
+    border-radius: Theme.corner(14px);
+    border-width: 1px;
+    border-color: Theme.line-strong;
+    background: Theme.card;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        Text { text: root.good ? @tr("What Tor gives") : @tr("What Tor does not give"); color: root.good ? Theme.state-ok : Theme.warn; font-size: 14px; font-weight: 600; wrap: word-wrap; }
+        Point { text: root.good ? @tr("nodes and relays don't see your IP address") : @tr("the receiver still knows the amount and that it came from you"); }
+        Point { text: root.good ? @tr("the other side doesn't see where you are either") : @tr("it does not protect an infected computer"); }
+        Point { text: root.good ? @tr("your provider sees only that you use Tor") : @tr("it is slower and sometimes blocked: then bridges help"); }
+    }
+}
+
+component Way inherits Rectangle {
+    in property <int> number;
+    in property <string> title;
+    in property <string> text;
+    in property <string> via;
+    border-radius: Theme.corner(14px);
+    border-width: 1px;
+    border-color: Theme.line-strong;
+    background: Theme.card;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.title + ". " + root.text + " " + root.via;
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: Theme.soft;
+                Text { text: "\{root.number}"; color: Theme.accent; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text { text: root.title; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+            Text { text: root.text; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                border-radius: Theme.corner(11px);
+                border-width: 1px;
+                border-color: Theme.line-strong;
+                HorizontalLayout { padding-left: 9px; padding-right: 9px; padding-top: 3px; padding-bottom: 3px; Text { text: root.via; color: Theme.muted; font-size: 12px; } }
+            }
+        }
+    }
+}
+
+export component OnboardingWindow inherits Rectangle {
+    in-out property <bool> testnet;
+    callback create();
+    callback restore();
+    private property <bool> more;
+    private property <bool> wide: root.width >= 640px;
+    // the main button of each step: on, then create on the last
+    private property <string> forward-text:
+        Onboarding.step == 0 ? (Settings.language == "ru" ? "Продолжить" : Settings.language == "de" ? "Weiter" : Settings.language == "fr" ? "Continuer"
+            : Settings.language == "zh" ? "继续" : Settings.language == "ko" ? "계속" : Settings.language == "ja" ? "続ける" : "Continue")
+        : Onboarding.step == 2 ? (Onboarding.card < 2 ? @tr("Next") : @tr("To the setup"))
+        : @tr("Create a wallet");
+    function forward() {
+        if Onboarding.step == 0 { Settings.select-language(Settings.language); Onboarding.step = 1; }
+        else if Onboarding.step == 2 { if Onboarding.card < 2 { Onboarding.card += 1; } else { Onboarding.step = 3; } }
+        else { root.create(); }
+    }
+    function back() {
+        if Onboarding.step == 2 && Onboarding.card > 0 { Onboarding.card -= 1; }
+        else { Onboarding.step -= 1; }
+    }
+    private property <[{code: string, name: string}]> languages: [
+        { code: "en", name: "English" },
+        { code: "ru", name: "Русский" },
+        { code: "de", name: "Deutsch" },
+        { code: "fr", name: "Français" },
+        { code: "zh", name: "简体中文" },
+        { code: "ko", name: "한국어" },
+        { code: "ja", name: "日本語" },
+    ];
+    background: Theme.bg;
+    accessible-role: groupbox;
+    accessible-label: @tr("Getting started");
+    TouchArea { }
+    card := Rectangle {
+        width: root.wide ? min(820px, root.width - 48px) : root.width;
+        height: root.wide ? min(680px, root.height - 32px) : root.height;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.bg;
+        border-radius: root.wide ? Theme.corner(20px) : 0px;
+        border-width: root.wide ? 1px : 0px;
+        border-color: Theme.line-strong;
+        clip: true;
+        VerticalLayout {
+            HorizontalLayout {
+                padding-left: Device.phone ? 16px : 28px;
+                padding-right: Device.phone ? 16px : 28px;
+                padding-top: 18px;
+                spacing: 10px;
+                height: 54px;
+                Logo { width: 24px; height: 28px; }
+                Text {
+                    text: Onboarding.step == 2 ? @tr("Grin in short") : Onboarding.step == 3 ? @tr("Setup") : "GrinSight";
+                    color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                // the steps after the language: one, two, three
+                if Onboarding.step > 0: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                    accessible-role: text;
+                    accessible-label: @tr("Step {} of {}", Onboarding.step, 3);
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for i in 3: Rectangle {
+                            width: 28px;
+                            height: 4px;
+                            border-radius: 2px;
+                            background: i + 1 == Onboarding.step ? Theme.accent : i + 1 < Onboarding.step ? Theme.muted : Theme.line-strong;
+                        }
+                    }
+                    }
+                }
+            }
+            scroll := ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, body.preferred-height);
+                body := VerticalLayout {
+                    width: scroll.visible-width;
+                    height: scroll.content-height;
+                    padding-left: Device.phone ? 16px : 40px;
+                    padding-right: Device.phone ? 16px : 40px;
+                    padding-top: 12px;
+                    padding-bottom: 16px;
+                    spacing: 14px;
+                    alignment: Onboarding.step <= 1 ? center : start;
+
+                    if Onboarding.step == 0: VerticalLayout {
+                        spacing: 18px;
+                        Text { text: "Language · Язык"; color: Theme.text; font-size: 30px; font-weight: 700; wrap: word-wrap; accessible-role: none; }
+                        Muted { text: @tr("You can change it later in Settings."); wrap: word-wrap; }
+                        for row in (root.wide ? [[0, 1, 2], [3, 4, 5], [6]] : [[0, 1], [2, 3], [4, 5], [6]]): HorizontalLayout {
+                            spacing: 10px;
+                            alignment: stretch;
+                            for i in row: Pick {
+                                title: root.languages[i].name;
+                                sub: root.languages[i].code.to-uppercase();
+                                font: i >= 4 ? "Wallet CJK" : Settings.font-family;
+                                chosen: Settings.language == root.languages[i].code;
+                                clicked => { Settings.language = root.languages[i].code; }
+                            }
+                            for gap in (root.wide ? 3 : 2) - row.length: Rectangle { horizontal-stretch: 1; min-width: 0px; preferred-width: 100px; }
+                        }
+                    }
+
+                    if Onboarding.step == 1: VerticalLayout {
+                        spacing: 18px;
+                        Text { text: @tr("Hi! Glad you dropped by."); color: Theme.text; font-size: Device.phone ? 28px : 38px; font-weight: 700; wrap: word-wrap; }
+                        Text { text: @tr("This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."); color: Theme.muted; font-size: 16px; wrap: word-wrap; }
+                        Rectangle { height: 6px; }
+                        Text { text: @tr("Do you already know Grin?"); color: Theme.text; font-size: 19px; font-weight: 600; wrap: word-wrap; }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Pick {
+                                title: @tr("Yes, I do");
+                                sub: @tr("straight to the setup");
+                                chosen: false;
+                                clicked => { Onboarding.step = 3; }
+                            }
+                            Pick {
+                                title: @tr("No, tell me");
+                                sub: @tr("3 cards, about a minute");
+                                chosen: false;
+                                clicked => { Onboarding.card = 0; Onboarding.step = 2; }
+                            }
+                        }
+                    }
+
+                    if Onboarding.step == 2: VerticalLayout {
+                        spacing: 16px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            for name[i] in [@tr("No addresses"), @tr("Privacy and Tor"), @tr("Three ways")]: Segment {
+                                text: root.wide ? name : "\{i + 1}";
+                                accessible-label: name;
+                                min-width: 44px;
+                                selected: Onboarding.card == i;
+                                accessible-role: tab;
+                                clicked => { Onboarding.card = i; }
+                            }
+                        }
+                        if Onboarding.card == 0: VerticalLayout {
+                            spacing: 14px;
+                            Heading { text: @tr("Grin has no addresses"); font-size: 26px; wrap: word-wrap; }
+                            Text { text: @tr("The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the 24 words."); color: Theme.muted; font-size: 15px; wrap: word-wrap; }
+                            if root.wide: HorizontalLayout {
+                                spacing: 12px;
+                                Note { horizontal-stretch: 1; title: @tr("A payment is a conversation"); text: @tr("Two wallets exchange a message and sign one transaction together, so the receiver takes part too."); }
+                                Note { horizontal-stretch: 1; title: @tr("And what is grin1…?"); text: @tr("Not an address in the chain but a key to reach you over Tor: another wallet finds yours by it. The chain never sees it."); }
+                            }
+                            if !root.wide: Note { title: @tr("A payment is a conversation"); text: @tr("Two wallets exchange a message and sign one transaction together, so the receiver takes part too."); }
+                            if !root.wide: Note { title: @tr("And what is grin1…?"); text: @tr("Not an address in the chain but a key to reach you over Tor: another wallet finds yours by it. The chain never sees it."); }
+                            Rectangle {
+                                border-radius: Theme.corner(12px);
+                                background: Theme.warn-soft;
+                                HorizontalLayout {
+                                    padding: 14px;
+                                    Text { text: @tr("The 24 words are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."); color: Theme.text; font-size: 14px; wrap: word-wrap; }
+                                }
+                            }
+                        }
+                        if Onboarding.card == 1: VerticalLayout {
+                            spacing: 14px;
+                            Heading { text: @tr("What makes Grin private"); font-size: 26px; wrap: word-wrap; }
+                            Text { text: @tr("The Mimblewimble protocol: amounts are hidden, there are no addresses, and the transactions of a block are merged, so it does not show which input went to which output. Tor adds protection on the network."); color: Theme.muted; font-size: 15px; wrap: word-wrap; }
+                            if root.wide: HorizontalLayout {
+                                spacing: 12px;
+                                TorSide { horizontal-stretch: 1; good: true; }
+                                TorSide { horizontal-stretch: 1; good: false; }
+                            }
+                            if !root.wide: TorSide { good: true; }
+                            if !root.wide: TorSide { good: false; }
+                        }
+                        if Onboarding.card == 2: VerticalLayout {
+                            spacing: 12px;
+                            Heading { text: @tr("Three ways to pay"); font-size: 26px; wrap: word-wrap; }
+                            Text { text: @tr("The wallet can do all three; you choose for each payment."); color: Theme.muted; font-size: 15px; wrap: word-wrap; }
+                            Way { number: 1; title: @tr("To a contact"); text: @tr("Pick a person from the list: the wallets agree by themselves through encrypted messages."); via: "Nostr"; }
+                            Way { number: 2; title: @tr("By grin1…"); text: @tr("Paste the receiver's key: the payment goes straight to their wallet while it is online."); via: "Tor"; }
+                            Way { number: 3; title: @tr("As text (Slatepack)"); text: @tr("Copy a block of text and pass it any way: a messenger, mail. It always works."); via: @tr("by hand"); }
+                        }
+                    }
+
+                    if Onboarding.step == 3: VerticalLayout {
+                        spacing: 8px;
+                        Heading { text: @tr("How should the wallet go online?"); font-size: 24px; wrap: word-wrap; }
+                        if root.wide: HorizontalLayout {
+                            spacing: 8px;
+                            Pick { title: @tr("Everything through Tor"); sub: @tr("recommended"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
+                            Pick { title: @tr("Everything directly"); sub: @tr("faster; nodes see your IP"); chosen: Onboarding.mode == 1; clicked => { Onboarding.mode = 1; } }
+                            Pick { title: @tr("Choose by service"); sub: @tr("each on its own"); chosen: Onboarding.mode == 2; clicked => { Onboarding.mode = 2; } }
+                        }
+                        if !root.wide: VerticalLayout {
+                            spacing: 8px;
+                            Pick { title: @tr("Everything through Tor"); sub: @tr("recommended"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
+                            Pick { title: @tr("Everything directly"); sub: @tr("faster; nodes see your IP"); chosen: Onboarding.mode == 1; clicked => { Onboarding.mode = 1; } }
+                            Pick { title: @tr("Choose by service"); sub: @tr("each on its own"); chosen: Onboarding.mode == 2; clicked => { Onboarding.mode = 2; } }
+                        }
+                        if Onboarding.mode == 2: Rectangle {
+                            border-radius: Theme.corner(14px);
+                            border-width: 1px;
+                            border-color: Theme.line-strong;
+                            background: Theme.card;
+                            VerticalLayout {
+                                padding: 8px;
+                                padding-left: 14px;
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    Text { text: @tr("Payments and messages"); color: Theme.text; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+                                    Segmented {
+                                        Segment { row: 0; col: 0; text: "Tor"; selected: Onboarding.payments-tor; clicked => { Onboarding.payments-tor = true; } }
+                                        Segment { row: 0; col: 1; text: @tr("Directly"); selected: !Onboarding.payments-tor; clicked => { Onboarding.payments-tor = false; } }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        Text { text: @tr("Blocks from Grin nodes"); color: Onboarding.payments-tor ? Theme.text : Theme.muted; font-size: 14px; wrap: word-wrap; }
+                                        if !Onboarding.payments-tor: Text { text: @tr("through Tor only together with payments"); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                                    }
+                                    Segmented {
+                                        Segment { row: 0; col: 0; text: "Tor"; enabled: Onboarding.payments-tor; selected: Onboarding.chain; clicked => { Onboarding.chain-tor = true; } }
+                                        Segment { row: 0; col: 1; text: @tr("Directly"); enabled: Onboarding.payments-tor; selected: !Onboarding.chain; clicked => { Onboarding.chain-tor = false; } }
+                                    }
+                                }
+                                Text { text: @tr("The board and the exchange are turned on after you log in."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                            }
+                        }
+                        if !Onboarding.direct: Check {
+                            text: @tr("Tor is blocked here: start with bridges");
+                            detail: @tr("otherwise plain Tor is tried first, then obfs4 and Snowflake");
+                            checked: Onboarding.bridges;
+                            toggled => { Onboarding.bridges = !Onboarding.bridges; }
+                        }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        Check {
+                            text: @tr("Create a Nostr key: one click");
+                            detail: @tr("for messages and payments to contacts; it does not show your wallet address");
+                            checked: Onboarding.nostr;
+                            toggled => { Onboarding.nostr = !Onboarding.nostr; }
+                        }
+                        HorizontalLayout {
+                            padding-left: 32px;
+                            Check {
+                                text: @tr("Publish my contact so that people can find me");
+                                detail: @tr("after you log in, the wallet asks once more; you can remove it later");
+                                enabled: Onboarding.nostr;
+                                checked: Onboarding.nostr && Onboarding.publish;
+                                toggled => { Onboarding.publish = !Onboarding.publish; }
+                            }
+                        }
+                        if !Onboarding.direct: Check {
+                            text: @tr("Start loading blocks right away");
+                            detail: Onboarding.sync-now
+                                ? @tr("while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address")
+                                : @tr("blocks wait until Tor is checked: 1–2 minutes");
+                            checked: Onboarding.sync-now;
+                            toggled => { Onboarding.sync-now = !Onboarding.sync-now; }
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            alignment: start;
+                            Btn { text: @tr("More"); kind: BtnKind.text; clicked => { root.more = !root.more; } }
+                            if root.more: Segmented {
+                                Segment { row: 0; col: 0; text: "Mainnet"; selected: !root.testnet; clicked => { root.testnet = false; } }
+                                Segment { row: 0; col: 1; text: "Testnet"; selected: root.testnet; clicked => { root.testnet = true; } }
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            if Onboarding.step == 3: HorizontalLayout {
+                padding-left: Device.phone ? 16px : 28px;
+                padding-right: Device.phone ? 16px : 28px;
+                padding-top: 10px;
+                Text { text: @tr("Next come the 24 words. The words are the money: write them on paper and show them to no one."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+            }
+            if root.wide: HorizontalLayout {
+                padding-left: 28px;
+                padding-right: 28px;
+                padding-top: 12px;
+                padding-bottom: 16px;
+                spacing: 10px;
+                if Onboarding.step == 2: Btn { text: @tr("Skip the cards"); kind: BtnKind.text; link-arrow: false; clicked => { Onboarding.step = 3; } }
+                Rectangle { horizontal-stretch: 1; }
+                if Onboarding.step >= 1: Btn { text: @tr("Back"); clicked => { root.back(); } }
+                if Onboarding.step == 3: Btn { text: @tr("I have the words"); clicked => { root.restore(); } }
+                // the greeting asks its own question: no main button there
+                if Onboarding.step != 1: Btn { kind: BtnKind.primary; min-width: 140px; text: root.forward-text; clicked => { root.forward(); } }
+            }
+            // a phone: the main button across, the others under it
+            if !root.wide: VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 10px;
+                padding-bottom: 12px;
+                spacing: 8px;
+                if Onboarding.step != 1: Btn { kind: BtnKind.primary; text: root.forward-text; clicked => { root.forward(); } }
+                if Onboarding.step >= 1: HorizontalLayout {
+                    spacing: 8px;
+                    Btn { horizontal-stretch: 1; text: @tr("Back"); clicked => { root.back(); } }
+                    if Onboarding.step == 2: Btn { horizontal-stretch: 2; text: @tr("Skip the cards"); clicked => { Onboarding.step = 3; } }
+                    if Onboarding.step == 3: Btn { horizontal-stretch: 2; text: @tr("I have the words"); clicked => { root.restore(); } }
+                }
+            }
+        }
+    }
+}

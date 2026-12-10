@@ -169,6 +169,34 @@ fn setup_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     Ok(())
 }
 
+/// 0.5.3: the first start before any wallet (`GRINSIGHT_SNAPSHOT_FIRST=1`):
+/// the language, the greeting, the three cards and the choices, wide and on
+/// a phone. Russian unless another language is asked for.
+fn first_start_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
+    let language = std::env::var("GRINSIGHT_SNAPSHOT_LANG").unwrap_or_else(|_| "ru".into());
+    set_language(app, &language);
+    app.set_page(0);
+    app.set_live(true);
+    app.set_has_profile(false);
+    app.show().map_err(|e| e.to_string())?;
+    let onboarding = app.global::<ui::Onboarding>();
+    onboarding.set_open(true);
+    for (width, height) in [(WIDTH, HEIGHT), (390, 844)] {
+        app.global::<Device>().set_phone(width < WIDTH);
+        window.set_size(PhysicalSize::new(width.saturating_mul(scale()), height.saturating_mul(scale())));
+        let screens: [(i32, i32, i32, &str); 7] = [(0, 0, 0, "language"), (1, 0, 0, "hello"), (2, 0, 0, "card-addresses"),
+            (2, 1, 0, "card-privacy"), (2, 2, 0, "card-ways"), (3, 0, 0, "setup"), (3, 0, 2, "setup-by-service")];
+        for (step, card, mode, name) in screens {
+            onboarding.set_step(step);
+            onboarding.set_card(card);
+            onboarding.set_mode(mode);
+            slint::platform::update_timers_and_animations();
+            draw(window, &dir.join(format!("first-{width}-{name}.bmp")))?;
+        }
+    }
+    Ok(())
+}
+
 /// The phone alone (`GRINSIGHT_SNAPSHOT_PHONE_ONLY=1`): the parts of the
 /// wallet page the bar at the bottom picks, the opened mark of the
 /// header, and three windows. Russian unless another language is asked for.
@@ -743,6 +771,9 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
     let app = App::new().map_err(|e| e.to_string())?;
     if std::env::var("GRINSIGHT_SNAPSHOT_OPENING").as_deref() == Ok("1") {
         return opening_screens(&app, &window, dir);
+    }
+    if std::env::var("GRINSIGHT_SNAPSHOT_FIRST").as_deref() == Ok("1") {
+        return first_start_screens(&app, &window, dir);
     }
     if std::env::var("GRINSIGHT_SNAPSHOT_SETUP").as_deref() == Ok("1") {
         return setup_screens(&app, &window, dir);

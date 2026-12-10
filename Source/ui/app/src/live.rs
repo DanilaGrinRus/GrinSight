@@ -2233,6 +2233,13 @@ impl Live {
         app.set_wallet_name(name(tr("wallet", "кошелёк")));
         if status.get("profile").and_then(Value::as_str) == Some("none") {
             app.set_has_profile(false);
+            // 0.5.3: no wallet on the device at all: the first-start window,
+            // from the language when none was chosen yet
+            if crate::wallets::first().is_none_or(|first| crate::wallets::list(&first).is_empty()) {
+                let onboarding = app.global::<crate::ui::Onboarding>();
+                onboarding.set_step(if app.global::<crate::ui::Settings>().get_choose_language() { 0 } else { 1 });
+                onboarding.set_open(true);
+            }
             if cfg!(target_os = "android") {
                 note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
             } else {

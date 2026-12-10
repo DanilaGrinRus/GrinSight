@@ -7585,3 +7585,195 @@ msgstr "{} を開いています…"
 
 msgid "The open wallet is locked; this one opens with its password."
 msgstr "開いていたウォレットはロックされ、このウォレットは自分のパスワードで開きます。"
+
+msgid "Hi! Glad you dropped by."
+msgstr "こんにちは！ようこそ。"
+
+msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
+msgstr "Grin のウォレットです。数分で準備できます。短い画面を3つ進めたら、ウォレットを作成するか単語から復元します。"
+
+msgid "Do you already know Grin?"
+msgstr "Grin はもうご存じですか？"
+
+msgid "Yes, I do"
+msgstr "はい、知っています"
+
+msgid "straight to the setup"
+msgstr "すぐに設定へ"
+
+msgid "No, tell me"
+msgstr "いいえ、教えて"
+
+msgid "3 cards, about a minute"
+msgstr "カード3枚、約1分"
+
+msgid "Grin in short"
+msgstr "Grin のあらまし"
+
+msgid "Setup"
+msgstr "設定"
+
+msgid "You can change it later in Settings."
+msgstr "あとで設定から変更できます。"
+
+msgid "No addresses"
+msgstr "アドレスなし"
+
+msgid "Privacy and Tor"
+msgstr "プライバシーと Tor"
+
+msgid "Three ways"
+msgstr "3つの方法"
+
+msgid "Grin has no addresses"
+msgstr "Grin にはアドレスがありません"
+
+msgid "The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the 24 words."
+msgstr "チェーンには口座がなく、封印されたコイン（アウトプット）だけがあります。各アウトプットは金額を隠し、誰のものかも示しません。ウォレットは自分のアウトプットの鍵を持ち、すべての鍵は24個の単語から生まれます。"
+
+msgid "A payment is a conversation"
+msgstr "支払いは会話です"
+
+msgid "Two wallets exchange a message and sign one transaction together, so the receiver takes part too."
+msgstr "2つのウォレットがメッセージを交換し、1つの取引に一緒に署名します。そのため受け取る側も参加します。"
+
+msgid "And what is grin1…?"
+msgstr "では grin1… とは？"
+
+msgid "Not an address in the chain but a key to reach you over Tor: another wallet finds yours by it. The chain never sees it."
+msgstr "チェーン上のアドレスではなく、Tor であなたに届くための鍵です。他のウォレットはこれであなたのウォレットを見つけます。チェーンには現れません。"
+
+msgid "The 24 words are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
+msgstr "24個の単語こそがお金です。単語を知る人がコインの持ち主であり、単語を失えばコインも失います。"
+
+msgid "What makes Grin private"
+msgstr "Grin がプライベートな理由"
+
+msgid "The Mimblewimble protocol: amounts are hidden, there are no addresses, and the transactions of a block are merged, so it does not show which input went to which output. Tor adds protection on the network."
+msgstr "Mimblewimble プロトコル：金額は隠され、アドレスはなく、ブロック内の取引は統合されるため、どの入力がどの出力に行ったかは見えません。Tor はネットワーク上の保護を加えます。"
+
+msgid "What Tor gives"
+msgstr "Tor でできること"
+
+msgid "nodes and relays don't see your IP address"
+msgstr "ノードやリレーにはあなたの IP アドレスが見えません"
+
+msgid "the other side doesn't see where you are either"
+msgstr "相手にもあなたの居場所は見えません"
+
+msgid "your provider sees only that you use Tor"
+msgstr "プロバイダーには Tor を使っていることしか見えません"
+
+msgid "What Tor does not give"
+msgstr "Tor でできないこと"
+
+msgid "the receiver still knows the amount and that it came from you"
+msgstr "受取人は金額と、あなたからの支払いであることを知っています"
+
+msgid "it does not protect an infected computer"
+msgstr "感染したコンピューターは守れません"
+
+msgid "it is slower and sometimes blocked: then bridges help"
+msgstr "遅く、ときにブロックされます。その場合はブリッジが役立ちます"
+
+msgid "Three ways to pay"
+msgstr "支払いの3つの方法"
+
+msgid "The wallet can do all three; you choose for each payment."
+msgstr "ウォレットは3つすべてに対応しています。支払いごとに選べます。"
+
+msgid "To a contact"
+msgstr "連絡先へ"
+
+msgid "Pick a person from the list: the wallets agree by themselves through encrypted messages."
+msgstr "一覧から相手を選ぶと、ウォレット同士が暗号化メッセージで自動的にやり取りします。"
+
+msgid "By grin1…"
+msgstr "grin1… で"
+
+msgid "Paste the receiver's key: the payment goes straight to their wallet while it is online."
+msgstr "受取人の鍵を貼り付けると、相手のウォレットがオンラインの間に直接届きます。"
+
+msgid "As text (Slatepack)"
+msgstr "テキストで（Slatepack）"
+
+msgid "Copy a block of text and pass it any way: a messenger, mail. It always works."
+msgstr "テキストのブロックをコピーして、メッセンジャーやメールなど好きな方法で渡します。いつでも使えます。"
+
+msgid "by hand"
+msgstr "手動"
+
+msgid "How should the wallet go online?"
+msgstr "ウォレットのネット接続方法は？"
+
+msgid "Everything through Tor"
+msgstr "すべて Tor 経由"
+
+msgid "recommended"
+msgstr "おすすめ"
+
+msgid "Everything directly"
+msgstr "すべて直接"
+
+msgid "faster; nodes see your IP"
+msgstr "速いが、ノードに IP が見える"
+
+msgid "Choose by service"
+msgstr "サービスごとに選ぶ"
+
+msgid "each on its own"
+msgstr "個別に"
+
+msgid "Payments and messages"
+msgstr "支払いとメッセージ"
+
+msgid "Directly"
+msgstr "直接"
+
+msgid "Blocks from Grin nodes"
+msgstr "Grin ノードからのブロック"
+
+msgid "through Tor only together with payments"
+msgstr "Tor は支払いと一緒の場合のみ"
+
+msgid "The board and the exchange are turned on after you log in."
+msgstr "掲示板と取引所はログイン後にオンにします。"
+
+msgid "Tor is blocked here: start with bridges"
+msgstr "ここでは Tor がブロックされている：ブリッジから始める"
+
+msgid "otherwise plain Tor is tried first, then obfs4 and Snowflake"
+msgstr "そうでなければ通常の Tor を試し、次に obfs4 と Snowflake を試します"
+
+msgid "Create a Nostr key: one click"
+msgstr "Nostr の鍵を作成：ワンクリック"
+
+msgid "for messages and payments to contacts; it does not show your wallet address"
+msgstr "メッセージと連絡先への支払い用。ウォレットのアドレスは明かしません"
+
+msgid "Publish my contact so that people can find me"
+msgstr "見つけてもらえるよう連絡先を公開する"
+
+msgid "after you log in, the wallet asks once more; you can remove it later"
+msgstr "ログイン後にもう一度確認します。あとで取り下げられます"
+
+msgid "Start loading blocks right away"
+msgstr "すぐにブロックの読み込みを始める"
+
+msgid "while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address"
+msgstr "Tor の確認中はブロックを直接読み込みます。1〜2分間ノードに IP アドレスが見えます"
+
+msgid "blocks wait until Tor is checked: 1–2 minutes"
+msgstr "Tor の確認が終わるまでブロックは待機：1〜2分"
+
+msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
+msgstr "次は24個の単語です。単語はお金そのもの：紙に書き、誰にも見せないでください。"
+
+msgid "Skip the cards"
+msgstr "カードを飛ばす"
+
+msgid "To the setup"
+msgstr "設定へ"
+
+msgid "I have the words"
+msgstr "単語を持っています"

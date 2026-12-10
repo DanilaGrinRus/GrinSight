@@ -433,6 +433,9 @@ struct State {
     bridge_import_warning: bool,
     // Kept only in this session so a failed manual check can be edited.
     bridge_draft: Option<(Mode, String)>,
+    // 0.5.3: the chain over Tor or not, as the first-start window chose;
+    // set once the automatic setup has put Tor in place
+    chain_wish: Option<bool>,
     mirror: Option<(Route, Option<u64>, Option<u64>)>,
 }
 
@@ -568,6 +571,39 @@ pub(super) fn unlocked(app: &App, status: HostStatus) {
     });
     publish_release_recipe();
     show(app);
+    answer_from_onboarding(app);
+}
+
+/// 0.5.3: the first-start window already answered the questions of the first
+/// unlock: Tor or not, bridges first, and whether blocks load during the check.
+fn answer_from_onboarding(app: &App) {
+    let onboarding = app.global::<crate::ui::Onboarding>();
+    if !onboarding.get_pending() { return; }
+    if STATE.with(|state| state.borrow().setup) != Some(SetupStage::Automatic) { return; }
+    onboarding.set_pending(false);
+    if onboarding.get_direct() {
+        answer_automatic(app, false);
+        return;
+    }
+    if onboarding.get_bridges() != app.global::<ConnectionCheck>().get_blocked() {
+        choose(app, onboarding.get_bridges(), false);
+    }
+    STATE.with(|state| state.borrow_mut().chain_wish = Some(onboarding.get_chain()));
+    answer_automatic(app, true);
+    answer_sync(app, onboarding.get_sync_now());
+}
+
+/// After the automatic setup put Tor in place: the chain as the first-start
+/// window chose, when it differs from what the wallet uses.
+fn apply_chain_wish(app: &App) {
+    let wish = STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        if state.setup != Some(SetupStage::Success) { return None; }
+        let wish = state.chain_wish.take()?;
+        let now = state.status.as_ref().is_some_and(|status| status.sync_over_tor);
+        (wish != now).then_some(wish)
+    });
+    if let Some(on) = wish { set_sync_over_tor(app, on); }
 }
 
 pub(super) fn requires_setup_answer() -> bool {
@@ -1076,6 +1112,7 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
             });
             if target == Route::Direct { check.set_open(false); }
             if app.get_page() != 0 { refresh(app); }
+            apply_chain_wish(app);
         } else {
             if STATE.with(|state| state.borrow().setup == Some(SetupStage::Running)) {
                 fail_setup(app, false);

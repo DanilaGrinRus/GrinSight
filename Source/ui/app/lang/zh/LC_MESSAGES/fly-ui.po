@@ -7585,3 +7585,195 @@ msgstr "正在打开 {}…"
 
 msgid "The open wallet is locked; this one opens with its password."
 msgstr "已打开的钱包已锁定；这个钱包用它自己的密码打开。"
+
+msgid "Hi! Glad you dropped by."
+msgstr "你好！很高兴你来了。"
+
+msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
+msgstr "这是一个 Grin 钱包。几分钟即可就绪：三个简短的窗口，然后创建钱包或用助记词恢复。"
+
+msgid "Do you already know Grin?"
+msgstr "你已经了解 Grin 了吗？"
+
+msgid "Yes, I do"
+msgstr "是的，了解"
+
+msgid "straight to the setup"
+msgstr "直接进入设置"
+
+msgid "No, tell me"
+msgstr "不，介绍一下"
+
+msgid "3 cards, about a minute"
+msgstr "3 张卡片，约一分钟"
+
+msgid "Grin in short"
+msgstr "Grin 简介"
+
+msgid "Setup"
+msgstr "设置"
+
+msgid "You can change it later in Settings."
+msgstr "以后可以在设置中更改。"
+
+msgid "No addresses"
+msgstr "没有地址"
+
+msgid "Privacy and Tor"
+msgstr "隐私与 Tor"
+
+msgid "Three ways"
+msgstr "三种方式"
+
+msgid "Grin has no addresses"
+msgstr "Grin 没有地址"
+
+msgid "The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the 24 words."
+msgstr "区块链里没有账户，只有密封的币：输出。每个输出都隐藏金额，也不显示属于谁。你的钱包保存其输出的密钥，所有密钥都来自 24 个助记词。"
+
+msgid "A payment is a conversation"
+msgstr "付款是一次对话"
+
+msgid "Two wallets exchange a message and sign one transaction together, so the receiver takes part too."
+msgstr "两个钱包交换消息并共同签署一笔交易，因此收款方也要参与。"
+
+msgid "And what is grin1…?"
+msgstr "那 grin1… 是什么？"
+
+msgid "Not an address in the chain but a key to reach you over Tor: another wallet finds yours by it. The chain never sees it."
+msgstr "它不是链上地址，而是通过 Tor 联系你的密钥：别的钱包靠它找到你的钱包。链上永远看不到它。"
+
+msgid "The 24 words are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
+msgstr "24 个助记词就是钱。谁知道这些词，谁就拥有这些币；丢了词，币也就丢了。"
+
+msgid "What makes Grin private"
+msgstr "Grin 为何私密"
+
+msgid "The Mimblewimble protocol: amounts are hidden, there are no addresses, and the transactions of a block are merged, so it does not show which input went to which output. Tor adds protection on the network."
+msgstr "Mimblewimble 协议：金额隐藏，没有地址，同一区块的交易会合并，因此看不出哪个输入去了哪个输出。Tor 在网络层面再加一层保护。"
+
+msgid "What Tor gives"
+msgstr "Tor 能做到的"
+
+msgid "nodes and relays don't see your IP address"
+msgstr "节点和中继看不到你的 IP 地址"
+
+msgid "the other side doesn't see where you are either"
+msgstr "对方也看不到你在哪里"
+
+msgid "your provider sees only that you use Tor"
+msgstr "网络服务商只能看到你在使用 Tor"
+
+msgid "What Tor does not give"
+msgstr "Tor 做不到的"
+
+msgid "the receiver still knows the amount and that it came from you"
+msgstr "收款方仍然知道金额，也知道是你付的"
+
+msgid "it does not protect an infected computer"
+msgstr "它不能保护已感染的电脑"
+
+msgid "it is slower and sometimes blocked: then bridges help"
+msgstr "它更慢，有时会被封锁：这时网桥可以帮忙"
+
+msgid "Three ways to pay"
+msgstr "三种付款方式"
+
+msgid "The wallet can do all three; you choose for each payment."
+msgstr "钱包三种都支持；每次付款时由你选择。"
+
+msgid "To a contact"
+msgstr "付给联系人"
+
+msgid "Pick a person from the list: the wallets agree by themselves through encrypted messages."
+msgstr "从列表中选一个人：两个钱包会通过加密消息自行完成。"
+
+msgid "By grin1…"
+msgstr "通过 grin1…"
+
+msgid "Paste the receiver's key: the payment goes straight to their wallet while it is online."
+msgstr "粘贴收款方的密钥：只要对方钱包在线，付款会直接送达。"
+
+msgid "As text (Slatepack)"
+msgstr "文本方式（Slatepack）"
+
+msgid "Copy a block of text and pass it any way: a messenger, mail. It always works."
+msgstr "复制一段文本，用任何方式发送：聊天软件、邮件。总能用。"
+
+msgid "by hand"
+msgstr "手动"
+
+msgid "How should the wallet go online?"
+msgstr "钱包应如何联网？"
+
+msgid "Everything through Tor"
+msgstr "全部通过 Tor"
+
+msgid "recommended"
+msgstr "推荐"
+
+msgid "Everything directly"
+msgstr "全部直连"
+
+msgid "faster; nodes see your IP"
+msgstr "更快；节点能看到你的 IP"
+
+msgid "Choose by service"
+msgstr "按服务选择"
+
+msgid "each on its own"
+msgstr "分别设置"
+
+msgid "Payments and messages"
+msgstr "付款和消息"
+
+msgid "Directly"
+msgstr "直连"
+
+msgid "Blocks from Grin nodes"
+msgstr "来自 Grin 节点的区块"
+
+msgid "through Tor only together with payments"
+msgstr "仅在付款也走 Tor 时可用"
+
+msgid "The board and the exchange are turned on after you log in."
+msgstr "公告板和兑换在登录后开启。"
+
+msgid "Tor is blocked here: start with bridges"
+msgstr "这里 Tor 被封锁：先用网桥"
+
+msgid "otherwise plain Tor is tried first, then obfs4 and Snowflake"
+msgstr "否则先尝试普通 Tor，再试 obfs4 和 Snowflake"
+
+msgid "Create a Nostr key: one click"
+msgstr "创建 Nostr 密钥：一键完成"
+
+msgid "for messages and payments to contacts; it does not show your wallet address"
+msgstr "用于消息和向联系人付款；不会暴露你的钱包地址"
+
+msgid "Publish my contact so that people can find me"
+msgstr "公开我的联系方式，方便别人找到我"
+
+msgid "after you log in, the wallet asks once more; you can remove it later"
+msgstr "登录后钱包会再确认一次；之后可以撤下"
+
+msgid "Start loading blocks right away"
+msgstr "立即开始下载区块"
+
+msgid "while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address"
+msgstr "检查 Tor 期间区块直连下载：1–2 分钟内节点能看到你的 IP 地址"
+
+msgid "blocks wait until Tor is checked: 1–2 minutes"
+msgstr "区块等待 Tor 检查完成：1–2 分钟"
+
+msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
+msgstr "接下来是 24 个助记词。助记词就是钱：写在纸上，不要给任何人看。"
+
+msgid "Skip the cards"
+msgstr "跳过卡片"
+
+msgid "To the setup"
+msgstr "前往设置"
+
+msgid "I have the words"
+msgstr "我有助记词"

@@ -3875,3 +3875,195 @@ msgstr "Открывается {}…"
 
 msgid "The open wallet is locked; this one opens with its password."
 msgstr "Открытый кошелёк закрыт; этот открывается своим паролем."
+
+msgid "Hi! Glad you dropped by."
+msgstr "Привет! Рад, что заглянул."
+
+msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
+msgstr "Это кошелёк для Grin. Пара минут — и он готов: три коротких окна, потом кошелёк создаётся или восстанавливается по словам."
+
+msgid "Do you already know Grin?"
+msgstr "Ты уже знаком с Grin?"
+
+msgid "Yes, I do"
+msgstr "Да, знаком"
+
+msgid "straight to the setup"
+msgstr "сразу к настройке"
+
+msgid "No, tell me"
+msgstr "Нет, расскажи"
+
+msgid "3 cards, about a minute"
+msgstr "3 карточки, около минуты"
+
+msgid "Grin in short"
+msgstr "Коротко о Grin"
+
+msgid "Setup"
+msgstr "Настройка"
+
+msgid "You can change it later in Settings."
+msgstr "Поменять можно потом в «Настройках»."
+
+msgid "No addresses"
+msgstr "Нет адресов"
+
+msgid "Privacy and Tor"
+msgstr "Приватность и Tor"
+
+msgid "Three ways"
+msgstr "Три способа"
+
+msgid "Grin has no addresses"
+msgstr "В Grin нет адресов"
+
+msgid "The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the 24 words."
+msgstr "В блокчейне нет счетов, только запечатанные монеты — выходы. Каждый скрывает сумму и не говорит, чей он. Кошелёк хранит ключи к своим выходам, а все ключи получаются из 24 слов."
+
+msgid "A payment is a conversation"
+msgstr "Платёж — это разговор"
+
+msgid "Two wallets exchange a message and sign one transaction together, so the receiver takes part too."
+msgstr "Два кошелька обмениваются сообщением и вместе подписывают одну транзакцию, поэтому получатель тоже участвует."
+
+msgid "And what is grin1…?"
+msgstr "А что такое grin1…?"
+
+msgid "Not an address in the chain but a key to reach you over Tor: another wallet finds yours by it. The chain never sees it."
+msgstr "Не адрес в блокчейне, а ключ, чтобы достучаться до тебя через Tor: по нему другой кошелёк находит твой. В цепочке его нет."
+
+msgid "The 24 words are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
+msgstr "24 слова — это и есть деньги. Кто знает слова, тот владеет монетами; потерял слова — потерял монеты."
+
+msgid "What makes Grin private"
+msgstr "Что делает Grin приватным"
+
+msgid "The Mimblewimble protocol: amounts are hidden, there are no addresses, and the transactions of a block are merged, so it does not show which input went to which output. Tor adds protection on the network."
+msgstr "Протокол Mimblewimble: суммы скрыты, адресов нет, а транзакции в блоке склеиваются, так что не видно, какой вход ушёл в какой выход. Tor добавляет защиту на уровне сети."
+
+msgid "What Tor gives"
+msgstr "Что даёт Tor"
+
+msgid "nodes and relays don't see your IP address"
+msgstr "ноды и релеи не видят твой IP-адрес"
+
+msgid "the other side doesn't see where you are either"
+msgstr "собеседник тоже не видит, где ты"
+
+msgid "your provider sees only that you use Tor"
+msgstr "провайдер видит только, что ты пользуешься Tor"
+
+msgid "What Tor does not give"
+msgstr "Чего Tor не даёт"
+
+msgid "the receiver still knows the amount and that it came from you"
+msgstr "получатель всё равно знает сумму и что платил ты"
+
+msgid "it does not protect an infected computer"
+msgstr "не защитит заражённый компьютер"
+
+msgid "it is slower and sometimes blocked: then bridges help"
+msgstr "он медленнее и иногда заблокирован — тогда помогают мосты"
+
+msgid "Three ways to pay"
+msgstr "Три способа заплатить"
+
+msgid "The wallet can do all three; you choose for each payment."
+msgstr "Кошелёк умеет все три; выбираешь для каждого платежа."
+
+msgid "To a contact"
+msgstr "Контакту"
+
+msgid "Pick a person from the list: the wallets agree by themselves through encrypted messages."
+msgstr "Выбираешь человека из списка — кошельки договариваются сами через зашифрованные сообщения."
+
+msgid "By grin1…"
+msgstr "По grin1…"
+
+msgid "Paste the receiver's key: the payment goes straight to their wallet while it is online."
+msgstr "Вставляешь ключ получателя — платёж идёт прямо к его кошельку, пока тот в сети."
+
+msgid "As text (Slatepack)"
+msgstr "Текстом (Slatepack)"
+
+msgid "Copy a block of text and pass it any way: a messenger, mail. It always works."
+msgstr "Копируешь блок текста и пересылаешь как угодно: мессенджер, почта. Работает всегда."
+
+msgid "by hand"
+msgstr "вручную"
+
+msgid "How should the wallet go online?"
+msgstr "Как кошельку выходить в сеть?"
+
+msgid "Everything through Tor"
+msgstr "Всё через Tor"
+
+msgid "recommended"
+msgstr "рекомендую"
+
+msgid "Everything directly"
+msgstr "Всё напрямую"
+
+msgid "faster; nodes see your IP"
+msgstr "быстрее; ноды видят твой IP"
+
+msgid "Choose by service"
+msgstr "Выбрать по службам"
+
+msgid "each on its own"
+msgstr "для каждой отдельно"
+
+msgid "Payments and messages"
+msgstr "Платежи и сообщения"
+
+msgid "Directly"
+msgstr "Напрямую"
+
+msgid "Blocks from Grin nodes"
+msgstr "Блоки от нод Grin"
+
+msgid "through Tor only together with payments"
+msgstr "через Tor — только вместе с платежами"
+
+msgid "The board and the exchange are turned on after you log in."
+msgstr "Доска и биржа включаются после входа."
+
+msgid "Tor is blocked here: start with bridges"
+msgstr "Здесь Tor заблокирован — начинать с мостов"
+
+msgid "otherwise plain Tor is tried first, then obfs4 and Snowflake"
+msgstr "иначе сначала пробуется обычный Tor, потом obfs4 и Snowflake"
+
+msgid "Create a Nostr key: one click"
+msgstr "Создать ключ Nostr — в один клик"
+
+msgid "for messages and payments to contacts; it does not show your wallet address"
+msgstr "для сообщений и платежей контактам; адрес кошелька он не раскрывает"
+
+msgid "Publish my contact so that people can find me"
+msgstr "Опубликовать контакт, чтобы меня могли найти"
+
+msgid "after you log in, the wallet asks once more; you can remove it later"
+msgstr "после входа кошелёк спросит ещё раз; убрать можно потом"
+
+msgid "Start loading blocks right away"
+msgstr "Начать загрузку блоков сразу"
+
+msgid "while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address"
+msgstr "пока проверяется Tor, блоки грузятся напрямую: 1–2 минуты ноды видят твой IP-адрес"
+
+msgid "blocks wait until Tor is checked: 1–2 minutes"
+msgstr "блоки ждут проверки Tor: 1–2 минуты"
+
+msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
+msgstr "Дальше будут 24 слова. Слова — это деньги: запиши их на бумаге и никому не показывай."
+
+msgid "Skip the cards"
+msgstr "Пропустить карточки"
+
+msgid "To the setup"
+msgstr "К настройке"
+
+msgid "I have the words"
+msgstr "У меня есть слова"

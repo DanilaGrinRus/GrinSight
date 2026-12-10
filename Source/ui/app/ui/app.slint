@@ -9,6 +9,7 @@ import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, Con
 import { MyContactCard } from "contact-card.slint";
 import { ModulesWindow, ModulesApart } from "modules.slint";
 import { Welcome, WelcomeSheet } from "welcome.slint";
+import { Onboarding, OnboardingWindow } from "onboarding.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
@@ -32,7 +33,7 @@ export { ConnectionCheck, ConnectionStage, SetupStage }
 export { Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps }
 export { ContactPayment }
 export { StandardKeys }
-export { Commands, CommandHit, Welcome }
+export { Commands, CommandHit, Welcome, Onboarding }
 export { OtherCoins, OtherCoinsError }
 export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft }
 export { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow }
@@ -110,7 +111,15 @@ export component App inherits Window {
         // to another page (the backup of a new wallet): the cover goes
         if root.page != 0 { root.switching = ""; }
         if root.page == 1 && Welcome.armed && Theme.flow {
-            Welcome.armed = false; Welcome.step = 0; Welcome.open = true;
+            // 0.5.3: after the first-start window the connection and the key
+            // are chosen; the first window begins at the board
+            Welcome.armed = false; Welcome.step = Onboarding.answered ? 2 : 0; Welcome.open = true;
+        }
+        // 0.5.3: the Nostr key asked for in the first-start window, made once
+        // the new wallet is open
+        if root.page == 1 && Onboarding.key-due {
+            Onboarding.key-due = false;
+            if !root.identity-made { root.make-identity(); }
         }
     }
     in property <bool> short-password;
@@ -751,6 +760,14 @@ export component App inherits Window {
             create => { root.go-create(); }
             restore => { root.go-restore(); }
             options => { root.open-own(); }
+        }
+        // 0.5.3: the first start on a device without wallets
+        if root.page == 0 && Onboarding.open: OnboardingWindow {
+            width: parent.width;
+            height: parent.height;
+            testnet <=> root.testnet;
+            create => { Onboarding.open = false; Onboarding.pending = true; Onboarding.key-due = Onboarding.nostr; Onboarding.key-quiet = Onboarding.nostr && !Onboarding.publish; Onboarding.answered = true; root.go-create(); }
+            restore => { Onboarding.open = false; Onboarding.pending = true; Onboarding.key-due = Onboarding.nostr; Onboarding.key-quiet = Onboarding.nostr && !Onboarding.publish; Onboarding.answered = true; root.go-restore(); }
         }
         if root.page == 2: CreatePage {
             step: root.create-step;
@@ -1660,7 +1677,7 @@ export component App inherits Window {
             }
         }
         if ConnectionCheck.open: ConnectionCheckSheet { }
-        if Settings.choose-language: Rectangle {
+        if Settings.choose-language && !(root.page == 0 && Onboarding.open): Rectangle {
             background: #000000b0;
             TouchArea { }
             Card {
