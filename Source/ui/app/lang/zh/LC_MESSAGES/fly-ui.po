@@ -5690,9 +5690,6 @@ msgstr "外观、安全、付款、恢复、更新"
 msgid "Hide wallets"
 msgstr "隐藏钱包"
 
-msgid "Wallet {} · other wallets"
-msgstr "钱包 {} · 其他钱包"
-
 msgid "Another wallet"
 msgstr "另一个钱包"
 
@@ -7562,3 +7559,23 @@ msgstr "跳过"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "“开始使用”会在新建或恢复的钱包首次打开时自动出现一次，介绍连接、消息、公告板和交易所。可以在这里再次打开。"
+
+msgid "other wallets"
+msgstr "其他钱包"
+
+msgid "Name of this wallet"
+msgstr "此钱包的名称"
+
+msgid "Save the name"
+msgstr "保存名称"
+
+msgid "It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."
+msgstr "名称与钱包编号（即其文件夹的编号）一起显示：“储蓄 (2)”。名称只保存在此窗口中，不需要密码。"
+
+#. runtime
+msgid "The name is saved."
+msgstr "名称已保存。"
+
+#. runtime
+msgid "The name could not be saved."
+msgstr "名称无法保存。"

@@ -5690,9 +5690,6 @@ msgstr "Apparence, sécurité, paiements, récupération, mises à jour"
 msgid "Hide wallets"
 msgstr "Masquer les portefeuilles"
 
-msgid "Wallet {} · other wallets"
-msgstr "Portefeuille {} · autres portefeuilles"
-
 msgid "Another wallet"
 msgstr "Autre portefeuille"
 
@@ -7562,3 +7559,23 @@ msgstr "Passer"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "« Premiers pas » s’ouvre tout seul une fois, à la première ouverture d’un portefeuille nouveau ou restauré. Il passe par la connexion, les messages, le tableau et l’échange. Vous pouvez le rouvrir ici."
+
+msgid "other wallets"
+msgstr "autres portefeuilles"
+
+msgid "Name of this wallet"
+msgstr "Nom de ce portefeuille"
+
+msgid "Save the name"
+msgstr "Enregistrer le nom"
+
+msgid "It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."
+msgstr "Il s’affiche avec le numéro du portefeuille, celui de son dossier : « Épargne (2) ». Seule cette fenêtre garde le nom ; le mot de passe n’est pas nécessaire."
+
+#. runtime
+msgid "The name is saved."
+msgstr "Le nom est enregistré."
+
+#. runtime
+msgid "The name could not be saved."
+msgstr "Le nom n’a pas pu être enregistré."

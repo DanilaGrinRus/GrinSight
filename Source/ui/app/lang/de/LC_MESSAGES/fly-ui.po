@@ -5690,9 +5690,6 @@ msgstr "Aussehen, Sicherheit, Zahlungen, Wiederherstellung, Updates"
 msgid "Hide wallets"
 msgstr "Wallets ausblenden"
 
-msgid "Wallet {} · other wallets"
-msgstr "Wallet {} · andere Wallets"
-
 msgid "Another wallet"
 msgstr "Anderes Wallet"
 
@@ -7562,3 +7559,23 @@ msgstr "Überspringen"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "„Erste Schritte“ öffnet sich einmal von selbst, wenn eine neue oder wiederhergestellte Wallet zum ersten Mal geöffnet wird. Es führt durch Verbindung, Nachrichten, Brett und Börse. Hier können Sie es wieder öffnen."
+
+msgid "other wallets"
+msgstr "andere Wallets"
+
+msgid "Name of this wallet"
+msgstr "Name dieser Wallet"
+
+msgid "Save the name"
+msgstr "Namen speichern"
+
+msgid "It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."
+msgstr "Er wird mit der Nummer der Wallet angezeigt, der Nummer ihres Ordners: „Ersparnisse (2)“. Nur dieses Fenster speichert den Namen; das Passwort wird nicht gebraucht."
+
+#. runtime
+msgid "The name is saved."
+msgstr "Der Name ist gespeichert."
+
+#. runtime
+msgid "The name could not be saved."
+msgstr "Der Name konnte nicht gespeichert werden."

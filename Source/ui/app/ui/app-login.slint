@@ -495,7 +495,7 @@ export component WalletChooser inherits VerticalLayout {
     Btn {
         enabled: root.enabled;
         leading-icon: Icons.person;
-        text: Wallets.open ? @tr("Hide wallets") : Wallets.list.length > 1 || Wallets.current > 1 ? @tr("Wallet {} · other wallets", Wallets.current) : @tr("Another wallet");
+        text: Wallets.open ? @tr("Hide wallets") : Wallets.list.length > 1 || Wallets.current > 1 ? Wallets.title(Wallets.current) + " · " + @tr("other wallets") : @tr("Another wallet");
         clicked => { Wallets.open = !Wallets.open; }
     }
     if Wallets.open: Card {
@@ -507,9 +507,9 @@ export component WalletChooser inherits VerticalLayout {
                 current: slot.current;
                 testnet: slot.testnet && !slot.unavailable;
                 label: slot.number;
-                name: @tr("Wallet {}", slot.number);
+                name: Wallets.title(slot.number);
                 detail: slot.unavailable ? @tr("This profile is unavailable") : slot.testnet ? "Testnet" : "Mainnet";
-                says: @tr("Wallet {}", slot.number) + " · " + (slot.unavailable ? @tr("This profile is unavailable") : slot.testnet ? "Testnet" : "Mainnet") + (slot.current ? " ✓" : "");
+                says: Wallets.title(slot.number) + " · " + (slot.unavailable ? @tr("This profile is unavailable") : slot.testnet ? "Testnet" : "Mainnet") + (slot.current ? " ✓" : "");
                 clicked => { Wallets.pick(slot.number); }
             }
             if Wallets.can-add: WalletRow {
@@ -533,7 +533,7 @@ export component WalletSwitchSheet inherits Sheet {
     in property <bool> busy;
     private property <string> password;
     callback go(string);
-    title: @tr("Wallet {}", root.number);
+    title: Wallets.title(root.number);
     card-width: 440px;
     Muted { text: @tr("The open wallet locks first. Then this one opens with its password."); wrap: word-wrap; }
     Field {

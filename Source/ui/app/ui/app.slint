@@ -367,6 +367,8 @@ export component App inherits Window {
     callback show-key(string);
     callback import-key(string, string);
     callback delete-wallet(string);
+    // 0.5.3: the name of the open wallet, as the window shows it
+    callback rename-wallet(string);
     in property <string> files-path;
     in property <string> guard-path;
     callback words-closed();
@@ -1365,6 +1367,8 @@ export component App inherits Window {
             change(a, b, c) => { root.change-password(a, b, c); }
             words(p) => { root.show-words(p); }
             delete(p) => { root.delete-wallet(p); }
+            wallet-label: Wallets.names[Wallets.current];
+            rename(name) => { root.rename-wallet(name); }
             files-path: root.files-path;
             guard-path: root.guard-path;
         }

@@ -5690,9 +5690,6 @@ msgstr "外観、セキュリティ、支払い、復元、更新"
 msgid "Hide wallets"
 msgstr "ウォレットを隠す"
 
-msgid "Wallet {} · other wallets"
-msgstr "ウォレット {} · ほかのウォレット"
-
 msgid "Another wallet"
 msgstr "別のウォレット"
 
@@ -7562,3 +7559,23 @@ msgstr "スキップ"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "「はじめに」は、新しく作成または復元したウォレットを初めて開いたときに一度だけ自動で開きます。接続、メッセージ、掲示板、取引所を案内します。ここからもう一度開けます。"
+
+msgid "other wallets"
+msgstr "ほかのウォレット"
+
+msgid "Name of this wallet"
+msgstr "このウォレットの名前"
+
+msgid "Save the name"
+msgstr "名前を保存"
+
+msgid "It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."
+msgstr "名前はウォレットの番号（フォルダーの番号）と一緒に表示されます：「貯金 (2)」。名前はこのウィンドウだけが保存し、パスワードは不要です。"
+
+#. runtime
+msgid "The name is saved."
+msgstr "名前を保存しました。"
+
+#. runtime
+msgid "The name could not be saved."
+msgstr "名前を保存できませんでした。"

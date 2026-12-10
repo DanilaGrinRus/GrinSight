@@ -5690,9 +5690,6 @@ msgstr "모양, 보안, 결제, 복구, 업데이트"
 msgid "Hide wallets"
 msgstr "지갑 숨기기"
 
-msgid "Wallet {} · other wallets"
-msgstr "지갑 {} · 다른 지갑"
-
 msgid "Another wallet"
 msgstr "다른 지갑"
 
@@ -7562,3 +7559,23 @@ msgstr "건너뛰기"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "“시작하기”는 새로 만들거나 복구한 지갑을 처음 열 때 한 번만 자동으로 열립니다. 연결, 메시지, 게시판, 거래소를 안내합니다. 여기에서 다시 열 수 있습니다."
+
+msgid "other wallets"
+msgstr "다른 지갑"
+
+msgid "Name of this wallet"
+msgstr "이 지갑의 이름"
+
+msgid "Save the name"
+msgstr "이름 저장"
+
+msgid "It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."
+msgstr "이름은 지갑 번호(폴더 번호)와 함께 표시됩니다: \"저축 (2)\". 이름은 이 창에만 저장되며 비밀번호는 필요 없습니다."
+
+#. runtime
+msgid "The name is saved."
+msgstr "이름을 저장했습니다."
+
+#. runtime
+msgid "The name could not be saved."
+msgstr "이름을 저장할 수 없습니다."

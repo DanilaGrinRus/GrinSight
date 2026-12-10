@@ -127,7 +127,7 @@ export component Dashboard inherits Rectangle {
     in-out property <bool> phone-details;
     private property <[ContactPayment]> no-payments;
     // with several wallets side by side the header says which one is open
-    private property <string> shown-name: Wallets.list.length > 1 || Wallets.current > 1 ? @tr("Wallet {}", Wallets.current) : root.wallet-name;
+    private property <string> shown-name: Wallets.list.length > 1 || Wallets.current > 1 ? Wallets.title(Wallets.current) : root.wallet-name;
     private property <length> deck-width: min(root.width, 1440px) - 46px;
     private property <length> deck-gap: 12px;
     // 0.5.2 Прибор: the payments' column a little wider

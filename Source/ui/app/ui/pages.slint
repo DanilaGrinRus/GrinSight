@@ -1033,6 +1033,9 @@ export component SecuritySheet inherits Sheet {
     in property <string> done-note;
     callback change(string, string, string);
     callback words(string);
+    // 0.5.3: the name of this wallet, kept by the window only
+    in-out property <string> wallet-label;
+    callback rename(string);
     // deleting the wallet: the password and the owner's word that the 24
     // words are written down (0.5.3; before, two of the words by number)
     callback delete(string);
@@ -1048,6 +1051,13 @@ export component SecuritySheet inherits Sheet {
     private property <bool> stack-fields: root.width < 520px;
     title: @tr("Password and words");
     row-spacing: 8px;
+    Explained { title: @tr("Name of this wallet"); words: @tr("It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."); }
+    HorizontalLayout {
+        spacing: 8px;
+        Field { label: @tr("Name"); text <=> root.wallet-label; input-height: 42px; horizontal-stretch: 1; }
+        VerticalLayout { alignment: end; Btn { text: @tr("Save the name"); enabled: !root.busy; clicked => { root.rename(root.wallet-label); } } }
+    }
+    Rectangle { height: 1px; background: Theme.line; }
     Explained { title: @tr("Change the password"); words: @tr("Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."); }
     Field { label: @tr("Current password"); secret: true; text <=> root.old; input-height: 42px; }
     GridLayout {

@@ -23,6 +23,9 @@ pub(super) fn show_wallets(app: &App) {
         }
     }
     wallets.set_list(model(rows));
+    // 0.5.3: the names by number, for Wallets.title
+    let names = crate::wallets::names(&first);
+    wallets.set_names(model((0..=crate::wallets::MOST).map(|number| SharedString::from(names.get(&number).map_or("", String::as_str))).collect()));
     wallets.set_can_add(crate::wallets::free(&first).is_some_and(|free| !here(free)));
     wallets.set_available(true);
 }
@@ -120,6 +123,21 @@ pub(super) fn wire_wallets(app: &App, notes: Notes) {
     wallets.on_add(move || {
         let Some(app) = weak.upgrade() else { return };
         if let Some(free) = crate::wallets::first().and_then(|first| crate::wallets::free(&first)) { open_wallet(&app, free, &notes); }
+    });
+    // 0.5.3: the open wallet is given a name, or loses it; only the window keeps it
+    let weak = app.as_weak();
+    app.on_rename_wallet(move |name| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(first) = crate::wallets::first() else { return };
+        let number = u32::try_from(app.global::<crate::ui::Wallets>().get_current()).unwrap_or(1);
+        match crate::wallets::rename(&first, number, &name) {
+            Ok(()) => {
+                app.set_sheet_error(SharedString::new());
+                app.set_security_note(tr("The name is saved.", "Имя сохранено.").into());
+            }
+            Err(_) => app.set_sheet_error(tr("The name could not be saved.", "Имя не удалось сохранить.").into()),
+        }
+        show_wallets(&app);
     });
     show_wallets(app);
 }

@@ -2799,9 +2799,6 @@ msgstr "Оформление, безопасность, платежи, восс
 msgid "Hide wallets"
 msgstr "Скрыть кошельки"
 
-msgid "Wallet {} · other wallets"
-msgstr "Кошелёк {} · другие кошельки"
-
 msgid "Another wallet"
 msgstr "Другой кошелёк"
 
@@ -3860,3 +3857,15 @@ msgstr "Пропустить"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "«Начало работы» открывается само один раз — при первом входе в новый или восстановленный кошелёк. Там подключение, сообщения, доска и биржа. Открыть его снова можно здесь."
+
+msgid "other wallets"
+msgstr "другие кошельки"
+
+msgid "Name of this wallet"
+msgstr "Имя этого кошелька"
+
+msgid "Save the name"
+msgstr "Сохранить имя"
+
+msgid "It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."
+msgstr "Имя показывается вместе с номером кошелька — номером его папки: «Сбережения (2)». Имя хранит только это окно; пароль не нужен."
