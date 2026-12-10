@@ -1071,11 +1071,14 @@ export component BoardPanel inherits Card {
         if !Marketplace.board-enabled: VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
-            HorizontalLayout {
-                alignment: center;
-                Rectangle {
-                    max-width: 520px;
-                    horizontal-stretch: 1;
+            // 520 px at most, centred inside: a max-width in the layout would
+            // limit the whole panel and push it to the left
+            Rectangle {
+                height: off-card.preferred-height;
+                off-card := Rectangle {
+                    width: min(parent.width, 520px);
+                    x: (parent.width - self.width) / 2;
+                    height: parent.height;
                     border-radius: Theme.corner(16px);
                     border-width: 1px;
                     border-color: Theme.line-strong;

@@ -275,3 +275,41 @@ fn the_contacts_open_as_an_address_book_in_a_window_of_its_own() {
     let apart = include_str!("live/apart.rs");
     assert!(apart.contains("super::address_book::close();"), "it goes when the wallet locks");
 }
+
+/// 0.5.3: while the chain gauge shows in Лента, the stream still fills the
+/// window: its 520 px limit is drawn inside, not set on the column.
+#[test]
+fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_stream_fills_a_wide_window_while_the_chain_gauge_shows")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.show()?;
+    window.set_size(PhysicalSize::new(1640, 1000));
+    let paint = || {
+        let size = window.size();
+        let mut frame = vec![PremultipliedRgbaColor::default(); (size.width * size.height) as usize];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
+    };
+    app.global::<crate::ui::Theme>().set_flow(true);
+    app.set_page(1);
+    app.set_sheet(0);
+    for at in [1.0f32, 0.5] {
+        let gauge = app.global::<crate::ui::Gauge>();
+        gauge.set_shown(true);
+        gauge.set_at(at);
+        gauge.set_from("4142853".into());
+        gauge.set_to("4144293".into());
+        paint();
+        let add = ElementHandle::find_by_element_id(&app, "Dashboard::flow-add-contact").next()
+            .ok_or_else(|| TestFailure::new("the add-contact button of the people column"))?;
+        let right = add.absolute_position().x + add.size().width;
+        assert!(right > 1640.0 - 60.0, "gauge at {at}: the people column ends at {right}, not at the window's edge");
+    }
+    app.hide()?;
+    Ok(())
+}

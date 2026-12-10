@@ -282,28 +282,34 @@ export component Dashboard inherits Rectangle {
                             }
                             // 0.5.2B: while the chain is being checked, how far it is, in the stream itself
                             if Gauge.shown && Gauge.at < 1: flow-sync := Rectangle {
+                                // 0.5.3: 520 px at most, drawn inside: a max-width here limited the
+                                // whole column, and the stream sat squeezed to the left while it showed
                                 height: 34px;
-                                max-width: 520px;
                                 accessible-role: button;
                                 accessible-label: @tr("Chain checked") + " " + Gauge.from + " – " + Gauge.to;
                                 accessible-value: Gauge.at;
                                 accessible-action-default => { root.open(15); }
-                                VerticalLayout {
-                                    spacing: 6px;
-                                    alignment: center;
-                                    HorizontalLayout {
-                                        spacing: 8px;
-                                        Text { text: @tr("Chain checked"); color: Theme.muted; font-size: 12px; horizontal-stretch: 1; }
-                                        Text { text: Gauge.from + " – " + Gauge.to; color: Gauge.good ? Theme.muted : Theme.warn; font-size: 12px; font-family: "DejaVu Sans Mono"; }
+                                Rectangle {
+                                    x: 0px;
+                                    width: min(parent.width, 520px);
+                                    height: parent.height;
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            Text { text: @tr("Chain checked"); color: Theme.muted; font-size: 12px; horizontal-stretch: 1; }
+                                            Text { text: Gauge.from + " – " + Gauge.to; color: Gauge.good ? Theme.muted : Theme.warn; font-size: 12px; font-family: "DejaVu Sans Mono"; }
+                                        }
+                                        Rectangle {
+                                            height: 3px;
+                                            border-radius: 2px;
+                                            background: Theme.line-strong;
+                                            Rectangle { x: 0px; width: parent.width * max(0, min(1, Gauge.at)); height: parent.height; border-radius: 2px; background: Gauge.good ? Theme.text : Theme.warn; }
+                                        }
                                     }
-                                    Rectangle {
-                                        height: 3px;
-                                        border-radius: 2px;
-                                        background: Theme.line-strong;
-                                        Rectangle { x: 0px; width: parent.width * max(0, min(1, Gauge.at)); height: parent.height; border-radius: 2px; background: Gauge.good ? Theme.text : Theme.warn; }
-                                    }
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.open(15); } }
                                 }
-                                TouchArea { mouse-cursor: pointer; clicked => { root.open(15); } }
                             }
                         }
                         // 0.5.2B-ref: the buttons under the money they move, not across
