@@ -7816,3 +7816,63 @@ msgstr "重新向中继请求"
 
 msgid "Asking the relays…"
 msgstr "正在向中继请求…"
+
+#. runtime
+msgid "Connected to a Grin node"
+msgstr "已连接 Grin 节点"
+
+#. runtime
+msgid "Headers verified"
+msgstr "区块头已验证"
+
+#. runtime
+msgid "Network state collected"
+msgstr "网络状态已收集"
+
+#. runtime
+msgid "Blocks up to the tip"
+msgstr "区块到最新高度"
+
+#. runtime
+msgid "Tip confirmed by public nodes"
+msgstr "最新高度已由公共节点确认"
+
+#. runtime
+msgid "Wallet at the tip"
+msgstr "钱包已到最新高度"
+
+#. runtime
+msgid "in progress"
+msgstr "进行中"
+
+#. runtime
+msgid "going on for {}"
+msgstr "已进行 {}"
+
+#. runtime
+msgid "Until verified"
+msgstr "直到“已验证”"
+
+#. runtime
+msgid "✓ in {}"
+msgstr "✓ 用时 {}"
+
+#. runtime
+msgid "in progress {}"
+msgstr "进行中 {}"
+
+#. runtime
+msgid "up to {}"
+msgstr "至 {}"
+
+#. runtime
+msgid "{} of {} pieces"
+msgstr "{}/{} 块"
+
+#. runtime
+msgid "at block {}"
+msgstr "在区块 {}"
+
+#. runtime
+msgid "not yet"
+msgstr "尚未"

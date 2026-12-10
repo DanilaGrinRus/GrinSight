@@ -839,14 +839,31 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// cannot name different versions.
 pub const APP_VERSION: &str = "0.5.2C";
 
+/// 0.5.3: a number like "4 143 734" is not broken at the end of a line:
+/// the spaces between its groups of digits do not break.
+pub(crate) fn whole_numbers(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    chars.iter().enumerate().map(|(i, &c)| {
+        let between_digits = c == ' ' && i > 0 && chars[i - 1].is_ascii_digit()
+            && chars.get(i + 1).is_some_and(char::is_ascii_digit);
+        if between_digits { '\u{a0}' } else { c }
+    }).collect()
+}
+
+#[cfg(test)]
+#[test]
+fn numbers_stay_whole_and_words_still_break() {
+    assert_eq!(whole_numbers("до 4 143 734 · 2 пира"), "до 4\u{a0}143\u{a0}734 · 2 пира");
+}
+
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
-    let rows: Vec<SyncRow> = sync::rows(facts).into_iter().map(|r| SyncRow { label: r.label.into(), value: r.value.into(), tone: r.tone }).collect();
+    let rows: Vec<SyncRow> = sync::rows(facts).into_iter().map(|r| SyncRow { label: r.label.into(), value: whole_numbers(&r.value).into(), tone: r.tone }).collect();
     app.set_sync_rows(model(rows));
     app.set_search_active(facts.search.as_ref().is_some_and(|s| s.state == "reading"));
     app.set_search_progress(facts.search.as_ref().and_then(sync::Search::fraction).unwrap_or(-1.));
     // the stages of following the network, each as it stands, and what else the chain process says
-    let stages: Vec<SyncRow> = sync::stages(facts).into_iter().map(|r| SyncRow { label: r.label.into(), value: r.value.into(), tone: r.tone }).collect();
+    let stages: Vec<SyncRow> = sync::stages(facts).into_iter().map(|r| SyncRow { label: r.label.into(), value: whole_numbers(&r.value).into(), tone: r.tone }).collect();
     app.set_sync_stages(model(stages));
     app.set_sync_rest(model(sync::chain_rest(facts).into_iter().map(SharedString::from).collect()));
     // the state of both Tors, said outright
@@ -972,6 +989,7 @@ fn sample_facts() -> sync::Facts {
     let part = |phase: &str| sync::Part { configured: true, phase: phase.into(), starts: 1, ..sync::Part::default() };
     sync::Facts {
         sync_phases: None,
+        sync_steps: None,
         genesis: Default::default(),
         maturity: Default::default(),
         answered: true,

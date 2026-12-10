@@ -117,12 +117,14 @@ pub(super) fn apply(app: &App, mut view: View) {
     let chain = view.sync.state.as_deref().map(|state| (state, view.sync.wallet_height, view.sync.selected_height));
     let chain = chain.filter(|(state, _, _)| *state != "at_tip" || view.balance.is_some());
     let (chip, good, line) = chain_chip(chain, view.sync.chain.configured, searching, coming);
-    let time = with(|f| {
+    let (time, clock) = with(|f| {
         let opened = *f.opened_at.get_or_insert_with(Instant::now);
-        let (time, took) = opening_time(good, opened.elapsed().as_secs(), f.synced_after);
+        let since = opened.elapsed().as_secs();
+        let (time, took) = opening_time(good, since, f.synced_after);
         f.synced_after = took;
-        time
+        (time, span_words(took.unwrap_or(since)))
     });
+    app.global::<crate::ui::Gauge>().set_clock(clock.into());
     app.set_verified_chip(chip.into());
     let scale = chain.and_then(|(state, wallet, selected)| {
         let at = wallet?;

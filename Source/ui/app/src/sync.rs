@@ -117,9 +117,109 @@ impl Search {
     }
 }
 
+/// 0.5.3: the first arrival at each step of this run, in the order the
+/// window lists them (a node, headers, state, blocks, the tip confirmed,
+/// the wallet at the tip), and how long the run has gone on.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Steps {
+    pub marks: [Option<u64>; 6],
+    pub now_ms: Option<u64>,
+}
+
+const STEP_KEYS: [&str; 6] = ["peer", "headers", "state", "blocks", "quorum", "wallet"];
+
+pub(crate) fn phase_steps(value: &serde_json::Value) -> Option<Steps> {
+    let phases = value.as_object()?;
+    let mut steps = Steps { now_ms: phases.get("now_ms").and_then(serde_json::Value::as_u64), ..Steps::default() };
+    for (slot, key) in steps.marks.iter_mut().zip(STEP_KEYS) {
+        *slot = phases.get(key).and_then(|mark| mark.get("elapsed_ms")).and_then(serde_json::Value::as_u64);
+    }
+    Some(steps)
+}
+
+/// A span of the run: tenths of a second under a minute, minutes after.
+fn duration_words(ms: u64) -> String {
+    if ms >= 60_000 {
+        return crate::live::span_words(ms / 1000);
+    }
+    let tenths = ms.saturating_add(50) / 100;
+    format!("{}{}{} {}", tenths / 10, tr(".", ","), tenths % 10, tr("s", "с"))
+}
+
+/// 0.5.3: while the wallet is not at the tip yet, the way to «Verified» as a
+/// list: each step with the time it was reached at, the one worked on with
+/// its own running time and what it has got so far, and the time in all.
+fn step_rows(f: &Facts, steps: &Steps) -> Vec<Row> {
+    let names = [
+        tr("Connected to a Grin node", "Связь с нодой Grin"),
+        tr("Headers verified", "Заголовки проверены"),
+        tr("Network state collected", "Состояние сети собрано"),
+        tr("Blocks up to the tip", "Блоки до вершины"),
+        tr("Tip confirmed by public nodes", "Вершина подтверждена публичными нодами"),
+        tr("Wallet at the tip", "Кошелёк на вершине"),
+    ];
+    let told = said(&f.chain.problem);
+    let total = steps.now_ms.map_or_else(|| tr("in progress", "идёт").to_owned(),
+        |ms| fill(tr("going on for {}", "идёт {}"), &[&duration_words(ms)]));
+    let mut out = vec![row(tr("Until verified", "До «Проверено»"), total, 1)];
+    // the step worked on: the first not reached; its time runs from the
+    // last step reached before it
+    let current = steps.marks.iter().position(Option::is_none);
+    for (i, name) in names.into_iter().enumerate() {
+        let (value, tone) = match steps.marks[i] {
+            Some(ms) => (fill(tr("✓ in {}", "✓ за {}"), &[&duration_words(ms)]), 1),
+            None if Some(i) == current => {
+                let since = steps.marks[..i].iter().flatten().max().copied().unwrap_or(0);
+                let mut words = steps.now_ms.map_or_else(|| tr("in progress", "идёт").to_owned(),
+                    |now| fill(tr("in progress {}", "идёт {}"), &[&duration_words(now.saturating_sub(since))]));
+                let got = match i {
+                    1 => told.headers.map(|at| fill(tr("up to {}", "до {}"), &[&spaced(at)])),
+                    2 => told.collecting.map(|(have, all)| fill(tr("{} of {} pieces", "{} из {} частей"), &[&have.to_string(), &all.to_string()])),
+                    3 => told.blocks.map(|(at, _)| fill(tr("at block {}", "на блоке {}"), &[&spaced(at)])),
+                    _ => None,
+                };
+                if let Some(got) = got {
+                    words.push_str(" · ");
+                    words.push_str(&got);
+                }
+                (words, 1)
+            }
+            None => (tr("not yet", "ещё нет").to_owned(), 0),
+        };
+        out.push(row(name, value, tone));
+    }
+    out
+}
+
+/// The chain process's statements, split at "; " but never inside brackets:
+/// "no node is connected (65 known; last at …)" is one statement.
+fn statements(problem: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let (mut depth, mut start) = (0usize, 0usize);
+    let bytes = problem.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'(' => depth = depth.saturating_add(1),
+            b')' => depth = depth.saturating_sub(1),
+            b';' if depth == 0 && bytes.get(i + 1) == Some(&b' ') => {
+                out.push(problem[start..i].trim());
+                start = i + 2;
+                i += 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out.push(problem[start..].trim());
+    out.retain(|part| !part.is_empty());
+    out
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Facts {
     pub sync_phases: Option<String>,
+    pub sync_steps: Option<Steps>,
     pub genesis: GenesisDetails,
     pub maturity: MaturityDetails,
     /// `host.status` answered at all.
@@ -427,8 +527,13 @@ pub(crate) fn rows(f: &Facts) -> Vec<Row> {
     out.extend(LAYOUT_NOTICE.get().map(layout_notice_row));
     out.extend(history_row(f));
     out.extend(f.checkpoint.rows());
-    if let Some(stamps) = &f.sync_phases {
-        out.push(row(tr("First sync milestones", "Этапы этого запуска"), stamps.clone(), 0));
+    // 0.5.3: the steps one by one until the wallet is at the tip; after
+    // that the run in one line
+    match f.sync_steps.as_ref().filter(|steps| steps.marks[5].is_none() && f.chain.phase == "ready") {
+        Some(steps) => out.extend(step_rows(f, steps)),
+        None => if let Some(stamps) = &f.sync_phases {
+            out.push(row(tr("First sync milestones", "Этапы этого запуска"), stamps.clone(), 0));
+        },
     }
     if f.chain.phase == "ready" {
         let detail = &f.chain.problem;
@@ -579,7 +684,7 @@ fn tip_why_words(said: &str) -> Option<(String, i32)> {
 
 fn said(problem: &str) -> Said {
     let mut out = Said::default();
-    for part in problem.split("; ").map(str::trim).filter(|part| !part.is_empty()) {
+    for part in statements(problem) {
         if part == "verifying the stored headers" {
             out.stored = true;
         } else if part == "converting the saved genesis history" {
@@ -752,7 +857,7 @@ pub(crate) fn chain_words(f: &Facts) -> Vec<String> {
     if !f.answered || f.chain.phase != "ready" {
         return Vec::new();
     }
-    f.chain.problem.split("; ").map(str::trim).filter(|part| {
+    statements(&f.chain.problem).into_iter().filter(|part| {
         if part.starts_with("the tip is confirmed by public nodes") {
             return f.selected_height.is_some() && f.confirmed_time.is_some() && said(&f.chain.problem).headers == f.selected_height;
         }
@@ -2316,6 +2421,43 @@ fn phase_details_distinguish_an_observed_zero_from_an_unreached_milestone() {
     let facts = Facts { answered: true, sync_phases: summary.clone(), ..Facts::default() };
     assert!(rows(&facts).iter().any(|r| Some(&r.value) == summary.as_ref() && r.tone == 0));
     assert!(phase_summary(&serde_json::json!({"wallet":null})).is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn the_way_to_verified_is_a_list_with_running_times_until_the_wallet_is_at_the_tip() {
+    let mark = |ms: u64| serde_json::json!({"elapsed_ms": ms, "p2p_payload_bytes": 0, "peers": 2});
+    let value = serde_json::json!({"peer": mark(17_600), "headers": mark(17_600), "state": null, "blocks": null,
+        "quorum": mark(20_300), "wallet": null, "now_ms": 84_000});
+    let mut f = Facts {
+        answered: true,
+        sync_phases: phase_summary(&value),
+        sync_steps: phase_steps(&value),
+        chain: Part { configured: true, phase: "ready".into(),
+            problem: "headers verified to 4143723 from a built-in starting point (4115520); collecting the state at 4140720: 288 of 308 pieces; no node is connected (65 known; last at 10:39)".into(),
+            ..Part::default() },
+        ..Facts::default()
+    };
+    let shown = rows(&f);
+    let value_of = |label: &str| shown.iter().find(|r| r.label == label).map(|r| r.value.clone());
+    assert_eq!(value_of("Until verified").as_deref(), Some("going on for 1 min 24 s"));
+    assert_eq!(value_of("Connected to a Grin node").as_deref(), Some("✓ in 17.6 s"));
+    // the state is worked on: its time runs from the last step reached before it
+    assert_eq!(value_of("Network state collected").as_deref(), Some("in progress 1 min 03 s · 288 of 308 pieces"));
+    assert_eq!(value_of("Blocks up to the tip").as_deref(), Some("not yet"));
+    assert_eq!(value_of("Tip confirmed by public nodes").as_deref(), Some("✓ in 20.3 s"));
+    assert!(value_of("First sync milestones").is_none());
+    // a statement with "; " inside its brackets is one line
+    assert!(chain_words(&f).iter().any(|line| line == "no node is connected (65 known; last at 10:39)"));
+    assert_eq!(statements("a; b (c; d); e"), vec!["a", "b (c; d)", "e"]);
+    // at the tip: the run in one line again
+    let done = serde_json::json!({"peer": mark(17_600), "headers": mark(17_600), "state": mark(70_000), "blocks": mark(90_000),
+        "quorum": mark(20_300), "wallet": mark(95_000), "now_ms": 96_000});
+    f.sync_steps = phase_steps(&done);
+    f.sync_phases = phase_summary(&done);
+    let shown = rows(&f);
+    assert!(shown.iter().any(|r| r.label == "First sync milestones"));
+    assert!(!shown.iter().any(|r| r.label == "Until verified"));
 }
 
 #[cfg(test)]

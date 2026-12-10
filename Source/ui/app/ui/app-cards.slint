@@ -59,6 +59,8 @@ export component BalanceCard inherits Card {
                 padding-top: 2px;
                 padding-bottom: 2px;
                 VerticalLayout { alignment: center; WalletStatusChip { text: root.verified-chip; verified: root.verified-good; } }
+                // 0.5.3: the time of this opening runs on to the first «Verified»
+                if Gauge.clock != "": Text { text: Gauge.clock; color: root.verified-good ? Theme.muted : Theme.warn; font-family: "DejaVu Sans Mono"; font-size: 12px; vertical-alignment: center; wrap: no-wrap; horizontal-stretch: 0; }
                 // 0.5.2: one line whatever it says: a status of another length no
                 // longer makes the card taller or shorter and the window jump.
                 // 0.5.2B-ref: while the chain is checked the scale stands here, in
@@ -72,6 +74,7 @@ export component BalanceCard inherits Card {
                 HorizontalLayout {
                     spacing: 10px;
                     VerticalLayout { alignment: center; WalletStatusChip { text: root.verified-chip; verified: root.verified-good; } }
+                    if Gauge.clock != "": Text { text: Gauge.clock; color: root.verified-good ? Theme.muted : Theme.warn; font-family: "DejaVu Sans Mono"; font-size: 12px; vertical-alignment: center; wrap: no-wrap; }
                     Rectangle { horizontal-stretch: 1; }
                     Text { text: @tr("Details") + " ›"; color: Theme.muted; font-size: 13px; vertical-alignment: center; }
                 }

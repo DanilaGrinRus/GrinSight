@@ -7816,3 +7816,63 @@ msgstr "릴레이에 다시 요청"
 
 msgid "Asking the relays…"
 msgstr "릴레이에 요청 중…"
+
+#. runtime
+msgid "Connected to a Grin node"
+msgstr "Grin 노드에 연결됨"
+
+#. runtime
+msgid "Headers verified"
+msgstr "헤더 검증됨"
+
+#. runtime
+msgid "Network state collected"
+msgstr "네트워크 상태 수집됨"
+
+#. runtime
+msgid "Blocks up to the tip"
+msgstr "최신 블록까지"
+
+#. runtime
+msgid "Tip confirmed by public nodes"
+msgstr "공개 노드가 최신 블록 확인"
+
+#. runtime
+msgid "Wallet at the tip"
+msgstr "지갑이 최신 블록에 도달"
+
+#. runtime
+msgid "in progress"
+msgstr "진행 중"
+
+#. runtime
+msgid "going on for {}"
+msgstr "{}째 진행 중"
+
+#. runtime
+msgid "Until verified"
+msgstr "‘검증됨’까지"
+
+#. runtime
+msgid "✓ in {}"
+msgstr "✓ {} 만에"
+
+#. runtime
+msgid "in progress {}"
+msgstr "진행 중 {}"
+
+#. runtime
+msgid "up to {}"
+msgstr "{}까지"
+
+#. runtime
+msgid "{} of {} pieces"
+msgstr "{}/{} 조각"
+
+#. runtime
+msgid "at block {}"
+msgstr "블록 {}"
+
+#. runtime
+msgid "not yet"
+msgstr "아직"

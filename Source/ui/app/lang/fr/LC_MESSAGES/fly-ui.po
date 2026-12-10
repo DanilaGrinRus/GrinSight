@@ -7816,3 +7816,63 @@ msgstr "Redemander aux relais"
 
 msgid "Asking the relays…"
 msgstr "Demande aux relais…"
+
+#. runtime
+msgid "Connected to a Grin node"
+msgstr "Connecté à un nœud Grin"
+
+#. runtime
+msgid "Headers verified"
+msgstr "En-têtes vérifiés"
+
+#. runtime
+msgid "Network state collected"
+msgstr "État du réseau collecté"
+
+#. runtime
+msgid "Blocks up to the tip"
+msgstr "Blocs jusqu’au sommet"
+
+#. runtime
+msgid "Tip confirmed by public nodes"
+msgstr "Sommet confirmé par des nœuds publics"
+
+#. runtime
+msgid "Wallet at the tip"
+msgstr "Portefeuille au sommet"
+
+#. runtime
+msgid "in progress"
+msgstr "en cours"
+
+#. runtime
+msgid "going on for {}"
+msgstr "en cours depuis {}"
+
+#. runtime
+msgid "Until verified"
+msgstr "Jusqu’à « Vérifié »"
+
+#. runtime
+msgid "✓ in {}"
+msgstr "✓ en {}"
+
+#. runtime
+msgid "in progress {}"
+msgstr "en cours {}"
+
+#. runtime
+msgid "up to {}"
+msgstr "jusqu’à {}"
+
+#. runtime
+msgid "{} of {} pieces"
+msgstr "{} sur {} morceaux"
+
+#. runtime
+msgid "at block {}"
+msgstr "au bloc {}"
+
+#. runtime
+msgid "not yet"
+msgstr "pas encore"

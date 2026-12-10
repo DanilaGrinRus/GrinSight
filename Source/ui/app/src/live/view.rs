@@ -314,6 +314,7 @@ pub(super) fn gather_from(
     if !opening {
         if let Ok(status) = call("paycore.chain.checkpoint_control", json!({"request":{"action":"status"}})) {
             view.sync.sync_phases = status.get("sync_phases").and_then(crate::sync::phase_summary);
+            view.sync.sync_steps = status.get("sync_phases").and_then(crate::sync::phase_steps);
             view.sync.genesis = crate::sync::GenesisDetails::read(&status);
             view.sync.maturity = crate::sync::MaturityDetails::read(&status);
             view.sync.checkpoint = checkpoint::Summary::read(&status);

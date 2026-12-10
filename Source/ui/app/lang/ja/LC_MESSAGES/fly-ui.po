@@ -7816,3 +7816,63 @@ msgstr "リレーにもう一度問い合わせる"
 
 msgid "Asking the relays…"
 msgstr "リレーに問い合わせ中…"
+
+#. runtime
+msgid "Connected to a Grin node"
+msgstr "Grin ノードに接続"
+
+#. runtime
+msgid "Headers verified"
+msgstr "ヘッダー検証済み"
+
+#. runtime
+msgid "Network state collected"
+msgstr "ネットワーク状態を収集済み"
+
+#. runtime
+msgid "Blocks up to the tip"
+msgstr "最新ブロックまで"
+
+#. runtime
+msgid "Tip confirmed by public nodes"
+msgstr "公開ノードが最新ブロックを確認"
+
+#. runtime
+msgid "Wallet at the tip"
+msgstr "ウォレットが最新ブロックに到達"
+
+#. runtime
+msgid "in progress"
+msgstr "進行中"
+
+#. runtime
+msgid "going on for {}"
+msgstr "{} 経過"
+
+#. runtime
+msgid "Until verified"
+msgstr "「検証済み」まで"
+
+#. runtime
+msgid "✓ in {}"
+msgstr "✓ {} で完了"
+
+#. runtime
+msgid "in progress {}"
+msgstr "進行中 {}"
+
+#. runtime
+msgid "up to {}"
+msgstr "{} まで"
+
+#. runtime
+msgid "{} of {} pieces"
+msgstr "{}/{} 個"
+
+#. runtime
+msgid "at block {}"
+msgstr "ブロック {}"
+
+#. runtime
+msgid "not yet"
+msgstr "まだ"

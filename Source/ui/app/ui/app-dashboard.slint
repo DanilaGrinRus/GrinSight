@@ -196,6 +196,8 @@ export component Dashboard inherits Rectangle {
                             alignment: end;
                             VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.verified-good ? Theme.state-ok : Theme.warn; } }
                             Text { text: root.verified-chip; color: root.verified-good ? Theme.muted : Theme.warn; font-size: 13px; vertical-alignment: center; horizontal-stretch: 0; }
+                            // 0.5.3: the time of this opening, on to the first «Verified»
+                            if Gauge.clock != "": Text { text: Gauge.clock; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; vertical-alignment: center; horizontal-stretch: 0; }
                             if root.network != "": VerticalLayout { alignment: center; horizontal-stretch: 0; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 22px; } }
                         }
                         flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { root.open(15); } }

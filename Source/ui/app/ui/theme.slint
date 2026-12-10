@@ -118,6 +118,9 @@ export global Gauge {
     in-out property <string> to;
     in-out property <float> at;
     in-out property <bool> good;
+    // 0.5.3: how long this opening has gone on, until the first «Verified»;
+    // after it, how long that took. Beside the mark, whatever is shown there.
+    in-out property <string> clock;
 }
 
 // 0.4.9A: the parts of the money under the large amount, as numbers in

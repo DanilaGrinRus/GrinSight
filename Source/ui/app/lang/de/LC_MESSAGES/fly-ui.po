@@ -7816,3 +7816,63 @@ msgstr "Relays erneut abfragen"
 
 msgid "Asking the relays…"
 msgstr "Relays werden abgefragt…"
+
+#. runtime
+msgid "Connected to a Grin node"
+msgstr "Mit einem Grin-Node verbunden"
+
+#. runtime
+msgid "Headers verified"
+msgstr "Header geprüft"
+
+#. runtime
+msgid "Network state collected"
+msgstr "Netzwerkzustand gesammelt"
+
+#. runtime
+msgid "Blocks up to the tip"
+msgstr "Blöcke bis zur Spitze"
+
+#. runtime
+msgid "Tip confirmed by public nodes"
+msgstr "Spitze von öffentlichen Nodes bestätigt"
+
+#. runtime
+msgid "Wallet at the tip"
+msgstr "Wallet an der Spitze"
+
+#. runtime
+msgid "in progress"
+msgstr "läuft"
+
+#. runtime
+msgid "going on for {}"
+msgstr "läuft seit {}"
+
+#. runtime
+msgid "Until verified"
+msgstr "Bis „Geprüft“"
+
+#. runtime
+msgid "✓ in {}"
+msgstr "✓ nach {}"
+
+#. runtime
+msgid "in progress {}"
+msgstr "läuft {}"
+
+#. runtime
+msgid "up to {}"
+msgstr "bis {}"
+
+#. runtime
+msgid "{} of {} pieces"
+msgstr "{} von {} Teilen"
+
+#. runtime
+msgid "at block {}"
+msgstr "bei Block {}"
+
+#. runtime
+msgid "not yet"
+msgstr "noch nicht"
