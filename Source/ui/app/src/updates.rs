@@ -37,6 +37,8 @@ struct Selection {
 
 struct Context {
     dir: PathBuf,
+    /// 0.5.3 (T4): Tor's state, shared with the check for a new release
+    tor: PathBuf,
     helper: PathBuf,
     target: Target,
     selection: Mutex<Option<Selection>>,
@@ -64,6 +66,18 @@ fn cancel_active(ctx: &Context) {
             cancel.store(true, Ordering::Relaxed);
         }
     }
+}
+
+/// 0.5.3 (T4): one folder for the state of Tor that the check for a new
+/// release and the updater both use: the same entry relays and directory,
+/// not two of each. The folders each of them kept before are let go.
+pub(crate) fn shared_tor(root: &Path) -> PathBuf {
+    for old in [root.join("release-check").join("tor"), root.join("updates").join("tor")] {
+        if old.is_dir() {
+            let _ = std::fs::remove_dir_all(&old);
+        }
+    }
+    root.join("release-tor")
 }
 
 fn open_lock(dir: &Path) -> io::Result<File> {
@@ -298,6 +312,7 @@ fn process(
     let recipe = crate::live::release_recipe().filter(|(direct, _)| *direct == chosen.direct)
         .ok_or(Failure::Network)?;
     std::fs::create_dir_all(&ctx.dir).map_err(|_| Failure::Storage)?;
+    std::fs::create_dir_all(&ctx.tor).map_err(|_| Failure::Storage)?;
     let bridges = tempfile::NamedTempFile::new_in(&ctx.dir).map_err(|_| Failure::Storage)?;
     std::fs::write(bridges.path(), recipe.1.as_bytes()).map_err(|_| Failure::Storage)?;
     let mut cmd = Command::new(&ctx.helper);
@@ -308,6 +323,7 @@ fn process(
         .arg(if chosen.direct { "direct" } else { "tor" })
         .arg(&chosen.version)
         .arg(ctx.target.asset().kind())
+        .arg(&ctx.tor)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -731,8 +747,10 @@ pub(crate) fn wire(app: &App, args: &Args) -> Option<Watch> {
     }
     news.set_update_capable(true);
     news.set_update_phase(UpdatePhase::Idle);
+    let tor = shared_tor(root);
     let ctx = Arc::new(Context {
         dir,
+        tor,
         helper,
         target,
         selection: Mutex::new(None),

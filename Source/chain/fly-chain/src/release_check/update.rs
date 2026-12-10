@@ -148,14 +148,21 @@ struct Update<'a> {
     phase: Phase,
     directory: &'a Path,
     bridges: &'a Path,
+    /// 0.5.3 (T4): where Tor keeps its state: shared with the check for a
+    /// new release, so that both use the same entry relays and directory
+    tor: &'a Path,
     direct: bool,
     version: &'a str,
     asset: Asset,
 }
 
 fn options(args: &[String]) -> Result<Update<'_>> {
-    let [_, phase, directory, bridges, route, version, kind] = args else {
-        return Err(Problem::Refused);
+    // 0.5.3 (T4): an eighth word names the shared folder of Tor; without
+    // it Tor keeps its state in the folder of the updates, as before
+    let (phase, directory, bridges, route, version, kind, tor) = match args {
+        [_, phase, directory, bridges, route, version, kind] => (phase, directory, bridges, route, version, kind, directory),
+        [_, phase, directory, bridges, route, version, kind, tor] => (phase, directory, bridges, route, version, kind, tor),
+        _ => return Err(Problem::Refused),
     };
     let phase = match phase.as_str() {
         "check" => Phase::Check,
@@ -179,6 +186,7 @@ fn options(args: &[String]) -> Result<Update<'_>> {
         asset,
         directory: directory.as_ref(),
         bridges: bridges.as_ref(),
+        tor: tor.as_ref(),
     })
 }
 
@@ -230,7 +238,7 @@ impl Route {
         let bridges = read_bridges(config.bridges)
             .filter(|bridges| !bridges.is_empty())
             .ok_or(Problem::Network)?;
-        let directory = config.directory.to_owned();
+        let directory = config.tor.to_owned();
         let tor = wait_for_route("update-tor", TOR_BOOT, cancelled, move || {
             Tor::start_through(&directory, TOR_BOOT, &bridges, &own_program())
                 .map_err(|_| AssetError::Network)
@@ -827,6 +835,7 @@ mod tests {
             phase: Phase::Check,
             directory: Path::new(""),
             bridges: Path::new(""),
+            tor: Path::new(""),
             direct: false,
             version: LATEST,
             asset: Asset::WindowsPortable,
@@ -906,6 +915,7 @@ mod tests {
             phase: Phase::Check,
             directory: dir.path(),
             bridges: &bridges,
+            tor: dir.path(),
             direct: false,
             version: LATEST,
             asset: Asset::WindowsPortable,
