@@ -411,9 +411,9 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>) -> Result<Way, String> {
         let conn = match &setup.dial {
             Dial::Routed(route) => route.connect_cancellable(to, REACH_WITHIN, Some(&|| stop.stopped())).map_err(|error| error.to_string()),
             _ => open(&mut setup.dial, &setup.off, stop, &to.ip().to_string(), to.port())
-                .and_then(|at| {
+                .and_then(|(stream, _)| {
                     stop.check()?;
-                    crate::net::connect(&at, REACH_WITHIN).map_err(|_| "no connection".to_string())
+                    Ok(stream)
                 }),
         };
         let result = conn.and_then(|conn| stop.track(conn).map_err(|e| e.to_string()))

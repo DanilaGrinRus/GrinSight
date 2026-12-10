@@ -7932,3 +7932,46 @@ msgstr "Ces mots sont aussi utilisés dans un autre portefeuille"
 #. runtime
 msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
 msgstr "Des clés de ces mots que ce portefeuille n’a pas données sont apparues dans la chaîne : un autre portefeuille (grin-wallet ou un second GrinSight) utilise les mêmes mots. Ce portefeuille est passé au-delà de ces clés. Ne gardez pas les deux ouverts en même temps : deux portefeuilles peuvent donner la même clé, et un paiement peut échouer."
+
+msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
+msgstr "La carte indique « {} ». Comment les autres doivent-ils vous voir ? Saisissez un nom ci-dessous, il sera gardé pour les prochaines cartes."
+
+msgid "Do not ask again"
+msgstr "Ne plus demander"
+
+msgid "Keep this name"
+msgstr "Garder ce nom"
+
+msgid "With my message key: to move the profile to another device"
+msgstr "Avec ma clé de messages : pour transférer le profil vers un autre appareil"
+
+msgid "The file then holds the key to your messages. A password of the file is needed; keep the file as you keep the words."
+msgstr "Le fichier contient alors la clé de vos messages. Un mot de passe du fichier est nécessaire ; gardez le fichier comme vous gardez les mots."
+
+msgid "Give the file a password to carry the key."
+msgstr "Donnez un mot de passe au fichier pour y mettre la clé."
+
+msgid "Wallet password, to take a message key from the book"
+msgstr "Mot de passe du portefeuille, pour reprendre une clé de messages du carnet"
+
+msgid "Only if the book was saved with the message key. The key from the book takes the place of this wallet's key: contacts compare the check code again."
+msgstr "Seulement si le carnet a été enregistré avec la clé de messages. La clé du carnet remplace celle de ce portefeuille : les contacts comparent à nouveau le code de vérification."
+
+msgid "Wallet password"
+msgstr "Mot de passe du portefeuille"
+
+#. runtime
+msgid "To carry the message key, give the file a password and enter the wallet's password"
+msgstr "Pour transférer la clé de messages, donnez un mot de passe au fichier et saisissez celui du portefeuille"
+
+#. runtime
+msgid "A message key may only come in a sealed book"
+msgstr "Une clé de messages n’est acceptée que dans un carnet scellé"
+
+#. runtime
+msgid "The book carries a message key: to put it into this wallet, bring the book again with the wallet's password."
+msgstr "Le carnet contient une clé de messages : pour la mettre dans ce portefeuille, chargez à nouveau le carnet avec le mot de passe du portefeuille."
+
+#. runtime
+msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
+msgstr "La clé de messages du carnet est maintenant dans ce portefeuille. Ne l’utilisez plus sur l’autre appareil."

@@ -44,8 +44,9 @@ export component AddressBookWindow inherits Window {
                     private property <bool> matches: root.search == "" || Find.matches(c.name, root.search);
                     visible: self.matches;
                     height: self.matches ? 52px : 0px;
-                    border-radius: Theme.corner(10px);
-                    background: row-touch.has-hover ? Theme.soft : c.unread > 0 ? Theme.accent.with-alpha(0.14) : transparent;
+                    // 0.5.3 (D2): as in Лента's list of people
+                    border-radius: 12px;
+                    background: row-touch.has-hover ? Theme.card : transparent;
                     accessible-role: button;
                     accessible-label: c.name;
                     accessible-action-default => { root.chat(i); }
@@ -53,13 +54,15 @@ export component AddressBookWindow inherits Window {
                     if self.matches: HorizontalLayout {
                         padding-left: 8px;
                         padding-right: 8px;
-                        spacing: 10px;
-                        VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 34px; } }
+                        spacing: 12px;
+                        VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 36px; } }
                         VerticalLayout {
                             alignment: center;
                             horizontal-stretch: 1;
+                            min-width: 0px;
                             Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-                            ContactState { c: c; show-tick: true; font-size: 12px; min-width: 0px; }
+                            if c.last != "": Text { text: c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
+                            if c.last == "": ContactState { c: c; show-tick: true; font-size: 12px; min-width: 0px; }
                         }
                         if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
                     }

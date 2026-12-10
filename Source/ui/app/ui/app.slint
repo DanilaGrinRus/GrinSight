@@ -357,9 +357,9 @@ export component App inherits Window {
     in property <string> contacts-note;
     // 0.5.2: the contact book, saved and brought back from Recovery
     // (with the conversations, with the owner's own card, the file's password or nothing)
-    callback contacts-save-book(bool, bool, string);
+    callback contacts-save-book(bool, bool, string, bool, string);
     // (the text of a book, the file's password or nothing)
-    callback contacts-add-book(string, string);
+    callback contacts-add-book(string, string, string);
     in property <bool> contact-book-busy;
     in property <string> contact-book-note;
     in property <bool> contact-book-good;
@@ -1290,8 +1290,8 @@ export component App inherits Window {
             book-busy: root.contact-book-busy;
             book-note: root.contact-book-note;
             book-good: root.contact-book-good;
-            export-book(m, s, p) => { root.contacts-save-book(m, s, p); }
-            import-book(t, p) => { root.contacts-add-book(t, p); }
+            export-book(m, s, p, k, w) => { root.contacts-save-book(m, s, p, k, w); }
+            import-book(t, p, w) => { root.contacts-add-book(t, p, w); }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 13: OutputsSheet {
             can-close: !root.collect-busy;
@@ -1491,8 +1491,8 @@ export component App inherits Window {
             book-busy: root.contact-book-busy;
             book-note: root.contact-book-note;
             book-good: root.contact-book-good;
-            save-book => { root.contacts-save-book(false, false, ""); }
-            add-book(text) => { root.contacts-add-book(text, ""); }
+            save-book => { root.contacts-save-book(false, false, "", false, ""); }
+            add-book(text) => { root.contacts-add-book(text, "", ""); }
             open(n) => { root.settings-show-payments = false; root.sheet-error = ""; root.security-note = ""; root.sheet = n; }
             bridges => { root.open-tor(); }
             relays => { root.sheet = 20; }

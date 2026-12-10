@@ -1104,11 +1104,14 @@ export component ContactsSheet inherits Sheet {
     in property <bool> book-busy;
     in property <string> book-note;
     in property <bool> book-good;
-    callback export-book(bool, bool, string);
-    callback import-book(string, string);
+    // 0.5.3 (D3): and the message key, for the wallet's password
+    callback export-book(bool, bool, string, bool, string);
+    callback import-book(string, string, string);
     property <int> book-mode;
     property <bool> book-messages;
     property <bool> book-self;
+    property <bool> book-key;
+    property <string> book-wallet-password;
     property <string> book-password;
     property <string> book-text;
     property <int> asking: -1;
@@ -1150,23 +1153,27 @@ export component ContactsSheet inherits Sheet {
     for c[i] in root.contacts: Rectangle {
         private property <bool> matches: root.search == "" || Find.matches(c.name, root.search);
         visible: self.matches;
-        min-height: !self.matches ? 0px : Device.phone ? max(44px, contact-row.preferred-height) : 44px;
+        min-height: !self.matches ? 0px : max(52px, contact-row.preferred-height);
         max-height: self.matches ? 1000px : 0px;
-        border-radius: Theme.corner(10px);
-        border-width: c.unread > 0 ? 1px : 0px;
-        border-color: Theme.accent.with-alpha(0.55);
-        background: c.unread > 0 ? Theme.accent.with-alpha(0.14) : Theme.bg;
-        // 0.5.2: a double click on the row opens the conversation
-        TouchArea { double-clicked => { Marketplace.panel = 0; Marketplace.tab = 0; root.chat(i); } }
+        // 0.5.3 (D2): rows as in Лента's list of people, in every interface
+        border-radius: 12px;
+        background: book-row.has-hover ? Theme.card : transparent;
+        // a press on the row opens the conversation, as in Лента
+        book-row := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Marketplace.panel = 0; Marketplace.tab = 0; root.chat(i); }
+        }
         contact-row := HorizontalLayout {
             visible: parent.matches;
             padding: 8px;
-            padding-left: 12px;
-            spacing: 10px;
+            spacing: 12px;
+            VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 36px; } }
             VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 1;
+                min-width: 0px;
                 Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                if c.last != "": Text { text: c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
                 if c.checked || c.mismatch || c.phrase == 2 || c.phrase == 3: ContactState { c: c; show-tick: true; font-size: 12px; min-width: 0px; }
                 if c.traded: Muted { text: @tr("you have paid them: a payment is in a block"); font-size: 12px; wrap: Device.phone ? no-wrap : word-wrap; overflow: elide; min-width: 0px; }
             }
@@ -1195,6 +1202,10 @@ export component ContactsSheet inherits Sheet {
         Heading { text: @tr("Save the address book"); font-size: 15px; }
         Choice { text: @tr("With the conversations (messages and the payments among them)"); chosen: root.book-messages; clicked => { root.book-messages = !root.book-messages; } }
         Choice { text: @tr("Include my own contact card"); chosen: root.book-self; clicked => { root.book-self = !root.book-self; } }
+        // 0.5.3 (D3): the profile to another device: the message key, sealed
+        Choice { text: @tr("With my message key: to move the profile to another device"); chosen: root.book-key; clicked => { root.book-key = !root.book-key; if root.book-key { root.book-self = true; } } }
+        if root.book-key: Text { text: @tr("The file then holds the key to your messages. A password of the file is needed; keep the file as you keep the words."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+        if root.book-key: Field { label: @tr("Wallet password"); secret: true; text <=> root.book-wallet-password; input-height: 42px; }
         Field {
             label: @tr("Password of the file (optional)");
             help: @tr("Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s.");
@@ -1202,14 +1213,16 @@ export component ContactsSheet inherits Sheet {
             text <=> root.book-password;
             input-height: 42px;
         }
+        if root.book-key && root.book-password == "": Text { text: @tr("Give the file a password to carry the key."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
         if root.book-messages && root.book-password == "": Text { text: @tr("Without a password anyone who gets the file reads the conversations."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 8px;
             Btn {
                 kind: primary; busy: root.book-busy; busy-text: @tr("Saving…"); text: @tr("Save to a file"); horizontal-stretch: 1;
-                clicked => { if (!root.book-busy) { root.export-book(root.book-messages, root.book-self, root.book-password); root.book-password = ""; } }
+                enabled: !root.book-key || (root.book-password != "" && root.book-wallet-password != "");
+                clicked => { if (!root.book-busy) { root.export-book(root.book-messages, root.book-self, root.book-password, root.book-key, root.book-wallet-password); root.book-password = ""; root.book-wallet-password = ""; } }
             }
-            Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-mode = 0; root.book-password = ""; } }
+            Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-mode = 0; root.book-password = ""; root.book-wallet-password = ""; } }
         }
         if Files.export-kind == "book" && Files.export-note != "": Muted { text: Files.export-note; }
     }
@@ -1219,13 +1232,21 @@ export component ContactsSheet inherits Sheet {
         Muted { text: @tr("Paste the text of the file, or take it from the wallet’s folder. Contacts the wallet has stay as they are; messages come back marked “from the archive”."); font-size: 12px; }
         TextBox { label: @tr("Text of the book"); with-files: true; text <=> root.book-text; box-height: 110px; }
         Field { label: @tr("Password of the file, if it has one"); secret: true; text <=> root.book-password; input-height: 42px; }
+        // 0.5.3 (D3): a sealed book may carry a message key; it is put into this wallet only for its password
+        Field {
+            label: @tr("Wallet password, to take a message key from the book");
+            help: @tr("Only if the book was saved with the message key. The key from the book takes the place of this wallet's key: contacts compare the check code again.");
+            secret: true;
+            text <=> root.book-wallet-password;
+            input-height: 42px;
+        }
         HorizontalLayout {
             spacing: 8px;
             Btn {
                 kind: primary; busy: root.book-busy; busy-text: @tr("Saving…"); text: @tr("Bring the book"); horizontal-stretch: 1;
-                clicked => { if (!root.book-busy) { root.import-book(root.book-text, root.book-password); root.book-password = ""; } }
+                clicked => { if (!root.book-busy) { root.import-book(root.book-text, root.book-password, root.book-wallet-password); root.book-password = ""; root.book-wallet-password = ""; } }
             }
-            Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-mode = 0; root.book-password = ""; root.book-text = ""; } }
+            Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-mode = 0; root.book-password = ""; root.book-wallet-password = ""; root.book-text = ""; } }
         }
     }
     if root.book-note != "": Text { text: root.book-note; color: root.book-good ? Theme.accent : Theme.warn; font-size: 14px; wrap: word-wrap; }

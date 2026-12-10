@@ -7932,3 +7932,46 @@ msgstr "이 단어들은 다른 지갑에서도 사용 중입니다"
 #. runtime
 msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
 msgstr "이 지갑이 발급하지 않은 이 단어들의 키가 체인에 나타났습니다: 다른 지갑(grin-wallet 또는 두 번째 GrinSight)이 같은 단어를 사용합니다. 이 지갑은 그 키들을 건너뛰었습니다. 둘을 동시에 열어 두지 마세요: 두 지갑이 같은 키를 발급해 결제가 실패할 수 있습니다."
+
+msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
+msgstr "명함에 «{}»(으)로 표시됩니다. 다른 사람에게 어떤 이름으로 보일까요? 아래에 이름을 입력하면 다음 명함에도 유지됩니다."
+
+msgid "Do not ask again"
+msgstr "다시 묻지 않기"
+
+msgid "Keep this name"
+msgstr "이 이름 기억하기"
+
+msgid "With my message key: to move the profile to another device"
+msgstr "내 메시지 키 포함: 다른 기기로 프로필을 옮기기 위해"
+
+msgid "The file then holds the key to your messages. A password of the file is needed; keep the file as you keep the words."
+msgstr "그러면 파일에 메시지 키가 들어갑니다. 파일 비밀번호가 필요하며, 파일을 단어처럼 안전하게 보관하세요."
+
+msgid "Give the file a password to carry the key."
+msgstr "키를 옮기려면 파일 비밀번호를 정하세요."
+
+msgid "Wallet password, to take a message key from the book"
+msgstr "주소록에서 메시지 키를 가져오기 위한 지갑 비밀번호"
+
+msgid "Only if the book was saved with the message key. The key from the book takes the place of this wallet's key: contacts compare the check code again."
+msgstr "주소록을 메시지 키와 함께 저장한 경우에만 해당합니다. 주소록의 키가 이 지갑의 키를 대신하므로 연락처와 확인 코드를 다시 비교해야 합니다."
+
+msgid "Wallet password"
+msgstr "지갑 비밀번호"
+
+#. runtime
+msgid "To carry the message key, give the file a password and enter the wallet's password"
+msgstr "메시지 키를 옮기려면 파일 비밀번호를 정하고 지갑 비밀번호를 입력하세요"
+
+#. runtime
+msgid "A message key may only come in a sealed book"
+msgstr "메시지 키는 봉인된 주소록에서만 받을 수 있습니다"
+
+#. runtime
+msgid "The book carries a message key: to put it into this wallet, bring the book again with the wallet's password."
+msgstr "주소록에 메시지 키가 들어 있습니다. 이 지갑에 넣으려면 지갑 비밀번호와 함께 다시 가져오세요."
+
+#. runtime
+msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
+msgstr "주소록의 메시지 키가 이제 이 지갑에 있습니다. 다른 기기에서는 더 이상 사용하지 마세요."

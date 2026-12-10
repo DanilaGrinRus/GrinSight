@@ -7932,3 +7932,46 @@ msgstr "これらの単語は別のウォレットでも使われています"
 #. runtime
 msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
 msgstr "このウォレットが発行していないこれらの単語の鍵がチェーンに現れました。別のウォレット（grin-wallet または 2 つ目の GrinSight）が同じ単語を使っています。このウォレットはそれらの鍵を飛ばしました。両方を同時に開いたままにしないでください。2 つのウォレットが同じ鍵を発行し、支払いが失敗することがあります。"
+
+msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
+msgstr "名刺には「{}」と表示されています。相手にどう見せますか？下に名前を入力すると、次の名刺にも使われます。"
+
+msgid "Do not ask again"
+msgstr "今後は確認しない"
+
+msgid "Keep this name"
+msgstr "この名前を保存"
+
+msgid "With my message key: to move the profile to another device"
+msgstr "メッセージ鍵を含める：プロフィールを別の端末へ移すため"
+
+msgid "The file then holds the key to your messages. A password of the file is needed; keep the file as you keep the words."
+msgstr "この場合、ファイルにはメッセージの鍵が入ります。ファイルのパスワードが必要です。単語と同じように大切に保管してください。"
+
+msgid "Give the file a password to carry the key."
+msgstr "鍵を移すには、ファイルにパスワードを付けてください。"
+
+msgid "Wallet password, to take a message key from the book"
+msgstr "アドレス帳からメッセージ鍵を取り込むためのウォレットのパスワード"
+
+msgid "Only if the book was saved with the message key. The key from the book takes the place of this wallet's key: contacts compare the check code again."
+msgstr "アドレス帳をメッセージ鍵付きで保存した場合のみ。ファイルの鍵がこのウォレットの鍵に置き換わるため、連絡先と確認コードを照合し直してください。"
+
+msgid "Wallet password"
+msgstr "ウォレットのパスワード"
+
+#. runtime
+msgid "To carry the message key, give the file a password and enter the wallet's password"
+msgstr "メッセージ鍵を移すには、ファイルにパスワードを付け、ウォレットのパスワードを入力してください"
+
+#. runtime
+msgid "A message key may only come in a sealed book"
+msgstr "メッセージ鍵は封印されたアドレス帳からのみ受け付けます"
+
+#. runtime
+msgid "The book carries a message key: to put it into this wallet, bring the book again with the wallet's password."
+msgstr "アドレス帳にメッセージ鍵が含まれています。このウォレットに入れるには、ウォレットのパスワードを入れてもう一度読み込んでください。"
+
+#. runtime
+msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
+msgstr "アドレス帳のメッセージ鍵がこのウォレットに入りました。もう一方の端末では使わないでください。"

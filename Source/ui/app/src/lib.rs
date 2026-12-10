@@ -63,6 +63,8 @@ mod send_contact_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod marketplace_layout_tests;
 mod language;
+#[cfg(windows)]
+mod alt_codes;
 mod last_ui_failure;
 mod live;
 mod qr;
@@ -393,7 +395,7 @@ const UI_FIELDS: &[&str] = &[
     "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
-    "first-start",
+    "first-start", "card-name", "card-name-ask",
 ];
 
 /// 0.5.3: the answers of the first-start window that still wait for the new
@@ -493,6 +495,8 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if settings.get_other_coins_enabled() { values.insert("other-coins", "on".into()); }
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
     if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
+    if let Some(chosen) = card_name_kept(settings.get_card_name().as_str()) { values.insert("card-name", chosen.into()); }
+    if settings.get_card_name_no_ask() { values.insert("card-name-ask", "off".into()); }
     if let Some(word) = first_start_word(&app.global::<ui::Onboarding>()) { values.insert("first-start", word); }
     if let Some(word) = screenshots_word(settings.get_screenshots_allowed(), cfg!(target_os = "android")) {
         values.insert("screenshots", word.into());
@@ -527,6 +531,17 @@ fn merge_ui_preferences(path: &Path, before: &UiPreferences, desired: &UiPrefere
         }
     }
     sync_settings_directory(&replace_ui_preferences(path, latest)?)
+}
+
+/// 0.5.3 (D1): only a name a card can carry is kept in the settings file.
+#[test]
+fn only_a_good_card_name_is_kept() {
+    assert_eq!(card_name_kept("  Даня "), Some("Даня"));
+    assert_eq!(card_name_kept(&"я".repeat(40)), Some("я".repeat(40).as_str()));
+    assert_eq!(card_name_kept(&"я".repeat(41)), None);
+    assert_eq!(card_name_kept(""), None);
+    assert_eq!(card_name_kept("two\nlines"), None);
+    assert_eq!(card_name_kept("tab\there"), None);
 }
 
 #[test]
@@ -758,6 +773,12 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
                 "welcome=done" => app.global::<Settings>().set_welcome_done(true),
+                word if word.starts_with("card-name=") => {
+                    if let Some(chosen) = card_name_kept(&word["card-name=".len()..]) {
+                        app.global::<Settings>().set_card_name(chosen.into());
+                    }
+                }
+                "card-name-ask=off" => app.global::<Settings>().set_card_name_no_ask(true),
                 "interface=flow" => flow = true,
                 word if word.starts_with("first-start=") => {
                     read_first_start(&app.global::<ui::Onboarding>(), &word["first-start=".len()..]);
@@ -1033,6 +1054,25 @@ fn sample_journal() -> sync::Journal {
 
 /// A made-up address of the right form, for the sample screens only.
 pub(crate) const SAMPLE_ADDRESS: &str = "grin16ftxnj66xzq76xgk2958h5jy0qjgmwafcchw2ujts6thug24msxj6pathw";
+
+/// 0.5.3 (D1): a name for the contact card as it may be kept in the
+/// settings file: 1 to 40 characters, no line breaks or other control
+/// characters, nothing around it; anything else is not kept.
+fn card_name_kept(name: &str) -> Option<&str> {
+    let name = name.trim();
+    let count = name.chars().count();
+    ((1..=40).contains(&count) && !name.chars().any(char::is_control)).then_some(name)
+}
+
+/// The name the owner goes by on a contact card: the one chosen, or the
+/// wallet's own.
+pub(crate) fn card_name(app: &App) -> SharedString {
+    let chosen = app.global::<Settings>().get_card_name();
+    match card_name_kept(chosen.as_str()) {
+        Some(chosen) => chosen.into(),
+        None => app.get_wallet_name(),
+    }
+}
 
 fn name(text: &str) -> SharedString {
     foreign_line(text, NAME_CHARS).text.into()
@@ -1443,6 +1483,9 @@ fn run_window(args: &Args) {
         if _live.is_some() {
             update_install::finish_startup(args);
         }
+        // 0.5.3 (D7): signs typed with Alt and the number pad
+        #[cfg(windows)]
+        alt_codes::start();
         let result = slint::run_event_loop();
         app.hide()?;
         result

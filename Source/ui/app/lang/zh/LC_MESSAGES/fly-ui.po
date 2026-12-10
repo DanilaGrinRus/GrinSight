@@ -7932,3 +7932,46 @@ msgstr "这些助记词也在另一个钱包中使用"
 #. runtime
 msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
 msgstr "链上出现了本钱包未发放的这些助记词的密钥：另一个钱包（grin-wallet 或第二个 GrinSight）在使用相同的助记词。本钱包已跳过这些密钥。不要同时打开两个钱包：两个钱包可能发放同一个密钥，导致付款失败。"
+
+msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
+msgstr "名片上写的是「{}」。别人应该看到什么名字？请在下面输入，之后的名片都会沿用。"
+
+msgid "Do not ask again"
+msgstr "不再询问"
+
+msgid "Keep this name"
+msgstr "记住这个名字"
+
+msgid "With my message key: to move the profile to another device"
+msgstr "包含我的消息密钥：用于把资料迁移到另一台设备"
+
+msgid "The file then holds the key to your messages. A password of the file is needed; keep the file as you keep the words."
+msgstr "这样文件里就有您消息的密钥。必须设置文件密码；请像保管助记词一样保管此文件。"
+
+msgid "Give the file a password to carry the key."
+msgstr "要携带密钥，请为文件设置密码。"
+
+msgid "Wallet password, to take a message key from the book"
+msgstr "钱包密码，用于从通讯录文件中取出消息密钥"
+
+msgid "Only if the book was saved with the message key. The key from the book takes the place of this wallet's key: contacts compare the check code again."
+msgstr "仅当通讯录文件保存时包含了消息密钥。文件中的密钥将取代本钱包的密钥：需要与联系人重新核对校验码。"
+
+msgid "Wallet password"
+msgstr "钱包密码"
+
+#. runtime
+msgid "To carry the message key, give the file a password and enter the wallet's password"
+msgstr "要携带消息密钥，请为文件设置密码并输入钱包密码"
+
+#. runtime
+msgid "A message key may only come in a sealed book"
+msgstr "只接受来自加密通讯录文件中的消息密钥"
+
+#. runtime
+msgid "The book carries a message key: to put it into this wallet, bring the book again with the wallet's password."
+msgstr "该通讯录文件含有消息密钥：要把它放入本钱包，请输入钱包密码后再次导入。"
+
+#. runtime
+msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
+msgstr "通讯录文件中的消息密钥现已在本钱包中。请不要再在另一台设备上使用它。"

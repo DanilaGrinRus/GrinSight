@@ -4154,3 +4154,30 @@ msgstr "Дробная часть суммы не совпадает с MEMO: Ga
 
 msgid "Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."
 msgstr "Если дробная часть не совпадёт с MEMO, деньги дойдут до биржи, но не до вашего счёта, и вернуть их сможет только поддержка Gate. Правила Gate могут меняться: перед отправкой сверьтесь со страницей депозита."
+
+msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
+msgstr "На визитке стоит «{}». Как вас будут видеть другие? Впишите имя ниже, оно сохранится для следующих визиток."
+
+msgid "Do not ask again"
+msgstr "Больше не спрашивать"
+
+msgid "Keep this name"
+msgstr "Запомнить это имя"
+
+msgid "With my message key: to move the profile to another device"
+msgstr "С моим ключом сообщений: чтобы перенести профиль на другое устройство"
+
+msgid "The file then holds the key to your messages. A password of the file is needed; keep the file as you keep the words."
+msgstr "Тогда в файле будет ключ к вашим сообщениям. Нужен пароль файла; храните файл так же, как слова."
+
+msgid "Give the file a password to carry the key."
+msgstr "Чтобы перенести ключ, задайте пароль файла."
+
+msgid "Wallet password, to take a message key from the book"
+msgstr "Пароль кошелька, чтобы взять ключ сообщений из книги"
+
+msgid "Only if the book was saved with the message key. The key from the book takes the place of this wallet's key: contacts compare the check code again."
+msgstr "Только если книга сохранена с ключом сообщений. Ключ из книги заменит ключ этого кошелька: с контактами нужно заново сверить код проверки."
+
+msgid "Wallet password"
+msgstr "Пароль кошелька"

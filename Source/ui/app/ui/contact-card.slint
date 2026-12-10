@@ -1,4 +1,4 @@
-import { Device, Theme, Files } from "theme.slint";
+import { Device, Theme, Files, Settings } from "theme.slint";
 import { Btn, Muted } from "parts.slint";
 import { Field, QrView, Sheet } from "flows.slint";
 
@@ -9,7 +9,14 @@ export component MyContactCard inherits Sheet {
     in-out property <string> error;
     pure callback make-link(string, string, string) -> string;
     callback share(string);
-    property <string> card-name: root.wallet-name;
+    // 0.5.3 (D1): the name chosen before, else the wallet's own
+    property <string> card-name: Settings.card-name != "" ? Settings.card-name : root.wallet-name;
+    // the name is still the wallet's word and the owner has not said to stop asking
+    private property <bool> ask: root.key != "" && !Settings.card-name-no-ask && Settings.card-name == ""
+        && root.card-name == root.wallet-name;
+    // a good name that is not the one kept yet
+    private property <bool> unkept: root.link != "" && root.card-name != root.wallet-name
+        && root.card-name != Settings.card-name;
     private property <string> link: root.key != "" ? root.make-link(root.card-name, root.key, root.address) : "";
     private property <bool> copied: false;
     // 0.5.1: what saving the card to a file answered
@@ -22,7 +29,38 @@ export component MyContactCard inherits Sheet {
     }
     if root.key != "": VerticalLayout {
         spacing: 12px;
-        Field { label: @tr("Name on the card"); text <=> root.card-name; }
+        if root.ask: Rectangle {
+            border-radius: Theme.corner(10px);
+            border-width: 1px;
+            border-color: Theme.accent;
+            background: Theme.card;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text {
+                    text: @tr("The card says «{}». How should others see you? Type a name below, it is kept for the next cards.", root.wallet-name);
+                    color: Theme.text;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Btn {
+                        text: @tr("Do not ask again");
+                        clicked => { Settings.card-name-no-ask = true; Settings.save(); }
+                    }
+                }
+            }
+        }
+        Field { label: @tr("Name on the card"); text <=> root.card-name; accepted => { if root.unkept { Settings.card-name = root.card-name; Settings.save(); } } }
+        if root.unkept: HorizontalLayout {
+            alignment: start;
+            Btn {
+                kind: primary;
+                text: @tr("Keep this name");
+                clicked => { Settings.card-name = root.card-name; Settings.save(); }
+            }
+        }
         if root.link == "": Muted {
             text: @tr("Enter a name of 1 to 40 characters without line breaks or control characters.");
             color: Theme.warn;
