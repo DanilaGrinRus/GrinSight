@@ -7924,3 +7924,11 @@ msgstr "Die Nachkommastellen sind nicht Ihr MEMO: Gate würde es Ihnen nicht gut
 
 msgid "Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."
 msgstr "Passen die Nachkommastellen nicht zum MEMO, kommt das Geld bei der Börse an, aber nicht auf Ihrem Konto; nur der Support von Gate kann es zurückgeben. Gate kann seine Regeln ändern: Prüfen Sie vor dem Senden die Einzahlungsseite."
+
+#. runtime
+msgid "These words are used in another wallet too"
+msgstr "Diese Wörter werden auch in einem anderen Wallet genutzt"
+
+#. runtime
+msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
+msgstr "In der Kette tauchten Schlüssel dieser Wörter auf, die dieses Wallet nicht vergeben hat: Ein anderes Wallet (grin-wallet oder ein zweites GrinSight) nutzt dieselben Wörter. Dieses Wallet ist über diese Schlüssel hinausgegangen. Halten Sie nicht beide gleichzeitig offen: Zwei Wallets können denselben Schlüssel vergeben, und eine Zahlung kann scheitern."

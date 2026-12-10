@@ -5,7 +5,7 @@ use crate::error::{CommitError, NotWritten, OpenError};
 use crate::format::{
     decode_header, decode_rotate, decode_snapshot, encode_frame, encode_header, encode_rotate,
     encode_snapshot, journal_name, parse_frame, parse_journal_name, snapshot_name,
-    valid_frame_follows, EncodeError, Header, HeaderError, Identity, Parsed, RawFrame, Rotate,
+    valid_frame_follows, EncodeError, MAX_FRAME_WIRE, Header, HeaderError, Identity, Parsed, RawFrame, Rotate,
     HEADER_LEN, KIND_RECOVERY, KIND_ROTATE, MAX_FILE_LEN, MAX_USER_KIND, ROTATE_FRAME_LEN,
 };
 use crate::io::{Dir, Guard, GuardValue, LockedDir, Medium};
@@ -187,7 +187,10 @@ fn load<D: Dir>(
                 // An append that never became durable is the last thing in
                 // the file, whatever the crash left there (a cut frame, zeros,
                 // stale blocks). If a valid frame follows, this is damage.
-                break if valid_frame_follows(keys, &header.hash, seq, rest) {
+                // 0.5.3: one append writes one frame, so more than one frame's
+                // worth of bytes after the last valid one is damage, found
+                // without trying every byte of it.
+                break if rest.len() > MAX_FRAME_WIRE || valid_frame_follows(keys, &header.hash, seq, rest) {
                     End::Corrupt
                 } else {
                     End::Torn

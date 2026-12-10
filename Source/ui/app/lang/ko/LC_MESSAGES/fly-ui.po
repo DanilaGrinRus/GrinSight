@@ -7924,3 +7924,11 @@ msgstr "금액의 소수 부분이 MEMO와 다릅니다: Gate가 입금 처리�
 
 msgid "Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."
 msgstr "소수 부분이 MEMO와 다르면 돈은 거래소에 도착하지만 계정에는 들어오지 않으며 Gate 고객지원만 돌려줄 수 있습니다. Gate 규칙은 바뀔 수 있으니 보내기 전에 입금 페이지를 확인하세요."
+
+#. runtime
+msgid "These words are used in another wallet too"
+msgstr "이 단어들은 다른 지갑에서도 사용 중입니다"
+
+#. runtime
+msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
+msgstr "이 지갑이 발급하지 않은 이 단어들의 키가 체인에 나타났습니다: 다른 지갑(grin-wallet 또는 두 번째 GrinSight)이 같은 단어를 사용합니다. 이 지갑은 그 키들을 건너뛰었습니다. 둘을 동시에 열어 두지 마세요: 두 지갑이 같은 키를 발급해 결제가 실패할 수 있습니다."

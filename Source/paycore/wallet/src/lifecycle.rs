@@ -44,6 +44,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             received_in_session: BTreeMap::new(),
             timing: Timing::default(),
             gather: 0,
+            keys_elsewhere: false,
         };
         let branch = core.st.branch.fresh_branch().map_err(ledger_error)?;
         core.commit_sealed(Event::Init { account, branch, archive_conflict_undo: true, archive_instances: true })?;
@@ -88,6 +89,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             received_in_session: BTreeMap::new(),
             timing: Timing::default(),
             gather: 0,
+            keys_elsewhere: false,
         };
         let recovered = opened.guard.recovery_required();
         if recovered {

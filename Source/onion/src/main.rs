@@ -55,8 +55,13 @@ const BOOTSTRAP: Duration = Duration::from_secs(180);
 const RETRY: Duration = Duration::from_secs(30);
 /// Longest a post may take, from the connection to the whole answer.
 const POST_WITHIN: Duration = Duration::from_secs(120);
-/// Longest wait for a request to arrive whole.
-const REQUEST_WITHIN: Duration = Duration::from_secs(30);
+/// Longest wait for a request to arrive whole: a wallet sends it at once.
+const REQUEST_WITHIN: Duration = Duration::from_secs(15);
+/// Longest one connection to the service may be held, all its turns and
+/// the wallet's answers together.
+const CONNECTION_WITHIN: Duration = Duration::from_secs(120);
+/// Refusals of a full service written at once; more are dropped unanswered.
+const MAX_REFUSALS: usize = 16;
 /// Longest wait for the wallet's answer to a request.
 const ANSWER_WITHIN: Duration = Duration::from_secs(75);
 /// Posts under way at once.
@@ -72,8 +77,8 @@ const MAX_WAITING: usize = 8;
 const BUSY_RETRY_SECS: u64 = 1;
 /// Outcomes of posts kept for the wallet to fetch.
 const MAX_OUTCOMES: usize = 64;
-/// Requests served over one connection: the version, the payment, and a spare.
-const MAX_TURNS: usize = 4;
+/// Requests served over one connection: the version, then the payment.
+const MAX_TURNS: usize = 2;
 
 type Client = Arc<TorClient<PreferredRuntime>>;
 
@@ -83,6 +88,7 @@ struct Shared {
     wallet: Mutex<WalletEvents>,
     client: Mutex<Option<Client>>,
     served: ConnectionSlots,
+    refusals: RefusalSlots,
     seen: Mutex<Seen>,
 }
 
@@ -180,7 +186,8 @@ struct Seen {
     last_port: u16,
     /// Connections that came and said nothing at all.
     silent: u32,
-    /// The first line of the last request that was not a wallet's, cut short.
+    /// The method of the last request that was not a wallet's, from a short
+    /// fixed list: nothing a stranger typed is shown to the owner.
     last_line: String,
     /// Requests that were not a wallet's request, by what was wrong.
     not_wallet: u32,
@@ -208,7 +215,7 @@ impl Seen {
         say(&mut parts, self.busy, "refused while the wallet was busy");
         say(&mut parts, self.not_wallet, "not a wallet's request");
         if self.not_wallet > 0 && !self.last_line.is_empty() {
-            parts.push(format!("the last of them began: {}", self.last_line));
+            parts.push(format!("the last of them: a {} request", self.last_line));
         }
         say(&mut parts, self.silent, "silent");
         say(&mut parts, self.malformed, "malformed");
@@ -252,6 +259,13 @@ struct ConnectionSlots(Arc<Semaphore>);
 impl Default for ConnectionSlots {
     fn default() -> Self {
         Self(Arc::new(Semaphore::new(MAX_SERVED)))
+    }
+}
+
+struct RefusalSlots(Arc<Semaphore>);
+impl Default for RefusalSlots {
+    fn default() -> Self {
+        Self(Arc::new(Semaphore::new(MAX_REFUSALS)))
     }
 }
 
@@ -401,7 +415,8 @@ async fn admit_connection<S>(
         tokio::spawn(async move {
             let _permit = permit;
             if let Ok(Some(stream)) = tokio::time::timeout(REQUEST_WITHIN, accept).await {
-                talk(&shared, stream).await;
+                // 0.5.3: however slowly the other side sends, the place is given back
+                let _ = tokio::time::timeout(CONNECTION_WITHIN, talk(&shared, stream)).await;
             }
         });
         return;
@@ -411,16 +426,21 @@ async fn admit_connection<S>(
         let mut seen = held(&shared.seen);
         seen.busy = seen.busy.saturating_add(1);
     }
-    // Refuse inline: no waiting task and no request-body allocation. The listener
-    // admits the next stream once this reply is flushed or the short budget expires.
-    let _ = tokio::time::timeout(BUSY_WITHIN, async {
-        if let Some(mut stream) = accept.await {
-            let reply = http::refusal(http::Bad::Busy(Some(BUSY_RETRY_SECS)));
-            if stream.write_all(&reply).await.is_ok() {
-                let _ = stream.flush().await;
+    // 0.5.3: refused in a task of its own, so that the listener never waits
+    // on a slow stranger; beyond a few refusals at once the stream is dropped
+    // unanswered, which ends it as well.
+    let Ok(permit) = Arc::clone(&shared.refusals.0).try_acquire_owned() else { return };
+    tokio::spawn(async move {
+        let _permit = permit;
+        let _ = tokio::time::timeout(BUSY_WITHIN, async {
+            if let Some(mut stream) = accept.await {
+                let reply = http::refusal(http::Bad::Busy(Some(BUSY_RETRY_SECS)));
+                if stream.write_all(&reply).await.is_ok() {
+                    let _ = stream.flush().await;
+                }
             }
-        }
-    }).await;
+        }).await;
+    });
 }
 
 /// One connection to the wallet's port: requests read and answered one
@@ -441,7 +461,7 @@ where
         let read = async {
             http::read(&mut stream, http::Message::Request, pipe::MAX_BODY, &mut head).await.map_err(|bad| {
                 if bad == http::Bad::Short && head.is_empty() { (None, String::new()) }
-                else { (Some(bad), http::first_line(&head)) }
+                else { (Some(bad), http::method_of(&head).to_string()) }
             })
         };
         let body = match tokio::time::timeout(REQUEST_WITHIN, read).await {
@@ -949,8 +969,8 @@ mod tests {
         assert_eq!(Seen::default().words(), "");
         let seen = Seen { taken: 2, other_port: 3, last_port: 443, not_wallet: 1, cut_short: 4, ..Seen::default() };
         assert_eq!(seen.words(), "came to the address: 2 handed to the wallet, 1 not a wallet's request, 4 cut short, 3 to another port (last: 443)");
-        let knocked = Seen { not_wallet: 2, silent: 5, last_line: "GET / HTTP/1.1".into(), ..Seen::default() };
-        assert_eq!(knocked.words(), "came to the address: 2 not a wallet's request, the last of them began: GET / HTTP/1.1, 5 silent");
+        let knocked = Seen { not_wallet: 2, silent: 5, last_line: "GET".into(), ..Seen::default() };
+        assert_eq!(knocked.words(), "came to the address: 2 not a wallet's request, the last of them: a GET request, 5 silent");
         let quiet = Seen { unanswered: 1, malformed: 1, too_large: 1, ..Seen::default() };
         assert_eq!(quiet.words(), "came to the address: 1 left without the wallet's answer, 1 malformed, 1 too large");
     }

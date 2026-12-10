@@ -184,7 +184,7 @@ pub fn destination(host: &str, port: u16) -> Result<String, TorError> {
 pub fn public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
-            let [a, b, ..] = v4.octets();
+            let [a, b, c, ..] = v4.octets();
             !(v4.is_unspecified()
                 || v4.is_loopback()
                 || v4.is_private()
@@ -196,10 +196,12 @@ pub fn public(ip: IpAddr) -> bool {
                 // shared address space and the space for benchmarks
                 || (a == 100 && (64..128).contains(&b))
                 || (a == 198 && (b == 18 || b == 19))
+                // IETF protocol assignments (0.5.3)
+                || (a == 192 && b == 0 && c == 0)
                 || a >= 240)
         }
         IpAddr::V6(v6) => {
-            let [first, second, ..] = v6.segments();
+            let [first, second, third, fourth, fifth, sixth, ..] = v6.segments();
             !(v6.is_unspecified()
                 || v6.is_loopback()
                 || v6.is_multicast()
@@ -208,6 +210,11 @@ pub fn public(ip: IpAddr) -> bool {
                 || (first & 0xffc0) == 0xfe80
                 // documentation
                 || (first == 0x2001 && second == 0x0db8)
+                // 0.5.3: addresses that carry an IPv4 address inside: 6to4,
+                // Teredo and the well-known NAT64 prefix
+                || first == 0x2002
+                || (first == 0x2001 && second == 0)
+                || (first == 0x0064 && second == 0xff9b && third == 0 && fourth == 0 && fifth == 0 && sixth == 0)
                 || v6.to_ipv4_mapped().is_some())
         }
     }
@@ -443,7 +450,7 @@ mod tests {
         for bad in [
             "", "localhost", "node.localhost", "127.0.0.1", "10.0.0.5", "192.168.1.5", "172.16.0.1", "169.254.1.1",
             "100.64.0.1", "0.1.2.3", "224.0.0.1", "255.255.255.255", "198.18.0.1", "203.0.113.5", "::1", "fe80::1",
-            "fd00::1", "::ffff:10.0.0.1", "2001:db8::1", "[2a01:4f8::1]", "host:443", "https://api.grin.money",
+            "fd00::1", "::ffff:10.0.0.1", "2001:db8::1", "192.0.0.1", "2002:a00:1::1", "2001:0:4136:e378::1", "64:ff9b::a00:1", "[2a01:4f8::1]", "host:443", "https://api.grin.money",
             "user@host", "host/path", "a b", "host\\bad", "host?x", "line\nbreak",
         ] {
             assert_eq!(destination(bad, 443), Err(TorError::Destination), "{bad}");

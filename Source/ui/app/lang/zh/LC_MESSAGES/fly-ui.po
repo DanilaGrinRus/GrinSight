@@ -7924,3 +7924,11 @@ msgstr "金额的小数部分与 MEMO 不符：Gate 不会为您入账。请修�
 
 msgid "Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."
 msgstr "小数部分与 MEMO 不符时，资金会到达交易所但不会进入您的账户，只能通过 Gate 客服找回。Gate 可能更改规则：发送前请核对其充值页面。"
+
+#. runtime
+msgid "These words are used in another wallet too"
+msgstr "这些助记词也在另一个钱包中使用"
+
+#. runtime
+msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
+msgstr "链上出现了本钱包未发放的这些助记词的密钥：另一个钱包（grin-wallet 或第二个 GrinSight）在使用相同的助记词。本钱包已跳过这些密钥。不要同时打开两个钱包：两个钱包可能发放同一个密钥，导致付款失败。"

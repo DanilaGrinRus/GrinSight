@@ -389,6 +389,10 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     /// K196: how many of its smallest outputs a payment takes along on
     /// the owner's standing word; 0: none. In memory only.
     gather: usize,
+    /// 0.5.3 (audit K1): standard keys `m/0/0/n` of these words turned up on
+    /// the chain that this journal did not hand out: the words are in use in
+    /// another wallet as well. In memory: told once per opening.
+    keys_elsewhere: bool,
 }
 
 /// The wallet state a snapshot and the frames after it make: the single

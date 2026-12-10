@@ -130,7 +130,16 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         };
         let next = fly_paycore_keys::ledger::legacy_after_search(Some(highest));
         self.commit_sealed(Event::LegacyCounter { next })?;
+        self.keys_elsewhere = true;
         Ok(())
+    }
+
+    /// 0.5.3 (audit K1): whether, in this opening, standard keys of these
+    /// words were found on the chain that this wallet did not hand out:
+    /// the same words are used in another wallet too. The counter has been
+    /// moved past them; the owner is told not to keep both open.
+    pub fn standard_keys_used_elsewhere(&self) -> bool {
+        self.keys_elsewhere
     }
 
     /// Whether new outputs take the standard keys `m/0/0/n` now. Until

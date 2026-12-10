@@ -53,6 +53,18 @@ fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
+/// 0.5.3: a head that is not plain: a header line continued on the next
+/// (it begins with a space or a tab), or a framing header given twice.
+fn ambiguous(head: &str) -> bool {
+    let folded = head.lines().skip(1).any(|line| line.starts_with([' ', '\t']));
+    let twice = |name: &str| {
+        head.lines().skip(1)
+            .filter(|line| line.split_once(':').is_some_and(|(key, _)| key.trim().eq_ignore_ascii_case(name)))
+            .count() > 1
+    };
+    folded || twice("content-length") || twice("transfer-encoding")
+}
+
 fn retry_after(head: &str) -> Option<u64> {
     header(head, "retry-after")
         .filter(|value| value.bytes().all(|byte| byte.is_ascii_digit()))
@@ -100,6 +112,7 @@ pub async fn read<R: AsyncBufRead + Unpin>(
         Message::Response if second != "200" => return Err(Bad::Other),
         _ => {}
     }
+    if ambiguous(head) { return Err(Bad::Form); }
     let mut body = Vec::new();
     if let Some(coding) = header(head, "transfer-encoding") {
         if !coding.eq_ignore_ascii_case("chunked") || header(head, "content-length").is_some() { return Err(Bad::Form); }
@@ -137,11 +150,13 @@ fn is_wallet_path(target: &str) -> bool {
     parts == ["v2", "foreign"]
 }
 
-/// The first line of what was sent, cut to a few plain characters: for
-/// telling the owner what knocked. Nothing else of a request is kept.
-pub fn first_line(data: &[u8]) -> String {
-    let line = data.split(|b| *b == b'\r' || *b == b'\n').next().unwrap_or_default();
-    line.iter().take(48).map(|b| if b.is_ascii_graphic() || *b == b' ' { char::from(*b) } else { '?' }).collect()
+/// The method of what was sent, from a short fixed list, for telling the
+/// owner what knocked. Nothing a stranger typed is passed on: a word that is
+/// not one of these is "other".
+pub fn method_of(data: &[u8]) -> &'static str {
+    let first = data.split(|b| *b == b' ' || *b == b'\r' || *b == b'\n').next().unwrap_or_default();
+    const KNOWN: [&str; 9] = ["GET", "POST", "HEAD", "PUT", "DELETE", "OPTIONS", "CONNECT", "PATCH", "TRACE"];
+    KNOWN.iter().copied().find(|m| m.as_bytes() == first).unwrap_or("other")
 }
 
 /// An answer with a JSON body.
@@ -183,6 +198,7 @@ async fn read_chunks<R: AsyncBufRead + Unpin>(reader: &mut R, max: usize, body: 
         line(reader, &mut framing, &mut room).await?;
         let text = std::str::from_utf8(&framing).map_err(|_| Bad::Form)?;
         let digits = text.split(';').next().unwrap_or_default().trim();
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_hexdigit()) { return Err(Bad::Form); }
         let size = usize::from_str_radix(digits, 16).map_err(|_| Bad::Form)?;
         if size > max.saturating_sub(body.len()) { return Err(Bad::Large); }
         if size == 0 {
@@ -254,6 +270,10 @@ mod tests {
         assert_eq!(request_body(b"POST /v2/foreign HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 2\r\n\r\n{}", 100), Err(Bad::Form));
         assert_eq!(request_body(b"POST /v2/foreign HTTP/1.1\r\nContent-Length: 2\r\n\r\n\xff\xfe", 100), Err(Bad::Form));
         assert_eq!(request_body(b"POST /v2/foreign HTTP/1.1\r\nTransfer-Encoding: gzip\r\n\r\n{}", 100), Err(Bad::Form));
+        // 0.5.3: framing given twice, a folded header, a signed chunk size
+        assert_eq!(request_body(b"POST /v2/foreign HTTP/1.1\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\n{}x", 100), Err(Bad::Form));
+        assert_eq!(request_body(b"POST /v2/foreign HTTP/1.1\r\nContent-Length: 2\r\n x: y\r\n\r\n{}", 100), Err(Bad::Form));
+        assert_eq!(request_body(b"POST /v2/foreign HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n+2\r\n{}\r\n0\r\n\r\n", 100), Err(Bad::Form));
         // the wallet's path, however the sender writes it; and nothing that only looks like it
         for target in ["/v2/foreign", "/v2/foreign/", "//v2/foreign", "http://abc.onion/v2/foreign", "http://abc.onion:80//v2/foreign?x=1", "/v2/foreign?x"] {
             let request = format!("POST {target} HTTP/1.1\r\nContent-Length: 2\r\n\r\n{{}}");
@@ -263,9 +283,9 @@ mod tests {
             let request = format!("POST {target} HTTP/1.1\r\nContent-Length: 2\r\n\r\n{{}}");
             assert_eq!(request_body(request.as_bytes(), 100), Err(Bad::Other), "{target}");
         }
-        assert_eq!(first_line(b"GET /some/long/path\x01\xff HTTP/1.1\r\nHost: x\r\n\r\n"), "GET /some/long/path?? HTTP/1.1");
-        assert_eq!(first_line(&[b'a'; 100]).len(), 48);
-        assert_eq!(first_line(b""), "");
+        assert_eq!(method_of(b"GET /some/long/path\x01\xff HTTP/1.1\r\nHost: x\r\n\r\n"), "GET");
+        assert_eq!(method_of(b"SEND 5 GRIN TO grin1abc HTTP/1.1\r\n"), "other", "a stranger's words never reach the owner");
+        assert_eq!(method_of(b""), "other");
         // a body given in chunks is read whole, waited for while it is not all here, and bounded
         let chunked = b"POST /v2/foreign HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{\"\r\n4\r\na\":1\r\n1\r\n}\r\n0\r\n\r\n";
         assert_eq!(request_body(chunked, 100).as_deref(), Ok("{\"a\":1}"));

@@ -19,6 +19,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 // key branches this journal opened, and whether that is above the risk budget
                 "branches": self.core.branches().branches().len(),
                 "branch_budget_exceeded": self.core.branch_budget_exceeded(),
+                "keys_used_elsewhere": self.core.standard_keys_used_elsewhere(),
             })),
             "paycore.balance" => Ok(self.balance_json()),
             "paycore.address" => {
