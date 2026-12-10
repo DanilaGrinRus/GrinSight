@@ -7882,3 +7882,9 @@ msgstr "ウォレットの名前を変更"
 
 msgid "Wallet menu"
 msgstr "ウォレットのメニュー"
+
+msgid "Getting to know Grin"
+msgstr "Grin を知る"
+
+msgid "Setup step by step"
+msgstr "ステップごとの設定"

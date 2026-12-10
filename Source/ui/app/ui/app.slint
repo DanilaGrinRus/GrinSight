@@ -764,7 +764,7 @@ export component App inherits Window {
             options => { root.open-own(); }
         }
         // 0.5.3: the first start on a device without wallets
-        if root.page == 0 && Onboarding.open: OnboardingWindow {
+        if root.page == 0 && Onboarding.open && !Onboarding.tour: OnboardingWindow {
             width: parent.width;
             height: parent.height;
             testnet <=> root.testnet;
@@ -1794,7 +1794,7 @@ export component App inherits Window {
             open(n) => { root.quick-sheet(n); }
             make-key => { root.make-identity(); }
         }
-        if root.page == 1 && root.sheet == 0 && Theme.flow && Welcome.open && !Onboarding.ways-due && !Marketplace.compose && Marketplace.consent == 0 && !ConnectionCheck.open: WelcomeSheet {
+        if root.page == 1 && root.sheet == 0 && Welcome.open && !Onboarding.open && !Onboarding.ways-due && !Marketplace.compose && Marketplace.consent == 0 && !ConnectionCheck.open: WelcomeSheet {
             // the whole window: the card is centred on it, not on a part of it
             x: 0px;
             y: 0px;
@@ -1804,6 +1804,15 @@ export component App inherits Window {
             tor-bridges => { root.open-tor(); }
             relays => { root.sheet = 20; }
             make-key => { root.make-identity(); }
+        }
+        // 0.5.3: «Grin in short» again, from the header; at the end, the setup step by step
+        if root.page == 1 && Onboarding.open && Onboarding.tour: OnboardingWindow {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            finish => { Onboarding.open = false; Onboarding.tour = false; Welcome.step = 0; Welcome.open = true; }
+            leave => { Onboarding.open = false; Onboarding.tour = false; }
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
         if root.page == 1 && Marketplace.consent != 0 && (!Marketplace.apart-open || Marketplace.consent == 2 || Marketplace.consent == 4 || Marketplace.consent == 5): ModuleConsent {}

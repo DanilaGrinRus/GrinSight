@@ -51,7 +51,20 @@ pub(crate) fn steady_chain(last: &mut Option<Behind>, sync: &mut crate::sync::Fa
 /// busy with that block to answer. A lost agreement or a lost time is not
 /// a new block and is said at once.
 pub(super) const BLOCK_HOLD: Duration = Duration::from_secs(120);
-pub(super) const BLOCK_NEAR: u64 = 2;
+pub(super) const BLOCK_NEAR: u64 = 3;
+
+/// 0.5.3: right after a block the chain layer takes a few seconds to choose
+/// the new tip again and to vouch for it and for the time: for that moment
+/// the wallet is "behind" on the very block it stands on, or has no tip or
+/// time to give. Shown as it was, that flashed "CATCHING UP" over a wallet
+/// that was verified a moment before. For this short while after the tip it
+/// is the same calm state; longer, it is said as it is.
+pub(super) const BLOCK_SETTLE: Duration = Duration::from_secs(15);
+
+/// Whether the wallet stood at the tip within the last few seconds.
+pub(crate) fn settling(watch: &BlockWatch, now: Instant) -> bool {
+    watch.tip.is_some_and(|seen| now.saturating_duration_since(seen) <= BLOCK_SETTLE)
+}
 
 /// When the wallet last stood at the tip, and when it last gave an answer
 /// that the calm state rests on.
@@ -69,18 +82,21 @@ pub(crate) fn new_block(watch: &mut BlockWatch, sync: &crate::sync::Facts, now: 
             false
         }
         Some("behind") => {
-            let near = match (sync.wallet_height, sync.selected_height) {
-                (Some(wallet), Some(selected)) => selected.checked_sub(wallet).is_some_and(|gap| (1..=BLOCK_NEAR).contains(&gap)),
-                _ => false,
+            let gap = match (sync.wallet_height, sync.selected_height) {
+                (Some(wallet), Some(selected)) => selected.checked_sub(wallet),
+                _ => None,
             };
-            let coming = near && sync.confirmed_time.is_some() && within(watch.tip, BLOCK_HOLD);
+            let near = gap.is_some_and(|gap| (1..=BLOCK_NEAR).contains(&gap));
+            // a tip or a time not given yet, or the same block not yet vouched for
+            let settle = settling(watch, now) && gap.is_none_or(|gap| gap <= BLOCK_NEAR);
+            let coming = ((near && sync.confirmed_time.is_some()) || settle) && within(watch.tip, BLOCK_HOLD);
             if coming {
                 watch.sure = Some(now);
             }
             coming
         }
         // too busy to answer: only for as long as a busy answer is held elsewhere
-        Some("unknown") => within(watch.tip, BLOCK_HOLD) && within(watch.sure, CHAIN_HOLD),
+        Some("unknown") => within(watch.tip, BLOCK_HOLD) && (within(watch.sure, CHAIN_HOLD) || settling(watch, now)),
         // no answer at all in this round says nothing new
         None => false,
         Some(_) => {
@@ -94,8 +110,12 @@ pub(crate) fn new_block(watch: &mut BlockWatch, sync: &crate::sync::Facts, now: 
 /// no other reason to keep the pen down. A comparison it asks for, a time
 /// it has lost or a recovery is said at once, by its own mark and words: the
 /// calm mark promises that payments are signed as usual, and they are not.
-pub(super) fn calm_block(coming: bool, wait: SigningWait) -> bool {
-    coming && matches!(wait, SigningWait::Ready | SigningWait::CatchUp | SigningWait::Connection)
+/// 0.5.3: for the few seconds the layer takes to vouch for the new tip
+/// and the time (`settling`), a preliminary answer or a time not yet given
+/// is that same block, not a reason of its own.
+pub(super) fn calm_block(coming: bool, wait: SigningWait, settling: bool) -> bool {
+    coming && (matches!(wait, SigningWait::Ready | SigningWait::CatchUp | SigningWait::Connection)
+        || (settling && matches!(wait, SigningWait::Preliminary | SigningWait::Time)))
 }
 
 // Tests: what the wallet was about to be asked to sign or pay, in order.

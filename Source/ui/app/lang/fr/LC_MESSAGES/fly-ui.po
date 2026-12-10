@@ -7882,3 +7882,9 @@ msgstr "Renommer le portefeuille"
 
 msgid "Wallet menu"
 msgstr "Menu du portefeuille"
+
+msgid "Getting to know Grin"
+msgstr "Découvrir Grin"
+
+msgid "Setup step by step"
+msgstr "Configuration pas à pas"

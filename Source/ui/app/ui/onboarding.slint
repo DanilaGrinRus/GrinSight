@@ -6,10 +6,12 @@
 
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Settings, Device } from "theme.slint";
-import { Btn, BtnKind, BtnSize, Heading, Muted, Logo, Segmented, Segment, Icon, Icons } from "parts.slint";
+import { Btn, BtnKind, BtnSize, Heading, Muted, Logo, Segmented, Segment, Icon, Icons, IconBtn } from "parts.slint";
 
 export global Onboarding {
     in-out property <bool> open;
+    // 0.5.3: the cards again, from the header of an open wallet; they end in the setup step by step
+    in-out property <bool> tour;
     // 0 the language, 1 the greeting, 2 the cards, 3 the choices
     in-out property <int> step;
     in-out property <int> card;
@@ -214,6 +216,9 @@ export component OnboardingWindow inherits Rectangle {
     in-out property <bool> testnet;
     callback create();
     callback restore();
+    // the cards again (Onboarding.tour): they lead on to the setup step by step, or back out
+    callback finish();
+    callback leave();
     private property <bool> more;
     private property <bool> wide: root.width >= 640px;
     // the main button of each step: on, then create on the last
@@ -224,11 +229,12 @@ export component OnboardingWindow inherits Rectangle {
         : @tr("Create a wallet");
     function forward() {
         if Onboarding.step == 0 { Settings.select-language(Settings.language); Onboarding.step = 1; }
-        else if Onboarding.step == 2 { if Onboarding.card < 2 { Onboarding.card += 1; } else { Onboarding.step = 3; } }
+        else if Onboarding.step == 2 { if Onboarding.card < 2 { Onboarding.card += 1; } else if Onboarding.tour { root.finish(); } else { Onboarding.step = 3; } }
         else { root.create(); }
     }
     function back() {
         if Onboarding.step == 2 && Onboarding.card > 0 { Onboarding.card -= 1; }
+        else if Onboarding.tour { root.leave(); }
         else { Onboarding.step -= 1; }
     }
     private property <[{code: string, name: string}]> languages: [
@@ -268,7 +274,7 @@ export component OnboardingWindow inherits Rectangle {
                 }
                 Rectangle { horizontal-stretch: 1; }
                 // the steps after the language: one, two, three
-                if Onboarding.step > 0: VerticalLayout {
+                if Onboarding.step > 0 && !Onboarding.tour: VerticalLayout {
                     alignment: center;
                     Rectangle {
                     accessible-role: text;
@@ -284,6 +290,7 @@ export component OnboardingWindow inherits Rectangle {
                     }
                     }
                 }
+                if Onboarding.tour: VerticalLayout { alignment: center; IconBtn { sign: Icons.close; says: @tr("Close"); clicked => { root.leave(); } } }
             }
             scroll := ScrollView {
                 vertical-stretch: 1;
@@ -501,7 +508,7 @@ export component OnboardingWindow inherits Rectangle {
                 padding-top: 12px;
                 padding-bottom: 16px;
                 spacing: 10px;
-                if Onboarding.step == 2: Btn { text: @tr("Skip the cards"); kind: BtnKind.text; link-arrow: false; clicked => { Onboarding.step = 3; } }
+                if Onboarding.step == 2: Btn { text: @tr("Skip the cards"); kind: BtnKind.text; link-arrow: false; clicked => { if Onboarding.tour { root.finish(); } else { Onboarding.step = 3; } } }
                 Rectangle { horizontal-stretch: 1; }
                 if Onboarding.step >= 1: Btn { text: @tr("Back"); clicked => { root.back(); } }
                 if Onboarding.step == 3: Btn { text: @tr("I have the words"); clicked => { root.restore(); } }
@@ -519,7 +526,7 @@ export component OnboardingWindow inherits Rectangle {
                 if Onboarding.step >= 1: HorizontalLayout {
                     spacing: 8px;
                     Btn { horizontal-stretch: 1; text: @tr("Back"); clicked => { root.back(); } }
-                    if Onboarding.step == 2: Btn { horizontal-stretch: 2; text: @tr("Skip the cards"); clicked => { Onboarding.step = 3; } }
+                    if Onboarding.step == 2: Btn { horizontal-stretch: 2; text: @tr("Skip the cards"); clicked => { if Onboarding.tour { root.finish(); } else { Onboarding.step = 3; } } }
                     if Onboarding.step == 3: Btn { horizontal-stretch: 2; text: @tr("I have the words"); clicked => { root.restore(); } }
                 }
             }

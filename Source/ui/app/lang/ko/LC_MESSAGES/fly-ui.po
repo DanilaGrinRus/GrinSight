@@ -7882,3 +7882,9 @@ msgstr "지갑 이름 바꾸기"
 
 msgid "Wallet menu"
 msgstr "지갑 메뉴"
+
+msgid "Getting to know Grin"
+msgstr "Grin 알아보기"
+
+msgid "Setup step by step"
+msgstr "단계별 설정"

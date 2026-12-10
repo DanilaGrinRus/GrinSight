@@ -4112,3 +4112,9 @@ msgstr "Переименовать кошелёк"
 
 msgid "Wallet menu"
 msgstr "Меню кошелька"
+
+msgid "Getting to know Grin"
+msgstr "Знакомство с Grin"
+
+msgid "Setup step by step"
+msgstr "Настройка шаг за шагом"

@@ -1,0 +1,25 @@
+// 0.5.3: two buttons in the header of an open wallet. «Grin in short»
+// shows the three cards of the first start again and leads on to the setup
+// step by step; «Setup step by step» opens that window at once. In Прибор
+// they stand by the updates, in Лента by the name of the wallet.
+import { Btn, BtnSize, IconBtn } from "parts.slint";
+import { Onboarding } from "onboarding.slint";
+import { Welcome } from "welcome.slint";
+
+export global GuideSigns {
+    out property <string> cards: "M 4 5 L 11 5 L 12 7 L 13 5 L 20 5 L 20 18 L 13 18 L 12 20 L 11 18 L 4 18 Z M 12 7 L 12 18";
+    out property <string> setup: "M 4 6 L 6 8 L 9 4 M 12 6 L 20 6 M 4 13 L 6 15 L 9 11 M 12 13 L 20 13 M 5 19 L 8 19 M 12 19 L 20 19";
+}
+
+export component GuideButtons inherits HorizontalLayout {
+    // with the words, or the signs alone where the header is short of room
+    in property <bool> words: true;
+    spacing: 6px;
+    alignment: center;
+    function tour() { Welcome.open = false; Onboarding.card = 0; Onboarding.step = 2; Onboarding.tour = true; Onboarding.open = true; }
+    function setup() { Welcome.step = 0; Welcome.open = true; }
+    if root.words: Btn { size: BtnSize.S; text: @tr("Getting to know Grin"); leading-icon: GuideSigns.cards; horizontal-stretch: 0; clicked => { root.tour(); } }
+    if root.words: Btn { size: BtnSize.S; text: @tr("Setup step by step"); leading-icon: GuideSigns.setup; horizontal-stretch: 0; clicked => { root.setup(); } }
+    if !root.words: IconBtn { sign: GuideSigns.cards; says: @tr("Getting to know Grin"); clicked => { root.tour(); } }
+    if !root.words: IconBtn { sign: GuideSigns.setup; says: @tr("Setup step by step"); clicked => { root.setup(); } }
+}

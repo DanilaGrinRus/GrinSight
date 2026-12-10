@@ -202,5 +202,63 @@ fn the_window_says_its_words_in_every_language() {
     for word in ["Продолжить", "Weiter", "Continuer", "继续", "계속", "続ける"] {
         assert!(text.contains(word), "{word}");
     }
-    assert!(crate::APP_SLINT.contains("if root.page == 0 && Onboarding.open: OnboardingWindow"));
+    assert!(crate::APP_SLINT.contains("if root.page == 0 && Onboarding.open && !Onboarding.tour: OnboardingWindow"));
+}
+
+/// 0.5.3: the header of an open wallet shows the cards and the setup step by
+/// step again, in Прибор and in Лента; the cards end in the setup.
+#[test]
+fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_header_leads_to_the_cards_and_the_setup_again")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.show()?;
+    window.set_size(PhysicalSize::new(1500, 900));
+    let paint = || {
+        let size = window.size();
+        let mut frame = vec![PremultipliedRgbaColor::default(); (size.width * size.height) as usize];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
+    };
+    let onboarding = app.global::<Onboarding>();
+    let welcome = app.global::<crate::ui::Welcome>();
+    app.set_page(1);
+    app.set_sheet(0);
+    for flow in [false, true] {
+        app.global::<crate::ui::Theme>().set_flow(flow);
+        paint();
+        // the setup step by step, at once
+        press(&app, "Setup step by step")?;
+        assert!(welcome.get_open(), "flow {flow}");
+        welcome.set_open(false);
+        paint();
+        // the cards, then the setup
+        press(&app, "Getting to know Grin")?;
+        paint();
+        assert!(onboarding.get_open() && onboarding.get_tour() && onboarding.get_step() == 2);
+        assert!(shown(&app, "Getting started"), "the cards are shown over the wallet");
+        press(&app, "Next")?;
+        paint();
+        press(&app, "Next")?;
+        paint();
+        press(&app, "To the setup")?;
+        paint();
+        assert!(!onboarding.get_open() && !onboarding.get_tour());
+        assert!(welcome.get_open() && welcome.get_step() == 0, "the cards end in the setup");
+        welcome.set_open(false);
+        // closing the cards leaves the wallet as it was
+        press(&app, "Getting to know Grin")?;
+        paint();
+        press(&app, "Back")?;
+        paint();
+        assert!(!onboarding.get_open() && !onboarding.get_tour() && !welcome.get_open());
+        // the first start of a device is not opened on the page of the password by it
+        assert_eq!(app.get_page(), 1);
+    }
+    app.hide()?;
+    Ok(())
 }

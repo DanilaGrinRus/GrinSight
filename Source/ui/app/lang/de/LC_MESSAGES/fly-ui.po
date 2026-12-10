@@ -7882,3 +7882,9 @@ msgstr "Wallet umbenennen"
 
 msgid "Wallet menu"
 msgstr "Wallet-Menü"
+
+msgid "Getting to know Grin"
+msgstr "Grin kennenlernen"
+
+msgid "Setup step by step"
+msgstr "Einrichtung Schritt für Schritt"

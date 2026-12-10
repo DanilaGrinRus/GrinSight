@@ -166,18 +166,25 @@ fn a_new_block_is_not_catching_up() {
     assert!(new_block(&mut seen, &facts("unknown", Some(100), None), after(5)));
     assert!(new_block(&mut seen, &facts("behind", Some(100), Some(101)), after(6)));
     assert!(new_block(&mut seen, &facts("behind", Some(100), Some(102)), after(7)));
+    assert!(new_block(&mut seen, &facts("behind", Some(100), Some(103)), after(8)), "two blocks close together");
     // no answer in a round says nothing and forgets nothing
     assert!(!new_block(&mut seen, &crate::sync::Facts::default(), after(9)));
     assert!(new_block(&mut seen, &facts("behind", Some(100), Some(101)), after(10)));
-    // what verification rests on is lost: that is not a new block, at once
-    assert!(!new_block(&mut seen, &facts("behind", Some(100), None), after(11)), "the agreement on a tip is lost");
-    assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(100)), after(11)), "the same block and still not at the tip");
+    // 0.5.3: a few seconds after the tip, the layer has not yet vouched for the new one
     let mut timeless = facts("behind", Some(100), Some(101));
     timeless.confirmed_time = None;
-    assert!(!new_block(&mut seen, &timeless, after(11)), "the time is lost");
-    // more than a block or two, or longer than the hold, is catching up
-    assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(103)), after(12)));
-    assert!(!new_block(&mut seen, &facts("unknown", Some(100), None), after(31)), "silent for longer than a busy answer is held");
+    assert!(settling(&seen, after(11)) && !settling(&seen, after(20)));
+    assert!(new_block(&mut seen, &facts("behind", Some(100), None), after(11)), "no tip chosen yet");
+    assert!(new_block(&mut seen, &facts("behind", Some(100), Some(100)), after(11)), "the same block, not yet vouched for");
+    assert!(new_block(&mut seen, &timeless, after(11)), "the time not given yet");
+    assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(104)), after(11)), "far behind is far behind at once");
+    // later, what verification rests on is lost: that is not a new block, at once
+    assert!(!new_block(&mut seen, &facts("behind", Some(100), None), after(20)), "the agreement on a tip is lost");
+    assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(100)), after(20)), "the same block and still not at the tip");
+    assert!(!new_block(&mut seen, &timeless, after(20)), "the time is lost");
+    // more than a few blocks, or longer than the hold, is catching up
+    assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(104)), after(21)));
+    assert!(!new_block(&mut seen, &facts("unknown", Some(100), None), after(32)), "silent for longer than a busy answer is held");
     assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(101)), after(121)));
     assert!(!new_block(&mut seen, &facts("unknown", Some(100), None), after(121)));
     // the tip again starts the count again
@@ -194,10 +201,17 @@ fn a_new_block_is_not_catching_up() {
     assert_eq!(chain_chip(Some(("unknown", None, None)), false, false, true).0, "NO CHAIN");
     // a reason of the wallet's own to keep the pen down is said at once: no calm mark stands over it
     for wait in [SigningWait::Comparison, SigningWait::Preliminary, SigningWait::Time, SigningWait::Recovery] {
-        assert!(!calm_block(true, wait));
+        assert!(!calm_block(true, wait, false));
     }
     for wait in [SigningWait::Ready, SigningWait::CatchUp, SigningWait::Connection] {
-        assert!(calm_block(true, wait) && !calm_block(false, wait));
+        assert!(calm_block(true, wait, false) && !calm_block(false, wait, false));
+    }
+    // 0.5.3: right after the tip, a preliminary answer or a time not given yet is the same block
+    for wait in [SigningWait::Preliminary, SigningWait::Time] {
+        assert!(calm_block(true, wait, true) && !calm_block(false, wait, true));
+    }
+    for wait in [SigningWait::Comparison, SigningWait::Recovery] {
+        assert!(!calm_block(true, wait, true));
     }
 }
 

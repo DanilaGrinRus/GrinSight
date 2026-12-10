@@ -7882,3 +7882,9 @@ msgstr "重命名钱包"
 
 msgid "Wallet menu"
 msgstr "钱包菜单"
+
+msgid "Getting to know Grin"
+msgstr "了解 Grin"
+
+msgid "Setup step by step"
+msgstr "分步设置"
