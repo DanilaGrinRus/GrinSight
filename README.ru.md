@@ -1,36 +1,37 @@
 <p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="https://danilagrinrus.github.io/GrinSight/">Сайт</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
 
-# GrinSight 0.5.3
+# GrinSight 0.5.4
 
 Лёгкий кошелёк Grin, который сам проверяет цепь на вашем устройстве. Он проверяет заголовки и доказательство работы, историю до точки старта (доказательством с нулевым разглашением всей истории заголовков от первого блока), состояние, от которого зависят ваши монеты, и каждый новый блок. Вершину подтверждают публичные ноды разных операторов. Своя полная нода не нужна, консенсус Grin не меняется.
 
 <p align="center">
-  <img src="site/shot-main-ru.png" width="800" alt="Главное окно GrinSight 0.5.3 в теме «Прибор», учебные данные">
+  <img src="site/shot-main-ru.png" width="800" alt="Главное окно GrinSight 0.5.4 в теме «Прибор», учебные данные">
 </p>
 
 ## Скачать
 
 | Система | Пакет |
 |---|---|
-| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3/GrinSight-0.5.3-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3/GrinSight-0.5.3-windows-x64-portable.exe) |
-| macOS 11+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3/GrinSight-0.5.3-macos-arm64.dmg) |
-| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3/GrinSight-0.5.3-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3/GrinSight-0.5.3-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3/GrinSight-0.5.3-linux-x86_64.tar.gz) |
-| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3/GrinSight-0.5.3-android-arm64.apk) |
+| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-windows-x64-portable.exe) |
+| macOS 11+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-macos-arm64.dmg) |
+| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-linux-x86_64.tar.gz) |
+| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-android-arm64.apk) |
 
-[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.3) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.3.zip)
+[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.4.zip)
 
 Пакеты не подписаны сертификатами Microsoft и Apple, поэтому Windows покажет «неизвестный издатель». Список SHA-256 подписан ключом Ed25519 автора. Встроенное обновление отключено: ставьте новую версию поверх старой, кошелёк и история сохранятся. Подпись APK та же, что у прежних выпусков.
 
-## Что нового в 0.5.3
+## Что нового в 0.5.4
 
-- **Первый запуск до кошелька.** Язык, вопрос «Ты уже знаком с Grin?», для новичка три короткие карточки (нет адресов, что делает Grin приватным и что даёт Tor, три способа заплатить) и одно окно выбора: Tor, напрямую или по службам, мосты, ключ Nostr в один клик и публикация контакта, загрузка блоков во время проверки Tor. Ответы хранятся до первого входа, даже после перезапуска; после входа окно показывает три способа заплатить на самом кошельке.
-- **Кошельки с именами.** «Сбережения (2)»: имя в окне, номер у папки. Имя в шапке открывает меню — переименовать, открыть другой, добавить — в «Приборе», в «Ленте» и на телефоне. Удаление — по паролю, после отметки, что слова записаны.
-- **Первая проверка по шагам.** До «ПРОВЕРЕНО» в «Подробнее» — шаги с временем каждого, у текущего — свой счётчик и что уже получено; время с входа рядом с меткой идёт до «ПРОВЕРЕНО» и остаётся как итог.
-- **Доска.** Выключенная — одна карточка; пока Tor запускается — «ждём Tor»; кнопка «Запросить у релеев заново».
-- **Установщик Windows.** Чистая установка: всё старое в архив рядом или удалить навсегда, с предупреждением про 24 слова.
-- **Мелочи.** Строки платежей в «Ленте» не мигают на новом блоке; смена кошелька из «Ленты» не выбрасывает на страницу пароля; браузерная версия убрана из кода, большие файлы разнесены по модулям, есть журнал отладки по частям (`GRINSIGHT_LOG`).
+- **Групповые чаты.** «Группы» рядом с контактами: отметьте двух и больше контактов, дайте имя, пишите. Каждый участник получает каждое сообщение зашифрованным, как обычно, с именем отправителя. Только текст, платежей в группе нет.
+- **Новый кошелёк без выхода из открытого.** «+» открывает маленькое окно: имя, пароль, 12, 18 или 24 слова, три по записи, затем «Перейти сейчас» без страницы пароля.
+- **WebTunnel сам.** Если своей строки моста нет, мосты WebTunnel для вашей страны запрашиваются у Tor Project через CDN, как в Tor Browser; когда Tor работает другим способом, свежие берутся через него.
+- **Что проверять.** «Проверить все» или галочки: Tor напрямую, obfs4, Snowflake, WebTunnel.
+- **Кошельки из архива** чистой установки, с датой: вернуть отмеченные или все. Список кошельков всегда раскрыт.
+- **Мелочи.** Имя на визитке спрашивается один раз; адресная книга выглядит как «Люди» в «Ленте»; ключ сообщений можно перенести в запечатанной адресной книге; знаки через Alt в Windows попадают в поле; MEMO для Gate в окне отправки.
+- **Безопасность.** Onion-сервис, соединения Tor и хранилище ужесточены после построчного разбора.
 
-[Заметки к выпуску](Documents/RELEASE-0.5.3.md) · [Что было в 0.5.2C](Documents/RELEASE-0.5.2C.md) · [Прежние выпуски](Documents/RELEASE_NOTES_RU.md)
+[Заметки к выпуску](Documents/RELEASE-0.5.4.md) · [Что было в 0.5.3](Documents/RELEASE-0.5.3.md) · [Прежние выпуски](Documents/RELEASE_NOTES_RU.md)
 
 ## Как пользоваться
 

@@ -1,3 +1,11 @@
+# GrinSight 0.5.4
+
+Group conversations of your contacts (text only); a new wallet made in a small window over the open one; WebTunnel bridges fetched by themselves through a CDN; "Check all" or ticks for the ways to reach Tor; wallets brought back from the archive of a clean installation; the name on the contact card asked once; the message key carried in a sealed address book; Alt signs on Windows; the fixes of a review of the onion service, Tor and the store.
+
+[Release notes](RELEASE-0.5.4.md)
+
+---
+
 # GrinSight 0.5.3
 
 A first start before any wallet: the language, three short cards about Grin for a newcomer and one window of choices — Tor, bridges, a Nostr key, loading blocks; after the first unlock, the three ways to pay on the wallet itself. Wallets with names and a menu on the name in the header, deleting with the password, the first check step by step with a clock to VERIFIED, a board that waits for Tor and can ask the relays again, a clean installation in the Windows installer. The browser version left the code.
