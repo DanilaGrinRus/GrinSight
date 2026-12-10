@@ -7777,3 +7777,30 @@ msgstr "설정으로"
 
 msgid "I have the words"
 msgstr "단어가 있어요"
+
+msgid "My key and QR code"
+msgstr "내 키와 QR 코드"
+
+msgid "This is how they stand on your wallet now. Each opens its own window."
+msgstr "지금 당신의 지갑에서 각 방법의 상태입니다. 각각 자기 창을 엽니다."
+
+msgid "Tor is still connecting; until then payments go as text."
+msgstr "Tor가 아직 연결 중입니다. 그동안 결제는 텍스트로 진행됩니다."
+
+msgid "The key is ready. Add the first contact: send them your card, or take theirs."
+msgstr "키가 준비되었습니다. 첫 연락처를 추가하세요: 내 카드를 보내거나 상대의 카드를 받으세요."
+
+msgid "Your wallet takes payments to this key over Tor while it is open."
+msgstr "지갑이 열려 있는 동안 Tor로 이 키로 오는 결제를 받습니다."
+
+msgid "The key is ready. Contacts: {}"
+msgstr "키가 준비되었습니다. 연락처: {}"
+
+msgid "Works always: copy the text and pass it any way, then paste the answer."
+msgstr "언제나 작동합니다: 텍스트를 복사해 어떤 방법으로든 전달하고, 답장을 붙여 넣으세요."
+
+msgid "No Nostr key yet: create it, and contacts can write and pay to you."
+msgstr "아직 Nostr 키가 없습니다. 만들면 연락처가 메시지와 결제를 보낼 수 있습니다."
+
+msgid "Create a Nostr key"
+msgstr "Nostr 키 만들기"

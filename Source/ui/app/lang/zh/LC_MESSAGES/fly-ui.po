@@ -7777,3 +7777,30 @@ msgstr "前往设置"
 
 msgid "I have the words"
 msgstr "我有助记词"
+
+msgid "My key and QR code"
+msgstr "我的密钥和二维码"
+
+msgid "This is how they stand on your wallet now. Each opens its own window."
+msgstr "这是它们在你钱包上的当前状态。每一种都会打开自己的窗口。"
+
+msgid "Tor is still connecting; until then payments go as text."
+msgstr "Tor 仍在连接中；在此之前付款以文本方式进行。"
+
+msgid "The key is ready. Add the first contact: send them your card, or take theirs."
+msgstr "密钥已就绪。添加第一个联系人：发送你的名片，或接收对方的名片。"
+
+msgid "Your wallet takes payments to this key over Tor while it is open."
+msgstr "钱包打开时，会通过 Tor 接收发往此密钥的付款。"
+
+msgid "The key is ready. Contacts: {}"
+msgstr "密钥已就绪。联系人：{}"
+
+msgid "Works always: copy the text and pass it any way, then paste the answer."
+msgstr "总能用：复制文本，用任何方式传递，然后粘贴回复。"
+
+msgid "No Nostr key yet: create it, and contacts can write and pay to you."
+msgstr "还没有 Nostr 密钥：创建后，联系人就能给你发消息和付款。"
+
+msgid "Create a Nostr key"
+msgstr "创建 Nostr 密钥"

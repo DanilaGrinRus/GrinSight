@@ -29,6 +29,8 @@ export global Onboarding {
     in-out property <bool> key-due;
     // the key made from here asks to publish the contact only if chosen
     in-out property <bool> key-quiet;
+    // after the first unlock: the three ways to pay, on this very wallet
+    in-out property <bool> ways-due;
     out property <bool> direct: root.mode == 1 || (root.mode == 2 && !root.payments-tor);
     out property <bool> chain: !root.direct && (root.mode == 0 || root.chain-tor);
 }
@@ -520,6 +522,150 @@ export component OnboardingWindow inherits Rectangle {
                     if Onboarding.step == 2: Btn { horizontal-stretch: 2; text: @tr("Skip the cards"); clicked => { Onboarding.step = 3; } }
                     if Onboarding.step == 3: Btn { horizontal-stretch: 2; text: @tr("I have the words"); clicked => { root.restore(); } }
                 }
+            }
+        }
+    }
+}
+
+// one way to pay, as it stands on this wallet now
+component LiveWay inherits Rectangle {
+    in property <int> number;
+    in property <string> title;
+    in property <string> via;
+    in property <string> state;
+    in property <bool> ready;
+    in property <string> detail;
+    in property <string> action;
+    in property <string> second;
+    callback act();
+    callback act-second();
+    border-radius: Theme.corner(14px);
+    border-width: 1px;
+    border-color: Theme.line-strong;
+    background: Theme.card;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                border-radius: 14px;
+                background: Theme.soft;
+                Text { text: "\{root.number}"; color: Theme.accent; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            Text { text: root.title; color: Theme.text; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    border-radius: Theme.corner(11px);
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    HorizontalLayout { padding-left: 9px; padding-right: 9px; padding-top: 3px; padding-bottom: 3px; Text { text: root.via; color: Theme.muted; font-size: 12px; } }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout { alignment: start; padding-top: 5px; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.ready ? Theme.state-ok : Theme.warn; } }
+            Text { text: root.state; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+        }
+        if root.detail != "": Text { text: root.detail; color: Theme.muted; font-size: 12px; font-family: "DejaVu Sans Mono"; overflow: elide; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Btn { size: BtnSize.S; text: root.action; clicked => { root.act(); } }
+            if root.second != "": Btn { size: BtnSize.S; text: root.second; clicked => { root.act-second(); } }
+        }
+    }
+}
+
+// 0.5.3: once, after the first unlock of a wallet made from the first-start
+// window: the three ways to pay with what this wallet has now, each a step
+// away from its own window.
+export component WaysSheet inherits Rectangle {
+    in property <string> address;
+    in property <bool> has-key;
+    in property <int> contacts;
+    in property <bool> tor-ready;
+    // 1 send, 2 a Slatepack text, 4 receive, 6 a new contact, 14 contacts
+    callback open(int);
+    callback make-key();
+    private property <bool> wide: root.width >= 640px;
+    function done() { Onboarding.ways-due = false; Settings.save(); }
+    background: #05060899;
+    accessible-role: groupbox;
+    accessible-label: @tr("Three ways to pay");
+    TouchArea { }
+    Rectangle {
+        width: root.wide ? min(720px, root.width - 48px) : root.width;
+        height: root.wide ? min(640px, root.height - 32px) : root.height;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.bg;
+        border-radius: root.wide ? Theme.corner(20px) : 0px;
+        border-width: root.wide ? 1px : 0px;
+        border-color: Theme.line-strong;
+        clip: true;
+        VerticalLayout {
+            ways-scroll := ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, ways-body.preferred-height);
+                ways-body := VerticalLayout {
+                    width: ways-scroll.visible-width;
+                    padding: Device.phone ? 16px : 32px;
+                    spacing: 12px;
+                    alignment: start;
+                    Heading { text: @tr("Three ways to pay"); font-size: 24px; wrap: word-wrap; }
+                    Text { text: @tr("This is how they stand on your wallet now. Each opens its own window."); color: Theme.muted; font-size: 14px; wrap: word-wrap; }
+                    LiveWay {
+                        number: 1;
+                        title: @tr("To a contact");
+                        via: "Nostr";
+                        ready: root.has-key;
+                        state: !root.has-key ? @tr("No Nostr key yet: create it, and contacts can write and pay to you.")
+                            : root.contacts == 0 ? @tr("The key is ready. Add the first contact: send them your card, or take theirs.")
+                            : @tr("The key is ready. Contacts: {}", root.contacts);
+                        action: !root.has-key ? @tr("Create a Nostr key") : @tr("Add a contact");
+                        second: root.contacts > 0 ? @tr("Contacts") : "";
+                        act => { if !root.has-key { root.make-key(); } else { root.done(); root.open(6); } }
+                        act-second => { root.done(); root.open(14); }
+                    }
+                    LiveWay {
+                        number: 2;
+                        title: @tr("By grin1…");
+                        via: "Tor";
+                        ready: root.tor-ready;
+                        state: root.tor-ready ? @tr("Your wallet takes payments to this key over Tor while it is open.")
+                            : @tr("Tor is still connecting; until then payments go as text.");
+                        detail: root.address;
+                        action: @tr("My key and QR code");
+                        act => { root.done(); root.open(4); }
+                    }
+                    LiveWay {
+                        number: 3;
+                        title: @tr("As text (Slatepack)");
+                        via: @tr("by hand");
+                        ready: true;
+                        state: @tr("Works always: copy the text and pass it any way, then paste the answer.");
+                        action: @tr("Send");
+                        second: @tr("Paste a text");
+                        act => { root.done(); root.open(1); }
+                        act-second => { root.done(); root.open(2); }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding-left: Device.phone ? 16px : 28px;
+                padding-right: Device.phone ? 16px : 28px;
+                padding-top: 12px;
+                padding-bottom: 16px;
+                alignment: end;
+                Btn { kind: BtnKind.primary; min-width: 140px; text: @tr("Got it"); clicked => { root.done(); } }
             }
         }
     }

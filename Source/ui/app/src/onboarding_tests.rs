@@ -89,9 +89,51 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
         press(&app, "Create a Nostr key: one click")?;
         press(&app, "Create a wallet")?;
         assert!(!onboarding.get_open() && onboarding.get_pending() && onboarding.get_key_due() && onboarding.get_key_quiet());
-        assert!(onboarding.get_answered());
+        assert!(onboarding.get_answered() && onboarding.get_ways_due());
     }
     assert_eq!(created.get(), 2);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_new_wallet_shows_the_three_ways_once_with_its_own_state() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_new_wallet_shows_the_three_ways_once_with_its_own_state")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    let keys = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = keys.clone();
+    app.on_make_identity(move || counted.set(counted.get() + 1));
+    app.show()?;
+    window.set_size(PhysicalSize::new(1100, 760));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1100 * 760];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1100); });
+    };
+    let onboarding = app.global::<Onboarding>();
+    onboarding.set_ways_due(true);
+    app.set_address_full("grin1example".into());
+    app.set_page(1);
+    app.set_sheet(0);
+    paint();
+    // no key yet: the first way offers to make it, and the window stays
+    assert!(shown(&app, "Three ways to pay"));
+    press(&app, "Create a Nostr key")?;
+    assert_eq!(keys.get(), 1);
+    assert!(onboarding.get_ways_due());
+    // the second way opens the wallet's own key and closes for good
+    press(&app, "My key and QR code")?;
+    paint();
+    assert_eq!(app.get_sheet(), 4);
+    assert!(!onboarding.get_ways_due());
+    app.set_sheet(0);
+    paint();
+    assert!(!shown(&app, "My key and QR code"));
     app.hide()?;
     Ok(())
 }

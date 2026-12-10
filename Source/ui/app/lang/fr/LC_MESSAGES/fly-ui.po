@@ -7777,3 +7777,30 @@ msgstr "Vers les réglages"
 
 msgid "I have the words"
 msgstr "J’ai les mots"
+
+msgid "My key and QR code"
+msgstr "Ma clé et le QR code"
+
+msgid "This is how they stand on your wallet now. Each opens its own window."
+msgstr "Voici où ils en sont sur ton portefeuille. Chacun ouvre sa propre fenêtre."
+
+msgid "Tor is still connecting; until then payments go as text."
+msgstr "Tor se connecte encore ; d’ici là, les paiements passent en texte."
+
+msgid "The key is ready. Add the first contact: send them your card, or take theirs."
+msgstr "La clé est prête. Ajoute le premier contact : envoie ta carte ou prends la sienne."
+
+msgid "Your wallet takes payments to this key over Tor while it is open."
+msgstr "Tant qu’il est ouvert, ton portefeuille reçoit les paiements vers cette clé via Tor."
+
+msgid "The key is ready. Contacts: {}"
+msgstr "La clé est prête. Contacts : {}"
+
+msgid "Works always: copy the text and pass it any way, then paste the answer."
+msgstr "Marche toujours : copie le texte, transmets-le comme tu veux, puis colle la réponse."
+
+msgid "No Nostr key yet: create it, and contacts can write and pay to you."
+msgstr "Pas encore de clé Nostr : crée-la, et tes contacts pourront t’écrire et te payer."
+
+msgid "Create a Nostr key"
+msgstr "Créer une clé Nostr"

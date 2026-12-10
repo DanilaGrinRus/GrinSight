@@ -391,7 +391,48 @@ const UI_FIELDS: &[&str] = &[
     "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
+    "first-start",
 ];
+
+/// 0.5.3: the answers of the first-start window that still wait for the new
+/// wallet, as one word: the way to go online (0 Tor, 1 directly, 2 by
+/// service), then a 1 or 0 each for payments over Tor, the chain over Tor,
+/// bridges first, the Nostr key, the contact, blocks during the check, the
+/// questions of the first unlock still to answer, the key still to make and
+/// the three ways still to show. Nothing while nothing waits.
+fn first_start_word(onboarding: &ui::Onboarding<'_>) -> Option<String> {
+    if !(onboarding.get_pending() || onboarding.get_key_due() || onboarding.get_ways_due()) {
+        return None;
+    }
+    let bit = |on: bool| if on { '1' } else { '0' };
+    let mut word = onboarding.get_mode().clamp(0, 2).to_string();
+    for on in [onboarding.get_payments_tor(), onboarding.get_chain_tor(), onboarding.get_bridges(),
+        onboarding.get_nostr(), onboarding.get_publish(), onboarding.get_sync_now(),
+        onboarding.get_pending(), onboarding.get_key_due(), onboarding.get_ways_due()] {
+        word.push(bit(on));
+    }
+    Some(word)
+}
+
+fn read_first_start(onboarding: &ui::Onboarding<'_>, word: &str) {
+    let chars: Vec<char> = word.chars().collect();
+    if chars.len() != 10 || !matches!(chars[0], '0'..='2') || chars[1..].iter().any(|c| !matches!(c, '0' | '1')) {
+        return;
+    }
+    let on = |i: usize| chars[i] == '1';
+    onboarding.set_mode(i32::from(chars[0] as u8 - b'0'));
+    onboarding.set_payments_tor(on(1));
+    onboarding.set_chain_tor(on(2));
+    onboarding.set_bridges(on(3));
+    onboarding.set_nostr(on(4));
+    onboarding.set_publish(on(5));
+    onboarding.set_sync_now(on(6));
+    onboarding.set_pending(on(7));
+    onboarding.set_key_due(on(8));
+    onboarding.set_ways_due(on(9));
+    onboarding.set_key_quiet(on(8) && !on(5));
+    onboarding.set_answered(true);
+}
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
     text.lines().take(32).filter_map(|line| {
@@ -450,6 +491,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if settings.get_other_coins_enabled() { values.insert("other-coins", "on".into()); }
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
     if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
+    if let Some(word) = first_start_word(&app.global::<ui::Onboarding>()) { values.insert("first-start", word); }
     if let Some(word) = screenshots_word(settings.get_screenshots_allowed(), cfg!(target_os = "android")) {
         values.insert("screenshots", word.into());
     }
@@ -483,6 +525,56 @@ fn merge_ui_preferences(path: &Path, before: &UiPreferences, desired: &UiPrefere
         }
     }
     sync_settings_directory(&replace_ui_preferences(path, latest)?)
+}
+
+#[test]
+fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(), Box<dyn std::error::Error>> {
+    // Slint's event loop is process-wide.
+    const CHILD: &str = "GRINSIGHT_FIRST_START_WORD_TEST";
+    if std::env::var_os(CHILD).is_none() {
+        let run = std::process::Command::new(std::env::current_exe()?)
+            .args(["--exact", "the_first_start_answers_outlive_a_restart_until_they_are_used", "--nocapture"])
+            .env(CHILD, "1").output()?;
+        assert!(run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+            "{} {}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+        return Ok(());
+    }
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("ui.txt");
+    let app = App::new()?;
+    wire_settings(&app, Some(path.clone()));
+    let onboarding = app.global::<ui::Onboarding>();
+    onboarding.set_mode(2);
+    onboarding.set_chain_tor(true);
+    onboarding.set_bridges(true);
+    onboarding.set_publish(true);
+    onboarding.set_sync_now(false);
+    onboarding.set_pending(true);
+    onboarding.set_key_due(true);
+    onboarding.set_ways_due(true);
+    assert!(app.global::<Settings>().invoke_save());
+    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=2111110111"));
+    let again = App::new()?;
+    wire_settings(&again, Some(path.clone()));
+    let restored = again.global::<ui::Onboarding>();
+    assert!(restored.get_pending() && restored.get_key_due() && restored.get_ways_due() && restored.get_answered());
+    assert!(restored.get_chain() && !restored.get_direct() && restored.get_bridges() && !restored.get_sync_now());
+    assert!(!restored.get_key_quiet());
+    // used up: the word goes from the file
+    restored.set_pending(false);
+    restored.set_key_due(false);
+    restored.set_ways_due(false);
+    assert!(again.global::<Settings>().invoke_save());
+    assert!(!std::fs::read_to_string(&path)?.contains("first-start"));
+    // a word that is not one of ours is left alone
+    let odd = App::new()?;
+    std::fs::write(&path, "lang=en\nfirst-start=9x\n")?;
+    wire_settings(&odd, Some(path));
+    assert!(!odd.global::<ui::Onboarding>().get_pending());
+    Ok(())
 }
 
 #[test]
@@ -665,6 +757,9 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
                 "welcome=done" => app.global::<Settings>().set_welcome_done(true),
                 "interface=flow" => flow = true,
+                word if word.starts_with("first-start=") => {
+                    read_first_start(&app.global::<ui::Onboarding>(), &word["first-start=".len()..]);
+                }
                 "screenshots=on" => screenshots = Some("on"),
                 "screenshots=off" => screenshots = Some("off"),
                 "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),

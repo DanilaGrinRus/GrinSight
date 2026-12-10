@@ -581,6 +581,8 @@ fn answer_from_onboarding(app: &App) {
     if !onboarding.get_pending() { return; }
     if STATE.with(|state| state.borrow().setup) != Some(SetupStage::Automatic) { return; }
     onboarding.set_pending(false);
+    // the answers are used: they no longer wait in the settings file
+    let _ = app.global::<crate::ui::Settings>().invoke_save();
     if onboarding.get_direct() {
         answer_automatic(app, false);
         return;

@@ -7777,3 +7777,30 @@ msgstr "Zur Einrichtung"
 
 msgid "I have the words"
 msgstr "Ich habe die Wörter"
+
+msgid "My key and QR code"
+msgstr "Mein Schlüssel und QR-Code"
+
+msgid "This is how they stand on your wallet now. Each opens its own window."
+msgstr "So stehen sie jetzt in deiner Wallet. Jeder öffnet sein eigenes Fenster."
+
+msgid "Tor is still connecting; until then payments go as text."
+msgstr "Tor verbindet sich noch; bis dahin laufen Zahlungen als Text."
+
+msgid "The key is ready. Add the first contact: send them your card, or take theirs."
+msgstr "Der Schlüssel ist bereit. Füge den ersten Kontakt hinzu: Schick deine Karte oder nimm seine."
+
+msgid "Your wallet takes payments to this key over Tor while it is open."
+msgstr "Solange deine Wallet offen ist, nimmt sie Zahlungen an diesen Schlüssel über Tor an."
+
+msgid "The key is ready. Contacts: {}"
+msgstr "Der Schlüssel ist bereit. Kontakte: {}"
+
+msgid "Works always: copy the text and pass it any way, then paste the answer."
+msgstr "Klappt immer: Text kopieren, beliebig weitergeben, dann die Antwort einfügen."
+
+msgid "No Nostr key yet: create it, and contacts can write and pay to you."
+msgstr "Noch kein Nostr-Schlüssel: Erstelle ihn, dann können Kontakte dir schreiben und zahlen."
+
+msgid "Create a Nostr key"
+msgstr "Nostr-Schlüssel erstellen"

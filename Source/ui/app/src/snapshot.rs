@@ -194,6 +194,18 @@ fn first_start_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             draw(window, &dir.join(format!("first-{width}-{name}.bmp")))?;
         }
     }
+    // after the first unlock: the three ways on the new wallet
+    onboarding.set_open(false);
+    onboarding.set_ways_due(true);
+    fill_sample(app);
+    app.set_page(1);
+    app.set_sheet(0);
+    for (width, height) in [(WIDTH, HEIGHT), (390, 844)] {
+        app.global::<Device>().set_phone(width < WIDTH);
+        window.set_size(PhysicalSize::new(width.saturating_mul(scale()), height.saturating_mul(scale())));
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join(format!("first-{width}-ways.bmp")))?;
+    }
     Ok(())
 }
 
