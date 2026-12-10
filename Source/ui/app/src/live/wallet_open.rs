@@ -382,7 +382,7 @@ pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bo
             client.call_secret("host.unlock", json!(null), "password", &password, SLOW)
         });
     match opened {
-        Ok(answer) => { remember_word_count(&answer); Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok()
+        Ok(_) => { Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok()
             .and_then(|receipt| receipt.get("connection").and_then(connection::HostStatus::read)))) }
         Err(CallError::Rpc { name, .. }) if name == "backup_pending" => resume()
             .map(|answer| LoginOutcome::ShowBackup(take_mnemonic(answer), password)),

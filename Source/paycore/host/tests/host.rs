@@ -3912,3 +3912,23 @@ fn two_open_wallets_compare_the_six_words_without_marking_trust() -> TestResult 
 
 #[path = "support/live_nostr_payment.rs"]
 mod live_nostr_payment;
+
+/// 0.5.3: a wallet is deleted with its password and the owner's word that
+/// the 24 words are written down, as well as with two of the words. With
+/// neither, nothing is deleted; a wrong password deletes nothing either.
+#[test]
+fn a_wallet_is_deleted_with_the_password_once_the_words_are_kept() -> TestResult {
+    let t = Temp::new("delete-kept")?;
+    let mut h = Proc::start(HOST_TEST, &t.0, "p", None)?;
+    create(&mut h, "pw one", &[])?;
+    h.ok("host.lock", json!({}))?;
+    let profile = t.0.join("p").join("profile.json");
+    assert_eq!(h.kind("host.profile.delete", json!({"password": "pw one"}))?, "invalid_params");
+    assert_eq!(h.kind("host.profile.delete", json!({"password": "pw one", "words_kept": false}))?, "invalid_params");
+    assert_eq!(h.kind("host.profile.delete", json!({"password": "nope", "words_kept": true}))?, "wrong_password");
+    assert!(profile.exists(), "a refusal deleted nothing");
+    h.ok("host.profile.delete", json!({"password": "pw one", "words_kept": true}))?;
+    assert!(!profile.exists());
+    assert_eq!(h.end()?, (0, String::new()));
+    Ok(())
+}

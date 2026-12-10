@@ -632,37 +632,26 @@ pub(super) fn wire_more(app: &App) {
             },
         );
     });
-    // Deleting the wallet: the host asks for the password and two of the
-    // 24 words by number; the window only says which two and passes on
-    // what was typed. The numbers change with every try.
-    delete_places(app);
+    // Deleting the wallet (0.5.3): the password, and the owner's word that
+    // the 24 words are written down - the window lets the button be pressed
+    // only once that is marked; the host asks for the password either way.
     let weak = app.as_weak();
-    app.on_delete_wallet(move |password, first, second| {
+    app.on_delete_wallet(move |password| {
         let Some(app) = weak.upgrade() else { return };
         let mut password = password.to_string();
-        let (first, second) = (first.trim().to_lowercase(), second.trim().to_lowercase());
-        let one_word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_lowercase());
-        if !one_word(&first) || !one_word(&second) {
-            password.zeroize();
-            app.set_sheet_error(tr("Type one word in each of the two fields", "Введите по одному слову в каждое из двух полей").into());
-            return;
-        }
         let Some(client) = client() else { return };
-        let mut words = format!("{} {first} {} {second}", app.get_delete_place_a(), app.get_delete_place_b());
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
         app.set_security_note(SharedString::new());
         spawn(
             &app,
             move || {
-                let done = client.call_secrets("host.profile.delete", json!({}), &[("password", &password), ("words", &words)], SLOW);
+                let done = client.call_secret("host.profile.delete", json!({ "words_kept": true }), "password", &password, SLOW);
                 password.zeroize();
-                words.zeroize();
                 done
             },
             |app, out| {
                 app.set_sheet_busy(false);
-                delete_places(app);
                 match out {
                     Ok(_) => {
                         // the wallet is gone: back to the first screen, as for a computer with no wallet

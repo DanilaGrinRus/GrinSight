@@ -1661,8 +1661,11 @@ msgstr "{} GRIN 的签名会话已结束。开始新一轮交换前，请检查�
 msgid "The text failed the check: it is another payment or it is damaged"
 msgstr "文本验证失败，可能属于另一笔付款，或文本已损坏。"
 
-msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
-msgstr "钱包及其保存的所有数据都将从这台电脑上删除。之后只有您的 24 个词能找回资金。为证明您有这些词，请输入以下编号的两个词。"
+msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back."
+msgstr "钱包及其保存的所有数据都将从这台电脑上删除。之后只有您的 24 个词能找回资金。"
+
+msgid "My 24 words are written down and I can find them"
+msgstr "我的 24 个词已经写下，并且我知道放在哪里"
 
 #. runtime
 msgid "The wallet at this address did not answer in time"
@@ -2139,10 +2142,6 @@ msgstr "输入名称"
 #. runtime
 msgid "Type an amount"
 msgstr "输入金额"
-
-#. runtime
-msgid "Type one word in each of the two fields"
-msgstr "在两个输入框中各输入一个词"
 
 #. runtime
 msgid "Type the recipient's grin1… address"
@@ -4101,8 +4100,8 @@ msgstr "这台电脑的密码"
 msgid "Password for this phone"
 msgstr "这部手机的密码"
 
-msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
-msgstr "钱包及其保存的所有数据都将从这部手机上删除。之后只有您的 24 个词能找回资金。为证明您有这些词，请输入以下编号的两个词。"
+msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back."
+msgstr "钱包及其保存的所有数据都将从这部手机上删除。之后只有您的 24 个词能找回资金。"
 
 #. runtime
 msgid "Select spendable outputs."

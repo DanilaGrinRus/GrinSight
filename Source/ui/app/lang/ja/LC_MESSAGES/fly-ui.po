@@ -1661,8 +1661,11 @@ msgstr "{} GRIN の署名セッションが終了しました。新しいやり�
 msgid "The text failed the check: it is another payment or it is damaged"
 msgstr "テキストを検証できませんでした。別の支払いか、テキストが破損しています。"
 
-msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
-msgstr "ウォレットとその中のすべてがこのパソコンから削除されます。その後は 24 語だけが資金を取り戻せます。単語を持っていることを示すため、指定された番号の 2 語を入力してください。"
+msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back."
+msgstr "ウォレットとその中のすべてがこのパソコンから削除されます。その後は 24 語だけが資金を取り戻せます。"
+
+msgid "My 24 words are written down and I can find them"
+msgstr "24 語を書き留めてあり、保管場所も分かっています"
 
 #. runtime
 msgid "The wallet at this address did not answer in time"
@@ -2139,10 +2142,6 @@ msgstr "名前を入力"
 #. runtime
 msgid "Type an amount"
 msgstr "金額を入力"
-
-#. runtime
-msgid "Type one word in each of the two fields"
-msgstr "2 つの欄にそれぞれ 1 語ずつ入力してください"
 
 #. runtime
 msgid "Type the recipient's grin1… address"
@@ -4101,8 +4100,8 @@ msgstr "このパソコン用のパスワード"
 msgid "Password for this phone"
 msgstr "このスマートフォン用のパスワード"
 
-msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
-msgstr "ウォレットとその中のすべてがこのスマートフォンから削除されます。その後は 24 語だけが資金を取り戻せます。単語を持っていることを示すため、指定された番号の 2 語を入力してください。"
+msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back."
+msgstr "ウォレットとその中のすべてがこのスマートフォンから削除されます。その後は 24 語だけが資金を取り戻せます。"
 
 #. runtime
 msgid "Select spendable outputs."

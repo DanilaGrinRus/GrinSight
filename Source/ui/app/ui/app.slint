@@ -366,11 +366,9 @@ export component App inherits Window {
     // 0.5.0: the message key for the password (sheet 25), or a key brought from another wallet
     callback show-key(string);
     callback import-key(string, string);
-    callback delete-wallet(string, string, string);
+    callback delete-wallet(string);
     in property <string> files-path;
     in property <string> guard-path;
-    in property <int> delete-place-a: 1;
-    in property <int> delete-place-b: 2;
     callback words-closed();
     // O74: the 24 words as one line, for "Copy the words"; empty when they are not shown
     in property <string> words-line;
@@ -1366,9 +1364,7 @@ export component App inherits Window {
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
             change(a, b, c) => { root.change-password(a, b, c); }
             words(p) => { root.show-words(p); }
-            place-a: root.delete-place-a;
-            place-b: root.delete-place-b;
-            delete(p, a, b) => { root.delete-wallet(p, a, b); }
+            delete(p) => { root.delete-wallet(p); }
             files-path: root.files-path;
             guard-path: root.guard-path;
         }

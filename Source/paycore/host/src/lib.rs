@@ -205,6 +205,10 @@ struct HostParams {
     network: Option<String>,
     #[serde(default)]
     words: Option<Secret>,
+    /// 0.5.3 `host.profile.delete`: the owner says the 24 words are written
+    /// down, in place of typing two of them.
+    #[serde(default)]
+    words_kept: bool,
     /// 0.5.2 `host.profile.create`: 12, 18 or 24 words; 24 when not said.
     #[serde(default)]
     word_count: Option<u8>,
@@ -1540,12 +1544,16 @@ impl Host {
     fn delete(&mut self, p: &HostParams) -> Result<(), HostFail> {
         let lease = self.lease()?;
         let pass = password(&p.password, "password")?;
-        let Some(Secret(said)) = &p.words else {
-            return Err(bad_params("words: missing"));
-        };
+        // 0.5.3: two of the words, or the owner's word that all 24 are
+        // written down; the password is asked either way
+        if p.words.is_none() && !p.words_kept {
+            return Err(bad_params("words or words_kept: missing"));
+        }
         let secrets = self.profile_for_session(&pass)?;
-        if !words_match(&secrets.seed, said, DELETE_WORDS)? {
-            return Err(fail(-32051, "wrong_words", ""));
+        if let Some(Secret(said)) = &p.words {
+            if !words_match(&secrets.seed, said, DELETE_WORDS)? {
+                return Err(fail(-32051, "wrong_words", ""));
+            }
         }
         self.lock();
         session::forget(&self.places, &secrets.instance, &lease)

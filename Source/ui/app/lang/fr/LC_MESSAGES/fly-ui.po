@@ -1661,8 +1661,11 @@ msgstr "La session de signature pour {} GRIN est terminée. Vérifiez le paiemen
 msgid "The text failed the check: it is another payment or it is damaged"
 msgstr "Le texte a échoué à la vérification: il s'agit d'un autre paiement ou il est endommagé"
 
-msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
-msgstr "Le portefeuille et toutes ses données seront supprimés de cet ordinateur. Seuls vos 24 mots de récupération vous permettront ensuite de retrouver vos fonds. Saisissez les mots aux deux positions indiquées."
+msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back."
+msgstr "Le portefeuille et toutes ses données seront supprimés de cet ordinateur. Seuls vos 24 mots de récupération vous permettront ensuite de retrouver vos fonds."
+
+msgid "My 24 words are written down and I can find them"
+msgstr "Mes 24 mots sont notés et je sais où les trouver"
 
 #. runtime
 msgid "The wallet at this address did not answer in time"
@@ -2139,10 +2142,6 @@ msgstr "Saisissez un nom"
 #. runtime
 msgid "Type an amount"
 msgstr "Saisissez un montant"
-
-#. runtime
-msgid "Type one word in each of the two fields"
-msgstr "Saisissez un mot dans chacun des deux champs"
 
 #. runtime
 msgid "Type the recipient's grin1… address"
@@ -4101,8 +4100,8 @@ msgstr "Mot de passe pour cet ordinateur"
 msgid "Password for this phone"
 msgstr "Mot de passe pour ce téléphone"
 
-msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
-msgstr "Le portefeuille et tout ce qu’il contient seront supprimés de ce téléphone. Ensuite, seuls vos 24 mots permettront de récupérer l’argent. Pour montrer que vous les avez, saisissez les deux mots aux numéros indiqués."
+msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back."
+msgstr "Le portefeuille et tout ce qu’il contient seront supprimés de ce téléphone. Ensuite, seuls vos 24 mots permettront de récupérer l’argent."
 
 #. runtime
 msgid "Select spendable outputs."

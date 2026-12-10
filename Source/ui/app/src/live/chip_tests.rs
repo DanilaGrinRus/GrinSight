@@ -114,8 +114,8 @@ fn the_incoming_amount_uses_the_larger_chip_size() {
 
 /// The phone's keyboard is asked not to suggest or learn what is typed
 /// into the fields for wallet words: the three words checked after
-/// creation (monospaced fields are plain), the 24 words of a restore
-/// and the two words asked before a wallet is removed.
+/// creation (monospaced fields are plain) and the 24 words of a restore.
+/// 0.5.3: deleting a wallet asks for no words, only that they are kept.
 #[test]
 fn fields_for_wallet_words_ask_the_keyboard_not_to_learn_them() {
     let flows = include_str!("../../ui/flows.slint");
@@ -127,7 +127,9 @@ fn fields_for_wallet_words_ask_the_keyboard_not_to_learn_them() {
     assert_eq!(asked.len(), 3);
     assert!(asked.iter().all(|line| line.contains("mono: true") && line.contains("&& !Device.phone:")), "{asked:?}");
     let pages = include_str!("../../ui/pages.slint");
-    assert_eq!(pages.lines().filter(|line| line.contains("@tr(\"Word number \")") && line.contains("plain: true")).count(), 2);
+    assert!(!pages.contains("@tr(\"Word number \")"), "no word is typed to delete a wallet");
+    assert!(pages.contains("WalletCheckBox { text: @tr(\"My 24 words are written down and I can find them\"); checked <=> root.words-kept; }"));
+    assert!(pages.contains("enabled: root.words-kept && root.del-pw != \"\";"));
     // a phone's keyboard shows its suggestions whatever it is asked: there
     // the words are typed on the wallet's own keys and no field is focused
     let own: Vec<&str> = flows.lines().filter(|line| line.contains("@tr(\"Word No. \")") && line.contains("WordSlot {")).collect();
@@ -139,8 +141,6 @@ fn fields_for_wallet_words_ask_the_keyboard_not_to_learn_them() {
     assert!(flows.contains("if !root.own-keys && !Device.phone: restore-grid := WordGrid {"));
     let cell = &flows[flows.find("component WordCell").unwrap_or(0)..flows.find("export component WordGrid").unwrap_or(0)];
     assert!(cell.contains(&format!("input-method-hints: {quiet};")), "the numbered cells for the words");
-    assert_eq!(pages.lines().filter(|line| line.contains("@tr(\"Word number \")") && line.contains("WordSlot {")).count(), 2);
-    assert!(pages.contains("if !Device.phone: GridLayout {"));
     let pad = include_str!("../../ui/word-pad.slint");
     assert!(!pad.contains("TextInput"), "a field of the system would bring the phone's keyboard up");
 }

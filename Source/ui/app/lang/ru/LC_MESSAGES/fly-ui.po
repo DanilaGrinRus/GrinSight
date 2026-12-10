@@ -570,8 +570,11 @@ msgstr "Mainnet — настоящие GRIN. Testnet — учебные моне
 msgid "Delete the wallet"
 msgstr "Удалить кошелёк"
 
-msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
-msgstr "Кошелёк и всё, что он хранит, будет удалено с этого компьютера. После этого деньги вернут только ваши 24 слова. Чтобы подтвердить, что они у вас есть, введите два слова с этими номерами."
+msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back."
+msgstr "Кошелёк и всё, что он хранит, будет удалено с этого компьютера. После этого деньги вернут только ваши 24 слова."
+
+msgid "My 24 words are written down and I can find them"
+msgstr "Мои 24 слова записаны, и я знаю, где они"
 
 msgid "Word number "
 msgstr "Слово номер "
@@ -1599,8 +1602,8 @@ msgstr "Пароль для этого компьютера"
 msgid "Password for this phone"
 msgstr "Пароль для этого телефона"
 
-msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
-msgstr "Кошелёк и всё, что он хранит, будет удалено с этого телефона. После этого деньги вернут только ваши 24 слова. Чтобы подтвердить, что они у вас есть, введите два слова с этими номерами."
+msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back."
+msgstr "Кошелёк и всё, что он хранит, будет удалено с этого телефона. После этого деньги вернут только ваши 24 слова."
 
 msgid "Fewer confirmations"
 msgstr "Меньше подтверждений"

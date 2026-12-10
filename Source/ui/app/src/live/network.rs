@@ -73,35 +73,6 @@ pub(super) fn sync_own_at(profile: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// 0.5.2: how many words the open wallet has (12, 18 or 24), as the host
-/// said when it opened the wallet.
-pub(super) static WORD_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(24);
-
-pub(super) fn remember_word_count(answer: &Value) {
-    if let Some(count) = answer.get("word_count").and_then(Value::as_u64).filter(|n| matches!(n, 12 | 18 | 24)) {
-        WORD_COUNT.store(count, std::sync::atomic::Ordering::Relaxed);
-    }
-}
-
-/// Two different places among the wallet's words, new each time: which words a
-/// person has to type to delete the wallet. Not a secret, only not always
-/// the same two, so they are taken from the clock.
-pub(super) fn delete_places(app: &App) {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
-    let (a, b) = two_places(nanos, u32::try_from(WORD_COUNT.load(std::sync::atomic::Ordering::Relaxed)).unwrap_or(24));
-    app.set_delete_place_a(a);
-    app.set_delete_place_b(b);
-}
-
-/// Two different numbers from 1 to `count` out of one number.
-pub(super) fn two_places(from: u32, count: u32) -> (i32, i32) {
-    let count = count.max(2);
-    let first = from.checked_rem(count).unwrap_or(0);
-    let turn = from.checked_div(count).unwrap_or(0).checked_rem(count.saturating_sub(1)).unwrap_or(0);
-    let second = first.saturating_add(1).saturating_add(turn).checked_rem(count).unwrap_or(0);
-    (i32::try_from(first.saturating_add(1)).unwrap_or(1), i32::try_from(second.saturating_add(1)).unwrap_or(2))
-}
-
 /// The notes under «Chain starting point» and «Own nodes».
 pub(super) fn own_notes(app: &App) {
     let Some(dir) = own_dir() else { return };

@@ -797,25 +797,6 @@ fn an_opening_reads_the_balance_without_asking_the_chain_process() {
         && at("paycore.wallet.chain_status") < at("paycore.chain.checkpoint_control"), "{asked:?}");
 }
 
-/// The two words asked for are always two different ones among the
-/// wallet's words: 24, and 12 or 18 since 0.5.2.
-#[test]
-fn the_two_words_asked_for_are_different_and_among_the_24() {
-    let mut seen = std::collections::BTreeSet::new();
-    for from in (0..5000u32).chain([u32::MAX, u32::MAX - 1, 999_999_999]) {
-        let (a, b) = super::two_places(from, 24);
-        assert!((1..=24).contains(&a) && (1..=24).contains(&b) && a != b, "{from}: {a} {b}");
-        seen.insert((a, b));
-        for count in [12, 18] {
-            let (a, b) = super::two_places(from, count);
-            let top = i32::try_from(count).unwrap_or(0);
-            assert!((1..=top).contains(&a) && (1..=top).contains(&b) && a != b, "{from} of {count}: {a} {b}");
-        }
-    }
-    // not always the same two
-    assert!(seen.len() > 400, "{}", seen.len());
-}
-
 /// 0.5.3: the lines of payments do not blink with each block. A received
 /// payment stays "received · in block N" while a block is on its way in
 /// (one block behind just after the tip, as the instrument panel calls

@@ -2321,7 +2321,6 @@ impl Live {
                     match opened {
                         Ok(LoginOutcome::Unlocked(status)) => {
                             with(|f| f.lock_unconfirmed = false);
-                            delete_places(app);
                             app.set_login_note(SharedString::new());
                             open_after_refresh(app, status);
                         }
