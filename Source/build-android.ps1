@@ -1,17 +1,20 @@
 # GrinSight for Android: builds the wallet's programs and interface in an
 # arm64 APK, installs that APK on the emulator (an x86_64 image runs it
 # through its translation of arm64 code), starts it and saves the process
-# list and the error log into C:\DHW\ui-probe\out\android-<time>\.
+# list and the error log into <WorkRoot>\out\android-<time>\.
 # 0.5.0: the x86_64 APK is no longer built unless asked for (-WithX86_64):
 # it was built only for the start check, and the check now runs the APK
 # that is published.
 # The programs are packed as lib*.so: the app's native library folder is the
 # one place Android lets an app start programs from.
 # Run: powershell -File Source\build-android.ps1
+# -WorkRoot (or GRINSIGHT_ANDROID_WORK) is the folder with android-link-stub,
+# probe-debug.keystore, the Android targets and out; C:\DHW\ui-probe by default.
 param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX86_64, [switch]$UnsignedCandidate,
       [string]$SigningPasswordFile,
       [string]$SkiaCacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE,
-      [string]$OutputDirectory)
+      [string]$OutputDirectory,
+      [string]$WorkRoot = $(if ($env:GRINSIGHT_ANDROID_WORK) { $env:GRINSIGHT_ANDROID_WORK } else { 'C:\DHW\ui-probe' }))
 if ($UnsignedCandidate -and (!$PackageOnly -or $SigningPasswordFile -or $CoreOnly -or $NoBuild)) {
     throw 'Use -UnsignedCandidate with -PackageOnly for a complete unsigned build.'
 }
@@ -27,7 +30,7 @@ $env:GRINSIGHT_ANDROID_STORE_PASS = $null
 $env:GRINSIGHT_ANDROID_KEY_PASS = $null
 $ErrorActionPreference = 'Continue'
 $core = $PSScriptRoot
-$root = 'C:\DHW\ui-probe'
+$root = $WorkRoot
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $out = Join-Path $root "out\android-$stamp"
 New-Item -ItemType Directory -Force -Path $out | Out-Null

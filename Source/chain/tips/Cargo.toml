@@ -12,10 +12,6 @@ serde_json = "1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
 
-# In a page every connection goes through the wallet's gateway.
-[target.'cfg(target_os = "emscripten")'.dependencies]
-fly-web-dial = { path = "../../web/dial" }
-
 [dev-dependencies]
 getrandom = "0.2"
 

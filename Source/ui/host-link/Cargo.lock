@@ -19,9 +19,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-debug-log"
+version = "0.1.0"
+
+[[package]]
 name = "fly-host-link"
 version = "0.1.0"
 dependencies = [
+ "fly-debug-log",
  "rustix",
  "serde_json",
  "zeroize",

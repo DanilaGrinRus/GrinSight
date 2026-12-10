@@ -142,7 +142,7 @@ fn storage_shared(path: &Path) -> std::io::Result<bool> {
     fly_paycore_guard_os::storage_has_shared_grants(path)
 }
 
-#[cfg(all(unix, not(any(target_os = "android", target_os = "emscripten"))))]
+#[cfg(all(unix, not(target_os = "android")))]
 fn storage_shared(path: &Path) -> std::io::Result<bool> {
     use std::os::unix::fs::PermissionsExt;
 
@@ -150,7 +150,7 @@ fn storage_shared(path: &Path) -> std::io::Result<bool> {
     Ok(metadata.file_type().is_symlink() || metadata.permissions().mode() & 0o077 != 0)
 }
 
-#[cfg(all(not(windows), any(not(unix), target_os = "android", target_os = "emscripten")))]
+#[cfg(all(not(windows), any(not(unix), target_os = "android")))]
 fn storage_shared(_path: &Path) -> std::io::Result<bool> {
     Err(std::io::ErrorKind::Unsupported.into())
 }

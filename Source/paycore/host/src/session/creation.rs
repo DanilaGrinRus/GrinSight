@@ -107,9 +107,9 @@ fn sync_parent(path: &Path) -> io::Result<()> {
             .open(directory)?
             .sync_all()?;
     }
-    #[cfg(all(unix, not(target_os = "emscripten")))]
+    #[cfg(unix)]
     File::open(directory)?.sync_all()?;
-    #[cfg(any(target_os = "emscripten", not(any(windows, unix))))]
+    #[cfg(not(any(windows, unix)))]
     let _ = directory;
     Ok(())
 }
@@ -125,15 +125,7 @@ fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.write_all(bytes)?;
     file.as_file().sync_all()?;
     let target = directory.join(name);
-    if cfg!(target_os = "emscripten") {
-        // Only the leased browser module sees these files.
-        if !absent(&target)? {
-            return Err(io::ErrorKind::AlreadyExists.into());
-        }
-        file.persist(target).map_err(|err| err.error)?;
-    } else {
-        file.persist_noclobber(target).map_err(|err| err.error)?;
-    }
+    file.persist_noclobber(target).map_err(|err| err.error)?;
     Ok(())
 }
 

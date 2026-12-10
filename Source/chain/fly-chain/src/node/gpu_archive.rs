@@ -20,7 +20,6 @@ pub(super) fn startup(
     gpu: &super::zerorisk::GpuPoint,
 ) -> io::Result<PathBuf> {
     let ordinary = &settings.data_dir;
-    #[cfg(not(target_os = "emscripten"))]
     if settings.point.built_in() {
         if let Some(anchor) = gpu.anchor() {
             let original = anchor.point().endpoint();
@@ -63,12 +62,9 @@ pub(super) fn startup(
             }
         }
     }
-    #[cfg(target_os = "emscripten")]
-    let _ = gpu;
     Ok(ordinary.clone())
 }
 
-#[cfg(not(target_os = "emscripten"))]
 fn redirected(meta: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -88,7 +84,6 @@ mod tests {
 
     /// Offline acceptance for the eventual production artifact. Use complete
     /// consensus headers at proof height +1 and +2 from an independent node.
-    #[cfg(not(target_os = "emscripten"))]
     #[test]
     #[ignore = "requires the modern final receipt and two Mainnet successor headers"]
     fn modern_receipt_follows_two_sync_rounds_and_reopens() -> Result<(), Box<dyn std::error::Error>>

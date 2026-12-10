@@ -39,9 +39,7 @@ pub mod node;
 pub mod old;
 pub mod post;
 pub mod probe;
-#[cfg(not(target_os = "emscripten"))]
 mod route_probe;
-#[cfg(not(target_os = "emscripten"))]
 pub use route_probe::{probe_node, probe_node_checked};
 pub mod schedule;
 pub mod send;
@@ -59,7 +57,7 @@ use std::thread::JoinHandle;
 /// 0.5.2B: the program's version, as the node names itself through Tor:
 /// "MW/Grin 5.5.2 GrinSight/0.5.2B". Kept equal to the window's version by a
 /// test of the window.
-pub const GRINSIGHT_VERSION: &str = "0.5.2C";
+pub const GRINSIGHT_VERSION: &str = "0.5.3";
 
 /// 0.5.2B: the name the node gives through Tor; a direct connection gives the
 /// plain Grin name, so that an address is not tied to a GrinSight wallet.
@@ -336,7 +334,6 @@ fn start_with(
     let route = match () {
         #[cfg(feature = "test-net")]
         () if fixture => net::Route::Loopback,
-        #[cfg(not(target_os = "emscripten"))]
         // The routed client extends the default budget for Snowflake.
         () if route_fixed && !sending.tor_off && sending.sync_over_tor => net::Route::tor(
             data_dir.clone(), sending.tor_bridges.clone(), std::time::Duration::from_secs(180),

@@ -6,6 +6,10 @@
 ; %LOCALAPPDATA%\GrinSight\data, and is never touched by installing,
 ; replacing or removing the program (the file installed.txt next to the
 ; program tells it so). In-app updating verifies the release signature first.
+; 0.5.3: the one exception is a clean installation, which the owner chooses
+; in an interactive setup on a page of its own: the old data folders are moved
+; to an archive beside them, or deleted for good after a second warning. A
+; silent setup and an update never show the page and never touch the data.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -51,6 +55,26 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 [CustomMessages]
 en.UnownedInstallDirectory=The selected folder is occupied or cannot be used by GrinSight. Choose another folder.
 ru.UnownedInstallDirectory=Выбранная папка занята или недоступна GrinSight. Выберите другую папку.
+en.OldDataCaption=Data of an earlier GrinSight
+ru.OldDataCaption=Данные прежнего GrinSight
+en.OldDataDescription=Wallets, settings, the chain cache and Tor are kept apart from the program.
+ru.OldDataDescription=Кошельки, настройки, кэш блокчейна и Tor хранятся отдельно от программы.
+en.OldDataSub=This computer already has GrinSight data:%n%1%n%nWhat should happen to it?
+ru.OldDataSub=На этом компьютере уже есть данные GrinSight:%n%1%n%nЧто с ними сделать?
+en.OldDataKeep=Keep everything (ordinary installation)
+ru.OldDataKeep=Оставить всё как есть (обычная установка)
+en.OldDataArchive=Clean installation: move everything old to an archive folder beside it (wallets can be brought back)
+ru.OldDataArchive=Чистая установка: убрать всё старое в папку-архив рядом (кошельки можно вернуть)
+en.OldDataDelete=Clean installation: delete everything old for good, wallets too
+ru.OldDataDelete=Чистая установка: удалить всё старое навсегда, вместе с кошельками
+en.OldDataDeleteWarning=All GrinSight wallets on this computer will be deleted for good, with their settings and history. Their coins can then be brought back only with the 24 words of each wallet.%n%nAre the words of every wallet written down? Delete everything?
+ru.OldDataDeleteWarning=Все кошельки GrinSight на этом компьютере будут удалены навсегда вместе с настройками и историей. Монеты потом можно вернуть только по 24 словам каждого кошелька.%n%nСлова каждого кошелька записаны? Удалить всё?
+en.OldDataBusy=The old GrinSight data is in use and was left as it was. Close GrinSight, a portable copy too, and run the setup again.
+ru.OldDataBusy=Старые данные GrinSight заняты и остались как были. Закройте GrinSight, в том числе переносную копию, и запустите установку снова.
+en.OldDataArchived=The old data was moved to:%n%1%n%nTo bring a wallet back, close GrinSight and move the folder back under its old name.
+ru.OldDataArchived=Старые данные перенесены в:%n%1%n%nЧтобы вернуть кошелёк, закройте GrinSight и верните папке прежнее имя.
+en.OldDataLeft=The old data was deleted, but some files could not be removed. Delete this folder yourself:%n%1
+ru.OldDataLeft=Старые данные удалены, но часть файлов удалить не удалось. Удалите эту папку сами:%n%1
 en.PreviousInstallInvalid=GrinSight could not verify the previous installer. Remove that installation from Windows Settings, then try again.
 ru.PreviousInstallInvalid=GrinSight не удалось проверить прежний установщик. Удалите ту установку через «Параметры» Windows и повторите попытку.
 
@@ -124,6 +148,8 @@ var
   UpdateCompleted: Boolean;
   UninstallDesktopLinkStamp: String;
   UninstallLegacyDesktopLinkStamp: String;
+  OldDataPage: TInputOptionWizardPage;
+  OldDataNote: String;
 
 function GetPathAttributes(const Path: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
@@ -304,15 +330,128 @@ begin
   end;
 end;
 
+{ 0.5.3: the data folders of the wallet, the current one and the one of
+  versions before 0.4.8. A clean installation moves them aside. }
+function OldDataRoot(const Name: String): String;
+begin
+  Result := AddBackslash(ExpandConstant('{localappdata}')) + Name;
+end;
+
+function OldDataList: String;
+begin
+  Result := '';
+  if DirExists(OldDataRoot('GrinSight')) then
+    Result := OldDataRoot('GrinSight');
+  if DirExists(OldDataRoot('GrinSightLight')) then
+  begin
+    if Result <> '' then
+      Result := Result + #13#10;
+    Result := Result + OldDataRoot('GrinSightLight');
+  end;
+end;
+
+{ Renaming fails while GrinSight keeps a file of the folder open, so a
+  running wallet is never moved or deleted under its feet. }
+function MoveOldDataAside(const Name, Stamp: String; var Moved: String): Boolean;
+var
+  Root, Target: String;
+begin
+  Result := True;
+  Moved := '';
+  Root := OldDataRoot(Name);
+  if not DirExists(Root) then
+    Exit;
+  Result := False;
+  if not PlainPath(Root) then
+    Exit;
+  Target := Root + '-old-' + Stamp;
+  if not MissingPath(Target) then
+    Exit;
+  if not RenameFile(Root, Target) then
+    Exit;
+  Moved := Target;
+  Result := True;
+end;
+
+{ What the owner chose on the page: 0 keep, 1 archive, 2 delete. Only an
+  interactive setup that showed the page and was answered there. }
+function CleanOldData: Boolean;
+var
+  Stamp, First, Second, Left: String;
+begin
+  Result := True;
+  OldDataNote := '';
+  if WizardSilent or IsUpdate or (OldDataPage = nil) or (OldDataPage.SelectedValueIndex = 0) then
+    Exit;
+  Stamp := GetDateTimeString('yyyymmdd-hhnnss', #0, #0);
+  if not MoveOldDataAside('GrinSight', Stamp, First) then
+  begin
+    Result := False;
+    Exit;
+  end;
+  if not MoveOldDataAside('GrinSightLight', Stamp, Second) then
+  begin
+    { all or nothing: the first folder goes back }
+    if (First <> '') and not RenameFile(First, OldDataRoot('GrinSight')) then
+      Log('Could not put the GrinSight data folder back: ' + First);
+    Result := False;
+    Exit;
+  end;
+  if OldDataPage.SelectedValueIndex = 1 then
+  begin
+    OldDataNote := First;
+    if Second <> '' then
+    begin
+      if OldDataNote <> '' then
+        OldDataNote := OldDataNote + #13#10;
+      OldDataNote := OldDataNote + Second;
+    end;
+    if OldDataNote <> '' then
+      OldDataNote := FmtMessage(CustomMessage('OldDataArchived'), [OldDataNote]);
+    Exit;
+  end;
+  Left := '';
+  if (First <> '') and PlainPath(First) then
+    if not DelTree(First, True, True, True) then
+      Left := First;
+  if (Second <> '') and PlainPath(Second) then
+    if not DelTree(Second, True, True, True) then
+    begin
+      if Left <> '' then
+        Left := Left + #13#10;
+      Left := Left + Second;
+    end;
+  if Left <> '' then
+    OldDataNote := FmtMessage(CustomMessage('OldDataLeft'), [Left]);
+end;
+
 procedure InitializeWizard;
 var
-  OldDir, Uninstaller: String;
+  OldDir, Uninstaller, Found: String;
 begin
   if IsUpdate and ReadPreviousInstall(OldDir, Uninstaller) then
   begin
     UpdateDirectory := OldDir;
     WizardForm.DirEdit.Text := OldDir;
   end;
+  { 0.5.3: a clean installation is offered only where old data exists }
+  Found := OldDataList;
+  if (not WizardSilent) and (not IsUpdate) and (Found <> '') then
+  begin
+    OldDataPage := CreateInputOptionPage(wpSelectDir, CustomMessage('OldDataCaption'),
+      CustomMessage('OldDataDescription'), FmtMessage(CustomMessage('OldDataSub'), [Found]), True, False);
+    OldDataPage.Add(CustomMessage('OldDataKeep'));
+    OldDataPage.Add(CustomMessage('OldDataArchive'));
+    OldDataPage.Add(CustomMessage('OldDataDelete'));
+    OldDataPage.SelectedValueIndex := 0;
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (OldDataPage <> nil) and (CurPageID = OldDataPage.ID) and (OldDataPage.SelectedValueIndex = 2) then
+    Result := MsgBox(CustomMessage('OldDataDeleteWarning'), mbCriticalError, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -462,6 +601,8 @@ begin
   begin
     UpdateCompleted := True;
     RetirePreviousUninstaller;
+    if (OldDataNote <> '') and not WizardSilent then
+      MsgBox(OldDataNote, mbInformation, MB_OK);
   end;
   if CurStep = ssInstall then
   begin
@@ -469,6 +610,9 @@ begin
     if (PreparedDirectory = '') or
       (not CanInstallInto(PreparedDirectory, PreparedInPlace)) then
       RaiseException(CustomMessage('UnownedInstallDirectory'));
+    { 0.5.3: the clean installation chosen on its page, before any file }
+    if not CleanOldData then
+      RaiseException(CustomMessage('OldDataBusy'));
   end;
 end;
 

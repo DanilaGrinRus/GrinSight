@@ -36,7 +36,7 @@
 
 ```
 cargo test                                   # 9 тестов без сети
-powershell -File ..\run-live-onion-test.ps1  # живой Tor: объявить сервис и ответить самому себе
+powershell -File ..\scripts\live\run-live-onion-test.ps1  # живой Tor: объявить сервис и ответить самому себе
 ```
 
 Живой прогон 24.11.2026 на Windows: сервис объявлен через 59 секунд после старта, запрос прошёл с первой попытки (`live-onion-test-20261124-1257.log`).

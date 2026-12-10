@@ -17,7 +17,6 @@ use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{CertificateError, ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
-#[cfg(not(target_os = "emscripten"))]
 use std::net::ToSocketAddrs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -269,7 +268,6 @@ fn not_said(e: NotSaid) -> Failure {
 /// IPv4 first: the networks in the list were recorded from them, and an
 /// IPv6 route that leads nowhere is the commoner trouble. Nothing if the
 /// name has no address. The system takes its own time over this.
-#[cfg(not(target_os = "emscripten"))]
 pub fn addresses(source: &Source) -> Vec<SocketAddr> {
     let found = (source.host.as_str(), source.port)
         .to_socket_addrs()
@@ -278,31 +276,12 @@ pub fn addresses(source: &Source) -> Vec<SocketAddr> {
     v4_first(found)
 }
 
-/// The addresses of a source's name. A page of a browser cannot look a
-/// name up for itself: the wallet's gateway does, and gives IPv4 only.
-/// Whatever address it gives, the node has to prove the name.
-#[cfg(target_os = "emscripten")]
-pub fn addresses(source: &Source) -> Vec<SocketAddr> {
-    fly_web_dial::lookup(&source.host)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|ip| SocketAddr::new(ip.into(), source.port))
-        .collect()
-}
 
 /// A connection to `address`, waited for no longer than `wait`.
-#[cfg(not(target_os = "emscripten"))]
 fn dial(address: &SocketAddr, wait: Duration) -> io::Result<TcpStream> {
     TcpStream::connect_timeout(address, wait)
 }
 
-/// A connection to `address`, waited for no longer than `wait`: in a page
-/// of a browser it goes through the wallet's gateway, which carries the
-/// bytes of the secure channel and can read none of them.
-#[cfg(target_os = "emscripten")]
-fn dial(address: &SocketAddr, wait: Duration) -> io::Result<TcpStream> {
-    fly_web_dial::connect(address, wait)
-}
 
 /// The same addresses, those of IPv4 before those of IPv6, each kind in
 /// the order it came in.

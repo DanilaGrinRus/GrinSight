@@ -1661,8 +1661,11 @@ msgstr "{} GRIN의 서명 세션이 종료되었습니다. 새 교환을 시작�
 msgid "The text failed the check: it is another payment or it is damaged"
 msgstr "텍스트 검증에 실패했습니다. 다른 결제의 텍스트이거나 손상되었습니다."
 
-msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
-msgstr "지갑과 지갑에 저장된 모든 것이 이 컴퓨터에서 삭제됩니다. 이후에는 24개 단어로만 돈을 되찾을 수 있습니다. 단어를 갖고 있음을 확인하려면 이 번호의 두 단어를 입력하세요."
+msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back."
+msgstr "지갑과 지갑에 저장된 모든 것이 이 컴퓨터에서 삭제됩니다. 이후에는 24개 단어로만 돈을 되찾을 수 있습니다."
+
+msgid "My 24 words are written down and I can find them"
+msgstr "24개 단어를 적어 두었고 어디에 있는지 알고 있습니다"
 
 #. runtime
 msgid "The wallet at this address did not answer in time"
@@ -2139,10 +2142,6 @@ msgstr "이름 입력"
 #. runtime
 msgid "Type an amount"
 msgstr "금액 입력"
-
-#. runtime
-msgid "Type one word in each of the two fields"
-msgstr "두 칸에 각각 한 단어씩 입력하세요"
 
 #. runtime
 msgid "Type the recipient's grin1… address"
@@ -4101,8 +4100,8 @@ msgstr "이 컴퓨터용 비밀번호"
 msgid "Password for this phone"
 msgstr "이 휴대폰용 비밀번호"
 
-msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
-msgstr "지갑과 지갑에 저장된 모든 것이 이 휴대폰에서 삭제됩니다. 이후에는 24개 단어로만 돈을 되찾을 수 있습니다. 단어를 갖고 있음을 확인하려면 이 번호의 두 단어를 입력하세요."
+msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back."
+msgstr "지갑과 지갑에 저장된 모든 것이 이 휴대폰에서 삭제됩니다. 이후에는 24개 단어로만 돈을 되찾을 수 있습니다."
 
 #. runtime
 msgid "Select spendable outputs."
@@ -5690,9 +5689,6 @@ msgstr "모양, 보안, 결제, 복구, 업데이트"
 
 msgid "Hide wallets"
 msgstr "지갑 숨기기"
-
-msgid "Wallet {} · other wallets"
-msgstr "지갑 {} · 다른 지갑"
 
 msgid "Another wallet"
 msgstr "다른 지갑"
@@ -7563,3 +7559,326 @@ msgstr "건너뛰기"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "“시작하기”는 새로 만들거나 복구한 지갑을 처음 열 때 한 번만 자동으로 열립니다. 연결, 메시지, 게시판, 거래소를 안내합니다. 여기에서 다시 열 수 있습니다."
+
+msgid "other wallets"
+msgstr "다른 지갑"
+
+msgid "Name of this wallet"
+msgstr "이 지갑의 이름"
+
+msgid "Save the name"
+msgstr "이름 저장"
+
+msgid "It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."
+msgstr "이름은 지갑 번호(폴더 번호)와 함께 표시됩니다: \"저축 (2)\". 이름은 이 창에만 저장되며 비밀번호는 필요 없습니다."
+
+#. runtime
+msgid "The name is saved."
+msgstr "이름을 저장했습니다."
+
+#. runtime
+msgid "The name could not be saved."
+msgstr "이름을 저장할 수 없습니다."
+
+msgid "Opening {}…"
+msgstr "{} 여는 중…"
+
+msgid "The open wallet is locked; this one opens with its password."
+msgstr "열려 있던 지갑은 잠겼고, 이 지갑은 자신의 비밀번호로 열립니다."
+
+msgid "Hi! Glad you dropped by."
+msgstr "안녕하세요! 와 주셔서 반가워요."
+
+msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
+msgstr "Grin 지갑입니다. 몇 분이면 준비됩니다: 짧은 창 세 개를 거친 뒤 지갑을 만들거나 단어로 복원합니다."
+
+msgid "Do you already know Grin?"
+msgstr "Grin을 이미 알고 계신가요?"
+
+msgid "Yes, I do"
+msgstr "네, 알아요"
+
+msgid "straight to the setup"
+msgstr "바로 설정으로"
+
+msgid "No, tell me"
+msgstr "아니요, 알려 주세요"
+
+msgid "3 cards, about a minute"
+msgstr "카드 3장, 약 1분"
+
+msgid "Grin in short"
+msgstr "Grin 한눈에 보기"
+
+msgid "Setup"
+msgstr "설정"
+
+msgid "You can change it later in Settings."
+msgstr "나중에 설정에서 바꿀 수 있습니다."
+
+msgid "No addresses"
+msgstr "주소 없음"
+
+msgid "Privacy and Tor"
+msgstr "프라이버시와 Tor"
+
+msgid "Three ways"
+msgstr "세 가지 방법"
+
+msgid "Grin has no addresses"
+msgstr "Grin에는 주소가 없습니다"
+
+msgid "The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the 24 words."
+msgstr "체인에는 계정이 없고 봉인된 코인, 즉 출력만 있습니다. 각 출력은 금액을 숨기고 누구의 것인지 말하지 않습니다. 지갑은 자기 출력의 키를 보관하며, 모든 키는 24개 단어에서 나옵니다."
+
+msgid "A payment is a conversation"
+msgstr "결제는 대화입니다"
+
+msgid "Two wallets exchange a message and sign one transaction together, so the receiver takes part too."
+msgstr "두 지갑이 메시지를 주고받으며 하나의 거래에 함께 서명하므로 받는 쪽도 참여합니다."
+
+msgid "And what is grin1…?"
+msgstr "그럼 grin1…은 무엇인가요?"
+
+msgid "Not an address in the chain but a key to reach you over Tor: another wallet finds yours by it. The chain never sees it."
+msgstr "체인의 주소가 아니라 Tor로 당신에게 닿기 위한 키입니다. 다른 지갑이 이것으로 당신의 지갑을 찾습니다. 체인에는 나타나지 않습니다."
+
+msgid "The 24 words are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
+msgstr "24개 단어가 곧 돈입니다. 단어를 아는 사람이 코인의 주인이며, 단어를 잃으면 코인도 잃습니다."
+
+msgid "What makes Grin private"
+msgstr "Grin이 사적인 이유"
+
+msgid "The Mimblewimble protocol: amounts are hidden, there are no addresses, and the transactions of a block are merged, so it does not show which input went to which output. Tor adds protection on the network."
+msgstr "Mimblewimble 프로토콜: 금액이 숨겨지고, 주소가 없으며, 한 블록의 거래가 합쳐져 어떤 입력이 어떤 출력으로 갔는지 보이지 않습니다. Tor는 네트워크에서 보호를 더합니다."
+
+msgid "What Tor gives"
+msgstr "Tor가 주는 것"
+
+msgid "nodes and relays don't see your IP address"
+msgstr "노드와 릴레이는 당신의 IP 주소를 볼 수 없습니다"
+
+msgid "the other side doesn't see where you are either"
+msgstr "상대방도 당신이 어디 있는지 모릅니다"
+
+msgid "your provider sees only that you use Tor"
+msgstr "통신사는 당신이 Tor를 쓴다는 것만 봅니다"
+
+msgid "What Tor does not give"
+msgstr "Tor가 주지 못하는 것"
+
+msgid "the receiver still knows the amount and that it came from you"
+msgstr "받는 사람은 여전히 금액과 보낸 사람이 당신이라는 것을 압니다"
+
+msgid "it does not protect an infected computer"
+msgstr "감염된 컴퓨터는 보호하지 못합니다"
+
+msgid "it is slower and sometimes blocked: then bridges help"
+msgstr "더 느리고 때때로 차단됩니다. 그럴 때는 브리지가 도움이 됩니다"
+
+msgid "Three ways to pay"
+msgstr "세 가지 결제 방법"
+
+msgid "The wallet can do all three; you choose for each payment."
+msgstr "지갑은 세 가지를 모두 지원하며, 결제마다 선택하면 됩니다."
+
+msgid "To a contact"
+msgstr "연락처로"
+
+msgid "Pick a person from the list: the wallets agree by themselves through encrypted messages."
+msgstr "목록에서 사람을 고르면 지갑들이 암호화된 메시지로 알아서 처리합니다."
+
+msgid "By grin1…"
+msgstr "grin1…로"
+
+msgid "Paste the receiver's key: the payment goes straight to their wallet while it is online."
+msgstr "받는 사람의 키를 붙여 넣으면, 상대 지갑이 온라인인 동안 결제가 바로 전달됩니다."
+
+msgid "As text (Slatepack)"
+msgstr "텍스트로 (Slatepack)"
+
+msgid "Copy a block of text and pass it any way: a messenger, mail. It always works."
+msgstr "텍스트 블록을 복사해 메신저나 메일 등 어떤 방법으로든 전달하세요. 언제나 작동합니다."
+
+msgid "by hand"
+msgstr "수동"
+
+msgid "How should the wallet go online?"
+msgstr "지갑이 어떻게 인터넷에 연결할까요?"
+
+msgid "Everything through Tor"
+msgstr "모두 Tor로"
+
+msgid "recommended"
+msgstr "권장"
+
+msgid "Everything directly"
+msgstr "모두 직접"
+
+msgid "faster; nodes see your IP"
+msgstr "더 빠름; 노드가 IP를 봅니다"
+
+msgid "Choose by service"
+msgstr "서비스별 선택"
+
+msgid "each on its own"
+msgstr "각각 따로"
+
+msgid "Payments and messages"
+msgstr "결제와 메시지"
+
+msgid "Directly"
+msgstr "직접"
+
+msgid "Blocks from Grin nodes"
+msgstr "Grin 노드의 블록"
+
+msgid "through Tor only together with payments"
+msgstr "결제와 함께일 때만 Tor 사용"
+
+msgid "The board and the exchange are turned on after you log in."
+msgstr "게시판과 거래소는 로그인 후 켭니다."
+
+msgid "Tor is blocked here: start with bridges"
+msgstr "여기서는 Tor가 차단됨: 브리지부터 시작"
+
+msgid "otherwise plain Tor is tried first, then obfs4 and Snowflake"
+msgstr "그렇지 않으면 일반 Tor를 먼저 시도하고, 그다음 obfs4와 Snowflake를 시도합니다"
+
+msgid "Create a Nostr key: one click"
+msgstr "Nostr 키 만들기: 클릭 한 번"
+
+msgid "for messages and payments to contacts; it does not show your wallet address"
+msgstr "메시지와 연락처 결제용이며, 지갑 주소는 드러내지 않습니다"
+
+msgid "Publish my contact so that people can find me"
+msgstr "다른 사람이 찾을 수 있게 연락처 게시"
+
+msgid "after you log in, the wallet asks once more; you can remove it later"
+msgstr "로그인 후 지갑이 한 번 더 묻습니다. 나중에 지울 수 있습니다"
+
+msgid "Start loading blocks right away"
+msgstr "블록을 바로 받기 시작"
+
+msgid "while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address"
+msgstr "Tor를 확인하는 동안 블록을 직접 받습니다. 1–2분 동안 노드가 IP 주소를 봅니다"
+
+msgid "blocks wait until Tor is checked: 1–2 minutes"
+msgstr "Tor 확인이 끝날 때까지 블록은 기다립니다: 1–2분"
+
+msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
+msgstr "다음은 24개 단어입니다. 단어가 곧 돈입니다: 종이에 적고 아무에게도 보여 주지 마세요."
+
+msgid "Skip the cards"
+msgstr "카드 건너뛰기"
+
+msgid "To the setup"
+msgstr "설정으로"
+
+msgid "I have the words"
+msgstr "단어가 있어요"
+
+msgid "My key and QR code"
+msgstr "내 키와 QR 코드"
+
+msgid "This is how they stand on your wallet now. Each opens its own window."
+msgstr "지금 당신의 지갑에서 각 방법의 상태입니다. 각각 자기 창을 엽니다."
+
+msgid "Tor is still connecting; until then payments go as text."
+msgstr "Tor가 아직 연결 중입니다. 그동안 결제는 텍스트로 진행됩니다."
+
+msgid "The key is ready. Add the first contact: send them your card, or take theirs."
+msgstr "키가 준비되었습니다. 첫 연락처를 추가하세요: 내 카드를 보내거나 상대의 카드를 받으세요."
+
+msgid "Your wallet takes payments to this key over Tor while it is open."
+msgstr "지갑이 열려 있는 동안 Tor로 이 키로 오는 결제를 받습니다."
+
+msgid "The key is ready. Contacts: {}"
+msgstr "키가 준비되었습니다. 연락처: {}"
+
+msgid "Works always: copy the text and pass it any way, then paste the answer."
+msgstr "언제나 작동합니다: 텍스트를 복사해 어떤 방법으로든 전달하고, 답장을 붙여 넣으세요."
+
+msgid "No Nostr key yet: create it, and contacts can write and pay to you."
+msgstr "아직 Nostr 키가 없습니다. 만들면 연락처가 메시지와 결제를 보낼 수 있습니다."
+
+msgid "Create a Nostr key"
+msgstr "Nostr 키 만들기"
+
+msgid "Waiting for Tor: it is still starting. The board connects once it is up."
+msgstr "Tor를 기다리는 중: 아직 시작하고 있습니다. Tor가 켜지면 게시판이 연결됩니다."
+
+msgid "Waiting for Tor: it is still starting. The listings are read once it is up."
+msgstr "Tor를 기다리는 중: 아직 시작하고 있습니다. Tor가 켜지면 게시물을 읽습니다."
+
+msgid "Ask the relays again"
+msgstr "릴레이에 다시 요청"
+
+msgid "Asking the relays…"
+msgstr "릴레이에 요청 중…"
+
+#. runtime
+msgid "Connected to a Grin node"
+msgstr "Grin 노드에 연결됨"
+
+#. runtime
+msgid "Headers verified"
+msgstr "헤더 검증됨"
+
+#. runtime
+msgid "Network state collected"
+msgstr "네트워크 상태 수집됨"
+
+#. runtime
+msgid "Blocks up to the tip"
+msgstr "최신 블록까지"
+
+#. runtime
+msgid "Tip confirmed by public nodes"
+msgstr "공개 노드가 최신 블록 확인"
+
+#. runtime
+msgid "Wallet at the tip"
+msgstr "지갑이 최신 블록에 도달"
+
+#. runtime
+msgid "in progress"
+msgstr "진행 중"
+
+#. runtime
+msgid "going on for {}"
+msgstr "{}째 진행 중"
+
+#. runtime
+msgid "Until verified"
+msgstr "‘검증됨’까지"
+
+#. runtime
+msgid "✓ in {}"
+msgstr "✓ {} 만에"
+
+#. runtime
+msgid "in progress {}"
+msgstr "진행 중 {}"
+
+#. runtime
+msgid "up to {}"
+msgstr "{}까지"
+
+#. runtime
+msgid "{} of {} pieces"
+msgstr "{}/{} 조각"
+
+#. runtime
+msgid "at block {}"
+msgstr "블록 {}"
+
+#. runtime
+msgid "not yet"
+msgstr "아직"
+
+msgid "Rename the wallet"
+msgstr "지갑 이름 바꾸기"
+
+msgid "Wallet menu"
+msgstr "지갑 메뉴"

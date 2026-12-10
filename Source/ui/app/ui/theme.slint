@@ -86,7 +86,15 @@ export global Wallets {
     in-out property <[WalletSlot]> list;
     // the number of the wallet this page opens; it may not exist yet
     in-out property <int> current: 1;
+    // 0.5.3: the names the owner gave, by number (empty: none); the folders keep their numbers
+    in-out property <[string]> names;
+    // a wallet as the window names it: "Savings (2)", or "Wallet 2" with no name
+    public pure function title(number: int) -> string {
+        return root.names[number] != "" ? root.names[number] + " (" + number + ")" : @tr("Wallet {}", number);
+    }
     in-out property <bool> can-add;
+    // 0.5.3: the window to rename the open wallet, from the menu on its name
+    in-out property <bool> renaming;
     in-out property <bool> open;
     in-out property <bool> failed;
     callback pick(int);
@@ -112,6 +120,9 @@ export global Gauge {
     in-out property <string> to;
     in-out property <float> at;
     in-out property <bool> good;
+    // 0.5.3: how long this opening has gone on, until the first «Verified»;
+    // after it, how long that took. Beside the mark, whatever is shown there.
+    in-out property <string> clock;
 }
 
 // 0.4.9A: the parts of the money under the large amount, as numbers in

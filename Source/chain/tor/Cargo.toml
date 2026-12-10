@@ -6,6 +6,7 @@ publish = false
 description = "Tor for the chain process of GrinSight: one embedded Arti client and a bridge that hands an ordinary local TCP connection to a stream through Tor"
 
 [dependencies]
+fly-debug-log = { path = "../../debug-log" }
 arti-client = { version = "=0.48.0", default-features = false, features = ["rustls", "static-sqlite", "tokio"] }
 tor-rtcompat = { version = "=0.48.0", default-features = false, features = ["rustls", "tokio"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }

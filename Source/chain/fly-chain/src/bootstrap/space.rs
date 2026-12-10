@@ -54,7 +54,7 @@ pub(super) fn required(target: u64, persisted: u64) -> u64 {
         .saturating_add(index.div_ceil(10))
 }
 
-#[cfg(all(unix, not(target_os = "emscripten")))]
+#[cfg(unix)]
 fn available(path: &Path) -> Option<u64> {
     let fs = rustix::fs::statvfs(path).ok()?;
     fs.f_bavail.checked_mul(fs.f_frsize)
@@ -82,7 +82,7 @@ fn available(path: &Path) -> Option<u64> {
         .map(|(_, free)| free)
 }
 
-#[cfg(not(any(windows, all(unix, not(target_os = "emscripten")))))]
+#[cfg(not(any(windows, unix)))]
 fn available(_path: &Path) -> Option<u64> {
     None
 }
@@ -249,7 +249,7 @@ mod tests {
     use crate::node::View;
     use std::sync::{atomic::AtomicU64, Arc, Mutex};
 
-    #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+    #[cfg(any(windows, unix))]
     #[test]
     fn local_directory_reports_the_free_space_of_its_volume() -> TestResult {
         let temp = tempfile::tempdir().checked()?;

@@ -1,0 +1,206 @@
+//! 0.5.3: the first-start window, before any wallet exists on the device.
+
+use crate::checked::TestFailure;
+use crate::ui::{App, Onboarding};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+use slint::platform::WindowAdapter;
+use slint::{ComponentHandle, PhysicalSize};
+
+fn press(app: &App, name: &str) -> crate::checked::TestResult<()> {
+    ElementHandle::find_by_accessible_label(app, name)
+        .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton | AccessibleRole::Checkbox)))
+        .ok_or_else(|| TestFailure::new(format_args!("{name:?} is not in the window")))?
+        .invoke_accessible_default_action();
+    Ok(())
+}
+
+fn shown(app: &App, name: &str) -> bool {
+    ElementHandle::find_by_accessible_label(app, name).next().is_some()
+}
+
+#[test]
+fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_first_start_leads_from_the_greeting_to_creating_a_wallet")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    let created = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = created.clone();
+    app.on_go_create(move || counted.set(counted.get() + 1));
+    app.show()?;
+    let onboarding = app.global::<Onboarding>();
+    // a narrow window tall enough that the lowest switch is laid out: what is
+    // scrolled away keeps its old state until it is drawn
+    for (width, height) in [(1100u32, 760u32), (360, 1100)] {
+        window.set_size(PhysicalSize::new(width, height));
+        let paint = || {
+            let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
+            window.request_redraw();
+            window.draw_if_needed(|renderer| { renderer.render(&mut frame, width as usize); });
+        };
+        onboarding.set_open(true);
+        onboarding.set_pending(false);
+        onboarding.set_step(0);
+        onboarding.set_mode(0);
+        paint();
+        press(&app, "Русский")?;
+        assert_eq!(app.global::<crate::ui::Settings>().get_language().as_str(), "ru");
+        app.global::<crate::ui::Settings>().set_language("en".into());
+        press(&app, "Continue")?;
+        assert_eq!(onboarding.get_step(), 1);
+        paint();
+
+        // one who does not know Grin reads the three cards
+        press(&app, "No, tell me")?;
+        assert_eq!((onboarding.get_step(), onboarding.get_card()), (2, 0));
+        paint();
+        assert!(shown(&app, "Grin has no addresses"));
+        press(&app, "Next")?;
+        paint();
+        assert!(shown(&app, "What makes Grin private"));
+        press(&app, "Next")?;
+        paint();
+        assert!(shown(&app, "Three ways to pay"));
+        press(&app, "To the setup")?;
+        assert_eq!(onboarding.get_step(), 3);
+        paint();
+
+        // directly: nothing about bridges or waiting for Tor
+        press(&app, "Everything directly")?;
+        paint();
+        assert!(onboarding.get_direct() && !onboarding.get_chain());
+        assert!(!shown(&app, "Start loading blocks right away"));
+        // by service: blocks over Tor only with payments over Tor
+        press(&app, "Choose by service")?;
+        paint();
+        assert!(!onboarding.get_direct() && !onboarding.get_chain());
+        press(&app, "Everything through Tor")?;
+        paint();
+        assert!(!onboarding.get_direct() && onboarding.get_chain());
+        assert!(shown(&app, "Start loading blocks right away"));
+
+        // the contact is published only with a key
+        press(&app, "Create a Nostr key: one click")?;
+        assert!(!onboarding.get_nostr());
+        press(&app, "Create a Nostr key: one click")?;
+        press(&app, "Create a wallet")?;
+        assert!(!onboarding.get_open() && onboarding.get_pending() && onboarding.get_key_due() && onboarding.get_key_quiet());
+        assert!(onboarding.get_answered() && onboarding.get_ways_due());
+    }
+    assert_eq!(created.get(), 2);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_new_wallet_shows_the_three_ways_once_with_its_own_state() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_new_wallet_shows_the_three_ways_once_with_its_own_state")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    let keys = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = keys.clone();
+    app.on_make_identity(move || counted.set(counted.get() + 1));
+    app.show()?;
+    window.set_size(PhysicalSize::new(1100, 760));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1100 * 760];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1100); });
+    };
+    let onboarding = app.global::<Onboarding>();
+    onboarding.set_ways_due(true);
+    app.set_address_full("grin1example".into());
+    app.set_page(1);
+    app.set_sheet(0);
+    paint();
+    // no key yet: the first way offers to make it, and the window stays
+    assert!(shown(&app, "Three ways to pay"));
+    press(&app, "Create a Nostr key")?;
+    assert_eq!(keys.get(), 1);
+    assert!(onboarding.get_ways_due());
+    // the second way opens the wallet's own key and closes for good
+    press(&app, "My key and QR code")?;
+    paint();
+    assert_eq!(app.get_sheet(), 4);
+    assert!(!onboarding.get_ways_due());
+    app.set_sheet(0);
+    paint();
+    assert!(!shown(&app, "My key and QR code"));
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_name_in_the_header_renames_the_wallet() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_name_in_the_header_renames_the_wallet")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    let saved = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let kept = saved.clone();
+    app.on_rename_wallet(move |name| kept.borrow_mut().push(name.to_string()));
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 800));
+    let paint = || {
+        let size = window.size();
+        let mut frame = vec![PremultipliedRgbaColor::default(); (size.width * size.height) as usize];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
+    };
+    let wallets = app.global::<crate::ui::Wallets>();
+    wallets.set_names(crate::model(vec!["".into(), "Savings".into()]));
+    app.set_page(1);
+    paint();
+    // the name stands in the header as a button with a menu
+    let name = ElementHandle::find_by_accessible_label(&app, "Savings (1)")
+        .find(|e| e.accessible_role() == Some(AccessibleRole::Button));
+    assert!(name.is_some(), "the name is a button in the header");
+    // the phone's header too
+    app.global::<crate::ui::Device>().set_phone(true);
+    window.set_size(PhysicalSize::new(390, 844));
+    paint();
+    assert!(ElementHandle::find_by_accessible_label(&app, "Savings (1)")
+        .any(|e| e.accessible_role() == Some(AccessibleRole::Button)), "the name is a button on a phone");
+    app.global::<crate::ui::Device>().set_phone(false);
+    window.set_size(PhysicalSize::new(1280, 800));
+    paint();
+    wallets.set_renaming(true);
+    paint();
+    press(&app, "Save the name")?;
+    assert_eq!(saved.borrow().as_slice(), ["Savings".to_owned()]);
+    assert!(!wallets.get_renaming());
+    // a failure keeps the window open with its words
+    let weak = app.as_weak();
+    app.on_rename_wallet(move |_| {
+        if let Some(app) = weak.upgrade() { app.set_sheet_error("The name could not be saved.".into()); }
+    });
+    wallets.set_renaming(true);
+    paint();
+    press(&app, "Save the name")?;
+    assert!(wallets.get_renaming());
+    paint();
+    assert!(shown(&app, "The name could not be saved."));
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_window_says_its_words_in_every_language() {
+    let text = include_str!("../ui/onboarding.slint");
+    // the language step speaks every language before one is chosen
+    for word in ["Продолжить", "Weiter", "Continuer", "继续", "계속", "続ける"] {
+        assert!(text.contains(word), "{word}");
+    }
+    assert!(crate::APP_SLINT.contains("if root.page == 0 && Onboarding.open: OnboardingWindow"));
+}

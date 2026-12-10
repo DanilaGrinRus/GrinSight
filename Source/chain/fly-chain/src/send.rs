@@ -94,7 +94,7 @@ pub const TOR_DOWN: &str = "Tor did not come up";
 pub(crate) enum Dial {
     Routed(crate::net::Route),
     /// Through Tor, brought up under this directory when first needed.
-    #[cfg(all(not(feature = "test-net"), not(target_os = "emscripten")))]
+    #[cfg(not(feature = "test-net"))]
     Tor {
         /// The data directory of the chain process.
         dir: PathBuf,
@@ -104,13 +104,6 @@ pub(crate) enum Dial {
         /// any, Tor is reached through them only.
         bridges: String,
     },
-    /// A page of a browser has no Tor and no connection of its own: what
-    /// it sends goes through the wallet's gateway, which finds the address
-    /// of the name. The node sees the gateway's address, not the page's;
-    /// the gateway sees which node is reached and carries what it cannot
-    /// read (a secure channel) or what is public anyway (a transaction).
-    #[cfg(target_os = "emscripten")]
-    Gateway,
     /// The user switched Tor off (K189): no Tor is brought up and nothing
     /// is reached this way; every try ends as when Tor does not come up,
     /// and the transaction goes over the program's own connections.
@@ -138,7 +131,7 @@ fn open(dial: &mut Dial, off: &AtomicBool, stop: &Stop, host: &str, port: u16) -
 impl Dial {
     /// Let go of a Tor that runs; the next `open` brings one up again.
     fn rest(&mut self) {
-        #[cfg(all(not(feature = "test-net"), not(target_os = "emscripten")))]
+        #[cfg(not(feature = "test-net"))]
         if let Dial::Tor { tor, .. } = self {
             *tor = None;
         }
@@ -156,14 +149,9 @@ impl Dial {
                 up: !dir.join(TEST_NO_TOR_FILE).exists(),
             }
         }
-        #[cfg(all(not(feature = "test-net"), not(target_os = "emscripten")))]
+        #[cfg(not(feature = "test-net"))]
         {
             Dial::Tor { dir, tor: None, bridges }
-        }
-        #[cfg(all(not(feature = "test-net"), target_os = "emscripten"))]
-        {
-            let _ = (dir, bridges);
-            Dial::Gateway
         }
     }
 
@@ -173,9 +161,7 @@ impl Dial {
         match self {
             Dial::Routed(_) => Err(TOR_DOWN.to_string()),
             Dial::Off => Err(TOR_DOWN.to_string()),
-            #[cfg(target_os = "emscripten")]
-            Dial::Gateway => crate::net::lookup(host, Some(port)).into_iter().next().ok_or_else(|| "the gateway found no address of the node".to_string()),
-            #[cfg(all(not(feature = "test-net"), not(target_os = "emscripten")))]
+            #[cfg(not(feature = "test-net"))]
             Dial::Tor { dir, tor, bridges } => {
                 if tor.is_none() {
                     // lines that are not bridge lines stop Tor here: it is never reached
@@ -288,10 +274,7 @@ impl Stop {
         if self.stopped() {
             return Err(io::Error::new(io::ErrorKind::Interrupted, "sender stopped"));
         }
-        #[cfg(not(target_os = "emscripten"))]
         let guard = socket.try_clone()?;
-        #[cfg(target_os = "emscripten")]
-        let guard = fly_web_dial::again(&socket)?;
         *active = Some(guard);
         Ok(socket)
     }
@@ -439,7 +422,6 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>) -> Result<Way, String> {
 
 /// Hand `tx` as a stem transaction to the node behind `at`.
 fn stem(setup: &Setup, conn: TcpStream, peer: SocketAddr, tx: &Transaction, stop: &Stop) -> Result<(), String> {
-    #[cfg(not(target_os = "emscripten"))]
     {
         conn.set_read_timeout(Some(CALL_WITHIN)).map_err(|e| e.to_string())?;
         conn.set_write_timeout(Some(CALL_WITHIN)).map_err(|e| e.to_string())?;

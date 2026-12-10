@@ -629,6 +629,10 @@ impl Service {
                 }
                 self.selected_scope = others;
                 if let Some(wanted) = self.wanted_feed.get_mut(index) { *wanted = true; }
+                // 0.5.3: the owner asks the relays now instead of at the next poll
+                if flag(params, "refresh") {
+                    if let Some(next) = self.next_feed.get_mut(index) { *next = (*next).min(Instant::now()); }
+                }
                 self.advance_connection();
                 self.start_job();
                 let time = now();

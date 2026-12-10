@@ -72,8 +72,11 @@ impl Phases {
     }
 
     pub(super) fn report(&self) -> Value {
+        // 0.5.3: how long this run has gone on, so the window can count the
+        // time to a step not reached yet
         json!({"peer":self.first_peer,"headers":self.headers,"state":self.state,"blocks":self.blocks,
-            "quorum":self.quorum,"wallet":self.wallet})
+            "quorum":self.quorum,"wallet":self.wallet,
+            "now_ms":u64::try_from(self.start.elapsed().as_millis()).unwrap_or(u64::MAX)})
     }
 }
 
@@ -106,5 +109,6 @@ mod tests {
             Some(&json!(1240))
         );
         assert!(report.get("quorum").is_some_and(Value::is_null));
+        assert!(report.get("now_ms").and_then(Value::as_u64).is_some());
     }
 }

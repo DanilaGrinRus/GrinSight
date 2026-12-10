@@ -1361,10 +1361,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "749cff877dc1af878a0b31a41dd221a753634401ea0ef2f87b62d3171522485a"
 
 [[package]]
+name = "fly-debug-log"
+version = "0.1.0"
+
+[[package]]
 name = "fly-mailbox-nostr"
 version = "0.1.0"
 dependencies = [
  "chacha20poly1305",
+ "fly-debug-log",
  "fly-nostr",
  "fly-paycore-mailbox",
  "fly-paycore-mailbox-pipe",

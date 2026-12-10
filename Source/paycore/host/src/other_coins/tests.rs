@@ -1,5 +1,7 @@
 use super::*;
-use crate::{inline::Inline, Setup};
+use crate::Setup;
+use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write};
+use std::path::Path;
 
 const TRON: &str = "TEfhiqsW1SdN44DeHrAWVmbyr8ZbvChrtS";
 const SOLANA: &str = "3Cy3YNTFywCmxoxt8n7UH6hg6dLo5uACowX3CFceaSnx";
@@ -21,7 +23,60 @@ fn the_z7_words_derive_the_two_fixed_public_addresses() -> Result<(), &'static s
     Ok(())
 }
 
-fn rpc(host: &mut Inline, method: &str, params: &Value) -> Result<Value, serde_json::Error> {
+/// The wallet process as it runs ([`crate::run`]), on a thread of this test
+/// and spoken to over a pipe: what the window sees, without a process.
+struct Host {
+    input: Option<PipeWriter>,
+    output: BufReader<PipeReader>,
+    thread: Option<std::thread::JoinHandle<u8>>,
+}
+
+impl Host {
+    fn start(setup: Setup, profile: &Path, guard: &Path) -> std::io::Result<Host> {
+        let (input_read, input) = std::io::pipe()?;
+        let (output, output_write) = std::io::pipe()?;
+        let args = vec![
+            "--profile".to_string(),
+            profile.display().to_string(),
+            "--guard-dir".to_string(),
+            guard.display().to_string(),
+        ];
+        let thread = std::thread::spawn(move || crate::run(setup, &args, BufReader::new(input_read), output_write));
+        Ok(Host { input: Some(input), output: BufReader::new(output), thread: Some(thread) })
+    }
+
+    /// One request, and its answer: the notifications in between are passed over.
+    fn handle(&mut self, request: &str) -> Zeroizing<String> {
+        let mut answer = Zeroizing::new(String::new());
+        let Some(input) = self.input.as_mut() else { return answer };
+        if writeln!(input, "{request}").and_then(|()| input.flush()).is_err() {
+            return answer;
+        }
+        loop {
+            answer.clear();
+            if self.output.read_line(&mut answer).map_or(true, |read| read == 0) {
+                answer.clear();
+                return answer;
+            }
+            let is_answer = serde_json::from_str::<Value>(&answer).is_ok_and(|line| line.get("id").is_some());
+            if is_answer {
+                return answer;
+            }
+        }
+    }
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        // the end of its input ends the wallet process
+        drop(self.input.take());
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+fn rpc(host: &mut Host, method: &str, params: &Value) -> Result<Value, serde_json::Error> {
     let request = Zeroizing::new(
         json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).to_string(),
     );
@@ -45,7 +100,7 @@ fn only_the_open_profile_password_can_export_a_single_matching_leaf(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::tempdir()?;
     let profile = root.path().join("profile");
-    let mut host = Inline::new(
+    let mut host = Host::start(
         Setup {
             kdf_log_n: 15,
             ..Setup::product()

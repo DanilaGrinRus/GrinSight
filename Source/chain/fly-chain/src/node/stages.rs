@@ -14,12 +14,12 @@ fn process_cpu() -> Option<Duration> {
     {
         fly_windows_socket::process_cpu()
     }
-    #[cfg(all(unix, not(target_os = "emscripten")))]
+    #[cfg(unix)]
     {
         let spent = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
         Some(Duration::new(u64::try_from(spent.tv_sec).ok()?, u32::try_from(spent.tv_nsec).ok()?))
     }
-    #[cfg(not(any(windows, all(unix, not(target_os = "emscripten")))))]
+    #[cfg(not(any(windows, unix)))]
     {
         None
     }

@@ -122,7 +122,6 @@ impl Node {
     /// The height of the receipt the ZeroRisk anchor rests on and the time
     /// of its header, where this chain keeps that header.
     fn receipt_point(&self) -> Option<(u64, Option<u64>)> {
-        #[cfg(not(target_os = "emscripten"))]
         if let Some(anchor) = self.gpu_point.anchor() {
             let height = anchor.point().endpoint().height();
             let start = self.chain.start();
@@ -144,7 +143,6 @@ impl Node {
         destination: &Path,
         before_publish: impl FnOnce() -> io::Result<()>,
     ) -> Result<Value, String> {
-        #[cfg(not(target_os = "emscripten"))]
         if let Some(anchor) = self.gpu_point.anchor() {
             let write = || -> io::Result<Value> {
                 let folder = destination.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));

@@ -1661,8 +1661,11 @@ msgstr "{} GRIN の署名セッションが終了しました。新しいやり�
 msgid "The text failed the check: it is another payment or it is damaged"
 msgstr "テキストを検証できませんでした。別の支払いか、テキストが破損しています。"
 
-msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
-msgstr "ウォレットとその中のすべてがこのパソコンから削除されます。その後は 24 語だけが資金を取り戻せます。単語を持っていることを示すため、指定された番号の 2 語を入力してください。"
+msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back."
+msgstr "ウォレットとその中のすべてがこのパソコンから削除されます。その後は 24 語だけが資金を取り戻せます。"
+
+msgid "My 24 words are written down and I can find them"
+msgstr "24 語を書き留めてあり、保管場所も分かっています"
 
 #. runtime
 msgid "The wallet at this address did not answer in time"
@@ -2139,10 +2142,6 @@ msgstr "名前を入力"
 #. runtime
 msgid "Type an amount"
 msgstr "金額を入力"
-
-#. runtime
-msgid "Type one word in each of the two fields"
-msgstr "2 つの欄にそれぞれ 1 語ずつ入力してください"
 
 #. runtime
 msgid "Type the recipient's grin1… address"
@@ -4101,8 +4100,8 @@ msgstr "このパソコン用のパスワード"
 msgid "Password for this phone"
 msgstr "このスマートフォン用のパスワード"
 
-msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
-msgstr "ウォレットとその中のすべてがこのスマートフォンから削除されます。その後は 24 語だけが資金を取り戻せます。単語を持っていることを示すため、指定された番号の 2 語を入力してください。"
+msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back."
+msgstr "ウォレットとその中のすべてがこのスマートフォンから削除されます。その後は 24 語だけが資金を取り戻せます。"
 
 #. runtime
 msgid "Select spendable outputs."
@@ -5690,9 +5689,6 @@ msgstr "外観、セキュリティ、支払い、復元、更新"
 
 msgid "Hide wallets"
 msgstr "ウォレットを隠す"
-
-msgid "Wallet {} · other wallets"
-msgstr "ウォレット {} · ほかのウォレット"
 
 msgid "Another wallet"
 msgstr "別のウォレット"
@@ -7563,3 +7559,326 @@ msgstr "スキップ"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "「はじめに」は、新しく作成または復元したウォレットを初めて開いたときに一度だけ自動で開きます。接続、メッセージ、掲示板、取引所を案内します。ここからもう一度開けます。"
+
+msgid "other wallets"
+msgstr "ほかのウォレット"
+
+msgid "Name of this wallet"
+msgstr "このウォレットの名前"
+
+msgid "Save the name"
+msgstr "名前を保存"
+
+msgid "It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."
+msgstr "名前はウォレットの番号（フォルダーの番号）と一緒に表示されます：「貯金 (2)」。名前はこのウィンドウだけが保存し、パスワードは不要です。"
+
+#. runtime
+msgid "The name is saved."
+msgstr "名前を保存しました。"
+
+#. runtime
+msgid "The name could not be saved."
+msgstr "名前を保存できませんでした。"
+
+msgid "Opening {}…"
+msgstr "{} を開いています…"
+
+msgid "The open wallet is locked; this one opens with its password."
+msgstr "開いていたウォレットはロックされ、このウォレットは自分のパスワードで開きます。"
+
+msgid "Hi! Glad you dropped by."
+msgstr "こんにちは！ようこそ。"
+
+msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
+msgstr "Grin のウォレットです。数分で準備できます。短い画面を3つ進めたら、ウォレットを作成するか単語から復元します。"
+
+msgid "Do you already know Grin?"
+msgstr "Grin はもうご存じですか？"
+
+msgid "Yes, I do"
+msgstr "はい、知っています"
+
+msgid "straight to the setup"
+msgstr "すぐに設定へ"
+
+msgid "No, tell me"
+msgstr "いいえ、教えて"
+
+msgid "3 cards, about a minute"
+msgstr "カード3枚、約1分"
+
+msgid "Grin in short"
+msgstr "Grin のあらまし"
+
+msgid "Setup"
+msgstr "設定"
+
+msgid "You can change it later in Settings."
+msgstr "あとで設定から変更できます。"
+
+msgid "No addresses"
+msgstr "アドレスなし"
+
+msgid "Privacy and Tor"
+msgstr "プライバシーと Tor"
+
+msgid "Three ways"
+msgstr "3つの方法"
+
+msgid "Grin has no addresses"
+msgstr "Grin にはアドレスがありません"
+
+msgid "The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the 24 words."
+msgstr "チェーンには口座がなく、封印されたコイン（アウトプット）だけがあります。各アウトプットは金額を隠し、誰のものかも示しません。ウォレットは自分のアウトプットの鍵を持ち、すべての鍵は24個の単語から生まれます。"
+
+msgid "A payment is a conversation"
+msgstr "支払いは会話です"
+
+msgid "Two wallets exchange a message and sign one transaction together, so the receiver takes part too."
+msgstr "2つのウォレットがメッセージを交換し、1つの取引に一緒に署名します。そのため受け取る側も参加します。"
+
+msgid "And what is grin1…?"
+msgstr "では grin1… とは？"
+
+msgid "Not an address in the chain but a key to reach you over Tor: another wallet finds yours by it. The chain never sees it."
+msgstr "チェーン上のアドレスではなく、Tor であなたに届くための鍵です。他のウォレットはこれであなたのウォレットを見つけます。チェーンには現れません。"
+
+msgid "The 24 words are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
+msgstr "24個の単語こそがお金です。単語を知る人がコインの持ち主であり、単語を失えばコインも失います。"
+
+msgid "What makes Grin private"
+msgstr "Grin がプライベートな理由"
+
+msgid "The Mimblewimble protocol: amounts are hidden, there are no addresses, and the transactions of a block are merged, so it does not show which input went to which output. Tor adds protection on the network."
+msgstr "Mimblewimble プロトコル：金額は隠され、アドレスはなく、ブロック内の取引は統合されるため、どの入力がどの出力に行ったかは見えません。Tor はネットワーク上の保護を加えます。"
+
+msgid "What Tor gives"
+msgstr "Tor でできること"
+
+msgid "nodes and relays don't see your IP address"
+msgstr "ノードやリレーにはあなたの IP アドレスが見えません"
+
+msgid "the other side doesn't see where you are either"
+msgstr "相手にもあなたの居場所は見えません"
+
+msgid "your provider sees only that you use Tor"
+msgstr "プロバイダーには Tor を使っていることしか見えません"
+
+msgid "What Tor does not give"
+msgstr "Tor でできないこと"
+
+msgid "the receiver still knows the amount and that it came from you"
+msgstr "受取人は金額と、あなたからの支払いであることを知っています"
+
+msgid "it does not protect an infected computer"
+msgstr "感染したコンピューターは守れません"
+
+msgid "it is slower and sometimes blocked: then bridges help"
+msgstr "遅く、ときにブロックされます。その場合はブリッジが役立ちます"
+
+msgid "Three ways to pay"
+msgstr "支払いの3つの方法"
+
+msgid "The wallet can do all three; you choose for each payment."
+msgstr "ウォレットは3つすべてに対応しています。支払いごとに選べます。"
+
+msgid "To a contact"
+msgstr "連絡先へ"
+
+msgid "Pick a person from the list: the wallets agree by themselves through encrypted messages."
+msgstr "一覧から相手を選ぶと、ウォレット同士が暗号化メッセージで自動的にやり取りします。"
+
+msgid "By grin1…"
+msgstr "grin1… で"
+
+msgid "Paste the receiver's key: the payment goes straight to their wallet while it is online."
+msgstr "受取人の鍵を貼り付けると、相手のウォレットがオンラインの間に直接届きます。"
+
+msgid "As text (Slatepack)"
+msgstr "テキストで（Slatepack）"
+
+msgid "Copy a block of text and pass it any way: a messenger, mail. It always works."
+msgstr "テキストのブロックをコピーして、メッセンジャーやメールなど好きな方法で渡します。いつでも使えます。"
+
+msgid "by hand"
+msgstr "手動"
+
+msgid "How should the wallet go online?"
+msgstr "ウォレットのネット接続方法は？"
+
+msgid "Everything through Tor"
+msgstr "すべて Tor 経由"
+
+msgid "recommended"
+msgstr "おすすめ"
+
+msgid "Everything directly"
+msgstr "すべて直接"
+
+msgid "faster; nodes see your IP"
+msgstr "速いが、ノードに IP が見える"
+
+msgid "Choose by service"
+msgstr "サービスごとに選ぶ"
+
+msgid "each on its own"
+msgstr "個別に"
+
+msgid "Payments and messages"
+msgstr "支払いとメッセージ"
+
+msgid "Directly"
+msgstr "直接"
+
+msgid "Blocks from Grin nodes"
+msgstr "Grin ノードからのブロック"
+
+msgid "through Tor only together with payments"
+msgstr "Tor は支払いと一緒の場合のみ"
+
+msgid "The board and the exchange are turned on after you log in."
+msgstr "掲示板と取引所はログイン後にオンにします。"
+
+msgid "Tor is blocked here: start with bridges"
+msgstr "ここでは Tor がブロックされている：ブリッジから始める"
+
+msgid "otherwise plain Tor is tried first, then obfs4 and Snowflake"
+msgstr "そうでなければ通常の Tor を試し、次に obfs4 と Snowflake を試します"
+
+msgid "Create a Nostr key: one click"
+msgstr "Nostr の鍵を作成：ワンクリック"
+
+msgid "for messages and payments to contacts; it does not show your wallet address"
+msgstr "メッセージと連絡先への支払い用。ウォレットのアドレスは明かしません"
+
+msgid "Publish my contact so that people can find me"
+msgstr "見つけてもらえるよう連絡先を公開する"
+
+msgid "after you log in, the wallet asks once more; you can remove it later"
+msgstr "ログイン後にもう一度確認します。あとで取り下げられます"
+
+msgid "Start loading blocks right away"
+msgstr "すぐにブロックの読み込みを始める"
+
+msgid "while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address"
+msgstr "Tor の確認中はブロックを直接読み込みます。1〜2分間ノードに IP アドレスが見えます"
+
+msgid "blocks wait until Tor is checked: 1–2 minutes"
+msgstr "Tor の確認が終わるまでブロックは待機：1〜2分"
+
+msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
+msgstr "次は24個の単語です。単語はお金そのもの：紙に書き、誰にも見せないでください。"
+
+msgid "Skip the cards"
+msgstr "カードを飛ばす"
+
+msgid "To the setup"
+msgstr "設定へ"
+
+msgid "I have the words"
+msgstr "単語を持っています"
+
+msgid "My key and QR code"
+msgstr "自分の鍵と QR コード"
+
+msgid "This is how they stand on your wallet now. Each opens its own window."
+msgstr "あなたのウォレットでの今の状態です。それぞれ専用の画面を開きます。"
+
+msgid "Tor is still connecting; until then payments go as text."
+msgstr "Tor はまだ接続中です。それまでは支払いはテキストで行います。"
+
+msgid "The key is ready. Add the first contact: send them your card, or take theirs."
+msgstr "鍵の準備ができました。最初の連絡先を追加しましょう：自分のカードを送るか、相手のカードを受け取ります。"
+
+msgid "Your wallet takes payments to this key over Tor while it is open."
+msgstr "ウォレットを開いている間は、この鍵宛ての支払いを Tor で受け取ります。"
+
+msgid "The key is ready. Contacts: {}"
+msgstr "鍵の準備ができました。連絡先：{}"
+
+msgid "Works always: copy the text and pass it any way, then paste the answer."
+msgstr "いつでも使えます：テキストをコピーして好きな方法で渡し、返事を貼り付けます。"
+
+msgid "No Nostr key yet: create it, and contacts can write and pay to you."
+msgstr "Nostr の鍵はまだありません。作成すると連絡先からメッセージや支払いを受け取れます。"
+
+msgid "Create a Nostr key"
+msgstr "Nostr の鍵を作成"
+
+msgid "Waiting for Tor: it is still starting. The board connects once it is up."
+msgstr "Tor を待っています：まだ起動中です。起動すると掲示板が接続します。"
+
+msgid "Waiting for Tor: it is still starting. The listings are read once it is up."
+msgstr "Tor を待っています：まだ起動中です。起動すると掲載を読み込みます。"
+
+msgid "Ask the relays again"
+msgstr "リレーにもう一度問い合わせる"
+
+msgid "Asking the relays…"
+msgstr "リレーに問い合わせ中…"
+
+#. runtime
+msgid "Connected to a Grin node"
+msgstr "Grin ノードに接続"
+
+#. runtime
+msgid "Headers verified"
+msgstr "ヘッダー検証済み"
+
+#. runtime
+msgid "Network state collected"
+msgstr "ネットワーク状態を収集済み"
+
+#. runtime
+msgid "Blocks up to the tip"
+msgstr "最新ブロックまで"
+
+#. runtime
+msgid "Tip confirmed by public nodes"
+msgstr "公開ノードが最新ブロックを確認"
+
+#. runtime
+msgid "Wallet at the tip"
+msgstr "ウォレットが最新ブロックに到達"
+
+#. runtime
+msgid "in progress"
+msgstr "進行中"
+
+#. runtime
+msgid "going on for {}"
+msgstr "{} 経過"
+
+#. runtime
+msgid "Until verified"
+msgstr "「検証済み」まで"
+
+#. runtime
+msgid "✓ in {}"
+msgstr "✓ {} で完了"
+
+#. runtime
+msgid "in progress {}"
+msgstr "進行中 {}"
+
+#. runtime
+msgid "up to {}"
+msgstr "{} まで"
+
+#. runtime
+msgid "{} of {} pieces"
+msgstr "{}/{} 個"
+
+#. runtime
+msgid "at block {}"
+msgstr "ブロック {}"
+
+#. runtime
+msgid "not yet"
+msgstr "まだ"
+
+msgid "Rename the wallet"
+msgstr "ウォレットの名前を変更"
+
+msgid "Wallet menu"
+msgstr "ウォレットのメニュー"

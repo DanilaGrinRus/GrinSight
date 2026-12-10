@@ -119,6 +119,59 @@ pub(crate) fn choose(first: &Path, number: u32) -> std::io::Result<()> {
     file.persist(dir.join(CHOICE)).map(|_| ()).map_err(|failed| failed.error)
 }
 
+/// 0.5.3: the names the owner gave the wallets, beside the choice. Only the
+/// window reads them: the folders keep their numbers, which the window shows
+/// next to a name, for a wallet carried to another computer by hand.
+pub(crate) const NAMES: &str = "wallet-names.txt";
+/// The longest name, in characters.
+pub(crate) const NAME_CHARS: usize = 32;
+
+/// A name as it is kept: trimmed, one line of printable characters, at most
+/// [`NAME_CHARS`]. Empty for no name.
+pub(crate) fn clean_name(name: &str) -> String {
+    // a line break or a tab parts two words like a space; then one space between words
+    name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ").chars().take(NAME_CHARS).collect()
+}
+
+/// The names written down, by number; a missing or unreadable file names none.
+pub(crate) fn names(first: &Path) -> std::collections::BTreeMap<u32, String> {
+    let mut found = std::collections::BTreeMap::new();
+    let Some(file) = first.parent().map(|dir| dir.join(NAMES)) else { return found };
+    let small = std::fs::symlink_metadata(&file).is_ok_and(|meta| meta.is_file() && meta.len() <= 8 * 1024);
+    if !small {
+        return found;
+    }
+    for line in std::fs::read_to_string(file).unwrap_or_default().lines() {
+        let Some((number, name)) = line.split_once(' ') else { continue };
+        let (Ok(number), name) = (number.trim().parse::<u32>(), clean_name(name)) else { continue };
+        if (1..=MOST).contains(&number) && !name.is_empty() {
+            found.insert(number, name);
+        }
+    }
+    found
+}
+
+/// Give wallet `number` a name, or take its name away with an empty one;
+/// the file is written whole or not at all.
+pub(crate) fn rename(first: &Path, number: u32, name: &str) -> std::io::Result<()> {
+    if !(1..=MOST).contains(&number) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    let mut all = names(first);
+    let name = clean_name(name);
+    if name.is_empty() {
+        all.remove(&number);
+    } else {
+        all.insert(number, name);
+    }
+    let dir = first.parent().ok_or(std::io::ErrorKind::NotFound)?;
+    let text: String = all.iter().map(|(number, name)| format!("{number} {name}\n")).collect();
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(text.as_bytes())?;
+    file.as_file().sync_all()?;
+    file.persist(dir.join(NAMES)).map(|_| ()).map_err(|failed| failed.error)
+}
+
 /// Put `profile` after `--profile` in the wallet process's arguments.
 pub(crate) fn point(host_args: &mut [String], profile: &Path) -> bool {
     let Some(at) = host_args.iter().position(|arg| arg == "--profile") else { return false };
@@ -201,6 +254,27 @@ mod tests {
         std::fs::write(root.path().join("profile-2").join("profile.json"), "not json")?;
         assert_eq!(list(&first).get(1), Some(&Slot { number: 2, network: None }));
         assert_eq!(free(&first), Some(4));
+        Ok(())
+    }
+
+    /// 0.5.3: a name is kept per number, cleaned to one short line; an empty
+    /// one takes it away; a broken file names nobody; the folders keep their numbers.
+    #[test]
+    fn names_are_kept_by_number_and_the_folders_keep_theirs() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let first = root.path().join("profile");
+        assert!(names(&first).is_empty());
+        rename(&first, 2, "  Savings\n for\tlater ")?;
+        rename(&first, 1, "Everyday")?;
+        assert_eq!(names(&first).into_iter().collect::<Vec<_>>(), vec![(1, "Everyday".to_string()), (2, "Savings for later".to_string())]);
+        assert_eq!(std::fs::read_to_string(root.path().join(NAMES))?, "1 Everyday\n2 Savings for later\n");
+        rename(&first, 1, "   ")?;
+        assert_eq!(names(&first).into_iter().collect::<Vec<_>>(), vec![(2, "Savings for later".to_string())]);
+        assert_eq!(clean_name(&"x".repeat(100)).chars().count(), NAME_CHARS);
+        assert!(rename(&first, 0, "no").is_err() && rename(&first, MOST + 1, "no").is_err());
+        std::fs::write(root.path().join(NAMES), "zero two\n99 far\n3\n")?;
+        assert!(names(&first).is_empty(), "nothing broken is read as a name");
+        assert!(!root.path().join("profile-2").exists(), "a name moves no folder");
         Ok(())
     }
 

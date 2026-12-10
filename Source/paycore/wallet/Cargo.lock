@@ -880,6 +880,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-debug-log"
+version = "0.1.0"
+
+[[package]]
 name = "fly-paycore-keys"
 version = "0.1.0"
 dependencies = [
@@ -914,6 +918,7 @@ dependencies = [
  "bech32 0.7.3",
  "byteorder",
  "ed25519-dalek",
+ "fly-debug-log",
  "fly-paycore-keys",
  "fly-paycore-mailbox",
  "fly-paycore-store",

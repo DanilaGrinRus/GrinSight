@@ -477,40 +477,50 @@ fn the_program_run_by_hand_says_when_the_tip_is_selected() -> TestResult {
     Ok(())
 }
 
-/// A release point: made from the verified headers at the height where
+/// A release point: made from the verified headers at the highest height
+/// that still keeps the coinbase maturity window before the archive where
 /// nodes give their state out, named by public nodes of operators on
 /// different networks, written with an origin that vouches for it.
 #[test]
 fn a_release_point_is_made() -> TestResult {
     let world = World::new("release")?;
+    // 50 blocks, so that a point lower than the highest is still three
+    // above the start (14); the public nodes name the new tip
+    world.source.write().checked()?.grow(10);
+    world.show()?;
+    world.all_say(50)?;
+    for operator in &world.operators {
+        *operator.chain.lock().checked()? = world.source.read().checked()?.headers();
+    }
     let out = Temp::new("release-out")?;
     let run = point(&world.data, &[world.node.addr], &["--kind", "release", "--out", out.0.to_str().checked()?])?;
     assert_eq!(run.code, 0, "{}", run.out);
-    // 40 blocks: the state is given out at 20 on this network
-    assert_eq!(run.field("made:", "height")?, "20");
+    // the state is given out at 30 on this network, and the point stays
+    // the coinbase maturity (3) below it
+    assert_eq!(run.field("made:", "height")?, "27");
     assert!(run.out.contains("confirmed_by=Operator-0,Operator-1,Operator-2,Operator-3,Operator-4"), "{}", run.out);
     let record = std::fs::read(out.0.join("automated.json")).checked()?;
     let start = checkpoint::check(&record, Net::Automated).checked()?;
-    assert_eq!((start.height(), start.hash()), (20, hash_bytes(&world.header(20)?)));
+    assert_eq!((start.height(), start.hash()), (27, hash_bytes(&world.header(27)?)));
     let origin = Origin::read(&std::fs::read(out.0.join("automated.origin.json")).checked()?).checked()?;
     assert!(origin.vouches_for(&start));
     assert_eq!(origin.confirmed.len(), 5);
     assert!(origin.from.starts_with("headers from the nodes named: 127.0.0.1:"), "{}", origin.from);
     // the record is the one the full range of the Grin code gives
     let mut built: serde_json::Value = serde_json::from_slice(&record).checked()?;
-    let mut want = TestChain::from_headers(world.source.read().checked()?.headers()).record_value(20);
+    let mut want = TestChain::from_headers(world.source.read().checked()?.headers()).record_value(27);
     (*want.get_mut("release_time").checked()?) = (*built.get("release_time").checked()?).clone();
     // K202: and the path to the point the program's chain began at
     let base = built.as_object_mut().checked()?.remove("base").checked()?;
-    assert!((*base.get("height").checked()?).as_u64().checked()? < 20);
+    assert!((*base.get("height").checked()?).as_u64().checked()? < 27);
     assert_eq!(built, want);
 
-    // lower, as asked; higher than where the state is given out, refused
+    // lower, as asked; higher than the highest point, refused
     let run = point(&world.data, &[world.node.addr], &["--kind", "release", "--out", out.0.to_str().checked()?, "--height", "18"])?;
     assert_eq!((run.code, run.field("made:", "height")?), (0, "18".to_string()), "{}", run.out);
-    let run = point(&world.data, &[world.node.addr], &["--kind", "release", "--out", out.0.to_str().checked()?, "--height", "21"])?;
+    let run = point(&world.data, &[world.node.addr], &["--kind", "release", "--out", out.0.to_str().checked()?, "--height", "28"])?;
     assert_eq!(run.code, 1, "{}", run.out);
-    assert!(run.out.contains("failed: height 21 is above 20, where nodes give their state out now"), "{}", run.out);
+    assert!(run.out.contains("failed: height 28 is above 27, the latest point with enough coinbase maturity context for the current archive (tip 50)"), "{}", run.out);
     // too close to this program's own point (14)
     let run = point(&world.data, &[world.node.addr], &["--kind", "release", "--out", out.0.to_str().checked()?, "--height", "16"])?;
     assert_eq!(run.code, 1, "{}", run.out);
@@ -518,24 +528,22 @@ fn a_release_point_is_made() -> TestResult {
     Ok(())
 }
 
-/// One public node with another header at that height stops any point;
-/// operators of one network do not make a release point, and an own
-/// point is written all the same.
+/// One public node with another header at that height stops the point, and
+/// operators of one network do not make a release point. Only release
+/// points are made: a point nobody vouches for is not written.
 #[test]
 fn a_point_against_public_nodes() -> TestResult {
     let world = World::new("against")?;
     let out = Temp::new("against-out")?;
     let out_dir = out.0.to_str().checked()?.to_string();
-    // the fifth names a header of another branch at 20
+    // the fifth names a header of another branch at 17, where the point is made
     let mut other = world.source.read().checked()?.headers();
-    *other.get_mut(20).checked()?.pow.proof.nonces.first_mut().checked()? ^= 1;
+    *other.get_mut(17).checked()?.pow.proof.nonces.first_mut().checked()? ^= 1;
     *(*world.operators.get(4).checked()?).chain.lock().checked()? = other;
-    for kind in ["release", "own"] {
-        let run = point(&world.data, &[world.node.addr], &["--kind", kind, "--out", &out_dir])?;
-        assert_eq!(run.code, 1, "{}", run.out);
-        assert!(run.out.contains("failed: public nodes name another header at height 20: localhost; no point is written"), "{}", run.out);
-        assert!(run.out.contains("said: localhost (Operator-4): ANOTHER header"), "{}", run.out);
-    }
+    let run = point(&world.data, &[world.node.addr], &["--kind", "release", "--out", &out_dir])?;
+    assert_eq!(run.code, 1, "{}", run.out);
+    assert!(run.out.contains("failed: public nodes name another header at height 17: localhost; no point is written"), "{}", run.out);
+    assert!(run.out.contains("said: localhost (Operator-4): ANOTHER header"), "{}", run.out);
     assert_eq!(std::fs::read_dir(&out.0).checked()?.count(), 0);
 
     // only two answer, both on one network
@@ -547,11 +555,10 @@ fn a_point_against_public_nodes() -> TestResult {
     assert_eq!(run.code, 1, "{}", run.out);
     assert!(run.out.contains("a release point needs public nodes of two operators on different networks to name it; 1 named it"), "{}", run.out);
     assert_eq!(std::fs::read_dir(&out.0).checked()?.count(), 0);
+    // a point of another kind is refused before anything is asked
     let run = point(&world.data, &[world.node.addr], &["--kind", "own", "--out", &out_dir])?;
-    assert_eq!(run.code, 0, "{}", run.out);
-    assert!(run.out.contains("kind=own confirmed_by=nobody"), "{}", run.out);
-    let record = std::fs::read(out.0.join(OWN_POINT_FILE)).checked()?;
-    assert_eq!(checkpoint::check(&record, Net::Automated).checked()?.height(), 20);
+    assert_eq!(run.code, 2, "{}", run.out);
+    assert_eq!(std::fs::read_dir(&out.0).checked()?.count(), 0);
     Ok(())
 }
 

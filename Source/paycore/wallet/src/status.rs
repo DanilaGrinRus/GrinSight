@@ -1,0 +1,258 @@
+//! Rows and statuses of payments, kernels, observations and broadcasting.
+//! Methods of `Core`, moved out of lib.rs unchanged (0.5.3).
+
+use super::*;
+
+impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
+    /// Row of the Level 5 table for an incoming payment received with a draft.
+    pub fn incoming_row(&self, slate_id: &SlateId, chain: ChainState, k_conf: u64) -> Option<Row> {
+        self.st.incoming_row(slate_id, chain, k_conf)
+    }
+
+    /// The original S1 of a prepared operation, for review before signing.
+    pub fn prepared_slate(&self, op: &OpId) -> Result<SlateSummary, CoreError> {
+        let record = self.st.sends.get(&state::hex(op)).ok_or(CoreError::NotFound)?;
+        if self.st.send_status(op) != Some(SendStatus::Prepared) && !self.send_waiting_for_chain(op) {
+            return Err(CoreError::Refused("payment is not prepared"));
+        }
+        let mut review = slates::summary(&record.s1)?;
+        review.amount = record.amount;
+        review.fee = record.fee;
+        Ok(review)
+    }
+
+    /// Stored result of a finalized send (or a paid invoice, where `tx` is
+    /// empty and `s3` holds the I2). Reads only; never signs.
+    pub fn send_result(&self, op: &OpId) -> Option<Finalized> {
+        let s = self.st.sends.get(&state::hex(op))?;
+        let f = s.fin.as_ref()?;
+        Some(Finalized {
+            tx: f.tx.clone(),
+            s3: f.s3.clone(),
+            excess: state::arr33(&f.excess).ok()?,
+            payment_proof: f.proof.clone(),
+        })
+    }
+
+    /// Outgoing operations: id, state, amount, fee.
+    pub fn sends(&self) -> Vec<(OpId, SendStatus, u64, u64)> {
+        self.st
+            .sends
+            .values()
+            .filter_map(|s| Some((s.op, self.st.send_status(&s.op)?, s.amount, s.fee)))
+            .collect()
+    }
+
+    /// Whether the outgoing operation is the payment of an invoice: its
+    /// transaction is completed and sent to the network by whoever issued
+    /// the invoice, not by this wallet.
+    pub fn send_is_invoice(&self, op: &OpId) -> bool {
+        self.st.sends.get(&state::hex(op)).is_some_and(|s| s.invoice)
+    }
+
+    /// K194: own outputs no record of a payment stands for, newest first.
+    /// Reads only.
+    pub fn unrecorded_outputs(&self) -> Vec<Unrecorded> {
+        self.st
+            .unrecorded()
+            .into_iter()
+            .map(|o| Unrecorded { commit: o.commit.clone(), value: o.value, height: o.height, old: o.old, coinbase: o.coinbase, spent: o.spent })
+            .collect()
+    }
+
+    /// 0.5.2B-ref: money of these words spent in blocks by no payment of this
+    /// wallet (the same words in grin-wallet or another copy): by block,
+    /// newest first, as (block, value, outputs).
+    pub fn spent_elsewhere(&self) -> Vec<(u64, u64, u64)> {
+        self.st.spent_elsewhere()
+    }
+
+    /// The block the wallet stood at when an outgoing payment was
+    /// prepared: its place in time among the operations.
+    pub fn send_made_height(&self, op: &OpId) -> Option<u64> {
+        Some(self.st.sends.get(&state::hex(op))?.r_height)
+    }
+
+    /// The same for an incoming payment the wallet has a record of.
+    pub fn incoming_made_height(&self, slate_id: &SlateId) -> Option<u64> {
+        Some(self.st.drafts.get(&state::hex(slate_id))?.r_height)
+    }
+
+    /// The number of an outgoing payment's slate.
+    pub fn send_slate_id(&self, op: &OpId) -> Option<SlateId> {
+        Some(self.st.sends.get(&state::hex(op))?.slate_id)
+    }
+
+    /// The block an outgoing payment's kernel was seen in, if it was (K190).
+    pub fn send_kernel_height(&self, op: &OpId) -> Option<u64> {
+        self.st.sends.get(&state::hex(op))?.kernel_height
+    }
+
+    /// A height inferred from an archived change output only bounds inclusion.
+    pub fn send_kernel_height_bound(&self, op: &OpId) -> bool {
+        self.st.sends.get(&state::hex(op)).is_some_and(|s| s.by_search && s.kernel_height.is_some())
+    }
+
+    /// Public excess recorded at signing, independent of confirmation or reorg.
+    pub fn send_kernel_excess(&self, op: &OpId) -> Option<[u8; 33]> {
+        state::arr33(&self.st.sends.get(&state::hex(op))?.fin.as_ref()?.excess).ok()
+    }
+
+    /// Signed outgoing payments whose kernel fell before the retained blocks
+    /// and for which neither a body nor an old change output already suffices.
+    /// The excess is for local matching only, never for a request to a peer.
+    pub fn historical_kernel_candidates(&self) -> impl Iterator<Item = (OpId, u64, [u8; 33])> + '_ {
+        self.st.sends.values().filter_map(|send| {
+            if send.cancelled || send.released || send.kernel_height.is_some()
+                || send.r_height >= self.st.continuous_since
+                || (send.conflict_height.is_some() && !send.conflict_from_archive)
+                || send.inputs.iter().any(|input| self.st.known_output(input).is_some_and(|output| output.spent.is_none()))
+            {
+                return None;
+            }
+            let signed = send.fin.as_ref()?;
+            Some((send.op, send.r_height, state::arr33(&signed.excess).ok()?))
+        })
+    }
+
+    /// The block an incoming payment's kernel was seen in, if it was (K190).
+    pub fn incoming_kernel_height(&self, slate_id: &SlateId) -> Option<u64> {
+        self.st.drafts.get(&state::hex(slate_id))?.kernel_height
+    }
+
+    /// Public excess of the receive reply or finalized invoice. An unanswered
+    /// invoice has no excess yet.
+    pub fn incoming_kernel_excess(&self, slate_id: &SlateId) -> Option<[u8; 33]> {
+        state::arr33(&self.st.drafts.get(&state::hex(slate_id))?.excess).ok()
+    }
+
+    /// K200: the sender's request of an incoming payment this wallet
+    /// answered, as it came. Kept with the payment's record; gone when the
+    /// payment is abandoned. A payment taken by unattended receive has no
+    /// record and so no text. Reads only.
+    pub fn incoming_request(&self, slate_id: &SlateId) -> Option<Vec<u8>> {
+        let d = self.st.drafts.get(&state::hex(slate_id))?;
+        (!d.s1.is_empty()).then(|| d.s1.clone())
+    }
+
+    /// 0.5.2B: an invoice this wallet issued (I1), as it is kept, while it
+    /// is not given up: to be handed to the payer again. Reads only.
+    pub fn issued_invoice(&self, slate_id: &SlateId) -> Option<Vec<u8>> {
+        let d = self.st.drafts.get(&state::hex(slate_id))?;
+        d.invoice.clone().filter(|_| !d.abandoned && d.kernel_height.is_none())
+    }
+
+    /// The reply this wallet made to an incoming payment (S2), as it is
+    /// kept: to be handed to the sender again (K191). Reads only.
+    pub fn incoming_reply(&self, slate_id: &SlateId) -> Option<Vec<u8>> {
+        let d = self.st.drafts.get(&state::hex(slate_id))?;
+        (!d.s2.is_empty()).then(|| d.s2.clone())
+    }
+
+    /// Receive drafts and issued invoices: slate id, value, abandoned.
+    pub fn incomings(&self) -> Vec<(SlateId, u64, bool)> {
+        self.st
+            .drafts
+            .values()
+            .map(|d| (d.slate_id, d.value, d.abandoned))
+            .collect()
+    }
+
+    /// What the core shows about an outgoing operation, for trace export.
+    pub fn observe_send(&self, op: &OpId) -> Option<trace::Observation> {
+        let status = self.st.send_status(op)?;
+        let s = self.st.sends.get(&state::hex(op))?;
+        let held = !s.inputs.is_empty()
+            && matches!(
+                status,
+                SendStatus::Prepared
+                    | SendStatus::Unknown
+                    | SendStatus::Finalized
+                    | SendStatus::Contested
+            );
+        Some(trace::Observation {
+            status: if status == SendStatus::Confirmed {
+                "confirmed"
+            } else {
+                "not_confirmed"
+            },
+            status_rule: None,
+            known: true,
+            spent: status == SendStatus::Confirmed,
+            reserve: held,
+            conflict: matches!(status, SendStatus::Contested | SendStatus::Dead),
+            send_state: Some(status),
+        })
+    }
+
+    /// What the core shows about an incoming payment received with a draft.
+    pub fn observe_incoming(
+        &self,
+        slate_id: &SlateId,
+        chain: ChainState,
+        k_conf: u64,
+    ) -> Option<trace::Observation> {
+        let row = self.st.incoming_row(slate_id, chain, k_conf)?;
+        let d = self.st.drafts.get(&state::hex(slate_id))?;
+        let spent = self.st.bound_spent(d).unwrap_or(false);
+        Some(trace::Observation {
+            status: trace::status_word(row),
+            status_rule: Some(row),
+            known: true,
+            spent,
+            reserve: false,
+            conflict: false,
+            send_state: None,
+        })
+    }
+
+    /// Row for an own output that has no deal record (stateless receive,
+    /// restore): never above S3.
+    pub fn unrecorded_output_row(&self, commit: &[u8; 33], chain: ChainState) -> Option<Row> {
+        self.st.unrecorded_row(commit, chain)
+    }
+
+    /// Commitments of unspent own outputs with their values.
+    pub fn unspent(&self) -> Vec<([u8; 33], u64)> {
+        self.st.unspent()
+    }
+
+    // ----- broadcast bookkeeping ----------------------------------------
+
+    /// The transactions of the invoices this wallet issued and completed
+    /// whose kernel it has not seen in a block: slate id and transaction.
+    /// The payer signs an invoice first and never has the transaction; the
+    /// one who issued the invoice completes it, and it is theirs to hand
+    /// to the network. An invoice that was given up is not among them.
+    pub fn invoices_to_broadcast(&self) -> Vec<(SlateId, Vec<u8>)> {
+        self.st
+            .drafts
+            .values()
+            .filter(|d| d.invoice.is_some() && !d.abandoned && d.kernel_height.is_none())
+            .filter_map(|d| Some((d.slate_id, d.fin.as_ref().map(|fin| fin.tx.clone()).filter(|tx| !tx.is_empty())?)))
+            .collect()
+    }
+
+    /// Record the outcome of handing the finalized transaction to a node. An
+    /// unknown outcome (timeout, dropped connection) is not a failure: the
+    /// same bytes may be sent again, nothing is ever signed again.
+    pub fn send_broadcast_result(
+        &mut self,
+        op: &OpId,
+        outcome: Broadcast,
+    ) -> Result<(), CoreError> {
+        let outcome = match outcome {
+            Broadcast::Accepted => 0,
+            Broadcast::Rejected => 1,
+            Broadcast::Unknown => 2,
+        };
+        self.commit_plain(Event::Broadcast { op: *op, outcome })
+    }
+
+    /// Broadcast attempts so far: accepted, rejected, unknown outcome.
+    pub fn broadcast_attempts(&self, op: &OpId) -> Option<(u32, u32, u32)> {
+        self.st.sends.get(&state::hex(op)).map(|s| s.broadcasts)
+    }
+
+    // ----- invoices -----------------------------------------------------
+}

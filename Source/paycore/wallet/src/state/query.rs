@@ -1,0 +1,238 @@
+//! Questions to the state: sessions, contacts, branches, standard keys, what is reserved, statuses, drafts.
+//! Methods of `State`, moved out of state.rs unchanged (0.5.3).
+
+use super::*;
+
+impl State {
+    pub(crate) fn new(account: u32) -> State {
+        State {
+            branch: BranchState::default(),
+            account,
+            outputs: BTreeMap::new(),
+            sends: BTreeMap::new(),
+            drafts: BTreeMap::new(),
+            tip: None,
+            continuous_since: 0,
+            undo: Vec::new(),
+            legacy_chain_evidence: false,
+            archive_conflict_undo: false,
+            archive_instances: false,
+            auto_receive: None,
+            auto_receive_chosen: false,
+            kept: std::collections::BTreeSet::new(),
+            v_base: None,
+            v_deltas: Vec::new(),
+            identity: None,
+            contacts: BTreeMap::new(),
+            old: None,
+            conversations: Conversations::default(),
+        }
+    }
+
+    /// An operation whose S1 went out by itself and can still be answered.
+    pub(super) fn delivery_open(&self, s: &SendRec) -> bool {
+        s.delivery.is_some() && !s.locked && self.send_status(&s.op) == Some(SendStatus::Prepared)
+    }
+
+    pub(crate) fn has_unfinished_session(&self) -> bool {
+        self.sends.values().any(|s| !s.cancelled && (s.armed.is_none() && !s.locked || s.invoice_return && s.fin.is_none()))
+            || self.drafts.values().any(|d| d.invoice.is_some() && d.armed.is_none() && !d.abandoned && !d.session_expired)
+    }
+
+    pub(crate) fn encode(&self) -> Result<Vec<u8>, CoreError> {
+        serde_json::to_vec(self).map_err(|_| CoreError::Corrupt)
+    }
+
+    pub(crate) fn decode(b: &[u8]) -> Result<State, CoreError> {
+        serde_json::from_slice(b).map_err(|_| CoreError::Corrupt)
+    }
+
+    /// Glaux seals through its own identity. Only Nostr uses the wallet's transport identity.
+    pub(crate) fn outbound_contact(&self, key: &[u8], missing: &'static str) -> Result<(), CoreError> {
+        let contact = self.contacts.get(&hex(key));
+        if self.identity.is_none() && !contact.is_some_and(|c| c.glaux_invite.is_some()) {
+            return Err(CoreError::Refused("the wallet has no transport identity"));
+        }
+        contact.map(|_| ()).ok_or(CoreError::Refused(missing))
+    }
+
+    /// Adds a message to a contact's conversation: only a contact, a text
+    /// of 1 to `MAX_MESSAGE_LEN` bytes, an id seen once; when there are more
+    /// than `MAX_MESSAGES_PER_CONTACT` besides own messages still waiting for
+    /// a relay, the oldest of the others goes (K122).
+    pub(super) fn message_push(&mut self, contact: &[u8], m: MessageRec) -> Result<(), CoreError> {
+        let k = hex(contact);
+        if contact.len() != 32 || !self.contacts.contains_key(&k) {
+            return Err(CoreError::Refused("not a contact"));
+        }
+        if m.text.is_empty() || m.text.len() > crate::MAX_MESSAGE_LEN {
+            return Err(CoreError::Refused("message is not usable"));
+        }
+        if self.conversations.find(&m.id).is_some() {
+            return Err(CoreError::Conflict);
+        }
+        let list = std::sync::Arc::make_mut(&mut self.conversations.0).entry(k).or_default();
+        list.push(m);
+        trim_conversation(list);
+        Ok(())
+    }
+
+    /// Whether `ev` is acceptable in this state, without changing it.
+    /// Branches of this account that outputs of this seed found on the
+    /// chain use, whoever handed them out.
+    pub(crate) fn branches_on_chain(&self) -> Vec<u32> {
+        let mut seen: Vec<u32> = self
+            .outputs
+            .values()
+            .filter_map(|o| match own_path(&o.key_id) {
+                Some(KeyPath::Branch { account, branch, .. }) if account == self.account => Some(branch),
+                _ => None,
+            })
+            .collect();
+        seen.sort_unstable();
+        seen.dedup();
+        seen
+    }
+
+    /// Open drafts whose key an output found on the chain already uses with
+    /// another commitment. Found by the recheck after outputs arrive, which
+    /// matters most while the search for old outputs is still running after
+    /// a restore: paths handed out then are checked again here.
+    pub(crate) fn drafts_with_reused_key(&self) -> Vec<SlateId> {
+        self.drafts
+            .values()
+            .filter(|d| !d.key_reused && !d.abandoned && !d.bound && d.kernel_height.is_none())
+            .filter(|d| self.outputs.values().any(|o| o.key_id == d.key_id && o.commit != d.commit))
+            .map(|d| d.slate_id)
+            .collect()
+    }
+
+    /// Whether the search for old outputs is still under way.
+    pub(crate) fn old_search_running(&self) -> bool {
+        self.old.as_ref().is_some_and(|search| search.next.is_some())
+    }
+
+    /// Whether this output is on a standard path `m/a/0/n` of this account:
+    /// one grin-wallet finds with the same words.
+    pub(crate) fn is_standard(&self, o: &OutputRec) -> bool {
+        matches!(own_path(&o.key_id), Some(KeyPath::Legacy { account, .. }) if account == self.account)
+    }
+
+    /// The highest standard index `m/a/0/n` of this account among every
+    /// output of the seed the wallet has seen, spent ones included.
+    pub(crate) fn highest_standard_index(&self) -> Option<u32> {
+        self.outputs
+            .values()
+            .filter_map(|o| match own_path(&o.key_id) {
+                Some(KeyPath::Legacy { account, index }) if account == self.account => Some(index),
+                _ => None,
+            })
+            .max()
+    }
+
+    /// K7 for standard paths across copies of one seed: an output on the
+    /// chain at a standard index this journal has not handed out yet (the
+    /// same words in grin-wallet or on another device).
+    pub(crate) fn standard_index_used_elsewhere(&self) -> Option<u32> {
+        let next = self.branch.legacy_next()?;
+        self.highest_standard_index().filter(|h| *h >= next)
+    }
+
+    /// K7 across copies of one seed: an output found on the chain at an
+    /// index of the current branch that this journal has not handed out yet.
+    /// Handing that index out here would repeat a key already on the chain.
+    pub(crate) fn current_branch_used_elsewhere(&self) -> bool {
+        let Some((current, next)) = self.branch.peek() else {
+            return false;
+        };
+        self.outputs.values().any(|o| {
+            matches!(own_path(&o.key_id),
+                Some(KeyPath::Branch { account, branch, index })
+                    if account == self.account && branch == current && index >= next)
+        })
+    }
+
+    pub(crate) fn clone_check(&self, ev: &Event) -> Result<(), CoreError> {
+        self.clone().apply(ev)
+    }
+
+    pub(super) fn in_flight(s: &SendRec) -> bool {
+        !s.cancelled && !s.dead && s.kernel_height.is_none()
+    }
+
+    /// Operation holding `commit` in reserve, if any.
+    pub(super) fn reserved_by(&self, commit: &[u8]) -> Option<&SendRec> {
+        self.reserved_by_except(commit, None)
+    }
+
+    pub(super) fn reserved_by_except(&self, commit: &[u8], expired: Option<&OpId>) -> Option<&SendRec> {
+        self.sends
+            .values()
+            .find(|s| expired != Some(&s.op) && Self::in_flight(s) && s.inputs.iter().any(|c| c == commit))
+    }
+
+    pub(crate) fn expired_contact(&self, op: &OpId) -> bool {
+        self.send_status(op) == Some(SendStatus::Prepared)
+            && self.sends.get(&hex(op)).is_some_and(|send| send.locked && send.session_expired && send.delivery.is_some())
+    }
+
+    pub(crate) fn send_status(&self, op: &OpId) -> Option<SendStatus> {
+        let s = self.sends.get(&hex(op))?;
+        Some(if s.cancelled && s.released {
+            SendStatus::Released
+        } else if s.cancelled {
+            SendStatus::Cancelled
+        } else if s.kernel_height.is_some() {
+            SendStatus::Confirmed
+        } else if s.dead {
+            SendStatus::Dead
+        } else if s.conflict_height.is_some() {
+            SendStatus::Contested
+        } else if s.fin.is_some() {
+            SendStatus::Finalized
+        } else if s.armed.is_some() {
+            SendStatus::Unknown
+        } else {
+            SendStatus::Prepared
+        })
+    }
+
+    pub(crate) fn any_contested(&self) -> bool {
+        self.sends.values().filter(|s| Self::in_flight(s) && s.conflict_height.is_some()).any(|s| {
+            // Either half of a replacement can win. Its confirmed kernel explains
+            // the other half's conflict until a rollback removes that evidence.
+            let original_confirmed = s.replaces.and_then(|op| self.sends.get(&hex(&op)))
+                .is_some_and(|original| original.kernel_height.is_some() && original.inputs == s.inputs);
+            let replacement_confirmed = self.sends.values()
+                .any(|other| other.replaces == Some(s.op) && other.kernel_height.is_some());
+            !(original_confirmed || replacement_confirmed)
+        })
+    }
+
+    /// K197: the payment under way that replaces this one, if there is one.
+    pub(crate) fn replaced_by(&self, op: &OpId) -> Option<OpId> {
+        self.sends.values().find(|x| Self::in_flight(x) && x.replaces == Some(*op)).map(|x| x.op)
+    }
+
+    pub(crate) fn open_drafts(&self) -> usize {
+        self.drafts
+            .values()
+            .filter(|d| !d.abandoned && !d.bound)
+            .count()
+    }
+
+    pub(crate) fn expired_drafts(&self, now: u64, ttl: u64) -> Vec<SlateId> {
+        self.drafts
+            .values()
+            // A chosen invoice response survives until settlement or review.
+            // It cannot be abandoned and must not interrupt other expirations.
+            .filter(|d| !d.abandoned && !d.bound && d.armed.is_none())
+            .filter(|d| {
+                d.created
+                    .map(|c| now.saturating_sub(c) >= ttl)
+                    .unwrap_or(false)
+            })
+            .map(|d| d.slate_id)
+            .collect()
+    }
+}

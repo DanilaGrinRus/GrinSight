@@ -85,7 +85,7 @@ pub(super) fn commit(dir: &Path) -> io::Result<()> {
 }
 
 fn sync_directory(dir: &Path) -> io::Result<()> {
-    #[cfg(all(unix, not(target_os = "emscripten")))]
+    #[cfg(unix)]
     File::open(dir)?.sync_all()?;
     let _ = dir;
     Ok(())

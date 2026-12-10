@@ -2250,6 +2250,29 @@ pub(super) fn wire(app: &App) {
             load_feed(&app);
         }
     });
+    // 0.5.3: the owner asks the relays now, not at the next read; the host
+    // takes the read in turn and the window shows the feed as it comes
+    let weak = app.as_weak();
+    m.on_ask_relays(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let m = app.global::<Marketplace>();
+        if !m.get_board_enabled() || m.get_relays_asked() { return; }
+        let Some(c) = client() else { return };
+        let others = m.get_others();
+        m.set_relays_asked(true);
+        spawn(
+            &app,
+            move || c.call("host.board.feed", json!({"others": others, "view": "public", "offset": 0, "refresh": true}), QUICK).is_ok(),
+            |app, _asked| {
+                load_feed(app);
+                // the button comes back after a few seconds, not at once
+                let weak = app.as_weak();
+                slint::Timer::single_shot(std::time::Duration::from_secs(5), move || {
+                    if let Some(app) = weak.upgrade() { app.global::<Marketplace>().set_relays_asked(false); }
+                });
+            },
+        );
+    });
     // 0.5.2B-ref: asked from the list of contacts, whatever tab of the board is
     // open: the listings are read anew, then the names are compared again
     let weak = app.as_weak();

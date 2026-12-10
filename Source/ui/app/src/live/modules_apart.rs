@@ -32,6 +32,8 @@ struct Last {
     publication_token: SharedString,
     feed_state: SharedString,
     board_diag: SharedString,
+    tor_waiting: bool,
+    relays_asked: bool,
     people: bool,
     compose_kind: SharedString,
     tab: i32,
@@ -182,6 +184,8 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, publication_token, get_publication_token, set_publication_token);
     meet!(m, a, last, feed_state, get_feed_state, set_feed_state);
     meet!(m, a, last, board_diag, get_board_diag, set_board_diag);
+    meet!(m, a, last, tor_waiting, get_tor_waiting, set_tor_waiting);
+    meet!(m, a, last, relays_asked, get_relays_asked, set_relays_asked);
     meet!(m, a, last, people, get_people, set_people);
     meet!(m, a, last, compose_kind, get_compose_kind, set_compose_kind);
     meet!(m, a, last, tab, get_tab, set_tab);
@@ -397,6 +401,11 @@ fn forward(window: &ModulesApart) {
     a.on_reload_board(move || {
         sync();
         if let Some(app) = main_app() { app.global::<Marketplace>().invoke_reload_board(); }
+        sync();
+    });
+    a.on_ask_relays(move || {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_ask_relays(); }
         sync();
     });
     a.on_publish(move |p0, p1, p2, p3, p4, p5, p6, p7| {

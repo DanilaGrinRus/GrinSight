@@ -6,6 +6,7 @@ publish = false
 description = "Send and receive automata of the payment core (spec rev. 0.4, stages E3-E5, E7)"
 
 [dependencies]
+fly-debug-log = { path = "../../debug-log" }
 fly-paycore-store = { path = "../store" }
 fly-paycore-mailbox = { path = "../mailbox" }
 fly-paycore-keys = { path = "../keys" }

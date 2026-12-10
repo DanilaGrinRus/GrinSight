@@ -223,15 +223,10 @@ diff -ruN a2/grin/keychain/src/types.rs b2/grin/keychain/src/types.rs
 diff -ruN a2/grin/p2p/Cargo.toml b2/grin/p2p/Cargo.toml
 --- a2/grin/p2p/Cargo.toml	2026-11-20 23:09:31.000000000 +0700
 +++ b2/grin/p2p/Cargo.toml	2026-12-08 09:39:44.000000000 +0700
-@@ -27,8 +27,13 @@
+@@ -27,8 +27,8 @@
  grin_util = { path = "../util", version = "5.5.2" }
  grin_chain = { path = "../chain", version = "5.5.2" }
  
-+# GrinSight: only in a browser module, where a connection is held twice
-+# through the wallet's gateway bridge; see p2p/src/conn.rs.
-+[target.'cfg(target_os = "emscripten")'.dependencies]
-+fly-web-dial = { path = "../../../web/dial" }
-+
  [dev-dependencies]
  grin_pool = { path = "../pool", version = "5.5.2" }
  
@@ -281,28 +276,6 @@ diff -ruN a2/grin/p2p/src/codec.rs b2/grin/p2p/src/codec.rs
  		Type::Error | Type::Hand | Type::Shake | Type::Headers => {
  			return Err(Error::UnexpectedMessage)
  		}
-diff -ruN a2/grin/p2p/src/conn.rs b2/grin/p2p/src/conn.rs
---- a2/grin/p2p/src/conn.rs	2026-11-20 23:09:31.000000000 +0700
-+++ b2/grin/p2p/src/conn.rs	2026-12-08 09:39:44.000000000 +0700
-@@ -221,8 +221,18 @@
- 	H: MessageHandler,
- {
- 	// Split out tcp stream out into separate reader/writer halves.
-+	// GrinSight: in a browser module (wasm32-unknown-emscripten) the standard
-+	// library cannot hold one connection twice; there the connection lives at
-+	// the wallet's gateway and its bridge counts the holders (web/dial).
-+	// Everywhere else this is the node's own code, unchanged.
-+	#[cfg(not(target_os = "emscripten"))]
- 	let reader = conn.try_clone().expect("clone conn for reader failed");
-+	#[cfg(not(target_os = "emscripten"))]
- 	let mut writer = conn.try_clone().expect("clone conn for writer failed");
-+	#[cfg(target_os = "emscripten")]
-+	let reader = fly_web_dial::again(&conn)?;
-+	#[cfg(target_os = "emscripten")]
-+	let mut writer = fly_web_dial::again(&conn)?;
- 	let reader_stopped = stopped.clone();
- 
- 	let reader_tracker = tracker.clone();
 diff -ruN a2/grin/p2p/src/handshake.rs b2/grin/p2p/src/handshake.rs
 --- a2/grin/p2p/src/handshake.rs	2026-11-20 23:09:31.000000000 +0700
 +++ b2/grin/p2p/src/handshake.rs	2026-12-08 09:39:44.000000000 +0700

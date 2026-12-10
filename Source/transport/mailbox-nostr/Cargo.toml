@@ -8,6 +8,7 @@ description = "The payment core's Mailbox port over the Nostr transport"
 [workspace]
 
 [dependencies]
+fly-debug-log = { path = "../../debug-log" }
 fly-paycore-mailbox = { path = "../../paycore/mailbox" }
 fly-paycore-mailbox-pipe = { path = "../../paycore/mailbox-pipe" }
 fly-nostr = { path = "../nostr" }

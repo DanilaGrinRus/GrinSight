@@ -25,5 +25,5 @@
 Expert Bundle скриптом `get-tor-bridge-programs.ps1` (SHA-256 архива
 закреплён в скрипте, список сумм подписан разработчиками Tor Browser).
 
-Тесты: `cargo test` — 8. Живой прогон через мосты: `run-live-bridges-test.ps1`
+Тесты: `cargo test` — 8. Живой прогон через мосты: `scripts/live/run-live-bridges-test.ps1`
 (obfs4, Snowflake и процесс адреса через obfs4; использует сеть).

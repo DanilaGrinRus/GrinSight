@@ -17,3 +17,9 @@ local.properties
 /Source/ui/vendor-crates/
 /Source/transport/vendor-sets/
 __pycache__/
+
+# Logs the scripts in Source/scripts/live write into Source
+/Source/windows-tests-*.log
+/Source/transport-tests-*.log
+/Source/live-*-test-*.log
+/Source/target-transport/

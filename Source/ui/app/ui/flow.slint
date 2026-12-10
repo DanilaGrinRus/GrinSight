@@ -139,7 +139,7 @@ export component FlowRail inherits Rectangle {
                 alignment: center;
                 WalletSquare {
                     label: slot.number;
-                    says: slot.current ? @tr("Wallet {}", slot.number) : @tr("Open wallet {}", slot.number);
+                    says: slot.current ? Wallets.title(slot.number) : @tr("Open wallet {}", Wallets.title(slot.number));
                     current: slot.current;
                     testnet: slot.testnet;
                     clicked => { if !slot.current { Commands.switch-ask = slot.number; } }
