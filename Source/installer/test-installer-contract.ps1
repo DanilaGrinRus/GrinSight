@@ -140,6 +140,16 @@ if ($cleanup -notmatch 'SamePath\(ProgramDir, RemoveBackslashUnlessRoot\(Registe
     $cleanup -match '\b(Exec|DelTree|RenameFile|RegDeleteKeyIncludingSubkeys)\(') {
     throw 'Uninstall must remove only unchanged shortcuts recorded for the installation being removed.'
 }
+# 0.5.3: a clean installation touches the data folders only when the owner
+# chose it in an interactive setup; deleting asks once more, No by default.
+$install = $code.Substring($step, $code.IndexOf('procedure DeinitializeSetup;') - $step)
+if ($code -notmatch 'if WizardSilent or IsUpdate or \(OldDataPage = nil\) or \(OldDataPage.SelectedValueIndex = 0\) then\s+Exit;' -or
+    $code -notmatch 'if \(not WizardSilent\) and \(not IsUpdate\) and \(Found <> ''''\) then' -or
+    $code -notmatch 'MsgBox\(CustomMessage\(''OldDataDeleteWarning''\), mbCriticalError, MB_YESNO or MB_DEFBUTTON2\) = IDYES' -or
+    $install -notmatch 'RaiseException\(CustomMessage\(''UnownedInstallDirectory''\)\);\s+\{[^}]*\}\s+if not CleanOldData then' -or
+    [regex]::Matches($code, '\bCleanOldData\b').Count -ne 2) {
+    throw 'A clean installation must be the owner''s interactive choice, made before any file.'
+}
 if ($CurrentOnly) {
     Write-Output 'PASS: current uninstall, installer ownership and silent update contracts.'
 } else {
