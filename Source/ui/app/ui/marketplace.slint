@@ -929,7 +929,7 @@ component BoardFeed inherits VerticalLayout {
     if !root.waiting-tor && (Marketplace.feed-state == "unavailable" || Marketplace.board-phase == "unavailable"): MarketText {
         text: @tr("Could not read listings from a relay."); color: Theme.warn;
     }
-    if Marketplace.feed.length == 0 && Marketplace.board-phase == "ready": MarketText {
+    if Marketplace.feed.length == 0 && Marketplace.board-phase == "ready" && (Marketplace.feed-state == "ready" || Marketplace.feed-state == "loading"): MarketText {
         text: Marketplace.feed-state == "ready" ? @tr("No listings to show.")
             : Marketplace.feed-state == "loading" ? @tr("Loading listings…") : "";
         color: Theme.muted;
