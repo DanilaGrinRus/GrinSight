@@ -2443,7 +2443,7 @@ fn the_way_to_verified_is_a_list_with_running_times_until_the_wallet_is_at_the_t
     assert_eq!(value_of("Until verified").as_deref(), Some("going on for 1 min 24 s"));
     assert_eq!(value_of("Connected to a Grin node").as_deref(), Some("✓ in 17.6 s"));
     // the state is worked on: its time runs from the last step reached before it
-    assert_eq!(value_of("Network state collected").as_deref(), Some("in progress 1 min 03 s · 288 of 308 pieces"));
+    assert_eq!(value_of("Network state collected").as_deref(), Some("in progress 1 min 06 s · 288 of 308 pieces"));
     assert_eq!(value_of("Blocks up to the tip").as_deref(), Some("not yet"));
     assert_eq!(value_of("Tip confirmed by public nodes").as_deref(), Some("✓ in 20.3 s"));
     assert!(value_of("First sync milestones").is_none());
