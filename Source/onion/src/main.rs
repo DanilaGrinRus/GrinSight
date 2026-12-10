@@ -757,9 +757,25 @@ mod tests {
             tokio::time::timeout(Duration::from_secs(5),
                 admit_connection(&shared, std::future::ready(Some(ours)))
             ).await.checked()?;
-            let mut prefix = Vec::new();
-            delayed.read_to_end(&mut prefix).await.checked()?;
-            assert_eq!(prefix, b"H");
+            // 0.5.3: the refusal is written in a task of its own, so a slow
+            // reader still gets it whole while the listener has moved on
+            let mut slow = Vec::new();
+            delayed.read_to_end(&mut slow).await.checked()?;
+            assert!(slow.starts_with(b"HTTP/1.1 503 Service Unavailable\r\n"));
+            // and beyond a few refusals at once a stranger gets nothing at all
+            let mut stalled = Vec::new();
+            for _ in 0..MAX_REFUSALS {
+                let (peer, ours) = tokio::io::duplex(1);
+                admit_connection(&shared, std::future::ready(Some(ours))).await;
+                stalled.push(peer);
+            }
+            assert_eq!(shared.refusals.0.available_permits(), 0);
+            let (mut dropped, ours) = tokio::io::duplex(512);
+            admit_connection(&shared, std::future::ready(Some(ours))).await;
+            let mut nothing = Vec::new();
+            tokio::time::timeout(Duration::from_secs(5), dropped.read_to_end(&mut nothing)).await.checked()?.checked()?;
+            assert!(nothing.is_empty());
+            drop(stalled);
             drop(peers);
             tokio::time::timeout(Duration::from_secs(5), async {
                 while shared.served.0.available_permits() != MAX_SERVED {
@@ -1026,12 +1042,12 @@ mod tests {
             assert!(tokio::time::timeout(Duration::from_secs(5), serving).await.is_ok());
             wallet.abort();
             let seen = held(&shared.seen).clone();
-            assert_eq!(seen, Seen { taken: 4, ..Seen::default() });
+            assert_eq!(seen, Seen { taken: 2, ..Seen::default() });
         });
     }
 
     /// What is not a wallet's request is refused, counted, and ends the
-    /// connection; only its first line is kept, and nothing reaches the wallet.
+    /// connection; only its method is kept, and nothing reaches the wallet.
     #[test]
     fn what_is_not_a_wallets_request_is_refused_counted_and_goes_no_further() {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
@@ -1055,8 +1071,9 @@ mod tests {
             assert!(tokio::time::timeout(Duration::from_secs(5), serving).await.is_ok());
             assert!(held(&shared.wallet).queued.is_empty());
             let seen = held(&shared.seen).clone();
-            assert_eq!(seen, Seen { not_wallet: 1, last_line: "GET /secret-looking/path HTTP/1.1".into(), ..Seen::default() });
+            assert_eq!(seen, Seen { not_wallet: 1, last_line: "GET".into(), ..Seen::default() });
             assert!(!seen.words().contains("do-not-keep"));
+            assert!(!seen.words().contains("secret-looking"));
             // and a connection that says nothing is counted as silent
             let (sender, ours) = tokio::io::duplex(1024);
             drop(sender);
