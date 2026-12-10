@@ -104,7 +104,10 @@ pub(crate) struct Group {
 
 /// The groups in the given conversations: (contact key, its messages).
 pub(crate) fn gather(conversations: &[(String, Vec<super::Said>)]) -> Vec<Group> {
-    let mut groups: BTreeMap<String, (Group, u64)> = BTreeMap::new();
+    // what names a group and its members: the owner's newest message, or,
+    // before the owner wrote, the first one that came; a later message of a
+    // member does not change who is in it
+    let mut groups: BTreeMap<String, (Group, Option<(bool, u64)>)> = BTreeMap::new();
     for (contact, lines) in conversations {
         for (out, at, words, state) in lines {
             let Some(wire) = Wire::read(words) else { continue };
@@ -112,10 +115,14 @@ pub(crate) fn gather(conversations: &[(String, Vec<super::Said>)]) -> Vec<Group>
             if !*out && !wire.members.iter().any(|m| m == contact) {
                 continue;
             }
-            let entry = groups.entry(wire.group.clone()).or_insert_with(|| (Group { id: wire.group.clone(), ..Group::default() }, 0));
-            // the newest message names the group and its members
-            if *at >= entry.1 {
-                entry.1 = *at;
+            let entry = groups.entry(wire.group.clone()).or_insert_with(|| (Group { id: wire.group.clone(), ..Group::default() }, None));
+            let names = match entry.1 {
+                None => true,
+                Some((true, kept)) => *out && *at >= kept,
+                Some((false, kept)) => *out || *at < kept,
+            };
+            if names {
+                entry.1 = Some((*out, *at));
                 entry.0.name = wire.name.clone();
                 entry.0.members = wire.members.clone();
             }
@@ -388,6 +395,14 @@ mod tests {
         assert_eq!(group.said.len(), 2);
         assert_eq!(group.said[0].states.len(), 2);
         assert_eq!(group.said[1].from, key(2));
+        // a later message of a member does not take another member out
+        let renamed = Wire { id: new_id(16), name: "Чужие".into(), members: vec![key(1), key(2), key(9)], ..wire.clone() }.text().unwrap_or_default();
+        let hijack = vec![
+            (key(2), vec![(true, 10, text.clone(), "relay_accepted".to_string()), (false, 40, renamed, String::new())]),
+        ];
+        let kept = gather(&hijack);
+        assert_eq!(kept[0].members, members);
+        assert_eq!(kept[0].name, "Друзья");
         // a contact cannot speak in a group it is not a member of
         let outside = vec![(key(9), vec![(false, 30, Wire { id: new_id(16), ..wire.clone() }.text().unwrap_or_default(), String::new())])];
         assert!(gather(&outside).is_empty());

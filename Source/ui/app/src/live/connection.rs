@@ -730,6 +730,13 @@ fn refresh_webtunnel(mode: Mode, bridges: &str) {
     if kept_webtunnel(&scratch).is_some() {
         return;
     }
+    // at most once a day, whether it gave bridges or not: it starts a Tor of its own
+    let tried = scratch.join("connection-check").join("webtunnel-tried");
+    let recent = std::fs::metadata(&tried).ok().and_then(|m| m.modified().ok()).and_then(|at| at.elapsed().ok())
+        .is_some_and(|age| age < Duration::from_secs(24 * 3600));
+    if recent || std::fs::write(&tried, b"").is_err() {
+        return;
+    }
     let country = std::fs::read_to_string(webtunnel_cache(&scratch)).ok()
         .and_then(|text| text.lines().find_map(|line| line.trim().strip_prefix("country=").map(str::to_owned)));
     let state = check_cache(&scratch, mode).join("moat");

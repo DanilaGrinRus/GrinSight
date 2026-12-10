@@ -24,6 +24,8 @@ thread_local! {
     /// The number and password of a wallet made and checked, until the
     /// owner goes to it or stays.
     static MADE: RefCell<Option<(u32, Zeroizing<String>)>> = const { RefCell::new(None) };
+    /// The new wallet's process, ending; it is waited for before the switch.
+    static ENDING: RefCell<Option<std::thread::JoinHandle<()>>> = const { RefCell::new(None) };
 }
 
 fn global(app: &App) -> crate::ui::NewWallet<'_> {
@@ -33,7 +35,10 @@ fn global(app: &App) -> crate::ui::NewWallet<'_> {
 /// Everything secret let go, and the window closed: also when the open
 /// wallet locks.
 pub(super) fn close(app: &App) {
-    MAKING.with(|m| m.borrow_mut().take());
+    // a wallet process still at work ends off the window's thread
+    if let Some(making) = MAKING.with(|m| m.borrow_mut().take()) {
+        std::thread::spawn(move || drop(making));
+    }
     MADE.with(|m| m.borrow_mut().take());
     let window = global(app);
     window.set_words(model(Vec::new()));
@@ -185,7 +190,9 @@ pub(super) fn wire(app: &App) {
                 // the new wallet's process is let go; the words with it
                 let Some(making) = MAKING.with(|m| m.borrow_mut().take()) else { return };
                 let Making { host, number, password, name, .. } = making;
-                drop(host);
+                // it may take a few seconds to end: not on the window's thread
+                let ending = std::thread::spawn(move || drop(host));
+                ENDING.with(|e| *e.borrow_mut() = Some(ending));
                 if let Some(first) = crate::wallets::first() {
                     if !name.is_empty() {
                         let _ = crate::wallets::rename(&first, number, &name);
@@ -205,6 +212,10 @@ pub(super) fn wire(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         let Some((number, password)) = MADE.with(|m| m.borrow_mut().take()) else { return close(&app) };
         close(&app);
+        // the new wallet's own process must be gone before it is opened again
+        if let Some(ending) = ENDING.with(|e| e.borrow_mut().take()) {
+            let _ = ending.join();
+        }
         // the same switch as to any other wallet, with the password just typed
         app.global::<crate::ui::Commands>().invoke_switch_wallet_with(i32::try_from(number).unwrap_or(0), password.as_str().into());
     });

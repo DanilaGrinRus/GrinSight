@@ -331,10 +331,7 @@ pub(crate) struct Archived {
 
 /// The folders of archives beside the data folder the first wallet lives in.
 fn archives(first: &Path) -> Vec<PathBuf> {
-    let Some(root) = first.ancestors().find(|dir| {
-        dir.file_name().and_then(|name| name.to_str())
-            .is_some_and(|name| matches!(name.to_ascii_lowercase().as_str(), "grinsight" | "grinsightlight" | "grinsight-light"))
-    }) else { return Vec::new() };
+    let Some(root) = data_root(first) else { return Vec::new() };
     let Some(parent) = root.parent() else { return Vec::new() };
     let Ok(entries) = std::fs::read_dir(parent) else { return Vec::new() };
     let mut found: Vec<PathBuf> = entries.filter_map(Result::ok).filter_map(|entry| {
@@ -406,7 +403,36 @@ pub(crate) fn bring_back(first: &Path, wallet: &Path) -> std::io::Result<u32> {
         std::fs::remove_dir(&target)?;
     }
     std::fs::rename(wallet, &target)?;
+    move_guards(first, wallet);
     Ok(number)
+}
+
+/// The rollback guards a wallet of the archive was kept with, moved beside
+/// the data folder's own (`guard`, by the wallet's id), without replacing
+/// one that is there; without its guard the wallet does not open.
+fn move_guards(first: &Path, wallet: &Path) {
+    let Some(root) = data_root(first) else { return };
+    let Some(archive) = archives(first).into_iter().find(|archive| wallet.starts_with(archive)) else { return };
+    let (from, to) = (archive.join("guard"), root.join("guard"));
+    let Ok(entries) = std::fs::read_dir(&from) else { return };
+    for entry in entries.filter_map(Result::ok) {
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let target = to.join(entry.file_name());
+        if target.exists() || std::fs::create_dir_all(&to).is_err() {
+            continue;
+        }
+        let _ = std::fs::rename(entry.path(), target);
+    }
+}
+
+/// The data folder the first wallet lives in (`GrinSight`).
+fn data_root(first: &Path) -> Option<&Path> {
+    first.ancestors().find(|dir| {
+        dir.file_name().and_then(|name| name.to_str())
+            .is_some_and(|name| matches!(name.to_ascii_lowercase().as_str(), "grinsight" | "grinsightlight" | "grinsight-light"))
+    })
 }
 
 #[cfg(test)]
@@ -436,8 +462,13 @@ mod archive_tests {
         assert!(found.iter().any(|wallet| wallet.network == "test"));
         // what is not in an archive is not moved
         assert!(bring_back(&first, &base.path().join("Other-old-1").join("profile")).is_err());
+        let archive_guard = base.path().join("GrinSight-old-20261201-101010").join("guard").join("instance-b");
+        std::fs::create_dir_all(&archive_guard)?;
         let number = bring_back(&first, &old.join("profile-2"))?;
         assert_eq!(number, 2);
+        // its guard came along
+        assert!(base.path().join("GrinSight").join("guard").join("instance-b").is_dir());
+        assert!(!archive_guard.exists());
         assert_eq!(network_of(&folder(&first, 2).ok_or(std::io::ErrorKind::NotFound)?).as_deref(), Some("test"));
         assert_eq!(archived(&first).len(), 1);
         Ok(())
