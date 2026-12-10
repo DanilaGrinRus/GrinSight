@@ -36,6 +36,7 @@
 //! `proofs` diagnostic. The wallet does not use this diagnostic.
 #![forbid(unsafe_code)]
 mod release_check;
+mod moat_fetch;
 use fly_chain::feed::{describe, Feed};
 use fly_chain::node::View;
 use fly_chain_headers::Net;
@@ -1192,6 +1193,8 @@ fn main() -> ExitCode {
         }
         Some("release-update") => release_check::update::run(&args),
         Some("verify-update") => release_check::update::verify_local(&args),
+        // 0.5.3: WebTunnel bridges from the Tor Project's service
+        Some("moat-webtunnel") => moat_fetch::run(&args),
         Some("latest-stable-release") => {
             let [_, state, bridges] = args.as_slice() else { return ExitCode::from(2) };
             match release_check::latest(state.as_ref(), bridges.as_ref()) {

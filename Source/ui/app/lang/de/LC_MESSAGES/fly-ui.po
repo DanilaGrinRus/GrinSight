@@ -3858,9 +3858,6 @@ msgstr "Tor und Nostr automatisch einrichten?"
 msgid "Yes"
 msgstr "Ja"
 
-msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
-msgstr "Die Wallet versucht nacheinander, Tor direkt sowie über obfs4- und Snowflake-Brücken zu erreichen. Sie prüft auch, welche Nostr-Relays antworten. Das dauert normalerweise 1–2 Minuten. Der funktionierende Weg wird gespeichert. Sie können ihn in den Einstellungen unter „Verbindung“ ändern."
-
 msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
 msgstr "Wenn Sie „Nein“ wählen, sehen Grin-Knoten und Nostr-Relays die IP-Adresse Ihres Geräts."
 
@@ -7736,9 +7733,6 @@ msgstr "Board und Börse werden nach der Anmeldung eingeschaltet."
 msgid "Tor is blocked here: start with bridges"
 msgstr "Tor ist hier gesperrt: mit Bridges beginnen"
 
-msgid "otherwise plain Tor is tried first, then obfs4 and Snowflake"
-msgstr "sonst wird zuerst normales Tor versucht, dann obfs4 und Snowflake"
-
 msgid "Create a Nostr key: one click"
 msgstr "Nostr-Schlüssel erstellen: ein Klick"
 
@@ -8058,3 +8052,9 @@ msgstr "Zurückgeholte Wallets: {}."
 #. runtime
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "Zurückgeholte Wallets: {}. Nicht zurückgeholt: {} (kein freier Platz oder der Ordner ist in Gebrauch)."
+
+msgid "The wallet will try each ticked way to reach Tor in turn: directly, through obfs4, Snowflake and WebTunnel bridges. WebTunnel bridges are asked of the Tor Project through a CDN, so your provider does not see the request. It will also check which Nostr relays answer. This usually takes 1–3 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "Das Wallet probiert nacheinander jeden angehakten Weg zu Tor: direkt, über obfs4-, Snowflake- und WebTunnel-Brücken. WebTunnel-Brücken werden über ein CDN beim Tor Project angefragt, sodass Ihr Anbieter die Anfrage nicht sieht. Außerdem prüft es, welche Nostr-Relays antworten. Das dauert meist 1–3 Minuten. Der funktionierende Weg wird gemerkt; Sie können ihn unter Einstellungen → Verbindung ändern."
+
+msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
+msgstr "sonst wird zuerst normales Tor versucht, dann obfs4, Snowflake und WebTunnel"

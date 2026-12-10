@@ -3858,9 +3858,6 @@ msgstr "Tor と Nostr を自動設定しますか？"
 msgid "Yes"
 msgstr "はい"
 
-msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
-msgstr "ウォレットは Tor への直接接続、obfs4 ブリッジ、Snowflake ブリッジを順に試し、どの Nostr リレーが応答するかも確認します。通常は 1 分から 2 分かかります。接続できた方法は保存され、設定の「接続」で変更できます。"
-
 msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
 msgstr "「いいえ」を選ぶと、Grin ノードと Nostr リレーに端末の IP アドレスが伝わります。"
 
@@ -7736,9 +7733,6 @@ msgstr "掲示板と取引所はログイン後にオンにします。"
 msgid "Tor is blocked here: start with bridges"
 msgstr "ここでは Tor がブロックされている：ブリッジから始める"
 
-msgid "otherwise plain Tor is tried first, then obfs4 and Snowflake"
-msgstr "そうでなければ通常の Tor を試し、次に obfs4 と Snowflake を試します"
-
 msgid "Create a Nostr key: one click"
 msgstr "Nostr の鍵を作成：ワンクリック"
 
@@ -8058,3 +8052,9 @@ msgstr "戻したウォレット：{}。"
 #. runtime
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "戻したウォレット：{}。戻せなかったもの：{}（空きがないか、フォルダーが使用中）。"
+
+msgid "The wallet will try each ticked way to reach Tor in turn: directly, through obfs4, Snowflake and WebTunnel bridges. WebTunnel bridges are asked of the Tor Project through a CDN, so your provider does not see the request. It will also check which Nostr relays answer. This usually takes 1–3 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "ウォレットはチェックした Tor への接続方法を順に試します：直接、または obfs4・Snowflake・WebTunnel ブリッジ経由。WebTunnel ブリッジは CDN を通じて Tor Project に要求するため、プロバイダーにはこの要求が見えません。どの Nostr リレーが応答するかも確認します。通常 1〜3 分かかります。使えた方法は記憶され、「設定」の「接続」で変更できます。"
+
+msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
+msgstr "そうでなければ、まず通常の Tor、次に obfs4、Snowflake、WebTunnel を試します"

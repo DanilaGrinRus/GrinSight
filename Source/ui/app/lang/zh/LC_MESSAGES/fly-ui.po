@@ -3858,9 +3858,6 @@ msgstr "要自动设置 Tor 和 Nostr 吗？"
 msgid "Yes"
 msgstr "是"
 
-msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
-msgstr "钱包会依次尝试直接连接 Tor，以及通过 obfs4 和 Snowflake 网桥连接 Tor，并检查哪些 Nostr 中继有响应。通常需要 1 到 2 分钟。钱包会保存可用的连接方式，你可以在设置中的「连接」里更改。"
-
 msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
 msgstr "如果选择「否」，Grin 节点和 Nostr 中继将能看到你设备的 IP 地址。"
 
@@ -7736,9 +7733,6 @@ msgstr "公告板和兑换在登录后开启。"
 msgid "Tor is blocked here: start with bridges"
 msgstr "这里 Tor 被封锁：先用网桥"
 
-msgid "otherwise plain Tor is tried first, then obfs4 and Snowflake"
-msgstr "否则先尝试普通 Tor，再试 obfs4 和 Snowflake"
-
 msgid "Create a Nostr key: one click"
 msgstr "创建 Nostr 密钥：一键完成"
 
@@ -8058,3 +8052,9 @@ msgstr "已恢复钱包：{}。"
 #. runtime
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "已恢复钱包：{}。未能恢复：{}（没有空位或文件夹正被占用）。"
+
+msgid "The wallet will try each ticked way to reach Tor in turn: directly, through obfs4, Snowflake and WebTunnel bridges. WebTunnel bridges are asked of the Tor Project through a CDN, so your provider does not see the request. It will also check which Nostr relays answer. This usually takes 1–3 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "钱包会依次尝试勾选的连接 Tor 方式：直接连接，或通过 obfs4、Snowflake 和 WebTunnel 网桥。WebTunnel 网桥经 CDN 向 Tor Project 申请，因此网络服务商看不到这个请求。它还会检查哪些 Nostr 中继有响应。通常需要 1–3 分钟。可用的方式会被记住，可在“设置”的“连接”中更改。"
+
+msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
+msgstr "否则先尝试普通 Tor，然后是 obfs4、Snowflake 和 WebTunnel"

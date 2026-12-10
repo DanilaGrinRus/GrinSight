@@ -1389,9 +1389,6 @@ msgstr "Определить настройки Tor и Nostr автоматич�
 msgid "Yes"
 msgstr "Да"
 
-msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
-msgstr "Кошелёк по очереди проверит, как выйти в сеть Tor: напрямую, через мосты obfs4 и Snowflake. Он также проверит, какие релеи Nostr отвечают. Обычно это 1–2 минуты. Найденный способ запомнится, поменять его можно в настройках, раздел «Подключение»."
-
 msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
 msgstr "Если выбрать «Нет», узлы Grin и релеи Nostr увидят IP-адрес вашего устройства."
 
@@ -4026,9 +4023,6 @@ msgstr "Доска и биржа включаются после входа."
 msgid "Tor is blocked here: start with bridges"
 msgstr "Здесь Tor заблокирован — начинать с мостов"
 
-msgid "otherwise plain Tor is tried first, then obfs4 and Snowflake"
-msgstr "иначе сначала пробуется обычный Tor, потом obfs4 и Snowflake"
-
 msgid "Create a Nostr key: one click"
 msgstr "Создать ключ Nostr — в один клик"
 
@@ -4247,3 +4241,9 @@ msgstr "Мосты obfs4"
 
 msgid "Tick at least one way."
 msgstr "Отметьте хотя бы один способ."
+
+msgid "The wallet will try each ticked way to reach Tor in turn: directly, through obfs4, Snowflake and WebTunnel bridges. WebTunnel bridges are asked of the Tor Project through a CDN, so your provider does not see the request. It will also check which Nostr relays answer. This usually takes 1–3 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "Кошелёк по очереди попробует отмеченные способы подключиться к Tor: напрямую, через мосты obfs4, Snowflake и WebTunnel. Мосты WebTunnel запрашиваются у Tor Project через CDN, так что провайдер не видит этот запрос. Ещё он проверит, какие реле Nostr отвечают. Обычно это занимает 1–3 минуты. Рабочий способ запоминается; изменить его можно в «Настройках», раздел «Подключение»."
+
+msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
+msgstr "иначе сначала пробуется обычный Tor, затем obfs4, Snowflake и WebTunnel"

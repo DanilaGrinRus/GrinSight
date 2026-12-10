@@ -12,7 +12,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, RwLock};
+use std::sync::{mpsc, Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 /// What an empty relay field means: the relays the host uses by default.
@@ -57,7 +57,9 @@ fn plan(saved: Option<Mode>, blocked: bool, bridges_available: bool) -> VecDeque
             ways.push_back(attempt(mode));
         }
     }
-    for way in [attempt(Mode::Direct), attempt(Mode::Obfs4), attempt(Mode::Snowflake)] {
+    // 0.5.3: WebTunnel last: its bridges are asked of the Tor Project's
+    // service through a CDN when none are kept (`fetch_webtunnel`)
+    for way in [attempt(Mode::Direct), attempt(Mode::Obfs4), attempt(Mode::Snowflake), attempt(Mode::WebTunnel)] {
         if ways.iter().any(|saved| saved.mode == way.mode) {
             continue;
         }
@@ -310,6 +312,8 @@ impl Drop for ProbeChild {
 struct Probe {
     attempt: Attempt,
     bridges: Arc<str>,
+    /// 0.5.3: WebTunnel bridges fetched for this attempt, in place of `bridges`
+    fetched: Arc<Mutex<Option<Arc<str>>>>,
     began: Instant,
     cancelled: Arc<AtomicBool>,
     node_ready: Arc<AtomicBool>,
@@ -647,7 +651,109 @@ fn check_cache(scratch: &Path, mode: Mode) -> PathBuf {
     scratch.join("connection-check").join(Route::Tor(mode).word())
 }
 
-fn start_probe(targets: Targets, mut attempt: Attempt, bridges: Arc<str>) -> io::Result<Probe> {
+/// 0.5.3: where automatically fetched WebTunnel bridges are kept, with the
+/// country the service named.
+fn webtunnel_cache(scratch: &Path) -> PathBuf {
+    scratch.join("connection-check").join("webtunnel-auto.txt")
+}
+
+/// Fetched WebTunnel bridges kept, if fresh (a few days): the lines, and the country.
+fn kept_webtunnel(scratch: &Path) -> Option<(String, Option<String>)> {
+    let path = webtunnel_cache(scratch);
+    let age = std::fs::metadata(&path).ok()?.modified().ok()?.elapsed().ok()?;
+    if age > Duration::from_secs(3 * 24 * 3600) {
+        return None;
+    }
+    let text = std::fs::read_to_string(&path).ok()?;
+    split_webtunnel(&text)
+}
+
+/// The output of `moat-webtunnel`: bridge lines and `country=xx`.
+fn split_webtunnel(text: &str) -> Option<(String, Option<String>)> {
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|line| line.starts_with("webtunnel ")).take(16).collect();
+    let country = text.lines().find_map(|line| line.trim().strip_prefix("country="))
+        .filter(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_lowercase())).map(str::to_owned);
+    let lines = lines.join("\n");
+    tor::check_own(&lines, Mode::WebTunnel).ok()?;
+    Some((lines, country))
+}
+
+/// The helper asked for WebTunnel bridges; no longer than `within`, and not
+/// past a cancel. Its output, when it gave bridges.
+fn ask_webtunnel(chain: &Path, args: &[&std::ffi::OsStr], within: Duration, cancelled: &AtomicBool) -> Option<String> {
+    let mut command = Command::new(chain);
+    command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let mut child = command.spawn().ok()?;
+    let began = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let mut out = String::new();
+                child.stdout.take()?.take(64 * 1024).read_to_string(&mut out).ok()?;
+                return status.success().then_some(out);
+            }
+            Ok(None) if began.elapsed() < within && !cancelled.load(Ordering::Acquire) => std::thread::sleep(Duration::from_millis(200)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+}
+
+/// 0.5.3: WebTunnel bridges for an attempt that has none: those fetched
+/// lately, or asked of the Tor Project's service through the CDN now.
+fn fetch_webtunnel(targets: &Targets, cancelled: &AtomicBool) -> Option<String> {
+    if let Some((lines, _)) = kept_webtunnel(&targets.scratch) {
+        return Some(lines);
+    }
+    let state = check_cache(&targets.scratch, Mode::WebTunnel).join("moat");
+    private_dirs(&state).ok()?;
+    let out = ask_webtunnel(&targets.chain, &[std::ffi::OsStr::new("moat-webtunnel"), std::ffi::OsStr::new("cdn"), state.as_os_str(), std::ffi::OsStr::new("90")],
+        Duration::from_secs(100), cancelled)?;
+    let (lines, _) = split_webtunnel(&out)?;
+    let _ = std::fs::write(webtunnel_cache(&targets.scratch), out);
+    Some(lines)
+}
+
+/// 0.5.3: once Tor works some other way, the WebTunnel bridges are asked
+/// for again through it, for the next time, in the background.
+fn refresh_webtunnel(mode: Mode, bridges: &str) {
+    let Some(chain) = helper("--chain") else { return };
+    let Some(scratch) = preference_path().map(|path| crate::settings_directory(&path).to_path_buf()) else { return };
+    if kept_webtunnel(&scratch).is_some() {
+        return;
+    }
+    let country = std::fs::read_to_string(webtunnel_cache(&scratch)).ok()
+        .and_then(|text| text.lines().find_map(|line| line.trim().strip_prefix("country=").map(str::to_owned)));
+    let state = check_cache(&scratch, mode).join("moat");
+    let bridges = bridges.to_owned();
+    let _ = std::thread::Builder::new().name("webtunnel-refresh".into()).spawn(move || {
+        if private_dirs(&state).is_err() { return; }
+        let file = state.join("bridges.txt");
+        if std::fs::write(&file, bridges.as_bytes()).is_err() { return; }
+        let mut args = vec![std::ffi::OsString::from("moat-webtunnel"), "tor".into(), state.clone().into_os_string(), file.into_os_string(), "240".into()];
+        if let Some(country) = country { args.push(country.into()); }
+        let args: Vec<&std::ffi::OsStr> = args.iter().map(std::ffi::OsString::as_os_str).collect();
+        if let Some(out) = ask_webtunnel(&chain, &args, Duration::from_secs(260), &AtomicBool::new(false)) {
+            if split_webtunnel(&out).is_some() {
+                let _ = std::fs::write(webtunnel_cache(&scratch), out);
+            }
+        }
+    });
+}
+
+fn start_probe(targets: Targets, attempt: Attempt, bridges: Arc<str>) -> io::Result<Probe> {
+    start_probe_with(targets, attempt, bridges, false)
+}
+
+fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, fetch: bool) -> io::Result<Probe> {
     if tor::uses_snowflake(&bridges) {
         attempt.seconds = attempt.seconds.max(budget(Mode::Snowflake));
     }
@@ -663,7 +769,18 @@ fn start_probe(targets: Targets, mut attempt: Attempt, bridges: Arc<str>) -> io:
     let node_seen = node_ready.clone();
     let confirming = Arc::new(AtomicBool::new(false));
     let second_round = confirming.clone();
+    let fetched = Arc::new(Mutex::new(None));
+    let found = fetched.clone();
     std::thread::Builder::new().name("connection-check".into()).spawn(move || {
+        // 0.5.3: WebTunnel without bridges of its own: fetched first
+        if fetch {
+            let text = fetch_webtunnel(&targets, &worker).and_then(|lines| tor::file_text(Mode::WebTunnel, &lines).ok());
+            let Some(text) = text.filter(|text| std::fs::write(&bridge, text.as_bytes()).is_ok()) else {
+                let _ = send.send(Ok(Evidence::default()));
+                return;
+            };
+            if let Ok(mut slot) = found.lock() { *slot = Some(Arc::from(text)); }
+        }
         let sample = |seconds| {
             let now = Instant::now();
             let deadline = now.checked_add(Duration::from_secs(seconds).saturating_add(RECEIPT_GRACE)).unwrap_or(now);
@@ -683,15 +800,18 @@ fn start_probe(targets: Targets, mut attempt: Attempt, bridges: Arc<str>) -> io:
         });
         let _ = send.send(result);
     })?;
-    Ok(Probe { attempt, bridges, began, cancelled, node_ready, confirming, reply })
+    Ok(Probe { attempt, bridges, fetched, began, cancelled, node_ready, confirming, reply })
 }
 
 fn start_next(state: &mut State) {
     let Some(check) = &mut state.check else { return };
     while let Some(attempt) = check.remaining.pop_front() {
-        let tried = recipe(check.saved.as_ref(), attempt.mode, &check.own)
-            .map_err(|_| io::Error::other("invalid Tor bridge settings"))
-            .and_then(|bridges| start_probe(check.targets.clone(), attempt, bridges));
+        let tried = match recipe(check.saved.as_ref(), attempt.mode, &check.own) {
+            // 0.5.3: WebTunnel without lines of its own gets them fetched
+            Err(_) if attempt.mode == Mode::WebTunnel => start_probe_with(check.targets.clone(), attempt, Arc::from(""), true),
+            other => other.map_err(|_| io::Error::other("invalid Tor bridge settings"))
+                .and_then(|bridges| start_probe(check.targets.clone(), attempt, bridges)),
+        };
         match tried {
             Ok(probe) => {
                 check.probing = Some(probe);
@@ -1286,7 +1406,12 @@ fn advance(state: &mut State) -> Step {
     }
     if result.node {
         let mode = probe.attempt.mode;
-        let bridges = probe.bridges.to_string();
+        let fetched = probe.fetched.lock().ok().and_then(|slot| slot.clone());
+        let bridges = fetched.unwrap_or_else(|| probe.bridges.clone()).to_string();
+        // 0.5.3: Tor works another way: WebTunnel bridges are asked for through it, for later
+        if mode != Mode::WebTunnel && mode != Mode::Own {
+            refresh_webtunnel(mode, &bridges);
+        }
         let success = Success { mode, bridges, expected: check.expected, revision: check.revision,
             network: check.targets.network, nostr: check.targets.nostr, kind: check.kind,
             relays: answering_relays(&check.targets.relays, result.mask), relay_total: check.targets.relays.len() };
@@ -1725,15 +1850,24 @@ mod tests {
         Ok(())
     }
 
+    /// 0.5.3: what `moat-webtunnel` printed is kept only as good WebTunnel lines.
+    #[test]
+    fn fetched_webtunnel_lines_are_read_with_their_country() {
+        let out = format!("{WEBTUNNEL}\ncountry=ru\n");
+        assert_eq!(split_webtunnel(&out), Some((WEBTUNNEL.to_owned(), Some("ru".into()))));
+        assert_eq!(split_webtunnel("obfs4 192.0.2.1:443 AAAA cert=x iat-mode=0\ncountry=ru"), None);
+        assert_eq!(split_webtunnel(&format!("{WEBTUNNEL}\ncountry=russia")), Some((WEBTUNNEL.to_owned(), None)));
+    }
+
     #[test]
     fn saved_route_and_blocking_answer_define_a_bounded_attempt_order() {
         let sequence = |saved, blocked, available| plan(saved, blocked, available)
             .into_iter().map(|way| (way.mode, way.seconds)).collect::<Vec<_>>();
-        assert_eq!(sequence(None, false, true), [(Mode::Direct, 120), (Mode::Obfs4, 150), (Mode::Snowflake, 300)]);
-        assert_eq!(sequence(None, true, true), [(Mode::Obfs4, 150), (Mode::Snowflake, 300)]);
+        assert_eq!(sequence(None, false, true), [(Mode::Direct, 120), (Mode::Obfs4, 150), (Mode::Snowflake, 300), (Mode::WebTunnel, 180)]);
+        assert_eq!(sequence(None, true, true), [(Mode::Obfs4, 150), (Mode::Snowflake, 300), (Mode::WebTunnel, 180)]);
         // a saved Snowflake keeps the time a cold Snowflake start needs
-        assert_eq!(sequence(Some(Mode::Snowflake), false, true), [(Mode::Snowflake, 300), (Mode::Direct, 120), (Mode::Obfs4, 150)]);
-        assert_eq!(sequence(Some(Mode::Direct), true, true), [(Mode::Obfs4, 150), (Mode::Snowflake, 300)]);
+        assert_eq!(sequence(Some(Mode::Snowflake), false, true), [(Mode::Snowflake, 300), (Mode::Direct, 120), (Mode::Obfs4, 150), (Mode::WebTunnel, 180)]);
+        assert_eq!(sequence(Some(Mode::Direct), true, true), [(Mode::Obfs4, 150), (Mode::Snowflake, 300), (Mode::WebTunnel, 180)]);
         assert_eq!(sequence(Some(Mode::Own), false, true), [(Mode::Own, 180)]);
         for blocked in [false, true] {
             assert_eq!(sequence(Some(Mode::WebTunnel), blocked, true), [(Mode::WebTunnel, 180)]);
@@ -1814,6 +1948,7 @@ mod tests {
             probing: Some(Probe {
                 attempt: Attempt { mode: Mode::Direct, seconds: 60 },
                 bridges: "".into(),
+                fetched: Arc::new(Mutex::new(None)),
                 began: Instant::now(),
                 cancelled: Arc::new(AtomicBool::new(cancelled)),
                 node_ready: Arc::new(AtomicBool::new(false)),

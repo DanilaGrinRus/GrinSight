@@ -103,7 +103,7 @@ export component LoginConnectionQuestion inherits VerticalLayout {
         }
     }
     if root.first && ConnectionCheck.setup-help: Muted {
-        text: @tr("The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection.");
+        text: @tr("The wallet will try each ticked way to reach Tor in turn: directly, through obfs4, Snowflake and WebTunnel bridges. WebTunnel bridges are asked of the Tor Project through a CDN, so your provider does not see the request. It will also check which Nostr relays answer. This usually takes 1–3 minutes. The working way is remembered; you can change it in Settings, under Connection.");
         wrap: word-wrap;
     }
     if !root.first && ConnectionCheck.setup-help: Muted {
