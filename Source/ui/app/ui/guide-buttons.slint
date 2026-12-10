@@ -12,14 +12,15 @@ export global GuideSigns {
 }
 
 export component GuideButtons inherits HorizontalLayout {
-    // with the words, or the signs alone where the header is short of room
+    // with the words, or the signs alone where the header is short of room;
+    // each as tall as itself, not as the header
     in property <bool> words: true;
     spacing: 6px;
     alignment: center;
     function tour() { Welcome.open = false; Onboarding.card = 0; Onboarding.step = 2; Onboarding.tour = true; Onboarding.open = true; }
     function setup() { Welcome.step = 0; Welcome.open = true; }
-    if root.words: Btn { size: BtnSize.S; text: @tr("Getting to know Grin"); leading-icon: GuideSigns.cards; horizontal-stretch: 0; clicked => { root.tour(); } }
-    if root.words: Btn { size: BtnSize.S; text: @tr("Setup step by step"); leading-icon: GuideSigns.setup; horizontal-stretch: 0; clicked => { root.setup(); } }
-    if !root.words: IconBtn { sign: GuideSigns.cards; says: @tr("Getting to know Grin"); clicked => { root.tour(); } }
-    if !root.words: IconBtn { sign: GuideSigns.setup; says: @tr("Setup step by step"); clicked => { root.setup(); } }
+    if root.words: VerticalLayout { alignment: center; Btn { size: BtnSize.S; text: @tr("Getting to know Grin"); leading-icon: GuideSigns.cards; horizontal-stretch: 0; clicked => { root.tour(); } } }
+    if root.words: VerticalLayout { alignment: center; Btn { size: BtnSize.S; text: @tr("Setup step by step"); leading-icon: GuideSigns.setup; horizontal-stretch: 0; clicked => { root.setup(); } } }
+    if !root.words: VerticalLayout { alignment: center; IconBtn { sign: GuideSigns.cards; says: @tr("Getting to know Grin"); clicked => { root.tour(); } } }
+    if !root.words: VerticalLayout { alignment: center; IconBtn { sign: GuideSigns.setup; says: @tr("Setup step by step"); clicked => { root.setup(); } } }
 }
