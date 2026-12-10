@@ -22,3 +22,4 @@ __pycache__/
 /Source/windows-tests-*.log
 /Source/transport-tests-*.log
 /Source/live-*-test-*.log
+/Source/target-transport/
