@@ -557,6 +557,23 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
                 },
             ]));
             shot("modules-feed")?;
+            // 0.5.3: the board while Tor is still starting, with the button
+            // that asks the relays again; and the board switched off
+            let feed = market.get_feed();
+            market.set_feed(model(Vec::new()));
+            market.set_feed_state("unavailable".into());
+            market.set_board_diag(fill(tr("last read: no relay answered, {} s ago", "последнее чтение: ни одно реле не ответило, {} с назад"), &["12"]).into());
+            market.set_tor_waiting(true);
+            shot("modules-waiting-tor")?;
+            market.set_tor_waiting(false);
+            shot("modules-relays-silent")?;
+            let enabled = market.get_board_enabled();
+            market.set_board_enabled(false);
+            shot("modules-board-off")?;
+            market.set_board_enabled(enabled);
+            market.set_board_diag(SharedString::new());
+            market.set_feed_state("ready".into());
+            market.set_feed(feed);
             // 0.5.2: the address book of the board and a contact for it
             market.set_people(true);
             shot("modules-people")?;
