@@ -31,6 +31,7 @@ fn the_text_is_offered_again_only_where_there_is_one() -> Result<(), Box<dyn std
         found: vec![FoundRow { value: 3, height: 7, ..FoundRow::default() }],
         history_tip: Some(20),
         k_conf: 10,
+        history_loaded: true,
         ..View::default()
     };
     apply(&app, same());
@@ -813,4 +814,49 @@ fn the_two_words_asked_for_are_different_and_among_the_24() {
     }
     // not always the same two
     assert!(seen.len() > 400, "{}", seen.len());
+}
+
+/// 0.5.3: the lines of payments do not blink with each block. A received
+/// payment stays "received · in block N" while a block is on its way in
+/// (one block behind just after the tip, as the instrument panel calls
+/// calm) and through a round whose history could not be read; only a
+/// wallet that is really behind says it is catching up.
+#[test]
+fn payment_lines_do_not_blink_with_a_new_block() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::Model;
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let view = |state: &str, wallet: u64, at_tip: bool, loaded: bool| {
+        let mut v = View {
+            found: vec![FoundRow { value: 3, height: 7, ..FoundRow::default() }],
+            history_tip: Some(20),
+            history_at_tip: Some(at_tip),
+            history_loaded: loaded,
+            k_conf: 10,
+            signing_wait: SigningWait::Ready,
+            ..View::default()
+        };
+        v.sync.state = Some(state.into());
+        v.sync.wallet_height = Some(wallet);
+        v.sync.selected_height = Some(20);
+        v.sync.confirmed_time = Some(1);
+        v
+    };
+    let line = |app: &App| app.get_all_ops().row_data(0).map(|o| o.sub.to_string()).unwrap_or_default();
+    let received = "received · in block 7";
+    apply(&app, view("at_tip", 20, true, true));
+    assert_eq!(line(&app), received);
+    // a new block: one behind, just after the tip
+    apply(&app, view("behind", 19, false, true));
+    assert_eq!(line(&app), received, "a block on its way in is not catching up");
+    // a round whose history could not be read keeps what the line said
+    apply(&app, view("behind", 19, false, false));
+    assert_eq!(line(&app), received, "an unread round does not repaint the lines");
+    apply(&app, view("at_tip", 20, true, true));
+    assert_eq!(line(&app), received);
+    // far behind: that is catching up, and it is said
+    apply(&app, view("behind", 10, false, true));
+    assert!(line(&app).contains("catching up with the tip"), "{}", line(&app));
+    Ok(())
 }

@@ -189,7 +189,17 @@ pub(super) fn apply(app: &App, mut view: View) {
         show_auto(app, view.auto_on);
     }
     let now = unix_now();
-    let history_catching_up = !view.history_at_tip.unwrap_or(view.sync.state.as_deref() == Some("at_tip"));
+    // 0.5.3: the lines of payments follow the chain line of the instrument
+    // panel. A block on its way in (`coming`: one or two blocks behind just
+    // after the tip) is not "catching up", and a round whose history could not
+    // be read keeps what the lines said before: otherwise every received
+    // payment turned grey and back again with each block.
+    let history_catching_up = with(|f| {
+        if view.history_loaded {
+            f.history_catching_up = !view.history_at_tip.unwrap_or(view.sync.state.as_deref() == Some("at_tip")) && !coming;
+        }
+        f.history_catching_up
+    });
     let mut payments = plaques(&view.sends, view.history_tip, now);
     received_plaques(&mut payments, &view.received, &view.incoming, view.history_tip, view.k_conf, history_catching_up, now);
     if let Some((key, lines)) = &view.chat {

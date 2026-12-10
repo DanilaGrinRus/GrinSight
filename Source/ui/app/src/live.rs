@@ -767,6 +767,9 @@ struct Flow {
     tip_seen: BlockWatch,
     /// A new block is on its way in, as the last answer was read.
     block_coming: bool,
+    /// Whether the lines of payments were last drawn as "the wallet is
+    /// catching up": kept through a round whose history could not be read.
+    history_catching_up: bool,
     /// A signature the owner gave while a new block was coming in: it is
     /// made when the block is in.
     deferred: Option<Deferred>,
@@ -867,6 +870,7 @@ fn end_session(app: Option<&App>) {
             f.chain_seen = None;
             f.tip_seen = BlockWatch::default();
             f.block_coming = false;
+            f.history_catching_up = false;
             f.deferred = None;
             f.deferred_at = None;
             f.retired_point_ack = None;
