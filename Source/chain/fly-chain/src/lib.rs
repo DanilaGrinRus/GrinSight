@@ -57,7 +57,7 @@ use std::thread::JoinHandle;
 /// 0.5.2B: the program's version, as the node names itself through Tor:
 /// "MW/Grin 5.5.2 GrinSight/0.5.2B". Kept equal to the window's version by a
 /// test of the window.
-pub const GRINSIGHT_VERSION: &str = "0.5.4";
+pub const GRINSIGHT_VERSION: &str = "0.5.3A";
 
 /// 0.5.2B: the name the node gives through Tor; a direct connection gives the
 /// plain Grin name, so that an address is not tied to a GrinSight wallet.

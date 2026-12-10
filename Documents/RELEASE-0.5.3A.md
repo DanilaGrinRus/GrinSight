@@ -1,6 +1,6 @@
-# GrinSight 0.5.4
+# GrinSight 0.5.3A
 
-0.5.4 follows 0.5.3. The keys, the chain, the journal and Grin's consensus are those of 0.5.3. This release brings group conversations, a new wallet made without leaving the open one, WebTunnel bridges fetched by themselves, and the fixes of a line-by-line review of the code.
+0.5.3A follows 0.5.3. The keys, the chain, the journal and Grin's consensus are those of 0.5.3. This release brings group conversations, a new wallet made without leaving the open one, WebTunnel bridges fetched by themselves, and the fixes of a line-by-line review of the code.
 
 ## What is new since 0.5.3
 
@@ -31,9 +31,9 @@ Not tested: WebTunnel through the CDN and through Tor on a real network; groups 
 
 ---
 
-# GrinSight 0.5.4 (русский)
+# GrinSight 0.5.3A (русский)
 
-0.5.4 идёт за 0.5.3. Ключи, цепь, журнал и консенсус Grin те же, что в 0.5.3. В выпуске групповые чаты, новый кошелёк без выхода из открытого, мосты WebTunnel, которые кошелёк берёт сам, и исправления построчного разбора кода.
+0.5.3A идёт за 0.5.3. Ключи, цепь, журнал и консенсус Grin те же, что в 0.5.3. В выпуске групповые чаты, новый кошелёк без выхода из открытого, мосты WebTunnel, которые кошелёк берёт сам, и исправления построчного разбора кода.
 
 ## Что нового с 0.5.3
 

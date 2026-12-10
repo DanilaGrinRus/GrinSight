@@ -1,8 +1,8 @@
-# GrinSight 0.5.4
+# GrinSight 0.5.3A
 
 Group conversations of your contacts (text only); a new wallet made in a small window over the open one; WebTunnel bridges fetched by themselves through a CDN; "Check all" or ticks for the ways to reach Tor; wallets brought back from the archive of a clean installation; the name on the contact card asked once; the message key carried in a sealed address book; Alt signs on Windows; the fixes of a review of the onion service, Tor and the store.
 
-[Release notes](RELEASE-0.5.4.md)
+[Release notes](RELEASE-0.5.3A.md)
 
 ---
 
