@@ -1,3 +1,11 @@
+# GrinSight 0.5.3
+
+A first start before any wallet: the language, three short cards about Grin for a newcomer and one window of choices — Tor, bridges, a Nostr key, loading blocks; after the first unlock, the three ways to pay on the wallet itself. Wallets with names and a menu on the name in the header, deleting with the password, the first check step by step with a clock to VERIFIED, a board that waits for Tor and can ask the relays again, a clean installation in the Windows installer. The browser version left the code.
+
+[Release notes](RELEASE-0.5.3.md)
+
+---
+
 # GrinSight 0.5.2C
 
 The first public release after 0.5.2A, with everything prepared as 0.5.2B. New outputs take the standard grin-wallet path `m/0/0/n`, so the same words show the same coins in both wallets; older outputs can be moved there in one transaction to yourself. The feed shows money spent by the same words in another program. A new first window opens once, after a wallet is created or restored.
