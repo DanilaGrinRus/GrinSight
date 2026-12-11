@@ -8211,3 +8211,9 @@ msgstr "从文件取回的设置：{}。"
 
 msgid "Change the name"
 msgstr "更改名称"
+
+msgid "Outputs: by the wallet"
+msgstr "输出：由钱包选择"
+
+msgid "Outputs: mark below"
+msgstr "输出：在下方勾选"

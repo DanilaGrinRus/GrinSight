@@ -8211,3 +8211,9 @@ msgstr "파일에서 가져온 설정: {}."
 
 msgid "Change the name"
 msgstr "이름 바꾸기"
+
+msgid "Outputs: by the wallet"
+msgstr "출력: 지갑이 선택"
+
+msgid "Outputs: mark below"
+msgstr "출력: 아래에서 표시"

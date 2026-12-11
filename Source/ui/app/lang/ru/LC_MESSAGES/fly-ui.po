@@ -4352,3 +4352,9 @@ msgstr "Сохранить резервную копию…"
 
 msgid "Change the name"
 msgstr "Сменить имя"
+
+msgid "Outputs: by the wallet"
+msgstr "Выходы: выбирает кошелёк"
+
+msgid "Outputs: mark below"
+msgstr "Выходы: отметьте ниже"

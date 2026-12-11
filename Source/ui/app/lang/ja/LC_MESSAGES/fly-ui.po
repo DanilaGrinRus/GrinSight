@@ -8211,3 +8211,9 @@ msgstr "ファイルから取り込んだ設定：{}。"
 
 msgid "Change the name"
 msgstr "名前を変える"
+
+msgid "Outputs: by the wallet"
+msgstr "出力：ウォレットが選ぶ"
+
+msgid "Outputs: mark below"
+msgstr "出力：下で選ぶ"

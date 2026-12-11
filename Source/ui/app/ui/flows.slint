@@ -1611,8 +1611,9 @@ export component SendSheet inherits Sheet {
         label: root.includes-fee ? @tr("Amount including fee, GRIN") : @tr("Amount, GRIN");
         hint: @tr("for example 1.5");
         mono: true;
-        input-height: Theme.flow ? 76px : Theme.instrument ? 58px : 46px;
-        input-font-size: Theme.flow ? 44px : Theme.instrument ? 28px : 15px;
+        // 0.5.3B «Лента»: large, not half the window
+        input-height: Theme.flow ? 56px : Theme.instrument ? 58px : 46px;
+        input-font-size: Theme.flow ? 30px : Theme.instrument ? 28px : 15px;
         read-only: root.busy;
         text <=> root.amount;
         filter-edit(value) => {
@@ -1623,7 +1624,9 @@ export component SendSheet inherits Sheet {
     }
     if !root.retrying: HorizontalLayout {
         spacing: 6px;
-        alignment: start;
+        alignment: Theme.flow ? LayoutAlignment.stretch : LayoutAlignment.start;
+        // 0.5.3B «Лента»: what is available, on the line of the shares
+        if Theme.flow: Muted { text: @tr("Available ") + root.spendable + " GRIN"; font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
         send-share-field := Field {
             input-label: @tr("Percentage of available funds");
             suffix: "%";
@@ -1663,7 +1666,7 @@ export component SendSheet inherits Sheet {
     if !root.share-valid: Text { text: @tr("Enter a percentage from 0 to 100"); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.quote-line != "": send-fee-summary := Muted { text: root.quote-line; color: Theme.text; }
     if root.quote-note != "": Muted { text: root.quote-note; color: root.quote-ready ? Theme.muted : Theme.warn; }
-    if !root.compact: Muted { text: @tr("Available ") + root.spendable + " GRIN"; font-size: 12px; }
+    if !root.compact && !Theme.flow: Muted { text: @tr("Available ") + root.spendable + " GRIN"; font-size: 12px; }
     if root.compact: Muted {
         text: (root.sign-automatically ? @tr("The reply is signed automatically") : @tr("You sign the reply yourself"))
             + " · " + @tr("Available ") + root.spendable + " GRIN";
@@ -1671,14 +1674,44 @@ export component SendSheet inherits Sheet {
         wrap: word-wrap;
     }
     // Прибор: the answer of a contact signed by itself, as one switch with its words under it
-    if Theme.instrument && root.selected-delivery && !root.compact: WalletCheckBox {
+    if Theme.instrument && !Theme.flow && root.selected-delivery && !root.compact: WalletCheckBox {
         text: @tr("Sign the reply automatically");
         detail: root.sign-automatically ? @tr("checks the amount and fee in the reply, then signs") : "";
         enabled: !root.busy;
         checked <=> root.sign-automatically;
     }
+    // 0.5.3B «Лента»: the same choices as switches in one row: signing,
+    // fee from the amount, automatic fee, the outputs; each with its «?»
+    if Theme.flow && !root.compact: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Explained {
+                small: true;
+                title: @tr("Network fee");
+                words: @tr("Grin multiplies the transaction weight by the network fee rate. Weight is 1 per input, 21 per output and 3 per kernel. The wallet uses that rate. “Fee from amount” deducts the fee from what the recipient gets. “Automatic fee” reduces the amount if the available outputs cannot cover the payment and fee.");
+            }
+        }
+        flow-includes-fee := ToggleChip { text: @tr("Fee from amount"); selected: root.includes-fee; enabled: !root.busy; clicked => { root.includes-fee = !root.includes-fee; } }
+        flow-auto-fee := ToggleChip { text: @tr("Automatic fee"); selected: root.auto-fee; enabled: !root.busy; clicked => { root.auto-fee = !root.auto-fee; } }
+        flow-outputs := ToggleChip {
+            text: !root.choosing ? @tr("Outputs: by the wallet") : root.picked-sum != "" ? @tr("Chosen: ") + root.picked-sum + " GRIN" : @tr("Outputs: mark below");
+            accessible-label: root.choosing ? @tr("Let the wallet choose the outputs") : @tr("Choose the outputs to pay with");
+            selected: root.choosing;
+            enabled: !root.busy;
+            clicked => { if !root.busy { root.choosing = !root.choosing; if (!root.choosing) { root.unpick(); } } }
+        }
+        VerticalLayout { alignment: center; Ask { title: @tr("Choose the outputs to pay with"); text: @tr("Your money is kept in outputs: one for every payment you got and for the change of every payment you made. By itself the wallet takes the largest first. Here you can name the outputs yourself: the payment is paid with exactly those, all of them, and the change comes back as one new output."); } }
+    }
+    if Theme.flow && root.selected-delivery && !root.compact: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        flow-sign := ToggleChip { text: @tr("Sign the reply automatically"); selected: root.sign-automatically; enabled: !root.busy; clicked => { root.sign-automatically = !root.sign-automatically; } }
+        if root.sign-automatically: Muted { text: @tr("checks the amount and fee in the reply, then signs"); font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+    }
     // the fee and the outputs; in Прибор one framed block of three rows
-    if !root.compact: fee-block := Rectangle {
+    if !root.compact && !Theme.flow: fee-block := Rectangle {
         border-width: Theme.instrument ? 1px : 0px;
         border-color: Theme.line;
         border-radius: Theme.corner(6px);
@@ -1751,7 +1784,7 @@ export component SendSheet inherits Sheet {
             wrap: word-wrap;
         }
     }
-    if !Theme.instrument || root.amount != "": Muted { text: @tr("Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."); font-size: 12px; }
+    if (!Theme.instrument || root.amount != "") && !Theme.flow: Muted { text: @tr("Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."); font-size: 12px; }
     if !Theme.instrument: HorizontalLayout {
         spacing: 8px;
         alignment: start;
@@ -1817,6 +1850,7 @@ export component SendSheet inherits Sheet {
         opacity: root.can-prepare ? 1.0 : 0.65;
         clicked => { if (root.can-prepare) { root.prepare(root.amount, root.to, root.address, root.selected-delivery && root.sign-automatically); } }
     }
+    if Theme.flow && root.amount != "": Muted { text: @tr("Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."); font-size: 11px; horizontal-alignment: center; }
     if root.compact: HorizontalLayout {
         alignment: center;
         all-options-button := Btn { kind: text; size: S; text: @tr("All options"); enabled: !root.busy; clicked => { root.all-options = true; } }
