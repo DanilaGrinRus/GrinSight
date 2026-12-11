@@ -318,13 +318,13 @@ export component SettingsSheet inherits Sheet {
                         border-width: 1px;
                         border-color: Theme.flow == f ? Theme.text : Theme.line;
                         accessible-role: button;
-                        accessible-label: i == 0 ? @tr("Instrument") + " · " + @tr("Stable") : @tr("Stream") + " · " + @tr("In active testing");
+                        accessible-label: i == 0 ? @tr("Classic") + " · " + @tr("Stable") : @tr("Adaptive") + " · " + @tr("In active testing");
                         accessible-checked: Theme.flow == f;
                         accessible-action-default => { Theme.flow = f; Settings.save(); }
                         VerticalLayout {
                             alignment: center;
                             spacing: 3px;
-                            Text { text: i == 0 ? @tr("Instrument") : @tr("Stream"); color: Theme.text; font-size: 14px; font-weight: 600; horizontal-alignment: center; }
+                            Text { text: i == 0 ? @tr("Classic") : @tr("Adaptive"); color: Theme.text; font-size: 14px; font-weight: 600; horizontal-alignment: center; }
                             Text { text: i == 0 ? @tr("Stable") : @tr("In active testing"); color: i == 0 ? Theme.muted : Theme.warn; font-size: 12px; horizontal-alignment: center; }
                         }
                         TouchArea { mouse-cursor: pointer; clicked => { Theme.flow = f; Settings.save(); } }

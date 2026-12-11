@@ -3603,9 +3603,6 @@ msgstr "交易"
 msgid "QR code for the message key"
 msgstr "消息密钥二维码"
 
-msgid "Recent contacts"
-msgstr "最近联系人"
-
 msgid "Show routes"
 msgstr "显示连接路径"
 
@@ -8138,3 +8135,30 @@ msgstr "极简：一条信息流，一行命令即可搜索全部内容"
 
 msgid "Your name on the contact card"
 msgstr "名片上的名字"
+
+msgid "Classic"
+msgstr "经典"
+
+msgid "Adaptive"
+msgstr "自适应"
+
+msgid "My contacts"
+msgstr "我的联系人"
+
+msgid "Find people"
+msgstr "查找他人"
+
+msgid "Find a person"
+msgstr "查找某人"
+
+msgid "No one on the board yet."
+msgstr "看板上还没有人。"
+
+msgid "The board is starting…"
+msgstr "看板正在启动…"
+
+msgid "People who want to be found publish their contact on the board. Turn the board on to see them."
+msgstr "想被找到的人会在看板上发布联系方式。开启看板即可看到他们。"
+
+msgid "No one checks who is behind a name: compare the check words before you pay."
+msgstr "没有人核实名字背后是谁：付款前请核对校验词。"

@@ -443,6 +443,7 @@ export component Dashboard inherits Rectangle {
                     HorizontalLayout {
                         Text { text: @tr("People"); color: Theme.muted; font-size: 13px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
                         // 0.5.3 (N3): group conversations
+                        VerticalLayout { alignment: center; Btn { size: S; kind: text; text: @tr("Address book"); clicked => { root.open(14); } } }
                         VerticalLayout { alignment: center; Btn { size: S; kind: text; text: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } } }
                         flow-add-contact := IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
                     }

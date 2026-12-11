@@ -1027,7 +1027,8 @@ export component BoardPanel inherits Card {
                 row: 0; col: 0;
                 horizontal-stretch: Device.phone ? 1 : 0;
                 Segment { row: 0; col: 0; text: @tr("Feed"); selected: !root.personal && !Marketplace.people; clicked => { Marketplace.people = false; Marketplace.pick(1); } }
-                Segment { row: 0; col: 2; text: Device.phone ? @tr("People") : @tr("Address book"); selected: !root.personal && Marketplace.people; clicked => { Marketplace.people = true; Marketplace.pick(1); } }
+                // 0.5.3B: on a computer the people of the board are in the address book window
+                if Device.phone: Segment { row: 0; col: 2; text: @tr("People"); selected: !root.personal && Marketplace.people; clicked => { Marketplace.people = true; Marketplace.pick(1); } }
                 Segment {
                     row: 0; col: 1;
                     text: @tr("My listings") + (Marketplace.board-count);

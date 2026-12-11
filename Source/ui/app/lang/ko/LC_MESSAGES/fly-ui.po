@@ -3603,9 +3603,6 @@ msgstr "거래 내역"
 msgid "QR code for the message key"
 msgstr "메시지 키 QR 코드"
 
-msgid "Recent contacts"
-msgstr "최근 연락처"
-
 msgid "Show routes"
 msgstr "연결 경로 표시"
 
@@ -8138,3 +8135,30 @@ msgstr "미니멀: 하나의 흐름, 한 줄에서 명령과 전체 검색"
 
 msgid "Your name on the contact card"
 msgstr "명함에 표시될 이름"
+
+msgid "Classic"
+msgstr "클래식"
+
+msgid "Adaptive"
+msgstr "적응형"
+
+msgid "My contacts"
+msgstr "내 연락처"
+
+msgid "Find people"
+msgstr "사람 찾기"
+
+msgid "Find a person"
+msgstr "사람 검색"
+
+msgid "No one on the board yet."
+msgstr "게시판에 아직 아무도 없습니다."
+
+msgid "The board is starting…"
+msgstr "게시판을 시작하는 중…"
+
+msgid "People who want to be found publish their contact on the board. Turn the board on to see them."
+msgstr "찾아지기를 원하는 사람들은 게시판에 연락처를 올립니다. 보려면 게시판을 켜세요."
+
+msgid "No one checks who is behind a name: compare the check words before you pay."
+msgstr "이름 뒤에 누가 있는지 아무도 확인하지 않습니다. 결제 전에 확인 단어를 대조하세요."

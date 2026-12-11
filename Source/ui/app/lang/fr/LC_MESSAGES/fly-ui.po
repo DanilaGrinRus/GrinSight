@@ -3603,9 +3603,6 @@ msgstr "Paiements"
 msgid "QR code for the message key"
 msgstr "Code QR de la clé de message"
 
-msgid "Recent contacts"
-msgstr "Contacts récents"
-
 msgid "Show routes"
 msgstr "Afficher les routes"
 
@@ -8138,3 +8135,30 @@ msgstr "minimaliste : un seul flux, commandes et recherche partout depuis une li
 
 msgid "Your name on the contact card"
 msgstr "Votre nom sur la carte de contact"
+
+msgid "Classic"
+msgstr "Classique"
+
+msgid "Adaptive"
+msgstr "Adaptatif"
+
+msgid "My contacts"
+msgstr "Mes contacts"
+
+msgid "Find people"
+msgstr "Trouver des personnes"
+
+msgid "Find a person"
+msgstr "Chercher une personne"
+
+msgid "No one on the board yet."
+msgstr "Personne sur le tableau pour l’instant."
+
+msgid "The board is starting…"
+msgstr "Le tableau démarre…"
+
+msgid "People who want to be found publish their contact on the board. Turn the board on to see them."
+msgstr "Les personnes qui veulent être trouvées publient leur contact sur le tableau. Activez le tableau pour les voir."
+
+msgid "No one checks who is behind a name: compare the check words before you pay."
+msgstr "Personne ne vérifie qui se cache derrière un nom : comparez les mots de contrôle avant de payer."

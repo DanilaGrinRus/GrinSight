@@ -1248,9 +1248,6 @@ msgstr "Операции"
 msgid "QR code for the message key"
 msgstr "QR-код ключа Nostr"
 
-msgid "Recent contacts"
-msgstr "Недавние"
-
 msgid "Show routes"
 msgstr "Показать маршруты"
 
@@ -4283,3 +4280,30 @@ msgstr "минимализм: одна лента, команды и поиск 
 
 msgid "Your name on the contact card"
 msgstr "Ваше имя на визитке"
+
+msgid "Classic"
+msgstr "Классический"
+
+msgid "Adaptive"
+msgstr "Адаптивный"
+
+msgid "My contacts"
+msgstr "Мои контакты"
+
+msgid "Find people"
+msgstr "Найти людей"
+
+msgid "Find a person"
+msgstr "Найти человека"
+
+msgid "No one on the board yet."
+msgstr "На доске пока никого нет."
+
+msgid "The board is starting…"
+msgstr "Доска запускается…"
+
+msgid "People who want to be found publish their contact on the board. Turn the board on to see them."
+msgstr "Люди, которые хотят, чтобы их нашли, публикуют свой контакт на доске. Включите доску, чтобы их увидеть."
+
+msgid "No one checks who is behind a name: compare the check words before you pay."
+msgstr "Никто не проверяет, кто стоит за именем: перед оплатой сверьте проверочные слова."

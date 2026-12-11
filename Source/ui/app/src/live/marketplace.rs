@@ -458,6 +458,8 @@ fn load_feed(app: &App) {
                         );
                     }
                     m.set_feed(model(feed));
+                    // 0.5.3B: the people of the board are shown in the address book window too
+                    super::address_book::refresh(app);
                 }
                 load_contact_updates(app);
             }

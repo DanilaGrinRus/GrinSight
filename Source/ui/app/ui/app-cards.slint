@@ -605,7 +605,7 @@ export component RecentContacts inherits Card {
         HorizontalLayout {
             vertical-stretch: 0;
             spacing: 6px;
-            Heading { text: @tr("Recent contacts"); font-size: 18px; font-weight: 700; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+            Heading { text: @tr("Contacts"); font-size: 18px; font-weight: 700; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
             // 0.5.3B: the address book and the groups, by name
             if root.inline-list: Btn { kind: text; size: S; text: @tr("Address book"); accessible-label: @tr("Address book"); horizontal-stretch: 0; clicked => { root.open(14); } }
             Btn { kind: text; size: S; text: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups"); horizontal-stretch: 0; clicked => { Groups.view = 0; Groups.open = true; } }
@@ -783,9 +783,12 @@ export component ConversationCard inherits Card {
                 horizontal-alignment: center;
             }
             // 0.5.2: an empty place says what to do first
-            if root.contacts.length == 0: HorizontalLayout {
+            // 0.5.3B: and the address book beside it, in every interface
+            HorizontalLayout {
                 alignment: center;
-                first-contact := Btn { kind: primary; text: @tr("Add a contact"); leading-icon: Icons.plus; clicked => { root.open(6); } }
+                spacing: 8px;
+                if root.contacts.length == 0: first-contact := Btn { kind: primary; text: @tr("Add a contact"); leading-icon: Icons.plus; clicked => { root.open(6); } }
+                if !Device.phone: Btn { text: @tr("Address book"); clicked => { root.open(14); } }
             }
         }
         if root.selected: Rectangle {

@@ -5,10 +5,11 @@
 // closes with it, as the conversations in windows of their own do.
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Settings, Find } from "theme.slint";
-import { Btn, BtnKind, BtnSize, CountBadge, Icons, IconBtn, Muted } from "parts.slint";
+import { Btn, BtnKind, BtnSize, CountBadge, Icon, Icons, IconBtn, Muted } from "parts.slint";
 import { Field } from "flows.slint";
 import { Contact } from "app-types.slint";
 import { Avatar, ContactState } from "app-cards.slint";
+import { Listing } from "marketplace.slint";
 
 export component AddressBookWindow inherits Window {
     in property <[Contact]> contacts;
@@ -17,6 +18,16 @@ export component AddressBookWindow inherits Window {
     callback all();
     // 0.5.3B: the group conversations, in the main window
     callback groups();
+    // 0.5.3B: the people who published their contact on the board (it left
+    // the board's tabs for here): «Connect» opens the private reply there
+    in property <[Listing]> people;
+    in property <bool> board-ready;
+    in property <bool> board-on;
+    callback connect(string, string);
+    callback publish();
+    callback board();
+    // 0 my contacts, 1 people on the board
+    in-out property <int> view;
     property <string> search;
     title: @tr("Address book") + " · GrinSight";
     icon: @image-url("../images/icon.png");
@@ -35,9 +46,59 @@ export component AddressBookWindow inherits Window {
             VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.text; text: @tr("Groups"); clicked => { root.groups(); } } }
             VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; leading-icon: Icons.plus; text: @tr("Add"); accessible-label: @tr("Add a contact"); clicked => { root.add(); } } }
         }
-        if root.contacts.length > 0: Field { label: @tr("Find a contact"); hint: @tr("Find by name"); text <=> root.search; }
-        if root.contacts.length == 0: Muted { text: @tr("No contacts yet"); wrap: word-wrap; }
-        ScrollView {
+        HorizontalLayout {
+            spacing: 6px;
+            Btn { size: BtnSize.S; kind: root.view == 0 ? BtnKind.tonal : BtnKind.text; text: @tr("My contacts"); clicked => { root.view = 0; } }
+            Btn { size: BtnSize.S; kind: root.view == 1 ? BtnKind.tonal : BtnKind.text; text: @tr("Find people"); clicked => { root.view = 1; } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if root.view == 1 && !root.board-on: VerticalLayout {
+            spacing: 8px;
+            Muted { text: @tr("People who want to be found publish their contact on the board. Turn the board on to see them."); wrap: word-wrap; }
+            HorizontalLayout { alignment: start; Btn { size: BtnSize.S; text: @tr("Board"); clicked => { root.board(); } } }
+        }
+        if root.view == 1 && root.board-on: VerticalLayout {
+            spacing: 8px;
+            Field { label: @tr("Find a person"); hint: @tr("Find by name"); text <=> root.search; }
+            HorizontalLayout {
+                alignment: start;
+                Btn { size: BtnSize.S; kind: BtnKind.primary; leading-icon: Icons.plus; text: @tr("Publish my contact"); enabled: root.board-ready; clicked => { root.publish(); } }
+            }
+            if root.people.length == 0: Muted { text: root.board-ready ? @tr("No one on the board yet.") : @tr("The board is starting…"); wrap: word-wrap; }
+        }
+        if root.view == 1 && root.board-on: ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+            VerticalLayout {
+                spacing: 4px;
+                alignment: start;
+                for p in root.people: Rectangle {
+                    private property <bool> matches: root.search == "" || Find.matches(p.title + " " + p.description, root.search);
+                    visible: self.matches;
+                    height: self.matches ? max(56px, person-row.preferred-height) : 0px;
+                    border-radius: 12px;
+                    background: person-touch.has-hover ? Theme.card : transparent;
+                    person-touch := TouchArea { mouse-cursor: pointer; }
+                    if self.matches: person-row := HorizontalLayout {
+                        padding: 8px;
+                        spacing: 12px;
+                        VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.line; Icon { x: 8px; y: 8px; sign: Icons.person; size: 20px; tint: Theme.muted; } } }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            Text { text: p.title; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                            if p.description != "": Text { text: p.description; color: Theme.muted; font-size: 12px; overflow: elide; }
+                        }
+                        VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.tonal; text: @tr("Connect"); enabled: root.board-ready && !p.own; clicked => { root.connect(p.id, p.title); } } }
+                    }
+                }
+            }
+        }
+        if root.view == 1: Muted { text: @tr("No one checks who is behind a name: compare the check words before you pay."); font-size: 12px; wrap: word-wrap; }
+        if root.view == 0 && root.contacts.length > 0: Field { label: @tr("Find a contact"); hint: @tr("Find by name"); text <=> root.search; }
+        if root.view == 0 && root.contacts.length == 0: Muted { text: @tr("No contacts yet"); wrap: word-wrap; }
+        if root.view == 0: ScrollView {
             vertical-stretch: 1;
             horizontal-scrollbar-policy: always-off;
             VerticalLayout {
@@ -72,7 +133,7 @@ export component AddressBookWindow inherits Window {
                 }
             }
         }
-        HorizontalLayout {
+        if root.view == 0: HorizontalLayout {
             alignment: start;
             Btn { size: BtnSize.S; kind: BtnKind.text; text: @tr("All contacts") + " · " + root.contacts.length; clicked => { root.all(); } }
         }
