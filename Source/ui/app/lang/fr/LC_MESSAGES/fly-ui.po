@@ -8307,3 +8307,18 @@ msgstr "votre adresse et le code QR"
 
 msgid "the Send window, to the contact, with the amount"
 msgstr "la fenêtre « Envoyer », au contact, avec le montant"
+
+msgid "waiting for Tor"
+msgstr "en attente de Tor"
+
+msgid "the board is off"
+msgstr "le tableau est désactivé"
+
+msgid "needs permission to connect directly"
+msgstr "il faut autoriser la connexion directe"
+
+msgid "connecting to Nostr…"
+msgstr "connexion à Nostr…"
+
+msgid "the Nostr relays do not answer"
+msgstr "les relais Nostr ne répondent pas"

@@ -8307,3 +8307,18 @@ msgstr "내 주소와 QR 코드"
 
 msgid "the Send window, to the contact, with the amount"
 msgstr "연락처와 금액이 입력된 '보내기' 창"
+
+msgid "waiting for Tor"
+msgstr "Tor 대기 중"
+
+msgid "the board is off"
+msgstr "게시판이 꺼져 있음"
+
+msgid "needs permission to connect directly"
+msgstr "직접 연결 허용이 필요함"
+
+msgid "connecting to Nostr…"
+msgstr "Nostr에 연결 중…"
+
+msgid "the Nostr relays do not answer"
+msgstr "Nostr 릴레이가 응답하지 않음"

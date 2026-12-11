@@ -129,6 +129,14 @@ export global Marketplace {
     in-out property <string> board-diag;
     // 0.5.3: Tor is still coming up; the board waits for it (not a relay that is silent)
     in-out property <bool> tor-waiting;
+    // 0.5.3B: why the board cannot take a contact or a listing now, in a few
+    // words for a button; "" when it can. Tor and the Nostr relays first.
+    out property <string> board-wait: !root.board-enabled ? @tr("the board is off")
+        : root.board-phase == "ready" ? ""
+        : root.tor-waiting && root.board-route != "direct" ? @tr("waiting for Tor")
+        : root.board-phase == "starting" ? @tr("connecting to Nostr…")
+        : root.board-phase == "consent" ? @tr("needs permission to connect directly")
+        : @tr("the Nostr relays do not answer");
     // 0.5.3: the relays were just asked again; the button rests a few seconds
     in-out property <bool> relays-asked;
     in-out property <string> board-phase;
@@ -1056,7 +1064,8 @@ export component BoardPanel inherits Card {
             }
             if Marketplace.board-enabled: Btn {
                 row: root.stacked ? 1 : 0; col: root.stacked ? 0 : 3;
-                text: Marketplace.people && !root.personal ? @tr("Publish my contact") : @tr("New listing");
+                text: (Marketplace.people && !root.personal ? @tr("Publish my contact") : @tr("New listing"))
+                    + (Marketplace.board-wait != "" && Marketplace.board-enabled ? " · " + Marketplace.board-wait : "");
                 leading-icon: Icons.plus;
                 kind: BtnKind.primary;
                 size: S;

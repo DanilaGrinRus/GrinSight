@@ -8307,3 +8307,18 @@ msgstr "您的地址和二维码"
 
 msgid "the Send window, to the contact, with the amount"
 msgstr "「发送」窗口，发给该联系人，附金额"
+
+msgid "waiting for Tor"
+msgstr "等待 Tor"
+
+msgid "the board is off"
+msgstr "公告板已关闭"
+
+msgid "needs permission to connect directly"
+msgstr "需要允许直接连接"
+
+msgid "connecting to Nostr…"
+msgstr "正在连接 Nostr…"
+
+msgid "the Nostr relays do not answer"
+msgstr "Nostr 中继没有响应"

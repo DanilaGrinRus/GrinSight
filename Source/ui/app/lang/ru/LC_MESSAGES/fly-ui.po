@@ -4451,3 +4451,18 @@ msgstr "ваш адрес и QR-код"
 
 msgid "the Send window, to the contact, with the amount"
 msgstr "окно «Отправить» — контакту, с суммой"
+
+msgid "waiting for Tor"
+msgstr "ждём Tor"
+
+msgid "the board is off"
+msgstr "доска выключена"
+
+msgid "needs permission to connect directly"
+msgstr "нужно разрешение на прямое подключение"
+
+msgid "connecting to Nostr…"
+msgstr "подключаемся к Nostr…"
+
+msgid "the Nostr relays do not answer"
+msgstr "релеи Nostr не отвечают"

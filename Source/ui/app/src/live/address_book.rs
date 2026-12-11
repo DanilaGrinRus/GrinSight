@@ -14,6 +14,16 @@ thread_local! {
     static OPEN: RefCell<Option<AddressBookWindow>> = const { RefCell::new(None) };
     // 0.5.3B: the people the window read itself, with this wallet's own contact
     static READ: RefCell<Vec<crate::ui::Listing>> = const { RefCell::new(Vec::new()) };
+    // 0.5.3B: the state of Tor and of the board followed while the window is open
+    static WATCH: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+}
+
+/// 0.5.3B: what the buttons of the window wait for: Tor, the Nostr relays.
+fn show_board_state(app: &App, w: &AddressBookWindow) {
+    let m = app.global::<Marketplace>();
+    w.set_board_on(m.get_board_enabled());
+    w.set_board_ready(m.get_board_phase() == "ready" && !m.get_board_busy());
+    w.set_board_wait(m.get_board_wait());
 }
 
 /// 0.5.3B: what the window read of the board for itself.
@@ -35,8 +45,7 @@ fn show_people(app: &App, w: &AddressBookWindow) {
     people.sort_by_key(|row| !row.own);
     w.set_own_published(people.iter().any(|row| row.own));
     w.set_people(std::rc::Rc::new(slint::VecModel::from(people)).into());
-    w.set_board_on(m.get_board_enabled());
-    w.set_board_ready(m.get_board_phase() == "ready" && !m.get_board_busy());
+    show_board_state(app, w);
 }
 
 /// The main window's board, in its own window, at the people.
@@ -128,6 +137,13 @@ pub(crate) fn open(app: &App) -> bool {
         return false;
     }
     OPEN.with(|o| *o.borrow_mut() = Some(window));
+    let timer = slint::Timer::default();
+    let main = app.as_weak();
+    timer.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(2), move || {
+        let Some(app) = main.upgrade() else { return };
+        OPEN.with(|o| if let Some(w) = o.borrow().as_ref() { show_board_state(&app, w); });
+    });
+    WATCH.with(|t| *t.borrow_mut() = Some(timer));
     super::marketplace::book_people(app, false);
     true
 }
@@ -144,6 +160,7 @@ pub(crate) fn refresh(app: &App) {
 
 /// The wallet locks or the main window goes.
 pub(crate) fn close() {
+    WATCH.with(|t| t.borrow_mut().take());
     READ.with(|read| read.borrow_mut().clear());
     if let Some(w) = OPEN.with(|o| o.borrow_mut().take()) {
         w.set_contacts(slint::ModelRc::default());

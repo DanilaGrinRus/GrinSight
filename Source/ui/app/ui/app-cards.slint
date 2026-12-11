@@ -388,8 +388,12 @@ export component RequisitesCard inherits Card {
             publish-contact := Btn {
                 text: Marketplace.own-contact == "checking" ? @tr("Checking the board…")
                     : Marketplace.own-contact == "yes" ? @tr("Show my contact")
+                    : Marketplace.board-enabled && Marketplace.board-wait != "" ? @tr("Publish my contact") + " · " + Marketplace.board-wait
                     : @tr("Publish my contact");
-                enabled: Marketplace.board-available && Marketplace.own-contact != "checking";
+                // 0.5.3B: not while Tor or the Nostr relays are not up; with the board
+                // off it still leads to turning it on
+                enabled: Marketplace.board-available && Marketplace.own-contact != "checking"
+                    && (!Marketplace.board-enabled || Marketplace.board-wait == "" || Marketplace.own-contact == "yes");
                 clicked => { Marketplace.publish-contact(); }
             }
         }

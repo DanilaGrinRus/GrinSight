@@ -8307,3 +8307,18 @@ msgstr "自分のアドレスと QR コード"
 
 msgid "the Send window, to the contact, with the amount"
 msgstr "連絡先と金額入りの「送金」画面"
+
+msgid "waiting for Tor"
+msgstr "Tor を待っています"
+
+msgid "the board is off"
+msgstr "掲示板はオフ"
+
+msgid "needs permission to connect directly"
+msgstr "直接接続の許可が必要"
+
+msgid "connecting to Nostr…"
+msgstr "Nostr に接続中…"
+
+msgid "the Nostr relays do not answer"
+msgstr "Nostr リレーが応答しない"

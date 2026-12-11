@@ -23,6 +23,8 @@ export component AddressBookWindow inherits Window {
     in property <[Listing]> people;
     in property <bool> board-ready;
     in property <bool> board-on;
+    // 0.5.3B: why the board cannot take a contact now ("" when it can)
+    in property <string> board-wait;
     callback connect(string, string);
     callback publish();
     callback board();
@@ -50,7 +52,17 @@ export component AddressBookWindow inherits Window {
             spacing: 8px;
             Text { text: @tr("Address book"); color: Theme.text; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
             // by the groups, and only while this wallet's contact is not there yet
-            if root.board-on && !root.own-published: VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.text; text: @tr("Publish my contact"); clicked => { root.publish(); } } }
+            if root.board-on && !root.own-published: VerticalLayout {
+                alignment: center;
+                Btn {
+                    size: BtnSize.S;
+                    kind: BtnKind.text;
+                    text: root.board-wait == "" ? @tr("Publish my contact") : @tr("Publish my contact") + " · " + root.board-wait;
+                    accessible-label: @tr("Publish my contact");
+                    enabled: root.board-wait == "";
+                    clicked => { root.publish(); }
+                }
+            }
             VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.text; text: @tr("Groups"); clicked => { root.groups(); } } }
             VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; leading-icon: Icons.plus; text: @tr("Add"); accessible-label: @tr("Add a contact"); clicked => { root.add(); } } }
         }
@@ -109,8 +121,8 @@ export component AddressBookWindow inherits Window {
             if root.board-on: Btn {
                 size: BtnSize.S;
                 kind: BtnKind.text;
-                text: root.asking ? @tr("Asking the relays…") : @tr("Ask the relays again");
-                enabled: !root.asking;
+                text: root.asking ? @tr("Asking the relays…") : root.board-wait != "" ? @tr("Ask the relays again") + " · " + root.board-wait : @tr("Ask the relays again");
+                enabled: !root.asking && root.board-wait == "";
                 clicked => { root.ask(); }
             }
         }

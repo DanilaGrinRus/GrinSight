@@ -311,10 +311,11 @@ export component WelcomeSheet inherits Rectangle {
                                         if !root.has-key: Btn { text: @tr("Create a message key"); kind: BtnKind.primary; clicked => { root.make-key(); } }
                                         // 0.5.3B: the card is made at once; the form publishes
                                         // it when the board is connected
+                                        // the button says what it waits for: Tor or the Nostr relays
                                         if root.has-key: Btn {
-                                            text: @tr("Create my contact");
+                                            text: Marketplace.board-wait == "" ? @tr("Create my contact") : @tr("Create my contact") + " · " + Marketplace.board-wait;
                                             kind: BtnKind.primary;
-                                            enabled: !Marketplace.board-busy;
+                                            enabled: !Marketplace.board-busy && Marketplace.board-wait == "";
                                             clicked => {
                                                 Marketplace.people = true;
                                                 Marketplace.publish-state = "";
