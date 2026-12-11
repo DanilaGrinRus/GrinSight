@@ -4556,3 +4556,24 @@ msgstr "Яркая"
 
 msgid "Listings come from the Nostr relays. One published a moment ago comes when the relays are asked again."
 msgstr "Объявления приходят с релеев Nostr. Только что опубликованное появится, когда релеи спросят заново."
+
+msgid "Relays"
+msgstr "Релеи"
+
+msgid "Network center"
+msgstr "Центр сети"
+
+msgid "How the wallet goes online"
+msgstr "Как кошелёк выходит в сеть"
+
+msgid "Hides the address of your device from nodes and relays. Payments to a grin1 address go through it."
+msgstr "Скрывает адрес вашего устройства от узлов и релеев. Через него идут платежи на адрес grin1."
+
+msgid "Where Tor is blocked: obfs4, Snowflake and WebTunnel. WebTunnel bridges are asked for automatically from the Tor Project."
+msgstr "Там, где Tor заблокирован: obfs4, Snowflake и WebTunnel. Мосты WebTunnel запрашиваются у Tor Project автоматически."
+
+msgid "Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time."
+msgstr "Сообщения и платежи контактам. Через Tor подключается после того, как поднялся Tor, а не одновременно с ним."
+
+msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
+msgstr "Серверы, где хранятся сообщения Nostr. Кошелёк слушает все релеи своего списка; платёж контакта дойдёт, если у вас есть хотя бы один общий релей."

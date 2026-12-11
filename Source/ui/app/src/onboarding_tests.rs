@@ -271,7 +271,11 @@ fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std
     for flow in [false, true] {
         app.global::<crate::ui::Theme>().set_flow(flow);
         paint();
-        // the setup step by step, at once
+        // the setup step by step, at once; in «Лента» it is in the network center
+        if flow {
+            press(&app, "Network center")?;
+            paint();
+        }
         press(&app, "Setup step by step")?;
         assert!(welcome.get_open(), "flow {flow}");
         welcome.set_open(false);

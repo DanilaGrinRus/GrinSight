@@ -106,7 +106,14 @@ enum Stage {
     Down(Instant),
     /// The owner has Tor switched off: nothing runs, nothing is retried.
     Off,
+    /// 0.5.3B: over Tor the messages start after the address's Tor came
+    /// up, not beside it: two first connections at once slow both down
+    AfterTor(Instant),
 }
+
+/// 0.5.3B: the longest the messages wait for the address's Tor; past it
+/// they start anyway (no address, or its Tor is slow).
+const AFTER_TOR_AT_MOST: Duration = Duration::from_secs(150);
 
 /// Said while the owner has Tor switched off.
 pub const TOR_OFF: &str = "Tor is switched off";
@@ -161,7 +168,7 @@ impl HostMailbox {
         } else if mailbox.network_blocked() {
             mailbox.rest();
         } else {
-            mailbox.launch();
+            mailbox.begin();
         }
         mailbox
     }
@@ -178,6 +185,21 @@ impl HostMailbox {
             r.phase = Phase::Down;
             r.error = Some(reason.to_string());
             r.problem = None;
+        });
+    }
+
+    /// 0.5.3B: a start over Tor waits for the address's Tor first.
+    fn begin(&mut self) {
+        if self.without_tor() || !self.launcher.off.onion_runs() || self.launcher.off.tor_up() {
+            self.launch();
+            return;
+        }
+        self.turn = crate::chain::bridges_turn(&self.launcher.off);
+        self.stage = Stage::AfterTor(Instant::now());
+        update(&self.report, |r| {
+            r.phase = Phase::Starting;
+            r.error = None;
+            r.problem = Some("waiting for Tor to come up first".to_string());
         });
     }
 
@@ -228,17 +250,22 @@ impl HostMailbox {
         }
         match (self.network_blocked(), matches!(self.stage, Stage::Off)) {
             (true, false) => self.rest(),
-            (false, true) => self.launch(),
+            (false, true) => self.begin(),
             // K201: the bridges were changed - a new process, on the new lines, at once
             (false, false) if !self.without_tor() && crate::chain::bridges_turn(&self.launcher.off) != self.turn => {
                 // the old one first, to its end: two at once would contend for the same files
                 self.stage = Stage::Down(Instant::now());
-                self.launch();
+                self.begin();
             }
             _ => {}
         }
+        if let Stage::AfterTor(since) = self.stage {
+            if self.without_tor() || !self.launcher.off.onion_runs() || self.launcher.off.tor_up() || since.elapsed() >= AFTER_TOR_AT_MOST {
+                self.launch();
+            }
+        }
         match &mut self.stage {
-            Stage::Off => {}
+            Stage::Off | Stage::AfterTor(_) => {}
             Stage::Starting(starting) => match starting.poll() {
                 None => {}
                 Some(Ok(mailbox)) => {
@@ -439,6 +466,7 @@ mod tests {
             retry: Duration::from_secs(3600),
             off: crate::chain::TorSwitch::default(),
         };
+        launcher.off.set_tor_up(true);
         let spec = TransportSpec {
             identity_secret: Zeroizing::new([1; 32]),
             identity_public: [2; 32],
@@ -499,6 +527,11 @@ mod tests {
         assert!(mailbox.next_incoming().is_none());
         assert_eq!(error(&report)?.as_deref(), Some(TOR_OFF), "nor retried");
         off.store(false, std::sync::atomic::Ordering::SeqCst);
+        // 0.5.3B: switched on, with an address's Tor running, it waits for it first
+        off.set_onion_runs(true);
+        assert!(mailbox.next_incoming().is_none());
+        assert!(matches!(mailbox.stage, Stage::AfterTor(_)), "waits for Tor");
+        off.set_tor_up(true);
         assert!(mailbox.next_incoming().is_none());
         assert_eq!(error(&report)?.as_deref(), Some("the transport process could not be started"), "tried at once");
         // K201: changed bridges start it anew at once, without the pause
@@ -507,6 +540,8 @@ mod tests {
         assert!(mailbox.next_incoming().is_none());
         assert!(matches!(mailbox.stage, Stage::Down(_)), "waits for the next try");
         crate::chain::bridges_changed(&off);
+        assert!(!off.tor_up(), "new bridges: Tor has to come up again");
+        off.set_tor_up(true);
         update(&report, |r| r.error = None);
         assert!(mailbox.next_incoming().is_none());
         assert_eq!(mailbox.turn, 1);
@@ -520,6 +555,7 @@ mod tests {
         assert!(mailbox.next_incoming().is_none());
         assert_eq!((mailbox.turn, error(&report)?.as_deref()), (1, Some(TOR_OFF)));
         off.store(false, std::sync::atomic::Ordering::SeqCst);
+        off.set_tor_up(true);
         assert!(mailbox.next_incoming().is_none());
         assert_eq!(mailbox.turn, 2);
         Ok(())

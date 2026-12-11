@@ -88,6 +88,13 @@ pub struct HostOnion {
     requests: RequestIds,
 }
 
+// 0.5.3B: no address's Tor to wait for any longer
+impl Drop for HostOnion {
+    fn drop(&mut self) {
+        self.given.off.set_onion_runs(false);
+    }
+}
+
 impl HostOnion {
     /// Start the process without waiting for it.
     pub fn start(given: &OnionProgram, secret: &Zeroizing<[u8; 32]>, public: &[u8; 32]) -> HostOnion {
@@ -101,6 +108,7 @@ impl HostOnion {
             turn: 0,
             requests: RequestIds::default(),
         };
+        onion.given.off.set_onion_runs(true);
         if !onion.given.off.onion_allowed() {
             onion.stage = Stage::Down(Instant::now(), TOR_OFF.to_string());
         } else {
@@ -213,6 +221,8 @@ impl Onion for HostOnion {
             };
         };
         let state = onion.state();
+        // 0.5.3B: the messages wait for this: Tor is up on these bridges
+        self.given.off.set_tor_up(matches!(state.phase, Phase::Up | Phase::Listening));
         // a process whose Tor gave up is replaced by a new one
         if state.phase == Phase::Failed {
             let since = *self.failed_since.get_or_insert_with(Instant::now);

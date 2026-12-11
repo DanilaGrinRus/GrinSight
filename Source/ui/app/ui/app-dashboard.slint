@@ -23,7 +23,7 @@ import { FoldHeading, ProblemsCard, Toggle, RelayRoute, RelayOptions, StartPanel
 import { ChainGauge, StatusCell, LampRow, StatusStrip, PriceNote, PaymentDelivery, MoneyCell, PhoneStatus, PhoneTop, PhoneBalance, PhoneNavItem, PhoneNav, PhoneRow, PhoneTile, PhoneWays, PhoneMore, FindCoinsLink } from "app-status.slint";
 import { BalanceCard, WaitCard, RequisitesCard, Avatar, ContactsCard, ContactState, RecentContacts, ConversationCard, GlauxSheet, ContactsSheet, SyncStage, LinkCard, OpsFilter, OpsLineRow, OpFact, FirstStepLine, FirstSteps, IncomingRow, IncomingBox, OpsCard } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
-import { GuideButtons } from "guide-buttons.slint";
+import { GuideButtons, GuideSigns } from "guide-buttons.slint";
 
 export component Dashboard inherits Rectangle {
     // 0.4.9A: the connection card in a window of its own (Прибор)
@@ -177,11 +177,24 @@ export component Dashboard inherits Rectangle {
                 // 0.5.3: the name of the open wallet, with its menu, as in Прибор
                 VerticalLayout { alignment: center; horizontal-stretch: 0; WalletNameButton { text: root.shown-name; ink: Theme.text; font-size: 15px; font-weight: 600; } }
                 // 0.5.3: the cards and the setup again, beside the name
-                GuideButtons { words: root.width >= 1440px; }
-                // 0.5.3B: the line of commands moved to the middle of the screen
+                // 0.5.3B: the line of commands moved to the middle of the screen;
+                // the setup step by step is in the network center, by the checks
                 // 0.5.2B-ref: what is left of the width stays here, so the checks,
                 // the network and Tor sit together on the right and keep their place
                 Rectangle { horizontal-stretch: 1; min-width: 0px; }
+                // 0.5.3B: the network center, by the state of the checks
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    if root.width >= 1300px: flow-network := Btn {
+                        size: S;
+                        kind: tonal;
+                        leading-icon: GuideSigns.network;
+                        text: @tr("Network center");
+                        clicked => { root.link-open = true; }
+                    }
+                    if root.width < 1300px: IconBtn { sign: GuideSigns.network; says: @tr("Network center"); clicked => { root.link-open = true; } }
+                }
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 0;
@@ -1107,7 +1120,7 @@ export component Dashboard inherits Rectangle {
         }
     }
     if root.link-open: connection-window := Sheet {
-        title: @tr("Connection and synchronisation");
+        title: @tr("Network center");
         card-width: 640px;
         close-icon: true;
         close => { root.link-open = false; }
@@ -1138,8 +1151,47 @@ export component Dashboard inherits Rectangle {
             bridges => { root.tor-options(); }
             relays => { root.nostr-options(); }
         }
+        // 0.5.3B: what the parts of the network are for, and the choices of it
+        Rectangle {
+            border-radius: Theme.corner(14px);
+            background: Theme.card;
+            border-width: 1px;
+            border-color: Theme.line;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                Text { text: @tr("How the wallet goes online"); color: Theme.text; font-size: 15px; font-weight: 700; }
+                for row in [
+                    { name: "Tor", words: @tr("Hides the address of your device from nodes and relays. Payments to a grin1 address go through it.") },
+                    { name: @tr("Bridges"), words: @tr("Where Tor is blocked: obfs4, Snowflake and WebTunnel. WebTunnel bridges are asked for automatically from the Tor Project.") },
+                    { name: "Nostr", words: @tr("Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time.") },
+                    { name: @tr("Relays"), words: @tr("Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay.") },
+                ]: HorizontalLayout {
+                    spacing: 12px;
+                    Text { width: 84px; text: row.name; color: Theme.accent; font-size: 13px; font-weight: 700; }
+                    Text { text: row.words; color: Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+                }
+            }
+        }
+        if ConnectionCheck.available: HorizontalLayout {
+            spacing: 12px;
+            Text { text: @tr("Start with bridges where Tor is blocked"); color: Theme.text; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+            ToggleChip {
+                text: ConnectionCheck.blocked ? @tr("On") : @tr("Off");
+                selected: ConnectionCheck.blocked;
+                accessible-label: @tr("Start with bridges where Tor is blocked");
+                clicked => { ConnectionCheck.choose(!ConnectionCheck.blocked, false); }
+            }
+        }
+        if ConnectionCheck.direct-active: HorizontalLayout {
+            spacing: 12px;
+            Text { text: @tr("Now the wallet works without Tor."); color: Theme.warn; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; }
+            Btn { size: S; kind: primary; text: @tr("Back to Tor"); enabled: !ConnectionCheck.busy; clicked => { ConnectionCheck.return-tor(); } }
+        }
         HorizontalLayout {
+            spacing: 8px;
             alignment: start;
+            Btn { size: S; kind: tonal; leading-icon: GuideSigns.setup; text: @tr("Setup step by step"); clicked => { root.link-open = false; Welcome.step = 0; Welcome.open = true; } }
             Btn { size: S; kind: text; text: @tr("Details"); clicked => { root.link-open = false; root.open(15); } }
         }
     }

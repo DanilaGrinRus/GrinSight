@@ -63,6 +63,11 @@ pub struct TorSet {
     route: Mutex<Option<Route>>,
     /// Does not authorize transactions or any of the other network ports.
     temporary_sync: std::sync::atomic::AtomicBool,
+    /// 0.5.3B: the Tor of the address has come up on the bridges as they are
+    /// now; the messages start after it, not beside it
+    up: std::sync::atomic::AtomicBool,
+    /// 0.5.3B: an address's Tor runs in this host: there is a Tor to wait for
+    onion: std::sync::atomic::AtomicBool,
 }
 
 impl TorSet {
@@ -78,11 +83,31 @@ impl TorSet {
         self.route.lock().unwrap_or_else(|error| error.into_inner()).as_ref().map(|route| route.way)
     }
 
+    /// 0.5.3B: whether Tor has come up on the route as it is now.
+    pub(crate) fn tor_up(&self) -> bool {
+        self.up.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub(crate) fn set_tor_up(&self, up: bool) {
+        self.up.store(up, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// 0.5.3B: whether an address's Tor runs to be waited for.
+    pub(crate) fn onion_runs(&self) -> bool {
+        self.onion.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub(crate) fn set_onion_runs(&self, runs: bool) {
+        self.onion.store(runs, std::sync::atomic::Ordering::SeqCst);
+        if !runs { self.up.store(false, std::sync::atomic::Ordering::SeqCst); }
+    }
+
     pub(crate) fn replace_route(&self, route: Route) {
         let mut current = self.route.lock().unwrap_or_else(|error| error.into_inner());
         let refresh = current.as_ref().is_some_and(|saved| route.refreshes_check_of(saved));
         *current = Some(route);
         if !refresh {
+            self.up.store(false, std::sync::atomic::Ordering::SeqCst);
             self.temporary_sync.store(false, std::sync::atomic::Ordering::SeqCst);
             self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
@@ -147,6 +172,7 @@ pub fn bridges_turn(switch: &TorSwitch) -> u64 {
 /// K201: the owner changed the bridges. Every process that uses Tor is
 /// let go and started anew, with the lines as they are now.
 pub fn bridges_changed(switch: &TorSwitch) {
+    switch.up.store(false, std::sync::atomic::Ordering::SeqCst);
     switch.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 

@@ -425,6 +425,9 @@ fn webtunnel_requires_a_valid_https_bridge_and_survives_restart() -> TestResult 
     again.ok("host.unlock", json!({"password":password}))?;
     again.ok("paycore.identity.create", json!({}))?;
     wait_for("the three helpers to receive the saved WebTunnel recipe", || {
+        // 0.5.3B: the messages start after the address's Tor is up; the
+        // window asks its state all the time, as this does
+        again.ok("paycore.onion.status", json!({}))?;
         let mut seen = Vec::new();
         seen_under(&profile, &mut seen);
         Ok(seen.len() == 3 && seen.iter().all(|path| std::fs::read_to_string(path).is_ok_and(|text| text == lines)))
@@ -1595,6 +1598,9 @@ fn the_users_tor_bridges_reach_the_process_that_uses_tor() -> TestResult {
     e.ok("paycore.identity.create", json!({}))?;
     let mut found = Vec::new();
     wait_for("the three processes of e to be handed the bridges", || {
+        // 0.5.3B: the messages start after the address's Tor is up, which
+        // the window's asking for its state makes known
+        e.ok("paycore.onion.status", json!({}))?;
         found.clear();
         seen_under(&t.0.join("e"), &mut found);
         Ok(found.len() >= 3)

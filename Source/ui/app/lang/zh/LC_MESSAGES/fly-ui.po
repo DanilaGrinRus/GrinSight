@@ -8410,3 +8410,21 @@ msgstr "鲜艳"
 
 msgid "Listings come from the Nostr relays. One published a moment ago comes when the relays are asked again."
 msgstr "广告来自 Nostr 中继。刚发布的广告会在再次询问中继后出现。"
+
+msgid "Network center"
+msgstr "网络中心"
+
+msgid "How the wallet goes online"
+msgstr "钱包如何联网"
+
+msgid "Hides the address of your device from nodes and relays. Payments to a grin1 address go through it."
+msgstr "向节点和中继隐藏您设备的地址。发往 grin1 地址的付款经由它发送。"
+
+msgid "Where Tor is blocked: obfs4, Snowflake and WebTunnel. WebTunnel bridges are asked for automatically from the Tor Project."
+msgstr "在 Tor 被封锁的地方：obfs4、Snowflake 和 WebTunnel。WebTunnel 网桥会自动向 Tor Project 请求。"
+
+msgid "Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time."
+msgstr "发给联系人的消息和付款。经由 Tor 时，它在 Tor 启动后再连接，而不是同时连接。"
+
+msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
+msgstr "保存 Nostr 消息的服务器。钱包会监听列表中的所有中继；只要您与联系人至少共用一个中继，对方的付款就能到达。"

@@ -8410,3 +8410,21 @@ msgstr "Lebhaft"
 
 msgid "Listings come from the Nostr relays. One published a moment ago comes when the relays are asked again."
 msgstr "Anzeigen kommen von den Nostr-Relays. Eine eben veröffentlichte erscheint, wenn die Relays erneut gefragt werden."
+
+msgid "Network center"
+msgstr "Netzwerkzentrale"
+
+msgid "How the wallet goes online"
+msgstr "Wie die Wallet ins Netz geht"
+
+msgid "Hides the address of your device from nodes and relays. Payments to a grin1 address go through it."
+msgstr "Verbirgt die Adresse Ihres Geräts vor Knoten und Relays. Zahlungen an eine grin1-Adresse laufen darüber."
+
+msgid "Where Tor is blocked: obfs4, Snowflake and WebTunnel. WebTunnel bridges are asked for automatically from the Tor Project."
+msgstr "Wo Tor gesperrt ist: obfs4, Snowflake und WebTunnel. WebTunnel-Brücken werden automatisch beim Tor Project angefragt."
+
+msgid "Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time."
+msgstr "Nachrichten und Zahlungen an Kontakte. Über Tor verbindet es sich, nachdem Tor steht, nicht gleichzeitig."
+
+msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
+msgstr "Server, die Nostr-Nachrichten aufbewahren. Die Wallet hört auf alle ihrer Liste; die Zahlung eines Kontakts kommt an, wenn Sie mindestens ein Relay gemeinsam haben."

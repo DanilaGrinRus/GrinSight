@@ -8410,3 +8410,21 @@ msgstr "선명"
 
 msgid "Listings come from the Nostr relays. One published a moment ago comes when the relays are asked again."
 msgstr "게시글은 Nostr 릴레이에서 옵니다. 방금 게시한 글은 릴레이에 다시 물으면 나타납니다."
+
+msgid "Network center"
+msgstr "네트워크 센터"
+
+msgid "How the wallet goes online"
+msgstr "지갑이 온라인에 연결되는 방법"
+
+msgid "Hides the address of your device from nodes and relays. Payments to a grin1 address go through it."
+msgstr "노드와 릴레이로부터 기기 주소를 숨깁니다. grin1 주소로의 결제가 이것을 거칩니다."
+
+msgid "Where Tor is blocked: obfs4, Snowflake and WebTunnel. WebTunnel bridges are asked for automatically from the Tor Project."
+msgstr "Tor가 차단된 곳에서: obfs4, Snowflake, WebTunnel. WebTunnel 브리지는 Tor Project에 자동으로 요청합니다."
+
+msgid "Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time."
+msgstr "연락처에 보내는 메시지와 결제. Tor를 거칠 때는 Tor가 준비된 다음에 연결합니다."
+
+msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
+msgstr "Nostr 메시지를 보관하는 서버. 지갑은 목록의 모든 릴레이를 듣습니다. 연락처와 릴레이를 하나 이상 공유하면 결제가 도착합니다."
