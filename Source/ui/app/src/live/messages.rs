@@ -196,6 +196,11 @@ pub(super) fn refused(reason: &str) -> &'static str {
         "the contact has no address to check" => tr("There is nothing to check yet: save the contact's wallet address first", "Сверять пока нечего: сначала сохраните адрес кошелька контакта"),
         "there are not two outputs to collect" => tr("There is nothing to collect: fewer than two outputs can be spent now", "Собирать нечего: сейчас можно потратить меньше двух выходов"),
         "the outputs would not pay the fee of collecting them" => tr("These outputs hold less than the fee of collecting them", "В этих выходах меньше, чем комиссия за их сбор"),
+        // 0.5.3B: said in its own words: the general line named a chain that was verified
+        "the standard keys m/0/0/n are used up" => tr(
+            "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was.",
+            "У этого кошелька не осталось стандартных ключей для нового выхода (m/0/0/n кончаются на 65535), поэтому он не может дать сдачу, собрать выходы или принять платёж. Ничего не изменено; деньги на месте.",
+        ),
         "a chosen output is not an unspent output of this wallet" => tr("One of the chosen outputs is no longer in the wallet: open the list again", "Одного из выбранных выходов в кошельке уже нет: откройте список заново"),
         _ => tr("The wallet will not do this now: for example, the chain is not verified yet or the payment is closed", "Кошелёк сейчас этого не делает: например, цепь ещё не проверена или платёж уже закрыт"),
     }

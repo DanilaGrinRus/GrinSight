@@ -120,11 +120,18 @@ impl State {
 
     /// The highest standard index `m/a/0/n` of this account among every
     /// output of the seed the wallet has seen, spent ones included.
+    ///
+    /// 0.5.3B: only among the indexes this wallet hands out itself, below
+    /// `LEGACY_RESERVED`. Other wallets gave the same words standard keys
+    /// far above it (m/0/0/27231054 was seen): counted, they put the counter
+    /// at its ceiling at once, and the wallet could make no output of its
+    /// own - no change, no collecting, nothing received. Such a wallet goes
+    /// on above; this one hands out below, so no key is given twice.
     pub(crate) fn highest_standard_index(&self) -> Option<u32> {
         self.outputs
             .values()
             .filter_map(|o| match own_path(&o.key_id) {
-                Some(KeyPath::Legacy { account, index }) if account == self.account => Some(index),
+                Some(KeyPath::Legacy { account, index }) if account == self.account && index < fly_paycore_keys::ledger::LEGACY_RESERVED => Some(index),
                 _ => None,
             })
             .max()
