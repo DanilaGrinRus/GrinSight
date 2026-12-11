@@ -259,6 +259,8 @@ export component Dashboard inherits Rectangle {
                             horizontal-stretch: 1;
                             min-width: 0px;
                             spacing: 6px;
+                            // 0.5.3B: the money stays where it is: no spare height between its lines
+                            alignment: start;
                             Muted { text: @tr("Available"); }
                             HorizontalLayout {
                                 spacing: 12px;
@@ -282,6 +284,10 @@ export component Dashboard inherits Rectangle {
                                 if Marketplace.price-line != "": Muted { text: "≈ " + Marketplace.price-line; wrap: no-wrap; vertical-alignment: center; }
                             }
                             // 0.5.2B: while the chain is being checked, how far it is, in the stream itself
+                            // 0.5.3B: its place is kept whether it shows or not, so that a new
+                            // block does not move the money and the stream under it
+                            flow-sync-place := Rectangle {
+                                height: 34px;
                             if Gauge.shown && Gauge.at < 1: flow-sync := Rectangle {
                                 // 0.5.3: 520 px at most, drawn inside: a max-width here limited the
                                 // whole column, and the stream sat squeezed to the left while it showed
@@ -311,6 +317,7 @@ export component Dashboard inherits Rectangle {
                                     }
                                     TouchArea { mouse-cursor: pointer; clicked => { root.open(15); } }
                                 }
+                            }
                             }
                         }
                         // 0.5.2B-ref: the buttons under the money they move, not across
