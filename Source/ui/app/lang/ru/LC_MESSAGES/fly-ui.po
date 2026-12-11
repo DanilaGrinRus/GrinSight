@@ -4358,3 +4358,96 @@ msgstr "Выходы: выбирает кошелёк"
 
 msgid "Outputs: mark below"
 msgstr "Выходы: отметьте ниже"
+
+msgid "invoice Anna 3"
+msgstr "счёт Ане 3"
+
+msgid "receive"
+msgstr "получить"
+
+msgid "password"
+msgstr "пароль"
+
+msgid "theme"
+msgstr "тема"
+
+msgid "settings"
+msgstr "настройки"
+
+msgid "relays"
+msgstr "релеи"
+
+msgid "find coins"
+msgstr "найти монеты"
+
+msgid "board"
+msgstr "доска"
+
+msgid "send 2"
+msgstr "отправить 2"
+
+msgid "exchange"
+msgstr "биржа"
+
+msgid "contacts"
+msgstr "контакты"
+
+msgid "What can I do?"
+msgstr "Что можно сделать?"
+
+msgid "What the line can do"
+msgstr "Что умеет строка"
+
+msgid "Money"
+msgstr "Деньги"
+
+msgid "Keys"
+msgstr "Клавиши"
+
+msgid "Places of the wallet"
+msgstr "Разделы кошелька"
+
+msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
+msgstr "Tor и мосты: obfs4, Snowflake, WebTunnel"
+
+msgid "all settings"
+msgstr "все настройки"
+
+msgid "Ctrl F (or any letter on the main screen) puts you in the line · ↑ ↓ choose in the list · Enter opens · Esc closes."
+msgstr "Ctrl F (или любая буква на главном экране) — в строку · ↑ ↓ — выбор в списке · Enter — открыть · Esc — закрыть."
+
+msgid "appearance, colour, language"
+msgstr "оформление, цвет, язык"
+
+msgid "ask a contact for a sum: an invoice"
+msgstr "попросить сумму у контакта: счёт"
+
+msgid "the exchange via OrkoSwap"
+msgstr "биржа через OrkoSwap"
+
+msgid "look for money the wallet does not show"
+msgstr "поискать деньги, которых кошелёк не видит"
+
+msgid "Nostr servers for messages, payments and the board"
+msgstr "серверы Nostr для сообщений, платежей и доски"
+
+msgid "password, the 24 words and the backup"
+msgstr "пароль, 24 слова и резервная копия"
+
+msgid "the classifieds"
+msgstr "доска объявлений"
+
+msgid "the address book"
+msgstr "адресная книга"
+
+msgid "the Send window with the amount; you choose whom"
+msgstr "окно «Отправить» с суммой; кому — выберете сами"
+
+msgid "Type what you want in plain words, in English or Russian. The line says what it understood and opens the window that checks it: nothing is sent from the line itself. Press an example to try it."
+msgstr "Напишите обычными словами, по-русски или по-английски, что хотите сделать. Строка скажет, что поняла, и откроет окно, где это проверяется: из самой строки ничего не отправляется. Нажмите на пример, чтобы попробовать."
+
+msgid "your address and QR code"
+msgstr "ваш адрес и QR-код"
+
+msgid "the Send window, to the contact, with the amount"
+msgstr "окно «Отправить» — контакту, с суммой"

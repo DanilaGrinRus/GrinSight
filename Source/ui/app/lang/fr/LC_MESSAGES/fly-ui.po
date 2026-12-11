@@ -8217,3 +8217,93 @@ msgstr "Sorties : choisies par le portefeuille"
 
 msgid "Outputs: mark below"
 msgstr "Sorties : cochez ci-dessous"
+
+msgid "invoice Anna 3"
+msgstr "invoice Anna 3"
+
+msgid "receive"
+msgstr "receive"
+
+msgid "password"
+msgstr "password"
+
+msgid "theme"
+msgstr "theme"
+
+msgid "settings"
+msgstr "settings"
+
+msgid "relays"
+msgstr "relays"
+
+msgid "board"
+msgstr "board"
+
+msgid "send 2"
+msgstr "send 2"
+
+msgid "exchange"
+msgstr "exchange"
+
+msgid "contacts"
+msgstr "contacts"
+
+msgid "What can I do?"
+msgstr "Que puis-je faire ?"
+
+msgid "What the line can do"
+msgstr "Ce que la ligne sait faire"
+
+msgid "Money"
+msgstr "Argent"
+
+msgid "Keys"
+msgstr "Touches"
+
+msgid "Places of the wallet"
+msgstr "Sections du portefeuille"
+
+msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
+msgstr "Tor et ponts : obfs4, Snowflake, WebTunnel"
+
+msgid "all settings"
+msgstr "tous les réglages"
+
+msgid "Ctrl F (or any letter on the main screen) puts you in the line · ↑ ↓ choose in the list · Enter opens · Esc closes."
+msgstr "Ctrl F (ou n’importe quelle lettre sur l’écran principal) place dans la ligne · ↑ ↓ choisissent dans la liste · Entrée ouvre · Échap ferme."
+
+msgid "appearance, colour, language"
+msgstr "apparence, couleur, langue"
+
+msgid "ask a contact for a sum: an invoice"
+msgstr "demander une somme à un contact : une facture"
+
+msgid "the exchange via OrkoSwap"
+msgstr "l’échange via OrkoSwap"
+
+msgid "look for money the wallet does not show"
+msgstr "chercher l’argent que le portefeuille n’affiche pas"
+
+msgid "Nostr servers for messages, payments and the board"
+msgstr "serveurs Nostr pour les messages, les paiements et le tableau"
+
+msgid "password, the 24 words and the backup"
+msgstr "mot de passe, les 24 mots et la sauvegarde"
+
+msgid "the classifieds"
+msgstr "les petites annonces"
+
+msgid "the address book"
+msgstr "le carnet d’adresses"
+
+msgid "the Send window with the amount; you choose whom"
+msgstr "la fenêtre « Envoyer » avec le montant ; vous choisissez le destinataire"
+
+msgid "Type what you want in plain words, in English or Russian. The line says what it understood and opens the window that checks it: nothing is sent from the line itself. Press an example to try it."
+msgstr "Écrivez ce que vous voulez en mots simples, en anglais ou en russe. La ligne dit ce qu’elle a compris et ouvre la fenêtre qui le vérifie : rien n’est envoyé depuis la ligne elle-même. Appuyez sur un exemple pour l’essayer."
+
+msgid "your address and QR code"
+msgstr "votre adresse et le code QR"
+
+msgid "the Send window, to the contact, with the amount"
+msgstr "la fenêtre « Envoyer », au contact, avec le montant"

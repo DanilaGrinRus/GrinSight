@@ -1,0 +1,65 @@
+// 0.5.3B: what the line of commands can do, with examples: a press on one
+// puts it into the line, where the owner sees what it understood before
+// anything opens. Nothing is done from here.
+import { Theme } from "theme.slint";
+import { Heading, Muted } from "parts.slint";
+import { Sheet } from "flows.slint";
+import { Commands } from "flow.slint";
+
+component Example inherits Rectangle {
+    in property <string> words;
+    in property <string> does;
+    min-height: 40px;
+    border-radius: Theme.corner(10px);
+    background: touch.has-hover ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-label: root.words;
+    accessible-description: root.does;
+    accessible-action-default => { Commands.try(root.words); }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+        Rectangle {
+            horizontal-stretch: 0;
+            min-width: 170px;
+            Rectangle {
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                width: code.preferred-width + 16px;
+                height: 28px;
+                border-radius: 8px;
+                background: Theme.card;
+                border-width: 1px;
+                border-color: Theme.line-strong;
+                code := Text { text: root.words; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+        Text { text: root.does; color: Theme.muted; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Commands.try(root.words); } }
+}
+
+export component CommandsGuide inherits Sheet {
+    title: @tr("What the line can do");
+    card-width: 620px;
+    row-spacing: 6px;
+    Muted { text: @tr("Type what you want in plain words, in English or Russian. The line says what it understood and opens the window that checks it: nothing is sent from the line itself. Press an example to try it."); wrap: word-wrap; }
+    Heading { text: @tr("Money"); font-size: 15px; }
+    Example { words: @tr("pay Anna 1.5"); does: @tr("the Send window, to the contact, with the amount"); }
+    Example { words: @tr("send 2"); does: @tr("the Send window with the amount; you choose whom"); }
+    Example { words: @tr("invoice Anna 3"); does: @tr("ask a contact for a sum: an invoice"); }
+    Example { words: @tr("receive"); does: @tr("your address and QR code"); }
+    Example { words: @tr("find coins"); does: @tr("look for money the wallet does not show"); }
+    Heading { text: @tr("Places of the wallet"); font-size: 15px; }
+    Example { words: "Tor"; does: @tr("Tor and bridges: obfs4, Snowflake, WebTunnel"); }
+    Example { words: @tr("relays"); does: @tr("Nostr servers for messages, payments and the board"); }
+    Example { words: @tr("theme"); does: @tr("appearance, colour, language"); }
+    Example { words: @tr("password"); does: @tr("password, the 24 words and the backup"); }
+    Example { words: @tr("contacts"); does: @tr("the address book"); }
+    Example { words: @tr("board"); does: @tr("the classifieds"); }
+    Example { words: @tr("exchange"); does: @tr("the exchange via OrkoSwap"); }
+    Example { words: @tr("settings"); does: @tr("all settings"); }
+    Heading { text: @tr("Keys"); font-size: 15px; }
+    Muted { text: @tr("Ctrl F (or any letter on the main screen) puts you in the line · ↑ ↓ choose in the list · Enter opens · Esc closes."); wrap: word-wrap; }
+}

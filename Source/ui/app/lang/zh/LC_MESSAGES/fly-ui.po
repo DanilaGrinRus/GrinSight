@@ -8217,3 +8217,93 @@ msgstr "输出：由钱包选择"
 
 msgid "Outputs: mark below"
 msgstr "输出：在下方勾选"
+
+msgid "invoice Anna 3"
+msgstr "invoice Anna 3"
+
+msgid "receive"
+msgstr "receive"
+
+msgid "password"
+msgstr "password"
+
+msgid "theme"
+msgstr "theme"
+
+msgid "settings"
+msgstr "settings"
+
+msgid "relays"
+msgstr "relays"
+
+msgid "board"
+msgstr "board"
+
+msgid "send 2"
+msgstr "send 2"
+
+msgid "exchange"
+msgstr "exchange"
+
+msgid "contacts"
+msgstr "contacts"
+
+msgid "What can I do?"
+msgstr "我能做什么？"
+
+msgid "What the line can do"
+msgstr "命令行能做什么"
+
+msgid "Money"
+msgstr "资金"
+
+msgid "Keys"
+msgstr "按键"
+
+msgid "Places of the wallet"
+msgstr "钱包的各个部分"
+
+msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
+msgstr "Tor 和网桥：obfs4、Snowflake、WebTunnel"
+
+msgid "all settings"
+msgstr "全部设置"
+
+msgid "Ctrl F (or any letter on the main screen) puts you in the line · ↑ ↓ choose in the list · Enter opens · Esc closes."
+msgstr "Ctrl F（或在主界面直接输入字母）进入命令行 · ↑ ↓ 在列表中选择 · Enter 打开 · Esc 关闭。"
+
+msgid "appearance, colour, language"
+msgstr "外观、颜色、语言"
+
+msgid "ask a contact for a sum: an invoice"
+msgstr "向联系人请求一笔金额：发票"
+
+msgid "the exchange via OrkoSwap"
+msgstr "通过 OrkoSwap 兑换"
+
+msgid "look for money the wallet does not show"
+msgstr "查找钱包没有显示的资金"
+
+msgid "Nostr servers for messages, payments and the board"
+msgstr "用于消息、付款和公告板的 Nostr 服务器"
+
+msgid "password, the 24 words and the backup"
+msgstr "密码、24 个助记词和备份"
+
+msgid "the classifieds"
+msgstr "分类广告"
+
+msgid "the address book"
+msgstr "通讯录"
+
+msgid "the Send window with the amount; you choose whom"
+msgstr "带金额的「发送」窗口；收款人由您选择"
+
+msgid "Type what you want in plain words, in English or Russian. The line says what it understood and opens the window that checks it: nothing is sent from the line itself. Press an example to try it."
+msgstr "用英文或俄文的普通词语写下您想做的事。命令行会说明它理解了什么，并打开用于核对的窗口：命令行本身不会发送任何东西。点击示例试试。"
+
+msgid "your address and QR code"
+msgstr "您的地址和二维码"
+
+msgid "the Send window, to the contact, with the amount"
+msgstr "「发送」窗口，发给该联系人，附金额"

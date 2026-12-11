@@ -177,7 +177,7 @@ export component Dashboard inherits Rectangle {
                 VerticalLayout { alignment: center; horizontal-stretch: 0; WalletNameButton { text: root.shown-name; ink: Theme.text; font-size: 15px; font-weight: 600; } }
                 // 0.5.3: the cards and the setup again, beside the name
                 GuideButtons { words: root.width >= 1440px; }
-                VerticalLayout { alignment: center; horizontal-stretch: 1; flow-command := CommandLine { } }
+                // 0.5.3B: the line of commands moved to the middle of the screen
                 // 0.5.2B-ref: what is left of the width stays here, so the checks,
                 // the network and Tor sit together on the right and keep their place
                 Rectangle { horizontal-stretch: 1; min-width: 0px; }
@@ -381,6 +381,25 @@ export component Dashboard inherits Rectangle {
                             if root.contact-payments.length == 1: Rectangle { horizontal-stretch: 1; }
                         }
                     }
+                    // 0.5.3B: the line of commands in the middle of the screen, above
+                    // the feed, with the window that teaches it beside it
+                    HorizontalLayout {
+                        padding-top: 6px;
+                        padding-bottom: 6px;
+                        spacing: 10px;
+                        flow-command := CommandLine { horizontal-stretch: 1; }
+                        VerticalLayout {
+                            alignment: center;
+                            flow-guide := Btn {
+                                size: S;
+                                kind: tonal;
+                                leading-icon: Icons.ask;
+                                text: @tr("What can I do?");
+                                accessible-label: @tr("What the line can do");
+                                clicked => { Commands.open = false; Commands.guide = true; }
+                            }
+                        }
+                    }
                     // 0.5.2B-ref: the filters right after the word they belong to
                     HorizontalLayout {
                         spacing: 8px;
@@ -520,6 +539,12 @@ export component Dashboard inherits Rectangle {
         if Commands.open: TouchArea {
             y: flow-command.absolute-position.y - root.absolute-position.y + flow-command.height;
             height: parent.height - self.y;
+            clicked => { Commands.open = false; }
+        }
+        // 0.5.3B: the line is in the middle now: a press above it closes the list too
+        if Commands.open: TouchArea {
+            y: 0px;
+            height: flow-command.absolute-position.y - root.absolute-position.y;
             clicked => { Commands.open = false; }
         }
         if Commands.open: CommandPanel {

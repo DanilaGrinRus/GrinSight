@@ -13,6 +13,7 @@ import { ModulesWindow, ModulesApart } from "modules.slint";
 import { Welcome, WelcomeSheet } from "welcome.slint";
 import { Onboarding, OnboardingWindow, WaysSheet, InterfaceSheet } from "onboarding.slint";
 import { MySheet } from "my.slint";
+import { CommandsGuide } from "commands-guide.slint";
 import { RenameWalletSheet } from "wallet-name.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
@@ -1455,6 +1456,10 @@ export component App inherits Window {
             card-width: 720px;
             copy-words => { root.copy-words(); }
             close => { root.words-closed(); root.sheet = 0; }
+        }
+        // 0.5.3B: what the line of commands can do
+        if root.page == 1 && Commands.guide: CommandsGuide {
+            close => { Commands.guide = false; }
         }
         if root.page == 1 && root.sheet == 27: MySheet {
             address-groups: root.address-groups;

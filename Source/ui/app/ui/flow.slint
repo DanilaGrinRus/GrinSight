@@ -40,6 +40,15 @@ export global Commands {
     in-out property <int> settings-pane: -1;
     // a key that types a sign: the line takes it while nothing else is written
     pure callback printable(string) -> bool;
+    // 0.5.3B: the window that teaches what the line can do
+    in-out property <bool> guide;
+    public function try(words: string) {
+        root.guide = false;
+        root.text = words;
+        root.selected = 0;
+        root.open = true;
+        root.focus-ask += 1;
+    }
 }
 
 export global FlowSigns {

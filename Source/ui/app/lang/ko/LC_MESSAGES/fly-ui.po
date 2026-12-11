@@ -8217,3 +8217,93 @@ msgstr "출력: 지갑이 선택"
 
 msgid "Outputs: mark below"
 msgstr "출력: 아래에서 표시"
+
+msgid "invoice Anna 3"
+msgstr "invoice Anna 3"
+
+msgid "receive"
+msgstr "receive"
+
+msgid "password"
+msgstr "password"
+
+msgid "theme"
+msgstr "theme"
+
+msgid "settings"
+msgstr "settings"
+
+msgid "relays"
+msgstr "relays"
+
+msgid "board"
+msgstr "board"
+
+msgid "send 2"
+msgstr "send 2"
+
+msgid "exchange"
+msgstr "exchange"
+
+msgid "contacts"
+msgstr "contacts"
+
+msgid "What can I do?"
+msgstr "무엇을 할 수 있나요?"
+
+msgid "What the line can do"
+msgstr "입력줄로 할 수 있는 일"
+
+msgid "Money"
+msgstr "돈"
+
+msgid "Keys"
+msgstr "키"
+
+msgid "Places of the wallet"
+msgstr "지갑의 메뉴"
+
+msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
+msgstr "Tor와 브리지: obfs4, Snowflake, WebTunnel"
+
+msgid "all settings"
+msgstr "모든 설정"
+
+msgid "Ctrl F (or any letter on the main screen) puts you in the line · ↑ ↓ choose in the list · Enter opens · Esc closes."
+msgstr "Ctrl F(또는 메인 화면에서 아무 글자) 입력줄로 이동 · ↑ ↓ 목록에서 선택 · Enter 열기 · Esc 닫기."
+
+msgid "appearance, colour, language"
+msgstr "모양, 색상, 언어"
+
+msgid "ask a contact for a sum: an invoice"
+msgstr "연락처에 금액 요청: 청구서"
+
+msgid "the exchange via OrkoSwap"
+msgstr "OrkoSwap를 통한 교환"
+
+msgid "look for money the wallet does not show"
+msgstr "지갑에 보이지 않는 돈 찾기"
+
+msgid "Nostr servers for messages, payments and the board"
+msgstr "메시지, 결제, 게시판용 Nostr 서버"
+
+msgid "password, the 24 words and the backup"
+msgstr "비밀번호, 24개 단어, 백업"
+
+msgid "the classifieds"
+msgstr "게시판"
+
+msgid "the address book"
+msgstr "주소록"
+
+msgid "the Send window with the amount; you choose whom"
+msgstr "금액이 입력된 '보내기' 창; 받는 사람은 직접 선택"
+
+msgid "Type what you want in plain words, in English or Russian. The line says what it understood and opens the window that checks it: nothing is sent from the line itself. Press an example to try it."
+msgstr "원하는 것을 영어나 러시아어로 평범하게 입력하세요. 입력줄은 이해한 내용을 보여 주고 확인하는 창을 엽니다. 입력줄 자체에서는 아무것도 보내지 않습니다. 예시를 눌러 보세요."
+
+msgid "your address and QR code"
+msgstr "내 주소와 QR 코드"
+
+msgid "the Send window, to the contact, with the amount"
+msgstr "연락처와 금액이 입력된 '보내기' 창"

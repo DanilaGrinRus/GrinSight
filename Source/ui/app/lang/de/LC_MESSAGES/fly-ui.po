@@ -8217,3 +8217,93 @@ msgstr "Ausgänge: wählt die Wallet"
 
 msgid "Outputs: mark below"
 msgstr "Ausgänge: unten markieren"
+
+msgid "invoice Anna 3"
+msgstr "invoice Anna 3"
+
+msgid "receive"
+msgstr "receive"
+
+msgid "password"
+msgstr "password"
+
+msgid "theme"
+msgstr "theme"
+
+msgid "settings"
+msgstr "settings"
+
+msgid "relays"
+msgstr "relays"
+
+msgid "board"
+msgstr "board"
+
+msgid "send 2"
+msgstr "send 2"
+
+msgid "exchange"
+msgstr "exchange"
+
+msgid "contacts"
+msgstr "contacts"
+
+msgid "What can I do?"
+msgstr "Was kann ich tun?"
+
+msgid "What the line can do"
+msgstr "Was die Zeile kann"
+
+msgid "Money"
+msgstr "Geld"
+
+msgid "Keys"
+msgstr "Tasten"
+
+msgid "Places of the wallet"
+msgstr "Bereiche der Wallet"
+
+msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
+msgstr "Tor und Brücken: obfs4, Snowflake, WebTunnel"
+
+msgid "all settings"
+msgstr "alle Einstellungen"
+
+msgid "Ctrl F (or any letter on the main screen) puts you in the line · ↑ ↓ choose in the list · Enter opens · Esc closes."
+msgstr "Ctrl F (oder ein beliebiger Buchstabe auf dem Hauptbildschirm) führt in die Zeile · ↑ ↓ wählen in der Liste · Enter öffnet · Esc schließt."
+
+msgid "appearance, colour, language"
+msgstr "Darstellung, Farbe, Sprache"
+
+msgid "ask a contact for a sum: an invoice"
+msgstr "einen Kontakt um einen Betrag bitten: eine Rechnung"
+
+msgid "the exchange via OrkoSwap"
+msgstr "der Tausch über OrkoSwap"
+
+msgid "look for money the wallet does not show"
+msgstr "Geld suchen, das die Wallet nicht zeigt"
+
+msgid "Nostr servers for messages, payments and the board"
+msgstr "Nostr-Server für Nachrichten, Zahlungen und das Brett"
+
+msgid "password, the 24 words and the backup"
+msgstr "Passwort, die 24 Wörter und die Sicherung"
+
+msgid "the classifieds"
+msgstr "die Kleinanzeigen"
+
+msgid "the address book"
+msgstr "das Adressbuch"
+
+msgid "the Send window with the amount; you choose whom"
+msgstr "das Fenster «Senden» mit dem Betrag; an wen, wählen Sie selbst"
+
+msgid "Type what you want in plain words, in English or Russian. The line says what it understood and opens the window that checks it: nothing is sent from the line itself. Press an example to try it."
+msgstr "Schreiben Sie in einfachen Worten, auf Englisch oder Russisch, was Sie wollen. Die Zeile sagt, was sie verstanden hat, und öffnet das Fenster, das es prüft: aus der Zeile selbst wird nichts gesendet. Tippen Sie auf ein Beispiel, um es zu probieren."
+
+msgid "your address and QR code"
+msgstr "Ihre Adresse und der QR-Code"
+
+msgid "the Send window, to the contact, with the amount"
+msgstr "das Fenster «Senden», an den Kontakt, mit dem Betrag"

@@ -8217,3 +8217,93 @@ msgstr "出力：ウォレットが選ぶ"
 
 msgid "Outputs: mark below"
 msgstr "出力：下で選ぶ"
+
+msgid "invoice Anna 3"
+msgstr "invoice Anna 3"
+
+msgid "receive"
+msgstr "receive"
+
+msgid "password"
+msgstr "password"
+
+msgid "theme"
+msgstr "theme"
+
+msgid "settings"
+msgstr "settings"
+
+msgid "relays"
+msgstr "relays"
+
+msgid "board"
+msgstr "board"
+
+msgid "send 2"
+msgstr "send 2"
+
+msgid "exchange"
+msgstr "exchange"
+
+msgid "contacts"
+msgstr "contacts"
+
+msgid "What can I do?"
+msgstr "何ができる？"
+
+msgid "What the line can do"
+msgstr "入力欄でできること"
+
+msgid "Money"
+msgstr "お金"
+
+msgid "Keys"
+msgstr "キー"
+
+msgid "Places of the wallet"
+msgstr "ウォレットの各画面"
+
+msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
+msgstr "Tor とブリッジ：obfs4、Snowflake、WebTunnel"
+
+msgid "all settings"
+msgstr "すべての設定"
+
+msgid "Ctrl F (or any letter on the main screen) puts you in the line · ↑ ↓ choose in the list · Enter opens · Esc closes."
+msgstr "Ctrl F（またはメイン画面で文字を入力）で入力欄へ · ↑ ↓ で一覧から選択 · Enter で開く · Esc で閉じる。"
+
+msgid "appearance, colour, language"
+msgstr "外観、色、言語"
+
+msgid "ask a contact for a sum: an invoice"
+msgstr "連絡先に金額を求める：請求書"
+
+msgid "the exchange via OrkoSwap"
+msgstr "OrkoSwap 経由の取引所"
+
+msgid "look for money the wallet does not show"
+msgstr "ウォレットに表示されないお金を探す"
+
+msgid "Nostr servers for messages, payments and the board"
+msgstr "メッセージ・支払い・掲示板用の Nostr サーバー"
+
+msgid "password, the 24 words and the backup"
+msgstr "パスワード、24 語、バックアップ"
+
+msgid "the classifieds"
+msgstr "掲示板"
+
+msgid "the address book"
+msgstr "アドレス帳"
+
+msgid "the Send window with the amount; you choose whom"
+msgstr "金額入りの「送金」画面。宛先は自分で選ぶ"
+
+msgid "Type what you want in plain words, in English or Russian. The line says what it understood and opens the window that checks it: nothing is sent from the line itself. Press an example to try it."
+msgstr "やりたいことを英語かロシア語の普通の言葉で入力してください。入力欄は理解した内容を示し、確認する画面を開きます。入力欄から直接送ることはありません。例を押して試せます。"
+
+msgid "your address and QR code"
+msgstr "自分のアドレスと QR コード"
+
+msgid "the Send window, to the contact, with the amount"
+msgstr "連絡先と金額入りの「送金」画面"
