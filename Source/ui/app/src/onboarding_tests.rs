@@ -36,7 +36,7 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
     // a narrow window tall enough that the lowest switch is laid out: what is
     // scrolled away keeps its old state until it is drawn
     // 0.5.3B: taller, for the interface and the name on the card above the switches
-    for (width, height) in [(1100u32, 1100u32), (360, 1600)] {
+    for (width, height) in [(1100u32, 1000u32), (360, 1600)] {
         window.set_size(PhysicalSize::new(width, height));
         let paint = || {
             let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
@@ -82,9 +82,7 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
         press(&app, "Everything through Tor")?;
         paint();
         assert!(!onboarding.get_direct() && onboarding.get_chain());
-        // 0.5.3B: the switch is below the fold now (the interface and the card
-        // name come first); it is there in the window's source with Tor on
-        assert!(include_str!("../ui/onboarding.slint").contains("if !Onboarding.direct: Check {\n                            text: @tr(\"Start loading blocks right away\");"));
+        assert!(shown(&app, "Start loading blocks right away"));
 
         // the contact is published only with a key
         press(&app, "Create a Nostr key: one click")?;

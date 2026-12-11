@@ -257,7 +257,8 @@ export component OnboardingWindow inherits Rectangle {
     TouchArea { }
     card := Rectangle {
         width: root.wide ? min(820px, root.width - 48px) : root.width;
-        height: root.wide ? min(680px, root.height - 32px) : root.height;
+        // 0.5.3B: taller, for the interface and the card name on the step of choices
+        height: root.wide ? min(880px, root.height - 32px) : root.height;
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
         background: Theme.bg;
