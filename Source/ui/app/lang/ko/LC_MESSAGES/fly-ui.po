@@ -8184,12 +8184,6 @@ msgstr "내 주소, 키와 백업"
 msgid "Backup"
 msgstr "백업"
 
-msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file here."
-msgstr "24개 단어로 코인과 결제 주소를 되찾을 수 있습니다. 단어로 되찾을 수 없는 것은 여기서 파일로 저장할 수 있습니다."
-
-msgid "Payment Tor address"
-msgstr "Tor 결제 주소"
-
 msgid "Wallet settings"
 msgstr "지갑 설정"
 
@@ -8322,3 +8316,18 @@ msgstr "Nostr에 연결 중…"
 
 msgid "the Nostr relays do not answer"
 msgstr "Nostr 릴레이가 응답하지 않음"
+
+msgid "Card"
+msgstr "명함"
+
+msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
+msgstr "24개 단어로 코인과 결제 주소를 되찾을 수 있습니다. 단어로 되찾을 수 없는 것은 파일로 저장할 수 있습니다."
+
+msgid "Backup…"
+msgstr "백업…"
+
+msgid "Payment address"
+msgstr "결제 주소"
+
+msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
+msgstr "파일에 넣을 것을 고르세요. 결제 주소는 저장하지 않습니다: 24개 단어로 되찾을 수 있습니다."

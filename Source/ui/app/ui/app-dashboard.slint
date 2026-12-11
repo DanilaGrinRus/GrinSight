@@ -12,7 +12,7 @@ import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, Con
 import { MyContactCard } from "contact-card.slint";
 import { ModulesWindow, ModulesApart } from "modules.slint";
 import { Welcome, WelcomeSheet } from "welcome.slint";
-import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
+import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill, FlowSigns } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
 import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
@@ -467,12 +467,16 @@ export component Dashboard inherits Rectangle {
                         // 0.5.3B: «People» only where there is room for it and the four ways
                         if root.width >= 1100px: Text { text: @tr("People"); color: Theme.muted; font-size: 13px; font-weight: 600; vertical-alignment: center; }
                         Rectangle { horizontal-stretch: 1; }
-                        // 0.5.3 (N3): group conversations
-                        VerticalLayout { alignment: center; Btn { size: S; kind: text; text: @tr("Address book"); clicked => { root.open(14); } } }
-                        VerticalLayout { alignment: center; Btn { size: S; kind: text; text: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } } }
-                        // 0.5.3B: the board at its listings, and what is this wallet's own
-                        VerticalLayout { alignment: center; Btn { size: S; kind: text; text: @tr("Board"); clicked => { Marketplace.people = false; Marketplace.modules-view = 1; Marketplace.modules-open = true; Marketplace.pick(1); } } }
-                        VerticalLayout { alignment: center; Btn { size: S; kind: text; text: @tr("My"); accessible-label: @tr("My address, key and backup"); clicked => { root.open(27); } } }
+                        // 0.5.3B: signs, not words, so that all fit: the address book, the
+                        // groups, the board at its listings, the contact card, what is mine
+                        HorizontalLayout {
+                            spacing: 6px;
+                            IconBtn { sign: FlowSigns.people; says: @tr("Address book"); clicked => { root.open(14); } }
+                            IconBtn { sign: FlowSigns.groups; says: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } }
+                            IconBtn { sign: FlowSigns.board; says: @tr("Board"); clicked => { Marketplace.people = false; Marketplace.modules-view = 1; Marketplace.modules-open = true; Marketplace.pick(1); } }
+                            IconBtn { sign: Icons.contact-card; says: @tr("My contact card"); clicked => { root.open(23); } }
+                            IconBtn { sign: Icons.key; says: @tr("My address, key and backup"); clicked => { root.open(27); } }
+                        }
                         flow-add-contact := IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
                     }
                     for c[i] in root.contacts: Rectangle {

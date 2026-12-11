@@ -8184,12 +8184,6 @@ msgstr "自分のアドレス、鍵とバックアップ"
 msgid "Backup"
 msgstr "バックアップ"
 
-msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file here."
-msgstr "24 語でコインと支払いアドレスは戻ります。戻らないものはここでファイルに保存できます。"
-
-msgid "Payment Tor address"
-msgstr "Tor 支払いアドレス"
-
 msgid "Wallet settings"
 msgstr "ウォレットの設定"
 
@@ -8322,3 +8316,18 @@ msgstr "Nostr に接続中…"
 
 msgid "the Nostr relays do not answer"
 msgstr "Nostr リレーが応答しない"
+
+msgid "Card"
+msgstr "名刺"
+
+msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
+msgstr "24 語でコインと支払いアドレスは戻ります。戻らないものはファイルに保存できます。"
+
+msgid "Backup…"
+msgstr "バックアップ…"
+
+msgid "Payment address"
+msgstr "支払いアドレス"
+
+msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
+msgstr "ファイルに入れるものを選んでください。支払いアドレスは保存しません：24 語で戻ります。"

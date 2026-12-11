@@ -95,6 +95,12 @@ pub(super) fn attach(app: &App) {
 }
 
 fn limit_precision(typed: &str) -> String {
+    // 0.5.3B: «05» is «0.5»: after a leading 0 a digit means a fraction
+    let typed = match typed.strip_prefix('0') {
+        Some(rest) if rest.starts_with(|c: char| c.is_ascii_digit()) && !typed.contains(['.', ',']) => format!("0.{rest}"),
+        _ => typed.to_owned(),
+    };
+    let typed = typed.as_str();
     let mut after_separator = false;
     let mut digits = 0u8;
     typed.chars().filter(|ch| {

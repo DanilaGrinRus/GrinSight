@@ -4329,12 +4329,6 @@ msgstr "Мой адрес, ключ и резервная копия"
 msgid "Backup"
 msgstr "Резервная копия"
 
-msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file here."
-msgstr "24 слова возвращают монеты и платёжный адрес. То, что они не возвращают, можно сохранить здесь в файл."
-
-msgid "Payment Tor address"
-msgstr "Платёжный Tor-адрес"
-
 msgid "Wallet settings"
 msgstr "Настройки кошелька"
 
@@ -4466,3 +4460,18 @@ msgstr "подключаемся к Nostr…"
 
 msgid "the Nostr relays do not answer"
 msgstr "релеи Nostr не отвечают"
+
+msgid "Card"
+msgstr "Визитка"
+
+msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
+msgstr "24 слова возвращают монеты и платёжный адрес. То, что они не возвращают, можно сохранить в файл."
+
+msgid "Backup…"
+msgstr "Резервная копия…"
+
+msgid "Payment address"
+msgstr "Платёжный адрес"
+
+msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
+msgstr "Выберите, что положить в файл. Платёжный адрес не сохраняется: его возвращают 24 слова."

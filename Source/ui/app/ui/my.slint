@@ -1,70 +1,154 @@
-// 0.5.3B «My»: what is this wallet's own, in one place: the payment address
-// and the message key with the contact card, and a backup of what the 24
-// words do not bring back. The file goes where its owner chooses; sealed
-// with the wallet's password, or open, as asked. The message key goes only
-// into a sealed file.
-import { Theme, Files } from "theme.slint";
-import { Btn, BtnKind, Choice, Heading, Muted } from "parts.slint";
-import { Field, Sheet } from "flows.slint";
-import { RequisitesCard } from "app-cards.slint";
+// 0.5.3B «My»: what is this wallet's own, in one place. First the contact
+// card: the name, the message key and the payment address, copied or shown
+// as a QR code. Then «Backup…»: a window of its own with what to save. The
+// payment address is not saved: the 24 words bring it back. The file goes
+// where its owner chooses, sealed with the wallet's password or open; the
+// message key goes only into a sealed file.
+import { Theme, Files, Settings, Device } from "theme.slint";
+import { Btn, BtnKind, Choice, Heading, Muted, Icon, Icons } from "parts.slint";
+import { Field, Sheet, QrView } from "flows.slint";
 
 export component MySheet inherits Sheet {
-    in property <[string]> address-groups;
+    in property <string> wallet-name;
     in property <string> address-full;
     in property <string> phrase;
-    in property <string> phrase-label;
     in property <bool> identity-made;
     in property <bool> busy;
     in property <string> note;
+    pure callback make-link(string, string, string) -> string;
     callback make-identity();
     callback show-contact-card();
     // contacts, message key, payment address, settings, sealed, wallet password
     callback backup(bool, bool, bool, bool, bool, string);
+    private property <string> name: Settings.card-name != "" ? Settings.card-name : root.wallet-name;
+    private property <string> link: root.identity-made && root.phrase != "" ? root.make-link(root.name, root.phrase, root.address-full) : "";
+    private property <bool> qr;
+    private property <bool> copied;
+    // the second window: what the backup holds
+    private property <bool> backing;
     property <bool> with-contacts: true;
     property <bool> with-key: root.identity-made;
-    property <bool> with-address: true;
     property <bool> with-settings: true;
     property <bool> sealed: true;
     property <string> wallet-password;
-    // the message key is never written into an open file
-    private property <bool> ready: (root.with-contacts || root.with-key || root.with-address || root.with-settings)
+    private property <bool> ready: (root.with-contacts || root.with-key || root.with-settings)
         && (!root.sealed || root.wallet-password != "") && (!root.with-key || (root.sealed && root.wallet-password != ""));
-    title: @tr("My");
-    row-spacing: 8px;
-    RequisitesCard {
-        public-only: true;
-        narrow: true;
-        address-columns: 4;
-        address-groups: root.address-groups;
-        address-full: root.address-full;
-        phrase: root.phrase;
-        phrase-label: root.phrase-label;
-        identity-made: root.identity-made;
-        make-identity => { root.make-identity(); }
-        show-contact-card => { root.show-contact-card(); }
-    }
-    Heading { text: @tr("Backup"); font-size: 15px; }
-    Muted { text: @tr("The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file here."); wrap: word-wrap; }
-    Choice { text: @tr("Address book"); chosen: root.with-contacts; clicked => { root.with-contacts = !root.with-contacts; } }
-    if root.identity-made: Choice { text: @tr("Message key"); chosen: root.with-key; clicked => { root.with-key = !root.with-key; if root.with-key { root.sealed = true; } } }
-    Choice { text: @tr("Payment Tor address"); chosen: root.with-address; clicked => { root.with-address = !root.with-address; } }
-    Choice { text: @tr("Wallet settings"); chosen: root.with-settings; clicked => { root.with-settings = !root.with-settings; } }
-    Rectangle { height: 1px; background: Theme.line; }
-    Choice { text: @tr("Encrypt the file with the wallet password"); chosen: root.sealed; clicked => { root.sealed = !root.sealed; } }
-    if !root.sealed && root.with-key: Text { text: @tr("The message key is saved only into an encrypted file."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-    if !root.sealed: Text { text: @tr("Without encryption whoever gets the file reads everything in it."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-    if root.sealed || root.with-key: Field { label: @tr("Wallet password"); secret: true; text <=> root.wallet-password; input-height: 42px; }
-    Btn {
-        kind: BtnKind.primary;
-        busy: root.busy;
-        busy-text: @tr("Saving…");
-        text: @tr("Save a backup…");
-        enabled: root.ready && !root.busy;
-        clicked => {
-            root.backup(root.with-contacts, root.with-key && root.identity-made, root.with-address, root.with-settings, root.sealed, root.wallet-password);
-            root.wallet-password = "";
+    title: root.backing ? @tr("Backup") : @tr("My");
+    row-spacing: 10px;
+
+    // the contact card
+    if !root.backing: Rectangle {
+        border-radius: Theme.corner(18px);
+        border-width: 1px;
+        border-color: Theme.accent.with-alpha(0.45);
+        background: @linear-gradient(135deg, Theme.soft 0%, Theme.card 60%, Theme.bg 100%);
+        clip: true;
+        Rectangle { x: 0px; y: 0px; width: parent.width; height: 4px; background: Theme.accent; }
+        VerticalLayout {
+            padding: 18px;
+            padding-top: 22px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 12px;
+                Rectangle {
+                    width: 44px; height: 44px;
+                    border-radius: 22px;
+                    background: Theme.accent;
+                    Icon { x: 10px; y: 10px; sign: Icons.person; size: 24px; tint: Theme.on-accent; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    Text { text: root.name; color: Theme.text; font-size: 20px; font-weight: 800; overflow: elide; }
+                    Text { text: @tr("My contact card"); color: Theme.muted; font-size: 12px; }
+                }
+            }
+            if root.identity-made: VerticalLayout {
+                spacing: 2px;
+                Text { text: @tr("Message key"); color: Theme.muted; font-size: 11px; font-weight: 600; }
+                Text { text: root.phrase; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; }
+            }
+            if root.address-full != "": VerticalLayout {
+                spacing: 2px;
+                Text { text: @tr("Payment address"); color: Theme.muted; font-size: 11px; font-weight: 600; }
+                Text { text: root.address-full; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; }
+            }
+            if !root.identity-made: HorizontalLayout {
+                alignment: start;
+                Btn { kind: BtnKind.primary; size: S; text: @tr("Create a message key"); clicked => { root.make-identity(); } }
+            }
+            if root.qr && root.link != "": HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 240px;
+                    height: self.width;
+                    background: white;
+                    border-radius: Theme.corner(14px);
+                    QrView { x: 10px; y: 10px; width: parent.width - 20px; text: root.link; max-side: parent.width - 20px; allow-save: false; }
+                }
+            }
         }
     }
+    if !root.backing: HorizontalLayout {
+        spacing: 8px;
+        Btn {
+            kind: BtnKind.primary;
+            horizontal-stretch: 1;
+            text: root.copied ? @tr("Copied") : @tr("Copy the card");
+            enabled: root.link != "";
+            clicked => { copy-link.select-all(); copy-link.copy(); copy-link.clear-selection(); root.copied = true; }
+        }
+        Btn {
+            horizontal-stretch: 1;
+            leading-icon: Icons.qr;
+            text: root.qr ? @tr("Hide the QR code") : @tr("QR code");
+            enabled: root.link != "";
+            clicked => { root.qr = !root.qr; }
+        }
+        Btn {
+            horizontal-stretch: 1;
+            leading-icon: Icons.contact-card;
+            text: @tr("Card");
+            accessible-label: @tr("My contact card");
+            clicked => { root.show-contact-card(); }
+        }
+    }
+    if !root.backing: Rectangle { height: 1px; background: Theme.line; }
+    if !root.backing: Muted { text: @tr("The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."); wrap: word-wrap; }
+    if !root.backing: Btn {
+        leading-icon: Icons.file-text;
+        text: @tr("Backup…");
+        clicked => { root.backing = true; }
+    }
+
+    // the window of the backup: what is saved, and how
+    if root.backing: Muted { text: @tr("Choose what goes into the file. The payment address is not saved: the 24 words bring it back."); wrap: word-wrap; }
+    if root.backing: Choice { text: @tr("Address book"); chosen: root.with-contacts; clicked => { root.with-contacts = !root.with-contacts; } }
+    if root.backing && root.identity-made: Choice { text: @tr("Message key"); chosen: root.with-key; clicked => { root.with-key = !root.with-key; if root.with-key { root.sealed = true; } } }
+    if root.backing: Choice { text: @tr("Wallet settings"); chosen: root.with-settings; clicked => { root.with-settings = !root.with-settings; } }
+    if root.backing: Rectangle { height: 1px; background: Theme.line; }
+    if root.backing: Choice { text: @tr("Encrypt the file with the wallet password"); chosen: root.sealed; clicked => { root.sealed = !root.sealed; } }
+    if root.backing && !root.sealed && root.with-key: Text { text: @tr("The message key is saved only into an encrypted file."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    if root.backing && !root.sealed: Text { text: @tr("Without encryption whoever gets the file reads everything in it."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    if root.backing && (root.sealed || root.with-key): Field { label: @tr("Wallet password"); secret: true; text <=> root.wallet-password; input-height: 42px; }
+    if root.backing: HorizontalLayout {
+        spacing: 8px;
+        Btn {
+            kind: BtnKind.primary;
+            horizontal-stretch: 1;
+            busy: root.busy;
+            busy-text: @tr("Saving…");
+            text: @tr("Save a backup…");
+            enabled: root.ready && !root.busy;
+            clicked => {
+                root.backup(root.with-contacts, root.with-key && root.identity-made, false, root.with-settings, root.sealed, root.wallet-password);
+                root.wallet-password = "";
+            }
+        }
+        Btn { text: @tr("Back"); clicked => { root.backing = false; root.wallet-password = ""; } }
+    }
     if root.note != "": Muted { text: root.note; wrap: word-wrap; }
-    if Files.export-kind == "book" && Files.export-note != "": Muted { text: Files.export-note; wrap: word-wrap; }
+    if root.backing && Files.export-kind == "book" && Files.export-note != "": Muted { text: Files.export-note; wrap: word-wrap; }
+    copy-link := TextInput { text: root.link; read-only: true; width: 0px; height: 0px; visible: false; }
 }

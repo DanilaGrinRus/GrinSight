@@ -128,13 +128,13 @@ export component MyContactCard inherits Sheet {
                     alignment: start;
                     HorizontalLayout {
                         alignment: center;
+                        // 0.5.3B: a fixed square, large enough for a phone's camera
                         Rectangle {
+                            width: root.wide ? 210px : 240px;
+                            height: self.width;
                             background: white;
                             border-radius: Theme.corner(14px);
-                            VerticalLayout {
-                                padding: 10px;
-                                QrView { text: root.link; max-side: root.wide ? 180px : 220px; }
-                            }
+                            QrView { x: 10px; y: 10px; width: parent.width - 20px; text: root.link; max-side: parent.width - 20px; allow-save: false; }
                         }
                     }
                 }
@@ -170,8 +170,15 @@ export component MyContactCard inherits Sheet {
                 enabled: root.link != "";
                 clicked => { Files.export("card", root.link); }
             }
+            Btn {
+                horizontal-stretch: 1;
+                text: @tr("QR code to a file");
+                enabled: root.link != "";
+                clicked => { Files.export("qr", root.link); }
+            }
         }
         if root.file-note != "": Muted { text: root.file-note; font-size: 12px; wrap: word-wrap; }
+        if Files.export-kind == "qr" && Files.export-note != "": Muted { text: Files.export-note; font-size: 12px; wrap: word-wrap; }
         Muted { text: @tr("The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."); font-size: 12px; }
         Muted { text: @tr("The card holds only public details. Still compare the six check words in person or by phone."); font-size: 12px; }
     }

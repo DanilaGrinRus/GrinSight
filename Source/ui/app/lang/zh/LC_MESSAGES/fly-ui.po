@@ -8184,12 +8184,6 @@ msgstr "我的地址、密钥和备份"
 msgid "Backup"
 msgstr "备份"
 
-msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file here."
-msgstr "24 个助记词可以恢复币和收款地址。它们恢复不了的内容可以在这里保存到文件。"
-
-msgid "Payment Tor address"
-msgstr "Tor 收款地址"
-
 msgid "Wallet settings"
 msgstr "钱包设置"
 
@@ -8322,3 +8316,18 @@ msgstr "正在连接 Nostr…"
 
 msgid "the Nostr relays do not answer"
 msgstr "Nostr 中继没有响应"
+
+msgid "Card"
+msgstr "名片"
+
+msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
+msgstr "24 个助记词可以恢复币和收款地址。它们恢复不了的内容可以保存到文件。"
+
+msgid "Backup…"
+msgstr "备份…"
+
+msgid "Payment address"
+msgstr "收款地址"
+
+msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
+msgstr "选择要放进文件的内容。收款地址不会保存：24 个助记词可以恢复它。"

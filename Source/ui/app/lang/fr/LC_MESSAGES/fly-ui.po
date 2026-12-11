@@ -8184,12 +8184,6 @@ msgstr "Mon adresse, ma clé et la sauvegarde"
 msgid "Backup"
 msgstr "Sauvegarde"
 
-msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file here."
-msgstr "Les 24 mots ramènent les pièces et l’adresse de paiement. Ce qu’ils ne ramènent pas peut être enregistré ici dans un fichier."
-
-msgid "Payment Tor address"
-msgstr "Adresse de paiement Tor"
-
 msgid "Wallet settings"
 msgstr "Réglages du portefeuille"
 
@@ -8322,3 +8316,18 @@ msgstr "connexion à Nostr…"
 
 msgid "the Nostr relays do not answer"
 msgstr "les relais Nostr ne répondent pas"
+
+msgid "Card"
+msgstr "Carte"
+
+msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
+msgstr "Les 24 mots ramènent les pièces et l’adresse de paiement. Ce qu’ils ne ramènent pas peut être enregistré dans un fichier."
+
+msgid "Backup…"
+msgstr "Sauvegarde…"
+
+msgid "Payment address"
+msgstr "Adresse de paiement"
+
+msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
+msgstr "Choisissez ce qui va dans le fichier. L’adresse de paiement n’est pas enregistrée : les 24 mots la ramènent."

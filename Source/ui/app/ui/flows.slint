@@ -1619,6 +1619,8 @@ export component SendSheet inherits Sheet {
         filter-edit(value) => {
             root.share = "";
             root.share-valid = true;
+            // 0.5.3B: a 0 typed first is a fraction: the point comes after it
+            if value == "0" && root.amount == "" { return "0."; }
             return root.limit-precision(value);
         }
     }
@@ -1695,6 +1697,11 @@ export component SendSheet inherits Sheet {
         }
         flow-includes-fee := ToggleChip { text: @tr("Fee from amount"); selected: root.includes-fee; enabled: !root.busy; clicked => { root.includes-fee = !root.includes-fee; } }
         flow-auto-fee := ToggleChip { text: @tr("Automatic fee"); selected: root.auto-fee; enabled: !root.busy; clicked => { root.auto-fee = !root.auto-fee; } }
+    }
+    // the outputs on a line of their own: the three did not fit in one
+    if Theme.flow && !root.compact: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
         flow-outputs := ToggleChip {
             text: !root.choosing ? @tr("Outputs: by the wallet") : root.picked-sum != "" ? @tr("Chosen: ") + root.picked-sum + " GRIN" : @tr("Outputs: mark below");
             accessible-label: root.choosing ? @tr("Let the wallet choose the outputs") : @tr("Choose the outputs to pay with");
