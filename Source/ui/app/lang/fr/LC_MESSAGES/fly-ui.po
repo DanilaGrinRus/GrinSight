@@ -8483,3 +8483,39 @@ msgstr "Tor est désactivé : les paiements vont directement aux nœuds, qui voi
 
 msgid "Compare the check code with a new contact"
 msgstr "Comparer le code de vérification avec un nouveau contact"
+
+msgid "Members and name"
+msgstr "Membres et nom"
+
+msgid "Save and tell the members"
+msgstr "Enregistrer et prévenir les membres"
+
+msgid "Leave the group? The members get a notice, and the group goes from your list."
+msgstr "Quitter le groupe ? Les membres reçoivent un avis et le groupe disparaît de votre liste."
+
+msgid "not in this build"
+msgstr "absent de cette version"
+
+msgid "Leave the group"
+msgstr "Quitter le groupe"
+
+msgid "I2P: being made"
+msgstr "I2P : en cours"
+
+msgid "The members get a notice with the new name and members. Members who are not your contacts stay in the group."
+msgstr "Les membres reçoivent un avis avec le nouveau nom et les membres. Ceux qui ne sont pas vos contacts restent dans le groupe."
+
+msgid "Leave"
+msgstr "Quitter"
+
+#. runtime
+msgid "You"
+msgstr "Vous"
+
+#. runtime
+msgid "{} left the group"
+msgstr "{} a quitté le groupe"
+
+#. runtime
+msgid "{} changed the name or the members of the group"
+msgstr "{} a changé le nom ou les membres du groupe"

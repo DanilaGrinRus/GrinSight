@@ -8483,3 +8483,39 @@ msgstr "Tor はオフです。支払いはノードへ直接送られ、ノー�
 
 msgid "Compare the check code with a new contact"
 msgstr "新しい連絡先と確認コードを照合"
+
+msgid "Members and name"
+msgstr "メンバーと名前"
+
+msgid "Save and tell the members"
+msgstr "保存してメンバーに知らせる"
+
+msgid "Leave the group? The members get a notice, and the group goes from your list."
+msgstr "グループを抜けますか？メンバーに通知が届き、グループはあなたの一覧から消えます。"
+
+msgid "not in this build"
+msgstr "このビルドにはありません"
+
+msgid "Leave the group"
+msgstr "グループを抜ける"
+
+msgid "I2P: being made"
+msgstr "I2P：開発中"
+
+msgid "The members get a notice with the new name and members. Members who are not your contacts stay in the group."
+msgstr "メンバーには新しい名前とメンバーの通知が届きます。連絡先にないメンバーはグループに残ります。"
+
+msgid "Leave"
+msgstr "抜ける"
+
+#. runtime
+msgid "You"
+msgstr "あなた"
+
+#. runtime
+msgid "{} left the group"
+msgstr "{} がグループを抜けました"
+
+#. runtime
+msgid "{} changed the name or the members of the group"
+msgstr "{} がグループの名前かメンバーを変更しました"

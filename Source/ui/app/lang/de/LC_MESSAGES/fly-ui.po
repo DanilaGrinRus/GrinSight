@@ -8483,3 +8483,39 @@ msgstr "Tor ist aus: Zahlungen gehen direkt an die Knoten, und diese sehen die A
 
 msgid "Compare the check code with a new contact"
 msgstr "Prüfcode mit einem neuen Kontakt vergleichen"
+
+msgid "Members and name"
+msgstr "Mitglieder und Name"
+
+msgid "Save and tell the members"
+msgstr "Speichern und den Mitgliedern mitteilen"
+
+msgid "Leave the group? The members get a notice, and the group goes from your list."
+msgstr "Die Gruppe verlassen? Die Mitglieder erhalten einen Hinweis, und die Gruppe verschwindet aus Ihrer Liste."
+
+msgid "not in this build"
+msgstr "nicht in diesem Build"
+
+msgid "Leave the group"
+msgstr "Gruppe verlassen"
+
+msgid "I2P: being made"
+msgstr "I2P: in Arbeit"
+
+msgid "The members get a notice with the new name and members. Members who are not your contacts stay in the group."
+msgstr "Die Mitglieder erhalten einen Hinweis mit dem neuen Namen und den Mitgliedern. Mitglieder, die nicht Ihre Kontakte sind, bleiben in der Gruppe."
+
+msgid "Leave"
+msgstr "Verlassen"
+
+#. runtime
+msgid "You"
+msgstr "Sie"
+
+#. runtime
+msgid "{} left the group"
+msgstr "{} hat die Gruppe verlassen"
+
+#. runtime
+msgid "{} changed the name or the members of the group"
+msgstr "{} hat den Namen oder die Mitglieder der Gruppe geändert"

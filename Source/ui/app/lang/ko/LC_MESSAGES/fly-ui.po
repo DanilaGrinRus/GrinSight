@@ -8483,3 +8483,39 @@ msgstr "Tor가 꺼져 있습니다. 결제가 노드로 직접 가며, 노드는
 
 msgid "Compare the check code with a new contact"
 msgstr "새 연락처와 확인 코드 비교"
+
+msgid "Members and name"
+msgstr "멤버와 이름"
+
+msgid "Save and tell the members"
+msgstr "저장하고 멤버에게 알리기"
+
+msgid "Leave the group? The members get a notice, and the group goes from your list."
+msgstr "그룹을 나갈까요? 멤버에게 알림이 가고, 그룹은 목록에서 사라집니다."
+
+msgid "not in this build"
+msgstr "이 빌드에는 없음"
+
+msgid "Leave the group"
+msgstr "그룹 나가기"
+
+msgid "I2P: being made"
+msgstr "I2P: 개발 중"
+
+msgid "The members get a notice with the new name and members. Members who are not your contacts stay in the group."
+msgstr "멤버에게 새 이름과 멤버가 담긴 알림이 갑니다. 연락처에 없는 멤버는 그룹에 남습니다."
+
+msgid "Leave"
+msgstr "나가기"
+
+#. runtime
+msgid "You"
+msgstr "나"
+
+#. runtime
+msgid "{} left the group"
+msgstr "{} 님이 그룹을 나갔습니다"
+
+#. runtime
+msgid "{} changed the name or the members of the group"
+msgstr "{} 님이 그룹 이름이나 멤버를 바꿨습니다"

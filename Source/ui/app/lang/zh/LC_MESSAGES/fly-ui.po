@@ -8483,3 +8483,39 @@ msgstr "Tor 已关闭：付款直接发往节点，节点能看到您设备的�
 
 msgid "Compare the check code with a new contact"
 msgstr "与新联系人核对校验码"
+
+msgid "Members and name"
+msgstr "成员和名称"
+
+msgid "Save and tell the members"
+msgstr "保存并通知成员"
+
+msgid "Leave the group? The members get a notice, and the group goes from your list."
+msgstr "退出群组？成员会收到通知，群组会从您的列表中消失。"
+
+msgid "not in this build"
+msgstr "此版本中没有"
+
+msgid "Leave the group"
+msgstr "退出群组"
+
+msgid "I2P: being made"
+msgstr "I2P：开发中"
+
+msgid "The members get a notice with the new name and members. Members who are not your contacts stay in the group."
+msgstr "成员会收到包含新名称和成员的通知。不在您联系人中的成员仍留在群组中。"
+
+msgid "Leave"
+msgstr "退出"
+
+#. runtime
+msgid "You"
+msgstr "您"
+
+#. runtime
+msgid "{} left the group"
+msgstr "{} 退出了群组"
+
+#. runtime
+msgid "{} changed the name or the members of the group"
+msgstr "{} 更改了群组名称或成员"

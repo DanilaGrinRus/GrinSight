@@ -1206,6 +1206,49 @@ export component Dashboard inherits Rectangle {
             bridges => { root.tor-options(); }
             relays => { root.nostr-options(); }
         }
+        // 0.5.3B: the other ways to people: the direct channel GlauxMail (I2P
+        // for it is being made) and the group conversations over Nostr
+        HorizontalLayout {
+            spacing: 10px;
+            for tile[i] in [
+                { title: "GlauxMail", state: !Glaux.available ? @tr("not in this build") : Glaux.enabled ? @tr("On") + " · " + @tr("I2P: being made") : @tr("Off") + " · " + @tr("I2P: being made"), good: Glaux.available && Glaux.enabled },
+                { title: @tr("Groups"), state: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("No groups yet"), good: Groups.list.length > 0 },
+            ]: Rectangle {
+                horizontal-stretch: 1;
+                preferred-width: 1px;
+                border-radius: Theme.corner(12px);
+                background: Theme.card;
+                border-width: 1px;
+                border-color: Theme.line;
+                accessible-role: button;
+                accessible-label: tile.title;
+                accessible-action-default => {
+                    root.link-open = false;
+                    if i == 0 { Glaux.open(); } else { Groups.view = 0; Groups.open = true; }
+                }
+                tile-touch := TouchArea {
+                    enabled: i != 0 || Glaux.available;
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.link-open = false;
+                        if i == 0 { Glaux.open(); } else { Groups.view = 0; Groups.open = true; }
+                    }
+                }
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 8px;
+                    VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 5px; border-width: 1.5px; border-color: tile.good ? Theme.state-ok : Theme.state-off; background: tile.good ? Theme.state-ok : transparent; } }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        Text { text: tile.title; color: tile-touch.has-hover ? Theme.accent : Theme.text; font-size: 14px; font-weight: 700; overflow: elide; }
+                        Text { text: tile.state; color: Theme.muted; font-size: 12px; overflow: elide; }
+                    }
+                    VerticalLayout { alignment: center; Icon { sign: Icons.chevron; size: 14px; tint: Theme.muted; } }
+                }
+            }
+        }
         if ConnectionCheck.available: HorizontalLayout {
             spacing: 12px;
             Text { text: @tr("Start with bridges where Tor is blocked"); color: Theme.text; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }

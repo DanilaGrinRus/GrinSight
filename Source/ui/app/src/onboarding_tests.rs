@@ -434,8 +434,8 @@ fn groups_are_listed_made_and_read_in_their_window() -> Result<(), Box<dyn std::
         paint();
         assert!(shown(&app, "Create and send"));
         groups.set_lines(std::rc::Rc::new(slint::VecModel::from(vec![
-            crate::ui::GroupLine { mine: false, from: "Ann".into(), text: "hello all".into(), when: "10:00".into(), state: "".into() },
-            crate::ui::GroupLine { mine: true, from: "".into(), text: "hi".into(), when: "10:01".into(), state: "sent".into() },
+            crate::ui::GroupLine { mine: false, notice: false, from: "Ann".into(), text: "hello all".into(), when: "10:00".into(), state: "".into() },
+            crate::ui::GroupLine { mine: true, notice: false, from: "".into(), text: "hi".into(), when: "10:01".into(), state: "sent".into() },
         ])).into());
         groups.set_title("Friends".into());
         groups.set_view(2);

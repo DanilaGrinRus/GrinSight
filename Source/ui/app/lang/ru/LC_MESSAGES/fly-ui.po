@@ -4616,3 +4616,27 @@ msgstr "Tor выключен: платежи идут к узлам напрям
 
 msgid "Compare the check code with a new contact"
 msgstr "Сверять проверочный код с новым контактом"
+
+msgid "Members and name"
+msgstr "Участники и название"
+
+msgid "Save and tell the members"
+msgstr "Сохранить и сообщить участникам"
+
+msgid "Leave the group? The members get a notice, and the group goes from your list."
+msgstr "Покинуть группу? Участники получат уведомление, а группа пропадёт из вашего списка."
+
+msgid "not in this build"
+msgstr "нет в этой сборке"
+
+msgid "Leave the group"
+msgstr "Покинуть группу"
+
+msgid "I2P: being made"
+msgstr "I2P: в работе"
+
+msgid "The members get a notice with the new name and members. Members who are not your contacts stay in the group."
+msgstr "Участники получат уведомление с новым названием и составом. Участники, которых нет в ваших контактах, остаются в группе."
+
+msgid "Leave"
+msgstr "Покинуть"
