@@ -219,6 +219,7 @@ pub(super) fn apply(app: &App, mut view: View) {
             pending_read(&app.global::<crate::ui::ChatRead>(), key, view.chat_received);
         }
     }
+    let mut compare_after: Option<i32> = None;
     with(|f| {
         f.testnet = view.testnet;
         f.my_address = full;
@@ -626,7 +627,19 @@ pub(super) fn apply(app: &App, mut view: View) {
             .and_then(|index| i32::try_from(index).ok())
             .unwrap_or(-1);
         app.set_chat_index(chat_index);
+        // 0.5.3B: a contact just added: its check code is compared at once
+        let added = super::COMPARE_NEXT.with(|next| next.borrow().clone())
+            .and_then(|saved| contacts.iter().position(|c| c.key == saved || c.npub == saved));
+        if let Some(index) = added {
+            super::COMPARE_NEXT.with(|next| next.borrow_mut().take());
+            compare_after = i32::try_from(index).ok();
+        }
     });
+    if let Some(index) = compare_after {
+        if app.get_sheet() == 0 && app.global::<crate::ui::Settings>().get_compare_new() {
+            app.invoke_contact_compare(index);
+        }
+    }
     apart::read(app);
     if view.contacts_known {
         contact_phrase::pump(app);

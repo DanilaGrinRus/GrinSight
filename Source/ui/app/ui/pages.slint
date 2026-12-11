@@ -2,7 +2,7 @@
 // windows for the password and the words.
 import { Theme, Device, Settings, Words, Glaux, Find } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
-import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
+import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, Segmented, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
 import { Field, Sheet, TextBox, PasswordAdvice, NetworkTabs, WalletCheckBox } from "flows.slint";
 import { ConnectionCheck } from "connection.slint";
 import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -1353,17 +1353,42 @@ export component TorSheet inherits Sheet {
     callback to-nostr();
     title: Theme.instrument && root.with-nostr ? @tr("Network: Tor and Nostr") : @tr("How Tor is reached");
     if Theme.instrument && root.with-nostr: NetworkTabs { tor: true; pick(tor) => { if !tor { root.to-nostr(); } } }
-    Muted { text: @tr("Where Tor is blocked it can be reached through bridges: relays that are not in the public list, with the traffic disguised. The choice holds for everything the wallet does through Tor: messages, payments to an address, sending transactions."); }
-    Choice { text: @tr("Directly — the ordinary way"); chosen: root.mode == 0; clicked => { root.mode = 0; } }
-    Choice { text: @tr("Through built-in obfs4 bridges — the first thing to try"); chosen: root.mode == 1; clicked => { root.mode = 1; } }
-    Choice { text: @tr("Through Snowflake — when obfs4 does not get through"); chosen: root.mode == 2; clicked => { root.mode = 2; } }
-    Choice { text: "WebTunnel"; chosen: root.mode == 4; clicked => { root.mode = 4; } }
-    Choice { text: @tr("Through my own bridges"); chosen: root.mode == 3; clicked => { root.mode = 3; } }
-    if root.mode == 3: Muted { text: @tr("One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot."); }
-    if root.mode == 4: Muted { text: @tr("Request WebTunnel bridges at bridges.torproject.org. Paste one complete line per bridge, including url=https://…"); }
-    if root.mode == 3 || root.mode == 4: TextBox { label: @tr("My bridges"); hint: root.mode == 4 ? "webtunnel … url=https://…" : "obfs4 203.0.113.7:443 0123…CDEF cert=… iat-mode=0"; text <=> root.own; box-height: 110px; }
+    // 0.5.3B: the ways in one line, what the chosen one means under it;
+    // the long explanation behind the «?» by the cross
+    help-title: @tr("How Tor is reached");
+    help-text: @tr("Where Tor is blocked it can be reached through bridges: relays that are not in the public list, with the traffic disguised. The choice holds for everything the wallet does through Tor: messages, payments to an address, sending transactions.")
+        + "\n\n" + @tr("With bridges chosen the wallet reaches Tor through them only. If they do not answer, Tor does not connect; it is never reached directly instead.");
+    tor-ways := Segmented {
+        Segment { row: 0; col: 0; text: @tr("Directly"); selected: root.mode == 0; clicked => { root.mode = 0; } }
+        Segment { row: 0; col: 1; text: "obfs4"; selected: root.mode == 1; clicked => { root.mode = 1; } }
+        Segment { row: 0; col: 2; text: "Snowflake"; selected: root.mode == 2; clicked => { root.mode = 2; } }
+        Segment { row: 0; col: 3; text: "WebTunnel"; selected: root.mode == 4; clicked => { root.mode = 4; } }
+        Segment { row: 0; col: 4; text: @tr("My own"); selected: root.mode == 3; clicked => { root.mode = 3; } }
+    }
+    Muted {
+        font-size: 12px;
+        text: root.mode == 0 ? @tr("Directly — the ordinary way")
+            : root.mode == 1 ? @tr("Through built-in obfs4 bridges — the first thing to try")
+            : root.mode == 2 ? @tr("Through Snowflake — when obfs4 does not get through")
+            : root.mode == 4 ? @tr("Request WebTunnel bridges at bridges.torproject.org. Paste one complete line per bridge, including url=https://…")
+            : @tr("One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot.");
+    }
+    // 0.5.3B: WebTunnel asked for from here, and put into the box
+    if root.mode == 4: HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout { alignment: center; Btn {
+            size: S;
+            kind: tonal;
+            leading-icon: Icons.incoming-payment;
+            text: @tr("Get WebTunnel");
+            busy: ConnectionCheck.webtunnel-busy;
+            enabled: ConnectionCheck.managed;
+            clicked => { ConnectionCheck.fetch-webtunnel(); }
+        } }
+        Text { text: ConnectionCheck.webtunnel-note; color: Theme.muted; font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+    }
+    if root.mode == 3 || root.mode == 4: TextBox { label: @tr("My bridges"); hint: root.mode == 4 ? "webtunnel … url=https://…" : "obfs4 203.0.113.7:443 0123…CDEF cert=… iat-mode=0"; text <=> root.own; box-height: 84px; }
     if root.mode != 0 && !root.has-program: Text { text: @tr("The Tor bridge helper (lyrebird) is missing from this build."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-    if root.mode != 0: Muted { text: @tr("With bridges chosen the wallet reaches Tor through them only. If they do not answer, Tor does not connect; it is never reached directly instead."); }
     // 0.4.9A: the chain syncs directly unless the owner asks for Tor here;
     // payments and messages use Tor either way
     if root.with-nostr && ConnectionCheck.managed && ConnectionCheck.uses-tor: chain-sync-tor := WalletCheckBox {

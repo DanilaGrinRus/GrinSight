@@ -210,6 +210,10 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
             .unwrap_or(true),
     );
     m.set_board_enabled(enabled);
+    // 0.5.3B: the board is on by default: once, the first time it can be
+    if !enabled && m.get_board_available() && !m.get_board_busy() && super::connection::first_default("board-default") {
+        configure(app, "board", true);
+    }
     let feed_state = if flag(&reply, "feed_others") == m.get_others() {
         match reply.get("feed_read").and_then(Value::as_bool) {
             Some(true) => "ready", Some(false) => "unavailable", None => "loading",
@@ -1045,6 +1049,10 @@ fn show_exchange(app: &App, value: &Value) {
     let signed_in = ready && flag(value, "signed_in");
     m.set_exchange_available(available);
     m.set_exchange_enabled(enabled);
+    // 0.5.3B: the exchange is on by default too, once; its warnings are said before a deal
+    if available && !enabled && !m.get_exchange_busy() && super::connection::first_default("exchange-default") {
+        configure(app, "exchange", true);
+    }
     m.set_exchange_ready(ready);
     m.set_exchange_worker_busy(enabled && flag(value, "busy"));
     m.set_exchange_phase(

@@ -120,6 +120,11 @@ pub struct Live {
 }
 
 thread_local! {
+    /// 0.5.3B: the contact just added, whose check code is compared once it is in the list
+    static COMPARE_NEXT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+thread_local! {
     /// The wallet process of this window; replaced when it is started again
     /// with other arguments, dropped (and so locked) with the window.
     static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
@@ -1677,6 +1682,7 @@ fn install_rest(app: &App) {
         }
         let Some(client) = client() else { return };
         let saved = text(&params, "key").or_else(|| text(&params, "npub"));
+        let adding = params.get("key").is_none();
         let method = if params.get("key").is_some() { "paycore.contacts.set" } else { "paycore.contacts.add" };
         app.set_sheet_busy(true);
         spawn(
@@ -1688,6 +1694,8 @@ fn install_rest(app: &App) {
                 }
                 Ok(_) => {
                     if let Some(saved) = saved {
+                        // 0.5.3B: a new contact (not one changed) is compared at once
+                        if adding { COMPARE_NEXT.with(|next| *next.borrow_mut() = Some(saved.clone())); }
                         with(|f| f.phrase_checks.saved(saved));
                     }
                     close_sheet(app);

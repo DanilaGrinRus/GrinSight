@@ -5,7 +5,7 @@
 // the left with their state; a footer that stays in its place. It opens once
 // a wallet has been created or restored, and from Help.
 import { ScrollView } from "std-widgets.slint";
-import { Theme } from "theme.slint";
+import { Theme, Settings, Device } from "theme.slint";
 import { Btn, BtnKind, BtnSize, Icon, Icons, IconBtn, ToggleChip } from "parts.slint";
 import { ConnectionCheck } from "connection.slint";
 import { Marketplace, MarketText, MarketHeading } from "marketplace.slint";
@@ -69,14 +69,6 @@ component WelcomeStep inherits Rectangle {
     area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-component WelcomeBullet inherits HorizontalLayout {
-    in property <string> text;
-    in property <color> ink: Theme.text;
-    spacing: 10px;
-    Text { text: "•"; color: Theme.muted; font-size: 14px; }
-    MarketText { text: root.text; color: root.ink; horizontal-stretch: 1; }
-}
-
 // one line of the summary at the end, with the way back to its step
 component WelcomeLine inherits Rectangle {
     in property <string> label;
@@ -97,8 +89,70 @@ component WelcomeLine inherits Rectangle {
     Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.line; }
 }
 
+// 0.5.3B: one choice of the setup: what it is, what it means, and its switch
+component WelcomeSwitch inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    border-radius: Theme.corner(12px);
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.card;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-label: root.title;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.toggled(!root.on); } }
+    TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.toggled(!root.on); } }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            MarketText { text: root.title; font-weight: 600; }
+            if root.detail != "": MarketText { text: root.detail; color: Theme.muted; font-size: 12px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 44px;
+                height: 26px;
+                border-radius: 13px;
+                background: root.on ? Theme.accent : Theme.line-strong;
+                opacity: root.enabled ? 1.0 : 0.5;
+                Rectangle {
+                    x: root.on ? parent.width - self.width - 3px : 3px;
+                    y: 3px;
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 10px;
+                    background: root.on ? Theme.on-accent : Theme.text;
+                    animate x { duration: 120ms; }
+                }
+            }
+        }
+    }
+}
+
 export component WelcomeSheet inherits Rectangle {
     in property <bool> has-key;
+    // 0.5.3B: the switches of the setup: Tor, Nostr, receiving by itself
+    in property <bool> tor-on;
+    in property <bool> nostr-on;
+    in property <bool> auto-on;
+    in property <bool> auto-known;
+    in property <string> auto-receive;
+    callback switch-tor(bool);
+    callback switch-nostr(bool);
+    callback set-auto(bool);
     callback tor-bridges();
     callback relays();
     callback make-key();
@@ -106,12 +160,14 @@ export component WelcomeSheet inherits Rectangle {
     private property <bool> through-tor: !ConnectionCheck.direct-active;
     // the steps go on the left where there is room; otherwise the step is said above
     private property <bool> side: card.width >= 640px;
-    private property <[string]> names: [@tr("Connection"), @tr("Messages"), @tr("Classifieds"), @tr("The exchange"), @tr("Done")];
+    // 0.5.3B: the connection with all its switches, then how payments are taken,
+    // then the messages, the board with the exchange, and the summary
+    private property <[string]> names: [@tr("Connection"), @tr("Payments"), @tr("Messages"), @tr("Board and exchange"), @tr("Done")];
     private property <[string]> states: [
-        root.through-tor ? @tr("through Tor") : @tr("without Tor"),
+        root.through-tor && root.tor-on ? @tr("through Tor") : @tr("without Tor"),
+        root.auto-on ? @tr("Auto-receive") : @tr("By hand"),
         root.has-key ? @tr("key ready") : @tr("no key yet"),
-        Marketplace.board-enabled ? @tr("On") : @tr("Off"),
-        Marketplace.exchange-enabled ? @tr("On") : @tr("Off"),
+        (Marketplace.board-enabled ? @tr("On") : @tr("Off")) + " · " + (Marketplace.exchange-enabled ? @tr("On") : @tr("Off")),
         "",
     ];
     // 0.5.3B: the app behind stays usable: no dimming, no blocked presses;
@@ -217,21 +273,70 @@ export component WelcomeSheet inherits Rectangle {
                                     if ConnectionCheck.available && !ConnectionCheck.direct-active: VerticalLayout { alignment: center; Btn { text: @tr("Check the connection"); enabled: !ConnectionCheck.busy; clicked => { ConnectionCheck.begin(); } } }
                                 }
                             }
-                            if ConnectionCheck.available: HorizontalLayout {
-                                spacing: 12px;
-                                MarketText { text: @tr("Start with bridges where Tor is blocked"); horizontal-stretch: 1; vertical-alignment: center; }
-                                ToggleChip {
-                                    text: ConnectionCheck.blocked ? @tr("On") : @tr("Off");
-                                    selected: ConnectionCheck.blocked;
-                                    accessible-label: @tr("Start with bridges where Tor is blocked");
-                                    horizontal-stretch: 0;
-                                    clicked => { ConnectionCheck.choose(!ConnectionCheck.blocked, false); }
-                                }
+                            // 0.5.3B: what goes through Tor and what directly, each with its switch
+                            WelcomeSwitch {
+                                title: "Tor";
+                                detail: root.tor-on ? @tr("Hides the address of your device from nodes and relays. Payments to a grin1 address go through it.")
+                                    : @tr("Tor is off: payments go to nodes directly, and they see the address of your device.");
+                                on: root.tor-on;
+                                toggled(v) => { root.switch-tor(v); }
                             }
-                            HorizontalLayout { alignment: start; Btn { text: @tr("Tor bridges"); kind: BtnKind.text; clicked => { root.tor-bridges(); } } }
+                            WelcomeSwitch {
+                                title: "Nostr";
+                                detail: @tr("Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time.");
+                                on: root.nostr-on;
+                                toggled(v) => { root.switch-nostr(v); }
+                            }
+                            if ConnectionCheck.managed && ConnectionCheck.uses-tor: WelcomeSwitch {
+                                title: @tr("Sync the Grin chain through Tor too");
+                                detail: ConnectionCheck.sync-over-tor
+                                    ? @tr("more private, but much slower; may not sync through bridges")
+                                    : @tr("blocks come directly; payments and messages go through Tor");
+                                on: ConnectionCheck.sync-over-tor;
+                                enabled: !ConnectionCheck.busy;
+                                toggled(v) => { ConnectionCheck.set-sync-over-tor(v); }
+                            }
+                            if ConnectionCheck.available: WelcomeSwitch {
+                                title: @tr("Start with bridges where Tor is blocked");
+                                detail: @tr("Where Tor is blocked: obfs4, Snowflake and WebTunnel. WebTunnel bridges are asked for automatically from the Tor Project.");
+                                on: ConnectionCheck.blocked;
+                                toggled(v) => { ConnectionCheck.choose(v, false); }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                Btn { text: @tr("Tor bridges"); size: BtnSize.S; clicked => { root.tor-bridges(); } }
+                                Btn { text: @tr("Nostr relays"); size: BtnSize.S; clicked => { root.relays(); } }
+                            }
                         }
 
+                        // 0.5.3B: how payments are taken in
                         if Welcome.step == 1: VerticalLayout {
+                            spacing: 12px;
+                            MarketHeading { text: @tr("How payments are received"); font-size: 22px; }
+                            MarketText { text: @tr("A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."); color: Theme.muted; }
+                            if root.auto-known: WelcomeSwitch {
+                                title: @tr("Auto-receive");
+                                detail: root.auto-receive != "" ? root.auto-receive
+                                    : root.auto-on ? @tr("Payments arrive by themselves while the wallet is open.") : @tr("Each payment waits for you in «Waiting for you».");
+                                on: root.auto-on;
+                                toggled(v) => { root.set-auto(v); }
+                            }
+                            WelcomeSwitch {
+                                title: @tr("Sign the reply automatically");
+                                detail: @tr("checks the amount and fee in the reply, then signs");
+                                on: Settings.auto-finalize-contacts;
+                                toggled(v) => { Settings.auto-finalize-contacts = v; Settings.save(); }
+                            }
+                            WelcomeSwitch {
+                                title: @tr("Compare the check code with a new contact");
+                                detail: @tr("Right after a contact is added, its window opens on the six check words.");
+                                on: Settings.compare-new;
+                                toggled(v) => { Settings.compare-new = v; Settings.save(); }
+                            }
+                        }
+
+                        if Welcome.step == 2: VerticalLayout {
                             spacing: 14px;
                             MarketHeading { text: @tr("Messages go through Nostr"); font-size: 22px; }
                             MarketText { text: @tr("Conversations with contacts use Nostr relays: servers anyone can run. Messages are encrypted: a relay sees that a message is there, not what it says."); color: Theme.muted; }
@@ -255,35 +360,29 @@ export component WelcomeSheet inherits Rectangle {
                             HorizontalLayout { alignment: start; Btn { text: @tr("Nostr relays"); kind: BtnKind.text; clicked => { root.relays(); } } }
                         }
 
-                        if Welcome.step == 2: VerticalLayout {
+                        // 0.5.3B: the board and the exchange on one step; both are on by default
+                        if Welcome.step == 3: VerticalLayout {
                             spacing: 14px;
-                            MarketHeading { text: @tr("Classifieds"); font-size: 22px; }
+                            MarketHeading { text: @tr("Board and exchange"); font-size: 22px; }
+                            if Marketplace.board-available: WelcomeSwitch {
+                                title: @tr("Classifieds");
+                                detail: @tr("Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal.");
+                                on: Marketplace.board-enabled;
+                                enabled: !Marketplace.board-busy;
+                                toggled(v) => { Marketplace.configure("board", v); }
+                            }
+                            if Marketplace.exchange-available: WelcomeSwitch {
+                                title: @tr("Exchange via OrkoSwap");
+                                detail: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap.") + " " + @tr("We have not confirmed an independent audit of OrkoSwap.");
+                                on: Marketplace.exchange-enabled;
+                                enabled: !Marketplace.exchange-busy;
+                                toggled(v) => { Marketplace.configure("exchange", v); }
+                            }
+                            if Marketplace.exchange-available: MarketText { text: @tr("We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."); color: Theme.warn; font-size: 13px; }
+                            if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
                             if !Marketplace.board-available: MarketText { text: @tr("The board is not reachable yet: waiting for Nostr."); color: Theme.muted; }
                             if Marketplace.board-available: VerticalLayout {
                                 spacing: 12px;
-                                MarketText { text: @tr("Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."); color: Theme.muted; }
-                                if !Marketplace.board-enabled: VerticalLayout {
-                                    spacing: 12px;
-                                    VerticalLayout {
-                                        spacing: 6px;
-                                        WelcomeBullet { text: @tr("We don't check listings or people."); }
-                                        WelcomeBullet { text: @tr("The board holds no money and takes no part in the deal."); }
-                                        WelcomeBullet { text: @tr("Listings on the board are public."); }
-                                        WelcomeBullet { text: @tr("Without Tor, the relay sees your device's address."); ink: Theme.warn; }
-                                    }
-                                    // 0.5.3B: one press: read and turned on
-                                    HorizontalLayout {
-                                        alignment: start;
-                                        Btn {
-                                            text: @tr("I have read this, enable");
-                                            kind: BtnKind.primary;
-                                            enabled: !Marketplace.board-busy;
-                                            clicked => { Marketplace.configure("board", true); }
-                                        }
-                                    }
-                                }
-                                if Marketplace.board-enabled && Marketplace.board-phase == "ready": MarketText { text: @tr("Classifieds are on."); }
-                                if Marketplace.board-enabled && Marketplace.board-phase == "starting": MarketText { text: @tr("Connecting…"); color: Theme.muted; }
                                 if Marketplace.board-enabled && Marketplace.board-phase == "consent": VerticalLayout {
                                     spacing: 10px;
                                     MarketText { text: @tr("Classifieds need separate permission to connect directly."); }
@@ -340,34 +439,6 @@ export component WelcomeSheet inherits Rectangle {
                             }
                         }
 
-                        if Welcome.step == 3: VerticalLayout {
-                            spacing: 14px;
-                            MarketHeading { text: @tr("Exchange via OrkoSwap"); font-size: 22px; }
-                            if !Marketplace.exchange-available: MarketText { text: @tr("The exchange is not available in this version."); color: Theme.muted; }
-                            if Marketplace.exchange-available && !Marketplace.exchange-enabled: VerticalLayout {
-                                spacing: 12px;
-                                MarketText { text: @tr("A separate module to exchange Grin for other coins. You can skip this."); color: Theme.muted; }
-                                VerticalLayout {
-                                    spacing: 6px;
-                                    WelcomeBullet { text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap."); }
-                                    WelcomeBullet { text: @tr("We have not confirmed an independent audit of OrkoSwap."); }
-                                    WelcomeBullet { text: @tr("We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."); ink: Theme.warn; }
-                                }
-                                HorizontalLayout {
-                                    alignment: start;
-                                    Btn {
-                                        text: @tr("I have read this, enable");
-                                        kind: BtnKind.primary;
-                                        enabled: !Marketplace.exchange-busy;
-                                        clicked => { Marketplace.configure("exchange", true); }
-                                    }
-                                }
-                            }
-                            if Marketplace.exchange-available && Marketplace.exchange-enabled: MarketText { text: @tr("The exchange is on."); }
-                            if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
-                            MarketText { text: @tr("The board and the exchange can be turned off at any time in Settings, Connection."); color: Theme.muted; font-size: 13px; }
-                        }
-
                         if Welcome.step == 4: VerticalLayout {
                             spacing: 14px;
                             MarketHeading { text: @tr("All set"); font-size: 22px; }
@@ -377,10 +448,11 @@ export component WelcomeSheet inherits Rectangle {
                                 border-color: Theme.line-strong;
                                 clip: true;
                                 VerticalLayout {
-                                    WelcomeLine { label: @tr("Connection"); state: root.states[0]; good: root.through-tor; change => { Welcome.step = 0; } }
-                                    WelcomeLine { label: @tr("Messages"); state: root.states[1]; good: root.has-key; change => { Welcome.step = 1; } }
-                                    if Marketplace.board-available: WelcomeLine { label: @tr("Classifieds"); state: root.states[2]; good: Marketplace.board-enabled; change => { Welcome.step = 2; } }
-                                    if Marketplace.exchange-available: WelcomeLine { label: @tr("The exchange"); state: root.states[3]; good: Marketplace.exchange-enabled; change => { Welcome.step = 3; } }
+                                    WelcomeLine { label: @tr("Connection"); state: root.states[0]; good: root.through-tor && root.tor-on; change => { Welcome.step = 0; } }
+                                    WelcomeLine { label: @tr("Payments"); state: root.states[1]; good: true; change => { Welcome.step = 1; } }
+                                    WelcomeLine { label: @tr("Messages"); state: root.states[2]; good: root.has-key; change => { Welcome.step = 2; } }
+                                    if Marketplace.board-available: WelcomeLine { label: @tr("Classifieds"); state: Marketplace.board-enabled ? @tr("On") : @tr("Off"); good: Marketplace.board-enabled; change => { Welcome.step = 3; } }
+                                    if Marketplace.exchange-available: WelcomeLine { label: @tr("The exchange"); state: Marketplace.exchange-enabled ? @tr("On") : @tr("Off"); good: Marketplace.exchange-enabled; change => { Welcome.step = 3; } }
                                 }
                             }
                             Rectangle {
@@ -414,7 +486,7 @@ export component WelcomeSheet inherits Rectangle {
                     padding-top: 14px;
                     padding-bottom: 16px;
                     spacing: 10px;
-                    if Welcome.step == 2 || Welcome.step == 3: Btn { text: @tr("Skip"); kind: BtnKind.text; link-arrow: false; clicked => { Welcome.step += 1; } }
+                    if Welcome.step == 3: Btn { text: @tr("Skip"); kind: BtnKind.text; link-arrow: false; clicked => { Welcome.step += 1; } }
                     Rectangle { horizontal-stretch: 1; }
                     if Welcome.step > 0: Btn { text: @tr("Back"); clicked => { Welcome.step = max(0, Welcome.step - 1); } }
                     welcome-next := Btn {

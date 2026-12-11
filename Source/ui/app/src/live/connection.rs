@@ -478,6 +478,17 @@ fn write_preferences(path: &Path, update: impl FnOnce(&mut crate::UiPreferences)
     crate::sync_settings_directory(&crate::replace_ui_preferences(path, saved)?)
 }
 
+/// 0.5.3B: a default the wallet turns on once by itself (the board, the
+/// exchange): true the first time it is asked, and then never again, so
+/// that a module the owner turned off stays off.
+pub(super) fn first_default(key: &'static str) -> bool {
+    let Some(path) = preference_path() else { return false };
+    if crate::read_ui_preferences(&path).ok().is_some_and(|saved| saved.contains_key(key)) {
+        return false;
+    }
+    write_preferences(&path, |saved| { saved.insert(key, "done".into()); }).is_ok()
+}
+
 fn blocked(path: &Path) -> io::Result<Option<bool>> {
     Ok(crate::read_ui_preferences(path)?.get("tor_blocked").and_then(|word| match word.as_str() {
         "on" => Some(true), "off" => Some(false), _ => None,
@@ -814,6 +825,23 @@ fn webtunnel_words() -> String {
     fill(tr("WebTunnel: the last asking gave no bridges: {}", "WebTunnel: последний запрос не дал мостов: {}"), &[&why.chars().take(220).collect::<String>()])
 }
 
+/// 0.5.3B: the WebTunnel bridges kept, as lines for the bridge editor.
+pub(super) fn kept_webtunnel_lines() -> Option<String> {
+    let scratch = preference_path().map(|path| crate::settings_directory(&path).to_path_buf())?;
+    kept_webtunnel(&scratch).map(|(lines, _)| lines)
+}
+
+/// 0.5.3B: fetched bridges go into the open bridge editor, unless the owner
+/// typed bridges of another kind there.
+fn fill_editor(app: &App) {
+    let Some(lines) = kept_webtunnel_lines() else { return };
+    let own = app.get_tor_own_text();
+    if app.get_sheet() == 12 && (own.trim().is_empty() || own.trim_start().starts_with("webtunnel ")) {
+        app.set_tor_mode(Mode::WebTunnel.index());
+        app.set_tor_own_text(lines.into());
+    }
+}
+
 fn show_webtunnel(app: &App) {
     app.global::<ConnectionCheck>().set_webtunnel_note(webtunnel_words().into());
 }
@@ -857,6 +885,7 @@ fn fetch_webtunnel_now(app: &App) {
         let _ = weak.upgrade_in_event_loop(|app| {
             app.global::<ConnectionCheck>().set_webtunnel_busy(false);
             show_webtunnel(&app);
+            fill_editor(&app);
         });
     });
 }

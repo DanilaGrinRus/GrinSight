@@ -4589,3 +4589,30 @@ msgstr "Контактов пока нет. Добавьте контакт ил
 
 msgid "With a contact, the request goes to them in one press. No contacts yet."
 msgstr "Контакту запрос уходит в одно нажатие. Контактов пока нет."
+
+msgid "My own"
+msgstr "Свои"
+
+msgid "Each payment waits for you in «Waiting for you»."
+msgstr "Каждый платёж ждёт вас в «Ждут вас»."
+
+msgid "How payments are received"
+msgstr "Как принимаются платежи"
+
+msgid "Payments arrive by themselves while the wallet is open."
+msgstr "Платежи приходят сами, пока кошелёк открыт."
+
+msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
+msgstr "Объявления, чтобы купить и продать за Grin. Мы не проверяем объявления и людей; доска не держит денег и не участвует в сделке."
+
+msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
+msgstr "Платёж на ваш адрес или от контакта кошелёк может принять сам, пока он открыт. Или каждый платёж ждёт вас, и вы принимаете его сами."
+
+msgid "Right after a contact is added, its window opens on the six check words."
+msgstr "Сразу после добавления контакта его окно открывается на шести проверочных словах."
+
+msgid "Tor is off: payments go to nodes directly, and they see the address of your device."
+msgstr "Tor выключен: платежи идут к узлам напрямую, и они видят адрес вашего устройства."
+
+msgid "Compare the check code with a new contact"
+msgstr "Сверять проверочный код с новым контактом"

@@ -2,7 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 // Screens and windows that do something: create and restore a wallet,
 // send, receive, sign, add a contact. Text from others reaches these only
 // after `fly-safe-display` (О1–О8); the signing window follows О10.
-import { Theme, Device, Files, Qr, Settings, Glaux, Find, InvoiceFor, Back, Words } from "theme.slint";
+import { Theme, Device, Files, Qr, Settings, Glaux, Find, InvoiceFor, Back, Words, Help } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, BtnKind, BtnSize, Segmented, Segment, ToggleChip, ContactPeerHint } from "parts.slint";
 
@@ -453,6 +453,12 @@ export component Sheet inherits Rectangle {
     in property <length> row-spacing: 10px;
     in property <bool> can-close: true;
     in property <bool> close-icon;
+    // 0.5.3B: an explanation behind a «?» by the cross, in a window of its own
+    in property <string> help-title;
+    in property <string> help-text;
+    // 0.5.3B: a way back to the window this one was opened from, before the title
+    in property <string> back-label;
+    callback go-back();
     in property <string> footer-label;
     in property <string> footer-total;
     in property <string> footer-hint;
@@ -502,6 +508,11 @@ export component Sheet inherits Rectangle {
             width: panel.width - 2 * root.inset;
             height: max(title-text.preferred-height, Device.phone || root.close-icon ? 44px : 36px);
             spacing: 10px;
+            if root.back-label != "": IconBtn {
+                sign: "M 15 6 L 9 12 L 15 18";
+                says: root.back-label;
+                clicked => { root.go-back(); }
+            }
             title-text := Heading {
                 text: root.title;
                 font-size: 18px;
@@ -511,6 +522,11 @@ export component Sheet inherits Rectangle {
                 wrap: word-wrap;
                 accessible-role: text;
                 accessible-label: root.title;
+            }
+            if root.help-text != "": IconBtn {
+                sign: "M 9 9 C 9 7.3 10.3 6 12 6 C 13.7 6 15 7.3 15 9 C 15 10.5 13.8 11.2 12.8 11.8 C 12.3 12.1 12 12.6 12 13.2 L 12 14 M 12 17.5 L 12 18";
+                says: root.help-title != "" ? root.help-title : @tr("Help");
+                clicked => { Help.title = root.help-title != "" ? root.help-title : root.title; Help.text = root.help-text; Help.open = true; }
             }
             if !root.close-icon: dismiss := Btn {
                 size: S;

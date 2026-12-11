@@ -8456,3 +8456,30 @@ msgstr "WebTunnel : demande de ponts au Tor Project…"
 
 msgid "With a contact, the request goes to them in one press. No contacts yet."
 msgstr "À un contact, la demande part en un clic. Aucun contact pour l’instant."
+
+msgid "My own"
+msgstr "Les miens"
+
+msgid "Each payment waits for you in «Waiting for you»."
+msgstr "Chaque paiement vous attend dans « En attente de vous »."
+
+msgid "How payments are received"
+msgstr "Comment les paiements sont reçus"
+
+msgid "Payments arrive by themselves while the wallet is open."
+msgstr "Les paiements arrivent d’eux-mêmes tant que le portefeuille est ouvert."
+
+msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
+msgstr "Des annonces pour acheter et vendre contre des Grin. Nous ne vérifions ni les annonces ni les personnes ; le tableau ne détient pas d’argent et ne participe pas à l’affaire."
+
+msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
+msgstr "Un paiement à votre adresse ou d’un contact peut être accepté par le portefeuille lui-même tant qu’il est ouvert. Ou chacun vous attend et vous l’acceptez vous-même."
+
+msgid "Right after a contact is added, its window opens on the six check words."
+msgstr "Juste après l’ajout d’un contact, sa fenêtre s’ouvre sur les six mots de vérification."
+
+msgid "Tor is off: payments go to nodes directly, and they see the address of your device."
+msgstr "Tor est désactivé : les paiements vont directement aux nœuds, qui voient l’adresse de votre appareil."
+
+msgid "Compare the check code with a new contact"
+msgstr "Comparer le code de vérification avec un nouveau contact"

@@ -65,6 +65,9 @@ export global ConnectionCheck {
     in property <string> webtunnel-note;
     in property <bool> webtunnel-busy;
     callback fetch-webtunnel();
+    // 0.5.3B: the network center is open, and a window opened from it leads back
+    in-out property <bool> center-open;
+    in-out property <bool> back-to-center;
 }
 
 // 0.5.3: which ways to reach Tor are checked: «Check all», or ticks

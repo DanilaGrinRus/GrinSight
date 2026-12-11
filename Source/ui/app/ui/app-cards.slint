@@ -1591,7 +1591,8 @@ export component LinkCard inherits Card {
             }
         }
         // the modules, in a tile of their own
-        if Marketplace.board-available || Marketplace.exchange-available: Rectangle {
+        // 0.5.3B: not in the network center: the board and the exchange are on by default
+        if !root.compact && (Marketplace.board-available || Marketplace.exchange-available): Rectangle {
             border-radius: Theme.corner(14px);
             background: Theme.card;
             border-width: 1px;

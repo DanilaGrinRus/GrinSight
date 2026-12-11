@@ -8456,3 +8456,30 @@ msgstr "WebTunnel：正在向 Tor Project 请求网桥…"
 
 msgid "With a contact, the request goes to them in one press. No contacts yet."
 msgstr "向联系人发起请求只需一次点击。还没有联系人。"
+
+msgid "My own"
+msgstr "自定义"
+
+msgid "Each payment waits for you in «Waiting for you»."
+msgstr "每笔付款都会在“等待您处理”中等您。"
+
+msgid "How payments are received"
+msgstr "如何接收付款"
+
+msgid "Payments arrive by themselves while the wallet is open."
+msgstr "钱包打开期间，付款会自动到账。"
+
+msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
+msgstr "用 Grin 买卖的分类信息。我们不审核信息或用户；公告板不持有资金，也不参与交易。"
+
+msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
+msgstr "发到您地址或来自联系人的付款，可以在钱包打开时由钱包自动接收；也可以每笔都等您亲自接受。"
+
+msgid "Right after a contact is added, its window opens on the six check words."
+msgstr "添加联系人后，其窗口会立即打开到六个校验词。"
+
+msgid "Tor is off: payments go to nodes directly, and they see the address of your device."
+msgstr "Tor 已关闭：付款直接发往节点，节点能看到您设备的地址。"
+
+msgid "Compare the check code with a new contact"
+msgstr "与新联系人核对校验码"

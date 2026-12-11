@@ -117,7 +117,11 @@ pub(super) fn wire_tor(app: &App) {
     let weak = app.as_weak();
     app.on_open_tor(move || {
         let Some(app) = weak.upgrade() else { return };
-        let (mode, own) = connection::bridge_editor_choice();
+        let (mode, mut own) = connection::bridge_editor_choice();
+        // 0.5.3B: WebTunnel with no lines of its own: the bridges fetched lately
+        if mode == crate::tor::Mode::WebTunnel && own.trim().is_empty() {
+            own = connection::kept_webtunnel_lines().unwrap_or_default();
+        }
         app.set_tor_mode(mode.index());
         app.set_tor_own_text(own.into());
         app.set_tor_program(with(|f| f.tor_program));

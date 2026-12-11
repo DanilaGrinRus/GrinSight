@@ -8456,3 +8456,30 @@ msgstr "WebTunnel: Tor Project에 브리지를 요청하는 중…"
 
 msgid "With a contact, the request goes to them in one press. No contacts yet."
 msgstr "연락처에게는 한 번 눌러 요청을 보냅니다. 아직 연락처가 없습니다."
+
+msgid "My own"
+msgstr "직접 입력"
+
+msgid "Each payment waits for you in «Waiting for you»."
+msgstr "모든 결제는 '대기 중'에서 기다립니다."
+
+msgid "How payments are received"
+msgstr "결제를 받는 방법"
+
+msgid "Payments arrive by themselves while the wallet is open."
+msgstr "지갑이 열려 있는 동안 결제가 자동으로 들어옵니다."
+
+msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
+msgstr "Grin으로 사고파는 게시물입니다. 게시물과 사람을 확인하지 않으며, 게시판은 돈을 보관하지 않고 거래에 관여하지 않습니다."
+
+msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
+msgstr "주소로 온 결제나 연락처의 결제를 지갑이 열려 있는 동안 지갑이 직접 받을 수 있습니다. 또는 결제마다 기다렸다가 직접 받을 수 있습니다."
+
+msgid "Right after a contact is added, its window opens on the six check words."
+msgstr "연락처를 추가하면 바로 그 창이 여섯 개의 확인 단어로 열립니다."
+
+msgid "Tor is off: payments go to nodes directly, and they see the address of your device."
+msgstr "Tor가 꺼져 있습니다. 결제가 노드로 직접 가며, 노드는 기기의 주소를 봅니다."
+
+msgid "Compare the check code with a new contact"
+msgstr "새 연락처와 확인 코드 비교"

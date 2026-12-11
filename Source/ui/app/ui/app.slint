@@ -1531,7 +1531,10 @@ export component App inherits Window {
             checkpoint-export-success: root.checkpoint-export-success;
             delete-previous-chain => { root.delete-previous-chain(); }
             export-previous-chain-checkpoint => { root.export-previous-chain-checkpoint(); }
-            close => { root.sheet = 0; }
+            // 0.5.3B: opened from the network center, it leads back there
+            back-label: ConnectionCheck.back-to-center ? @tr("Network center") : "";
+            go-back => { ConnectionCheck.back-to-center = false; root.sheet = 0; ConnectionCheck.center-open = true; }
+            close => { ConnectionCheck.back-to-center = false; root.sheet = 0; }
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 16: SettingsSheet {
             version: root.app-version;
@@ -1887,6 +1890,14 @@ export component App inherits Window {
             width: root.width;
             height: root.height;
             has-key: root.identity-made;
+            tor-on: root.tor-on;
+            nostr-on: root.nostr-on;
+            auto-on: root.auto-on;
+            auto-known: root.auto-known;
+            auto-receive: root.auto-receive;
+            switch-tor(v) => { root.switch-tor(v); }
+            switch-nostr(v) => { root.switch-nostr(v); }
+            set-auto(v) => { root.set-auto(v); }
             tor-bridges => { root.open-tor(); }
             relays => { root.sheet = 20; }
             make-key => { root.make-identity(); }

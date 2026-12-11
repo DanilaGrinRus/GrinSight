@@ -300,6 +300,8 @@ export global Settings {
     // payments are passed on by hand even when delivery over Tor works
     in-out property <bool> by-hand: false;
     in-out property <bool> auto-finalize-contacts: true;
+    // 0.5.3B: a contact just added opens on its check code, unless the owner says not to
+    in-out property <bool> compare-new: true;
     in-out property <bool> other-coins-enabled: false;
     // Android: the owner may let the screen be captured. Making or
     // restoring a wallet, the password page and the 24 words stay closed
