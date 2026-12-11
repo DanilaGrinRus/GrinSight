@@ -339,24 +339,24 @@ export component SettingsSheet inherits Sheet {
                 // 0.5.2A «Лента»: the colours as tiles, B/W first
                 if Theme.flow: HorizontalLayout {
                     spacing: 8px;
-                    for t[i] in [Tint.vivid, Tint.mono, Tint.cyan, Tint.honey, Tint.emerald]: Rectangle {
+                    for t[i] in [Tint.honey, Tint.mono, Tint.cyan, Tint.emerald]: Rectangle {
                         height: 64px;
                         horizontal-stretch: 1;
                         border-radius: Theme.corner(12px);
                         background: Theme.card;
                         border-width: 1px;
-                        border-color: Theme.tint == t ? Theme.text : Theme.line;
+                        border-color: Theme.tint == t || (i == 0 && Theme.tint == Tint.vivid) ? Theme.text : Theme.line;
                         accessible-role: button;
-                        accessible-label: i == 0 ? @tr("Vivid") : i == 1 ? @tr("B/W") : i == 2 ? @tr("Cyan") : i == 3 ? @tr("Honey") : @tr("Emerald");
-                        accessible-checked: Theme.tint == t;
+                        accessible-label: i == 0 ? @tr("Honey") : i == 1 ? @tr("B/W") : i == 2 ? @tr("Cyan") : @tr("Emerald");
+                        accessible-checked: Theme.tint == t || (i == 0 && Theme.tint == Tint.vivid);
                         accessible-action-default => { Theme.tint = t; Settings.save(); }
                         VerticalLayout {
                             alignment: center;
                             spacing: 6px;
-                            // «Яркая»: its three colours side by side
+                            // «Мёд»: its three colours side by side
                             if i == 0: HorizontalLayout { alignment: center; spacing: 3px; Rectangle { width: 12px; height: 20px; border-radius: 6px; background: #FFC61A; } Rectangle { width: 12px; height: 20px; border-radius: 6px; background: #3DDC97; } Rectangle { width: 12px; height: 20px; border-radius: 6px; background: #5AB0FF; } }
-                            if i > 0: HorizontalLayout { alignment: center; Rectangle { width: 20px; height: 20px; border-radius: 10px; background: i == 1 ? #ECEDEE : i == 2 ? #6FE0FF : i == 3 ? #FFC61A : #3DDC97; } }
-                            Text { text: i == 0 ? @tr("Vivid") : i == 1 ? @tr("B/W") : i == 2 ? @tr("Cyan") : i == 3 ? @tr("Honey") : @tr("Emerald"); color: Theme.text; font-size: 12px; horizontal-alignment: center; }
+                            if i > 0: HorizontalLayout { alignment: center; Rectangle { width: 20px; height: 20px; border-radius: 10px; background: i == 1 ? #ECEDEE : i == 2 ? #6FE0FF : #3DDC97; } }
+                            Text { text: i == 0 ? @tr("Honey") : i == 1 ? @tr("B/W") : i == 2 ? @tr("Cyan") : @tr("Emerald"); color: Theme.text; font-size: 12px; horizontal-alignment: center; }
                         }
                         TouchArea { mouse-cursor: pointer; clicked => { Theme.tint = t; Settings.save(); } }
                     }

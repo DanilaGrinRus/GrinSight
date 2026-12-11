@@ -28,6 +28,10 @@ import { GuideButtons, GuideSigns } from "guide-buttons.slint";
 export component Dashboard inherits Rectangle {
     // 0.4.9A: the connection card in a window of its own (Прибор)
     in-out property <bool> link-open: false;
+    // 0.5.3B: the network center: its actions in three columns, two when narrow;
+    // the explanation folded until asked
+    property <int> net-columns: min(604px, root.width - 60px) >= 520px ? 3 : 2;
+    property <bool> net-explain: false;
     in property <string> retired-point-path;
     in property <bool> retired-point-busy;
     in property <string> retired-point-error;
@@ -349,6 +353,9 @@ export component Dashboard inherits Rectangle {
                                 // 0.5.3B: the two main actions, larger
                                 flow-send := Btn { kind: primary; size: L; height: 56px; min-width: 176px; text: @tr("Send"); leading-icon: Icons.outgoing-payment; clicked => { root.open(1); } }
                                 flow-receive := Btn { size: L; height: 56px; min-width: 176px; text: @tr("Receive"); leading-icon: Icons.incoming-payment; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                                // 0.5.3B: the contact card beside the two ways money moves:
+                                // it is what is given to be paid
+                                flow-card := IconBtn { width: 56px; sign: Icons.contact-card; says: @tr("My contact card"); clicked => { root.open(23); } }
                             }
                         }
                     }
@@ -494,7 +501,6 @@ export component Dashboard inherits Rectangle {
                             IconBtn { sign: FlowSigns.people; says: @tr("Address book"); clicked => { root.open(14); } }
                             IconBtn { sign: FlowSigns.groups; says: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } }
                             IconBtn { sign: FlowSigns.board; says: @tr("Board"); clicked => { Marketplace.people = false; Marketplace.modules-view = 1; Marketplace.modules-open = true; Marketplace.pick(1); } }
-                            IconBtn { sign: Icons.contact-card; says: @tr("My contact card"); clicked => { root.open(23); } }
                             IconBtn { sign: Icons.key; says: @tr("My address, key and backup"); clicked => { root.open(27); } }
                         }
                         flow-add-contact := IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
@@ -1124,9 +1130,52 @@ export component Dashboard inherits Rectangle {
         card-width: 640px;
         close-icon: true;
         close => { root.link-open = false; }
+        // 0.5.3B: what can be done with the network, at once, above the card
+        GridLayout {
+            spacing: 6px;
+            for act[i] in [
+                { id: 0, sign: Icons.retry, words: @tr("Check the connection") },
+                { id: 1, sign: Icons.bridge, words: @tr("Tor bridges") },
+                { id: 2, sign: Icons.relay, words: @tr("Nostr relays") },
+                { id: 3, sign: Icons.incoming-payment, words: @tr("Get WebTunnel") },
+                { id: 4, sign: GuideSigns.setup, words: @tr("Setup step by step") },
+                { id: 5, sign: Icons.file-text, words: @tr("Sync log") },
+            ]: Btn {
+                row: floor(i / root.net-columns);
+                col: mod(i, root.net-columns);
+                size: S;
+                kind: act.id == 0 ? BtnKind.tonal : BtnKind.outline;
+                horizontal-stretch: 1;
+                elide-label: true;
+                leading-icon: act.sign;
+                text: act.words;
+                busy: (act.id == 0 && ConnectionCheck.busy) || (act.id == 3 && ConnectionCheck.webtunnel-busy);
+                enabled: act.id == 0 ? ConnectionCheck.available : act.id == 3 ? ConnectionCheck.managed : true;
+                clicked => {
+                    if act.id == 0 { ConnectionCheck.begin(); }
+                    else if act.id == 1 { root.tor-options(); }
+                    else if act.id == 2 { root.nostr-options(); }
+                    else if act.id == 3 { ConnectionCheck.fetch-webtunnel(); }
+                    else if act.id == 4 { root.link-open = false; Welcome.step = 0; Welcome.open = true; }
+                    else { root.link-open = false; root.open(15); }
+                }
+            }
+        }
+        if ConnectionCheck.webtunnel-note != "": Text {
+            text: ConnectionCheck.webtunnel-note;
+            color: Theme.muted;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        if ConnectionCheck.direct-active: HorizontalLayout {
+            spacing: 12px;
+            Text { text: @tr("Now the wallet works without Tor."); color: Theme.warn; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; }
+            Btn { size: S; kind: primary; text: @tr("Back to Tor"); enabled: !ConnectionCheck.busy; clicked => { ConnectionCheck.return-tor(); } }
+        }
         // 0.5.3B: the two lamps are the tiles of Tor and Nostr inside the card
         LinkCard {
             bare: true;
+            compact: true;
             show-return-offer: true;
             panel-width: min(604px, root.width - 60px);
             height: self.natural-height;
@@ -1151,31 +1200,9 @@ export component Dashboard inherits Rectangle {
             bridges => { root.tor-options(); }
             relays => { root.nostr-options(); }
         }
-        // 0.5.3B: what the parts of the network are for, and the choices of it
-        Rectangle {
-            border-radius: Theme.corner(14px);
-            background: Theme.card;
-            border-width: 1px;
-            border-color: Theme.line;
-            VerticalLayout {
-                padding: 14px;
-                spacing: 10px;
-                Text { text: @tr("How the wallet goes online"); color: Theme.text; font-size: 15px; font-weight: 700; }
-                for row in [
-                    { name: "Tor", words: @tr("Hides the address of your device from nodes and relays. Payments to a grin1 address go through it.") },
-                    { name: @tr("Bridges"), words: @tr("Where Tor is blocked: obfs4, Snowflake and WebTunnel. WebTunnel bridges are asked for automatically from the Tor Project.") },
-                    { name: "Nostr", words: @tr("Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time.") },
-                    { name: @tr("Relays"), words: @tr("Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay.") },
-                ]: HorizontalLayout {
-                    spacing: 12px;
-                    Text { width: 84px; text: row.name; color: Theme.accent; font-size: 13px; font-weight: 700; }
-                    Text { text: row.words; color: Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
-                }
-            }
-        }
         if ConnectionCheck.available: HorizontalLayout {
             spacing: 12px;
-            Text { text: @tr("Start with bridges where Tor is blocked"); color: Theme.text; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+            Text { text: @tr("Start with bridges where Tor is blocked"); color: Theme.text; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
             ToggleChip {
                 text: ConnectionCheck.blocked ? @tr("On") : @tr("Off");
                 selected: ConnectionCheck.blocked;
@@ -1183,16 +1210,45 @@ export component Dashboard inherits Rectangle {
                 clicked => { ConnectionCheck.choose(!ConnectionCheck.blocked, false); }
             }
         }
-        if ConnectionCheck.direct-active: HorizontalLayout {
-            spacing: 12px;
-            Text { text: @tr("Now the wallet works without Tor."); color: Theme.warn; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; }
-            Btn { size: S; kind: primary; text: @tr("Back to Tor"); enabled: !ConnectionCheck.busy; clicked => { ConnectionCheck.return-tor(); } }
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            Btn { size: S; kind: tonal; leading-icon: GuideSigns.setup; text: @tr("Setup step by step"); clicked => { root.link-open = false; Welcome.step = 0; Welcome.open = true; } }
-            Btn { size: S; kind: text; text: @tr("Details"); clicked => { root.link-open = false; root.open(15); } }
+        // 0.5.3B: what the parts of the network are for, folded until asked
+        Rectangle {
+            border-radius: Theme.corner(12px);
+            background: Theme.card;
+            border-width: 1px;
+            border-color: Theme.line;
+            VerticalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 8px;
+                Rectangle {
+                    accessible-role: button;
+                    accessible-label: @tr("How the wallet goes online");
+                    accessible-expandable: true;
+                    accessible-expanded: root.net-explain;
+                    accessible-action-default => { root.net-explain = !root.net-explain; }
+                    explain-touch := TouchArea { mouse-cursor: pointer; clicked => { root.net-explain = !root.net-explain; } }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: @tr("How the wallet goes online"); color: explain-touch.has-hover ? Theme.accent : Theme.text; font-size: 13px; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; }
+                        VerticalLayout { alignment: center; Icon { sign: root.net-explain ? "M 6 9 L 12 15 L 18 9" : Icons.chevron; size: 14px; tint: Theme.muted; } }
+                    }
+                }
+                if root.net-explain: VerticalLayout {
+                    spacing: 6px;
+                    for row in [
+                        { name: "Tor", words: @tr("Hides the address of your device from nodes and relays. Payments to a grin1 address go through it.") },
+                        { name: @tr("Bridges"), words: @tr("Where Tor is blocked: obfs4, Snowflake and WebTunnel. WebTunnel bridges are asked for automatically from the Tor Project.") },
+                        { name: "Nostr", words: @tr("Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time.") },
+                        { name: @tr("Relays"), words: @tr("Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay.") },
+                    ]: HorizontalLayout {
+                        spacing: 12px;
+                        Text { width: 72px; text: row.name; color: Theme.accent; font-size: 12px; font-weight: 700; }
+                        Text { text: row.words; color: Theme.muted; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
+                    }
+                }
+            }
         }
     }
 }

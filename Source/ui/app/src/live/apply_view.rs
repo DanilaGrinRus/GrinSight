@@ -169,6 +169,10 @@ pub(super) fn apply(app: &App, mut view: View) {
         crate::event_log::note(app, tr("Connection and sync", "Связь и синхронизация"), &text);
     }
     crate::show_sync(app, &view.sync, &journal);
+    // 0.5.3B: once Tor works, WebTunnel bridges are put by for the day it is blocked
+    if app.global::<crate::ui::Lamps>().get_tor_tone() == 1 {
+        connection::tor_came_up();
+    }
     slow_tor(app, !view.sync.tor_off && connection::snowflake_in_use());
     if view.sync.nostr_off && app.global::<crate::ui::Glaux>().get_enabled() {
         app.set_tor_line(tr("Nostr is off. GlauxMail contacts use a direct connection.", "Nostr выключен. Связь с контактами GlauxMail идёт напрямую.").into());

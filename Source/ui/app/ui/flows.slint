@@ -1277,8 +1277,12 @@ component SendContactPicker inherits VerticalLayout {
     in property <bool> contact-delivery;
     in property <int> selected: -1;
     in-out property <string> query;
+    // 0.5.3B «Лента»: the list is the content of the «Contact» tab: no
+    // heading and no Close of its own, and a way out when there is nobody
+    in property <bool> bare;
     callback close();
     callback choose(int);
+    callback add-contact();
 
     picker-card := Card {
         background: Theme.bg;
@@ -1286,13 +1290,18 @@ component SendContactPicker inherits VerticalLayout {
         VerticalLayout {
             padding: 10px;
             spacing: 8px;
-            HorizontalLayout {
+            if !root.bare: HorizontalLayout {
                 spacing: 8px;
                 Heading { text: @tr("Choose a payment contact"); font-size: 15px; horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap; }
                 Btn { text: @tr("Close"); clicked => { root.close(); } }
             }
             if root.contacts.length > 8: Field { label: @tr("Find by name"); text <=> root.query; }
-            if root.contacts.length == 0: Muted { text: @tr("No contacts yet."); }
+            if root.contacts.length == 0 && !root.bare: Muted { text: @tr("No contacts yet."); }
+            if root.contacts.length == 0 && root.bare: HorizontalLayout {
+                spacing: 10px;
+                Text { text: @tr("No contacts yet. Add one, or send to a grin1 address."); color: Theme.muted; font-size: 13px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; Btn { size: S; kind: tonal; leading-icon: Icons.plus; text: @tr("Add a contact"); clicked => { root.add-contact(); } } }
+            }
             if root.contacts.length > 0: Flickable {
                 content-width: self.width;
                 content-height: rows.preferred-height;
@@ -1334,6 +1343,7 @@ export component SendSheet inherits Sheet {
     in-out property <string> picker-query;
     callback close-picker();
     callback choose-contact(int);
+    callback add-contact();
     in property <bool> contact-delivery;
     in property <bool> nostr-on: true;
     in property <[bool]> glaux-contacts;
@@ -1406,6 +1416,11 @@ export component SendSheet inherits Sheet {
     private property <string> whom: root.contact-chosen ? root.contacts[root.to] : root.to == -2 ? root.address : @tr("By hand · Slatepack");
     // `to`: a contact's number, -2 an address over Tor, -1 by hand
     title: @tr("Send");
+    // 0.5.3B «Лента»: a cross, as in the other windows of the Лента, not a second «Close»
+    close-icon: Theme.flow;
+    // 0.5.3B: in the steps, «Contact» is a tab: while its list is open, the
+    // address of the other two tabs is not shown under it
+    private property <bool> listing: root.stepped && root.picker-open && !root.by-hand;
     if root.stepped: HorizontalLayout {
         spacing: 8px;
         for name[i] in [@tr("Whom"), @tr("How much"), @tr("Check")]: VerticalLayout {
@@ -1446,7 +1461,7 @@ export component SendSheet inherits Sheet {
             row: 0;
             col: 0;
             text: @tr("Contact");
-            selected: root.contact-chosen && !root.by-hand;
+            selected: (root.contact-chosen && !root.by-hand) || root.listing;
             enabled: !root.by-hand && !root.busy;
             clicked => { root.pick-contact(); }
         }
@@ -1454,7 +1469,7 @@ export component SendSheet inherits Sheet {
             row: 0;
             col: 1;
             text: @tr("grin1 over Tor");
-            selected: root.to == -2;
+            selected: root.to == -2 && !root.listing;
             enabled: !root.busy;
             clicked => { root.close-picker(); root.to = -2; }
         }
@@ -1462,7 +1477,7 @@ export component SendSheet inherits Sheet {
             row: 0;
             col: 2;
             text: @tr("By hand");
-            selected: root.to == -1;
+            selected: root.to == -1 && !root.listing;
             enabled: !root.busy;
             clicked => { root.close-picker(); root.to = -1; }
         }
@@ -1520,9 +1535,11 @@ export component SendSheet inherits Sheet {
             nostr-on: root.nostr-on;
             contact-delivery: root.contact-delivery;
             selected: root.to;
+            bare: root.stepped;
             query <=> root.picker-query;
             close => { root.close-picker(); }
             choose(i) => { root.choose-contact(i); }
+            add-contact => { root.close-picker(); root.add-contact(); }
         }
         if root.contact-chosen && !root.by-hand && root.contact-reason != "": Muted { text: root.contact-reason; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
         if root.selected-delivery && !root.contact-glaux && (root.contact-tor-wait || root.contact-waiting): VerticalLayout {
@@ -1568,28 +1585,32 @@ export component SendSheet inherits Sheet {
             }
         }
     }
-    if root.on1 && (root.to == -2): Field {
+    if root.on1 && (root.to == -2) && !root.listing: Field {
         label: @tr("Recipient's address");
         // Прибор: the explanation behind the «?» of the field
         help: Theme.instrument ? @tr("The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies.") : "";
         hint: @tr("grin1… — the wallet there must be open"); mono: true; read-only: root.busy; text <=> root.address;
     }
-    if root.on1 && (root.to == -1): Field {
+    if root.on1 && (root.to == -1) && !root.listing: Field {
         label: @tr("Recipient's address (optional)");
         help: Theme.instrument ? @tr("You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there.") : "";
         hint: @tr("grin1… — for a payment proof"); mono: true; read-only: root.busy; text <=> root.address;
     }
     if root.on1 && (!Theme.instrument && root.to == -2): Muted { text: @tr("The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."); }
     // 0.5.3: to an exchange account on Gate: the MEMO is the decimals of the amount
-    if root.on1 && ((root.to == -2 || root.to == -1) && !root.retrying): Btn {
+    // 0.5.3B: on the left, under the address it belongs to, not in the middle of the window
+    if root.on1 && ((root.to == -2 || root.to == -1) && !root.retrying && !root.listing): HorizontalLayout {
+      alignment: start;
+      Btn {
         size: S;
         kind: BtnKind.text;
         link-arrow: false;
         text: root.memo-open ? @tr("Hide: how to send to Gate (MEMO)") : @tr("How to send to Gate (MEMO)");
         enabled: !root.busy;
         clicked => { root.memo-open = !root.memo-open; }
+      }
     }
-    if root.on1 && ((root.to == -2 || root.to == -1) && !root.retrying && root.memo-open): memo-box := Rectangle {
+    if root.on1 && ((root.to == -2 || root.to == -1) && !root.retrying && !root.listing && root.memo-open): memo-box := Rectangle {
         border-width: 1px;
         border-color: Theme.line;
         border-radius: Theme.corner(8px);
@@ -1942,10 +1963,14 @@ export component SendSheet inherits Sheet {
             clicked => { if root.can-prepare { root.step = 3; } }
         }
     }
-    if root.stepped && root.step == 3: HorizontalLayout { alignment: start; Btn { size: S; kind: text; text: @tr("Back"); enabled: !root.busy; clicked => { root.step = 2; } } }
-    if !root.stepped || root.step == 3: prepare-payment := Btn {
+    // 0.5.3B: on the last step Back and Send side by side, as on the step before
+    if !root.stepped || root.step == 3: HorizontalLayout {
+      spacing: 10px;
+      if root.stepped: Btn { size: L; text: @tr("Back"); enabled: !root.busy; clicked => { root.step = 2; } }
+      prepare-payment := Btn {
         kind: primary;
         size: L;
+        horizontal-stretch: 1;
         busy: root.busy;
         busy-text: @tr("Preparing…");
         text: root.to == -1 ? @tr("Make the Slatepack text")
@@ -1953,6 +1978,7 @@ export component SendSheet inherits Sheet {
         enabled: root.can-prepare;
         opacity: root.can-prepare ? 1.0 : 0.65;
         clicked => { if (root.can-prepare) { root.prepare(root.amount, root.to, root.address, root.selected-delivery && root.sign-automatically); } }
+      }
     }
     if Theme.flow && !root.stepped && root.amount != "": Muted { text: @tr("Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."); font-size: 11px; horizontal-alignment: center; }
     if root.compact: HorizontalLayout {

@@ -8428,3 +8428,28 @@ msgstr "連絡先へのメッセージと支払い。Tor 経由では Tor が立
 
 msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
 msgstr "Nostr メッセージを保管するサーバー。ウォレットは一覧のすべてを聞きます。連絡先と少なくとも 1 つ共通のリレーがあれば支払いは届きます。"
+
+msgid "Sync log"
+msgstr "同期ログ"
+
+msgid "Get WebTunnel"
+msgstr "WebTunnel を取得"
+
+msgid "No contacts yet. Add one, or send to a grin1 address."
+msgstr "まだ連絡先がありません。追加するか、grin1 アドレスに送ってください。"
+
+#. runtime
+msgid "WebTunnel: {} bridges kept for when Tor is blocked."
+msgstr "WebTunnel：Tor がブロックされたときのブリッジを {} 個保管しています。"
+
+#. runtime
+msgid "WebTunnel: no bridges kept yet."
+msgstr "WebTunnel：保管しているブリッジはまだありません。"
+
+#. runtime
+msgid "WebTunnel: the last asking gave no bridges: {}"
+msgstr "WebTunnel：前回の要求ではブリッジを得られませんでした：{}"
+
+#. runtime
+msgid "WebTunnel: asking the Tor Project for bridges…"
+msgstr "WebTunnel：Tor Project にブリッジを要求しています…"

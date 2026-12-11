@@ -4577,3 +4577,12 @@ msgstr "Сообщения и платежи контактам. Через Tor 
 
 msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
 msgstr "Серверы, где хранятся сообщения Nostr. Кошелёк слушает все релеи своего списка; платёж контакта дойдёт, если у вас есть хотя бы один общий релей."
+
+msgid "Sync log"
+msgstr "Журнал синхронизации"
+
+msgid "Get WebTunnel"
+msgstr "Получить WebTunnel"
+
+msgid "No contacts yet. Add one, or send to a grin1 address."
+msgstr "Контактов пока нет. Добавьте контакт или отправьте на адрес grin1."

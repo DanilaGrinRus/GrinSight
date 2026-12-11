@@ -15,9 +15,10 @@ export global Theme {
     // 0.5.2A «Лента»: the main screen as one stream; its own black and white
     in-out property <bool> flow: false;
     private property <bool> f-mono: root.flow && root.instrument && root.tint == Tint.mono;
-    // 0.5.3B «Яркая»: the greys of «Лента» with the honey accent and the
-    // colours of the states (green in, blue under way, amber to look at)
-    private property <bool> t-vivid: root.instrument && root.tint == Tint.vivid;
+    // 0.5.3B «Мёд» (was «Яркая»): the greys of «Лента» with the honey accent and the
+    // colours of the states (green in, blue under way, amber to look at); the
+    // old warm «Мёд» is gone, and a saved «vivid» reads as it
+    private property <bool> t-vivid: root.instrument && (root.tint == Tint.vivid || root.tint == Tint.honey);
     private property <bool> t-honey: root.instrument && (root.tint == Tint.honey || root.tint == Tint.vivid);
     private property <bool> t-mono: root.instrument && root.tint == Tint.mono;
     private property <bool> t-emerald: root.instrument && root.tint == Tint.emerald;
@@ -57,10 +58,10 @@ export global Theme {
     out property <color> hot-bg: #0B0B0B;
     out property <color> hot-fg: #FFC814;
 
-    out property <string> tint-label: root.tint == Tint.vivid ? @tr("Vivid") : root.tint == Tint.honey ? @tr("Honey") : root.tint == Tint.mono ? @tr("B/W")
+    out property <string> tint-label: root.tint == Tint.vivid || root.tint == Tint.honey ? @tr("Honey") : root.tint == Tint.mono ? @tr("B/W")
         : root.tint == Tint.emerald ? @tr("Emerald") : @tr("Cyan");
     public function next-tint() {
-        tint = tint == Tint.cyan ? Tint.honey : tint == Tint.honey ? Tint.mono : tint == Tint.mono ? Tint.emerald : tint == Tint.emerald ? Tint.vivid : Tint.cyan;
+        tint = tint == Tint.cyan ? Tint.honey : tint == Tint.honey || tint == Tint.vivid ? Tint.mono : tint == Tint.mono ? Tint.emerald : Tint.cyan;
     }
     out property <string> label: name == ThemeName.instrument ? @tr("Instrument") : name == ThemeName.ice ? @tr("Ice") : name == ThemeName.honey ? @tr("Honey") : name == ThemeName.mono ? @tr("B/W") : @tr("Emerald");
 

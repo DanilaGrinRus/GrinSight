@@ -8428,3 +8428,28 @@ msgstr "연락처에 보내는 메시지와 결제. Tor를 거칠 때는 Tor가 
 
 msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
 msgstr "Nostr 메시지를 보관하는 서버. 지갑은 목록의 모든 릴레이를 듣습니다. 연락처와 릴레이를 하나 이상 공유하면 결제가 도착합니다."
+
+msgid "Sync log"
+msgstr "동기화 기록"
+
+msgid "Get WebTunnel"
+msgstr "WebTunnel 받기"
+
+msgid "No contacts yet. Add one, or send to a grin1 address."
+msgstr "아직 연락처가 없습니다. 연락처를 추가하거나 grin1 주소로 보내세요."
+
+#. runtime
+msgid "WebTunnel: {} bridges kept for when Tor is blocked."
+msgstr "WebTunnel: Tor 차단에 대비한 브리지 {}개가 준비되어 있습니다."
+
+#. runtime
+msgid "WebTunnel: no bridges kept yet."
+msgstr "WebTunnel: 아직 준비된 브리지가 없습니다."
+
+#. runtime
+msgid "WebTunnel: the last asking gave no bridges: {}"
+msgstr "WebTunnel: 마지막 요청에서 브리지를 받지 못했습니다: {}"
+
+#. runtime
+msgid "WebTunnel: asking the Tor Project for bridges…"
+msgstr "WebTunnel: Tor Project에 브리지를 요청하는 중…"

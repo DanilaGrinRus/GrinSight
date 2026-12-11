@@ -1060,6 +1060,8 @@ export component App inherits Window {
             picker-open: root.send-contact-picker;
             picker-query <=> root.send-contact-query;
             close-picker => { root.send-contact-picker = false; }
+            // 0.5.3B: nobody to pay yet: the new contact, then back to Send is up to the owner
+            add-contact => { if !root.sheet-busy { root.sheet-closed(root.sheet); root.sheet-error = ""; root.security-note = ""; root.sheet = 6; } }
             choose-contact(i) => {
                 if root.may-pick-send-contact {
                     root.send-to = i;

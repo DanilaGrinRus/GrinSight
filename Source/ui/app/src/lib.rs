@@ -352,10 +352,10 @@ fn theme_word(name: ThemeName) -> &'static str {
 fn tint_word(tint: ui::Tint) -> &'static str {
     match tint {
         ui::Tint::Cyan => "cyan",
-        ui::Tint::Honey => "honey",
+        // 0.5.3B: «Яркая» is now called «Мёд», and the old «Мёд» is gone
+        ui::Tint::Honey | ui::Tint::Vivid => "honey",
         ui::Tint::Mono => "mono",
         ui::Tint::Emerald => "emerald",
-        ui::Tint::Vivid => "vivid",
     }
 }
 
@@ -509,10 +509,9 @@ pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
             ("lang", code) => language::known(code).map(|code| set_language(app, code)).is_some(),
             ("tint", word) => match word {
                 "cyan" | "ice" => Some(ui::Tint::Cyan),
-                "honey" => Some(ui::Tint::Honey),
+                "honey" | "vivid" => Some(ui::Tint::Honey),
                 "mono" => Some(ui::Tint::Mono),
                 "emerald" => Some(ui::Tint::Emerald),
-                "vivid" => Some(ui::Tint::Vivid),
                 _ => None,
             }.map(|tint| app.global::<Theme>().set_tint(tint)).is_some(),
             ("interface", word) => {
@@ -866,10 +865,9 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "look=mono" => look_tint = Some(ui::Tint::Mono),
                 "look=instrument" => look_tint = None,
                 "tint=cyan" | "tint=ice" => tint = Some(ui::Tint::Cyan),
-                "tint=honey" => tint = Some(ui::Tint::Honey),
+                "tint=honey" | "tint=vivid" => tint = Some(ui::Tint::Honey),
                 "tint=mono" => tint = Some(ui::Tint::Mono),
                 "tint=emerald" => tint = Some(ui::Tint::Emerald),
-                "tint=vivid" => tint = Some(ui::Tint::Vivid),
                 _ => {}
             }
         }
@@ -880,8 +878,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     if let Some(chosen) = look_tint.or(tint) {
         app.global::<Theme>().set_tint(chosen);
     } else if flow {
-        // 0.5.3B: «Лента» with no colour chosen yet starts in «Яркая»
-        app.global::<Theme>().set_tint(ui::Tint::Vivid);
+        // 0.5.3B: «Лента» with no colour chosen yet starts in «Мёд» (was «Яркая»)
+        app.global::<Theme>().set_tint(ui::Tint::Honey);
     }
     // 0.4.9C: screenshots are allowed on a phone unless the owner switched
     // them off; a mark left by an earlier run does not decide it. The pages

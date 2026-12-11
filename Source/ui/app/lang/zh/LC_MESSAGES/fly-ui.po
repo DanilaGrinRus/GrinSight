@@ -8428,3 +8428,28 @@ msgstr "发给联系人的消息和付款。经由 Tor 时，它在 Tor 启动�
 
 msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
 msgstr "保存 Nostr 消息的服务器。钱包会监听列表中的所有中继；只要您与联系人至少共用一个中继，对方的付款就能到达。"
+
+msgid "Sync log"
+msgstr "同步日志"
+
+msgid "Get WebTunnel"
+msgstr "获取 WebTunnel"
+
+msgid "No contacts yet. Add one, or send to a grin1 address."
+msgstr "还没有联系人。请添加一个，或发送到 grin1 地址。"
+
+#. runtime
+msgid "WebTunnel: {} bridges kept for when Tor is blocked."
+msgstr "WebTunnel：已备好 {} 个网桥，以防 Tor 被封锁。"
+
+#. runtime
+msgid "WebTunnel: no bridges kept yet."
+msgstr "WebTunnel：尚无备用网桥。"
+
+#. runtime
+msgid "WebTunnel: the last asking gave no bridges: {}"
+msgstr "WebTunnel：上次请求未获得网桥：{}"
+
+#. runtime
+msgid "WebTunnel: asking the Tor Project for bridges…"
+msgstr "WebTunnel：正在向 Tor Project 请求网桥…"

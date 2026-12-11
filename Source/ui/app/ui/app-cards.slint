@@ -1311,6 +1311,9 @@ export component SyncStage inherits HorizontalLayout {
 export component LinkCard inherits Card {
     // 0.4.9A: inside the connection window: no card of its own, no heading
     in property <bool> bare;
+    // 0.5.3B: in the network center: the tiles in a line each, the settings
+    // of Tor and Nostr as a sign by the switch, the actions above the card
+    in property <bool> compact;
     background: root.bare ? transparent : Theme.card;
     border-width: root.bare ? 0px : 1px;
     in property <string> readiness;
@@ -1366,7 +1369,7 @@ export component LinkCard inherits Card {
                 wrap: word-wrap;
                 horizontal-stretch: 1;
             }
-            VerticalLayout {
+            if !root.compact: VerticalLayout {
                 alignment: center;
                 Btn {
                     size: S;
@@ -1376,7 +1379,7 @@ export component LinkCard inherits Card {
                     clicked => { ConnectionCheck.begin(); }
                 }
             }
-            VerticalLayout {
+            if !root.compact: VerticalLayout {
                 alignment: center;
                 Ask {
                     title: @tr("Check the connection");
@@ -1408,7 +1411,7 @@ export component LinkCard inherits Card {
                 accessible-role: groupbox;
                 accessible-label: "Tor · " + Lamps.tor + ". " + Lamps.tor-hint;
                 VerticalLayout {
-                    padding: 12px;
+                    padding: root.compact ? 10px : 12px;
                     spacing: 6px;
                     HorizontalLayout {
                         spacing: 8px;
@@ -1422,6 +1425,7 @@ export component LinkCard inherits Card {
                             Text { text: "Tor"; color: Theme.text; font-size: 16px; font-weight: 700; }
                             Text { text: Lamps.tor; color: Lamps.tor-tone == 2 ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
                         }
+                        if root.compact && root.tor-on: VerticalLayout { alignment: center; IconBtn { sign: Icons.bridge; says: @tr("Tor bridges"); clicked => { root.bridges(); } } }
                         VerticalLayout { alignment: center; Toggle {
                             on: root.tor-on;
                             label: "Tor";
@@ -1431,9 +1435,9 @@ export component LinkCard inherits Card {
                             }
                         } }
                     }
-                    Text { text: Lamps.tor-hint; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                    if !root.compact || Lamps.tor-tone == 2: Text { text: Lamps.tor-hint; color: root.compact ? Theme.warn : Theme.muted; font-size: 12px; wrap: word-wrap; }
                     Rectangle { vertical-stretch: 1; }
-                    if root.tor-on: Btn {
+                    if root.tor-on && !root.compact: Btn {
                         size: S;
                         text: @tr("Tor bridges");
                         leading-icon: root.show-action-icons ? Icons.bridge : "";
@@ -1451,7 +1455,7 @@ export component LinkCard inherits Card {
                 accessible-role: groupbox;
                 accessible-label: "Nostr · " + Lamps.nostr + ". " + Lamps.nostr-hint;
                 VerticalLayout {
-                    padding: 12px;
+                    padding: root.compact ? 10px : 12px;
                     spacing: 6px;
                     HorizontalLayout {
                         spacing: 8px;
@@ -1465,11 +1469,12 @@ export component LinkCard inherits Card {
                             Text { text: "Nostr"; color: Theme.text; font-size: 16px; font-weight: 700; }
                             Text { text: Lamps.nostr; color: Lamps.nostr-tone == 2 ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
                         }
+                        if root.compact: VerticalLayout { alignment: center; IconBtn { sign: Icons.relay; says: @tr("Nostr relays"); clicked => { root.relays(); } } }
                         VerticalLayout { alignment: center; Toggle { on: root.nostr-on; label: "Nostr"; toggled(v) => { root.ask-part = root.ask-part == 2 ? 0 : 2; } } }
                     }
-                    Text { text: Lamps.nostr-hint; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                    if !root.compact || Lamps.nostr-tone == 2: Text { text: Lamps.nostr-hint; color: root.compact ? Theme.warn : Theme.muted; font-size: 12px; wrap: word-wrap; }
                     Rectangle { vertical-stretch: 1; }
-                    Btn {
+                    if !root.compact: Btn {
                         size: S;
                         text: @tr("Nostr relays");
                         leading-icon: root.show-action-icons ? Icons.relay : "";
@@ -1531,13 +1536,13 @@ export component LinkCard inherits Card {
             border-width: 1px;
             border-color: Theme.line;
             VerticalLayout {
-                padding: 14px;
-                spacing: 8px;
+                padding: root.compact ? 12px : 14px;
+                spacing: root.compact ? 6px : 8px;
                 HorizontalLayout {
                     spacing: 10px;
                     VerticalLayout { alignment: center; Rectangle { width: 12px; height: 12px; border-radius: 6px; background: root.ready ? Theme.state-ok : Theme.state-alert; } }
-                    Text { text: root.readiness; color: root.ready ? Theme.state-ok : Theme.state-alert; font-size: 20px; font-weight: 800; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
-                    VerticalLayout { alignment: center; Ask { title: "Tor · Nostr"; text: @tr("Tor and Nostr can be switched on or off while the wallet stays open."); } }
+                    Text { text: root.readiness; color: root.ready ? Theme.state-ok : Theme.state-alert; font-size: root.compact ? 16px : 20px; font-weight: 800; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                    if !root.compact: VerticalLayout { alignment: center; Ask { title: "Tor · Nostr"; text: @tr("Tor and Nostr can be switched on or off while the wallet stays open."); } }
                 }
                 if root.search-progress >= 0: search-meter := Rectangle {
                     height: 6px;

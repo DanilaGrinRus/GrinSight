@@ -8428,3 +8428,28 @@ msgstr "Messages et paiements aux contacts. Via Tor, il se connecte une fois Tor
 
 msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
 msgstr "Serveurs qui gardent les messages Nostr. Le portefeuille écoute tous ceux de sa liste ; le paiement d’un contact arrive si vous avez au moins un relais en commun."
+
+msgid "Sync log"
+msgstr "Journal de synchronisation"
+
+msgid "Get WebTunnel"
+msgstr "Obtenir WebTunnel"
+
+msgid "No contacts yet. Add one, or send to a grin1 address."
+msgstr "Aucun contact pour l’instant. Ajoutez-en un ou envoyez à une adresse grin1."
+
+#. runtime
+msgid "WebTunnel: {} bridges kept for when Tor is blocked."
+msgstr "WebTunnel : {} ponts gardés pour le cas où Tor est bloqué."
+
+#. runtime
+msgid "WebTunnel: no bridges kept yet."
+msgstr "WebTunnel : aucun pont gardé pour l’instant."
+
+#. runtime
+msgid "WebTunnel: the last asking gave no bridges: {}"
+msgstr "WebTunnel : la dernière demande n’a donné aucun pont : {}"
+
+#. runtime
+msgid "WebTunnel: asking the Tor Project for bridges…"
+msgstr "WebTunnel : demande de ponts au Tor Project…"

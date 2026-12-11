@@ -60,6 +60,11 @@ export global ConnectionCheck {
     in-out property <bool> try-webtunnel: true;
     out property <bool> try-all: try-direct && try-obfs4 && try-snowflake && try-webtunnel;
     out property <bool> try-any: try-direct || try-obfs4 || try-snowflake || try-webtunnel;
+    // 0.5.3B: WebTunnel bridges asked for at once from the network center,
+    // and what the last asking gave
+    in property <string> webtunnel-note;
+    in property <bool> webtunnel-busy;
+    callback fetch-webtunnel();
 }
 
 // 0.5.3: which ways to reach Tor are checked: «Check all», or ticks
