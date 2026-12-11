@@ -8586,3 +8586,12 @@ msgstr "Die Anzeige wurde nicht veröffentlicht: erneut senden"
 
 msgid "Notices on"
 msgstr "Hinweise"
+
+msgid "Other networks"
+msgstr "Andere Netzwerke"
+
+msgid "Activity"
+msgstr "Aktivität"
+
+msgid "Contacts and notices"
+msgstr "Kontakte und Hinweise"

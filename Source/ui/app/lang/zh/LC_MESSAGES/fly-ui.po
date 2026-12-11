@@ -8586,3 +8586,12 @@ msgstr "信息未发布：请重新发送"
 
 msgid "Notices on"
 msgstr "通知"
+
+msgid "Other networks"
+msgstr "其他网络"
+
+msgid "Activity"
+msgstr "动态"
+
+msgid "Contacts and notices"
+msgstr "联系人和通知"

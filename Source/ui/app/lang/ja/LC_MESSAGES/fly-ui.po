@@ -8586,3 +8586,12 @@ msgstr "掲示は公開されませんでした：再送してください"
 
 msgid "Notices on"
 msgstr "通知"
+
+msgid "Other networks"
+msgstr "他のネットワーク"
+
+msgid "Activity"
+msgstr "アクティビティ"
+
+msgid "Contacts and notices"
+msgstr "連絡先と通知"

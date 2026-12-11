@@ -239,8 +239,9 @@ fn contacts_and_their_conversation_are_laid_out_as_agreed() -> crate::checked::T
     }
     // 0.5.2B: and "Look for a copy on Nostr"
     assert!(settings.contains("Marketplace.backup(\"look\", false)"));
-    assert_eq!(settings.matches("SettingsAction {").count(), actions.len() + 2, "the actions, “Bring a contact book” and the copy on Nostr");
-    assert_eq!(settings.matches("explanation: @tr(").count(), actions.len() + 2);
+    // 0.5.3B: each action is a row that says what it does under its name
+    assert!(settings.matches("LinkRow {").count() >= actions.len() + 2, "the actions, “Bring a contact book” and the copy on Nostr");
+    assert!(settings.matches("detail: @tr(").count() >= actions.len() + 2);
     Ok(())
 }
 

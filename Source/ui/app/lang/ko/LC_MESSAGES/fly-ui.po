@@ -8586,3 +8586,12 @@ msgstr "게시물이 게시되지 않았습니다: 다시 보내세요"
 
 msgid "Notices on"
 msgstr "알림"
+
+msgid "Other networks"
+msgstr "다른 네트워크"
+
+msgid "Activity"
+msgstr "활동"
+
+msgid "Contacts and notices"
+msgstr "연락처와 알림"

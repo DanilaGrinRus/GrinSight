@@ -8586,3 +8586,12 @@ msgstr "L’annonce n’a pas été publiée : renvoyez-la"
 
 msgid "Notices on"
 msgstr "Avis"
+
+msgid "Other networks"
+msgstr "Autres réseaux"
+
+msgid "Activity"
+msgstr "Activité"
+
+msgid "Contacts and notices"
+msgstr "Contacts et avis"

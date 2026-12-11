@@ -1,0 +1,206 @@
+// 0.5.3B: the pieces the settings, the setup and the activity block are made
+// of, so that they look alike: a group of rows on a card, a row with a
+// switch, a row that opens something, an item of a side rail, and the switch.
+import { Theme, Device } from "theme.slint";
+import { Icon, Icons } from "parts.slint";
+
+// the switch itself: a track with a knob
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <bool> small;
+    width: root.small ? 34px : 42px;
+    height: root.small ? 20px : 24px;
+    border-radius: self.height / 2;
+    background: root.on ? Theme.accent : Theme.line-strong;
+    opacity: root.enabled ? 1.0 : 0.45;
+    animate background { duration: 120ms; }
+    Rectangle {
+        x: root.on ? parent.width - self.width - 2px : 2px;
+        y: 2px;
+        width: parent.height - 4px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.on ? Theme.on-accent : Theme.text;
+        animate x { duration: 120ms; }
+    }
+}
+
+// a card of rows under a small caption; the rows are its children
+export component RowGroup inherits VerticalLayout {
+    in property <string> caption;
+    in property <string> note;
+    spacing: 6px;
+    if root.caption != "": Text {
+        text: root.caption;
+        color: Theme.muted;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.3px;
+    }
+    Rectangle {
+        border-radius: Theme.corner(14px);
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.line;
+        clip: true;
+        VerticalLayout {
+            @children
+        }
+    }
+    if root.note != "": Text { text: root.note; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+}
+
+// a line between two rows of a group
+export component RowLine inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+// a sign in a soft round
+component RowSign inherits Rectangle {
+    in property <string> sign;
+    in property <color> tint: Theme.accent;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: root.tint.with-alpha(0.13);
+    Icon { x: 8px; y: 8px; size: 16px; sign: root.sign; tint: root.tint; }
+}
+
+// a row with a switch: what it is, what it means, the switch
+export component SwitchRow inherits Rectangle {
+    in property <string> sign;
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <bool> warn;
+    callback toggled(bool);
+    min-height: Device.phone ? 56px : 52px;
+    background: touch.has-hover && root.enabled ? Theme.soft.with-alpha(0.5) : transparent;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-label: root.title;
+    accessible-description: root.detail;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.toggled(!root.on); } }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.toggled(!root.on); } }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 12px;
+        if root.sign != "": VerticalLayout { alignment: center; RowSign { sign: root.sign; tint: root.warn ? Theme.warn : Theme.accent; } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            spacing: 2px;
+            Text { text: root.title; color: root.enabled ? Theme.text : Theme.muted; font-size: 14px; font-weight: 600; wrap: word-wrap; }
+            if root.detail != "": Text { text: root.detail; color: root.warn ? Theme.warn : Theme.muted; font-size: 12px; wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; Switch { on: root.on; enabled: root.enabled; } }
+    }
+}
+
+// a row that opens something or does it: what, why, a value, an arrow
+export component LinkRow inherits Rectangle {
+    in property <string> sign;
+    in property <string> title;
+    in property <string> detail;
+    in property <string> value;
+    in property <bool> enabled: true;
+    in property <bool> danger;
+    in property <bool> busy;
+    callback clicked;
+    min-height: Device.phone ? 56px : 52px;
+    background: touch.has-hover && root.enabled ? Theme.soft.with-alpha(0.5) : transparent;
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-description: root.detail;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    touch := TouchArea { enabled: root.enabled && !root.busy; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 12px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 12px;
+        if root.sign != "": VerticalLayout { alignment: center; RowSign { sign: root.sign; tint: root.danger ? Theme.warn : Theme.accent; } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            spacing: 2px;
+            Text { text: root.title; color: !root.enabled ? Theme.muted : root.danger ? Theme.warn : touch.has-hover ? Theme.accent : Theme.text; font-size: 14px; font-weight: 600; wrap: word-wrap; }
+            if root.detail != "": Text { text: root.detail; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+        }
+        if root.value != "": Text { text: root.value; color: Theme.muted; font-size: 13px; vertical-alignment: center; }
+        VerticalLayout { alignment: center; Icon { sign: root.busy ? Icons.spinner : Icons.chevron; size: 14px; tint: Theme.muted; } }
+    }
+}
+
+// one item of a side rail: a sign, a name, and how it stands
+export component NavItem inherits Rectangle {
+    in property <string> sign;
+    in property <string> label;
+    in property <string> state;
+    in property <bool> selected;
+    in property <bool> compact;
+    callback clicked;
+    height: root.compact ? 40px : (root.state != "" ? 52px : 44px);
+    border-radius: Theme.corner(12px);
+    background: root.selected ? Theme.soft : area.has-hover ? Theme.card : transparent;
+    border-width: root.compact ? 1px : 0px;
+    border-color: root.selected ? Theme.accent.with-alpha(0.5) : Theme.line;
+    accessible-role: button;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-label: root.label;
+    accessible-description: root.state;
+    accessible-action-default => { root.clicked(); }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    // the mark of the chosen one, at the left
+    if root.selected && !root.compact: Rectangle { x: 0px; y: (parent.height - self.height) / 2; width: 3px; height: 20px; border-radius: 2px; background: Theme.accent; }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout { alignment: center; Icon { sign: root.sign; size: 17px; tint: root.selected ? Theme.accent : Theme.muted; } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            Text { text: root.label; color: root.selected ? Theme.text : Theme.text.with-alpha(0.85); font-size: 13px; font-weight: root.selected ? 700 : 500; overflow: elide; }
+            if root.state != "" && !root.compact: Text { text: root.state; color: Theme.muted; font-size: 11px; overflow: elide; }
+        }
+    }
+}
+
+// the signs of the settings
+export global RowSigns {
+    out property <string> palette: "M 12 3 C 7 3 3 7 3 12 C 3 17 7 21 12 21 C 13.1 21 13.5 20 13 19.2 C 12.4 18.2 13 17 14.2 17 L 16 17 C 18.8 17 21 14.8 21 12 C 21 7 17 3 12 3 Z M 7.5 11.5 L 7.6 11.5 M 10.5 7.5 L 10.6 7.5 M 15 8 L 15.1 8";
+    out property <string> network: "M 12 5 L 12 5.1 M 5 18 L 5 18.1 M 19 18 L 19 18.1 M 12 5 L 5 18 M 12 5 L 19 18 M 5 18 L 19 18";
+    out property <string> payments: "M 4 7 L 20 7 L 20 17 L 4 17 Z M 4 11 L 20 11 M 7 14 L 10 14";
+    out property <string> update: "M 12 4 L 12 15 M 7 10 L 12 15 L 17 10 M 5 20 L 19 20";
+    out property <string> language: "M 3 12 L 21 12 M 12 3 C 15 6 15 18 12 21 C 9 18 9 6 12 3 Z M 12 3 C 17 3 21 7 21 12 C 21 17 17 21 12 21 C 7 21 3 17 3 12 C 3 7 7 3 12 3 Z";
+    out property <string> book: "M 5 4 L 17 4 L 19 6 L 19 20 L 5 20 Z M 9 9 L 15 9 M 9 13 L 15 13";
+    out property <string> chat: "M 4 5 L 20 5 L 20 16 L 10 16 L 6 20 L 6 16 L 4 16 Z";
+    out property <string> board: "M 4 4 L 20 4 L 20 20 L 4 20 Z M 8 9 L 16 9 M 8 13 L 13 13";
+    out property <string> wait: "M 12 7 L 12 12 L 15 14 M 12 3 C 17 3 21 7 21 12 C 21 17 17 21 12 21 C 7 21 3 17 3 12 C 3 7 7 3 12 3 Z";
+    out property <string> bell: "M 6 16 L 6 11 C 6 7.7 8.7 5 12 5 C 15.3 5 18 7.7 18 11 L 18 16 L 20 18 L 4 18 Z M 10 21 L 14 21";
+    out property <string> mic: "M 9 5 C 9 3.3 10.3 2 12 2 C 13.7 2 15 3.3 15 5 L 15 11 C 15 12.7 13.7 14 12 14 C 10.3 14 9 12.7 9 11 Z M 5 11 C 5 14.9 8.1 18 12 18 C 15.9 18 19 14.9 19 11 M 12 18 L 12 22";
+    out property <string> mic-off: "M 9 5 C 9 3.3 10.3 2 12 2 C 13.7 2 15 3.3 15 5 L 15 11 M 9 9 L 9 11 C 9 12.7 10.3 14 12 14 C 12.6 14 13.1 13.8 13.6 13.5 M 5 11 C 5 14.9 8.1 18 12 18 C 13.5 18 14.9 17.5 16 16.7 M 19 11 C 19 12 18.8 12.9 18.4 13.8 M 12 18 L 12 22 M 4 4 L 20 20";
+    out property <string> compare: "M 4 12 L 9 17 L 20 6";
+    out property <string> receive: "M 12 4 L 12 16 M 7 11 L 12 16 L 17 11 M 5 20 L 19 20";
+    out property <string> hand: "M 8 13 L 8 5 C 8 4 9.5 4 9.5 5 L 9.5 11 M 9.5 10 L 9.5 4 C 9.5 3 11 3 11 4 L 11 10 M 11 10 L 11 5 C 11 4 12.5 4 12.5 5 L 12.5 11 M 12.5 11 L 12.5 7 C 12.5 6 14 6 14 7 L 14 14 C 14 18 11.5 20 9 20 C 6.5 20 5 18 4 15 L 3 12 C 2.7 11 4 10.5 4.6 11.4 L 6 13.5";
+    out property <string> sign-reply: "M 4 20 L 8 19 L 19 8 L 16 5 L 5 16 Z M 14 7 L 17 10";
+    out property <string> coins: "M 12 7 C 16.4 7 20 6 20 4.5 C 20 3 16.4 2 12 2 C 7.6 2 4 3 4 4.5 C 4 6 7.6 7 12 7 Z M 4 4.5 L 4 19.5 C 4 21 7.6 22 12 22 C 16.4 22 20 21 20 19.5 L 20 4.5 M 4 12 C 4 13.5 7.6 14.5 12 14.5 C 16.4 14.5 20 13.5 20 12";
+    out property <string> folder: "M 3 6 L 9 6 L 11 8 L 21 8 L 21 19 L 3 19 Z";
+    out property <string> camera: "M 4 8 L 8 8 L 9.5 5.5 L 14.5 5.5 L 16 8 L 20 8 L 20 19 L 4 19 Z M 12 16 C 13.7 16 15 14.7 15 13 C 15 11.3 13.7 10 12 10 C 10.3 10 9 11.3 9 13 C 9 14.7 10.3 16 12 16 Z";
+    out property <string> cloud: "M 7 18 C 4.8 18 3 16.2 3 14 C 3 11.9 4.6 10.2 6.7 10 C 7.3 7.1 9.9 5 13 5 C 16.3 5 19 7.5 19.3 10.7 C 20.9 11.3 22 12.8 22 14.5 C 22 16.4 20.4 18 18.5 18 Z";
+}
