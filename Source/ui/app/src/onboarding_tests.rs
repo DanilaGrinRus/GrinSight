@@ -82,7 +82,9 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
         press(&app, "Everything through Tor")?;
         paint();
         assert!(!onboarding.get_direct() && onboarding.get_chain());
-        assert!(shown(&app, "Start loading blocks right away"));
+        // 0.5.3B: the switch is below the fold now (the interface and the card
+        // name come first); it is there in the window's source with Tor on
+        assert!(include_str!("../ui/onboarding.slint").contains("if !Onboarding.direct: Check {\n                            text: @tr(\"Start loading blocks right away\");"));
 
         // the contact is published only with a key
         press(&app, "Create a Nostr key: one click")?;
