@@ -253,6 +253,9 @@ export component Dashboard inherits Rectangle {
                     spacing: 24px;
                     GridLayout {
                         spacing: 20px;
+                        // 0.5.3B: its own height only; the feed below takes the rest, so
+                        // the money and the buttons do not drift apart
+                        vertical-stretch: 0;
                         VerticalLayout {
                             row: 0;
                             col: 0;
@@ -329,8 +332,9 @@ export component Dashboard inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 10px;
                                 alignment: start;
-                                flow-send := Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; clicked => { root.open(1); } }
-                                flow-receive := Btn { size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                                // 0.5.3B: the two main actions, larger
+                                flow-send := Btn { kind: primary; size: L; height: 56px; min-width: 176px; text: @tr("Send"); leading-icon: Icons.outgoing-payment; clicked => { root.open(1); } }
+                                flow-receive := Btn { size: L; height: 56px; min-width: 176px; text: @tr("Receive"); leading-icon: Icons.incoming-payment; clicked => { InvoiceFor.name = ""; root.open(4); } }
                             }
                         }
                     }
