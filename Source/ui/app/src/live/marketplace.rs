@@ -409,6 +409,32 @@ fn check_own_contact(app: &App) {
     );
 }
 
+/// 0.5.3B: the address book reads the people of the board itself, whatever
+/// tab of the board is open (the board's feed is read only while it is
+/// shown): the relays asked again when `ask`, the people of the feed, and
+/// this wallet's own contact, which the feed leaves out.
+pub(super) fn book_people(app: &App, ask: bool) {
+    let m = app.global::<Marketplace>();
+    if !m.get_board_enabled() { return; }
+    let Some(c) = client() else { return };
+    spawn(
+        app,
+        move || -> Result<Vec<Listing>, CallError> {
+            if ask {
+                let _ = c.call("host.board.feed", json!({"others": false, "view": "public", "offset": 0, "refresh": true}), QUICK);
+            }
+            let mut people: Vec<Listing> = feed_pages(&c, false, "mine", "my_listings", 120)?
+                .into_iter().filter(|row| row.category == "people").collect();
+            people.extend(feed_pages(&c, false, "public", "listings", 500)?
+                .into_iter().filter(|row| row.category == "people"));
+            Ok(people)
+        },
+        |app, reply| {
+            if let Ok(people) = reply { super::address_book::set_people(app, people); }
+        },
+    );
+}
+
 fn published_contact(items: &[Listing]) -> bool {
     items.iter().any(|row| row.category == "people" && !row.archived && !row.sold)
 }

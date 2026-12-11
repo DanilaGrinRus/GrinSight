@@ -935,7 +935,9 @@ component BoardFeed inherits VerticalLayout {
         color: Theme.muted;
     }
     if Marketplace.board-diag != "" && !root.waiting-tor: MarketText { text: Marketplace.board-diag; color: Theme.muted; font-size: 12px; }
-    if Marketplace.board-enabled && Marketplace.feed-state != "ready": HorizontalLayout {
+    // 0.5.3B: always at hand, also when the feed was read: a listing or a
+    // contact published a moment ago comes at the next read otherwise
+    if Marketplace.board-enabled: HorizontalLayout {
         alignment: start;
         Btn {
             text: Marketplace.relays-asked ? @tr("Asking the relays…") : @tr("Ask the relays again");

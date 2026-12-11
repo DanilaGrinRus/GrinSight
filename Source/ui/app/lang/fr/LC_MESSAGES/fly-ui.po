@@ -8145,9 +8145,6 @@ msgstr "Mes contacts"
 msgid "Find people"
 msgstr "Trouver des personnes"
 
-msgid "Find a person"
-msgstr "Chercher une personne"
-
 msgid "No one on the board yet."
 msgstr "Personne sur le tableau pour l’instant."
 
@@ -8174,3 +8171,6 @@ msgstr "Créer mon contact"
 
 msgid "Publishing: proof of work, then the relays. Over Tor it takes up to a minute."
 msgstr "Publication : preuve de travail, puis les relais. Via Tor, cela prend jusqu’à une minute."
+
+msgid "you"
+msgstr "vous"

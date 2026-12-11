@@ -12,12 +12,28 @@ use std::cell::RefCell;
 
 thread_local! {
     static OPEN: RefCell<Option<AddressBookWindow>> = const { RefCell::new(None) };
+    // 0.5.3B: the people the window read itself, with this wallet's own contact
+    static READ: RefCell<Vec<crate::ui::Listing>> = const { RefCell::new(Vec::new()) };
 }
 
-/// 0.5.3B: the people of the board (published contacts), and its state.
+/// 0.5.3B: what the window read of the board for itself.
+pub(super) fn set_people(app: &App, people: Vec<crate::ui::Listing>) {
+    READ.with(|read| *read.borrow_mut() = people);
+    refresh(app);
+}
+
+/// 0.5.3B: the people of the board (published contacts), and its state:
+/// those the window read, then those of the board's feed, each once.
 fn show_people(app: &App, w: &AddressBookWindow) {
     let m = app.global::<Marketplace>();
-    let people: Vec<_> = m.get_feed().iter().filter(|row| row.category == "people" && !row.archived && !row.sold).collect();
+    let mut people: Vec<crate::ui::Listing> = READ.with(|read| read.borrow().clone());
+    for row in m.get_feed().iter().filter(|row| row.category == "people") {
+        if !people.iter().any(|known| known.id == row.id) { people.push(row); }
+    }
+    people.retain(|row| !row.archived && !row.sold);
+    // the own contact first: it says the publication stands
+    people.sort_by_key(|row| !row.own);
+    w.set_own_published(people.iter().any(|row| row.own));
     w.set_people(std::rc::Rc::new(slint::VecModel::from(people)).into());
     w.set_board_on(m.get_board_enabled());
     w.set_board_ready(m.get_board_phase() == "ready" && !m.get_board_busy());
@@ -36,6 +52,7 @@ fn open_board(app: &App, people: bool) {
 pub(crate) fn open(app: &App) -> bool {
     let shown = OPEN.with(|o| o.borrow().as_ref().map(|w| { w.set_contacts(app.get_contacts()); show_people(app, w); w.show().is_ok() }));
     if let Some(shown) = shown {
+        super::marketplace::book_people(app, false);
         return shown;
     }
     let Ok(window) = AddressBookWindow::new() else { return false };
@@ -56,6 +73,18 @@ pub(crate) fn open(app: &App) -> bool {
         let Some(app) = main.upgrade() else { return };
         open_board(&app, true);
         app.global::<Marketplace>().invoke_publish_contact();
+    });
+    let main = app.as_weak();
+    // the relays answer over Tor in a while: read now, and once more later
+    window.on_ask(move || {
+        let Some(app) = main.upgrade() else { return };
+        OPEN.with(|o| if let Some(w) = o.borrow().as_ref() { w.set_asking(true); });
+        super::marketplace::book_people(&app, true);
+        let later = app.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_secs(25), move || {
+            OPEN.with(|o| if let Some(w) = o.borrow().as_ref() { w.set_asking(false); });
+            if let Some(app) = later.upgrade() { super::marketplace::book_people(&app, false); }
+        });
     });
     let main = app.as_weak();
     window.on_board(move || {
@@ -99,6 +128,7 @@ pub(crate) fn open(app: &App) -> bool {
         return false;
     }
     OPEN.with(|o| *o.borrow_mut() = Some(window));
+    super::marketplace::book_people(app, false);
     true
 }
 
@@ -114,6 +144,7 @@ pub(crate) fn refresh(app: &App) {
 
 /// The wallet locks or the main window goes.
 pub(crate) fn close() {
+    READ.with(|read| read.borrow_mut().clear());
     if let Some(w) = OPEN.with(|o| o.borrow_mut().take()) {
         w.set_contacts(slint::ModelRc::default());
         let _ = w.hide();
