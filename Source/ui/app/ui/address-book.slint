@@ -75,11 +75,11 @@ export component AddressBookWindow inherits Window {
                 for p in root.people: Rectangle {
                     private property <bool> matches: root.search == "" || Find.matches(p.title + " " + p.description, root.search);
                     visible: self.matches;
-                    height: self.matches ? max(56px, person-row.preferred-height) : 0px;
+                    height: self.matches ? 60px : 0px;
                     border-radius: 12px;
                     background: person-touch.has-hover ? Theme.card : transparent;
                     person-touch := TouchArea { mouse-cursor: pointer; }
-                    if self.matches: person-row := HorizontalLayout {
+                    if self.matches: HorizontalLayout {
                         padding: 8px;
                         spacing: 12px;
                         VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.line; Icon { x: 8px; y: 8px; sign: Icons.person; size: 20px; tint: Theme.muted; } } }
