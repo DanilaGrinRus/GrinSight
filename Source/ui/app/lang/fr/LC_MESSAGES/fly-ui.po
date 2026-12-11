@@ -8326,9 +8326,6 @@ msgstr "Les 24 mots ramènent les pièces et l’adresse de paiement. Ce qu’il
 msgid "Backup…"
 msgstr "Sauvegarde…"
 
-msgid "Payment address"
-msgstr "Adresse de paiement"
-
 msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
 msgstr "Choisissez ce qui va dans le fichier. L’adresse de paiement n’est pas enregistrée : les 24 mots la ramènent."
 

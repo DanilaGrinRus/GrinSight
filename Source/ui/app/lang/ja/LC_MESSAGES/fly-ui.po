@@ -8326,9 +8326,6 @@ msgstr "24 語でコインと支払いアドレスは戻ります。戻らない
 msgid "Backup…"
 msgstr "バックアップ…"
 
-msgid "Payment address"
-msgstr "支払いアドレス"
-
 msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
 msgstr "ファイルに入れるものを選んでください。支払いアドレスは保存しません：24 語で戻ります。"
 

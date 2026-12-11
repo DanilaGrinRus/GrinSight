@@ -8326,9 +8326,6 @@ msgstr "24 个助记词可以恢复币和收款地址。它们恢复不了的内
 msgid "Backup…"
 msgstr "备份…"
 
-msgid "Payment address"
-msgstr "收款地址"
-
 msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
 msgstr "选择要放进文件的内容。收款地址不会保存：24 个助记词可以恢复它。"
 

@@ -8326,9 +8326,6 @@ msgstr "Die 24 Wörter bringen die Münzen und die Zahlungsadresse zurück. Was 
 msgid "Backup…"
 msgstr "Sicherung…"
 
-msgid "Payment address"
-msgstr "Zahlungsadresse"
-
 msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
 msgstr "Wählen Sie, was in die Datei kommt. Die Zahlungsadresse wird nicht gesichert: die 24 Wörter bringen sie zurück."
 

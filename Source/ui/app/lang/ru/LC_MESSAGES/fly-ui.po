@@ -4470,9 +4470,6 @@ msgstr "24 слова возвращают монеты и платёжный а
 msgid "Backup…"
 msgstr "Резервная копия…"
 
-msgid "Payment address"
-msgstr "Платёжный адрес"
-
 msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
 msgstr "Выберите, что положить в файл. Платёжный адрес не сохраняется: его возвращают 24 слова."
 

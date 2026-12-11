@@ -1,8 +1,9 @@
 import { Device, Theme, Files, Settings } from "theme.slint";
-import { Btn, BtnKind, Muted, Icon, Icons } from "parts.slint";
+import { Btn, BtnKind, Muted, Icon, Icons, IconBtn, GrinSign } from "parts.slint";
 import { Field, QrView, Sheet } from "flows.slint";
 
-export component MyContactCard inherits Sheet {
+// 0.5.3B: the contact card itself, in its window and at the top of «My»
+export component ContactCardFace inherits Rectangle {
     in property <string> wallet-name;
     in property <string> key;
     in property <string> address;
@@ -26,161 +27,183 @@ export component MyContactCard inherits Sheet {
     // white, the key and the address in one line each; the actions in a row
     private property <bool> wide: !Device.phone;
     private property <bool> editing;
-    title: @tr("My contact card");
-    card-width: 600px;
-    if root.key == "": Muted {
-        text: @tr("Create a Nostr message key in My details to make a contact card.");
-    }
-    if root.key != "": VerticalLayout {
-        spacing: 14px;
-        if root.ask: Rectangle {
-            border-radius: Theme.corner(12px);
-            background: Theme.soft;
-            VerticalLayout {
-                padding: 12px;
-                spacing: 8px;
-                Text {
-                    text: @tr("The card says «{}». How should others see you? Type a name below, it is kept for the next cards.", root.wallet-name);
-                    color: Theme.text;
-                    font-size: 14px;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    alignment: start;
-                    Btn {
-                        text: @tr("Do not ask again");
-                        clicked => { Settings.card-name-no-ask = true; Settings.save(); }
-                    }
-                }
-            }
+    VerticalLayout {
+        if root.key == "": Muted {
+            text: @tr("Create a Nostr message key in My details to make a contact card.");
         }
-
-        // the card itself
-        Rectangle {
-            border-radius: Theme.corner(20px);
-            border-width: 1px;
-            border-color: Theme.accent.with-alpha(0.45);
-            background: @linear-gradient(135deg, Theme.soft 0%, Theme.card 55%, Theme.bg 100%);
-            drop-shadow-blur: 18px;
-            drop-shadow-color: #00000066;
-            clip: true;
-            // a thin band of the accent along the top, as on a printed card
-            Rectangle { x: 0px; y: 0px; width: parent.width; height: 4px; background: Theme.accent; }
-            GridLayout {
-                padding: 22px;
-                padding-top: 26px;
-                spacing: 18px;
+        if root.key != "": VerticalLayout {
+            spacing: 14px;
+            if root.ask: Rectangle {
+                border-radius: Theme.corner(12px);
+                background: Theme.soft;
                 VerticalLayout {
-                    row: 0; col: 0;
-                    spacing: 12px;
-                    alignment: start;
-                    horizontal-stretch: 1;
-                    min-width: 0px;
-                    HorizontalLayout {
-                        spacing: 12px;
-                        Rectangle {
-                            width: 52px; height: 52px;
-                            border-radius: 26px;
-                            background: Theme.accent;
-                            Icon { x: 13px; y: 13px; sign: Icons.person; size: 26px; tint: Theme.on-accent; }
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            min-width: 0px;
-                            horizontal-stretch: 1;
-                            Text { text: root.card-name == "" ? root.wallet-name : root.card-name; color: Theme.text; font-size: 22px; font-weight: 800; overflow: elide; }
-                            Text { text: "GrinSight · Nostr"; color: Theme.muted; font-size: 12px; letter-spacing: 0.6px; }
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            Btn { size: S; kind: text; text: root.editing ? @tr("Done") : @tr("Change the name"); clicked => { root.editing = !root.editing; } }
-                        }
+                    padding: 12px;
+                    spacing: 8px;
+                    Text {
+                        text: @tr("The card says «{}». How should others see you? Type a name below, it is kept for the next cards.", root.wallet-name);
+                        color: Theme.text;
+                        font-size: 14px;
+                        wrap: word-wrap;
                     }
-                    if root.editing || root.ask || root.link == "": Field { label: @tr("Name on the card"); text <=> root.card-name; accepted => { if root.unkept { Settings.card-name = root.card-name; Settings.save(); } root.editing = false; } }
-                    if root.unkept: HorizontalLayout {
+                    HorizontalLayout {
                         alignment: start;
                         Btn {
-                            kind: primary;
-                            size: S;
-                            text: @tr("Keep this name");
-                            clicked => { Settings.card-name = root.card-name; Settings.save(); root.editing = false; }
-                        }
-                    }
-                    if root.link == "": Muted {
-                        text: @tr("Enter a name of 1 to 40 characters without line breaks or control characters.");
-                        color: Theme.warn;
-                    }
-                    Rectangle { height: 1px; background: Theme.line; }
-                    VerticalLayout {
-                        spacing: 2px;
-                        Text { text: @tr("Public Nostr key"); color: Theme.muted; font-size: 11px; font-weight: 600; }
-                        Text { text: root.key; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; accessible-label: root.key; }
-                    }
-                    if root.address != "": VerticalLayout {
-                        spacing: 2px;
-                        Text { text: @tr("Grin address"); color: Theme.muted; font-size: 11px; font-weight: 600; }
-                        Text { text: root.address; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; accessible-label: root.address; }
-                    }
-                }
-                // the QR code on white, so that any camera reads it
-                if root.link != "": VerticalLayout {
-                    row: root.wide ? 0 : 1; col: root.wide ? 1 : 0;
-                    alignment: start;
-                    HorizontalLayout {
-                        alignment: center;
-                        // 0.5.3B: a fixed square, large enough for a phone's camera
-                        Rectangle {
-                            width: root.wide ? 210px : 240px;
-                            height: self.width;
-                            background: white;
-                            border-radius: Theme.corner(14px);
-                            QrView { x: 10px; y: 10px; width: parent.width - 20px; text: root.link; max-side: parent.width - 20px; allow-save: false; }
+                            text: @tr("Do not ask again");
+                            clicked => { Settings.card-name-no-ask = true; Settings.save(); }
                         }
                     }
                 }
             }
-        }
 
-        // what the card is for
-        if root.error != "": Muted { text: root.error; color: Theme.warn; }
-        HorizontalLayout {
-            spacing: 8px;
-            if Device.phone: Btn {
-                kind: primary;
-                horizontal-stretch: 1;
-                text: @tr("Share");
-                enabled: root.link != "";
-                clicked => { root.share(root.link); }
-            }
-            Btn {
-                kind: Device.phone ? BtnKind.outline : BtnKind.primary;
-                horizontal-stretch: 1;
-                text: root.copied ? @tr("Copied") : @tr("Copy the card");
-                enabled: root.link != "";
-                clicked => {
-                    copy-link.select-all();
-                    copy-link.copy();
-                    copy-link.clear-selection();
-                    root.copied = true;
+            // the card itself
+            Rectangle {
+                border-radius: Theme.corner(20px);
+                border-width: 1px;
+                border-color: Theme.accent.with-alpha(0.45);
+                background: @linear-gradient(135deg, Theme.soft 0%, Theme.card 55%, Theme.bg 100%);
+                drop-shadow-blur: 18px;
+                drop-shadow-color: #00000066;
+                clip: true;
+                // a thin band of the accent along the top, as on a printed card
+                Rectangle { x: 0px; y: 0px; width: parent.width; height: 4px; background: Theme.accent; }
+                GridLayout {
+                    padding: 22px;
+                    padding-top: 26px;
+                    spacing: 18px;
+                    VerticalLayout {
+                        row: 0; col: 0;
+                        spacing: 12px;
+                        alignment: start;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            // 0.5.3B: the sign of Grin, gold on black
+                            Rectangle {
+                                width: 52px; height: 52px;
+                                border-radius: 26px;
+                                background: Theme.hot-bg;
+                                border-width: 1.5px;
+                                border-color: Theme.hot-fg;
+                                GrinSign { x: 12px; y: 12px; size: 28px; tint: Theme.hot-fg; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                min-width: 0px;
+                                horizontal-stretch: 1;
+                                Text { text: root.card-name == "" ? root.wallet-name : root.card-name; color: Theme.text; font-size: 22px; font-weight: 800; overflow: elide; }
+                                Text { text: "GrinSight · Nostr"; color: Theme.muted; font-size: 12px; letter-spacing: 0.6px; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                IconBtn { sign: root.editing ? Icons.tick : Icons.edit; says: root.editing ? @tr("Done") : @tr("Change the name"); clicked => { root.editing = !root.editing; } }
+                            }
+                        }
+                        if root.editing || root.ask || root.link == "": Field { label: @tr("Name on the card"); text <=> root.card-name; accepted => { if root.unkept { Settings.card-name = root.card-name; Settings.save(); } root.editing = false; } }
+                        if root.unkept: HorizontalLayout {
+                            alignment: start;
+                            Btn {
+                                kind: primary;
+                                size: S;
+                                text: @tr("Keep this name");
+                                clicked => { Settings.card-name = root.card-name; Settings.save(); root.editing = false; }
+                            }
+                        }
+                        if root.link == "": Muted {
+                            text: @tr("Enter a name of 1 to 40 characters without line breaks or control characters.");
+                            color: Theme.warn;
+                        }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        VerticalLayout {
+                            spacing: 2px;
+                            Text { text: @tr("Public Nostr key"); color: Theme.muted; font-size: 11px; font-weight: 600; }
+                            Text { text: root.key; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; accessible-label: root.key; }
+                        }
+                        if root.address != "": VerticalLayout {
+                            spacing: 2px;
+                            Text { text: @tr("Grin address"); color: Theme.muted; font-size: 11px; font-weight: 600; }
+                            Text { text: root.address; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; accessible-label: root.address; }
+                        }
+                    }
+                    // the QR code on white, so that any camera reads it
+                    if root.link != "": VerticalLayout {
+                        row: root.wide ? 0 : 1; col: root.wide ? 1 : 0;
+                        alignment: start;
+                        HorizontalLayout {
+                            alignment: center;
+                            // 0.5.3B: a fixed square, large enough for a phone's camera
+                            Rectangle {
+                                width: root.wide ? 210px : 240px;
+                                height: self.width;
+                                background: white;
+                                border-radius: Theme.corner(14px);
+                                QrView { x: 10px; y: 10px; width: parent.width - 20px; text: root.link; max-side: parent.width - 20px; allow-save: false; }
+                            }
+                        }
+                    }
                 }
             }
-            Btn {
-                horizontal-stretch: 1;
-                text: @tr("To a file");
-                enabled: root.link != "";
-                clicked => { Files.export("card", root.link); }
+
+            // what the card is for
+            if root.error != "": Muted { text: root.error; color: Theme.warn; }
+            HorizontalLayout {
+                spacing: 8px;
+                if Device.phone: Btn {
+                    kind: primary;
+                    horizontal-stretch: 1;
+                    text: @tr("Share");
+                    enabled: root.link != "";
+                    clicked => { root.share(root.link); }
+                }
+                Btn {
+                    kind: Device.phone ? BtnKind.outline : BtnKind.primary;
+                    horizontal-stretch: 1;
+                    text: root.copied ? @tr("Copied") : @tr("Copy the card");
+                    enabled: root.link != "";
+                    clicked => {
+                        copy-link.select-all();
+                        copy-link.copy();
+                        copy-link.clear-selection();
+                        root.copied = true;
+                    }
+                }
+                Btn {
+                    horizontal-stretch: 1;
+                    text: @tr("To a file");
+                    enabled: root.link != "";
+                    clicked => { Files.export("card", root.link); }
+                }
+                Btn {
+                    horizontal-stretch: 1;
+                    text: @tr("QR code to a file");
+                    enabled: root.link != "";
+                    clicked => { Files.export("qr", root.link); }
+                }
             }
-            Btn {
-                horizontal-stretch: 1;
-                text: @tr("QR code to a file");
-                enabled: root.link != "";
-                clicked => { Files.export("qr", root.link); }
-            }
+            if root.file-note != "": Muted { text: root.file-note; font-size: 12px; wrap: word-wrap; }
+            if Files.export-kind == "qr" && Files.export-note != "": Muted { text: Files.export-note; font-size: 12px; wrap: word-wrap; }
+            Muted { text: @tr("The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."); font-size: 12px; }
+            Muted { text: @tr("The card holds only public details. Still compare the six check words in person or by phone."); font-size: 12px; }
         }
-        if root.file-note != "": Muted { text: root.file-note; font-size: 12px; wrap: word-wrap; }
-        if Files.export-kind == "qr" && Files.export-note != "": Muted { text: Files.export-note; font-size: 12px; wrap: word-wrap; }
-        Muted { text: @tr("The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."); font-size: 12px; }
-        Muted { text: @tr("The card holds only public details. Still compare the six check words in person or by phone."); font-size: 12px; }
     }
     copy-link := TextInput { text: root.link; read-only: true; width: 0px; height: 0px; visible: false; }
+}
+
+export component MyContactCard inherits Sheet {
+    in property <string> wallet-name;
+    in property <string> key;
+    in property <string> address;
+    in-out property <string> error;
+    pure callback make-link(string, string, string) -> string;
+    callback share(string);
+    title: @tr("My contact card");
+    card-width: 600px;
+    ContactCardFace {
+        wallet-name: root.wallet-name;
+        key: root.key;
+        address: root.address;
+        error <=> root.error;
+        make-link(n, k, a) => { root.make-link(n, k, a); }
+        share(link) => { root.share(link); }
+    }
 }

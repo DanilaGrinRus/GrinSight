@@ -1483,9 +1483,10 @@ export component App inherits Window {
             make-link(n, k, a) => { root.contact-card-link(n, k, a); }
             busy: root.contact-book-busy;
             note: root.contact-book-note;
-            card-width: 560px;
             make-identity => { root.make-identity(); }
             show-contact-card => { root.sheet = 23; }
+            card-error <=> root.sheet-error;
+            share(link) => { root.contact-card-share(link); }
             backup(c, k, a, st, se, p) => { root.my-backup(c, k, a, st, se, p); }
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
         }
