@@ -8453,3 +8453,6 @@ msgstr "WebTunnel：前回の要求ではブリッジを得られませんでし
 #. runtime
 msgid "WebTunnel: asking the Tor Project for bridges…"
 msgstr "WebTunnel：Tor Project にブリッジを要求しています…"
+
+msgid "With a contact, the request goes to them in one press. No contacts yet."
+msgstr "連絡先なら、ワンタップで請求を送れます。まだ連絡先がありません。"

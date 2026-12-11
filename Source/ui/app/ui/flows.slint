@@ -2261,6 +2261,7 @@ export component ReceiveSheet inherits Sheet {
     callback read(string);
     // O64: ask for GRIN - an invoice made here, to pass on as text
     callback invoice(string);
+    callback add-contact();
     // 0.5.2A: a sum the line of commands asked for
     in property <string> preset;
     // 0.5.3B «Лента»: whom to ask, one press
@@ -2325,6 +2326,12 @@ export component ReceiveSheet inherits Sheet {
                 hand-pill := Text { text: @tr("By hand"); color: InvoiceFor.name == "" ? Theme.bg : Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                 TouchArea { mouse-cursor: pointer; enabled: !root.busy; clicked => { InvoiceFor.name = ""; } }
             }
+        }
+        // 0.5.3B: «By hand» alone means there is nobody to ask yet: say so, and the way
+        if root.contacts.length == 0: HorizontalLayout {
+            spacing: 10px;
+            Text { text: @tr("With a contact, the request goes to them in one press. No contacts yet."); color: Theme.muted; font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Btn { size: S; kind: tonal; leading-icon: Icons.plus; text: @tr("Add a contact"); enabled: !root.busy; clicked => { root.add-contact(); } } }
         }
         if InvoiceFor.name != "": Segmented {
             Segment { row: 0; col: 0; text: "GrinSight"; selected: !root.standard; clicked => { root.standard = false; } }

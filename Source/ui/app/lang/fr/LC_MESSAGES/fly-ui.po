@@ -8453,3 +8453,6 @@ msgstr "WebTunnel : la dernière demande n’a donné aucun pont : {}"
 #. runtime
 msgid "WebTunnel: asking the Tor Project for bridges…"
 msgstr "WebTunnel : demande de ponts au Tor Project…"
+
+msgid "With a contact, the request goes to them in one press. No contacts yet."
+msgstr "À un contact, la demande part en un clic. Aucun contact pour l’instant."

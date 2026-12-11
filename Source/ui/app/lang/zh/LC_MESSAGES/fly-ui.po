@@ -8453,3 +8453,6 @@ msgstr "WebTunnel：上次请求未获得网桥：{}"
 #. runtime
 msgid "WebTunnel: asking the Tor Project for bridges…"
 msgstr "WebTunnel：正在向 Tor Project 请求网桥…"
+
+msgid "With a contact, the request goes to them in one press. No contacts yet."
+msgstr "向联系人发起请求只需一次点击。还没有联系人。"

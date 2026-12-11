@@ -1413,6 +1413,7 @@ export component App inherits Window {
             card-width: 640px;
             preset: Commands.invoice-amount;
             contacts: root.contact-names;
+            add-contact => { if !root.sheet-busy { InvoiceFor.name = ""; Commands.invoice-amount = ""; root.sheet-closed(root.sheet); root.sheet-error = ""; root.security-note = ""; root.sheet = 6; } }
             close => { InvoiceFor.name = ""; Commands.invoice-amount = ""; root.sheet-closed(root.sheet); root.sheet = 0; }
             read(t) => { root.receive-read(t); }
             invoice(a) => { root.invoice-make(a); }

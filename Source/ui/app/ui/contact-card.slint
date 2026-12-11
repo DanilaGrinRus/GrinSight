@@ -1,4 +1,5 @@
 import { Device, Theme, Files, Settings } from "theme.slint";
+import { Marketplace } from "marketplace.slint";
 import { Btn, BtnKind, Muted, Icon, Icons, IconBtn, GrinSign } from "parts.slint";
 import { Field, QrView, Sheet } from "flows.slint";
 
@@ -20,6 +21,10 @@ export component ContactCardFace inherits Rectangle {
         && root.card-name != Settings.card-name;
     private property <string> link: root.key != "" ? root.make-link(root.card-name, root.key, root.address) : "";
     private property <bool> copied: false;
+    // 0.5.3B: what was copied last by its own button: 1 the key, 2 the address
+    private property <int> copied-part: 0;
+    changed key => { root.copied-part = 0; }
+    changed address => { root.copied-part = 0; }
     // 0.5.1: what saving the card to a file answered
     private property <string> file-note: Files.export-kind == "card" ? Files.export-note : "";
     changed link => { root.copied = false; root.error = ""; Files.export-note = ""; }
@@ -114,15 +119,36 @@ export component ContactCardFace inherits Rectangle {
                             color: Theme.warn;
                         }
                         Rectangle { height: 1px; background: Theme.line; }
-                        VerticalLayout {
-                            spacing: 2px;
-                            Text { text: @tr("Public Nostr key"); color: Theme.muted; font-size: 11px; font-weight: 600; }
-                            Text { text: root.key; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; accessible-label: root.key; }
+                        // 0.5.3B: each of them copied by its own button
+                        HorizontalLayout {
+                            spacing: 8px;
+                            VerticalLayout {
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                Text { text: root.copied-part == 1 ? @tr("Public Nostr key") + " · " + @tr("Copied") : @tr("Public Nostr key"); color: root.copied-part == 1 ? Theme.state-ok : Theme.muted; font-size: 11px; font-weight: 600; }
+                                Text { text: root.key; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; accessible-label: root.key; }
+                            }
+                            VerticalLayout { alignment: center; IconBtn {
+                                sign: root.copied-part == 1 ? Icons.tick : Icons.copy;
+                                says: @tr("Copy the key");
+                                clicked => { copy-key.select-all(); copy-key.copy(); copy-key.clear-selection(); root.copied-part = 1; }
+                            } }
                         }
-                        if root.address != "": VerticalLayout {
-                            spacing: 2px;
-                            Text { text: @tr("Grin address"); color: Theme.muted; font-size: 11px; font-weight: 600; }
-                            Text { text: root.address; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; accessible-label: root.address; }
+                        if root.address != "": HorizontalLayout {
+                            spacing: 8px;
+                            VerticalLayout {
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                Text { text: root.copied-part == 2 ? @tr("Grin address") + " · " + @tr("Copied") : @tr("Grin address"); color: root.copied-part == 2 ? Theme.state-ok : Theme.muted; font-size: 11px; font-weight: 600; }
+                                Text { text: root.address; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; accessible-label: root.address; }
+                            }
+                            VerticalLayout { alignment: center; IconBtn {
+                                sign: root.copied-part == 2 ? Icons.tick : Icons.copy;
+                                says: @tr("Copy the address");
+                                clicked => { copy-address.select-all(); copy-address.copy(); copy-address.clear-selection(); root.copied-part = 2; }
+                            } }
                         }
                     }
                     // the QR code on white, so that any camera reads it
@@ -180,6 +206,31 @@ export component ContactCardFace inherits Rectangle {
                     clicked => { Files.export("qr", root.link); }
                 }
             }
+            // 0.5.3B: the card put in the address book of the board at once, so
+            // that people find it by the name; once it is there, it is shown
+            if Marketplace.board-available: HorizontalLayout {
+                spacing: 10px;
+                card-publish := Btn {
+                    kind: Marketplace.own-contact == "yes" ? BtnKind.outline : BtnKind.tonal;
+                    leading-icon: Marketplace.own-contact == "yes" ? Icons.find : Icons.relay;
+                    text: Marketplace.own-contact == "checking" ? @tr("Checking the board…")
+                        : Marketplace.own-contact == "yes" ? @tr("Show my contact")
+                        : Marketplace.board-enabled && Marketplace.board-wait != "" ? @tr("Publish my contact") + " · " + Marketplace.board-wait
+                        : @tr("Publish my contact");
+                    accessible-label: @tr("Publish my contact");
+                    enabled: root.link != "" && Marketplace.own-contact != "checking"
+                        && (!Marketplace.board-enabled || Marketplace.board-wait == "" || Marketplace.own-contact == "yes");
+                    clicked => { Marketplace.publish-contact(); }
+                }
+                if Marketplace.own-contact == "yes" || Marketplace.own-contact == "error": Text {
+                    text: Marketplace.own-contact == "yes" ? @tr("Your contact is already in the address book of the board.") : @tr("The board did not answer: try again.");
+                    color: Marketplace.own-contact == "error" ? Theme.warn : Theme.muted;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
             if root.file-note != "": Muted { text: root.file-note; font-size: 12px; wrap: word-wrap; }
             if Files.export-kind == "qr" && Files.export-note != "": Muted { text: Files.export-note; font-size: 12px; wrap: word-wrap; }
             Muted { text: @tr("The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."); font-size: 12px; }
@@ -187,6 +238,8 @@ export component ContactCardFace inherits Rectangle {
         }
     }
     copy-link := TextInput { text: root.link; read-only: true; width: 0px; height: 0px; visible: false; }
+    copy-key := TextInput { text: root.key; read-only: true; width: 0px; height: 0px; visible: false; }
+    copy-address := TextInput { text: root.address; read-only: true; width: 0px; height: 0px; visible: false; }
 }
 
 export component MyContactCard inherits Sheet {

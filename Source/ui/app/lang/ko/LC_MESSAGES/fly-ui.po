@@ -8453,3 +8453,6 @@ msgstr "WebTunnel: 마지막 요청에서 브리지를 받지 못했습니다: {
 #. runtime
 msgid "WebTunnel: asking the Tor Project for bridges…"
 msgstr "WebTunnel: Tor Project에 브리지를 요청하는 중…"
+
+msgid "With a contact, the request goes to them in one press. No contacts yet."
+msgstr "연락처에게는 한 번 눌러 요청을 보냅니다. 아직 연락처가 없습니다."

@@ -4586,3 +4586,6 @@ msgstr "Получить WebTunnel"
 
 msgid "No contacts yet. Add one, or send to a grin1 address."
 msgstr "Контактов пока нет. Добавьте контакт или отправьте на адрес grin1."
+
+msgid "With a contact, the request goes to them in one press. No contacts yet."
+msgstr "Контакту запрос уходит в одно нажатие. Контактов пока нет."
