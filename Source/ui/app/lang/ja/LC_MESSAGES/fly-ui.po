@@ -8331,3 +8331,79 @@ msgstr "支払いアドレス"
 
 msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
 msgstr "ファイルに入れるものを選んでください。支払いアドレスは保存しません：24 語で戻ります。"
+
+msgid "Whom"
+msgstr "宛先"
+
+msgid "How much"
+msgstr "金額"
+
+msgid "over Tor, straight to that wallet"
+msgstr "Tor 経由でそのウォレットへ直接"
+
+msgid "A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."
+msgstr "行を押すと支払いが開きます。非表示にしても何も消えません：記録はウォレットの暗号化ファイルに残ります。"
+
+msgid "you sign it yourself"
+msgstr "自分で署名"
+
+msgid "Name, address, amount, block"
+msgstr "名前、アドレス、金額、ブロック"
+
+msgid "Send over Tor again"
+msgstr "Tor でもう一度送る"
+
+msgid "Received in 30 days"
+msgstr "30 日間の受取"
+
+msgid "Sent in 30 days"
+msgstr "30 日間の送金"
+
+msgid "Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."
+msgstr "署名後は支払いを取り消せません。署名が終わるまでウォレットを開いたままにしてください。"
+
+msgid "· did not get through Tor: {}"
+msgstr "· Tor で届かず：{}"
+
+msgid "you pass the text on yourself"
+msgstr "テキストは自分で渡す"
+
+msgid "Journal"
+msgstr "履歴"
+
+msgid "The reply"
+msgstr "返信"
+
+msgid "Amount including fee"
+msgstr "手数料込みの金額"
+
+msgid "no"
+msgstr "いいえ"
+
+msgid "yes"
+msgstr "はい"
+
+msgid "Next: check"
+msgstr "次へ：確認"
+
+msgid "Ask for a sum · from whom"
+msgstr "金額を求める · 相手"
+
+msgid "Every operation of this wallet"
+msgstr "このウォレットのすべての操作"
+
+msgid "signed automatically"
+msgstr "自動で署名"
+
+msgid "Change the options"
+msgstr "オプションを変更"
+
+msgid "amount, GRIN"
+msgstr "金額、GRIN"
+
+msgid "By hand · Slatepack"
+msgstr "手動 · Slatepack"
+
+#. runtime
+msgid "Did not get through Tor"
+msgstr "Tor で届かなかった"

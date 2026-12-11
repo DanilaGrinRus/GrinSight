@@ -8331,3 +8331,79 @@ msgstr "결제 주소"
 
 msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
 msgstr "파일에 넣을 것을 고르세요. 결제 주소는 저장하지 않습니다: 24개 단어로 되찾을 수 있습니다."
+
+msgid "Whom"
+msgstr "받는 사람"
+
+msgid "How much"
+msgstr "얼마"
+
+msgid "over Tor, straight to that wallet"
+msgstr "Tor를 통해 그 지갑으로 바로"
+
+msgid "A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."
+msgstr "줄을 누르면 결제가 열립니다. 숨겨도 아무것도 지워지지 않습니다: 기록은 지갑의 암호화된 파일에 남습니다."
+
+msgid "you sign it yourself"
+msgstr "직접 서명"
+
+msgid "Name, address, amount, block"
+msgstr "이름, 주소, 금액, 블록"
+
+msgid "Send over Tor again"
+msgstr "Tor로 다시 보내기"
+
+msgid "Received in 30 days"
+msgstr "30일간 받음"
+
+msgid "Sent in 30 days"
+msgstr "30일간 보냄"
+
+msgid "Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."
+msgstr "서명 후에는 결제를 취소할 수 없습니다. 서명될 때까지 지갑을 열어 두세요."
+
+msgid "· did not get through Tor: {}"
+msgstr "· Tor로 전달 실패: {}"
+
+msgid "you pass the text on yourself"
+msgstr "텍스트를 직접 전달"
+
+msgid "Journal"
+msgstr "기록"
+
+msgid "The reply"
+msgstr "답장"
+
+msgid "Amount including fee"
+msgstr "수수료 포함 금액"
+
+msgid "no"
+msgstr "아니요"
+
+msgid "yes"
+msgstr "예"
+
+msgid "Next: check"
+msgstr "다음: 확인"
+
+msgid "Ask for a sum · from whom"
+msgstr "금액 요청 · 누구에게"
+
+msgid "Every operation of this wallet"
+msgstr "이 지갑의 모든 작업"
+
+msgid "signed automatically"
+msgstr "자동 서명"
+
+msgid "Change the options"
+msgstr "옵션 변경"
+
+msgid "amount, GRIN"
+msgstr "금액, GRIN"
+
+msgid "By hand · Slatepack"
+msgstr "수동 · Slatepack"
+
+#. runtime
+msgid "Did not get through Tor"
+msgstr "Tor로 전달 실패"

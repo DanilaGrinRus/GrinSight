@@ -8331,3 +8331,79 @@ msgstr "Zahlungsadresse"
 
 msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
 msgstr "Wählen Sie, was in die Datei kommt. Die Zahlungsadresse wird nicht gesichert: die 24 Wörter bringen sie zurück."
+
+msgid "Whom"
+msgstr "Wem"
+
+msgid "How much"
+msgstr "Wie viel"
+
+msgid "over Tor, straight to that wallet"
+msgstr "über Tor, direkt an diese Wallet"
+
+msgid "A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."
+msgstr "Ein Tippen auf eine Zeile öffnet die Zahlung. Ausblenden löscht nichts: die Einträge bleiben in der verschlüsselten Datei der Wallet."
+
+msgid "you sign it yourself"
+msgstr "Sie unterschreiben selbst"
+
+msgid "Name, address, amount, block"
+msgstr "Name, Adresse, Betrag, Block"
+
+msgid "Send over Tor again"
+msgstr "Erneut über Tor senden"
+
+msgid "Received in 30 days"
+msgstr "Erhalten in 30 Tagen"
+
+msgid "Sent in 30 days"
+msgstr "Gesendet in 30 Tagen"
+
+msgid "Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."
+msgstr "Nach der Unterschrift lässt sich die Zahlung nicht mehr abbrechen. Lassen Sie die Wallet offen, bis die Zahlung unterschrieben ist."
+
+msgid "· did not get through Tor: {}"
+msgstr "· nicht über Tor durchgekommen: {}"
+
+msgid "you pass the text on yourself"
+msgstr "Sie geben den Text selbst weiter"
+
+msgid "Journal"
+msgstr "Journal"
+
+msgid "The reply"
+msgstr "Die Antwort"
+
+msgid "Amount including fee"
+msgstr "Betrag inklusive Gebühr"
+
+msgid "no"
+msgstr "nein"
+
+msgid "yes"
+msgstr "ja"
+
+msgid "Next: check"
+msgstr "Weiter: prüfen"
+
+msgid "Ask for a sum · from whom"
+msgstr "Einen Betrag anfordern · von wem"
+
+msgid "Every operation of this wallet"
+msgstr "Alle Vorgänge dieser Wallet"
+
+msgid "signed automatically"
+msgstr "wird automatisch unterschrieben"
+
+msgid "Change the options"
+msgstr "Optionen ändern"
+
+msgid "amount, GRIN"
+msgstr "Betrag, GRIN"
+
+msgid "By hand · Slatepack"
+msgstr "Von Hand · Slatepack"
+
+#. runtime
+msgid "Did not get through Tor"
+msgstr "Nicht über Tor durchgekommen"

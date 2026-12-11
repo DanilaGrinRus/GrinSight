@@ -300,6 +300,11 @@ export component App inherits Window {
     callback outs-unpick();
     // the history hidden in this window (O50)
     in property <int> ops-hidden;
+    // 0.5.3B: the journal's tiles
+    in property <string> ops-came;
+    in property <string> ops-went;
+    in property <int> ops-under-way;
+    in property <int> ops-tor-failed;
     in property <[string]> op-contacts;
     callback hide-history();
     in property <bool> history-stale;
@@ -354,6 +359,8 @@ export component App inherits Window {
     private property <bool> may-pick-send-contact: (root.page == 1 || root.page == 4) && root.sheet == 1 && !Settings.by-hand && !root.sheet-busy && !root.send-contact-retry;
     changed may-pick-send-contact => { if (!root.may-pick-send-contact) { root.send-contact-picker = false; } }
     callback op-show(int);
+    // 0.5.3B: a payment Tor did not take, sent over Tor again
+    callback op-tor-retry(int);
     callback open-chat(int);
     // O63: on a wide window a chosen contact's conversation stays on the main screen
     out property <bool> chat-inline: root.width >= 760px;
@@ -919,6 +926,7 @@ export component App inherits Window {
             make-identity => { root.make-identity(); }
             set-auto(v) => { root.set-auto(v); }
             op-show(i) => { root.op-show(i); }
+            op-tor-retry(i) => { root.op-tor-retry(i); }
             tor-on: root.tor-on;
             nostr-on: root.nostr-on;
             switch-tor(v) => { root.switch-tor(v); }
@@ -978,6 +986,11 @@ export component App inherits Window {
                 set-confirmations(n) => { root.set-confirmations(n); }
                 back => { root.sheet = 0; root.page = 1; }
                 show(i) => { root.op-show(i); }
+                retry(i) => { root.op-tor-retry(i); }
+                came: root.ops-came;
+                went: root.ops-went;
+                under-way: root.ops-under-way;
+                tor-failed: root.ops-tor-failed;
             }
         }
         if (root.page == 1 || root.page == 5) && (root.sheet == 0 || root.sheet == 21) && root.op-detail >= 0 && root.op-detail < root.all-ops.length: op-details := Sheet {
@@ -1397,6 +1410,7 @@ export component App inherits Window {
             error: root.sheet-error;
             card-width: 640px;
             preset: Commands.invoice-amount;
+            contacts: root.contact-names;
             close => { InvoiceFor.name = ""; Commands.invoice-amount = ""; root.sheet-closed(root.sheet); root.sheet = 0; }
             read(t) => { root.receive-read(t); }
             invoice(a) => { root.invoice-make(a); }

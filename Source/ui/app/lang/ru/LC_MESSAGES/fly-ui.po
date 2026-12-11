@@ -4475,3 +4475,81 @@ msgstr "Платёжный адрес"
 
 msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
 msgstr "Выберите, что положить в файл. Платёжный адрес не сохраняется: его возвращают 24 слова."
+
+msgid "Whom"
+msgstr "Кому"
+
+msgid "How much"
+msgstr "Сколько"
+
+msgid "over Tor, straight to that wallet"
+msgstr "через Tor, прямо в тот кошелёк"
+
+msgid "Under way"
+msgstr "В пути"
+
+msgid "A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."
+msgstr "Нажатие на строку открывает платёж. Скрытие ничего не удаляет: записи остаются в зашифрованном файле кошелька."
+
+msgid "you sign it yourself"
+msgstr "подписываете сами"
+
+msgid "Name, address, amount, block"
+msgstr "Имя, адрес, сумма, блок"
+
+msgid "Send over Tor again"
+msgstr "Повторить через Tor"
+
+msgid "Received in 30 days"
+msgstr "Получено за 30 дней"
+
+msgid "Sent in 30 days"
+msgstr "Отправлено за 30 дней"
+
+msgid "Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."
+msgstr "После подписи платёж не отменить. Не закрывайте кошелёк, пока платёж не подписан."
+
+msgid "· did not get through Tor: {}"
+msgstr "· не дошли через Tor: {}"
+
+msgid "you pass the text on yourself"
+msgstr "текст передаёте сами"
+
+msgid "Amount"
+msgstr "Сумма"
+
+msgid "Journal"
+msgstr "Журнал"
+
+msgid "The reply"
+msgstr "Ответ"
+
+msgid "Amount including fee"
+msgstr "Сумма с комиссией"
+
+msgid "no"
+msgstr "нет"
+
+msgid "yes"
+msgstr "да"
+
+msgid "Next: check"
+msgstr "Далее: проверка"
+
+msgid "Ask for a sum · from whom"
+msgstr "Запросить сумму · у кого"
+
+msgid "Every operation of this wallet"
+msgstr "Все операции этого кошелька"
+
+msgid "signed automatically"
+msgstr "подписывается сам"
+
+msgid "Change the options"
+msgstr "Изменить параметры"
+
+msgid "amount, GRIN"
+msgstr "сумма, GRIN"
+
+msgid "By hand · Slatepack"
+msgstr "Вручную · Slatepack"

@@ -162,6 +162,8 @@ export global InvoiceFor {
     // 0.5.2B: the contact can be asked in the conversation
     in-out property <bool> by-chat;
     callback choose-current();
+    // 0.5.3B: a contact by its place in the list
+    callback choose(int);
     callback issue(string);
 }
 

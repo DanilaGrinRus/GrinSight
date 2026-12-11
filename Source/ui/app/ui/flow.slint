@@ -3,7 +3,7 @@
 // money with Send and Receive, what waits for the owner, one feed of
 // everything that happened, and the people with the conversation.
 import { Theme, Settings, Wallets, WalletSlot, WaitStep } from "theme.slint";
-import { Btn, BtnKind, BtnSize, Icon, Icons, Logo, Muted, StepBar } from "parts.slint";
+import { Btn, BtnKind, BtnSize, Icon, Icons, IconBtn, Logo, Muted, StepBar } from "parts.slint";
 import { OpLine, OperationGlyph } from "pages.slint";
 import { ContactPayment } from "contact-payment.slint";
 import { Groups } from "groups.slint";
@@ -442,6 +442,9 @@ export component WayTile inherits Rectangle {
 export component FeedRow inherits Rectangle {
     in property <OpLine> line;
     callback open();
+    // 0.5.3B: a payment Tor did not take: again over Tor, or its text by hand
+    callback retry();
+    callback show-text();
     height: 58px;
     accessible-role: button;
     accessible-label: root.line.who + " " + root.line.amount;
@@ -460,11 +463,23 @@ export component FeedRow inherits Rectangle {
             min-width: 0px;
             spacing: 2px;
             Text { text: root.line.who; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-            Text { text: root.line.sub; color: Theme.muted; font-size: 13px; overflow: elide; }
+            Text { text: root.line.sub; color: root.line.tor-failed ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; }
         }
-        VerticalLayout { alignment: center; Text { text: root.line.feed-amount != "" ? root.line.feed-amount : root.line.amount; color: Theme.text; font-size: 14px; font-family: "DejaVu Sans Mono"; } }
+        VerticalLayout { alignment: center; Text { text: root.line.feed-amount != "" ? root.line.feed-amount : root.line.amount; color: root.line.tor-failed ? Theme.warn : Theme.text; font-size: 14px; font-family: "DejaVu Sans Mono"; } }
+        if root.line.tor-failed: Rectangle { width: 86px; }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+    // over the row's touch, so that a press on them is theirs
+    if root.line.tor-failed: HorizontalLayout {
+        x: parent.width - 88px;
+        y: 0px;
+        height: parent.height;
+        width: 82px;
+        spacing: 6px;
+        alignment: end;
+        VerticalLayout { alignment: center; IconBtn { sign: Icons.retry; says: @tr("Send over Tor again"); clicked => { root.retry(); } } }
+        VerticalLayout { alignment: center; IconBtn { sign: Icons.file-text; says: @tr("Show the Slatepack text"); clicked => { root.show-text(); } } }
+    }
 }
 
 // A line of the feed that is not money: replies, messages

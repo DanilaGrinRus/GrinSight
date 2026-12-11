@@ -462,6 +462,26 @@ pub(super) fn wire_sheets(app: &App) {
         );
     });
 
+    // 0.5.3B: a payment Tor did not take, sent over Tor again from its line
+    let weak = app.as_weak();
+    app.on_op_tor_retry(move |index| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(line) = usize::try_from(index).ok().and_then(|i| app.get_all_ops().row_data(i)) else { return };
+        if !line.tor_failed || line.operation_id.is_empty() { return; }
+        let Some(client) = client() else { return };
+        let op = line.operation_id.to_string();
+        app.global::<crate::ui::OpCancel>().set_error(SharedString::new());
+        spawn(
+            &app,
+            move || client.call("paycore.onion.send", json!({ "op": op }), QUICK),
+            move |app, out| {
+                if let Err(e) = out {
+                    app.global::<crate::ui::OpCancel>().set_error(say_tor(&e).into());
+                }
+            },
+        );
+    });
+
     // send: how much and to whom
     let weak = app.as_weak();
     app.on_send_prepare(move |typed, to, typed_address, auto_finalize| {

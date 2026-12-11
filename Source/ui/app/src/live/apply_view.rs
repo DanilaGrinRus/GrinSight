@@ -274,6 +274,10 @@ pub(super) fn apply(app: &App, mut view: View) {
             } else {
                 format!("{sub} · {}", recipient_and_fee(row.amount, row.fee))
             };
+            // 0.5.3B: Tor did not take it, and it is in no block and not cancelled
+            let tor_failed = row.state != "cancelled" && row.exact_kernel_height().is_none()
+                && view.onion_sends.iter().any(|(sent, failed, _)| sent == &row.op && *failed);
+            let sub = if tor_failed { format!("{} · {sub}", tr("Did not get through Tor", "Не дошёл через Tor")) } else { sub };
             ops.push(Op { who: who.into(), sub: sub.into(), amount: format!("−{}", amount(left)).into(), tone,
                 show: false, cancel: false, cancelled: row.state == "cancelled" });
             times.push(op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested")));
@@ -285,6 +289,7 @@ pub(super) fn apply(app: &App, mut view: View) {
                 operation_id: row.op.as_str().into(),
                 slate_id: row.slate_id.as_str().into(),
                 fee: amount(row.fee).into(),
+                tor_failed,
                 ..Default::default()
             });
             // the text of a payment that still waits for its reply can be shown again
@@ -410,6 +415,21 @@ pub(super) fn apply(app: &App, mut view: View) {
                 ..line
             })
             .collect();
+        // 0.5.3B: the journal's tiles: the last 30 days in and out, what is under way
+        let (mut came, mut went, mut under_way) = (0u64, 0u64, 0i32);
+        for (line, &at) in lines.iter().zip(&order) {
+            if line.cancelled { continue; }
+            let time = times.get(at).copied().unwrap_or(0);
+            if time == u64::MAX { under_way = under_way.saturating_add(1); continue; }
+            let recent = view.history_tip.is_some_and(|tip| tip.saturating_sub(time) <= 30 * 1440);
+            let value = parse_amount(line.amount.trim_start_matches(['+', '−', '-'])).unwrap_or(0);
+            if recent && line.incoming { came = came.saturating_add(value); }
+            if recent && !line.incoming { went = went.saturating_add(value); }
+        }
+        app.set_ops_came(format!("+{}", amount(came)).into());
+        app.set_ops_went(format!("−{}", amount(went)).into());
+        app.set_ops_under_way(under_way);
+        app.set_ops_tor_failed(i32::try_from(lines.iter().filter(|l| l.tor_failed).count()).unwrap_or(i32::MAX));
         let mut names: Vec<SharedString> = Vec::new();
         for line in &lines {
             if !line.contact.is_empty() && !names.contains(&line.contact) {

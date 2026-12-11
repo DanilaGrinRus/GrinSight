@@ -1,6 +1,6 @@
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
-import { Theme, Device, Settings, Words, Glaux } from "theme.slint";
+import { Theme, Device, Settings, Words, Glaux, Find } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
 import { Field, Sheet, TextBox, PasswordAdvice, NetworkTabs, WalletCheckBox } from "flows.slint";
@@ -58,6 +58,8 @@ export struct OpLine {
     // 0.5.2B: the day it belongs to, as the feed groups it ("Today", a date,
     // "Under way" for one not in a block yet)
     day: string,
+    // 0.5.3B: sent over Tor and not taken there: «retry» and «show the text»
+    tor-failed: bool,
 }
 
 export struct ChatPeer {
@@ -781,9 +783,15 @@ export component OpsPage inherits Rectangle {
     callback unhide();
     callback settings();
     callback lock();
-    // 0 all, 1 incoming, 2 outgoing, 3 canceled, 4 one contact
+    // 0.5.3B «Journal»: the tiles, and a payment Tor did not take sent again
+    in property <string> came;
+    in property <string> went;
+    in property <int> under-way;
+    in property <int> tor-failed;
+    callback retry(int);
     private property <int> filter: 0;
     private property <string> who;
+    private property <string> query;
     private property <bool> hide-asked: false;
     private property <bool> wide: root.width >= 760px;
     background: root.embedded ? Theme.bg : transparent;
@@ -791,11 +799,12 @@ export component OpsPage inherits Rectangle {
     border-width: root.embedded ? 1px : 0px;
     border-radius: root.embedded ? Theme.corner(18px) : 0px;
     pure function seen(op: OpLine) -> bool {
-        root.filter == 0
+        (root.filter == 0
             || (root.filter == 1 && op.incoming)
             || (root.filter == 2 && !op.incoming)
             || (root.filter == 3 && op.cancelled)
-            || (root.filter == 4 && op.contact != "" && op.contact == root.who)
+            || (root.filter == 4 && op.contact != "" && op.contact == root.who))
+        && (root.query == "" || Find.matches(op.who + " " + op.sub + " " + op.amount + " " + op.block + " " + op.contact, root.query))
     }
     function filter-by-contact() {
         root.filter = 4;
@@ -805,43 +814,115 @@ export component OpsPage inherits Rectangle {
     }
     if !root.embedded: Ground { }
     VerticalLayout {
-        padding: root.width < 600px ? 10px : 18px;
-        spacing: 10px;
+        padding: root.width < 600px ? 10px : 22px;
+        spacing: 14px;
         if root.stale: Muted { text: @tr("Payment history could not be refreshed."); color: Theme.warn; wrap: word-wrap; }
         if root.cancel-error != "": cancel-refusal := Muted { text: root.cancel-error; color: Theme.warn; wrap: word-wrap; }
+        // the head: the name, the search, hiding, closing
         HorizontalLayout {
             spacing: 10px;
             height: max(46px, history-title.preferred-height);
             if !root.embedded: VerticalLayout { alignment: center; Btn { text: root.wide ? @tr("Back") : "‹"; accessible-label: @tr("Back"); clicked => { root.back(); } } }
-            history-title := Heading {
-                text: @tr("All payments");
-                font-family: Settings.font-family;
-                font-size: 20px;
-                font-weight: 600;
-                vertical-alignment: center;
+            VerticalLayout {
+                alignment: center;
                 horizontal-stretch: 1;
                 min-width: 0px;
-                wrap: Device.phone ? word-wrap : no-wrap;
-                overflow: Device.phone ? clip : elide;
+                history-title := Heading {
+                    text: @tr("Journal");
+                    font-family: Settings.font-family;
+                    font-size: 24px;
+                    font-weight: 800;
+                    wrap: Device.phone ? word-wrap : no-wrap;
+                    overflow: Device.phone ? clip : elide;
+                }
+                if root.wide: Muted { text: @tr("Every operation of this wallet"); font-size: 12px; }
+            }
+            if root.wide: VerticalLayout { alignment: center; Field { width: 300px; hint: @tr("Name, address, amount, block"); text <=> root.query; input-height: 40px; } }
+            VerticalLayout {
+                alignment: center;
+                IconBtn { sign: Icons.eye-off; says: @tr("Hide the history"); clicked => { root.hide-asked = !root.hide-asked; } }
             }
             if root.embedded: VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 0;
                 history-close := Btn { text: @tr("Close"); size: S; clicked => { root.back(); } }
             }
-            VerticalLayout {
-                alignment: center;
-                IconBtn { sign: Icons.eye-off; says: @tr("Hide the history"); clicked => { root.hide-asked = !root.hide-asked; } }
-            }
             if !root.embedded: VerticalLayout { alignment: center; WalletActions { version: root.app-version; compact: !root.wide; settings => { root.settings(); } lock => { root.lock(); } } }
         }
         if !root.embedded && !root.wide: WalletReleaseLine { version: root.app-version; }
-        Card {
-            vertical-stretch: 0;
+        if !root.wide: Field { hint: @tr("Name, address, amount, block"); text <=> root.query; }
+        if root.hide-asked: Rectangle {
+            background: Theme.soft;
+            border-radius: Theme.corner(12px);
             VerticalLayout {
-                padding: root.wide ? 12px : 8px;
-                spacing: 6px;
+                padding: 12px;
+                spacing: 8px;
+                Text { text: @tr("Hide every payment that has ended by now from the lists of this window? Nothing is deleted: the records stay in the wallet's encrypted file, which needs them — for payments under way and so that no payment is answered twice. Payments still under way and new ones stay visible. You can show the hidden ones again."); color: Theme.text; font-size: 13px; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Btn { size: S; text: @tr("Hide"); clicked => { root.hide-asked = false; root.hide(); } }
+                    Btn { size: S; text: @tr("Cancel"); clicked => { root.hide-asked = false; } }
+                }
+            }
+        }
+        // 0.5.3B: four tiles: 30 days in, 30 days out, under way, hidden
+        if root.wide: HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                horizontal-stretch: 1; preferred-width: 1px;
+                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.line;
+                VerticalLayout { padding: 14px; spacing: 6px;
+                    Muted { text: @tr("Received in 30 days"); font-size: 12px; }
+                    Text { text: root.came; color: Theme.accent; font-family: "DejaVu Sans Mono"; font-size: 20px; font-weight: 700; overflow: elide; }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1; preferred-width: 1px;
+                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.line;
+                VerticalLayout { padding: 14px; spacing: 6px;
+                    Muted { text: @tr("Sent in 30 days"); font-size: 12px; }
+                    Text { text: root.went; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 20px; font-weight: 700; overflow: elide; }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1; preferred-width: 1px;
+                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: root.tor-failed > 0 ? Theme.warn.with-alpha(0.5) : Theme.line;
+                VerticalLayout { padding: 14px; spacing: 6px;
+                    Muted { text: @tr("Under way"); font-size: 12px; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: root.under-way; color: Theme.text; font-size: 20px; font-weight: 700; }
+                        if root.tor-failed > 0: Text { text: @tr("· did not get through Tor: {}", root.tor-failed); color: Theme.warn; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1; preferred-width: 1px;
+                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.line;
+                VerticalLayout { padding: 14px; spacing: 6px;
+                    Muted { text: @tr("Hidden in this window:"); font-size: 12px; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: root.hidden-count; color: Theme.text; font-size: 20px; font-weight: 700; horizontal-stretch: 1; }
+                        if root.hidden-count > 0: Btn { size: S; kind: text; text: @tr("Show them again"); clicked => { root.unhide(); } }
+                    }
+                }
+            }
+        }
+        if !root.wide && root.hidden-count > 0: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Muted { text: @tr("Hidden in this window:") + " " + root.hidden-count; font-size: 12px; vertical-alignment: center; }
+            Btn { size: S; text: @tr("Show them again"); clicked => { root.unhide(); } }
+        }
+        // the filters, and when an incoming payment is called received
+        VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 12px;
                 history-filters := FilterChips {
+                    horizontal-stretch: 1;
                     for caption[index] in [@tr("All"), @tr("Incoming"), @tr("Outgoing"), @tr("Canceled")]: FilterChip {
                         text: caption;
                         selected: root.filter == index;
@@ -853,93 +934,93 @@ export component OpsPage inherits Rectangle {
                         clicked => { root.filter-by-contact(); }
                     }
                 }
-                Stepper { value: root.confirmations; change(v) => { root.set-confirmations(v); } }
-                // O68: many contacts do not push the page wider.
-                if root.filter == 4: FilterChips {
-                    for c in root.contacts: FilterChip { text: c; selected: root.who == c; clicked => { root.who = c; } }
-                }
-                if root.hide-asked: Rectangle {
-                    background: Theme.bg;
-                    border-radius: Theme.corner(10px);
-                    VerticalLayout {
-                        padding: 12px;
-                        spacing: 8px;
-                        Text { text: @tr("Hide every payment that has ended by now from the lists of this window? Nothing is deleted: the records stay in the wallet's encrypted file, which needs them — for payments under way and so that no payment is answered twice. Payments still under way and new ones stay visible. You can show the hidden ones again."); color: Theme.text; font-size: 13px; wrap: word-wrap; }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
-                            Btn { size: S; text: @tr("Hide"); clicked => { root.hide-asked = false; root.hide(); } }
-                            Btn { size: S; text: @tr("Cancel"); clicked => { root.hide-asked = false; } }
-                        }
-                    }
-                }
-                if root.hidden-count > 0: HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    Muted { text: @tr("Hidden in this window:") + " " + root.hidden-count; font-size: 12px; vertical-alignment: center; }
-                    Btn { size: S; text: @tr("Show them again"); clicked => { root.unhide(); } }
-                }
+                if root.wide: Stepper { value: root.confirmations; change(v) => { root.set-confirmations(v); } }
+            }
+            if !root.wide: Stepper { value: root.confirmations; change(v) => { root.set-confirmations(v); } }
+            // O68: many contacts do not push the page wider.
+            if root.filter == 4: FilterChips {
+                for c in root.contacts: FilterChip { text: c; selected: root.who == c; clicked => { root.who = c; } }
             }
         }
-        Card {
+        Rectangle {
             vertical-stretch: 1;
+            border-radius: Theme.corner(16px);
+            border-width: 1px;
+            border-color: Theme.line;
+            background: Theme.card.with-alpha(0.6);
+            clip: true;
             VerticalLayout {
                 // the head of the table, on a window wide enough for one (O50)
                 if root.wide: HorizontalLayout {
-                    padding: 16px;
+                    padding: 18px;
                     padding-top: 12px;
                     padding-bottom: 9px;
                     spacing: 12px;
                     HorizontalLayout {
-                        width: 190px;
+                        width: 220px;
                         padding-left: 38px;
-                        Muted { text: @tr("Who"); font-weight: 600; }
+                        Muted { text: @tr("Who"); font-weight: 600; font-size: 12px; }
                     }
-                    Muted { text: @tr("State"); font-weight: 600; horizontal-stretch: 1; }
-                    Muted { text: @tr("Block"); font-weight: 600; width: 96px; horizontal-alignment: right; }
-                    Muted { text: @tr("Amount, GRIN"); font-weight: 600; width: 150px; horizontal-alignment: right; }
-                    Rectangle { width: 40px; }
+                    Muted { text: @tr("State"); font-weight: 600; font-size: 12px; horizontal-stretch: 1; }
+                    Muted { text: @tr("Block"); font-weight: 600; font-size: 12px; width: 96px; horizontal-alignment: right; }
+                    Muted { text: @tr("Amount, GRIN"); font-weight: 600; font-size: 12px; width: 140px; horizontal-alignment: right; }
+                    Rectangle { width: 86px; }
                 }
-                if root.wide: Rectangle { height: 1px; background: Theme.line; }
                 ops-scroll := Flickable {
                     vertical-stretch: 1;
                     content-width: self.width;
                     content-height: max(col.preferred-height, self.height);
                     col := VerticalLayout {
                         width: parent.width;
-                        padding: root.wide ? 16px : 12px;
-                        padding-top: 2px;
+                        padding: root.wide ? 18px : 12px;
+                        padding-top: 0px;
                         alignment: start;
                         if root.ops.length == 0: Muted { text: root.hidden-count > 0 ? @tr("Everything is hidden") : @tr("No payments yet"); }
                         for op[i] in root.ops: VerticalLayout {
-                            if root.seen(op) && root.wide: wide-operation := PaymentRowAction {
-                                label: op.who + " " + op.amount;
-                                open => { root.detail(i); }
-                                HorizontalLayout {
-                                    padding-top: 7px;
-                                    padding-bottom: 7px;
-                                    spacing: 12px;
+                            // 0.5.3B: a line with the day where the day changes
+                            if root.seen(op) && op.day != "" && (i == 0 || root.ops[i - 1].day != op.day): HorizontalLayout {
+                                padding-top: 12px;
+                                padding-bottom: 4px;
+                                Text { text: op.day; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; }
+                            }
+                            if root.seen(op): Rectangle { height: 1px; background: Theme.line; }
+                            if root.seen(op) && root.wide: Rectangle {
+                                background: op.tor-failed ? Theme.warn.with-alpha(0.06) : transparent;
+                                border-radius: Theme.corner(10px);
+                                VerticalLayout {
+                                wide-operation := PaymentRowAction {
+                                    label: op.who + " " + op.amount;
+                                    open => { root.detail(i); }
                                     HorizontalLayout {
-                                        width: 190px;
-                                        spacing: 8px;
-                                        VerticalLayout { alignment: center; OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; } }
-                                        Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-                                    }
-                                    Text { text: op.sub; color: !op.cancelled && op.tone == 2 ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; min-width: 80px; preferred-width: 80px; vertical-alignment: center; }
-                                    Text { text: op.block; color: Theme.muted; font-size: 13px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
-                                    Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; width: 150px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
-                                    Rectangle {
-                                        width: 40px;
-                                        if op.show: IconBtn {
-                                            sign: Icons.file-text;
-                                            says: @tr("Show the Slatepack text");
-                                            y: (parent.height - self.height) / 2;
-                                            clicked => { root.show(i); }
+                                        padding-top: 8px;
+                                        padding-bottom: 8px;
+                                        spacing: 12px;
+                                        HorizontalLayout {
+                                            width: 220px;
+                                            spacing: 8px;
+                                            VerticalLayout { alignment: center; OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; } }
+                                            Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
                                         }
+                                        Text { text: op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; min-width: 80px; preferred-width: 80px; vertical-alignment: center; }
+                                        Text { text: op.block; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
+                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; width: 140px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
+                                        Rectangle { width: 86px; }
                                     }
                                 }
+                                }
+                                // the actions over the row, so that a press on them is theirs
+                                HorizontalLayout {
+                                    x: parent.width - 86px;
+                                    y: 0px;
+                                    height: parent.height;
+                                    width: 86px;
+                                    spacing: 6px;
+                                    alignment: end;
+                                    if op.tor-failed: VerticalLayout { alignment: center; IconBtn { sign: Icons.retry; says: @tr("Send over Tor again"); clicked => { root.retry(i); } } }
+                                    if op.show: VerticalLayout { alignment: center; IconBtn { sign: Icons.file-text; says: @tr("Show the Slatepack text"); clicked => { root.show(i); } } }
+                                }
                             }
-                            if root.seen(op) && root.wide && op.cancel: HorizontalLayout { padding-left: 198px; padding-bottom: 7px; alignment: start; OpCancelLine { index: i; } }
+                            if root.seen(op) && root.wide && op.cancel: HorizontalLayout { padding-left: 228px; padding-bottom: 8px; alignment: start; OpCancelLine { index: i; } }
                             if root.seen(op) && !root.wide: narrow-operation := PaymentRowAction {
                                 label: op.who + " " + op.amount;
                                 open => { root.detail(i); }
@@ -951,19 +1032,25 @@ export component OpsPage inherits Rectangle {
                                         spacing: 8px;
                                         OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; }
                                         Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
+                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
                                     }
-                                    Text { text: op.sub; color: !op.cancelled && op.tone == 2 ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-                                    if op.show: HorizontalLayout { alignment: start; padding-top: 4px; Btn { kind: text; size: S; text: @tr("Show the Slatepack text"); clicked => { root.show(i); } } }
+                                    Text { text: op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; min-width: 0px; }
+                                    if op.tor-failed || op.show: HorizontalLayout {
+                                        alignment: start;
+                                        spacing: 6px;
+                                        padding-top: 4px;
+                                        if op.tor-failed: Btn { kind: text; size: S; text: @tr("Send over Tor again"); clicked => { root.retry(i); } }
+                                        if op.show: Btn { kind: text; size: S; text: @tr("Show the Slatepack text"); clicked => { root.show(i); } }
+                                    }
                                     if op.cancel: OpCancelLine { index: i; }
                                 }
                             }
-                            if root.seen(op): Rectangle { height: 1px; background: Theme.line; }
                         }
                     }
                 }
             }
         }
+        if root.wide: Muted { text: @tr("A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."); font-size: 11px; }
     }
 }
 

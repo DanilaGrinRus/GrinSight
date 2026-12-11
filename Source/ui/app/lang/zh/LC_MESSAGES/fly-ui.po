@@ -8331,3 +8331,79 @@ msgstr "收款地址"
 
 msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
 msgstr "选择要放进文件的内容。收款地址不会保存：24 个助记词可以恢复它。"
+
+msgid "Whom"
+msgstr "收款人"
+
+msgid "How much"
+msgstr "金额"
+
+msgid "over Tor, straight to that wallet"
+msgstr "通过 Tor 直接发到该钱包"
+
+msgid "A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."
+msgstr "点击一行打开该付款。隐藏不会删除任何内容：记录仍保存在钱包的加密文件中。"
+
+msgid "you sign it yourself"
+msgstr "由您自己签名"
+
+msgid "Name, address, amount, block"
+msgstr "名称、地址、金额、区块"
+
+msgid "Send over Tor again"
+msgstr "再次通过 Tor 发送"
+
+msgid "Received in 30 days"
+msgstr "30 天内收到"
+
+msgid "Sent in 30 days"
+msgstr "30 天内发出"
+
+msgid "Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."
+msgstr "签名后付款无法取消。在付款签名完成前请保持钱包解锁。"
+
+msgid "· did not get through Tor: {}"
+msgstr "· 未能通过 Tor：{}"
+
+msgid "you pass the text on yourself"
+msgstr "由您自己转交文本"
+
+msgid "Journal"
+msgstr "日志"
+
+msgid "The reply"
+msgstr "回复"
+
+msgid "Amount including fee"
+msgstr "含手续费金额"
+
+msgid "no"
+msgstr "否"
+
+msgid "yes"
+msgstr "是"
+
+msgid "Next: check"
+msgstr "下一步：核对"
+
+msgid "Ask for a sum · from whom"
+msgstr "请求金额 · 向谁"
+
+msgid "Every operation of this wallet"
+msgstr "此钱包的全部操作"
+
+msgid "signed automatically"
+msgstr "自动签名"
+
+msgid "Change the options"
+msgstr "更改选项"
+
+msgid "amount, GRIN"
+msgstr "金额，GRIN"
+
+msgid "By hand · Slatepack"
+msgstr "手动 · Slatepack"
+
+#. runtime
+msgid "Did not get through Tor"
+msgstr "未能通过 Tor"

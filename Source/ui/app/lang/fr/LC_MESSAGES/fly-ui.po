@@ -8331,3 +8331,79 @@ msgstr "Adresse de paiement"
 
 msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
 msgstr "Choisissez ce qui va dans le fichier. L’adresse de paiement n’est pas enregistrée : les 24 mots la ramènent."
+
+msgid "Whom"
+msgstr "À qui"
+
+msgid "How much"
+msgstr "Combien"
+
+msgid "over Tor, straight to that wallet"
+msgstr "via Tor, directement à ce portefeuille"
+
+msgid "A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."
+msgstr "Un appui sur une ligne ouvre le paiement. Masquer ne supprime rien : les entrées restent dans le fichier chiffré du portefeuille."
+
+msgid "you sign it yourself"
+msgstr "vous la signez vous-même"
+
+msgid "Name, address, amount, block"
+msgstr "Nom, adresse, montant, bloc"
+
+msgid "Send over Tor again"
+msgstr "Renvoyer via Tor"
+
+msgid "Received in 30 days"
+msgstr "Reçu en 30 jours"
+
+msgid "Sent in 30 days"
+msgstr "Envoyé en 30 jours"
+
+msgid "Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."
+msgstr "Une fois signé, le paiement ne peut plus être annulé. Gardez le portefeuille ouvert jusqu’à la signature."
+
+msgid "· did not get through Tor: {}"
+msgstr "· n’ont pas passé Tor : {}"
+
+msgid "you pass the text on yourself"
+msgstr "vous transmettez le texte vous-même"
+
+msgid "Journal"
+msgstr "Journal"
+
+msgid "The reply"
+msgstr "La réponse"
+
+msgid "Amount including fee"
+msgstr "Montant frais compris"
+
+msgid "no"
+msgstr "non"
+
+msgid "yes"
+msgstr "oui"
+
+msgid "Next: check"
+msgstr "Suivant : vérifier"
+
+msgid "Ask for a sum · from whom"
+msgstr "Demander une somme · à qui"
+
+msgid "Every operation of this wallet"
+msgstr "Toutes les opérations de ce portefeuille"
+
+msgid "signed automatically"
+msgstr "signée automatiquement"
+
+msgid "Change the options"
+msgstr "Modifier les options"
+
+msgid "amount, GRIN"
+msgstr "montant, GRIN"
+
+msgid "By hand · Slatepack"
+msgstr "À la main · Slatepack"
+
+#. runtime
+msgid "Did not get through Tor"
+msgstr "N’a pas passé Tor"

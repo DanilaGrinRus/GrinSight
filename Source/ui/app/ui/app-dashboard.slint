@@ -92,6 +92,7 @@ export component Dashboard inherits Rectangle {
     callback make-identity();
     callback set-auto(bool);
     callback op-show(int);
+    callback op-tor-retry(int);
     callback tor-options();
     callback nostr-options();
     callback all-ops();
@@ -407,9 +408,13 @@ export component Dashboard inherits Rectangle {
                         Text { text: @tr("Feed"); color: Theme.muted; font-size: 13px; font-weight: 600; vertical-alignment: center; }
                         Rectangle { width: 8px; }
                         FilterPill { text: @tr("Everything"); on: root.flow-kind == 0; clicked => { root.flow-kind = 0; } }
-                        FilterPill { text: @tr("Incoming"); on: root.flow-kind == 2; clicked => { root.flow-kind = 2; } }
-                        FilterPill { text: @tr("Outgoing"); on: root.flow-kind == 1; clicked => { root.flow-kind = 1; } }
-                        if Marketplace.board-available: FilterPill { text: @tr("Board"); on: root.flow-kind == 4; clicked => { root.flow-kind = 4; } }
+                        // 0.5.3B: signs for the kinds, the words in their tips
+                        IconBtn { sign: Icons.incoming-payment; says: @tr("Incoming"); ink: root.flow-kind == 2 ? Theme.state-ok : transparent; clicked => { root.flow-kind = root.flow-kind == 2 ? 0 : 2; } }
+                        IconBtn { sign: Icons.outgoing-payment; says: @tr("Outgoing"); ink: root.flow-kind == 1 ? Theme.accent : transparent; clicked => { root.flow-kind = root.flow-kind == 1 ? 0 : 1; } }
+                        if Marketplace.board-available: IconBtn { sign: FlowSigns.board; says: @tr("Board"); ink: root.flow-kind == 4 ? Theme.accent : transparent; clicked => { root.flow-kind = root.flow-kind == 4 ? 0 : 4; } }
+                        Rectangle { horizontal-stretch: 1; }
+                        // 0.5.3B: every operation, as in Classic
+                        VerticalLayout { alignment: center; flow-journal := Btn { size: S; kind: outline; leading-icon: Icons.file-text; text: @tr("Journal"); clicked => { root.open(21); } } }
                     }
                     flow-feed := ScrollView {
                         vertical-stretch: 1;
@@ -443,6 +448,8 @@ export component Dashboard inherits Rectangle {
                                     height: parent.shown ? 58px : 0px;
                                     line: line;
                                     open => { root.detail(i); }
+                                    retry => { root.op-tor-retry(i); }
+                                    show-text => { root.op-show(i); }
                                 }
                             }
                             if root.all-lines.length == 0 && root.flow-kind != 4: VerticalLayout {
