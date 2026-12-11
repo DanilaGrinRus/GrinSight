@@ -627,7 +627,6 @@ pub(super) fn apply(app: &App, mut view: View) {
         app.set_contacts(model(rows));
         // 0.5.3B: the keys go with the list: the window must not read the state again from here
         address_book::set_keys(contacts.iter().map(|c| (c.key.clone(), c.shown.clone())).collect());
-        address_book::refresh(app);
         activity.sort_unstable();
         // More than ever fit: the card shows as many as it has room for.
         app.set_recent_contacts(model(activity.into_iter().take(8).map(|(_, _, index)| index).collect()));
@@ -644,6 +643,10 @@ pub(super) fn apply(app: &App, mut view: View) {
             compare_after = i32::try_from(index).ok();
         }
     });
+    // 0.5.3B: the address book window is refreshed once the wallet's state is
+    // let go: its Goblin part asks the state for the folder of its file
+    // (`connection::goblin_file`), and asked while held the window ended
+    address_book::refresh(app);
     if let Some(seen) = fresh_unread {
         notices::contacts(app, &seen);
     }
