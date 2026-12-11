@@ -1100,16 +1100,7 @@ export component Dashboard inherits Rectangle {
         card-width: 640px;
         close-icon: true;
         close => { root.link-open = false; }
-        // the two lamps of the main screen, each with what it means and what to do
-        LampRow { name: "Tor"; state: Lamps.tor; hint: Lamps.tor-hint; tone: Lamps.tor-tone; }
-        LampRow { name: "Nostr"; state: Lamps.nostr; hint: Lamps.nostr-hint; tone: Lamps.nostr-tone; }
-        if Lamps.snowflake: Text {
-            text: @tr("Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.");
-            color: Theme.warn;
-            font-size: 13px;
-            wrap: word-wrap;
-        }
-        Rectangle { height: 1px; background: Theme.line; }
+        // 0.5.3B: the two lamps are the tiles of Tor and Nostr inside the card
         LinkCard {
             bare: true;
             show-return-offer: true;

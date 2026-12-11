@@ -1347,18 +1347,29 @@ export component LinkCard inherits Card {
     private property <length> card-padding: root.stage-columns == 2 ? 10px : 12px;
     private property <length> stage-gap: 4px;
     private property <length> stage-area-width: root.width - 2 * root.card-padding;
+    // 0.5.3B: in the style of «Лента», in both interfaces: Tor and Nostr as two
+    // tiles with their switch and their settings, the synchronisation as a
+    // tile of its own with its stages, the modules under it
     connection-card-layout := VerticalLayout {
         alignment: start;
-        padding: root.card-padding;
-        spacing: root.stage-columns == 2 ? 4px : 5px;
+        padding: root.bare ? 0px : root.card-padding;
+        spacing: 10px;
         HorizontalLayout {
+            spacing: 6px;
             if !root.bare: Heading { text: @tr("Connection and synchronisation"); font-size: 18px; font-weight: 700; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
-            if root.bare: Rectangle { horizontal-stretch: 1; }
-            // Прибор: the check is by the auto-receive on the main screen
-            if !root.bare: VerticalLayout {
+            if root.bare: Text {
+                text: ConnectionCheck.status;
+                color: Theme.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
                 alignment: center;
                 Btn {
                     size: S;
+                    kind: tonal;
                     text: @tr("Check");
                     enabled: ConnectionCheck.available;
                     clicked => { ConnectionCheck.begin(); }
@@ -1366,7 +1377,6 @@ export component LinkCard inherits Card {
             }
             VerticalLayout {
                 alignment: center;
-                padding-left: 5px;
                 Ask {
                     title: @tr("Check the connection");
                     text: @tr("The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first.");
@@ -1381,90 +1391,101 @@ export component LinkCard inherits Card {
                 }
             }
         }
-        if ConnectionCheck.status != "": Muted { text: ConnectionCheck.status; wrap: word-wrap; }
+        if !root.bare && ConnectionCheck.status != "": Muted { text: ConnectionCheck.status; wrap: word-wrap; }
         if root.show-return-offer && ConnectionCheck.offer != "": ConnectionReturnOffer {}
+
+        // Tor and Nostr: a tile each, side by side
         HorizontalLayout {
-            vertical-stretch: 0;
-            spacing: 6px;
-            if root.tor-on: Btn {
-                size: S;
-                text: @tr("Tor bridges");
-                leading-icon: root.show-action-icons ? Icons.bridge : ""; preferred-width: 1px; horizontal-stretch: 1;
-                clicked => { root.bridges(); }
-            }
-            Btn {
-                size: S;
-                text: @tr("Nostr relays");
-                leading-icon: root.show-action-icons ? Icons.relay : ""; preferred-width: 1px; horizontal-stretch: 1;
-                clicked => { root.relays(); }
-            }
-        }
-        GridLayout {
-            spacing: 5px;
-            HorizontalLayout {
-                row: 0;
-                col: 0;
-                spacing: 9px;
-                alignment: start;
+            spacing: 10px;
+            Rectangle {
                 horizontal-stretch: 1;
+                preferred-width: 1px;
+                border-radius: Theme.corner(14px);
+                background: Theme.card;
+                border-width: 1px;
+                border-color: Lamps.tor-tone == 2 ? Theme.state-alert.with-alpha(0.6) : Theme.line;
+                accessible-role: groupbox;
+                accessible-label: "Tor · " + Lamps.tor + ". " + Lamps.tor-hint;
                 VerticalLayout {
-                    alignment: center;
-                    Rectangle { width: 10px; height: 10px; border-radius: Theme.corner(5px); background: root.ready ? Theme.state-ok : Theme.state-alert; }
-                }
-                Text { text: root.readiness; color: root.ready ? Theme.state-ok : Theme.state-alert; font-size: 17px; font-weight: 650; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
-            }
-            HorizontalLayout {
-                row: root.stage-columns == 2 ? 0 : 1;
-                col: root.stage-columns == 2 ? 1 : 0;
-                spacing: 8px;
-                alignment: start;
-                Muted { text: "Tor"; font-size: 13px; vertical-alignment: center; }
-                VerticalLayout { alignment: center; Toggle {
-                    on: root.tor-on;
-                    label: "Tor";
-                    toggled(v) => {
-                        if ConnectionCheck.managed { root.switch-tor(v); }
-                        else { root.ask-part = root.ask-part == 1 ? 0 : 1; }
+                    padding: 12px;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 5px; border-width: 1.5px;
+                            border-color: Lamps.tor-tone == 2 ? Theme.state-alert : Lamps.tor-tone == 0 ? Theme.state-off : Lamps.tor-tone == 3 ? Theme.state-busy : Theme.state-ok;
+                            background: Lamps.tor-tone == 1 ? Theme.state-ok : Lamps.tor-tone == 2 ? Theme.state-alert : transparent; } }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            Text { text: "Tor"; color: Theme.text; font-size: 16px; font-weight: 700; }
+                            Text { text: Lamps.tor; color: Lamps.tor-tone == 2 ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
+                        }
+                        VerticalLayout { alignment: center; Toggle {
+                            on: root.tor-on;
+                            label: "Tor";
+                            toggled(v) => {
+                                if ConnectionCheck.managed { root.switch-tor(v); }
+                                else { root.ask-part = root.ask-part == 1 ? 0 : 1; }
+                            }
+                        } }
                     }
-                } }
-                Rectangle { width: 8px; }
-                Muted { text: "Nostr"; font-size: 13px; vertical-alignment: center; }
-                VerticalLayout { alignment: center; Toggle { on: root.nostr-on; label: "Nostr"; toggled(v) => { root.ask-part = root.ask-part == 2 ? 0 : 2; } } }
-                VerticalLayout { alignment: center; padding-left: 4px; Ask { title: "Tor · Nostr"; text: @tr("Tor and Nostr can be switched on or off while the wallet stays open."); } }
+                    Text { text: Lamps.tor-hint; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                    Rectangle { vertical-stretch: 1; }
+                    if root.tor-on: Btn {
+                        size: S;
+                        text: @tr("Tor bridges");
+                        leading-icon: root.show-action-icons ? Icons.bridge : "";
+                        clicked => { root.bridges(); }
+                    }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                preferred-width: 1px;
+                border-radius: Theme.corner(14px);
+                background: Theme.card;
+                border-width: 1px;
+                border-color: Lamps.nostr-tone == 2 ? Theme.state-alert.with-alpha(0.6) : Theme.line;
+                accessible-role: groupbox;
+                accessible-label: "Nostr · " + Lamps.nostr + ". " + Lamps.nostr-hint;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 5px; border-width: 1.5px;
+                            border-color: Lamps.nostr-tone == 2 ? Theme.state-alert : Lamps.nostr-tone == 0 ? Theme.state-off : Lamps.nostr-tone == 3 ? Theme.state-busy : Theme.state-ok;
+                            background: Lamps.nostr-tone == 1 ? Theme.state-ok : Lamps.nostr-tone == 2 ? Theme.state-alert : transparent; } }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            Text { text: "Nostr"; color: Theme.text; font-size: 16px; font-weight: 700; }
+                            Text { text: Lamps.nostr; color: Lamps.nostr-tone == 2 ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
+                        }
+                        VerticalLayout { alignment: center; Toggle { on: root.nostr-on; label: "Nostr"; toggled(v) => { root.ask-part = root.ask-part == 2 ? 0 : 2; } } }
+                    }
+                    Text { text: Lamps.nostr-hint; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                    Rectangle { vertical-stretch: 1; }
+                    Btn {
+                        size: S;
+                        text: @tr("Nostr relays");
+                        leading-icon: root.show-action-icons ? Icons.relay : "";
+                        clicked => { root.relays(); }
+                    }
+                }
             }
         }
-        if root.search-progress >= 0: search-meter := Rectangle {
-            height: 5px;
-            border-radius: 2.5px;
-            background: Theme.soft;
-            accessible-role: progress-indicator;
-            accessible-label: root.readiness;
-            accessible-value: root.search-progress;
-            accessible-value-minimum: 0.0;
-            accessible-value-maximum: 1.0;
-            Rectangle { x: 0px; width: parent.width * root.search-progress; height: parent.height; border-radius: 2.5px; background: Theme.accent; }
-        }
-        if root.route-details || root.tor-tone == 2 || Settings.direct-chat || Settings.chat-proxy != "": HorizontalLayout {
-            spacing: 8px;
-            VerticalLayout { padding-top: 5px; alignment: start; Rectangle { width: 9px; height: 9px; border-radius: 4.5px; border-width: 1.5px; border-color: root.tor-tone == 2 ? Theme.state-alert : root.tor-tone == 0 ? Theme.state-off.with-alpha(0.7) : root.tor-tone == 3 ? Theme.state-busy : Theme.state-ok; background: root.tor-tone == 1 ? Theme.state-ok : root.tor-tone == 2 ? Theme.state-alert : transparent; } }
-            Text { text: root.tor-line; color: Theme.text; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; }
-        }
-        if root.route-details || root.tx-tone == 2 || !root.tor-on: HorizontalLayout {
-            spacing: 8px;
-            VerticalLayout { padding-top: 5px; alignment: start; Rectangle { width: 9px; height: 9px; border-radius: 4.5px; border-width: 1.5px; border-color: root.tx-tone == 2 ? Theme.state-alert : root.tx-tone == 0 ? Theme.state-off.with-alpha(0.7) : root.tx-tone == 3 ? Theme.state-busy : Theme.state-ok; background: root.tx-tone == 1 ? Theme.state-ok : root.tx-tone == 2 ? Theme.state-alert : transparent; } }
-            Text { text: root.tx-line; color: Theme.text; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; }
-        }
-        if root.route-details || root.addr-tone == 2: HorizontalLayout {
-            spacing: 8px;
-            VerticalLayout { padding-top: 5px; alignment: start; Rectangle { width: 9px; height: 9px; border-radius: 4.5px; border-width: 1.5px; border-color: root.addr-tone == 2 ? Theme.state-alert : root.addr-tone == 0 ? Theme.state-off.with-alpha(0.7) : root.addr-tone == 3 ? Theme.state-busy : Theme.state-ok; background: root.addr-tone == 1 ? Theme.state-ok : root.addr-tone == 2 ? Theme.state-alert : transparent; } }
-            Text { text: root.addr-line; color: Theme.text; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; }
-        }
-        if root.nostr-on && (!root.tor-on || root.tor-tone == 2) && !root.link-good: Muted {
-            text: @tr("Choose a Nostr route or use manual Slatepack while delivery is unavailable."); wrap: word-wrap;
+        if Lamps.snowflake: Text {
+            text: @tr("Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.");
+            color: Theme.warn;
+            font-size: 12px;
+            wrap: word-wrap;
         }
         if root.ask-part != 0: Rectangle {
-            background: Theme.bg;
-            border-radius: Theme.corner(10px);
+            background: Theme.soft;
+            border-radius: Theme.corner(12px);
             VerticalLayout {
                 padding: 12px;
                 spacing: 10px;
@@ -1487,7 +1508,7 @@ export component LinkCard inherits Card {
                     alignment: start;
                     Btn {
                         kind: primary;
-                        size: L;
+                        size: S;
                         text: (root.ask-part == 1 ? root.tor-on : root.nostr-on) ? @tr("Switch off") : @tr("Switch on");
                         clicked => {
                             if (root.ask-part == 1) { root.switch-tor(!root.tor-on); } else { root.switch-nostr(!root.nostr-on); }
@@ -1498,24 +1519,82 @@ export component LinkCard inherits Card {
                 }
             }
         }
-        if root.stages.length > 0: Rectangle { height: 1px; background: Theme.line; }
-        if root.route-details: Muted {
-            text: @tr("A faint ring: not begun. A ring: under way. A filled mark: done. The warning colour: needs your attention.");
+        if root.nostr-on && (!root.tor-on || root.tor-tone == 2) && !root.link-good: Muted {
+            text: @tr("Choose a Nostr route or use manual Slatepack while delivery is unavailable."); wrap: word-wrap; font-size: 12px;
         }
-        if root.stages.length > 0: GridLayout {
-            spacing: root.stage-gap;
-            for r[i] in root.stages: SyncStage {
-                private property <bool> last-single: root.stage-columns == 2 && mod(i, 2) == 0 && i + 1 == root.stages.length;
-                row: floor(i / root.stage-columns);
-                col: mod(i, root.stage-columns);
-                colspan: self.last-single ? 2 : 1;
-                width: root.stage-columns == 2 && !self.last-single ? (root.stage-area-width - root.stage-gap) / 2 : root.stage-area-width;
-                stage: r;
-                inline-label: root.stage-columns == 2 && !self.last-single;
+
+        // the synchronisation: its word large, the bar, the stages
+        Rectangle {
+            border-radius: Theme.corner(14px);
+            background: Theme.card;
+            border-width: 1px;
+            border-color: Theme.line;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout { alignment: center; Rectangle { width: 12px; height: 12px; border-radius: 6px; background: root.ready ? Theme.state-ok : Theme.state-alert; } }
+                    Text { text: root.readiness; color: root.ready ? Theme.state-ok : Theme.state-alert; font-size: 20px; font-weight: 800; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                    VerticalLayout { alignment: center; Ask { title: "Tor · Nostr"; text: @tr("Tor and Nostr can be switched on or off while the wallet stays open."); } }
+                }
+                if root.search-progress >= 0: search-meter := Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.soft;
+                    accessible-role: progress-indicator;
+                    accessible-label: root.readiness;
+                    accessible-value: root.search-progress;
+                    accessible-value-minimum: 0.0;
+                    accessible-value-maximum: 1.0;
+                    Rectangle { x: 0px; width: parent.width * root.search-progress; height: parent.height; border-radius: 3px; background: Theme.accent; }
+                }
+                if root.route-details || root.tor-tone == 2 || Settings.direct-chat || Settings.chat-proxy != "": HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout { padding-top: 5px; alignment: start; Rectangle { width: 9px; height: 9px; border-radius: 4.5px; border-width: 1.5px; border-color: root.tor-tone == 2 ? Theme.state-alert : root.tor-tone == 0 ? Theme.state-off.with-alpha(0.7) : root.tor-tone == 3 ? Theme.state-busy : Theme.state-ok; background: root.tor-tone == 1 ? Theme.state-ok : root.tor-tone == 2 ? Theme.state-alert : transparent; } }
+                    Text { text: root.tor-line; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+                }
+                if root.route-details || root.tx-tone == 2 || !root.tor-on: HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout { padding-top: 5px; alignment: start; Rectangle { width: 9px; height: 9px; border-radius: 4.5px; border-width: 1.5px; border-color: root.tx-tone == 2 ? Theme.state-alert : root.tx-tone == 0 ? Theme.state-off.with-alpha(0.7) : root.tx-tone == 3 ? Theme.state-busy : Theme.state-ok; background: root.tx-tone == 1 ? Theme.state-ok : root.tx-tone == 2 ? Theme.state-alert : transparent; } }
+                    Text { text: root.tx-line; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+                }
+                if root.route-details || root.addr-tone == 2: HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout { padding-top: 5px; alignment: start; Rectangle { width: 9px; height: 9px; border-radius: 4.5px; border-width: 1.5px; border-color: root.addr-tone == 2 ? Theme.state-alert : root.addr-tone == 0 ? Theme.state-off.with-alpha(0.7) : root.addr-tone == 3 ? Theme.state-busy : Theme.state-ok; background: root.addr-tone == 1 ? Theme.state-ok : root.addr-tone == 2 ? Theme.state-alert : transparent; } }
+                    Text { text: root.addr-line; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+                }
+                if root.route-details: Muted {
+                    text: @tr("A faint ring: not begun. A ring: under way. A filled mark: done. The warning colour: needs your attention.");
+                    font-size: 12px;
+                }
+                if root.stages.length > 0: Rectangle { height: 1px; background: Theme.line; }
+                if root.stages.length > 0: GridLayout {
+                    spacing: root.stage-gap;
+                    for r[i] in root.stages: SyncStage {
+                        private property <bool> last-single: root.stage-columns == 2 && mod(i, 2) == 0 && i + 1 == root.stages.length;
+                        row: floor(i / root.stage-columns);
+                        col: mod(i, root.stage-columns);
+                        colspan: self.last-single ? 2 : 1;
+                        width: root.stage-columns == 2 && !self.last-single ? (root.stage-area-width - 28px - root.stage-gap) / 2 : root.stage-area-width - 28px;
+                        stage: r;
+                        inline-label: root.stage-columns == 2 && !self.last-single;
+                    }
+                }
+                for w in root.rest: Text { text: w; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
             }
         }
-        for w in root.rest: Text { text: w; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-        if Marketplace.board-available || Marketplace.exchange-available: ModuleSettings {}
+        // the modules, in a tile of their own
+        if Marketplace.board-available || Marketplace.exchange-available: Rectangle {
+            border-radius: Theme.corner(14px);
+            background: Theme.card;
+            border-width: 1px;
+            border-color: Theme.line;
+            VerticalLayout {
+                padding: 12px;
+                ModuleSettings {}
+            }
+        }
     }
 }
 
