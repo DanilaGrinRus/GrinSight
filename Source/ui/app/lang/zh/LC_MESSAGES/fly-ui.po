@@ -8126,3 +8126,15 @@ msgstr "请写第一条消息"
 #. runtime
 msgid "The message is too long for a group: shorten it"
 msgstr "消息对群组来说太长，请缩短"
+
+msgid "Which interface do you prefer?"
+msgstr "您更喜欢哪种界面？"
+
+msgid "classic: everything at hand on one screen"
+msgstr "经典：所有功能都在一个屏幕上"
+
+msgid "minimal: one stream, commands and search across everything from one line"
+msgstr "极简：一条信息流，一行命令即可搜索全部内容"
+
+msgid "Your name on the contact card"
+msgstr "名片上的名字"

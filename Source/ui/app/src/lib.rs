@@ -830,6 +830,12 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut initial = ui_preferences(app);
     if language.is_none() { initial.remove("lang"); }
     let saved = std::cell::RefCell::new(initial);
+    // 0.5.3B: a contact card is never nameless: «#0000123» until the owner
+    // names it (on the first-start window or on the card); kept with the
+    // next save of the settings
+    if card_name_kept(app.global::<Settings>().get_card_name().as_str()).is_none() {
+        app.global::<Settings>().set_card_name(random_card_name().into());
+    }
     let weak = app.as_weak();
     app.global::<Settings>().on_retry_save(move || {
         if let Some(app) = weak.upgrade() { app.global::<Settings>().invoke_save(); }
@@ -1062,6 +1068,22 @@ fn card_name_kept(name: &str) -> Option<&str> {
     let name = name.trim();
     let count = name.chars().count();
     ((1..=40).contains(&count) && !name.chars().any(char::is_control)).then_some(name)
+}
+
+/// 0.5.3B: a name for a contact card nobody named yet: `#` and seven
+/// digits, from the process's own random hash keys.
+fn random_card_name() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default());
+    format!("#{:07}", hasher.finish() % 10_000_000)
+}
+
+#[test]
+fn a_made_up_card_name_is_kept_and_looks_like_a_number() {
+    let name = random_card_name();
+    assert_eq!(card_name_kept(&name), Some(name.as_str()));
+    assert!(name.len() == 8 && name.starts_with('#') && name.chars().skip(1).all(|c| c.is_ascii_digit()), "{name}");
 }
 
 /// The name the owner goes by on a contact card: the one chosen, or the

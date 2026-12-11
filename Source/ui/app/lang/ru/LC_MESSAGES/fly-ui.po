@@ -4271,3 +4271,15 @@ msgstr "Первое сообщение"
 
 msgid "Create and send"
 msgstr "Создать и отправить"
+
+msgid "Which interface do you prefer?"
+msgstr "Какой интерфейс вам удобнее?"
+
+msgid "classic: everything at hand on one screen"
+msgstr "классика: всё под рукой на одном экране"
+
+msgid "minimal: one stream, commands and search across everything from one line"
+msgstr "минимализм: одна лента, команды и поиск по всем разделам из одной строки"
+
+msgid "Your name on the contact card"
+msgstr "Ваше имя на визитке"

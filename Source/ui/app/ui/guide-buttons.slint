@@ -1,3 +1,4 @@
+// 0.5.3B: «Getting to know Grin» left the header (it is in Help); the setup stays.
 // 0.5.3: two buttons in the header of an open wallet. «Grin in short»
 // shows the three cards of the first start again and leads on to the setup
 // step by step; «Setup step by step» opens that window at once. In Прибор
@@ -19,8 +20,6 @@ export component GuideButtons inherits HorizontalLayout {
     alignment: center;
     function tour() { Welcome.open = false; Onboarding.card = 0; Onboarding.step = 2; Onboarding.tour = true; Onboarding.open = true; }
     function setup() { Welcome.step = 0; Welcome.open = true; }
-    if root.words: VerticalLayout { alignment: center; Btn { size: BtnSize.S; text: @tr("Getting to know Grin"); leading-icon: GuideSigns.cards; horizontal-stretch: 0; clicked => { root.tour(); } } }
     if root.words: VerticalLayout { alignment: center; Btn { size: BtnSize.S; text: @tr("Setup step by step"); leading-icon: GuideSigns.setup; horizontal-stretch: 0; clicked => { root.setup(); } } }
-    if !root.words: VerticalLayout { alignment: center; IconBtn { sign: GuideSigns.cards; says: @tr("Getting to know Grin"); clicked => { root.tour(); } } }
     if !root.words: VerticalLayout { alignment: center; IconBtn { sign: GuideSigns.setup; says: @tr("Setup step by step"); clicked => { root.setup(); } } }
 }

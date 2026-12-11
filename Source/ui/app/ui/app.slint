@@ -857,7 +857,8 @@ export component App inherits Window {
             act(i, yes) => { root.act(i, yes); }
             open(n) => {
                 // 0.5.3: on a computer the contacts open as the address book in a window of its own
-                if n == 14 && !Device.phone && root.contacts.length > 0 { root.address-book(); }
+                // (0.5.3B: also with no contact yet: «Add» is there)
+                if n == 14 && !Device.phone { root.address-book(); }
                 else { root.sheet-error = ""; root.security-note = ""; root.send-to = (n == 1 && root.tor-on && root.tor-address && !Settings.by-hand) ? -2 : -1; root.sheet = n; if n == 15 { root.load-previous-chain(); } }
             }
             identity-made: root.identity-made;
@@ -1947,6 +1948,13 @@ export component App inherits Window {
     // covered; a wrong password or a failure takes the cover away, so that
     // the page says what went wrong
     changed login-error => { if root.login-error != "" { root.switching = ""; } }
+    // 0.5.3B: and so does a quiet stop: with nothing under way for a few
+    // seconds the page of the password is shown, never a cover for good
+    switching-stall := Timer {
+        interval: 4s;
+        running: root.switching != "" && root.page == 0 && !root.busy;
+        triggered => { root.switching = ""; }
+    }
     if root.switching != "" && root.page == 0: Rectangle {
         x: 0px;
         y: 0px;

@@ -8126,3 +8126,15 @@ msgstr "最初のメッセージを書いてください"
 #. runtime
 msgid "The message is too long for a group: shorten it"
 msgstr "グループには長すぎるメッセージです。短くしてください"
+
+msgid "Which interface do you prefer?"
+msgstr "どちらの画面が好みですか？"
+
+msgid "classic: everything at hand on one screen"
+msgstr "クラシック：すべてが一画面で手元に"
+
+msgid "minimal: one stream, commands and search across everything from one line"
+msgstr "ミニマル：ひとつの流れ、一行からコマンドと全体検索"
+
+msgid "Your name on the contact card"
+msgstr "名刺に表示する名前"

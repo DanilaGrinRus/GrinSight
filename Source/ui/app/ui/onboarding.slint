@@ -8,6 +8,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme, Settings, Device } from "theme.slint";
 import { Btn, BtnKind, BtnSize, Heading, Muted, Logo, Segmented, Segment, Icon, Icons, IconBtn } from "parts.slint";
 import { WaysToCheck } from "connection.slint";
+import { Field } from "flows.slint";
 
 export global Onboarding {
     in-out property <bool> open;
@@ -17,7 +18,9 @@ export global Onboarding {
     in-out property <int> step;
     in-out property <int> card;
     // 0 everything through Tor, 1 everything directly, 2 by service
-    in-out property <int> mode;
+    // 0.5.3B: by service at first: payments and messages through Tor, the
+    // blocks from Grin nodes directly (faster; the nodes see the IP address)
+    in-out property <int> mode: 2;
     in-out property <bool> payments-tor: true;
     in-out property <bool> chain-tor: false;
     in-out property <bool> bridges;
@@ -231,7 +234,8 @@ export component OnboardingWindow inherits Rectangle {
     function forward() {
         if Onboarding.step == 0 { Settings.select-language(Settings.language); Onboarding.step = 1; }
         else if Onboarding.step == 2 { if Onboarding.card < 2 { Onboarding.card += 1; } else if Onboarding.tour { root.finish(); } else { Onboarding.step = 3; } }
-        else { root.create(); }
+        // 0.5.3B: the interface and the name on the card are kept now
+        else { Settings.save(); root.create(); }
     }
     function back() {
         if Onboarding.step == 2 && Onboarding.card > 0 { Onboarding.card -= 1; }
@@ -407,6 +411,16 @@ export component OnboardingWindow inherits Rectangle {
 
                     if Onboarding.step == 3: VerticalLayout {
                         spacing: 8px;
+                        // 0.5.3B: the interface first, on a computer; it can be changed in Settings
+                        if !Device.phone: Heading { text: @tr("Which interface do you prefer?"); font-size: 24px; wrap: word-wrap; }
+                        if !Device.phone: HorizontalLayout {
+                            spacing: 8px;
+                            Pick { title: @tr("Instrument"); sub: @tr("classic: everything at hand on one screen"); chosen: !Theme.flow; clicked => { Theme.flow = false; } }
+                            Pick { title: @tr("Stream"); sub: @tr("minimal: one stream, commands and search across everything from one line"); chosen: Theme.flow; clicked => { Theme.flow = true; } }
+                        }
+                        // 0.5.3B: the name on the contact card, made up until it is given
+                        Field { label: @tr("Your name on the contact card"); text <=> Settings.card-name; }
+                        Rectangle { height: 1px; background: Theme.line; }
                         Heading { text: @tr("How should the wallet go online?"); font-size: 24px; wrap: word-wrap; }
                         if root.wide: HorizontalLayout {
                             spacing: 8px;
@@ -514,7 +528,7 @@ export component OnboardingWindow inherits Rectangle {
                 if Onboarding.step == 2: Btn { text: @tr("Skip the cards"); kind: BtnKind.text; link-arrow: false; clicked => { if Onboarding.tour { root.finish(); } else { Onboarding.step = 3; } } }
                 Rectangle { horizontal-stretch: 1; }
                 if Onboarding.step >= 1: Btn { text: @tr("Back"); clicked => { root.back(); } }
-                if Onboarding.step == 3: Btn { text: @tr("I have the words"); clicked => { root.restore(); } }
+                if Onboarding.step == 3: Btn { text: @tr("I have the words"); clicked => { Settings.save(); root.restore(); } }
                 // the greeting asks its own question: no main button there
                 if Onboarding.step != 1: Btn { kind: BtnKind.primary; min-width: 140px; text: root.forward-text; clicked => { root.forward(); } }
             }
@@ -530,7 +544,7 @@ export component OnboardingWindow inherits Rectangle {
                     spacing: 8px;
                     Btn { horizontal-stretch: 1; text: @tr("Back"); clicked => { root.back(); } }
                     if Onboarding.step == 2: Btn { horizontal-stretch: 2; text: @tr("Skip the cards"); clicked => { if Onboarding.tour { root.finish(); } else { Onboarding.step = 3; } } }
-                    if Onboarding.step == 3: Btn { horizontal-stretch: 2; text: @tr("I have the words"); clicked => { root.restore(); } }
+                    if Onboarding.step == 3: Btn { horizontal-stretch: 2; text: @tr("I have the words"); clicked => { Settings.save(); root.restore(); } }
                 }
             }
         }

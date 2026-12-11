@@ -8126,3 +8126,15 @@ msgstr "Écrivez le premier message"
 #. runtime
 msgid "The message is too long for a group: shorten it"
 msgstr "Le message est trop long pour un groupe : raccourcissez-le"
+
+msgid "Which interface do you prefer?"
+msgstr "Quelle interface préférez-vous ?"
+
+msgid "classic: everything at hand on one screen"
+msgstr "classique : tout à portée de main sur un seul écran"
+
+msgid "minimal: one stream, commands and search across everything from one line"
+msgstr "minimaliste : un seul flux, commandes et recherche partout depuis une ligne"
+
+msgid "Your name on the contact card"
+msgstr "Votre nom sur la carte de contact"

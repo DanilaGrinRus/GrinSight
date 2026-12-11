@@ -4,7 +4,7 @@
 // owner goes; on a phone the old way stays (the page of a new wallet).
 import { Theme, Device } from "theme.slint";
 import { Btn, BtnKind, BtnSize, Muted } from "parts.slint";
-import { Field, Sheet, WordCountChoice } from "flows.slint";
+import { Field, Sheet, ShortPasswordChoice, WordCountChoice } from "flows.slint";
 
 export global NewWallet {
     in-out property <bool> open;
@@ -16,8 +16,8 @@ export global NewWallet {
     in-out property <[string]> words;
     in-out property <string> line;
     in-out property <[int]> ask;
-    // name, password twice, and 12, 18 or 24 words
-    callback make(string, string, string, int);
+    // name, password twice, 12, 18 or 24 words, and a short password allowed (0.5.3B)
+    callback make(string, string, string, int, bool);
     callback written();
     callback check(string, string, string);
     callback go();
@@ -33,6 +33,7 @@ export component NewWalletSheet inherits Sheet {
     property <string> first;
     property <string> second;
     property <int> count: 24;
+    property <bool> short-ok;
     property <string> a;
     property <string> b;
     property <string> c;
@@ -47,7 +48,9 @@ export component NewWalletSheet inherits Sheet {
         Muted { text: @tr("The wallet you have open stays open while the new one is made."); wrap: word-wrap; }
         Field { label: @tr("Name (optional)"); text <=> root.name; }
         Field { label: @tr("Password"); secret: true; text <=> root.first; }
-        Field { label: @tr("The password again"); secret: true; text <=> root.second; accepted => { if !NewWallet.busy { NewWallet.make(root.name, root.first, root.second, root.count); } } }
+        Field { label: @tr("The password again"); secret: true; text <=> root.second; accepted => { if !NewWallet.busy { NewWallet.make(root.name, root.first, root.second, root.count, root.short-ok); } } }
+        // 0.5.3B: as on the page of a new wallet
+        ShortPasswordChoice { password: root.first; enabled: !NewWallet.busy; checked <=> root.short-ok; }
         WordCountChoice { count <=> root.count; enabled: !NewWallet.busy; }
         if NewWallet.error != "": Text { text: NewWallet.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
         Btn {
@@ -57,7 +60,7 @@ export component NewWalletSheet inherits Sheet {
             busy-text: @tr("Making the wallet…");
             text: @tr("Make the wallet");
             enabled: root.first != "" && root.second != "";
-            clicked => { if !NewWallet.busy { NewWallet.make(root.name, root.first, root.second, root.count); } }
+            clicked => { if !NewWallet.busy { NewWallet.make(root.name, root.first, root.second, root.count, root.short-ok); } }
         }
         HorizontalLayout {
             alignment: start;

@@ -15,6 +15,8 @@ export component AddressBookWindow inherits Window {
     callback chat(int);
     callback add();
     callback all();
+    // 0.5.3B: the group conversations, in the main window
+    callback groups();
     property <string> search;
     title: @tr("Address book") + " · GrinSight";
     icon: @image-url("../images/icon.png");
@@ -30,6 +32,7 @@ export component AddressBookWindow inherits Window {
         HorizontalLayout {
             spacing: 8px;
             Text { text: @tr("Address book"); color: Theme.text; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.text; text: @tr("Groups"); clicked => { root.groups(); } } }
             VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; leading-icon: Icons.plus; text: @tr("Add"); accessible-label: @tr("Add a contact"); clicked => { root.add(); } } }
         }
         if root.contacts.length > 0: Field { label: @tr("Find a contact"); hint: @tr("Find by name"); text <=> root.search; }

@@ -8126,3 +8126,15 @@ msgstr "첫 메시지를 쓰세요"
 #. runtime
 msgid "The message is too long for a group: shorten it"
 msgstr "그룹에 보내기에는 메시지가 너무 깁니다. 줄여 주세요"
+
+msgid "Which interface do you prefer?"
+msgstr "어떤 화면이 더 편하신가요?"
+
+msgid "classic: everything at hand on one screen"
+msgstr "클래식: 한 화면에 모든 것이 손닿는 곳에"
+
+msgid "minimal: one stream, commands and search across everything from one line"
+msgstr "미니멀: 하나의 흐름, 한 줄에서 명령과 전체 검색"
+
+msgid "Your name on the contact card"
+msgstr "명함에 표시될 이름"

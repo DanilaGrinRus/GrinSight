@@ -83,6 +83,8 @@ export component WalletActions inherits HorizontalLayout {
     in property <bool> show-problems;
     in property <bool> show-help;
     in property <bool> help-caption;
+    // 0.5.3B: Прибор shows the version and the updates in its strip below
+    in property <bool> show-version: true;
     // the phone's «More»: the version and its news alone; the rest are lines of the list
     in property <bool> version-only;
     in property <int> active-problems;
@@ -92,7 +94,7 @@ export component WalletActions inherits HorizontalLayout {
     private property <string> help-sign: "M 21 12 C 21 17 17 21 12 21 C 7 21 3 17 3 12 C 3 7 7 3 12 3 C 17 3 21 7 21 12 Z M 9 9 C 9 6 15 6 15 9 C 15 11 12 11 12 13 M 12 16 L 12 16.3";
     alignment: end;
     spacing: 6px;
-    if !root.compact: VersionTag { text: root.version; }
+    if !root.compact && root.show-version: VersionTag { text: root.version; }
     if root.compact && root.version-in-header && Device.phone && root.version != ""
         && !ReleaseNews.available && ReleaseNews.version == "": VersionTag { text: root.version; }
     if root.compact && root.version-in-header && Device.phone
@@ -104,8 +106,8 @@ export component WalletActions inherits HorizontalLayout {
         min-width: self.preferred-width;
         accessible-label: @tr("Updates") + " · " + root.version;
     }
-    if !root.compact && ReleaseNews.version != "": ReleaseFlag { }
-    if !root.compact && ReleaseNews.available && ReleaseNews.version == "": ReleaseMenu { }
+    if !root.compact && root.show-version && ReleaseNews.version != "": ReleaseFlag { }
+    if !root.compact && root.show-version && ReleaseNews.available && ReleaseNews.version == "": ReleaseMenu { }
     if root.show-problems && !Device.phone: problems-button := Btn {
         private property <string> count: root.active-problems > 0 ? " · " + root.active-problems : "";
         text: root.compact ? "!" + self.count : @tr("Problems") + self.count;

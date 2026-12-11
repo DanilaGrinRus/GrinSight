@@ -71,7 +71,8 @@ pub(super) fn wire(app: &App) {
     window.on_by_words(move || {
         let Some(app) = weak.upgrade() else { return };
         close(&app);
-        // the page of a new wallet, as before 0.5.3
+        // 0.5.3B: a free folder, and there the page of restoring from the words
+        super::wallet_open::RESTORE_NEXT.with(|r| r.set(true));
         with(|f| { f.switch_to = Some(0); f.switch_password = Zeroizing::new(String::new()); });
         app.invoke_leave();
     });
@@ -82,13 +83,13 @@ pub(super) fn wire(app: &App) {
         app.invoke_copy_words();
     });
     let weak = app.as_weak();
-    window.on_make(move |name, first, second, count| {
+    window.on_make(move |name, first, second, count, allow_short| {
         let Some(app) = weak.upgrade() else { return };
         let window = global(&app);
         if window.get_busy() || window.get_step() != 0 { return; }
         let first = Zeroizing::new(first.to_string());
         let mut second = second.to_string();
-        let problem = password_problem(&first, &second, false);
+        let problem = password_problem(&first, &second, allow_short);
         second.zeroize();
         if let Some(problem) = problem {
             return window.set_error(problem.into());
@@ -121,7 +122,7 @@ pub(super) fn wire(app: &App) {
             }
             let answer = host.client().call_secret(
                 "host.profile.create",
-                json!({ "network": network, "allow_short_password": false, "require_backup_confirmation": true, "word_count": count }),
+                json!({ "network": network, "allow_short_password": allow_short, "require_backup_confirmation": true, "word_count": count }),
                 "password",
                 &first,
                 SLOW,

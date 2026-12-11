@@ -1247,6 +1247,8 @@ export component BoardCompose inherits Sheet {
     private property <string> listing-title;
     private property <string> description;
     private property <string> category: Marketplace.compose-kind == "people" ? "people" : "sell";
+    // 0.5.3B: my contact goes by the name of my contact card
+    init => { if Marketplace.compose-kind == "people" && root.listing-title == "" { root.listing-title = Settings.card-name; } }
     private property <bool> person: root.category == "people";
     private property <string> price;
     private property <bool> negotiable;

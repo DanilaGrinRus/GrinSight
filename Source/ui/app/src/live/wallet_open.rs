@@ -59,6 +59,12 @@ fn show_archived(app: &App, first: &std::path::Path) {
 /// as it is for another network choice. Only from the page of the password,
 /// where no wallet is open. If the other cannot be started, the choice goes
 /// back to the wallet that was there.
+thread_local! {
+    /// 0.5.3B: «I have the words of a wallet» from the window of a new
+    /// wallet: the empty folder opened next goes to the page of restoring.
+    pub(super) static RESTORE_NEXT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 pub(super) fn open_wallet(app: &App, number: u32, notes: &Notes) {
     open_wallet_with(app, number, notes, Zeroizing::new(String::new()));
 }
@@ -118,6 +124,11 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, password: 
                 }
                 wallets.set_open(false);
                 show_wallets(app);
+                if none && RESTORE_NEXT.with(|r| r.replace(false)) {
+                    app.set_switching(SharedString::new());
+                    app.invoke_go_restore();
+                    return;
+                }
                 if !none && !password.is_empty() {
                     app.invoke_enter(password.as_str().into());
                 } else {
@@ -125,6 +136,7 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, password: 
                 }
             }
             Err(_) => {
+                RESTORE_NEXT.with(|r| r.set(false));
                 with(|f| {
                     f.base_args = previous.0;
                     f.profile = previous.1;

@@ -5,7 +5,7 @@
 //! form for a contact. One such window at most. It goes with the wallet:
 //! locking it or closing the main window closes it, as with the
 //! conversations in windows of their own.
-use crate::ui::{AddressBookWindow, App, Find, Settings, Theme};
+use crate::ui::{AddressBookWindow, App, Find, Groups, Settings, Theme};
 use slint::ComponentHandle;
 use std::cell::RefCell;
 
@@ -44,6 +44,14 @@ pub(crate) fn open(app: &App) -> bool {
         let Some(app) = main.upgrade() else { return };
         app.set_sheet_error(slint::SharedString::new());
         app.set_sheet(14);
+        let _ = app.show();
+    });
+    let main = app.as_weak();
+    window.on_groups(move || {
+        let Some(app) = main.upgrade() else { return };
+        let groups = app.global::<Groups>();
+        groups.set_view(0);
+        groups.set_open(true);
         let _ = app.show();
     });
     window.window().on_close_requested(|| {
