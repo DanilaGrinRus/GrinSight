@@ -825,10 +825,16 @@ fn webtunnel_words() -> String {
     fill(tr("WebTunnel: the last asking gave no bridges: {}", "WebTunnel: последний запрос не дал мостов: {}"), &[&why.chars().take(220).collect::<String>()])
 }
 
-/// 0.5.3B: the key a Nostr name (Goblin's, NIP-05) stands for, and the relays
-/// its service names, asked through a Tor of the chain helper's own (through
-/// the bridges in use). Blocking: for a thread of its own.
-pub(super) fn nip05_lookup(name: &str) -> Result<(String, Vec<String>), String> {
+/// 0.5.3B: what asking a Nostr name (Goblin's, NIP-05) needs, gathered on
+/// the window's thread (the wallet's state lives there): the chain helper,
+/// its state folder, the bridges in use written to a file.
+pub(super) struct Nip05Ask {
+    chain: PathBuf,
+    state: PathBuf,
+    file: PathBuf,
+}
+
+pub(super) fn nip05_prepare() -> Result<Nip05Ask, String> {
     let chain = helper("--chain").ok_or_else(|| tr("The chain helper is missing", "Нет помощника цепочки").to_owned())?;
     let scratch = preference_path().map(|path| crate::settings_directory(&path).to_path_buf())
         .ok_or_else(|| tr("No profile folder", "Нет папки профиля").to_owned())?;
@@ -837,25 +843,33 @@ pub(super) fn nip05_lookup(name: &str) -> Result<(String, Vec<String>), String> 
     let bridges = selected_tor().map(|(_, recipe)| recipe.to_string()).unwrap_or_default();
     let file = state.join("bridges.txt");
     std::fs::write(&file, bridges.as_bytes()).map_err(|e| e.to_string())?;
-    let mut command = Command::new(chain);
-    command.args([std::ffi::OsStr::new("nip05"), std::ffi::OsStr::new(name), state.as_os_str(), file.as_os_str(), std::ffi::OsStr::new("120")])
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000);
-    }
-    let out = command.output().map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let key = text.lines().find_map(|line| line.strip_prefix("key=")).map(str::trim).map(str::to_owned);
-    match key {
-        Some(key) if out.status.success() && key.len() == 64 => {
-            let relays = text.lines().filter_map(|line| line.strip_prefix("relay=")).map(|r| r.trim().to_owned()).collect();
-            Ok((key, relays))
+    Ok(Nip05Ask { chain, state, file })
+}
+
+impl Nip05Ask {
+    /// The key the name stands for, and the relays its service names, asked
+    /// through a Tor of the chain helper's own. Blocking: for a thread of its own.
+    pub(super) fn run(&self, name: &str) -> Result<(String, Vec<String>), String> {
+        let mut command = Command::new(&self.chain);
+        command.args([std::ffi::OsStr::new("nip05"), std::ffi::OsStr::new(name), self.state.as_os_str(), self.file.as_os_str(), std::ffi::OsStr::new("120")])
+            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
         }
-        _ => {
-            let why = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-            Err(if why.is_empty() { tr("The name service did not answer", "Сервис имён не ответил").to_owned() } else { why })
+        let out = command.output().map_err(|e| e.to_string())?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let key = text.lines().find_map(|line| line.strip_prefix("key=")).map(str::trim).map(str::to_owned);
+        match key {
+            Some(key) if out.status.success() && key.len() == 64 => {
+                let relays = text.lines().filter_map(|line| line.strip_prefix("relay=")).map(|r| r.trim().to_owned()).collect();
+                Ok((key, relays))
+            }
+            _ => {
+                let why = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+                Err(if why.is_empty() { tr("The name service did not answer", "Сервис имён не ответил").to_owned() } else { why })
+            }
         }
     }
 }

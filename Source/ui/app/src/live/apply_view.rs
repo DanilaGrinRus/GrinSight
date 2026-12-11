@@ -625,6 +625,8 @@ pub(super) fn apply(app: &App, mut view: View) {
             fresh_unread = Some(seen);
         }
         app.set_contacts(model(rows));
+        // 0.5.3B: the keys go with the list: the window must not read the state again from here
+        address_book::set_keys(contacts.iter().map(|c| (c.key.clone(), c.shown.clone())).collect());
         address_book::refresh(app);
         activity.sort_unstable();
         // More than ever fit: the card shows as many as it has room for.

@@ -73,13 +73,22 @@ fn unix_now() -> u64 {
 }
 
 thread_local! {
+    /// 0.5.3B: the contacts' keys and names, as the main window last showed
+    /// them. Given from outside: the refresh of the contacts calls this window
+    /// while the wallet's state is borrowed, and it must not be borrowed twice.
+    static KEYS: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
     /// 0.5.3B: names checked again in this session whose key is not the kept one
     static CHANGED: RefCell<std::collections::BTreeSet<String>> = const { RefCell::new(std::collections::BTreeSet::new()) };
 }
 
+/// 0.5.3B: the contacts' keys and names, for the Goblin part.
+pub(super) fn set_keys(keys: Vec<(String, String)>) {
+    KEYS.with(|k| *k.borrow_mut() = keys);
+}
+
 /// 0.5.3B: the Goblin part: the contacts by a Goblin name.
 fn show_goblins(w: &AddressBookWindow) {
-    let contacts = super::with(|f| f.contacts.iter().map(|c| (c.key.clone(), c.shown.clone())).collect::<Vec<_>>());
+    let contacts = KEYS.with(|k| k.borrow().clone());
     let now = unix_now();
     let rows: Vec<crate::ui::GoblinRow> = goblin_kept().into_iter().map(|(key, name, at)| {
         let index = contacts.iter().position(|(k, _)| *k == key);
@@ -118,6 +127,10 @@ pub(crate) fn open(app: &App) -> bool {
     window.global::<Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
     window.set_contacts(app.get_contacts());
     show_people(app, &window);
+    // opened by a press, not from inside the refresh: the state can be read here
+    super::FLOW.with(|flow| if let Ok(f) = flow.try_borrow() {
+        set_keys(f.contacts.iter().map(|c| (c.key.clone(), c.shown.clone())).collect());
+    });
     show_goblins(&window);
     // 0.5.3B: a Goblin name looked up through Tor, in a thread of its own
     let own = window.as_weak();
@@ -129,15 +142,17 @@ pub(crate) fn open(app: &App) -> bool {
         w.set_goblin_note(slint::SharedString::new());
         w.set_found_key(slint::SharedString::new());
         FOUND.with(|f| f.borrow_mut().take());
+        // what the helper needs is read here, on the window's thread
+        let ask = super::connection::nip05_prepare();
         let back = w.as_weak();
         let _ = std::thread::Builder::new().name("nip05".into()).spawn(move || {
-            let answer = super::connection::nip05_lookup(&text);
+            let answer = ask.and_then(|ask| ask.run(&text));
             let _ = back.upgrade_in_event_loop(move |w| {
                 w.set_goblin_busy(false);
                 match answer {
                     Ok((key, relays)) => {
                         let shown = if text.contains('@') { text.trim_start_matches('@').to_lowercase() } else { text.trim_start_matches('@').to_lowercase() };
-                        let known = super::with(|f| f.contacts.iter().any(|c| c.key == key));
+                        let known = KEYS.with(|k| k.borrow().iter().any(|(k, _)| *k == key));
                         w.set_found_name(shown.clone().into());
                         w.set_found_key(format!("{}…{}", key.get(..16).unwrap_or_default(), key.get(56..).unwrap_or_default()).into());
                         w.set_found_relays(i32::try_from(relays.len()).unwrap_or(0));
@@ -194,9 +209,10 @@ pub(crate) fn open(app: &App) -> bool {
         let Some((key, name, _)) = usize::try_from(index).ok().and_then(|i| goblin_kept().get(i).cloned()) else { return };
         w.set_goblin_busy(true);
         w.set_goblin_note(slint::SharedString::new());
+        let ask = super::connection::nip05_prepare();
         let back = w.as_weak();
         let _ = std::thread::Builder::new().name("nip05".into()).spawn(move || {
-            let answer = super::connection::nip05_lookup(&name);
+            let answer = ask.and_then(|ask| ask.run(&name));
             let _ = back.upgrade_in_event_loop(move |w| {
                 w.set_goblin_busy(false);
                 match answer {
