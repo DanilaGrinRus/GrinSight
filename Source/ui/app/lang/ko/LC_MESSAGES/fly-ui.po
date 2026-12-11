@@ -8208,3 +8208,6 @@ msgstr "백업 저장…"
 #. runtime
 msgid "Settings taken from the file: {}."
 msgstr "파일에서 가져온 설정: {}."
+
+msgid "Change the name"
+msgstr "이름 바꾸기"

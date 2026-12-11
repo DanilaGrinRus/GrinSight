@@ -4349,3 +4349,6 @@ msgstr "Без шифрования любой, кто получит файл, 
 
 msgid "Save a backup…"
 msgstr "Сохранить резервную копию…"
+
+msgid "Change the name"
+msgstr "Сменить имя"

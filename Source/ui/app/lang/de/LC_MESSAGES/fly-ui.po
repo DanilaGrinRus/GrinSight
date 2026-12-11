@@ -8208,3 +8208,6 @@ msgstr "Sicherung speichern…"
 #. runtime
 msgid "Settings taken from the file: {}."
 msgstr "Einstellungen aus der Datei übernommen: {}."
+
+msgid "Change the name"
+msgstr "Namen ändern"

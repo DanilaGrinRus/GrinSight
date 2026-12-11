@@ -8208,3 +8208,6 @@ msgstr "保存备份…"
 #. runtime
 msgid "Settings taken from the file: {}."
 msgstr "从文件取回的设置：{}。"
+
+msgid "Change the name"
+msgstr "更改名称"

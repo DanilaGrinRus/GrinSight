@@ -8208,3 +8208,6 @@ msgstr "バックアップを保存…"
 #. runtime
 msgid "Settings taken from the file: {}."
 msgstr "ファイルから取り込んだ設定：{}。"
+
+msgid "Change the name"
+msgstr "名前を変える"
