@@ -478,6 +478,71 @@ fn replace_ui_preferences(path: &Path, values: UiPreferences) -> std::io::Result
     replace_settings(path, &text)
 }
 
+/// 0.5.3B: the settings a backup carries: how the wallet looks and behaves,
+/// nothing of a first start or of what was hidden on this device.
+const BACKUP_SETTINGS: &[&str] = &[
+    "lang", "tint", "interface", "delivery", "auto-finalize-contacts", "requisites",
+    "received", "gather", "problems", "other-coins", "card-name", "card-name-ask",
+];
+
+/// 0.5.3B: one `name=value` of a backup: a name of [`BACKUP_SETTINGS`], a
+/// short value on one line.
+pub(crate) fn backup_setting_ok(line: &str) -> bool {
+    line.split_once('=').is_some_and(|(name, value)| BACKUP_SETTINGS.contains(&name)
+        && value.chars().count() <= 64 && !value.chars().any(char::is_control))
+}
+
+/// 0.5.3B: the settings of this window as lines of a backup.
+pub(crate) fn backup_settings(app: &App) -> Vec<String> {
+    ui_preferences(app).into_iter().filter(|(name, _)| BACKUP_SETTINGS.contains(name))
+        .map(|(name, value)| format!("{name}={value}")).filter(|line| backup_setting_ok(line)).collect()
+}
+
+/// 0.5.3B: the settings of a backup put in place and kept; how many were taken.
+pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
+    let settings = app.global::<Settings>();
+    let mut taken = 0usize;
+    for line in lines {
+        let Some((name, value)) = line.split_once('=').filter(|_| backup_setting_ok(line)) else { continue };
+        let done = match (name, value) {
+            ("lang", code) => language::known(code).map(|code| set_language(app, code)).is_some(),
+            ("tint", word) => match word {
+                "cyan" | "ice" => Some(ui::Tint::Cyan),
+                "honey" => Some(ui::Tint::Honey),
+                "mono" => Some(ui::Tint::Mono),
+                "emerald" => Some(ui::Tint::Emerald),
+                _ => None,
+            }.map(|tint| app.global::<Theme>().set_tint(tint)).is_some(),
+            ("interface", word) => {
+                app.global::<Theme>().set_flow(word == "flow" && !cfg!(target_os = "android"));
+                true
+            }
+            ("delivery", word) => { settings.set_by_hand(word == "hand"); true }
+            ("auto-finalize-contacts", word) => { settings.set_auto_finalize_contacts(word != "off"); true }
+            ("requisites", word) => { settings.set_requisites_collapsed(word == "collapsed"); true }
+            ("received", count) => count.parse::<u64>().ok().filter(|n| (1..=1000).contains(n)).map(set_confirmations).is_some(),
+            ("gather", word) => { set_gather(word == "on"); true }
+            ("problems", word) => { settings.set_problems_collapsed(word == "collapsed"); true }
+            ("other-coins", word) => { settings.set_other_coins_enabled(word == "on"); true }
+            ("card-name", chosen) => card_name_kept(chosen).map(|chosen| settings.set_card_name(chosen.into())).is_some(),
+            ("card-name-ask", word) => { settings.set_card_name_no_ask(word == "off"); true }
+            _ => false,
+        };
+        if done { taken = taken.saturating_add(1); }
+    }
+    if taken > 0 { let _ = settings.invoke_save(); }
+    taken
+}
+
+#[test]
+fn a_backup_carries_only_its_own_settings() {
+    assert!(backup_setting_ok("lang=ru"));
+    assert!(backup_setting_ok("card-name=#0000123"));
+    assert!(!backup_setting_ok("first-start=2111110111"));
+    assert!(!backup_setting_ok("lang"));
+    assert!(!backup_setting_ok("card-name=a\nb"));
+}
+
 fn ui_preferences(app: &App) -> UiPreferences {
     let settings = app.global::<Settings>();
     let mut values = UiPreferences::from([

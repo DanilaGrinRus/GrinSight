@@ -1,0 +1,70 @@
+// 0.5.3B «My»: what is this wallet's own, in one place: the payment address
+// and the message key with the contact card, and a backup of what the 24
+// words do not bring back. The file goes where its owner chooses; sealed
+// with the wallet's password, or open, as asked. The message key goes only
+// into a sealed file.
+import { Theme, Files } from "theme.slint";
+import { Btn, BtnKind, Choice, Heading, Muted } from "parts.slint";
+import { Field, Sheet } from "flows.slint";
+import { RequisitesCard } from "app-cards.slint";
+
+export component MySheet inherits Sheet {
+    in property <[string]> address-groups;
+    in property <string> address-full;
+    in property <string> phrase;
+    in property <string> phrase-label;
+    in property <bool> identity-made;
+    in property <bool> busy;
+    in property <string> note;
+    callback make-identity();
+    callback show-contact-card();
+    // contacts, message key, payment address, settings, sealed, wallet password
+    callback backup(bool, bool, bool, bool, bool, string);
+    property <bool> with-contacts: true;
+    property <bool> with-key: root.identity-made;
+    property <bool> with-address: true;
+    property <bool> with-settings: true;
+    property <bool> sealed: true;
+    property <string> wallet-password;
+    // the message key is never written into an open file
+    private property <bool> ready: (root.with-contacts || root.with-key || root.with-address || root.with-settings)
+        && (!root.sealed || root.wallet-password != "") && (!root.with-key || (root.sealed && root.wallet-password != ""));
+    title: @tr("My");
+    row-spacing: 8px;
+    RequisitesCard {
+        public-only: true;
+        narrow: true;
+        address-columns: 4;
+        address-groups: root.address-groups;
+        address-full: root.address-full;
+        phrase: root.phrase;
+        phrase-label: root.phrase-label;
+        identity-made: root.identity-made;
+        make-identity => { root.make-identity(); }
+        show-contact-card => { root.show-contact-card(); }
+    }
+    Heading { text: @tr("Backup"); font-size: 15px; }
+    Muted { text: @tr("The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file here."); wrap: word-wrap; }
+    Choice { text: @tr("Address book"); chosen: root.with-contacts; clicked => { root.with-contacts = !root.with-contacts; } }
+    if root.identity-made: Choice { text: @tr("Message key"); chosen: root.with-key; clicked => { root.with-key = !root.with-key; if root.with-key { root.sealed = true; } } }
+    Choice { text: @tr("Payment Tor address"); chosen: root.with-address; clicked => { root.with-address = !root.with-address; } }
+    Choice { text: @tr("Wallet settings"); chosen: root.with-settings; clicked => { root.with-settings = !root.with-settings; } }
+    Rectangle { height: 1px; background: Theme.line; }
+    Choice { text: @tr("Encrypt the file with the wallet password"); chosen: root.sealed; clicked => { root.sealed = !root.sealed; } }
+    if !root.sealed && root.with-key: Text { text: @tr("The message key is saved only into an encrypted file."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    if !root.sealed: Text { text: @tr("Without encryption whoever gets the file reads everything in it."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    if root.sealed || root.with-key: Field { label: @tr("Wallet password"); secret: true; text <=> root.wallet-password; input-height: 42px; }
+    Btn {
+        kind: BtnKind.primary;
+        busy: root.busy;
+        busy-text: @tr("Saving…");
+        text: @tr("Save a backup…");
+        enabled: root.ready && !root.busy;
+        clicked => {
+            root.backup(root.with-contacts, root.with-key && root.identity-made, root.with-address, root.with-settings, root.sealed, root.wallet-password);
+            root.wallet-password = "";
+        }
+    }
+    if root.note != "": Muted { text: root.note; wrap: word-wrap; }
+    if Files.export-kind == "book" && Files.export-note != "": Muted { text: Files.export-note; wrap: word-wrap; }
+}

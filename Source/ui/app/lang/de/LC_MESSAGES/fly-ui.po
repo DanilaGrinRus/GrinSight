@@ -8174,3 +8174,37 @@ msgstr "Wird veröffentlicht: erst der Arbeitsnachweis, dann die Relays. Über T
 
 msgid "you"
 msgstr "Sie"
+
+msgid "My"
+msgstr "Meins"
+
+msgid "My address, key and backup"
+msgstr "Meine Adresse, mein Schlüssel und Sicherung"
+
+msgid "Backup"
+msgstr "Sicherung"
+
+msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file here."
+msgstr "Die 24 Wörter bringen die Münzen und die Zahlungsadresse zurück. Was sie nicht zurückbringen, lässt sich hier in einer Datei sichern."
+
+msgid "Payment Tor address"
+msgstr "Tor-Zahlungsadresse"
+
+msgid "Wallet settings"
+msgstr "Wallet-Einstellungen"
+
+msgid "Encrypt the file with the wallet password"
+msgstr "Datei mit dem Wallet-Passwort verschlüsseln"
+
+msgid "The message key is saved only into an encrypted file."
+msgstr "Der Nachrichtenschlüssel wird nur in eine verschlüsselte Datei gesichert."
+
+msgid "Without encryption whoever gets the file reads everything in it."
+msgstr "Ohne Verschlüsselung liest jeder, der die Datei bekommt, alles darin."
+
+msgid "Save a backup…"
+msgstr "Sicherung speichern…"
+
+#. runtime
+msgid "Settings taken from the file: {}."
+msgstr "Einstellungen aus der Datei übernommen: {}."

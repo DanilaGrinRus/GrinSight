@@ -126,7 +126,6 @@ export component FlowRail inherits Rectangle {
         }
         Rectangle { height: 14px; }
         HorizontalLayout { alignment: center; RailButton { sign: FlowSigns.wallet; says: @tr("Wallet"); current: !root.people-shown; clicked => { root.wallet(); } } }
-        HorizontalLayout { alignment: center; RailButton { sign: FlowSigns.people; says: @tr("Address book"); current: root.people-shown; clicked => { root.people(); } } }
         // 0.5.3B: the group conversations, beside the address book
         HorizontalLayout { alignment: center; rail-groups := RailButton { sign: FlowSigns.groups; says: @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } } }
         HorizontalLayout { alignment: center; rail-board := RailButton { sign: FlowSigns.board; says: @tr("Board"); news: root.board-news; clicked => { root.board(); } } }
@@ -156,9 +155,8 @@ export component FlowRail inherits Rectangle {
                 rail-add-wallet := WalletSquare { label: "+"; says: @tr("Another wallet"); clicked => { Commands.switch-wallet(0); } }
             }
         }
-        Rectangle { height: 8px; }
-        HorizontalLayout { alignment: center; RailButton { sign: Icons.lock; says: @tr("Lock"); clicked => { root.lock(); } } }
-        HorizontalLayout { alignment: center; rail-settings := RailButton { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } } }
+        // 0.5.3B: the lock and the settings are in the header only; the
+        // address book opens from the people, by the groups and the board
     }
 }
 

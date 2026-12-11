@@ -4319,3 +4319,33 @@ msgstr "Публикуем: доказательство работы, зате�
 
 msgid "you"
 msgstr "вы"
+
+msgid "My"
+msgstr "Моё"
+
+msgid "My address, key and backup"
+msgstr "Мой адрес, ключ и резервная копия"
+
+msgid "Backup"
+msgstr "Резервная копия"
+
+msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file here."
+msgstr "24 слова возвращают монеты и платёжный адрес. То, что они не возвращают, можно сохранить здесь в файл."
+
+msgid "Payment Tor address"
+msgstr "Платёжный Tor-адрес"
+
+msgid "Wallet settings"
+msgstr "Настройки кошелька"
+
+msgid "Encrypt the file with the wallet password"
+msgstr "Зашифровать файл паролем кошелька"
+
+msgid "The message key is saved only into an encrypted file."
+msgstr "Ключ сообщений сохраняется только в зашифрованный файл."
+
+msgid "Without encryption whoever gets the file reads everything in it."
+msgstr "Без шифрования любой, кто получит файл, прочитает всё, что в нём."
+
+msgid "Save a backup…"
+msgstr "Сохранить резервную копию…"

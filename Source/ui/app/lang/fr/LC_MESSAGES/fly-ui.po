@@ -8174,3 +8174,37 @@ msgstr "Publication : preuve de travail, puis les relais. Via Tor, cela prend ju
 
 msgid "you"
 msgstr "vous"
+
+msgid "My"
+msgstr "Moi"
+
+msgid "My address, key and backup"
+msgstr "Mon adresse, ma clé et la sauvegarde"
+
+msgid "Backup"
+msgstr "Sauvegarde"
+
+msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file here."
+msgstr "Les 24 mots ramènent les pièces et l’adresse de paiement. Ce qu’ils ne ramènent pas peut être enregistré ici dans un fichier."
+
+msgid "Payment Tor address"
+msgstr "Adresse de paiement Tor"
+
+msgid "Wallet settings"
+msgstr "Réglages du portefeuille"
+
+msgid "Encrypt the file with the wallet password"
+msgstr "Chiffrer le fichier avec le mot de passe du portefeuille"
+
+msgid "The message key is saved only into an encrypted file."
+msgstr "La clé des messages n’est enregistrée que dans un fichier chiffré."
+
+msgid "Without encryption whoever gets the file reads everything in it."
+msgstr "Sans chiffrement, quiconque obtient le fichier en lit tout le contenu."
+
+msgid "Save a backup…"
+msgstr "Enregistrer une sauvegarde…"
+
+#. runtime
+msgid "Settings taken from the file: {}."
+msgstr "Réglages repris du fichier : {}."

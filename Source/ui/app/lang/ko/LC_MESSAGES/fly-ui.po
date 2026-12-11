@@ -8174,3 +8174,37 @@ msgstr "게시 중: 작업 증명 후 릴레이로 보냅니다. Tor를 거치�
 
 msgid "you"
 msgstr "나"
+
+msgid "My"
+msgstr "내 정보"
+
+msgid "My address, key and backup"
+msgstr "내 주소, 키와 백업"
+
+msgid "Backup"
+msgstr "백업"
+
+msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file here."
+msgstr "24개 단어로 코인과 결제 주소를 되찾을 수 있습니다. 단어로 되찾을 수 없는 것은 여기서 파일로 저장할 수 있습니다."
+
+msgid "Payment Tor address"
+msgstr "Tor 결제 주소"
+
+msgid "Wallet settings"
+msgstr "지갑 설정"
+
+msgid "Encrypt the file with the wallet password"
+msgstr "지갑 비밀번호로 파일 암호화"
+
+msgid "The message key is saved only into an encrypted file."
+msgstr "메시지 키는 암호화된 파일에만 저장됩니다."
+
+msgid "Without encryption whoever gets the file reads everything in it."
+msgstr "암호화하지 않으면 파일을 얻은 누구나 그 내용을 모두 읽습니다."
+
+msgid "Save a backup…"
+msgstr "백업 저장…"
+
+#. runtime
+msgid "Settings taken from the file: {}."
+msgstr "파일에서 가져온 설정: {}."

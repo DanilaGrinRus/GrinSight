@@ -39,6 +39,22 @@ struct Book {
     /// 0.5.3 (D3): the owner's message key, in a sealed book only, to carry
     /// the profile to another device.
     key: Option<Zeroizing<String>>,
+    /// 0.5.3B: the wallet's settings, `name=value` as in its settings file.
+    settings: Vec<String>,
+}
+
+/// 0.5.3B: the line of a book that carries one setting of the wallet.
+const SETTING_LINE: &str = "set ";
+
+/// What one save of a book holds.
+struct Save {
+    contacts: bool,
+    messages: bool,
+    own: bool,
+    password: String,
+    key: bool,
+    wallet_password: String,
+    settings: Vec<String>,
 }
 
 /// The line of a book that carries the owner's message key.
@@ -102,6 +118,14 @@ fn read(text: &str, testnet: bool) -> Result<Book, String> {
             book.payments.push(read_kept('p', rest).ok_or_else(broken)?);
             continue;
         }
+        if let Some(rest) = row.strip_prefix(SETTING_LINE) {
+            let rest = rest.trim();
+            if !crate::backup_setting_ok(rest) || book.settings.len() >= 64 {
+                return Err(broken());
+            }
+            book.settings.push(rest.to_owned());
+            continue;
+        }
         if let Some(rest) = row.strip_prefix(KEY_LINE) {
             let rest = rest.trim();
             if !rest.starts_with("nsec1") || rest.len() > 100 || book.key.is_some() {
@@ -126,7 +150,7 @@ fn read(text: &str, testnet: bool) -> Result<Book, String> {
         }
         book.cards.push(params);
     }
-    if book.cards.is_empty() && book.messages.is_empty() && book.payments.is_empty() && book.key.is_none() {
+    if book.cards.is_empty() && book.messages.is_empty() && book.payments.is_empty() && book.key.is_none() && book.settings.is_empty() {
         return Err(tr("There is no contact card in the text", "В тексте нет ни одной карточки контакта").into());
     }
     if book.cards.len() > 500 {
@@ -216,87 +240,111 @@ fn archive(client: &Client, key: &str, items: &[&Kept]) -> u64 {
     added
 }
 
+/// The book written and offered to be saved where the owner chooses.
+fn save(app: &App, save: Save) {
+    if app.get_contact_book_busy() { return; }
+    app.set_contact_book_note(SharedString::new());
+    let Some(testnet) = with(|f| f.testnet) else { return fail(&app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into()) };
+    // 0.5.3 (D3): the message key goes only into a sealed file, and only
+    // for the wallet's password
+    let Save { contacts: with_contacts, messages: with_messages, own: with_self, password, key: with_key, wallet_password, settings } = save;
+    if with_key && (password.is_empty() || wallet_password.is_empty()) {
+        return fail(&app, tr("To carry the message key, give the file a password and enter the wallet's password", "Чтобы перенести ключ сообщений, задайте пароль файла и введите пароль кошелька").into());
+    }
+    let Some(client) = client() else { return };
+    let mut password = password;
+    let mut wallet_password = Zeroizing::new(wallet_password);
+    if !with_key { wallet_password.zeroize(); }
+    // what the window knows now: the cards, and the payments of each conversation
+    let (contacts, payments) = with(|f| {
+        let contacts: Vec<(String, String, String)> = f.contacts.iter().filter(|_| with_contacts).filter(|c| !c.glaux && !c.npub.is_empty())
+            .filter_map(|c| Some((c.key.clone(), c.npub.clone(), card_text(&c.raw_name, &c.npub, c.address.as_deref().unwrap_or(""), testnet)?))).collect();
+        let payments: Vec<Kept> = if with_messages {
+            f.contacts.iter().filter(|c| !c.glaux && !c.npub.is_empty()).flat_map(|c| {
+                f.plaques.get(&c.key).into_iter().flatten().map(|p| {
+                    let text = if p.state.is_empty() { p.text.clone() } else { format!("{} · {}", p.text, p.state) };
+                    Kept { npub: c.npub.clone(), out: !p.incoming, at: p.at, id: String::new(), text }
+                })
+            }).collect()
+        } else { Vec::new() };
+        (contacts, payments)
+    });
+    let own = with_self.then(|| card_text(&crate::card_name(&app), &app.get_phrase(), &app.get_address_full(), testnet)).flatten()
+        .filter(|_| app.get_identity_made());
+    if contacts.is_empty() && own.is_none() && !with_key && settings.is_empty() {
+        return fail(&app, tr("There is nothing to save", "Сохранять нечего").into());
+    }
+    app.set_contact_book_busy(true);
+    spawn(&app, move || {
+        let mut text = Zeroizing::new(format!("{HEADER}\n"));
+        if with_key {
+            let got = client.call_secret("host.identity.export", json!({}), "password", &wallet_password, SLOW);
+            wallet_password.zeroize();
+            let mut answer = got?;
+            let Some(Value::String(nsec)) = answer.get_mut("nsec").map(Value::take) else { return Err(CallError::Gone) };
+            let nsec = Zeroizing::new(nsec);
+            if !nsec.starts_with("nsec1") { return Err(CallError::Gone); }
+            text.push_str(KEY_LINE);
+            text.push_str(&nsec);
+            text.push('\n');
+        }
+        if let Some(own) = own {
+            text.push_str(&format!("self {own}\n"));
+        }
+        for setting in &settings {
+            text.push_str(SETTING_LINE);
+            text.push_str(setting);
+            text.push('\n');
+        }
+        for (_, _, card) in &contacts {
+            text.push_str(card);
+            text.push('\n');
+        }
+        if with_messages {
+            for (key, npub, _) in &contacts {
+                let Ok(list) = client.call("paycore.messages.list", json!({ "key": key }), QUICK) else { continue };
+                for m in list.get("messages").and_then(Value::as_array).into_iter().flatten() {
+                    let (Some(id), Some(dir), Some(at), Some(words)) = (m.get("id").and_then(Value::as_str), m.get("dir").and_then(Value::as_str),
+                        m.get("at").and_then(Value::as_u64), m.get("text").and_then(Value::as_str)) else { continue };
+                    // what was never delivered is not part of the conversation
+                    if m.get("state").and_then(Value::as_str) == Some("expired") { continue; }
+                    let kept = Kept { npub: npub.clone(), out: dir == "out", at, id: id.to_owned(), text: words.to_owned() };
+                    if let Some(line) = kept_line('m', &kept) { text.push_str(&line); text.push('\n'); }
+                }
+            }
+            for p in &payments {
+                if let Some(line) = kept_line('p', p) { text.push_str(&line); text.push('\n'); }
+            }
+        }
+        let out = if password.is_empty() { Ok(text.to_string()) } else { seal(&client, &text, &password) };
+        password.zeroize();
+        out
+    }, |app, out| {
+        app.set_contact_book_busy(false);
+        match out {
+            Ok(text) => app.global::<crate::ui::Files>().invoke_export("book".into(), text.into()),
+            Err(e) => fail(app, book_words(&e)),
+        }
+    });
+}
+
 pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     app.on_contacts_save_book(move |with_messages, with_self, password, with_key, wallet_password| {
         let Some(app) = weak.upgrade() else { return };
-        if app.get_contact_book_busy() { return; }
-        app.set_contact_book_note(SharedString::new());
-        let Some(testnet) = with(|f| f.testnet) else { return fail(&app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into()) };
-        // 0.5.3 (D3): the message key goes only into a sealed file, and only
-        // for the wallet's password
-        if with_key && (password.is_empty() || wallet_password.is_empty()) {
-            return fail(&app, tr("To carry the message key, give the file a password and enter the wallet's password", "Чтобы перенести ключ сообщений, задайте пароль файла и введите пароль кошелька").into());
-        }
-        let Some(client) = client() else { return };
-        let mut password = password.to_string();
-        let mut wallet_password = Zeroizing::new(if with_key { wallet_password.to_string() } else { String::new() });
-        // what the window knows now: the cards, and the payments of each conversation
-        let (contacts, payments) = with(|f| {
-            let contacts: Vec<(String, String, String)> = f.contacts.iter().filter(|c| !c.glaux && !c.npub.is_empty())
-                .filter_map(|c| Some((c.key.clone(), c.npub.clone(), card_text(&c.raw_name, &c.npub, c.address.as_deref().unwrap_or(""), testnet)?))).collect();
-            let payments: Vec<Kept> = if with_messages {
-                f.contacts.iter().filter(|c| !c.glaux && !c.npub.is_empty()).flat_map(|c| {
-                    f.plaques.get(&c.key).into_iter().flatten().map(|p| {
-                        let text = if p.state.is_empty() { p.text.clone() } else { format!("{} · {}", p.text, p.state) };
-                        Kept { npub: c.npub.clone(), out: !p.incoming, at: p.at, id: String::new(), text }
-                    })
-                }).collect()
-            } else { Vec::new() };
-            (contacts, payments)
-        });
-        let own = with_self.then(|| card_text(&crate::card_name(&app), &app.get_phrase(), &app.get_address_full(), testnet)).flatten()
-            .filter(|_| app.get_identity_made());
-        if contacts.is_empty() && own.is_none() && !with_key {
-            return fail(&app, tr("There is nothing to save", "Сохранять нечего").into());
-        }
-        app.set_contact_book_busy(true);
-        spawn(&app, move || {
-            let mut text = Zeroizing::new(format!("{HEADER}\n"));
-            if with_key {
-                let got = client.call_secret("host.identity.export", json!({}), "password", &wallet_password, SLOW);
-                wallet_password.zeroize();
-                let mut answer = got?;
-                let Some(Value::String(nsec)) = answer.get_mut("nsec").map(Value::take) else { return Err(CallError::Gone) };
-                let nsec = Zeroizing::new(nsec);
-                if !nsec.starts_with("nsec1") { return Err(CallError::Gone); }
-                text.push_str(KEY_LINE);
-                text.push_str(&nsec);
-                text.push('\n');
-            }
-            if let Some(own) = own {
-                text.push_str(&format!("self {own}\n"));
-            }
-            for (_, _, card) in &contacts {
-                text.push_str(card);
-                text.push('\n');
-            }
-            if with_messages {
-                for (key, npub, _) in &contacts {
-                    let Ok(list) = client.call("paycore.messages.list", json!({ "key": key }), QUICK) else { continue };
-                    for m in list.get("messages").and_then(Value::as_array).into_iter().flatten() {
-                        let (Some(id), Some(dir), Some(at), Some(words)) = (m.get("id").and_then(Value::as_str), m.get("dir").and_then(Value::as_str),
-                            m.get("at").and_then(Value::as_u64), m.get("text").and_then(Value::as_str)) else { continue };
-                        // what was never delivered is not part of the conversation
-                        if m.get("state").and_then(Value::as_str) == Some("expired") { continue; }
-                        let kept = Kept { npub: npub.clone(), out: dir == "out", at, id: id.to_owned(), text: words.to_owned() };
-                        if let Some(line) = kept_line('m', &kept) { text.push_str(&line); text.push('\n'); }
-                    }
-                }
-                for p in &payments {
-                    if let Some(line) = kept_line('p', p) { text.push_str(&line); text.push('\n'); }
-                }
-            }
-            let out = if password.is_empty() { Ok(text.to_string()) } else { seal(&client, &text, &password) };
-            password.zeroize();
-            out
-        }, |app, out| {
-            app.set_contact_book_busy(false);
-            match out {
-                Ok(text) => app.global::<crate::ui::Files>().invoke_export("book".into(), text.into()),
-                Err(e) => fail(app, book_words(&e)),
-            }
-        });
+        save(&app, Save { contacts: true, messages: with_messages, own: with_self, password: password.to_string(),
+            key: with_key, wallet_password: wallet_password.to_string(), settings: Vec::new() });
+    });
+    // 0.5.3B «My»: a backup of what the 24 words do not bring back: the
+    // address book, the message key, the own card with the payment (Tor)
+    // address, the settings; sealed with the wallet's password if asked
+    let weak = app.as_weak();
+    app.on_my_backup(move |with_contacts, with_key, with_address, with_settings, sealed, wallet_password| {
+        let Some(app) = weak.upgrade() else { return };
+        let password = if sealed { wallet_password.to_string() } else { String::new() };
+        let settings = if with_settings { crate::backup_settings(&app) } else { Vec::new() };
+        save(&app, Save { contacts: with_contacts, messages: false, own: with_address || with_key, password,
+            key: with_key, wallet_password: wallet_password.to_string(), settings });
     });
     let weak = app.as_weak();
     app.on_contacts_add_book(move |text, password, wallet_password| {
@@ -319,7 +367,7 @@ pub(super) fn wire(app: &App) {
         app.set_contact_book_busy(true);
         app.set_contact_book_note(SharedString::new());
         let name_format = tr("Contact {}", "Контакт {}");
-        spawn(&app, move || -> Result<(usize, usize, u64, KeyCame), String> {
+        spawn(&app, move || -> Result<(usize, usize, u64, KeyCame, Vec<String>), String> {
             let open = if sealed { unseal(&client, &text, &password).map_err(|e| book_words(&e)) } else { Ok(text) };
             password.zeroize();
             let open = Zeroizing::new(open?);
@@ -370,11 +418,11 @@ pub(super) fn wire(app: &App) {
                 let Some((_, key)) = nostr_public_key(npub) else { continue };
                 messages = messages.saturating_add(archive(&client, &hex(&key), items));
             }
-            Ok((added, had, messages, key_came))
+            Ok((added, had, messages, key_came, std::mem::take(&mut book.settings)))
         }, |app, out| {
             app.set_contact_book_busy(false);
             match out {
-                Ok((added, had, messages, key_came)) => {
+                Ok((added, had, messages, key_came, settings)) => {
                     app.set_contact_book_good(true);
                     let mut note = fill(tr("Contacts added: {}. Already in the wallet: {}. Messages from the archive: {}.",
                         "Контактов добавлено: {}. Уже были в кошельке: {}. Сообщений из архива: {}."),
@@ -391,6 +439,12 @@ pub(super) fn wire(app: &App) {
                             note.push_str(tr("The message key from the book is in this wallet now. Do not keep using it on the other device.",
                                 "Ключ сообщений из книги теперь в этом кошельке. Не пользуйтесь им больше на другом устройстве."));
                         }
+                    }
+                    // 0.5.3B: the settings of a backup, put in place here
+                    if !settings.is_empty() {
+                        let taken = crate::restore_settings(app, &settings);
+                        note.push(' ');
+                        note.push_str(&fill(tr("Settings taken from the file: {}.", "Настроек взято из файла: {}."), &[&taken.to_string()]));
                     }
                     app.set_contact_book_note(note.into());
                 }

@@ -8174,3 +8174,37 @@ msgstr "正在发布：先计算工作量证明，再发送到中继。通过 To
 
 msgid "you"
 msgstr "你"
+
+msgid "My"
+msgstr "我的"
+
+msgid "My address, key and backup"
+msgstr "我的地址、密钥和备份"
+
+msgid "Backup"
+msgstr "备份"
+
+msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file here."
+msgstr "24 个助记词可以恢复币和收款地址。它们恢复不了的内容可以在这里保存到文件。"
+
+msgid "Payment Tor address"
+msgstr "Tor 收款地址"
+
+msgid "Wallet settings"
+msgstr "钱包设置"
+
+msgid "Encrypt the file with the wallet password"
+msgstr "用钱包密码加密文件"
+
+msgid "The message key is saved only into an encrypted file."
+msgstr "消息密钥只保存到加密文件中。"
+
+msgid "Without encryption whoever gets the file reads everything in it."
+msgstr "不加密的话，拿到文件的人能读到其中全部内容。"
+
+msgid "Save a backup…"
+msgstr "保存备份…"
+
+#. runtime
+msgid "Settings taken from the file: {}."
+msgstr "从文件取回的设置：{}。"

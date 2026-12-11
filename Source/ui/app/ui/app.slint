@@ -12,6 +12,7 @@ import { Groups, GroupsSheet, GroupRow, GroupLine, PickRow } from "groups.slint"
 import { ModulesWindow, ModulesApart } from "modules.slint";
 import { Welcome, WelcomeSheet } from "welcome.slint";
 import { Onboarding, OnboardingWindow, WaysSheet, InterfaceSheet } from "onboarding.slint";
+import { MySheet } from "my.slint";
 import { RenameWalletSheet } from "wallet-name.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
@@ -102,6 +103,7 @@ export component App inherits Window {
     in-out property <bool> storage-checking;
     callback check-storage();
     changed page => {
+        root.sheet-back = 0;
         OpCancel.error = "";
         root.op-detail = -1;
         root.storage-check-open = false;
@@ -317,7 +319,22 @@ export component App inherits Window {
     changed send-includes-fee => { root.send-quote(); }
     changed send-auto-fee => { root.send-quote(); }
     changed spend-kept => { root.send-quote(); }
+    // 0.5.3B: «back»: a window opened from another one (settings, the
+    // address book…) returns there when it closes, not to the main screen
+    private property <int> sheet-was;
+    private property <int> sheet-back;
     changed sheet => {
+        if root.sheet != 0 && root.sheet-was != 0 && root.sheet != root.sheet-was {
+            root.sheet-back = root.sheet == root.sheet-back ? 0 : root.sheet-was;
+            root.sheet-was = root.sheet;
+        } else if root.sheet == 0 && root.sheet-back != 0 && root.sheet-was != root.sheet-back && (root.page == 1 || root.page == 4 || root.page == 5) {
+            root.sheet-was = 0;
+            root.sheet = root.sheet-back;
+            root.sheet-back = 0;
+        } else {
+            if root.sheet == 0 { root.sheet-back = 0; }
+            root.sheet-was = root.sheet;
+        }
         OpCancel.error = "";
         root.op-detail = -1;
         if (root.sheet != 1) {
@@ -360,6 +377,8 @@ export component App inherits Window {
     // 0.5.2: the contact book, saved and brought back from Recovery
     // (with the conversations, with the owner's own card, the file's password or nothing)
     callback contacts-save-book(bool, bool, string, bool, string);
+    // 0.5.3B «My»: contacts, message key, payment address, settings, sealed, wallet password
+    callback my-backup(bool, bool, bool, bool, bool, string);
     // (the text of a book, the file's password or nothing)
     callback contacts-add-book(string, string, string);
     in property <bool> contact-book-busy;
@@ -561,7 +580,7 @@ export component App inherits Window {
     // password, making or restoring a wallet, the 24 words, the private key
     // of another coin, and the form that takes the exchange's password.
     out property <bool> secret-on-screen: root.page == 0 || root.page == 2 || root.page == 3
-        || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26))
+        || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26 || root.sheet == 27))
         || (root.page == 1 && root.sheet == 14)
         || (root.page == 1 && NewWallet.open)
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
@@ -1436,6 +1455,20 @@ export component App inherits Window {
             card-width: 720px;
             copy-words => { root.copy-words(); }
             close => { root.words-closed(); root.sheet = 0; }
+        }
+        if root.page == 1 && root.sheet == 27: MySheet {
+            address-groups: root.address-groups;
+            address-full: root.address-full;
+            phrase: root.phrase;
+            phrase-label: root.phrase-label;
+            identity-made: root.identity-made;
+            busy: root.contact-book-busy;
+            note: root.contact-book-note;
+            card-width: 560px;
+            make-identity => { root.make-identity(); }
+            show-contact-card => { root.sheet = 23; }
+            backup(c, k, a, st, se, p) => { root.my-backup(c, k, a, st, se, p); }
+            close => { root.sheet-closed(root.sheet); root.sheet = 0; }
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 26: MessageKeySheet {
             busy: root.sheet-busy;
