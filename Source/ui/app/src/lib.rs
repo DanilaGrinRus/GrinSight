@@ -396,7 +396,7 @@ const UI_FIELDS: &[&str] = &[
     "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
-    "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new",
+    "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
 ];
 
 /// 0.5.3: the answers of the first-start window that still wait for the new
@@ -567,6 +567,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
     if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
     if !settings.get_compare_new() { values.insert("compare-new", "off".into()); }
+    if settings.get_notices_muted() { values.insert("notices", "off".into()); }
     if let Some(chosen) = card_name_kept(settings.get_card_name().as_str()) { values.insert("card-name", chosen.into()); }
     if settings.get_card_name_no_ask() { values.insert("card-name-ask", "off".into()); }
     if let Some(word) = first_start_word(&app.global::<ui::Onboarding>()) { values.insert("first-start", word); }
@@ -843,6 +844,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
                 "compare-new=off" => app.global::<Settings>().set_compare_new(false),
+                "notices=off" => app.global::<Settings>().set_notices_muted(true),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
                 "welcome=done" => app.global::<Settings>().set_welcome_done(true),

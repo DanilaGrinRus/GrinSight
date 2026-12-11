@@ -4640,3 +4640,42 @@ msgstr "Участники получат уведомление с новым �
 
 msgid "Leave"
 msgstr "Покинуть"
+
+msgid "Notices are off: they are kept in the journals, no counters"
+msgstr "Уведомления выключены: они копятся в журналах, без счётчиков"
+
+msgid "Listings"
+msgstr "Объявления"
+
+msgid "Notices are on"
+msgstr "Уведомления включены"
+
+msgid "Not published"
+msgstr "Не опубликовано"
+
+msgid "Journal: contacts"
+msgstr "Журнал: контакты"
+
+msgid "Classifieds are off"
+msgstr "Доска объявлений выключена"
+
+msgid "Nothing yet in this session."
+msgstr "В этом сеансе пока ничего."
+
+msgid "Notices off"
+msgstr "Уведомления выключены"
+
+msgid "Journal: listings"
+msgstr "Журнал: объявления"
+
+msgid "Journal: address book"
+msgstr "Журнал: адресная книга"
+
+msgid "Nothing waits for you"
+msgstr "Ничего не ждёт вас"
+
+msgid "Compare new contacts"
+msgstr "Сверять новых"
+
+msgid "Notices on"
+msgstr "Уведомления"

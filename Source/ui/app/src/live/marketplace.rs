@@ -222,6 +222,9 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     m.set_feed_state(feed_state.into());
     m.set_board_diag(if feed_state == "ready" { SharedString::new() } else { board_diag(reply.get("diag").unwrap_or(&Value::Null)).into() });
     m.set_unseen(if enabled { count(&reply, "unseen") } else { 0 });
+    // 0.5.3B: new replies and an ended publication are notices
+    super::notices::board_unseen(app, m.get_unseen());
+    super::notices::publication(app);
     let route = match field(&reply, "route") {
         "tor" => "tor",
         "direct" => "direct",
@@ -1522,6 +1525,11 @@ pub(super) fn clear(app: &App) {
     show_exchange(app, &Value::Null);
 }
 
+thread_local! {
+    /// 0.5.3B: the last publication sent, with its token, for «Send again».
+    static LAST_PUBLISH: RefCell<Option<Value>> = const { RefCell::new(None) };
+}
+
 fn board_call(app: &App, method: &'static str, params: Value, publication: bool) {
     let Some(c) = client() else { return };
     let m = app.global::<Marketplace>();
@@ -1592,6 +1600,7 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
                     }
                 }
             }
+            super::notices::publication(app);
             tick(app);
             load_feed(app);
             load_thread(app, None);
@@ -2366,9 +2375,23 @@ pub(super) fn wire(app: &App) {
             }
             let Some(object) = params.as_object_mut() else { return m.set_board_error("invalid_listing".into()) };
             object.insert("publication_token".into(), Value::String(m.get_publication_token().to_string()));
+            // 0.5.3B: kept, so that a publication that failed is sent again as it was
+            LAST_PUBLISH.with(|last| *last.borrow_mut() = Some(params.clone()));
+            m.set_publish_kind(kind.clone());
             board_call(&app, "host.board.publish", params, true);
         } else {
             m.set_board_error("invalid_listing".into());
+        }
+    });
+    let weak = app.as_weak();
+    m.on_publish_again(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let m = app.global::<Marketplace>();
+        if !m.get_board_enabled() || m.get_board_phase() != "ready" || !matches!(m.get_publish_state().as_str(), "refused" | "unknown") {
+            return;
+        }
+        if let Some(params) = LAST_PUBLISH.with(|last| last.borrow().clone()) {
+            board_call(&app, "host.board.publish", params, true);
         }
     });
     let weak = app.as_weak();

@@ -67,6 +67,7 @@ mod host;
 mod command_bar;
 mod new_wallet;
 mod groups;
+mod notices;
 pub(crate) use self::messages::*;
 use self::view::*;
 pub(crate) use self::chain_status::*;
@@ -1683,6 +1684,7 @@ fn install_rest(app: &App) {
         let Some(client) = client() else { return };
         let saved = text(&params, "key").or_else(|| text(&params, "npub"));
         let adding = params.get("key").is_none();
+        let added_name = typed_name.clone();
         let method = if params.get("key").is_some() { "paycore.contacts.set" } else { "paycore.contacts.add" };
         app.set_sheet_busy(true);
         spawn(
@@ -1695,7 +1697,10 @@ fn install_rest(app: &App) {
                 Ok(_) => {
                     if let Some(saved) = saved {
                         // 0.5.3B: a new contact (not one changed) is compared at once
-                        if adding { COMPARE_NEXT.with(|next| *next.borrow_mut() = Some(saved.clone())); }
+                        if adding {
+                            COMPARE_NEXT.with(|next| *next.borrow_mut() = Some(saved.clone()));
+                            notices::note(app, notices::BOOK, &fill(tr("Contact added: {}", "Контакт добавлен: {}"), &[&added_name]), "");
+                        }
                         with(|f| f.phrase_checks.saved(saved));
                     }
                     close_sheet(app);
@@ -2270,6 +2275,7 @@ impl Live {
         wire_wallets(app, notes.clone());
         new_wallet::wire(app);
         groups::wire(app);
+        notices::wire(app);
         wire_commands(app);
         own_notes(app);
         wire_tor(app);
@@ -2458,6 +2464,7 @@ impl Live {
                 // 0.5.3 (D4): a wallet being made over this one is let go with it
                 new_wallet::close(&app);
                 groups::forget();
+                notices::forget();
                 app.global::<crate::ui::Groups>().set_open(false);
                 app.global::<crate::ui::Groups>().set_lines(model(Vec::new()));
                 app.set_words_line(SharedString::new());

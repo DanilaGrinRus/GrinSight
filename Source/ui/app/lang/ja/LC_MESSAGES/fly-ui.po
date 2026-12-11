@@ -8519,3 +8519,70 @@ msgstr "{} がグループを抜けました"
 #. runtime
 msgid "{} changed the name or the members of the group"
 msgstr "{} がグループの名前かメンバーを変更しました"
+
+msgid "Notices are off: they are kept in the journals, no counters"
+msgstr "通知はオフ：記録には残り、件数は表示されません"
+
+msgid "Listings"
+msgstr "掲示"
+
+msgid "Notices are on"
+msgstr "通知はオン"
+
+msgid "Not published"
+msgstr "公開されていません"
+
+msgid "Journal: contacts"
+msgstr "記録：連絡先"
+
+msgid "Classifieds are off"
+msgstr "掲示板はオフです"
+
+msgid "Nothing yet in this session."
+msgstr "このセッションではまだありません。"
+
+msgid "Notices off"
+msgstr "通知オフ"
+
+msgid "Journal: listings"
+msgstr "記録：掲示"
+
+msgid "Journal: address book"
+msgstr "記録：アドレス帳"
+
+msgid "Nothing waits for you"
+msgstr "対応待ちはありません"
+
+msgid "Compare new contacts"
+msgstr "新しい連絡先を照合"
+
+#. runtime
+msgid "Contact added: {}"
+msgstr "連絡先を追加しました：{}"
+
+#. runtime
+msgid "New message from {}"
+msgstr "{} からの新しいメッセージ"
+
+#. runtime
+msgid "New replies on the board: {}"
+msgstr "掲示板の新しい返信：{}"
+
+#. runtime
+msgid "My contact is published in the address book of the board"
+msgstr "私の連絡先を掲示板のアドレス帳に公開しました"
+
+#. runtime
+msgid "The listing is published"
+msgstr "掲示を公開しました"
+
+#. runtime
+msgid "My contact was not published: send it again"
+msgstr "私の連絡先は公開されませんでした：再送してください"
+
+#. runtime
+msgid "The listing was not published: send it again"
+msgstr "掲示は公開されませんでした：再送してください"
+
+msgid "Notices on"
+msgstr "通知"

@@ -8519,3 +8519,70 @@ msgstr "{} 님이 그룹을 나갔습니다"
 #. runtime
 msgid "{} changed the name or the members of the group"
 msgstr "{} 님이 그룹 이름이나 멤버를 바꿨습니다"
+
+msgid "Notices are off: they are kept in the journals, no counters"
+msgstr "알림이 꺼져 있습니다: 기록에는 남고 숫자는 표시되지 않습니다"
+
+msgid "Listings"
+msgstr "게시물"
+
+msgid "Notices are on"
+msgstr "알림이 켜져 있습니다"
+
+msgid "Not published"
+msgstr "게시되지 않음"
+
+msgid "Journal: contacts"
+msgstr "기록: 연락처"
+
+msgid "Classifieds are off"
+msgstr "게시판이 꺼져 있습니다"
+
+msgid "Nothing yet in this session."
+msgstr "이번 세션에는 아직 없습니다."
+
+msgid "Notices off"
+msgstr "알림 끔"
+
+msgid "Journal: listings"
+msgstr "기록: 게시물"
+
+msgid "Journal: address book"
+msgstr "기록: 주소록"
+
+msgid "Nothing waits for you"
+msgstr "기다리는 항목이 없습니다"
+
+msgid "Compare new contacts"
+msgstr "새 연락처 확인"
+
+#. runtime
+msgid "Contact added: {}"
+msgstr "연락처 추가됨: {}"
+
+#. runtime
+msgid "New message from {}"
+msgstr "{} 님의 새 메시지"
+
+#. runtime
+msgid "New replies on the board: {}"
+msgstr "게시판의 새 답장: {}"
+
+#. runtime
+msgid "My contact is published in the address book of the board"
+msgstr "내 연락처가 게시판 주소록에 게시되었습니다"
+
+#. runtime
+msgid "The listing is published"
+msgstr "게시물이 게시되었습니다"
+
+#. runtime
+msgid "My contact was not published: send it again"
+msgstr "내 연락처가 게시되지 않았습니다: 다시 보내세요"
+
+#. runtime
+msgid "The listing was not published: send it again"
+msgstr "게시물이 게시되지 않았습니다: 다시 보내세요"
+
+msgid "Notices on"
+msgstr "알림"

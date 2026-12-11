@@ -8519,3 +8519,70 @@ msgstr "{} hat die Gruppe verlassen"
 #. runtime
 msgid "{} changed the name or the members of the group"
 msgstr "{} hat den Namen oder die Mitglieder der Gruppe geändert"
+
+msgid "Notices are off: they are kept in the journals, no counters"
+msgstr "Hinweise sind aus: sie bleiben in den Journalen, ohne Zähler"
+
+msgid "Listings"
+msgstr "Anzeigen"
+
+msgid "Notices are on"
+msgstr "Hinweise sind an"
+
+msgid "Not published"
+msgstr "Nicht veröffentlicht"
+
+msgid "Journal: contacts"
+msgstr "Journal: Kontakte"
+
+msgid "Classifieds are off"
+msgstr "Anzeigenbrett ist aus"
+
+msgid "Nothing yet in this session."
+msgstr "In dieser Sitzung noch nichts."
+
+msgid "Notices off"
+msgstr "Hinweise aus"
+
+msgid "Journal: listings"
+msgstr "Journal: Anzeigen"
+
+msgid "Journal: address book"
+msgstr "Journal: Adressbuch"
+
+msgid "Nothing waits for you"
+msgstr "Nichts wartet auf Sie"
+
+msgid "Compare new contacts"
+msgstr "Neue Kontakte prüfen"
+
+#. runtime
+msgid "Contact added: {}"
+msgstr "Kontakt hinzugefügt: {}"
+
+#. runtime
+msgid "New message from {}"
+msgstr "Neue Nachricht von {}"
+
+#. runtime
+msgid "New replies on the board: {}"
+msgstr "Neue Antworten auf dem Brett: {}"
+
+#. runtime
+msgid "My contact is published in the address book of the board"
+msgstr "Mein Kontakt ist im Adressbuch des Bretts veröffentlicht"
+
+#. runtime
+msgid "The listing is published"
+msgstr "Die Anzeige ist veröffentlicht"
+
+#. runtime
+msgid "My contact was not published: send it again"
+msgstr "Mein Kontakt wurde nicht veröffentlicht: erneut senden"
+
+#. runtime
+msgid "The listing was not published: send it again"
+msgstr "Die Anzeige wurde nicht veröffentlicht: erneut senden"
+
+msgid "Notices on"
+msgstr "Hinweise"

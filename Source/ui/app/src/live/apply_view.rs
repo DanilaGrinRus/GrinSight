@@ -220,6 +220,7 @@ pub(super) fn apply(app: &App, mut view: View) {
         }
     }
     let mut compare_after: Option<i32> = None;
+    let mut fresh_unread: Option<Vec<(String, String, i32, String)>> = None;
     with(|f| {
         f.testnet = view.testnet;
         f.my_address = full;
@@ -617,6 +618,12 @@ pub(super) fn apply(app: &App, mut view: View) {
             }
         }).collect();
         app.set_unread_contacts(rows.iter().map(|c| c.unread).fold(0, i32::saturating_add));
+        // 0.5.3B: a conversation with more unread than before is a notice
+        if view.contacts_known {
+            let seen: Vec<(String, String, i32, String)> = contacts.iter().zip(rows.iter())
+                .map(|(c, row)| (c.key.clone(), row.name.to_string(), row.unread, row.last.to_string())).collect();
+            fresh_unread = Some(seen);
+        }
         app.set_contacts(model(rows));
         address_book::refresh(app);
         activity.sort_unstable();
@@ -635,6 +642,9 @@ pub(super) fn apply(app: &App, mut view: View) {
             compare_after = i32::try_from(index).ok();
         }
     });
+    if let Some(seen) = fresh_unread {
+        notices::contacts(app, &seen);
+    }
     if let Some(index) = compare_after {
         if app.get_sheet() == 0 && app.global::<crate::ui::Settings>().get_compare_new() {
             app.invoke_contact_compare(index);

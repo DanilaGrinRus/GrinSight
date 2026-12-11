@@ -24,6 +24,7 @@ import { ChainGauge, StatusCell, LampRow, StatusStrip, PriceNote, PaymentDeliver
 import { BalanceCard, WaitCard, RequisitesCard, Avatar, ContactsCard, ContactState, RecentContacts, ConversationCard, GlauxSheet, ContactsSheet, SyncStage, LinkCard, OpsFilter, OpsLineRow, OpFact, FirstStepLine, FirstSteps, IncomingRow, IncomingBox, OpsCard } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { GuideButtons, GuideSigns } from "guide-buttons.slint";
+import { Activity, ActivityBlock, ActivityJournal } from "activity.slint";
 
 export component Dashboard inherits Rectangle {
     // 0.4.9A: the connection card in a window of its own (Прибор)
@@ -558,6 +559,18 @@ export component Dashboard inherits Rectangle {
                         select-contact(i) => { root.chat(i); }
                         apart(i) => { root.contact-apart(i); }
                         chat-send(t) => { root.chat-send(t); }
+                    }
+                    // 0.5.3B: what goes on around the conversations: the board, notices,
+                    // what waits for you, and three switches
+                    flow-activity := ActivityBlock {
+                        waiting: root.waiting.length;
+                        first-who: root.waiting.length > 0 ? root.waiting[0].who : "";
+                        first-what: root.waiting.length > 0 ? root.waiting[0].what : "";
+                        first-action: root.waiting.length > 0 ? root.waiting[0].action : "";
+                        auto-on: root.auto-on;
+                        auto-known: root.auto-known;
+                        act-first => { root.act(0, true); }
+                        set-auto(v) => { root.set-auto(v); }
                     }
                     if !((root.picked-at-start >= 0 && root.picked-at-start < root.contacts.length) || root.contacts.length == 0): Rectangle { vertical-stretch: 1; }
                 }
@@ -1124,6 +1137,10 @@ export component Dashboard inherits Rectangle {
             Btn { text: @tr("Connection"); horizontal-stretch: 1; clicked => { root.phone-status = false; root.link-open = true; } }
             Btn { kind: tonal; text: @tr("Details"); horizontal-stretch: 1; clicked => { root.phone-status = false; root.open(15); } }
         }
+    }
+    if Activity.open >= 0: ActivityJournal {
+        waiting: root.waiting;
+        act-waiting(i) => { root.act(i, true); }
     }
     if root.link-open: connection-window := Sheet {
         title: @tr("Network center");

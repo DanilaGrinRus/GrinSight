@@ -118,6 +118,9 @@ export struct OrderDraft {
 }
 
 export global Marketplace {
+    // 0.5.3B: what the last publication was ("people" my contact, else a listing), and sending it again
+    in-out property <string> publish-kind;
+    callback publish-again();
     in-out property <bool> board-available;
     in-out property <bool> board-enabled;
     // 0.5.0: replies to listings not yet on screen, all listings together
@@ -1378,7 +1381,11 @@ export component BoardCompose inherits Sheet {
         }
     }
     changed direct => { root.confirmed = false; }
-    can-close: !Marketplace.board-busy && Marketplace.publish-state != "working";
+    // 0.5.3B: once it is sent, the form goes: the publication goes on in the
+    // background and is told in the block under the conversations
+    private property <bool> sent: Marketplace.publish-state == "working";
+    changed sent => { if self.sent { Marketplace.compose = false; } }
+    can-close: !Marketplace.board-busy || Marketplace.publish-state == "working";
     close => { Marketplace.compose = false; }
     footer-label: root.editing ? @tr("Publish") : "";
     footer-hint: root.editing ? @tr("Listings stay active for 30 days.") : "";

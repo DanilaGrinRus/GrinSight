@@ -498,6 +498,26 @@ export component SettingsSheet inherits Sheet {
                         }
                     }
                 }
+                // 0.5.3B: also under the conversations, in the block of the Лента
+                for row[i] in [
+                    { words: @tr("Compare the check code with a new contact"), on: Settings.compare-new },
+                    { words: @tr("Notices on"), on: !Settings.notices-muted },
+                ]: HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: row.words; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    VerticalLayout {
+                        alignment: center;
+                        ToggleChip {
+                            text: row.on ? @tr("On") : @tr("Off");
+                            accessible-label: row.words;
+                            selected: row.on;
+                            clicked => {
+                                if i == 0 { Settings.compare-new = !Settings.compare-new; } else { Settings.notices-muted = !Settings.notices-muted; }
+                                Settings.save();
+                            }
+                        }
+                    }
+                }
                 if root.live: VerticalLayout {
                     spacing: 8px;
                     HorizontalLayout {

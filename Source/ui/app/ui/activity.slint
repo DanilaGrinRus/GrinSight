@@ -1,0 +1,259 @@
+// 0.5.3B: what goes on around the conversations, in a block of its own under
+// them: the board and a publication, the notices of the address book, of the
+// contacts and of the listings, what waits for the owner, and three switches.
+// Each kind of notice has its journal; nothing here blocks the wallet.
+import { Theme, Settings } from "theme.slint";
+import { Btn, BtnKind, BtnSize, Icon, Icons, IconBtn } from "parts.slint";
+import { Marketplace } from "marketplace.slint";
+import { Sheet } from "flows.slint";
+import { Waiting } from "app-types.slint";
+
+export struct NoticeRow {
+    // 0 the address book, 1 a contact, 2 the listings
+    category: int,
+    text: string,
+    when: string,
+}
+
+export global Activity {
+    in-out property <[NoticeRow]> journal;
+    // notices not seen yet, by kind
+    in-out property <int> book;
+    in-out property <int> contacts;
+    in-out property <int> board;
+    // the journal open: -1 none, 0..2 a kind of notice, 3 what waits for you
+    in-out property <int> open: -1;
+    // a kind of notice opened: its notices are seen, and put in `journal`
+    callback seen(int);
+    callback act(int);
+    callback publish-again();
+}
+
+// a pill of the notices strip
+component NoticePill inherits Rectangle {
+    in property <string> label;
+    in property <int> count;
+    in property <bool> muted;
+    callback clicked;
+    horizontal-stretch: 1;
+    height: 30px;
+    border-radius: 15px;
+    background: area.has-hover ? Theme.soft : transparent;
+    border-width: 1px;
+    border-color: root.count > 0 && !root.muted ? Theme.accent.with-alpha(0.55) : Theme.line;
+    accessible-role: button;
+    accessible-label: root.label + " · " + root.count;
+    accessible-action-default => { root.clicked(); }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        Text { text: root.label; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        if root.count > 0 && !root.muted: Rectangle {
+            width: max(18px, count-text.preferred-width + 10px);
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 9px;
+            background: Theme.accent;
+            count-text := Text { text: root.count; color: Theme.on-accent; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        }
+    }
+}
+
+// a small switch with its words, for the last lines of the block
+component SmallSwitch inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    horizontal-stretch: 1;
+    height: 30px;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.toggled(!root.on); } }
+    TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.toggled(!root.on); } }
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: root.label; color: root.enabled ? Theme.text : Theme.muted; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 34px;
+                height: 20px;
+                border-radius: 10px;
+                background: root.on ? Theme.accent : Theme.line-strong;
+                opacity: root.enabled ? 1.0 : 0.5;
+                Rectangle {
+                    x: root.on ? parent.width - self.width - 2px : 2px;
+                    y: 2px;
+                    width: 16px;
+                    height: 16px;
+                    border-radius: 8px;
+                    background: root.on ? Theme.on-accent : Theme.text;
+                    animate x { duration: 120ms; }
+                }
+            }
+        }
+    }
+}
+
+export component ActivityBlock inherits Rectangle {
+    // what waits for the owner: its count, the first one and its action
+    in property <int> waiting;
+    in property <string> first-who;
+    in property <string> first-what;
+    in property <string> first-action;
+    in property <bool> auto-on;
+    in property <bool> auto-known;
+    callback act-first();
+    callback set-auto(bool);
+    private property <string> phase: Marketplace.publish-state;
+    private property <bool> failed: root.phase == "refused" || root.phase == "unknown";
+    border-radius: Theme.corner(14px);
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.line;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        // 1: the board, and a publication under way or ended
+        HorizontalLayout {
+            spacing: 8px;
+            height: 28px;
+            VerticalLayout { alignment: center; Rectangle {
+                width: 8px; height: 8px; border-radius: 4px;
+                background: !Marketplace.board-enabled ? Theme.state-off
+                    : Marketplace.board-phase == "ready" ? Theme.state-ok
+                    : Marketplace.board-error != "" ? Theme.state-alert : Theme.state-busy;
+            } }
+            Text {
+                text: root.phase == "working" ? @tr("Publishing: proof of work, then the relays. Over Tor it takes up to a minute.")
+                    : root.phase == "accepted" ? @tr("Published: a relay confirmed it.")
+                    : root.failed ? @tr("Not published")
+                    : !Marketplace.board-available ? @tr("The board is not reachable yet: waiting for Nostr.")
+                    : !Marketplace.board-enabled ? @tr("Classifieds are off")
+                    : Marketplace.board-phase == "ready" ? @tr("Classifieds are on.")
+                    : Marketplace.board-wait != "" ? @tr("Classifieds") + " · " + Marketplace.board-wait
+                    : @tr("Connecting…");
+                color: root.failed ? Theme.warn : root.phase == "accepted" ? Theme.state-ok : Theme.text;
+                font-size: 12px;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            if root.failed: VerticalLayout { alignment: center; Btn {
+                size: BtnSize.S;
+                kind: BtnKind.tonal;
+                leading-icon: Icons.retry;
+                text: @tr("Send again");
+                enabled: !Marketplace.board-busy && Marketplace.board-phase == "ready";
+                clicked => { Activity.publish-again(); }
+            } }
+        }
+        // 2: the notices, by where they come from
+        HorizontalLayout {
+            spacing: 6px;
+            NoticePill { label: @tr("Address book"); count: Activity.book; muted: Settings.notices-muted; clicked => { Activity.open = 0; Activity.seen(0); } }
+            NoticePill { label: @tr("Contacts"); count: Activity.contacts; muted: Settings.notices-muted; clicked => { Activity.open = 1; Activity.seen(1); } }
+            NoticePill { label: @tr("Listings"); count: Activity.board; muted: Settings.notices-muted; clicked => { Activity.open = 2; Activity.seen(2); } }
+        }
+        // 3: what waits for the owner: sign, accept and the rest
+        HorizontalLayout {
+            spacing: 8px;
+            height: 30px;
+            Text {
+                text: root.waiting == 0 ? @tr("Nothing waits for you") : root.first-who + " · " + root.first-what;
+                color: root.waiting == 0 ? Theme.muted : Theme.text;
+                font-size: 12px;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            if root.waiting > 0 && root.first-action != "": VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; text: root.first-action; clicked => { root.act-first(); } } }
+            if root.waiting > 1: VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.text; link-arrow: false; text: "+" + (root.waiting - 1); accessible-label: @tr("Waiting for you") + " · " + root.waiting; clicked => { Activity.open = 3; } } }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        // 4 and 5: the switches
+        HorizontalLayout {
+            spacing: 14px;
+            SmallSwitch { label: @tr("Auto-receive"); on: root.auto-on; enabled: root.auto-known; toggled(v) => { root.set-auto(v); } }
+            SmallSwitch { label: @tr("Compare new contacts"); on: Settings.compare-new; toggled(v) => { Settings.compare-new = v; Settings.save(); } }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            height: 30px;
+            mute := Rectangle {
+                width: 30px;
+                height: 30px;
+                border-radius: 15px;
+                background: mute-touch.has-hover ? Theme.soft : transparent;
+                border-width: 1px;
+                border-color: Settings.notices-muted ? Theme.warn.with-alpha(0.6) : Theme.line;
+                accessible-role: checkbox;
+                accessible-checkable: true;
+                accessible-checked: Settings.notices-muted;
+                accessible-label: @tr("Notices off");
+                accessible-action-default => { Settings.notices-muted = !Settings.notices-muted; Settings.save(); }
+                mute-touch := TouchArea { mouse-cursor: pointer; clicked => { Settings.notices-muted = !Settings.notices-muted; Settings.save(); } }
+                // a microphone, crossed out when the notices are off
+                Icon {
+                    x: 7px; y: 7px; size: 16px;
+                    tint: Settings.notices-muted ? Theme.warn : Theme.muted;
+                    sign: Settings.notices-muted
+                        ? "M 9 5 C 9 3.3 10.3 2 12 2 C 13.7 2 15 3.3 15 5 L 15 11 M 9 9 L 9 11 C 9 12.7 10.3 14 12 14 C 12.6 14 13.1 13.8 13.6 13.5 M 5 11 C 5 14.9 8.1 18 12 18 C 13.5 18 14.9 17.5 16 16.7 M 19 11 C 19 12 18.8 12.9 18.4 13.8 M 12 18 L 12 22 M 4 4 L 20 20"
+                        : "M 9 5 C 9 3.3 10.3 2 12 2 C 13.7 2 15 3.3 15 5 L 15 11 C 15 12.7 13.7 14 12 14 C 10.3 14 9 12.7 9 11 Z M 5 11 C 5 14.9 8.1 18 12 18 C 15.9 18 19 14.9 19 11 M 12 18 L 12 22";
+                }
+            }
+            Text {
+                text: Settings.notices-muted ? @tr("Notices are off: they are kept in the journals, no counters") : @tr("Notices are on");
+                color: Settings.notices-muted ? Theme.warn : Theme.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+}
+
+// the journal of one kind of notice, or of what waits for the owner
+export component ActivityJournal inherits Sheet {
+    in property <[Waiting]> waiting;
+    callback act-waiting(int);
+    title: Activity.open == 0 ? @tr("Journal: address book") : Activity.open == 1 ? @tr("Journal: contacts")
+        : Activity.open == 2 ? @tr("Journal: listings") : @tr("Waiting for you");
+    card-width: 520px;
+    close-icon: true;
+    close => { Activity.open = -1; }
+    // Rust puts here the notices of the kind opened, newest first
+    if Activity.open < 3 && Activity.journal.length == 0: Text { text: @tr("Nothing yet in this session."); color: Theme.muted; font-size: 13px; }
+    if Activity.open < 3: VerticalLayout {
+        spacing: 2px;
+        for n[i] in Activity.journal: Rectangle {
+            border-radius: 10px;
+            background: row.has-hover ? Theme.card : transparent;
+            accessible-role: button;
+            accessible-label: n.text;
+            accessible-action-default => { Activity.act(i); }
+            row := TouchArea { mouse-cursor: pointer; clicked => { Activity.act(i); } }
+            HorizontalLayout {
+                padding: 8px;
+                spacing: 10px;
+                Text { text: n.text; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+                Text { text: n.when; color: Theme.muted; font-size: 12px; }
+            }
+        }
+    }
+    if Activity.open == 3: VerticalLayout {
+        spacing: 6px;
+        for w[i] in root.waiting: HorizontalLayout {
+            spacing: 10px;
+            Text { text: w.who + " · " + w.what; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+            if w.action != "": VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; text: w.action; clicked => { Activity.open = -1; root.act-waiting(i); } } }
+        }
+    }
+}
