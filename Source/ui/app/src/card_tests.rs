@@ -1210,7 +1210,7 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
         asked.set(asked.get() + 1);
         if let Some(app) = weak.upgrade() { app.set_sheet(14); }
     });
-    button(&app, "Contact list")?.invoke_accessible_default_action();
+    button(&app, "Address book")?.invoke_accessible_default_action();
     screen.paint(width);
     assert_eq!(book.get(), 1);
     assert_eq!(app.get_sheet(), 14);

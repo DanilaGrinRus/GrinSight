@@ -543,7 +543,7 @@ export component Dashboard inherits Rectangle {
             // 0.5.3: the name opens a menu: rename the wallet, open another
             if !root.narrow: VerticalLayout { alignment: center; WalletNameButton { text: root.shown-name; } }
             // 0.5.3B: in Прибор the network, the updates and Help are in the strip below
-            if !Theme.instrument: VerticalLayout { alignment: center; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 24px; } }
+            if !Theme.instrument || root.narrow: VerticalLayout { alignment: center; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 24px; } }
             Rectangle { horizontal-stretch: 1; }
             // 0.5.3: the cards and the setup again, beside the updates
             if !root.narrow: GuideButtons { words: root.width >= 1000px; }
@@ -554,8 +554,8 @@ export component Dashboard inherits Rectangle {
                     version-in-header: true;
                     compact: root.narrow;
                     show-problems: true;
-                    show-help: !Theme.instrument;
-                    show-version: !Theme.instrument;
+                    show-help: !Theme.instrument || root.narrow;
+                    show-version: !Theme.instrument || root.narrow;
                     help-caption: root.width >= 1000px;
                     active-problems: root.active-problems;
                     problems => { root.open(19); }

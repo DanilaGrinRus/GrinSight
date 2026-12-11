@@ -35,7 +35,8 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
     let onboarding = app.global::<Onboarding>();
     // a narrow window tall enough that the lowest switch is laid out: what is
     // scrolled away keeps its old state until it is drawn
-    for (width, height) in [(1100u32, 760u32), (360, 1100)] {
+    // 0.5.3B: taller, for the interface and the name on the card above the switches
+    for (width, height) in [(1100u32, 1100u32), (360, 1600)] {
         window.set_size(PhysicalSize::new(width, height));
         let paint = || {
             let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
@@ -236,26 +237,8 @@ fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std
         assert!(welcome.get_open(), "flow {flow}");
         welcome.set_open(false);
         paint();
-        // the cards, then the setup
-        press(&app, "Getting to know Grin")?;
-        paint();
-        assert!(onboarding.get_open() && onboarding.get_tour() && onboarding.get_step() == 2);
-        assert!(shown(&app, "Getting started"), "the cards are shown over the wallet");
-        press(&app, "Next")?;
-        paint();
-        press(&app, "Next")?;
-        paint();
-        press(&app, "To the setup")?;
-        paint();
-        assert!(!onboarding.get_open() && !onboarding.get_tour());
-        assert!(welcome.get_open() && welcome.get_step() == 0, "the cards end in the setup");
-        welcome.set_open(false);
-        // closing the cards leaves the wallet as it was
-        press(&app, "Getting to know Grin")?;
-        paint();
-        press(&app, "Back")?;
-        paint();
-        assert!(!onboarding.get_open() && !onboarding.get_tour() && !welcome.get_open());
+        // 0.5.3B: «Getting to know Grin» left the header; the setup stays
+        assert!(!shown(&app, "Getting to know Grin"));
         // the first start of a device is not opened on the page of the password by it
         assert_eq!(app.get_page(), 1);
     }
@@ -267,7 +250,8 @@ fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std
 /// its own; a phone keeps its list, and so does a book with no one in it yet.
 #[test]
 fn the_contacts_open_as_an_address_book_in_a_window_of_its_own() {
-    assert!(crate::APP_SLINT.contains("if n == 14 && !Device.phone && root.contacts.length > 0 { root.address-book(); }"));
+    // 0.5.3B: with no contact yet as well
+    assert!(crate::APP_SLINT.contains("if n == 14 && !Device.phone { root.address-book(); }"));
     let book = include_str!("../ui/address-book.slint");
     assert!(book.contains("export component AddressBookWindow inherits Window"));
     assert!(book.contains("Find.matches(c.name, root.search)"), "searched as in the list");

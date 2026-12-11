@@ -262,7 +262,12 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
         let x = control.absolute_position().x;
         let next_x = settings.absolute_position().x;
         let gap = next_x - x - control.size().width;
-        assert!(x >= 0. && (0. ..=12.).contains(&gap));
+        // 0.5.3B: a wide Прибор (760 px and more) has Help in its strip below; narrower, by Settings
+        if width < 760 {
+            assert!(x >= 0. && (0. ..=12.).contains(&gap));
+        } else {
+            assert!(x >= 0. && x + control.size().width <= f32::from(width) && control.absolute_position().y > settings.absolute_position().y);
+        }
         assert!(next_x + settings.size().width <= f32::from(width));
         control.invoke_accessible_default_action();
         assert!(guide.get_open());
@@ -661,7 +666,9 @@ fn package01_header_fits_on_three_pages_in_each_language() -> Result<(), Box<dyn
                 let left = current.absolute_position().x;
                 let right = left + current.size().width;
                 assert!(left >= 0. && right <= f32::from(width), "{language}/{page}/{width}: {left}..{right}");
-                assert!(current.absolute_position().y < 96.);
+                // 0.5.3B: a wide Прибор has the updates in its strip below
+                let below = page == 1 && width >= 760;
+                assert!(below || current.absolute_position().y < 96.);
                 current.invoke_accessible_default_action();
                 assert!(news.get_menu_open());
                 news.set_menu_open(false);
@@ -674,7 +681,7 @@ fn package01_header_fits_on_three_pages_in_each_language() -> Result<(), Box<dyn
                     let left = item.absolute_position().x;
                     let right = left + item.size().width;
                     assert!(left >= 0. && right <= f32::from(width), "{language}/{page}/{width}: {left}..{right}");
-                    assert!(item.absolute_position().y < 96.);
+                    assert!(below || item.absolute_position().y < 96.);
                 }
             }
         }

@@ -40,7 +40,8 @@ fn a_failed_settings_save_in_login_can_be_retried() -> Result<(), Box<dyn std::e
     paint();
     assert!(!settings.get_save_failed());
     assert!(button(&app, "Try again").is_err());
-    assert!(std::fs::read_to_string(&path)?.starts_with("lang=en\n"));
+    // 0.5.3B: a made-up card name is kept beside the language
+    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "lang=en"));
     app.hide()?;
     Ok(())
 }
