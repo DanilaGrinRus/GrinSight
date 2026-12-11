@@ -690,7 +690,7 @@ fn split_webtunnel(text: &str) -> Option<(String, Option<String>)> {
 /// past a cancel. Its output, when it gave bridges.
 fn ask_webtunnel(chain: &Path, args: &[&std::ffi::OsStr], within: Duration, cancelled: &AtomicBool) -> Option<String> {
     let mut command = Command::new(chain);
-    command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -703,16 +703,33 @@ fn ask_webtunnel(chain: &Path, args: &[&std::ffi::OsStr], within: Duration, canc
             Ok(Some(status)) => {
                 let mut out = String::new();
                 child.stdout.take()?.take(64 * 1024).read_to_string(&mut out).ok()?;
+                // 0.5.3B: why it gave nothing is kept, so that it can be seen
+                let mut why = String::new();
+                if let Some(err) = child.stderr.take() { let _ = err.take(4096).read_to_string(&mut why); }
+                note_webtunnel(args, &format!("exit {} · bridges {} · {}", status.code().unwrap_or(-1),
+                    out.lines().filter(|l| l.trim().starts_with("webtunnel ")).count(), why.trim()));
                 return status.success().then_some(out);
             }
             Ok(None) if began.elapsed() < within && !cancelled.load(Ordering::Acquire) => std::thread::sleep(Duration::from_millis(200)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
+                note_webtunnel(args, if cancelled.load(Ordering::Acquire) { "cancelled" } else { "no answer in time" });
                 return None;
             }
         }
     }
+}
+
+/// 0.5.3B: the last asking for WebTunnel bridges, in a line of the
+/// connection-check folder (its state folder is among the arguments).
+fn note_webtunnel(args: &[&std::ffi::OsStr], what: &str) {
+    let Some(scratch) = preference_path().map(|path| crate::settings_directory(&path).to_path_buf()) else { return };
+    let way = args.get(1).map(|w| w.to_string_lossy().into_owned()).unwrap_or_default();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let line = format!("{now} · {way} · {}\n", what.chars().take(600).collect::<String>().replace('\n', " "));
+    let path = scratch.join("connection-check").join("webtunnel-last.txt");
+    let _ = std::fs::write(path, line);
 }
 
 /// 0.5.3: WebTunnel bridges for an attempt that has none: those fetched
