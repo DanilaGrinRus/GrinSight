@@ -1418,7 +1418,21 @@ fn portable(args: &mut Args) {
 
 /// The desktop program: arguments from the command line, the portable
 /// layout when started without them.
+/// 0.5.3B: a window that ends by itself leaves why: the message and the place
+/// of the failure, in a file of the system's temporary folder
+/// (`grinsight-last-failure.txt`). Nothing of the wallet is in it.
+fn keep_failures() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let when = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let text = format!("GrinSight {APP_VERSION} · {when}\n{info}\n");
+        let _ = std::fs::write(std::env::temp_dir().join("grinsight-last-failure.txt"), text);
+        default(info);
+    }));
+}
+
 pub fn desktop_main() {
+    keep_failures();
     let mut args = match parse_args() {
         Ok(args) => args,
         Err(err) => {

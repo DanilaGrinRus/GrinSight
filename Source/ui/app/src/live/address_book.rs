@@ -335,3 +335,56 @@ pub(crate) fn close() {
         let _ = w.hide();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 0.5.3B: the Goblin part is drawn, empty and with what was found.
+    #[test]
+    fn the_goblin_part_is_drawn() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+        let book = AddressBookWindow::new()?;
+        window.set_size(slint::PhysicalSize::new(440, 640));
+        let paint = || {
+            let mut frame = vec![PremultipliedRgbaColor::default(); 440 * 640];
+            window.request_redraw();
+            window.draw_if_needed(|renderer| { renderer.render(&mut frame, 440); });
+        };
+        paint();
+        book.set_section(1);
+        paint();
+        book.set_goblin_busy(true);
+        paint();
+        book.set_goblin_busy(false);
+        book.set_found_name("alice".into());
+        book.set_found_key("abababababababab…abababab".into());
+        book.set_found_relays(2);
+        book.set_goblin_note("note".into());
+        book.set_goblins(std::rc::Rc::new(slint::VecModel::from(vec![crate::ui::GoblinRow {
+            name: "alice".into(), ident: "alice".into(), when: "now".into(), index: -1, state: "changed".into(),
+        }])).into());
+        paint();
+        book.set_section(0);
+        paint();
+        // in the Лента, in Russian, narrow and wide
+        book.global::<Theme>().set_flow(true);
+        book.global::<Settings>().set_language("ru".into());
+        let _ = slint::select_bundled_translation("ru");
+        for (w, h) in [(300u32, 360u32), (440, 640), (900, 900)] {
+            window.set_size(slint::PhysicalSize::new(w, h));
+            book.set_goblins(slint::ModelRc::default());
+            book.set_found_key(slint::SharedString::new());
+            book.set_section(1);
+            let mut frame = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
+            window.request_redraw();
+            window.draw_if_needed(|renderer| { renderer.render(&mut frame, w as usize); });
+            book.set_section(0);
+            window.request_redraw();
+            window.draw_if_needed(|renderer| { renderer.render(&mut frame, w as usize); });
+        }
+        Ok(())
+    }
+}
