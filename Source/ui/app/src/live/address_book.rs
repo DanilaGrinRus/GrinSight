@@ -340,7 +340,15 @@ pub(crate) fn close() {
 mod tests {
     use super::*;
 
-    /// 0.5.3B: the Goblin part is drawn, empty and with what was found.
+    fn press(book: &AddressBookWindow, x: f32, y: f32) {
+        let position = slint::LogicalPosition::new(x, y);
+        let button = slint::platform::PointerEventButton::Left;
+        book.window().dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
+        book.window().dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button });
+        book.window().dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button });
+    }
+
+    /// 0.5.3B: the Goblin part is drawn, empty and with what was found, and pressed.
     #[test]
     fn the_goblin_part_is_drawn() -> Result<(), Box<dyn std::error::Error>> {
         use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
@@ -381,6 +389,34 @@ mod tests {
             let mut frame = vec![PremultipliedRgbaColor::default(); (w * h) as usize];
             window.request_redraw();
             window.draw_if_needed(|renderer| { renderer.render(&mut frame, w as usize); });
+            // pressed as a person would: the search, letters, the button, every spot
+            let field = i_slint_backend_testing::ElementHandle::find_by_accessible_label(&book, "alice or alice@goblin.st").next()
+                .or_else(|| i_slint_backend_testing::ElementHandle::find_by_accessible_label(&book, "alice или alice@goblin.st").next());
+            if let Some(field) = field {
+                let at = field.absolute_position();
+                let size = field.size();
+                press(&book, at.x + size.width / 2., at.y + size.height / 2.);
+                window.request_redraw();
+                window.draw_if_needed(|renderer| { renderer.render(&mut frame, w as usize); });
+                for letter in "alice@goblin.st".chars() {
+                    let text = slint::SharedString::from(letter.to_string());
+                    book.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
+                    book.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
+                    window.request_redraw();
+                    window.draw_if_needed(|renderer| { renderer.render(&mut frame, w as usize); });
+                }
+            }
+            let mut y = 4.;
+            while y < h as f32 {
+                let mut x = 4.;
+                while x < w as f32 {
+                    press(&book, x, y);
+                    window.request_redraw();
+                    window.draw_if_needed(|renderer| { renderer.render(&mut frame, w as usize); });
+                    x += 24.;
+                }
+                y += 16.;
+            }
             book.set_section(0);
             window.request_redraw();
             window.draw_if_needed(|renderer| { renderer.render(&mut frame, w as usize); });

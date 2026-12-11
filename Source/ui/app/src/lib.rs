@@ -1421,18 +1421,35 @@ fn portable(args: &mut Args) {
 /// 0.5.3B: a window that ends by itself leaves why: the message and the place
 /// of the failure, in a file of the system's temporary folder
 /// (`grinsight-last-failure.txt`). Nothing of the wallet is in it.
+/// 0.5.3B: where a failure is written: the folder grin-sight in the owner's
+/// home (C:\\Users\\<name>\\grin-sight), where it is easy to find.
+pub(crate) fn failure_file() -> std::path::PathBuf {
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(std::path::PathBuf::from);
+    let dir = home.map(|h| h.join("grin-sight")).filter(|d| std::fs::create_dir_all(d).is_ok()).unwrap_or_else(std::env::temp_dir);
+    dir.join("grinsight-last-failure.txt")
+}
+
 fn keep_failures() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let when = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let text = format!("GrinSight {APP_VERSION} · {when}\n{info}\n");
-        let _ = std::fs::write(std::env::temp_dir().join("grinsight-last-failure.txt"), text);
+        let thread = std::thread::current().name().unwrap_or("?").to_owned();
+        let trace = std::backtrace::Backtrace::force_capture();
+        let text = format!("GrinSight {APP_VERSION} · {when} · {thread}\n{info}\n\n{trace}\n");
+        let file = failure_file();
+        let _ = std::fs::write(&file, &text);
         default(info);
+        #[cfg(windows)]
+        if thread == "main" && !cfg!(test) {
+            alt_codes::say_failure(&format!("GrinSight {APP_VERSION} closed on a failure:\n\n{info}\n\nThe details are in\n{}", file.display()));
+        }
     }));
 }
 
 pub fn desktop_main() {
     keep_failures();
+    #[cfg(windows)]
+    alt_codes::watch_crashes();
     let mut args = match parse_args() {
         Ok(args) => args,
         Err(err) => {

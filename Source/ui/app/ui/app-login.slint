@@ -494,7 +494,20 @@ export component WalletRow inherits Rectangle {
 export component WalletChooser inherits VerticalLayout {
     in property <bool> enabled: true;
     spacing: 6px;
-    Card {
+    // 0.5.3B: one wallet is one line, not a card: its name and a way to add another
+    if Wallets.list.length <= 1: HorizontalLayout {
+        alignment: center;
+        spacing: 10px;
+        Muted {
+            vertical-alignment: center;
+            font-size: 13px;
+            text: Wallets.title(Wallets.list.length == 1 ? Wallets.list[0].number : Wallets.current)
+                + (Wallets.list.length == 1 ? " · " + (Wallets.list[0].testnet ? "Testnet" : "Mainnet") : "");
+        }
+        if Wallets.can-add: Btn { size: S; kind: BtnKind.text; link-arrow: false; enabled: root.enabled; leading-icon: Icons.plus; text: @tr("New wallet"); clicked => { Wallets.add(); } }
+    }
+    if Wallets.list.length <= 1 && Wallets.failed: Text { text: @tr("The other wallet could not be opened."); color: Theme.warn; font-size: 13px; wrap: word-wrap; horizontal-alignment: center; }
+    if Wallets.list.length > 1: Card {
         VerticalLayout {
             padding: 8px;
             spacing: 6px;
@@ -813,7 +826,7 @@ export component Login inherits Rectangle {
                 busy: root.busy;
                 busy-text: Session.locking ? @tr("Closing the wallet…")
                     : root.opening-loading ? @tr("Loading wallet data…")
-                    : root.opening-elapsed != "" ? @tr("Checking the password…") : @tr("Unlocking…");
+                    : root.opening-elapsed != "" ? @tr("Checking the password…") + " · " + root.opening-elapsed : @tr("Unlocking…");
                 text: @tr("Unlock");
                 clicked => { root.submit(); }
             }
@@ -822,10 +835,6 @@ export component Login inherits Rectangle {
                 text: @tr("The wallet finishes its current synchronisation step before it closes. With slow public nodes or Tor this can take a minute or two.");
                 horizontal-alignment: center;
                 wrap: word-wrap;
-            }
-            if root.opening-elapsed != "": Muted {
-                text: root.opening-elapsed;
-                horizontal-alignment: center;
             }
             if root.opening-elapsed != "": Btn {
                 text: @tr("Cancel");
