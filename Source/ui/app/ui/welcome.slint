@@ -69,41 +69,6 @@ component WelcomeStep inherits Rectangle {
     area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-// a box with a tick: what the owner has read before a module can be switched on
-component WelcomeConsent inherits Rectangle {
-    in property <string> text;
-    in-out property <bool> checked;
-    min-height: max(48px, caption.preferred-height + 24px);
-    border-radius: Theme.corner(12px);
-    border-width: 1px;
-    border-color: root.checked ? Theme.accent : Theme.line-strong;
-    background: consent-area.has-hover ? Theme.soft : Theme.card;
-    accessible-role: checkbox;
-    accessible-checkable: true;
-    accessible-checked: root.checked;
-    accessible-label: root.text;
-    accessible-action-default => { root.checked = !root.checked; }
-    HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 20px;
-                height: 20px;
-                border-radius: 6px;
-                background: root.checked ? Theme.accent : transparent;
-                border-width: root.checked ? 0px : 2px;
-                border-color: Theme.muted;
-                if root.checked: Icon { x: 2px; y: 2px; sign: Icons.tick; size: 16px; tint: Theme.on-accent; }
-            }
-        }
-        caption := Text { text: root.text; color: Theme.text; font-size: 14px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
-    }
-    consent-area := TouchArea { mouse-cursor: pointer; clicked => { root.checked = !root.checked; } }
-}
-
 component WelcomeBullet inherits HorizontalLayout {
     in property <string> text;
     in property <color> ink: Theme.text;
@@ -137,9 +102,6 @@ export component WelcomeSheet inherits Rectangle {
     callback tor-bridges();
     callback relays();
     callback make-key();
-    private property <bool> board-read;
-    private property <bool> direct-read;
-    private property <bool> exchange-read;
     private property <int> last: 4;
     private property <bool> through-tor: !ConnectionCheck.direct-active;
     // the steps go on the left where there is room; otherwise the step is said above
@@ -152,15 +114,15 @@ export component WelcomeSheet inherits Rectangle {
         Marketplace.exchange-enabled ? @tr("On") : @tr("Off"),
         "",
     ];
-    // the app behind is dimmed and takes no presses while this is open
-    background: #05060899;
-    TouchArea { }
+    // 0.5.3B: the app behind stays usable: no dimming, no blocked presses;
+    // the card stands at the lower right, out of the way of the balance
     card := Rectangle {
-        // one size for every step, centred on the window itself
         width: min(760px, root.width - 24px);
         height: min(560px, root.height - 24px);
-        x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
+        x: root.width - self.width - 12px;
+        y: root.height - self.height - 12px;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000080;
         background: Theme.bg;
         border-radius: Theme.corner(20px);
         border-width: 1px;
@@ -168,6 +130,8 @@ export component WelcomeSheet inherits Rectangle {
         clip: true;
         accessible-role: groupbox;
         accessible-label: @tr("Getting started");
+        // presses on the card stay on it
+        TouchArea { }
         HorizontalLayout {
             if root.side: Rectangle {
                 width: 220px;
@@ -307,13 +271,13 @@ export component WelcomeSheet inherits Rectangle {
                                         WelcomeBullet { text: @tr("Listings on the board are public."); }
                                         WelcomeBullet { text: @tr("Without Tor, the relay sees your device's address."); ink: Theme.warn; }
                                     }
-                                    WelcomeConsent { text: @tr("I have read this"); checked <=> root.board-read; }
+                                    // 0.5.3B: one press: read and turned on
                                     HorizontalLayout {
                                         alignment: start;
                                         Btn {
-                                            text: @tr("Enable classifieds");
+                                            text: @tr("I have read this, enable");
                                             kind: BtnKind.primary;
-                                            enabled: root.board-read && !Marketplace.board-busy;
+                                            enabled: !Marketplace.board-busy;
                                             clicked => { Marketplace.configure("board", true); }
                                         }
                                     }
@@ -324,12 +288,12 @@ export component WelcomeSheet inherits Rectangle {
                                     spacing: 10px;
                                     MarketText { text: @tr("Classifieds need separate permission to connect directly."); }
                                     MarketText { text: @tr("Without Tor, the relay will see your device's address next to the listing and its replies."); color: Theme.warn; }
-                                    WelcomeConsent { text: @tr("I have read this"); checked <=> root.direct-read; }
                                     HorizontalLayout {
                                         alignment: start;
                                         Btn {
-                                            text: @tr("Allow direct classifieds");
-                                            enabled: root.direct-read && !Marketplace.board-busy;
+                                            text: @tr("I have read this, allow");
+                                            kind: BtnKind.primary;
+                                            enabled: !Marketplace.board-busy;
                                             clicked => { Marketplace.configure("direct", true); }
                                         }
                                     }
@@ -345,10 +309,12 @@ export component WelcomeSheet inherits Rectangle {
                                         spacing: 8px;
                                         alignment: start;
                                         if !root.has-key: Btn { text: @tr("Create a message key"); kind: BtnKind.primary; clicked => { root.make-key(); } }
+                                        // 0.5.3B: the card is made at once; the form publishes
+                                        // it when the board is connected
                                         if root.has-key: Btn {
-                                            text: @tr("Publish my contact");
+                                            text: @tr("Create my contact");
                                             kind: BtnKind.primary;
-                                            enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
+                                            enabled: !Marketplace.board-busy;
                                             clicked => {
                                                 Marketplace.people = true;
                                                 Marketplace.publish-state = "";
@@ -357,6 +323,16 @@ export component WelcomeSheet inherits Rectangle {
                                                 Marketplace.compose = true;
                                             }
                                         }
+                                    }
+                                    // why publishing waits, said instead of a grey button
+                                    if Marketplace.board-phase != "ready": MarketText {
+                                        text: Marketplace.board-phase == "starting" ? @tr("Connecting…")
+                                            : Marketplace.board-phase == "consent" ? @tr("Classifieds need separate permission to connect directly.")
+                                            : Marketplace.tor-waiting && Marketplace.board-route != "direct" ? @tr("Waiting for Tor: it is still starting. The board connects once it is up.")
+                                            : Marketplace.board-reason == "board_direct_relays" ? Marketplace.error-text("board_direct_relays")
+                                            : @tr("Classifieds are offline.");
+                                        color: Theme.warn;
+                                        font-size: 13px;
                                     }
                                     MarketText { text: @tr("You can do it later too: Board, Address book, Publish my contact."); color: Theme.muted; font-size: 13px; }
                                 }
@@ -376,13 +352,12 @@ export component WelcomeSheet inherits Rectangle {
                                     WelcomeBullet { text: @tr("We have not confirmed an independent audit of OrkoSwap."); }
                                     WelcomeBullet { text: @tr("We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."); ink: Theme.warn; }
                                 }
-                                WelcomeConsent { text: @tr("I have read this"); checked <=> root.exchange-read; }
                                 HorizontalLayout {
                                     alignment: start;
                                     Btn {
-                                        text: @tr("Enable module");
+                                        text: @tr("I have read this, enable");
                                         kind: BtnKind.primary;
-                                        enabled: root.exchange-read && !Marketplace.exchange-busy;
+                                        enabled: !Marketplace.exchange-busy;
                                         clicked => { Marketplace.configure("exchange", true); }
                                     }
                                 }

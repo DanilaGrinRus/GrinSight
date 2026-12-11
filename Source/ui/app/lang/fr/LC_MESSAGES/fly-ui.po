@@ -4544,9 +4544,6 @@ msgstr "Bientôt disponible"
 msgid "Communication"
 msgstr "Communication"
 
-msgid "Computing proof of work…"
-msgstr "Calcul de la preuve de travail…"
-
 msgid "Confirm"
 msgstr "Confirmer"
 
@@ -8165,3 +8162,15 @@ msgstr "Personne ne vérifie qui se cache derrière un nom : comparez les mots d
 
 msgid "It changes at once; you can change it later in Settings, Appearance."
 msgstr "Elle change aussitôt ; vous pourrez la modifier plus tard dans Réglages, Apparence."
+
+msgid "I have read this, enable"
+msgstr "J’ai lu, activer"
+
+msgid "I have read this, allow"
+msgstr "J’ai lu, autoriser"
+
+msgid "Create my contact"
+msgstr "Créer mon contact"
+
+msgid "Publishing: proof of work, then the relays. Over Tor it takes up to a minute."
+msgstr "Publication : preuve de travail, puis les relais. Via Tor, cela prend jusqu’à une minute."

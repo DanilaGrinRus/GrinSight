@@ -4544,9 +4544,6 @@ msgstr "추후 지원"
 msgid "Communication"
 msgstr "소통"
 
-msgid "Computing proof of work…"
-msgstr "작업 증명 계산 중…"
-
 msgid "Confirm"
 msgstr "확인"
 
@@ -8165,3 +8162,15 @@ msgstr "이름 뒤에 누가 있는지 아무도 확인하지 않습니다. 결�
 
 msgid "It changes at once; you can change it later in Settings, Appearance."
 msgstr "바로 바뀝니다. 나중에 설정의 '모양'에서 바꿀 수 있습니다."
+
+msgid "I have read this, enable"
+msgstr "읽었습니다, 켜기"
+
+msgid "I have read this, allow"
+msgstr "읽었습니다, 허용"
+
+msgid "Create my contact"
+msgstr "내 연락처 만들기"
+
+msgid "Publishing: proof of work, then the relays. Over Tor it takes up to a minute."
+msgstr "게시 중: 작업 증명 후 릴레이로 보냅니다. Tor를 거치면 최대 1분 걸립니다."

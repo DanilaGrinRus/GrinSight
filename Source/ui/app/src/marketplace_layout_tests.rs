@@ -172,8 +172,9 @@ fn consent_is_separate_and_direct_confirmation_is_per_action(
     paint();
     button(&app, "Enable module")?.invoke_accessible_default_action();
     assert!(configured.borrow().is_empty());
-    button(&app, "I have read this")?.invoke_accessible_default_action();
-    button(&app, "Enable module")?.invoke_accessible_default_action();
+    paint();
+    // 0.5.3B: one press, read and turned on
+    button(&app, "I have read this, enable")?.invoke_accessible_default_action();
     assert_eq!(configured.borrow().as_slice(), &[("board".into(), true)]);
 
     m.set_board_enabled(true);
@@ -678,12 +679,10 @@ fn the_exchange_asks_separately_before_it_goes_without_tor(
     assert_eq!(m.get_consent(), 4);
     assert!(configured.borrow().is_empty());
     paint();
-    // the question's own button is one more, and does nothing until the warning is read
-    assert_eq!(press_all("Allow without Tor"), asking.saturating_add(1));
+    // 0.5.3B: the question allows it in one press, after the warning
     assert!(configured.borrow().is_empty());
-    button(&app, "I have read this")?.invoke_accessible_default_action();
+    button(&app, "I have read this, allow")?.invoke_accessible_default_action();
     paint();
-    press_all("Allow without Tor");
     assert_eq!(configured.borrow().as_slice(), &[("exchange-direct".to_owned(), true)]);
     // on the direct route the terminal says so and offers to take it back
     m.set_consent(0);

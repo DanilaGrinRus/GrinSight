@@ -31,7 +31,8 @@ export component AddressBookWindow inherits Window {
     property <string> search;
     title: @tr("Address book") + " · GrinSight";
     icon: @image-url("../images/icon.png");
-    preferred-width: 360px;
+    // 0.5.3B: wider, for «Publish my contact» beside the groups
+    preferred-width: 440px;
     preferred-height: 560px;
     min-width: 300px;
     min-height: 360px;
@@ -42,7 +43,10 @@ export component AddressBookWindow inherits Window {
         spacing: 10px;
         HorizontalLayout {
             spacing: 8px;
-            Text { text: @tr("Address book"); color: Theme.text; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: @tr("Address book"); color: Theme.text; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+            // 0.5.3B: by the groups, not under the search; it opens the board,
+            // which says why it waits when it is not connected yet
+            if root.board-on: VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.text; text: @tr("Publish my contact"); clicked => { root.publish(); } } }
             VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.text; text: @tr("Groups"); clicked => { root.groups(); } } }
             VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; leading-icon: Icons.plus; text: @tr("Add"); accessible-label: @tr("Add a contact"); clicked => { root.add(); } } }
         }
@@ -57,13 +61,11 @@ export component AddressBookWindow inherits Window {
             Muted { text: @tr("People who want to be found publish their contact on the board. Turn the board on to see them."); wrap: word-wrap; }
             HorizontalLayout { alignment: start; Btn { size: BtnSize.S; text: @tr("Board"); clicked => { root.board(); } } }
         }
+        // the search keeps its height: the list below takes the room
         if root.view == 1 && root.board-on: VerticalLayout {
             spacing: 8px;
+            vertical-stretch: 0;
             Field { label: @tr("Find a person"); hint: @tr("Find by name"); text <=> root.search; }
-            HorizontalLayout {
-                alignment: start;
-                Btn { size: BtnSize.S; kind: BtnKind.primary; leading-icon: Icons.plus; text: @tr("Publish my contact"); enabled: root.board-ready; clicked => { root.publish(); } }
-            }
             if root.people.length == 0: Muted { text: root.board-ready ? @tr("No one on the board yet.") : @tr("The board is starting…"); wrap: word-wrap; }
         }
         if root.view == 1 && root.board-on: ScrollView {

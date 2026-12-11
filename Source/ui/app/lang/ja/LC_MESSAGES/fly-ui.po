@@ -4544,9 +4544,6 @@ msgstr "近日対応"
 msgid "Communication"
 msgstr "通信"
 
-msgid "Computing proof of work…"
-msgstr "作業証明を計算中…"
-
 msgid "Confirm"
 msgstr "確認"
 
@@ -8165,3 +8162,15 @@ msgstr "名前の裏に誰がいるかは誰も確認しません。支払う前
 
 msgid "It changes at once; you can change it later in Settings, Appearance."
 msgstr "すぐに切り替わります。後から設定の「外観」で変更できます。"
+
+msgid "I have read this, enable"
+msgstr "読みました、オンにする"
+
+msgid "I have read this, allow"
+msgstr "読みました、許可する"
+
+msgid "Create my contact"
+msgstr "自分の連絡先を作る"
+
+msgid "Publishing: proof of work, then the relays. Over Tor it takes up to a minute."
+msgstr "公開中：作業証明のあと、リレーへ送ります。Tor 経由では最大 1 分かかります。"

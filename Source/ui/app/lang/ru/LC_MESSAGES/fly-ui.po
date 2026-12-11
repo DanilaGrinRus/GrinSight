@@ -1884,9 +1884,6 @@ msgstr "Скоро"
 msgid "Communication"
 msgstr "Связь"
 
-msgid "Computing proof of work…"
-msgstr "Считаем доказательство работы…"
-
 msgid "Confirm"
 msgstr "Подтвердить"
 
@@ -4310,3 +4307,15 @@ msgstr "Никто не проверяет, кто стоит за именем:
 
 msgid "It changes at once; you can change it later in Settings, Appearance."
 msgstr "Меняется сразу; потом его можно сменить в настройках, «Внешний вид»."
+
+msgid "I have read this, enable"
+msgstr "Прочитал, включить"
+
+msgid "I have read this, allow"
+msgstr "Прочитал, разрешить"
+
+msgid "Create my contact"
+msgstr "Создать мой контакт"
+
+msgid "Publishing: proof of work, then the relays. Over Tor it takes up to a minute."
+msgstr "Публикуем: доказательство работы, затем релеи. Через Tor это занимает до минуты."

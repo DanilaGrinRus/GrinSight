@@ -33,6 +33,8 @@ const LOOK_BUDGET: Duration = Duration::from_secs(5);
 /// that was just added takes longer than five seconds to come up.
 const FEED_BUDGET_TOR: Duration = Duration::from_secs(20);
 const WRITE_BUDGET: Duration = Duration::from_secs(7);
+// 0.5.3B: a publication answers within this, under the pipe's 45 s
+const PUBLISH_BUDGET: Duration = Duration::from_secs(38);
 /// 0.5.2B: how long a relay's last answer to the feed stands in for it.
 const ANSWER_KEPT: Duration = Duration::from_secs(3600);
 const MAX_REPLY: usize = 4096;
@@ -279,6 +281,9 @@ impl Board {
     }
 
     async fn publish(&mut self, update: ListingEdit) -> Response {
+        // 0.5.3B: the whole call has CALL_BUDGET (45 s) in the pipe; the
+        // tries below stop in time to answer within it
+        let deadline = Instant::now().checked_add(PUBLISH_BUDGET);
         let ListingEdit { edit,key,identifier,draft,locale,published_at,previous } = update;
         let Some(keys) = keys(&key) else { return error(ErrorCode::BadRequest) };
         let now = Timestamp::now().as_secs();
@@ -305,18 +310,28 @@ impl Board {
         let wait = match self.config.route { Route::Tor { .. } => FEED_BUDGET_TOR, Route::Direct => LOOK_BUDGET };
         self.interact.wait_for_connection(wait).await;
         let deletion = match deletion {
-            Some(event) => Some(self.send_everywhere(event).await),
+            Some(event) => Some(self.send_everywhere(event, deadline).await),
             None => None,
         };
-        let status = self.send_everywhere(event).await;
+        let status = self.send_everywhere(event, deadline).await;
         Response::Published { status, deletion, listing: view }
     }
 
     /// 0.5.2B: sends to every relay; those that did not take the event are
     /// tried again later. Accepted when at least one relay took it.
-    async fn send_everywhere(&mut self, event: Event) -> Delivery {
+    /// 0.5.3B: a first write over Tor often finds no relay ready to answer
+    /// yet and was always «unconfirmed»: tried again at once while the
+    /// call still has time, not only two minutes later.
+    async fn send_everywhere(&mut self, event: Event, deadline: Option<Instant>) -> Delivery {
         let relays: BTreeSet<RelayUrl> = self.interact.relays().await.into_keys().collect();
-        let taken = send_output(&self.interact, &event).await;
+        let mut taken = send_output(&self.interact, &event).await;
+        while taken.is_empty() {
+            let left = deadline.map_or(Duration::ZERO, |at| at.saturating_duration_since(Instant::now()));
+            let Some(wait) = left.checked_sub(WRITE_BUDGET).filter(|wait| *wait >= Duration::from_secs(1)) else { break };
+            self.interact.connect().await;
+            self.interact.wait_for_connection(wait.min(LOOK_BUDGET)).await;
+            taken = send_output(&self.interact, &event).await;
+        }
         let status = if taken.is_empty() { Delivery::Unknown } else { Delivery::Accepted };
         if taken.len() < relays.len() {
             self.resend.retain(|item| item.event.id != event.id);

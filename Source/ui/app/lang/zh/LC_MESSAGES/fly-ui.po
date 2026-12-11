@@ -4544,9 +4544,6 @@ msgstr "即将推出"
 msgid "Communication"
 msgstr "通信"
 
-msgid "Computing proof of work…"
-msgstr "正在计算工作量证明…"
-
 msgid "Confirm"
 msgstr "确认"
 
@@ -8165,3 +8162,15 @@ msgstr "没有人核实名字背后是谁：付款前请核对校验词。"
 
 msgid "It changes at once; you can change it later in Settings, Appearance."
 msgstr "立即切换；之后可在设置的“外观”中更改。"
+
+msgid "I have read this, enable"
+msgstr "已阅读，开启"
+
+msgid "I have read this, allow"
+msgstr "已阅读，允许"
+
+msgid "Create my contact"
+msgstr "创建我的联系人"
+
+msgid "Publishing: proof of work, then the relays. Over Tor it takes up to a minute."
+msgstr "正在发布：先计算工作量证明，再发送到中继。通过 Tor 最多需要一分钟。"
