@@ -8407,3 +8407,9 @@ msgstr "手动 · Slatepack"
 #. runtime
 msgid "Did not get through Tor"
 msgstr "未能通过 Tor"
+
+msgid "Vivid"
+msgstr "鲜艳"
+
+msgid "Listings come from the Nostr relays. One published a moment ago comes when the relays are asked again."
+msgstr "广告来自 Nostr 中继。刚发布的广告会在再次询问中继后出现。"

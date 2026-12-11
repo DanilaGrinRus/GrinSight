@@ -44,11 +44,11 @@ export enum BtnKind { primary, tonal, outline, text, danger }
 export enum BtnSize { L, M, S }
 
 global ButtonColors {
-    out property <color> tonal-bg: Theme.instrument ? (Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.mono ? #17150D : Theme.tint == Tint.emerald ? #123829 : #133540) : Theme.name == ThemeName.emerald ? #153A2C
+    out property <color> tonal-bg: Theme.instrument ? (Theme.tint == Tint.vivid ? #FFC61A26 : Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.mono ? #17150D : Theme.tint == Tint.emerald ? #123829 : #133540) : Theme.name == ThemeName.emerald ? #153A2C
         : Theme.name == ThemeName.ice ? #203B59 : Theme.name == ThemeName.honey ? #4A3D14 : #494949;
-    out property <color> tonal-text: Theme.instrument ? (Theme.tint == Tint.honey ? #FFD866 : Theme.tint == Tint.mono ? #FFC814 : Theme.tint == Tint.emerald ? #8FF2C4 : #8BE8FF) : Theme.name == ThemeName.emerald ? #8FF2C4
+    out property <color> tonal-text: Theme.instrument ? (Theme.tint == Tint.vivid ? #FFC61A : Theme.tint == Tint.honey ? #FFD866 : Theme.tint == Tint.mono ? #FFC814 : Theme.tint == Tint.emerald ? #8FF2C4 : #8BE8FF) : Theme.name == ThemeName.emerald ? #8FF2C4
         : Theme.name == ThemeName.ice ? #81C6FF : Theme.name == ThemeName.honey ? #FFD758 : Theme.text;
-    out property <color> neutral-selection: Theme.instrument ? (Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.mono ? #262626 : Theme.tint == Tint.emerald ? #123829 : #133540) : Theme.name == ThemeName.emerald ? #24323F
+    out property <color> neutral-selection: Theme.instrument ? (Theme.tint == Tint.vivid ? #2A2D32 : Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.mono ? #262626 : Theme.tint == Tint.emerald ? #123829 : #133540) : Theme.name == ThemeName.emerald ? #24323F
         : Theme.name == ThemeName.ice ? #2A3343 : Theme.name == ThemeName.honey ? #312F2D : #343434;
     out property <color> danger: #FF9A9E;
     out property <color> danger-border: #7A2E33;
@@ -241,8 +241,9 @@ export component Segment inherits Btn {
     inset: 6px;
     border-radius: Theme.corner(8px);
     border-color: root.focused ? Theme.accent : transparent;
-    background: !root.enabled ? Theme.disabled-bg : root.selected ? ButtonColors.neutral-selection : root.hovered ? Theme.soft : transparent;
-    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? (Theme.instrument ? ButtonColors.tonal-text : Theme.text) : Theme.muted;
+    // 0.5.3B «Лента»: the chosen one light with dark letters, as in the mock-ups
+    background: !root.enabled ? Theme.disabled-bg : root.selected ? (Theme.flow ? Theme.text : ButtonColors.neutral-selection) : root.hovered ? Theme.soft : transparent;
+    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? (Theme.flow ? Theme.bg : Theme.instrument ? ButtonColors.tonal-text : Theme.text) : Theme.muted;
     accessible-role: radio-button;
     accessible-checkable: true;
     accessible-checked: root.selected;
@@ -250,11 +251,16 @@ export component Segment inherits Btn {
 
 export component FilterChip inherits Segment {
     min-width: root.preferred-width;
-    inset: 12px;
+    inset: Theme.flow ? 14px : 12px;
     horizontal-stretch: 0;
-    min-height: Device.phone ? 44px : 40px;
-    border-radius: Theme.corner(20px);
-    border-color: root.focused ? Theme.accent : root.selected ? transparent : Theme.line;
+    min-height: Device.phone ? 44px : Theme.flow ? 34px : 40px;
+    border-radius: Theme.flow ? 17px : Theme.corner(20px);
+    border-color: root.focused ? Theme.accent : root.selected ? transparent : Theme.flow ? Theme.line-strong : Theme.line;
+    // 0.5.3B «Лента»: as in the mock-ups: the chosen one light, the others outlined
+    background: !root.enabled ? Theme.disabled-bg : root.selected ? (Theme.flow ? Theme.text : ButtonColors.neutral-selection)
+        : root.hovered ? Theme.soft : transparent;
+    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? (Theme.flow ? Theme.bg : Theme.instrument ? ButtonColors.tonal-text : Theme.text)
+        : Theme.flow ? Theme.text : Theme.muted;
 }
 
 export component FilterChips inherits Flickable {

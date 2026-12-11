@@ -4553,3 +4553,9 @@ msgstr "сумма, GRIN"
 
 msgid "By hand · Slatepack"
 msgstr "Вручную · Slatepack"
+
+msgid "Vivid"
+msgstr "Яркая"
+
+msgid "Listings come from the Nostr relays. One published a moment ago comes when the relays are asked again."
+msgstr "Объявления приходят с релеев Nostr. Только что опубликованное появится, когда релеи спросят заново."

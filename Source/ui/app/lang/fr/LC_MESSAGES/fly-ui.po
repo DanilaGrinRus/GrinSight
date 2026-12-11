@@ -8407,3 +8407,9 @@ msgstr "À la main · Slatepack"
 #. runtime
 msgid "Did not get through Tor"
 msgstr "N’a pas passé Tor"
+
+msgid "Vivid"
+msgstr "Vive"
+
+msgid "Listings come from the Nostr relays. One published a moment ago comes when the relays are asked again."
+msgstr "Les annonces viennent des relais Nostr. Une annonce publiée à l’instant apparaît quand on interroge à nouveau les relais."

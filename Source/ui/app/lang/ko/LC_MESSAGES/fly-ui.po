@@ -8407,3 +8407,9 @@ msgstr "수동 · Slatepack"
 #. runtime
 msgid "Did not get through Tor"
 msgstr "Tor로 전달 실패"
+
+msgid "Vivid"
+msgstr "선명"
+
+msgid "Listings come from the Nostr relays. One published a moment ago comes when the relays are asked again."
+msgstr "게시글은 Nostr 릴레이에서 옵니다. 방금 게시한 글은 릴레이에 다시 물으면 나타납니다."

@@ -5,7 +5,7 @@ export enum ThemeName { emerald, ice, honey, mono, instrument }
 // cyan, honey, black and white with black-and-gold buttons, and emerald. Dark
 // ground, the colour only on what acts, and a warning that never shares the
 // hue of the accent. The older themes stay only for the layout tests.
-export enum Tint { cyan, honey, mono, emerald }
+export enum Tint { cyan, honey, mono, emerald, vivid }
 
 export global Theme {
     in-out property <ThemeName> name: ThemeName.instrument;
@@ -15,25 +15,28 @@ export global Theme {
     // 0.5.2A «Лента»: the main screen as one stream; its own black and white
     in-out property <bool> flow: false;
     private property <bool> f-mono: root.flow && root.instrument && root.tint == Tint.mono;
-    private property <bool> t-honey: root.instrument && root.tint == Tint.honey;
+    // 0.5.3B «Яркая»: the greys of «Лента» with the honey accent and the
+    // colours of the states (green in, blue under way, amber to look at)
+    private property <bool> t-vivid: root.instrument && root.tint == Tint.vivid;
+    private property <bool> t-honey: root.instrument && (root.tint == Tint.honey || root.tint == Tint.vivid);
     private property <bool> t-mono: root.instrument && root.tint == Tint.mono;
     private property <bool> t-emerald: root.instrument && root.tint == Tint.emerald;
     // Прибор in black and white: the buttons are black with gold
     out property <bool> gold: root.t-mono && !root.flow;
 
-    out property <color> bg: root.f-mono ? #0E0F11 : root.t-honey ? #0F0E0C : root.t-mono ? #0E0E0E : root.t-emerald ? #0B0F0D : root.instrument ? #0D0F11 : name == ThemeName.ice ? #0A0F1A : name == ThemeName.honey ? #0C0C0C : name == ThemeName.mono ? #0D0D0D : #0A0E14;
-    out property <color> card: root.f-mono ? #17191C : root.t-honey ? #171513 : root.t-mono ? #161616 : root.t-emerald ? #121814 : root.instrument ? #13171B : name == ThemeName.ice ? #101A2A : name == ThemeName.honey ? #171614 : name == ThemeName.mono ? #1A1A1AE0 : #111922;
-    out property <color> line: root.f-mono ? #2A2D32 : root.t-honey ? #2B2721 : root.t-mono ? #2B2B2B : root.t-emerald ? #22302A : root.instrument ? #252A30 : name == ThemeName.ice ? #22344D : name == ThemeName.honey ? #302C22 : name == ThemeName.mono ? #363636 : #223041;
-    out property <color> text: root.f-mono ? #ECEDEE : root.t-honey ? #ECE7DD : root.t-mono ? #EDEDED : root.t-emerald ? #E2EAE5 : root.instrument ? #DCE1E6 : name == ThemeName.ice ? #E6EEF8 : name == ThemeName.honey ? #F2EFE6 : name == ThemeName.mono ? #F0F0F0 : #E8EDF2;
-    out property <color> muted: root.f-mono ? #8D939B : root.t-honey ? #9C9486 : root.t-mono ? #9C9C9C : root.t-emerald ? #8A9A91 : root.instrument ? #86909A : name == ThemeName.ice ? #93A6BE : name == ThemeName.honey ? #A8A397 : name == ThemeName.mono ? #A6A6A6 : #94A3B3;
+    out property <color> bg: root.t-vivid ? #0E0F11 : root.f-mono ? #0E0F11 : root.t-honey ? #0F0E0C : root.t-mono ? #0E0E0E : root.t-emerald ? #0B0F0D : root.instrument ? #0D0F11 : name == ThemeName.ice ? #0A0F1A : name == ThemeName.honey ? #0C0C0C : name == ThemeName.mono ? #0D0D0D : #0A0E14;
+    out property <color> card: root.t-vivid ? #17191C : root.f-mono ? #17191C : root.t-honey ? #171513 : root.t-mono ? #161616 : root.t-emerald ? #121814 : root.instrument ? #13171B : name == ThemeName.ice ? #101A2A : name == ThemeName.honey ? #171614 : name == ThemeName.mono ? #1A1A1AE0 : #111922;
+    out property <color> line: root.t-vivid ? #2A2D32 : root.f-mono ? #2A2D32 : root.t-honey ? #2B2721 : root.t-mono ? #2B2B2B : root.t-emerald ? #22302A : root.instrument ? #252A30 : name == ThemeName.ice ? #22344D : name == ThemeName.honey ? #302C22 : name == ThemeName.mono ? #363636 : #223041;
+    out property <color> text: root.t-vivid ? #ECEDEE : root.f-mono ? #ECEDEE : root.t-honey ? #ECE7DD : root.t-mono ? #EDEDED : root.t-emerald ? #E2EAE5 : root.instrument ? #DCE1E6 : name == ThemeName.ice ? #E6EEF8 : name == ThemeName.honey ? #F2EFE6 : name == ThemeName.mono ? #F0F0F0 : #E8EDF2;
+    out property <color> muted: root.t-vivid ? #8D939B : root.f-mono ? #8D939B : root.t-honey ? #9C9486 : root.t-mono ? #9C9C9C : root.t-emerald ? #8A9A91 : root.instrument ? #86909A : name == ThemeName.ice ? #93A6BE : name == ThemeName.honey ? #A8A397 : name == ThemeName.mono ? #A6A6A6 : #94A3B3;
     out property <color> accent: root.t-honey ? #FFC61A : root.t-mono ? #F2F2F2 : root.t-emerald ? #3DDC97 : root.instrument ? #6FE0FF : name == ThemeName.ice ? #5AB0FF : name == ThemeName.honey ? #FFC814 : name == ThemeName.mono ? #F0F0F0 : #3DDC97;
     out property <color> on-accent: root.t-honey ? #1A1300 : root.t-mono ? #0E0E0E : root.t-emerald ? #05140D : root.instrument ? #03222B : name == ThemeName.ice ? #03111F : name == ThemeName.honey ? #151000 : name == ThemeName.mono ? #0D0D0D : #05140D;
-    out property <color> soft: root.t-honey ? #FFC61A1A : root.t-mono ? #FFFFFF17 : root.t-emerald ? #3DDC971F : root.instrument ? #6FE0FF1F : name == ThemeName.ice ? #5AB0FF26 : name == ThemeName.honey ? #FFC81424 : name == ThemeName.mono ? #FFFFFF1A : #3DDC9724;
+    out property <color> soft: root.t-vivid ? #FFC61A1F : root.t-honey ? #FFC61A1A : root.t-mono ? #FFFFFF17 : root.t-emerald ? #3DDC971F : root.instrument ? #6FE0FF1F : name == ThemeName.ice ? #5AB0FF26 : name == ThemeName.honey ? #FFC81424 : name == ThemeName.mono ? #FFFFFF1A : #3DDC9724;
     // a second, brighter line for edges that must be seen (outline buttons)
-    out property <color> line-strong: root.f-mono ? #33373D : root.t-honey ? #3D372D : root.t-mono ? #3A3A3A : root.t-emerald ? #2F3F37 : root.instrument ? #353C44 : line;
+    out property <color> line-strong: root.t-vivid ? #33373D : root.f-mono ? #33373D : root.t-honey ? #3D372D : root.t-mono ? #3A3A3A : root.t-emerald ? #2F3F37 : root.instrument ? #353C44 : line;
     // what cannot be pressed now
-    out property <color> disabled-bg: root.f-mono ? #1A1C1F : root.t-honey ? #1B1916 : root.t-mono ? #1A1A1A : root.t-emerald ? #161C19 : root.instrument ? #181C20 : #1A2430;
-    out property <color> disabled-fg: root.f-mono ? #5F656D : root.t-honey ? #675F53 : root.t-mono ? #5E5E5E : root.t-emerald ? #5A6A62 : root.instrument ? #5C656E : #5B6B7B;
+    out property <color> disabled-bg: root.t-vivid ? #1A1C1F : root.f-mono ? #1A1C1F : root.t-honey ? #1B1916 : root.t-mono ? #1A1A1A : root.t-emerald ? #161C19 : root.instrument ? #181C20 : #1A2430;
+    out property <color> disabled-fg: root.t-vivid ? #5F656D : root.f-mono ? #5F656D : root.t-honey ? #675F53 : root.t-mono ? #5E5E5E : root.t-emerald ? #5A6A62 : root.instrument ? #5C656E : #5B6B7B;
     // the corners: Прибор keeps them small, never above 6px
     public pure function corner(r: length) -> length {
         return root.flow ? min(r, 14px) : root.instrument ? min(r, 6px) : r;
@@ -47,17 +50,17 @@ export global Theme {
     out property <color> state-busy: #5AB0FF;
     out property <color> state-alert: #F2B53A;
     out property <color> state-off: #7C8A99;
-    out property <color> warn: root.f-mono ? #F2B33D : root.t-honey ? #FF9440 : root.t-mono ? #FF9F6B : root.t-emerald ? #F2B53A : root.instrument ? #FFB547 : name == ThemeName.ice ? #FFC94A : name == ThemeName.honey ? #FF9A3D : name == ThemeName.mono ? #E0E0E0 : #F2B53A;
-    out property <color> warn-soft: root.f-mono ? #F2B33D21 : root.t-honey ? #FF944021 : root.t-mono ? #FF9F6B21 : root.t-emerald ? #F2B53A21 : root.instrument ? #FFB54721 : name == ThemeName.ice ? #FFC94A21 : name == ThemeName.honey ? #FF9A3D24 : name == ThemeName.mono ? #FFFFFF14 : #F2B53A21;
+    out property <color> warn: root.t-vivid ? #F2B53A : root.f-mono ? #F2B33D : root.t-honey ? #FF9440 : root.t-mono ? #FF9F6B : root.t-emerald ? #F2B53A : root.instrument ? #FFB547 : name == ThemeName.ice ? #FFC94A : name == ThemeName.honey ? #FF9A3D : name == ThemeName.mono ? #E0E0E0 : #F2B53A;
+    out property <color> warn-soft: root.t-vivid ? #F2B53A21 : root.f-mono ? #F2B33D21 : root.t-honey ? #FF944021 : root.t-mono ? #FF9F6B21 : root.t-emerald ? #F2B53A21 : root.instrument ? #FFB54721 : name == ThemeName.ice ? #FFC94A21 : name == ThemeName.honey ? #FF9A3D24 : name == ThemeName.mono ? #FFFFFF14 : #F2B53A21;
     // Ч/Б: dotted ground; buttons turn black and yellow under the pointer or focus.
     out property <bool> dots: name == ThemeName.mono;
     out property <color> hot-bg: #0B0B0B;
     out property <color> hot-fg: #FFC814;
 
-    out property <string> tint-label: root.tint == Tint.honey ? @tr("Honey") : root.tint == Tint.mono ? @tr("B/W")
+    out property <string> tint-label: root.tint == Tint.vivid ? @tr("Vivid") : root.tint == Tint.honey ? @tr("Honey") : root.tint == Tint.mono ? @tr("B/W")
         : root.tint == Tint.emerald ? @tr("Emerald") : @tr("Cyan");
     public function next-tint() {
-        tint = tint == Tint.cyan ? Tint.honey : tint == Tint.honey ? Tint.mono : tint == Tint.mono ? Tint.emerald : Tint.cyan;
+        tint = tint == Tint.cyan ? Tint.honey : tint == Tint.honey ? Tint.mono : tint == Tint.mono ? Tint.emerald : tint == Tint.emerald ? Tint.vivid : Tint.cyan;
     }
     out property <string> label: name == ThemeName.instrument ? @tr("Instrument") : name == ThemeName.ice ? @tr("Ice") : name == ThemeName.honey ? @tr("Honey") : name == ThemeName.mono ? @tr("B/W") : @tr("Emerald");
 

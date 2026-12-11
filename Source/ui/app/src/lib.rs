@@ -355,6 +355,7 @@ fn tint_word(tint: ui::Tint) -> &'static str {
         ui::Tint::Honey => "honey",
         ui::Tint::Mono => "mono",
         ui::Tint::Emerald => "emerald",
+        ui::Tint::Vivid => "vivid",
     }
 }
 
@@ -511,6 +512,7 @@ pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
                 "honey" => Some(ui::Tint::Honey),
                 "mono" => Some(ui::Tint::Mono),
                 "emerald" => Some(ui::Tint::Emerald),
+                "vivid" => Some(ui::Tint::Vivid),
                 _ => None,
             }.map(|tint| app.global::<Theme>().set_tint(tint)).is_some(),
             ("interface", word) => {
@@ -867,6 +869,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "tint=honey" => tint = Some(ui::Tint::Honey),
                 "tint=mono" => tint = Some(ui::Tint::Mono),
                 "tint=emerald" => tint = Some(ui::Tint::Emerald),
+                "tint=vivid" => tint = Some(ui::Tint::Vivid),
                 _ => {}
             }
         }
@@ -876,6 +879,9 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     app.global::<Theme>().set_flow(flow && !cfg!(target_os = "android"));
     if let Some(chosen) = look_tint.or(tint) {
         app.global::<Theme>().set_tint(chosen);
+    } else if flow {
+        // 0.5.3B: «Лента» with no colour chosen yet starts in «Яркая»
+        app.global::<Theme>().set_tint(ui::Tint::Vivid);
     }
     // 0.4.9C: screenshots are allowed on a phone unless the owner switched
     // them off; a mark left by an earlier run does not decide it. The pages
