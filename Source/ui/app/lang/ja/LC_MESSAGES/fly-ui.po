@@ -8595,3 +8595,69 @@ msgstr "アクティビティ"
 
 msgid "Contacts and notices"
 msgstr "連絡先と通知"
+
+msgid "Goblin users go by a name: alice, or alice@domain for another name service. The wallet asks the name service through Tor which key stands behind it."
+msgstr "Goblin のユーザーには名前があります：alice、または別の名前サービスなら alice@ドメイン。ウォレットは Tor 経由で名前サービスにその鍵を尋ねます。"
+
+msgid "Asking…"
+msgstr "問い合わせ中…"
+
+msgid "Already in your contacts."
+msgstr "すでに連絡先にあります。"
+
+msgid "Ours"
+msgstr "こちら"
+
+msgid "Check the name"
+msgstr "名前を確認"
+
+msgid "The name service also names the relays this key reads: {}."
+msgstr "名前サービスはこの鍵が読むリレーも示しています：{}。"
+
+msgid "The name service names no relays for this key."
+msgstr "名前サービスはこの鍵のリレーを示していません。"
+
+msgid "alice or alice@goblin.st"
+msgstr "alice または alice@goblin.st"
+
+msgid "The name now points to another key: do not pay before you compare"
+msgstr "名前は今、別の鍵を指しています：照合するまで支払わないでください"
+
+msgid "By a Goblin name"
+msgstr "Goblin の名前で"
+
+msgid "Through a Tor of its own: the first search can take up to a minute."
+msgstr "専用の Tor 経由：最初の検索は最大1分かかることがあります。"
+
+msgid "Whoever holds the domain decides whom the name points to. The wallet keeps the key; compare the six check words before you pay."
+msgstr "名前が誰を指すかはドメインの持ち主が決めます。ウォレットは鍵を保持します。支払う前に6つの確認語を照合してください。"
+
+msgid "Find"
+msgstr "検索"
+
+msgid "No contacts by a Goblin name yet."
+msgstr "Goblin の名前で追加した連絡先はまだありません。"
+
+#. runtime
+msgid "The chain helper is missing"
+msgstr "チェーンヘルパーがありません"
+
+#. runtime
+msgid "The name service did not answer"
+msgstr "名前サービスが応答しませんでした"
+
+#. runtime
+msgid "Not found: {}"
+msgstr "見つかりません：{}"
+
+#. runtime
+msgid "Added. Compare the check words with them before you pay."
+msgstr "追加しました。支払う前に相手と確認語を照合してください。"
+
+#. runtime
+msgid "{}: the name still points to the same key."
+msgstr "{}：名前は今も同じ鍵を指しています。"
+
+#. runtime
+msgid "{}: the name now points to another key. Your contact keeps the old one; do not pay before you compare the check words."
+msgstr "{}：名前は今、別の鍵を指しています。連絡先は以前の鍵のままです。確認語を照合するまで支払わないでください。"

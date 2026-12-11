@@ -8595,3 +8595,69 @@ msgstr "动态"
 
 msgid "Contacts and notices"
 msgstr "联系人和通知"
+
+msgid "Goblin users go by a name: alice, or alice@domain for another name service. The wallet asks the name service through Tor which key stands behind it."
+msgstr "Goblin 用户有一个名字：alice，或用于其他名称服务的 alice@域名。钱包通过 Tor 向名称服务询问名字背后的密钥。"
+
+msgid "Asking…"
+msgstr "正在询问…"
+
+msgid "Already in your contacts."
+msgstr "已在您的联系人中。"
+
+msgid "Ours"
+msgstr "我们的"
+
+msgid "Check the name"
+msgstr "检查名字"
+
+msgid "The name service also names the relays this key reads: {}."
+msgstr "名称服务还列出了此密钥读取的中继：{}。"
+
+msgid "The name service names no relays for this key."
+msgstr "名称服务没有列出此密钥的中继。"
+
+msgid "alice or alice@goblin.st"
+msgstr "alice 或 alice@goblin.st"
+
+msgid "The name now points to another key: do not pay before you compare"
+msgstr "名字现在指向另一个密钥：核对前请勿付款"
+
+msgid "By a Goblin name"
+msgstr "通过 Goblin 名字"
+
+msgid "Through a Tor of its own: the first search can take up to a minute."
+msgstr "通过单独的 Tor：首次搜索可能需要一分钟。"
+
+msgid "Whoever holds the domain decides whom the name points to. The wallet keeps the key; compare the six check words before you pay."
+msgstr "域名的持有者决定名字指向谁。钱包保存的是密钥；付款前请核对六个校验词。"
+
+msgid "Find"
+msgstr "查找"
+
+msgid "No contacts by a Goblin name yet."
+msgstr "还没有通过 Goblin 名字添加的联系人。"
+
+#. runtime
+msgid "The chain helper is missing"
+msgstr "缺少链助手"
+
+#. runtime
+msgid "The name service did not answer"
+msgstr "名称服务没有响应"
+
+#. runtime
+msgid "Not found: {}"
+msgstr "未找到：{}"
+
+#. runtime
+msgid "Added. Compare the check words with them before you pay."
+msgstr "已添加。付款前请与对方核对校验词。"
+
+#. runtime
+msgid "{}: the name still points to the same key."
+msgstr "{}：名字仍指向同一个密钥。"
+
+#. runtime
+msgid "{}: the name now points to another key. Your contact keeps the old one; do not pay before you compare the check words."
+msgstr "{}：名字现在指向另一个密钥。您的联系人保留旧密钥；核对校验词前请勿付款。"

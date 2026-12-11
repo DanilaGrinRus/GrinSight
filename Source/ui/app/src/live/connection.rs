@@ -825,6 +825,47 @@ fn webtunnel_words() -> String {
     fill(tr("WebTunnel: the last asking gave no bridges: {}", "WebTunnel: последний запрос не дал мостов: {}"), &[&why.chars().take(220).collect::<String>()])
 }
 
+/// 0.5.3B: the key a Nostr name (Goblin's, NIP-05) stands for, and the relays
+/// its service names, asked through a Tor of the chain helper's own (through
+/// the bridges in use). Blocking: for a thread of its own.
+pub(super) fn nip05_lookup(name: &str) -> Result<(String, Vec<String>), String> {
+    let chain = helper("--chain").ok_or_else(|| tr("The chain helper is missing", "Нет помощника цепочки").to_owned())?;
+    let scratch = preference_path().map(|path| crate::settings_directory(&path).to_path_buf())
+        .ok_or_else(|| tr("No profile folder", "Нет папки профиля").to_owned())?;
+    let state = scratch.join("connection-check").join("nip05");
+    private_dirs(&state).map_err(|e| e.to_string())?;
+    let bridges = selected_tor().map(|(_, recipe)| recipe.to_string()).unwrap_or_default();
+    let file = state.join("bridges.txt");
+    std::fs::write(&file, bridges.as_bytes()).map_err(|e| e.to_string())?;
+    let mut command = Command::new(chain);
+    command.args([std::ffi::OsStr::new("nip05"), std::ffi::OsStr::new(name), state.as_os_str(), file.as_os_str(), std::ffi::OsStr::new("120")])
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let out = command.output().map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let key = text.lines().find_map(|line| line.strip_prefix("key=")).map(str::trim).map(str::to_owned);
+    match key {
+        Some(key) if out.status.success() && key.len() == 64 => {
+            let relays = text.lines().filter_map(|line| line.strip_prefix("relay=")).map(|r| r.trim().to_owned()).collect();
+            Ok((key, relays))
+        }
+        _ => {
+            let why = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+            Err(if why.is_empty() { tr("The name service did not answer", "Сервис имён не ответил").to_owned() } else { why })
+        }
+    }
+}
+
+/// 0.5.3B: where the contacts found by a Goblin name are kept: a line each,
+/// key, the name as found, when it was last checked.
+pub(super) fn goblin_file() -> Option<PathBuf> {
+    preference_path().map(|path| crate::settings_directory(&path).join("goblin-names.txt"))
+}
+
 /// 0.5.3B: the WebTunnel bridges kept, as lines for the bridge editor.
 pub(super) fn kept_webtunnel_lines() -> Option<String> {
     let scratch = preference_path().map(|path| crate::settings_directory(&path).to_path_buf())?;

@@ -8595,3 +8595,69 @@ msgstr "Aktivität"
 
 msgid "Contacts and notices"
 msgstr "Kontakte und Hinweise"
+
+msgid "Goblin users go by a name: alice, or alice@domain for another name service. The wallet asks the name service through Tor which key stands behind it."
+msgstr "Goblin-Nutzer haben einen Namen: alice, oder alice@domain für einen anderen Namensdienst. Das Wallet fragt den Namensdienst über Tor, welcher Schlüssel dahintersteht."
+
+msgid "Asking…"
+msgstr "Frage an…"
+
+msgid "Already in your contacts."
+msgstr "Bereits in Ihren Kontakten."
+
+msgid "Ours"
+msgstr "Unsere"
+
+msgid "Check the name"
+msgstr "Namen prüfen"
+
+msgid "The name service also names the relays this key reads: {}."
+msgstr "Der Namensdienst nennt auch die Relays dieses Schlüssels: {}."
+
+msgid "The name service names no relays for this key."
+msgstr "Der Namensdienst nennt keine Relays für diesen Schlüssel."
+
+msgid "alice or alice@goblin.st"
+msgstr "alice oder alice@goblin.st"
+
+msgid "The name now points to another key: do not pay before you compare"
+msgstr "Der Name zeigt jetzt auf einen anderen Schlüssel: nicht zahlen, bevor Sie vergleichen"
+
+msgid "By a Goblin name"
+msgstr "Über einen Goblin-Namen"
+
+msgid "Through a Tor of its own: the first search can take up to a minute."
+msgstr "Über ein eigenes Tor: die erste Suche kann bis zu einer Minute dauern."
+
+msgid "Whoever holds the domain decides whom the name points to. The wallet keeps the key; compare the six check words before you pay."
+msgstr "Wer die Domain hält, entscheidet, auf wen der Name zeigt. Das Wallet behält den Schlüssel; vergleichen Sie die sechs Prüfwörter, bevor Sie zahlen."
+
+msgid "Find"
+msgstr "Suchen"
+
+msgid "No contacts by a Goblin name yet."
+msgstr "Noch keine Kontakte über einen Goblin-Namen."
+
+#. runtime
+msgid "The chain helper is missing"
+msgstr "Der Chain-Helfer fehlt"
+
+#. runtime
+msgid "The name service did not answer"
+msgstr "Der Namensdienst hat nicht geantwortet"
+
+#. runtime
+msgid "Not found: {}"
+msgstr "Nicht gefunden: {}"
+
+#. runtime
+msgid "Added. Compare the check words with them before you pay."
+msgstr "Hinzugefügt. Vergleichen Sie die Prüfwörter, bevor Sie zahlen."
+
+#. runtime
+msgid "{}: the name still points to the same key."
+msgstr "{}: der Name zeigt weiterhin auf denselben Schlüssel."
+
+#. runtime
+msgid "{}: the name now points to another key. Your contact keeps the old one; do not pay before you compare the check words."
+msgstr "{}: der Name zeigt jetzt auf einen anderen Schlüssel. Ihr Kontakt behält den alten; zahlen Sie nicht, bevor Sie die Prüfwörter verglichen haben."

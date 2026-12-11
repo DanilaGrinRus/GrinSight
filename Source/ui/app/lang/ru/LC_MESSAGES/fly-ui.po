@@ -4688,3 +4688,45 @@ msgstr "Активность"
 
 msgid "Contacts and notices"
 msgstr "Контакты и уведомления"
+
+msgid "Goblin users go by a name: alice, or alice@domain for another name service. The wallet asks the name service through Tor which key stands behind it."
+msgstr "У пользователей Goblin есть имя: alice, или alice@домен для другого сервиса имён. Кошелёк через Tor спрашивает у сервиса имён, какой ключ стоит за именем."
+
+msgid "Asking…"
+msgstr "Запрашиваю…"
+
+msgid "Already in your contacts."
+msgstr "Уже в ваших контактах."
+
+msgid "Ours"
+msgstr "Наши"
+
+msgid "Check the name"
+msgstr "Проверить имя"
+
+msgid "The name service also names the relays this key reads: {}."
+msgstr "Сервис имён также называет релеи, которые читает этот ключ: {}."
+
+msgid "The name service names no relays for this key."
+msgstr "Сервис имён не называет релеев для этого ключа."
+
+msgid "alice or alice@goblin.st"
+msgstr "alice или alice@goblin.st"
+
+msgid "The name now points to another key: do not pay before you compare"
+msgstr "Имя теперь указывает на другой ключ: не платите, пока не сверите"
+
+msgid "By a Goblin name"
+msgstr "По имени Goblin"
+
+msgid "Through a Tor of its own: the first search can take up to a minute."
+msgstr "Через отдельный Tor: первый поиск может занять до минуты."
+
+msgid "Whoever holds the domain decides whom the name points to. The wallet keeps the key; compare the six check words before you pay."
+msgstr "Кому указывает имя, решает владелец домена. Кошелёк хранит ключ; сверьте шесть проверочных слов, прежде чем платить."
+
+msgid "Find"
+msgstr "Найти"
+
+msgid "No contacts by a Goblin name yet."
+msgstr "Контактов по имени Goblin пока нет."

@@ -8595,3 +8595,69 @@ msgstr "활동"
 
 msgid "Contacts and notices"
 msgstr "연락처와 알림"
+
+msgid "Goblin users go by a name: alice, or alice@domain for another name service. The wallet asks the name service through Tor which key stands behind it."
+msgstr "Goblin 사용자는 이름이 있습니다: alice, 또는 다른 이름 서비스라면 alice@도메인. 지갑이 Tor를 통해 이름 서비스에 그 뒤의 키를 묻습니다."
+
+msgid "Asking…"
+msgstr "묻는 중…"
+
+msgid "Already in your contacts."
+msgstr "이미 연락처에 있습니다."
+
+msgid "Ours"
+msgstr "우리"
+
+msgid "Check the name"
+msgstr "이름 확인"
+
+msgid "The name service also names the relays this key reads: {}."
+msgstr "이름 서비스가 이 키가 읽는 릴레이도 알려 줍니다: {}."
+
+msgid "The name service names no relays for this key."
+msgstr "이름 서비스가 이 키의 릴레이를 알려 주지 않습니다."
+
+msgid "alice or alice@goblin.st"
+msgstr "alice 또는 alice@goblin.st"
+
+msgid "The name now points to another key: do not pay before you compare"
+msgstr "이름이 이제 다른 키를 가리킵니다: 확인하기 전에는 결제하지 마세요"
+
+msgid "By a Goblin name"
+msgstr "Goblin 이름으로"
+
+msgid "Through a Tor of its own: the first search can take up to a minute."
+msgstr "별도의 Tor를 통해: 첫 검색은 최대 1분이 걸릴 수 있습니다."
+
+msgid "Whoever holds the domain decides whom the name points to. The wallet keeps the key; compare the six check words before you pay."
+msgstr "이름이 누구를 가리킬지는 도메인 소유자가 정합니다. 지갑은 키를 보관합니다; 결제 전에 여섯 확인 단어를 비교하세요."
+
+msgid "Find"
+msgstr "찾기"
+
+msgid "No contacts by a Goblin name yet."
+msgstr "아직 Goblin 이름으로 추가한 연락처가 없습니다."
+
+#. runtime
+msgid "The chain helper is missing"
+msgstr "체인 도우미가 없습니다"
+
+#. runtime
+msgid "The name service did not answer"
+msgstr "이름 서비스가 응답하지 않았습니다"
+
+#. runtime
+msgid "Not found: {}"
+msgstr "찾지 못함: {}"
+
+#. runtime
+msgid "Added. Compare the check words with them before you pay."
+msgstr "추가했습니다. 결제 전에 상대와 확인 단어를 비교하세요."
+
+#. runtime
+msgid "{}: the name still points to the same key."
+msgstr "{}: 이름이 여전히 같은 키를 가리킵니다."
+
+#. runtime
+msgid "{}: the name now points to another key. Your contact keeps the old one; do not pay before you compare the check words."
+msgstr "{}: 이름이 이제 다른 키를 가리킵니다. 연락처는 이전 키를 유지합니다; 확인 단어를 비교하기 전에는 결제하지 마세요."
