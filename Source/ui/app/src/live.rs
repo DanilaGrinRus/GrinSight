@@ -824,8 +824,25 @@ thread_local! {
     static FLOW: RefCell<Flow> = RefCell::new(Flow::default());
 }
 
+thread_local! {
+    /// 0.5.3B: where the wallet's state was last taken by `with`, to name
+    /// both places when it is asked for a second time while still held.
+    static HOLDER: std::cell::Cell<Option<&'static std::panic::Location<'static>>> = const { std::cell::Cell::new(None) };
+}
+
+#[track_caller]
 fn with<T>(f: impl FnOnce(&mut Flow) -> T) -> T {
-    FLOW.with(|flow| f(&mut flow.borrow_mut()))
+    let here = std::panic::Location::caller();
+    FLOW.with(|flow| {
+        let Ok(mut flow) = flow.try_borrow_mut() else {
+            let held = HOLDER.with(std::cell::Cell::get).map_or_else(|| "outside with()".to_owned(), ToString::to_string);
+            panic!("the wallet's state is asked for at {here} while it is held at {held}");
+        };
+        let before = HOLDER.with(|h| h.replace(Some(here)));
+        let out = f(&mut flow);
+        HOLDER.with(|h| h.set(before));
+        out
+    })
 }
 
 fn client() -> Option<Arc<Client>> {

@@ -1436,13 +1436,14 @@ fn keep_failures() {
         let thread = std::thread::current().name().unwrap_or("?").to_owned();
         let trace = std::backtrace::Backtrace::force_capture();
         let text = format!("GrinSight {APP_VERSION} · {when} · {thread}\n{info}\n\n{trace}\n");
-        let file = failure_file();
-        let _ = std::fs::write(&file, &text);
-        default(info);
-        #[cfg(windows)]
-        if thread == "main" && !cfg!(test) {
-            alt_codes::say_failure(&format!("GrinSight {APP_VERSION} closed on a failure:\n\n{info}\n\nThe details are in\n{}", file.display()));
+        // the first failure is the reason; what follows it (a panic that
+        // cannot unwind out of a window procedure) only repeats it
+        static WRITTEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let first = if thread == "main" { !WRITTEN.swap(true, std::sync::atomic::Ordering::SeqCst) } else { !WRITTEN.load(std::sync::atomic::Ordering::SeqCst) };
+        if first {
+            let _ = std::fs::write(failure_file(), &text);
         }
+        default(info);
     }));
 }
 
