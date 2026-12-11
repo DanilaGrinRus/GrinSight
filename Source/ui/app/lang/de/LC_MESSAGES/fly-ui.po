@@ -8162,3 +8162,6 @@ msgstr "Wer gefunden werden möchte, veröffentlicht seinen Kontakt auf der Pinn
 
 msgid "No one checks who is behind a name: compare the check words before you pay."
 msgstr "Niemand prüft, wer hinter einem Namen steht: Vergleichen Sie vor dem Bezahlen die Prüfwörter."
+
+msgid "It changes at once; you can change it later in Settings, Appearance."
+msgstr "Er wechselt sofort; später ändern Sie ihn unter Einstellungen, Darstellung."

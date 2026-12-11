@@ -11,7 +11,7 @@ import { NewWallet, NewWalletSheet } from "new-wallet.slint";
 import { Groups, GroupsSheet, GroupRow, GroupLine, PickRow } from "groups.slint";
 import { ModulesWindow, ModulesApart } from "modules.slint";
 import { Welcome, WelcomeSheet } from "welcome.slint";
-import { Onboarding, OnboardingWindow, WaysSheet } from "onboarding.slint";
+import { Onboarding, OnboardingWindow, WaysSheet, InterfaceSheet } from "onboarding.slint";
 import { RenameWalletSheet } from "wallet-name.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
@@ -746,6 +746,8 @@ export component App inherits Window {
             version: root.version;
             tor-way: root.tor-way;
             tor => { root.open-tor(); }
+            // 0.5.3B: the window of choices again, from the options
+            setup => { Onboarding.tour = false; Onboarding.setup-only = true; Onboarding.step = 3; Onboarding.open = true; }
             start-point: root.start-point;
             own-nodes: root.own-nodes;
             options-open <=> root.options-open;
@@ -776,8 +778,10 @@ export component App inherits Window {
             width: parent.width;
             height: parent.height;
             testnet <=> root.testnet;
-            create => { Onboarding.open = false; Onboarding.pending = true; Onboarding.key-due = Onboarding.nostr; Onboarding.key-quiet = Onboarding.nostr && !Onboarding.publish; Onboarding.answered = true; Onboarding.ways-due = true; Settings.save(); root.go-create(); }
-            restore => { Onboarding.open = false; Onboarding.pending = true; Onboarding.key-due = Onboarding.nostr; Onboarding.key-quiet = Onboarding.nostr && !Onboarding.publish; Onboarding.answered = true; Onboarding.ways-due = true; Settings.save(); root.go-restore(); }
+            fixed-network: root.has-profile && root.live;
+            setup-done => { Onboarding.open = false; Onboarding.setup-only = false; Onboarding.pending = true; Onboarding.redo = root.has-profile; Onboarding.answered = true; Settings.save(); }
+            create => { Onboarding.interface-due = !Device.phone; Onboarding.open = false; Onboarding.pending = true; Onboarding.key-due = Onboarding.nostr; Onboarding.key-quiet = Onboarding.nostr && !Onboarding.publish; Onboarding.answered = true; Onboarding.ways-due = true; Settings.save(); root.go-create(); }
+            restore => { Onboarding.interface-due = !Device.phone; Onboarding.open = false; Onboarding.pending = true; Onboarding.key-due = Onboarding.nostr; Onboarding.key-quiet = Onboarding.nostr && !Onboarding.publish; Onboarding.answered = true; Onboarding.ways-due = true; Settings.save(); root.go-restore(); }
         }
         if root.page == 2: CreatePage {
             step: root.create-step;
@@ -1801,7 +1805,14 @@ export component App inherits Window {
         if root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && Marketplace.consent == 0 && !Theme.flow: PeopleOffer {}
         // 0.5.2A «Лента»: the first window leads through Tor, Nostr, the board and the exchange
         // 0.5.3: the three ways to pay on the new wallet, once, before the first window
-        if root.page == 1 && root.sheet == 0 && Onboarding.ways-due && !Marketplace.compose && Marketplace.consent == 0 && !ConnectionCheck.open: WaysSheet {
+        // 0.5.3B: first the interface and the card name, on a computer
+        if root.page == 1 && root.sheet == 0 && Onboarding.interface-due && !ConnectionCheck.open: InterfaceSheet {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+        }
+        if root.page == 1 && root.sheet == 0 && Onboarding.ways-due && !Onboarding.interface-due && !Marketplace.compose && Marketplace.consent == 0 && !ConnectionCheck.open: WaysSheet {
             x: 0px;
             y: 0px;
             width: root.width;
@@ -1813,7 +1824,7 @@ export component App inherits Window {
             open(n) => { root.quick-sheet(n); }
             make-key => { root.make-identity(); }
         }
-        if root.page == 1 && root.sheet == 0 && Welcome.open && !Onboarding.open && !Onboarding.ways-due && !Marketplace.compose && Marketplace.consent == 0 && !ConnectionCheck.open: WelcomeSheet {
+        if root.page == 1 && root.sheet == 0 && Welcome.open && !Onboarding.open && !Onboarding.ways-due && !Onboarding.interface-due && !Marketplace.compose && Marketplace.consent == 0 && !ConnectionCheck.open: WelcomeSheet {
             // the whole window: the card is centred on it, not on a part of it
             x: 0px;
             y: 0px;

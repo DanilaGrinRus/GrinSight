@@ -570,7 +570,6 @@ export component WalletSwitchSheet inherits Sheet {
 
 export component Login inherits Rectangle {
     in-out property <bool> options-open: false;
-    property <StartPanel> options-panel: network;
     in-out property <bool> testnet: false;
     in property <string> start-point;
     in property <string> own-nodes;
@@ -591,6 +590,8 @@ export component Login inherits Rectangle {
     // 0.4.9A: how Tor is reached, set before unlocking too
     in property <string> tor-way;
     callback tor();
+    // 0.5.3B: the window of choices of the first start, again
+    callback setup();
     in property <bool> profile-search-enabled;
     in-out property <bool> profile-search-open;
     in property <bool> profile-search-busy;
@@ -844,31 +845,18 @@ export component Login inherits Rectangle {
                 VerticalLayout {
                     padding: 8px;
                     spacing: 5px;
-                    StartTabs { enabled: !root.busy; selected <=> root.options-panel; }
-                    if root.options-panel == StartPanel.network && !Device.phone: LoginNetworkDescription {
+                    // 0.5.3B: the same window of choices as on the first start (Tor,
+                    // bridges, Nostr, how blocks load, and the network while there is
+                    // no wallet); updates left this list
+                    OptionRow {
                         enabled: !root.busy;
-                        fixed-network: root.has-profile && root.live;
-                        LoginNetworkMode { enabled: !root.busy; testnet <=> root.testnet; }
-                    }
-                    if root.options-panel == StartPanel.network && Device.phone: VerticalLayout {
-                        spacing: 6px;
-                        LoginNetworkDescription {
-                            enabled: !root.busy;
-                            fixed-network: root.has-profile && root.live;
-                            last: true;
-                        }
-                        LoginNetworkMode { enabled: !root.busy; testnet <=> root.testnet; }
-                    }
-                    // 0.4.9A: Tor and its bridges, chosen before the wallet is opened
-                    if root.options-panel == StartPanel.network: OptionRow {
-                        enabled: !root.busy;
-                        title: "Tor";
+                        title: @tr("Connection");
                         why: @tr("Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock.");
-                        note: root.tor-way;
-                        VerticalLayout { alignment: center; login-tor := Btn { enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Tor bridges"); clicked => { root.tor(); } } }
+                        note: root.tor-way + (root.has-profile && root.live ? "" : " · " + (root.testnet ? "Testnet" : "Mainnet"));
+                        VerticalLayout { alignment: center; login-tor := Btn { enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Connection"); clicked => { root.setup(); } } }
                     }
                     // one row and one window for both: they are set together (О34)
-                    if root.options-panel == StartPanel.network: OptionRow {
+                    OptionRow {
                         enabled: !root.busy;
                         title: @tr("Own nodes");
                         last: true;
@@ -876,7 +864,6 @@ export component Login inherits Rectangle {
                         note: root.start-point + "\n" + root.own-nodes;
                         VerticalLayout { alignment: center; Btn { enabled: !root.busy; text: @tr("Set"); clicked => { root.options(); } } }
                     }
-                    if root.options-panel == StartPanel.updates: ReleaseOption { enabled: !root.busy && ReleaseNews.available; }
                     if root.profile-search-enabled: VerticalLayout {
                         spacing: 5px;
                         Btn {

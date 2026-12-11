@@ -8162,3 +8162,6 @@ msgstr "見つけてほしい人は掲示板に連絡先を公開しています
 
 msgid "No one checks who is behind a name: compare the check words before you pay."
 msgstr "名前の裏に誰がいるかは誰も確認しません。支払う前に確認用の単語を照合してください。"
+
+msgid "It changes at once; you can change it later in Settings, Appearance."
+msgstr "すぐに切り替わります。後から設定の「外観」で変更できます。"

@@ -583,6 +583,14 @@ pub(super) fn unlocked(app: &App, status: HostStatus) {
 fn answer_from_onboarding(app: &App) {
     let onboarding = app.global::<crate::ui::Onboarding>();
     if !onboarding.get_pending() { return; }
+    // 0.5.3B: chosen again from the options of the password page for a wallet
+    // that has its connection already: the choices are taken as at a first start
+    if onboarding.get_redo() {
+        onboarding.set_redo(false);
+        if !app.global::<ConnectionCheck>().get_busy() {
+            STATE.with(|state| state.borrow_mut().setup = Some(SetupStage::Automatic));
+        }
+    }
     if STATE.with(|state| state.borrow().setup) != Some(SetupStage::Automatic) { return; }
     onboarding.set_pending(false);
     // the answers are used: they no longer wait in the settings file

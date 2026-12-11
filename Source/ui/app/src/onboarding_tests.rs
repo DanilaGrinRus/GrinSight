@@ -35,7 +35,6 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
     let onboarding = app.global::<Onboarding>();
     // a narrow window tall enough that the lowest switch is laid out: what is
     // scrolled away keeps its old state until it is drawn
-    // 0.5.3B: taller, for the interface and the name on the card above the switches
     for (width, height) in [(1100u32, 1000u32), (360, 1600)] {
         window.set_size(PhysicalSize::new(width, height));
         let paint = || {
@@ -91,8 +90,48 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
         press(&app, "Create a wallet")?;
         assert!(!onboarding.get_open() && onboarding.get_pending() && onboarding.get_key_due() && onboarding.get_key_quiet());
         assert!(onboarding.get_answered() && onboarding.get_ways_due());
+        // 0.5.3B: then, on a computer, the interface and the card name, before the three ways
+        assert!(onboarding.get_interface_due());
+        onboarding.set_interface_due(false);
     }
     assert_eq!(created.get(), 2);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_new_wallet_asks_the_interface_first_and_switches_it_at_once() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_new_wallet_asks_the_interface_first_and_switches_it_at_once")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.show()?;
+    window.set_size(PhysicalSize::new(1100, 760));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1100 * 760];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1100); });
+    };
+    let onboarding = app.global::<Onboarding>();
+    let theme = app.global::<crate::ui::Theme>();
+    onboarding.set_interface_due(true);
+    onboarding.set_ways_due(true);
+    app.set_page(1);
+    app.set_sheet(0);
+    paint();
+    assert!(shown(&app, "Which interface do you prefer?"));
+    assert!(!shown(&app, "Three ways to pay"));
+    press(&app, "Adaptive")?;
+    assert!(theme.get_flow());
+    press(&app, "Classic")?;
+    assert!(!theme.get_flow());
+    press(&app, "Done")?;
+    paint();
+    assert!(!onboarding.get_interface_due());
+    assert!(shown(&app, "Three ways to pay"));
     app.hide()?;
     Ok(())
 }

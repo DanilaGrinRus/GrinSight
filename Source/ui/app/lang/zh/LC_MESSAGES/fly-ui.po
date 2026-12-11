@@ -8162,3 +8162,6 @@ msgstr "想被找到的人会在看板上发布联系方式。开启看板即可
 
 msgid "No one checks who is behind a name: compare the check words before you pay."
 msgstr "没有人核实名字背后是谁：付款前请核对校验词。"
+
+msgid "It changes at once; you can change it later in Settings, Appearance."
+msgstr "立即切换；之后可在设置的“外观”中更改。"

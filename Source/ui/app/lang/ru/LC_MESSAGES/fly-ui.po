@@ -4307,3 +4307,6 @@ msgstr "Люди, которые хотят, чтобы их нашли, пуб�
 
 msgid "No one checks who is behind a name: compare the check words before you pay."
 msgstr "Никто не проверяет, кто стоит за именем: перед оплатой сверьте проверочные слова."
+
+msgid "It changes at once; you can change it later in Settings, Appearance."
+msgstr "Меняется сразу; потом его можно сменить в настройках, «Внешний вид»."

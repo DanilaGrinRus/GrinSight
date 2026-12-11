@@ -8162,3 +8162,6 @@ msgstr "찾아지기를 원하는 사람들은 게시판에 연락처를 올립�
 
 msgid "No one checks who is behind a name: compare the check words before you pay."
 msgstr "이름 뒤에 누가 있는지 아무도 확인하지 않습니다. 결제 전에 확인 단어를 대조하세요."
+
+msgid "It changes at once; you can change it later in Settings, Appearance."
+msgstr "바로 바뀝니다. 나중에 설정의 '모양'에서 바꿀 수 있습니다."

@@ -196,7 +196,7 @@ fn five_logo_taps_reveal_the_bear_den_without_unlocking() -> Result<(), Box<dyn 
 }
 
 #[test]
-fn login_options_offer_only_network_and_updates_on_desktop_and_phone() -> Result<(), Box<dyn std::error::Error>> {
+fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> Result<(), Box<dyn std::error::Error>> {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
     for (width, height) in [(1280, 960), (744, 521), (364, 521)] {
@@ -233,27 +233,30 @@ fn login_options_offer_only_network_and_updates_on_desktop_and_phone() -> Result
             }
         };
         assert_no_private_routes();
-        // on the large window the whole card is in view; on the small ones
-        // the Tor row may be below the fold, where the search does not reach
+        // 0.5.3B: no tabs and no updates here; «Connection» opens the window
+        // of choices of the first start, the network is chosen inside it
+        assert!(button(&app, "Updates").is_err());
+        assert!(ElementHandle::find_by_accessible_label(&app, "Check for new versions at startup").next().is_none());
+        button(&app, "Own nodes")?;
+        let setup = button(&app, "Connection")
+            .map_err(|_| TestFailure::new(format_args!("the connection row is missing from the login options at {width}x{height}")))?;
+        assert!(visible(&setup), "the connection row is outside {width}x{height}");
+        setup.invoke_accessible_default_action();
+        paint();
+        let onboarding = app.global::<crate::ui::Onboarding>();
+        assert!(onboarding.get_open() && onboarding.get_setup_only());
+        assert_eq!(onboarding.get_step(), 3);
+        assert!(button(&app, "I have the words").is_err());
         if width == 1280 {
-            let tor = button(&app, "Tor bridges")
-                .map_err(|_| TestFailure::new(format_args!("the Tor row is missing from the login options at {width}x{height}")))?;
-            assert!(visible(&tor), "the Tor row is outside {width}x{height}");
+            button(&app, "More")?.invoke_accessible_default_action();
+            paint();
+            button(&app, "Testnet")?.invoke_accessible_default_action();
+            assert!(app.get_testnet());
         }
-        button(&app, "Mainnet")?;
-        button(&app, "Testnet")?.invoke_accessible_default_action();
-        assert!(app.get_testnet());
-        button(&app, "Updates")?.invoke_accessible_default_action();
+        button(&app, "Done")?.invoke_accessible_default_action();
         paint();
-        assert!(button(&app, "Mainnet").is_err());
-        let update_switch = ElementHandle::find_by_accessible_label(&app, "Check for new versions at startup")
-            .find(|e| e.accessible_checkable() == Some(true));
-        assert!(update_switch.is_some(), "updates tab missing its control at {width}x{height}");
-        assert_no_private_routes();
-        button(&app, "Network")?.invoke_accessible_default_action();
-        paint();
-        button(&app, "Mainnet")?.invoke_accessible_default_action();
-        assert!(!app.get_testnet());
+        assert!(!onboarding.get_open() && !onboarding.get_setup_only());
+        assert!(onboarding.get_pending());
         assert!(ElementHandle::find_by_accessible_label(&app, "Check for new versions at startup").next().is_none());
         app.hide()?;
     }

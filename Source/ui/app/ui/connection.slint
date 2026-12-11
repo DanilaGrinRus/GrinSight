@@ -65,6 +65,8 @@ export global ConnectionCheck {
 // 0.5.3: which ways to reach Tor are checked: «Check all», or ticks
 export component WaysToCheck inherits VerticalLayout {
     in property <bool> enabled: true;
+    // 0.5.3B: one line of ticks, so the first-start choices fit on one screen
+    in property <bool> compact;
     spacing: 4px;
     HorizontalLayout {
         spacing: 8px;
@@ -81,10 +83,17 @@ export component WaysToCheck inherits VerticalLayout {
             }
         }
     }
-    WalletCheckBox { enabled: root.enabled; text: @tr("Tor directly"); checked <=> ConnectionCheck.try-direct; }
-    WalletCheckBox { enabled: root.enabled; text: @tr("obfs4 bridges"); checked <=> ConnectionCheck.try-obfs4; }
-    WalletCheckBox { enabled: root.enabled; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
-    WalletCheckBox { enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
+    if !root.compact: WalletCheckBox { enabled: root.enabled; text: @tr("Tor directly"); checked <=> ConnectionCheck.try-direct; }
+    if !root.compact: WalletCheckBox { enabled: root.enabled; text: @tr("obfs4 bridges"); checked <=> ConnectionCheck.try-obfs4; }
+    if !root.compact: WalletCheckBox { enabled: root.enabled; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
+    if !root.compact: WalletCheckBox { enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
+    if root.compact: HorizontalLayout {
+        spacing: 6px;
+        WalletCheckBox { enabled: root.enabled; text: @tr("Tor directly"); checked <=> ConnectionCheck.try-direct; }
+        WalletCheckBox { enabled: root.enabled; text: "obfs4"; checked <=> ConnectionCheck.try-obfs4; }
+        WalletCheckBox { enabled: root.enabled; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
+        WalletCheckBox { enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
+    }
     if !ConnectionCheck.try-any: Muted { text: @tr("Tick at least one way."); color: Theme.warn; font-size: 12px; }
 }
 

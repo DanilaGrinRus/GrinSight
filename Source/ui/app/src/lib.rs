@@ -403,16 +403,18 @@ const UI_FIELDS: &[&str] = &[
 /// service), then a 1 or 0 each for payments over Tor, the chain over Tor,
 /// bridges first, the Nostr key, the contact, blocks during the check, the
 /// questions of the first unlock still to answer, the key still to make and
-/// the three ways still to show. Nothing while nothing waits.
+/// the three ways still to show; 0.5.3B adds the interface still to ask and
+/// the choices made again for a wallet that exists. Nothing while nothing waits.
 fn first_start_word(onboarding: &ui::Onboarding<'_>) -> Option<String> {
-    if !(onboarding.get_pending() || onboarding.get_key_due() || onboarding.get_ways_due()) {
+    if !(onboarding.get_pending() || onboarding.get_key_due() || onboarding.get_ways_due() || onboarding.get_interface_due()) {
         return None;
     }
     let bit = |on: bool| if on { '1' } else { '0' };
     let mut word = onboarding.get_mode().clamp(0, 2).to_string();
     for on in [onboarding.get_payments_tor(), onboarding.get_chain_tor(), onboarding.get_bridges(),
         onboarding.get_nostr(), onboarding.get_publish(), onboarding.get_sync_now(),
-        onboarding.get_pending(), onboarding.get_key_due(), onboarding.get_ways_due()] {
+        onboarding.get_pending(), onboarding.get_key_due(), onboarding.get_ways_due(),
+        onboarding.get_interface_due(), onboarding.get_redo()] {
         word.push(bit(on));
     }
     Some(word)
@@ -420,7 +422,8 @@ fn first_start_word(onboarding: &ui::Onboarding<'_>) -> Option<String> {
 
 fn read_first_start(onboarding: &ui::Onboarding<'_>, word: &str) {
     let chars: Vec<char> = word.chars().collect();
-    if chars.len() != 10 || !matches!(chars[0], '0'..='2') || chars[1..].iter().any(|c| !matches!(c, '0' | '1')) {
+    // ten signs before 0.5.3B, twelve since
+    if !matches!(chars.len(), 10 | 12) || !matches!(chars[0], '0'..='2') || chars[1..].iter().any(|c| !matches!(c, '0' | '1')) {
         return;
     }
     let on = |i: usize| chars[i] == '1';
@@ -434,6 +437,8 @@ fn read_first_start(onboarding: &ui::Onboarding<'_>, word: &str) {
     onboarding.set_pending(on(7));
     onboarding.set_key_due(on(8));
     onboarding.set_ways_due(on(9));
+    onboarding.set_interface_due(chars.len() == 12 && on(10));
+    onboarding.set_redo(chars.len() == 12 && on(11));
     onboarding.set_key_quiet(on(8) && !on(5));
     onboarding.set_answered(true);
 }
@@ -573,7 +578,7 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     onboarding.set_key_due(true);
     onboarding.set_ways_due(true);
     assert!(app.global::<Settings>().invoke_save());
-    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=2111110111"));
+    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=211111011100"));
     let again = App::new()?;
     wire_settings(&again, Some(path.clone()));
     let restored = again.global::<ui::Onboarding>();

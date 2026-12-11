@@ -37,6 +37,14 @@ export global Onboarding {
     in-out property <bool> key-quiet;
     // after the first unlock: the three ways to pay, on this very wallet
     in-out property <bool> ways-due;
+    // 0.5.3B: the window opened again from the options of the password page:
+    // the choices only, then «Done»
+    in-out property <bool> setup-only;
+    // and the wallet that exists already takes them at its next unlock
+    in-out property <bool> redo;
+    // 0.5.3B: after a wallet was made or restored, on a computer: which
+    // interface, and the name on the contact card
+    in-out property <bool> interface-due;
     out property <bool> direct: root.mode == 1 || (root.mode == 2 && !root.payments-tor);
     out property <bool> chain: !root.direct && (root.mode == 0 || root.chain-tor);
 }
@@ -220,6 +228,9 @@ component Way inherits Rectangle {
 
 export component OnboardingWindow inherits Rectangle {
     in-out property <bool> testnet;
+    // 0.5.3B: a wallet exists and was made on its network: no choice of it here
+    in property <bool> fixed-network;
+    callback setup-done();
     callback create();
     callback restore();
     // the cards again (Onboarding.tour): they lead on to the setup step by step, or back out
@@ -232,15 +243,17 @@ export component OnboardingWindow inherits Rectangle {
         Onboarding.step == 0 ? (Settings.language == "ru" ? "Продолжить" : Settings.language == "de" ? "Weiter" : Settings.language == "fr" ? "Continuer"
             : Settings.language == "zh" ? "继续" : Settings.language == "ko" ? "계속" : Settings.language == "ja" ? "続ける" : "Continue")
         : Onboarding.step == 2 ? (Onboarding.card < 2 ? @tr("Next") : @tr("To the setup"))
+        : Onboarding.setup-only ? @tr("Done")
         : @tr("Create a wallet");
     function forward() {
         if Onboarding.step == 0 { Settings.select-language(Settings.language); Onboarding.step = 1; }
         else if Onboarding.step == 2 { if Onboarding.card < 2 { Onboarding.card += 1; } else if Onboarding.tour { root.finish(); } else { Onboarding.step = 3; } }
-        // 0.5.3B: the interface and the name on the card are kept now
-        else { Settings.save(); root.create(); }
+        else if Onboarding.setup-only { root.setup-done(); }
+        else { root.create(); }
     }
     function back() {
-        if Onboarding.step == 2 && Onboarding.card > 0 { Onboarding.card -= 1; }
+        if Onboarding.setup-only { Onboarding.setup-only = false; Onboarding.open = false; }
+        else if Onboarding.step == 2 && Onboarding.card > 0 { Onboarding.card -= 1; }
         else if Onboarding.tour { root.leave(); }
         else { Onboarding.step -= 1; }
     }
@@ -259,8 +272,7 @@ export component OnboardingWindow inherits Rectangle {
     TouchArea { }
     card := Rectangle {
         width: root.wide ? min(820px, root.width - 48px) : root.width;
-        // 0.5.3B: taller, for the interface and the card name on the step of choices
-        height: root.wide ? min(880px, root.height - 32px) : root.height;
+        height: root.wide ? min(720px, root.height - 32px) : root.height;
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
         background: Theme.bg;
@@ -413,18 +425,10 @@ export component OnboardingWindow inherits Rectangle {
                     }
 
                     if Onboarding.step == 3: VerticalLayout {
-                        spacing: 8px;
-                        // 0.5.3B: the interface first, on a computer; it can be changed in Settings
-                        if !Device.phone: Heading { text: @tr("Which interface do you prefer?"); font-size: 24px; wrap: word-wrap; }
-                        if !Device.phone: HorizontalLayout {
-                            spacing: 8px;
-                            Pick { big: true; title: @tr("Classic"); sub: @tr("classic: everything at hand on one screen"); chosen: !Theme.flow; clicked => { Theme.flow = false; } }
-                            Pick { big: true; title: @tr("Adaptive"); sub: @tr("minimal: one stream, commands and search across everything from one line"); chosen: Theme.flow; clicked => { Theme.flow = true; } }
-                        }
-                        // 0.5.3B: the name on the contact card, made up until it is given
-                        Field { label: @tr("Your name on the contact card"); text <=> Settings.card-name; }
-                        Rectangle { height: 1px; background: Theme.line; }
-                        Heading { text: @tr("How should the wallet go online?"); font-size: 24px; wrap: word-wrap; }
+                        spacing: 6px;
+                        // 0.5.3B: the interface and the card name are asked after the
+                        // wallet is made (InterfaceSheet); here only the connection, in one screen
+                        Heading { text: @tr("How should the wallet go online?"); font-size: 20px; wrap: word-wrap; }
                         if root.wide: HorizontalLayout {
                             spacing: 8px;
                             Pick { title: @tr("Everything through Tor"); sub: @tr("recommended"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
@@ -477,7 +481,7 @@ export component OnboardingWindow inherits Rectangle {
                             toggled => { Onboarding.bridges = !Onboarding.bridges; }
                         }
                         // 0.5.3: which ways are checked: all, or those ticked
-                        if !Onboarding.direct: WaysToCheck {}
+                        if !Onboarding.direct: WaysToCheck { compact: true; }
                         Rectangle { height: 1px; background: Theme.line; }
                         Check {
                             text: @tr("Create a Nostr key: one click");
@@ -506,8 +510,8 @@ export component OnboardingWindow inherits Rectangle {
                         HorizontalLayout {
                             spacing: 12px;
                             alignment: start;
-                            Btn { text: @tr("More"); kind: BtnKind.text; clicked => { root.more = !root.more; } }
-                            if root.more: Segmented {
+                            if !root.fixed-network: Btn { text: @tr("More"); kind: BtnKind.text; clicked => { root.more = !root.more; } }
+                            if root.more && !root.fixed-network: Segmented {
                                 Segment { row: 0; col: 0; text: "Mainnet"; selected: !root.testnet; clicked => { root.testnet = false; } }
                                 Segment { row: 0; col: 1; text: "Testnet"; selected: root.testnet; clicked => { root.testnet = true; } }
                             }
@@ -516,7 +520,7 @@ export component OnboardingWindow inherits Rectangle {
                 }
             }
             Rectangle { height: 1px; background: Theme.line; }
-            if Onboarding.step == 3: HorizontalLayout {
+            if Onboarding.step == 3 && !Onboarding.setup-only: HorizontalLayout {
                 padding-left: Device.phone ? 16px : 28px;
                 padding-right: Device.phone ? 16px : 28px;
                 padding-top: 10px;
@@ -531,7 +535,7 @@ export component OnboardingWindow inherits Rectangle {
                 if Onboarding.step == 2: Btn { text: @tr("Skip the cards"); kind: BtnKind.text; link-arrow: false; clicked => { if Onboarding.tour { root.finish(); } else { Onboarding.step = 3; } } }
                 Rectangle { horizontal-stretch: 1; }
                 if Onboarding.step >= 1: Btn { text: @tr("Back"); clicked => { root.back(); } }
-                if Onboarding.step == 3: Btn { text: @tr("I have the words"); clicked => { Settings.save(); root.restore(); } }
+                if Onboarding.step == 3 && !Onboarding.setup-only: Btn { text: @tr("I have the words"); clicked => { root.restore(); } }
                 // the greeting asks its own question: no main button there
                 if Onboarding.step != 1: Btn { kind: BtnKind.primary; min-width: 140px; text: root.forward-text; clicked => { root.forward(); } }
             }
@@ -547,7 +551,7 @@ export component OnboardingWindow inherits Rectangle {
                     spacing: 8px;
                     Btn { horizontal-stretch: 1; text: @tr("Back"); clicked => { root.back(); } }
                     if Onboarding.step == 2: Btn { horizontal-stretch: 2; text: @tr("Skip the cards"); clicked => { if Onboarding.tour { root.finish(); } else { Onboarding.step = 3; } } }
-                    if Onboarding.step == 3: Btn { horizontal-stretch: 2; text: @tr("I have the words"); clicked => { Settings.save(); root.restore(); } }
+                    if Onboarding.step == 3 && !Onboarding.setup-only: Btn { horizontal-stretch: 2; text: @tr("I have the words"); clicked => { root.restore(); } }
                 }
             }
         }
@@ -693,6 +697,44 @@ export component WaysSheet inherits Rectangle {
                 padding-bottom: 16px;
                 alignment: end;
                 Btn { kind: BtnKind.primary; min-width: 140px; text: @tr("Got it"); clicked => { root.done(); } }
+            }
+        }
+    }
+}
+
+// 0.5.3B: once, after a wallet was made or restored from the first-start
+// window, on a computer: which interface, switched at once as it is
+// picked, and the name on the contact card (made up until it is given).
+export component InterfaceSheet inherits Rectangle {
+    private property <bool> wide: root.width >= 640px;
+    function done() { Onboarding.interface-due = false; Settings.save(); }
+    background: #05060899;
+    accessible-role: groupbox;
+    accessible-label: @tr("Which interface do you prefer?");
+    TouchArea { }
+    Rectangle {
+        width: root.wide ? min(720px, root.width - 48px) : root.width;
+        height: card.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.bg;
+        border-radius: root.wide ? Theme.corner(20px) : 0px;
+        border-width: root.wide ? 1px : 0px;
+        border-color: Theme.line-strong;
+        card := VerticalLayout {
+            padding: 28px;
+            spacing: 14px;
+            Heading { text: @tr("Which interface do you prefer?"); font-size: 26px; wrap: word-wrap; }
+            Muted { text: @tr("It changes at once; you can change it later in Settings, Appearance."); wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 10px;
+                Pick { big: true; title: @tr("Classic"); sub: @tr("classic: everything at hand on one screen"); chosen: !Theme.flow; clicked => { Theme.flow = false; } }
+                Pick { big: true; title: @tr("Adaptive"); sub: @tr("minimal: one stream, commands and search across everything from one line"); chosen: Theme.flow; clicked => { Theme.flow = true; } }
+            }
+            Field { label: @tr("Your name on the contact card"); text <=> Settings.card-name; }
+            HorizontalLayout {
+                alignment: end;
+                Btn { kind: BtnKind.primary; min-width: 160px; text: @tr("Done"); clicked => { root.done(); } }
             }
         }
     }
