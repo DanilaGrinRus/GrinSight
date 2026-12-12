@@ -579,7 +579,7 @@ export component IconBtn inherits Rectangle {
     height: self.width;
     border-radius: Theme.corner(12px);
     border-width: 1px;
-    property <bool> highlighted: root.enabled && (touch.has-hover || focus.has-focus);
+    out property <bool> highlighted: root.enabled && (touch.has-hover || focus.has-focus);
     border-color: root.highlighted ? (root.danger ? ButtonColors.danger : Theme.accent) : root.danger ? ButtonColors.danger-border : Theme.line;
     background: root.highlighted ? Theme.soft : Theme.card;
     accessible-role: button;

@@ -356,23 +356,17 @@ export component CommandPanel inherits Rectangle {
     }
 }
 
-// A small chip of the feed's filters
-component FilterPill inherits Rectangle {
-    in property <string> text;
-    in property <bool> on;
-    callback clicked;
-    height: 30px;
-    width: label.preferred-width + 26px;
-    border-radius: 15px;
-    background: root.on ? Theme.text : transparent;
-    border-width: root.on ? 0px : 1px;
-    border-color: Theme.line-strong;
-    accessible-role: button;
-    accessible-label: root.text;
-    accessible-checked: root.on;
-    accessible-action-default => { root.clicked(); }
-    label := Text { text: root.text; color: root.on ? Theme.bg : Theme.muted; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
-    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+// A second press clears this filter. Hover and focus alone never select it.
+component FilterPill inherits IconBtn {
+    in property <int> kind;
+    in-out property <int> selection;
+    private property <bool> active: root.selection == root.kind;
+    background: root.active ? Theme.accent : root.highlighted ? Theme.soft : Theme.card;
+    border-color: root.active || root.highlighted ? Theme.accent : Theme.line;
+    ink: root.active ? Theme.on-accent : transparent;
+    accessible-checkable: true;
+    accessible-checked: root.active;
+    clicked => { root.selection = root.active ? 0 : root.kind; }
 }
 
 // "Waits for you": a payment that needs the owner's word, light-edged

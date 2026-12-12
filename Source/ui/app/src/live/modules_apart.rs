@@ -627,6 +627,71 @@ mod tests {
     }
 
     #[test]
+    fn feed_filters_toggle_switch_and_clear_when_the_board_disappears() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::feed_filters_toggle_switch_and_clear_when_the_board_disappears")? {
+            return Ok(());
+        }
+        use i_slint_backend_testing::ElementHandle;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        crate::set_language(&app, "ru");
+        app.global::<Theme>().set_flow(true);
+        app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
+        app.set_page(1);
+        app.set_live(true);
+        app.set_balance("7.50".into());
+        app.set_network("TESTNET".into());
+        let m = app.global::<Marketplace>();
+        m.set_board_available(true);
+        let line = |who: &str, amount: &str, incoming: bool| crate::ui::OpLine {
+            who: who.into(), amount: amount.into(), day: "Сегодня".into(), incoming,
+            sub: "в блоке".into(), ..Default::default()
+        };
+        let incoming = line("Аня", "+2.00", true);
+        app.set_all_ops(crate::model(vec![line("Павел", "−1.00", false), incoming.clone()]));
+        app.show()?;
+        let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
+        main.set_size(slint::PhysicalSize::new(1280, 960));
+        frames(3);
+        let has = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+        assert!(!has("Всё"));
+        let filters = ["Входящие", "Исходящие", "Доска"];
+        let toggle = |label: &str| ElementHandle::find_by_accessible_label(&app, label)
+            .find(|e| e.accessible_checkable() == Some(true))
+            .ok_or_else(|| format!("missing filter {label}"));
+        for (click, selected) in [("", ""), ("Входящие", "Входящие"), ("Исходящие", "Исходящие"),
+                                  ("Исходящие", ""), ("Доска", "Доска"), ("Доска", ""), ("Входящие", "Входящие"), ("Входящие", "")] {
+            if !click.is_empty() {
+                toggle(click)?.invoke_accessible_default_action();
+                frames(2);
+            }
+            for label in filters {
+                assert_eq!(toggle(label)?.accessible_checked(), Some(label == selected), "{label} after {click}");
+            }
+            assert_eq!(has("Аня +2.00"), selected.is_empty() || selected == "Входящие");
+            assert_eq!(has("Павел −1.00"), selected.is_empty() || selected == "Исходящие");
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                let file = match selected { "" => "feed-all.bmp", "Входящие" => "feed-in.bmp", _ => continue };
+                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(file))?;
+            }
+        }
+        toggle("Доска")?.invoke_accessible_default_action();
+        frames(2);
+        m.set_board_available(false);
+        frames(3);
+        assert!(toggle("Доска").is_err() && has("Аня +2.00") && has("Павел −1.00"));
+        app.set_all_ops(crate::model(vec![incoming]));
+        toggle("Исходящие")?.invoke_accessible_default_action();
+        frames(2);
+        assert!(has("Ничего не найдено") && !has("Аня +2.00"));
+        toggle("Исходящие")?.invoke_accessible_default_action();
+        frames(2);
+        assert!(!has("Ничего не найдено") && has("Аня +2.00"));
+        app.hide()?;
+        Ok(())
+    }
+
+    #[test]
     fn activity_opens_the_named_module_without_consent_or_reading_another_feed() -> Result<(), Box<dyn std::error::Error>> {
         if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::activity_opens_the_named_module_without_consent_or_reading_another_feed")? {
             return Ok(());
