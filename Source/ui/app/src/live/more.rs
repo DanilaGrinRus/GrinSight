@@ -23,7 +23,11 @@ pub(super) fn wire_more(app: &App) {
         app.set_chat_error(SharedString::new());
         app.set_chat_lines(model(Vec::new()));
         app.set_chat_can_write(ready);
-        if !inline {
+        if inline {
+            // A chat opened from the separate address book replaces the
+            // inline board before the duplicate window can disappear.
+            app.global::<crate::ui::Marketplace>().set_tab(0);
+        } else {
             app.set_page(4);
         }
         apart::close_duplicate(&app.get_chat_key());

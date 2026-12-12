@@ -553,6 +553,7 @@ pub(super) fn wire(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         let Some(key) = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).map(|c| c.key.clone()))) else { return };
         let Some(client) = client() else { return };
+        let cleared_key = key.clone();
         let words = tr("I cleared our conversation history on my side.", "Я очистил историю нашей переписки на своей стороне.");
         spawn(&app, move || {
             let done = client.call("paycore.messages.clear", json!({ "key": key }), QUICK);
@@ -561,13 +562,29 @@ pub(super) fn wire(app: &App) {
                 let _ = client.call("paycore.messages.send", json!({ "key": key, "text": words }), QUICK);
             }
             done
-        }, |app, out| {
-            if let Err(e) = out {
-                app.set_chat_error(say(&e).into());
+        }, move |app, out| {
+            match out {
+                Ok(_) => cleared_conversation(app, &cleared_key),
+                Err(e) => app.set_chat_error(say(&e).into()),
             }
             refresh(app);
         });
     });
+}
+
+// The core restarts this contact's session counter at zero. The next
+// incoming message may already have the same number as the old last one.
+pub(super) fn cleared_conversation(app: &App, key: &str) {
+    with(|f| {
+        f.seen.remove(key);
+        if let Some(rows) = &mut f.summaries { rows.retain(|row| row.key != key); }
+    });
+    if app.get_chat_key().as_str() == key {
+        app.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
+        app.set_chat_lines(model(Vec::new()));
+    }
+    apart::cleared(key);
+    notices::cleared(app, key);
 }
 
 #[cfg(test)]

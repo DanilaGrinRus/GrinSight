@@ -472,9 +472,15 @@ fn lookup_token() -> Arc<AtomicBool> {
     LOOKUPS.with(|token| token.borrow().clone())
 }
 
-fn cancel_lookups() {
+fn cancel_lookups(app: Option<&App>) {
     LOOKUPS.with(|token| token.replace(Arc::new(AtomicBool::new(false))).store(true, Ordering::Release));
     WEBTUNNEL_AFTER_TOR.store(false, Ordering::Release);
+    if let Some(app) = app {
+        let check = app.global::<ConnectionCheck>();
+        check.set_webtunnel_busy(false);
+        check.set_webtunnel_note(Default::default());
+        check.set_has_webtunnel(false);
+    }
 }
 
 // Release helpers use the same host-approved bridge recipe off the UI thread.
@@ -656,14 +662,24 @@ fn webtunnel_cache(scratch: &Path) -> PathBuf {
     scratch.join("connection-check").join("webtunnel-auto.txt")
 }
 
+// Cache files are only hints. Apply the same limits as on helper output,
+// including when the file grows after the metadata check.
+fn cached_text(path: &Path, limit: u64) -> Option<String> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > limit { return None; }
+    let mut text = String::new();
+    std::fs::File::open(path).ok()?.take(limit + 1).read_to_string(&mut text).ok()?;
+    (text.len() as u64 <= limit).then_some(text)
+}
+
 /// Fetched WebTunnel bridges kept, if fresh (a few days): the lines, and the country.
 fn kept_webtunnel(scratch: &Path) -> Option<(String, Option<String>)> {
     let path = webtunnel_cache(scratch);
-    let age = std::fs::metadata(&path).ok()?.modified().ok()?.elapsed().ok()?;
+    let age = std::fs::symlink_metadata(&path).ok()?.modified().ok()?.elapsed().ok()?;
     if age > Duration::from_secs(3 * 24 * 3600) {
         return None;
     }
-    let text = std::fs::read_to_string(&path).ok()?;
+    let text = cached_text(&path, 64 * 1024)?;
     split_webtunnel(&text)
 }
 
@@ -822,10 +838,10 @@ fn refresh_webtunnel(app: &App, mode: Mode, bridges: &str) {
     let tried = scratch.join("connection-check").join("webtunnel-tried");
     let recent = std::fs::metadata(&tried).ok().and_then(|m| m.modified().ok()).and_then(|at| at.elapsed().ok())
         .is_some_and(|age| age < Duration::from_secs(24 * 3600));
-    if recent || private_dirs(&scratch.join("connection-check")).is_err() || write_private(&tried, b"").is_err() {
+    if recent || private_dirs(&scratch.join("connection-check")).is_err() {
         return;
     }
-    let country = std::fs::read_to_string(webtunnel_cache(&scratch)).ok()
+    let country = cached_text(&webtunnel_cache(&scratch), 64 * 1024)
         .and_then(|text| text.lines().find_map(|line| line.trim().strip_prefix("country=").map(str::to_owned)));
     let bridges = bridges.to_owned();
     let cancelled = lookup_token();
@@ -833,8 +849,12 @@ fn refresh_webtunnel(app: &App, mode: Mode, bridges: &str) {
     let worker = std::thread::Builder::new().name("webtunnel-refresh".into()).spawn(move || {
         let result = ask_webtunnel(&chain, &scratch, Some((mode, &bridges)), country.as_deref(), &cancelled);
         let _ = weak.upgrade_in_event_loop(move |app| {
-            app.global::<ConnectionCheck>().set_webtunnel_busy(false);
             if cancelled.load(Ordering::Acquire) { return; }
+            app.global::<ConnectionCheck>().set_webtunnel_busy(false);
+            // Interrupted lookups are not a failed day's attempt.
+            if !matches!(result, Err("another bridge request is active")) {
+                let _ = write_private(&tried, b"");
+            }
             if !preference_path().is_some_and(|path| crate::settings_directory(&path) == scratch) { return; }
             show_webtunnel(&app);
             if let Ok(lines) = result { fill_editor(&app, true, lines); }
@@ -867,12 +887,18 @@ fn webtunnel_words(scratch: &Path, kept: &Option<(String, Option<String>)>) -> S
         let words = fill(tr("WebTunnel: {} bridges kept for when Tor is blocked.", "WebTunnel: мостов в запасе на случай блокировки Tor: {}."), &[&count]);
         return match country { Some(c) => format!("{words} ({})", c.to_uppercase()), None => words };
     }
-    let last = std::fs::read_to_string(scratch.join("connection-check").join("webtunnel-last.txt")).unwrap_or_default();
+    let last = cached_text(&scratch.join("connection-check").join("webtunnel-last.txt"), 4096).unwrap_or_default();
     let why = last.splitn(3, " · ").nth(2).map(str::trim).unwrap_or("");
     if why.is_empty() || why == "bridges saved" {
         return tr("WebTunnel: no bridges kept yet.", "WebTunnel: мостов в запасе пока нет.").to_owned();
     }
-    fill(tr("WebTunnel: the last asking gave no bridges: {}", "WebTunnel: последний запрос не дал мостов: {}"), &[&why.chars().take(220).collect::<String>()])
+    let why = match why {
+        "no answer in time" | "no valid WebTunnel bridges" | "cannot save bridges"
+        | "cannot open helper folder" | "cannot save bridge recipe" | "could not start helper"
+        | "invalid bridge service response" | "no WebTunnel bridges returned" => why,
+        _ => bridge_failure(why),
+    };
+    fill(tr("WebTunnel: the last asking gave no bridges: {}", "WebTunnel: последний запрос не дал мостов: {}"), &[why])
 }
 
 /// 0.5.3B: what asking a Nostr name (Goblin's, NIP-05) needs, gathered on
@@ -1013,9 +1039,9 @@ fn fetch_webtunnel_now(app: &App) {
         let route = through_tor.as_ref().map(|(mode, recipe)| (*mode, recipe.as_ref()));
         let result = ask_webtunnel(&chain, &scratch, route, None, &cancelled);
         let _ = weak.upgrade_in_event_loop(move |app| {
+            if cancelled.load(Ordering::Acquire) { return; }
             let check = app.global::<ConnectionCheck>();
             check.set_webtunnel_busy(false);
-            if cancelled.load(Ordering::Acquire) { return; }
             if !preference_path().is_some_and(|path| crate::settings_directory(&path) == scratch) { return; }
             match result {
                 Ok(lines) => {
@@ -1414,8 +1440,8 @@ pub(super) fn stop(app: &App) {
     show(app);
 }
 
-pub(super) fn leave() {
-    cancel_lookups();
+pub(super) fn leave(app: Option<&App>) {
+    cancel_lookups(app);
     if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }
     cancel_checks();
     STATE.with(|state| {
@@ -1455,7 +1481,7 @@ fn publish_release_recipe() {
 }
 
 pub(super) fn forget_host(app: &App) {
-    cancel_lookups();
+    cancel_lookups(Some(app));
     if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }
     STATE.with(|state| *state.borrow_mut() = State::default());
     let check = app.global::<ConnectionCheck>();
@@ -1867,7 +1893,7 @@ pub(super) fn show(app: &App) {
 }
 
 pub(super) fn wire(app: &App, status: Option<HostStatus>) {
-    cancel_lookups();
+    cancel_lookups(Some(app));
     if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }
     STATE.with(|state| *state.borrow_mut() = State::default());
     let check = app.global::<ConnectionCheck>();
@@ -2005,7 +2031,7 @@ mod tests {
         tor::save(&bridge_file, Mode::Direct, "")?.checked()?;
         assert!(nip05_prepare().is_err());
         assert!(std::fs::read_to_string(&first.file)?.contains(WEBTUNNEL));
-        leave();
+        leave(None);
         assert!(first.cancelled.load(Ordering::Acquire));
         assert!(!lookup_token().load(Ordering::Acquire));
         drop(first);
@@ -2096,10 +2122,22 @@ mod tests {
         std::fs::File::options().write(true).open(&cache)?.set_modified(expired)?;
         assert_eq!(check.invoke_saved_webtunnel("keep".into()).as_str(), "keep");
         assert!(!check.get_has_webtunnel());
+        std::fs::write(&cache, format!("{WEBTUNNEL}\n{}", " ".repeat(65536)))?;
+        assert!(kept_webtunnel(scratch).is_none());
+        let last = scratch.join("connection-check").join("webtunnel-last.txt");
+        std::fs::write(last, format!("0 · tor · {WEBTUNNEL}"))?;
+        assert!(!webtunnel_words(scratch, &None).contains("example.org"));
         std::fs::write(cache, "webtunnel invalid")?;
         assert!(check.invoke_saved_webtunnel("".into()).is_empty());
         assert!(STATE.with(|cell| cell.borrow().check.is_none()));
+        let old = lookup_token();
+        asking_webtunnel(&app);
+        leave(Some(&app));
+        assert!(old.load(Ordering::Acquire));
+        assert!(!check.get_webtunnel_busy() && check.get_webtunnel_note().is_empty());
+        asking_webtunnel(&app);
         forget_host(&app);
+        assert!(!check.get_webtunnel_busy());
         Ok(())
     }
 

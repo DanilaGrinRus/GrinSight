@@ -250,8 +250,20 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         f.testnet = view.testnet;
         f.my_address = full;
         if let Ok(index) = usize::try_from(app.get_send_to()) {
-            if app.get_sheet() == 1 && f.contacts.get(index).map(|c| (&c.key, c.glaux, c.needs_signed_invite)) != view.contacts.get(index).map(|c| (&c.key, c.glaux, c.needs_signed_invite)) {
+            // A refresh must not silently change the proof address or
+            // turn a reviewed contact payment into a manual payment.
+            fn destination(c: &ContactRec) -> (&str, Option<&str>, bool, bool) {
+                (&c.key, c.address.as_deref(), c.glaux, c.needs_signed_invite)
+            }
+            if app.get_sheet() == 1
+                && f.contacts.get(index).map(destination) != view.contacts.get(index).map(destination)
+            {
                 app.set_send_to(-1);
+                app.set_send_amount(SharedString::new());
+                app.set_send_quote_ready(false);
+                if !app.get_sheet_busy() {
+                    app.set_sheet_error(tr("Choose the original contact to send this payment again.", "Чтобы отправить платёж заново, выберите того же получателя.").into());
+                }
             }
         }
         if view.contacts_known {

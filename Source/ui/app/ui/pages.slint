@@ -551,6 +551,7 @@ export component ChatPage inherits Rectangle {
     property <bool> compact: root.width < 760px;
     property <bool> side-contacts: root.apart && root.width >= 720px;
     property <bool> picker-open;
+    changed side-contacts => { if root.side-contacts { root.picker-open = false; } }
     Ground { }
     VerticalLayout {
         // placed by hand: the page takes its size from what holds it (the
@@ -670,7 +671,7 @@ export component ChatPage inherits Rectangle {
                 vertical-stretch: 1;
                 horizontal-stretch: 1;
                 min-width: 0px;
-                can-read: !root.picker-open;
+                can-read: root.side-contacts || !root.picker-open;
                 flat: true;
                 name: root.name;
                 draft-key: root.peer-key;

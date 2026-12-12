@@ -115,7 +115,9 @@ fn memo_digits(memo: &str) -> Option<&str> {
 /// empty when the MEMO cannot be decimals of a GRIN amount.
 fn memo_amount(amount: &str, memo: &str) -> String {
     let Some(memo) = memo_digits(memo) else { return String::new() };
-    let whole: String = amount.split(['.', ',']).next().unwrap_or("").chars().filter(char::is_ascii_digit).collect();
+    let whole = amount.trim().split(['.', ',']).next().unwrap_or("")
+        .replace([' ', '\u{00A0}', '\u{202F}'], "");
+    if !whole.bytes().all(|b| b.is_ascii_digit()) { return String::new(); }
     let whole = whole.trim_start_matches('0');
     format!("{}.{memo}", if whole.is_empty() { "0" } else { whole })
 }
@@ -144,7 +146,7 @@ fn use_share(app: &App, typed: &str) -> bool {
         Ok(value) if value <= FULL_SHARE => value,
         Err(super::AmountError::Zero) => 0,
         _ => {
-            app.set_send_quote_ready(false);
+            clear(app, "");
             app.set_send_amount(SharedString::new());
             return false;
         }
@@ -156,7 +158,7 @@ fn use_share(app: &App, typed: &str) -> bool {
     let text: SharedString = if value > 0 { amount(value).into() } else { SharedString::new() };
     let include_fee = share == FULL_SHARE && value > 0 && !app.get_send_includes_fee();
     if include_fee || super::parse_amount(&app.get_send_amount()).ok() != Some(value) {
-        app.set_send_quote_ready(false);
+        clear(app, "");
     }
     if include_fee {
         app.set_send_includes_fee(true);
@@ -167,6 +169,7 @@ fn use_share(app: &App, typed: &str) -> bool {
 
 fn clear(app: &App, message: &str) {
     app.set_send_quote_ready(false);
+    app.set_send_quote_adjusted(SharedString::new());
     app.set_send_quote_line(SharedString::new());
     app.set_send_quote_note(message.into());
 }
@@ -288,12 +291,12 @@ fn show(app: &App, request: Request, quote: Quote) {
         String::new()
     };
     with(|f| {
-        f.send_fee.requested = Some(Request { entered: quote.entered, ..request });
+        f.send_fee.requested = Some(request);
         f.send_fee.shown = Some(quote);
     });
-    if resized {
-        app.set_send_amount(entered.into());
-    }
+    // A reply can arrive between keystrokes. Never rewrite the editable
+    // field or move its caret. The review step shows the adjusted figure.
+    app.set_send_quote_adjusted(if resized { entered.into() } else { SharedString::new() });
     app.set_send_quote_line(line.into());
     app.set_send_quote_note(note.into());
     app.set_send_quote_ready(true);
@@ -360,6 +363,21 @@ fn fee_edits_invalidate_the_previous_result_without_waiting() -> Result<(), Box<
     app.invoke_send_quote();
     assert!(!app.get_send_quote_ready() && app.get_send_quote_line().is_empty() && app.get_send_quote_note().is_empty());
     assert!(with(|f| f.send_fee.requested.is_none()));
+    app.set_send_includes_fee(false);
+    app.set_send_auto_fee(true);
+    app.set_send_amount("1,2".into());
+    app.invoke_send_quote();
+    let request = with(|f| f.send_fee.requested.clone()).ok_or("missing resize request")?;
+    show(&app, request, Quote { entered: 900_000_000, amount: 900_000_000, fee: 23_000_000, debit: 923_000_000 });
+    assert_eq!(app.get_send_amount().as_str(), "1,2");
+    assert_eq!(app.get_send_quote_adjusted().as_str(), "0.90");
+    let mut params = json!({"amount": "1200000000"});
+    assert!(approve(&app, 1_200_000_000, &mut params));
+    assert_eq!(params["expected_amount"], "900000000");
+    assert_eq!(params["expected_fee"], "23000000");
+    app.set_send_amount("1,23".into());
+    app.invoke_send_quote();
+    assert!(!app.get_send_quote_ready() && app.get_send_quote_adjusted().is_empty());
     close(&app);
     Ok(())
 }
@@ -390,6 +408,8 @@ fn limits_only_the_fraction_of_a_typed_or_pasted_amount() {
     assert_eq!(memo_amount("010", "1598438"), "10.1598438");
     assert_eq!(memo_amount("10", "1234567890"), "", "ten digits do not fit nine places");
     assert_eq!(memo_amount("10", "72a413"), "");
+    assert_eq!(memo_amount("1a2", "123"), "");
+    assert_eq!(memo_amount("10\u{202F}001.00", "03"), "10001.03");
     assert!(memo_matches("10.722413", "722413"));
     assert!(memo_matches("10,722413", "722413"));
     assert!(!memo_matches("10.7224130", "722413"), "a zero more is another amount to the exchange's eye");

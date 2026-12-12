@@ -984,6 +984,12 @@ fn a_secret_page_is_covered_until_the_window_is_closed_to_screenshots(
     app.set_page(1);
     pass(60);
 
+    let switch = app.global::<crate::ui::Commands>();
+    switch.set_switch_ask(2);
+    assert!(app.get_secret_on_screen());
+    switch.set_switch_ask(0);
+    assert!(!app.get_secret_on_screen());
+
     // A phone. A start is closed by the activity before the first frame, and
     // still the page of the password is covered until the activity says so.
     settings.set_screen_confirms(true);

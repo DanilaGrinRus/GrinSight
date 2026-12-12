@@ -1377,7 +1377,11 @@ export component SendSheet inherits Sheet {
     private property <bool> selected-delivery: root.contact-chosen && !root.by-hand && root.contact-reason == "";
     private property <bool> sign-automatically: Settings.auto-finalize-contacts;
     private property <bool> other-delivery: false;
-    changed to => { root.sign-automatically = Settings.auto-finalize-contacts; root.other-delivery = false; }
+    changed to => {
+        root.sign-automatically = Settings.auto-finalize-contacts;
+        root.other-delivery = false;
+        if root.stepped { root.step = 1; }
+    }
     in property <bool> retrying;
     in property <bool> contact-tor-wait;
     in property <bool> contact-transport-starting;
@@ -1389,14 +1393,24 @@ export component SendSheet inherits Sheet {
     in property <bool> quote-ready;
     in property <string> quote-line;
     in property <string> quote-note;
+    in property <string> quote-adjusted;
     pure callback limit-precision(string) -> string;
     // 0.5.3: an exchange that tells deposits apart by the decimals (Gate's MEMO)
     pure callback memo-amount(string, string) -> string;
     pure callback memo-matches(string, string) -> bool;
     property <bool> memo-open;
     property <string> memo;
-    private property <bool> memo-used: (root.to == -2 || root.to == -1) && root.memo-open && root.memo != "";
-    private property <bool> memo-good: !root.memo-used || root.memo-matches(root.amount, root.memo);
+    private property <bool> memo-used: (root.to == -2 || root.to == -1) && root.memo != "";
+    private property <bool> memo-good: !root.memo-used
+        || (!root.includes-fee && !root.auto-fee && root.memo-matches(root.amount, root.memo));
+    changed memo-used => {
+        if root.memo-used {
+            root.share = "";
+            root.share-valid = true;
+            root.includes-fee = false;
+            root.auto-fee = false;
+        }
+    }
     callback use-share(string) -> bool;
     private property <string> share;
     private property <bool> share-valid: true;
@@ -1404,9 +1418,10 @@ export component SendSheet inherits Sheet {
     private property <string> previous-amount;
     changed amount => { root.previous-amount = root.amount; }
     private property <string> share-base: root.picked-sum != "" ? root.picked-sum : root.spendable;
-    private property <bool> can-use-share: !root.busy && !root.picker-open
+    private property <bool> can-use-share: !root.busy && !root.picker-open && !root.memo-used
         && root.share-base != "" && root.share-base != "0.00" && root.share-base != "—";
     function choose-share(value: string) {
+        if !root.can-use-share { return; }
         root.share = value;
         root.share-valid = root.use-share(value);
     }
@@ -1625,7 +1640,7 @@ export component SendSheet inherits Sheet {
     // 0.5.3B: on the left, under the address it belongs to, not in the middle of the window
     if root.on1 && ((root.to == -2 || root.to == -1) && !root.retrying && !root.listing): HorizontalLayout {
       alignment: start;
-      Btn {
+      memo-toggle := Btn {
         size: S;
         kind: BtnKind.text;
         link-arrow: false;
@@ -1669,6 +1684,8 @@ export component SendSheet inherits Sheet {
         }
     }
     if root.on1 && (!Theme.instrument && root.to == -1): Muted { text: @tr("You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."); font-size: 12px; }
+    if root.on2 && (!root.on1 || !root.memo-open) && root.memo-used && root.memo-good: Text { text: @tr("The decimals of {} GRIN are your MEMO.", root.amount); color: Theme.state-ok; font-size: 13px; wrap: word-wrap; }
+    if root.on2 && (!root.on1 || !root.memo-open) && root.memo-used && !root.memo-good: Text { text: @tr("The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.on2: send-amount-field := Field {
         label: root.includes-fee ? @tr("Amount including fee, GRIN") : @tr("Amount, GRIN");
         hint: @tr("for example 1.5");
@@ -1709,6 +1726,7 @@ export component SendSheet inherits Sheet {
             enabled: root.can-use-share;
             text <=> root.share;
             filter-edit(value) => {
+                if !root.can-use-share { return root.share; }
                 let filtered = root.limit-precision(value);
                 root.share-valid = root.use-share(filtered);
                 return filtered;
@@ -1771,8 +1789,8 @@ export component SendSheet inherits Sheet {
                 words: @tr("Grin multiplies the transaction weight by the network fee rate. Weight is 1 per input, 21 per output and 3 per kernel. The wallet uses that rate. “Fee from amount” deducts the fee from what the recipient gets. “Automatic fee” reduces the amount if the available outputs cannot cover the payment and fee.");
             }
         }
-        flow-includes-fee := ToggleChip { text: @tr("Fee from amount"); selected: root.includes-fee; enabled: !root.busy; clicked => { root.includes-fee = !root.includes-fee; } }
-        flow-auto-fee := ToggleChip { text: @tr("Automatic fee"); selected: root.auto-fee; enabled: !root.busy; clicked => { root.auto-fee = !root.auto-fee; } }
+        flow-includes-fee := ToggleChip { text: @tr("Fee from amount"); selected: root.includes-fee; enabled: !root.busy && !root.memo-used; clicked => { root.includes-fee = !root.includes-fee; } }
+        flow-auto-fee := ToggleChip { text: @tr("Automatic fee"); selected: root.auto-fee; enabled: !root.busy && !root.memo-used; clicked => { root.auto-fee = !root.auto-fee; } }
     }
     // the outputs on a line of their own: the three did not fit in one
     if root.on2 && (Theme.flow && !root.compact): HorizontalLayout {
@@ -1812,14 +1830,14 @@ export component SendSheet inherits Sheet {
             send-includes-fee-toggle := WalletCheckBox {
                 text: @tr("Fee from amount");
                 detail: Theme.instrument ? @tr("the recipient gets the amount minus the fee") : "";
-                enabled: !root.busy;
+                enabled: !root.busy && !root.memo-used;
                 checked <=> root.includes-fee;
             }
             if Theme.instrument: Rectangle { height: 1px; background: Theme.line; }
             send-auto-fee-toggle := WalletCheckBox {
                 text: @tr("Automatic fee");
                 detail: Theme.instrument ? @tr("lower the amount if the outputs are not enough") : "";
-                enabled: !root.busy;
+                enabled: !root.busy && !root.memo-used;
                 checked <=> root.auto-fee;
             }
             if Theme.instrument: Rectangle { height: 1px; background: Theme.line; }
@@ -1947,7 +1965,7 @@ export component SendSheet inherits Sheet {
                 HorizontalLayout {
                     alignment: center;
                     spacing: 8px;
-                    Text { text: root.amount; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 40px; font-weight: 600; vertical-alignment: bottom; }
+                    Text { text: root.quote-adjusted != "" ? root.quote-adjusted : root.amount; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 40px; font-weight: 600; vertical-alignment: bottom; }
                     Text { text: "GRIN"; color: Theme.muted; font-size: 18px; vertical-alignment: bottom; }
                 }
             }
@@ -1958,6 +1976,7 @@ export component SendSheet inherits Sheet {
                 wrap: word-wrap;
                 horizontal-alignment: center;
             }
+            if root.quote-ready && root.quote-note != "": Muted { text: root.quote-note; wrap: word-wrap; }
             VerticalLayout {
                 spacing: 6px;
                 HorizontalLayout { Muted { text: @tr("Fee from amount"); font-size: 13px; horizontal-stretch: 1; } Text { text: root.includes-fee ? @tr("yes") : @tr("no"); color: Theme.text; font-size: 13px; } }
@@ -2018,7 +2037,7 @@ export component SendSheet inherits Sheet {
         busy: root.busy;
         busy-text: @tr("Preparing…");
         text: root.to == -1 ? @tr("Make the Slatepack text")
-            : Theme.instrument && root.quote-ready && root.amount != "" ? @tr("Send {} GRIN", root.amount) : @tr("Send");
+            : Theme.instrument && root.quote-ready && root.amount != "" ? @tr("Send {} GRIN", root.quote-adjusted != "" ? root.quote-adjusted : root.amount) : @tr("Send");
         enabled: root.can-prepare;
         opacity: root.can-prepare ? 1.0 : 0.65;
         clicked => { if (root.can-prepare) { root.prepare(root.amount, root.to, root.address, root.selected-delivery && root.sign-automatically); } }

@@ -20,6 +20,10 @@ final class WalletChoice {
 
     static int number(byte[] content) {
         if (content == null || content.length == 0 || content.length > 8) return 1;
+        // Same ASCII whitespace as wallets.rs, without trimming NUL.
+        for (byte b : content) {
+            if (b < ' ' && b != '\t' && b != '\n' && b != '\r' && b != '\f') return 1;
+        }
         String text = new String(content, StandardCharsets.US_ASCII).trim();
         if (text.isEmpty() || text.length() > 2) return 1;
         for (int i = 0; i < text.length(); i++) {
@@ -36,7 +40,7 @@ final class WalletChoice {
 
     static String folder(File choice) {
         try {
-            if (!choice.isFile() || choice.length() > 8) return folder(1);
+            if (Files.isSymbolicLink(choice.toPath()) || !choice.isFile() || choice.length() > 8) return folder(1);
             return folder(number(Files.readAllBytes(choice.toPath())));
         } catch (IOException | SecurityException unreadable) {
             return folder(1);

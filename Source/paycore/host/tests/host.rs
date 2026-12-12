@@ -3960,13 +3960,32 @@ fn a_wallet_is_deleted_with_the_password_once_the_words_are_kept() -> TestResult
     let mut h = Proc::start(HOST_TEST, &t.0, "p", None)?;
     create(&mut h, "pw one", &[])?;
     h.ok("host.lock", json!({}))?;
-    let profile = t.0.join("p").join("profile.json");
+    let dir = t.0.join("p");
+    let profile = dir.join("profile.json");
+    let journal = std::fs::read_dir(&dir).checked()?.filter_map(Result::ok)
+        .find(|entry| entry.file_name().to_string_lossy().starts_with("wallet-")).checked()?.path();
+    let instance = journal.file_name().checked()?.to_str().checked()?.strip_prefix("wallet-").checked()?;
+    let senders = dir.join(format!("senders-{instance}"));
+    let other = dir.join(format!("senders-{}", "f".repeat(32)));
+    let marker = dir.join("password-change-pending");
+    let unrelated = dir.join("unrelated");
+    std::fs::write(&marker, b"").checked()?;
+    std::fs::write(&unrelated, b"unrelated").checked()?;
+    for path in [&senders, &other] {
+        std::fs::create_dir_all(path).checked()?;
+        std::fs::write(path.join("state.bin"), b"fixture").checked()?;
+    }
     assert_eq!(h.kind("host.profile.delete", json!({"password": "pw one"}))?, "invalid_params");
     assert_eq!(h.kind("host.profile.delete", json!({"password": "pw one", "words_kept": false}))?, "invalid_params");
     assert_eq!(h.kind("host.profile.delete", json!({"password": "nope", "words_kept": true}))?, "wrong_password");
     assert!(profile.exists(), "a refusal deleted nothing");
+    assert!(senders.join("state.bin").is_file() && marker.is_file());
     h.ok("host.profile.delete", json!({"password": "pw one", "words_kept": true}))?;
     assert!(!profile.exists());
+    assert!(!marker.exists());
+    assert_eq!(std::fs::read(unrelated).checked()?, b"unrelated");
+    assert!(!senders.exists(), "a deleted profile must not retain sender data");
+    assert!(other.join("state.bin").is_file(), "other instances must be left alone");
     assert_eq!(h.end()?, (0, String::new()));
     Ok(())
 }

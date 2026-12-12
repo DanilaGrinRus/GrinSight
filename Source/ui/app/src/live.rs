@@ -135,7 +135,7 @@ thread_local! {
 
 impl Drop for Live {
     fn drop(&mut self) {
-        connection::leave();
+        connection::leave(None);
         end_session(None);
         HOST.with(|h| drop(h.borrow_mut().take()));
     }
@@ -2498,8 +2498,9 @@ impl Live {
             // O70: no conversation stays on the screen behind a locked wallet
             apart::close_all();
             modules_apart::close_all();
-            connection::leave();
-            if let Some(app) = weak.upgrade() {
+            let window = weak.upgrade();
+            connection::leave(window.as_ref());
+            if let Some(app) = window {
                 app.set_bootstrap_submitting(false);
                 app.set_checkpoint_file_action(0);
                 checkpoint::show_status(&app, &checkpoint::Summary::default());

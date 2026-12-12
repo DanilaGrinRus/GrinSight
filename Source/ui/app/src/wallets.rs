@@ -113,7 +113,12 @@ pub(crate) fn saved_choice(first: &Path) -> Option<u32> {
         return None;
     }
     std::fs::read_to_string(file).ok()
-        .and_then(|text| text.trim().parse::<u32>().ok())
+        .and_then(|text| {
+            // Keep the window and Android's WalletChoice on the same profile.
+            let digits = text.trim_matches(|c: char| c.is_ascii_whitespace());
+            if digits.len() > 2 || !digits.bytes().all(|b| b.is_ascii_digit()) { return None; }
+            digits.parse::<u32>().ok()
+        })
         .filter(|number| (1..=MOST).contains(number))
 }
 
@@ -323,11 +328,13 @@ mod tests {
         assert_eq!(chosen(&first), 3);
         assert!(choose(&first, 0).is_err() && choose(&first, MOST + 1).is_err());
         assert_eq!(chosen(&first), 3);
-        for wrong in ["0", "21", "-2", "../x", "2 2", "", "999999999"] {
+        for wrong in ["0", "21", "-2", "+2", "002", "2\0", "../x", "2 2", "", "999999999"] {
             std::fs::write(root.path().join(CHOICE), wrong)?;
             assert!(saved_choice(&first).is_none());
             assert_eq!(chosen(&first), 1, "{wrong:?}");
         }
+        std::fs::write(root.path().join(CHOICE), "02\r\n")?;
+        assert_eq!(chosen(&first), 2);
         std::fs::write(root.path().join(CHOICE), " 2\n")?;
         assert_eq!(chosen(&first), 2);
         assert_eq!(std::fs::read_dir(root.path())?.count(), 1, "no temporary file is left behind");

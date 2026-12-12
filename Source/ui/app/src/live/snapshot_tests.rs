@@ -509,7 +509,50 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
     assert_eq!(activity.get_contacts(), 0);
     assert_eq!(activity.get_journal().row_count(), 3, "reading preserves the journal");
     assert_eq!(app.get_unread_contacts(), 1, "opening the journal does not read Bob's chat");
+    apply(&app, view(Some(vec![summary("Alice", 1, 7, 4), summary("Bob", 3, 8, 2)])));
+    for i in 3..=103 {
+        apply(&app, view(Some(vec![summary("Alice", 1, 7, 4), summary("Bob", i, 8, i)])));
+    }
+    notices::displayed(&app, "Bob", 103, 0);
+    assert_eq!(activity.get_contacts(), 1, "a full journal cannot read Alice's notice");
+    book::cleared_conversation(&app, "Alice");
+    assert_eq!(activity.get_contacts(), 0);
+    apply(&app, view(Some(vec![summary("Alice", 1, 9, 1)])));
+    assert_eq!(activity.get_contacts(), 1, "first arrival immediately after clearing");
+    assert_eq!(app.get_unread_contacts(), 1);
     app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn a_changed_proof_address_invalidates_the_contact_payment() -> Result<(), Box<dyn std::error::Error>> {
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let view = |address: &str| View {
+        contacts_known: true,
+        contacts: vec![ContactRec {
+            key: "Alice".into(), npub: String::new(), shown: "Alice".into(), raw_name: "Alice".into(),
+            glaux: false, needs_signed_invite: false, address: Some(address.into()), checked: false,
+            phrase: contact_phrase::Phrase::Unavailable,
+        }],
+        ..View::default()
+    };
+    apply(&app, view("first"));
+    app.set_sheet(1);
+    app.set_send_to(0);
+    app.set_send_amount("2".into());
+    app.set_send_quote_ready(true);
+    apply(&app, View::default());
+    apply(&app, view("first"));
+    assert_eq!(app.get_send_to(), 0);
+    assert_eq!(app.get_send_amount(), "2");
+    apply(&app, view("other"));
+    assert_eq!(app.get_send_to(), -1);
+    assert!(!app.get_send_quote_ready() && app.get_send_amount().is_empty());
+    assert!(!app.get_sheet_error().is_empty());
     Ok(())
 }
 

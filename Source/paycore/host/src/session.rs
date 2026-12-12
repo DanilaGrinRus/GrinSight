@@ -267,6 +267,7 @@ pub(crate) fn forget(
         glaux_dir(&places.profile, instance),
         crate::board::directory(&places.profile, instance),
         crate::chat_requests::directory(&places.profile, instance),
+        crate::senders::directory(&places.profile, instance),
         exchange_dir(&places.profile, instance),
         chain_dir(&places.profile, instance),
         chain_backups(&places.profile, instance),

@@ -19,14 +19,15 @@ struct Notice {
     at: u64,
     /// what pressing it opens: a contact's key, or nothing
     target: String,
-    // Cumulative incoming count covered by this chat notice, until seen.
-    pending_through: Option<u64>,
 }
 
 #[derive(Default)]
 struct Notices {
     kinds: [Vec<Notice>; 3],
     unseen: [u32; 3],
+    // Bounded per contact. A busy conversation may evict a journal row,
+    // but it cannot mark somebody else's message as read.
+    pending: BTreeMap<String, Vec<u64>>,
     /// the unread count of each contact as last seen; None before the first look
     unread: Option<BTreeMap<String, i32>>,
     board_unseen: Option<i32>,
@@ -50,8 +51,13 @@ pub(super) fn note(app: &App, kind: usize, text: &str, target: &str) {
     } else { None };
     NOTICES.with(|n| {
         let mut n = n.borrow_mut();
+        if let Some(end) = pending_through {
+            let pending = n.pending.entry(target.to_owned()).or_default();
+            pending.push(end);
+            if pending.len() > MOST { pending.remove(0); }
+        }
         let list = &mut n.kinds[kind];
-        list.push(Notice { text: text.to_owned(), at: unix_now(), target: target.to_owned(), pending_through });
+        list.push(Notice { text: text.to_owned(), at: unix_now(), target: target.to_owned() });
         if list.len() > MOST { list.remove(0); }
         if !muted && kind != CONTACTS { n.unseen[kind] = n.unseen[kind].saturating_add(1); }
     });
@@ -64,7 +70,7 @@ fn show(app: &App) {
     NOTICES.with(|n| {
         let n = n.borrow();
         activity.set_book(i32::try_from(n.unseen[BOOK]).unwrap_or(i32::MAX));
-        let pending = n.kinds[CONTACTS].iter().filter(|row| row.pending_through.is_some()).count();
+        let pending: usize = n.pending.values().map(Vec::len).sum();
         activity.set_contacts(i32::try_from(pending).unwrap_or(i32::MAX));
         activity.set_board(i32::try_from(n.unseen[BOARD]).unwrap_or(i32::MAX));
         let rows: Vec<NoticeRow> = n.kinds[n.shown].iter().rev().map(|notice| NoticeRow {
@@ -79,9 +85,16 @@ fn show(app: &App) {
 /// The contacts as now shown: (key, name, unread, last words). A contact
 /// whose unread count grew makes a notice; the first look only remembers.
 pub(super) fn contacts(app: &App, now: &[(String, String, i32, String)]) {
+    let mut pruned = false;
     let fresh: Vec<(String, String)> = NOTICES.with(|n| {
         let mut n = n.borrow_mut();
-        let before = n.unread.replace(now.iter().map(|(key, _, unread, _)| (key.clone(), *unread)).collect());
+        let current: BTreeMap<_, _> = now.iter().map(|(key, _, unread, _)| (key.clone(), *unread)).collect();
+        let previous = n.pending.len();
+        n.pending.retain(|key, _| current.get(key).is_some_and(|&count| count > 0));
+        let journal_len = n.kinds[CONTACTS].len();
+        n.kinds[CONTACTS].retain(|row| current.contains_key(&row.target));
+        pruned = n.pending.len() != previous || n.kinds[CONTACTS].len() != journal_len;
+        let before = n.unread.replace(current);
         let Some(before) = before else { return Vec::new() };
         now.iter().filter(|(key, _, unread, _)| *unread > before.get(key).copied().unwrap_or(0))
             .map(|(key, name, _, last)| {
@@ -89,6 +102,7 @@ pub(super) fn contacts(app: &App, now: &[(String, String, i32, String)]) {
                 (key.clone(), text)
             }).collect()
     });
+    if pruned && fresh.is_empty() { show(app); }
     for (key, text) in fresh {
         note(app, CONTACTS, &text, &key);
     }
@@ -102,16 +116,23 @@ pub(super) fn displayed(app: &App, key: &str, through: u64, remaining: i32) {
         if let Some(last) = n.unread.as_mut().and_then(|counts| counts.get_mut(key)) {
             *last = remaining;
         }
-        let mut changed = false;
-        for row in &mut n.kinds[CONTACTS] {
-            if row.target == key && row.pending_through.is_some_and(|end| end <= through) {
-                row.pending_through = None;
-                changed = true;
-            }
-        }
-        changed
+        let Some(pending) = n.pending.get_mut(key) else { return false };
+        let before = pending.len();
+        pending.retain(|&end| end > through);
+        before != pending.len()
     });
     if changed { show(app); }
+}
+
+/// Clear only this contact's previews and reset the notification baseline.
+pub(super) fn cleared(app: &App, key: &str) {
+    NOTICES.with(|n| {
+        let mut n = n.borrow_mut();
+        n.kinds[CONTACTS].retain(|notice| notice.target != key);
+        n.pending.remove(key);
+        if let Some(last) = n.unread.as_mut() { last.remove(key); }
+    });
+    show(app);
 }
 
 /// The board's count of replies not seen; a rise makes a notice.
@@ -163,7 +184,7 @@ pub(super) fn wire(app: &App) {
             let mut n = n.borrow_mut();
             n.unseen[kind] = 0;
             if kind == CONTACTS {
-                for row in &mut n.kinds[CONTACTS] { row.pending_through = None; }
+                n.pending.clear();
             }
             n.shown = kind;
         });

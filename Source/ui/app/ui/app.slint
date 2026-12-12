@@ -40,6 +40,7 @@ export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, New
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps }
 export { ContactPayment, GoblinRow }
+import { Activity } from "activity.slint";
 export { Activity, NoticeRow } from "activity.slint";
 export { StandardKeys }
 export { Commands, CommandHit, Welcome, Onboarding }
@@ -325,6 +326,7 @@ export component App inherits Window {
     in-out property <bool> send-quote-ready;
     in property <string> send-quote-line;
     in property <string> send-quote-note;
+    in property <string> send-quote-adjusted;
     changed send-amount => { root.send-quote(); }
     changed send-includes-fee => { root.send-quote(); }
     changed send-auto-fee => { root.send-quote(); }
@@ -377,10 +379,11 @@ export component App inherits Window {
     out property <bool> board-thread-visible: root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && !Marketplace.apart-open
         && Marketplace.thread-listing != "" && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
         && Marketplace.consent == 0 && !WalletGuideData.open && !Help.open && !root.secret-covered;
-    out property <bool> chat-pane-visible: root.sheet == 0 && !root.secret-covered
+    out property <bool> chat-pane-visible: root.sheet == 0 && !root.secret-covered && !Wallets.renaming
         && !Help.open && !ReleaseNews.menu-open && !ConnectionCheck.open && !Settings.choose-language
         && !root.storage-check-open && root.menu-for < 0 && root.remove-asking < 0 && root.clear-asking < 0
         && (root.page == 4 || (root.page == 1 && root.chat-inline
+            && Activity.open < 0 && !ConnectionCheck.center-open && Commands.switch-ask <= 0 && !NewWallet.open
             && (Theme.instrument ? Marketplace.right == 0 : (!Marketplace.board-available || Marketplace.tab == 0))
             && !WalletGuideData.open && !Marketplace.modules-open && Marketplace.consent == 0
             && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
@@ -599,7 +602,7 @@ export component App inherits Window {
     out property <bool> secret-on-screen: root.page == 0 || root.page == 2 || root.page == 3
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26 || root.sheet == 27))
         || (root.page == 1 && root.sheet == 14)
-        || (root.page == 1 && NewWallet.open)
+        || (root.page == 1 && (NewWallet.open || (root.sheet == 0 && Commands.switch-ask > 0)))
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
         || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
         || (root.page == 1 && Marketplace.exchange-open && !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login)
@@ -1128,6 +1131,7 @@ export component App inherits Window {
             quote-ready: root.send-quote-ready;
             quote-line: root.send-quote-line;
             quote-note: root.send-quote-note;
+            quote-adjusted: root.send-quote-adjusted;
             outs: root.outs;
             picked-sum: root.picked-sum;
             picked-kept: root.picked-kept;

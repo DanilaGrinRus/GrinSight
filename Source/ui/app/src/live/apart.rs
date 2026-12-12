@@ -278,6 +278,17 @@ pub(super) fn close_duplicate(key: &str) {
     forget_where(|w| w.key == key && !w.window.get_busy() && !w.window.get_has_draft());
 }
 
+/// Discard the previous list and any still pending read, preserving drafts.
+pub(super) fn cleared(key: &str) {
+    OPEN.with(|o| {
+        for w in o.borrow_mut().iter_mut().filter(|w| w.key == key) {
+            w.applied_read = w.issued_read;
+            w.window.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
+            w.window.set_lines(model(Vec::new()));
+        }
+    });
+}
+
 /// Closes the windows of contacts that are deleted.
 pub(crate) fn close_keys(keys: &[String]) {
     for key in keys {
@@ -546,7 +557,11 @@ mod tests {
         let mut reordered = contacts();
         reordered.reverse();
         apply(&app, View { contacts_known: true, contacts: reordered, ..Default::default() });
+        app.set_page(1);
+        app.window().set_size(slint::PhysicalSize::new(1000, 740));
+        app.global::<crate::ui::Marketplace>().set_tab(2);
         app.invoke_open_chat(0);
+        assert_eq!(app.global::<crate::ui::Marketplace>().get_tab(), 0);
         assert_eq!(app.get_chat_key(), "Bob");
         assert!(!bob.window().is_visible());
         assert_eq!(keys(), ["Alice"]);
