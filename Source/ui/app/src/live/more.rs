@@ -11,6 +11,7 @@ pub(super) fn wire_more(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         let Some(c) = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).cloned())) else { return };
         // O63: on a wide window the conversation stays on the main screen
+        address_book::forget_return();
         let inline = app.get_chat_inline() && app.get_page() == 1;
         let ready = glaux::can_chat(&app, &c);
         let note = name_note(&c, ready);

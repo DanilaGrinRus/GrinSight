@@ -1151,21 +1151,21 @@ export component ContactsSheet inherits Sheet {
     property <string> keys;
     property <string> addresses;
     property <string> search;
-    title: @tr("All contacts");
-    Btn {
-        size: S;
-        text: @tr("Chat requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "");
-        enabled: !root.busy && !root.book-busy;
-        clicked => { ChatRequests.show(false); }
-    }
+    title: @tr("All contacts") + " · " + root.contacts.length;
+    close-icon: true;
     card-width: 620px;
-    // 0.5.2B-ref: the two things the owner can ask for again from here: the
-    // copy of the cards kept on Nostr relays, and the board with its names
-    if Marketplace.backup-available || Marketplace.board-enabled: HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        if Marketplace.backup-available: Btn { size: S; text: @tr("Look for a copy on Nostr"); clicked => { Marketplace.backup("look", false); } }
-        if Marketplace.board-enabled: Btn { size: S; enabled: !Marketplace.names-busy; text: @tr("Ask the board again"); clicked => { Marketplace.refresh-names(); } }
+    private property <bool> slim: Device.phone || root.width < 540px;
+    private property <bool> working: root.busy || root.book-busy;
+    if root.contacts.length > 0: Field {
+        input-label: @tr("Find a contact"); hint: @tr("Find by name");
+        text <=> root.search; input-height: 42px;
+    }
+    Btn {
+        size: S; leading-icon: FlowSigns.groups;
+        kind: ChatRequests.incoming.length > 0 ? BtnKind.primary : BtnKind.tonal;
+        text: @tr("Chat requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "");
+        enabled: !root.working;
+        clicked => { ChatRequests.show(false); }
     }
     if Marketplace.backup-available && Marketplace.backup-note != "": Muted { text: Marketplace.backup-note; wrap: word-wrap; }
     if Marketplace.backup-available && Marketplace.backup-found > 0: HorizontalLayout {
@@ -1182,51 +1182,87 @@ export component ContactsSheet inherits Sheet {
         Btn { size: S; kind: BtnKind.text; text: @tr("Keep"); clicked => { Marketplace.contact-update(u.key, false); } }
     }
     if root.contacts.length == 0: Muted { text: @tr("No contacts yet"); }
-    if root.contacts.length > 0: Field {
-        label: @tr("Find a contact");
-        hint: @tr("Find by name");
-        text <=> root.search;
-    }
     for c[i] in root.contacts: Rectangle {
         private property <bool> matches: root.search == "" || Find.matches(c.name, root.search);
         visible: self.matches;
-        min-height: !self.matches ? 0px : max(52px, contact-row.preferred-height);
-        max-height: self.matches ? 1000px : 0px;
-        // 0.5.3 (D2): rows as in Лента's list of people, in every interface
-        border-radius: 12px;
-        background: book-row.has-hover ? Theme.card : transparent;
-        // a press on the row opens the conversation, as in Лента
+        height: self.matches ? contact-row.preferred-height : 0px;
+        border-radius: Theme.corner(12px);
+        background: book-row.has-hover ? Theme.soft : Theme.bg;
+        border-width: 1px;
+        border-color: Theme.line;
+        clip: true;
         book-row := TouchArea {
+            enabled: !root.working && root.asking != i;
             mouse-cursor: pointer;
-            clicked => { Marketplace.panel = 0; Marketplace.tab = 0; root.chat(i); }
+            clicked => { root.chat(i); }
         }
-        contact-row := HorizontalLayout {
+        contact-row := VerticalLayout {
             visible: parent.matches;
-            padding: 8px;
-            spacing: 12px;
-            VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 36px; } }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                min-width: 0px;
-                Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-                if c.last != "": Text { text: c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
-                if c.checked || c.mismatch || c.phrase == 2 || c.phrase == 3: ContactState { c: c; show-tick: true; font-size: 12px; min-width: 0px; }
-                if c.traded: Muted { text: @tr("you have paid them: a payment is in a block"); font-size: 12px; wrap: Device.phone ? no-wrap : word-wrap; overflow: elide; min-width: 0px; }
+            padding: 10px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: root.slim ? 8px : 12px;
+                VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 38px; } }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    spacing: 3px;
+                    Text { text: c.name; color: Theme.text; font-size: 15px; font-weight: 700; overflow: elide; }
+                    if c.last != "": Text { text: c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
+                    if c.checked || c.mismatch || c.phrase == 2 || c.phrase == 3: ContactState { c: c; show-tick: true; font-size: 12px; min-width: 0px; }
+                    if c.traded: Muted { text: @tr("you have paid them: a payment is in a block"); font-size: 12px; wrap: word-wrap; min-width: 0px; }
+                }
+                if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
+                if root.asking != i: VerticalLayout {
+                    alignment: center;
+                    IconBtn { sign: Icons.send; ink: Theme.accent; enabled: !root.working; says: @tr("Open conversation with {}", c.name); clicked => { root.chat(i); } }
+                }
+                if root.asking != i: VerticalLayout {
+                    alignment: center;
+                    IconBtn { sign: Icons.trash; says: @tr("Delete") + " · " + c.name; enabled: !root.working; danger: true; clicked => { root.asking-all = false; root.asking = i; } }
+                }
             }
-            if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
-            if root.asking != i: VerticalLayout {
-                alignment: center;
-                IconBtn { sign: Icons.send; says: @tr("Open conversation with {}", c.name); clicked => { root.chat(i); } }
+            if root.asking != i && i < root.needs-signed-invite.length && root.needs-signed-invite[i]: Btn {
+                size: S; enabled: !root.working; text: @tr("Update invitation"); clicked => { root.renew(i); }
             }
-            if root.asking != i: VerticalLayout { alignment: center; Btn { kind: danger; size: S; text: @tr("Delete"); clicked => { root.asking = i; } } }
-            if i < root.needs-signed-invite.length && root.needs-signed-invite[i]: VerticalLayout {
-                alignment: center;
-                Btn { size: S; text: @tr("Update invitation"); clicked => { root.renew(i); } }
+            if root.asking == i: HorizontalLayout {
+                spacing: 8px;
+                Btn { danger-filled: true; enabled: !root.working; kind: danger; size: S; min-width: 0px; text: @tr("Delete with the conversation"); clicked => { root.asking = -1; root.remove(i); } }
+                Btn { size: S; text: @tr("No"); clicked => { root.asking = -1; } }
             }
-            if root.asking == i: VerticalLayout { alignment: center; Btn { danger-filled: true; kind: danger; size: S; text: @tr("Delete with the conversation"); clicked => { root.asking = -1; root.remove(i); } } }
-            if root.asking == i: VerticalLayout { alignment: center; Btn { size: S; text: @tr("No"); clicked => { root.asking = -1; } } }
         }
+    }
+    Rectangle { height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        spacing: 8px;
+        Icon { sign: FlowSigns.people; tint: Theme.accent; size: 18px; }
+        Heading { text: @tr("Address book"); font-size: 15px; horizontal-stretch: 1; }
+    }
+    if Marketplace.backup-available || Marketplace.board-enabled: HorizontalLayout {
+        spacing: 8px;
+        if Marketplace.backup-available: Btn { size: S; min-width: 0px; leading-icon: root.slim ? "" : Icons.relay; text: @tr("Look for a copy on Nostr"); enabled: !root.working; clicked => { Marketplace.backup("look", false); } }
+        if Marketplace.board-enabled: Btn { size: S; min-width: 0px; leading-icon: root.slim ? "" : Icons.retry; enabled: !Marketplace.names-busy && !root.working; text: @tr("Ask the board again"); clicked => { Marketplace.refresh-names(); } }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Btn {
+            size: S; min-width: 0px; leading-icon: "M 12 16 L 12 4 M 7 9 L 12 4 L 17 9 M 4 15 L 4 20 L 20 20 L 20 15";
+            kind: root.book-mode == 1 ? BtnKind.tonal : BtnKind.outline;
+            text: @tr("Save the book"); enabled: !root.working;
+            clicked => { root.adding = false; root.asking-all = false; root.book-mode = root.book-mode == 1 ? 0 : 1; }
+        }
+        Btn {
+            size: S; min-width: 0px; leading-icon: Icons.ask;
+            kind: root.book-mode == 2 ? BtnKind.tonal : BtnKind.outline;
+            text: @tr("Bring a book"); enabled: !root.working;
+            clicked => { root.adding = false; root.asking-all = false; root.book-mode = root.book-mode == 2 ? 0 : 2; }
+        }
+    }
+    Btn {
+        size: S; leading-icon: root.adding ? Icons.close : Icons.plus; enabled: !root.working;
+        text: root.adding ? @tr("Close the list to add") : @tr("Add a list");
+        clicked => { root.book-mode = 0; root.asking-all = false; root.adding = !root.adding; }
     }
     if root.adding: Muted { text: @tr("Message keys one a line; wallet addresses one a line, each on the line of its key (a line may be left empty). The contacts get the names “Contact 1”, “Contact 2”…"); font-size: 12px; }
     if root.adding: TextBox { label: @tr("Message keys (npub1…)"); hint: "npub1…"; text <=> root.keys; box-height: 90px; }
@@ -1289,21 +1325,22 @@ export component ContactsSheet inherits Sheet {
         }
     }
     if root.book-note != "": Text { text: root.book-note; color: root.book-good ? Theme.accent : Theme.warn; font-size: 14px; wrap: word-wrap; }
-    HorizontalLayout {
+    if root.contacts.length > 0 && !root.adding && root.book-mode == 0: VerticalLayout {
         spacing: 8px;
-        alignment: start;
-        Btn { text: @tr("Save the book"); clicked => { root.book-mode = root.book-mode == 1 ? 0 : 1; } }
-        Btn { text: @tr("Bring a book"); clicked => { root.book-mode = root.book-mode == 2 ? 0 : 2; } }
+        Rectangle { height: 1px; background: Theme.line; }
+        if !root.asking-all: HorizontalLayout {
+            alignment: end;
+            Btn {
+                size: S; kind: danger; danger-quiet: true; leading-icon: Icons.trash; text: @tr("Delete all"); enabled: !root.working;
+                clicked => { root.asking = -1; root.asking-all = true; }
+            }
+        }
+        if root.asking-all: HorizontalLayout {
+            spacing: 8px;
+            Btn { min-width: 0px; danger-filled: true; kind: danger; enabled: !root.working; text: @tr("Delete every contact and conversation"); clicked => { root.asking-all = false; root.remove-all(); } }
+            Btn { text: @tr("No"); clicked => { root.asking-all = false; } }
+        }
     }
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        Btn { text: root.adding ? @tr("Close the list to add") : @tr("Add a list"); clicked => { root.adding = !root.adding; } }
-        if root.contacts.length > 0 && !root.asking-all: Btn { kind: danger; text: @tr("Delete all"); clicked => { root.asking-all = true; } }
-        if root.asking-all: Btn { danger-filled: true; kind: danger; text: @tr("Delete every contact and conversation"); clicked => { root.asking-all = false; root.remove-all(); } }
-        if root.asking-all: Btn { text: @tr("No"); clicked => { root.asking-all = false; } }
-    }
-    Btn { text: @tr("Done"); clicked => { root.close(); } }
 }
 
 export component SyncStage inherits HorizontalLayout {

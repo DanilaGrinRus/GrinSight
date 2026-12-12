@@ -7,18 +7,22 @@ pub(super) fn show_wallets(app: &App) {
     let Some(first) = crate::wallets::first() else { return };
     let current = with(|f| f.profile.clone());
     let here = |number: u32| crate::wallets::folder(&first, number) == current;
-    let rows: Vec<crate::ui::WalletSlot> = crate::wallets::list(&first).iter().map(|slot| crate::ui::WalletSlot {
+    let (rows, unavailable): (Vec<_>, Vec<_>) = crate::wallets::list(&first).iter().map(|slot| crate::ui::WalletSlot {
         number: i32::try_from(slot.number).unwrap_or(0),
         testnet: slot.network.as_deref() == Some("test"),
         unavailable: slot.network.is_none(),
         current: here(slot.number),
-    }).collect();
+    }).partition(|slot| !slot.unavailable);
     let wallets = app.global::<crate::ui::Wallets>();
     let number = (1..=crate::wallets::MOST).find(|number| here(*number)).unwrap_or(1);
     wallets.set_current(i32::try_from(number).unwrap_or(1));
+    // Never choose another wallet or free a slot just because its profile cannot be read.
+    wallets.set_current_unavailable(unavailable.iter().any(|slot| slot.current));
+    wallets.set_unavailable_others(model(unavailable.into_iter()
+        .filter(|slot| !slot.current).map(|slot| slot.number).collect()));
     // the network of a wallet that exists was chosen when it was made
     if app.get_page() == 0 {
-        if let Some(slot) = rows.iter().find(|slot| slot.current && !slot.unavailable) {
+        if let Some(slot) = rows.iter().find(|slot| slot.current) {
             app.set_testnet(slot.testnet);
         }
     }

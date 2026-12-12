@@ -601,7 +601,7 @@ export component App inherits Window {
     // of another coin, and the form that takes the exchange's password.
     out property <bool> secret-on-screen: root.page == 0 || root.page == 2 || root.page == 3
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26 || root.sheet == 27))
-        || (root.page == 1 && root.sheet == 14)
+        || ((root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 14)
         || (root.page == 1 && (NewWallet.open || (root.sheet == 0 && Commands.switch-ask > 0)))
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
         || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
@@ -1336,7 +1336,7 @@ export component App inherits Window {
                 }
             }
         }
-        if root.page == 1 && root.sheet == 14: ContactsSheet {
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 14: ContactsSheet {
             contacts: root.contacts;
             needs-signed-invite: root.needs-signed-invite;
             note: root.contacts-note;

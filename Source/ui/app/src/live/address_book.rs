@@ -17,7 +17,7 @@ thread_local! {
     static ADDING: RefCell<std::collections::BTreeSet<String>> = const { RefCell::new(std::collections::BTreeSet::new()) };
     static OPEN: RefCell<Option<AddressBookWindow>> = const { RefCell::new(None) };
     // Only a sheet opened by this exact book may bring it back.
-    static GROUP_PARENT: RefCell<Option<slint::Weak<AddressBookWindow>>> = const { RefCell::new(None) };
+    static PARENT: RefCell<Option<(slint::Weak<AddressBookWindow>, Child)>> = const { RefCell::new(None) };
     // 0.5.3B: the people the window read itself, with this wallet's own contact
     static READ: RefCell<Vec<crate::ui::Listing>> = const { RefCell::new(Vec::new()) };
     // 0.5.3B: the state of Tor and of the board followed while the window is open
@@ -53,6 +53,12 @@ fn show_people(app: &App, w: &AddressBookWindow) {
         if !people.iter().any(|known| known.id == row.id) { people.push(row); }
     }
     people.retain(|row| !row.archived && !row.sold);
+    // Only the list preview is shortened. The board keeps the entire
+    // signed text. Its warning is shared by all rows at the bottom here.
+    for row in &mut people {
+        let preview = row.description.lines().next().unwrap_or_default();
+        row.description = preview.trim().into();
+    }
     // the own contact first: it says the publication stands
     people.sort_by_key(|row| !row.own);
     w.set_own_published(people.iter().any(|row| row.own));
@@ -190,6 +196,8 @@ fn begin_add(key: &str) -> bool {
 
 /// The main window's board, in its own window, at the people.
 fn open_board(app: &App, people: bool) {
+    // The native modules window is attached to the dashboard.
+    if app.get_page() != 1 { app.set_page(1); }
     let m = app.global::<Marketplace>();
     if people { m.set_people(true); m.invoke_choose_scope(false); }
     m.set_modules_view(1);
@@ -199,15 +207,20 @@ fn open_board(app: &App, people: bool) {
 
 /// Opens the window, or shows it again; `false` if none can be made here.
 pub(crate) fn open(app: &App) -> bool {
-    let shown = OPEN.with(|o| o.borrow().as_ref().map(|w| { w.set_contacts(app.get_contacts()); show_people(app, w); w.show().is_ok() }));
+    if PARENT.with_borrow(Option::is_some) { return true; }
+    let shown = OPEN.with_borrow(|o| o.as_ref().map(|w| {
+        sync_look(app, w);
+        w.set_contacts(app.get_contacts());
+        show_people(app, w);
+        if w.window().is_minimized() { w.window().set_minimized(false); }
+        w.show().is_ok()
+    }));
     if let Some(shown) = shown {
         super::marketplace::book_people(app, false);
         return shown;
     }
     let Ok(window) = AddressBookWindow::new() else { return false };
-    window.global::<Theme>().set_name(app.global::<Theme>().get_name());
-    window.global::<Theme>().set_flow(app.global::<Theme>().get_flow());
-    window.global::<Settings>().set_language(app.global::<Settings>().get_language());
+    sync_look(app, &window);
     window.global::<Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
     window.set_contacts(app.get_contacts());
     show_people(app, &window);
@@ -299,15 +312,15 @@ pub(crate) fn open(app: &App) -> bool {
             show_goblins(w);
         });
     });
-    let main = app.as_weak();
+    let connect = handoff(app, &window, Child::Board);
     window.on_connect(move |id, title| {
-        let Some(app) = main.upgrade() else { return };
+        let Some(app) = connect() else { return };
         open_board(&app, true);
         app.global::<Marketplace>().invoke_thread_open(id, title);
     });
-    let main = app.as_weak();
+    let publish = handoff(app, &window, Child::Board);
     window.on_publish(move || {
-        let Some(app) = main.upgrade() else { return };
+        let Some(app) = publish() else { return };
         open_board(&app, true);
         app.global::<Marketplace>().invoke_publish_contact();
     });
@@ -325,46 +338,35 @@ pub(crate) fn open(app: &App) -> bool {
             w.set_asking(false);
         });
     });
-    let main = app.as_weak();
+    let board = handoff(app, &window, Child::Board);
     window.on_board(move || {
-        let Some(app) = main.upgrade() else { return };
+        let Some(app) = board() else { return };
         open_board(&app, false);
     });
-    let main = app.as_weak();
+    let chat = handoff(app, &window, Child::Chat);
     window.on_chat(move |index| {
-        let Some(app) = main.upgrade() else { return };
-        if app.get_sheet() != 0 { app.set_sheet(0); }
-        app.invoke_open_chat(index);
-        let _ = app.show();
+        if let Some(app) = chat() { app.invoke_open_chat(index); }
     });
-    let main = app.as_weak();
+    let add = handoff(app, &window, Child::Sheet);
     window.on_add(move || {
-        let Some(app) = main.upgrade() else { return };
+        let Some(app) = add() else { return };
         super::card_ui::reset(&app);
         app.set_sheet_error(slint::SharedString::new());
         app.set_sheet(6);
-        let _ = app.show();
     });
-    let main = app.as_weak();
+    let all = handoff(app, &window, Child::Sheet);
     window.on_all(move || {
-        let Some(app) = main.upgrade() else { return };
+        let Some(app) = all() else { return };
         app.set_sheet_error(slint::SharedString::new());
         app.set_sheet(14);
-        let _ = app.show();
     });
-    let main = app.as_weak();
-    let own = window.as_weak();
+    let requests = handoff(app, &window, Child::Sheet);
     window.on_requests(move || {
-        let (Some(app), Some(w)) = (main.upgrade(), own.upgrade().filter(current)) else { return };
-        if open_sheet(&app, &w) {
-            app.global::<ChatRequests>().invoke_show(false);
-        }
+        if let Some(app) = requests() { app.global::<ChatRequests>().invoke_show(false); }
     });
-    let main = app.as_weak();
-    let own = window.as_weak();
+    let groups_window = handoff(app, &window, Child::Sheet);
     window.on_groups(move || {
-        let (Some(app), Some(w)) = (main.upgrade(), own.upgrade().filter(current)) else { return };
-        if !open_sheet(&app, &w) { return; }
+        let Some(app) = groups_window() else { return };
         let groups = app.global::<Groups>();
         if !groups.get_open() {
             groups.set_view(0);
@@ -374,6 +376,7 @@ pub(crate) fn open(app: &App) -> bool {
     let own = window.as_weak();
     window.window().on_close_requested(move || {
         if own.upgrade().filter(current).is_some() {
+            forget_return();
             WATCH.with(|t| t.borrow_mut().take());
             FOUND.with(|f| f.borrow_mut().take());
             OPEN.with(|o| o.borrow_mut().take());
@@ -389,7 +392,10 @@ pub(crate) fn open(app: &App) -> bool {
     let last_read = std::cell::Cell::new(std::time::Instant::now());
     timer.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(2), move || {
         let Some(app) = main.upgrade() else { return };
-        OPEN.with(|o| if let Some(w) = o.borrow().as_ref() { show_board_state(&app, w); });
+        return_to_book(&app);
+        let Some(w) = visible_book() else { return };
+        sync_look(&app, &w);
+        show_board_state(&app, &w);
         // Only read the host cache. The host controls the relay polling interval.
         if last_read.get().elapsed() >= std::time::Duration::from_secs(6) {
             last_read.set(std::time::Instant::now());
@@ -412,29 +418,85 @@ pub(crate) fn refresh(app: &App) {
     });
 }
 
-// A native window otherwise covers a sheet of the main window.
-fn open_sheet(app: &App, w: &AddressBookWindow) -> bool {
-    if !matches!(app.get_page(), 1 | 4 | 5) || app.global::<crate::ui::NewWallet>().get_open()
-        || app.global::<ChatRequests>().get_open() || app.global::<Groups>().get_open() {
-        return false;
-    }
-    if app.window().is_minimized() { app.window().set_minimized(false); }
-    if app.show().is_err() || w.hide().is_err() { return false; }
-    GROUP_PARENT.with(|parent| parent.replace(Some(w.as_weak())));
-    true
+fn sync_look(app: &App, book: &AddressBookWindow) {
+    let theme = app.global::<Theme>();
+    let ours = book.global::<Theme>();
+    ours.set_name(theme.get_name());
+    ours.set_tint(theme.get_tint());
+    ours.set_flow(theme.get_flow());
+    book.global::<Settings>().set_language(app.global::<Settings>().get_language());
+    book.global::<crate::ui::Device>().set_windows_font(app.global::<crate::ui::Device>().get_windows_font());
 }
 
-/// Restore the same book, including its search and selected tab.
-pub(super) fn return_from_groups() {
-    let parent = GROUP_PARENT.with(|p| p.take());
-    if let Some(w) = parent.and_then(|p| p.upgrade()).filter(current) {
+#[derive(Clone, Copy, PartialEq)]
+enum Child { Sheet, Board, Chat }
+
+fn visible_book() -> Option<AddressBookWindow> {
+    OPEN.with_borrow(|o| o.as_ref().filter(|w| w.window().is_visible()).map(ComponentHandle::clone_strong))
+}
+
+fn occupied(app: &App) -> bool {
+    !matches!(app.get_page(), 1 | 4 | 5) || app.get_sheet() != 0
+        || app.global::<crate::ui::NewWallet>().get_open()
+        || app.global::<ChatRequests>().get_open() || app.global::<Groups>().get_open()
+}
+
+// Showing a visible main window again does not raise it above a native book.
+// Keep the exact instance (and its search), never overwrite an existing form.
+fn handoff(app: &App, book: &AddressBookWindow, child: Child) -> impl Fn() -> Option<App> + 'static {
+    let main = app.as_weak();
+    let own = book.as_weak();
+    move || {
+        let app = main.upgrade()?;
+        let w = own.upgrade().filter(current)?;
+        if occupied(&app) || !w.window().is_visible() { return None; }
+        if app.window().is_minimized() { app.window().set_minimized(false); }
+        app.show().ok()?;
+        w.hide().ok()?;
+        if child != Child::Chat {
+            PARENT.with(|p| p.replace(Some((w.as_weak(), child))));
+        }
+        Some(app)
+    }
+}
+
+pub(super) fn forget_return() {
+    PARENT.with(|p| p.take());
+}
+
+pub(super) fn return_to_book(app: &App) {
+    let Some(child) = PARENT.with_borrow(|p| p.as_ref().map(|(_, child)| *child)) else { return };
+    if occupied(app) { return; }
+    let market = app.global::<Marketplace>();
+    if child == Child::Board && (market.get_apart_open() || market.get_modules_open()) { return; }
+    let parent = PARENT.with(|p| p.take());
+    if let Some(w) = parent.and_then(|(w, _)| w.upgrade()).filter(current) {
+        sync_look(app, &w);
         let _ = w.show();
     }
 }
 
+// Let Slint finish its own back navigation, e.g. 14 -> 6 -> 14.
+pub(super) fn sheet_changed(app: &App) {
+    if OPEN.with_borrow(Option::is_none) { return; }
+    let main = app.as_weak();
+    slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        let Some(app) = main.upgrade() else { return };
+        if app.get_sheet() != 0 && matches!(app.get_page(), 1 | 4 | 5) {
+            if let Some(w) = visible_book() {
+                if w.hide().is_ok() {
+                    PARENT.with(|p| p.replace(Some((w.as_weak(), Child::Sheet))));
+                }
+            }
+        } else {
+            return_to_book(&app);
+        }
+    });
+}
+
 /// The wallet locks or the main window goes.
 pub(crate) fn close() {
-    GROUP_PARENT.with(|parent| parent.take());
+    PARENT.with(|parent| parent.take());
     WATCH.with(|t| t.borrow_mut().take());
     READ.with(|read| read.borrow_mut().clear());
     FOUND.with(|f| f.borrow_mut().take());
@@ -512,10 +574,19 @@ mod tests {
     #[test]
     fn groups_hide_only_the_launching_book_and_never_restore_it_after_lock() -> Result<(), Box<dyn std::error::Error>> {
         use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        #[cfg(feature = "layout-audit")]
+        if !crate::package01_tests::in_layout_test_process("live::address_book::tests::groups_hide_only_the_launching_book_and_never_restore_it_after_lock")? {
+            return Ok(());
+        }
+        thread_local! {
+            static MADE: RefCell<Vec<std::rc::Rc<MinimalSoftwareWindow>>> = const { RefCell::new(Vec::new()) };
+        }
         struct Windows;
         impl slint::platform::Platform for Windows {
             fn create_window_adapter(&self) -> Result<std::rc::Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
-                Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+                let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+                MADE.with_borrow_mut(|v| v.push(window.clone()));
+                Ok(window)
             }
         }
         slint::platform::set_platform(Box::new(Windows))?;
@@ -525,13 +596,77 @@ mod tests {
         super::super::groups::wire(&app);
         super::super::chat_requests::wire(&app);
         let groups = app.global::<Groups>();
+        let weak = app.as_weak();
+        app.on_sheet_changed(move || {
+            if let Some(app) = weak.upgrade() { sheet_changed(&app); }
+        });
+        app.global::<Theme>().set_flow(true);
+        app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         assert!(open(&app));
         let book = OPEN.with(|o| o.borrow().as_ref().map(|w| w.clone_strong())).ok_or("book")?;
+        assert_eq!(book.global::<Theme>().get_tint(), crate::ui::Tint::Honey);
+        #[cfg(feature = "layout-audit")]
+        if let Some(folder) = std::env::var_os("GRINSIGHT_BOOK_SHOT") {
+            let folder = std::path::PathBuf::from(folder);
+            let windows = MADE.with_borrow(Clone::clone);
+            let main = windows.first().ok_or("main")?;
+            let small = windows.last().ok_or("book")?;
+            crate::set_language(&app, "ru");
+            crate::fill_sample(&app);
+            let m = app.global::<Marketplace>();
+            m.set_board_enabled(true);
+            m.set_board_phase("ready".into());
+            m.set_backup_available(true);
+            sync_look(&app, &book);
+            book.set_contacts(app.get_contacts());
+            set_people(&app, ["Мария", "Илья"].into_iter().map(|name| crate::ui::Listing {
+                title: name.into(), description: "Grin · Nostr\n\nNotice".into(), ..Default::default()
+            }).collect());
+            small.set_size(slint::PhysicalSize::new(464, 800));
+            slint::platform::update_timers_and_animations();
+            crate::snapshot::draw(small, &folder.join("book.bmp"))?;
+            main.set_size(slint::PhysicalSize::new(860, 820));
+            book.invoke_all();
+            slint::platform::update_timers_and_animations();
+            crate::snapshot::draw(main, &folder.join("contacts.bmp"))?;
+            app.set_sheet(0);
+            slint::platform::update_timers_and_animations();
+            return_to_book(&app);
+        }
+        // A UI turn for Slint's changed handler, then one for its deferred return.
+        let settle = || {
+            slint::platform::update_timers_and_animations();
+            slint::platform::update_timers_and_animations();
+        };
         book.set_section(1);
         book.set_goblin_query("alice".into());
         for page in [1, 4, 5] {
             app.set_page(page);
             assert!(book.window().is_visible());
+            book.invoke_all();
+            settle();
+            assert_eq!(app.get_sheet(), 14);
+            assert!(!book.window().is_visible());
+            let requests = app.global::<ChatRequests>();
+            requests.invoke_show(false);
+            requests.invoke_dismiss();
+            assert!(!book.window().is_visible(), "requests return to the list first");
+            app.set_sheet(6);
+            settle();
+            app.set_sheet(0);
+            settle();
+            assert_eq!(app.get_sheet(), 14);
+            assert!(!book.window().is_visible(), "closing an edit returns to the list");
+            app.set_sheet(0);
+            settle();
+            assert!(book.window().is_visible(), "all contacts closed on page {page}");
+            book.invoke_add();
+            settle();
+            assert_eq!(app.get_sheet(), 6);
+            assert!(!book.window().is_visible());
+            app.set_sheet(0);
+            settle();
+            assert!(book.window().is_visible(), "add closed on page {page}");
             book.invoke_groups();
             assert!(groups.get_open() && app.window().is_visible());
             assert!(!book.window().is_visible());
@@ -551,6 +686,18 @@ mod tests {
             assert!(book.window().is_visible());
             assert_eq!(book.get_goblin_query(), "alice");
         }
+        book.invoke_board();
+        let market = app.global::<Marketplace>();
+        assert!(market.get_modules_open() && !book.window().is_visible());
+        return_to_book(&app);
+        assert!(!book.window().is_visible());
+        market.set_modules_open(false);
+        return_to_book(&app);
+        assert!(book.window().is_visible());
+        book.invoke_chat(0);
+        return_to_book(&app);
+        assert!(!book.window().is_visible(), "chat stays in front");
+        assert!(open(&app));
         book.hide()?;
         groups.invoke_back();
         assert!(!book.window().is_visible(), "no second return");

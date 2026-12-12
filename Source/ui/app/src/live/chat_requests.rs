@@ -244,7 +244,7 @@ pub(super) fn wire(app: &App) {
             close_sheet(&app);
         }
         ui.set_composing(false);
-        address_book::return_from_groups();
+        address_book::return_to_book(&app);
     });
     ui.on_valid_limit(|s| parse_limit(&s).is_some());
     let weak = app.as_weak();

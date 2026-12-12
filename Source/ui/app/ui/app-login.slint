@@ -501,7 +501,7 @@ export component WalletChooser inherits VerticalLayout {
     if root.compact: HorizontalLayout {
         alignment: center;
         spacing: 10px;
-        Muted {
+        if !Wallets.current-unavailable: Muted {
             vertical-alignment: center;
             font-size: 13px;
             text: Wallets.title(Wallets.list.length == 1 ? Wallets.list[0].number : Wallets.current)
@@ -770,9 +770,17 @@ export component Login inherits Rectangle {
                 }
             }
             Rectangle { height: 8px; }
+            if root.live && Wallets.available && Wallets.current-unavailable: Text {
+                text: Wallets.title(Wallets.current) + " · " + @tr("This profile is unavailable");
+                accessible-label: self.text;
+                color: Theme.warn;
+                font-size: 14px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
             if root.note != "": Text {
                 // an empty place beside wallets that exist is not "no wallet on this device"
-                text: root.live && !root.has-profile && Wallets.list.length > 0 ? @tr("Wallet {} is not made yet: create it or restore it from words.", Wallets.current) : root.note;
+                text: root.live && !root.has-profile && !Wallets.current-unavailable && Wallets.list.length > 0 ? @tr("Wallet {} is not made yet: create it or restore it from words.", Wallets.current) : root.note;
                 color: Theme.muted;
                 font-size: 14px;
                 wrap: word-wrap;
@@ -865,7 +873,7 @@ export component Login inherits Rectangle {
             // restoring is seen without scrolling, whatever the options take
             if !root.has-profile || !root.live: Btn { enabled: !root.busy; text: Device.phone ? @tr("Restore from words") : @tr("Restore a wallet from words"); clicked => { root.restore(); } }
             // nothing to choose from while there is no wallet at all
-            if Wallets.available && root.live && (Wallets.list.length > 0 || Wallets.current > 1): WalletChooser {
+            if Wallets.available && root.live && (Wallets.list.length > 0 || Wallets.current > 1 || Wallets.current-unavailable || Wallets.archived.length > 0): WalletChooser {
                 enabled: !root.busy;
                 before-switch => { root.clear-login(); }
             }
@@ -874,6 +882,17 @@ export component Login inherits Rectangle {
                 VerticalLayout {
                     padding: 8px;
                     spacing: 5px;
+                    if root.live && Wallets.available && Wallets.unavailable-others.length > 0: VerticalLayout {
+                        padding: 8px;
+                        spacing: 6px;
+                        for number in Wallets.unavailable-others: Text {
+                            text: Wallets.title(number) + " · " + @tr("This profile is unavailable");
+                            accessible-label: self.text;
+                            color: Theme.muted;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                    }
                     // 0.5.3B: the same window of choices as on the first start (Tor,
                     // bridges, Nostr, how blocks load, and the network while there is
                     // no wallet); updates left this list

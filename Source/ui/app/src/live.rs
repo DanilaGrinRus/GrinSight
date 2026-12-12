@@ -1837,7 +1837,11 @@ fn install_rest(app: &App) {
         }
     });
     // any way a window is left, not only its own button: the same for the agreement
-    app.on_sheet_changed(drop_deferred);
+    let weak = app.as_weak();
+    app.on_sheet_changed(move || {
+        drop_deferred();
+        if let Some(app) = weak.upgrade() { address_book::sheet_changed(&app); }
+    });
 }
 
 /// 0.5.2B: an incoming payment or a request is no longer waited for. The

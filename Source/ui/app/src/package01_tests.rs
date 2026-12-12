@@ -253,6 +253,12 @@ fn the_rail_never_prompts_for_an_unavailable_wallet() -> Result<(), Box<dyn std:
     commands.invoke_ask_switch_wallet(2);
     assert_eq!(commands.get_switch_ask(), 0);
     assert!(!left.get());
+    // The stale destination is no longer counted by the chooser or the rail.
+    use slint::Model;
+    assert_eq!(wallets.get_list().row_count(), 1);
+    assert_eq!(wallets.get_unavailable_others().row_data(0), Some(2));
+    assert_eq!(wallets.get_current(), 1);
+    assert!(second.join("profile.json").is_file());
     app.hide()?;
     Ok(())
 }
@@ -311,6 +317,21 @@ fn changing_the_wallet_discards_the_previous_login() -> Result<(), Box<dyn std::
     assert!(app.get_login_error().is_empty());
     button(&app, "Unlock")?.invoke_accessible_default_action();
     assert_eq!(submitted.borrow().as_slice(), &[1, 0]);
+    // A stale second slot stays out of the chooser and appears as a non-actionable
+    // diagnostic only when Options is open.
+    wallets.set_list(crate::model(vec![
+        crate::ui::WalletSlot { number: 1, current: true, testnet: true, unavailable: false },
+    ]));
+    wallets.set_unavailable_others(crate::model(vec![2]));
+    let stale = "Second (2) · This profile is unavailable";
+    let warning = || ElementHandle::find_by_accessible_label(&app, stale).next().is_some();
+    assert!(!warning());
+    assert!(button(&app, "First (1) · Testnet ✓").is_err());
+    app.set_options_open(true);
+    assert!(warning() && button(&app, stale).is_err());
+    app.set_options_open(false);
+    assert!(!warning());
+    wallets.set_unavailable_others(crate::model(Vec::new()));
     // A lost slot preference must not leave the only usable row unclickable.
     wallets.set_list(crate::model(vec![
         crate::ui::WalletSlot { number: 2, current: false, testnet: true, unavailable: false },

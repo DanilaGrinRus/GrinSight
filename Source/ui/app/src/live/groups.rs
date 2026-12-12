@@ -551,7 +551,7 @@ pub(super) fn wire(app: &App) {
         let groups = app.global::<crate::ui::Groups>();
         groups.set_draft(SharedString::new());
         groups.set_view(0);
-        if !groups.get_open() { super::address_book::return_from_groups(); }
+        if !groups.get_open() { super::address_book::return_to_book(&app); }
     });
     let weak = app.as_weak();
     window.on_send(move |text| {

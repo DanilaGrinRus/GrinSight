@@ -101,7 +101,10 @@ export global Wallets {
     callback toggle-archived(int);
     // all of them (true) or those ticked
     callback bring-back(bool);
+    // Only usable profiles are offered. Keep unreadable folders for diagnostics.
     in-out property <[WalletSlot]> list;
+    in-out property <[int]> unavailable-others;
+    in-out property <bool> current-unavailable;
     // the number of the wallet this page opens; it may not exist yet
     in-out property <int> current: 1;
     // 0.5.3: the names the owner gave, by number (empty: none); the folders keep their numbers
