@@ -611,41 +611,7 @@ pub(super) fn wire_more(app: &App) {
             }
         });
     });
-    let weak = app.as_weak();
-    app.on_change_password(move |old, first, second| {
-        let Some(app) = weak.upgrade() else { return };
-        let mut old = old.to_string();
-        let mut first = first.to_string();
-        let mut second = second.to_string();
-        let problem = password_problem(&first, &second, false);
-        second.zeroize();
-        if let Some(problem) = problem {
-            old.zeroize();
-            first.zeroize();
-            app.set_sheet_error(problem.into());
-            return;
-        }
-        let Some(client) = client() else { return };
-        app.set_sheet_busy(true);
-        app.set_sheet_error(SharedString::new());
-        app.set_security_note(SharedString::new());
-        spawn(
-            &app,
-            move || {
-                let done = client.call_secrets("host.profile.change_password", json!({}), &[("password", &old), ("new_password", &first)], SLOW);
-                old.zeroize();
-                first.zeroize();
-                done
-            },
-            |app, out| {
-                app.set_sheet_busy(false);
-                match out {
-                    Ok(_) => app.set_security_note(tr("The password is changed.", "Пароль изменён.").into()),
-                    Err(e) => app.set_sheet_error(say(&e).into()),
-                }
-            },
-        );
-    });
+    password_change::wire(app);
     // Deleting the wallet (0.5.3): the password, and the owner's word that
     // the 24 words are written down - the window lets the button be pressed
     // only once that is marked; the host asks for the password either way.

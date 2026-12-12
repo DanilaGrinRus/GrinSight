@@ -83,6 +83,7 @@ export component App inherits Window {
     in property <string> own-nodes;
     in-out property <bool> options-open: false;
     in property <bool> profile-search-enabled;
+    in property <bool> profile-unavailable;
     in-out property <bool> profile-search-open;
     in property <bool> profile-search-busy;
     in property <string> profile-search-note;
@@ -784,6 +785,7 @@ export component App inherits Window {
             own-nodes: root.own-nodes;
             options-open <=> root.options-open;
             profile-search-enabled: root.profile-search-enabled;
+            profile-unavailable: root.profile-unavailable;
             profile-search-open <=> root.profile-search-open;
             profile-search-busy: root.profile-search-busy;
             profile-search-note: root.profile-search-note;

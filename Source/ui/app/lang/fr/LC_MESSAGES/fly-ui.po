@@ -8736,3 +8736,26 @@ msgstr "Utilisez alice ou alice@domain."
 #. runtime
 msgid "Withdrawal not confirmed"
 msgstr "Retrait de l’annonce non confirmé"
+
+#. runtime
+msgid "Could not save the change request. The password is unchanged."
+msgstr "Impossible d’enregistrer la demande. Le mot de passe reste inchangé."
+
+#. runtime
+msgid "Could not unlock the profile. Check the wallet, keyboard layout and spaces. The profile file may also be damaged."
+msgstr "Impossible de déverrouiller le profil. Vérifiez le portefeuille, la disposition du clavier et les espaces. Le fichier du profil est peut-être endommagé."
+
+#. runtime
+msgid "Password change unconfirmed. Try the new password first, then the previous one."
+msgstr "Changement de mot de passe non confirmé. Essayez le nouveau mot de passe, puis l’ancien."
+
+#. runtime
+msgid "Saved profile unavailable. Choose a profile in Options → Find profiles."
+msgstr "Profil enregistré indisponible. Sélectionnez un profil dans Options → Rechercher des profils."
+
+#. runtime
+msgid "The last wallet selection is unavailable. Check which wallet is selected before entering your password."
+msgstr "Le dernier portefeuille sélectionné est introuvable. Vérifiez le portefeuille sélectionné avant de saisir le mot de passe."
+
+msgid "Use the default wallet folder"
+msgstr "Utiliser le dossier de portefeuilles par défaut"

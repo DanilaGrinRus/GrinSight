@@ -27,6 +27,10 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 - **Privacy.** The old shared `goblin-names.txt` file is no longer read or written. Previously saved files remain on disk. Newly added Goblin names use the encrypted contact name. Name check results and activity notices are cleared on lock. Review proposed group membership before sending to a changed group.
 - Window fixes after 0.5.3A: groups and the address book from Прибор, "I have the words" leads to restoring, a short password in the new-wallet window, no endless "Opening…", the card name on the first start.
 
+## Login and profile selection
+
+The installed desktop app remembers the selected managed profile across restarts. It validates the profile and rollback guard again before opening. Explicit launch paths and portable wallets remain independent. The login form clears the previous input on switching wallets. A failed decryption can also indicate the wrong profile or damaged data. An interrupted password change leaves a reminder until a successful login.
+
 ## Tested, and not
 
 The review after b670013 included the host, bridge, chain, Tor and name resolution tests. The UI passed 310 tests in the regular run and 421 with layout checks enabled. These suites overlap. The board passed 12 tests, including refusal, silence and a lost acknowledgement on local relays.
@@ -65,6 +69,14 @@ Not tested: the other platforms on this source; the new parts of the window betw
 - **Восстановление копии.** При обычном импорте контактов настройки сохраняются. Отметку «Восстановить настройки из этого файла» ставьте только для своей копии. Она может изменить автоподписание, доставку и порог подтверждений. Перед шифрованием копии в «Моих реквизитах» кошелёк проверяет введённый пароль.
 - **Приватность.** Кошелёк больше не читает и не записывает общий файл `goblin-names.txt`. Уже созданный файл остаётся на диске. Новые Goblin-имена хранятся в зашифрованном имени контакта. Результаты сверок и уведомления очищаются при блокировке. Если участник предложил новый состав группы, перед отправкой нужно проверить получателей.
 - Исправления окна после 0.5.3A: группы и адресная книга из «Прибора», «У меня есть слова» ведёт к восстановлению, короткий пароль в окне нового кошелька, нет бесконечного «Открываю…», имя на визитке при первом запуске.
+
+## Вход и выбор профиля
+
+Установленная программа запоминает выбор через поиск профилей. При переключении очищаются поле пароля и предыдущая ошибка. Если файл не расшифровался, окно предлагает проверить профиль и ввод и предупреждает о возможном повреждении. При потере подтверждения смены пароля на следующем входе есть подсказка.
+
+Решение по хранению. В папке данных установленной программы selected-profile содержит только идентификатор управляемой папки либо default. Произвольные пути запрещены. Перед стартом повторно проверяются каталог, журнал и защита от отката. При недоступном выборе можно вернуться к основной папке отдельной кнопкой или заново выбрать профиль в поиске. При отсутствии отметки действует прежний выбор. Явные пути запуска и portable независимы от этой настройки.
+
+До запроса смены пароля в профиле создаётся пустая отметка password-change-pending. Она даёт только подсказку. Стирается при подтверждённом результате или успешном входе. Формат ключей и profile.json прежний. Критерии проверки включают потерю ответа, смену кошелька и повторное открытие при недоступном профиле.
 
 ## Проверено и не проверено
 

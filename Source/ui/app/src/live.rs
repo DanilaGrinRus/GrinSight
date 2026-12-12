@@ -61,6 +61,7 @@ mod apply_view;
 mod chat;
 mod sheets;
 mod more;
+mod password_change;
 mod network;
 mod wallet_open;
 mod host;
@@ -2291,6 +2292,7 @@ impl Live {
                 note(app, "There is no wallet on this computer yet.", "На этом компьютере кошелька ещё нет.");
             }
         }
+        if !unlocked && app.get_has_profile() { password_change::remind(app); }
         wire_create(app);
         wire_sheets(app);
         card_ui::wire_import(app);
@@ -2375,6 +2377,7 @@ impl Live {
                     }
                     match opened {
                         Ok(LoginOutcome::Unlocked(status)) => {
+                            password_change::unlocked();
                             with(|f| f.lock_unconfirmed = false);
                             app.set_login_note(SharedString::new());
                             open_after_refresh(app, status);
@@ -2532,6 +2535,7 @@ impl Live {
                     }
                     if receipt.is_ok() {
                         with(|f| f.lock_unconfirmed = false);
+                        password_change::remind(app);
                         switch_after_lock(app);
                     } else {
                         with(|f| { f.switch_to = None; f.switch_password = Zeroizing::new(String::new()); });

@@ -262,6 +262,62 @@ fn guard_directory_present(dir: &Path) -> io::Result<bool> {
 }
 
 impl ProfileSearch {
+    // Installed launches alone use this choice. Never use a path from
+    // preferences, nor allow a missing managed profile to select a neighbour.
+    pub(crate) fn remembered(os: &str) -> io::Result<Option<CollectedProfile>> {
+        Self::read_choice(Locations::from_environment(os)?)
+    }
+
+    fn read_choice(locations: Locations) -> io::Result<Option<CollectedProfile>> {
+        if !directory(&locations.data.new)? { return Ok(None); }
+        let file = locations.data.new.join("selected-profile");
+        let Some(meta) = metadata(&file)? else { return Ok(None) };
+        if link(&meta) || !meta.is_file() || meta.len() > 32
+            || ownership(&locations.data_owner)? != Ownership::Ours {
+            return Err(invalid_path());
+        }
+        let mut token = String::new();
+        File::open(file)?.take(33).read_to_string(&mut token)?;
+        if token == "default" { return Ok(None); }
+        if !id(&token) || !directory(&locations.managed())? { return Err(invalid_path()); }
+        let data = locations.managed().join(&token);
+        if !directory(&data)? { return Err(invalid_path()); }
+        let candidate = Self::candidate(&locations, data, true, true)?.ok_or_else(invalid_path)?;
+        let search = Self { locations, portable_data: None, candidates: vec![candidate] };
+        search.select(0).map(Some)
+    }
+
+    pub(crate) fn remember(&self, profile: &Path) -> io::Result<()> {
+        Self::write_choice(&self.locations, profile)
+    }
+
+    pub(crate) fn reset_choice(os: &str) -> io::Result<()> {
+        let l = Locations::from_environment(os)?;
+        Self::write_choice(&l, &l.data.new.join("profile"))
+    }
+
+    fn write_choice(l: &Locations, profile: &Path) -> io::Result<()> {
+        use std::io::Write;
+        let data = profile.parent().ok_or_else(invalid_path)?;
+        if profile != data.join("profile") || ownership(&l.data_owner)? != Ownership::Ours
+            || !directory(&l.data.new)? {
+            return Err(invalid_path());
+        }
+        let token = if data == l.data.new {
+            "default"
+        } else {
+            if data.parent() != Some(l.managed().as_path()) { return Err(invalid_path()); }
+            data.file_name().and_then(|name| name.to_str()).filter(|s| id(s)).ok_or_else(invalid_path)?
+        };
+        let mut tmp = tempfile::NamedTempFile::new_in(&l.data.new)?;
+        tmp.write_all(token.as_bytes())?;
+        tmp.as_file().sync_all()?;
+        tmp.persist(l.data.new.join("selected-profile")).map_err(|e| e.error)?;
+        #[cfg(unix)]
+        File::open(&l.data.new)?.sync_all()?;
+        Ok(())
+    }
+
     pub(crate) fn discover(os: &str, portable_data: Option<&Path>) -> io::Result<Self> {
         Self::scan(Locations::from_environment(os)?, portable_data)
     }
@@ -271,12 +327,6 @@ impl ProfileSearch {
         let actual_owner = locations.data_owner.canonicalize().ok();
         let guard_owned = ownership(&locations.guard_owner)? == Ownership::Ours;
         let mut roots = vec![(locations.data.old.clone(), false)];
-        // An explicit portable sibling is the only additional search root.
-        if let Some(portable) = portable_data.filter(|path| {
-            path.is_absolute() && path.file_name().is_some_and(|name| name == "data")
-        }) {
-            roots.push((portable.to_path_buf(), false));
-        }
         if data_owned && directory(&locations.data.new)? {
             roots.push((locations.data.new.clone(), true));
             let managed = locations.managed();
@@ -288,6 +338,13 @@ impl ProfileSearch {
                     }
                 }
             }
+        }
+        // The current directory may also be the installed data root.
+        // Classify managed paths before deduplicating portable siblings.
+        if let Some(portable) = portable_data.filter(|path| {
+            path.is_absolute() && path.file_name().is_some_and(|name| name == "data")
+        }) {
+            roots.push((portable.to_path_buf(), false));
         }
         let mut seen = Vec::new();
         let mut candidates: Vec<ProfileCandidate> = Vec::new();
@@ -630,6 +687,35 @@ mod tests {
             .position(|item| item.status == ProfileStatus::Collected)
             .ok_or_else(invalid_path)?;
         assert_eq!(reopened.select(picked)?.profile, result.profile);
+        reopened.remember(&result.profile)?;
+        assert_eq!(ProfileSearch::read_choice(l.clone())?.ok_or_else(invalid_path)?.profile, result.profile);
+        let marker = l.data.new.join("selected-profile");
+        assert_eq!(fs::read_to_string(&marker)?, PORTABLE);
+        assert!(reopened.remember(&portable.join("profile")).is_err());
+        for invalid in ["", "../other", "C:/other/profile", INSTALLED] {
+            fs::write(&marker, invalid)?;
+            assert!(ProfileSearch::read_choice(l.clone()).is_err());
+        }
+        reopened.remember(&result.profile)?;
+        fs::rename(l.guard.new.join(PORTABLE), l.guard.new.join("unavailable"))?;
+        assert!(ProfileSearch::read_choice(l.clone()).is_err());
+        ProfileSearch::write_choice(&l, &l.data.new.join("profile"))?;
+        assert!(ProfileSearch::read_choice(l)?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn current_installed_directory_is_not_a_portable_move_candidate() -> io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let l = Locations::windows(tmp.path());
+        claim(&l.data_owner)?;
+        profile(&l.data.new, INSTALLED, &INSTALLED_BYTES)?;
+        guard(&l.guard.new, INSTALLED)?;
+        let search = ProfileSearch::scan(l.clone(), Some(&l.data.new))?;
+        assert_eq!(search.candidates.len(), 1);
+        let selected = search.select(0)?;
+        search.remember(&selected.profile)?;
+        assert!(ProfileSearch::read_choice(l)?.is_none());
         Ok(())
     }
 

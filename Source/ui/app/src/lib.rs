@@ -1273,6 +1273,7 @@ pub struct Args {
     saved_wallet: bool,
     layout_notice: Option<app_layout::Notice>,
     layout_error: bool,
+    profile_choice_error: bool,
     update_failed: bool,
     #[cfg(windows)]
     update_start: bool,
@@ -1391,6 +1392,7 @@ fn portable(args: &mut Args) {
     let installed = !includes("--profile") && (installed_windows || cfg!(target_os = "macos")
         || (cfg!(target_os = "linux") && args.installed_layout));
     let selected_guard = !includes("--guard-dir");
+    args.installed_layout = installed && selected_guard;
     let layout = app_layout::desktop(std::env::consts::OS, installed, explicit("--profile").map(Path::new));
     args.host = Some(host);
     let mut defaults = Vec::new();
@@ -1420,6 +1422,29 @@ fn portable(args: &mut Args) {
         }
     }
     args.host_args.extend(defaults);
+    #[cfg(not(target_os = "android"))]
+    if args.installed_layout && layout.is_ok() {
+        match app_layout::ProfileSearch::remembered(std::env::consts::OS) {
+            Ok(None) => {}
+            Ok(Some(selected)) => {
+                if wallets::point(&mut args.host_args, &selected.profile) {
+                    guard_args(args, selected.guard);
+                    return;
+                }
+                args.profile_choice_error = true;
+            }
+            Err(_) => args.profile_choice_error = true,
+        }
+        if args.profile_choice_error {
+            // Keep search usable, but do not start another wallet, read its
+            // preferences or mark it as already selected.
+            if let Some(at) = args.host_args.iter().position(|a| a == "--profile") {
+                args.host_args.drain(at..at + 2);
+            }
+            args.layout_error = true;
+            return;
+        }
+    }
     match layout {
         Ok(layout) if selected_guard => guard_args(args, layout.guard),
         Ok(_) => {}
@@ -1589,6 +1614,13 @@ fn run_window(args: &Args) {
     app.set_nostr_on(!nostr_off());
     // The host lives as long as the window; dropping it locks the profile.
     let _live = match (&args.host, args.layout_error) {
+        (_, true) if args.profile_choice_error => {
+            fill_common(&app);
+            app.set_profile_unavailable(true);
+            app.set_live(true);
+            app.set_login_note(tr("Saved profile unavailable. Choose a profile in Options → Find profiles.", "Выбранный профиль недоступен. Откройте «Опции → Поиск профилей».").into());
+            None
+        }
         (_, true) => {
             fill_common(&app);
             app.set_live(true);
@@ -1617,7 +1649,7 @@ fn run_window(args: &Args) {
     }
     #[cfg(not(target_os = "android"))]
     if let Some(host) = &args.host {
-        live::profiles::wire(&app, host, &args.host_args);
+        live::profiles::wire(&app, host, &args.host_args, args.installed_layout);
     }
     // O56: a closed window means an ended program. Whatever is still at
     // work then - a thread, a child that will not go - gets a few seconds,

@@ -8,7 +8,7 @@ use super::*;
 pub(super) fn say(err: &CallError) -> String {
     match err {
         CallError::Rpc { name, message, .. } => match name.as_str() {
-            "wrong_password" => tr("Wrong password", "Пароль не подошёл").into(),
+            "wrong_password" => tr("Could not unlock the profile. Check the wallet, keyboard layout and spaces. The profile file may also be damaged.", "Не удалось открыть профиль. Проверьте кошелёк, раскладку и пробелы в пароле. Возможно, файл профиля повреждён.").into(),
             "wrong_words" => tr("The words do not match this wallet's. Nothing was deleted.", "Слова не совпали со словами этого кошелька. Ничего не удалено.").into(),
             "no_profile" => tr("There is no wallet in this folder", "В этом каталоге нет кошелька").into(),
             "profile_exists" => tr("There is a wallet here already — a new one is not made over it", "Здесь уже есть кошелёк — поверх него новый не создаётся").into(),

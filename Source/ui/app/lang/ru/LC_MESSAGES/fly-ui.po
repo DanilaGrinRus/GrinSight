@@ -4727,3 +4727,6 @@ msgstr "Восстановить настройки из этого файла"
 
 msgid "Tick your recipients. Each contact decides separately who receives their messages."
 msgstr "Отметьте получателей. Каждый участник сам выбирает, кому отправлять свои сообщения."
+
+msgid "Use the default wallet folder"
+msgstr "Открыть основную папку кошельков"

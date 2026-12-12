@@ -202,6 +202,79 @@ fn without_in_app_updates_the_release_page_is_offered() -> Result<(), Box<dyn st
 }
 
 #[test]
+fn changing_the_wallet_discards_the_previous_login() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::changing_the_wallet_discards_the_previous_login")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_has_profile(true);
+    let wallets = app.global::<crate::ui::Wallets>();
+    wallets.set_available(true);
+    wallets.set_names(crate::model(vec!["".into(), "First".into(), "Second".into()]));
+    wallets.set_list(crate::model(vec![
+        crate::ui::WalletSlot { number: 1, current: true, testnet: true, unavailable: false },
+        crate::ui::WalletSlot { number: 2, current: false, testnet: true, unavailable: false },
+    ]));
+    let picked = Rc::new(Cell::new(0));
+    let slot = picked.clone();
+    wallets.on_pick(move |number| slot.set(number));
+    let submitted = Rc::new(RefCell::new(Vec::new()));
+    let lengths = submitted.clone();
+    app.on_enter(move |value| lengths.borrow_mut().push(value.len()));
+    app.show()?;
+    window.set_size(PhysicalSize::new(1100, 900));
+    let type_one = || -> TestResult<()> {
+        slint::platform::update_timers_and_animations();
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1100 * 900];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1100); });
+        let field = element(&app, "Password", AccessibleRole::TextInput)?;
+        let at = field.absolute_position();
+        let size = field.size();
+        let position = LogicalPosition::new(at.x + size.width / 2., at.y + size.height / 2.);
+        let button = slint::platform::PointerEventButton::Left;
+        app.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+        app.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+        app.window().dispatch_event(WindowEvent::KeyPressed { text: "x".into() });
+        app.window().dispatch_event(WindowEvent::KeyReleased { text: "x".into() });
+        Ok(())
+    };
+    type_one()?;
+    button(&app, "Unlock")?.invoke_accessible_default_action();
+    assert_eq!(submitted.borrow().as_slice(), &[1]);
+    app.set_login_error("Previous login failed".into());
+    type_one()?;
+    // The mock handler does not complete the switch. No stale input may
+    // remain while the next host starts, or when opening it fails.
+    button(&app, "Second (2) · Testnet")?.invoke_accessible_default_action();
+    assert_eq!(picked.get(), 2);
+    assert!(app.get_login_error().is_empty());
+    button(&app, "Unlock")?.invoke_accessible_default_action();
+    assert_eq!(submitted.borrow().as_slice(), &[1, 0]);
+    // A lost slot preference must not leave the only usable row unclickable.
+    wallets.set_list(crate::model(vec![
+        crate::ui::WalletSlot { number: 2, current: false, testnet: true, unavailable: false },
+    ]));
+    picked.set(0);
+    button(&app, "Second (2) · Testnet")?.invoke_accessible_default_action();
+    assert_eq!(picked.get(), 2);
+    // A stale root requires a deliberate choice before another password.
+    app.set_profile_unavailable(true);
+    let choice = Rc::new(Cell::new(0));
+    let reset = choice.clone();
+    app.on_select_profile(move |index| reset.set(index));
+    assert!(button(&app, "Unlock").is_err());
+    button(&app, "Use the default wallet folder")?.invoke_accessible_default_action();
+    assert_eq!(choice.get(), -1);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::Device;
 

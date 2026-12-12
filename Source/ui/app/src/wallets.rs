@@ -96,15 +96,18 @@ pub(crate) fn free(first: &Path) -> Option<u32> {
 
 /// The number written down; the first wallet when nothing usable is.
 pub(crate) fn chosen(first: &Path) -> u32 {
-    let Some(file) = first.parent().map(|dir| dir.join(CHOICE)) else { return 1 };
+    saved_choice(first).unwrap_or(1)
+}
+
+pub(crate) fn saved_choice(first: &Path) -> Option<u32> {
+    let file = first.parent()?.join(CHOICE);
     let small = std::fs::symlink_metadata(&file).is_ok_and(|meta| meta.is_file() && meta.len() <= 8);
     if !small {
-        return 1;
+        return None;
     }
     std::fs::read_to_string(file).ok()
         .and_then(|text| text.trim().parse::<u32>().ok())
         .filter(|number| (1..=MOST).contains(number))
-        .unwrap_or(1)
 }
 
 /// Write the choice down, whole or not at all.
@@ -291,6 +294,7 @@ mod tests {
         assert_eq!(chosen(&first), 3);
         for wrong in ["0", "21", "-2", "../x", "2 2", "", "999999999"] {
             std::fs::write(root.path().join(CHOICE), wrong)?;
+            assert!(saved_choice(&first).is_none());
             assert_eq!(chosen(&first), 1, "{wrong:?}");
         }
         std::fs::write(root.path().join(CHOICE), " 2\n")?;

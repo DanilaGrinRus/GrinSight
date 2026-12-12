@@ -264,7 +264,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     app.invoke_enter("wrong-password".into());
     run.pump(&app, SLOW, |a| !a.get_busy() && !a.get_login_error().is_empty());
     run.check("a wrong password is refused without showing network setup", app.get_page() == 0
-        && app.get_login_error() == "Пароль не подошёл" && connection.get_setup_stage() == ui::SetupStage::Hidden
+        && app.get_login_error() == "Не удалось открыть профиль. Проверьте кошелёк, раскладку и пробелы в пароле. Возможно, файл профиля повреждён." && connection.get_setup_stage() == ui::SetupStage::Hidden
         && live::profile_locked_at_host(), &app.get_login_error());
     app.set_login_error("".into());
     app.invoke_enter(PASSWORD.into());
@@ -565,7 +565,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     app.set_sheet(7);
     app.invoke_change_password("wrong-old-password".into(), NEW_PASSWORD.into(), NEW_PASSWORD.into());
     run.pump(&app, SLOW, |a| !a.get_sheet_busy() && !a.get_sheet_error().is_empty());
-    run.check("a wrong current password changes nothing", app.get_sheet_error() == "Пароль не подошёл", &app.get_sheet_error());
+    run.check("a wrong current password changes nothing", app.get_sheet_error() == "Не удалось открыть профиль. Проверьте кошелёк, раскладку и пробелы в пароле. Возможно, файл профиля повреждён.", &app.get_sheet_error());
     app.set_sheet_error("".into());
     app.invoke_change_password(PASSWORD.into(), NEW_PASSWORD.into(), NEW_PASSWORD.into());
     run.pump(&app, SLOW, |a| !a.get_sheet_busy() && (!a.get_security_note().is_empty() || !a.get_sheet_error().is_empty()));
@@ -581,7 +581,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     app.set_sheet(26);
     app.invoke_show_key("wrong-scenario-password".into());
     run.pump(&app, SLOW, |a| !a.get_sheet_busy() && (a.get_sheet() == 25 || !a.get_sheet_error().is_empty()));
-    run.check("a wrong password shows no message key", app.get_sheet() == 26 && app.get_sheet_error() == "Пароль не подошёл", &app.get_sheet_error());
+    run.check("a wrong password shows no message key", app.get_sheet() == 26 && app.get_sheet_error() == "Не удалось открыть профиль. Проверьте кошелёк, раскладку и пробелы в пароле. Возможно, файл профиля повреждён.", &app.get_sheet_error());
     app.set_sheet_error("".into());
     app.invoke_show_key(NEW_PASSWORD.into());
     run.pump(&app, SLOW, |a| !a.get_sheet_busy() && (a.get_sheet() == 25 || !a.get_sheet_error().is_empty()));
@@ -624,7 +624,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     run.check("locking closes the conversations in windows of their own", again && open_before == 1 && live::apart::keys().is_empty(), &format!("{again} {open_before}"));
     app.invoke_enter(PASSWORD.into());
     run.pump(&app, SLOW, |a| !a.get_busy() && !a.get_login_error().is_empty());
-    run.check("the old password no longer opens it", app.get_page() == 0 && app.get_login_error() == "Пароль не подошёл", &app.get_login_error());
+    run.check("the old password no longer opens it", app.get_page() == 0 && app.get_login_error() == "Не удалось открыть профиль. Проверьте кошелёк, раскладку и пробелы в пароле. Возможно, файл профиля повреждён.", &app.get_login_error());
     app.set_login_error("".into());
     app.invoke_save_own("".into());
     app.set_sheet(0);

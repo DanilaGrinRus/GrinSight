@@ -22,6 +22,10 @@ pub(super) fn show_wallets(app: &App) {
             app.set_testnet(slot.testnet);
         }
     }
+    if app.get_page() == 0 && number == 1 && rows.len() > 1 && app.get_login_note().is_empty()
+        && crate::wallets::saved_choice(&first).is_none() {
+        app.set_login_note(tr("The last wallet selection is unavailable. Check which wallet is selected before entering your password.", "Не удалось определить последний кошелёк. Перед вводом пароля проверьте, какой кошелёк выбран.").into());
+    }
     wallets.set_list(model(rows));
     // 0.5.3: the names by number, for Wallets.title
     let names = crate::wallets::names(&first);
@@ -117,6 +121,7 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, password: 
                 app.set_login_error(SharedString::new());
                 if !none {
                     app.set_login_note(SharedString::new());
+                    password_change::remind(app);
                 } else if cfg!(target_os = "android") {
                     note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
                 } else {

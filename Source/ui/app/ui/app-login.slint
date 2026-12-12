@@ -493,9 +493,12 @@ export component WalletRow inherits Rectangle {
 // Wallets found in an archive of a clean installation are offered under it.
 export component WalletChooser inherits VerticalLayout {
     in property <bool> enabled: true;
+    callback before-switch();
     spacing: 6px;
     // 0.5.3B: one wallet is one line, not a card: its name and a way to add another
-    if Wallets.list.length <= 1: HorizontalLayout {
+    // If the saved slot is empty, the only existing wallet must still be selectable.
+    private property <bool> compact: Wallets.list.length == 0 || (Wallets.list.length == 1 && Wallets.list[0].current);
+    if root.compact: HorizontalLayout {
         alignment: center;
         spacing: 10px;
         Muted {
@@ -504,10 +507,10 @@ export component WalletChooser inherits VerticalLayout {
             text: Wallets.title(Wallets.list.length == 1 ? Wallets.list[0].number : Wallets.current)
                 + (Wallets.list.length == 1 ? " · " + (Wallets.list[0].testnet ? "Testnet" : "Mainnet") : "");
         }
-        if Wallets.can-add: Btn { size: S; kind: BtnKind.text; link-arrow: false; enabled: root.enabled; leading-icon: Icons.plus; text: @tr("New wallet"); clicked => { Wallets.add(); } }
+        if Wallets.can-add: Btn { size: S; kind: BtnKind.text; link-arrow: false; enabled: root.enabled; leading-icon: Icons.plus; text: @tr("New wallet"); clicked => { root.before-switch(); Wallets.add(); } }
     }
-    if Wallets.list.length <= 1 && Wallets.failed: Text { text: @tr("The other wallet could not be opened."); color: Theme.warn; font-size: 13px; wrap: word-wrap; horizontal-alignment: center; }
-    if Wallets.list.length > 1: Card {
+    if root.compact && Wallets.failed: Text { text: @tr("The other wallet could not be opened."); color: Theme.warn; font-size: 13px; wrap: word-wrap; horizontal-alignment: center; }
+    if !root.compact: Card {
         VerticalLayout {
             padding: 8px;
             spacing: 6px;
@@ -519,7 +522,7 @@ export component WalletChooser inherits VerticalLayout {
                 name: Wallets.title(slot.number);
                 detail: slot.unavailable ? @tr("This profile is unavailable") : slot.testnet ? "Testnet" : "Mainnet";
                 says: Wallets.title(slot.number) + " · " + (slot.unavailable ? @tr("This profile is unavailable") : slot.testnet ? "Testnet" : "Mainnet") + (slot.current ? " ✓" : "");
-                clicked => { Wallets.pick(slot.number); }
+                clicked => { root.before-switch(); Wallets.pick(slot.number); }
             }
             if Wallets.can-add: WalletRow {
                 enabled: root.enabled;
@@ -527,7 +530,7 @@ export component WalletChooser inherits VerticalLayout {
                 label: "+";
                 name: @tr("New wallet");
                 says: @tr("New wallet");
-                clicked => { Wallets.add(); }
+                clicked => { root.before-switch(); Wallets.add(); }
             }
             if Wallets.failed: Text { text: @tr("The other wallet could not be opened."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
             Muted { text: @tr("Each wallet has its own password and its own words. The others stay on this device, locked."); font-size: 12px; wrap: word-wrap; }
@@ -562,6 +565,7 @@ export component WalletSwitchSheet inherits Sheet {
     in property <int> number;
     in property <bool> busy;
     private property <string> password;
+    changed number => { root.password = ""; }
     callback go(string);
     title: Wallets.title(root.number);
     card-width: 440px;
@@ -606,6 +610,7 @@ export component Login inherits Rectangle {
     // 0.5.3B: the window of choices of the first start, again
     callback setup();
     in property <bool> profile-search-enabled;
+    in property <bool> profile-unavailable;
     in-out property <bool> profile-search-open;
     in property <bool> profile-search-busy;
     in property <string> profile-search-note;
@@ -637,6 +642,13 @@ export component Login inherits Rectangle {
         interval: 4s;
         running: root.bear-awake;
         triggered => { root.bear-awake = false; }
+    }
+
+    // Clear before dispatch, even if opening the new profile fails. A password
+    // supplied from the feed belongs to its separate switch sheet.
+    function clear-login() {
+        root.password = "";
+        root.error = "";
     }
 
     function submit() {
@@ -766,7 +778,12 @@ export component Login inherits Rectangle {
                 wrap: word-wrap;
                 horizontal-alignment: center;
             }
-            if root.live && root.has-profile: Rectangle {
+            if root.profile-unavailable: Btn {
+                text: @tr("Use the default wallet folder");
+                enabled: !root.busy && !root.profile-search-busy;
+                clicked => { root.clear-login(); root.select-profile(-1); }
+            }
+            if root.live && root.has-profile && !root.profile-unavailable: Rectangle {
                 height: 50px;
                 border-radius: Theme.corner(12px);
                 border-width: 1px;
@@ -820,7 +837,7 @@ export component Login inherits Rectangle {
             if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
             if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError { enabled: !root.busy; }
             if ConnectionCheck.asking: LoginConnectionQuestion {}
-            if root.has-profile && !ConnectionCheck.asking: Btn {
+            if root.has-profile && !ConnectionCheck.asking && !root.profile-unavailable: Btn {
                 kind: primary;
                 size: L;
                 busy: root.busy;
@@ -848,7 +865,10 @@ export component Login inherits Rectangle {
             // restoring is seen without scrolling, whatever the options take
             if !root.has-profile || !root.live: Btn { enabled: !root.busy; text: Device.phone ? @tr("Restore from words") : @tr("Restore a wallet from words"); clicked => { root.restore(); } }
             // nothing to choose from while there is no wallet at all
-            if Wallets.available && root.live && (Wallets.list.length > 0 || Wallets.current > 1): WalletChooser { enabled: !root.busy; }
+            if Wallets.available && root.live && (Wallets.list.length > 0 || Wallets.current > 1): WalletChooser {
+                enabled: !root.busy;
+                before-switch => { root.clear-login(); }
+            }
             Btn { enabled: !root.busy; leading-icon: Icons.settings; text: root.options-open ? @tr("Hide options") : @tr("Options"); clicked => { root.options-open = !root.options-open; } }
             if root.options-open: Card {
                 VerticalLayout {
@@ -903,7 +923,7 @@ export component Login inherits Rectangle {
                                 if candidate.select-allowed: Btn {
                                     text: @tr("Choose this profile");
                                     enabled: !root.busy && !root.profile-search-busy;
-                                    clicked => { if !root.busy && !root.profile-search-busy { root.select-profile(index); } }
+                                    clicked => { if !root.busy && !root.profile-search-busy { root.clear-login(); root.select-profile(index); } }
                                 }
                                 if root.move-profile-index == index: VerticalLayout {
                                     spacing: 3px;
@@ -919,6 +939,7 @@ export component Login inherits Rectangle {
                                             clicked => {
                                                 if !root.busy && !root.profile-search-busy {
                                                     root.move-profile-index = -1;
+                                                    root.clear-login();
                                                     root.move-profile(index);
                                                 }
                                             }

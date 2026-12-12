@@ -14,6 +14,7 @@ type Search = Arc<Mutex<Option<ProfileSearch>>>;
 struct Launch {
     host: PathBuf,
     args: Vec<String>,
+    installed: bool,
 }
 
 impl Launch {
@@ -143,6 +144,7 @@ fn open_selected(launch: &Launch, profile: &Path, guard: &GuardRoots) -> io::Res
     std::process::Command::new(executable)
         .arg("--host")
         .arg(&launch.host)
+        .args(launch.installed.then_some("--installed-layout"))
         .args(selection_args(&launch.args, profile, guard))
         .spawn()?;
     let _ = slint::quit_event_loop();
@@ -172,6 +174,7 @@ fn choose(app: &App, state: Search, launch: Arc<Launch>, index: i32, move_profil
         flow.notes.clone()
     });
     let host = HOST.with(|host| host.borrow_mut().take());
+    let installed = launch.installed;
     spawn(
         app,
         move || {
@@ -187,6 +190,12 @@ fn choose(app: &App, state: Search, launch: Arc<Launch>, index: i32, move_profil
             } else {
                 search.select(index)
             }?;
+            if installed {
+                // Search selects the first wallet of its root. A slot saved
+                // on a previous visit must not override this choice on restart.
+                crate::wallets::choose(&selected.profile, 1)?;
+                search.remember(&selected.profile)?;
+            }
             Ok::<_, io::Error>((selected.profile, selected.guard))
         },
         move |app, result| {
@@ -215,12 +224,13 @@ fn choose(app: &App, state: Search, launch: Arc<Launch>, index: i32, move_profil
     );
 }
 
-pub(crate) fn wire(app: &App, host: &Path, args: &[String]) {
+pub(crate) fn wire(app: &App, host: &Path, args: &[String], installed: bool) {
     app.set_profile_search_enabled(true);
     let state: Search = Arc::default();
     let launch = Arc::new(Launch {
         host: host.to_path_buf(),
         args: args.to_vec(),
+        installed,
     });
     let weak = app.as_weak();
     let scan_state = Arc::clone(&state);
@@ -247,6 +257,22 @@ pub(crate) fn wire(app: &App, host: &Path, args: &[String]) {
     let weak = app.as_weak();
     app.on_select_profile(move |index| {
         if let Some(app) = weak.upgrade() {
+            if index == -1 && launch.installed && app.get_profile_unavailable() && may_change(&app) {
+                let opened = ProfileSearch::reset_choice(std::env::consts::OS).and_then(|_| {
+                    std::process::Command::new(std::env::current_exe()?)
+                        .arg("--installed-layout").spawn()
+                });
+                if opened.is_ok() {
+                    app.set_busy(true);
+                    let _ = slint::quit_event_loop();
+                } else {
+                    app.set_login_error(tr(
+                        "Could not open this profile. Search again.",
+                        "Не удалось открыть этот профиль. Повторите поиск.",
+                    ).into());
+                }
+                return;
+            }
             choose(&app, Arc::clone(&state), Arc::clone(&launch), index, false);
         }
     });

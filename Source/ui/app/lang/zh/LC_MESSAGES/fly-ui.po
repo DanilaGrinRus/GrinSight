@@ -8736,3 +8736,26 @@ msgstr "请输入 alice 或 alice@domain。"
 #. runtime
 msgid "Withdrawal not confirmed"
 msgstr "公告撤回尚未确认"
+
+#. runtime
+msgid "Could not save the change request. The password is unchanged."
+msgstr "无法保存更改请求。密码未更改。"
+
+#. runtime
+msgid "Could not unlock the profile. Check the wallet, keyboard layout and spaces. The profile file may also be damaged."
+msgstr "无法解锁配置。请检查钱包、键盘布局和空格。配置文件也可能已损坏。"
+
+#. runtime
+msgid "Password change unconfirmed. Try the new password first, then the previous one."
+msgstr "密码更改未确认。请先尝试新密码，再尝试原密码。"
+
+#. runtime
+msgid "Saved profile unavailable. Choose a profile in Options → Find profiles."
+msgstr "已保存的配置不可用。请在“选项 → 查找配置”中选择配置。"
+
+#. runtime
+msgid "The last wallet selection is unavailable. Check which wallet is selected before entering your password."
+msgstr "无法确定上次选择的钱包。输入密码前，请确认当前选择的钱包。"
+
+msgid "Use the default wallet folder"
+msgstr "使用默认钱包文件夹"

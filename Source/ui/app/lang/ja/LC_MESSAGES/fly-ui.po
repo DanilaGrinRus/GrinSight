@@ -8736,3 +8736,26 @@ msgstr "alice または alice@domain と入力してください。"
 #. runtime
 msgid "Withdrawal not confirmed"
 msgstr "掲載の取り下げは未確認です"
+
+#. runtime
+msgid "Could not save the change request. The password is unchanged."
+msgstr "変更要求を保存できませんでした。パスワードは変更されていません。"
+
+#. runtime
+msgid "Could not unlock the profile. Check the wallet, keyboard layout and spaces. The profile file may also be damaged."
+msgstr "プロファイルを開けません。ウォレット、キーボード配列、空白を確認してください。プロファイルのファイルが破損している可能性もあります。"
+
+#. runtime
+msgid "Password change unconfirmed. Try the new password first, then the previous one."
+msgstr "パスワードの変更を確認できませんでした。新しいパスワードを試してから、以前のパスワードを試してください。"
+
+#. runtime
+msgid "Saved profile unavailable. Choose a profile in Options → Find profiles."
+msgstr "保存されたプロファイルを使用できません。「オプション → プロファイルを検索」で選択してください。"
+
+#. runtime
+msgid "The last wallet selection is unavailable. Check which wallet is selected before entering your password."
+msgstr "前回選んだウォレットが見つかりません。パスワードを入力する前に選択中のウォレットを確認してください。"
+
+msgid "Use the default wallet folder"
+msgstr "既定のウォレットフォルダーを使う"
