@@ -202,6 +202,62 @@ fn without_in_app_updates_the_release_page_is_offered() -> Result<(), Box<dyn st
 }
 
 #[test]
+fn the_rail_never_prompts_for_an_unavailable_wallet() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::the_rail_never_prompts_for_an_unavailable_wallet")? {
+        return Ok(());
+    }
+    let root = tempfile::tempdir()?;
+    let first = root.path().join("profile");
+    let second = root.path().join("profile-2");
+    for dir in [&first, &second] {
+        std::fs::create_dir(dir)?;
+        std::fs::write(dir.join("profile.json"), br#"{"format":"grinsight-fly-profile","network":"test"}"#)?;
+    }
+    let mut args = vec!["--profile".into(), first.to_string_lossy().into_owned()];
+    crate::wallets::apply(&mut args, false);
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    crate::live::wire_commands(&app);
+    app.set_live(true);
+    app.set_has_profile(true);
+    app.set_page(1);
+    app.global::<Theme>().set_flow(true);
+    let wallets = app.global::<crate::ui::Wallets>();
+    let commands = app.global::<crate::ui::Commands>();
+    wallets.set_available(true);
+    wallets.set_names(crate::model(vec!["".into(), "First".into(), "Second".into()]));
+    let rows = |unavailable| crate::model(vec![
+        crate::ui::WalletSlot { number: 1, current: true, testnet: true, unavailable: false },
+        crate::ui::WalletSlot { number: 2, current: false, testnet: true, unavailable },
+    ]);
+    wallets.set_list(rows(true));
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 960));
+    slint::platform::update_timers_and_animations();
+    assert!(button(&app, "First (1)").is_ok());
+    let other = || button(&app, "Open wallet Second (2)");
+    assert!(other().is_err());
+    wallets.set_list(rows(false));
+    other()?.invoke_accessible_default_action();
+    assert_eq!(commands.get_switch_ask(), 2);
+    std::fs::write(second.join("profile.json"), b"{")?;
+    let left = Rc::new(Cell::new(false));
+    let flag = left.clone();
+    app.on_leave(move || flag.set(true));
+    commands.invoke_switch_wallet_with(2, "fixture".into());
+    assert!(!left.get());
+    assert_eq!(commands.get_switch_ask(), 0);
+    wallets.set_list(rows(false));
+    commands.invoke_ask_switch_wallet(2);
+    assert_eq!(commands.get_switch_ask(), 0);
+    assert!(!left.get());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn changing_the_wallet_discards_the_previous_login() -> Result<(), Box<dyn std::error::Error>> {
     if !in_layout_test_process("package01_tests::changing_the_wallet_discards_the_previous_login")? {
         return Ok(());

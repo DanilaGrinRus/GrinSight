@@ -156,7 +156,9 @@ pub(super) fn wire_wallets(app: &App, notes: Notes) {
     let weak = app.as_weak();
     let pick_notes = notes.clone();
     wallets.on_pick(move |number| {
-        if let (Some(app), Ok(number)) = (weak.upgrade(), u32::try_from(number)) { open_wallet(&app, number, &pick_notes); }
+        let (Some(app), Ok(number)) = (weak.upgrade(), u32::try_from(number)) else { return };
+        if !crate::wallets::can_open(number) { return show_wallets(&app); }
+        open_wallet(&app, number, &pick_notes);
     });
     let weak = app.as_weak();
     wallets.on_add(move || {

@@ -86,12 +86,49 @@ fn vacant(profile: &Path, allow_lock: bool) -> bool {
     }
 }
 
+/// Older hosts could leave sender metadata behind after deleting a wallet.
+/// Hide only this exact residue. Never erase it or make the slot reusable:
+/// free() and archive restoration still require a vacant directory.
+fn sender_residue_only(profile: &Path) -> bool {
+    if !std::fs::symlink_metadata(profile).is_ok_and(|m| m.is_dir()) { return false; }
+    let Ok(entries) = std::fs::read_dir(profile) else { return false };
+    let mut sender_dir = false;
+    for entry in entries {
+        let Ok(entry) = entry else { return false };
+        let name = entry.file_name();
+        if name == "profile.publish.lock" {
+            if !std::fs::symlink_metadata(entry.path()).is_ok_and(|m| m.is_file() && m.len() == 0) { return false; }
+            continue;
+        }
+        let Some(id) = name.to_str().and_then(|name| name.strip_prefix("senders-")) else { return false };
+        if sender_dir || id.len() != 32 || !id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+            return false;
+        }
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) { return false; }
+        let Ok(mut files) = std::fs::read_dir(entry.path()) else { return false };
+        if !files.all(|f| f.is_ok_and(|f| f.file_name() == "state.bin" && f.file_type().is_ok_and(|kind| kind.is_file()))) {
+            return false;
+        }
+        sender_dir = true;
+    }
+    sender_dir
+}
+
+/// Recheck the destination before showing the password prompt and before
+/// locking the current wallet. Another instance can remove a listed wallet.
+pub(crate) fn can_open(number: u32) -> bool {
+    first().and_then(|base| folder(&base, number)).and_then(|path| network_of(&path)).is_some()
+}
+
 /// The wallets that exist, in order.
 pub(crate) fn list(first: &Path) -> Vec<Slot> {
     (1..=MOST)
         .filter_map(|number| {
             let path = folder(first, number)?;
-            (!vacant(&path, true)).then(|| Slot { number, network: network_of(&path) })
+            if vacant(&path, true) { return None; }
+            let network = network_of(&path);
+            if network.is_none() && sender_residue_only(&path) { return None; }
+            Some(Slot { number, network })
         })
         .collect()
 }
@@ -293,6 +330,28 @@ mod tests {
         std::fs::create_dir(second.join("wallet-orphan"))?;
         assert_eq!(list(&first).get(1), Some(&Slot { number: 2, network: None }));
         assert_eq!(free(&first), Some(3));
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_sender_residue_is_hidden_but_not_vacant() -> std::io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let first = root.path().join("profile");
+        let second = root.path().join("profile-2");
+        let senders = second.join(format!("senders-{}", "a1".repeat(16)));
+        make(&first, "test")?;
+        std::fs::create_dir_all(&senders)?;
+        std::fs::write(second.join("profile.publish.lock"), b"")?;
+        std::fs::write(senders.join("state.bin"), b"fixture")?;
+        assert_eq!(list(&first), vec![Slot { number: 1, network: Some("test".into()) }]);
+        assert_eq!(free(&first), Some(3));
+        assert!(!vacant(&second, false));
+        assert!(senders.join("state.bin").is_file());
+        std::fs::write(second.join("profile.json"), b"{")?;
+        assert_eq!(list(&first).get(1), Some(&Slot { number: 2, network: None }));
+        std::fs::remove_file(second.join("profile.json"))?;
+        std::fs::create_dir(second.join("wallet-orphan"))?;
+        assert_eq!(list(&first).get(1), Some(&Slot { number: 2, network: None }));
         Ok(())
     }
 

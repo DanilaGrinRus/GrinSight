@@ -471,6 +471,53 @@ fn pausing_abandons_ephemeral_work_and_clears_both_feed_scopes() -> TestResult {
 }
 
 #[test]
+fn book_refresh_does_not_switch_the_board_or_discard_a_feed() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    service.saved.enabled = true;
+    service.next_inbox = Instant::now() + Duration::from_secs(60);
+    let mut external = view(&"a".repeat(64), &"b".repeat(64), now());
+    external.others = true;
+    let mut person = view(&"c".repeat(64), &"d".repeat(64), now());
+    person.category = Some(Category::People);
+    let listing = view(&"e".repeat(64), &"f".repeat(64), now());
+    let other = json!({"view":"public", "others":true});
+    success(service.feed(&other))?;
+    let (job, _) = service.next_job().checked()?;
+    assert!(matches!(job, Job::Feed { others:true, .. }));
+    success(service.feed(&json!({"view":"people", "refresh":true})))?;
+    let _ = service.response(job, Response::Feed { listings:vec![external], next:None });
+    let (job, _) = service.next_job().checked()?;
+    assert!(matches!(job, Job::Feed { others:false, .. }));
+    let _ = service.response(job, Response::Feed { listings:vec![listing, person.clone()], next:None });
+    let book = success(service.feed(&json!({"view":"people"})))?;
+    assert_eq!(book["listings"], json!([person]));
+    assert!(service.selected_scope);
+    assert_eq!(success(service.feed(&other))?["listings"].as_array().checked()?.len(), 1);
+    let main = success(service.feed(&json!({"view":"public"})))?;
+    assert_eq!(main["listings"].as_array().checked()?.len(), 2);
+    assert!(!service.selected_scope);
+    Ok(())
+}
+
+#[test]
+fn disconnected_board_starts_on_page_one_and_idle_pause_is_not_a_restart() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    service.pause_for_network();
+    service.pause();
+    assert_eq!(service.diag.pauses, 0);
+    service.saved.enabled = true;
+    service.next_inbox = Instant::now() + Duration::from_secs(60);
+    service.next_feed = [service.next_inbox; 2];
+    service.wanted_feed[0] = true;
+    service.page = Some((false, 10));
+    service.connection_lost();
+    assert!(matches!(service.next_job(), Some((Job::Feed { first:true, .. }, Request::Feed { offset:None, .. }))));
+    Ok(())
+}
+
+#[test]
 fn asking_the_relays_again_moves_the_next_feed_read_to_now() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let mut service = Service::new(&places, &secrets);

@@ -19,6 +19,7 @@ export global Commands {
     // another wallet of this computer, from the open one: it locks and the
     // chosen one asks for its password
     callback switch-wallet(int);
+    callback ask-switch-wallet(int);
     // 0.5.2B-ref: the wallet whose password is asked over the feed (0: none), and
     // the answer: the open wallet locks and the chosen one opens with the password
     in-out property <int> switch-ask;
@@ -151,12 +152,12 @@ export component FlowRail inherits Rectangle {
             Text { text: @tr("Wallets"); color: Theme.muted; font-size: 10px; font-weight: 600; horizontal-alignment: center; overflow: elide; }
             for slot in Wallets.list: HorizontalLayout {
                 alignment: center;
-                WalletSquare {
+                if !slot.unavailable: WalletSquare {
                     label: slot.number;
                     says: slot.current ? Wallets.title(slot.number) : @tr("Open wallet {}", Wallets.title(slot.number));
                     current: slot.current;
                     testnet: slot.testnet;
-                    clicked => { if !slot.current { Commands.switch-ask = slot.number; } }
+                    clicked => { if !slot.current { Commands.ask-switch-wallet(slot.number); } }
                 }
             }
             if Wallets.can-add: HorizontalLayout {

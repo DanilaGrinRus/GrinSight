@@ -26,7 +26,8 @@ pub(super) fn wire_more(app: &App) {
         if inline {
             // A chat opened from the separate address book replaces the
             // inline board before the duplicate window can disappear.
-            app.global::<crate::ui::Marketplace>().set_tab(0);
+            let market = app.global::<crate::ui::Marketplace>();
+            if !market.get_apart_open() { market.set_tab(0); }
         } else {
             app.set_page(4);
         }

@@ -497,7 +497,7 @@ export component WalletChooser inherits VerticalLayout {
     spacing: 6px;
     // 0.5.3B: one wallet is one line, not a card: its name and a way to add another
     // If the saved slot is empty, the only existing wallet must still be selectable.
-    private property <bool> compact: Wallets.list.length == 0 || (Wallets.list.length == 1 && Wallets.list[0].current);
+    private property <bool> compact: Wallets.list.length == 0 || (Wallets.list.length == 1 && Wallets.list[0].current && !Wallets.list[0].unavailable);
     if root.compact: HorizontalLayout {
         alignment: center;
         spacing: 10px;

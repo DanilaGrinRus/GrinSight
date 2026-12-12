@@ -29,8 +29,8 @@ const _: () = assert!(
 const TEST_RECORD: &str = include_str!("board_test_record.json");
 
 pub(super) fn identity() -> Option<BoardIdentity> {
-    // Only release packages talk to the owner's board. Developer and test
-    // builds stay on the public test board, so test listings never reach it.
+    // Only releases and explicit public previews use the owner's board.
+    // The test chain always stays on the public test board.
     let release = cfg!(all(feature = "release-package", not(feature = "test-chain")));
     let (identifier, record, public_key) =
         if !release || (RELEASE_PUBLIC_KEY.is_empty() && RELEASE_SIGNED_RECORD.is_empty()) {
@@ -65,6 +65,13 @@ pub(super) fn direct_relays() -> Vec<String> {
 #[cfg(test)]
 mod release_record_tests {
     use super::{DIRECT_RELAYS, RELEASE_PUBLIC_KEY, RELEASE_SIGNED_RECORD};
+
+    #[cfg(all(feature = "preview-public-board", not(feature = "test-chain")))]
+    #[test]
+    fn preview_uses_owner_board() {
+        assert!(super::identity().is_some_and(|board|
+            board.identifier == "grinsight-board-v1" && board.public_key == RELEASE_PUBLIC_KEY));
+    }
 
     #[test]
     fn release_record_matches_the_owner_key_and_board() -> Result<(), String> {

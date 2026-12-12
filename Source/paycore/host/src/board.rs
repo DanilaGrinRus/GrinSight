@@ -482,13 +482,23 @@ impl Service {
 
     /// The wallet's network is being set up anew.
     pub(super) fn pause_for_network(&mut self) {
-        self.diag.last_pause = "network";
-        self.pause();
+        self.pause_with_reason("network");
     }
 
     pub(super) fn pause(&mut self) {
-        self.diag.pauses = self.diag.pauses.saturating_add(1);
-        if self.diag.last_pause.is_empty() { self.diag.last_pause = "other"; }
+        self.pause_with_reason("other");
+    }
+
+    fn stopped(&mut self, reason: &'static str) {
+        if matches!(self.process, Process::Starting(_) | Process::Ready(_)) {
+            self.diag.pauses = self.diag.pauses.saturating_add(1);
+            self.diag.last_pause = reason;
+        }
+    }
+
+    fn pause_with_reason(&mut self, reason: &'static str) {
+        self.stopped(reason);
+        self.diag.feed = None;
         self.diag.job_since = None;
         self.process = Process::Off;
         if self.in_flight.take().is_some_and(|job| self.saved.backup.wants_job(&job)) {
@@ -507,6 +517,10 @@ impl Service {
     }
 
     fn connection_lost(&mut self) {
+        self.stopped("lost");
+        // Cursors belong to the old fly-board process.
+        self.page = None;
+        self.next_feed = [Instant::now(); 2];
         if self.in_flight.as_ref().is_some_and(|job| matches!(job, Job::Feed { .. })) {
             self.diag.feed = Some((Instant::now(), "lost".to_owned()));
         }
@@ -525,8 +539,7 @@ impl Service {
     fn advance_connection(&mut self) {
         let config = self.config();
         if config != self.active_config {
-            if self.active_config.is_some() { self.diag.last_pause = "settings"; }
-            self.pause();
+            self.pause_with_reason("settings");
             self.active_config = config;
         }
         let (Some(config), Some(program)) = (&self.active_config, &self.program) else { return; };
@@ -536,7 +549,7 @@ impl Service {
             }
             Process::Starting(starting) => match starting.poll() {
                 Some(Ok(link)) => self.process = Process::Ready(link),
-                Some(Err(_)) => self.process = Process::Failed(Instant::now()),
+                Some(Err(_)) => self.connection_lost(),
                 None => {}
             },
             Process::Off | Process::Failed(_) => {
@@ -637,20 +650,23 @@ impl Service {
     }
 
     fn feed(&mut self, params: &Value) -> Result<Value, HostFail> {
-        let others = flag(params, "others");
         let view = params.get("view").and_then(Value::as_str).unwrap_or("public");
+        // The book reads only native listings, without changing the visible board.
+        let people = view == "people";
+        let others = !people && flag(params, "others");
         let offset = params.get("offset").and_then(Value::as_u64)
             .and_then(|offset| usize::try_from(offset).ok()).unwrap_or_default().min(MAX_FEED);
         let index = usize::from(others);
         match view {
-            "public" => {
-                if self.selected_scope != others {
-                    if let Some(previous) = self.feed.get_mut(usize::from(self.selected_scope)) { previous.clear(); }
-                    if let Some(state) = self.feed_read.get_mut(index) { *state = None; }
-                    if let Some(next) = self.next_feed.get_mut(index) { *next = Instant::now(); }
+            "public" | "people" => {
+                if !people && self.selected_scope != others {
+                    self.diag.feed = None;
+                    self.selected_scope = others;
+                    self.wanted_feed[usize::from(!others)] = false;
                 }
-                self.selected_scope = others;
-                if let Some(wanted) = self.wanted_feed.get_mut(index) { *wanted = true; }
+                if !people || !self.selected_scope || flag(params, "refresh") || Instant::now() >= self.next_feed[index] {
+                    self.wanted_feed[index] = true;
+                }
                 // 0.5.3: the owner asks the relays now instead of at the next poll
                 if flag(params, "refresh") {
                     if let Some(next) = self.next_feed.get_mut(index) { *next = (*next).min(Instant::now()); }
@@ -660,6 +676,7 @@ impl Service {
                 let time = now();
                 let mut found = self.feed.get(index).into_iter().flatten().filter(|listing| {
                     listing.expires_at > time && !self.saved.hidden.contains(&listing.author) && !self.saved.own.contains_key(&listing.id)
+                        && (!people || listing.category == Some(fly_paycore_board_pipe::Category::People))
                 }).skip(offset);
                 let page: Vec<_> = found.by_ref().take(PAGE_SIZE).collect();
                 Ok(json!({"listings":page, "next_offset":found.next().map(|_| offset.saturating_add(page.len()))}))
@@ -988,7 +1005,7 @@ impl Service {
     fn contact_updates(&self, bridge: &mut HostBridge) -> Result<Value, HostFail> {
         if self.saved.links.is_empty() { return Ok(json!({"updates":[]})); }
         let names = contact_names(&through_bridge(bridge, "paycore.contacts.list", json!({}))?);
-        let fresh = |listing: &str| self.feed.iter().flatten()
+        let fresh = |listing: &str| self.feed[0].iter().filter(|item| item.expires_at > now())
             .find(|item| item.id == listing && item.category == Some(fly_paycore_board_pipe::Category::People));
         let updates: Vec<_> = self.saved.links.iter().filter_map(|(key, link)| {
             let (name, _) = names.get(key)?;
@@ -1008,7 +1025,7 @@ impl Service {
         let key = text(params, "key")?.to_owned();
         let accept = field(params, "accept").ok_or_else(|| bad_params("accept"))?;
         let link = self.saved.links.get(&key).ok_or_else(|| bad_params("key"))?;
-        let now = self.feed.iter().flatten()
+        let now = self.feed[0].iter().filter(|item| item.expires_at > now())
             .find(|item| item.id == link.listing && item.category == Some(fly_paycore_board_pipe::Category::People))
             .map(|item| item.title.clone()).ok_or_else(|| bad_params("listing"))?;
         if accept {
@@ -1096,11 +1113,16 @@ impl Service {
             self.last_background_was_inbox = false;
             return Some((Job::Feed { others, first:false }, Request::Feed { others,offset:Some(offset) }));
         }
-        let index = usize::from(self.selected_scope);
-        if self.wanted_feed.get(index) == Some(&true) && self.next_feed.get(index).is_some_and(|at| time >= *at) {
-            self.last_background_was_inbox = false;
-            if let Some(at) = self.next_feed.get_mut(index) { *at = time.checked_add(FEED_POLL).unwrap_or(time); }
-            return Some((Job::Feed { others:self.selected_scope,first:true }, Request::Feed { others:self.selected_scope,offset:None }));
+        // A book request during an external feed gets its own turn. Keep
+        // a single page sequence, since the helper has one paging cursor.
+        for others in [self.selected_scope, false] {
+            let index = usize::from(others);
+            if self.wanted_feed[index] && time >= self.next_feed[index] {
+                self.last_background_was_inbox = false;
+                if others != self.selected_scope { self.wanted_feed[index] = false; }
+                self.next_feed[index] = time.checked_add(FEED_POLL).unwrap_or(time);
+                return Some((Job::Feed { others, first:true }, Request::Feed { others,offset:None }));
+            }
         }
         let inbox = self.next_inbox_job(time);
         if inbox.is_some() { self.last_background_was_inbox = true; }
@@ -1208,10 +1230,13 @@ impl Service {
             (Job::BackupWrite { seq, created, hash, forget }, Response::BackupWritten { status }) =>
                 self.backup_written(seq, created, hash, forget, status),
             (job, _) if self.saved.backup.wants_job(&job) => self.backup_failed(),
-            (Job::Feed { others,first }, Response::Feed { listings,next }) if self.selected_scope == others => {
+            (Job::Feed { others,first }, Response::Feed { listings,next }) => {
                 let index = usize::from(others);
                 if let Some(state) = self.feed_read.get_mut(index) { *state = Some(true); }
-                if first { self.diag.feed = Some((Instant::now(), format!("ok {}", listings.len()))); }
+                if first && self.selected_scope == others {
+                    let ads = listings.iter().filter(|item| item.category != Some(fly_paycore_board_pipe::Category::People)).count();
+                    self.diag.feed = Some((Instant::now(), format!("ok {ads}")));
+                }
                 if let Some(feed) = self.feed.get_mut(index) {
                     if first { feed.clear(); }
                     if listings.len() <= PAGE_SIZE {
@@ -1223,7 +1248,7 @@ impl Service {
                 }
             }
             (Job::Feed {others, ..}, Response::Error {..}) => {
-                self.diag.feed = Some((Instant::now(), "unavailable".to_owned()));
+                if self.selected_scope == others { self.diag.feed = Some((Instant::now(), "unavailable".to_owned())); }
                 if let Some(state) = self.feed_read.get_mut(usize::from(others)) { *state = Some(false); }
                 // 0.5.2B: no relay answered in time: asked again soon, not in 45 seconds
                 let time = Instant::now();
@@ -1298,6 +1323,9 @@ impl Service {
     /// the wallet renews it before then, through Tor only: going direct
     /// needs the owner's word each time.
     fn renew_contact(&mut self) {
+        // An existing local card may have been published on the test board.
+        // In public previews only an explicit owner action can publish it.
+        if cfg!(feature = "preview-public-board") { return; }
         let time = Instant::now();
         if !self.saved.enabled || time < self.next_renew || !matches!(self.process, Process::Ready(_)) || self.queued.is_some()
             || self.in_flight.is_some() || self.activity.as_ref().is_some_and(|work| work.state == "working")

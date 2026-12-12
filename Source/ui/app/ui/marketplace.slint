@@ -157,6 +157,7 @@ export global Marketplace {
     in-out property <string> publish-state;
     in-out property <string> publication-token;
     in-out property <string> feed-state;
+    in-out property <int> feed-people;
     in-out property <int> tab;
     // 0.5.2: the feed shows the address book: people who can be reached
     in-out property <bool> people;
@@ -393,7 +394,27 @@ export global Marketplace {
     callback exchange-auth(string);
     callback exchange-action(string, string, string, string);
 
+    function reset-scope(other-apps: bool) {
+        root.others = other-apps;
+        root.feed = [];
+        root.feed-people = 0;
+        root.feed-state = "loading";
+        root.board-diag = "";
+    }
+
+    public function choose-scope(other-apps: bool) {
+        if root.others == other-apps { return; }
+        root.reset-scope(other-apps);
+        if root.board-enabled { root.reload-board(); }
+    }
+
+    public function all-listings() {
+        root.category = "";
+        root.choose-scope(false);
+    }
+
     public function pick(tab: int) {
+        if tab == 1 && root.people && root.others { root.reset-scope(false); }
         root.tab = tab;
         if tab != 0 && root.board-available {
             if !root.board-enabled { root.consent = 1; }
@@ -909,19 +930,22 @@ component BoardFilters inherits VerticalLayout {
             { value: "jobs", label: @tr("Jobs") },
         ]: Segment {
             text: item.label;
-            selected: Marketplace.category == item.value;
-            clicked => { Marketplace.category = item.value; }
+            selected: Marketplace.category == item.value && (item.value != "" || !Marketplace.others);
+            clicked => {
+                if item.value == "" { Marketplace.all-listings(); }
+                else { Marketplace.category = item.value; }
+            }
         }
     }
     if root.column: PlacePicker { place <=> root.place; label: @tr("Place"); hint: @tr("Any"); }
-    if root.column: Choice {
+    if root.column && !Marketplace.people: Choice {
         text: @tr("Others, from other apps") + (Marketplace.external-count < 0 ? "" : ": " + Marketplace.external-count);
         chosen: Marketplace.others;
-        clicked => { Marketplace.others = !Marketplace.others; Marketplace.reload-board(); }
+        clicked => { Marketplace.choose-scope(!Marketplace.others); }
     }
     // 0.5.3B «Лента»: the categories, the place and the other apps in one row of pills
     if !root.column && Theme.flow && !Device.phone: FilterChips {
-        if !Marketplace.people: FilterChip { text: @tr("All"); selected: Marketplace.category == ""; clicked => { Marketplace.category = ""; } }
+        if !Marketplace.people: FilterChip { text: @tr("All"); selected: Marketplace.category == "" && !Marketplace.others; clicked => { Marketplace.all-listings(); } }
         if !Marketplace.people: FilterChip { text: @tr("Selling"); selected: Marketplace.category == "sell"; clicked => { Marketplace.category = "sell"; } }
         if !Marketplace.people: FilterChip { text: @tr("Buying"); selected: Marketplace.category == "buy"; clicked => { Marketplace.category = "buy"; } }
         if !Marketplace.people: FilterChip { text: @tr("Trading"); selected: Marketplace.category == "trade"; clicked => { Marketplace.category = "trade"; } }
@@ -933,14 +957,14 @@ component BoardFilters inherits VerticalLayout {
             selected: root.picking-place || root.place != "";
             clicked => { root.picking-place = !root.picking-place; }
         }
-        FilterChip {
+        if !Marketplace.people: FilterChip {
             text: @tr("Others, from other apps") + (Marketplace.external-count < 0 ? "" : ": " + Marketplace.external-count);
             selected: Marketplace.others;
-            clicked => { Marketplace.others = !Marketplace.others; Marketplace.reload-board(); }
+            clicked => { Marketplace.choose-scope(!Marketplace.others); }
         }
     }
     if !root.column && !(Theme.flow && !Device.phone) && !Marketplace.people: FilterChips {
-        FilterChip { text: @tr("All"); selected: Marketplace.category == ""; clicked => { Marketplace.category = ""; } }
+        FilterChip { text: @tr("All"); selected: Marketplace.category == "" && !Marketplace.others; clicked => { Marketplace.all-listings(); } }
         FilterChip { text: @tr("Selling"); selected: Marketplace.category == "sell"; clicked => { Marketplace.category = "sell"; } }
         FilterChip { text: @tr("Buying"); selected: Marketplace.category == "buy"; clicked => { Marketplace.category = "buy"; } }
         FilterChip { text: @tr("Trading"); selected: Marketplace.category == "trade"; clicked => { Marketplace.category = "trade"; } }
@@ -955,10 +979,10 @@ component BoardFilters inherits VerticalLayout {
             selected: root.picking-place || root.place != "";
             clicked => { root.picking-place = !root.picking-place; }
         }
-        FilterChip {
+        if !Marketplace.people: FilterChip {
             text: @tr("Others, from other apps") + (Marketplace.external-count < 0 ? "" : ": " + Marketplace.external-count);
             selected: Marketplace.others;
-            clicked => { Marketplace.others = !Marketplace.others; Marketplace.reload-board(); }
+            clicked => { Marketplace.choose-scope(!Marketplace.others); }
         }
     }
     if !root.column && root.picking-place: HorizontalLayout {
@@ -983,6 +1007,8 @@ component BoardFeed inherits VerticalLayout {
     in property <string> place;
     in property <string> place-tag;
     in property <bool> footnote;
+    private property <bool> empty: Marketplace.people ? Marketplace.feed-people == 0
+        : Marketplace.feed.length <= Marketplace.feed-people;
     private property <bool> waiting-tor: Marketplace.tor-waiting && Marketplace.board-route != "direct";
     spacing: 8px;
     alignment: start;
@@ -994,7 +1020,7 @@ component BoardFeed inherits VerticalLayout {
         text: @tr("Could not read listings from a relay."); color: Theme.warn;
     }
     // 0.5.3B «Лента»: an empty feed as a card in the middle, with what to do
-    if Theme.flow && !Device.phone && Marketplace.feed.length == 0 && Marketplace.board-phase == "ready" && (Marketplace.feed-state == "ready" || Marketplace.feed-state == "loading"): HorizontalLayout {
+    if Theme.flow && !Device.phone && root.empty && Marketplace.board-phase == "ready" && (Marketplace.feed-state == "ready" || Marketplace.feed-state == "loading"): HorizontalLayout {
         alignment: center;
         padding-top: 40px;
         VerticalLayout {
@@ -1014,7 +1040,7 @@ component BoardFeed inherits VerticalLayout {
             }
         }
     }
-    if !(Theme.flow && !Device.phone) && Marketplace.feed.length == 0 && Marketplace.board-phase == "ready" && (Marketplace.feed-state == "ready" || Marketplace.feed-state == "loading"): MarketText {
+    if !(Theme.flow && !Device.phone) && root.empty && Marketplace.board-phase == "ready" && (Marketplace.feed-state == "ready" || Marketplace.feed-state == "loading"): MarketText {
         text: Marketplace.feed-state == "ready" ? @tr("No listings to show.")
             : Marketplace.feed-state == "loading" ? @tr("Loading listings…") : "";
         color: Theme.muted;
@@ -1040,7 +1066,7 @@ component BoardFeed inherits VerticalLayout {
             alignment: start;
             for row[i] in Marketplace.feed: VerticalLayout {
                 if mod(i, root.columns) == c
-                    && (Marketplace.others || !row.external)
+                    && (Marketplace.others == row.external)
                     && (Marketplace.people ? row.category == "people" : (row.category != "people" && (Marketplace.category == "" || row.category == Marketplace.category)))
                     && Find.matches(row.search, root.search)
                     && (root.place == "" || (root.place-tag != "" && row.place-tag == root.place-tag)
@@ -1054,7 +1080,7 @@ component BoardFeed inherits VerticalLayout {
     if root.columns <= 1: VerticalLayout {
       spacing: 0px;
       for row in Marketplace.feed: VerticalLayout {
-        if (Marketplace.others || !row.external)
+        if (Marketplace.others == row.external)
             && (Marketplace.people ? row.category == "people" : (row.category != "people" && (Marketplace.category == "" || row.category == Marketplace.category)))
             && Find.matches(row.search, root.search)
             && (root.place == "" || (root.place-tag != "" && row.place-tag == root.place-tag)

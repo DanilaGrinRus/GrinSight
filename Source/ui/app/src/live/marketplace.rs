@@ -19,6 +19,8 @@ mod view;
 struct State {
     status_pending: bool,
     feed_pending: bool,
+    people_pending: bool,
+    people_again: bool,
     feed_loaded_at: u64,
     thread_pending: bool,
     thread_ids: Vec<String>,
@@ -275,6 +277,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     if !enabled {
         m.set_reply_notice("".into());
         m.set_external_count(-1);
+        m.set_feed_people(0);
         m.set_feed(model(Vec::new()));
         m.set_personal(model(Vec::new()));
         m.set_compose(false);
@@ -422,20 +425,35 @@ pub(super) fn book_people(app: &App, ask: bool) {
     let m = app.global::<Marketplace>();
     if !m.get_board_enabled() { return; }
     let Some(c) = client() else { return };
+    if STATE.with_borrow_mut(|s| {
+        if s.people_pending {
+            s.people_again |= ask;
+            return true;
+        }
+        s.people_pending = true;
+        false
+    }) { return; }
     spawn(
         app,
         move || -> Result<Vec<Listing>, CallError> {
             if ask {
-                let _ = c.call("host.board.feed", json!({"others": false, "view": "public", "offset": 0, "refresh": true}), QUICK);
+                let _ = c.call("host.board.feed", json!({"others": false, "view": "people", "offset": 0, "refresh": true}), QUICK);
             }
             let mut people: Vec<Listing> = feed_pages(&c, false, "mine", "my_listings", 120)?
                 .into_iter().filter(|row| row.category == "people").collect();
-            people.extend(feed_pages(&c, false, "public", "listings", 500)?
+            people.extend(feed_pages(&c, false, "people", "listings", 500)?
                 .into_iter().filter(|row| row.category == "people"));
             Ok(people)
         },
         |app, reply| {
-            if let Ok(people) = reply { super::address_book::set_people(app, people); }
+            let again = STATE.with_borrow_mut(|s| {
+                s.people_pending = false;
+                std::mem::take(&mut s.people_again)
+            });
+            if app.global::<Marketplace>().get_board_enabled() {
+                if let Ok(people) = reply { super::address_book::set_people(app, people); }
+                if again { book_people(app, true); }
+            }
         },
     );
 }
@@ -488,6 +506,8 @@ fn load_feed(app: &App) {
                                 .unwrap_or_default(),
                         );
                     }
+                    let people = feed.iter().filter(|row| row.category == "people").count();
+                    m.set_feed_people(i32::try_from(people).unwrap_or_default());
                     m.set_feed(model(feed));
                     // 0.5.3B: the people of the board are shown in the address book window too
                     super::address_book::refresh(app);
@@ -1464,9 +1484,10 @@ pub(super) fn tick(app: &App) {
             m.set_glaux_ready(g.get_enabled() && !g.get_advertise().is_empty());
             let feed_age =
                 unix_now().saturating_sub(STATE.with_borrow(|state| state.feed_loaded_at));
-            // 0.4.9B: since the board sits in a block of the main page its tab stays chosen, so the
-            // feed is re-read only while that page is the one on screen.
-            if m.get_board_enabled() && m.get_tab() != 0 && app.get_page() == 1 && feed_age >= 5 {
+            // A detached board stays visible while the main window changes pages.
+            if m.get_board_enabled() && m.get_tab() != 0
+                && (app.get_page() == 1 || m.get_apart_open()) && feed_age >= 5
+            {
                 load_feed(app);
             }
             if thread_read_on_screen(app) {
@@ -1505,6 +1526,7 @@ pub(super) fn clear(app: &App) {
     m.set_publication_token("".into());
     m.set_tab(0);
     m.set_others(false);
+    m.set_feed_people(0);
     m.set_external_count(-1);
     m.set_category("".into());
     m.set_feed(model(Vec::new()));
@@ -2330,11 +2352,10 @@ pub(super) fn wire(app: &App) {
         let m = app.global::<Marketplace>();
         if !m.get_board_enabled() || m.get_names_busy() { return; }
         let Some(c) = client() else { return };
-        let others = m.get_others();
         m.set_names_busy(true);
         spawn(
             &app,
-            move || feed_pages(&c, others, "public", "listings", 500).is_ok(),
+            move || feed_pages(&c, false, "people", "listings", 500).is_ok(),
             |app, _read| {
                 let m = app.global::<Marketplace>();
                 m.set_names_busy(false);

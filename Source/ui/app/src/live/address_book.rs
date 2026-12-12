@@ -28,6 +28,11 @@ thread_local! {
 fn show_board_state(app: &App, w: &AddressBookWindow) {
     w.set_request_count(i32::try_from(app.global::<ChatRequests>().get_incoming().row_count()).unwrap_or_default());
     let m = app.global::<Marketplace>();
+    if !m.get_board_enabled() && w.get_board_on() {
+        READ.with_borrow_mut(Vec::clear);
+        w.set_people(slint::ModelRc::default());
+        w.set_own_published(false);
+    }
     w.set_board_on(m.get_board_enabled());
     w.set_board_ready(m.get_board_phase() == "ready" && !m.get_board_busy());
     w.set_board_wait(m.get_board_wait());
@@ -44,7 +49,7 @@ pub(super) fn set_people(app: &App, people: Vec<crate::ui::Listing>) {
 fn show_people(app: &App, w: &AddressBookWindow) {
     let m = app.global::<Marketplace>();
     let mut people: Vec<crate::ui::Listing> = READ.with(|read| read.borrow().clone());
-    for row in m.get_feed().iter().filter(|row| row.category == "people") {
+    for row in m.get_feed().iter().filter(|row| !row.external && row.category == "people") {
         if !people.iter().any(|known| known.id == row.id) { people.push(row); }
     }
     people.retain(|row| !row.archived && !row.sold);
@@ -186,7 +191,7 @@ fn begin_add(key: &str) -> bool {
 /// The main window's board, in its own window, at the people.
 fn open_board(app: &App, people: bool) {
     let m = app.global::<Marketplace>();
-    if people { m.set_people(true); }
+    if people { m.set_people(true); m.invoke_choose_scope(false); }
     m.set_modules_view(1);
     m.set_modules_open(true);
     let _ = app.show();
@@ -307,19 +312,17 @@ pub(crate) fn open(app: &App) -> bool {
         app.global::<Marketplace>().invoke_publish_contact();
     });
     let main = app.as_weak();
-    // the relays answer over Tor in a while: read now, and once more later
+    // WATCH will pick up even a late reply while the book is open.
     let own = window.as_weak();
     window.on_ask(move || {
         let (Some(app), Some(w)) = (main.upgrade(), own.upgrade()) else { return };
         if !current(&w) { return; }
         w.set_asking(true);
         super::marketplace::book_people(&app, true);
-        let later = app.as_weak();
         let back = w.as_weak();
         slint::Timer::single_shot(std::time::Duration::from_secs(25), move || {
             let Some(w) = back.upgrade().filter(current) else { return };
             w.set_asking(false);
-            if let Some(app) = later.upgrade() { super::marketplace::book_people(&app, false); }
         });
     });
     let main = app.as_weak();
@@ -383,9 +386,15 @@ pub(crate) fn open(app: &App) -> bool {
     OPEN.with(|o| *o.borrow_mut() = Some(window));
     let timer = slint::Timer::default();
     let main = app.as_weak();
+    let last_read = std::cell::Cell::new(std::time::Instant::now());
     timer.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(2), move || {
         let Some(app) = main.upgrade() else { return };
         OPEN.with(|o| if let Some(w) = o.borrow().as_ref() { show_board_state(&app, w); });
+        // Only read the host cache. The host controls the relay polling interval.
+        if last_read.get().elapsed() >= std::time::Duration::from_secs(6) {
+            last_read.set(std::time::Instant::now());
+            super::marketplace::book_people(&app, false);
+        }
     });
     WATCH.with(|t| *t.borrow_mut() = Some(timer));
     super::marketplace::book_people(app, false);

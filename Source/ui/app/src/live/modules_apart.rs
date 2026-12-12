@@ -32,6 +32,7 @@ struct Last {
     publish_kind: SharedString,
     publication_token: SharedString,
     feed_state: SharedString,
+    feed_people: i32,
     board_diag: SharedString,
     tor_waiting: bool,
     relays_asked: bool,
@@ -185,6 +186,7 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, publish_state, get_publish_state, set_publish_state);
     meet!(m, a, last, publication_token, get_publication_token, set_publication_token);
     meet!(m, a, last, feed_state, get_feed_state, set_feed_state);
+    meet!(m, a, last, feed_people, get_feed_people, set_feed_people);
     meet!(m, a, last, board_diag, get_board_diag, set_board_diag);
     meet!(m, a, last, tor_waiting, get_tor_waiting, set_tor_waiting);
     meet!(m, a, last, relays_asked, get_relays_asked, set_relays_asked);
@@ -1080,6 +1082,17 @@ mod tests {
         a.set_category("services".into());
         a.invoke_reload_board();
         assert_eq!(seen.borrow().as_str(), "services");
+        m.set_feed_people(1);
+        sync();
+        assert_eq!(a.get_feed_people(), 1);
+        a.invoke_choose_scope(true);
+        assert!(m.get_others());
+        assert_eq!(m.get_feed().row_count(), 0);
+        assert_eq!(m.get_feed_people(), 0);
+        assert_eq!(m.get_feed_state(), "loading");
+        a.invoke_all_listings();
+        assert!(!m.get_others());
+        assert!(m.get_category().is_empty());
         // and what the wallet sets in the main window comes to the window
         m.set_board_error("busy".into());
         sync();
