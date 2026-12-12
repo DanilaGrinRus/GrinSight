@@ -796,7 +796,11 @@ export component Dashboard inherits Rectangle {
                                 panel-width: root.network-width;
                                 // Reserve room for the ordinary sync stages. Only this
                                 // column grows when optional route details are shown.
-                                height: max(274px, self.natural-height);
+                                // 0.5.3B: the redrawn card is taller (the tiles of Tor and
+                                // Nostr, six stages while old money is looked for): the
+                                // room is for all of them, so that nothing under the card
+                                // moves when the synchronisation ends
+                                height: max(444px, self.natural-height);
                                 ready: root.verified-good;
                                 readiness: root.sync-readiness;
                                 search-progress: root.search-progress;

@@ -1302,7 +1302,10 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
         let ops = element(&app, "Dashboard::operations")?;
         let y = chat.absolute_position().y;
         assert!(y >= ops.absolute_position().y + ops.size().height);
-        assert!(y + 34. <= 700., "the chat heading is below the first screen at {width}px (y={y})");
+        // 0.5.3B, the owner's choice: the card of the network keeps the room
+        // of all its stages, so nothing under it moves; the price is that the
+        // heading of the chat is one short scroll below the first screen
+        assert!(y + 34. <= 800., "the chat heading is too far below the first screen at {width}px (y={y})");
         assert!((deck.size().width - chat.size().width).abs() < 1.);
         assert!(deck.size().width <= 1440.);
         assert!((chat.absolute_position().x * 2. + chat.size().width - f32::from(width)).abs() <= 15.);
