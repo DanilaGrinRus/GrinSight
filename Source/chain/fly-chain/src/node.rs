@@ -37,6 +37,8 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod bulk_discovery;
+#[cfg(any(target_os = "android", test))]
+mod network_return;
 mod historical_runs;
 mod kernel_history;
 mod checkpoints;
@@ -67,6 +69,7 @@ pub const BULK_PEERS: usize = 8;
 pub const BLOCK_PEERS: usize = if cfg!(target_os = "android") { 8 } else { 12 };
 /// Most addresses remembered from names and arguments.
 pub(crate) const MAX_CANDIDATES: usize = 64;
+const BACKUP_AFTER: Duration = Duration::from_secs(2);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// An answer shorter than a full one is over when nothing more of it has
@@ -355,11 +358,12 @@ struct Candidate {
     wait: Duration,
     dropped: bool,
     last_named: Instant,
+    dialing_since: Option<Instant>,
 }
 
 impl Candidate {
     fn new(addr: SocketAddr, bulk_only: bool, now: Instant) -> Self {
-        Self { addr, bulk_only, state: Try::Idle, next_try: now, next_fork_probe: now, wait: RETRY_FIRST, dropped: false, last_named: now }
+        Self { addr, bulk_only, state: Try::Idle, next_try: now, next_fork_probe: now, wait: RETRY_FIRST, dropped: false, last_named: now, dialing_since: None }
     }
 }
 
@@ -436,7 +440,7 @@ impl Names {
 struct Link {
     bulk_only: bool,
     discovery_ticket: Arc<AtomicBool>,
-    asked_addresses: bool,
+    addresses_after: Option<Instant>,
     last_bulk: Option<Instant>,
     addr: SocketAddr,
     peer: Arc<Peer>,
@@ -465,6 +469,10 @@ struct Pending {
     got: usize,
     /// Whether any of them made the chain longer or heavier.
     progress: bool,
+    /// One backup per locator, even if the backup disconnects.
+    hedged: bool,
+    /// A concurrent answer already advanced the chain.
+    superseded: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -477,6 +485,14 @@ enum Verdict {
     Done,
     /// No answer at all.
     Silent,
+}
+
+fn headers_due(pending: &[Pending], now: Instant) -> bool {
+    match pending {
+        [] => true,
+        [p] => p.superseded || (!p.hedged && p.got == 0 && now.saturating_duration_since(p.at) >= BACKUP_AFTER),
+        _ => false,
+    }
 }
 
 impl Pending {
@@ -556,12 +572,15 @@ struct Node {
     tip: Arc<OurTip>,
     candidates: Vec<Candidate>,
     links: Vec<Link>,
-    asked: Option<Pending>,
+    asked: Vec<Pending>,
     transfer_run: Option<historical_runs::TransferRun>,
     history_rates: crate::bootstrap::peers::Rates,
     retry_transfer: bool,
     discovery: Names,
     bulk_discovery_at: Option<Instant>,
+    extra_dial_after: Instant,
+    #[cfg(target_os = "android")]
+    network: network_return::NetworkReturn,
     last_failure: Option<String>,
     remark: Option<(String, Instant)>,
     held: bool,
@@ -1075,12 +1094,15 @@ fn run_generation(
         tip,
         candidates: retired,
         links: Vec::new(),
-        asked: None,
+        asked: Vec::with_capacity(2),
         transfer_run: None,
         history_rates: crate::bootstrap::peers::Rates::default(),
         retry_transfer: false,
         discovery,
         bulk_discovery_at: None,
+        extra_dial_after: Instant::now(),
+        #[cfg(target_os = "android")]
+        network: network_return::NetworkReturn::new(Instant::now()),
         last_failure: None,
         remark: cursor_note,
         held: false,
@@ -1150,7 +1172,7 @@ fn run_generation(
         };
         let received = inbox.recv_timeout(wait);
         let service_at = Instant::now();
-        if let Some(pending) = node.asked.as_mut() {
+        for pending in &mut node.asked {
             pending.restart_after_pause(last_service, service_at);
         }
         last_service = service_at;
@@ -1329,7 +1351,7 @@ mod tests {
     fn pending_headers_keep_a_fresh_deadline_after_a_program_pause() {
         let sent = Instant::now();
         let woke = sent + crate::schedule::PAUSE + REQUEST_TIMEOUT;
-        let mut request = Pending { addr: SocketAddr::from(([127, 0, 0, 1], 1)), at: sent, last: sent, got: 0, progress: false };
+        let mut request = Pending { addr: SocketAddr::from(([127, 0, 0, 1], 1)), at: sent, last: sent, got: 0, progress: false, hedged: false, superseded: false };
         assert_eq!(request.verdict(woke), Verdict::Silent);
         request.restart_after_pause(sent, woke);
         assert_eq!(request.verdict(woke), Verdict::Wait);
@@ -1417,6 +1439,8 @@ mod tests {
             last: t0,
             got: 0,
             progress: false,
+            hedged: false,
+            superseded: false,
         };
         assert_eq!(p.verdict(t0), Verdict::Wait);
         assert_eq!(p.verdict(t0 + REQUEST_TIMEOUT), Verdict::Wait);

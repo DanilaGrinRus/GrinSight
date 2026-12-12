@@ -32,6 +32,7 @@ def main(out):
         manifest=stage/"AndroidManifest.xml"
         manifest.write_text("""<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.grinsight.fly.serviceqa" android:versionCode="1" android:versionName="0.5.1-qa">
         <uses-permission android:name="android.permission.INTERNET"/>
+        <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
         <uses-permission android:name="android.permission.WAKE_LOCK"/>
         <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
         <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>

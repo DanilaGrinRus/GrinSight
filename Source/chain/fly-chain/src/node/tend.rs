@@ -279,11 +279,17 @@ impl Node {
         for addr in silent {
             self.leave(addr, false, "the node has said nothing for too long");
         }
+        #[cfg(target_os = "android")]
+        if self.network.changed(now) {
+            network_return::retry(&mut self.discovery, &mut self.candidates, now);
+        }
         self.discover(now);
         // the request that is out: answered in full, or not at all
-        if let Some(pending) = self.asked {
+        // Removing a link also retires its request. Work from a bounded snapshot.
+        let pending = [self.asked.first().copied(), self.asked.get(1).copied()];
+        for pending in pending.into_iter().flatten() {
             match pending.verdict(now) {
-                Verdict::Done => self.close_request(),
+                Verdict::Done => self.close_request(pending.addr),
                 Verdict::Silent => self.leave(pending.addr, false, "no answer to a request"),
                 Verdict::Full | Verdict::Wait => {}
             }
@@ -306,9 +312,11 @@ impl Node {
             self.leave(addr, false, "a ping could not be sent");
         }
         // ask whoever claims the most work, if that is more than is verified
-        if self.asked.is_none() {
+        if headers_due(&self.asked, now) {
             let best = self.control_links()
-                .filter(|l| l.rest_until <= now)
+                .filter(|l| l.rest_until <= now && !self.requested_headers(l.addr)
+                    && !self.transfer_run.as_ref().is_some_and(|run| run.uses(l.addr))
+                    && self.bulk_available(l.addr, now))
                 .max_by_key(|l| l.work)
                 .map(|l| (l.addr, l.work));
             if let Some((addr, work)) = best {
