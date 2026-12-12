@@ -26,6 +26,7 @@ pub(super) fn wire_more(app: &App) {
         if !inline {
             app.set_page(4);
         }
+        apart::close_duplicate(&app.get_chat_key());
         refresh(&app);
     });
     let weak = app.as_weak();

@@ -117,6 +117,7 @@ export component ChatBox inherits VerticalLayout {
     in property <bool> flat: false;
     callback send(string);
     property <string> draft;
+    out property <bool> has-draft: root.draft != "";
     private property <string> submitted;
     // 0.4.9A: the newest message stays in view. The binding of the scroll
     // position is gone once the owner scrolls by hand, so it is set again:
@@ -516,6 +517,7 @@ export component ContactCheckAction inherits Rectangle {
 }
 
 export component ChatPage inherits Rectangle {
+    out property <bool> has-draft: conversation.has-draft;
     in property <string> name;
     in property <string> note;
     in property <[ChatLine]> lines;
@@ -583,7 +585,15 @@ export component ChatPage inherits Rectangle {
                     }
                     if root.note != "": Text { text: root.note; color: Theme.warn; font-size: 12px; overflow: elide; }
                 }
-                VerticalLayout { alignment: center; Btn { kind: tonal; text: root.small ? "GRIN" : @tr("Send GRIN"); accessible-label: @tr("Send GRIN"); clicked => { root.pay(); } } }
+                VerticalLayout {
+                    alignment: center;
+                    Btn {
+                        kind: tonal;
+                        text: root.small && !root.apart ? "GRIN" : @tr("Send GRIN");
+                        accessible-label: root.apart ? self.text : @tr("Send GRIN");
+                        clicked => { root.pay(); }
+                    }
+                }
                 if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); clicked => { root.ask(); } } }
                 if !root.apart && Glaux.available && root.width >= 1080px: VerticalLayout { alignment: center; Btn { text: @tr("Direct channel"); clicked => { Glaux.channel-open(); } } }
                 if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } } }
@@ -656,7 +666,7 @@ export component ChatPage inherits Rectangle {
             vertical-stretch: 1;
             spacing: 12px;
             padding: root.small ? 10px : 16px;
-            ChatBox {
+            conversation := ChatBox {
                 vertical-stretch: 1;
                 horizontal-stretch: 1;
                 min-width: 0px;
@@ -688,6 +698,7 @@ export component ChatPage inherits Rectangle {
 // computer. The same page as in the main window, without the way back;
 // the wallet opens at most three of them and closes them when it locks.
 export component ChatWindow inherits Window {
+    out property <bool> has-draft: page.has-draft;
     in property <[ChatPeer]> people;
     in property <string> peer-key;
     in property <bool> checked;
@@ -717,7 +728,7 @@ export component ChatWindow inherits Window {
     min-height: 360px;
     default-font-family: Settings.font-family;
     background: Theme.bg;
-    ChatPage {
+    page := ChatPage {
         apart: true;
         checked: root.checked;
         mismatch: root.mismatch;

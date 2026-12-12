@@ -272,6 +272,12 @@ pub(crate) fn close_all() {
     }
 }
 
+/// The main window has taken over this contact. Keep unsent text and
+/// pending sends in their original window until the user finishes there.
+pub(super) fn close_duplicate(key: &str) {
+    forget_where(|w| w.key == key && !w.window.get_busy() && !w.window.get_has_draft());
+}
+
 /// Closes the windows of contacts that are deleted.
 pub(crate) fn close_keys(keys: &[String]) {
     for key in keys {
@@ -450,9 +456,40 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(feature = "layout-audit")]
     #[test]
-    fn a_detached_window_acknowledges_only_a_displayed_current_response() -> Result<(), Box<dyn std::error::Error>> {
-        use super::super::{apply, contact_phrase, ContactRec, ConversationSummary, View};
+    fn detached_chat_has_a_send_action_even_at_minimum_width() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let surface = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(surface.clone())))?;
+        let chat = ChatWindow::new()?;
+        chat.set_name("A long contact name that should not displace the payment button".into());
+        let paid = std::rc::Rc::new(std::cell::Cell::new(false));
+        let pressed = paid.clone();
+        chat.on_pay(move || pressed.set(true));
+        chat.show()?;
+        for width in [320, 460] {
+            surface.set_size(slint::PhysicalSize::new(width, 640));
+            slint::platform::update_timers_and_animations();
+            surface.request_redraw();
+            surface.draw_if_needed(|renderer| {
+                let mut frame = vec![slint::platform::software_renderer::PremultipliedRgbaColor::default(); width as usize * 640];
+                renderer.render(&mut frame, width as usize);
+            });
+            let button = ["Send GRIN", "Отправить GRIN"].iter().find_map(|label|
+                i_slint_backend_testing::ElementHandle::find_by_accessible_label(&chat, label).next()
+            ).ok_or("missing Send GRIN")?;
+            let x = button.absolute_position().x;
+            assert!(x >= 0. && button.size().width > 0. && x + button.size().width <= width as f32);
+            paid.set(false);
+            button.mock_single_click(slint::platform::PointerEventButton::Left);
+            assert!(paid.get());
+        }
+        chat.hide()?;
+        Ok(())
+    }
+
+    fn test_app() -> Result<App, Box<dyn std::error::Error>> {
         use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
         struct Windows;
         impl slint::platform::Platform for Windows {
@@ -463,13 +500,68 @@ mod tests {
         slint::platform::set_platform(Box::new(Windows))?;
         let app = App::new()?;
         app.set_page(1);
+        Ok(app)
+    }
+
+    fn contacts() -> Vec<super::super::ContactRec> {
+        use super::super::{ContactRec, contact_phrase};
+        ["Alice","Bob"].into_iter().map(|name| ContactRec {
+            key: name.into(), npub: String::new(), shown: name.into(), raw_name: name.into(),
+            glaux: false, needs_signed_invite: false, address: None, checked: false,
+            phrase: contact_phrase::Phrase::Unavailable,
+        }).collect()
+    }
+
+    #[test]
+    fn opening_in_main_closes_only_the_matching_idle_window() -> Result<(), Box<dyn std::error::Error>> {
+        use super::super::{apply, more, View};
+        let app = test_app()?;
+        more::wire_more(&app);
+        apply(&app, View { contacts_known: true, contacts: contacts(), ..Default::default() });
+        assert_eq!(open(&app, 0), Opened::New);
+        assert_eq!(open(&app, 1), Opened::New);
+        let bob = OPEN.with(|o| o.borrow().last().map(|w| w.window.clone_strong())).ok_or("Bob")?;
+        app.invoke_open_chat(5);
+        assert_eq!(keys(), ["Alice", "Bob"]);
+        bob.set_busy(true);
+        app.invoke_open_chat(1);
+        assert!(bob.window().is_visible());
+        bob.set_busy(false);
+        #[cfg(feature = "layout-audit")]
+        {
+            let alice = OPEN.with(|o| o.borrow().first().map(|w| w.window.clone_strong())).ok_or("Alice")?;
+            alice.window().set_size(slint::PhysicalSize::new(460, 640));
+            alice.set_can_write(true);
+            slint::platform::update_timers_and_animations();
+            let input = ["Message", "Сообщение"].iter().find_map(|label|
+                i_slint_backend_testing::ElementHandle::find_by_accessible_label(&alice, label).next()
+            ).ok_or("missing message field")?;
+            input.mock_single_click(slint::platform::PointerEventButton::Left);
+            alice.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: "A".into() });
+            alice.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: "A".into() });
+            assert!(alice.get_has_draft());
+            app.invoke_open_chat(0);
+            assert!(alice.window().is_visible() && alice.get_has_draft());
+        }
+        let mut reordered = contacts();
+        reordered.reverse();
+        apply(&app, View { contacts_known: true, contacts: reordered, ..Default::default() });
+        app.invoke_open_chat(0);
+        assert_eq!(app.get_chat_key(), "Bob");
+        assert!(!bob.window().is_visible());
+        assert_eq!(keys(), ["Alice"]);
+        assert_eq!(open(&app, 0), Opened::New);
+        close_all();
+        Ok(())
+    }
+
+    #[test]
+    fn a_detached_window_acknowledges_only_a_displayed_current_response() -> Result<(), Box<dyn std::error::Error>> {
+        use super::super::{apply, ConversationSummary, View};
+        let app = test_app()?;
         let view = |received| View {
             contacts_known: true,
-            contacts: ["Alice","Bob"].into_iter().map(|name| ContactRec {
-                key: name.into(), npub: String::new(), shown: name.into(), raw_name: name.into(),
-                glaux: false, needs_signed_invite: false, address: None, checked: false,
-                phrase: contact_phrase::Phrase::Unavailable,
-            }).collect(),
+            contacts: contacts(),
             summaries: Some(vec![ConversationSummary {
                 key: "Alice".into(), count: received, last_at: 123, received: Some(received),
             }]),
