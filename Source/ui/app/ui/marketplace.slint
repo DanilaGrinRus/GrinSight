@@ -195,7 +195,20 @@ export global Marketplace {
     in-out property <bool> apart-capable;
     in-out property <bool> apart-open;
     callback open-apart();
-    out property <bool> board-shown: (root.modules-open && !root.apart-capable && root.modules-shown == 1) || root.apart-open || root.right == 1;
+    out property <bool> apart-exchange: Theme.flow && root.modules-view == 2 && root.exchange-available;
+    out property <bool> board-shown: (root.modules-open && !root.apart-capable && root.modules-shown == 1)
+        || (root.apart-open && !root.apart-exchange) || root.right == 1;
+
+    // The rail and Activity open the same panel. The panel owns the enable
+    // prompt, including when a service is installed but currently off.
+    public function open-service(view: int) {
+        root.modules-view = view;
+        if view == 1 { root.people = false; root.tab = 1; }
+        else { root.tab = 0; }
+        root.modules-open = true;
+        if view == 1 && root.board-enabled { root.reload-board(); }
+        if view == 2 && root.exchange-enabled { root.exchange-refresh(); }
+    }
     // 0.5.1: GRIN's last price at the exchange, for the tile on the main page
     in-out property <string> price-line;
     in-out property <bool> others;

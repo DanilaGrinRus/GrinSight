@@ -345,16 +345,22 @@ pub(crate) fn close_all() {
 fn open(app: &App) {
     let m = app.global::<Marketplace>();
     m.set_modules_open(false);
-    let shown = OPEN.with_borrow(|open| {
-        open.as_ref().map(|o| {
-            let a = o.window.global::<Marketplace>();
-            a.set_modules_view(m.get_modules_view());
-            a.set_modules_open(true);
-            o.window.show()
-        })
-    });
-    if shown.is_some() {
+    let existing = OPEN.with_borrow(|open| open.as_ref().map(|o| o.window.clone_strong()));
+    if let Some(window) = existing {
+        let a = window.global::<Marketplace>();
+        a.set_modules_view(m.get_modules_view());
+        a.set_modules_open(true);
         sync();
+        if window.window().is_minimized() { window.window().set_minimized(false); }
+        // A second show() on an already visible winit window does nothing.
+        // Reuse the same component, including its forms and unsent drafts.
+        #[cfg(target_os = "windows")]
+        if window.window().is_visible() { let _ = window.hide(); }
+        if window.show().is_err() {
+            close_all();
+            m.set_apart_capable(false);
+            m.set_modules_open(true);
+        }
         return;
     }
     let Ok(window) = ModulesApart::new() else {
@@ -527,14 +533,19 @@ pub(super) fn wire(app: &App) {
     m.set_apart_capable(!cfg!(target_os = "android"));
     m.set_apart_open(false);
     let weak = app.as_weak();
+    let opening = std::rc::Rc::new(std::cell::Cell::new(false));
     m.on_open_apart(move || {
+        // Both the selected panel and its visibility can change on one click.
+        if opening.replace(true) { return; }
+        let scheduled = opening.clone();
         // 0.5.1G: the request comes from a `changed` handler of the main
         // window. Making and showing a window runs the change handlers again,
         // and Slint stops the program when the handler still running is
         // reached a second time; so the window opens right after it.
         let weak = weak.clone();
         Timer::single_shot(Duration::ZERO, move || {
-            if let Some(app) = weak.upgrade() { open(&app); }
+            scheduled.set(false);
+            if let Some(app) = weak.upgrade().filter(|app| app.get_page() == 1) { open(&app); }
         });
     });
     TICK.with_borrow_mut(|tick| {
@@ -612,6 +623,81 @@ mod tests {
             .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton | AccessibleRole::Tab)))
             .ok_or_else(|| format!("no button {label:?}"))?;
         button.invoke_accessible_default_action();
+        Ok(())
+    }
+
+    #[test]
+    fn activity_opens_the_named_module_without_consent_or_reading_another_feed() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::activity_opens_the_named_module_without_consent_or_reading_another_feed")? {
+            return Ok(());
+        }
+        use i_slint_backend_testing::ElementHandle;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        wire(&app);
+        app.set_page(1);
+        app.set_live(true);
+        crate::set_language(&app, "ru");
+        app.global::<Theme>().set_flow(true);
+        app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
+        app.set_wallet_name("Демо".into());
+        app.set_network("TESTNET".into());
+        app.set_balance("7.50".into());
+        app.set_auto_known(true);
+        app.set_auto_on(true);
+        let m = app.global::<Marketplace>();
+        m.set_board_available(true);
+        m.set_exchange_available(true);
+        m.set_board_enabled(true);
+        m.set_board_phase("ready".into());
+        m.set_board_route("tor".into());
+        m.set_exchange_enabled(true);
+        m.set_exchange_ready(true);
+        m.set_exchange_phase("ready".into());
+        m.set_exchange_route("tor".into());
+        app.show()?;
+        let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
+        for width in [1060, 1280] {
+            app.global::<crate::ui::Activity>().set_contacts(if width < 1100 { 3 } else { 0 });
+            main.set_size(slint::PhysicalSize::new(width, 960));
+            frames(3);
+            let board = ElementHandle::find_by_element_id(&app, "ActivityBlock::activity-board").next().ok_or("board tile")?;
+            let exchange = ElementHandle::find_by_element_id(&app, "ActivityBlock::activity-exchange").next().ok_or("exchange tile")?;
+            assert!(board.size().width >= 100. && board.size().height >= 44.);
+            assert!(board.absolute_position().x + board.size().width <= exchange.absolute_position().x);
+            assert!(exchange.absolute_position().x + exchange.size().width <= width as f32);
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("activity-{width}.bmp")))?;
+            }
+        }
+        press(&app, "Доска объявлений · через Tor")?;
+        frames(6);
+        assert!(apart().ok_or("board window")?.global::<Marketplace>().get_board_shown());
+        m.set_thread_listing("thread".into());
+        m.set_thread_draft("unsent".into());
+        press(&app, "Биржа · через Tor")?;
+        frames(7);
+        let window = apart().ok_or("exchange window")?;
+        let a = window.global::<Marketplace>();
+        assert!(a.get_apart_exchange() && !a.get_board_shown() && !window.get_board_thread_visible());
+        assert_eq!(m.get_tab(), 0);
+        assert_eq!(app.global::<crate::ui::Activity>().get_open(), -1);
+        press(&app, "Доска объявлений · через Tor")?;
+        frames(6);
+        assert!(a.get_board_shown() && window.get_board_thread_visible());
+        assert_eq!(a.get_thread_draft(), "unsent");
+        close_all();
+        m.set_exchange_enabled(false);
+        m.set_exchange_ready(false);
+        m.set_exchange_phase("off".into());
+        frames(4);
+        press(&app, "Биржа · Выкл")?;
+        frames(6);
+        let window = apart().ok_or("off exchange")?;
+        let a = window.global::<Marketplace>();
+        assert!(a.get_apart_exchange() && !a.get_exchange_enabled());
+        assert_eq!(a.get_consent(), 0);
+        close_all();
         Ok(())
     }
 
@@ -755,6 +841,7 @@ mod tests {
         slint::platform::set_platform(Box::new(Windows))?;
         let app = App::new()?;
         wire(&app);
+        app.set_page(1);
         let m = app.global::<Marketplace>();
         assert_eq!(m.get_apart_capable(), !cfg!(target_os = "android"));
         m.set_board_available(true);

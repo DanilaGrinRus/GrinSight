@@ -7065,9 +7065,6 @@ msgstr "Les paiements et les messages passent par Tor : les relais et les nœuds
 msgid "Now the wallet works without Tor."
 msgstr "Le portefeuille fonctionne actuellement sans Tor."
 
-msgid "Classifieds are on."
-msgstr "Les petites annonces sont activées."
-
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "Le portefeuille a d’abord besoin d’une clé de messages : grâce à elle, on peut vous écrire."
 
@@ -8771,3 +8768,12 @@ msgstr "Livraison retardée. Vérifiez Nostr dans « Problèmes ». Le montant r
 #. runtime
 msgid "Payment delivery is affected. See Problems for details."
 msgstr "La transmission des paiements est perturbée. Consultez « Problèmes »."
+
+msgid "Check status"
+msgstr "Vérifier l’état"
+
+msgid "Permission needed"
+msgstr "Accord requis"
+
+msgid "Unavailable"
+msgstr "Indisponible"

@@ -162,12 +162,8 @@ export component Dashboard inherits Rectangle {
             board-news: Marketplace.unseen > 0;
             wallet => { root.flow-kind = 0; }
             people => { root.open(14); }
-            board => { Marketplace.modules-view = 1; Marketplace.modules-open = true; }
-            exchange => {
-                Marketplace.modules-view = 2;
-                Marketplace.modules-open = true;
-                if Marketplace.exchange-enabled { Marketplace.exchange-refresh(); }
-            }
+            board => { Marketplace.open-service(1); }
+            exchange => { Marketplace.open-service(2); }
             settings => { root.open(16); }
             lock => { root.leave(); }
         }

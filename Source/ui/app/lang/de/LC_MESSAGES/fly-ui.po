@@ -7065,9 +7065,6 @@ msgstr "Zahlungen und Nachrichten laufen über Tor, daher sehen Relays und die K
 msgid "Now the wallet works without Tor."
 msgstr "Die Wallet arbeitet gerade ohne Tor."
 
-msgid "Classifieds are on."
-msgstr "Kleinanzeigen sind eingeschaltet."
-
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "Zuerst braucht die Wallet einen Nachrichtenschlüssel: Damit können andere Ihnen schreiben."
 
@@ -8771,3 +8768,12 @@ msgstr "Zustellung verzögert. Prüfe Nostr unter „Probleme“. Der Betrag ble
 #. runtime
 msgid "Payment delivery is affected. See Problems for details."
 msgstr "Die Zahlungszustellung ist gestört. Details unter „Probleme“."
+
+msgid "Check status"
+msgstr "Status prüfen"
+
+msgid "Permission needed"
+msgstr "Zustimmung nötig"
+
+msgid "Unavailable"
+msgstr "Nicht verfügbar"

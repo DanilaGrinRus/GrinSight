@@ -505,8 +505,10 @@ pub(super) fn wire(app: &App) {
     window.on_back(move || {
         let Some(app) = weak.upgrade() else { return };
         OPEN.with(|o| o.borrow_mut().take());
-        app.global::<crate::ui::Groups>().set_draft(SharedString::new());
-        app.global::<crate::ui::Groups>().set_view(0);
+        let groups = app.global::<crate::ui::Groups>();
+        groups.set_draft(SharedString::new());
+        groups.set_view(0);
+        if !groups.get_open() { super::address_book::return_from_groups(); }
     });
     let weak = app.as_weak();
     window.on_send(move |text| {

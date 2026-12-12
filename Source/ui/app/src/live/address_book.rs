@@ -16,6 +16,8 @@ thread_local! {
     static FOUND: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
     static ADDING: RefCell<std::collections::BTreeSet<String>> = const { RefCell::new(std::collections::BTreeSet::new()) };
     static OPEN: RefCell<Option<AddressBookWindow>> = const { RefCell::new(None) };
+    // Only a Groups sheet opened by this exact book may bring it back.
+    static GROUP_PARENT: RefCell<Option<slint::Weak<AddressBookWindow>>> = const { RefCell::new(None) };
     // 0.5.3B: the people the window read itself, with this wallet's own contact
     static READ: RefCell<Vec<crate::ui::Listing>> = const { RefCell::new(Vec::new()) };
     // 0.5.3B: the state of Tor and of the board followed while the window is open
@@ -346,12 +348,20 @@ pub(crate) fn open(app: &App) -> bool {
         let _ = app.show();
     });
     let main = app.as_weak();
+    let own = window.as_weak();
     window.on_groups(move || {
-        let Some(app) = main.upgrade() else { return };
+        let (Some(app), Some(w)) = (main.upgrade(), own.upgrade().filter(current)) else { return };
+        if !matches!(app.get_page(), 1 | 4 | 5) || app.global::<crate::ui::NewWallet>().get_open() { return; }
+        // Groups is a sheet of the main window. Showing that window again
+        // cannot raise its sheet above a separate native address book.
+        if app.window().is_minimized() { app.window().set_minimized(false); }
+        if app.show().is_err() || w.hide().is_err() { return; }
+        GROUP_PARENT.with(|parent| parent.replace(Some(w.as_weak())));
         let groups = app.global::<Groups>();
-        groups.set_view(0);
-        groups.set_open(true);
-        let _ = app.show();
+        if !groups.get_open() {
+            groups.set_view(0);
+            groups.set_open(true);
+        }
     });
     let own = window.as_weak();
     window.window().on_close_requested(move || {
@@ -388,8 +398,17 @@ pub(crate) fn refresh(app: &App) {
     });
 }
 
+/// Restore the same book, including its search and selected tab.
+pub(super) fn return_from_groups() {
+    let parent = GROUP_PARENT.with(|p| p.take());
+    if let Some(w) = parent.and_then(|p| p.upgrade()).filter(current) {
+        let _ = w.show();
+    }
+}
+
 /// The wallet locks or the main window goes.
 pub(crate) fn close() {
+    GROUP_PARENT.with(|parent| parent.take());
     WATCH.with(|t| t.borrow_mut().take());
     READ.with(|read| read.borrow_mut().clear());
     FOUND.with(|f| f.borrow_mut().take());
@@ -462,6 +481,53 @@ mod tests {
             assert!(handle(bad).is_none());
         }
         assert!(handle(&"a".repeat(321)).is_none());
+    }
+
+    #[test]
+    fn groups_hide_only_the_launching_book_and_never_restore_it_after_lock() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        struct Windows;
+        impl slint::platform::Platform for Windows {
+            fn create_window_adapter(&self) -> Result<std::rc::Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
+                Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+            }
+        }
+        slint::platform::set_platform(Box::new(Windows))?;
+        let app = App::new()?;
+        app.set_page(1);
+        app.show()?;
+        super::super::groups::wire(&app);
+        let groups = app.global::<Groups>();
+        assert!(open(&app));
+        let book = OPEN.with(|o| o.borrow().as_ref().map(|w| w.clone_strong())).ok_or("book")?;
+        book.set_section(1);
+        book.set_goblin_query("alice".into());
+        for page in [1, 4, 5] {
+            app.set_page(page);
+            assert!(book.window().is_visible());
+            book.invoke_groups();
+            assert!(groups.get_open() && app.window().is_visible());
+            assert!(!book.window().is_visible());
+            groups.set_view(1);
+            groups.invoke_back();
+            assert!(!book.window().is_visible(), "back inside Groups stays in Groups");
+            groups.set_open(false);
+            groups.invoke_back();
+            assert!(book.window().is_visible());
+            assert_eq!(book.get_section(), 1);
+            assert_eq!(book.get_goblin_query(), "alice");
+        }
+        book.hide()?;
+        groups.invoke_back();
+        assert!(!book.window().is_visible(), "no second return");
+        book.show()?;
+        book.invoke_groups();
+        super::super::end_session(Some(&app));
+        groups.invoke_back();
+        assert!(!book.window().is_visible());
+        assert!(!current(&book));
+        app.hide()?;
+        Ok(())
     }
 
     fn press(book: &AddressBookWindow, x: f32, y: f32) {

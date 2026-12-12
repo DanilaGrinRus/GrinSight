@@ -3639,9 +3639,6 @@ msgstr "Платежи и сообщения идут через Tor, поэто
 msgid "Now the wallet works without Tor."
 msgstr "Сейчас кошелёк работает без Tor."
 
-msgid "Classifieds are on."
-msgstr "Доска объявлений включена."
-
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "Сначала кошельку нужен ключ сообщений: с ним вам смогут писать."
 
@@ -4730,3 +4727,12 @@ msgstr "Отметьте получателей. Каждый участник �
 
 msgid "Use the default wallet folder"
 msgstr "Открыть основную папку кошельков"
+
+msgid "Check status"
+msgstr "Проверить статус"
+
+msgid "Permission needed"
+msgstr "Нужно согласие"
+
+msgid "Unavailable"
+msgstr "Недоступно"

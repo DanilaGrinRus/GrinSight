@@ -7065,9 +7065,6 @@ msgstr "付款和消息通过 Tor 发送，因此中继和接收您交易的节�
 msgid "Now the wallet works without Tor."
 msgstr "钱包当前未使用 Tor。"
 
-msgid "Classifieds are on."
-msgstr "公告板已开启。"
-
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "钱包首先需要一个消息密钥：有了它，别人才能给您写信。"
 
@@ -8771,3 +8768,12 @@ msgstr "传递延迟。请在“问题”中检查 Nostr。款项仍处于预留
 #. runtime
 msgid "Payment delivery is affected. See Problems for details."
 msgstr "付款传递异常。请查看“问题”了解详情。"
+
+msgid "Check status"
+msgstr "检查状态"
+
+msgid "Permission needed"
+msgstr "需要授权"
+
+msgid "Unavailable"
+msgstr "不可用"

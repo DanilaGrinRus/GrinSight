@@ -7065,9 +7065,6 @@ msgstr "支払いとメッセージは Tor を通るため、リレーや取引�
 msgid "Now the wallet works without Tor."
 msgstr "現在、ウォレットは Tor なしで動作しています。"
 
-msgid "Classifieds are on."
-msgstr "掲示板はオンです。"
-
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "まずメッセージ鍵が必要です。これがあると他の人があなたに連絡できます。"
 
@@ -8771,3 +8768,12 @@ msgstr "送信が遅れています。「問題」で Nostr を確認してく�
 #. runtime
 msgid "Payment delivery is affected. See Problems for details."
 msgstr "支払いの送信に問題があります。「問題」で詳細を確認してください。"
+
+msgid "Check status"
+msgstr "状態を確認"
+
+msgid "Permission needed"
+msgstr "同意が必要"
+
+msgid "Unavailable"
+msgstr "利用不可"

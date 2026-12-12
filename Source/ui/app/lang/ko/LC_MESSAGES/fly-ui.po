@@ -7065,9 +7065,6 @@ msgstr "결제와 메시지는 Tor를 통해 전송되므로 릴레이와 거래
 msgid "Now the wallet works without Tor."
 msgstr "지금 지갑은 Tor 없이 작동합니다."
 
-msgid "Classifieds are on."
-msgstr "게시판이 켜져 있습니다."
-
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "먼저 메시지 키가 필요합니다. 이 키가 있어야 다른 사람이 연락할 수 있습니다."
 
@@ -8771,3 +8768,12 @@ msgstr "전달이 지연되고 있습니다. ‘문제’에서 Nostr를 확인�
 #. runtime
 msgid "Payment delivery is affected. See Problems for details."
 msgstr "결제 전달에 문제가 있습니다. ‘문제’에서 자세한 내용을 확인하세요."
+
+msgid "Check status"
+msgstr "상태 확인"
+
+msgid "Permission needed"
+msgstr "동의 필요"
+
+msgid "Unavailable"
+msgstr "사용 불가"
