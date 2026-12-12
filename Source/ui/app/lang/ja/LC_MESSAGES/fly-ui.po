@@ -8661,3 +8661,7 @@ msgstr "{}：名前は今も同じ鍵を指しています。"
 #. runtime
 msgid "{}: the name now points to another key. Your contact keeps the old one; do not pay before you compare the check words."
 msgstr "{}：名前は今、別の鍵を指しています。連絡先は以前の鍵のままです。確認語を照合するまで支払わないでください。"
+
+#. runtime
+msgid "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was."
+msgstr "このウォレットには、新しい出力に使える標準鍵が残っていません（m/0/0/n は 65535 まで）。そのため、おつりの作成、出力の集約、受け取りができません。何も変更されていません。資金は元の場所にあります。"

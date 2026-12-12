@@ -8661,3 +8661,7 @@ msgstr "{}: 이름이 여전히 같은 키를 가리킵니다."
 #. runtime
 msgid "{}: the name now points to another key. Your contact keeps the old one; do not pay before you compare the check words."
 msgstr "{}: 이름이 이제 다른 키를 가리킵니다. 연락처는 이전 키를 유지합니다; 확인 단어를 비교하기 전에는 결제하지 마세요."
+
+#. runtime
+msgid "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was."
+msgstr "이 지갑에는 새 출력에 쓸 표준 키가 남아 있지 않습니다(m/0/0/n은 65535에서 끝납니다). 그래서 거스름돈을 만들거나 출력을 모으거나 받을 수 없습니다. 변경된 것은 없으며, 돈은 그대로 있습니다."

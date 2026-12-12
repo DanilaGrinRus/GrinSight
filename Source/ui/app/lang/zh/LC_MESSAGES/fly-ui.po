@@ -8661,3 +8661,7 @@ msgstr "{}：名字仍指向同一个密钥。"
 #. runtime
 msgid "{}: the name now points to another key. Your contact keeps the old one; do not pay before you compare the check words."
 msgstr "{}：名字现在指向另一个密钥。您的联系人保留旧密钥；核对校验词前请勿付款。"
+
+#. runtime
+msgid "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was."
+msgstr "此钱包已没有可用于新输出的标准密钥（m/0/0/n 到 65535 为止），因此无法找零、合并输出或收款。未作任何更改；资金仍在原处。"

@@ -8661,3 +8661,7 @@ msgstr "{} : le nom pointe toujours vers la même clé."
 #. runtime
 msgid "{}: the name now points to another key. Your contact keeps the old one; do not pay before you compare the check words."
 msgstr "{} : le nom pointe maintenant vers une autre clé. Votre contact garde l’ancienne ; ne payez pas avant d’avoir vérifié les mots."
+
+#. runtime
+msgid "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was."
+msgstr "Ce portefeuille n'a plus de clé standard pour une nouvelle sortie (m/0/0/n s'arrête à 65535) : il ne peut ni rendre la monnaie, ni regrouper des sorties, ni recevoir. Rien n'a été modifié ; l'argent est là où il était."

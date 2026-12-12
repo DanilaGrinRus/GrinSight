@@ -2,6 +2,8 @@
 
 # GrinSight 0.5.3A
 
+> The released version is 0.5.3A; the downloads below are that release. The source of this branch is ahead of it: it is 0.5.3B in preparation (its test builds are named 0.5.3T, not signed, not a release). What it has so far: [Documents/RELEASE-0.5.3B.md](Documents/RELEASE-0.5.3B.md).
+
 A light Grin wallet that verifies the chain itself, on your device. It checks the headers and their proof of work, the history before its starting point (a zero-knowledge proof of the whole header history from the first block), the state your coins depend on, and every new block. Public nodes of different operators confirm the tip. No full node of your own, and no change to Grin's consensus.
 
 <p align="center">
