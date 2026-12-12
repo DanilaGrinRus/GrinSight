@@ -576,6 +576,8 @@ mod tests {
         assert_eq!(open(&app, 0), Opened::New);
         apply(&app, view(2));
         assert_eq!(app.get_unread_contacts(), 2, "no list arrived for the open window");
+        let activity = app.global::<crate::ui::Activity>();
+        assert_eq!(activity.get_contacts(), 1);
         let (id,key,first) = begin_reads().pop().ok_or("missing window")?;
         choose(&app, &id, "Bob");
         choose(&app, &id, "Alice");
@@ -598,6 +600,7 @@ mod tests {
         let (id,key,current) = begin_reads().pop().ok_or("missing reopened request")?;
         assert!(display(&id, &key, current, list(3)));
         report_visible(&key);
+        assert_eq!(activity.get_contacts(), 0, "reading in the detached window clears its notices");
         close_all();
         apply(&app, view(3));
         assert_eq!(app.get_unread_contacts(), 0);

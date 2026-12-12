@@ -431,6 +431,8 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
     let app = App::new()?;
     wire_chat_reader(&app);
+    notices::wire(&app);
+    let activity = app.global::<crate::ui::Activity>();
     let viewport = app.global::<crate::ui::ChatRead>();
     let reported_visible = || viewport.invoke_displayed("Alice".into(), viewport.get_watermark());
     app.set_page(4);
@@ -485,12 +487,28 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
     }
     reported_visible();
     assert_eq!(app.get_unread_contacts(), 1, "the second incoming message was not in that snapshot");
+    assert_eq!(activity.get_contacts(), 1, "the journal still covers the second message");
     let mut displayed = view(None);
     displayed.chat = Some(("Alice".into(), vec![(false, 1, "first".into(), String::new()), (false, 2, "second".into(), String::new())]));
     displayed.chat_received = Some(2);
     apply(&app, displayed);
     reported_visible();
     assert_eq!(app.get_unread_contacts(), 0, "reading the conversation cleared its badge");
+    assert_eq!(activity.get_contacts(), 0, "no need to open the journal");
+    // No intervening refresh after reading. Both new notices must appear.
+    apply(&app, view(Some(vec![summary("Alice", 101, 5, 3), summary("Bob", 2, 6, 1)])));
+    assert_eq!(activity.get_contacts(), 2);
+    let mut next = view(None);
+    next.chat_received = Some(3);
+    next.chat = Some(("Alice".into(), vec![(false, 5, "third".into(), String::new())]));
+    apply(&app, next);
+    reported_visible();
+    assert_eq!(activity.get_contacts(), 1, "Bob remains unread");
+    assert_eq!(app.get_unread_contacts(), 1);
+    activity.invoke_seen(1);
+    assert_eq!(activity.get_contacts(), 0);
+    assert_eq!(activity.get_journal().row_count(), 3, "reading preserves the journal");
+    assert_eq!(app.get_unread_contacts(), 1, "opening the journal does not read Bob's chat");
     app.hide()?;
     Ok(())
 }

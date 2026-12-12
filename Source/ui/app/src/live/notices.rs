@@ -19,6 +19,8 @@ struct Notice {
     at: u64,
     /// what pressing it opens: a contact's key, or nothing
     target: String,
+    // Cumulative incoming count covered by this chat notice, until seen.
+    pending_through: Option<u64>,
 }
 
 #[derive(Default)]
@@ -43,12 +45,15 @@ pub(super) fn note(app: &App, kind: usize, text: &str, target: &str) {
         return;
     }
     let muted = app.global::<crate::ui::Settings>().get_notices_muted();
+    let pending_through = if kind == CONTACTS && !muted {
+        with(|f| f.seen.get(target).map(|mark| mark.summary))
+    } else { None };
     NOTICES.with(|n| {
         let mut n = n.borrow_mut();
         let list = &mut n.kinds[kind];
-        list.push(Notice { text: text.to_owned(), at: unix_now(), target: target.to_owned() });
+        list.push(Notice { text: text.to_owned(), at: unix_now(), target: target.to_owned(), pending_through });
         if list.len() > MOST { list.remove(0); }
-        if !muted { n.unseen[kind] = n.unseen[kind].saturating_add(1); }
+        if !muted && kind != CONTACTS { n.unseen[kind] = n.unseen[kind].saturating_add(1); }
     });
     show(app);
 }
@@ -59,7 +64,8 @@ fn show(app: &App) {
     NOTICES.with(|n| {
         let n = n.borrow();
         activity.set_book(i32::try_from(n.unseen[BOOK]).unwrap_or(i32::MAX));
-        activity.set_contacts(i32::try_from(n.unseen[CONTACTS]).unwrap_or(i32::MAX));
+        let pending = n.kinds[CONTACTS].iter().filter(|row| row.pending_through.is_some()).count();
+        activity.set_contacts(i32::try_from(pending).unwrap_or(i32::MAX));
         activity.set_board(i32::try_from(n.unseen[BOARD]).unwrap_or(i32::MAX));
         let rows: Vec<NoticeRow> = n.kinds[n.shown].iter().rev().map(|notice| NoticeRow {
             category: i32::try_from(n.shown).unwrap_or(0),
@@ -86,6 +92,26 @@ pub(super) fn contacts(app: &App, now: &[(String, String, i32, String)]) {
     for (key, text) in fresh {
         note(app, CONTACTS, &text, &key);
     }
+}
+
+/// Only the message list actually shown to the owner can clear its notices.
+/// Update the baseline now so a new arrival before the next refresh is counted.
+pub(super) fn displayed(app: &App, key: &str, through: u64, remaining: i32) {
+    let changed = NOTICES.with(|n| {
+        let mut n = n.borrow_mut();
+        if let Some(last) = n.unread.as_mut().and_then(|counts| counts.get_mut(key)) {
+            *last = remaining;
+        }
+        let mut changed = false;
+        for row in &mut n.kinds[CONTACTS] {
+            if row.target == key && row.pending_through.is_some_and(|end| end <= through) {
+                row.pending_through = None;
+                changed = true;
+            }
+        }
+        changed
+    });
+    if changed { show(app); }
 }
 
 /// The board's count of replies not seen; a rise makes a notice.
@@ -136,6 +162,9 @@ pub(super) fn wire(app: &App) {
         NOTICES.with(|n| {
             let mut n = n.borrow_mut();
             n.unseen[kind] = 0;
+            if kind == CONTACTS {
+                for row in &mut n.kinds[CONTACTS] { row.pending_through = None; }
+            }
             n.shown = kind;
         });
         show(&app);
