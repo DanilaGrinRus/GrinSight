@@ -80,7 +80,11 @@ export component Field inherits VerticalLayout {
                 accepted => { root.accepted(); }
                 edited => {
                     let filtered = root.filter-edit(self.text);
-                    if filtered != self.text { self.text = filtered; }
+                    if filtered != self.text {
+                        self.text = filtered;
+                        // The amount filter may append or replace the decimal separator.
+                        if filtered == "0." || filtered == "0," { self.set-selection-offsets(2, 2); }
+                    }
                 }
                 // Ctrl+V and Ctrl+A under a Cyrillic layout: the key gives «м», not "v"
                 key-pressed(event) => {
@@ -1396,6 +1400,9 @@ export component SendSheet inherits Sheet {
     callback use-share(string) -> bool;
     private property <string> share;
     private property <bool> share-valid: true;
+    // The two-way binding already holds the new text inside edited().
+    private property <string> previous-amount;
+    changed amount => { root.previous-amount = root.amount; }
     private property <string> share-base: root.picked-sum != "" ? root.picked-sum : root.spendable;
     private property <bool> can-use-share: !root.busy && !root.picker-open
         && root.share-base != "" && root.share-base != "0.00" && root.share-base != "—";
@@ -1674,9 +1681,18 @@ export component SendSheet inherits Sheet {
         filter-edit(value) => {
             root.share = "";
             root.share-valid = true;
-            // 0.5.3B: a 0 typed first is a fraction: the point comes after it
-            if value == "0" && root.amount == "" { return "0."; }
-            return root.limit-precision(value);
+            let previous = root.previous-amount;
+            let comma = Settings.language == "ru" || Settings.language == "de" || Settings.language == "fr";
+            let prefix = comma ? "0," : "0.";
+            let decimal = value == "0" && previous == "";
+            // A second, explicit separator replaces the automatic one.
+            let explicit = previous == "0." || previous == "0,";
+            let next = decimal ? prefix
+                : explicit && value == previous + "," ? "0,"
+                : explicit && value == previous + "." ? "0."
+                : root.limit-precision(value);
+            root.previous-amount = next;
+            return next;
         }
     }
     if root.on2 && (!root.retrying): HorizontalLayout {
@@ -1721,8 +1737,13 @@ export component SendSheet inherits Sheet {
         }
     }
     if root.on2 && (!root.share-valid): Text { text: @tr("Enter a percentage from 0 to 100"); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-    if root.on2 && (root.quote-line != ""): send-fee-summary := Muted { text: root.quote-line; color: Theme.text; }
-    if root.on2 && (root.quote-note != ""): Muted { text: root.quote-note; color: root.quote-ready ? Theme.muted : Theme.warn; }
+    // Reserve the preview line on the dedicated amount step only.
+    if root.on2 && (root.stepped || root.quote-line != "" || root.quote-note != ""): send-fee-summary := Muted {
+        min-height: 18px;
+        text: root.quote-line != "" ? root.quote-line : root.quote-note;
+        color: root.quote-ready ? Theme.text : root.quote-note != "" ? Theme.warn : Theme.muted;
+    }
+    if root.on2 && root.quote-ready && root.quote-note != "": Muted { text: root.quote-note; }
     if root.on2 && (!root.compact && !Theme.flow): Muted { text: @tr("Available ") + root.spendable + " GRIN"; font-size: 12px; }
     if root.on2 && (root.compact): Muted {
         text: (root.sign-automatically ? @tr("The reply is signed automatically") : @tr("You sign the reply yourself"))
@@ -1930,7 +1951,13 @@ export component SendSheet inherits Sheet {
                     Text { text: "GRIN"; color: Theme.muted; font-size: 18px; vertical-alignment: bottom; }
                 }
             }
-            if root.quote-line != "": Text { text: root.quote-line; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-alignment: center; }
+            Text {
+                text: root.quote-line != "" ? root.quote-line : root.quote-note;
+                color: root.quote-ready ? Theme.text : root.quote-note != "" ? Theme.warn : Theme.muted;
+                font-size: 13px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
             VerticalLayout {
                 spacing: 6px;
                 HorizontalLayout { Muted { text: @tr("Fee from amount"); font-size: 13px; horizontal-stretch: 1; } Text { text: root.includes-fee ? @tr("yes") : @tr("no"); color: Theme.text; font-size: 13px; } }

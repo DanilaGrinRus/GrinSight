@@ -83,19 +83,13 @@ pub(super) fn attach(app: &App) {
     let share_app = app.as_weak();
     app.on_use_send_share(move |typed| share_app.upgrade().is_some_and(|app| use_share(&app, &typed)));
     let weak = app.as_weak();
-    let timer = slint::Timer::default();
     app.on_send_quote(move || {
-        let weak = weak.clone();
-        timer.start(slint::TimerMode::SingleShot, Duration::from_millis(130), move || {
-            if let Some(app) = weak.upgrade() {
-                update(&app, false);
-            }
-        });
+        // Start immediately. read() already coalesces intermediate edits.
+        if let Some(app) = weak.upgrade() { update(&app, false); }
     });
 }
 
 fn limit_precision(typed: &str) -> String {
-    // Never invent a decimal separator when an edit leaves a leading zero.
     let mut after_separator = false;
     let mut digits = 0u8;
     typed.chars().filter(|ch| {
@@ -161,7 +155,7 @@ fn use_share(app: &App, typed: &str) -> bool {
     let value = share_amount(available, share).unwrap_or_default();
     let text: SharedString = if value > 0 { amount(value).into() } else { SharedString::new() };
     let include_fee = share == FULL_SHARE && value > 0 && !app.get_send_includes_fee();
-    if include_fee || text != app.get_send_amount() {
+    if include_fee || super::parse_amount(&app.get_send_amount()).ok() != Some(value) {
         app.set_send_quote_ready(false);
     }
     if include_fee {
@@ -192,7 +186,8 @@ pub(super) fn update(app: &App, force: bool) {
     if app.get_sheet_busy() { return; }
     let form = if app.get_sheet() == 1 {
         let typed = app.get_send_amount();
-        if typed.trim().is_empty() {
+        let input = typed.trim();
+        if input.is_empty() || matches!(input, "0" | "0." | "0,") {
             Ok(None)
         } else {
             super::parse_amount(&typed).map_err(amount_error)
@@ -216,15 +211,23 @@ pub(super) fn update(app: &App, force: bool) {
         state.requested = requested;
         state.shown = None;
         state.retry_after = None;
-        Some(changed)
+        Some((changed, state.revision, state.requested.is_some()))
     });
-    let Some(changed) = start else { return };
-    if changed {
-        let waiting = with(|f| f.send_fee.requested.is_some());
-        clear(app, if waiting { tr("Calculating network fee…", "Считаем комиссию сети…") } else { message });
-    }
+    let Some((changed, revision, valid)) = start else { return };
+    if changed { clear(app, message); }
+    if !valid { return; }
     // Keep a failed quote's explanation visible while refreshing the same request.
     read(app);
+    if changed {
+        // Delay only the progress text. Fast replies go straight to the fee.
+        let weak = app.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(120), move || {
+            let Some(app) = weak.upgrade() else { return };
+            if app.get_sheet() == 1 && with(|f| f.send_fee.revision == revision && f.send_fee.reading) {
+                app.set_send_quote_line(tr("Calculating network fee…", "Считаем комиссию сети…").into());
+            }
+        });
+    }
 }
 
 /// Only one read is in flight. An obsolete result never becomes the displayed quote.
@@ -330,6 +333,35 @@ fn quote_rejects_numbers_that_do_not_match_the_form() {
     assert_eq!(Quote::read(&result, &request), Some(Quote { entered: 1_000, amount: 850, fee: 150, debit: 1_000 }));
     assert_eq!(Quote::read(&result, &Request { includes_fee: false, ..request.clone() }), None);
     assert_eq!(Quote::read(&result, &Request { entered: 2_000, auto_fee: false, ..request }), None);
+}
+
+#[test]
+fn fee_edits_invalidate_the_previous_result_without_waiting() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    attach(&app);
+    app.set_sheet(1);
+    app.set_send_amount("0,1".into());
+    app.invoke_send_quote();
+    let request = with(|f| f.send_fee.requested.clone()).ok_or("fee request deferred")?;
+    assert_eq!(request.entered, 100_000_000);
+    show(&app, request, Quote { entered: 100_000_000, amount: 100_000_000, fee: 23_000_000, debit: 123_000_000 });
+    assert!(app.get_send_quote_ready() && app.get_send_quote_line().contains("0.123"));
+    app.set_send_includes_fee(true);
+    app.invoke_send_quote();
+    assert!(!app.get_send_quote_ready() && app.get_send_quote_line().is_empty());
+    let request = with(|f| f.send_fee.requested.clone()).ok_or("missing new fee request")?;
+    assert!(request.includes_fee);
+    show(&app, request, Quote { entered: 100_000_000, amount: 77_000_000, fee: 23_000_000, debit: 100_000_000 });
+    assert!(app.get_send_quote_line().contains("0.077"));
+    app.set_send_amount("0,".into());
+    app.invoke_send_quote();
+    assert!(!app.get_send_quote_ready() && app.get_send_quote_line().is_empty() && app.get_send_quote_note().is_empty());
+    assert!(with(|f| f.send_fee.requested.is_none()));
+    close(&app);
+    Ok(())
 }
 
 #[test]

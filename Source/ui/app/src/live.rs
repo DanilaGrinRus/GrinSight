@@ -488,6 +488,7 @@ fn out_state(state: &str) -> &'static str {
 /// when a marked one is among them and the word was given. Refused here,
 /// before the wallet is asked, when a marked one is chosen without it.
 fn chosen_params(outputs: &[OutRow], picked: &std::collections::BTreeSet<String>, spend_kept: bool) -> Result<Option<(Vec<String>, bool)>, &'static str> {
+    if picked.is_empty() { return Ok(None); }
     // only what the wallet still lists counts: an output spent meanwhile is not asked for
     let chosen: Vec<&OutRow> = outputs.iter().filter(|o| picked.contains(&o.commit)).collect();
     if chosen.is_empty() {

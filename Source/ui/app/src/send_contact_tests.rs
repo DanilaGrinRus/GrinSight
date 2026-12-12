@@ -414,10 +414,27 @@ fn typing_and_share_controls_fill_the_amount_without_submitting() -> Result<(), 
     view.dispatch_event(WindowEvent::PointerMoved { position });
     view.dispatch_event(WindowEvent::PointerPressed { position, button });
     view.dispatch_event(WindowEvent::PointerReleased { position, button });
-    for letter in "0,1325124855".chars() {
-        let text: SharedString = letter.to_string().into();
+    let type_text = |text: SharedString| {
         view.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
         view.dispatch_event(WindowEvent::KeyReleased { text });
+    };
+    let backspace = || type_text(slint::platform::Key::Backspace.into());
+    for (language, prefix) in [("ru", "0,"), ("en", "0.")] {
+        app.global::<Settings>().set_language(language.into());
+        type_text("0".into());
+        assert_eq!(app.get_send_amount().as_str(), prefix);
+        app.invoke_send_quote();
+        assert!(!app.get_send_quote_ready() && app.get_send_quote_note().is_empty());
+        type_text("5".into());
+        assert_eq!(app.get_send_amount().as_str(), format!("{prefix}5"));
+        backspace();
+        backspace();
+        assert_eq!(app.get_send_amount().as_str(), "0");
+        backspace();
+        assert!(app.get_send_amount().is_empty());
+    }
+    for letter in "0,1325124855".chars() {
+        type_text(letter.to_string().into());
     }
     assert_eq!(app.get_send_amount().as_str(), "0,132512485");
 
