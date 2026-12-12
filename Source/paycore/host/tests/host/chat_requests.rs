@@ -62,6 +62,7 @@ fn card_request_replays_once_after_recipient_restart_then_opens_chat() -> TestRe
             && inbox(&mut b)?["incoming"].as_array().checked()?.len() == 1)
     })?;
     let pending = inbox(&mut b)?;
+    assert_eq!(pending["remaining"], 9);
     let request = &pending["incoming"][0];
     assert_eq!(request["npub"], alice["npub"]);
     assert_eq!(request["text"], "May we talk?");
@@ -89,6 +90,7 @@ fn card_request_replays_once_after_recipient_restart_then_opens_chat() -> TestRe
     })?;
     assert!(a.call("host.chat_requests", send)?.is_err());
     assert_eq!(inbox(&mut b)?["incoming"], pending["incoming"]);
+    assert_eq!(inbox(&mut b)?["remaining"], 9);
     no_contact(&mut b, &alice)?;
 
     let accept = json!({"action":"accept","id":request["id"]});

@@ -4242,9 +4242,6 @@ msgstr "연락처 저장"
 msgid "Share"
 msgstr "공유"
 
-msgid "The card holds only public details. Still compare the six check words in person or by phone."
-msgstr "카드에는 공개 정보만 들어 있습니다. 확인용 단어 6개는 직접 만나거나 전화로 비교하세요."
-
 #. runtime
 msgid "The contact changed. Paste the card again to review it."
 msgstr "연락처가 변경되었습니다. 카드를 다시 붙여넣어 확인하세요."
@@ -8787,9 +8784,6 @@ msgstr "명함에 초대 추가"
 msgid "Anyone"
 msgstr "누구나"
 
-msgid "Anyone with this card can request a chat. To invalidate old invitations, renew the code in Chat requests."
-msgstr "이 명함을 가진 사람은 누구나 대화를 요청할 수 있습니다. 기존 초대를 무효화하려면 대화 요청에서 코드를 갱신하세요."
-
 msgid "Block sender"
 msgstr "보낸 사람 차단"
 
@@ -8807,9 +8801,6 @@ msgstr "대화 요청"
 
 msgid "Could not complete the action. Check the contact details and chat requests."
 msgstr "작업을 완료하지 못했습니다. 연락처 정보와 대화 요청을 확인하세요."
-
-msgid "Include an invitation when sharing your contact card."
-msgstr "명함을 공유할 때 초대를 포함하세요."
 
 msgid "Message (up to 200 characters)"
 msgstr "메시지(최대 200자)"
@@ -8849,3 +8840,12 @@ msgstr "누가 대화를 요청할 수 있나요?"
 
 msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
 msgstr "이름과 Nostr 공개 키가 전송됩니다. 상대방이 수락하면 대화를 시작합니다."
+
+msgid "Anyone with the invitation can request a chat. Compare the six words in person or by phone."
+msgstr "초대를 받은 사람은 누구나 대화를 요청할 수 있습니다. 직접 만나거나 전화로 여섯 단어를 확인하세요."
+
+msgid "Invitation limit reached"
+msgstr "초대 한도 도달"
+
+msgid "{} of 10 requests left for this code"
+msgstr "이 코드로 요청 가능 횟수 10회 중 {}회 남음"

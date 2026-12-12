@@ -299,6 +299,54 @@ fn a_contact_card_goes_to_a_file_and_comes_back_from_one() -> Result<(), Box<dyn
 }
 
 #[test]
+fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    crate::set_language(&app, "ru");
+    app.global::<crate::ui::Theme>().set_flow(true);
+    app.global::<crate::ui::Theme>().set_tint(crate::ui::Tint::Honey);
+    crate::live::wire_test_contact_cards(&app);
+    app.set_wallet_name("Алиса".into());
+    app.global::<Settings>().set_card_name_no_ask(true);
+    app.set_address_full(fly_safe_display::address_of_key(&[1; 32], false).into());
+    let requests = app.global::<crate::ui::ChatRequests>();
+    requests.set_mode("card".into());
+    requests.set_ready(true);
+    requests.set_remaining(10);
+    requests.set_code("0123456789abcdef0123456789abcdef".into());
+    app.set_sheet(23);
+    screen.paint(1280);
+    let copy = || button(&app, "Скопировать визитку");
+    let toggle = || ElementHandle::find_by_accessible_label(&app, "Добавить приглашение в визитку")
+        .next().ok_or("no invitation toggle");
+    let geometry = || -> TestResult<_> {
+        let action = copy()?;
+        Ok((action.size(), action.absolute_position(), button(&app, "Закрыть")?.absolute_position()))
+    };
+    let before = geometry()?;
+    toggle()?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(geometry()?, before);
+    requests.set_remaining(7);
+    screen.paint(1280);
+    assert_eq!(geometry()?, before);
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("card-limit.bmp"))?;
+    }
+    requests.set_remaining(0);
+    screen.paint(1280);
+    assert_eq!(copy()?.accessible_enabled(), Some(false));
+    toggle()?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(copy()?.accessible_enabled(), Some(true));
+    assert_eq!(toggle()?.accessible_enabled(), Some(false));
+    Ok(())
+}
+
+#[test]
 fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::contact_card_clipboard_prefills_before_the_owner_saves")? {
         return Ok(());
@@ -313,6 +361,7 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     let requests = app.global::<crate::ui::ChatRequests>();
     requests.set_ready(true);
     requests.set_mode("card".into());
+    requests.set_remaining(10);
     requests.set_code("0123456789abcdef0123456789abcdef".into());
     // The contact card is also available under «More».
     app.set_phone_tab(3);
@@ -332,8 +381,13 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     }));
     let opt_in = ElementHandle::find_by_accessible_label(&app, "Add an invitation to this card")
         .next().ok_or("card invitation option")?;
+    let before = button(&app, "To a file")?.absolute_position();
     opt_in.invoke_accessible_default_action();
     screen.paint(360);
+    assert_eq!(button(&app, "To a file")?.absolute_position(), before);
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("card-limit-mobile.bmp"))?;
+    }
     button(&app, "Copy the card")?.invoke_accessible_default_action();
     assert!(screen.clipboard.borrow().ends_with("&invite=0123456789abcdef0123456789abcdef"));
 

@@ -170,7 +170,9 @@ impl Packet {
 
     pub fn admits(&self, state: &Saved, net: Network, from: Key) -> bool {
         if state.mode == Mode::Off
-            || (state.mode == Mode::Card && self.tag != self.tag(&state.code, from, state.owner))
+            || (state.mode == Mode::Any && !self.tag.is_empty())
+            || (state.mode == Mode::Card
+                && (!id_ok(&state.code) || self.tag != self.tag(&state.code, from, state.owner)))
         {
             return false;
         }

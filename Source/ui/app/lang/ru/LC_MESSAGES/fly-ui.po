@@ -1698,9 +1698,6 @@ msgstr "Сохранить контакт"
 msgid "Share"
 msgstr "Поделиться"
 
-msgid "The card holds only public details. Still compare the six check words in person or by phone."
-msgstr "В визитке только открытые данные. Шесть слов сверки всё равно сравните при встрече или по телефону."
-
 msgid "Update address"
 msgstr "Обновить адрес"
 
@@ -4746,9 +4743,6 @@ msgstr "Запросить общение"
 msgid "Add an invitation to this card"
 msgstr "Добавить приглашение в визитку"
 
-msgid "Anyone with this card can request a chat. To invalidate old invitations, renew the code in Chat requests."
-msgstr "Любой с этой визиткой сможет запросить общение. Чтобы старые приглашения перестали действовать, обновите код в разделе «Запросы на общение»."
-
 msgid "Who can request a chat?"
 msgstr "Кто может запросить общение?"
 
@@ -4763,9 +4757,6 @@ msgstr "Обновить код приглашения"
 
 msgid "Old invitations will stop working. Share a new card with an invitation."
 msgstr "Старые приглашения перестанут действовать. Поделитесь новой визиткой с приглашением."
-
-msgid "Include an invitation when sharing your contact card."
-msgstr "Когда делитесь визиткой, добавьте в неё приглашение."
 
 msgid "Names are unverified. Check the key before accepting. Accepting adds a contact."
 msgstr "Имена не проверены. Перед принятием сверьте ключ. После принятия появится контакт."
@@ -4811,3 +4802,12 @@ msgstr "Не удалось выполнить действие. Проверь�
 
 msgid "This will clear pending incoming requests."
 msgstr "Входящие запросы, которые ждут решения, будут удалены."
+
+msgid "Anyone with the invitation can request a chat. Compare the six words in person or by phone."
+msgstr "Любой, кто получит приглашение, сможет запросить общение. Сверьте шесть слов при встрече или по телефону."
+
+msgid "Invitation limit reached"
+msgstr "Лимит приглашения исчерпан"
+
+msgid "{} of 10 requests left for this code"
+msgstr "Осталось запросов по этому коду — {} из 10"

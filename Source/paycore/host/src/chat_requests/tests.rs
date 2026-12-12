@@ -63,13 +63,16 @@ fn card_limits_decisions_and_replays() -> TestResult {
         .receive(net, (a, another.encode().ok().checked()?), 100)
         .is_none());
     s.change_mode(Mode::Any, 100).ok().checked()?;
+    assert!(s
+        .receive(net, (a, another.encode().ok().checked()?), 100)
+        .is_none());
     let plain = request("", a, b)?;
     s.receive(net, (a, plain.encode().ok().checked()?), 100)
         .checked()?;
     let next = s.items.last().checked()?.handle.clone();
     s.decide(&next, "block").ok().checked()?;
     assert!(s
-        .receive(net, (a, another.encode().ok().checked()?), 100)
+        .receive(net, (a, request("", a, b)?.encode().ok().checked()?), 100)
         .is_none());
     s.change_mode(Mode::Off, 100).ok().checked()?;
     assert!(s
@@ -111,5 +114,62 @@ fn only_the_recipient_can_complete_the_exact_request() -> TestResult {
     s.receive(net, (b, receipt.clone()), 100).checked()?;
     assert!(s.receive(net, (b, receipt), 100).is_none());
     assert!(s.items.first().checked()?.phase == Phase::Completing);
+    Ok(())
+}
+
+#[test]
+fn ten_per_code_across_replay_expiry_and_encrypted_reopen() -> TestResult {
+    let (_home, places, secrets) =
+        crate::module_file::fixture(crate::connection::Route::pending(1))?;
+    let owner = [99; 32];
+    let net = Network::Test;
+    let code = random_id().ok().checked()?;
+    let legacy = json!({"owner":owner,"code":code,"mode":"card","items":[],"since":0,"blocked":[]});
+    let mut s: Saved = serde_json::from_value(legacy).checked()?;
+    assert_eq!(s.remaining(), 10);
+    for n in 1..=10u8 {
+        let from = [n; 32];
+        let frame = (from, request(&code, from, owner)?.encode().ok().checked()?);
+        s.receive(net, frame.clone(), 100).checked()?;
+        assert!(s.receive(net, frame.clone(), 100).is_none());
+        if n <= 5 {
+            let id = s.items.last().checked()?.handle.clone();
+            s.decide(&id, "decline").ok().checked()?;
+            assert!(s.receive(net, frame, 100).is_none());
+        }
+        assert_eq!(s.remaining(), 10u8.saturating_sub(n));
+    }
+    let mut service = Service::new(&places, &secrets);
+    service.save(s).ok().checked()?;
+    drop(service);
+    let reopened = Service::new(&places, &secrets);
+    let mut s: Saved = reopened.file.as_ref().checked()?.load().checked()?;
+    assert_eq!(s.remaining(), 0);
+    let next = [45; 32];
+    let overflow = (next, request(&code, next, owner)?.encode().ok().checked()?);
+    assert!(s.receive(net, overflow.clone(), 100).is_none());
+    let mut expired = s.clone();
+    expired.items.clear();
+    assert_eq!(expired.remaining(), 0);
+    s.change_mode(Mode::Card, 100).ok().checked()?;
+    assert_eq!(s.remaining(), 10);
+    assert_eq!(
+        s.status()
+            .ok()
+            .checked()?
+            .pointer("/incoming")
+            .checked()?
+            .as_array()
+            .checked()?
+            .len(),
+        5
+    );
+    assert!(s.receive(net, overflow, 100).is_none());
+    let valid = (
+        next,
+        request(&s.code, next, owner)?.encode().ok().checked()?,
+    );
+    s.receive(net, valid, 100).checked()?;
+    assert_eq!(s.remaining(), 9);
     Ok(())
 }

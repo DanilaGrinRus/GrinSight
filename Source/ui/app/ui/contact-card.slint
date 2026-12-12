@@ -1,8 +1,33 @@
 import { Device, Theme, Files, Settings } from "theme.slint";
 import { Marketplace } from "marketplace.slint";
-import { Btn, BtnKind, Muted, Icon, Icons, IconBtn, GrinSign } from "parts.slint";
+import { Btn, BtnKind, Muted, Icon, Icons, IconBtn } from "parts.slint";
 import { ChatRequests } from "request-state.slint";
 import { Field, QrView, Sheet, WalletCheckBox } from "flows.slint";
+
+// Card medallion. The currency glyph elsewhere keeps its usual shape.
+component GrinMedallion inherits Rectangle {
+    width: 52px;
+    height: 52px;
+    border-radius: 26px;
+    background: #ffda17;
+    accessible-role: text;
+    accessible-label: "GRIN";
+    Rectangle {
+        x: 3px; y: 3px; width: 46px; height: 46px;
+        border-radius: 23px;
+        border-width: 2.6px;
+        border-color: #101010;
+    }
+    Path {
+        width: 52px; height: 52px;
+        viewbox-width: 52; viewbox-height: 52;
+        commands: "M 12 24 L 15 15 L 18 21 L 21 15 L 24 24 M 28 15 L 31 24 L 34 18 L 37 24 L 40 15 M 12 29 C 16 42 36 42 40 29";
+        stroke: #101010;
+        stroke-width: 2.8px;
+        stroke-line-cap: round;
+        fill: transparent;
+    }
+}
 
 // 0.5.3B: the contact card itself, in its window and at the top of «My»
 export component ContactCardFace inherits Rectangle {
@@ -25,6 +50,7 @@ export component ContactCardFace inherits Rectangle {
     private property <bool> can-invite: ChatRequests.mode == "card" && ChatRequests.ready && ChatRequests.code != "";
     private property <string> link: root.plain-link == "" || !root.include-invite || !root.can-invite
         ? root.plain-link : root.plain-link + "&invite=" + ChatRequests.code;
+    private property <bool> exhausted: root.include-invite && root.can-invite && ChatRequests.remaining == 0;
     private property <bool> copied: false;
     // 0.5.3B: what was copied last by its own button: 1 the key, 2 the address
     private property <int> copied-part: 0;
@@ -88,15 +114,7 @@ export component ContactCardFace inherits Rectangle {
                         min-width: 0px;
                         HorizontalLayout {
                             spacing: 12px;
-                            // 0.5.3B: the sign of Grin, gold on black
-                            Rectangle {
-                                width: 52px; height: 52px;
-                                border-radius: 26px;
-                                background: Theme.hot-bg;
-                                border-width: 1.5px;
-                                border-color: Theme.hot-fg;
-                                GrinSign { x: 12px; y: 12px; size: 28px; tint: Theme.hot-fg; }
-                            }
+                            GrinMedallion {}
                             VerticalLayout {
                                 alignment: center;
                                 min-width: 0px;
@@ -168,34 +186,69 @@ export component ContactCardFace inherits Rectangle {
                                 height: self.width;
                                 background: white;
                                 border-radius: Theme.corner(14px);
-                                QrView { x: 10px; y: 10px; width: parent.width - 20px; text: root.link; max-side: parent.width - 20px; allow-save: false; }
+                                if !root.exhausted: QrView {
+                                    x: 10px; y: (parent.height - self.height) / 2;
+                                    width: parent.width - 20px;
+                                    text: root.link; max-side: parent.width - 20px; allow-save: false;
+                                }
+                                if root.exhausted: Text {
+                                    x: 14px; width: parent.width - 28px; height: parent.height;
+                                    text: @tr("Invitation limit reached");
+                                    color: #151515; wrap: word-wrap;
+                                    vertical-alignment: center; horizontal-alignment: center;
+                                }
                             }
                         }
                     }
                 }
             }
 
-            if root.can-invite: WalletCheckBox { checked <=> root.include-invite; text: @tr("Add an invitation to this card"); }
-            if root.can-invite && root.include-invite: Muted {
-                text: @tr("Anyone with this card can request a chat. To invalidate old invitations, renew the code in Chat requests.");
-                wrap: word-wrap;
+            if root.can-invite: VerticalLayout {
+                spacing: 2px;
+                WalletCheckBox {
+                    checked <=> root.include-invite;
+                    enabled: ChatRequests.remaining > 0 || root.include-invite;
+                    text: @tr("Add an invitation to this card");
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Muted {
+                        text: @tr("{} of 10 requests left for this code", ChatRequests.remaining);
+                        color: ChatRequests.remaining == 0 ? Theme.warn : Theme.muted;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Btn {
+                        size: S; kind: text;
+                        text: @tr("Chat requests");
+                        clicked => { ChatRequests.show(false); }
+                    }
+                }
             }
             // what the card is for
             if root.error != "": Muted { text: root.error; color: Theme.warn; }
-            HorizontalLayout {
+            GridLayout {
                 spacing: 8px;
                 if Device.phone: Btn {
+                    row: 0; col: 0;
+                    preferred-width: 0px;
                     kind: primary;
                     horizontal-stretch: 1;
                     text: @tr("Share");
-                    enabled: root.link != "";
+                    enabled: root.link != "" && !root.exhausted;
                     clicked => { root.share(root.link); }
                 }
                 Btn {
+                    row: 0; col: root.wide ? 0 : 1;
                     kind: Device.phone ? BtnKind.outline : BtnKind.primary;
                     horizontal-stretch: 1;
-                    text: root.copied ? @tr("Copied") : @tr("Copy the card");
-                    enabled: root.link != "";
+                    preferred-width: root.wide ? 198px : 0px;
+                    leading-icon: root.copied ? Icons.tick : Icons.copy;
+                    text: @tr("Copy the card");
+                    accessible-label: root.copied ? @tr("Copied") : self.text;
+                    enabled: root.link != "" && !root.exhausted;
                     clicked => {
                         copy-link.select-all();
                         copy-link.copy();
@@ -204,15 +257,19 @@ export component ContactCardFace inherits Rectangle {
                     }
                 }
                 Btn {
+                    row: root.wide ? 0 : 1; col: root.wide ? 1 : 0;
+                    preferred-width: root.wide ? 100px : 0px;
                     horizontal-stretch: 1;
                     text: @tr("To a file");
-                    enabled: root.link != "";
+                    enabled: root.link != "" && !root.exhausted;
                     clicked => { Files.export("card", root.link); }
                 }
                 Btn {
+                    row: root.wide ? 0 : 1; col: root.wide ? 2 : 1;
+                    preferred-width: root.wide ? 162px : 0px;
                     horizontal-stretch: 1;
                     text: @tr("QR code to a file");
-                    enabled: root.link != "";
+                    enabled: root.link != "" && !root.exhausted;
                     clicked => { Files.export("qr", root.link); }
                 }
             }
@@ -244,7 +301,7 @@ export component ContactCardFace inherits Rectangle {
             if root.file-note != "": Muted { text: root.file-note; font-size: 12px; wrap: word-wrap; }
             if Files.export-kind == "qr" && Files.export-note != "": Muted { text: Files.export-note; font-size: 12px; wrap: word-wrap; }
             Muted { text: @tr("The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."); font-size: 12px; }
-            Muted { text: @tr("The card holds only public details. Still compare the six check words in person or by phone."); font-size: 12px; }
+            Muted { text: @tr("Anyone with the invitation can request a chat. Compare the six words in person or by phone."); font-size: 12px; }
         }
     }
     copy-link := TextInput { text: root.link; read-only: true; width: 0px; height: 0px; visible: false; }

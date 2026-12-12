@@ -22,6 +22,7 @@ use std::{
 };
 use wire::{decode_address, encode_address, peer_key, random_id, valid_name, Packet, TTL};
 type Key = [u8; 32];
+const CARD_LIMIT: u8 = 10;
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("requests-{}", hex::encode(instance)))
@@ -79,6 +80,9 @@ struct Saved {
     owner: Key,
     mode: Mode,
     code: String,
+    // Keep the counter with the code, independent of expiring inbox entries.
+    #[serde(default)]
+    card_used: u8,
     blocked: BTreeSet<Key>,
     items: Vec<Item>,
     since: u64,
@@ -89,6 +93,14 @@ fn npub(key: &Key) -> Result<String, HostFail> {
 }
 
 impl Saved {
+    fn remaining(&self) -> u8 {
+        if self.mode == Mode::Card {
+            CARD_LIMIT.saturating_sub(self.card_used)
+        } else {
+            0
+        }
+    }
+
     fn status(&self) -> Result<Value, HostFail> {
         let mut incoming = Vec::new();
         let mut outgoing = Vec::new();
@@ -110,7 +122,7 @@ impl Saved {
             .map(npub)
             .collect::<Result<Vec<_>, _>>()?;
         Ok(
-            json!({"mode":self.mode,"code":self.code,"incoming":incoming,"outgoing":outgoing,"blocked":blocked,"ready":true}),
+            json!({"mode":self.mode,"code":self.code,"remaining":self.remaining(),"incoming":incoming,"outgoing":outgoing,"blocked":blocked,"ready":true}),
         )
     }
 
@@ -131,7 +143,8 @@ impl Saved {
         }
         // Keep tombstones until the original packet expires. Never evict an
         // unexpired decision to make room for a stranger.
-        if p.at < self.since
+        if (self.mode == Mode::Card && self.remaining() == 0)
+            || p.at < self.since
             || self.items.len() >= 512
             || self
                 .items
@@ -154,6 +167,9 @@ impl Saved {
             packet: p,
             phase: Phase::Incoming,
         });
+        if self.mode == Mode::Card {
+            self.card_used = self.card_used.saturating_add(1);
+        }
         Some(())
     }
 
@@ -243,6 +259,7 @@ impl Saved {
     }
 
     fn change_mode(&mut self, mode: Mode, now: u64) -> Result<(), HostFail> {
+        let rotating = mode == Mode::Card && self.mode == Mode::Card;
         self.mode = mode;
         self.code = if mode == Mode::Card {
             random_id()?
@@ -250,6 +267,11 @@ impl Saved {
             String::new()
         };
         self.since = now;
+        self.card_used = 0;
+        // Renewing access to the inbox must not discard its contents.
+        if rotating {
+            return Ok(());
+        }
         for i in &mut self.items {
             if i.phase == Phase::Incoming {
                 i.close()
@@ -299,11 +321,16 @@ impl Service {
     }
 
     fn save(&mut self, draft: Saved) -> Result<(), HostFail> {
-        self.file
+        let file = self
+            .file
             .as_ref()
-            .ok_or_else(|| bad_params("request store"))?
-            .save(&draft)
-            .map_err(profile_io)?;
+            .ok_or_else(|| bad_params("request store"))?;
+        if let Err(error) = file.save(&draft) {
+            // A directory sync can fail after replacement. Reload before
+            // allowing another request against a potentially stale count.
+            self.saved = None;
+            return Err(profile_io(error));
+        }
         self.saved = Some(draft);
         Ok(())
     }
@@ -413,7 +440,7 @@ impl Service {
         if !self.refresh(bridge, now)? {
             if action == "status" {
                 return Ok(
-                    json!({"mode":"off","code":"","incoming":[],"outgoing":[],"blocked":[],"ready":false}),
+                    json!({"mode":"off","code":"","remaining":0,"incoming":[],"outgoing":[],"blocked":[],"ready":false}),
                 );
             }
             return Err(bad_params("identity"));

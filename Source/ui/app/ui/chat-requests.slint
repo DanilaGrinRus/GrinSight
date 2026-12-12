@@ -79,7 +79,7 @@ export component ChatRequestsSheet inherits Sheet {
         }
         if ChatRequests.mode == "card" && root.pending == "": VerticalLayout {
             spacing: 6px;
-            Muted { text: @tr("Include an invitation when sharing your contact card."); wrap: word-wrap; }
+            Muted { text: @tr("{} of 10 requests left for this code", ChatRequests.remaining); color: ChatRequests.remaining == 0 ? Theme.warn : Theme.muted; wrap: word-wrap; }
             Btn { text: @tr("Renew invitation code"); size: BtnSize.S; enabled: !ChatRequests.busy; clicked => { root.pending = "rotate"; } }
         }
         if root.pending != "": VerticalLayout {
@@ -89,7 +89,7 @@ export component ChatRequestsSheet inherits Sheet {
                 text: root.pending == "off" ? @tr("Off") : root.pending == "card" ? @tr("By invitation") : @tr("Anyone");
                 font-size: 14px;
             }
-            if ChatRequests.incoming.length > 0: Muted { text: @tr("This will clear pending incoming requests."); color: Theme.warn; wrap: word-wrap; }
+            if root.pending != "rotate" && ChatRequests.incoming.length > 0: Muted { text: @tr("This will clear pending incoming requests."); color: Theme.warn; wrap: word-wrap; }
             HorizontalLayout {
                 spacing: 6px;
                 Btn {

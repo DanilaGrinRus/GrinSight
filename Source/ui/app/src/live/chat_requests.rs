@@ -71,6 +71,9 @@ pub(super) fn apply(app: &App, status: Value) {
         && code
             .bytes()
             .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'));
+    let remaining = field(&status, "remaining").as_u64()
+        .and_then(|n| i32::try_from(n).ok()).filter(|n| (0..=10).contains(n));
+    ui.set_remaining(if valid { remaining.unwrap_or(0) } else { 0 });
     ui.set_code(if valid {
         code.into()
     } else {
@@ -245,7 +248,7 @@ mod tests {
         apply(
             &app,
             json!({
-                "mode":"card","code":CODE,"ready":true,
+                "mode":"card","code":CODE,"ready":true,"remaining":9,
                 "incoming":[
                     {"id":"deadbeef","npub":OTHER,"name":"A\u{202e}B","text":"Hi","address":""},
                     {"id":"abc","npub":"not-a-key","name":"Invalid"}
@@ -255,6 +258,7 @@ mod tests {
             }),
         );
         assert_eq!(ui.get_code(), CODE);
+        assert_eq!(ui.get_remaining(), 9);
         assert_eq!(ui.get_card_state(), "sent");
         assert_eq!(ui.get_incoming().row_count(), 1);
         let item = ui.get_incoming().row_data(0).ok_or("request")?;
@@ -274,12 +278,13 @@ mod tests {
         remember_card(&app, OTHER, Some(CODE.to_string()));
         apply(
             &app,
-            json!({"mode":"card","code":CODE,"ready":true,"blocked":[OTHER]}),
+            json!({"mode":"card","code":CODE,"ready":true,"remaining":9,"blocked":[OTHER]}),
         );
         end_session(Some(&app));
         assert!(!ui.get_open() && !ui.get_ready() && !ui.get_invited());
         assert!(ui.get_code().is_empty() && ui.get_card_key().is_empty());
         assert_eq!(ui.get_blocked().row_count(), 0);
+        assert_eq!(ui.get_remaining(), 0);
         assert!(with(|f| f.card_invite.is_none()));
         Ok(())
     }

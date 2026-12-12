@@ -4242,9 +4242,6 @@ msgstr "Enregistrer le contact"
 msgid "Share"
 msgstr "Partager"
 
-msgid "The card holds only public details. Still compare the six check words in person or by phone."
-msgstr "La carte contient uniquement des données publiques. Comparez les six mots de vérification en personne ou par téléphone."
-
 #. runtime
 msgid "The contact changed. Paste the card again to review it."
 msgstr "Le contact a changé. Collez de nouveau la carte pour vérifier les données."
@@ -8787,9 +8784,6 @@ msgstr "Ajouter une invitation à cette carte"
 msgid "Anyone"
 msgstr "Tout le monde"
 
-msgid "Anyone with this card can request a chat. To invalidate old invitations, renew the code in Chat requests."
-msgstr "Toute personne ayant cette carte peut demander à discuter. Pour invalider les anciennes invitations, renouvelez le code dans « Demandes de discussion »."
-
 msgid "Block sender"
 msgstr "Bloquer l’expéditeur"
 
@@ -8807,9 +8801,6 @@ msgstr "Demandes de discussion"
 
 msgid "Could not complete the action. Check the contact details and chat requests."
 msgstr "Action impossible. Vérifiez les coordonnées et les demandes de discussion."
-
-msgid "Include an invitation when sharing your contact card."
-msgstr "Joignez une invitation quand vous partagez votre carte de contact."
 
 msgid "Message (up to 200 characters)"
 msgstr "Message (200 caractères max.)"
@@ -8849,3 +8840,12 @@ msgstr "Qui peut demander à discuter ?"
 
 msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
 msgstr "Votre nom et votre clé Nostr seront envoyés. La discussion commencera après acceptation."
+
+msgid "Anyone with the invitation can request a chat. Compare the six words in person or by phone."
+msgstr "Toute personne disposant de l’invitation peut demander à discuter. Comparez les six mots en personne ou par téléphone."
+
+msgid "Invitation limit reached"
+msgstr "Limite de l’invitation atteinte"
+
+msgid "{} of 10 requests left for this code"
+msgstr "Il reste {} demandes sur 10 pour ce code"
