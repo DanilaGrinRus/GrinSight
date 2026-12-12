@@ -91,7 +91,7 @@ export component WalletActions inherits HorizontalLayout {
     callback settings();
     callback lock();
     callback problems();
-    private property <string> help-sign: "M 21 12 C 21 17 17 21 12 21 C 7 21 3 17 3 12 C 3 7 7 3 12 3 C 17 3 21 7 21 12 Z M 9 9 C 9 6 15 6 15 9 C 15 11 12 11 12 13 M 12 16 L 12 16.3";
+    private property <string> help-sign: Icons.help-sign;
     alignment: end;
     spacing: 6px;
     if !root.compact && root.show-version: VersionTag { text: root.version; }
@@ -110,13 +110,13 @@ export component WalletActions inherits HorizontalLayout {
     if !root.compact && root.show-version && ReleaseNews.available && ReleaseNews.version == "": ReleaseMenu { }
     if root.show-problems && !Device.phone: problems-button := Btn {
         private property <string> count: root.active-problems > 0 ? " · " + root.active-problems : "";
-        text: root.compact ? "!" + self.count : @tr("Problems") + self.count;
+        text: root.compact ? (root.active-problems > 0 ? "" + root.active-problems : "") : @tr("Problems") + self.count;
         accessible-label: @tr("Problems") + self.count;
         ink: root.active-problems > 0 ? Theme.warn : Theme.text;
         border-color: root.active-problems > 0 ? Theme.warn : Theme.line;
         // Прибор: a small button like the others, with the warning sign when there is something
         size: Theme.instrument ? BtnSize.S : BtnSize.M;
-        leading-icon: Theme.instrument && !root.compact && root.active-problems > 0 ? "M 12 4 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.2" : "";
+        leading-icon: root.compact || (Theme.instrument && root.active-problems > 0) ? "M 12 4 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.2" : "";
         min-width: root.compact ? 44px : Theme.instrument ? self.preferred-width : 126px;
         horizontal-stretch: 0;
         clicked => { root.problems(); }

@@ -135,9 +135,6 @@ msgstr "追加"
 msgid "Add a contact"
 msgstr "連絡先を追加"
 
-msgid "Add a contact by their message key (npub1…): you can write to them and pay them by name. Messages travel over Tor."
-msgstr "メッセージキー（npub1…）で連絡先を追加すると、メッセージを送ったり名前で支払ったりできます。メッセージは Tor 経由で届きます。"
-
 msgid "Add a list"
 msgstr "リストを追加"
 
@@ -8221,9 +8218,6 @@ msgstr "exchange"
 msgid "contacts"
 msgstr "contacts"
 
-msgid "What can I do?"
-msgstr "何ができる？"
-
 msgid "What the line can do"
 msgstr "入力欄でできること"
 
@@ -8520,9 +8514,6 @@ msgstr "記録：掲示"
 msgid "Journal: address book"
 msgstr "記録：アドレス帳"
 
-msgid "Nothing waits for you"
-msgstr "対応待ちはありません"
-
 msgid "Compare new contacts"
 msgstr "新しい連絡先を照合"
 
@@ -8777,3 +8768,12 @@ msgstr "同意が必要"
 
 msgid "Unavailable"
 msgstr "利用不可"
+
+msgid "Add a contact by key (npub1…)."
+msgstr "公開鍵（npub1…）で連絡先を追加できます。"
+
+msgid "Notification history"
+msgstr "通知履歴"
+
+msgid "Synced in {}"
+msgstr "{} で同期完了"

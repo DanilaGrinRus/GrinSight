@@ -58,6 +58,8 @@ export struct OpLine {
     // 0.5.2B: the day it belongs to, as the feed groups it ("Today", a date,
     // "Under way" for one not in a block yet)
     day: string,
+    // An earlier row of this day already heads the same direction.
+    continues-day: bool,
     // 0.5.3B: sent over Tor and not taken there: «retry» and «show the text»
     tor-failed: bool,
 }

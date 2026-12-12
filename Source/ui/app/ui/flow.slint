@@ -165,7 +165,7 @@ export component FlowRail inherits Rectangle {
             }
         }
         // 0.5.3B: the lock and the settings are in the header only; the
-        // address book opens from the people, by the groups and the board
+        // address book opens from the people, by the groups
     }
 }
 
@@ -175,7 +175,7 @@ export component CommandLine inherits HorizontalLayout {
     changed ask => { field.focus(); field.set-selection-offsets(1000000, 1000000); Commands.open = true; }
     spacing: 14px;
     Rectangle {
-        max-width: 640px;
+        // A maximum here would also cap the width of the whole feed.
         preferred-width: 640px;
         min-width: 220px;
         horizontal-stretch: 1;
@@ -250,6 +250,15 @@ export component CommandLine inherits HorizontalLayout {
                     width: key-hint.preferred-width + 14px;
                     height: 24px;
                     key-hint := Text { text: "Ctrl F"; color: Theme.muted; font-size: 12px; font-family: "DejaVu Sans Mono"; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                flow-guide := IconBtn {
+                    width: 34px;
+                    sign: Icons.help-sign;
+                    says: @tr("What the line can do");
+                    clicked => { Commands.open = false; Commands.guide = true; }
                 }
             }
         }

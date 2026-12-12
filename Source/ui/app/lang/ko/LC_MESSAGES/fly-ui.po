@@ -135,9 +135,6 @@ msgstr "추가"
 msgid "Add a contact"
 msgstr "연락처 추가"
 
-msgid "Add a contact by their message key (npub1…): you can write to them and pay them by name. Messages travel over Tor."
-msgstr "메시지 키(npub1…)로 연락처를 추가하면 메시지를 보내고 이름으로 결제할 수 있습니다. 메시지는 Tor를 거쳐 전달됩니다."
-
 msgid "Add a list"
 msgstr "목록 추가"
 
@@ -8221,9 +8218,6 @@ msgstr "exchange"
 msgid "contacts"
 msgstr "contacts"
 
-msgid "What can I do?"
-msgstr "무엇을 할 수 있나요?"
-
 msgid "What the line can do"
 msgstr "입력줄로 할 수 있는 일"
 
@@ -8520,9 +8514,6 @@ msgstr "기록: 게시물"
 msgid "Journal: address book"
 msgstr "기록: 주소록"
 
-msgid "Nothing waits for you"
-msgstr "기다리는 항목이 없습니다"
-
 msgid "Compare new contacts"
 msgstr "새 연락처 확인"
 
@@ -8777,3 +8768,12 @@ msgstr "동의 필요"
 
 msgid "Unavailable"
 msgstr "사용 불가"
+
+msgid "Add a contact by key (npub1…)."
+msgstr "키(npub1…)로 연락처를 추가하세요."
+
+msgid "Notification history"
+msgstr "알림 기록"
+
+msgid "Synced in {}"
+msgstr "동기화 소요 시간 {}"

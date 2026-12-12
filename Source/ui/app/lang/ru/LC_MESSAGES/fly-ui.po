@@ -888,9 +888,6 @@ msgstr "Здесь будет переписка"
 msgid "Choose a contact"
 msgstr "Выберите контакт"
 
-msgid "Add a contact by their message key (npub1…): you can write to them and pay them by name. Messages travel over Tor."
-msgstr "Добавьте контакт по его ключу сообщений (npub1…): ему можно будет писать и платить по имени. Сообщения идут через Tor."
-
 msgid "More"
 msgstr "Ещё"
 
@@ -4365,9 +4362,6 @@ msgstr "биржа"
 msgid "contacts"
 msgstr "контакты"
 
-msgid "What can I do?"
-msgstr "Что можно сделать?"
-
 msgid "What the line can do"
 msgstr "Что умеет строка"
 
@@ -4641,9 +4635,6 @@ msgstr "Журнал: объявления"
 msgid "Journal: address book"
 msgstr "Журнал: адресная книга"
 
-msgid "Nothing waits for you"
-msgstr "Ничего не ждёт вас"
-
 msgid "Compare new contacts"
 msgstr "Сверять новых"
 
@@ -4736,3 +4727,12 @@ msgstr "Нужно согласие"
 
 msgid "Unavailable"
 msgstr "Недоступно"
+
+msgid "Add a contact by key (npub1…)."
+msgstr "Добавьте контакт по ключу npub1…"
+
+msgid "Notification history"
+msgstr "Журнал уведомлений"
+
+msgid "Synced in {}"
+msgstr "Синхронизировано за {}"

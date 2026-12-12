@@ -648,7 +648,10 @@ mod tests {
             sub: "в блоке".into(), ..Default::default()
         };
         let incoming = line("Аня", "+2.00", true);
-        app.set_all_ops(crate::model(vec![line("Павел", "−1.00", false), incoming.clone()]));
+        let mut lines = vec![line("Павел", "−1.00", false), incoming.clone(), line("Олег", "−0.75", false),
+                             crate::ui::OpLine { day: "Вчера".into(), ..line("Юля", "+0.50", true) }];
+        crate::live::apply_view::mark_feed_days(&mut lines);
+        app.set_all_ops(crate::model(lines));
         app.show()?;
         let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
         main.set_size(slint::PhysicalSize::new(1280, 960));
@@ -668,6 +671,8 @@ mod tests {
             for label in filters {
                 assert_eq!(toggle(label)?.accessible_checked(), Some(label == selected), "{label} after {click}");
             }
+            assert_eq!(ElementHandle::find_by_accessible_label(&app, "Сегодня").count(), usize::from(selected != "Доска"));
+            assert_eq!(has("Вчера"), selected.is_empty() || selected == "Входящие");
             assert_eq!(has("Аня +2.00"), selected.is_empty() || selected == "Входящие");
             assert_eq!(has("Павел −1.00"), selected.is_empty() || selected == "Исходящие");
             if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
@@ -687,6 +692,99 @@ mod tests {
         toggle("Исходящие")?.invoke_accessible_default_action();
         frames(2);
         assert!(!has("Ничего не найдено") && has("Аня +2.00"));
+        app.hide()?;
+        Ok(())
+    }
+
+    #[test]
+    fn desktop_feed_shows_live_routes_and_keeps_quiet_journals_accessible() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::desktop_feed_shows_live_routes_and_keeps_quiet_journals_accessible")? {
+            return Ok(());
+        }
+        use crate::ui::{Activity, Commands, Gauge};
+        use i_slint_backend_testing::ElementHandle;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        crate::set_language(&app, "ru");
+        app.global::<Theme>().set_flow(true);
+        app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
+        app.set_page(1);
+        app.set_live(true);
+        app.set_auto_known(true);
+        app.set_auto_on(true);
+        app.set_wallet_name("Демо".into());
+        app.set_balance("7.50".into());
+        app.set_network("TESTNET".into());
+        app.set_verified_good(true);
+        app.set_verified_chip("ПРОВЕРЕНО".into());
+        app.global::<Gauge>().set_at_tip(true);
+        app.global::<Gauge>().set_clock("7 с".into());
+        let mut facts = crate::sync::Facts { answered: true, ..Default::default() };
+        facts.transport.configured = true;
+        facts.transport.phase = "ready".into();
+        app.show()?;
+        let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
+        main.set_size(slint::PhysicalSize::new(1280, 960));
+        let has = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+        for (direct, socks, off, route) in [(true, false, false, "Напрямую"), (false, true, false, "SOCKS5"),
+                                            (false, false, true, "выключен"), (false, false, false, "через Tor")] {
+            facts.direct_chat = direct;
+            facts.socks_chat = socks;
+            facts.nostr_off = off;
+            crate::show_sync(&app, &facts, &Default::default());
+            frames(2);
+            assert!(has(&format!("Добавьте контакт по ключу npub1…\nNostr · {route}")), "{route}");
+        }
+        let market = app.global::<Marketplace>();
+        market.set_board_available(true);
+        market.set_exchange_available(true);
+        market.set_board_enabled(true);
+        market.set_exchange_enabled(true);
+        market.set_board_phase("ready".into());
+        market.set_exchange_phase("ready".into());
+        market.set_exchange_ready(true);
+        market.set_board_route("tor".into());
+        market.set_exchange_route("tor".into());
+        app.set_active_problems(2);
+        let activity = app.global::<Activity>();
+        let seen = Rc::new(std::cell::Cell::new(-1));
+        let tracked = seen.clone();
+        activity.on_seen(move |kind| tracked.set(kind));
+        let capture = |name: &str| -> Result<(), String> {
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(name))?;
+            }
+            Ok(())
+        };
+        crate::live::show_money(&app, Some((7_500_000_000, 0, 0, 0, false)));
+        frames(3);
+        assert!(has("Синхронизировано за 7 с") && has("Неполадки · 2"));
+        assert!(!has("в резерве 0.00") && !has("созревает 0.00"));
+        assert!(!has("Переписка · 3"));
+        capture("quiet.bmp")?;
+        activity.set_contacts(3);
+        crate::live::show_money(&app, Some((7_500_000_000, 500_000_000, 250_000_000, 0, false)));
+        main.set_size(slint::PhysicalSize::new(1060, 900));
+        frames(3);
+        assert!(has("в резерве 0.50") && has("созревает 0.25"));
+        assert!(has("Переписка · 3"));
+        let book = ElementHandle::find_by_element_id(&app, "ConversationCard::narrow-book").next().ok_or("narrow address book")?;
+        let chat = ElementHandle::find_by_element_id(&app, "Dashboard::flow-conversation").next().ok_or("chat panel")?;
+        assert!(book.absolute_position().x >= chat.absolute_position().x);
+        assert!(book.absolute_position().x + book.size().width <= chat.absolute_position().x + chat.size().width);
+        capture("notices.bmp")?;
+        press(&app, "Журнал уведомлений")?;
+        frames(2);
+        assert_eq!(seen.get(), -1);
+        press(&app, "Журнал: контакты")?;
+        assert_eq!(seen.get(), 1);
+        activity.set_open(-1);
+        app.global::<Settings>().set_notices_muted(true);
+        frames(2);
+        assert!(!has("Переписка · 3") && has("Журнал уведомлений"));
+        app.global::<Commands>().set_open(true);
+        press(&app, "Что умеет строка")?;
+        assert!(app.global::<Commands>().get_guide() && !app.global::<Commands>().get_open());
         app.hide()?;
         Ok(())
     }

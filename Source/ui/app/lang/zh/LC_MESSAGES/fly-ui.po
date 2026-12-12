@@ -135,9 +135,6 @@ msgstr "添加"
 msgid "Add a contact"
 msgstr "添加联系人"
 
-msgid "Add a contact by their message key (npub1…): you can write to them and pay them by name. Messages travel over Tor."
-msgstr "用消息密钥（npub1…）添加联系人后，就能给对方发消息并按名字付款。消息经由 Tor 传送。"
-
 msgid "Add a list"
 msgstr "添加列表"
 
@@ -8221,9 +8218,6 @@ msgstr "exchange"
 msgid "contacts"
 msgstr "contacts"
 
-msgid "What can I do?"
-msgstr "我能做什么？"
-
 msgid "What the line can do"
 msgstr "命令行能做什么"
 
@@ -8520,9 +8514,6 @@ msgstr "日志：分类信息"
 msgid "Journal: address book"
 msgstr "日志：通讯录"
 
-msgid "Nothing waits for you"
-msgstr "没有等您处理的事项"
-
 msgid "Compare new contacts"
 msgstr "核对新联系人"
 
@@ -8777,3 +8768,12 @@ msgstr "需要授权"
 
 msgid "Unavailable"
 msgstr "不可用"
+
+msgid "Add a contact by key (npub1…)."
+msgstr "通过公钥 (npub1…) 添加联系人。"
+
+msgid "Notification history"
+msgstr "通知记录"
+
+msgid "Synced in {}"
+msgstr "同步用时 {}"

@@ -211,7 +211,9 @@ export component Dashboard inherits Rectangle {
                         border-radius: 8px;
                         background: flow-status-area.has-hover ? Theme.soft : transparent;
                         accessible-role: button;
-                        accessible-label: root.verified-chip;
+                        private property <string> status: Gauge.at-tip && root.verified-good && Gauge.clock != ""
+                            ? @tr("Synced in {}", Gauge.clock) : root.verified-chip + (Gauge.timing ? " · " + Gauge.clock : "");
+                        accessible-label: self.status;
                         accessible-action-default => { root.open(15); }
                         HorizontalLayout {
                             padding-left: 8px;
@@ -221,9 +223,7 @@ export component Dashboard inherits Rectangle {
                             spacing: 8px;
                             alignment: end;
                             VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.verified-good ? Theme.state-ok : Theme.warn; } }
-                            Text { text: root.verified-chip; color: root.verified-good ? Theme.muted : Theme.warn; font-size: 13px; vertical-alignment: center; horizontal-stretch: 0; }
-                            // 0.5.3: the time of this opening, on to the first «Verified»
-                            if Gauge.clock != "": Text { text: Gauge.clock; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; vertical-alignment: center; horizontal-stretch: 0; }
+                            Text { text: flow-status.status; color: root.verified-good ? Theme.muted : Theme.warn; font-size: 13px; vertical-alignment: center; horizontal-stretch: 0; }
                             if root.network != "": VerticalLayout { alignment: center; horizontal-stretch: 0; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 22px; } }
                         }
                         flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { root.open(15); } }
@@ -268,9 +268,9 @@ export component Dashboard inherits Rectangle {
                     padding-right: 40px;
                     padding-top: 28px;
                     padding-bottom: 20px;
-                    spacing: 24px;
+                    spacing: 16px;
                     GridLayout {
-                        spacing: 20px;
+                        spacing: 12px;
                         // 0.5.3B: its own height only; the feed below takes the rest, so
                         // the money and the buttons do not drift apart
                         vertical-stretch: 0;
@@ -300,9 +300,16 @@ export component Dashboard inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 14px;
                                 alignment: start;
-                                Muted { text: root.balance-note; wrap: no-wrap; overflow: elide; vertical-alignment: center; }
+                                if !Money.known && root.balance-note != "": Muted { text: root.balance-note; vertical-alignment: center; }
+                                if Money.known && Money.has-reserved: Muted { text: @tr("in reserve") + " " + Money.reserved; color: Theme.warn; vertical-alignment: center; accessible-role: text; }
+                                if Money.known && Money.has-maturing: Muted { text: @tr("maturing") + " " + Money.maturing; vertical-alignment: center; accessible-role: text; }
                                 if root.incoming != "": Chip { text: root.incoming; height: 24px; }
                                 if Marketplace.price-line != "": Muted { text: "≈ " + Marketplace.price-line; wrap: no-wrap; vertical-alignment: center; }
+                            }
+                            if Money.known && Money.searching: Muted {
+                                text: @tr("The search for your money is still running: the amount can grow.");
+                                color: Theme.warn;
+                                font-size: 13px;
                             }
                             // 0.5.2B: while the chain is being checked, how far it is, in the stream itself
                             // 0.5.3B: its place is kept whether it shows or not, so that a new
@@ -404,23 +411,7 @@ export component Dashboard inherits Rectangle {
                     }
                     // 0.5.3B: the line of commands in the middle of the screen, above
                     // the feed, with the window that teaches it beside it
-                    HorizontalLayout {
-                        padding-top: 6px;
-                        padding-bottom: 6px;
-                        spacing: 10px;
-                        flow-command := CommandLine { horizontal-stretch: 1; }
-                        VerticalLayout {
-                            alignment: center;
-                            flow-guide := Btn {
-                                size: S;
-                                kind: tonal;
-                                leading-icon: Icons.ask;
-                                text: @tr("What can I do?");
-                                accessible-label: @tr("What the line can do");
-                                clicked => { Commands.open = false; Commands.guide = true; }
-                            }
-                        }
-                    }
+                    flow-command := CommandLine { horizontal-stretch: 1; }
                     // 0.5.2B-ref: the filters right after the word they belong to
                     HorizontalLayout {
                         spacing: 8px;
@@ -452,11 +443,11 @@ export component Dashboard inherits Rectangle {
                                 clicked => { Marketplace.modules-view = 1; Marketplace.modules-open = true; Marketplace.pick(2); }
                             }
                             payments := VerticalLayout {
-                                // 0.5.2B: the lines of one day under its name, in the whole feed
+                                // Keep the date on the first visible payment of each day.
                                 for line[i] in root.all-lines: VerticalLayout {
                                     private property <bool> shown: root.flow-kind == 0 || (root.flow-kind == 1 && !line.incoming) || (root.flow-kind == 2 && line.incoming);
-                                    if root.flow-kind == 0 && line.day != "" && (i == 0 || root.all-lines[i - 1].day != line.day): Text {
-                                        height: 34px;
+                                    if self.shown && line.day != "" && (root.flow-kind == 0 ? (i == 0 || root.all-lines[i - 1].day != line.day) : !line.continues-day): Text {
+                                        height: 26px;
                                         text: line.day;
                                         color: Theme.muted;
                                         font-size: 12px;
@@ -499,13 +490,10 @@ export component Dashboard inherits Rectangle {
                         // 0.5.3B: «People» only where there is room for it and the four ways
                         if root.width >= 1100px: Text { text: @tr("People"); color: Theme.muted; font-size: 13px; font-weight: 600; vertical-alignment: center; }
                         Rectangle { horizontal-stretch: 1; }
-                        // 0.5.3B: signs, not words, so that all fit: the address book, the
-                        // groups, the board at its listings, the contact card, what is mine
                         HorizontalLayout {
                             spacing: 6px;
                             IconBtn { sign: FlowSigns.people; says: @tr("Address book"); clicked => { root.open(14); } }
                             IconBtn { sign: FlowSigns.groups; says: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } }
-                            IconBtn { sign: FlowSigns.board; says: @tr("Board"); clicked => { Marketplace.people = false; Marketplace.modules-view = 1; Marketplace.modules-open = true; Marketplace.pick(1); } }
                             IconBtn { sign: Icons.key; says: @tr("My address, key and backup"); clicked => { root.open(27); } }
                         }
                         flow-add-contact := IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }

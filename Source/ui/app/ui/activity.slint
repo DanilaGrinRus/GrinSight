@@ -23,7 +23,7 @@ export global Activity {
     in-out property <int> book;
     in-out property <int> contacts;
     in-out property <int> board;
-    // the journal open: -1 none, 0..2 a kind of notice, 3 what waits for you
+    // the journal open: -1 none, 0..2 a kind of notice, 3 what waits for you, 4 journal chooser
     in-out property <int> open: -1;
     // a kind of notice opened: its notices are seen, and put in `journal`
     callback seen(int);
@@ -105,33 +105,31 @@ component NoticeTile inherits Rectangle {
     in property <string> sign;
     in property <string> label;
     in property <int> count;
-    in property <bool> muted;
     callback clicked;
-    private property <bool> fresh: root.count > 0 && !root.muted;
     horizontal-stretch: 1;
     preferred-width: 1px;
     height: 44px;
     border-radius: Theme.corner(10px);
     background: area.has-hover ? Theme.soft : Theme.bg;
     border-width: 1px;
-    border-color: root.fresh ? Theme.accent.with-alpha(0.6) : Theme.line;
+    border-color: Theme.accent.with-alpha(0.6);
     accessible-role: button;
-    accessible-label: root.fresh ? root.label + " · " + root.count : root.label;
+    accessible-label: root.label + " · " + root.count;
     accessible-action-default => { root.clicked(); }
     HorizontalLayout {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
-        padding-top: root.fresh ? 10px : 0px;
+        padding-top: 6px;
         padding-left: root.width < 110px ? 2px : 6px;
         padding-right: root.width < 110px ? 2px : 6px;
         spacing: 4px;
-        if !root.fresh && root.width >= 110px: VerticalLayout { alignment: center; Icon { sign: root.sign; size: 14px; tint: Theme.muted; } }
+        if root.width >= 110px: VerticalLayout { alignment: center; Icon { sign: root.sign; size: 14px; tint: Theme.muted; } }
         Text {
-            text: root.label; color: root.fresh ? Theme.text : Theme.muted;
+            text: root.label; color: Theme.text;
             font-size: 11px; wrap: word-wrap; overflow: elide; vertical-alignment: center; horizontal-alignment: center;
             horizontal-stretch: 1; min-width: 0px;
         }
     }
-    if root.fresh: CountBadge {
+    CountBadge {
         count: root.count;
         x: parent.width - self.width - 4px;
         y: -6px;
@@ -193,12 +191,16 @@ export component ActivityBlock inherits Rectangle {
         padding: root.compact ? 10px : 12px;
         spacing: 8px;
         HorizontalLayout {
-            height: 20px;
             spacing: 8px;
-            Text { text: @tr("Activity"); color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; }
-            if root.waiting == 0: Text {
-                text: @tr("Nothing waits for you"); color: Theme.muted; font-size: 11px;
-                horizontal-alignment: right; vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
+            Text { text: @tr("Activity"); color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            notice-history := Btn {
+                size: S;
+                kind: text;
+                text: root.compact ? @tr("Notifications") : @tr("Notification history");
+                elide-label: true;
+                min-width: 0px;
+                accessible-label: @tr("Notification history");
+                clicked => { Activity.open = 4; }
             }
         }
         HorizontalLayout {
@@ -258,12 +260,12 @@ export component ActivityBlock inherits Rectangle {
                 clicked => { Marketplace.publish-again(); }
             } }
         }
-        // 2: the notices, by where they come from
-        HorizontalLayout {
+        // Keep only unread categories here. Opening the chooser never marks anything seen.
+        if !Settings.notices-muted && (Activity.book > 0 || Activity.contacts > 0 || Activity.board > 0): HorizontalLayout {
             spacing: 8px;
-            NoticeTile { sign: RowSigns.book; label: @tr("Address book"); count: Activity.book; muted: Settings.notices-muted; clicked => { Activity.open = 0; Activity.seen(0); } }
-            NoticeTile { sign: RowSigns.chat; label: @tr("Contacts"); count: Activity.contacts; muted: Settings.notices-muted; clicked => { Activity.open = 1; Activity.seen(1); } }
-            NoticeTile { sign: RowSigns.board; label: @tr("Listings"); count: Activity.board; muted: Settings.notices-muted; clicked => { Activity.open = 2; Activity.seen(2); } }
+            if Activity.book > 0: NoticeTile { sign: RowSigns.book; label: @tr("Address book"); count: Activity.book; clicked => { Activity.open = 0; Activity.seen(0); } }
+            if Activity.contacts > 0: NoticeTile { sign: RowSigns.chat; label: @tr("Contacts"); count: Activity.contacts; clicked => { Activity.open = 1; Activity.seen(1); } }
+            if Activity.board > 0: NoticeTile { sign: RowSigns.board; label: @tr("Listings"); count: Activity.board; clicked => { Activity.open = 2; Activity.seen(2); } }
         }
         // 3: what waits for the owner: sign, accept and the rest
         if root.waiting > 0: Rectangle {
@@ -306,10 +308,16 @@ export component ActivityJournal inherits Sheet {
     in property <[Waiting]> waiting;
     callback act-waiting(int);
     title: Activity.open == 0 ? @tr("Journal: address book") : Activity.open == 1 ? @tr("Journal: contacts")
-        : Activity.open == 2 ? @tr("Journal: listings") : @tr("Waiting for you");
+        : Activity.open == 2 ? @tr("Journal: listings") : Activity.open == 3 ? @tr("Waiting for you") : @tr("Notification history");
     card-width: 520px;
     close-icon: true;
     close => { Activity.open = -1; }
+    if Activity.open == 4: VerticalLayout {
+        spacing: 8px;
+        Btn { text: @tr("Journal: address book"); leading-icon: RowSigns.book; clicked => { Activity.open = 0; Activity.seen(0); } }
+        Btn { text: @tr("Journal: contacts"); leading-icon: RowSigns.chat; clicked => { Activity.open = 1; Activity.seen(1); } }
+        Btn { text: @tr("Journal: listings"); leading-icon: RowSigns.board; clicked => { Activity.open = 2; Activity.seen(2); } }
+    }
     // Rust puts here the notices of the kind opened, newest first
     if Activity.open < 3 && Activity.journal.length == 0: Text { text: @tr("Nothing yet in this session."); color: Theme.muted; font-size: 13px; }
     if Activity.open < 3: VerticalLayout {

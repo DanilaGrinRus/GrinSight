@@ -135,9 +135,6 @@ msgstr "Hinzufügen"
 msgid "Add a contact"
 msgstr "Einen Kontakt hinzufügen"
 
-msgid "Add a contact by their message key (npub1…): you can write to them and pay them by name. Messages travel over Tor."
-msgstr "Fügen Sie einen Kontakt über seinen Nachrichtenschlüssel (npub1…) hinzu. Sie können ihm dann schreiben und ihn namentlich für Zahlungen auswählen. Nachrichten laufen über Tor."
-
 msgid "Add a list"
 msgstr "Eine Liste hinzufügen"
 
@@ -8221,9 +8218,6 @@ msgstr "exchange"
 msgid "contacts"
 msgstr "contacts"
 
-msgid "What can I do?"
-msgstr "Was kann ich tun?"
-
 msgid "What the line can do"
 msgstr "Was die Zeile kann"
 
@@ -8520,9 +8514,6 @@ msgstr "Journal: Anzeigen"
 msgid "Journal: address book"
 msgstr "Journal: Adressbuch"
 
-msgid "Nothing waits for you"
-msgstr "Nichts wartet auf Sie"
-
 msgid "Compare new contacts"
 msgstr "Neue Kontakte prüfen"
 
@@ -8777,3 +8768,12 @@ msgstr "Zustimmung nötig"
 
 msgid "Unavailable"
 msgstr "Nicht verfügbar"
+
+msgid "Add a contact by key (npub1…)."
+msgstr "Kontakt per Schlüssel (npub1…) hinzufügen."
+
+msgid "Notification history"
+msgstr "Benachrichtigungsverlauf"
+
+msgid "Synced in {}"
+msgstr "Synchronisiert in {}"

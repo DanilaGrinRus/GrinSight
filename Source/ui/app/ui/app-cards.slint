@@ -767,7 +767,7 @@ export component ConversationCard inherits Card {
         if !root.selected && !root.quiet: VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
-            padding: 28px;
+            padding: root.width < 400px ? 12px : 28px;
             spacing: 12px;
             HorizontalLayout {
                 alignment: center;
@@ -781,10 +781,15 @@ export component ConversationCard inherits Card {
             }
             Text { text: root.contacts.length == 0 ? @tr("The conversation will be here") : @tr("Choose a contact"); color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
             Muted {
-                text: root.contacts.length == 0
-                    ? @tr("Add a contact by their message key (npub1…): you can write to them and pay them by name. Messages travel over Tor.")
-                    : @tr("Choose a contact to open the conversation.");
-                font-size: 14px;
+                private property <string> route: Lamps.nostr-tone != 1 || Lamps.nostr-route == ""
+                    ? (Lamps.nostr != "" ? Lamps.nostr : @tr("Unavailable"))
+                    : Lamps.nostr-route == "direct" ? @tr("Direct")
+                    : Lamps.nostr-route == "socks5" ? "SOCKS5" : @tr("via Tor");
+                text: (root.contacts.length == 0 ? @tr("Add a contact by key (npub1…).")
+                    : @tr("Choose a contact to open the conversation.")) + "\nNostr · " + self.route;
+                accessible-role: text;
+                accessible-label: self.text;
+                font-size: root.width < 400px ? 13px : 14px;
                 horizontal-alignment: center;
             }
             // 0.5.2: an empty place says what to do first
@@ -793,7 +798,11 @@ export component ConversationCard inherits Card {
                 alignment: center;
                 spacing: 8px;
                 if root.contacts.length == 0: first-contact := Btn { kind: primary; text: @tr("Add a contact"); leading-icon: Icons.plus; clicked => { root.open(6); } }
-                if !Device.phone: Btn { text: @tr("Address book"); clicked => { root.open(14); } }
+                if !Device.phone && (root.width >= 400px || root.contacts.length > 0): Btn { text: @tr("Address book"); clicked => { root.open(14); } }
+            }
+            if !Device.phone && root.width < 400px && root.contacts.length == 0: HorizontalLayout {
+                alignment: center;
+                narrow-book := Btn { text: @tr("Address book"); clicked => { root.open(14); } }
             }
         }
         if root.selected: Rectangle {

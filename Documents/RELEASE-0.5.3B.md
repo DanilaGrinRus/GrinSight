@@ -18,7 +18,8 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 
 ## Fixes
 
-- **Desktop feed.** With no filter selected the feed shows everything. Select a highlighted filter again to clear it, or choose another one to switch.
+- **Desktop feed.** With no filter selected the feed shows everything. Select a highlighted filter again to clear it, or choose another one to switch. Dates stay visible when filtering. Zero reserves and maturing amounts are hidden, and the status shows how long the initial sync took. The question mark in the search field opens the command guide.
+- **Activity and messages.** Only unread categories have counters. Use the journal in Activity to reopen any category. The empty chat shows the current Nostr route or connection state. The duplicate board shortcut was removed from People. A warning triangle and count open Problems.
 - **Desktop windows.** Opening Groups from the address book temporarily hides the book. Closing Groups restores its tab and search. In the Activity panel, the classifieds and exchange buttons show each service’s status and open the corresponding window. The notice counters still open their own journals.
 - **Network settings.** Repeating setup suspends the old route after the password is verified. “Everything through Tor” applies to the first chain connection. Going offline stops exchange access. Revoking direct access clears both exchange permissions. Disabling the board stops its feed and renewals even when address book backup is on.
 - **Delivery.** Chat and payment relay errors are shown separately. A payment awaiting approval no longer holds up the next chat message. If a withdrawal fails before the request is sent, the exchange distinguishes it from an unknown outcome.
@@ -66,7 +67,8 @@ Not tested: the other platforms on this source; the new parts of the window betw
 
 ## Исправления
 
-- **Лента на компьютере.** Без фильтра видны все записи. Повторное нажатие на выделенную кнопку снимает фильтр, а выбор другой кнопки переключает его.
+- **Лента на компьютере.** Без фильтра видны все записи. Повторное нажатие на выделенную кнопку снимает фильтр, а выбор другой кнопки переключает его. Даты видны и после фильтрации. Нулевые суммы в резерве и на созревании скрыты. После первой синхронизации видно, сколько она заняла. Значок вопроса в строке поиска открывает справку по командам.
+- **Активность и переписка.** Счётчики появляются только для разделов с новыми событиями. Прочитанные уведомления доступны через журнал в «Активности». В пустом чате виден маршрут Nostr или состояние подключения. В «Людях» убрана повторная кнопка доски. Значок предупреждения с числом открывает «Неполадки».
 - **Окна на компьютере.** При переходе в группы адресная книга временно скрывается. После закрытия групп возвращаются прежняя вкладка и поиск. В «Активности» кнопки доски и биржи показывают состояние каждого модуля и открывают его окно. Счётчики уведомлений по-прежнему открывают журналы.
 - **Настройки сети.** При повторной настройке прежний маршрут отключается после проверки пароля. Выбор «Всё через Tor» действует с первого подключения цепи. В офлайне биржа отключена. Запрет прямого доступа к бирже снимает оба разрешения. Выключенная доска не запрашивает ленту и не продлевает объявления даже при включённой резервной копии адресной книги.
 - **Доставка.** Ошибки релеев чата и платежей показаны отдельно. Платёж в ожидании решения больше не задерживает следующее сообщение. Биржа различает сбой до отправки запроса на вывод и неизвестный результат отправленного запроса.

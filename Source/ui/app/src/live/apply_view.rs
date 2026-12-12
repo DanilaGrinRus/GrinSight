@@ -2,6 +2,17 @@
 
 use super::*;
 
+// Keep the original indices for details/retry, even when the first row
+// of a day is hidden by the incoming/outgoing filter.
+pub(super) fn mark_feed_days(lines: &mut [OpLine]) {
+    let mut previous = [SharedString::new(), SharedString::new()];
+    for line in lines {
+        let last = &mut previous[usize::from(line.incoming)];
+        line.continues_day = !line.day.is_empty() && *last == line.day;
+        *last = line.day.clone();
+    }
+}
+
 pub(super) fn apply(app: &App, mut view: View) {
     if view.history_loaded {
         expire_signed_notice(app, Instant::now(), &view.incoming);
@@ -119,14 +130,17 @@ pub(super) fn apply(app: &App, mut view: View) {
     let chain = view.sync.state.as_deref().map(|state| (state, view.sync.wallet_height, view.sync.selected_height));
     let chain = chain.filter(|(state, _, _)| *state != "at_tip" || view.balance.is_some());
     let (chip, good, line) = chain_chip(chain, view.sync.chain.configured, searching, coming);
-    let (time, clock) = with(|f| {
+    let (time, clock, timing) = with(|f| {
         let opened = *f.opened_at.get_or_insert_with(Instant::now);
         let since = opened.elapsed().as_secs();
         let (time, took) = opening_time(good, since, f.synced_after);
         f.synced_after = took;
-        (time, span_words(took.unwrap_or(since)))
+        (time, span_words(took.unwrap_or(since)), took.is_none())
     });
-    app.global::<crate::ui::Gauge>().set_clock(clock.into());
+    let gauge_ui = app.global::<crate::ui::Gauge>();
+    gauge_ui.set_clock(clock.into());
+    gauge_ui.set_timing(timing);
+    gauge_ui.set_at_tip(good && matches!(chain, Some(("at_tip", _, _))));
     app.set_verified_chip(chip.into());
     let scale = chain.and_then(|(state, wallet, selected)| {
         let at = wallet?;
@@ -409,7 +423,7 @@ pub(super) fn apply(app: &App, mut view: View) {
             }
         };
         let days: Vec<SharedString> = order.iter().map(|&at| times.get(at).map_or_else(SharedString::new, |t| day_of(*t))).collect();
-        let lines: Vec<_> = order.iter().filter_map(|&at| details.get(at).cloned()).zip(&ops).zip(&refs).zip(&days)
+        let mut lines: Vec<_> = order.iter().filter_map(|&at| details.get(at).cloned()).zip(&ops).zip(&refs).zip(&days)
             .map(|(((line, op), reference), day)| OpLine {
                 day: day.clone(),
                 who: op.who.clone(),
@@ -452,6 +466,7 @@ pub(super) fn apply(app: &App, mut view: View) {
             let next = selected.and_then(|old| lines.iter().position(|new| same_history_record(&old, new)));
             app.set_op_detail(next.and_then(|i| i.try_into().ok()).unwrap_or(-1));
         }
+        mark_feed_days(&mut lines);
         app.set_all_ops(model(lines));
         // 0.5.2: the terminal's own list: only the payments to OrkoSwap and from it
         let funding: Vec<crate::ui::FundingRow> = ops

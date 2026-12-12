@@ -1001,6 +1001,15 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     lamps.set_tor(words.into());
     lamps.set_tor_hint(hint.into());
     let (tone, words, hint) = sync::nostr_lamp(facts);
+    // A working relay and the route must come from the same host status.
+    // In particular, an omitted proxy address does not mean Tor.
+    let route = match (tone, facts.socks_chat, facts.direct_chat, facts.tor_off) {
+        (1, true, false, _) => "socks5",
+        (1, false, true, _) => "direct",
+        (1, false, false, false) => "tor",
+        _ => "",
+    };
+    lamps.set_nostr_route(route.into());
     lamps.set_nostr_tone(tone);
     lamps.set_nostr(words.into());
     lamps.set_nostr_hint(hint.into());

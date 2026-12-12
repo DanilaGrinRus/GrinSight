@@ -141,6 +141,8 @@ export global Gauge {
     // 0.5.3: how long this opening has gone on, until the first «Verified»;
     // after it, how long that took. Beside the mark, whatever is shown there.
     in-out property <string> clock;
+    in-out property <bool> at-tip;
+    in-out property <bool> timing;
 }
 
 // 0.4.9A: the parts of the money under the large amount, as numbers in
@@ -179,6 +181,7 @@ export global Lamps {
     in-out property <string> tor;
     in-out property <int> nostr-tone: 2;
     in-out property <string> nostr;
+    in-out property <string> nostr-route;
     // what each state means and what to do about it
     in-out property <string> tor-hint;
     in-out property <string> nostr-hint;
