@@ -4,7 +4,7 @@
 replace-with = "fly-tor-vendored"
 
 [source.fly-tor-vendored]
-directory = "../vendor-sets/tor-v48"
+directory = "../vendor-sets/nostr-tor"
 
 [net]
 offline = true

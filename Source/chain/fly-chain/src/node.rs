@@ -354,11 +354,12 @@ struct Candidate {
     next_fork_probe: Instant,
     wait: Duration,
     dropped: bool,
+    last_named: Instant,
 }
 
 impl Candidate {
     fn new(addr: SocketAddr, bulk_only: bool, now: Instant) -> Self {
-        Self { addr, bulk_only, state: Try::Idle, next_try: now, next_fork_probe: now, wait: RETRY_FIRST, dropped: false }
+        Self { addr, bulk_only, state: Try::Idle, next_try: now, next_fork_probe: now, wait: RETRY_FIRST, dropped: false, last_named: now }
     }
 }
 
@@ -398,13 +399,25 @@ impl Names {
             return;
         }
         for addr in addrs {
-            let named_room = candidates.iter().filter(|c| !c.bulk_only).count() < MAX_CANDIDATES;
+            if let Some(known) = candidates.iter_mut().find(|c| c.addr == addr) {
+                // A DNS result cannot override a rejection, or promote an
+                // established or pending data-only connection.
+                if known.dropped { continue; }
+                known.last_named = now;
+                if !known.bulk_only || known.state != Try::Idle { continue; }
+            }
+            if candidates.iter().filter(|c| !c.bulk_only).count() >= MAX_CANDIDATES {
+                // Only replace old, unsuccessful addresses. Retain rejection
+                // records, new untried addresses and all in-flight work.
+                let stale = candidates.iter().enumerate()
+                    .filter(|(_, c)| !c.bulk_only && !c.dropped && c.state == Try::Idle && c.wait > RETRY_FIRST)
+                    .min_by_key(|(_, c)| c.last_named);
+                let Some((index, _)) = stale else { continue };
+                candidates.remove(index);
+            }
             if let Some(candidate) = candidates.iter_mut().find(|c| c.addr == addr) {
-                // A fresh DNS answer establishes origin for a *new* connection only.
-                if candidate.state == Try::Idle && named_room {
-                    candidate.bulk_only = false;
-                }
-            } else if named_room {
+                candidate.bulk_only = false;
+            } else {
                 candidates.push(Candidate::new(addr, false, now));
             }
         }
@@ -672,13 +685,25 @@ pub fn addresses(net: Net, peers: &[String]) -> Vec<SocketAddr> {
     addresses_on(net, peers, &crate::net::Route::Native)
 }
 
-pub(crate) fn addresses_on(net: Net, peers: &[String], route: &crate::net::Route) -> Vec<SocketAddr> {
+fn seed_names(net: Net, peers: &[String]) -> (Vec<String>, Option<u16>) {
     let (seeds, port): (&[&str], Option<u16>) = match net {
         Net::Main => (MAIN_SEEDS, Some(grin_p2p::types::MAINNET_PEER_PORT)),
         Net::Test => (TEST_SEEDS, Some(grin_p2p::types::TESTNET_PEER_PORT)),
         Net::Automated => (&[], None),
     };
     let names: Vec<String> = if peers.is_empty() { seeds.iter().map(|s| (*s).to_string()).collect() } else { peers.to_vec() };
+    (names, port)
+}
+
+fn challenge_peers(net: Net, peers: &[String], from: SocketAddr) -> Vec<String> {
+    let (mut names, _) = seed_names(net, peers);
+    names.retain(|name| name.parse::<SocketAddr>().ok() != Some(from));
+    names.insert(0, from.to_string());
+    names
+}
+
+pub(crate) fn addresses_on(net: Net, peers: &[String], route: &crate::net::Route) -> Vec<SocketAddr> {
+    let (names, port) = seed_names(net, peers);
     let mut all: Vec<SocketAddr> = Vec::new();
     for name in names {
         for addr in route.lookup(&name, port) {
@@ -762,13 +787,16 @@ pub fn run(
     events: SyncSender<Event>,
     inbox: Receiver<Event>,
 ) {
+    let configured = settings.peers.clone();
+    let mut retired = Vec::new();
     while !stop.load(Ordering::Relaxed) {
-        let Some(peer) = run_generation(settings.clone(), view.clone(), stop.clone(), events.clone(), &inbox) else {
+        let Some((peer, exclusions)) = run_generation(settings.clone(), view.clone(), stop.clone(), events.clone(), &inbox, retired) else {
             return;
         };
-        let mut addrs = addresses_on(settings.net, &settings.peers, &settings.route);
-        addrs.retain(|s| *s != peer);
-        settings.peers = std::iter::once(peer).chain(addrs).map(|s| s.to_string()).collect();
+        // Prefer the challenger but preserve names. A transient DNS outage
+        // during the switch must not pin every later attempt to one IP.
+        settings.peers = challenge_peers(settings.net, &configured, peer);
+        retired = exclusions;
     }
 }
 
@@ -817,7 +845,8 @@ fn run_generation(
     stop: Arc<AtomicBool>,
     events: SyncSender<Event>,
     inbox: &Receiver<Event>,
-) -> Option<SocketAddr> {
+    retired: Vec<Candidate>,
+) -> Option<(SocketAddr, Vec<Candidate>)> {
     let phase_start = Instant::now();
     let net = settings.net;
     let directory = settings.data_dir.clone();
@@ -874,12 +903,13 @@ fn run_generation(
     let handoff = if settings.point.autonomous() {
         let dir = settings.data_dir.clone();
         let peers = settings.peers.clone();
+        let excluded = retired.iter().map(|c| c.addr).collect();
         let route = settings.route.clone();
         let (worker_view, cancel) = (view.clone(), stop.clone());
         let (result, completed) = std::sync::mpsc::sync_channel(1);
         let worker = thread::Builder::new().name("fly-chain-genesis".into()).spawn(move || {
             net.enter();
-            let _ = result.send(crate::bootstrap::prepare(net, &dir, &peers, &route, &worker_view, &cancel));
+            let _ = result.send(crate::bootstrap::prepare(net, &dir, &peers, &route, &worker_view, &cancel, excluded));
         });
         let worker = match worker {
             Ok(worker) => worker,
@@ -977,24 +1007,7 @@ fn run_generation(
     let watch = Arc::new(Mutex::new(Watch::default()));
     let adapter: Arc<Adapter> = Arc::new(Adapter::new(net, events.clone(), tip.clone(), waiting_segments.clone(), watch.clone()));
     let genesis = Hash::from_vec(&net.genesis_hash());
-    let (names, default_port): (Vec<String>, Option<u16>) = {
-        let port = match net {
-            Net::Main => Some(grin_p2p::types::MAINNET_PEER_PORT),
-            Net::Test => Some(grin_p2p::types::TESTNET_PEER_PORT),
-            Net::Automated => None,
-        };
-        let seeds: &[&str] = match net {
-            Net::Main => MAIN_SEEDS,
-            Net::Test => TEST_SEEDS,
-            Net::Automated => &[],
-        };
-        let names = if settings.peers.is_empty() {
-            seeds.iter().map(|s| (*s).to_string()).collect()
-        } else {
-            settings.peers.clone()
-        };
-        (names, port)
-    };
+    let (names, default_port) = seed_names(net, &settings.peers);
     let handshake = Arc::new(crate::handshake(genesis));
     let tor_off = Arc::new(AtomicBool::new(settings.tor_off));
     let discovery = Names::new(names, default_port, Instant::now());
@@ -1060,7 +1073,7 @@ fn run_generation(
         adapter,
         handshake,
         tip,
-        candidates: Vec::new(),
+        candidates: retired,
         links: Vec::new(),
         asked: None,
         transfer_run: None,
@@ -1200,7 +1213,10 @@ fn run_generation(
                     link.peer.stop("checking a competing branch");
                 }
                 return match challenge {
-                    Ok(()) => Some(from),
+                    Ok(()) => {
+                        node.candidates.retain(|c| c.dropped);
+                        Some((from, std::mem::take(&mut node.candidates)))
+                    },
                     Err(e) => {
                         view.lock().unwrap_or_else(|p| p.into_inner()).failed =
                             Some(format!("could not start branch verification: {e}"));
@@ -1248,6 +1264,50 @@ fn run_generation(
 #[allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fresh_dns_replaces_only_a_stale_idle_peer_in_a_full_pool() {
+        let now = Instant::now();
+        let mut discovery = Names::new(vec![], Some(3414), now);
+        let origin = discovery.origin.clone();
+        let peer = |port| SocketAddr::from(([127, 0, 0, 1], port));
+        let mut pool = Vec::new();
+        for port in 1..=u16::try_from(MAX_CANDIDATES).unwrap() {
+            let mut candidate = Candidate::new(peer(port), false, now);
+            match port {
+                1 => candidate.dropped = true,
+                2 => candidate.state = Try::Pending,
+                3 => candidate.state = Try::Connected,
+                _ => {}
+            }
+            if port <= 5 { candidate.wait = RETRY_FIRST.saturating_mul(2); }
+            pool.push(candidate);
+        }
+        let mut retired = Candidate::new(peer(201), true, now);
+        retired.dropped = true;
+        pool.push(retired);
+        discovery.answered(&origin, vec![peer(1), peer(201), peer(4), peer(200)], &mut pool, later(now, RETRY_FIRST));
+        assert_eq!(pool.iter().filter(|c| !c.bulk_only).count(), MAX_CANDIDATES);
+        assert!(pool.iter().any(|c| c.addr == peer(1) && c.dropped));
+        assert!(pool.iter().any(|c| c.addr == peer(201) && c.dropped && c.bulk_only));
+        assert!(pool.iter().any(|c| c.addr == peer(2) && c.state == Try::Pending));
+        assert!(pool.iter().any(|c| c.addr == peer(3) && c.state == Try::Connected));
+        assert!(pool.iter().any(|c| c.addr == peer(4)));
+        assert!(!pool.iter().any(|c| c.addr == peer(5)));
+        assert!(pool.iter().any(|c| c.addr == peer(200) && !c.dropped && c.next_try > now));
+    }
+
+    #[test]
+    fn branch_challenge_keeps_seed_names_even_when_dns_is_offline() {
+        let challenger = SocketAddr::from(([127, 0, 0, 1], 9001));
+        let custom = vec!["node.example:9002".to_owned(), challenger.to_string()];
+        assert_eq!(challenge_peers(Net::Main, &custom, challenger), [challenger.to_string(), custom.first().unwrap().clone()]);
+        for (net, seeds) in [(Net::Main, MAIN_SEEDS), (Net::Test, TEST_SEEDS)] {
+            let names = challenge_peers(net, &[], challenger);
+            assert_eq!(names.first(), Some(&challenger.to_string()));
+            assert!(names.iter().skip(1).map(String::as_str).eq(seeds.iter().copied()));
+        }
+    }
 
     #[test]
     fn an_active_receipt_skips_the_sampled_check() {

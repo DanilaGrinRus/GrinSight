@@ -119,6 +119,40 @@ fn product_routes_require_one_explicit_consent_and_refuse_a_stale_probe() -> Tes
 }
 
 #[test]
+fn setup_reopens_offline_and_keeps_the_chain_choice_across_activation() -> TestResult {
+    let tmp = Temp::new("repeat-setup")?;
+    let password = "network setup test fixture";
+    let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
+    host.ok("host.profile.create", json!({"network":"test","password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    for initial in ["direct", "tor"] {
+        if initial == "direct" {
+            host.ok("host.connection", json!({"action":"direct","consent":true}))?;
+        }
+        host.ok("host.lock", json!({}))?;
+        assert_eq!(host.kind("host.unlock", json!({"password":"wrong","setup_pending":true}))?, "wrong_password");
+        assert_eq!(host.status()?.get_or_null("connection").get_or_null("way"), initial);
+        host.ok("host.unlock", json!({"password":password,"setup_pending":true}))?;
+        let before = host.status()?;
+        assert_eq!(before.get_or_null("connection").get_or_null("way"), "pending");
+        assert_eq!(before.get_or_null("connection").get_or_null("asked"), false);
+        let choice = initial == "direct";
+        let setup = host.ok("host.connection", json!({"action":"checking","sync_over_tor":choice}))?;
+        assert_eq!(setup.get_or_null("temporary_sync"), false);
+        assert_eq!(setup.get_or_null("sync_over_tor"), choice);
+        let applied = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":"","checked":true}))?;
+        assert_eq!(applied.get_or_null("sync_over_tor"), choice);
+        drop(host);
+        host = Proc::start(HOST, &tmp.0, "p", None)?;
+        host.ok("host.unlock", json!({"password":password}))?;
+        let reopened = host.status()?;
+        assert_eq!(reopened.get_or_null("connection").get_or_null("sync_over_tor"), choice);
+        assert_eq!(reopened.get_or_null("connection").get_or_null("way"), "tor");
+    }
+    Ok(())
+}
+
+#[test]
 fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> TestResult {
     let tmp = Temp::new("temporary-direct-sync")?;
     let chain = Chain::new(&tmp.0)?;
@@ -1212,7 +1246,7 @@ fn a_profile_opens_only_with_its_password() -> TestResult {
     let mut h = Proc::start(HOST_TEST, &t.0, "p", None)?;
     let st = h.status()?;
     assert_eq!((&(*st.get_or_null("profile")), &(*st.get_or_null("network"))), (&json!("none"), &Value::Null));
-    assert_eq!((*st.get_or_null("transport")), json!({"available": false, "configured": false, "route_settings": null, "direct_chat": false, "socks_chat": false, "payments_without_tor": false, "relay_count": 0, "chat_relay_count": 0, "phase": "none", "error": null, "problem": null, "starts": 0}));
+    assert_eq!((*st.get_or_null("transport")), json!({"available": false, "configured": false, "route_settings": null, "direct_chat": false, "socks_chat": false, "payments_without_tor": false, "relay_count": 0, "chat_relay_count": 0, "phase": "none", "error": null, "problem": null, "problem_channel": null, "starts": 0}));
     assert_eq!(h.kind("paycore.balance", json!({}))?, "locked");
     assert_eq!(h.kind("host.unlock", json!({"password": "pw one"}))?, "no_profile");
     assert_eq!(h.kind("host.profile.create", json!({"password": "", "network": "automated"}))?, "invalid_params");

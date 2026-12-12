@@ -8759,3 +8759,15 @@ msgstr "Le dernier portefeuille sélectionné est introuvable. Vérifiez le port
 
 msgid "Use the default wallet folder"
 msgstr "Utiliser le dossier de portefeuilles par défaut"
+
+#. runtime
+msgid "Chat delivery is affected. See Problems for details."
+msgstr "La transmission des messages est perturbée. Consultez « Problèmes »."
+
+#. runtime
+msgid "Delivery is delayed. Check Nostr in Problems. The funds remain reserved."
+msgstr "Livraison retardée. Vérifiez Nostr dans « Problèmes ». Le montant reste réservé."
+
+#. runtime
+msgid "Payment delivery is affected. See Problems for details."
+msgstr "La transmission des paiements est perturbée. Consultez « Problèmes »."

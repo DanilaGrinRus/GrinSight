@@ -241,6 +241,10 @@ pub(super) fn gather_from(
         // the chain process describes its whole state: room for all of it
         view.sync.chain.problem = status.get("chain").and_then(|c| c.get("problem")).and_then(Value::as_str).map(|s| foreign_line(s, 700).text).unwrap_or_default();
         view.sync.transport = part("transport");
+        view.sync.problem_channel = match status.pointer("/transport/problem_channel").and_then(Value::as_str) {
+            Some(role @ ("payments" | "chat")) => role.into(),
+            _ => String::new(),
+        };
         view.sync.payments_without_tor = status.pointer("/transport/payments_without_tor").and_then(Value::as_bool).unwrap_or(false);
         view.sync.socks_chat = status.pointer("/transport/socks_chat").and_then(Value::as_bool).unwrap_or(false);
         view.sync.direct_chat = status.pointer("/transport/direct_chat").and_then(Value::as_bool).unwrap_or(false);
@@ -255,7 +259,7 @@ pub(super) fn gather_from(
         view.transport_line = if !configured {
             tr("Message delivery is not set up — payments go by hand (Slatepack)", "Доставка сообщений не настроена — платежи передаются вручную (Slatepack)").into()
         } else {
-            view.transport_ready = phase(transport) == "ready" && view.sync.transport.problem.is_empty()
+            view.transport_ready = phase(transport) == "ready" && !view.sync.payment_hindered()
                 && ((!view.sync.direct_chat && !view.sync.socks_chat && !view.sync.tor_off) || !crate::sync::non_tor_payment_route(&view.sync).is_empty());
             match phase(transport).as_str() {
                 "ready" if view.sync.socks_chat => "SOCKS5".into(),

@@ -326,6 +326,7 @@ fn discard_cross_listing_reply_before_delivering_a_valid_incoming_message() -> T
 fn full_archive_keeps_slots_for_active_listings_and_favorites() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let mut service = Service::new(&places, &secrets);
+    service.saved.enabled = true;
     let author = "a".repeat(64);
     for i in 0..MAX_ARCHIVE + MAX_ACTIVE {
         let id = format!("{i:064x}");
@@ -429,6 +430,7 @@ fn an_unconfirmed_withdrawal_is_kept_until_both_writes_are_accepted() -> TestRes
 fn a_replaced_board_process_releases_its_request_without_repeating_an_ambiguous_write() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let mut service = Service::new(&places, &secrets);
+    service.saved.enabled = true;
     let id = "a".repeat(64);
     service.activity = Some(Activity { id:id.clone(), action:"withdraw", state:"working", ticket:None });
     service.in_flight = Some(Job::Edit { id:id.clone(), edit:Edit::Withdraw });
@@ -535,6 +537,35 @@ fn board_host_replies_are_bounded_and_offer_a_cursor_for_remaining_content() -> 
     };
     assert_ne!(oldest(&page).checked()?, oldest(&older).checked()?);
     assert_eq!(page.pointer("/threads/1/messages").and_then(Value::as_array).checked()?.len(), 0);
+    Ok(())
+}
+
+#[test]
+fn disabled_board_leaves_only_the_tor_backup_and_no_listing_jobs() -> TestResult {
+    let route = crate::connection::Route::tor(Way::Tor, String::new(), 1, None).checked()?;
+    let (home, places, secrets) = fixture(route)?;
+    let mut service = Service::new(&places, &secrets);
+    service.program = Some(home.path().join("would-start-board"));
+    service.backup_keys = crate::backup::derive(&[7; 32], secrets.network);
+    service.saved.backup.enabled = true;
+    service.saved.enabled = true;
+    assert!(!service.config().checked()?.backup_only);
+    service.saved.enabled = false;
+    assert!(service.config().checked()?.backup_only);
+    let id = "a".repeat(64);
+    service.saved.own.insert(id.clone(), own(&id, &"b".repeat(64), now())?);
+    service.wanted_feed = [true; 2];
+    service.page = Some((false, 1));
+    service.pending_done.push_back(id);
+    assert!(service.next_job().is_none());
+    assert!(service.ready_for_action(&json!({})).is_err());
+    assert!(matches!(service.process, Process::Off));
+    service.in_flight = Some(Job::BackupRead(BackupRead::Offer));
+    service.connection_lost();
+    assert_eq!(service.backup.state, "failed");
+    places.tor.replace_route(crate::connection::Route::direct(2, 1_800_000_000, false).checked()?);
+    service.direct_grant.set(true).checked()?;
+    assert!(service.config().is_none());
     Ok(())
 }
 

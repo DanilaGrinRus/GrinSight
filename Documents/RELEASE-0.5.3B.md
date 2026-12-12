@@ -18,6 +18,9 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 
 ## Fixes
 
+- **Network settings.** Repeating setup suspends the old route after the password is verified. “Everything through Tor” applies to the first chain connection. Going offline stops exchange access. Revoking direct access clears both exchange permissions. Disabling the board stops its feed and renewals even when address book backup is on.
+- **Delivery.** Chat and payment relay errors are shown separately. A payment awaiting approval no longer holds up the next chat message. If a withdrawal fails before the request is sent, the exchange distinguishes it from an unknown outcome.
+
 - **The window closed or hung with the address book open.** The refresh of the main window called the address book window while it held the wallet's state, and that window asked for the state again. The address book is now refreshed after the state is let go.
 - **A wallet restored from words that another wallet had used could not collect its outputs, give change or receive.** Another wallet had given these words standard keys far above 65535 (`m/0/0/27231054` was seen). The counter of the standard keys `m/0/0/n` went to its ceiling at once, and every new output was refused with the general line about a chain that is not verified. Indexes from 65536 up no longer move the counter: new outputs take standard keys below, so "Move to the standard wallet paths" and "Collect all into one" work. If the standard keys are really used up, the window says so in its own words.
   - A profile opened by a build before this fix keeps the counter at the ceiling: restore that wallet from its words into a clean profile.
@@ -60,6 +63,9 @@ Not tested: the other platforms on this source; the new parts of the window betw
 - **Таймер на кнопке «Войти»;** один кошелёк — одна строка в списке кошельков.
 
 ## Исправления
+
+- **Настройки сети.** При повторной настройке прежний маршрут отключается после проверки пароля. Выбор «Всё через Tor» действует с первого подключения цепи. В офлайне биржа отключена. Запрет прямого доступа к бирже снимает оба разрешения. Выключенная доска не запрашивает ленту и не продлевает объявления даже при включённой резервной копии адресной книги.
+- **Доставка.** Ошибки релеев чата и платежей показаны отдельно. Платёж в ожидании решения больше не задерживает следующее сообщение. Биржа различает сбой до отправки запроса на вывод и неизвестный результат отправленного запроса.
 
 - **Окно закрывалось или зависало при открытой адресной книге.** Обновление главного окна вызывало окно адресной книги, пока держало состояние кошелька, а то просило состояние ещё раз. Теперь адресная книга обновляется после того, как состояние отпущено.
 - **Кошелёк, восстановленный из слов, которыми пользовался другой кошелёк, не мог собрать выходы, дать сдачу и принять платёж.** Другой кошелёк выдавал этим словам стандартные ключи далеко выше 65535 (встречен `m/0/0/27231054`). Счётчик стандартных ключей `m/0/0/n` сразу вставал на потолок, и любой новый выход получал отказ с общей фразой про непроверенную цепь. Номера от 65536 и выше счётчик больше не двигают: новые выходы берут стандартные ключи ниже, так что «Перенести на стандартные пути кошельков» и «Собрать всё в один» работают. Если стандартные ключи действительно кончились, окно говорит об этом своими словами.

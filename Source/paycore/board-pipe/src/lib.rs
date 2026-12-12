@@ -74,6 +74,9 @@ pub struct BoardIdentity {
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    /// A contact-book copy must not enable classifieds traffic.
+    #[serde(default)]
+    pub backup_only: bool,
     pub route: Route,
     pub identity: BoardIdentity,
     pub tor_relays: Vec<String>,

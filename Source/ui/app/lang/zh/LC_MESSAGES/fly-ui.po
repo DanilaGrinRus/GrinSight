@@ -8759,3 +8759,15 @@ msgstr "无法确定上次选择的钱包。输入密码前，请确认当前选
 
 msgid "Use the default wallet folder"
 msgstr "使用默认钱包文件夹"
+
+#. runtime
+msgid "Chat delivery is affected. See Problems for details."
+msgstr "消息传递异常。请查看“问题”了解详情。"
+
+#. runtime
+msgid "Delivery is delayed. Check Nostr in Problems. The funds remain reserved."
+msgstr "传递延迟。请在“问题”中检查 Nostr。款项仍处于预留状态。"
+
+#. runtime
+msgid "Payment delivery is affected. See Problems for details."
+msgstr "付款传递异常。请查看“问题”了解详情。"

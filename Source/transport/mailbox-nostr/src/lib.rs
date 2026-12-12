@@ -19,12 +19,12 @@
 pub mod store;
 
 use fly_nostr::nostr::contact_session::{
-    seal_chat, seal_payment, ContactSession, Note, Publication, SessionError,
+    seal_chat, seal_payment, ContactSession, Note, Publication, SessionError, MAX_DEFERRED,
 };
 use fly_nostr::nostr::protocol;
 use fly_paycore_mailbox::{Envelope, Incoming, Mailbox, Published, MAX_MESSAGE_LEN, MESSAGE_PREFIX};
 use nostr_sdk::{Event, EventId, JsonUtil, Keys, PublicKey, Timestamp};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
@@ -123,6 +123,20 @@ type Slot = ([u8; 32], usize);
 /// coming from another relay is let go there too.
 const MAX_DONE: usize = 4096;
 
+// Keep authenticated input independent of a particular live socket. Only
+// done() completes delivery, including when it comes from another relay.
+struct Held {
+    message: Incoming,
+    deadline: Option<u64>,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.message.text.zeroize();
+    }
+}
+
 /// The `Mailbox` of one profile.
 pub struct NostrMailbox<C: Connector> {
     rt: tokio::runtime::Runtime,
@@ -144,12 +158,13 @@ pub struct NostrMailbox<C: Connector> {
     /// What is in the way at each relay, in words for the user; `None`
     /// where nothing is known to be wrong.
     trouble: Vec<Option<String>>,
-    /// The latest of those words.
-    last_trouble: Option<String>,
+    /// Last affected relay, and sockets the SDK is reconnecting in place.
+    last_trouble: Option<usize>,
+    disconnected: BTreeSet<usize>,
     /// Until when the call in progress may take its time.
     call_until: Instant,
-    /// Received and not yet marked done: message id -> contact and expiry.
-    held: BTreeMap<[u8; 32], ([u8; 32], Option<u64>)>,
+    /// At most MAX_DEFERRED per authorized contact, shared by all its relays.
+    held: VecDeque<Held>,
     /// Handed out since the last "nothing more".
     round: BTreeSet<[u8; 32]>,
     /// Marked done, oldest first.
@@ -370,8 +385,9 @@ impl<C: Connector> NostrMailbox<C> {
             notes: (0..relays).map(|_| Note::default()).collect(),
             trouble: vec![None; relays],
             last_trouble: None,
+            disconnected: BTreeSet::new(),
             call_until: Instant::now(),
-            held: BTreeMap::new(),
+            held: VecDeque::new(),
             round: BTreeSet::new(),
             finished: BTreeSet::new(),
             finished_order: std::collections::VecDeque::new(),
@@ -476,9 +492,9 @@ impl<C: Connector> NostrMailbox<C> {
         // the same words the user is shown: the kind of failure and the relay, no contact
         fly_debug_log::dlog!(Nostr, Warn, "relay {relay}: {words}");
         if let Some(t) = self.trouble.get_mut(relay) {
-            *t = Some(words.clone());
+            *t = Some(words);
         }
-        self.last_trouble = Some(words);
+        self.last_trouble = Some(relay);
     }
 
     /// What went wrong at a relay, for the user: the kind of failure and,
@@ -506,7 +522,39 @@ impl<C: Connector> NostrMailbox<C> {
         };
         let name = self.connector.name(relay);
         let text = if self.relays() > 1 && !name.is_empty() { format!("{name}: {text}") } else { text };
+        // Role prefixes belong to the mailbox, never to a connector name
+        // or remote text. Even a custom connector cannot supply one.
+        let text = if text.starts_with("Payments: ") || text.starts_with("Chat: ") {
+            format!("relay: {text}")
+        } else { text };
         fly_paycore_mailbox::plain_problem(&text)
+    }
+
+    fn refresh_connections(&mut self) {
+        // The SDK can lose and reopen a socket without ending the pool or
+        // notifying the subscription. An empty poll alone says nothing.
+        for relay in 0..self.relays() {
+            let mut sessions = self.sessions.iter().filter(|((_, r), _)| *r == relay).peekable();
+            if sessions.peek().is_none() {
+                self.disconnected.remove(&relay);
+            } else if sessions.any(|(_, session)| session.connected()) {
+                if self.disconnected.remove(&relay) {
+                    self.well(relay);
+                }
+            } else if self.disconnected.insert(relay) {
+                let words = self.describe(relay, Some(SessionError::Closed), None);
+                self.trouble_at(relay, words);
+            }
+        }
+    }
+
+    fn group_problem(&self, relays: &[usize]) -> Option<String> {
+        if !relays.iter().all(|r| self.trouble.get(*r).is_some_and(Option::is_some)) {
+            return None;
+        }
+        self.last_trouble.filter(|r| relays.contains(r))
+            .and_then(|r| self.trouble.get(r)?.clone())
+            .or_else(|| relays.iter().find_map(|r| self.trouble.get(*r)?.clone()))
     }
 
     /// Close a session whose connection failed; it is reopened on demand.
@@ -514,12 +562,8 @@ impl<C: Connector> NostrMailbox<C> {
         if let Some(s) = self.sessions.remove(&slot) {
             self.rt.spawn(s.close());
         }
-        // what it held in memory is gone with it; the relay sends it again.
-        // Kept while another relay of the contact may still have it.
-        let (contact, _) = slot;
-        if !self.sessions.keys().any(|(c, _)| *c == contact) {
-            self.held.retain(|_, (key, _)| *key != contact);
-        }
+        // The mailbox still owns deferred items, even if this was the last
+        // session of this contact. The next socket may redeliver the IDs.
     }
 
     /// Chat uses the open relays in parallel. For payments, try the primary
@@ -582,6 +626,9 @@ impl<C: Connector> NostrMailbox<C> {
                     self.well(relay);
                 }
                 Ok(Publication::Unknown) => {
+                    // A fresh failure just after a reconnect must not be
+                    // cleared by a delayed observation of socket recovery.
+                    self.disconnected.remove(&relay);
                     let words = self.describe(relay, None, None);
                     self.trouble_at(relay, words);
                 }
@@ -603,9 +650,9 @@ impl<C: Connector> NostrMailbox<C> {
         }
     }
 
-    /// A message marked done: let go at every relay that has it now, and
-    /// remembered for a relay that brings it later.
-    fn finish(&mut self, contact: &[u8; 32], id: &[u8; 32]) {
+    /// Release completed or expired messages on every current session.
+    fn release(&mut self, contact: &[u8; 32], id: &[u8; 32]) {
+        self.round.remove(id);
         if let Ok(event) = EventId::from_slice(id) {
             for relay in 0..self.relays() {
                 if let Some(session) = self.sessions.get_mut(&(*contact, relay)) {
@@ -613,6 +660,10 @@ impl<C: Connector> NostrMailbox<C> {
                 }
             }
         }
+    }
+
+    fn finish(&mut self, contact: &[u8; 32], id: &[u8; 32]) {
+        self.release(contact, id);
         if self.finished.insert(*id) {
             self.finished_order.push_back(*id);
             if self.finished_order.len() > MAX_DONE {
@@ -623,9 +674,6 @@ impl<C: Connector> NostrMailbox<C> {
         }
     }
 
-    /// One look at a contact's session at a relay. `Some(Ok)`: a payment
-    /// message for the core; `Some(Err(()))`: this session has nothing more
-    /// for this round; `None`: look again.
     fn publish_envelope(&mut self, envelope: &Envelope, chat: bool) -> Published {
         self.begin_call(self.timing.call_budget);
         let Ok(json) = std::str::from_utf8(&envelope.bytes) else {
@@ -644,8 +692,26 @@ impl<C: Connector> NostrMailbox<C> {
         self.publish_json(&contact, json, envelope.expires_at, chat)
     }
 
+    // Retry just one deferred item per contact per round in rotation, so
+    // waiting for a human decision doesn't consume the whole receive slice.
     fn look(&mut self, contact: &[u8; 32], relay: usize) -> Option<Result<Incoming, ()>> {
-        if !self.session(contact, relay) {
+        let mut waiting = 0;
+        let mut offered = false;
+        for item in self.held.iter().filter(|h| h.message.from == *contact) {
+            waiting += 1;
+            offered |= self.round.contains(&item.message.id);
+        }
+        if waiting > 0 && !offered {
+            let at = self.held.iter().position(|h| h.message.from == *contact)?;
+            let held = self.held.remove(at)?;
+            let next = held.message.clone();
+            self.held.push_back(held);
+            self.round.insert(next.id);
+            return Some(Ok(next));
+        }
+        // Backpressure before reading the next item; never displace an
+        // older request or acknowledge it merely to make room.
+        if waiting >= MAX_DEFERRED || !self.session(contact, relay) {
             return Some(Err(()));
         }
         let poll = self.timing.poll;
@@ -656,7 +722,9 @@ impl<C: Connector> NostrMailbox<C> {
         let message = match self.rt.block_on(session.receive_pending(poll)) {
             Ok(m) => m,
             Err(SessionError::Timeout) => return Some(Err(())),
-            Err(_) => {
+            Err(error) => {
+                let words = self.describe(relay, Some(error), None);
+                self.trouble_at(relay, words);
                 self.drop_session(slot);
                 return Some(Err(()));
             }
@@ -667,15 +735,11 @@ impl<C: Connector> NostrMailbox<C> {
             if session.acknowledge_received(message.envelope_id()).is_err() {
                 return Some(Err(()));
             }
-            if !self.finished.contains(&id) {
-                self.held.remove(&id);
-                self.round.remove(&id);
-            }
             return None;
         }
-        // handed out in this round already, by this relay or another
-        if self.round.contains(&id) {
-            return Some(Err(()));
+        // Another relay or a reopened session has the same envelope.
+        if self.held.iter().any(|h| h.message.id == id) {
+            return session.defer_received(message.envelope_id()).err().map(|_| Err(()));
         }
         let content = &message.rumor().content;
         let text = if let Some(body) = content.strip_prefix(MESSAGE_PREFIX) {
@@ -687,9 +751,14 @@ impl<C: Connector> NostrMailbox<C> {
         };
         match text {
             Some(text) if message.sender().to_bytes() == *contact => {
-                self.held.insert(id, (*contact, message.delivery_deadline()));
+                let incoming = Incoming { id, from: *contact, text };
+                self.held.push_back(Held { message: incoming.clone(), deadline: message.delivery_deadline() });
+                if session.defer_received(message.envelope_id()).is_err() {
+                    self.held.pop_back();
+                    return Some(Err(()));
+                }
                 self.round.insert(id);
-                Some(Ok(Incoming { id, from: *contact, text }))
+                Some(Ok(incoming))
             }
             _ => {
                 // not a payment message: nothing for the core, and nothing
@@ -717,10 +786,10 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
         }
 
         let round = &mut self.round;
-        self.held.retain(|id, (contact, _)| {
-            let keep = contacts.contains(contact);
+        self.held.retain(|held| {
+            let keep = contacts.contains(&held.message.from);
             if !keep {
-                round.remove(id);
+                round.remove(&held.message.id);
             }
             keep
         });
@@ -738,6 +807,11 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
             self.drop_session(slot);
         }
         self.contacts = contacts;
+        if self.contacts.is_empty() {
+            self.disconnected.clear();
+            self.trouble.fill(None);
+            self.last_trouble = None;
+        }
         self.begin_at = 0;
         self.begin_relay = 0;
         Ok(())
@@ -782,6 +856,11 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
 
     fn next_incoming(&mut self) -> Option<Incoming> {
         self.begin_call(self.timing.look_budget);
+        let floor = now().max(self.replies.expiry_floor());
+        while let Some(at) = self.held.iter().position(|h| h.deadline.is_some_and(|t| t <= floor)) {
+            let expired = self.held.remove(at)?;
+            self.release(&expired.message.from, &expired.message.id);
+        }
         // K203: every session is begun now, in the background, so that
         // nothing waits for a connection here or when a message is sent
         for contact in self.contacts.clone() {
@@ -823,8 +902,7 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
                     self.round.clear();
                     return None;
                 }
-                // a message of this contact that was handed out and is not
-                // done yet blocks this session until the next round
+                // A deferred item stays in the mailbox while we read on.
                 loop {
                     match self.look(&contact, relay) {
                         None if self.left() > self.timing.poll => continue,
@@ -846,7 +924,7 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
     }
 
     fn owns_incoming(&mut self, incoming: &[u8; 32]) -> Result<bool, String> {
-        if self.held.contains_key(incoming) { return Ok(true); }
+        if self.held.iter().any(|h| h.message.id == *incoming) { return Ok(true); }
         self.replies.get(incoming).map(|r| r.is_some()).map_err(|_| "Could not read stored relay reply".into())
     }
     fn resend_reply(&mut self, incoming: &[u8; 32]) -> Option<Published> {
@@ -868,7 +946,8 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
         if let Some(outcome) = self.resend_reply(incoming) {
             return outcome;
         }
-        let Some((contact, request_deadline)) = self.held.get(incoming).copied() else {
+        let Some((contact, request_deadline)) = self.held.iter().find(|h| h.message.id == *incoming)
+            .map(|h| (h.message.from, h.deadline)) else {
             return Published::Unknown;
         };
         if request_deadline.is_some_and(|expires| expires <= self.confirmed_reply_time.max(self.replies.expiry_floor())) {
@@ -907,29 +986,32 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
     }
 
     fn done(&mut self, incoming: &[u8; 32]) {
-        let Some((contact, _)) = self.held.remove(incoming) else {
-            return;
-        };
-        self.finish(&contact, incoming);
+        let Some(at) = self.held.iter().position(|h| h.message.id == *incoming) else { return };
+        if let Some(held) = self.held.remove(at) {
+            self.finish(&held.message.from, incoming);
+        }
     }
 
-    /// What is in the way: said once no relay works; while some relay
-    /// works, only what the owner should keep in mind (K203).
+    /// Apply K203 per role. Keep the old pipe format for a general outage.
+    /// The optional role prefix is local, and is only for presentation.
     fn problem(&mut self) -> Option<String> {
-        if self.reply_store_full {
-            return Some("Saved payment replies are full. A confirmed clock may free expired replies.".into());
-        }
-        let all_down = if self.chat_only {
-            self.chat_relays.iter().all(|r| self.trouble.get(*r).is_some_and(Option::is_some))
+        self.refresh_connections();
+        let chat = self.group_problem(&self.chat_relays);
+        let payment = if self.chat_only {
+            None
+        } else if self.reply_store_full {
+            Some("Saved payment replies are full. A confirmed clock may free expired replies.".to_string())
         } else {
-            self.trouble.iter().all(Option::is_some)
+            self.group_problem(&self.payment_relays)
         };
-        if all_down {
-            if let Some(words) = &self.last_trouble {
-                return Some(words.clone());
-            }
-        }
-        None
+        let text = match (payment, chat) {
+            (None, None) => return None,
+            (Some(p), None) => format!("Payments: {p}"),
+            (None, Some(c)) => format!("Chat: {c}"),
+            (Some(p), Some(c)) if p != c => format!("Both channels failed. {p} / {c}"),
+            (Some(p), Some(_)) => p,
+        };
+        Some(fly_paycore_mailbox::plain_problem(&text))
     }
 }
 

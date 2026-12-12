@@ -45,7 +45,7 @@ async fn local_board() -> Result<Board, std::io::Error> {
     let record = EventBuilder::new(RECORD_KIND, r#"{"name":"Local","rules":"Synthetic","relays":[]}"#)
         .tag(Tag::identifier("grinsight-board-test")).sign_with_keys(&key).map_err(|_| err())?;
     let config = Config {
-        route: Route::Direct,
+        backup_only: false, route: Route::Direct,
         data_dir: std::env::temp_dir().to_string_lossy().into_owned(),
         tor_relays: Vec::new(), chat_relays: Vec::new(),
         direct_relays: vec![format!("wss://localhost:{port}")],
@@ -55,6 +55,17 @@ async fn local_board() -> Result<Board, std::io::Error> {
         },
     };
     Board::start(config).await.map_err(std::io::Error::other)
+}
+
+#[tokio::test]
+async fn backup_mode_rejects_direct_start_and_classifieds_requests() -> Result<(), std::io::Error> {
+    let mut board = local_board().await?;
+    board.config.backup_only = true;
+    assert!(matches!(Board::start(board.config.clone()).await, Err("board_backup_route")));
+    assert!(matches!(board.handle(Request::BoardRecord).await, Response::Error { code: ErrorCode::Unavailable }));
+    assert!(matches!(board.handle(Request::Done { id: "1".repeat(64) }).await, Response::Error { code: ErrorCode::Unavailable }));
+    assert!(board.delivered.is_empty());
+    Ok(())
 }
 
 #[tokio::test]
@@ -160,7 +171,7 @@ fn expired_or_unbound_record_does_not_augment_fixed_relay_list() -> Result<(), B
     let record = EventBuilder::new(RECORD_KIND,r#"{"name":"Example","rules":"Synthetic","relays":["wss://untrusted.invalid"]}"#)
         .tag(Tag::identifier("grinsight-board-test")).sign_with_keys(&keys)?;
     let mut config = Config {
-        route:Route::Direct, data_dir: String::new(),
+        backup_only:false, route:Route::Direct, data_dir: String::new(),
         identity:BoardIdentity { public_key:keys.public_key().to_hex(), record:record.as_json(), revoked:vec![],
             identifier:"grinsight-board-test".into() },
         tor_relays:vec![],chat_relays:vec!["wss://same.invalid/".into()],

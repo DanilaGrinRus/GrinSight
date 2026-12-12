@@ -144,6 +144,9 @@ fn client(tor: Option<&fly_tor::SharedTor>) -> Client {
 
 impl Board {
     async fn start(config: Config) -> Result<Self, &'static str> {
+        if config.backup_only && !matches!(config.route, Route::Tor { .. }) {
+            return Err("board_backup_route");
+        }
         if config.data_dir.is_empty() || !Path::new(&config.data_dir).is_absolute()
             || config.chat_relays.len() > MAX_RELAYS || config.direct_relays.len() > MAX_RELAYS
             || config.tor_relays.len() > MAX_RELAYS
@@ -184,7 +187,9 @@ impl Board {
         };
         let read = client(tor.as_ref());
         let interact = client(tor.as_ref());
-        Self::add_relays(&read, &interact, &relays).await;
+        if !config.backup_only {
+            Self::add_relays(&read, &interact, &relays).await;
+        }
         let now = Instant::now();
         Ok(Self {
             config, read, interact, record, coordinate, pages: Vec::new(),
@@ -535,6 +540,9 @@ impl Board {
     }
 
     async fn handle(&mut self, request: Request) -> Response {
+        if self.config.backup_only && !matches!(request, Request::BackupRead { .. } | Request::BackupWrite { .. }) {
+            return error(ErrorCode::Unavailable);
+        }
         match request {
             Request::Feed { others, offset } => self.feed(others, offset).await,
             Request::Publish { edit, key, identifier, draft, locale, published_at, previous_created_at, direct_confirmed } => {

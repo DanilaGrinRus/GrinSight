@@ -443,9 +443,6 @@ struct State {
     bridge_import_warning: bool,
     // Kept only in this session so a failed manual check can be edited.
     bridge_draft: Option<(Mode, String)>,
-    // 0.5.3: the chain over Tor or not, as the first-start window chose;
-    // set once the automatic setup has put Tor in place
-    chain_wish: Option<bool>,
     mirror: Option<(Route, Option<u64>, Option<u64>)>,
 }
 
@@ -601,18 +598,8 @@ pub(super) fn unlocked(app: &App, status: HostStatus) {
 fn answer_from_onboarding(app: &App) {
     let onboarding = app.global::<crate::ui::Onboarding>();
     if !onboarding.get_pending() { return; }
-    // 0.5.3B: chosen again from the options of the password page for a wallet
-    // that has its connection already: the choices are taken as at a first start
-    if onboarding.get_redo() {
-        onboarding.set_redo(false);
-        if !app.global::<ConnectionCheck>().get_busy() {
-            STATE.with(|state| state.borrow_mut().setup = Some(SetupStage::Automatic));
-        }
-    }
+    // A repeated setup has already gated the previous route during unlock.
     if STATE.with(|state| state.borrow().setup) != Some(SetupStage::Automatic) { return; }
-    onboarding.set_pending(false);
-    // the answers are used: they no longer wait in the settings file
-    let _ = app.global::<crate::ui::Settings>().invoke_save();
     if onboarding.get_direct() {
         answer_automatic(app, false);
         return;
@@ -620,22 +607,8 @@ fn answer_from_onboarding(app: &App) {
     if onboarding.get_bridges() != app.global::<ConnectionCheck>().get_blocked() {
         choose(app, onboarding.get_bridges(), false);
     }
-    STATE.with(|state| state.borrow_mut().chain_wish = Some(onboarding.get_chain()));
     answer_automatic(app, true);
     answer_sync(app, onboarding.get_sync_now());
-}
-
-/// After the automatic setup put Tor in place: the chain as the first-start
-/// window chose, when it differs from what the wallet uses.
-fn apply_chain_wish(app: &App) {
-    let wish = STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        if state.setup != Some(SetupStage::Success) { return None; }
-        let wish = state.chain_wish.take()?;
-        let now = state.status.as_ref().is_some_and(|status| status.sync_over_tor);
-        (wish != now).then_some(wish)
-    });
-    if let Some(on) = wish { set_sync_over_tor(app, on); }
 }
 
 pub(super) fn requires_setup_answer() -> bool {
@@ -1226,9 +1199,12 @@ fn submit_decision(app: &App, decision: Decision) {
         show_error(app);
         return;
     };
+    let wizard = app.global::<crate::ui::Onboarding>();
+    let onboarding = wizard.get_pending() && matches!(decision, Decision::Start(_) | Decision::Direct { .. });
+    let chain = (onboarding && matches!(decision, Decision::Start(_))).then(|| wizard.get_chain());
     let mut params = match decision {
         Decision::Direct { declined } => json!({"action":"direct","consent":true,"decline_automatic":declined}),
-        Decision::Start(now) => json!({"action":"checking","temporary_sync":now,"consent":now}),
+        Decision::Start(now) => json!({"action":"checking","temporary_sync":now,"consent":now,"sync_over_tor":chain}),
         Decision::Offline => json!({"action":"offline"}),
         Decision::Revoke { .. } => json!({"action":"stop_temporary_sync"}),
     };
@@ -1244,7 +1220,8 @@ fn submit_decision(app: &App, decision: Decision) {
         let receipt = result.ok().as_ref().and_then(HostStatus::read);
         let accepted = receipt.as_ref().is_some_and(|status| match decision {
             Decision::Direct { declined } => status.direct() && status.asked && status.declined == declined,
-            Decision::Start(now) => status.route == Route::Pending && status.asked && status.temporary_sync == now,
+            Decision::Start(now) => status.route == Route::Pending && status.asked && status.temporary_sync == now
+                && chain.is_none_or(|on| status.sync_over_tor == on),
             Decision::Offline => status.route == Route::Pending && status.asked && !status.temporary_sync,
             Decision::Revoke { .. } => !status.temporary_sync,
         });
@@ -1257,6 +1234,12 @@ fn submit_decision(app: &App, decision: Decision) {
                 show_error(app);
             }
             return;
+        }
+        if onboarding {
+            let wizard = app.global::<crate::ui::Onboarding>();
+            wizard.set_pending(false);
+            wizard.set_redo(false);
+            let _ = app.global::<crate::ui::Settings>().invoke_save();
         }
         match decision {
             Decision::Direct { .. } => {
@@ -1547,7 +1530,6 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
             });
             if target == Route::Direct { check.set_open(false); }
             if app.get_page() != 0 { refresh(app); }
-            apply_chain_wish(app);
         } else {
             if STATE.with(|state| state.borrow().setup == Some(SetupStage::Running)) {
                 fail_setup(app, false);

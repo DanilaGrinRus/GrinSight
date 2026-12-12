@@ -446,7 +446,7 @@ impl Service {
         let route = self.tor.route()?;
         let route = match route.way {
             way if way.uses_tor() => Route::Tor { bridges: route.bridges },
-            Way::Direct if self.direct_grant.allowed() => Route::Direct,
+            Way::Direct if self.saved.enabled && self.direct_grant.allowed() => Route::Direct,
             _ => return None,
         };
         let direct_relays = board_identity::direct_relays();
@@ -459,7 +459,7 @@ impl Service {
         let data_dir = self.file.as_ref()?.directory().join("network");
         let data_dir = std::path::absolute(data_dir).ok()?.to_str()?.to_owned();
         Some(Config {
-            route, identity: board_identity::identity()?, tor_relays: DEFAULT_RELAYS.lines().map(str::to_owned).collect(),
+            backup_only: !self.saved.enabled, route, identity: board_identity::identity()?, tor_relays: DEFAULT_RELAYS.lines().map(str::to_owned).collect(),
             chat_relays: chat.into_iter().collect(), direct_relays, data_dir,
         })
     }
@@ -500,8 +500,10 @@ impl Service {
         self.feed_read = [Some(false); 2];
         // The replacement process cannot answer a request sent to its predecessor.
         // Preserve jobs still in the queue. An interrupted write may have reached the relay.
-        if matches!(self.in_flight.take(), Some(Job::Edit { .. } | Job::PrepareReply { .. } | Job::DeliverReply { .. })) {
-            self.finish("unknown");
+        match self.in_flight.take() {
+            Some(Job::Edit { .. } | Job::PrepareReply { .. } | Job::DeliverReply { .. }) => self.finish("unknown"),
+            Some(Job::BackupRead(_) | Job::BackupWrite { .. }) => self.backup_failed(),
+            _ => {}
         }
     }
 
@@ -569,6 +571,7 @@ impl Service {
     }
 
     fn ready_for_action(&mut self, params: &Value) -> Result<bool, HostFail> {
+        if !self.saved.enabled { return Err(module_error("board_offline")); }
         self.advance_connection();
         if !matches!(self.process, Process::Ready(_)) { return Err(module_error("board_offline")); }
         if self.queued.is_some() || self.activity.as_ref().is_some_and(|work| work.state == "working") {
@@ -594,6 +597,10 @@ impl Service {
         if let Some(enabled) = field(params, "enabled") {
             if enabled && !flag(params, "confirmed") {
                 return Err(module_error("board_notice_required"));
+            }
+            if !enabled {
+                self.wanted_feed = [false; 2];
+                self.pause();
             }
             saved.enabled = enabled;
         }
@@ -1049,11 +1056,14 @@ impl Service {
     }
 
     fn next_job(&mut self) -> Option<(Job, Request)> {
-        if let Some(user) = self.queued.take() { return Some(user); }
+        if self.saved.enabled {
+            if let Some(user) = self.queued.take() { return Some(user); }
+        }
         if self.backup_queued.is_some() && self.backup_ready() {
             self.backup.queued_at = None;
             return self.backup_queued.take();
         }
+        if !self.saved.enabled { return None; }
         if let Some(id) = self.pending_done.pop_front() { return Some((Job::Done, Request::Done { id })); }
         let time = Instant::now();
         // A slow or multi-page feed and an overdue inbox each get a turn.
@@ -1113,6 +1123,7 @@ impl Service {
         if let Process::Ready(link) = &mut self.process {
             if link.begin(&request) { self.in_flight = Some(job); self.diag.job_since = Some(Instant::now()); }
             else if matches!(job, Job::Edit { .. } | Job::PrepareReply { .. } | Job::DeliverReply { .. }) { self.finish("unknown"); }
+            else if matches!(job, Job::BackupRead(_) | Job::BackupWrite { .. }) { self.backup_failed(); }
         }
     }
 
@@ -1269,7 +1280,7 @@ impl Service {
     /// needs the owner's word each time.
     fn renew_contact(&mut self) {
         let time = Instant::now();
-        if time < self.next_renew || !matches!(self.process, Process::Ready(_)) || self.queued.is_some()
+        if !self.saved.enabled || time < self.next_renew || !matches!(self.process, Process::Ready(_)) || self.queued.is_some()
             || self.in_flight.is_some() || self.activity.as_ref().is_some_and(|work| work.state == "working")
             || !matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Tor { .. })) {
             return;

@@ -454,7 +454,7 @@ pub(super) enum LoginOutcome {
     ShowBackup(Zeroizing<String>, Zeroizing<String>),
 }
 
-pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bool, password: Zeroizing<String>, notes: &Notes) -> Result<LoginOutcome, CallError> {
+pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bool, redo: bool, password: Zeroizing<String>, notes: &Notes) -> Result<LoginOutcome, CallError> {
     let resume = || client.call_secret("host.profile.resume_backup", json!({}), "password", &password, SLOW);
     if backup_only {
         let result = enter_after_lock(retry_lock,
@@ -474,7 +474,7 @@ pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bo
                     note.in_opening = false;
                 }
             }
-            client.call_secret("host.unlock", json!(null), "password", &password, SLOW)
+            client.call_secret("host.unlock", json!({"setup_pending":redo}), "password", &password, SLOW)
         });
     match opened {
         Ok(_) => { Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok()

@@ -15,6 +15,8 @@ const DELIVERY_TTL_SECS: u64 = 15 * 60;
 pub(crate) const MAX_DELIVERY_TTL: u64 = 7 * 24 * 60 * 60;
 const MAX_PENDING: usize = 256;
 const MAX_SEEN: usize = 4096;
+/// Maximum number of unacknowledged deliveries transferred to the mailbox per contact.
+pub const MAX_DEFERRED: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionError { InvalidInput, Expired, ConnectionFailed, SubscriptionFailed, Timeout, Closed, EncryptionFailed }
@@ -96,6 +98,8 @@ pub struct ContactSession {
     incoming: broadcast::Receiver<RelayPoolNotification>,
     pending: VecDeque<Event>,
     uncommitted: Option<ReceivedMessage>,
+    deferred: HashSet<EventId>,
+    relay_state: nostr_sdk::Relay,
     seen: HashSet<EventId>,
     seen_order: VecDeque<EventId>,
 }
@@ -248,7 +252,9 @@ impl ContactSession {
             }
         }).await.map_err(|_| SessionError::Timeout)??;
         set_note(note, "", "");
+        let relay_state = client.relay(relay.clone()).await.map_err(|_| SessionError::ConnectionFailed)?;
         Ok(Self { client, keys, contact, relay, subscription, incoming, pending, uncommitted: None,
+            deferred: HashSet::new(), relay_state,
             seen: HashSet::new(), seen_order: VecDeque::new() })
     }
 
@@ -315,20 +321,39 @@ impl ContactSession {
     }
 
     async fn accept_event(&mut self, event: &Event) -> Option<ReceivedMessage> {
-        if self.seen.contains(&event.id) || !not_expired(event, Timestamp::now().as_secs()) { return None; }
+        if self.seen.contains(&event.id) || self.deferred.contains(&event.id)
+            || !not_expired(event, Timestamp::now().as_secs()) { return None; }
         let opened = unwrap_from_contact(&self.keys, event, &self.contact).await.ok()?;
         // a deadline the sender put inside the sealed part (see `seal_payment`)
         if !tags_not_expired(&opened.rumor.tags, Timestamp::now().as_secs()) { return None; }
         Some(ReceivedMessage { envelope_id: event.id, sender: opened.sender, rumor: opened.rumor, event: event.clone() })
     }
 
+    /// The SDK reconnects in the background. This is connection state only,
+    /// never evidence that a message has been accepted or delivered.
+    pub fn connected(&self) -> bool { self.relay_state.is_connected() }
+
+    /// Transfer retry responsibility to a bounded mailbox queue. The caller
+    /// must hold the authenticated message until done or expired. This does
+    /// not add the ID to the acknowledged set or send anything on the wire.
+    pub fn defer_received(&mut self, id: EventId) -> Result<(), SessionError> {
+        if self.uncommitted.as_ref().map(|m| m.envelope_id) != Some(id)
+            || self.deferred.len() >= MAX_DEFERRED {
+            return Err(SessionError::InvalidInput);
+        }
+        self.deferred.insert(id);
+        self.uncommitted = None;
+        Ok(())
+    }
+
     /// Call only after the exact message has been committed to durable storage.
     /// This API cannot verify that commitment or prevent storage rollback.
     pub fn acknowledge_received(&mut self, id: EventId) -> Result<(), SessionError> {
-        if self.uncommitted.as_ref().map(|message| message.envelope_id) != Some(id) {
+        if self.uncommitted.as_ref().map(|message| message.envelope_id) == Some(id) {
+            self.uncommitted = None;
+        } else if !self.deferred.remove(&id) {
             return Err(SessionError::InvalidInput);
         }
-        self.uncommitted = None;
         if self.seen.len() == MAX_SEEN {
             if let Some(oldest) = self.seen_order.pop_front() { self.seen.remove(&oldest); }
         }
@@ -720,6 +745,31 @@ mod tests {
         assert_eq!(session.receive_pending(Duration::from_secs(3)).await.checked()?.envelope_id(), second_id);
         assert_eq!(session.acknowledge_received(second_id), Ok(()));
         assert_eq!(session.receive_pending(Duration::from_millis(100)).await.err(), Some(SessionError::Timeout));
+        session.close().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn deferral_suppresses_duplicates_without_acknowledging_either_item() -> TestResult {
+        let alice = Keys::generate();
+        let bob = Keys::generate();
+        let first = super::super::wrapv3::wrap(&alice, &bob.public_key(), "first".into(), vec![]).checked()?;
+        let second = super::super::wrapv3::wrap(&alice, &bob.public_key(), "second".into(), vec![]).checked()?;
+        let (one, two) = (first.id, second.id);
+        let relay = FakeRelay { backlog: vec![first.clone(), first, second], ..Default::default() };
+        let client = ClientBuilder::new().websocket_transport(relay).build();
+        let wait = Duration::from_secs(3);
+        let mut session = ContactSession::connect_client(client, bob, alice.public_key(),
+            Url::parse("wss://relay.example").checked()?, wait).await.checked()?;
+        assert_eq!(session.receive_pending(wait).await.checked()?.envelope_id(), one);
+        assert_eq!(session.defer_received(two), Err(SessionError::InvalidInput));
+        session.defer_received(one).checked()?;
+        assert_eq!(session.receive_pending(wait).await.checked()?.envelope_id(), two);
+        assert!(session.seen.is_empty());
+        session.acknowledge_received(one).checked()?;
+        assert_eq!(session.receive_pending(wait).await.checked()?.envelope_id(), two);
+        session.acknowledge_received(two).checked()?;
+        assert_eq!(session.seen.len(), 2);
         session.close().await;
         Ok(())
     }

@@ -301,6 +301,8 @@ pub enum Response {
         amount: Amount,
         slatepack: Secret,
     },
+    /// The helper stopped during the read-only checks, before withdraw/start.
+    WithdrawalNotStarted { code: ErrorCode },
     Withdrawal {
         offer: WithdrawalOffer,
         fee_limit: Amount,

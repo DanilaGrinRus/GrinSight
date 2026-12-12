@@ -193,7 +193,7 @@ fn open(
         dir: dir.to_owned(),
         net: Net::Automated,
         cursor,
-        peers: Arc::new(Mutex::new(Pool::new(Net::Automated, &names, crate::net::Route::Native))),
+        peers: Arc::new(Mutex::new(Pool::new(Net::Automated, &names, crate::net::Route::Native, Default::default()))),
         route: crate::net::Route::Native,
         sockets: Mutex::default(),
         stop: AtomicBool::new(false),

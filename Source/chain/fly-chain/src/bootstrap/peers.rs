@@ -93,17 +93,20 @@ pub(super) struct Pool {
     named: Vec<SocketAddr>,
     referred: Vec<SocketAddr>,
     asked: BTreeSet<SocketAddr>,
+    excluded: BTreeSet<SocketAddr>,
     rates: Rates,
 }
 
 impl Pool {
-    pub(super) fn new(net: Net, names: &[String], route: Route) -> Self {
-        let named = addresses_on(net, names, &route);
+    pub(super) fn new(net: Net, names: &[String], route: Route, excluded: BTreeSet<SocketAddr>) -> Self {
+        let mut named = addresses_on(net, names, &route);
+        named.retain(|addr| !excluded.contains(addr));
         Self {
             net,
             route,
             names: names.to_vec(),
             named,
+            excluded,
             referred: Vec::new(),
             asked: BTreeSet::new(),
             rates: Rates::default(),
@@ -112,6 +115,7 @@ impl Pool {
 
     pub(super) fn refresh(&mut self) {
         self.named = addresses_on(self.net, &self.names, &self.route);
+        self.named.retain(|addr| !self.excluded.contains(addr));
         self.referred.retain(|addr| !self.named.contains(addr));
         self.referred.truncate(MAX_CANDIDATES.saturating_sub(self.named.len()));
         self.asked.retain(|addr| self.named.contains(addr));
@@ -143,7 +147,7 @@ impl Pool {
             .min(crate::bulk_peers::LIMIT.saturating_sub(self.referred.len()));
         let unseen = addrs
             .into_iter()
-            .filter(|addr| !self.named.contains(addr) && !self.referred.contains(addr));
+            .filter(|addr| !self.excluded.contains(addr) && !self.named.contains(addr) && !self.referred.contains(addr));
         let accepted = crate::bulk_peers::candidates(unseen, self.net == Net::Automated);
         self.referred.extend(accepted.into_iter().take(slots));
     }
@@ -152,6 +156,17 @@ impl Pool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn challenge_exclusions_survive_refresh_and_referrals() {
+        let bad = SocketAddr::from(([127, 0, 0, 1], 9001));
+        let good = SocketAddr::from(([127, 0, 0, 1], 9002));
+        let mut pool = Pool::new(Net::Automated, &[bad.to_string(), good.to_string()], Route::Native, BTreeSet::from([bad]));
+        assert_eq!(pool.candidates(), [good]);
+        pool.refresh();
+        pool.add_referrals(vec![bad]);
+        assert_eq!(pool.candidates(), [good]);
+    }
 
     #[test]
     fn genesis_locator_includes_a_recent_common_ancestor() {
@@ -174,7 +189,7 @@ mod tests {
         let slow = SocketAddr::from(([127, 0, 0, 1], 9001));
         let fast = SocketAddr::from(([127, 0, 0, 1], 9002));
         let names = [slow.to_string(), fast.to_string()];
-        let mut pool = Pool::new(Net::Automated, &names, Route::Native);
+        let mut pool = Pool::new(Net::Automated, &names, Route::Native, BTreeSet::new());
         assert_eq!(pool.candidates(), [slow, fast]);
         let delay = Duration::from_secs(19);
         assert!(!pool.observe(slow, 512, delay));
@@ -219,7 +234,7 @@ mod tests {
     #[test]
     fn referrals_are_bounded_use_named_tickets_and_share_the_public_address_filter() {
         let named = SocketAddr::from(([127, 0, 0, 1], 9001));
-        let mut pool = Pool::new(Net::Main, &[named.to_string()], Route::Native);
+        let mut pool = Pool::new(Net::Main, &[named.to_string()], Route::Native, BTreeSet::new());
         assert!(!pool.begin_discovery(named, 2));
         assert!(pool.begin_discovery(named, 1));
         assert!(!pool.begin_discovery(named, 1));

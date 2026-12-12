@@ -163,6 +163,25 @@ pub(crate) struct TorRoute {
     changed: Condvar,
 }
 
+// Both the shared sync client and the payments-only client use this
+// policy. A refusal by one destination is not a local Tor outage.
+pub(crate) const TOR_RESTART_DELAY: Duration = Duration::from_secs(15);
+
+pub(crate) fn restart_error(failures: &mut u8, error: Option<fly_chain_tor::TorError>) -> Option<fly_chain_tor::TorError> {
+    match error {
+        None => *failures = 0,
+        Some(error) if error.can_restart_client() => {
+            *failures = failures.saturating_add(1);
+            if *failures >= 3 {
+                *failures = 0;
+                return Some(error);
+            }
+        }
+        _ => {}
+    }
+    None
+}
+
 impl TorRoute {
     fn stream(self: &Arc<Self>, host: &str, port: u16, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<TcpStream> {
         fly_chain_tor::destination(host, port).map_err(io::Error::other)?;
@@ -189,15 +208,8 @@ impl TorRoute {
         let Ok(mut state) = self.state.lock() else { return };
         if let TorState::Ready { tor, failures } = &mut *state {
             if !Arc::ptr_eq(used, tor) { return; }
-            match error {
-                None => *failures = 0,
-                Some(error) if error.can_restart_client() => {
-                    *failures = failures.saturating_add(1);
-                    if *failures >= 3 {
-                        *state = TorState::Failed(Instant::now(), error);
-                    }
-                }
-                _ => {}
+            if let Some(error) = restart_error(failures, error) {
+                *state = TorState::Failed(Instant::now(), error);
             }
         }
     }
@@ -209,7 +221,7 @@ impl TorRoute {
             if cancelled.is_some_and(|check| check()) { return Err(io::ErrorKind::Interrupted.into()); }
             match &*state {
                 TorState::Ready { tor, .. } | TorState::Probe(tor) => return Ok(tor.clone()),
-                TorState::Failed(at, error) if at.elapsed() < Duration::from_secs(15) => return Err(io::Error::other(*error)),
+                TorState::Failed(at, error) if at.elapsed() < TOR_RESTART_DELAY => return Err(io::Error::other(*error)),
                 TorState::Idle | TorState::Failed(..) => {
                     if self.bridges.is_none() {
                         return Err(io::Error::other("invalid Tor bridge settings"));

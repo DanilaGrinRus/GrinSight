@@ -8759,3 +8759,15 @@ msgstr "Die letzte Wallet-Auswahl ist nicht verfügbar. Prüfe vor der Passworte
 
 msgid "Use the default wallet folder"
 msgstr "Standardordner für Wallets verwenden"
+
+#. runtime
+msgid "Chat delivery is affected. See Problems for details."
+msgstr "Die Nachrichtenzustellung ist gestört. Details unter „Probleme“."
+
+#. runtime
+msgid "Delivery is delayed. Check Nostr in Problems. The funds remain reserved."
+msgstr "Zustellung verzögert. Prüfe Nostr unter „Probleme“. Der Betrag bleibt reserviert."
+
+#. runtime
+msgid "Payment delivery is affected. See Problems for details."
+msgstr "Die Zahlungszustellung ist gestört. Details unter „Probleme“."

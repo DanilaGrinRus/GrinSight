@@ -80,6 +80,10 @@ impl Relay {
                         let challenge = "[\"AUTH\",\"a-challenge-for-this-connection\"]".to_string();
                         tokio::spawn(async move {
                             while let Some(text) = outbox.recv().await {
+                                if text.is_empty() {
+                                    let _ = sink.send(Wire::Close(None)).await;
+                                    return;
+                                }
                                 if sink.send(Wire::Text(text.into())).await.is_err() {
                                     return;
                                 }
@@ -1314,5 +1318,119 @@ fn chat_and_payments_use_only_their_configured_relays() -> TestResult {
         }
     }
     assert_eq!(seen, [note.event_id, payment.event_id].into_iter().collect());
+
+    // Report only the failing role, including through the helper pipe.
+    payments.set(REFUSING);
+    let second = a.seal(&to, S1).checked()?;
+    assert_eq!(a.publish(&second), Published::Unknown);
+    assert!(a.problem().checked()?.starts_with("Payments: "));
+    chat.set(REFUSING);
+    let other = a.seal(&to, &format!("{MESSAGE_PREFIX}other")).checked()?;
+    assert_eq!(a.publish_chat(&other), Published::Unknown);
+    let both = a.problem().checked()?;
+    assert!(!both.starts_with("Payments: ") && !both.starts_with("Chat: "));
+    payments.set(UP);
+    assert_eq!(a.publish(&second), Published::Accepted);
+    assert!(a.problem().checked()?.starts_with("Chat: "));
+    chat.set(UP);
+    assert_eq!(a.publish_chat(&other), Published::Accepted);
+    assert_eq!(a.problem(), None);
+    Ok(())
+}
+
+#[test]
+fn awaiting_approval_does_not_hold_back_chat_or_another_reply() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("pending-in")?, Temp::new("pending-out")?);
+    let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
+    let mut b = mailbox(&bob, &[&alice], &relay.url, &db, timing())?;
+    let to = bob.public_key().to_bytes();
+    let request = a.seal(&to, S1).checked()?;
+    let chat = a.seal(&to, "GSTEXT1\nhello").checked()?;
+    let answer = a.seal(&to, S2).checked()?;
+    assert_eq!(a.publish(&request), Published::Accepted);
+    assert_eq!(a.publish_chat(&chat), Published::Accepted);
+    assert_eq!(a.publish(&answer), Published::Accepted);
+    let waiting = wait_incoming(&mut b);
+    assert_eq!(waiting.id, request.event_id);
+    for other in [&chat, &answer] {
+        let fresh = b.next_incoming().checked()?;
+        assert_eq!(fresh.id, other.event_id);
+        b.done(&fresh.id);
+        assert!(b.owns_incoming(&waiting.id).checked()?);
+    }
+    assert!(b.next_incoming().is_none());
+    assert_eq!(wait_incoming(&mut b), waiting);
+    assert_eq!(b.resend_reply(&waiting.id), None);
+    assert_eq!(b.reply(&waiting.id, S2), Published::Accepted);
+    b.done(&waiting.id);
+    assert!(b.next_incoming().is_none());
+    assert_eq!(b.resend_reply(&waiting.id), Some(Published::Accepted));
+    assert_eq!(relay.stored()?.len(), 4);
+    Ok(())
+}
+
+#[test]
+fn a_full_deferred_queue_never_evicts_a_request() -> TestResult {
+    use fly_nostr::nostr::contact_session::MAX_DEFERRED;
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("many-in")?, Temp::new("many-out")?);
+    let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
+    let mut b = mailbox(&bob, &[&alice], &relay.url, &db, timing())?;
+    let mut ids = Vec::new();
+    for _ in 0..=MAX_DEFERRED {
+        let request = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
+        assert_eq!(a.publish(&request), Published::Accepted);
+        ids.push(request.event_id);
+    }
+    for id in ids.iter().take(MAX_DEFERRED) {
+        assert_eq!(wait_incoming(&mut b).id, *id);
+    }
+    assert!(b.next_incoming().is_none());
+    for id in ids.iter().take(MAX_DEFERRED) {
+        assert!(b.owns_incoming(id).checked()?);
+    }
+    assert_eq!(wait_incoming(&mut b).id, *ids.first().checked()?);
+    b.done(ids.first().checked()?);
+    // The next deferred request is eligible for retry, and the one
+    // which had no space is still on the subscription.
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..MAX_DEFERRED {
+        let item = wait_incoming(&mut b);
+        assert!(seen.insert(item.id));
+        b.done(&item.id);
+    }
+    assert_eq!(seen, ids.into_iter().skip(1).collect());
+    assert!(b.next_incoming().is_none());
+    Ok(())
+}
+
+#[test]
+fn idle_disconnect_is_visible_and_reconnect_preserves_the_pending_request() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("idle-a")?, Temp::new("idle-b")?);
+    let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
+    let mut b = mailbox(&bob, &[&alice], &relay.url, &db, timing())?;
+    let request = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
+    assert_eq!(a.publish(&request), Published::Accepted);
+    let waiting = wait_incoming(&mut b);
+    assert_eq!(b.problem(), None);
+    let (_, socket) = relay.state.subs.lock().checked()?.last().checked()?.clone();
+    socket.send(String::new()).checked()?;
+    for down in [true, false] {
+        let until = std::time::Instant::now().checked_add(Duration::from_secs(30)).checked()?;
+        while b.problem().is_some() != down {
+            assert!(std::time::Instant::now() < until, "expected disconnected={down}");
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        assert!(b.owns_incoming(&waiting.id).checked()?);
+    }
+    assert!(b.next_incoming().is_none());
+    assert_eq!(wait_incoming(&mut b), waiting);
+    b.done(&waiting.id);
+    assert!(b.next_incoming().is_none());
     Ok(())
 }

@@ -71,6 +71,11 @@ impl Node {
             c.dropped = c.dropped || for_good;
             c.next_try = later(now, c.wait);
             c.wait = c.wait.saturating_mul(2).min(RETRY_MAX);
+            if for_good {
+                if let Some(sender) = &self.sender {
+                    sender.reject(addr);
+                }
+            }
         }
     }
 
@@ -313,6 +318,7 @@ impl Node {
         let heard = adapter.heard.clone();
         let (events, handshake) = (self.events.clone(), self.handshake.clone());
         let route = self.route.clone();
+        let origin = self.discovery.origin.clone();
         let work = self.our_work().max(1);
         let spawned = thread::Builder::new().name("fly-chain-connect".into()).spawn(move || {
             let peer = route.connect(&addr, CONNECT_TIMEOUT)
@@ -324,7 +330,7 @@ impl Node {
                         .map(Arc::new)
                         .map_err(|e| handshake_error(&e).to_string())
                 });
-            let _ = events.send(Event::Connected { addr, peer, ticket, heard });
+            let _ = events.send(Event::Connected { origin, addr, peer, ticket, heard });
         });
         if let Some(c) = self.candidate(addr) {
             c.state = if spawned.is_ok() { Try::Pending } else { Try::Idle };

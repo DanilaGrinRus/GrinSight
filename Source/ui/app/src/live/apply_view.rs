@@ -149,7 +149,10 @@ pub(super) fn apply(app: &App, mut view: View) {
     settings.set_host_non_tor(view.sync.socks_chat || view.sync.direct_chat);
     settings.set_active_payment_route(crate::sync::non_tor_payment_route(&view.sync).into());
     app.set_link_good(view.transport_ready);
-    app.set_contact_tor_wait(view.sync.answered && !view.sync.direct_chat && !view.sync.socks_chat && !view.transport_ready);
+    app.set_contact_tor_wait(view.sync.tor_delivery_failed()
+        || (view.sync.answered && !view.sync.tor_off && !view.sync.nostr_off
+            && !view.sync.direct_chat && !view.sync.socks_chat && view.sync.transport.phase == "starting"
+            && !matches!(view.sync.onion.phase.as_str(), "up" | "listening")));
     let mut troubles = crate::sync::troubles(&view.sync);
     if connection::explicitly_offline() {
         troubles.push(crate::sync::Trouble { kind: crate::sync::Kind::OfflineConnection, detail: String::new() });

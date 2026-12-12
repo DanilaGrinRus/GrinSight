@@ -235,6 +235,9 @@ struct HostParams {
     consent: Option<bool>,
     decline_automatic: Option<bool>,
     temporary_sync: Option<bool>,
+    // An explicit retry of the setup wizard must gate the previous route before services start.
+    setup_pending: Option<bool>,
+    sync_over_tor: Option<bool>,
     verified_relays: Option<Vec<String>>,
     #[serde(default)]
     test: Option<Value>,
@@ -987,6 +990,13 @@ impl Host {
             "chat_relay_count": active.as_ref().map_or(0, |(_, chat)| chat.lines().count()),
             "phase": phase_name(report.phase),
             "error": report.error,
+            // The helper prefixes failures local to a relay group. Older helpers
+            // have a single unscoped problem, which conservatively affects both.
+            "problem_channel": report.problem.as_deref().map(|s| {
+                if s.starts_with("Payments: ") { "payments" }
+                else if s.starts_with("Chat: ") { "chat" }
+                else { "both" }
+            }),
             "problem": report.problem,
             "starts": report.starts,
         })
@@ -1126,8 +1136,12 @@ impl Host {
             next.verified_relays = Some(connection::RelaySelection::new(relays.clone(), &launcher.relay, &launcher.chat_relay)
                 .ok_or_else(|| bad_params("verified relays differ from the connection check candidates"))?);
         }
-        // the owner's choice about syncing stays with every new route
-        next.sync_over_tor = current.sync_over_tor;
+        // Persist the wizard choice before starting any chain worker. In particular,
+        // never publish a Tor route with the old default while waiting for a second RPC.
+        next.sync_over_tor = match action {
+            "checking" | "tor" => p.sync_over_tor.unwrap_or(current.sync_over_tor),
+            _ => current.sync_over_tor,
+        };
         self.install_connection(next, revision, temporary_sync)
     }
 
@@ -1297,6 +1311,20 @@ impl Host {
             return Err(ProfileError::Damaged("network").into());
         }
         ready_for_unlock(&secrets)?;
+        if p.setup_pending == Some(true) {
+            let current = self.places.tor.route().ok_or_else(|| bad_params("unmanaged connection"))?;
+            let path = connection::path(&self.places.profile).ok_or_else(|| bad_params("missing connection path"))?;
+            let revision = self.connection_revision.checked_add(1)
+                .ok_or_else(|| bad_params("connection revision exhausted"))?;
+            // We hold the profile lease. No helper has started. A failed save
+            // aborts unlock, and a crash after it leaves the wallet offline.
+            let pending = connection::Route::pending(revision).with_sync_over_tor(revision, current.sync_over_tor);
+            connection::save(&path, &pending)
+                .map_err(|_| fail(-32049, "connection_io", "the connection settings could not be saved"))?;
+            self.places.tor.replace_route(pending.clone());
+            self.connection_on_disk = Some(pending);
+            self.connection_revision = revision;
+        }
         let network = secrets.network;
         let instance = secrets.instance;
         let other_addresses = other_coins::at_unlock(&secrets.seed);

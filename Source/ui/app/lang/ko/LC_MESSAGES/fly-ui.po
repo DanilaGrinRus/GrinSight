@@ -8759,3 +8759,15 @@ msgstr "마지막으로 선택한 지갑을 확인할 수 없습니다. 비밀�
 
 msgid "Use the default wallet folder"
 msgstr "기본 지갑 폴더 사용"
+
+#. runtime
+msgid "Chat delivery is affected. See Problems for details."
+msgstr "메시지 전달에 문제가 있습니다. ‘문제’에서 자세한 내용을 확인하세요."
+
+#. runtime
+msgid "Delivery is delayed. Check Nostr in Problems. The funds remain reserved."
+msgstr "전달이 지연되고 있습니다. ‘문제’에서 Nostr를 확인하세요. 금액은 계속 예약 상태입니다."
+
+#. runtime
+msgid "Payment delivery is affected. See Problems for details."
+msgstr "결제 전달에 문제가 있습니다. ‘문제’에서 자세한 내용을 확인하세요."

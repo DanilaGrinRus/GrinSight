@@ -9,7 +9,13 @@ impl Node {
             Event::Resolved { origin, addrs } => {
                 self.discovery.answered(&origin, addrs, &mut self.candidates, Instant::now());
             }
-            Event::Connected { addr, peer, ticket, heard } => {
+            Event::Connected { origin, addr, peer, ticket, heard } => {
+                if !Arc::ptr_eq(&origin, &self.discovery.origin)
+                    || !self.candidates.iter().any(|c| c.addr == addr && c.state == Try::Pending && !c.dropped)
+                {
+                    if let Ok(peer) = peer { peer.stop("connection no longer requested"); }
+                    return;
+                }
                 let now = Instant::now();
                 // the time the handshake took is not silence
                 heard.store(crate::adapter::heard_clock(), Ordering::Relaxed);

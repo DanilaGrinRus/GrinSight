@@ -8759,3 +8759,15 @@ msgstr "前回選んだウォレットが見つかりません。パスワード
 
 msgid "Use the default wallet folder"
 msgstr "既定のウォレットフォルダーを使う"
+
+#. runtime
+msgid "Chat delivery is affected. See Problems for details."
+msgstr "メッセージの送信に問題があります。「問題」で詳細を確認してください。"
+
+#. runtime
+msgid "Delivery is delayed. Check Nostr in Problems. The funds remain reserved."
+msgstr "送信が遅れています。「問題」で Nostr を確認してください。金額は引き続き確保されています。"
+
+#. runtime
+msgid "Payment delivery is affected. See Problems for details."
+msgstr "支払いの送信に問題があります。「問題」で詳細を確認してください。"

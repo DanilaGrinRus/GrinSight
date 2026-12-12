@@ -279,6 +279,8 @@ struct SignedFixture {
     lost_logout_response: bool,
     wrong_deposit: bool,
     lost_withdrawal_response: bool,
+    lost_read: Option<Endpoint>,
+    lost_start: bool,
     missing_withdrawal_fee: bool,
     high_withdrawal_fee: bool,
     cannot_confirm_cancel: bool,
@@ -299,6 +301,7 @@ fn secret(value: &str) -> Secret {
 
 impl Api for SignedFixture {
     async fn fetch(&mut self, endpoint: Endpoint) -> Result<Reply, Failure> {
+        if self.lost_read.as_ref() == Some(&endpoint) { return Err(Failure::Unavailable); }
         let json = match endpoint {
             Endpoint::Status => {
                 self.checked.push("status");
@@ -368,6 +371,7 @@ impl Api for SignedFixture {
                 assert_eq!(amount.to_string(), "2");
                 assert_eq!(totp.expose(), "123456");
                 self.posted.push("withdraw_start");
+                if self.lost_start { return Err(Failure::Unavailable); }
                 self.checked.push("withdraw_start");
                 self.offer_time = now;
                 let (fee, receive) = if self.high_withdrawal_fee {
@@ -666,6 +670,28 @@ async fn a_fee_above_fresh_grin_tariff_cancels_before_slate_exchange() -> io::Re
 }
 
 #[tokio::test(start_paused = true)]
+async fn only_a_failed_read_proves_the_withdrawal_was_not_sent() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    let start = || Request::WithdrawStart { amount, totp: secret("123456") };
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    for lost in [Endpoint::Status, Endpoint::Fees] {
+        client.api.lost_read = Some(lost);
+        assert!(matches!(client.handle(start()).await,
+            Response::WithdrawalNotStarted { code: ErrorCode::Unavailable }));
+        assert_eq!(client.api.posted, ["login"]);
+    }
+    client.api.lost_read = None;
+    client.api.lost_start = true;
+    for _ in 0..2 {
+        assert!(matches!(client.handle(start()).await,
+            Response::Error { code: ErrorCode::OutcomeUnknown, .. }));
+    }
+    assert_eq!(client.api.posted, ["login", "withdraw_start"]);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
 async fn missing_grin_tariff_does_not_open_an_offer() -> io::Result<()> {
     let mut client = Client::new(SignedFixture {
         missing_withdrawal_fee: true,
@@ -683,10 +709,7 @@ async fn missing_grin_tariff_does_not_open_an_offer() -> io::Result<()> {
                 totp: secret("123456")
             })
             .await,
-        Response::Error {
-            code: ErrorCode::ResponseInvalid,
-            ..
-        }
+        Response::WithdrawalNotStarted { code: ErrorCode::ResponseInvalid }
     ));
     assert_eq!(client.api.checked, ["status", "fees"]);
     assert_eq!(client.api.posted, ["login"]);

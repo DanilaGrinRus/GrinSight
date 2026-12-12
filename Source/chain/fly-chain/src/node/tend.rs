@@ -3,6 +3,28 @@
 
 use super::*;
 
+fn posting_nodes(pool: &[Candidate]) -> Vec<SocketAddr> {
+    let eligible = pool.iter().filter(|c| !c.bulk_only && !c.dropped);
+    eligible.clone().filter(|c| c.state == Try::Connected)
+        .chain(eligible.filter(|c| c.state != Try::Connected))
+        .map(|c| c.addr).collect()
+}
+
+#[cfg(test)]
+#[test]
+fn payment_fallback_omits_retired_and_data_only_peers() {
+    let now = Instant::now();
+    let make = |port| SocketAddr::from(([127, 0, 0, 1], port));
+    let mut pool = vec![Candidate::new(make(1), false, now), Candidate::new(make(2), true, now)];
+    let mut bad = Candidate::new(make(3), false, now);
+    bad.dropped = true;
+    pool.push(bad);
+    let mut live = Candidate::new(make(4), false, now);
+    live.state = Try::Connected;
+    pool.push(live);
+    assert_eq!(posting_nodes(&pool), [make(4), make(1)]);
+}
+
 impl Node {
     /// Fetch the outputs older than the blocks, while a wallet reads them.
     pub(super) fn tend_old(&mut self, now: Instant) {
@@ -110,12 +132,7 @@ impl Node {
                 }
                 Do::Send { key, tx, fluff, turn } => {
                     // the nodes it may go to: those this program knows of
-                    let mut nodes: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
-                    for c in self.candidates.iter().filter(|c| !c.bulk_only) {
-                        if !nodes.contains(&c.addr) {
-                            nodes.push(c.addr);
-                        }
-                    }
+                    let nodes = posting_nodes(&self.candidates);
                     let job = crate::send::Job {
                         key: key.clone(),
                         tx,

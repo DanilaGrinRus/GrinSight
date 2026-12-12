@@ -2336,6 +2336,8 @@ impl Live {
             show_opening_elapsed(&app);
             let password = Zeroizing::new(password.to_string());
             let login_notes = enter_notes.clone();
+            let wizard = app.global::<crate::ui::Onboarding>();
+            let redo = wizard.get_pending() && wizard.get_redo();
             spawn(
                 &app,
                 move || {
@@ -2344,7 +2346,7 @@ impl Live {
                     }).transpose()?;
                     let client = restarted.as_ref().map(|(host, _, _)| host.client()).or(previous);
                     let opened = match client {
-                        Some(client) => login_on_client(&client, retry_lock && restarted.is_none(), backup_only, password, &login_notes),
+                        Some(client) => login_on_client(&client, retry_lock && restarted.is_none(), backup_only, redo, password, &login_notes),
                         None if backup_only => Ok(LoginOutcome::ChainOptionsBlocked),
                         None => Err(CallError::Gone),
                     };

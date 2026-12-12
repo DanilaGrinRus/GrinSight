@@ -1646,7 +1646,8 @@ fn configure(app: &App, which: &str, enabled: bool) {
             exchange_call(
                 app,
                 "host.exchange.configure",
-                json!({ "enabled": true, "confirmed": true, "direct_only": enabled }),
+                if enabled { json!({ "enabled": true, "confirmed": true, "direct_only": true }) }
+                else { json!({ "enabled": true, "confirmed": true, "direct_allowed": false, "direct_only": false }) },
                 false,
             );
         }
@@ -1654,7 +1655,8 @@ fn configure(app: &App, which: &str, enabled: bool) {
             exchange_call(
                 app,
                 "host.exchange.configure",
-                json!({ "enabled": true, "confirmed": true, "direct_allowed": enabled }),
+                if enabled { json!({ "enabled": true, "confirmed": true, "direct_allowed": true }) }
+                else { json!({ "enabled": true, "confirmed": true, "direct_allowed": false, "direct_only": false }) },
                 false,
             );
         }
