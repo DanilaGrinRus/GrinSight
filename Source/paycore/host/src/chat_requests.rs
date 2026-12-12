@@ -22,7 +22,23 @@ use std::{
 };
 use wire::{decode_address, encode_address, peer_key, random_id, valid_name, Packet, TTL};
 type Key = [u8; 32];
-const CARD_LIMIT: u8 = 10;
+// Older snapshots have a fixed ten-use code. Only newly issued codes
+// default to a single use. Unlimited is a distinct, explicit choice.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+enum CardLimit {
+    Count(std::num::NonZeroU32),
+    Unlimited,
+}
+
+impl Default for CardLimit {
+    fn default() -> Self {
+        Self::Count(std::num::NonZeroU32::MIN)
+    }
+}
+
+fn legacy_limit() -> CardLimit {
+    CardLimit::Count(std::num::NonZeroU32::new(10).unwrap_or(std::num::NonZeroU32::MIN))
+}
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("requests-{}", hex::encode(instance)))
@@ -82,7 +98,9 @@ struct Saved {
     code: String,
     // Keep the counter with the code, independent of expiring inbox entries.
     #[serde(default)]
-    card_used: u8,
+    card_used: u64,
+    #[serde(default = "legacy_limit")]
+    card_limit: CardLimit,
     blocked: BTreeSet<Key>,
     items: Vec<Item>,
     since: u64,
@@ -93,12 +111,31 @@ fn npub(key: &Key) -> Result<String, HostFail> {
 }
 
 impl Saved {
-    fn remaining(&self) -> u8 {
-        if self.mode == Mode::Card {
-            CARD_LIMIT.saturating_sub(self.card_used)
-        } else {
-            0
+    fn remaining(&self) -> Option<u64> {
+        match self.card_limit {
+            _ if self.mode != Mode::Card => Some(0),
+            CardLimit::Count(n) => Some(u64::from(n.get()).saturating_sub(self.card_used)),
+            CardLimit::Unlimited => None,
         }
+    }
+
+    fn set_limit(&mut self, args: &Value) -> Result<(), HostFail> {
+        if self.mode != Mode::Card || self.code.is_empty() || field(args, "code") != self.code {
+            return Err(bad_params("code"));
+        }
+        let limit = &args["limit"];
+        self.card_limit = if limit.as_str() == Some("unlimited") {
+            CardLimit::Unlimited
+        } else {
+            let count = limit
+                .as_u64()
+                .filter(|n| *n <= i32::MAX as u64)
+                .and_then(|n| u32::try_from(n).ok())
+                .and_then(std::num::NonZeroU32::new)
+                .ok_or_else(|| bad_params("limit"))?;
+            CardLimit::Count(count)
+        };
+        Ok(())
     }
 
     fn status(&self) -> Result<Value, HostFail> {
@@ -121,9 +158,15 @@ impl Saved {
             .iter()
             .map(npub)
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(
-            json!({"mode":self.mode,"code":self.code,"remaining":self.remaining(),"incoming":incoming,"outgoing":outgoing,"blocked":blocked,"ready":true}),
-        )
+        let limit = match self.card_limit {
+            CardLimit::Count(n) => json!(n),
+            CardLimit::Unlimited => json!("unlimited"),
+        };
+        Ok(json!({
+            "mode":self.mode, "code":self.code, "limit":limit, "used":self.card_used,
+            "remaining":self.remaining(), "incoming":incoming, "outgoing":outgoing,
+            "blocked":blocked, "ready":true
+        }))
     }
 
     fn receive(&mut self, net: Network, (from, text): Invitation, now: u64) -> Option<()> {
@@ -143,7 +186,7 @@ impl Saved {
         }
         // Keep tombstones until the original packet expires. Never evict an
         // unexpired decision to make room for a stranger.
-        if (self.mode == Mode::Card && self.remaining() == 0)
+        if (self.mode == Mode::Card && self.remaining() == Some(0))
             || p.at < self.since
             || self.items.len() >= 512
             || self
@@ -268,6 +311,7 @@ impl Saved {
         };
         self.since = now;
         self.card_used = 0;
+        self.card_limit = CardLimit::default();
         // Renewing access to the inbox must not discard its contents.
         if rotating {
             return Ok(());
@@ -451,6 +495,7 @@ impl Service {
         let mut d = self.state()?.clone();
         match action {
             "send" => d.send(self.net, bridge, &args, now)?,
+            "limit" => d.set_limit(&args)?,
             "mode" => {
                 let mode =
                     serde_json::from_value(args["mode"].clone()).map_err(|_| bad_params("mode"))?;

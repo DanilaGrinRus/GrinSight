@@ -1,5 +1,5 @@
 import { Theme, Settings } from "theme.slint";
-import { Btn, BtnSize, BtnKind, Heading, Muted } from "parts.slint";
+import { Btn, BtnSize, BtnKind, Icons, Heading, Muted } from "parts.slint";
 import { Field, Sheet, WalletCheckBox } from "flows.slint";
 import { ChatRequests } from "request-state.slint";
 
@@ -10,6 +10,28 @@ component Delivery inherits Muted {
     wrap: word-wrap;
 }
 
+component RequestLimit inherits VerticalLayout {
+    property <string> count: ChatRequests.limit > 0 ? "" + ChatRequests.limit : "1";
+    property <bool> unlimited: ChatRequests.unlimited;
+    property <bool> valid: root.unlimited || ChatRequests.valid-limit(root.count);
+    spacing: 10px;
+    Muted { text: @tr("Requests received · {}", ChatRequests.used); wrap: word-wrap; }
+    Field {
+        label: @tr("Number of requests");
+        text <=> root.count;
+        enabled: !root.unlimited && !ChatRequests.busy;
+    }
+    if !root.valid: Muted { text: @tr("Enter a whole number from 1 to 2147483647."); color: Theme.warn; wrap: word-wrap; }
+    WalletCheckBox { text: @tr("Unlimited"); checked <=> root.unlimited; enabled: !ChatRequests.busy; }
+    Muted { text: @tr("All copies of this code share the limit. Requests already received still count."); wrap: word-wrap; }
+    Btn {
+        kind: BtnKind.primary;
+        text: @tr("Save");
+        enabled: root.valid && !ChatRequests.busy && ChatRequests.limit-code == ChatRequests.code;
+        clicked => { ChatRequests.save-limit(root.count, root.unlimited); }
+    }
+}
+
 export component ChatRequestsSheet inherits Sheet {
     in property <string> wallet-name;
     in property <string> alias;
@@ -18,7 +40,7 @@ export component ChatRequestsSheet inherits Sheet {
     property <bool> share-address;
     property <string> pending;
     property <string> expanded;
-    title: ChatRequests.composing ? @tr("Request a chat") : @tr("Chat requests");
+    title: ChatRequests.editing-limit ? @tr("Request limit") : ChatRequests.composing ? @tr("Request a chat") : @tr("Chat requests");
     can-close: !ChatRequests.busy;
     close-icon: Theme.flow;
     close => { ChatRequests.dismiss(); }
@@ -57,7 +79,8 @@ export component ChatRequestsSheet inherits Sheet {
             }
         }
     }
-    if !ChatRequests.composing && ChatRequests.ready: VerticalLayout {
+    if ChatRequests.editing-limit && ChatRequests.ready: RequestLimit {}
+    if !ChatRequests.composing && ChatRequests.ready && !ChatRequests.editing-limit: VerticalLayout {
         spacing: 8px;
         Heading { text: @tr("Who can request a chat?"); font-size: 15px; wrap: word-wrap; }
         for item in [
@@ -79,12 +102,18 @@ export component ChatRequestsSheet inherits Sheet {
         }
         if ChatRequests.mode == "card" && root.pending == "": VerticalLayout {
             spacing: 6px;
-            Muted { text: @tr("{} of 10 requests left for this code", ChatRequests.remaining); color: ChatRequests.remaining == 0 ? Theme.warn : Theme.muted; wrap: word-wrap; }
+            Btn {
+                text: ChatRequests.limit-label;
+                leading-icon: Icons.edit;
+                size: BtnSize.S;
+                enabled: !ChatRequests.busy;
+                clicked => { ChatRequests.edit-limit(); }
+            }
             Btn { text: @tr("Renew invitation code"); size: BtnSize.S; enabled: !ChatRequests.busy; clicked => { root.pending = "rotate"; } }
         }
         if root.pending != "": VerticalLayout {
             spacing: 6px;
-            if root.pending == "rotate": Muted { text: @tr("Old invitations will stop working. Share a new card with an invitation."); wrap: word-wrap; }
+            if root.pending == "rotate": Muted { text: @tr("Old invitations will stop working. The new code starts with one request."); wrap: word-wrap; }
             if root.pending != "rotate": Heading {
                 text: root.pending == "off" ? @tr("Off") : root.pending == "card" ? @tr("By invitation") : @tr("Anyone");
                 font-size: 14px;

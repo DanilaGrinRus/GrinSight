@@ -8811,9 +8811,6 @@ msgstr "Namen sind ungeprüft. Prüfen Sie den Schlüssel, bevor Sie die Anfrage
 msgid "No incoming requests"
 msgstr "Keine eingegangenen Anfragen"
 
-msgid "Old invitations will stop working. Share a new card with an invitation."
-msgstr "Alte Einladungen werden ungültig. Teilen Sie eine neue Karte mit Einladung."
-
 msgid "Queued"
 msgstr "In Warteschlange"
 
@@ -8847,5 +8844,26 @@ msgstr "Jeder mit der Einladung kann einen Chat anfragen. Vergleichen Sie die se
 msgid "Invitation limit reached"
 msgstr "Einladungslimit erreicht"
 
-msgid "{} of 10 requests left for this code"
-msgstr "Noch {} von 10 Anfragen für diesen Code"
+msgid "All copies of this code share the limit. Requests already received still count."
+msgstr "Das Limit gilt für alle Kopien dieses Codes zusammen. Bereits erhaltene Anfragen zählen mit."
+
+msgid "Enter a whole number from 1 to 2147483647."
+msgstr "Gib eine ganze Zahl von 1 bis 2147483647 ein."
+
+msgid "Limit · {} of {} left"
+msgstr "Limit · noch {} von {}"
+
+msgid "Number of requests"
+msgstr "Anzahl der Anfragen"
+
+msgid "Old invitations will stop working. The new code starts with one request."
+msgstr "Alte Einladungen werden ungültig. Der neue Code erlaubt zunächst eine Anfrage."
+
+msgid "Request limit"
+msgstr "Anfragelimit"
+
+msgid "Requests received · {}"
+msgstr "Erhaltene Anfragen · {}"
+
+msgid "Unlimited"
+msgstr "Unbegrenzt"

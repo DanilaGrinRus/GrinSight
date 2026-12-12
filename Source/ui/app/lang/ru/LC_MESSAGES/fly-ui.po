@@ -4755,9 +4755,6 @@ msgstr "Все"
 msgid "Renew invitation code"
 msgstr "Обновить код приглашения"
 
-msgid "Old invitations will stop working. Share a new card with an invitation."
-msgstr "Старые приглашения перестанут действовать. Поделитесь новой визиткой с приглашением."
-
 msgid "Names are unverified. Check the key before accepting. Accepting adds a contact."
 msgstr "Имена не проверены. Перед принятием сверьте ключ. После принятия появится контакт."
 
@@ -4809,5 +4806,26 @@ msgstr "Любой, кто получит приглашение, сможет �
 msgid "Invitation limit reached"
 msgstr "Лимит приглашения исчерпан"
 
-msgid "{} of 10 requests left for this code"
-msgstr "Осталось запросов по этому коду — {} из 10"
+msgid "All copies of this code share the limit. Requests already received still count."
+msgstr "Лимит общий для всех копий этого кода. Уже полученные запросы учитываются."
+
+msgid "Enter a whole number from 1 to 2147483647."
+msgstr "Введите целое число от 1 до 2147483647."
+
+msgid "Limit · {} of {} left"
+msgstr "Лимит · осталось {} из {}"
+
+msgid "Number of requests"
+msgstr "Количество запросов"
+
+msgid "Old invitations will stop working. The new code starts with one request."
+msgstr "Старые приглашения перестанут действовать. Новый код будет рассчитан на один запрос."
+
+msgid "Request limit"
+msgstr "Лимит запросов"
+
+msgid "Requests received · {}"
+msgstr "Получено запросов · {}"
+
+msgid "Unlimited"
+msgstr "Без лимита"

@@ -54,6 +54,13 @@ fn list<'a>(v: &'a Value, name: &str) -> impl Iterator<Item = &'a Value> {
     field(v, name).as_array().into_iter().flatten()
 }
 
+fn parse_limit(text: &str) -> Option<i32> {
+    if !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok().filter(|&n| n > 0)
+}
+
 // A press is identified by the host's stable id or full key. Never use a
 // row index: another request can arrive between refreshes.
 pub(super) fn apply(app: &App, status: Value) {
@@ -71,9 +78,20 @@ pub(super) fn apply(app: &App, status: Value) {
         && code
             .bytes()
             .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'));
-    let remaining = field(&status, "remaining").as_u64()
-        .and_then(|n| i32::try_from(n).ok()).filter(|n| (0..=10).contains(n));
-    ui.set_remaining(if valid { remaining.unwrap_or(0) } else { 0 });
+    let remaining = field(&status, "remaining").as_u64().and_then(|n| i32::try_from(n).ok());
+    let (limit, used) = match (status.get("limit"), field(&status, "used").as_u64()) {
+        (Some(Value::String(s)), Some(n)) if s == "unlimited" => (-1, n),
+        (Some(amount), Some(n)) => (amount.as_u64().and_then(|a| i32::try_from(a).ok()).unwrap_or(0), n),
+        // A host predating configurable limits reports only the remainder.
+        (None, None) if matches!(remaining, Some(0..=10)) => (10, 10 - remaining.unwrap_or(0) as u64),
+        _ => (0, 0),
+    };
+    let valid = valid && limit != 0;
+    ui.set_limit(if valid { limit } else { 0 });
+    ui.set_used(if valid { used.to_string().into() } else { SharedString::new() });
+    ui.set_remaining(if valid && limit > 0 {
+        remaining.filter(|&r| r as u64 == (limit as u64).saturating_sub(used)).unwrap_or(0)
+    } else { 0 });
     ui.set_code(if valid {
         code.into()
     } else {
@@ -130,6 +148,8 @@ pub(super) fn forget_card(app: &App) {
 pub(super) fn forget(app: &App) {
     let ui = app.global::<ChatRequests>();
     ui.set_open(false);
+    ui.set_limit_code(SharedString::new());
+    ui.set_return_to_requests(false);
     ui.set_composing(false);
     ui.set_busy(false);
     ui.set_failed(false);
@@ -157,7 +177,12 @@ fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
             let ui = app.global::<ChatRequests>();
             ui.set_busy(false);
             match result {
-                Ok(status) => apply(app, status),
+                Ok(status) => {
+                    apply(app, status);
+                    if ui.get_editing_limit() {
+                        ui.invoke_dismiss();
+                    }
+                }
                 Err(_) => ui.set_failed(true),
             }
             // Invalidates any refresh that started before this answer.
@@ -175,6 +200,15 @@ pub(super) fn wire(app: &App) {
         if !ui.get_open() || ui.get_busy() {
             return;
         }
+        if ui.get_editing_limit() {
+            let back = ui.get_return_to_requests();
+            ui.set_limit_code(SharedString::new());
+            ui.set_return_to_requests(false);
+            ui.set_failed(false);
+            if back {
+                return;
+            }
+        }
         ui.set_open(false);
         if ui.get_composing() && !ui.get_card_state().is_empty() && app.get_sheet() == 6 {
             close_sheet(&app);
@@ -182,10 +216,28 @@ pub(super) fn wire(app: &App) {
         ui.set_composing(false);
         address_book::return_from_groups();
     });
+    ui.on_valid_limit(|s| parse_limit(&s).is_some());
+    let weak = app.as_weak();
+    ui.on_save_limit(move |text, unlimited| {
+        let Some(app) = weak.upgrade() else { return };
+        let ui = app.global::<ChatRequests>();
+        let code = ui.get_limit_code();
+        if code.is_empty() || ui.get_mode() != "card" || code != ui.get_code() {
+            return ui.set_failed(true);
+        }
+        let limit = if unlimited {
+            json!("unlimited")
+        } else if let Some(n) = parse_limit(&text) {
+            json!(n)
+        } else {
+            return ui.set_failed(true);
+        };
+        dispatch(&app, json!({"action":"limit","limit":limit}), Some(Zeroizing::new(code.to_string())));
+    });
     let weak = app.as_weak();
     ui.on_act(move |action, value| {
         let Some(app) = weak.upgrade() else { return };
-        if app.global::<ChatRequests>().get_composing() {
+        if app.global::<ChatRequests>().get_composing() || app.global::<ChatRequests>().get_editing_limit() {
             return;
         }
         let params = match action.as_str() {
@@ -223,6 +275,15 @@ pub(super) fn wire(app: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_positive_whole_numbers_can_set_a_limit() {
+        for input in ["", "-1", "0", " 2", "+3", "unlimited", "1.5", "2147483648"] {
+            assert_eq!(parse_limit(input), None);
+        }
+        assert_eq!(parse_limit("1"), Some(1));
+        assert_eq!(parse_limit("2147483647"), Some(i32::MAX));
+    }
 
     const OTHER: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
     const CODE: &str = "0123456789abcdef0123456789abcdef";
@@ -280,7 +341,21 @@ mod tests {
             &app,
             json!({"mode":"card","code":CODE,"ready":true,"remaining":9,"blocked":[OTHER]}),
         );
+        assert_eq!(ui.get_limit(), 10);
+        ui.invoke_dismiss();
+        apply(&app, json!({"mode":"card","code":CODE,"ready":true,"used":31,"limit":50,"remaining":19}));
+        assert_eq!(ui.get_remaining(), 19);
+        ui.invoke_show(false);
+        ui.invoke_edit_limit();
+        ui.invoke_dismiss();
+        assert!(ui.get_open() && !ui.get_editing_limit());
+        apply(&app, json!({"mode":"card","code":CODE,"ready":true,"used":31,"limit":"unlimited","remaining":null}));
+        assert!(ui.get_unlimited() && !ui.get_exhausted());
+        assert_eq!(ui.get_used(), "31");
+        ui.invoke_edit_limit();
+        assert_eq!(ui.get_limit_code(), CODE);
         end_session(Some(&app));
+        assert!(ui.get_limit_code().is_empty() && ui.get_used().is_empty());
         assert!(!ui.get_open() && !ui.get_ready() && !ui.get_invited());
         assert!(ui.get_code().is_empty() && ui.get_card_key().is_empty());
         assert_eq!(ui.get_blocked().row_count(), 0);

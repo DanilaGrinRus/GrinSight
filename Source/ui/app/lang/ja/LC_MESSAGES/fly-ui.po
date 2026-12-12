@@ -8811,9 +8811,6 @@ msgstr "名前は未確認です。承認前に鍵を確認してください。
 msgid "No incoming requests"
 msgstr "受信リクエストなし"
 
-msgid "Old invitations will stop working. Share a new card with an invitation."
-msgstr "古い招待は無効になります。招待付きの新しいカードを共有してください。"
-
 msgid "Queued"
 msgstr "送信待ち"
 
@@ -8847,5 +8844,26 @@ msgstr "招待を持つ人は誰でもチャットをリクエストできます
 msgid "Invitation limit reached"
 msgstr "招待の上限に達しました"
 
-msgid "{} of 10 requests left for this code"
-msgstr "このコードの残りリクエスト数は {} / 10 件です"
+msgid "All copies of this code share the limit. Requests already received still count."
+msgstr "このコードのすべてのコピーで上限を共有します。受信済みのリクエストも含まれます。"
+
+msgid "Enter a whole number from 1 to 2147483647."
+msgstr "1 から 2147483647 までの整数を入力してください。"
+
+msgid "Limit · {} of {} left"
+msgstr "上限 · 残り {} / {}"
+
+msgid "Number of requests"
+msgstr "リクエスト数"
+
+msgid "Old invitations will stop working. The new code starts with one request."
+msgstr "以前の招待は無効になります。新しいコードの初期上限は 1 件です。"
+
+msgid "Request limit"
+msgstr "リクエストの上限"
+
+msgid "Requests received · {}"
+msgstr "受信したリクエスト · {}"
+
+msgid "Unlimited"
+msgstr "無制限"

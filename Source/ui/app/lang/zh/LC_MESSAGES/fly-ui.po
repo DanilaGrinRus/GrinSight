@@ -8811,9 +8811,6 @@ msgstr "姓名未经验证。接受前请核对密钥。接受后将添加联系
 msgid "No incoming requests"
 msgstr "暂无收到的请求"
 
-msgid "Old invitations will stop working. Share a new card with an invitation."
-msgstr "旧邀请将失效。请分享带邀请的新名片。"
-
 msgid "Queued"
 msgstr "排队中"
 
@@ -8847,5 +8844,26 @@ msgstr "任何持有邀请的人都可以请求聊天。请当面或通过电话
 msgid "Invitation limit reached"
 msgstr "邀请次数已用完"
 
-msgid "{} of 10 requests left for this code"
-msgstr "此邀请码剩余 {} 次请求，共 10 次"
+msgid "All copies of this code share the limit. Requests already received still count."
+msgstr "此代码的所有副本共用同一限额。已收到的请求也计入其中。"
+
+msgid "Enter a whole number from 1 to 2147483647."
+msgstr "请输入 1 到 2147483647 之间的整数。"
+
+msgid "Limit · {} of {} left"
+msgstr "限额 · 剩余 {} / {}"
+
+msgid "Number of requests"
+msgstr "请求次数"
+
+msgid "Old invitations will stop working. The new code starts with one request."
+msgstr "旧邀请将失效。新代码初始仅允许一次请求。"
+
+msgid "Request limit"
+msgstr "请求次数上限"
+
+msgid "Requests received · {}"
+msgstr "已收到的请求 · {}"
+
+msgid "Unlimited"
+msgstr "不限次数"

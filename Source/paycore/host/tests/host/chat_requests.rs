@@ -51,6 +51,7 @@ fn card_request_replays_once_after_recipient_restart_then_opens_chat() -> TestRe
 
     let card = inbox(&mut b)?;
     assert_eq!(card["mode"], "card");
+    assert_eq!(card["limit"], 1);
     assert!(!card["code"].as_str().checked()?.is_empty());
     let send = json!({
         "action":"send","npub":bob["npub"],"name":"Alice","alias":"Bob",
@@ -62,7 +63,7 @@ fn card_request_replays_once_after_recipient_restart_then_opens_chat() -> TestRe
             && inbox(&mut b)?["incoming"].as_array().checked()?.len() == 1)
     })?;
     let pending = inbox(&mut b)?;
-    assert_eq!(pending["remaining"], 9);
+    assert_eq!(pending["remaining"], 0);
     let request = &pending["incoming"][0];
     assert_eq!(request["npub"], alice["npub"]);
     assert_eq!(request["text"], "May we talk?");
@@ -90,9 +91,19 @@ fn card_request_replays_once_after_recipient_restart_then_opens_chat() -> TestRe
     })?;
     assert!(a.call("host.chat_requests", send)?.is_err());
     assert_eq!(inbox(&mut b)?["incoming"], pending["incoming"]);
-    assert_eq!(inbox(&mut b)?["remaining"], 9);
+    assert_eq!(inbox(&mut b)?["remaining"], 0);
     no_contact(&mut b, &alice)?;
 
+    let adjust = |limit: Value| json!({"action":"limit","code":card["code"],"limit":limit});
+    let raised = b.ok("host.chat_requests", adjust(json!(4)))?;
+    assert_eq!(raised["remaining"], 3);
+    let open = b.ok("host.chat_requests", adjust(json!("unlimited")))?;
+    assert_eq!(open["limit"], "unlimited");
+    assert!(open["remaining"].is_null());
+    b.ok("host.lock", json!({}))?;
+    b.ok("host.unlock", json!({"password":password}))?;
+    assert_eq!(inbox(&mut b)?, open);
+    assert_eq!(b.ok("host.chat_requests", adjust(json!(1)))?["remaining"], 0);
     let accept = json!({"action":"accept","id":request["id"]});
     let accepted = b.ok("host.chat_requests", accept.clone())?;
     assert_eq!(accepted["incoming"], json!([]));

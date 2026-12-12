@@ -315,6 +315,7 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
     let requests = app.global::<crate::ui::ChatRequests>();
     requests.set_mode("card".into());
     requests.set_ready(true);
+    requests.set_limit(10);
     requests.set_remaining(10);
     requests.set_code("0123456789abcdef0123456789abcdef".into());
     app.set_sheet(23);
@@ -330,13 +331,31 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
     toggle()?.invoke_accessible_default_action();
     screen.paint(1280);
     assert_eq!(geometry()?, before);
+    requests.set_used("3".into());
     requests.set_remaining(7);
     screen.paint(1280);
     assert_eq!(geometry()?, before);
     if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
         crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("card-limit.bmp"))?;
     }
+    button(&app, "Лимит · осталось 7 из 10")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(requests.get_editing_limit());
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("card-limit-editor.bmp"))?;
+    }
+    let unlimited = ElementHandle::find_by_accessible_label(&app, "Без лимита")
+        .next().ok_or("no unlimited switch")?;
+    unlimited.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(unlimited.accessible_checked(), Some(true));
+    requests.invoke_dismiss();
+    assert!(!requests.get_open());
+    requests.set_limit(-1);
     requests.set_remaining(0);
+    screen.paint(1280);
+    assert_eq!(copy()?.accessible_enabled(), Some(true));
+    requests.set_limit(3);
     screen.paint(1280);
     assert_eq!(copy()?.accessible_enabled(), Some(false));
     toggle()?.invoke_accessible_default_action();
@@ -361,6 +380,7 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     let requests = app.global::<crate::ui::ChatRequests>();
     requests.set_ready(true);
     requests.set_mode("card".into());
+    requests.set_limit(10);
     requests.set_remaining(10);
     requests.set_code("0123456789abcdef0123456789abcdef".into());
     // The contact card is also available under «More».

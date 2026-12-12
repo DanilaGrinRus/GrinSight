@@ -8811,9 +8811,6 @@ msgstr "이름은 인증되지 않았습니다. 수락하기 전에 키를 확�
 msgid "No incoming requests"
 msgstr "받은 요청 없음"
 
-msgid "Old invitations will stop working. Share a new card with an invitation."
-msgstr "기존 초대는 무효화됩니다. 초대가 포함된 새 명함을 공유하세요."
-
 msgid "Queued"
 msgstr "전송 대기 중"
 
@@ -8847,5 +8844,26 @@ msgstr "초대를 받은 사람은 누구나 대화를 요청할 수 있습니�
 msgid "Invitation limit reached"
 msgstr "초대 한도 도달"
 
-msgid "{} of 10 requests left for this code"
-msgstr "이 코드로 요청 가능 횟수 10회 중 {}회 남음"
+msgid "All copies of this code share the limit. Requests already received still count."
+msgstr "이 코드의 모든 사본에 같은 한도가 적용됩니다. 이미 받은 요청도 포함됩니다."
+
+msgid "Enter a whole number from 1 to 2147483647."
+msgstr "1에서 2147483647 사이의 정수를 입력하세요."
+
+msgid "Limit · {} of {} left"
+msgstr "한도 · 잔여 {} / {}"
+
+msgid "Number of requests"
+msgstr "요청 횟수"
+
+msgid "Old invitations will stop working. The new code starts with one request."
+msgstr "기존 초대는 무효가 됩니다. 새 코드는 처음에 요청 한 번만 허용합니다."
+
+msgid "Request limit"
+msgstr "요청 한도"
+
+msgid "Requests received · {}"
+msgstr "받은 요청 · {}"
+
+msgid "Unlimited"
+msgstr "무제한"

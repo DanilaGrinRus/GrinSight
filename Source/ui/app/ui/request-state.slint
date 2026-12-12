@@ -19,6 +19,24 @@ export global ChatRequests {
     in-out property <string> mode;
     in-out property <string> code;
     in-out property <int> remaining;
+    in-out property <int> limit;
+    in-out property <string> used;
+    out property <bool> unlimited: root.limit == -1;
+    out property <bool> exhausted: !root.unlimited && root.remaining == 0;
+    out property <string> limit-label: root.unlimited ? @tr("Unlimited") : @tr("Limit · {} of {} left", root.remaining, root.limit);
+    in-out property <string> limit-code;
+    in-out property <bool> return-to-requests;
+    out property <bool> editing-limit: root.limit-code != "";
+    pure callback valid-limit(string) -> bool;
+    callback save-limit(string, bool);
+    public function edit-limit() {
+        if root.ready && root.mode == "card" && root.code != "" && !root.busy && !root.composing && !root.editing-limit {
+            root.return-to-requests = root.open;
+            root.failed = false;
+            root.limit-code = root.code;
+            root.open = true;
+        }
+    }
     in-out property <string> card-key;
     in-out property <string> card-hint;
     in-out property <bool> invited;
