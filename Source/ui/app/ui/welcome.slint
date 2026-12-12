@@ -150,6 +150,7 @@ export component WelcomeSheet inherits Rectangle {
     in property <bool> auto-on;
     in property <bool> auto-known;
     in property <string> auto-receive;
+    private property <int> ask-off;
     callback switch-tor(bool);
     callback switch-nostr(bool);
     callback set-auto(bool);
@@ -279,13 +280,27 @@ export component WelcomeSheet inherits Rectangle {
                                 detail: root.tor-on ? @tr("Hides the address of your device from nodes and relays. Payments to a grin1 address go through it.")
                                     : @tr("Tor is off: payments go to nodes directly, and they see the address of your device.");
                                 on: root.tor-on;
-                                toggled(v) => { root.switch-tor(v); }
+                                toggled(v) => { if v { root.switch-tor(true); } else { root.ask-off = 1; } }
                             }
                             WelcomeSwitch {
                                 title: "Nostr";
                                 detail: @tr("Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time.");
                                 on: root.nostr-on;
-                                toggled(v) => { root.switch-nostr(v); }
+                                toggled(v) => { if v { root.switch-nostr(true); } else { root.ask-off = 2; } }
+                            }
+                            if root.ask-off != 0: VerticalLayout {
+                                spacing: 6px;
+                                MarketText { color: Theme.warn; text: root.ask-off == 2
+                                    ? @tr("Switch Nostr off? This pauses Nostr messages and payments to saved contacts.")
+                                    : @tr("Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice."); }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Btn { text: @tr("Cancel"); clicked => { root.ask-off = 0; } }
+                                    Btn { text: @tr("Switch off"); clicked => {
+                                        if root.ask-off == 1 { root.switch-tor(false); } else { root.switch-nostr(false); }
+                                        root.ask-off = 0;
+                                    } }
+                                }
                             }
                             if ConnectionCheck.managed && ConnectionCheck.uses-tor: WelcomeSwitch {
                                 title: @tr("Sync the Grin chain through Tor too");
@@ -369,14 +384,14 @@ export component WelcomeSheet inherits Rectangle {
                                 detail: @tr("Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal.");
                                 on: Marketplace.board-enabled;
                                 enabled: !Marketplace.board-busy;
-                                toggled(v) => { Marketplace.configure("board", v); }
+                                toggled(v) => { if v { Marketplace.consent = 1; } else { Marketplace.configure("board", false); } }
                             }
                             if Marketplace.exchange-available: WelcomeSwitch {
                                 title: @tr("Exchange via OrkoSwap");
                                 detail: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap.") + " " + @tr("We have not confirmed an independent audit of OrkoSwap.");
                                 on: Marketplace.exchange-enabled;
                                 enabled: !Marketplace.exchange-busy;
-                                toggled(v) => { Marketplace.configure("exchange", v); }
+                                toggled(v) => { if v { Marketplace.consent = 2; } else { Marketplace.configure("exchange", false); } }
                             }
                             if Marketplace.exchange-available: MarketText { text: @tr("We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."); color: Theme.warn; font-size: 13px; }
                             if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }

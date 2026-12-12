@@ -425,9 +425,7 @@ fn webtunnel_requires_a_valid_https_bridge_and_survives_restart() -> TestResult 
     again.ok("host.unlock", json!({"password":password}))?;
     again.ok("paycore.identity.create", json!({}))?;
     wait_for("the three helpers to receive the saved WebTunnel recipe", || {
-        // 0.5.3B: the messages start after the address's Tor is up; the
-        // window asks its state all the time, as this does
-        again.ok("paycore.onion.status", json!({}))?;
+        // No UI status requests: the worker alone must unblock delivery.
         let mut seen = Vec::new();
         seen_under(&profile, &mut seen);
         Ok(seen.len() == 3 && seen.iter().all(|path| std::fs::read_to_string(path).is_ok_and(|text| text == lines)))
@@ -1494,6 +1492,8 @@ fn a_payment_crosses_between_two_hosts() -> TestResult {
 
     // no secret of the wallet in any file, as text or as hex
     // 0.5.0: the message key leaves only for the password, never by the wallet's own request
+    assert!(a.call("host.profile.verify_password", json!({"password": "password of b"}))?.is_err());
+    assert_eq!(a.ok("host.profile.verify_password", json!({"password": "password of a"}))?, json!({}));
     assert!(a.call("paycore.identity.export", json!({}))?.is_err());
     assert!(a.call("host.identity.export", json!({"password": "password of b"}))?.is_err());
     let nsec = a.ok("host.identity.export", json!({"password": "password of a"}))?.get_or_null("nsec").as_str().checked()?.to_string();
@@ -1598,9 +1598,7 @@ fn the_users_tor_bridges_reach_the_process_that_uses_tor() -> TestResult {
     e.ok("paycore.identity.create", json!({}))?;
     let mut found = Vec::new();
     wait_for("the three processes of e to be handed the bridges", || {
-        // 0.5.3B: the messages start after the address's Tor is up, which
-        // the window's asking for its state makes known
-        e.ok("paycore.onion.status", json!({}))?;
+        // As on a sleeping phone, do not poll paycore.onion.status.
         found.clear();
         seen_under(&t.0.join("e"), &mut found);
         Ok(found.len() >= 3)
@@ -1617,9 +1615,6 @@ fn the_users_tor_bridges_reach_the_process_that_uses_tor() -> TestResult {
     std::fs::write(&file, new_lines).checked()?;
     assert_eq!(e.ok("host.tor.bridges", json!({}))?, json!({"lines": 1, "usable": true}));
     wait_for("the three processes of e to be started anew on the new lines", || {
-        let _ = e.tip()?;
-        let _ = e.ok("paycore.onion.status", json!({}))?;
-        let _ = e.ok("paycore.transport.status", json!({}))?;
         found.clear();
         seen_under(&t.0.join("e"), &mut found);
         Ok(found.len() == 3 && found.iter().all(|p| std::fs::read_to_string(p).is_ok_and(|text| text == new_lines)))

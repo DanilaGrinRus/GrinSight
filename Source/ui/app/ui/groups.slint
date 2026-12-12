@@ -40,6 +40,8 @@ export global Groups {
     in-out property <[GroupLine]> lines;
     in-out property <string> draft;
     in-out property <bool> busy;
+    in-out property <bool> review;
+    in-out property <bool> retry-exit;
     in-out property <string> error;
     in-out property <string> edit-name;
     callback open-group(int);
@@ -107,7 +109,8 @@ export component GroupsSheet inherits Sheet {
     }
     if Groups.view == 1 || Groups.view == 3: VerticalLayout {
         spacing: 8px;
-        Muted { text: @tr("Tick the contacts of the group: at least two."); font-size: 12px; wrap: word-wrap; }
+        if Groups.view == 1: Muted { text: @tr("Tick the contacts of the group: at least two."); font-size: 12px; wrap: word-wrap; }
+        if Groups.view == 3 && Groups.review: Muted { text: Groups.note; font-size: 12px; wrap: word-wrap; }
         for p[i] in Groups.picks: WalletCheckBox {
             text: p.name;
             checked: p.picked;
@@ -116,7 +119,7 @@ export component GroupsSheet inherits Sheet {
         if Groups.view == 1: Field { label: @tr("Name of the group (optional)"); text <=> root.name; }
         if Groups.view == 3: Field { label: @tr("Name of the group (optional)"); text <=> Groups.edit-name; }
         if Groups.view == 1: Field { label: @tr("First message"); text <=> root.first; }
-        if Groups.view == 3: Muted { text: @tr("The members get a notice with the new name and members. Members who are not your contacts stay in the group."); font-size: 12px; wrap: word-wrap; }
+        if Groups.view == 3: Muted { text: @tr("Tick your recipients. Each contact decides separately who receives their messages."); font-size: 12px; wrap: word-wrap; }
         if Groups.error != "": Text { text: Groups.error; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
         if Groups.view == 1: Btn {
             kind: BtnKind.primary;
@@ -129,7 +132,7 @@ export component GroupsSheet inherits Sheet {
             kind: BtnKind.primary;
             busy: Groups.busy;
             text: @tr("Save and tell the members");
-            enabled: Groups.picked >= 2;
+            enabled: Groups.picked >= 1;
             clicked => { Groups.save-edit(Groups.edit-name); }
         }
     }
@@ -138,8 +141,8 @@ export component GroupsSheet inherits Sheet {
         HorizontalLayout {
             spacing: 8px;
             Muted { text: Groups.members; font-size: 12px; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
-            IconBtn { sign: Icons.edit; says: @tr("Members and name"); enabled: !Groups.busy; clicked => { root.leaving = false; Groups.edit(); } }
-            Btn { size: BtnSize.S; kind: BtnKind.text; link-arrow: false; text: @tr("Leave the group"); enabled: !Groups.busy; clicked => { root.leaving = !root.leaving; } }
+            if !Groups.retry-exit && !Groups.review: IconBtn { sign: Icons.edit; says: @tr("Members and name"); enabled: !Groups.busy; clicked => { root.leaving = false; Groups.edit(); } }
+            Btn { size: BtnSize.S; kind: BtnKind.text; link-arrow: false; text: Groups.retry-exit ? @tr("Try again") : @tr("Leave the group"); enabled: !Groups.busy; clicked => { if Groups.retry-exit { Groups.leave(); } else { root.leaving = !root.leaving; } } }
         }
         if root.leaving: Rectangle {
             border-radius: Theme.corner(12px);
@@ -147,12 +150,13 @@ export component GroupsSheet inherits Sheet {
             HorizontalLayout {
                 padding: 10px;
                 spacing: 10px;
-                Text { text: @tr("Leave the group? The members get a notice, and the group goes from your list."); color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: @tr("Leave the group? Only members in your contacts can be notified."); color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
                 VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; busy: Groups.busy; text: @tr("Leave"); clicked => { root.leaving = false; Groups.leave(); } } }
                 VerticalLayout { alignment: center; Btn { size: BtnSize.S; text: @tr("Cancel"); clicked => { root.leaving = false; } } }
             }
         }
         if Groups.note != "": Muted { text: Groups.note; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+        if Groups.review: Btn { text: @tr("Members and name"); enabled: !Groups.busy; clicked => { root.leaving = false; Groups.edit(); } }
         ScrollView {
             min-height: 260px;
             vertical-stretch: 1;
@@ -181,7 +185,7 @@ export component GroupsSheet inherits Sheet {
             }
         }
         if Groups.error != "": Text { text: Groups.error; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-        HorizontalLayout {
+        if !Groups.review && !Groups.retry-exit: HorizontalLayout {
             spacing: 8px;
             Field { horizontal-stretch: 1; label: ""; hint: @tr("Message"); text <=> Groups.draft; accepted => { if !Groups.busy { Groups.send(Groups.draft); } } }
             VerticalLayout {

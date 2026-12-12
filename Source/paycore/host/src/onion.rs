@@ -81,6 +81,8 @@ pub struct HostOnion {
     stage: Stage,
     /// Since when the process says its Tor has failed.
     failed_since: Option<Instant>,
+    /// The worker observes bootstrap even with no UI asking for status.
+    last_boot_check: Option<Instant>,
     /// How many times a process was tried for this wallet session.
     tries: u32,
     /// The change of the bridges the process was started under (K201).
@@ -104,11 +106,12 @@ impl HostOnion {
             public: *public,
             stage: Stage::Down(Instant::now(), String::new()),
             failed_since: None,
+            last_boot_check: None,
             tries: 0,
             turn: 0,
             requests: RequestIds::default(),
         };
-        onion.given.off.set_onion_runs(true);
+        onion.given.off.set_onion_runs(false);
         if !onion.given.off.onion_allowed() {
             onion.stage = Stage::Down(Instant::now(), TOR_OFF.to_string());
         } else {
@@ -119,6 +122,8 @@ impl HostOnion {
 
     fn launch(&mut self) {
         self.requests.begin();
+        self.last_boot_check = None;
+        self.given.off.set_tor_up(false);
         let config = Config {
             secret: *self.secret,
             public: self.public,
@@ -134,11 +139,13 @@ impl HostOnion {
             Ok(starting) => Stage::Starting(starting),
             Err(why) => Stage::Down(Instant::now(), why.chars().take(200).collect()),
         };
+        self.given.off.set_onion_runs(matches!(self.stage, Stage::Starting(_)));
     }
 
     fn down(&mut self, why: &str) {
         // whatever was there is dropped here, and its process with it
         self.stage = Stage::Down(Instant::now(), why.chars().take(200).collect());
+        self.given.off.set_onion_runs(false);
     }
 
     /// Move the state on and return the process if it can be asked.
@@ -202,6 +209,14 @@ impl Onion for HostOnion {
         self.live().is_some_and(|onion| onion.post(ticket, to, body))
     }
     fn next(&mut self) -> Option<Event> {
+        // profile_round calls next even while the window sleeps. Readiness
+        // must reach the mailbox without a paycore.onion.status request.
+        self.live()?;
+        if !self.given.off.tor_up()
+            && self.last_boot_check.is_none_or(|last| last.elapsed() >= Duration::from_secs(1))
+        {
+            let _ = self.state();
+        }
         match self.live()?.next()? {
             Event::Request { id, body } => Some(Event::Request { id: self.requests.expose(id)?, body }),
             event => Some(event),
@@ -221,6 +236,7 @@ impl Onion for HostOnion {
             };
         };
         let state = onion.state();
+        self.last_boot_check = Some(Instant::now());
         // 0.5.3B: the messages wait for this: Tor is up on these bridges
         self.given.off.set_tor_up(matches!(state.phase, Phase::Up | Phase::Listening));
         // a process whose Tor gave up is replaced by a new one

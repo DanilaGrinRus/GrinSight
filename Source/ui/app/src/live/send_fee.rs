@@ -95,12 +95,7 @@ pub(super) fn attach(app: &App) {
 }
 
 fn limit_precision(typed: &str) -> String {
-    // 0.5.3B: «05» is «0.5»: after a leading 0 a digit means a fraction
-    let typed = match typed.strip_prefix('0') {
-        Some(rest) if rest.starts_with(|c: char| c.is_ascii_digit()) && !typed.contains(['.', ',']) => format!("0.{rest}"),
-        _ => typed.to_owned(),
-    };
-    let typed = typed.as_str();
+    // Never invent a decimal separator when an edit leaves a leading zero.
     let mut after_separator = false;
     let mut digits = 0u8;
     typed.chars().filter(|ch| {
@@ -353,6 +348,8 @@ fn failed_quote_does_not_stall_an_unchanged_form() {
 
 #[test]
 fn limits_only_the_fraction_of_a_typed_or_pasted_amount() {
+    assert_eq!(limit_precision("05"), "05");
+    assert_eq!(limit_precision("0005"), "0005");
     assert_eq!(limit_precision("0,1325124855"), "0,132512485");
     // 0.5.3: Gate's MEMO is the decimals of the amount
     assert_eq!(memo_amount("10", "722413"), "10.722413");

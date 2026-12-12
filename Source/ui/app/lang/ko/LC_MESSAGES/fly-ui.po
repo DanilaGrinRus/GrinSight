@@ -1955,9 +1955,6 @@ msgstr "Snowflake 경유 — obfs4가 통하지 않을 때"
 msgid "Through built-in obfs4 bridges — the first thing to try"
 msgstr "내장 obfs4 브리지부터 시도"
 
-msgid "Through my own bridges"
-msgstr "내 브리지를 통해"
-
 #. runtime
 msgid "Through your own bridges: {}"
 msgstr "내 브리지를 통해: {}"
@@ -4596,9 +4593,6 @@ msgstr "거래 게시판 활성화"
 msgid "Enable exchange via OrkoSwap"
 msgstr "OrkoSwap 교환 활성화"
 
-msgid "Enable module"
-msgstr "모듈 활성화"
-
 #. runtime
 msgid "Enable the listener and enter an invitation address first."
 msgstr "먼저 수신기를 켜고 초대 주소를 입력하세요."
@@ -7077,15 +7071,6 @@ msgstr "게시판이 켜져 있습니다."
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "먼저 메시지 키가 필요합니다. 이 키가 있어야 다른 사람이 연락할 수 있습니다."
 
-msgid "The exchange is not available in this version."
-msgstr "이 버전에서는 거래소를 사용할 수 없습니다."
-
-msgid "The exchange is on."
-msgstr "거래소가 켜져 있습니다."
-
-msgid "The board and the exchange can be turned off at any time in Settings, Connection."
-msgstr "게시판과 거래소는 언제든 설정의 연결에서 끌 수 있습니다."
-
 msgid "All set"
 msgstr "준비 완료"
 
@@ -7532,9 +7517,6 @@ msgstr "Grin으로 사고파는 광고입니다. 건너뛰고 나중에 설정�
 
 msgid "Listings on the board are public."
 msgstr "게시판의 광고는 공개됩니다."
-
-msgid "A separate module to exchange Grin for other coins. You can skip this."
-msgstr "Grin을 다른 코인으로 교환하는 별도 모듈입니다. 건너뛸 수 있습니다."
 
 msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
 msgstr "누가 어디서 이것을 쓰는지 저희는 알 수 없습니다. 거래소와 거래에 관한 해당 국가의 법률은 직접 확인하세요."
@@ -8490,9 +8472,6 @@ msgstr "멤버와 이름"
 msgid "Save and tell the members"
 msgstr "저장하고 멤버에게 알리기"
 
-msgid "Leave the group? The members get a notice, and the group goes from your list."
-msgstr "그룹을 나갈까요? 멤버에게 알림이 가고, 그룹은 목록에서 사라집니다."
-
 msgid "not in this build"
 msgstr "이 빌드에는 없음"
 
@@ -8501,9 +8480,6 @@ msgstr "그룹 나가기"
 
 msgid "I2P: being made"
 msgstr "I2P: 개발 중"
-
-msgid "The members get a notice with the new name and members. Members who are not your contacts stay in the group."
-msgstr "멤버에게 새 이름과 멤버가 담긴 알림이 갑니다. 연락처에 없는 멤버는 그룹에 남습니다."
 
 msgid "Leave"
 msgstr "나가기"
@@ -8540,9 +8516,6 @@ msgstr "게시판이 꺼져 있습니다"
 
 msgid "Nothing yet in this session."
 msgstr "이번 세션에는 아직 없습니다."
-
-msgid "Notices off"
-msgstr "알림 끔"
 
 msgid "Journal: listings"
 msgstr "기록: 게시물"
@@ -8665,3 +8638,101 @@ msgstr "{}: 이름이 이제 다른 키를 가리킵니다. 연락처는 이전 
 #. runtime
 msgid "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was."
 msgstr "이 지갑에는 새 출력에 쓸 표준 키가 남아 있지 않습니다(m/0/0/n은 65535에서 끝납니다). 그래서 거스름돈을 만들거나 출력을 모으거나 받을 수 없습니다. 변경된 것은 없으며, 돈은 그대로 있습니다."
+
+#. runtime
+msgid "A contact could not be saved. Check the names and addresses."
+msgstr "연락처를 저장할 수 없습니다. 이름과 주소를 확인하세요."
+
+#. runtime
+msgid "Cannot read the Tor bridges."
+msgstr "Tor 브리지를 읽을 수 없습니다."
+
+msgid "Check My listings"
+msgstr "내 게시물 확인"
+
+#. runtime
+msgid "Choose a connection first."
+msgstr "먼저 연결을 선택하세요."
+
+#. runtime
+msgid "Contacts changed. Open the list again."
+msgstr "연락처가 변경되었습니다. 목록을 다시 여세요."
+
+msgid "Copy text"
+msgstr "텍스트 복사"
+
+#. runtime
+msgid "Could not save the exit in this wallet"
+msgstr "이 지갑에 탈퇴 기록을 저장하지 못했습니다."
+
+#. runtime
+msgid "Could not start the bridge request."
+msgstr "브리지 요청을 시작할 수 없습니다."
+
+#. runtime
+msgid "Could not start the search."
+msgstr "검색을 시작할 수 없습니다."
+
+#. runtime
+msgid "Enter the wallet password"
+msgstr "지갑 비밀번호 입력"
+
+#. runtime
+msgid "Extension not confirmed"
+msgstr "기간 연장 미확인"
+
+msgid "Leave the group? Only members in your contacts can be notified."
+msgstr "그룹에서 탈퇴하시겠습니까? 연락처에 있는 구성원에게만 알릴 수 있습니다."
+
+#. runtime
+msgid "Listing extended"
+msgstr "게시 기간 연장됨"
+
+#. runtime
+msgid "Listing withdrawn"
+msgstr "게시물 철회됨"
+
+#. runtime
+msgid "No settings selected"
+msgstr "선택한 설정 없음"
+
+#. runtime
+msgid "Not a name: alice or alice@domain"
+msgstr "올바르지 않은 이름입니다. alice 또는 alice@domain 형식으로 입력하세요."
+
+msgid "Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."
+msgstr "본인의 백업만 사용하세요. 확인 횟수, 자동 서명 및 전송 방식이 바뀔 수 있습니다."
+
+#. runtime
+msgid "Proposed members: {}. Review and save your recipients before writing."
+msgstr "제안된 구성원: {}. 메시지를 작성하기 전에 수신자를 확인하고 저장하세요."
+
+msgid "Restore settings from this file"
+msgstr "이 파일에서 설정 복원"
+
+#. runtime
+msgid "Some members still need the exit notice. Retry to finish leaving."
+msgstr "일부 구성원에게 아직 탈퇴 알림을 보내지 못했습니다. 다시 시도해 탈퇴를 완료하세요."
+
+#. runtime
+msgid "The name lookup is busy or unavailable."
+msgstr "이름 검색이 진행 중이거나 사용할 수 없습니다."
+
+#. runtime
+msgid "The name service does not know this name."
+msgstr "이름 서비스에서 찾을 수 없습니다."
+
+#. runtime
+msgid "This name is too long for a contact. Add the key by hand."
+msgstr "이름이 너무 깁니다. 키를 직접 추가하세요."
+
+msgid "Tick your recipients. Each contact decides separately who receives their messages."
+msgstr "수신자를 선택하세요. 각 연락처는 자신의 메시지를 받을 사람을 직접 선택합니다."
+
+#. runtime
+msgid "Use alice or alice@domain."
+msgstr "alice 또는 alice@domain 형식으로 입력하세요."
+
+#. runtime
+msgid "Withdrawal not confirmed"
+msgstr "게시물 철회 미확인"

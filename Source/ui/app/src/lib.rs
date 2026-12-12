@@ -490,7 +490,15 @@ const BACKUP_SETTINGS: &[&str] = &[
 /// short value on one line.
 pub(crate) fn backup_setting_ok(line: &str) -> bool {
     line.split_once('=').is_some_and(|(name, value)| BACKUP_SETTINGS.contains(&name)
-        && value.chars().count() <= 64 && !value.chars().any(char::is_control))
+        && value.chars().count() <= 64 && !value.chars().any(char::is_control)
+        && match name {
+            "auto-finalize-contacts" | "gather" | "other-coins" | "card-name-ask" => matches!(value, "on" | "off"),
+            "delivery" => matches!(value, "hand" | "tor"),
+            "received" => value.parse::<u64>().is_ok_and(|n| (1..=1000).contains(&n)),
+            "interface" => matches!(value, "instrument" | "flow"),
+            "requisites" | "problems" => matches!(value, "collapsed" | "expanded"),
+            _ => true,
+        })
 }
 
 /// 0.5.3B: the settings of this window as lines of a backup.
@@ -541,6 +549,9 @@ fn a_backup_carries_only_its_own_settings() {
     assert!(backup_setting_ok("card-name=#0000123"));
     assert!(!backup_setting_ok("first-start=2111110111"));
     assert!(!backup_setting_ok("lang"));
+    assert!(!backup_setting_ok("auto-finalize-contacts=invalid"));
+    assert!(!backup_setting_ok("received=0"));
+    assert!(!backup_setting_ok("delivery=unknown"));
     assert!(!backup_setting_ok("card-name=a\nb"));
 }
 
@@ -1418,39 +1429,49 @@ fn portable(args: &mut Args) {
 
 /// The desktop program: arguments from the command line, the portable
 /// layout when started without them.
-/// 0.5.3B: a window that ends by itself leaves why: the message and the place
-/// of the failure, in a file of the system's temporary folder
-/// (`grinsight-last-failure.txt`). Nothing of the wallet is in it.
-/// 0.5.3B: where a failure is written: the folder grin-sight in the owner's
-/// home (C:\\Users\\<name>\\grin-sight), where it is easy to find.
-pub(crate) fn failure_file() -> std::path::PathBuf {
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(std::path::PathBuf::from);
-    let dir = home.map(|h| h.join("grin-sight")).filter(|d| std::fs::create_dir_all(d).is_ok()).unwrap_or_else(std::env::temp_dir);
-    dir.join("grinsight-last-failure.txt")
+// The diagnostic belongs next to this profile's UI settings, including in
+// portable mode. Never fall back to a shared temporary or home directory.
+static FAILURE_FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+fn record_failure(text: &str) {
+    use std::io::Write;
+    let Some(path) = FAILURE_FILE.get() else { return };
+    let Some(dir) = path.parent() else { return };
+    // Atomic replacement also avoids following a pre-existing file symlink.
+    if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(dir) {
+        if tmp.write_all(text.as_bytes()).is_ok() { let _ = tmp.persist(path); }
+    }
+}
+
+fn failure_record(file: &str, line: u32, column: u32) -> String {
+    let name = file.rsplit(['/', '\\']).next().unwrap_or("");
+    let name = if name.len() <= 80 && name.ends_with(".rs") && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b)) {
+        name
+    } else { "unknown" };
+    format!("GrinSight {APP_VERSION} panic {name}:{line}:{column}\n")
+}
+
+#[test]
+fn failure_does_not_include_a_path_or_untrusted_text() {
+    let report = failure_record("C:/private/owner/window.rs", 45, 3);
+    assert!(report.contains("window.rs:45:3"));
+    assert!(!report.contains("private"));
+    assert!(!failure_record("secret\nvalue", 0, 0).contains("secret"));
 }
 
 fn keep_failures() {
-    let default = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let when = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let thread = std::thread::current().name().unwrap_or("?").to_owned();
-        let trace = std::backtrace::Backtrace::force_capture();
-        let text = format!("GrinSight {APP_VERSION} · {when} · {thread}\n{info}\n\n{trace}\n");
-        // the first failure is the reason; what follows it (a panic that
-        // cannot unwind out of a window procedure) only repeats it
+    std::panic::set_hook(Box::new(|info| {
         static WRITTEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        let first = if thread == "main" { !WRITTEN.swap(true, std::sync::atomic::Ordering::SeqCst) } else { !WRITTEN.load(std::sync::atomic::Ordering::SeqCst) };
-        if first {
-            let _ = std::fs::write(failure_file(), &text);
-        }
-        default(info);
+        if WRITTEN.swap(true, std::sync::atomic::Ordering::Relaxed) { return; }
+        // Neither the panic payload nor the default hook (which prints it to stderr).
+        let text = info.location().map(|l| failure_record(l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| failure_record("", 0, 0));
+        record_failure(&text);
     }));
 }
 
 pub fn desktop_main() {
     keep_failures();
-    #[cfg(windows)]
-    alt_codes::watch_crashes();
     let mut args = match parse_args() {
         Ok(args) => args,
         Err(err) => {
@@ -1474,6 +1495,11 @@ pub fn desktop_main() {
     }
     let saved_wallet = args.saved_wallet || !args.host_args.iter().any(|arg| arg == "--profile");
     portable(&mut args);
+    if let Some(path) = settings_path(&args) {
+        let _ = FAILURE_FILE.set(path.with_file_name("grinsight-last-failure.txt"));
+    }
+    #[cfg(windows)]
+    alt_codes::watch_crashes();
     // several wallets side by side: open the one chosen last; drawn pictures and scenarios keep their own folder
     if args.snapshot.is_none() && args.scenario.is_none() {
         wallets::apply(&mut args.host_args, saved_wallet);

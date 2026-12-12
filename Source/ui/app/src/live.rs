@@ -747,6 +747,7 @@ struct Flow {
     /// The payment that went over Tor from the text window that is still
     /// open: its outcome is shown there, not only in the lists.
     tor_wait: Option<String>,
+    tor_retries: std::collections::BTreeSet<String>,
     /// K200: the incoming payments whose sender's text the wallet keeps.
     requests: std::collections::BTreeSet<String>,
     /// K200: the incoming payment whose reply is shown, when its sender's text can be shown too.
@@ -887,6 +888,8 @@ fn enter_after_lock<T, E>(
 
 fn end_session(app: Option<&App>) {
     SESSION.with(|s| *s.borrow_mut() = Arc::new(()));
+    address_book::close();
+    COMPARE_NEXT.with(|next| next.borrow_mut().take());
     // the next opening is timed anew
     FLOW.with(|flow| {
         if let Ok(mut f) = flow.try_borrow_mut() {
@@ -907,6 +910,7 @@ fn end_session(app: Option<&App>) {
             f.opening_cancelled = false;
             f.send_fee = send_fee::Preview::default();
             f.send_attempt = None;
+            f.tor_retries.clear();
             f.signed_invoice_notice = None;
             f.history_cache = None;
             f.journal = crate::sync::Journal::default();
@@ -923,6 +927,14 @@ fn end_session(app: Option<&App>) {
         }
     });
     if let Some(app) = app {
+        marketplace::clear(app);
+        groups::forget(app);
+        notices::forget(app);
+        app.set_contact_book_note(SharedString::new());
+        app.set_contact_book_busy(false);
+        app.set_contact_book_good(false);
+        app.global::<crate::ui::Groups>().set_open(false);
+        app.global::<crate::ui::Groups>().set_lines(model(Vec::new()));
         app.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
         app.set_signed_notice(SharedString::new());
         crate::show_problems(app, &crate::sync::Journal::default());
@@ -2443,7 +2455,6 @@ impl Live {
                     with(|f| f.restart_after_lock = true);
                 }
                 glaux::clear(&app);
-                marketplace::clear(&app);
                 other_coins::clear(&app);
                 checkpoint::interrupt_export(&app);
             }
@@ -2480,10 +2491,6 @@ impl Live {
                 app.invoke_clear_copied_words();
                 // 0.5.3 (D4): a wallet being made over this one is let go with it
                 new_wallet::close(&app);
-                groups::forget();
-                notices::forget();
-                app.global::<crate::ui::Groups>().set_open(false);
-                app.global::<crate::ui::Groups>().set_lines(model(Vec::new()));
                 app.set_words_line(SharedString::new());
                 app.global::<crate::ui::Help>().set_open(false);
                 app.set_spend_kept(false);

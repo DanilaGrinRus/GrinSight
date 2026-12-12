@@ -336,7 +336,7 @@ impl Tor {
     pub fn stream(&self, host: &str, port: u16, within: Duration) -> Result<std::net::TcpStream, TorError> {
         let stream = self.stream_cancellable(host, port, within, None);
         if let Err(error) = &stream {
-            fly_debug_log::dlog!(Tor, Debug, "chain's Tor: no stream to {host}:{port}: {error}");
+            fly_debug_log::dlog!(Tor, Debug, "chain's Tor: no stream: {error}");
         }
         stream
     }

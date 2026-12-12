@@ -132,6 +132,38 @@ fn in_scroll(
 }
 
 #[test]
+fn activity_retries_only_a_publication() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::activity_retries_only_a_publication",
+    )? { return Ok(()); }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.global::<crate::ui::Theme>().set_flow(true);
+    app.set_page(1);
+    app.set_sheet(0);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1440, 960));
+    let m = app.global::<Marketplace>();
+    m.set_board_available(true);
+    m.set_board_enabled(true);
+    m.set_board_phase("ready".into());
+    m.set_publish_kind("sell".into());
+    m.set_publish_state("refused".into());
+    let count = Rc::new(std::cell::Cell::new(0));
+    let events = count.clone();
+    m.on_publish_again(move || events.set(events.get()+1));
+    button(&app, "Send again")?.invoke_accessible_default_action();
+    assert_eq!(count.get(), 1);
+    for kind in ["extend", "withdraw"] {
+        m.set_publish_kind(kind.into());
+        assert!(button(&app, "Send again").is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn consent_is_separate_and_direct_confirmation_is_per_action(
 ) -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process(

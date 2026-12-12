@@ -9,7 +9,7 @@
 //! carries no payment and no request for money. A message comes only from a
 //! contact, as every message does.
 use super::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{BuildHasher, Hasher};
 
 /// The mark at the start of a group message.
@@ -115,6 +115,13 @@ pub(crate) struct Group {
     pub said: Vec<Said>,
     /// 0.5.3B: the owner's newest word in it was leaving it
     pub left: bool,
+    /// Only an explicit local edit can authorise new recipients. A peer
+    /// offers a roster for review, even when inviting the owner back.
+    proposal: Option<Wire>,
+    /// Keys for which a leave notice is already in the local journal.
+    told: BTreeSet<String>,
+    /// A real conversation in which a local-only exit can be archived.
+    history: String,
 }
 
 /// The groups in the given conversations: (contact key, its messages).
@@ -122,9 +129,13 @@ pub(crate) fn gather(conversations: &[(String, Vec<super::Said>)]) -> Vec<Group>
     // what names a group and its members: the owner's newest message, or,
     // before the owner wrote, the first one that came; a later message of a
     // member does not change who is in it
-    let mut groups: BTreeMap<String, (Group, Option<(bool, u64)>)> = BTreeMap::new();
-    // 0.5.3B: the newest word of each sender in each group ("" the owner): when, and its kind
-    let mut newest: BTreeMap<(String, String), (u64, String)> = BTreeMap::new();
+    let mut groups: BTreeMap<String, (Group, Option<(bool, u64, bool)>)> = BTreeMap::new();
+    // A normal text (including one sent before a delayed notice arrived)
+    // cannot undo a departure. Only a deliberate local edit can do that.
+    let mut departures: BTreeMap<(String, String), u64> = BTreeMap::new();
+    let mut edited: BTreeMap<String, u64> = BTreeMap::new();
+    let mut exits: BTreeMap<String, Vec<(u64, String)>> = BTreeMap::new();
+    let mut offers: BTreeMap<String, Vec<(u64, String, Wire)>> = BTreeMap::new();
     for (contact, lines) in conversations {
         for (out, at, words, state) in lines {
             let Some(wire) = Wire::read(words) else { continue };
@@ -132,20 +143,49 @@ pub(crate) fn gather(conversations: &[(String, Vec<super::Said>)]) -> Vec<Group>
             if !*out && !wire.members.iter().any(|m| m == contact) {
                 continue;
             }
-            let entry = groups.entry(wire.group.clone()).or_insert_with(|| (Group { id: wire.group.clone(), ..Group::default() }, None));
-            let names = match entry.1 {
+            let entry = groups.entry(wire.group.clone()).or_insert_with(|| (Group {
+                id: wire.group.clone(), history: contact.clone(), ..Group::default()
+            }, None));
+            if state == "archived" && !(*out && wire.kind == LEFT) {
+                // Existing imports predate the read-only book import guard.
+                // Their transcript cannot choose the active group recipients.
+                let from = if *out { String::new() } else { contact.clone() };
+                // A stored copy must not shadow a live message with the same id.
+                let id = format!("archive-{}", wire.id);
+                if !entry.0.said.iter().any(|s| s.id == id && s.from == from) {
+                    entry.0.said.push(Said { from, at: *at, id, text: wire.text,
+                        states: vec![state.clone()], kind: String::new() });
+                }
+                continue;
+            }
+            if wire.kind == LEFT {
+                if *out {
+                    exits.entry(wire.group.clone()).or_default().push((*at, contact.clone()));
+                } else {
+                    let time = departures.entry((wire.group.clone(), contact.clone())).or_default();
+                    *time = (*time).max(*at);
+                }
+            } else if wire.kind == CHANGED {
+                if *out {
+                    let time = edited.entry(wire.group.clone()).or_default();
+                    *time = (*time).max(*at);
+                } else if state != "archived" {
+                    offers.entry(wire.group.clone()).or_default().push((*at, contact.clone(), wire.clone()));
+                }
+            }
+            let names = state != "archived" && match entry.1 {
                 None => true,
-                Some((true, kept)) => *out && *at >= kept,
-                Some((false, kept)) => *out || *at < kept,
+                // Local times have one-second resolution. An edit takes
+                // priority over an ordinary copy in another conversation.
+                Some((true, kept, edit)) => *out && (*at > kept || (*at == kept && !edit)),
+                Some((false, kept, _)) => *out || *at < kept,
             };
             if names {
-                entry.1 = Some((*out, *at));
+                entry.1 = Some((*out, *at, wire.kind == CHANGED));
                 entry.0.name = wire.name.clone();
                 entry.0.members = wire.members.clone();
             }
             let from = if *out { String::new() } else { contact.clone() };
-            let last = newest.entry((wire.group.clone(), from.clone())).or_insert((0, String::new()));
-            if *at >= last.0 { *last = (*at, wire.kind.clone()); }
             if let Some(kept) = entry.0.said.iter_mut().find(|s| s.id == wire.id && s.from == from) {
                 if *out { kept.states.push(state.clone()); }
                 continue;
@@ -153,13 +193,25 @@ pub(crate) fn gather(conversations: &[(String, Vec<super::Said>)]) -> Vec<Group>
             entry.0.said.push(Said { from, at: *at, id: wire.id, text: wire.text, states: if *out { vec![state.clone()] } else { Vec::new() }, kind: wire.kind });
         }
     }
-    let mut out: Vec<Group> = groups.into_values().map(|(mut group, named)| {
+    let mut out: Vec<Group> = groups.into_values().map(|(mut group, _)| {
         group.said.sort_by_key(|s| s.at);
-        // 0.5.3B: who left after the group was last named is out of it; the owner
-        // who left last does not see it any more
-        let named_at = named.map_or(0, |(_, at)| at);
-        group.members.retain(|m| newest.get(&(group.id.clone(), m.clone())).map_or(true, |(at, kind)| kind != LEFT || *at < named_at));
-        group.left = newest.get(&(group.id.clone(), String::new())).is_some_and(|(_, kind)| kind == LEFT);
+        let changed = edited.get(&group.id).copied();
+        group.members.retain(|m| departures.get(&(group.id.clone(), m.clone()))
+            .is_none_or(|at| changed.is_some_and(|edit| edit > *at)));
+        let mut left = None;
+        for (at, contact) in exits.remove(&group.id).unwrap_or_default() {
+            if changed.is_none_or(|edit| at >= edit) {
+                left = Some(at.max(left.unwrap_or(0)));
+                group.told.insert(contact);
+            }
+        }
+        group.left = left.is_some();
+        let decision = left.or(changed);
+        group.proposal = offers.remove(&group.id).unwrap_or_default().into_iter()
+            .filter(|(at, from, _)| decision.is_none_or(|d| *at > d) && group.members.contains(from))
+            .max_by_key(|(at, _, _)| *at)
+            .map(|(_, _, offer)| offer)
+            .filter(|offer| group.left || offer.members != group.members || offer.name != group.name);
         group
     }).collect();
     out.sort_by_key(|g| std::cmp::Reverse(g.said.last().map_or(0, |s| s.at)));
@@ -171,8 +223,35 @@ thread_local! {
     static OPEN: RefCell<Option<String>> = const { RefCell::new(None) };
     /// The groups as last gathered.
     static GROUPS: RefCell<Vec<Group>> = const { RefCell::new(Vec::new()) };
-    /// Contacts ticked for a new group.
-    static PICKED: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
+    /// Bind the checkboxes to the keys actually shown, never to fresh indexes.
+    static PICKED: RefCell<Picks> = RefCell::new(Picks::default());
+}
+
+#[derive(Default)]
+struct Picks {
+    keys: Vec<(String, bool)>,
+    before: Vec<String>,
+    offer: Option<Wire>,
+}
+
+impl Picks {
+    fn members(&self, contacts: &[ContactRec], group: Option<&Group>) -> Option<Vec<String>> {
+        if self.before.as_slice() != group.map_or(&[][..], |g| g.members.as_slice())
+            || self.offer.as_ref() != group.and_then(|g| g.proposal.as_ref()) {
+            return None;
+        }
+        let available: BTreeSet<_> = contacts.iter().filter(|c| !c.glaux && !c.npub.is_empty())
+            .map(|c| c.key.as_str()).collect();
+        if available.len() != self.keys.len() || self.keys.iter().any(|(k, _)| !available.contains(k.as_str())) {
+            return None;
+        }
+        let mut members: Vec<_> = self.keys.iter().filter(|(_, on)| *on).map(|(key, _)| key.clone()).collect();
+        // Keep previously known non-contacts, but never add a new key from
+        // a proposal or restore one that the proposal explicitly removed.
+        members.extend(self.before.iter().filter(|m| !self.keys.iter().any(|(key, _)| key == *m)
+            && self.offer.as_ref().is_none_or(|offer| offer.members.contains(*m))).cloned());
+        Some(members)
+    }
 }
 
 /// The messages of each conversation as last read, by contact, with what the
@@ -199,11 +278,26 @@ pub(super) fn gather_from(summaries: &[super::view::ConversationSummary], call: 
 }
 
 /// A newly opened wallet starts with nothing read.
-pub(super) fn forget() {
+pub(super) fn forget(app: &App) {
     if let Ok(mut read) = READ.lock() { read.clear(); }
     OPEN.with(|o| o.borrow_mut().take());
     GROUPS.with(|g| g.borrow_mut().clear());
-    PICKED.with(|p| p.borrow_mut().clear());
+    PICKED.with(|p| *p.borrow_mut() = Picks::default());
+    let w = app.global::<crate::ui::Groups>();
+    w.set_view(0);
+    w.set_busy(false);
+    w.set_review(false);
+    w.set_retry_exit(false);
+    w.set_picked(0);
+    w.set_list(model(Vec::new()));
+    w.set_picks(model(Vec::new()));
+    w.set_lines(model(Vec::new()));
+    w.set_title(SharedString::new());
+    w.set_draft(SharedString::new());
+    w.set_edit_name(SharedString::new());
+    w.set_members(SharedString::new());
+    w.set_error(SharedString::new());
+    w.set_note(SharedString::new());
 }
 
 fn name_of(key: &str, contacts: &[ContactRec]) -> String {
@@ -215,11 +309,25 @@ fn own_key(app: &App) -> Option<String> {
     crate::contact_card::nostr_public_key(&app.get_phrase()).map(|(_, key)| hex(&key))
 }
 
+fn recipients(group: &Group, own: &str, contacts: &[ContactRec], leaving: bool) -> Vec<String> {
+    group.members.iter().filter(|m| *m != own && !(leaving && group.told.contains(*m)))
+        .filter(|m| contacts.iter().any(|c| c.key == **m && !c.glaux && !c.npub.is_empty()))
+        .cloned().collect()
+}
+
+fn visible(group: &mut Group, own: &str, contacts: &[ContactRec]) -> bool {
+    if group.proposal.as_ref().is_some_and(|p| !p.members.iter().any(|m| m == own)) {
+        group.proposal = None;
+    }
+    !group.left || group.proposal.is_some() || !recipients(group, own, contacts, true).is_empty()
+}
+
 /// Shows the groups, and the open one, in the window.
 pub(super) fn show(app: &App, groups: Vec<Group>) {
-    let groups: Vec<Group> = groups.into_iter().filter(|g| !g.left).collect();
     let contacts = with(|f| f.contacts.clone());
     let own = own_key(app).unwrap_or_default();
+    let mut groups = groups;
+    groups.retain_mut(|g| visible(g, &own, &contacts));
     let now = unix_now();
     let rows: Vec<crate::ui::GroupRow> = groups.iter().map(|g| {
         let others: Vec<String> = g.members.iter().filter(|m| **m != own).map(|m| name_of(m, &contacts)).collect();
@@ -234,6 +342,10 @@ pub(super) fn show(app: &App, groups: Vec<Group>) {
     let open = OPEN.with(|o| o.borrow().clone());
     if let Some(group) = open.as_ref().and_then(|id| groups.iter().find(|g| &g.id == id)) {
         show_group(app, group, &contacts, &own);
+    } else if open.is_some() && !window.get_busy() {
+        OPEN.with(|o| o.borrow_mut().take());
+        window.set_view(0);
+        window.set_draft(SharedString::new());
     }
     GROUPS.with(|g| *g.borrow_mut() = groups);
 }
@@ -245,7 +357,16 @@ fn show_group(app: &App, group: &Group, contacts: &[ContactRec], own: &str) {
     let others: Vec<&String> = group.members.iter().filter(|m| *m != own).collect();
     let missing: Vec<String> = others.iter().filter(|m| !contacts.iter().any(|c| c.key == ***m)).map(|m| name_of(m, contacts)).collect();
     window.set_members(others.iter().map(|m| name_of(m, contacts)).collect::<Vec<_>>().join(", ").into());
-    window.set_note(if missing.is_empty() { SharedString::new() } else {
+    window.set_retry_exit(group.left && group.proposal.is_none());
+    window.set_review(group.proposal.is_some());
+    window.set_note(if let Some(offer) = &group.proposal {
+        let names = offer.members.iter().filter(|m| *m != own).map(|m| name_of(m, contacts)).collect::<Vec<_>>().join(", ");
+        fill(tr("Proposed members: {}. Review and save your recipients before writing.",
+            "Предложенный состав: {}. Проверьте и сохраните получателей перед отправкой."), &[&names]).into()
+    } else if group.left {
+        tr("Some members still need the exit notice. Retry to finish leaving.",
+            "О выходе сообщено не всем. Повторите попытку, чтобы завершить выход.").into()
+    } else if missing.is_empty() { SharedString::new() } else {
         fill(tr("Not in your contacts, so they do not get your messages: {}", "Не в ваших контактах, поэтому не получают ваших сообщений: {}"), &[&missing.join(", ")]).into()
     });
     let lines: Vec<crate::ui::GroupLine> = group.said.iter().map(|s| {
@@ -257,7 +378,9 @@ fn show_group(app: &App, group: &Group, contacts: &[ContactRec], own: &str) {
             return crate::ui::GroupLine { mine: s.from.is_empty(), notice: true, from: SharedString::new(), text: words.into(), when: chat_time(s.at, now).into(), state: SharedString::new() };
         }
         let shown = foreign_text(&s.text, MESSAGE_CHARS);
-        let state = if s.from.is_empty() {
+        let state = if s.states.first().is_some_and(|state| state == "archived") {
+            tr("from the archive", "из архива").to_string()
+        } else if s.from.is_empty() {
             let waiting = s.states.iter().filter(|st| st.as_str() != "relay_accepted").count();
             if waiting == 0 { tr("sent", "отправлено").to_string() }
             else { fill(tr("waiting to be delivered: {} of {}", "ждёт доставки: {} из {}"), &[&waiting.to_string(), &s.states.len().to_string()]) }
@@ -283,15 +406,22 @@ fn send(app: &App, group: &Group, text: &str) {
 /// `group` who is the owner's contact; `done` when all went.
 fn send_kind(app: &App, group: &Group, text: &str, kind: &str, done: impl FnOnce(&App) + Send + 'static) {
     let Some(client) = client() else { return };
-    let own = own_key(app).unwrap_or_default();
+    if kind.is_empty() && (group.left || group.proposal.is_some()) { return; }
+    let Some(own) = own_key(app) else { return };
     let contacts = with(|f| f.contacts.clone());
-    let to: Vec<String> = group.members.iter().filter(|m| **m != own)
-        .filter(|m| contacts.iter().any(|c| c.key == **m && !c.glaux)).cloned().collect();
-    if to.is_empty() {
+    let to = recipients(group, &own, &contacts, kind == LEFT);
+    if to.is_empty() && kind != LEFT {
         return app.global::<crate::ui::Groups>().set_error(tr("No member of the group is your contact", "Ни один участник группы не у вас в контактах").into());
     }
     let text = if kind.is_empty() { text.to_owned() } else { NOTICE_TEXT.to_owned() };
-    let wire = Wire { group: group.id.clone(), name: group.name.clone(), members: group.members.clone(), id: new_id(16), text, kind: kind.to_owned() };
+    // If no peer can be told, persist a local notice in an existing encrypted
+    // conversation. An archived entry has no envelope and is never sent.
+    let archive = to.is_empty().then(|| group.history.clone());
+    let mut members = group.members.clone();
+    if archive.is_some() && members.len() < 2 {
+        members = vec![own, group.history.clone()];
+    }
+    let wire = Wire { group: group.id.clone(), name: group.name.clone(), members, id: new_id(16), text, kind: kind.to_owned() };
     let Some(words) = wire.text() else { return };
     let window = app.global::<crate::ui::Groups>();
     // the wallet takes a message of at most 2000 bytes, the group's marks included
@@ -300,20 +430,54 @@ fn send_kind(app: &App, group: &Group, text: &str, kind: &str, done: impl FnOnce
     }
     window.set_busy(true);
     window.set_error(SharedString::new());
+    let id = group.id.clone();
     spawn(app, move || {
-        let mut failed = 0usize;
+        if let Some(key) = archive {
+            let saved = client.call("paycore.messages.archive", json!({ "key": key, "items": [
+                { "dir": "out", "id": new_id(32), "at": unix_now(), "text": words }
+            ] }), QUICK).is_ok_and(|reply| reply["added"].as_u64() == Some(1));
+            return (usize::from(!saved), 0, Vec::new());
+        }
+        let mut sent = Vec::new();
         for key in &to {
-            if client.call("paycore.messages.send", json!({ "key": key, "text": words }), QUICK).is_err() {
-                failed = failed.saturating_add(1);
+            if client.call("paycore.messages.send", json!({ "key": key, "text": words }), QUICK).is_ok() {
+                sent.push(key.clone());
             }
         }
-        (failed, to.len())
-    }, |app, (failed, all)| {
+        (to.len() - sent.len(), to.len(), sent)
+    }, move |app, (failed, all, sent)| {
         let window = app.global::<crate::ui::Groups>();
         window.set_busy(false);
+        if !OPEN.with(|o| o.borrow().as_ref() == Some(&id)) {
+            super::refresh(app);
+            return;
+        }
+        // Before the next refresh, don't retry an exit to someone already
+        // told or let a quick send go to the roster before an edit.
+        if !sent.is_empty() && !wire.kind.is_empty() {
+            let updated = GROUPS.with(|groups| {
+                let mut groups = groups.borrow_mut();
+                let g = groups.iter_mut().find(|g| g.id == id)?;
+                g.proposal = None;
+                g.left = wire.kind == LEFT;
+                if g.left {
+                    g.told.extend(sent);
+                } else {
+                    g.told.clear();
+                    g.members = wire.members.clone();
+                    g.name = wire.name.clone();
+                }
+                Some(g.clone())
+            });
+            if let Some(g) = updated {
+                show_group(app, &g, &with(|f| f.contacts.clone()), &own_key(app).unwrap_or_default());
+            }
+        }
         if failed == 0 {
-            window.set_draft(SharedString::new());
+            if wire.kind != CHANGED { window.set_draft(SharedString::new()); }
             done(app);
+        } else if all == 0 {
+            window.set_error(tr("Could not save the exit in this wallet", "Не удалось сохранить выход в кошельке").into());
         } else {
             window.set_error(fill(tr("Not sent to {} of {} members", "Не отправлено {} из {} участников"), &[&failed.to_string(), &all.to_string()]).into());
         }
@@ -328,6 +492,7 @@ pub(super) fn wire(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         let Ok(index) = usize::try_from(index) else { return };
         let Some(group) = GROUPS.with(|g| g.borrow().get(index).cloned()) else { return };
+        app.global::<crate::ui::Groups>().set_draft(SharedString::new());
         OPEN.with(|o| *o.borrow_mut() = Some(group.id.clone()));
         let contacts = with(|f| f.contacts.clone());
         let own = own_key(&app).unwrap_or_default();
@@ -340,6 +505,7 @@ pub(super) fn wire(app: &App) {
     window.on_back(move || {
         let Some(app) = weak.upgrade() else { return };
         OPEN.with(|o| o.borrow_mut().take());
+        app.global::<crate::ui::Groups>().set_draft(SharedString::new());
         app.global::<crate::ui::Groups>().set_view(0);
     });
     let weak = app.as_weak();
@@ -355,11 +521,15 @@ pub(super) fn wire(app: &App) {
     window.on_start_new(move || {
         let Some(app) = weak.upgrade() else { return };
         let contacts = with(|f| f.contacts.clone());
-        let rows: Vec<crate::ui::PickRow> = contacts.iter().filter(|c| !c.glaux && !c.npub.is_empty())
+        let usable = contacts.iter().filter(|c| !c.glaux && !c.npub.is_empty());
+        let rows: Vec<crate::ui::PickRow> = usable.clone()
             .map(|c| crate::ui::PickRow { name: c.shown.clone().into(), picked: false }).collect();
-        PICKED.with(|p| *p.borrow_mut() = vec![false; rows.len()]);
+        PICKED.with(|p| *p.borrow_mut() = Picks {
+            keys: usable.map(|c| (c.key.clone(), false)).collect(), ..Picks::default()
+        });
         let window = app.global::<crate::ui::Groups>();
         window.set_picks(model(rows));
+        window.set_picked(0);
         window.set_error(SharedString::new());
         window.set_view(1);
     });
@@ -369,8 +539,8 @@ pub(super) fn wire(app: &App) {
         let Ok(index) = usize::try_from(index) else { return };
         let picked = PICKED.with(|p| {
             let mut p = p.borrow_mut();
-            if let Some(slot) = p.get_mut(index) { *slot = !*slot; }
-            p.iter().filter(|on| **on).count()
+            if let Some((_, slot)) = p.keys.get_mut(index) { *slot = !*slot; }
+            p.keys.iter().filter(|(_, on)| *on).count()
         });
         app.global::<crate::ui::Groups>().set_picked(i32::try_from(picked).unwrap_or(0));
     });
@@ -383,15 +553,22 @@ pub(super) fn wire(app: &App) {
         let Some(group) = open.and_then(|id| GROUPS.with(|g| g.borrow().iter().find(|g| g.id == id).cloned())) else { return };
         let contacts = with(|f| f.contacts.clone());
         let usable: Vec<&ContactRec> = contacts.iter().filter(|c| !c.glaux && !c.npub.is_empty()).collect();
-        let picked: Vec<bool> = usable.iter().map(|c| group.members.contains(&c.key)).collect();
+        // Proposed additions stay unticked until the owner selects them.
+        let picked: Vec<bool> = usable.iter().map(|c| group.members.contains(&c.key)
+            && group.proposal.as_ref().is_none_or(|offer| offer.members.contains(&c.key))).collect();
         let rows: Vec<crate::ui::PickRow> = usable.iter().zip(&picked)
             .map(|(c, on)| crate::ui::PickRow { name: c.shown.clone().into(), picked: *on }).collect();
         let count = picked.iter().filter(|on| **on).count();
-        PICKED.with(|p| *p.borrow_mut() = picked);
+        PICKED.with(|p| *p.borrow_mut() = Picks {
+            keys: usable.iter().zip(picked).map(|(contact, on)| (contact.key.clone(), on)).collect(),
+            before: group.members.clone(),
+            offer: group.proposal.clone(),
+        });
         let window = app.global::<crate::ui::Groups>();
         window.set_picks(model(rows));
         window.set_picked(i32::try_from(count).unwrap_or(0));
-        window.set_edit_name(group.name.clone().into());
+        let name = group.proposal.as_ref().map_or(&group.name, |offer| &offer.name);
+        window.set_edit_name(foreign_line(name, NAME_CHARS_MOST).text.into());
         window.set_error(SharedString::new());
         window.set_view(3);
     });
@@ -403,16 +580,13 @@ pub(super) fn wire(app: &App) {
         let open = OPEN.with(|o| o.borrow().clone());
         let Some(group) = open.and_then(|id| GROUPS.with(|g| g.borrow().iter().find(|g| g.id == id).cloned())) else { return };
         let Some(own) = own_key(&app) else { return };
-        let usable: Vec<ContactRec> = with(|f| f.contacts.iter().filter(|c| !c.glaux && !c.npub.is_empty()).cloned().collect());
-        let picked = PICKED.with(|p| p.borrow().clone());
-        let mut members: Vec<String> = usable.iter().zip(&picked).filter(|(_, on)| **on).map(|(c, _)| c.key.clone()).collect();
-        members.extend(group.members.iter().filter(|m| **m != own && !usable.iter().any(|c| c.key == **m)).cloned());
+        let Some(mut members) = with(|f| PICKED.with(|p| p.borrow().members(&f.contacts, Some(&group)))) else {
+            return window.set_error(tr("Contacts changed. Open the list again.", "Контакты изменились. Откройте список заново.").into());
+        };
         members.push(own);
         members.sort();
         members.dedup();
-        if members.len() < 3 {
-            return window.set_error(tr("Pick at least two contacts", "Выберите хотя бы два контакта").into());
-        }
+        if members.len() < 2 { return; }
         if members.len() > MOST_MEMBERS {
             return window.set_error(fill(tr("A group holds at most {} people", "В группе не больше {} человек"), &[&MOST_MEMBERS.to_string()]).into());
         }
@@ -441,9 +615,10 @@ pub(super) fn wire(app: &App) {
         let Some(own) = own_key(&app) else {
             return window.set_error(tr("Create a message key first", "Сначала создайте ключ сообщений").into());
         };
-        let contacts: Vec<ContactRec> = with(|f| f.contacts.iter().filter(|c| !c.glaux && !c.npub.is_empty()).cloned().collect());
-        let picked = PICKED.with(|p| p.borrow().clone());
-        let mut members: Vec<String> = contacts.iter().zip(&picked).filter(|(_, on)| **on).map(|(c, _)| c.key.clone()).collect();
+        if window.get_busy() { return; }
+        let Some(mut members) = with(|f| PICKED.with(|p| p.borrow().members(&f.contacts, None))) else {
+            return window.set_error(tr("Contacts changed. Open the list again.", "Контакты изменились. Откройте список заново.").into());
+        };
         members.push(own);
         members.sort();
         members.dedup();
@@ -457,7 +632,7 @@ pub(super) fn wire(app: &App) {
             return window.set_error(tr("Write the first message", "Напишите первое сообщение").into());
         }
         let name: String = name.trim().chars().take(NAME_CHARS_MOST).collect();
-        let group = Group { id: new_id(16), name, members, said: Vec::new(), left: false };
+        let group = Group { id: new_id(16), name, members, ..Group::default() };
         OPEN.with(|o| *o.borrow_mut() = Some(group.id.clone()));
         GROUPS.with(|g| g.borrow_mut().insert(0, group.clone()));
         let contacts = with(|f| f.contacts.clone());
@@ -474,6 +649,100 @@ mod tests {
 
     fn key(n: u8) -> String {
         format!("{n:02x}").repeat(32)
+    }
+
+    fn contact(n: u8) -> ContactRec {
+        ContactRec {
+            key: key(n), npub: "contact".into(), shown: n.to_string(), raw_name: n.to_string(),
+            glaux: false, needs_signed_invite: false, address: None, checked: false, phrase: Default::default(),
+        }
+    }
+
+    fn line(out: bool, at: u64, kind: &str, members: &[u8]) -> (bool, u64, String, String) {
+        let wire = Wire {
+            group: "ab".repeat(16), id: new_id(16), name: "Friends".into(), kind: kind.into(),
+            members: members.iter().copied().map(key).collect(), text: "hi".into(),
+        };
+        (out, at, wire.text().unwrap_or_default(), if out { "waiting" } else { "received" }.into())
+    }
+
+    #[test]
+    fn old_book_copies_are_history_and_keep_their_direction() {
+        let mut archived = line(true, 20, CHANGED, &[1, 2, 3]);
+        archived.3 = "archived".into();
+        let groups = gather(&[(key(2), vec![archived.clone(), line(true, 10, "", &[1, 2])]), (key(3), vec![archived])]);
+        assert_eq!(groups[0].members, vec![key(1), key(2)]);
+        assert_eq!(groups[0].said.len(), 2);
+        let item = &groups[0].said[1];
+        assert!(item.from.is_empty() && item.kind.is_empty());
+        assert_eq!(item.states, ["archived"]);
+    }
+
+    #[test]
+    fn a_changed_roster_requires_review_and_only_the_local_choice_counts() {
+        let first = line(true, 10, "", &[1, 2, 3]);
+        let offer = line(false, 20, CHANGED, &[1, 2, 4]);
+        let groups = gather(&[(key(2), vec![first.clone(), offer.clone()])]);
+        assert_eq!(groups[0].members, vec![key(1), key(2), key(3)]);
+        assert_eq!(groups[0].proposal.as_ref().map(|w| w.members.clone()), Some(vec![key(1), key(2), key(4)]));
+        let confirm = line(true, 30, CHANGED, &[1, 2]);
+        let groups = gather(&[(key(2), vec![first, offer, confirm]), (key(3), vec![line(true, 30, "", &[1, 2, 3])])]);
+        assert!(groups[0].proposal.is_none());
+        assert_eq!(groups[0].members, vec![key(1), key(2)]);
+    }
+
+    #[test]
+    fn a_partial_exit_can_be_retried_only_for_the_missing_copy() {
+        let first = line(true, 10, "", &[1, 2, 3]);
+        let left = line(true, 20, LEFT, &[1, 2, 3]);
+        let mut events = vec![(key(2), vec![first.clone(), left.clone()]), (key(3), vec![first])];
+        let peers = [contact(2), contact(3)];
+        let mut group = gather(&events).remove(0);
+        assert!(group.left && visible(&mut group, &key(1), &peers));
+        assert_eq!(recipients(&group, &key(1), &peers, true), vec![key(3)]);
+        events[1].1.push(left);
+        assert!(!visible(&mut gather(&events)[0], &key(1), &peers));
+    }
+
+    #[test]
+    fn the_last_member_can_leave_locally_without_a_delivery() {
+        let mut events = vec![(key(2), vec![line(true, 1, "", &[1, 2]), line(false, 2, LEFT, &[1, 2])])];
+        let g = gather(&events).remove(0);
+        assert_eq!(g.history, key(2));
+        assert!(recipients(&g, &key(1), &[contact(2)], true).is_empty());
+        let mut saved = line(true, 3, LEFT, &[1, 2]);
+        saved.3 = "archived".into();
+        events[0].1.push(saved);
+        assert!(!visible(&mut gather(&events)[0], &key(1), &[contact(2)]));
+    }
+
+    #[test]
+    fn rejoining_requires_an_invitation_then_an_explicit_local_edit() {
+        let mut events = vec![(key(2), vec![line(true, 5, LEFT, &[1, 2]), line(false, 6, "", &[1, 2])])];
+        let peers = [contact(2)];
+        assert!(!visible(&mut gather(&events)[0], &key(1), &peers));
+        events[0].1.push(line(false, 7, CHANGED, &[1, 2]));
+        let mut invitation = gather(&events).remove(0);
+        assert!(visible(&mut invitation, &key(1), &peers));
+        assert!(invitation.left && invitation.proposal.is_some());
+        events[0].1.push(line(true, 8, CHANGED, &[1, 2]));
+        let back = gather(&events).remove(0);
+        assert!(!back.left && back.proposal.is_none() && back.told.is_empty());
+    }
+
+    #[test]
+    fn ticks_follow_keys_and_fail_closed_when_contacts_are_replaced() {
+        let picks = Picks { keys: vec![(key(2), true), (key(3), false)], ..Picks::default() };
+        assert_eq!(picks.members(&[contact(3), contact(2)], None), Some(vec![key(2)]));
+        assert_eq!(picks.members(&[contact(4), contact(3)], None), None);
+        assert_eq!(picks.members(&[contact(3)], None), None);
+    }
+
+    #[test]
+    fn a_delayed_exit_survives_later_ordinary_messages() {
+        let events = [(key(2), vec![line(true, 10, "", &[1, 2, 3]), line(true, 30, "", &[1, 2, 3]),
+            line(false, 20, LEFT, &[1, 2, 3]), line(false, 40, "", &[1, 2, 3])])];
+        assert_eq!(gather(&events)[0].members, vec![key(1), key(3)]);
     }
 
     #[test]

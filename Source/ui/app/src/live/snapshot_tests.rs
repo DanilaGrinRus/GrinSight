@@ -265,6 +265,33 @@ fn new_messages_are_counted_from_what_was_seen() {
 }
 
 #[test]
+fn wallet_switch_forgets_notices_and_pending_publication() -> Result<(), Box<dyn std::error::Error>> {
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let activity = app.global::<crate::ui::Activity>();
+    activity.set_open(0);
+    notices::note(&app, notices::BOOK, "private", "");
+    assert_eq!(activity.get_journal().row_count(), 1);
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_retry_text("draft".into());
+    market.set_publication_token("old".into());
+    market.set_publish_kind("withdraw".into());
+    market.set_publish_state("accepted".into());
+    notices::publication(&app);
+    assert_eq!(activity.get_board(), 1);
+    end_session(Some(&app));
+    assert_eq!(activity.get_open(), -1);
+    assert_eq!(activity.get_journal().row_count(), 0);
+    assert_eq!((activity.get_book(), activity.get_contacts(), activity.get_board()), (0, 0, 0));
+    assert!(market.get_retry_text().is_empty());
+    assert!(market.get_publication_token().is_empty());
+    Ok(())
+}
+
+#[test]
 fn signed_invoice_notice_expires_on_its_block_timeout_or_lock() -> Result<(), Box<dyn std::error::Error>> {
     let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
         slint::platform::software_renderer::RepaintBufferType::NewBuffer,

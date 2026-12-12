@@ -27,6 +27,7 @@ struct State {
     sent_draft: Option<SentDraft>,
     seen: BTreeMap<(String, String), BTreeSet<String>>,
     publication_id: String,
+    last_publish: Option<Value>,
     exchange_loaded_at: u64,
     exchange_snapshot_at: u64,
     markets: Vec<String>,
@@ -210,10 +211,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
             .unwrap_or(true),
     );
     m.set_board_enabled(enabled);
-    // 0.5.3B: the board is on by default: once, the first time it can be
-    if !enabled && m.get_board_available() && !m.get_board_busy() && super::connection::first_default("board-default") {
-        configure(app, "board", true);
-    }
+    // Reading a status cannot grant consent to enable a service.
     let feed_state = if flag(&reply, "feed_others") == m.get_others() {
         match reply.get("feed_read").and_then(Value::as_bool) {
             Some(true) => "ready", Some(false) => "unavailable", None => "loading",
@@ -224,7 +222,6 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     m.set_unseen(if enabled { count(&reply, "unseen") } else { 0 });
     // 0.5.3B: new replies and an ended publication are notices
     super::notices::board_unseen(app, m.get_unseen());
-    super::notices::publication(app);
     let route = match field(&reply, "route") {
         "tor" => "tor",
         "direct" => "direct",
@@ -274,6 +271,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     {
         m.set_publish_state(state.into());
     }
+    super::notices::publication(app);
     if !enabled {
         m.set_reply_notice("".into());
         m.set_external_count(-1);
@@ -1052,10 +1050,6 @@ fn show_exchange(app: &App, value: &Value) {
     let signed_in = ready && flag(value, "signed_in");
     m.set_exchange_available(available);
     m.set_exchange_enabled(enabled);
-    // 0.5.3B: the exchange is on by default too, once; its warnings are said before a deal
-    if available && !enabled && !m.get_exchange_busy() && super::connection::first_default("exchange-default") {
-        configure(app, "exchange", true);
-    }
     m.set_exchange_ready(ready);
     m.set_exchange_worker_busy(enabled && flag(value, "busy"));
     m.set_exchange_phase(
@@ -1506,6 +1500,9 @@ pub(super) fn clear(app: &App) {
     m.set_board_reason("".into());
     m.set_board_error("".into());
     m.set_publish_state("".into());
+    m.set_publish_kind("".into());
+    m.set_retry_text("".into());
+    m.set_publication_token("".into());
     m.set_tab(0);
     m.set_others(false);
     m.set_external_count(-1);
@@ -1525,11 +1522,6 @@ pub(super) fn clear(app: &App) {
     show_exchange(app, &Value::Null);
 }
 
-thread_local! {
-    /// 0.5.3B: the last publication sent, with its token, for «Send again».
-    static LAST_PUBLISH: RefCell<Option<Value>> = const { RefCell::new(None) };
-}
-
 fn board_call(app: &App, method: &'static str, params: Value, publication: bool) {
     let Some(c) = client() else { return };
     let m = app.global::<Marketplace>();
@@ -1542,8 +1534,20 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
     m.set_board_requesting(true);
     m.set_board_error("".into());
     if publication {
-        STATE.with_borrow_mut(|state| state.publication_id.clear());
+        let fresh = method == "host.board.publish";
+        STATE.with_borrow_mut(|state| {
+            state.publication_id.clear();
+            state.last_publish = fresh.then(|| params.clone());
+        });
+        if fresh {
+            m.set_publish_kind(field(&params, "category").into());
+            m.set_retry_text(format!("{}\n{}", field(&params, "title"), field(&params, "text")).into());
+        } else {
+            m.set_publish_kind(if method == "host.board.extend" { "extend" } else { "withdraw" }.into());
+            m.set_retry_text("".into());
+        }
         m.set_publish_state("working".into());
+        super::notices::publication(app);
     }
     let draft = (method == "host.board.reply").then(|| (
         (field(&params, "id").to_owned(), field(&params, "thread").to_owned()),
@@ -2375,9 +2379,6 @@ pub(super) fn wire(app: &App) {
             }
             let Some(object) = params.as_object_mut() else { return m.set_board_error("invalid_listing".into()) };
             object.insert("publication_token".into(), Value::String(m.get_publication_token().to_string()));
-            // 0.5.3B: kept, so that a publication that failed is sent again as it was
-            LAST_PUBLISH.with(|last| *last.borrow_mut() = Some(params.clone()));
-            m.set_publish_kind(kind.clone());
             board_call(&app, "host.board.publish", params, true);
         } else {
             m.set_board_error("invalid_listing".into());
@@ -2390,7 +2391,12 @@ pub(super) fn wire(app: &App) {
         if !m.get_board_enabled() || m.get_board_phase() != "ready" || !matches!(m.get_publish_state().as_str(), "refused" | "unknown") {
             return;
         }
-        if let Some(params) = LAST_PUBLISH.with(|last| last.borrow().clone()) {
+        if let Some(params) = STATE.with_borrow(|s| s.last_publish.clone()) {
+            // Never turn a retry of a Tor publication into permission to use direct transport.
+            if !direct_confirmation(&m, flag(&params, "direct_confirmed")) {
+                m.set_board_error("direct_consent".into());
+                return;
+            }
             board_call(&app, "host.board.publish", params, true);
         }
     });

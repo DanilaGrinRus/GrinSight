@@ -29,6 +29,7 @@ struct Last {
     board_worker_busy: bool,
     board_error: SharedString,
     publish_state: SharedString,
+    publish_kind: SharedString,
     publication_token: SharedString,
     feed_state: SharedString,
     board_diag: SharedString,
@@ -180,6 +181,7 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, board_requesting, get_board_requesting, set_board_requesting);
     meet!(m, a, last, board_worker_busy, get_board_worker_busy, set_board_worker_busy);
     meet!(m, a, last, board_error, get_board_error, set_board_error);
+    meet!(m, a, last, publish_kind, get_publish_kind, set_publish_kind);
     meet!(m, a, last, publish_state, get_publish_state, set_publish_state);
     meet!(m, a, last, publication_token, get_publication_token, set_publication_token);
     meet!(m, a, last, feed_state, get_feed_state, set_feed_state);

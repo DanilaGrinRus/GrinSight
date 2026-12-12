@@ -12,7 +12,7 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 - **The address book** on one screen, beside "Add a contact" everywhere; its window finds the people of the board by itself. **Goblin names:** a part of their own in the address book, a NIP-05 lookup through Tor, adding by key, checking a name again.
 - **The contact card** is drawn as a card: the key and the address are copied each by its own button, "My" shows the same card with a backup, your contact can be published from the card. Receive says why only "By hand" is offered.
 - **Groups:** leaving a group, its members and name, notices.
-- **The network center** by the checks, with actions and help; Nostr goes over Tor once Tor is up; WebTunnel on demand and in the bridge editor; why the last asking for WebTunnel bridges gave nothing is kept. The board and the exchange are on by default and can be turned off. The contact buttons wait for Tor and the Nostr relays.
+- **The network center** by the checks, with actions and help; Nostr goes over Tor once Tor is up; WebTunnel on demand and in the bridge editor; why the last asking for WebTunnel bridges gave nothing is kept. Enabling the board or exchange requires confirmation. Existing choices are preserved. The contact buttons wait for Tor and the Nostr relays.
 - **A line of commands** in the middle of the window, with a window that teaches it.
 - **The timer on the Unlock button;** one wallet is one line in the list of wallets.
 
@@ -22,12 +22,16 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 - **A wallet restored from words that another wallet had used could not collect its outputs, give change or receive.** Another wallet had given these words standard keys far above 65535 (`m/0/0/27231054` was seen). The counter of the standard keys `m/0/0/n` went to its ceiling at once, and every new output was refused with the general line about a chain that is not verified. Indexes from 65536 up no longer move the counter: new outputs take standard keys below, so "Move to the standard wallet paths" and "Collect all into one" work. If the standard keys are really used up, the window says so in its own words.
   - A profile opened by a build before this fix keeps the counter at the ceiling: restore that wallet from its words into a clean profile.
   - The notice that the same words are used in another wallet now comes only from keys below 65536.
-- **Why the window ended is kept.** A failure writes its reason to `grin-sight\grinsight-last-failure.txt` in the user's home folder (the message, the place, and for a failure below Rust the exception code and offset); nothing of the wallet is in it. A second request for the wallet's state names both places. No message box is shown from a failure. The window's thread on Windows has 8 MiB of stack.
+- **Diagnostics.** The desktop wallet writes a short report to `grinsight-last-failure.txt` beside `ui.txt` when possible. It contains the version and source location or a Windows exception code. Panic text, full paths and backtraces are omitted. Windows handles stack overflow.
+- **Restoring a backup.** Importing contacts leaves settings alone by default. Only select “Restore settings from this file” for your own backup, since it can change automatic signing, delivery and the confirmation threshold. Encrypted backups made in My details check your wallet password before writing.
+- **Privacy.** The old shared `goblin-names.txt` file is no longer read or written. Previously saved files remain on disk. Newly added Goblin names use the encrypted contact name. Name check results and activity notices are cleared on lock. Review proposed group membership before sending to a changed group.
 - Window fixes after 0.5.3A: groups and the address book from Прибор, "I have the words" leads to restoring, a short password in the new-wallet window, no endless "Opening…", the card name on the first start.
 
 ## Tested, and not
 
-Tested on the source at `ff31a7a`: automated tests of the wallet core (among them the standard keys with keys above 65535), the bridge and the host; 292 window tests; the Windows installer built. On a real machine the author confirmed that the window no longer ends with the address book open and that the restored wallet moves its outputs.
+The review after b670013 included the host, bridge, chain, Tor and name resolution tests. The UI passed 310 tests in the regular run and 421 with layout checks enabled. These suites overlap. The board passed 12 tests, including refusal, silence and a lost acknowledgement on local relays.
+
+Earlier baseline at `ff31a7a`: automated tests of the wallet core (among them the standard keys with keys above 65535), the bridge and the host; 292 window tests; the Windows installer built. On a real machine the author confirmed that the window no longer ends with the address book open and that the restored wallet moves its outputs.
 
 Not tested: the other platforms on this source; the new parts of the window between real wallets over Nostr and Tor; no independent human cryptographic audit.
 
@@ -47,7 +51,7 @@ Not tested: the other platforms on this source; the new parts of the window betw
 - **Адресная книга** на одном экране, рядом с «Добавить контакт» везде; её окно само находит людей доски. **Goblin-имена:** своя часть в адресной книге, поиск по NIP-05 через Tor, добавление по ключу, повторная проверка имени.
 - **Визитка контакта** нарисована карточкой: ключ и адрес копируются каждый своей кнопкой, «Моя» показывает ту же карточку с резервной копией, свой контакт можно опубликовать с визитки. «Получить» говорит, почему предложено только «Вручную».
 - **Группы:** выход из группы, её участники и название, уведомления.
-- **Центр сети** по проверкам, с действиями и справкой; Nostr идёт через Tor, когда Tor поднялся; WebTunnel по запросу и в редакторе мостов; сохраняется, почему последний запрос мостов WebTunnel ничего не дал. Доска и обмен включены по умолчанию, их можно выключить. Кнопки контакта ждут Tor и реле Nostr.
+- **Центр сети** по проверкам, с действиями и справкой; Nostr идёт через Tor, когда Tor поднялся; WebTunnel по запросу и в редакторе мостов; сохраняется, почему последний запрос мостов WebTunnel ничего не дал. Включение доски и обмена требует подтверждения. Сохранённый выбор остаётся в силе. Кнопки контакта ждут Tor и реле Nostr.
 - **Строка команд** посередине окна, с окном, которое ей учит.
 - **Таймер на кнопке «Войти»;** один кошелёк — одна строка в списке кошельков.
 
@@ -57,11 +61,15 @@ Not tested: the other platforms on this source; the new parts of the window betw
 - **Кошелёк, восстановленный из слов, которыми пользовался другой кошелёк, не мог собрать выходы, дать сдачу и принять платёж.** Другой кошелёк выдавал этим словам стандартные ключи далеко выше 65535 (встречен `m/0/0/27231054`). Счётчик стандартных ключей `m/0/0/n` сразу вставал на потолок, и любой новый выход получал отказ с общей фразой про непроверенную цепь. Номера от 65536 и выше счётчик больше не двигают: новые выходы берут стандартные ключи ниже, так что «Перенести на стандартные пути кошельков» и «Собрать всё в один» работают. Если стандартные ключи действительно кончились, окно говорит об этом своими словами.
   - Профиль, открытый сборкой до этого исправления, хранит счётчик на потолке: такой кошелёк нужно восстановить из слов заново в чистый профиль.
   - Предупреждение о том, что те же слова используются в другом кошельке, теперь появляется только из-за ключей ниже 65536.
-- **Причина закрытия окна сохраняется.** Сбой пишет причину в `grin-sight\grinsight-last-failure.txt` в домашней папке пользователя (сообщение, место, а для сбоя ниже Rust — код исключения и смещение); из кошелька там ничего нет. Повторный запрос состояния кошелька называет оба места. Окно сообщения при сбое не показывается. Поток окна в Windows получает 8 МБ стека.
+- **Диагностика.** При сбое на компьютере кошелёк по возможности сохраняет в `grinsight-last-failure.txt` рядом с `ui.txt` версию и место в исходном файле либо код исключения Windows. Текст ошибки Rust, полные пути и стек в отчёт не попадают. Переполнение стека обрабатывает Windows.
+- **Восстановление копии.** При обычном импорте контактов настройки сохраняются. Отметку «Восстановить настройки из этого файла» ставьте только для своей копии. Она может изменить автоподписание, доставку и порог подтверждений. Перед шифрованием копии в «Моих реквизитах» кошелёк проверяет введённый пароль.
+- **Приватность.** Кошелёк больше не читает и не записывает общий файл `goblin-names.txt`. Уже созданный файл остаётся на диске. Новые Goblin-имена хранятся в зашифрованном имени контакта. Результаты сверок и уведомления очищаются при блокировке. Если участник предложил новый состав группы, перед отправкой нужно проверить получателей.
 - Исправления окна после 0.5.3A: группы и адресная книга из «Прибора», «У меня есть слова» ведёт к восстановлению, короткий пароль в окне нового кошелька, нет бесконечного «Открываю…», имя на визитке при первом запуске.
 
 ## Проверено и не проверено
 
-Проверено на исходном коде `ff31a7a`: автоматические тесты ядра кошелька (в том числе стандартные ключи с номерами выше 65535), моста и хоста; 292 теста окна; установщик Windows собран. На реальной машине автор подтвердил, что окно больше не закрывается при открытой адресной книге и что восстановленный кошелёк переносит выходы.
+После b670013 прошли автоматические проверки хоста, моста, цепи, Tor и поиска имён. Окно прошло 310 тестов в обычном режиме и 421 с проверкой раскладок. Наборы пересекаются. Доска прошла 12 тестов, включая отказ, молчание и потерю квитанции на локальных релеях.
+
+Предыдущая проверка на исходном коде `ff31a7a`: автоматические тесты ядра кошелька (в том числе стандартные ключи с номерами выше 65535), моста и хоста; 292 теста окна; установщик Windows собран. На реальной машине автор подтвердил, что окно больше не закрывается при открытой адресной книге и что восстановленный кошелёк переносит выходы.
 
 Не проверено: остальные платформы на этом коде; новые части окна между настоящими кошельками через Nostr и Tor; независимого криптографического аудита человеком не было.

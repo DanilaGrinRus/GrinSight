@@ -105,9 +105,8 @@ fn config() -> Result<Arc<ClientConfig>, Nip05Error> {
 
 /// Ask `name`'s service over `socket` (a stream to `name.domain`:443).
 pub fn lookup(socket: TcpStream, name: &Name, deadline: Instant) -> Result<Found, Nip05Error> {
-    let left = || deadline.checked_duration_since(Instant::now()).filter(|left| !left.is_zero()).ok_or(Nip05Error::Late);
-    socket.set_read_timeout(Some(left()?)).map_err(|_| Nip05Error::Connect)?;
-    socket.set_write_timeout(Some(left()?)).map_err(|_| Nip05Error::Connect)?;
+    let socket = crate::deadline::Socket(socket, deadline);
+    let failure = |error| if crate::deadline::late(&error) { Nip05Error::Late } else { Nip05Error::Connect };
     let server = ServerName::try_from(name.domain.clone()).map_err(|_| Nip05Error::Name)?;
     let connection = ClientConnection::new(config()?, server).map_err(|_| Nip05Error::Connect)?;
     let mut tls = StreamOwned::new(connection, socket);
@@ -116,12 +115,12 @@ pub fn lookup(socket: TcpStream, name: &Name, deadline: Instant) -> Result<Found
         "GET /.well-known/nostr.json?name={} HTTP/1.0\r\nHost: {}\r\nAccept: application/json\r\nConnection: close\r\n\r\n",
         name.local, name.domain
     );
-    tls.write_all(request.as_bytes()).map_err(|_| Nip05Error::Connect)?;
-    tls.flush().map_err(|_| Nip05Error::Connect)?;
+    tls.write_all(request.as_bytes()).map_err(failure)?;
+    tls.flush().map_err(failure)?;
     let mut answer = Vec::new();
     let mut chunk = [0u8; 8192];
     loop {
-        tls.sock.set_read_timeout(Some(left()?)).map_err(|_| Nip05Error::Connect)?;
+        if Instant::now() >= deadline { return Err(Nip05Error::Late); }
         match tls.read(&mut chunk) {
             Ok(0) => break,
             Ok(n) => {
@@ -131,8 +130,7 @@ pub fn lookup(socket: TcpStream, name: &Name, deadline: Instant) -> Result<Found
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => return Err(Nip05Error::Late),
-            Err(_) => return Err(Nip05Error::Connect),
+            Err(e) => return Err(failure(e)),
         }
     }
     let end = answer.windows(4).position(|w| w == b"\r\n\r\n").ok_or(Nip05Error::Answer)?;
@@ -170,6 +168,21 @@ pub fn read(body: &[u8], name: &Name) -> Result<Found, Nip05Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slow_tls_handshake_uses_one_deadline() -> std::io::Result<()> {
+        use std::time::Duration;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let client = TcpStream::connect(listener.local_addr()?)?;
+        let (mut peer, _) = listener.accept()?;
+        // Partial TLS record. Keep the peer open so the handshake can
+        // terminate only on the local deadline.
+        peer.write_all(&[22, 3, 3, 0, 64])?;
+        let name = Name { local: "alice".into(), domain: "example.org".into() };
+        let deadline = Instant::now().checked_add(Duration::from_millis(100)).ok_or(std::io::ErrorKind::InvalidInput)?;
+        assert_eq!(lookup(client, &name, deadline), Err(Nip05Error::Late));
+        Ok(())
+    }
 
     #[test]
     fn names_are_split_and_checked() {

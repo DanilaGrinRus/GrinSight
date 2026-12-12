@@ -74,9 +74,8 @@ fn config() -> Result<Arc<ClientConfig>, MoatError> {
 /// One request to the service over `socket`: `path` under `/moat`, with the
 /// JSON `body`; the body of a 200 answer.
 fn post(socket: TcpStream, path: &str, body: &str, deadline: Instant) -> Result<Vec<u8>, MoatError> {
-    let left = || deadline.checked_duration_since(Instant::now()).filter(|left| !left.is_zero()).ok_or(MoatError::Late);
-    socket.set_read_timeout(Some(left()?)).map_err(|_| MoatError::Connect)?;
-    socket.set_write_timeout(Some(left()?)).map_err(|_| MoatError::Connect)?;
+    let socket = crate::deadline::Socket(socket, deadline);
+    let failure = |error| if crate::deadline::late(&error) { MoatError::Late } else { MoatError::Connect };
     let name = ServerName::try_from(HOST).map_err(|_| MoatError::Connect)?;
     let connection = ClientConnection::new(config()?, name).map_err(|_| MoatError::Connect)?;
     let mut tls = StreamOwned::new(connection, socket);
@@ -85,12 +84,12 @@ fn post(socket: TcpStream, path: &str, body: &str, deadline: Instant) -> Result<
         "POST /moat{path} HTTP/1.0\r\nHost: {HOST}\r\nContent-Type: application/vnd.api+json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    tls.write_all(request.as_bytes()).map_err(|_| MoatError::Connect)?;
-    tls.flush().map_err(|_| MoatError::Connect)?;
+    tls.write_all(request.as_bytes()).map_err(failure)?;
+    tls.flush().map_err(failure)?;
     let mut answer = Vec::new();
     let mut chunk = [0u8; 8192];
     loop {
-        tls.sock.set_read_timeout(Some(left()?)).map_err(|_| MoatError::Connect)?;
+        if Instant::now() >= deadline { return Err(MoatError::Late); }
         match tls.read(&mut chunk) {
             Ok(0) => break,
             Ok(n) => {
@@ -100,8 +99,7 @@ fn post(socket: TcpStream, path: &str, body: &str, deadline: Instant) -> Result<
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => return Err(MoatError::Late),
-            Err(_) => return Err(MoatError::Connect),
+            Err(e) => return Err(failure(e)),
         }
     }
     let end = answer.windows(4).position(|w| w == b"\r\n\r\n").ok_or(MoatError::Answer)?;

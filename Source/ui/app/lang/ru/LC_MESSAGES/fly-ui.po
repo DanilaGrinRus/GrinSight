@@ -537,9 +537,6 @@ msgstr "Через встроенные мосты obfs4 — попробуйт�
 msgid "Through Snowflake — when obfs4 does not get through"
 msgstr "Через Snowflake — если obfs4 не проходит"
 
-msgid "Through my own bridges"
-msgstr "Через свои мосты"
-
 msgid "One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot."
 msgstr "По одному мосту в строке, как их выдаёт Tor. Свежие: bridges.torproject.org или бот в Telegram @GetBridgesBot."
 
@@ -1919,9 +1916,6 @@ msgstr "Включить доску объявлений"
 
 msgid "Enable exchange via OrkoSwap"
 msgstr "Включить обмен через OrkoSwap"
-
-msgid "Enable module"
-msgstr "Включить модуль"
 
 msgid "Exchange"
 msgstr "Обменять"
@@ -3651,15 +3645,6 @@ msgstr "Доска объявлений включена."
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "Сначала кошельку нужен ключ сообщений: с ним вам смогут писать."
 
-msgid "The exchange is not available in this version."
-msgstr "В этой версии биржи нет."
-
-msgid "The exchange is on."
-msgstr "Биржа включена."
-
-msgid "The board and the exchange can be turned off at any time in Settings, Connection."
-msgstr "Доску и биржу можно выключить в любой момент: Настройки, Подключение."
-
 msgid "All set"
 msgstr "Всё готово"
 
@@ -3830,9 +3815,6 @@ msgstr "Объявления о покупке и продаже за Grin. Мо
 
 msgid "Listings on the board are public."
 msgstr "Объявления на доске видны всем."
-
-msgid "A separate module to exchange Grin for other coins. You can skip this."
-msgstr "Отдельный модуль для обмена Grin на другие монеты. Можно пропустить."
 
 msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
 msgstr "Мы не знаем и не можем знать, кто и где этим пользуется. Законы о бирже и обмене в вашей стране вы проверяете сами."
@@ -4623,9 +4605,6 @@ msgstr "Участники и название"
 msgid "Save and tell the members"
 msgstr "Сохранить и сообщить участникам"
 
-msgid "Leave the group? The members get a notice, and the group goes from your list."
-msgstr "Покинуть группу? Участники получат уведомление, а группа пропадёт из вашего списка."
-
 msgid "not in this build"
 msgstr "нет в этой сборке"
 
@@ -4634,9 +4613,6 @@ msgstr "Покинуть группу"
 
 msgid "I2P: being made"
 msgstr "I2P: в работе"
-
-msgid "The members get a notice with the new name and members. Members who are not your contacts stay in the group."
-msgstr "Участники получат уведомление с новым названием и составом. Участники, которых нет в ваших контактах, остаются в группе."
 
 msgid "Leave"
 msgstr "Покинуть"
@@ -4661,9 +4637,6 @@ msgstr "Доска объявлений выключена"
 
 msgid "Nothing yet in this session."
 msgstr "В этом сеансе пока ничего."
-
-msgid "Notices off"
-msgstr "Уведомления выключены"
 
 msgid "Journal: listings"
 msgstr "Журнал: объявления"
@@ -4730,3 +4703,27 @@ msgstr "Найти"
 
 msgid "No contacts by a Goblin name yet."
 msgstr "Контактов по имени Goblin пока нет."
+
+msgid "Check My listings"
+msgstr "Проверьте «Мои объявления»"
+
+msgid "Copy text"
+msgstr "Скопировать текст"
+
+msgid "Leave the group? Only members in your contacts can be notified."
+msgstr "Выйти из группы? Сообщить о выходе можно только участникам из ваших контактов."
+
+msgid "Listing extended"
+msgstr "Объявление продлено"
+
+msgid "Listing withdrawn"
+msgstr "Объявление снято"
+
+msgid "Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."
+msgstr "Используйте только свою копию. Могут измениться число подтверждений, автоподписание и способ доставки."
+
+msgid "Restore settings from this file"
+msgstr "Восстановить настройки из этого файла"
+
+msgid "Tick your recipients. Each contact decides separately who receives their messages."
+msgstr "Отметьте получателей. Каждый участник сам выбирает, кому отправлять свои сообщения."

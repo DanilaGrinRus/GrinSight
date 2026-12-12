@@ -1955,9 +1955,6 @@ msgstr "通过 Snowflake — obfs4 无法连通时"
 msgid "Through built-in obfs4 bridges — the first thing to try"
 msgstr "通过内置 obfs4 网桥 — 首先尝试"
 
-msgid "Through my own bridges"
-msgstr "通过我自己的网桥"
-
 #. runtime
 msgid "Through your own bridges: {}"
 msgstr "通过您自己的网桥：{}"
@@ -4596,9 +4593,6 @@ msgstr "启用分类公告"
 msgid "Enable exchange via OrkoSwap"
 msgstr "启用 OrkoSwap 兑换功能"
 
-msgid "Enable module"
-msgstr "启用模块"
-
 #. runtime
 msgid "Enable the listener and enter an invitation address first."
 msgstr "请先启用监听并输入邀请地址。"
@@ -7077,15 +7071,6 @@ msgstr "公告板已开启。"
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "钱包首先需要一个消息密钥：有了它，别人才能给您写信。"
 
-msgid "The exchange is not available in this version."
-msgstr "此版本不提供交易所。"
-
-msgid "The exchange is on."
-msgstr "交易所已开启。"
-
-msgid "The board and the exchange can be turned off at any time in Settings, Connection."
-msgstr "公告板和交易所可随时在“设置 › 连接”中关闭。"
-
 msgid "All set"
 msgstr "一切就绪"
 
@@ -7532,9 +7517,6 @@ msgstr "用 Grin 买卖的公告。可以跳过，以后在设置中开启。"
 
 msgid "Listings on the board are public."
 msgstr "公告板上的公告是公开的。"
-
-msgid "A separate module to exchange Grin for other coins. You can skip this."
-msgstr "一个单独的模块，用于把 Grin 兑换成其他币。可以跳过。"
 
 msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
 msgstr "我们无法知道谁在何处使用它。请自行查明你所在国家关于交易所和交易的法律。"
@@ -8490,9 +8472,6 @@ msgstr "成员和名称"
 msgid "Save and tell the members"
 msgstr "保存并通知成员"
 
-msgid "Leave the group? The members get a notice, and the group goes from your list."
-msgstr "退出群组？成员会收到通知，群组会从您的列表中消失。"
-
 msgid "not in this build"
 msgstr "此版本中没有"
 
@@ -8501,9 +8480,6 @@ msgstr "退出群组"
 
 msgid "I2P: being made"
 msgstr "I2P：开发中"
-
-msgid "The members get a notice with the new name and members. Members who are not your contacts stay in the group."
-msgstr "成员会收到包含新名称和成员的通知。不在您联系人中的成员仍留在群组中。"
 
 msgid "Leave"
 msgstr "退出"
@@ -8540,9 +8516,6 @@ msgstr "分类信息已关闭"
 
 msgid "Nothing yet in this session."
 msgstr "本次会话中还没有内容。"
-
-msgid "Notices off"
-msgstr "通知关闭"
 
 msgid "Journal: listings"
 msgstr "日志：分类信息"
@@ -8665,3 +8638,101 @@ msgstr "{}：名字现在指向另一个密钥。您的联系人保留旧密钥�
 #. runtime
 msgid "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was."
 msgstr "此钱包已没有可用于新输出的标准密钥（m/0/0/n 到 65535 为止），因此无法找零、合并输出或收款。未作任何更改；资金仍在原处。"
+
+#. runtime
+msgid "A contact could not be saved. Check the names and addresses."
+msgstr "无法保存联系人。请检查名称和地址。"
+
+#. runtime
+msgid "Cannot read the Tor bridges."
+msgstr "无法读取 Tor 网桥。"
+
+msgid "Check My listings"
+msgstr "查看“我的公告”"
+
+#. runtime
+msgid "Choose a connection first."
+msgstr "请先选择连接。"
+
+#. runtime
+msgid "Contacts changed. Open the list again."
+msgstr "联系人已更改。请重新打开列表。"
+
+msgid "Copy text"
+msgstr "复制文本"
+
+#. runtime
+msgid "Could not save the exit in this wallet"
+msgstr "无法在此钱包中保存退出记录。"
+
+#. runtime
+msgid "Could not start the bridge request."
+msgstr "无法发起网桥请求。"
+
+#. runtime
+msgid "Could not start the search."
+msgstr "无法开始搜索。"
+
+#. runtime
+msgid "Enter the wallet password"
+msgstr "输入钱包密码"
+
+#. runtime
+msgid "Extension not confirmed"
+msgstr "延期尚未确认"
+
+msgid "Leave the group? Only members in your contacts can be notified."
+msgstr "要退出群组吗？只能通知您联系人中的成员。"
+
+#. runtime
+msgid "Listing extended"
+msgstr "公告已延期"
+
+#. runtime
+msgid "Listing withdrawn"
+msgstr "公告已撤回"
+
+#. runtime
+msgid "No settings selected"
+msgstr "未选择设置"
+
+#. runtime
+msgid "Not a name: alice or alice@domain"
+msgstr "名称无效，请输入 alice 或 alice@domain"
+
+msgid "Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."
+msgstr "请仅使用自己的备份。确认次数、自动签名和发送方式可能会改变。"
+
+#. runtime
+msgid "Proposed members: {}. Review and save your recipients before writing."
+msgstr "建议的成员：{}。请先核对并保存收件人，再发消息。"
+
+msgid "Restore settings from this file"
+msgstr "从此文件恢复设置"
+
+#. runtime
+msgid "Some members still need the exit notice. Retry to finish leaving."
+msgstr "部分成员尚未收到退出通知。请重试以完成退出。"
+
+#. runtime
+msgid "The name lookup is busy or unavailable."
+msgstr "名称查询繁忙或不可用。"
+
+#. runtime
+msgid "The name service does not know this name."
+msgstr "名称服务找不到该名称。"
+
+#. runtime
+msgid "This name is too long for a contact. Add the key by hand."
+msgstr "此名称过长，请手动添加密钥。"
+
+msgid "Tick your recipients. Each contact decides separately who receives their messages."
+msgstr "请勾选收件人。每位联系人都可以自行选择向谁发送消息。"
+
+#. runtime
+msgid "Use alice or alice@domain."
+msgstr "请输入 alice 或 alice@domain。"
+
+#. runtime
+msgid "Withdrawal not confirmed"
+msgstr "公告撤回尚未确认"

@@ -218,6 +218,8 @@ export component SettingsSaveError inherits VerticalLayout {
 export enum SettingsCategory { appearance, security, network, payments, recovery, updates }
 
 export component SettingsSheet inherits Sheet {
+    in property <bool> auto-on;
+    in property <bool> auto-known;
     callback open(int);
     callback bridges();
     callback relays();
@@ -291,7 +293,7 @@ export component SettingsSheet inherits Sheet {
                     { label: @tr("Appearance"), pane: SettingsCategory.appearance, sign: RowSigns.palette, state: Theme.tint-label + " · " + Settings.language.to-uppercase() },
                     { label: @tr("Security"), pane: SettingsCategory.security, sign: Icons.shield, state: @tr("Password and words") },
                     { label: @tr("Connection"), pane: SettingsCategory.network, sign: RowSigns.network, state: "Tor · " + Lamps.tor },
-                    { label: @tr("Payments"), pane: SettingsCategory.payments, sign: RowSigns.payments, state: Settings.by-hand ? @tr("By hand") : @tr("Auto-receive") },
+                    { label: @tr("Payments"), pane: SettingsCategory.payments, sign: RowSigns.payments, state: root.auto-known ? (@tr("Auto-receive") + " · " + (root.auto-on ? @tr("On") : @tr("Off"))) : "—" },
                     { label: @tr("Recovery"), pane: SettingsCategory.recovery, sign: Icons.key, state: root.has-key ? @tr("key ready") : @tr("no key yet") },
                     { label: @tr("Updates"), pane: SettingsCategory.updates, sign: RowSigns.update, state: root.version },
                 ]: category-button := NavItem {

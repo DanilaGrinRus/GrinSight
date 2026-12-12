@@ -113,11 +113,15 @@ pub(super) fn publication(app: &App) {
         return;
     }
     let contact = m.get_publish_kind() == "people";
-    let text = match (state.as_str(), contact) {
-        ("accepted", true) => tr("My contact is published in the address book of the board", "Мой контакт опубликован в адресной книге доски"),
-        ("accepted", false) => tr("The listing is published", "Объявление опубликовано"),
-        (_, true) => tr("My contact was not published: send it again", "Мой контакт не опубликован: отправьте заново"),
-        (_, false) => tr("The listing was not published: send it again", "Объявление не опубликовано: отправьте заново"),
+    let text = match (state.as_str(), m.get_publish_kind().as_str(), contact) {
+        ("accepted", "withdraw", _) => tr("Listing withdrawn", "Объявление снято"),
+        ("accepted", "extend", _) => tr("Listing extended", "Объявление продлено"),
+        (_, "withdraw", _) => tr("Withdrawal not confirmed", "Снятие объявления не подтверждено"),
+        (_, "extend", _) => tr("Extension not confirmed", "Продление объявления не подтверждено"),
+        ("accepted", _, true) => tr("My contact is published in the address book of the board", "Мой контакт опубликован в адресной книге доски"),
+        ("accepted", _, false) => tr("The listing is published", "Объявление опубликовано"),
+        (_, _, true) => tr("My contact was not published: send it again", "Мой контакт не опубликован: отправьте заново"),
+        (_, _, false) => tr("The listing was not published: send it again", "Объявление не опубликовано: отправьте заново"),
     };
     note(app, if contact { BOOK } else { BOARD }, text, "");
 }
@@ -165,6 +169,8 @@ pub(super) fn wire(app: &App) {
 }
 
 /// A newly opened wallet starts with no notices.
-pub(super) fn forget() {
+pub(super) fn forget(app: &App) {
+    app.global::<Activity>().set_open(-1);
     NOTICES.with(|n| *n.borrow_mut() = Notices::default());
+    show(app);
 }

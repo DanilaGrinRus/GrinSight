@@ -862,7 +862,9 @@ export component Login inherits Rectangle {
                         title: @tr("Connection");
                         why: @tr("Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock.");
                         note: root.tor-way + (root.has-profile && root.live ? "" : " · " + (root.testnet ? "Testnet" : "Mainnet"));
-                        VerticalLayout { alignment: center; login-tor := Btn { enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Connection"); clicked => { root.setup(); } } }
+                        VerticalLayout { alignment: center; login-tor := Btn { enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Connection"); clicked => { root.setup(); } }
+                            Btn { enabled: !root.busy; text: @tr("Tor bridges"); clicked => { root.tor(); } }
+                        }
                     }
                     // one row and one window for both: they are set together (О34)
                     OptionRow {

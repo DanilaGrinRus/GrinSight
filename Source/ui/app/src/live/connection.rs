@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use slint::ComponentHandle;
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -336,6 +336,7 @@ struct Targets {
     relays: Vec<String>,
     peers: String,
     nostr: bool,
+    webtunnel_route: Option<(Mode, Arc<str>)>,
 }
 
 impl Targets {
@@ -348,6 +349,11 @@ impl Targets {
             relays: status.relays.clone(),
             peers: status.peers.clone(),
             nostr: status.nostr,
+            webtunnel_route: match status.route {
+                Route::Tor(mode) if app.global::<crate::ui::Lamps>().get_tor_tone() == 1 =>
+                    Some((mode, status.bridges.clone())),
+                _ => None,
+            },
         })
     }
 
@@ -460,6 +466,18 @@ impl State {
 
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
+    // Refresh also starts from inside the connection state machine.
+    // Keep the lifetime token separate to avoid re-entering STATE.
+    static LOOKUPS: RefCell<Arc<AtomicBool>> = RefCell::new(Arc::new(AtomicBool::new(false)));
+}
+
+fn lookup_token() -> Arc<AtomicBool> {
+    LOOKUPS.with(|token| token.borrow().clone())
+}
+
+fn cancel_lookups() {
+    LOOKUPS.with(|token| token.replace(Arc::new(AtomicBool::new(false))).store(true, Ordering::Release));
+    WEBTUNNEL_AFTER_TOR.store(false, Ordering::Release);
 }
 
 // Release helpers use the same host-approved bridge recipe off the UI thread.
@@ -476,17 +494,6 @@ fn write_preferences(path: &Path, update: impl FnOnce(&mut crate::UiPreferences)
     let mut saved = crate::read_ui_preferences(path)?;
     update(&mut saved);
     crate::sync_settings_directory(&crate::replace_ui_preferences(path, saved)?)
-}
-
-/// 0.5.3B: a default the wallet turns on once by itself (the board, the
-/// exchange): true the first time it is asked, and then never again, so
-/// that a module the owner turned off stays off.
-pub(super) fn first_default(key: &'static str) -> bool {
-    let Some(path) = preference_path() else { return false };
-    if crate::read_ui_preferences(&path).ok().is_some_and(|saved| saved.contains_key(key)) {
-        return false;
-    }
-    write_preferences(&path, |saved| { saved.insert(key, "done".into()); }).is_ok()
 }
 
 fn blocked(path: &Path) -> io::Result<Option<bool>> {
@@ -697,65 +704,136 @@ fn split_webtunnel(text: &str) -> Option<(String, Option<String>)> {
     Some((lines, country))
 }
 
-/// The helper asked for WebTunnel bridges; no longer than `within`, and not
-/// past a cancel. Its output, when it gave bridges.
-fn ask_webtunnel(chain: &Path, args: &[&std::ffi::OsStr], within: Duration, cancelled: &AtomicBool) -> Option<String> {
+/// Acquire before writing a bridge recipe. This also excludes another wallet
+/// window or process sharing the same helper state.
+fn reserve_helper(scratch: &Path, name: &str) -> io::Result<std::fs::File> {
+    let root = scratch.join("connection-check");
+    private_dirs(&root)?;
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true)
+        .open(root.join(name))?;
+    file.try_lock().map_err(io::Error::other)?;
+    Ok(file)
+}
+
+fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut temp = tempfile::NamedTempFile::new_in(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+    temp.write_all(bytes)?;
+    temp.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}
+
+/// Drain while the child runs, including on Windows where a pipe can be
+/// smaller than a valid reply. Do not wait forever for inherited handles.
+fn read_pipe(pipe: impl Read + Send + 'static, limit: u64) -> io::Result<mpsc::Receiver<String>> {
+    let (sender, receiver) = mpsc::sync_channel(1);
+    std::thread::Builder::new().name("lookup-reader".into()).spawn(move || {
+        let mut out = String::new();
+        if pipe.take(limit.saturating_add(1)).read_to_string(&mut out).is_ok() && out.len() as u64 <= limit {
+            let _ = sender.send(out);
+        }
+    })?;
+    Ok(receiver)
+}
+
+fn helper_reply(chain: &Path, args: &[&std::ffi::OsStr], input: Option<&str>, within: Duration,
+    cancelled: &AtomicBool) -> Result<(bool, String, String), &'static str>
+{
+    let began = Instant::now();
+    if cancelled.load(Ordering::Acquire) { return Err("cancelled"); }
     let mut command = Command::new(chain);
-    command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    command.args(args).stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
     }
-    let mut child = command.spawn().ok()?;
-    let began = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                let mut out = String::new();
-                child.stdout.take()?.take(64 * 1024).read_to_string(&mut out).ok()?;
-                // 0.5.3B: why it gave nothing is kept, so that it can be seen
-                let mut why = String::new();
-                if let Some(err) = child.stderr.take() { let _ = err.take(4096).read_to_string(&mut why); }
-                note_webtunnel(args, &format!("exit {} · bridges {} · {}", status.code().unwrap_or(-1),
-                    out.lines().filter(|l| l.trim().starts_with("webtunnel ")).count(), why.trim()));
-                return status.success().then_some(out);
-            }
-            Ok(None) if began.elapsed() < within && !cancelled.load(Ordering::Acquire) => std::thread::sleep(Duration::from_millis(200)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                note_webtunnel(args, if cancelled.load(Ordering::Acquire) { "cancelled" } else { "no answer in time" });
-                return None;
-            }
+    let mut child = command.spawn().map_err(|_| "could not start helper")?;
+    let reply = (|| {
+        let out = read_pipe(child.stdout.take().ok_or("no output")?, 64 * 1024).map_err(|_| "no output")?;
+        let err = read_pipe(child.stderr.take().ok_or("no diagnostics")?, 4096).map_err(|_| "no diagnostics")?;
+        if let Some(name) = input {
+            child.stdin.take().ok_or("no input")?.write_all(name.as_bytes()).map_err(|_| "no input")?;
         }
+        loop {
+            if cancelled.load(Ordering::Acquire) { return Err("cancelled"); }
+            if began.elapsed() >= within { return Err("no answer in time"); }
+            if let Some(status) = child.try_wait().map_err(|_| "helper failed")? {
+                let wait = || within.saturating_sub(began.elapsed()).min(Duration::from_secs(2));
+                let text = out.recv_timeout(wait()).map_err(|_| "invalid output")?;
+                let why = err.recv_timeout(wait()).unwrap_or_default();
+                return Ok((status.success(), text, why));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    })();
+    if reply.is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    reply
+}
+
+/// Never copy arbitrary stderr (paths, names or a private bridge) to disk.
+fn bridge_failure(why: &str) -> &'static str {
+    match why.trim() {
+        "the bridge service could not be reached" => "the bridge service could not be reached",
+        "the bridge service did not answer in time" => "the bridge service did not answer in time",
+        "the bridge service gave an answer that could not be read" => "invalid bridge service response",
+        "the bridge service gave no WebTunnel bridge" => "no WebTunnel bridges returned",
+        _ => "bridge helper failed",
     }
 }
 
-/// 0.5.3B: the last asking for WebTunnel bridges, in a line of the
-/// connection-check folder (its state folder is among the arguments).
-fn note_webtunnel(args: &[&std::ffi::OsStr], what: &str) {
-    let Some(scratch) = preference_path().map(|path| crate::settings_directory(&path).to_path_buf()) else { return };
-    let way = args.get(1).map(|w| w.to_string_lossy().into_owned()).unwrap_or_default();
+/// Background threads have no UI preferences. Pass the actual settings
+/// directory to every lookup, including the automatic connection check.
+fn note_webtunnel(scratch: &Path, way: &str, what: &str) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let line = format!("{now} · {way} · {}\n", what.chars().take(600).collect::<String>().replace('\n', " "));
+    let line = format!("{now} · {way} · {what}\n");
     let path = scratch.join("connection-check").join("webtunnel-last.txt");
-    let _ = std::fs::write(path, line);
+    let _ = write_private(&path, line.as_bytes());
 }
 
-/// 0.5.3: WebTunnel bridges for an attempt that has none: those fetched
-/// lately, or asked of the Tor Project's service through the CDN now.
+/// Explicit and background requests share one state lease. With Tor up,
+/// never silently fall back to a direct CDN request on failure.
+fn ask_webtunnel(chain: &Path, scratch: &Path, route: Option<(Mode, &str)>, country: Option<&str>,
+    cancelled: &AtomicBool) -> Result<String, &'static str>
+{
+    let _lease = reserve_helper(scratch, "webtunnel.lock").map_err(|_| "another bridge request is active")?;
+    let way = if route.is_some() { "tor" } else { "cdn" };
+    let result: Result<String, &'static str> = (|| {
+        let mode = route.map_or(Mode::WebTunnel, |(mode, _)| mode);
+        let state = check_cache(scratch, mode).join("moat");
+        private_dirs(&state).map_err(|_| "cannot open helper folder")?;
+        let file = state.join("bridges.txt");
+        let mut args = vec![std::ffi::OsStr::new("moat-webtunnel"), std::ffi::OsStr::new(way), state.as_os_str()];
+        let within = if let Some((_, bridges)) = route {
+            write_private(&file, bridges.as_bytes()).map_err(|_| "cannot save bridge recipe")?;
+            args.extend([file.as_os_str(), std::ffi::OsStr::new("240")]);
+            if let Some(code) = country.filter(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_lowercase())) {
+                args.push(std::ffi::OsStr::new(code));
+            }
+            Duration::from_secs(260)
+        } else {
+            args.push(std::ffi::OsStr::new("90"));
+            Duration::from_secs(100)
+        };
+        let (ok, out, why) = helper_reply(chain, &args, None, within, cancelled)?;
+        if !ok { return Err(bridge_failure(&why)); }
+        let (lines, country) = split_webtunnel(&out).ok_or("no valid WebTunnel bridges")?;
+        if cancelled.load(Ordering::Acquire) { return Err("cancelled"); }
+        let cache = country.map_or_else(|| lines.clone(), |code| format!("{lines}\ncountry={code}\n"));
+        write_private(&webtunnel_cache(scratch), cache.as_bytes()).map_err(|_| "cannot save bridges")?;
+        Ok(lines)
+    })();
+    note_webtunnel(scratch, way, result.as_ref().err().copied().unwrap_or("bridges saved"));
+    result
+}
+
 fn fetch_webtunnel(targets: &Targets, cancelled: &AtomicBool) -> Option<String> {
-    if let Some((lines, _)) = kept_webtunnel(&targets.scratch) {
-        return Some(lines);
-    }
-    let state = check_cache(&targets.scratch, Mode::WebTunnel).join("moat");
-    private_dirs(&state).ok()?;
-    let out = ask_webtunnel(&targets.chain, &[std::ffi::OsStr::new("moat-webtunnel"), std::ffi::OsStr::new("cdn"), state.as_os_str(), std::ffi::OsStr::new("90")],
-        Duration::from_secs(100), cancelled)?;
-    let (lines, _) = split_webtunnel(&out)?;
-    let _ = std::fs::write(webtunnel_cache(&targets.scratch), out);
-    Some(lines)
+    if let Some((lines, _)) = kept_webtunnel(&targets.scratch) { return Some(lines); }
+    let route = targets.webtunnel_route.as_ref().map(|(mode, text)| (*mode, text.as_ref()));
+    ask_webtunnel(&targets.chain, &targets.scratch, route, None, cancelled).ok()
 }
 
 /// 0.5.3: once Tor works some other way, the WebTunnel bridges are asked
@@ -770,25 +848,15 @@ fn refresh_webtunnel(mode: Mode, bridges: &str) {
     let tried = scratch.join("connection-check").join("webtunnel-tried");
     let recent = std::fs::metadata(&tried).ok().and_then(|m| m.modified().ok()).and_then(|at| at.elapsed().ok())
         .is_some_and(|age| age < Duration::from_secs(24 * 3600));
-    if recent || std::fs::write(&tried, b"").is_err() {
+    if recent || private_dirs(&scratch.join("connection-check")).is_err() || write_private(&tried, b"").is_err() {
         return;
     }
     let country = std::fs::read_to_string(webtunnel_cache(&scratch)).ok()
         .and_then(|text| text.lines().find_map(|line| line.trim().strip_prefix("country=").map(str::to_owned)));
-    let state = check_cache(&scratch, mode).join("moat");
     let bridges = bridges.to_owned();
+    let cancelled = lookup_token();
     let _ = std::thread::Builder::new().name("webtunnel-refresh".into()).spawn(move || {
-        if private_dirs(&state).is_err() { return; }
-        let file = state.join("bridges.txt");
-        if std::fs::write(&file, bridges.as_bytes()).is_err() { return; }
-        let mut args = vec![std::ffi::OsString::from("moat-webtunnel"), "tor".into(), state.clone().into_os_string(), file.into_os_string(), "240".into()];
-        if let Some(country) = country { args.push(country.into()); }
-        let args: Vec<&std::ffi::OsStr> = args.iter().map(std::ffi::OsString::as_os_str).collect();
-        if let Some(out) = ask_webtunnel(&chain, &args, Duration::from_secs(260), &AtomicBool::new(false)) {
-            if split_webtunnel(&out).is_some() {
-                let _ = std::fs::write(webtunnel_cache(&scratch), out);
-            }
-        }
+        let _ = ask_webtunnel(&chain, &scratch, Some((mode, &bridges)), country.as_deref(), &cancelled);
     });
 }
 
@@ -819,7 +887,7 @@ fn webtunnel_words() -> String {
     }
     let last = std::fs::read_to_string(scratch.join("connection-check").join("webtunnel-last.txt")).unwrap_or_default();
     let why = last.splitn(3, " · ").nth(2).map(str::trim).unwrap_or("");
-    if why.is_empty() {
+    if why.is_empty() || why == "bridges saved" {
         return tr("WebTunnel: no bridges kept yet.", "WebTunnel: мостов в запасе пока нет.").to_owned();
     }
     fill(tr("WebTunnel: the last asking gave no bridges: {}", "WebTunnel: последний запрос не дал мостов: {}"), &[&why.chars().take(220).collect::<String>()])
@@ -832,52 +900,77 @@ pub(super) struct Nip05Ask {
     chain: PathBuf,
     state: PathBuf,
     file: PathBuf,
+    _lease: std::fs::File,
+    cancelled: Arc<AtomicBool>,
+}
+
+/// Read the actual saved recipe, not the editor's preview. A damaged or
+/// unreadable file must never quietly turn a bridged route into bare Tor.
+fn saved_tor(path: &Path) -> io::Result<(Mode, Arc<str>)> {
+    let mut text = String::new();
+    match std::fs::File::open(path) {
+        Ok(file) => { file.take((tor::MAX_FILE as u64).saturating_add(1)).read_to_string(&mut text)?; }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    if text.len() > tor::MAX_FILE || text.contains('\0') {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mode = tor::read_text(&text).0;
+    if !text.trim().is_empty() && tor::bridge_lines(&text).next().is_none() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    if mode == Mode::WebTunnel {
+        tor::check_own(&text, mode).map_err(|_| io::ErrorKind::InvalidData)?;
+    }
+    Ok((mode, text.into()))
+}
+
+fn lookup_tor() -> Result<(Mode, Arc<str>), String> {
+    if let Some(route) = selected_tor() { return Ok(route); }
+    if pending() { return Err(tr("Choose a connection first.", "Сначала выберите подключение.").to_owned()); }
+    let path = tor_file().ok_or_else(|| tr("No profile folder", "Нет папки профиля").to_owned())?;
+    saved_tor(&path).map_err(|_| tr("Cannot read the Tor bridges.", "Не удалось прочитать мосты Tor.").to_owned())
 }
 
 pub(super) fn nip05_prepare() -> Result<Nip05Ask, String> {
     let chain = helper("--chain").ok_or_else(|| tr("The chain helper is missing", "Нет помощника цепочки").to_owned())?;
     let scratch = preference_path().map(|path| crate::settings_directory(&path).to_path_buf())
         .ok_or_else(|| tr("No profile folder", "Нет папки профиля").to_owned())?;
+    let (_, bridges) = lookup_tor()?;
+    let lease = reserve_helper(&scratch, "nip05.lock")
+        .map_err(|_| tr("The name lookup is busy or unavailable.", "Поиск имени занят или недоступен.").to_owned())?;
     let state = scratch.join("connection-check").join("nip05");
-    private_dirs(&state).map_err(|e| e.to_string())?;
-    let bridges = selected_tor().map(|(_, recipe)| recipe.to_string()).unwrap_or_default();
     let file = state.join("bridges.txt");
-    std::fs::write(&file, bridges.as_bytes()).map_err(|e| e.to_string())?;
-    Ok(Nip05Ask { chain, state, file })
+    private_dirs(&state).and_then(|()| write_private(&file, bridges.as_bytes()))
+        .map_err(|_| tr("The file could not be written", "Файл не записался").to_owned())?;
+    Ok(Nip05Ask { chain, state, file, _lease: lease, cancelled: lookup_token() })
 }
 
 impl Nip05Ask {
     /// The key the name stands for, and the relays its service names, asked
     /// through a Tor of the chain helper's own. Blocking: for a thread of its own.
     pub(super) fn run(&self, name: &str) -> Result<(String, Vec<String>), String> {
-        let mut command = Command::new(&self.chain);
-        command.args([std::ffi::OsStr::new("nip05"), std::ffi::OsStr::new(name), self.state.as_os_str(), self.file.as_os_str(), std::ffi::OsStr::new("120")])
-            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x08000000);
+        use std::ffi::OsStr;
+        if name.is_empty() || name.len() > 320 || !name.is_ascii() || name.chars().any(char::is_control) {
+            return Err(tr("Not a name: alice or alice@domain", "Укажите имя в виде alice или alice@domain").to_owned());
         }
-        let out = command.output().map_err(|e| e.to_string())?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        let key = text.lines().find_map(|line| line.strip_prefix("key=")).map(str::trim).map(str::to_owned);
+        let args = [OsStr::new("nip05"), OsStr::new("-"), self.state.as_os_str(), self.file.as_os_str(), OsStr::new("120")];
+        let (ok, text, why) = helper_reply(&self.chain, &args, Some(name), Duration::from_secs(125), &self.cancelled)
+            .map_err(|_| tr("The name service did not answer", "Сервис имён не ответил").to_owned())?;
+        let key = text.lines().find_map(|line| line.strip_prefix("key=")).map(str::trim);
         match key {
-            Some(key) if out.status.success() && key.len() == 64 => {
+            Some(key) if ok && key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()) => {
                 let relays = text.lines().filter_map(|line| line.strip_prefix("relay=")).map(|r| r.trim().to_owned()).collect();
-                Ok((key, relays))
+                Ok((key.to_owned(), relays))
             }
-            _ => {
-                let why = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-                Err(if why.is_empty() { tr("The name service did not answer", "Сервис имён не ответил").to_owned() } else { why })
-            }
+            _ => Err(match why.trim() {
+                "not a name: alice or alice@domain" => tr("Not a name: alice or alice@domain", "Укажите имя в виде alice или alice@domain"),
+                "the name service does not know this name" => tr("The name service does not know this name.", "Сервису это имя неизвестно."),
+                _ => tr("The name service did not answer", "Сервис имён не ответил"),
+            }.to_owned()),
         }
     }
-}
-
-/// 0.5.3B: where the contacts found by a Goblin name are kept: a line each,
-/// key, the name as found, when it was last checked.
-pub(super) fn goblin_file() -> Option<PathBuf> {
-    preference_path().map(|path| crate::settings_directory(&path).join("goblin-names.txt"))
 }
 
 /// 0.5.3B: the WebTunnel bridges kept, as lines for the bridge editor.
@@ -886,13 +979,14 @@ pub(super) fn kept_webtunnel_lines() -> Option<String> {
     kept_webtunnel(&scratch).map(|(lines, _)| lines)
 }
 
-/// 0.5.3B: fetched bridges go into the open bridge editor, unless the owner
-/// typed bridges of another kind there.
-fn fill_editor(app: &App) {
-    let Some(lines) = kept_webtunnel_lines() else { return };
-    let own = app.get_tor_own_text();
-    if app.get_sheet() == 12 && (own.trim().is_empty() || own.trim_start().starts_with("webtunnel ")) {
-        app.set_tor_mode(Mode::WebTunnel.index());
+/// Put freshly requested lines only into an empty, still open WebTunnel
+/// editor. A request from the dashboard never fills a later editor.
+fn empty_webtunnel_editor(app: &App) -> bool {
+    app.get_sheet() == 12 && app.get_tor_mode() == Mode::WebTunnel.index() && app.get_tor_own_text().is_empty()
+}
+
+fn fill_editor(app: &App, requested_here: bool, lines: String) {
+    if requested_here && empty_webtunnel_editor(app) {
         app.set_tor_own_text(lines.into());
     }
 }
@@ -901,48 +995,42 @@ fn show_webtunnel(app: &App) {
     app.global::<ConnectionCheck>().set_webtunnel_note(webtunnel_words().into());
 }
 
-/// 0.5.3B: «Get WebTunnel» in the network center: through the CDN, and
-/// through Tor when that gave nothing and Tor works.
 fn fetch_webtunnel_now(app: &App) {
     let check = app.global::<ConnectionCheck>();
-    if check.get_webtunnel_busy() {
-        return;
-    }
+    if check.get_webtunnel_busy() { return; }
     let (Some(chain), Some(scratch)) = (helper("--chain"), preference_path().map(|path| crate::settings_directory(&path).to_path_buf())) else { return };
-    let through_tor = selected_tor().filter(|(mode, _)| *mode != Mode::WebTunnel && *mode != Mode::Own)
-        .filter(|_| app.global::<crate::ui::Lamps>().get_tor_tone() == 1);
+    let through_tor = if app.global::<crate::ui::Lamps>().get_tor_tone() == 1 {
+        match lookup_tor() {
+            Ok(route) => Some(route),
+            Err(why) => { check.set_webtunnel_note(why.into()); return; }
+        }
+    } else { None };
+    let requested_here = empty_webtunnel_editor(app);
+    let cancelled = lookup_token();
     check.set_webtunnel_busy(true);
     check.set_webtunnel_note(tr("WebTunnel: asking the Tor Project for bridges…", "WebTunnel: запрашиваю мосты у Tor Project…").into());
     let weak = app.as_weak();
-    let _ = std::thread::Builder::new().name("webtunnel-now".into()).spawn(move || {
-        let state = check_cache(&scratch, Mode::WebTunnel).join("moat");
-        let mut got = false;
-        if private_dirs(&state).is_ok() {
-            let cdn = [std::ffi::OsStr::new("moat-webtunnel"), std::ffi::OsStr::new("cdn"), state.as_os_str(), std::ffi::OsStr::new("90")];
-            if let Some(out) = ask_webtunnel(&chain, &cdn, Duration::from_secs(100), &AtomicBool::new(false)) {
-                if split_webtunnel(&out).is_some() {
-                    got = std::fs::write(webtunnel_cache(&scratch), out).is_ok();
+    let worker = std::thread::Builder::new().name("webtunnel-now".into()).spawn(move || {
+        let route = through_tor.as_ref().map(|(mode, recipe)| (*mode, recipe.as_ref()));
+        let result = ask_webtunnel(&chain, &scratch, route, None, &cancelled);
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            let check = app.global::<ConnectionCheck>();
+            check.set_webtunnel_busy(false);
+            if cancelled.load(Ordering::Acquire) { return; }
+            if !preference_path().is_some_and(|path| crate::settings_directory(&path) == scratch) { return; }
+            match result {
+                Ok(lines) => {
+                    show_webtunnel(&app);
+                    fill_editor(&app, requested_here, lines);
                 }
+                Err(why) => check.set_webtunnel_note(fill(tr("WebTunnel: the last asking gave no bridges: {}", "WebTunnel: последний запрос не дал мостов: {}"), &[why]).into()),
             }
-        }
-        if let (false, Some((mode, bridges))) = (got, through_tor) {
-            let state = check_cache(&scratch, mode).join("moat");
-            let file = state.join("bridges.txt");
-            if private_dirs(&state).is_ok() && std::fs::write(&file, bridges.as_bytes()).is_ok() {
-                let args = [std::ffi::OsStr::new("moat-webtunnel"), std::ffi::OsStr::new("tor"), state.as_os_str(), file.as_os_str(), std::ffi::OsStr::new("240")];
-                if let Some(out) = ask_webtunnel(&chain, &args, Duration::from_secs(260), &AtomicBool::new(false)) {
-                    if split_webtunnel(&out).is_some() {
-                        let _ = std::fs::write(webtunnel_cache(&scratch), out);
-                    }
-                }
-            }
-        }
-        let _ = weak.upgrade_in_event_loop(|app| {
-            app.global::<ConnectionCheck>().set_webtunnel_busy(false);
-            show_webtunnel(&app);
-            fill_editor(&app);
         });
     });
+    if worker.is_err() {
+        check.set_webtunnel_busy(false);
+        check.set_webtunnel_note(tr("Could not start the bridge request.", "Не удалось запустить запрос мостов.").into());
+    }
 }
 
 fn start_probe(targets: Targets, attempt: Attempt, bridges: Arc<str>) -> io::Result<Probe> {
@@ -1313,6 +1401,7 @@ pub(super) fn stop(app: &App) {
 }
 
 pub(super) fn leave() {
+    cancel_lookups();
     if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }
     cancel_checks();
     STATE.with(|state| {
@@ -1352,6 +1441,7 @@ fn publish_release_recipe() {
 }
 
 pub(super) fn forget_host(app: &App) {
+    cancel_lookups();
     if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }
     STATE.with(|state| *state.borrow_mut() = State::default());
     let check = app.global::<ConnectionCheck>();
@@ -1762,6 +1852,7 @@ pub(super) fn show(app: &App) {
 }
 
 pub(super) fn wire(app: &App, status: Option<HostStatus>) {
+    cancel_lookups();
     if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }
     STATE.with(|state| *state.borrow_mut() = State::default());
     let check = app.global::<ConnectionCheck>();
@@ -1874,6 +1965,78 @@ mod tests {
     use crate::checked::{Checked, TestResult};
 
     const WEBTUNNEL: &str = "webtunnel [2001:db8::1]:443 7DD62766BF2052432051D7B7E08A22F7E34A4543 url=https://example.org/bridge ver=0.0.1";
+
+    #[test]
+    fn name_lookup_reserves_the_folder_and_keeps_saved_bridges() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let profile = dir.path().join("profile");
+        let bridge_file = tor::file(&profile).checked()?;
+        tor::save(&bridge_file, Mode::WebTunnel, WEBTUNNEL)?.checked()?;
+        let helper = dir.path().join("node");
+        std::fs::write(&helper, [])?;
+        with(|f| {
+            f.profile = Some(profile);
+            f.base_args = vec!["--chain".into(), helper.to_string_lossy().into_owned()];
+            f.network_settings.path = Some(dir.path().join("ui.txt"));
+        });
+        let first = nip05_prepare()?;
+        assert_eq!(std::fs::read(&first.file)?, std::fs::read(&bridge_file)?);
+        tor::save(&bridge_file, Mode::Direct, "")?.checked()?;
+        assert!(nip05_prepare().is_err());
+        assert!(std::fs::read_to_string(&first.file)?.contains(WEBTUNNEL));
+        leave();
+        assert!(first.cancelled.load(Ordering::Acquire));
+        assert!(!lookup_token().load(Ordering::Acquire));
+        drop(first);
+        assert_eq!(std::fs::read(nip05_prepare()?.file)?, Vec::<u8>::new());
+        std::fs::write(&bridge_file, b"# GrinSight: webtunnel\n")?;
+        assert!(nip05_prepare().is_err());
+        std::fs::write(&bridge_file, [0xff])?;
+        assert!(nip05_prepare().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_background_webtunnel_failure_is_private_and_visible() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let scratch = dir.path().to_path_buf();
+        let lease = reserve_helper(&scratch, "webtunnel.lock")?;
+        assert!(reserve_helper(&scratch, "webtunnel.lock").is_err());
+        drop(lease);
+        let worker = std::thread::spawn(move || {
+            ask_webtunnel(&scratch.join("absent"), &scratch, Some((Mode::WebTunnel, WEBTUNNEL)), None, &AtomicBool::new(false))
+        });
+        assert_eq!(worker.join().map_err(|_| "worker failed")?, Err("could not start helper"));
+        let report = std::fs::read_to_string(dir.path().join("connection-check").join("webtunnel-last.txt"))?;
+        assert!(report.contains(" · tor · could not start helper"));
+        assert!(!report.contains("example.org"));
+        assert!(!bridge_failure(WEBTUNNEL).contains("example.org"));
+        Ok(())
+    }
+
+    #[test]
+    fn fetching_bridges_preserves_edits_and_other_modes() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        app.set_sheet(12);
+        app.set_tor_mode(Mode::WebTunnel.index());
+        app.set_tor_own_text("webtunnel draft".into());
+        fill_editor(&app, true, WEBTUNNEL.into());
+        assert_eq!(app.get_tor_own_text().as_str(), "webtunnel draft");
+        app.set_tor_own_text("".into());
+        app.set_tor_mode(Mode::Own.index());
+        fill_editor(&app, true, WEBTUNNEL.into());
+        assert!(app.get_tor_own_text().is_empty());
+        assert_eq!(app.get_tor_mode(), Mode::Own.index());
+        app.set_tor_mode(Mode::WebTunnel.index());
+        fill_editor(&app, false, WEBTUNNEL.into());
+        assert!(app.get_tor_own_text().is_empty());
+        fill_editor(&app, true, WEBTUNNEL.into());
+        assert_eq!(app.get_tor_own_text().as_str(), WEBTUNNEL);
+        Ok(())
+    }
 
     #[test]
     fn first_setup_after_consent_probes_the_private_webtunnel_saved_on_disk() -> Result<(), Box<dyn std::error::Error>> {
@@ -2136,6 +2299,7 @@ mod tests {
         let check = Check {
             targets: Targets {
                 chain: PathBuf::new(), transport: None, scratch: PathBuf::new(), network: "test",
+                webtunnel_route: None,
                 relays: vec!["wss://first.invalid".into(), "wss://second.invalid".into()], peers: String::new(), nostr,
             },
             own: String::new(),

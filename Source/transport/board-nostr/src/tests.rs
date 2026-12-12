@@ -31,12 +31,19 @@ fn optional_place_accepts_empty_absent_and_filled_values() -> Result<(), Box<dyn
 
 #[tokio::test]
 async fn unavailable_relay_cannot_report_an_empty_feed() -> Result<(), Box<dyn std::error::Error>> {
+    let mut board = local_board().await?;
+    let reply = board.feed(false,None).await;
+    assert!(matches!(reply, Response::Error { code:ErrorCode::Unavailable }));
+    Ok(())
+}
+
+async fn local_board() -> Result<Board, std::io::Error> {
     let reserved = std::net::TcpListener::bind("127.0.0.1:0")?;
     let port = reserved.local_addr()?.port();
     drop(reserved);
     let key = Keys::generate();
     let record = EventBuilder::new(RECORD_KIND, r#"{"name":"Local","rules":"Synthetic","relays":[]}"#)
-        .tag(Tag::identifier("grinsight-board-test")).sign_with_keys(&key)?;
+        .tag(Tag::identifier("grinsight-board-test")).sign_with_keys(&key).map_err(|_| err())?;
     let config = Config {
         route: Route::Direct,
         data_dir: std::env::temp_dir().to_string_lossy().into_owned(),
@@ -47,9 +54,47 @@ async fn unavailable_relay_cannot_report_an_empty_feed() -> Result<(), Box<dyn s
             revoked: vec![], identifier: "grinsight-board-test".into(),
         },
     };
-    let mut board = Board::start(config).await.map_err(std::io::Error::other)?;
-    let reply = board.feed(false,None).await;
-    assert!(matches!(reply, Response::Error { code:ErrorCode::Unavailable }));
+    Board::start(config).await.map_err(std::io::Error::other)
+}
+
+#[tokio::test]
+async fn silent_and_refusing_relays_keep_a_bounded_retry() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    for refuse in [true, false] {
+        let mut board = local_board().await?;
+        let (listener, _, writer) = open().await?;
+        board.interact = writer;
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await?;
+            let mut ws = accept_async(stream).await?;
+            let mut attempts = Vec::new();
+            while let Some(frame) = ws.next().await {
+                // The SDK can send a WebSocket ping before the first EVENT.
+                let Frame::Text(raw) = frame? else { continue };
+                let value: serde_json::Value = serde_json::from_str(&raw)?;
+                if value[0] != "EVENT" { continue; }
+                attempts.push(Instant::now());
+                if !refuse { break; }
+                let no = serde_json::json!(["OK", value[1]["id"], false, "error: try later"]);
+                ws.send(Frame::Text(no.to_string().into())).await?;
+                if attempts.len() == 2 { break; }
+            }
+            if !refuse { tokio::time::sleep(Duration::from_secs(2)).await; }
+            Ok::<_, Box<dyn std::error::Error + Send + Sync>>(attempts)
+        });
+        board.interact.connect().await;
+        board.interact.wait_for_connection(LOOK_BUDGET).await;
+        let event = read_listing(&Keys::generate(), "retry", Timestamp::now().as_secs(), false)?;
+        let budget = if refuse { Duration::from_secs(11) } else { Duration::from_millis(500) };
+        let result = tokio::time::timeout(budget + Duration::from_secs(1),
+            board.send_everywhere(event, Instant::now().checked_add(budget))).await?;
+        assert!(result == Delivery::Unknown);
+        assert_eq!(board.resend.len(), 1);
+        let attempts = tokio::time::timeout(Duration::from_secs(4), server).await???;
+        if refuse {
+            assert_eq!(attempts.len(), 2);
+            assert!(attempts[1].duration_since(attempts[0]) >= Duration::from_millis(1900));
+        } else { assert_eq!(attempts.len(), 1); }
+    }
     Ok(())
 }
 

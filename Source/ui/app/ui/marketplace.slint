@@ -120,6 +120,10 @@ export struct OrderDraft {
 export global Marketplace {
     // 0.5.3B: what the last publication was ("people" my contact, else a listing), and sending it again
     in-out property <string> publish-kind;
+    in-out property <string> retry-text;
+    out property <bool> edit-result: root.publish-kind == "withdraw" || root.publish-kind == "extend";
+    out property <string> accepted-text: root.publish-kind == "withdraw" ? @tr("Listing withdrawn")
+        : root.publish-kind == "extend" ? @tr("Listing extended") : @tr("Published: a relay confirmed it.");
     callback publish-again();
     in-out property <bool> board-available;
     in-out property <bool> board-enabled;
@@ -1250,7 +1254,7 @@ export component BoardPanel inherits Card {
             MarketText { text: @tr("Publishing: proof of work, then the relays. Over Tor it takes up to a minute."); color: Theme.accent; horizontal-stretch: 1; vertical-alignment: center; }
             Btn { text: @tr("Cancel"); size: S; enabled: !Marketplace.board-requesting; clicked => { Marketplace.board-action("cancel", "", false); } }
         }
-        if Marketplace.publish-state == "accepted": MarketText { text: @tr("Published: a relay confirmed it."); color: Theme.state-ok; }
+        if Marketplace.publish-state == "accepted": MarketText { text: Marketplace.accepted-text; color: Theme.state-ok; }
         if Marketplace.publish-state == "unknown": HorizontalLayout {
             spacing: 8px;
             MarketText { text: @tr("Publication is unconfirmed. Check My listings before publishing again."); color: Theme.warn; horizontal-stretch: 1; vertical-alignment: center; }
@@ -1415,7 +1419,7 @@ export component BoardCompose inherits Sheet {
         MarketText { text: @tr("Publishing: proof of work, then the relays. Over Tor it takes up to a minute."); color: Theme.accent; }
         Btn { text: @tr("Cancel"); enabled: !Marketplace.board-requesting; clicked => { Marketplace.board-action("cancel", "", false); } }
     }
-    if Marketplace.publish-state == "accepted": MarketText { text: @tr("Published: a relay confirmed it."); color: Theme.state-ok; }
+    if Marketplace.publish-state == "accepted": MarketText { text: Marketplace.accepted-text; color: Theme.state-ok; }
     if Marketplace.publish-state == "unknown": VerticalLayout {
         spacing: 8px;
         MarketText { text: @tr("Publication is unconfirmed. Check My listings before publishing again."); color: Theme.warn; }

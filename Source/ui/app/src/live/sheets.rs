@@ -439,7 +439,7 @@ pub(super) fn wire_sheets(app: &App) {
     let weak = app.as_weak();
     app.on_out_tor(move || {
         let Some(app) = weak.upgrade() else { return };
-        if app.get_sheet() != 2 || !app.get_out_can_tor() { return; }
+        if app.get_sheet() != 2 || app.get_sheet_busy() || !app.get_out_can_tor() { return; }
         let Some(flow) = with(|f| f.send.clone()) else { return sheet_error(&app, tr("No payment to send", "Нет платежа для отправки")) };
         let Some(client) = client() else { return };
         app.set_sheet_busy(true);
@@ -470,11 +470,14 @@ pub(super) fn wire_sheets(app: &App) {
         if !line.tor_failed || line.operation_id.is_empty() { return; }
         let Some(client) = client() else { return };
         let op = line.operation_id.to_string();
+        if !with(|f| f.tor_retries.insert(op.clone())) { return; }
+        let pending = op.clone();
         app.global::<crate::ui::OpCancel>().set_error(SharedString::new());
         spawn(
             &app,
             move || client.call("paycore.onion.send", json!({ "op": op }), QUICK),
             move |app, out| {
+                with(|f| f.tor_retries.remove(&pending));
                 if let Err(e) = out {
                     app.global::<crate::ui::OpCancel>().set_error(say_tor(&e).into());
                 }

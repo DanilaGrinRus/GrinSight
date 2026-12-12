@@ -11,6 +11,10 @@ pub(crate) const WEB: &str = "https://danilagrinrus.github.io/GrinSight/c/#";
 pub(crate) const APP: &str = "grinsight:contact?";
 const ANDROID_AUTHORITY: &str = "grinsight://contact?";
 const NAME_MAX: usize = 40;
+// Local aliases have a byte limit in the wallet journal. Public links keep
+// their own, shorter character limit, including those opened by Android.
+const ALIAS_BYTES: usize = 64;
+enum Purpose { Public, Book }
 pub(crate) const LINK_MAX: usize = 1024;
 const PASTE_MAX: usize = 16 * 1024;
 const BECH32_CHARS: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
@@ -37,17 +41,28 @@ pub(crate) enum Error {
 /// 0.5.0: the card as the app's own text, the same fields as the website's
 /// links of 0.4.9.
 pub(crate) fn card_text(name: &str, key: &str, grin: &str, testnet: bool) -> Option<String> {
-    Some(format!("{APP}{}", fields(name, key, grin, testnet)?))
+    Some(format!("{APP}{}", fields(name, key, grin, testnet, Purpose::Public)?))
+}
+
+pub(crate) fn book_card_text(name: &str, key: &str, grin: &str, testnet: bool) -> Option<String> {
+    Some(format!("{APP}{}", fields(name, key, grin, testnet, Purpose::Book)?))
+}
+
+pub(crate) fn book_card(text: &str, testnet: bool) -> Result<Card, Error> {
+    match text.strip_prefix(APP) {
+        Some(query) => link(query, testnet, Purpose::Book),
+        None => paste(text, testnet),
+    }
 }
 
 /// The website's link of 0.4.9, for the tests that a pasted one is read.
 #[cfg(test)]
 pub(crate) fn web_link(name: &str, key: &str, grin: &str, testnet: bool) -> Option<String> {
-    Some(format!("{WEB}{}", fields(name, key, grin, testnet)?))
+    Some(format!("{WEB}{}", fields(name, key, grin, testnet, Purpose::Public)?))
 }
 
-fn fields(name: &str, key: &str, grin: &str, testnet: bool) -> Option<String> {
-    let name = card_name(name).ok()?;
+fn fields(name: &str, key: &str, grin: &str, testnet: bool, purpose: Purpose) -> Option<String> {
+    let name = card_name(name, purpose).ok()?;
     let (key, _) = nostr_public_key(key)?;
     let mut fields = form_urlencoded::Serializer::new(String::new());
     fields.append_pair("v", "1").append_pair("n", &name).append_pair("k", &key);
@@ -60,7 +75,7 @@ fn fields(name: &str, key: &str, grin: &str, testnet: bool) -> Option<String> {
 
 pub(crate) fn app_link(text: &str, testnet: bool) -> Result<Card, Error> {
     let query = text.strip_prefix(APP).or_else(|| text.strip_prefix(ANDROID_AUTHORITY)).ok_or(Error::Invalid)?;
-    link(query, testnet)
+    link(query, testnet, Purpose::Public)
 }
 
 pub(crate) fn paste(text: &str, testnet: bool) -> Result<Card, Error> {
@@ -72,7 +87,7 @@ pub(crate) fn paste(text: &str, testnet: bool) -> Result<Card, Error> {
         return app_link(text, testnet);
     }
     if let Some(query) = text.strip_prefix(WEB) {
-        return link(query, testnet);
+        return link(query, testnet, Purpose::Public);
     }
     let mut key = None;
     let mut grin = None;
@@ -96,7 +111,7 @@ pub(crate) fn paste(text: &str, testnet: bool) -> Result<Card, Error> {
     Ok(Card { name: None, key: key.ok_or(Error::Invalid)?, address: grin })
 }
 
-fn link(query: &str, testnet: bool) -> Result<Card, Error> {
+fn link(query: &str, testnet: bool, purpose: Purpose) -> Result<Card, Error> {
     if query.len() > LINK_MAX || !query.bytes().all(|byte| byte.is_ascii_graphic() && byte != b'#') {
         return Err(Error::Invalid);
     }
@@ -119,7 +134,7 @@ fn link(query: &str, testnet: bool) -> Result<Card, Error> {
         return Err(Error::Invalid);
     }
     Ok(Card {
-        name: Some(card_name(name.as_deref().ok_or(Error::Invalid)?)?),
+        name: Some(card_name(name.as_deref().ok_or(Error::Invalid)?, purpose)?),
         key: key.as_deref().and_then(nostr_public_key).ok_or(Error::Invalid)?.0,
         address: grin.as_deref().map(|address| wallet_address(address, testnet)).transpose()?,
     })
@@ -143,11 +158,16 @@ fn decode(encoded: &str) -> Result<String, Error> {
     String::from_utf8(output).map_err(|_| Error::Invalid)
 }
 
-fn card_name(input: &str) -> Result<String, Error> {
-    if input.chars().count() > NAME_MAX || input.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')) {
+fn card_name(input: &str, purpose: Purpose) -> Result<String, Error> {
+    let limit = match purpose {
+        Purpose::Public => NAME_MAX,
+        Purpose::Book if input.len() <= ALIAS_BYTES => ALIAS_BYTES,
+        Purpose::Book => return Err(Error::Invalid),
+    };
+    if input.chars().count() > limit || input.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')) {
         return Err(Error::Invalid);
     }
-    let name = foreign_line(input, NAME_MAX).text;
+    let name = foreign_line(input, limit).text;
     if name.is_empty() { Err(Error::Invalid) } else { Ok(name) }
 }
 

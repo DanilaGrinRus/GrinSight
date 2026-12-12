@@ -30,6 +30,14 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
     let Some(within) = secs.parse::<u64>().ok().filter(|s| (10..=600).contains(s)).map(Duration::from_secs) else {
         return std::process::ExitCode::from(2);
     };
+    // The wallet uses stdin so a contact's name never appears on a command line.
+    let mut input = String::new();
+    let name = if name == "-" {
+        if std::io::stdin().take(321).read_to_string(&mut input).is_err() || input.len() > 320 {
+            return std::process::ExitCode::from(2);
+        }
+        input.as_str()
+    } else { name.as_str() };
     match ask(name, state.as_ref(), bridges.as_ref(), within) {
         Ok(found) => {
             println!("key={}", found.key);

@@ -100,47 +100,20 @@ pub(crate) fn start() {
     TIMER.with(|timer| timer.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(1), adopt_windows));
 }
 
-/// 0.5.3B: a failure below Rust (a stack overflow, memory not ours) ends the
-/// program without a word. Its code and the place, as an offset into this
-/// program's file, are written next to a Rust failure.
+// Do not run a first-chance handler on an exhausted stack. Windows owns
+// stack overflow reporting. Only record the exception code for other faults.
 pub(crate) fn watch_crashes() {
-    use windows::Win32::System::Diagnostics::Debug::{AddVectoredExceptionHandler, SetUnhandledExceptionFilter};
-    unsafe {
-        let _ = AddVectoredExceptionHandler(0, Some(first_look));
-        let _ = SetUnhandledExceptionFilter(Some(last_look));
-    }
-}
-
-const STACK_OVERFLOW: u32 = 0xC000_00FD;
-
-unsafe extern "system" fn first_look(info: *mut windows::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
-    // a stack overflow never reaches the last look: it is written here
-    let code = unsafe { info.as_ref().and_then(|i| i.ExceptionRecord.as_ref()).map(|r| r.ExceptionCode.0 as u32) };
-    if code == Some(STACK_OVERFLOW) {
-        unsafe { crashed(info) };
-    }
-    0 // look on
+    use windows::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter;
+    unsafe { let _ = SetUnhandledExceptionFilter(Some(last_look)); }
 }
 
 unsafe extern "system" fn last_look(info: *const windows::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
-    unsafe { crashed(info) };
-    0 // the system ends the program as it would
-}
-
-static CRASHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-unsafe fn crashed(info: *const windows::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) {
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    if CRASHED.swap(true, std::sync::atomic::Ordering::SeqCst) { return; }
-    let Some(record) = (unsafe { info.as_ref().and_then(|i| i.ExceptionRecord.as_ref()) }) else { return };
+    let Some(record) = (unsafe { info.as_ref().and_then(|i| i.ExceptionRecord.as_ref()) }) else { return 0 };
     let code = record.ExceptionCode.0 as u32;
-    let at = record.ExceptionAddress as usize;
-    let base = unsafe { GetModuleHandleW(windows::core::PCWSTR::null()) }.map(|m| m.0 as usize).unwrap_or(0);
-    let place = if base != 0 && at >= base && at - base < 0x1000_0000 { format!("GrinSight.exe+0x{:x}", at - base) } else { format!("0x{at:x}") };
-    let thread = std::thread::current().name().unwrap_or("?").to_owned();
-    let text = format!("GrinSight {} · native failure 0x{code:08X} at {place} · thread {thread}\n", crate::APP_VERSION);
-    let file = crate::failure_file();
-    let _ = std::fs::write(&file, text.as_bytes());
+    static CRASHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if code == 0xC000_00FD || CRASHED.swap(true, std::sync::atomic::Ordering::Relaxed) { return 0; }
+    crate::record_failure(&format!("GrinSight {} native failure 0x{code:08X}\n", crate::APP_VERSION));
+    0
 }
 
 #[cfg(test)]

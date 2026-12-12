@@ -1425,6 +1425,11 @@ impl Host {
                 Ok(line) => return line,
                 Err(e) => Err(e),
             },
+            // Verify against the active profile without returning any secret.
+            "host.profile.verify_password" if self.runner.is_some() => password(&p.password, "password")
+                .and_then(|pass| self.profile_for_session(&pass))
+                .map(|_| json!({})),
+            "host.profile.verify_password" => Err(fail(-32040, "locked", "")),
             "host.profile.mnemonic" => {
                 let shown = password(&p.password, "password")
                     .and_then(|pass| self.profile_for_session(&pass))

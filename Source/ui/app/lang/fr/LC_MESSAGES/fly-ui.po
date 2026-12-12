@@ -1955,9 +1955,6 @@ msgstr "À travers Snowflake — quand obfs4 ne passe pas"
 msgid "Through built-in obfs4 bridges — the first thing to try"
 msgstr "Grâce aux ponts obfs4 intégrés — la première chose à essayer"
 
-msgid "Through my own bridges"
-msgstr "Par mes propres ponts"
-
 #. runtime
 msgid "Through your own bridges: {}"
 msgstr "Par vos propres ponts : {}"
@@ -4596,9 +4593,6 @@ msgstr "Activer les petites annonces"
 msgid "Enable exchange via OrkoSwap"
 msgstr "Activer l’échange via OrkoSwap"
 
-msgid "Enable module"
-msgstr "Activer le module"
-
 #. runtime
 msgid "Enable the listener and enter an invitation address first."
 msgstr "Activez d’abord l’écouteur et renseignez une adresse d’invitation."
@@ -7077,15 +7071,6 @@ msgstr "Les petites annonces sont activées."
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "Le portefeuille a d’abord besoin d’une clé de messages : grâce à elle, on peut vous écrire."
 
-msgid "The exchange is not available in this version."
-msgstr "La bourse n’est pas disponible dans cette version."
-
-msgid "The exchange is on."
-msgstr "La bourse est activée."
-
-msgid "The board and the exchange can be turned off at any time in Settings, Connection."
-msgstr "Le tableau et la bourse peuvent être désactivés à tout moment dans Réglages, Connexion."
-
 msgid "All set"
 msgstr "Tout est prêt"
 
@@ -7532,9 +7517,6 @@ msgstr "Des annonces pour acheter et vendre en Grin. Vous pouvez passer cette é
 
 msgid "Listings on the board are public."
 msgstr "Les annonces du tableau sont publiques."
-
-msgid "A separate module to exchange Grin for other coins. You can skip this."
-msgstr "Un module à part pour échanger des Grin contre d’autres monnaies. Vous pouvez passer cette étape."
 
 msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
 msgstr "Nous ne pouvons pas savoir qui l’utilise ni où. Vérifiez vous-même les lois sur les échanges et le commerce de votre pays."
@@ -8490,9 +8472,6 @@ msgstr "Membres et nom"
 msgid "Save and tell the members"
 msgstr "Enregistrer et prévenir les membres"
 
-msgid "Leave the group? The members get a notice, and the group goes from your list."
-msgstr "Quitter le groupe ? Les membres reçoivent un avis et le groupe disparaît de votre liste."
-
 msgid "not in this build"
 msgstr "absent de cette version"
 
@@ -8501,9 +8480,6 @@ msgstr "Quitter le groupe"
 
 msgid "I2P: being made"
 msgstr "I2P : en cours"
-
-msgid "The members get a notice with the new name and members. Members who are not your contacts stay in the group."
-msgstr "Les membres reçoivent un avis avec le nouveau nom et les membres. Ceux qui ne sont pas vos contacts restent dans le groupe."
 
 msgid "Leave"
 msgstr "Quitter"
@@ -8540,9 +8516,6 @@ msgstr "Les annonces sont désactivées"
 
 msgid "Nothing yet in this session."
 msgstr "Rien encore dans cette session."
-
-msgid "Notices off"
-msgstr "Avis désactivés"
 
 msgid "Journal: listings"
 msgstr "Journal : annonces"
@@ -8665,3 +8638,101 @@ msgstr "{} : le nom pointe maintenant vers une autre clé. Votre contact garde l
 #. runtime
 msgid "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was."
 msgstr "Ce portefeuille n'a plus de clé standard pour une nouvelle sortie (m/0/0/n s'arrête à 65535) : il ne peut ni rendre la monnaie, ni regrouper des sorties, ni recevoir. Rien n'a été modifié ; l'argent est là où il était."
+
+#. runtime
+msgid "A contact could not be saved. Check the names and addresses."
+msgstr "Impossible d’enregistrer un contact. Vérifiez les noms et les adresses."
+
+#. runtime
+msgid "Cannot read the Tor bridges."
+msgstr "Impossible de lire les ponts Tor."
+
+msgid "Check My listings"
+msgstr "Vérifiez « Mes annonces »"
+
+#. runtime
+msgid "Choose a connection first."
+msgstr "Choisissez d’abord une connexion."
+
+#. runtime
+msgid "Contacts changed. Open the list again."
+msgstr "Les contacts ont changé. Rouvrez la liste."
+
+msgid "Copy text"
+msgstr "Copier le texte"
+
+#. runtime
+msgid "Could not save the exit in this wallet"
+msgstr "Impossible d’enregistrer votre départ dans ce portefeuille."
+
+#. runtime
+msgid "Could not start the bridge request."
+msgstr "Impossible de lancer la demande de ponts."
+
+#. runtime
+msgid "Could not start the search."
+msgstr "Impossible de démarrer la recherche."
+
+#. runtime
+msgid "Enter the wallet password"
+msgstr "Saisissez le mot de passe du portefeuille"
+
+#. runtime
+msgid "Extension not confirmed"
+msgstr "Prolongation non confirmée"
+
+msgid "Leave the group? Only members in your contacts can be notified."
+msgstr "Quitter le groupe ? Seuls les membres de vos contacts peuvent être avertis."
+
+#. runtime
+msgid "Listing extended"
+msgstr "Annonce prolongée"
+
+#. runtime
+msgid "Listing withdrawn"
+msgstr "Annonce retirée"
+
+#. runtime
+msgid "No settings selected"
+msgstr "Aucun réglage sélectionné"
+
+#. runtime
+msgid "Not a name: alice or alice@domain"
+msgstr "Nom invalide. Exemple : alice ou alice@domain"
+
+msgid "Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."
+msgstr "Utilisez uniquement votre sauvegarde. Le seuil de confirmations, la signature automatique et le mode d’envoi peuvent changer."
+
+#. runtime
+msgid "Proposed members: {}. Review and save your recipients before writing."
+msgstr "Membres proposés : {}. Vérifiez et enregistrez les destinataires avant d’écrire."
+
+msgid "Restore settings from this file"
+msgstr "Restaurer les réglages de ce fichier"
+
+#. runtime
+msgid "Some members still need the exit notice. Retry to finish leaving."
+msgstr "Certains membres n’ont pas encore été avisés de votre départ. Réessayez pour terminer."
+
+#. runtime
+msgid "The name lookup is busy or unavailable."
+msgstr "Recherche de nom en cours ou indisponible."
+
+#. runtime
+msgid "The name service does not know this name."
+msgstr "Le service ne connaît pas ce nom."
+
+#. runtime
+msgid "This name is too long for a contact. Add the key by hand."
+msgstr "Ce nom est trop long. Ajoutez la clé manuellement."
+
+msgid "Tick your recipients. Each contact decides separately who receives their messages."
+msgstr "Cochez vos destinataires. Chaque contact choisit à qui envoyer ses messages."
+
+#. runtime
+msgid "Use alice or alice@domain."
+msgstr "Utilisez alice ou alice@domain."
+
+#. runtime
+msgid "Withdrawal not confirmed"
+msgstr "Retrait de l’annonce non confirmé"

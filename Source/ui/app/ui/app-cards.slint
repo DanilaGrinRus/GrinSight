@@ -1119,7 +1119,10 @@ export component ContactsSheet inherits Sheet {
     in property <bool> book-good;
     // 0.5.3 (D3): and the message key, for the wallet's password
     callback export-book(bool, bool, string, bool, string);
-    callback import-book(string, string, string);
+    callback import-book(string, string, string, bool);
+    property <bool> take-settings;
+    changed book-text => { root.take-settings = false; }
+    changed book-mode => { root.take-settings = false; root.book-password = ""; root.book-wallet-password = ""; }
     property <int> book-mode;
     property <bool> book-messages;
     property <bool> book-self;
@@ -1244,6 +1247,8 @@ export component ContactsSheet inherits Sheet {
         Heading { text: @tr("Bring an address book"); font-size: 15px; }
         Muted { text: @tr("Paste the text of the file, or take it from the wallet’s folder. Contacts the wallet has stay as they are; messages come back marked “from the archive”."); font-size: 12px; }
         TextBox { label: @tr("Text of the book"); with-files: true; text <=> root.book-text; box-height: 110px; }
+        Choice { text: @tr("Restore settings from this file"); chosen: root.take-settings; clicked => { root.take-settings = !root.take-settings; } }
+        if root.take-settings: Muted { text: @tr("Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."); font-size: 12px; }
         Field { label: @tr("Password of the file, if it has one"); secret: true; text <=> root.book-password; input-height: 42px; }
         // 0.5.3 (D3): a sealed book may carry a message key; it is put into this wallet only for its password
         Field {
@@ -1257,7 +1262,7 @@ export component ContactsSheet inherits Sheet {
             spacing: 8px;
             Btn {
                 kind: primary; busy: root.book-busy; busy-text: @tr("Saving…"); text: @tr("Bring the book"); horizontal-stretch: 1;
-                clicked => { if (!root.book-busy) { root.import-book(root.book-text, root.book-password, root.book-wallet-password); root.book-password = ""; root.book-wallet-password = ""; } }
+                clicked => { if (!root.book-busy) { root.import-book(root.book-text, root.book-password, root.book-wallet-password, root.take-settings); root.take-settings = false; root.book-password = ""; root.book-wallet-password = ""; } }
             }
             Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-mode = 0; root.book-password = ""; root.book-wallet-password = ""; root.book-text = ""; } }
         }

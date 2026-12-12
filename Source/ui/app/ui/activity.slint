@@ -27,7 +27,6 @@ export global Activity {
     // a kind of notice opened: its notices are seen, and put in `journal`
     callback seen(int);
     callback act(int);
-    callback publish-again();
 }
 
 // a round sign, soft behind it
@@ -146,7 +145,8 @@ export component ActivityBlock inherits Rectangle {
                 Text { text: @tr("Classifieds"); color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; }
                 Text {
                     text: root.phase == "working" ? @tr("Publishing: proof of work, then the relays. Over Tor it takes up to a minute.")
-                        : root.phase == "accepted" ? @tr("Published: a relay confirmed it.")
+                        : root.phase == "accepted" ? Marketplace.accepted-text
+                        : root.failed && Marketplace.edit-result ? @tr("Check My listings")
                         : root.failed ? @tr("Not published")
                         : !Marketplace.board-available ? @tr("The board is not reachable yet: waiting for Nostr.")
                         : !Marketplace.board-enabled ? @tr("Classifieds are off")
@@ -159,13 +159,16 @@ export component ActivityBlock inherits Rectangle {
                 }
             }
             if root.phase == "working": VerticalLayout { alignment: center; Icon { sign: Icons.spinner; size: 16px; tint: Theme.accent; } }
-            if root.failed: VerticalLayout { alignment: center; Btn {
+            if root.failed && !Marketplace.edit-result: VerticalLayout { alignment: center;
+                draft := TextInput { visible: false; read-only: true; text: Marketplace.retry-text; }
+                Btn { size: BtnSize.S; text: @tr("Copy text"); clicked => { draft.select-all(); draft.copy(); draft.clear-selection(); } }
+                Btn {
                 size: BtnSize.S;
                 kind: BtnKind.tonal;
                 leading-icon: Icons.retry;
                 text: @tr("Send again");
                 enabled: !Marketplace.board-busy && Marketplace.board-phase == "ready";
-                clicked => { Activity.publish-again(); }
+                clicked => { Marketplace.publish-again(); }
             } }
         }
         // 2: the notices, by where they come from

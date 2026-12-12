@@ -11,8 +11,10 @@ use slint::ComponentHandle;
 use std::cell::RefCell;
 
 thread_local! {
-    /// 0.5.3B: what the last Goblin search found: the name as shown, its key, its relays
-    static FOUND: RefCell<Option<(String, String, Vec<String>)>> = const { RefCell::new(None) };
+    // Search results belong to this window. A pending write belongs to the
+    // session and must still suppress duplicates after closing the window.
+    static FOUND: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+    static ADDING: RefCell<std::collections::BTreeSet<String>> = const { RefCell::new(std::collections::BTreeSet::new()) };
     static OPEN: RefCell<Option<AddressBookWindow>> = const { RefCell::new(None) };
     // 0.5.3B: the people the window read itself, with this wallet's own contact
     static READ: RefCell<Vec<crate::ui::Listing>> = const { RefCell::new(Vec::new()) };
@@ -50,58 +52,132 @@ fn show_people(app: &App, w: &AddressBookWindow) {
     show_board_state(app, w);
 }
 
-/// 0.5.3B: the contacts found by a Goblin name: key, name, when checked.
-fn goblin_kept() -> Vec<(String, String, u64)> {
-    let Some(path) = super::connection::goblin_file() else { return Vec::new() };
-    std::fs::read_to_string(path).unwrap_or_default().lines().filter_map(|line| {
-        let mut parts = line.split('\t');
-        let key = parts.next()?.trim().to_owned();
-        let name = parts.next()?.trim().to_owned();
-        let at = parts.next().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
-        (key.len() == 64 && !name.is_empty()).then_some((key, name, at))
-    }).collect()
+// Store the NIP-05 handle only in the existing encrypted contact name.
+// The legacy shared file cannot be attributed to one wallet: never read it.
+// A label is not proof of a lookup. Only an explicit check contacts a domain.
+const NIP05: &str = "nip05:";
+
+struct Entry {
+    key: String,
+    name: Option<String>,
 }
 
-fn goblin_keep(rows: &[(String, String, u64)]) {
-    let Some(path) = super::connection::goblin_file() else { return };
-    let text: String = rows.iter().map(|(key, name, at)| format!("{key}\t{name}\t{at}\n")).collect();
-    let _ = std::fs::write(path, text);
+impl Entry {
+    fn new(key: &str, raw: &str, glaux: bool) -> Self {
+        let name = raw.strip_prefix(NIP05)
+            .filter(|s| !glaux && valid_handle(s))
+            .map(str::to_owned);
+        Self { key: key.to_owned(), name }
+    }
 }
 
-fn unix_now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+fn valid_handle(name: &str) -> bool {
+    let (local, domain) = name.split_once('@').map_or((name, None), |(l, d)| (l, Some(d)));
+    !local.is_empty() && local.len() <= 64
+        && local.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-'))
+        && domain.is_none_or(|d| d.len() <= 253 && d.contains('.') && d.parse::<std::net::IpAddr>().is_err()
+            && d.split('.').all(|label| !label.is_empty() && label.len() <= 63
+                && !label.starts_with('-') && !label.ends_with('-')
+                && label.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')))
 }
+
+fn handle(query: &str) -> Option<String> {
+    if query.len() > 320 { return None; }
+    let text = query.trim().trim_start_matches('@').to_ascii_lowercase();
+    let name = text.strip_suffix("@goblin.st").unwrap_or(&text);
+    valid_handle(&text).then(|| name.to_owned())
+}
+
+#[derive(Clone, Copy)]
+enum Check { Same(u64), Changed }
 
 thread_local! {
-    /// 0.5.3B: the contacts' keys and names, as the main window last showed
-    /// them. Given from outside: the refresh of the contacts calls this window
-    /// while the wallet's state is borrowed, and it must not be borrowed twice.
-    static KEYS: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
-    /// 0.5.3B: names checked again in this session whose key is not the kept one
-    static CHANGED: RefCell<std::collections::BTreeSet<String>> = const { RefCell::new(std::collections::BTreeSet::new()) };
+    static KEYS: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
+    static CHECKS: RefCell<std::collections::BTreeMap<String, (String, Check)>> =
+        const { RefCell::new(std::collections::BTreeMap::new()) };
 }
 
-/// 0.5.3B: the contacts' keys and names, for the Goblin part.
-pub(super) fn set_keys(keys: Vec<(String, String)>) {
+fn set_entries(keys: Vec<Entry>) {
+    CHECKS.with(|c| c.borrow_mut().retain(|key, (name, _)| keys.iter()
+        .any(|e| &e.key == key && e.name.as_ref() == Some(name))));
     KEYS.with(|k| *k.borrow_mut() = keys);
 }
 
-/// 0.5.3B: the Goblin part: the contacts by a Goblin name.
+pub(super) fn set_keys(contacts: &[super::ContactRec]) {
+    set_entries(contacts.iter().map(|c| Entry::new(&c.key, &c.raw_name, c.glaux)).collect());
+}
+
+fn rows() -> Vec<(usize, String, String)> {
+    KEYS.with(|k| k.borrow().iter().enumerate().filter_map(|(i, e)| {
+        Some((i, e.key.clone(), e.name.clone()?))
+    }).collect())
+}
+
+fn known(key: &str) -> bool {
+    KEYS.with(|k| k.borrow().iter().any(|e| e.key == key))
+}
+
+fn record(key: &str, name: &str, check: Check) {
+    CHECKS.with(|c| c.borrow_mut().insert(key.to_owned(), (name.to_owned(), check)));
+}
+
 fn show_goblins(w: &AddressBookWindow) {
-    let contacts = KEYS.with(|k| k.borrow().clone());
-    let now = unix_now();
-    let rows: Vec<crate::ui::GoblinRow> = goblin_kept().into_iter().map(|(key, name, at)| {
-        let index = contacts.iter().position(|(k, _)| *k == key);
-        let shown = index.and_then(|i| contacts.get(i)).map(|(_, s)| s.clone()).unwrap_or_else(|| name.clone());
+    let now = super::unix_now();
+    let rows: Vec<crate::ui::GoblinRow> = rows().into_iter().map(|(i, key, name)| {
+        let check = CHECKS.with(|c| c.borrow().get(&key).filter(|(n, _)| n == &name).map(|(_, state)| *state));
         crate::ui::GoblinRow {
-            name: shown.into(),
-            ident: name.into(),
-            when: if at == 0 { slint::SharedString::new() } else { super::chat::chat_time(at, now).into() },
-            index: index.and_then(|i| i32::try_from(i).ok()).unwrap_or(-1),
-            state: if CHANGED.with(|c| c.borrow().contains(&key)) { "changed".into() } else { slint::SharedString::new() },
+            name: name.clone().into(),
+            ident: format!("{NIP05}{name}").into(),
+            when: match check { Some(Check::Same(at)) => super::chat::chat_time(at, now).into(), _ => Default::default() },
+            index: i32::try_from(i).unwrap_or(-1),
+            state: if matches!(check, Some(Check::Changed)) { "changed".into() } else { Default::default() },
         }
     }).collect();
     w.set_goblins(std::rc::Rc::new(slint::VecModel::from(rows)).into());
+}
+
+fn warn(w: &AddressBookWindow, why: &str) {
+    w.set_goblin_note_warn(true);
+    w.set_goblin_note(why.into());
+}
+
+fn current(w: &AddressBookWindow) -> bool {
+    OPEN.with(|o| o.borrow().as_ref().is_some_and(|open| std::ptr::eq(open.window(), w.window())))
+}
+
+// The helper can outlive this address book or even this wallet.
+fn lookup(w: &AddressBookWindow, name: String,
+          done: impl FnOnce(&AddressBookWindow, String, String, usize) + Send + 'static) {
+    w.set_goblin_note(slint::SharedString::new());
+    let ask = match super::connection::nip05_prepare() {
+        Ok(ask) => ask,
+        Err(why) => return warn(w, &why),
+    };
+    w.set_goblin_busy(true);
+    let back = w.as_weak();
+    let deliver = super::scoped_callback(move |(w, name, answer): (AddressBookWindow, String, Result<(String, Vec<String>), String>)| {
+        if !current(&w) { return; }
+        w.set_goblin_busy(false);
+        match answer {
+            Ok((key, relays)) => done(&w, name, key, relays.len()),
+            Err(why) => warn(&w, &crate::fill(crate::tr("Not found: {}", "Не найдено: {}"), &[&why])),
+        }
+    });
+    if std::thread::Builder::new().name("nip05".into()).spawn(move || {
+        let answer = ask.run(&name);
+        let _ = back.upgrade_in_event_loop(move |w| deliver((w, name, answer)));
+    }).is_err() {
+        w.set_goblin_busy(false);
+        warn(w, crate::tr("Could not start the search.", "Не удалось начать поиск."));
+    }
+}
+
+fn added(reply: &serde_json::Value) -> Result<bool, super::CallError> {
+    reply.get("added").and_then(|v| v.as_bool()).ok_or(super::CallError::Gone)
+}
+
+fn begin_add(key: &str) -> bool {
+    ADDING.with(|pending| pending.borrow_mut().insert(key.to_owned()))
 }
 
 /// The main window's board, in its own window, at the people.
@@ -129,113 +205,90 @@ pub(crate) fn open(app: &App) -> bool {
     show_people(app, &window);
     // opened by a press, not from inside the refresh: the state can be read here
     super::FLOW.with(|flow| if let Ok(f) = flow.try_borrow() {
-        set_keys(f.contacts.iter().map(|c| (c.key.clone(), c.shown.clone())).collect());
+        set_keys(&f.contacts);
     });
     show_goblins(&window);
-    // 0.5.3B: a Goblin name looked up through Tor, in a thread of its own
     let own = window.as_weak();
     window.on_goblin_find(move |text| {
         let Some(w) = own.upgrade() else { return };
-        if w.get_goblin_busy() { return; }
-        let text = text.trim().to_owned();
-        w.set_goblin_busy(true);
-        w.set_goblin_note(slint::SharedString::new());
-        w.set_found_key(slint::SharedString::new());
+        if !current(&w) || w.get_goblin_busy() { return; }
+        w.set_found_key(Default::default());
         FOUND.with(|f| f.borrow_mut().take());
-        // what the helper needs is read here, on the window's thread
-        let ask = super::connection::nip05_prepare();
-        let back = w.as_weak();
-        let _ = std::thread::Builder::new().name("nip05".into()).spawn(move || {
-            let answer = ask.and_then(|ask| ask.run(&text));
-            let _ = back.upgrade_in_event_loop(move |w| {
-                w.set_goblin_busy(false);
-                match answer {
-                    Ok((key, relays)) => {
-                        let shown = if text.contains('@') { text.trim_start_matches('@').to_lowercase() } else { text.trim_start_matches('@').to_lowercase() };
-                        let known = KEYS.with(|k| k.borrow().iter().any(|(k, _)| *k == key));
-                        w.set_found_name(shown.clone().into());
-                        w.set_found_key(format!("{}…{}", key.get(..16).unwrap_or_default(), key.get(56..).unwrap_or_default()).into());
-                        w.set_found_relays(i32::try_from(relays.len()).unwrap_or(0));
-                        w.set_found_known(known);
-                        FOUND.with(|f| *f.borrow_mut() = Some((shown, key, relays)));
-                    }
-                    Err(why) => {
-                        w.set_goblin_note_warn(true);
-                        w.set_goblin_note(crate::fill(crate::tr("Not found: {}", "Не найдено: {}"), &[&why]).into());
-                    }
-                }
-            });
+        let Some(name) = handle(&text) else {
+            return warn(&w, crate::tr("Use alice or alice@domain.", "Введите alice или alice@домен."));
+        };
+        lookup(&w, name, |w, name, key, count| {
+            if handle(&w.get_goblin_query()).as_ref() != Some(&name) { return; }
+            w.set_found_name(name.clone().into());
+            w.set_found_key(format!("{}…{}", key.get(..16).unwrap_or_default(), key.get(56..).unwrap_or_default()).into());
+            w.set_found_relays(i32::try_from(count).unwrap_or(0));
+            w.set_found_known(known(&key));
+            FOUND.with(|f| *f.borrow_mut() = Some((name, key)));
         });
     });
     let main = app.as_weak();
     let own = window.as_weak();
     window.on_goblin_add(move || {
         let (Some(app), Some(w)) = (main.upgrade(), own.upgrade()) else { return };
-        let Some((name, key, _relays)) = FOUND.with(|f| f.borrow().clone()) else { return };
+        if !current(&w) || w.get_goblin_busy() || w.get_found_known() || w.get_found_key().is_empty() { return; }
+        let Some((name, key)) = FOUND.with(|f| f.borrow().clone()) else { return };
+        if handle(&w.get_goblin_query()).as_ref() != Some(&name) { return; }
+        if known(&key) { w.set_found_known(true); return; }
+        let raw = format!("{NIP05}{name}");
+        if raw.len() > 64 {
+            return warn(&w, crate::tr("This name is too long for a contact. Add the key by hand.", "Слишком длинное имя для контакта. Добавьте ключ вручную."));
+        }
         let Some(client) = super::client() else { return };
+        if !begin_add(&key) { return; }
         w.set_goblin_busy(true);
         let own = w.as_weak();
         let saved = key.clone();
-        super::spawn(&app, move || client.call("paycore.contacts.add", serde_json::json!({ "key": key, "name": name }), super::QUICK).map(|_| ()), move |app, out| {
-            let Some(w) = own.upgrade() else { return };
-            w.set_goblin_busy(false);
+        super::spawn(&app, move || {
+            client.call("paycore.contacts.add", serde_json::json!({ "key": key, "name": raw }), super::QUICK)
+                .and_then(|reply| added(&reply))
+        }, move |app, out| {
+            ADDING.with(|pending| pending.borrow_mut().remove(&saved));
+            let book = own.upgrade().filter(current);
+            if let Some(w) = &book { w.set_goblin_busy(false); }
             match out {
-                Ok(()) => {
-                    let mut kept = goblin_kept();
-                    kept.retain(|(k, _, _)| *k != saved);
-                    if let Some((shown, _, _)) = FOUND.with(|f| f.borrow().clone()) { kept.push((saved.clone(), shown, unix_now())); }
-                    goblin_keep(&kept);
-                    // compared at once, as any new contact
-                    super::COMPARE_NEXT.with(|next| *next.borrow_mut() = Some(saved.clone()));
-                    super::notices::note(app, super::notices::BOOK, &crate::fill(crate::tr("Contact added: {}", "Контакт добавлен: {}"), &[&w.get_found_name()]), "");
-                    w.set_found_known(true);
-                    w.set_goblin_note_warn(false);
-                    w.set_goblin_note(crate::tr("Added. Compare the check words with them before you pay.", "Добавлен. Сверьте с ним проверочные слова, прежде чем платить.").into());
-                    show_goblins(&w);
+                Ok(created) => {
+                    if created {
+                        record(&saved, &name, Check::Same(super::unix_now()));
+                        super::COMPARE_NEXT.with(|next| *next.borrow_mut() = Some(saved));
+                        super::notices::note(app, super::notices::BOOK, &crate::fill(crate::tr("Contact added: {}", "Контакт добавлен: {}"), &[&name]), "");
+                    }
+                    if let Some(w) = book {
+                        w.set_found_known(true);
+                        w.set_goblin_note_warn(false);
+                        w.set_goblin_note(if created {
+                            crate::tr("Added. Compare the check words with them before you pay.", "Добавлен. Сверьте с ним проверочные слова, прежде чем платить.").into()
+                        } else {
+                            Default::default()
+                        });
+                    }
                     super::refresh(app);
                 }
-                Err(error) => {
-                    w.set_goblin_note_warn(true);
-                    w.set_goblin_note(super::say(&error).into());
-                }
+                Err(error) => if let Some(w) = book { warn(&w, &super::say(&error)); },
             }
         });
     });
-    // 0.5.3B: a name checked again: does it still point to the kept key?
     let own = window.as_weak();
     window.on_goblin_check(move |index| {
         let Some(w) = own.upgrade() else { return };
-        if w.get_goblin_busy() { return; }
-        let Some((key, name, _)) = usize::try_from(index).ok().and_then(|i| goblin_kept().get(i).cloned()) else { return };
-        w.set_goblin_busy(true);
-        w.set_goblin_note(slint::SharedString::new());
-        let ask = super::connection::nip05_prepare();
-        let back = w.as_weak();
-        let _ = std::thread::Builder::new().name("nip05".into()).spawn(move || {
-            let answer = ask.and_then(|ask| ask.run(&name));
-            let _ = back.upgrade_in_event_loop(move |w| {
-                w.set_goblin_busy(false);
-                match answer {
-                    Ok((now_key, _)) if now_key == key => {
-                        CHANGED.with(|c| c.borrow_mut().remove(&key));
-                        let mut kept = goblin_kept();
-                        for row in kept.iter_mut().filter(|row| row.0 == key) { row.2 = unix_now(); }
-                        goblin_keep(&kept);
-                        w.set_goblin_note_warn(false);
-                        w.set_goblin_note(crate::fill(crate::tr("{}: the name still points to the same key.", "{}: имя по-прежнему указывает на тот же ключ."), &[&name]).into());
-                    }
-                    Ok(_) => {
-                        CHANGED.with(|c| c.borrow_mut().insert(key.clone()));
-                        w.set_goblin_note_warn(true);
-                        w.set_goblin_note(crate::fill(crate::tr("{}: the name now points to another key. Your contact keeps the old one; do not pay before you compare the check words.", "{}: имя теперь указывает на другой ключ. Ваш контакт хранит прежний; не платите, пока не сверите проверочные слова."), &[&name]).into());
-                    }
-                    Err(why) => {
-                        w.set_goblin_note_warn(true);
-                        w.set_goblin_note(crate::fill(crate::tr("Not found: {}", "Не найдено: {}"), &[&why]).into());
-                    }
-                }
-                show_goblins(&w);
-            });
+        if !current(&w) || w.get_goblin_busy() { return; }
+        let Some((_, key, name)) = usize::try_from(index).ok().and_then(|i| rows().into_iter().nth(i)) else { return };
+        lookup(&w, name, move |w, name, now_key, _| {
+            // The list can change while Tor is connecting.
+            if !rows().iter().any(|(_, k, n)| k == &key && n == &name) { return; }
+            if now_key == key {
+                record(&key, &name, Check::Same(super::unix_now()));
+                w.set_goblin_note_warn(false);
+                w.set_goblin_note(crate::fill(crate::tr("{}: the name still points to the same key.", "{}: имя по-прежнему указывает на тот же ключ."), &[&name]).into());
+            } else {
+                record(&key, &name, Check::Changed);
+                warn(w, &crate::fill(crate::tr("{}: the name now points to another key. Your contact keeps the old one; do not pay before you compare the check words.", "{}: имя теперь указывает на другой ключ. Ваш контакт хранит прежний; не платите, пока не сверите проверочные слова."), &[&name]));
+            }
+            show_goblins(w);
         });
     });
     let main = app.as_weak();
@@ -252,13 +305,17 @@ pub(crate) fn open(app: &App) -> bool {
     });
     let main = app.as_weak();
     // the relays answer over Tor in a while: read now, and once more later
+    let own = window.as_weak();
     window.on_ask(move || {
-        let Some(app) = main.upgrade() else { return };
-        OPEN.with(|o| if let Some(w) = o.borrow().as_ref() { w.set_asking(true); });
+        let (Some(app), Some(w)) = (main.upgrade(), own.upgrade()) else { return };
+        if !current(&w) { return; }
+        w.set_asking(true);
         super::marketplace::book_people(&app, true);
         let later = app.as_weak();
+        let back = w.as_weak();
         slint::Timer::single_shot(std::time::Duration::from_secs(25), move || {
-            OPEN.with(|o| if let Some(w) = o.borrow().as_ref() { w.set_asking(false); });
+            let Some(w) = back.upgrade().filter(current) else { return };
+            w.set_asking(false);
             if let Some(app) = later.upgrade() { super::marketplace::book_people(&app, false); }
         });
     });
@@ -296,8 +353,13 @@ pub(crate) fn open(app: &App) -> bool {
         groups.set_open(true);
         let _ = app.show();
     });
-    window.window().on_close_requested(|| {
-        OPEN.with(|o| o.borrow_mut().take());
+    let own = window.as_weak();
+    window.window().on_close_requested(move || {
+        if own.upgrade().filter(current).is_some() {
+            WATCH.with(|t| t.borrow_mut().take());
+            FOUND.with(|f| f.borrow_mut().take());
+            OPEN.with(|o| o.borrow_mut().take());
+        }
         slint::CloseRequestResponse::HideWindow
     });
     if window.show().is_err() {
@@ -330,8 +392,17 @@ pub(crate) fn refresh(app: &App) {
 pub(crate) fn close() {
     WATCH.with(|t| t.borrow_mut().take());
     READ.with(|read| read.borrow_mut().clear());
+    FOUND.with(|f| f.borrow_mut().take());
+    ADDING.with(|p| p.borrow_mut().clear());
+    set_entries(Vec::new());
     if let Some(w) = OPEN.with(|o| o.borrow_mut().take()) {
         w.set_contacts(slint::ModelRc::default());
+        w.set_people(slint::ModelRc::default());
+        w.set_goblins(slint::ModelRc::default());
+        w.set_goblin_query(Default::default());
+        w.set_goblin_note(Default::default());
+        w.set_found_key(Default::default());
+        w.set_found_name(Default::default());
         let _ = w.hide();
     }
 }
@@ -339,6 +410,59 @@ pub(crate) fn close() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn goblin_labels_are_bound_to_the_current_contact_and_wallet() {
+        let saved = || Entry::new("k", "nip05:alice@example.org", false);
+        set_entries(vec![
+            Entry::new("a", "@alice", false),
+            Entry::new("b", "alice@example.org", false),
+            Entry::new("c", "nip05:alice", true),
+            Entry::new("d", "nip05:alice@bad/host", false),
+            saved(),
+        ]);
+        assert_eq!(rows(), vec![(4, "k".to_owned(), "alice@example.org".to_owned())]);
+        // A label (including one from an imported book) is not a check.
+        CHECKS.with(|c| assert!(c.borrow().is_empty()));
+        record("k", "alice@example.org", Check::Changed);
+        set_entries(vec![Entry::new("k", "nip05:bob", false)]);
+        CHECKS.with(|c| assert!(c.borrow().is_empty()));
+        record("k", "bob", Check::Same(5));
+        set_entries(vec![]);
+        assert!(rows().is_empty());
+        CHECKS.with(|c| assert!(c.borrow().is_empty()));
+        set_entries(vec![saved()]);
+        record("k", "alice@example.org", Check::Changed);
+        FOUND.with(|f| *f.borrow_mut() = Some(("alice".into(), "k".into())));
+        assert!(begin_add("k"));
+        super::super::end_session(None);
+        assert!(rows().is_empty());
+        FOUND.with(|f| assert!(f.borrow().is_none()));
+        ADDING.with(|a| assert!(a.borrow().is_empty()));
+        set_entries(vec![saved()]);
+        CHECKS.with(|c| assert!(c.borrow().is_empty()));
+        close();
+    }
+
+    #[test]
+    fn duplicate_goblin_add_is_neither_a_second_write_nor_a_success_notice() {
+        assert!(begin_add("key"));
+        assert!(!begin_add("key"));
+        assert!(matches!(added(&serde_json::json!({"added":true})), Ok(true)));
+        assert!(matches!(added(&serde_json::json!({"added":false})), Ok(false)));
+        assert!(added(&serde_json::json!({})).is_err());
+        close();
+    }
+
+    #[test]
+    fn goblin_search_keeps_the_domain_and_rejects_malformed_queries() {
+        assert_eq!(handle(" @Alice@Goblin.st ").as_deref(), Some("alice"));
+        assert_eq!(handle("alice@EXAMPLE.ORG").as_deref(), Some("alice@example.org"));
+        for bad in ["alice@127.0.0.1", "a@b:8", "a@x.y@goblin.st", "a@dom..com", "a\nb", ""] {
+            assert!(handle(bad).is_none());
+        }
+        assert!(handle(&"a".repeat(321)).is_none());
+    }
 
     fn press(book: &AddressBookWindow, x: f32, y: f32) {
         let position = slint::LogicalPosition::new(x, y);

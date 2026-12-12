@@ -53,13 +53,14 @@ export component AddressBookWindow inherits Window {
     in property <bool> goblin-note-warn;
     // what the last search found: the name as shown, the key, the relays it gave
     in property <string> found-name;
-    in property <string> found-key;
+    in-out property <string> found-key;
     in property <int> found-relays;
     in property <bool> found-known;
     callback goblin-find(string);
     callback goblin-add();
     callback goblin-check(int);
-    property <string> goblin-query;
+    in-out property <string> goblin-query;
+    private property <string> last-query;
     title: @tr("Address book") + " · GrinSight";
     icon: @image-url("../images/icon.png");
     // 0.5.3B: wider, for «Publish my contact» beside the groups
@@ -203,7 +204,16 @@ export component AddressBookWindow inherits Window {
             Text { text: @tr("Goblin users go by a name: alice, or alice@domain for another name service. The wallet asks the name service through Tor which key stands behind it."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
             HorizontalLayout {
                 spacing: 8px;
-                Field { label: ""; hint: @tr("alice or alice@goblin.st"); text <=> root.goblin-query; horizontal-stretch: 1; accepted => { if !root.goblin-busy && root.goblin-query != "" { root.goblin-find(root.goblin-query); } } }
+                Field {
+                    label: ""; hint: @tr("alice or alice@goblin.st"); text <=> root.goblin-query;
+                    horizontal-stretch: 1; plain: true; enabled: !root.goblin-busy;
+                    filter-edit(value) => {
+                        root.found-key = "";
+                        if value.character-count <= 320 { root.last-query = value; }
+                        return root.last-query;
+                    }
+                    accepted => { if !root.goblin-busy && root.goblin-query != "" { root.goblin-find(root.goblin-query); } }
+                }
                 VerticalLayout { alignment: center; Btn { kind: BtnKind.primary; busy: root.goblin-busy; busy-text: @tr("Asking…"); leading-icon: "M 16 16 L 20 20 M 18 11 C 18 14.9 14.9 18 11 18 C 7.1 18 4 14.9 4 11 C 4 7.1 7.1 4 11 4 C 14.9 4 18 7.1 18 11 Z"; text: @tr("Find"); enabled: root.goblin-query != ""; clicked => { root.goblin-find(root.goblin-query); } } }
             }
             if root.goblin-busy: Muted { text: @tr("Through a Tor of its own: the first search can take up to a minute."); font-size: 12px; wrap: word-wrap; }
@@ -232,7 +242,7 @@ export component AddressBookWindow inherits Window {
                     Text { text: @tr("Whoever holds the domain decides whom the name points to. The wallet keeps the key; compare the six check words before you pay."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
                     HorizontalLayout {
                         alignment: start;
-                        if !root.found-known: Btn { kind: BtnKind.primary; size: BtnSize.S; leading-icon: Icons.plus; text: @tr("Add to contacts"); clicked => { root.goblin-add(); } }
+                        if !root.found-known: Btn { kind: BtnKind.primary; size: BtnSize.S; leading-icon: Icons.plus; text: @tr("Add to contacts"); enabled: !root.goblin-busy; clicked => { root.goblin-add(); } }
                         if root.found-known: Text { text: @tr("Already in your contacts."); color: Theme.state-ok; font-size: 12px; vertical-alignment: center; }
                     }
                 }
@@ -265,7 +275,7 @@ export component AddressBookWindow inherits Window {
                                 min-width: 0px;
                                 Text { text: g.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
                                 Text {
-                                    text: g.state == "changed" ? @tr("The name now points to another key: do not pay before you compare") : g.ident + " · " + g.when;
+                                    text: g.state == "changed" ? @tr("The name now points to another key: do not pay before you compare") : g.ident + (g.when != "" ? " · " + g.when : "");
                                     color: g.state == "changed" ? Theme.warn : Theme.muted;
                                     font-size: 12px;
                                     overflow: elide;

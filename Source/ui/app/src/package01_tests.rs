@@ -399,7 +399,10 @@ fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn s
     app.on_contacts_save_book(move |messages, own, password, key, wallet| observed.set(!messages && !own && password.is_empty() && !key && wallet.is_empty()));
     let added = Rc::new(RefCell::new(Vec::<String>::new()));
     let observed = added.clone();
-    app.on_contacts_add_book(move |text, _, _| observed.borrow_mut().push(text.to_string()));
+    app.on_contacts_add_book(move |text, _, _, settings| {
+        assert!(!settings, "Recovery imports contacts only");
+        observed.borrow_mut().push(text.to_string());
+    });
     button(&app, "Save the contact book…")?.invoke_accessible_default_action();
     assert!(saved.get());
     assert!(button(&app, "Add these contacts").is_err());

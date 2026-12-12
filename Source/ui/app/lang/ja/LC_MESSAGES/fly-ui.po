@@ -1955,9 +1955,6 @@ msgstr "Snowflake 経由 — obfs4 が通らないとき"
 msgid "Through built-in obfs4 bridges — the first thing to try"
 msgstr "内蔵 obfs4 ブリッジ経由 — まずはこれを試す"
 
-msgid "Through my own bridges"
-msgstr "自分のブリッジ経由"
-
 #. runtime
 msgid "Through your own bridges: {}"
 msgstr "自分のブリッジ経由：{}"
@@ -4596,9 +4593,6 @@ msgstr "掲示板を有効にする"
 msgid "Enable exchange via OrkoSwap"
 msgstr "OrkoSwap での交換を有効にする"
 
-msgid "Enable module"
-msgstr "モジュールを有効にする"
-
 #. runtime
 msgid "Enable the listener and enter an invitation address first."
 msgstr "先に受信を有効にして、招待用のアドレスを入力してください。"
@@ -7077,15 +7071,6 @@ msgstr "掲示板はオンです。"
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "まずメッセージ鍵が必要です。これがあると他の人があなたに連絡できます。"
 
-msgid "The exchange is not available in this version."
-msgstr "このバージョンでは取引所を利用できません。"
-
-msgid "The exchange is on."
-msgstr "取引所はオンです。"
-
-msgid "The board and the exchange can be turned off at any time in Settings, Connection."
-msgstr "掲示板と取引所はいつでも「設定」の「接続」でオフにできます。"
-
 msgid "All set"
 msgstr "準備完了"
 
@@ -7532,9 +7517,6 @@ msgstr "Grin で売り買いする掲示です。スキップして、後で設�
 
 msgid "Listings on the board are public."
 msgstr "掲示板の掲示は公開されます。"
-
-msgid "A separate module to exchange Grin for other coins. You can skip this."
-msgstr "Grin を他のコインと交換する別のモジュールです。スキップできます。"
 
 msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
 msgstr "誰がどこで使うかは私たちには分かりません。取引所と取引に関するお住まいの国の法律はご自身で確認してください。"
@@ -8490,9 +8472,6 @@ msgstr "メンバーと名前"
 msgid "Save and tell the members"
 msgstr "保存してメンバーに知らせる"
 
-msgid "Leave the group? The members get a notice, and the group goes from your list."
-msgstr "グループを抜けますか？メンバーに通知が届き、グループはあなたの一覧から消えます。"
-
 msgid "not in this build"
 msgstr "このビルドにはありません"
 
@@ -8501,9 +8480,6 @@ msgstr "グループを抜ける"
 
 msgid "I2P: being made"
 msgstr "I2P：開発中"
-
-msgid "The members get a notice with the new name and members. Members who are not your contacts stay in the group."
-msgstr "メンバーには新しい名前とメンバーの通知が届きます。連絡先にないメンバーはグループに残ります。"
 
 msgid "Leave"
 msgstr "抜ける"
@@ -8540,9 +8516,6 @@ msgstr "掲示板はオフです"
 
 msgid "Nothing yet in this session."
 msgstr "このセッションではまだありません。"
-
-msgid "Notices off"
-msgstr "通知オフ"
 
 msgid "Journal: listings"
 msgstr "記録：掲示"
@@ -8665,3 +8638,101 @@ msgstr "{}：名前は今、別の鍵を指しています。連絡先は以前�
 #. runtime
 msgid "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was."
 msgstr "このウォレットには、新しい出力に使える標準鍵が残っていません（m/0/0/n は 65535 まで）。そのため、おつりの作成、出力の集約、受け取りができません。何も変更されていません。資金は元の場所にあります。"
+
+#. runtime
+msgid "A contact could not be saved. Check the names and addresses."
+msgstr "連絡先を保存できません。名前とアドレスを確認してください。"
+
+#. runtime
+msgid "Cannot read the Tor bridges."
+msgstr "Tor ブリッジを読み込めません。"
+
+msgid "Check My listings"
+msgstr "自分の掲載を確認"
+
+#. runtime
+msgid "Choose a connection first."
+msgstr "先に接続方法を選択してください。"
+
+#. runtime
+msgid "Contacts changed. Open the list again."
+msgstr "連絡先が変更されました。リストを開き直してください。"
+
+msgid "Copy text"
+msgstr "テキストをコピー"
+
+#. runtime
+msgid "Could not save the exit in this wallet"
+msgstr "このウォレットに退出記録を保存できませんでした。"
+
+#. runtime
+msgid "Could not start the bridge request."
+msgstr "ブリッジのリクエストを開始できません。"
+
+#. runtime
+msgid "Could not start the search."
+msgstr "検索を開始できませんでした。"
+
+#. runtime
+msgid "Enter the wallet password"
+msgstr "ウォレットのパスワードを入力してください"
+
+#. runtime
+msgid "Extension not confirmed"
+msgstr "期間延長は未確認です"
+
+msgid "Leave the group? Only members in your contacts can be notified."
+msgstr "グループを退出しますか？通知できるのは連絡先に登録されたメンバーだけです。"
+
+#. runtime
+msgid "Listing extended"
+msgstr "掲載期間を延長しました"
+
+#. runtime
+msgid "Listing withdrawn"
+msgstr "掲載を取り下げました"
+
+#. runtime
+msgid "No settings selected"
+msgstr "設定が選択されていません"
+
+#. runtime
+msgid "Not a name: alice or alice@domain"
+msgstr "無効な名前です。alice または alice@domain と入力してください"
+
+msgid "Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."
+msgstr "自分のバックアップのみ使用してください。必要な承認数、自動署名、送信方法が変わる場合があります。"
+
+#. runtime
+msgid "Proposed members: {}. Review and save your recipients before writing."
+msgstr "提案されたメンバー：{}。メッセージを書く前に宛先を確認して保存してください。"
+
+msgid "Restore settings from this file"
+msgstr "このファイルから設定を復元"
+
+#. runtime
+msgid "Some members still need the exit notice. Retry to finish leaving."
+msgstr "退出通知を送れていないメンバーがいます。もう一度試して退出を完了してください。"
+
+#. runtime
+msgid "The name lookup is busy or unavailable."
+msgstr "名前検索が実行中か利用できません。"
+
+#. runtime
+msgid "The name service does not know this name."
+msgstr "名前サービスに登録されていません。"
+
+#. runtime
+msgid "This name is too long for a contact. Add the key by hand."
+msgstr "名前が長すぎます。鍵を手動で追加してください。"
+
+msgid "Tick your recipients. Each contact decides separately who receives their messages."
+msgstr "宛先を選択してください。各メンバーは自分のメッセージの宛先を個別に選びます。"
+
+#. runtime
+msgid "Use alice or alice@domain."
+msgstr "alice または alice@domain と入力してください。"
+
+#. runtime
+msgid "Withdrawal not confirmed"
+msgstr "掲載の取り下げは未確認です"

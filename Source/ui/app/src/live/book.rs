@@ -7,7 +7,7 @@
 //! book back adds the contacts the wallet does not have and keeps the
 //! messages as "from the archive": they are shown, never sent.
 use super::*;
-use crate::contact_card::{card_text, nostr_public_key, paste, Error};
+use crate::contact_card::{book_card, book_card_text, card_text, nostr_public_key, paste, Error};
 
 const HEADER: &str = "grinsight-book 1";
 const SEALED: &str = "grinsight-book-sealed 1";
@@ -51,9 +51,10 @@ struct Save {
     contacts: bool,
     messages: bool,
     own: bool,
-    password: String,
+    password: Zeroizing<String>,
+    verify_wallet: bool,
     key: bool,
-    wallet_password: String,
+    wallet_password: Zeroizing<String>,
     settings: Vec<String>,
 }
 
@@ -134,7 +135,10 @@ fn read(text: &str, testnet: bool) -> Result<Book, String> {
             book.key = Some(Zeroizing::new(rest.to_owned()));
             continue;
         }
-        let card = paste(row.strip_prefix("self ").unwrap_or(row), testnet).map_err(|e| match e {
+        let card = match row.strip_prefix("self ") {
+            Some(own) => paste(own, testnet),
+            None => book_card(row, testnet),
+        }.map_err(|e| match e {
             Error::OtherNetwork => fill(tr("Line {}: the address is of the other network", "Строка {}: адрес из другой сети"), &[&at]),
             Error::Invalid => broken(),
         })?;
@@ -153,8 +157,27 @@ fn read(text: &str, testnet: bool) -> Result<Book, String> {
     if book.cards.is_empty() && book.messages.is_empty() && book.payments.is_empty() && book.key.is_none() && book.settings.is_empty() {
         return Err(tr("There is no contact card in the text", "В тексте нет ни одной карточки контакта").into());
     }
-    if book.cards.len() > 500 {
+    if book.cards.len() > 501 {
         return Err(tr("At most 500 contacts at once", "Не больше 500 контактов за раз").into());
+    }
+    Ok(book)
+}
+
+// Importing contacts grants no authority over payment preferences, even for sealed books.
+fn read_for_import(text: &str, testnet: bool, import_settings: bool) -> Result<Book, String> {
+    let mut book = read(text, testnet)?;
+    if !import_settings {
+        book.settings.clear();
+        if book.cards.is_empty() && book.messages.is_empty() && book.payments.is_empty() && book.key.is_none() {
+            return Err(tr("No settings selected", "Настройки не выбраны").into());
+        }
+    }
+    // A book is history. A group envelope (including one marked outgoing)
+    // cannot be allowed to set the roster, impersonate a local edit or leave.
+    for item in book.messages.iter_mut().chain(&mut book.payments) {
+        if let Some(group) = super::groups::Wire::read(&item.text) {
+            item.text = format!("[{}] {}", group.name, group.text);
+        }
     }
     Ok(book)
 }
@@ -247,18 +270,18 @@ fn save(app: &App, save: Save) {
     let Some(testnet) = with(|f| f.testnet) else { return fail(&app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into()) };
     // 0.5.3 (D3): the message key goes only into a sealed file, and only
     // for the wallet's password
-    let Save { contacts: with_contacts, messages: with_messages, own: with_self, password, key: with_key, wallet_password, settings } = save;
+    let Save { contacts: with_contacts, messages: with_messages, own: with_self, password, verify_wallet, key: with_key, wallet_password, settings } = save;
     if with_key && (password.is_empty() || wallet_password.is_empty()) {
         return fail(&app, tr("To carry the message key, give the file a password and enter the wallet's password", "Чтобы перенести ключ сообщений, задайте пароль файла и введите пароль кошелька").into());
     }
     let Some(client) = client() else { return };
     let mut password = password;
-    let mut wallet_password = Zeroizing::new(wallet_password);
+    let mut wallet_password = wallet_password;
     if !with_key { wallet_password.zeroize(); }
     // what the window knows now: the cards, and the payments of each conversation
     let (contacts, payments) = with(|f| {
-        let contacts: Vec<(String, String, String)> = f.contacts.iter().filter(|_| with_contacts).filter(|c| !c.glaux && !c.npub.is_empty())
-            .filter_map(|c| Some((c.key.clone(), c.npub.clone(), card_text(&c.raw_name, &c.npub, c.address.as_deref().unwrap_or(""), testnet)?))).collect();
+        let contacts: Option<Vec<(String, String, String)>> = f.contacts.iter().filter(|_| with_contacts).filter(|c| !c.glaux && !c.npub.is_empty())
+            .map(|c| Some((c.key.clone(), c.npub.clone(), book_card_text(&c.raw_name, &c.npub, c.address.as_deref().unwrap_or(""), testnet)?))).collect();
         let payments: Vec<Kept> = if with_messages {
             f.contacts.iter().filter(|c| !c.glaux && !c.npub.is_empty()).flat_map(|c| {
                 f.plaques.get(&c.key).into_iter().flatten().map(|p| {
@@ -269,6 +292,9 @@ fn save(app: &App, save: Save) {
         } else { Vec::new() };
         (contacts, payments)
     });
+    let Some(contacts) = contacts else {
+        return fail(app, tr("A contact could not be saved. Check the names and addresses.", "Не удалось сохранить контакт. Проверьте имена и адреса.").into());
+    };
     let own = with_self.then(|| card_text(&crate::card_name(&app), &app.get_phrase(), &app.get_address_full(), testnet)).flatten()
         .filter(|_| app.get_identity_made());
     if contacts.is_empty() && own.is_none() && !with_key && settings.is_empty() {
@@ -276,6 +302,10 @@ fn save(app: &App, save: Save) {
     }
     app.set_contact_book_busy(true);
     spawn(&app, move || {
+        // Identity export already verifies this password. A separate book password stays independent.
+        if verify_wallet && !with_key {
+            client.call_secret("host.profile.verify_password", json!({}), "password", &password, SLOW)?;
+        }
         let mut text = Zeroizing::new(format!("{HEADER}\n"));
         if with_key {
             let got = client.call_secret("host.identity.export", json!({}), "password", &wallet_password, SLOW);
@@ -302,7 +332,7 @@ fn save(app: &App, save: Save) {
         }
         if with_messages {
             for (key, npub, _) in &contacts {
-                let Ok(list) = client.call("paycore.messages.list", json!({ "key": key }), QUICK) else { continue };
+                let list = client.call("paycore.messages.list", json!({ "key": key }), QUICK)?;
                 for m in list.get("messages").and_then(Value::as_array).into_iter().flatten() {
                     let (Some(id), Some(dir), Some(at), Some(words)) = (m.get("id").and_then(Value::as_str), m.get("dir").and_then(Value::as_str),
                         m.get("at").and_then(Value::as_u64), m.get("text").and_then(Value::as_str)) else { continue };
@@ -322,6 +352,7 @@ fn save(app: &App, save: Save) {
     }, |app, out| {
         app.set_contact_book_busy(false);
         match out {
+            Ok(text) if text.len() > MAX_BOOK => fail(app, tr("The book is too large", "Книга слишком большая").into()),
             Ok(text) => app.global::<crate::ui::Files>().invoke_export("book".into(), text.into()),
             Err(e) => fail(app, book_words(&e)),
         }
@@ -332,8 +363,8 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     app.on_contacts_save_book(move |with_messages, with_self, password, with_key, wallet_password| {
         let Some(app) = weak.upgrade() else { return };
-        save(&app, Save { contacts: true, messages: with_messages, own: with_self, password: password.to_string(),
-            key: with_key, wallet_password: wallet_password.to_string(), settings: Vec::new() });
+        save(&app, Save { contacts: true, messages: with_messages, own: with_self, password: Zeroizing::new(password.to_string()), verify_wallet: false,
+            key: with_key, wallet_password: Zeroizing::new(wallet_password.to_string()), settings: Vec::new() });
     });
     // 0.5.3B «My»: a backup of what the 24 words do not bring back: the
     // address book, the message key, the own card with the payment (Tor)
@@ -341,13 +372,14 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     app.on_my_backup(move |with_contacts, with_key, with_address, with_settings, sealed, wallet_password| {
         let Some(app) = weak.upgrade() else { return };
-        let password = if sealed { wallet_password.to_string() } else { String::new() };
+        if sealed && wallet_password.is_empty() { return fail(&app, tr("Enter the wallet password", "Введите пароль кошелька").into()); }
+        let password = Zeroizing::new(if sealed { wallet_password.to_string() } else { String::new() });
         let settings = if with_settings { crate::backup_settings(&app) } else { Vec::new() };
-        save(&app, Save { contacts: with_contacts, messages: false, own: with_address || with_key, password,
-            key: with_key, wallet_password: wallet_password.to_string(), settings });
+        save(&app, Save { contacts: with_contacts, messages: false, own: with_address || with_key, password, verify_wallet: sealed,
+            key: with_key, wallet_password: Zeroizing::new(wallet_password.to_string()), settings });
     });
     let weak = app.as_weak();
-    app.on_contacts_add_book(move |text, password, wallet_password| {
+    app.on_contacts_add_book(move |text, password, wallet_password, import_settings| {
         let Some(app) = weak.upgrade() else { return };
         if app.get_contact_book_busy() { return; }
         let Some(testnet) = with(|f| f.testnet) else { return fail(&app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into()) };
@@ -362,7 +394,7 @@ pub(super) fn wire(app: &App) {
         let (taken, with_payments) = with(|f| (f.contacts.len(), f.plaques.keys().cloned().collect::<std::collections::BTreeSet<_>>()));
         let own = nostr_public_key(&app.get_phrase()).map(|(npub, _)| npub);
         let text = text.to_string();
-        let mut password = password.to_string();
+        let mut password = Zeroizing::new(password.to_string());
         let mut wallet_password = Zeroizing::new(wallet_password.to_string());
         app.set_contact_book_busy(true);
         app.set_contact_book_note(SharedString::new());
@@ -371,7 +403,12 @@ pub(super) fn wire(app: &App) {
             let open = if sealed { unseal(&client, &text, &password).map_err(|e| book_words(&e)) } else { Ok(text) };
             password.zeroize();
             let open = Zeroizing::new(open?);
-            let mut book = read(&open, testnet)?;
+            let mut book = read_for_import(&open, testnet, import_settings)?;
+            // A saved self-card of this wallet is not one of the 500 contacts.
+            if book.cards.iter().filter(|card| !own.as_deref().is_some_and(|me|
+                card.get("npub").and_then(Value::as_str) == Some(me))).count() > 500 {
+                return Err(tr("At most 500 contacts at once", "Не больше 500 контактов за раз").into());
+            }
             // 0.5.3 (D3): a key in an open file is not taken: whoever had the file had the key
             if !sealed && book.key.is_some() {
                 return Err(tr("A message key may only come in a sealed book", "Ключ сообщений принимается только из запечатанной книги").into());
@@ -483,6 +520,24 @@ mod tests {
     const KEY: &str = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
 
     #[test]
+    fn book_keeps_full_wallet_aliases_without_relaxing_public_links() -> Result<(), String> {
+        let grin = fly_safe_display::address_of_key(&[1; 32], false);
+        for name in [format!("nip05:{}", "a".repeat(58)), format!("{}{}", "a".repeat(44), "я".repeat(10))] {
+            assert_eq!(name.len(), 64);
+            let text = book_card_text(&name, KEY, &grin, false).ok_or("book card")?;
+            assert_eq!(paste(&text, false), Err(Error::Invalid));
+            assert_eq!(book_card(&text, true), Err(Error::OtherNetwork));
+            let book = read(&format!("{HEADER}\n{text}\n"), false)?;
+            let card = book.cards.first().ok_or("missing contact")?;
+            assert_eq!(card["name"], name);
+            assert_eq!(card["npub"], KEY);
+            assert_eq!(card["address"], hex(&[1; 32]));
+            assert!(book_card_text(&format!("{name}b"), KEY, "", false).is_none());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn a_book_with_conversations_reads_back_as_it_was_written() -> Result<(), String> {
         let grin = fly_safe_display::address_of_key(&[1; 32], false);
         let card = card_text("Миша", KEY, &grin, false).ok_or("card")?;
@@ -516,6 +571,32 @@ mod tests {
         assert!(read(&format!("key {nsec}"), false)?.key.is_some());
         assert!(read(&format!("key {KEY}"), false).is_err(), "a public key is not the key");
         assert!(read(&format!("key {nsec}\nkey {nsec}"), false).is_err(), "one key only");
+        Ok(())
+    }
+
+    #[test]
+    fn archived_messages_do_not_authorise_group_edits() -> Result<(), String> {
+        let wire = super::super::groups::Wire {
+            group: "ab".repeat(16), name: "group".into(), members: vec!["cd".repeat(32), "ef".repeat(32)],
+            id: "ac".repeat(16), text: "history".into(), kind: super::super::groups::CHANGED.into(),
+        };
+        let item = Kept { npub: KEY.into(), out: true, at: 1, id: "aa".repeat(32), text: wire.text().ok_or("wire")? };
+        let book = read_for_import(&kept_line('m', &item).ok_or("line")?, false, true)?;
+        assert_eq!(book.messages.first().ok_or("message")?.text, "[group] history");
+        Ok(())
+    }
+
+    #[test]
+    fn settings_are_never_implicit_in_a_contact_import() -> Result<(), String> {
+        let settings = "set received=1\nset auto-finalize-contacts=on\nset delivery=hand";
+        let card = card_text("A", KEY, "", false).ok_or("card")?;
+        let text = format!("{card}\n{settings}");
+        let contacts = read_for_import(&text, false, false)?;
+        assert_eq!(contacts.cards.len(), 1);
+        assert!(contacts.settings.is_empty());
+        assert!(read_for_import(settings, false, false).is_err());
+        assert_eq!(read_for_import(&text, false, true)?.settings.len(), 3);
+        assert!(read_for_import("set unsupported=yes", false, true).is_err());
         Ok(())
     }
 
