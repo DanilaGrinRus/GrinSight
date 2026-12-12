@@ -170,7 +170,6 @@ fn consent_is_separate_and_direct_confirmation_is_per_action(
     assert!(button(&app, "Exchange").is_err());
     m.invoke_pick(1);
     paint();
-    button(&app, "Enable module")?.invoke_accessible_default_action();
     assert!(configured.borrow().is_empty());
     paint();
     // 0.5.3B: one press, read and turned on
@@ -774,12 +773,16 @@ fn the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press(
     assert!(m.get_exchange_open());
     assert!(back());
     assert!(!m.get_exchange_open());
-    // a sheet that may not be closed now stays, and so does the wallet
+    // 0.5.3B: once a listing is sent its form goes by itself (the publication
+    // goes on in the background); an open form closes by Back
     m.set_compose(true);
+    paint();
     m.set_publish_state("working".into());
-    assert!(back());
-    assert!(m.get_compose());
+    paint();
+    assert!(!m.get_compose());
     m.set_publish_state("".into());
+    m.set_compose(true);
+    paint();
     assert!(back());
     assert!(!m.get_compose());
     // the help card is above everything

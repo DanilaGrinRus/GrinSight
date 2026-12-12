@@ -1260,7 +1260,8 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     screen.paint(width);
     let meter = element(&app, "LinkCard::search-meter")?;
     assert!(meter.size().width > 200.);
-    assert_eq!(meter.size().height, 5.);
+    // 0.5.3B: the meter of the redrawn card is 6px
+    assert_eq!(meter.size().height, 6.);
     app.set_search_progress(-1.);
     relays.invoke_accessible_default_action();
     screen.paint(width);

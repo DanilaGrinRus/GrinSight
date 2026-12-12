@@ -226,10 +226,33 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
         assert_eq!(control.size().height, 44.);
         assert!(control.absolute_position().y + control.size().height < restore.absolute_position().y);
     }
+    // 0.5.3B: the network is chosen in the window of the connection, under «More»
+    let setup = app.global::<crate::ui::Onboarding>();
+    button(&app, "Connection")?.invoke_accessible_default_action();
+    slint::platform::update_timers_and_animations();
+    assert!(setup.get_open() && setup.get_setup_only() && setup.get_step() == 3, "the window of the connection: open {} only {} step {}", setup.get_open(), setup.get_setup_only(), setup.get_step());
+    // the row of the network is the last of a long page: it is made once it
+    // is drawn, so the page is drawn in a window tall enough to hold it
+    window.set_size(PhysicalSize::new(360, 2400));
+    let draw = || {
+        let mut frame = vec![slint::platform::software_renderer::PremultipliedRgbaColor::default(); 360 * 2400];
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 360); });
+    };
+    draw();
+    button(&app, "More")?.invoke_accessible_default_action();
+    draw();
     let mainnet = button(&app, "Mainnet")?;
     let testnet = button(&app, "Testnet")?;
-    assert!(mainnet.size().width >= 80. && testnet.size().width >= 80.);
+    // they are the two halves of one switch now, each a full target for a finger
+    for half in [&mainnet, &testnet] {
+        assert!(half.size().width >= 44. && half.size().height >= 44., "{}x{}", half.size().width, half.size().height);
+    }
     assert_eq!(mainnet.absolute_position().y, testnet.absolute_position().y);
+    setup.set_setup_only(false);
+    setup.set_open(false);
+    window.set_size(PhysicalSize::new(360, 930));
 
     crate::fill_sample(&app);
     app.set_page(1);
@@ -571,7 +594,7 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
         button(&app, "Close")?.invoke_accessible_default_action();
         button(&app, "Settings")?.invoke_accessible_default_action();
         button(&app, "Connection")?.invoke_accessible_default_action();
-        button(&app, "Details")?.invoke_accessible_default_action();
+        button(&app, "Sync log")?.invoke_accessible_default_action();
         assert_eq!(app.get_sheet(), 15);
         button(&app, "Close")?.invoke_accessible_default_action();
     }

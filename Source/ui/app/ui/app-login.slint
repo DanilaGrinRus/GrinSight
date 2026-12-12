@@ -871,7 +871,7 @@ export component Login inherits Rectangle {
                         last: true;
                         why: @tr("Add a node you run to the sources this wallet asks.");
                         note: root.start-point + "\n" + root.own-nodes;
-                        VerticalLayout { alignment: center; Btn { enabled: !root.busy; text: @tr("Set"); clicked => { root.options(); } } }
+                        VerticalLayout { alignment: center; Btn { enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Own nodes"); clicked => { root.options(); } } }
                     }
                     if root.profile-search-enabled: VerticalLayout {
                         spacing: 5px;

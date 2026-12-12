@@ -1441,6 +1441,8 @@ export component LinkCard inherits Card {
                         size: S;
                         text: @tr("Tor bridges");
                         leading-icon: root.show-action-icons ? Icons.bridge : "";
+                        // the two tiles are of one width, whatever their buttons say
+                        preferred-width: 1px;
                         clicked => { root.bridges(); }
                     }
                 }
@@ -1478,6 +1480,7 @@ export component LinkCard inherits Card {
                         size: S;
                         text: @tr("Nostr relays");
                         leading-icon: root.show-action-icons ? Icons.relay : "";
+                        preferred-width: 1px;
                         clicked => { root.relays(); }
                     }
                 }
