@@ -8402,6 +8402,12 @@ msgstr "Serveurs qui gardent les messages Nostr. Le portefeuille écoute tous ce
 msgid "Sync log"
 msgstr "Journal de synchronisation"
 
+msgid "Use saved bridges"
+msgstr "Ponts enregistrés"
+
+msgid "Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project."
+msgstr "Les ponts enregistrés remplissent automatiquement le champ vide. Vérifiez la connexion pour les utiliser. Si le champ est vide, la vérification demande des ponts au Projet Tor."
+
 msgid "Get WebTunnel"
 msgstr "Obtenir WebTunnel"
 

@@ -196,7 +196,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
     crate::show_sync(app, &view.sync, &journal);
     // 0.5.3B: once Tor works, WebTunnel bridges are put by for the day it is blocked
     if app.global::<crate::ui::Lamps>().get_tor_tone() == 1 {
-        connection::tor_came_up();
+        connection::tor_came_up(app);
     }
     slow_tor(app, !view.sync.tor_off && connection::snowflake_in_use());
     if view.sync.nostr_off && app.global::<crate::ui::Glaux>().get_enabled() {

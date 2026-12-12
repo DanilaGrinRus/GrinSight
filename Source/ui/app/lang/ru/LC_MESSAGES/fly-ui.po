@@ -4551,6 +4551,12 @@ msgstr "Серверы, где хранятся сообщения Nostr. Кош
 msgid "Sync log"
 msgstr "Журнал синхронизации"
 
+msgid "Use saved bridges"
+msgstr "Взять из запаса"
+
+msgid "Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project."
+msgstr "Мосты из запаса подставляются в пустое поле автоматически. Нажмите «Проверить подключение», чтобы использовать их. Если поле пустое, кошелёк запросит мосты у Tor Project при проверке."
+
 msgid "Get WebTunnel"
 msgstr "Получить WebTunnel"
 

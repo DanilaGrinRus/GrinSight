@@ -635,9 +635,15 @@ pub(super) fn wire_more(app: &App) {
                 app.set_sheet_busy(false);
                 match out {
                     Ok(_) => {
-                        // the wallet is gone: back to the first screen, as for a computer with no wallet
+                        let current = app.global::<crate::ui::Wallets>().get_current();
                         app.invoke_leave();
                         app.set_has_profile(false);
+                        if let (Some(first), Ok(number)) = (crate::wallets::first(), u32::try_from(current)) {
+                            if crate::wallets::names(&first).contains_key(&number) {
+                                let _ = crate::wallets::rename(&first, number, "");
+                            }
+                        }
+                        wallet_open::show_wallets(app);
                     }
                     Err(e) => app.set_sheet_error(say(&e).into()),
                 }

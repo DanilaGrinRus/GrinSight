@@ -1473,6 +1473,7 @@ export component App inherits Window {
             error: root.sheet-error;
             done-note: root.security-note;
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
+            changed-panel => { root.sheet-error = ""; root.security-note = ""; }
             change(a, b, c) => { root.change-password(a, b, c); }
             words(p) => { root.show-words(p); }
             delete(p) => { root.delete-wallet(p); }
@@ -1596,6 +1597,7 @@ export component App inherits Window {
         if (root.page == 0 || root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 12: TorSheet {
             mode <=> root.tor-mode;
             own <=> root.tor-own-text;
+            mode-changed => { root.sheet-error = ""; root.security-note = ""; }
             has-program: root.tor-program;
             error: root.sheet-error;
             done-note: root.security-note;

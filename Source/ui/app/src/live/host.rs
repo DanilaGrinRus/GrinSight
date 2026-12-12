@@ -118,10 +118,7 @@ pub(super) fn wire_tor(app: &App) {
     app.on_open_tor(move || {
         let Some(app) = weak.upgrade() else { return };
         let (mode, mut own) = connection::bridge_editor_choice();
-        // 0.5.3B: WebTunnel with no lines of its own: the bridges fetched lately
-        if mode == crate::tor::Mode::WebTunnel && own.trim().is_empty() {
-            own = connection::kept_webtunnel_lines().unwrap_or_default();
-        }
+        connection::prepare_bridges(&app, mode, &mut own);
         app.set_tor_mode(mode.index());
         app.set_tor_own_text(own.into());
         app.set_tor_program(with(|f| f.tor_program));
@@ -137,8 +134,14 @@ pub(super) fn wire_tor(app: &App) {
             return app.set_sheet_error(tr("No profile folder", "Нет папки профиля").into());
         };
         if connection::managed() {
-            if let Err(error) = crate::tor::file_text(mode, &own) {
-                return app.set_sheet_error(own_error_words(error).into());
+            // An explicit check with no WebTunnel lines uses start_next's
+            // cache/fetch path. A nonempty draft must always pass validation.
+            if mode != crate::tor::Mode::WebTunnel || !own.trim().is_empty() {
+                if let Err(error) = crate::tor::file_text(mode, &own) {
+                    return app.set_sheet_error(own_error_words(error).into());
+                }
+            } else if app.global::<crate::ui::ConnectionCheck>().get_webtunnel_busy() {
+                return;
             }
             if connection::manual_tor(&app, mode, &own) {
                 app.set_sheet(0);

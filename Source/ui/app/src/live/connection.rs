@@ -811,7 +811,8 @@ fn fetch_webtunnel(targets: &Targets, cancelled: &AtomicBool) -> Option<String> 
 
 /// 0.5.3: once Tor works some other way, the WebTunnel bridges are asked
 /// for again through it, for the next time, in the background.
-fn refresh_webtunnel(mode: Mode, bridges: &str) {
+fn refresh_webtunnel(app: &App, mode: Mode, bridges: &str) {
+    if app.global::<ConnectionCheck>().get_webtunnel_busy() { return; }
     let Some(chain) = helper("--chain") else { return };
     let Some(scratch) = preference_path().map(|path| crate::settings_directory(&path).to_path_buf()) else { return };
     if kept_webtunnel(&scratch).is_some() {
@@ -828,9 +829,18 @@ fn refresh_webtunnel(mode: Mode, bridges: &str) {
         .and_then(|text| text.lines().find_map(|line| line.trim().strip_prefix("country=").map(str::to_owned)));
     let bridges = bridges.to_owned();
     let cancelled = lookup_token();
-    let _ = std::thread::Builder::new().name("webtunnel-refresh".into()).spawn(move || {
-        let _ = ask_webtunnel(&chain, &scratch, Some((mode, &bridges)), country.as_deref(), &cancelled);
+    let weak = app.as_weak();
+    let worker = std::thread::Builder::new().name("webtunnel-refresh".into()).spawn(move || {
+        let result = ask_webtunnel(&chain, &scratch, Some((mode, &bridges)), country.as_deref(), &cancelled);
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            app.global::<ConnectionCheck>().set_webtunnel_busy(false);
+            if cancelled.load(Ordering::Acquire) { return; }
+            if !preference_path().is_some_and(|path| crate::settings_directory(&path) == scratch) { return; }
+            show_webtunnel(&app);
+            if let Ok(lines) = result { fill_editor(&app, true, lines); }
+        });
     });
+    if worker.is_ok() { asking_webtunnel(app); }
 }
 
 /// 0.5.3B: WebTunnel is asked for once a session by itself, after Tor came up.
@@ -838,22 +848,21 @@ static WEBTUNNEL_AFTER_TOR: AtomicBool = AtomicBool::new(false);
 
 /// 0.5.3B: Tor works: WebTunnel bridges are asked for through it, for the
 /// day Tor is blocked (no more than once a day, and only when none are kept).
-pub(super) fn tor_came_up() {
+pub(super) fn tor_came_up(app: &App) {
     if WEBTUNNEL_AFTER_TOR.swap(true, Ordering::AcqRel) {
         return;
     }
     if let Some((mode, bridges)) = selected_tor() {
         if mode != Mode::WebTunnel && mode != Mode::Own {
-            refresh_webtunnel(mode, &bridges);
+            refresh_webtunnel(app, mode, &bridges);
         }
     }
 }
 
 /// 0.5.3B: what the network center says of WebTunnel: the bridges kept, or
 /// why the last asking gave none.
-fn webtunnel_words() -> String {
-    let Some(scratch) = preference_path().map(|path| crate::settings_directory(&path).to_path_buf()) else { return String::new() };
-    if let Some((lines, country)) = kept_webtunnel(&scratch) {
+fn webtunnel_words(scratch: &Path, kept: &Option<(String, Option<String>)>) -> String {
+    if let Some((lines, country)) = kept {
         let count = lines.lines().count().to_string();
         let words = fill(tr("WebTunnel: {} bridges kept for when Tor is blocked.", "WebTunnel: мостов в запасе на случай блокировки Tor: {}."), &[&count]);
         return match country { Some(c) => format!("{words} ({})", c.to_uppercase()), None => words };
@@ -947,9 +956,11 @@ impl Nip05Ask {
 }
 
 /// 0.5.3B: the WebTunnel bridges kept, as lines for the bridge editor.
-pub(super) fn kept_webtunnel_lines() -> Option<String> {
-    let scratch = preference_path().map(|path| crate::settings_directory(&path).to_path_buf())?;
-    kept_webtunnel(&scratch).map(|(lines, _)| lines)
+pub(super) fn prepare_bridges(app: &App, mode: Mode, own: &mut String) {
+    let saved = show_webtunnel(app);
+    if mode == Mode::WebTunnel && own.trim().is_empty() {
+        *own = saved.unwrap_or_default();
+    }
 }
 
 /// Put freshly requested lines only into an empty, still open WebTunnel
@@ -964,8 +975,22 @@ fn fill_editor(app: &App, requested_here: bool, lines: String) {
     }
 }
 
-fn show_webtunnel(app: &App) {
-    app.global::<ConnectionCheck>().set_webtunnel_note(webtunnel_words().into());
+fn show_webtunnel(app: &App) -> Option<String> {
+    let check = app.global::<ConnectionCheck>();
+    let path = preference_path();
+    let scratch = path.as_deref().map(crate::settings_directory);
+    let kept = scratch.and_then(kept_webtunnel);
+    check.set_has_webtunnel(kept.is_some());
+    if !check.get_webtunnel_busy() {
+        check.set_webtunnel_note(scratch.map(|dir| webtunnel_words(dir, &kept)).unwrap_or_default().into());
+    }
+    kept.map(|(lines, _)| lines)
+}
+
+fn asking_webtunnel(app: &App) {
+    let check = app.global::<ConnectionCheck>();
+    check.set_webtunnel_busy(true);
+    check.set_webtunnel_note(tr("WebTunnel: asking the Tor Project for bridges…", "WebTunnel: запрашиваю мосты у Tor Project…").into());
 }
 
 fn fetch_webtunnel_now(app: &App) {
@@ -978,10 +1003,11 @@ fn fetch_webtunnel_now(app: &App) {
             Err(why) => { check.set_webtunnel_note(why.into()); return; }
         }
     } else { None };
-    let requested_here = empty_webtunnel_editor(app);
+    // A refresh can replace automatically inserted lines, never a manual draft.
+    let previous = kept_webtunnel(&scratch).map(|(lines, _)| lines);
+    let requested_here = app.get_sheet() == 12 && app.get_tor_mode() == Mode::WebTunnel.index();
     let cancelled = lookup_token();
-    check.set_webtunnel_busy(true);
-    check.set_webtunnel_note(tr("WebTunnel: asking the Tor Project for bridges…", "WebTunnel: запрашиваю мосты у Tor Project…").into());
+    asking_webtunnel(app);
     let weak = app.as_weak();
     let worker = std::thread::Builder::new().name("webtunnel-now".into()).spawn(move || {
         let route = through_tor.as_ref().map(|(mode, recipe)| (*mode, recipe.as_ref()));
@@ -994,7 +1020,12 @@ fn fetch_webtunnel_now(app: &App) {
             match result {
                 Ok(lines) => {
                     show_webtunnel(&app);
-                    fill_editor(&app, requested_here, lines);
+                    if requested_here && app.get_sheet() == 12 && app.get_tor_mode() == Mode::WebTunnel.index()
+                        && previous.as_deref() == Some(app.get_tor_own_text().as_str()) {
+                        app.set_tor_own_text(lines.into());
+                    } else {
+                        fill_editor(&app, requested_here, lines);
+                    }
                 }
                 Err(why) => check.set_webtunnel_note(fill(tr("WebTunnel: the last asking gave no bridges: {}", "WebTunnel: последний запрос не дал мостов: {}"), &[why]).into()),
             }
@@ -1677,10 +1708,6 @@ fn advance(state: &mut State) -> Step {
         let mode = probe.attempt.mode;
         let fetched = probe.fetched.lock().ok().and_then(|slot| slot.clone());
         let bridges = fetched.unwrap_or_else(|| probe.bridges.clone()).to_string();
-        // 0.5.3: Tor works another way: WebTunnel bridges are asked for through it, for later
-        if mode != Mode::WebTunnel && mode != Mode::Own {
-            refresh_webtunnel(mode, &bridges);
-        }
         let success = Success { mode, bridges, expected: check.expected, revision: check.revision,
             network: check.targets.network, nostr: check.targets.nostr, kind: check.kind,
             relays: answering_relays(&check.targets.relays, result.mask), relay_total: check.targets.relays.len() };
@@ -1721,7 +1748,13 @@ fn tick_at(app: &App, now: Instant) {
             }
         }
     }
-    match STATE.with(|state| advance(&mut state.borrow_mut())) {
+    let step = STATE.with(|state| advance(&mut state.borrow_mut()));
+    if let Step::Success(success) = &step {
+        if !matches!(success.mode, Mode::WebTunnel | Mode::Own) {
+            refresh_webtunnel(app, success.mode, &success.bridges);
+        }
+    }
+    match step {
         Step::Idle => {}
         Step::Refresh => show(app),
         Step::Failed => fail_setup(app, false),
@@ -1876,6 +1909,10 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
     let weak = app.as_weak();
     check.on_begin(move || { if let Some(app) = weak.upgrade() { begin(&app); } });
     let weak = app.as_weak();
+    check.on_saved_webtunnel(move |draft| {
+        weak.upgrade().and_then(|app| show_webtunnel(&app)).map(slint::SharedString::from).unwrap_or(draft)
+    });
+    let weak = app.as_weak();
     check.on_fetch_webtunnel(move || { if let Some(app) = weak.upgrade() { fetch_webtunnel_now(&app); } });
     let weak = app.as_weak();
     check.on_set_sync_over_tor(move |on| { if let Some(app) = weak.upgrade() { set_sync_over_tor(&app, on); } });
@@ -1909,11 +1946,13 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
             check.set_return_after_bridges(check.get_open());
             check.set_open(false);
             app.invoke_open_tor();
-            if let Some((mode, text)) = draft {
+            if let Some((mode, mut text)) = draft {
+                prepare_bridges(&app, mode, &mut text);
                 app.set_tor_mode(mode.index());
                 app.set_tor_own_text(text.into());
             } else if app.get_tor_mode() != Mode::Own.index() {
                 app.set_tor_mode(Mode::WebTunnel.index());
+                fill_editor(&app, true, show_webtunnel(&app).unwrap_or_default());
             }
         }
     });
@@ -2017,6 +2056,50 @@ mod tests {
         assert!(app.get_tor_own_text().is_empty());
         fill_editor(&app, true, WEBTUNNEL.into());
         assert_eq!(app.get_tor_own_text().as_str(), WEBTUNNEL);
+        Ok(())
+    }
+
+    #[test]
+    fn webtunnel_reserve_fills_retry_without_replacing_manual_lines() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        let dir = tempfile::tempdir()?;
+        let scratch = dir.path();
+        let cache = webtunnel_cache(scratch);
+        std::fs::create_dir_all(scratch.join("connection-check"))?;
+        std::fs::write(&cache, format!("{WEBTUNNEL}\ncountry=de\n"))?;
+        with(|f| {
+            f.profile = Some(scratch.join("profile"));
+            f.network_settings.path = Some(scratch.join("ui.txt"));
+        });
+        wire(&app, Some(HostStatus::read(&json!({"way":"pending","network":"test","nostr_enabled":false})).checked()?));
+        super::super::wire_tor(&app);
+        let check = app.global::<ConnectionCheck>();
+        check.invoke_open_bridges();
+        assert_eq!(app.get_tor_mode(), Mode::WebTunnel.index());
+        assert_eq!(app.get_tor_own_text().as_str(), WEBTUNNEL);
+        assert!(check.get_has_webtunnel());
+        assert!(!check.get_webtunnel_note().contains("example.org"));
+        assert!(!check.get_webtunnel_busy());
+        assert!(pending());
+        let mut draft = String::from("manual draft");
+        prepare_bridges(&app, Mode::WebTunnel, &mut draft);
+        assert_eq!(draft, "manual draft");
+        asking_webtunnel(&app);
+        let note = check.get_webtunnel_note();
+        show_webtunnel(&app);
+        assert_eq!(check.get_webtunnel_note(), note);
+        check.set_webtunnel_busy(false);
+        let expired = std::time::SystemTime::now() - Duration::from_secs(4 * 86400);
+        std::fs::File::options().write(true).open(&cache)?.set_modified(expired)?;
+        assert_eq!(check.invoke_saved_webtunnel("keep".into()).as_str(), "keep");
+        assert!(!check.get_has_webtunnel());
+        std::fs::write(cache, "webtunnel invalid")?;
+        assert!(check.invoke_saved_webtunnel("".into()).is_empty());
+        assert!(STATE.with(|cell| cell.borrow().check.is_none()));
+        forget_host(&app);
         Ok(())
     }
 

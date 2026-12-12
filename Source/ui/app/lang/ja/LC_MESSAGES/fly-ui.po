@@ -8402,6 +8402,12 @@ msgstr "Nostr メッセージを保管するサーバー。ウォレットは一
 msgid "Sync log"
 msgstr "同期ログ"
 
+msgid "Use saved bridges"
+msgstr "保存済みのブリッジ"
+
+msgid "Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project."
+msgstr "空欄には保存済みのブリッジが自動入力されます。接続を確認すると使用できます。空欄のまま確認すると Tor Project にブリッジをリクエストします。"
+
 msgid "Get WebTunnel"
 msgstr "WebTunnel を取得"
 

@@ -582,6 +582,14 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                     } else {
                         assert!((second.x - first.x).abs() < 1. && second.y > first.y);
                     }
+                    assert!(by_id(&app, last_id).is_err());
+                    for section in ["name", "words", "files", "remove"] {
+                        by_id(&app, &format!("SecuritySheet::{section}-section"))?.invoke_accessible_default_action();
+                        paint();
+                        assert!(by_id(&app, "SecuritySheet::new-password").is_err());
+                        assert_eq!(by_id(&app, last_id).is_ok(), section == "remove");
+                    }
+                    close = dismiss.absolute_position();
                 }
                 let viewport = scroll.absolute_position();
                 let wheel = |delta_x, delta_y| {
@@ -661,6 +669,7 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
         assert!(ElementHandle::find_by_accessible_label(&app, "Copy")
             .filter(|item| item.accessible_role() == Some(AccessibleRole::Button)).count() >= 2);
         button(&app, "Password and words")?.invoke_accessible_default_action();
+        button(&app, "Show the 24 words")?.invoke_accessible_default_action();
         button(&app, "Show the words")?;
         button(&app, "Close")?.invoke_accessible_default_action();
         button(&app, "Settings")?.invoke_accessible_default_action();

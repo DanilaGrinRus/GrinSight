@@ -1124,10 +1124,13 @@ export component WalletPaths inherits VerticalLayout {
     in property <string> files-path;
     in property <string> guard-path;
     spacing: 8px;
-    Explained { title: @tr("Where the wallet's files are"); words: @tr("Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
+    in property <bool> show-heading: true;
+    if root.show-heading: Explained { title: @tr("Where the wallet's files are"); words: @tr("Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
     if root.files-path != "": PathLine { path: root.files-path; }
     if root.guard-path != "": PathLine { path: root.guard-path; }
 }
+
+enum SecurityPanel { closed, password, name, words, files, remove }
 
 export component SecuritySheet inherits Sheet {
     in property <bool> busy;
@@ -1152,80 +1155,167 @@ export component SecuritySheet inherits Sheet {
     property <string> pw;
     private property <bool> stack-fields: root.width < 520px;
     title: @tr("Password and words");
-    row-spacing: 8px;
-    Explained { title: @tr("Name of this wallet"); words: @tr("It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."); }
+    private property <SecurityPanel> panel: password;
+    callback changed-panel();
+    function toggle(next: SecurityPanel) {
+        if !root.busy {
+            root.old = "";
+            root.new1 = "";
+            root.new2 = "";
+            root.pw = "";
+            root.del-pw = "";
+            root.words-kept = false;
+            root.panel = root.panel == next ? SecurityPanel.closed : next;
+            root.changed-panel();
+        }
+    }
+    row-spacing: 6px;
+    close-icon: Theme.flow;
     HorizontalLayout {
-        spacing: 8px;
-        Field { label: @tr("Name"); text <=> root.wallet-label; input-height: 42px; horizontal-stretch: 1; }
-        VerticalLayout { alignment: end; Btn { text: @tr("Save the name"); enabled: !root.busy; clicked => { root.rename(root.wallet-label); } } }
-    }
-    Rectangle { height: 1px; background: Theme.line; }
-    Explained { title: @tr("Change the password"); words: @tr("Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."); }
-    Field { label: @tr("Current password"); secret: true; text <=> root.old; input-height: 42px; }
-    GridLayout {
-        spacing: 8px;
-        new-password := Field { row: 0; col: 0; label: @tr("New password"); secret: true; text <=> root.new1; input-height: 42px; }
-        repeat-password := Field {
-            row: root.stack-fields ? 1 : 0;
-            col: root.stack-fields ? 0 : 1;
-            label: @tr("Once more");
-            secret: true;
-            text <=> root.new2;
-            input-height: 42px;
+        spacing: 6px;
+        password-section := Btn {
+            leading-icon: Icons.lock;
+            text: @tr("Change the password");
+            size: S;
+            kind: root.panel == SecurityPanel.password ? BtnKind.tonal : BtnKind.outline;
+            enabled: !root.busy;
+            horizontal-stretch: 1;
+            clicked => { root.toggle(SecurityPanel.password); }
         }
+        if root.panel == SecurityPanel.password: Ask { title: @tr("Change the password"); text: @tr("Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."); }
     }
-    PasswordAdvice { password: root.new1; }
-    Btn {
-        busy: root.busy;
-        text: @tr("Change the password");
-        clicked => {
-            if (!root.busy) {
-                root.change(root.old, root.new1, root.new2);
-                root.old = "";
-                root.new1 = "";
-                root.new2 = "";
+    if root.panel == SecurityPanel.password: VerticalLayout {
+        spacing: 6px;
+        Field { label: @tr("Current password"); secret: true; text <=> root.old; input-height: 42px; }
+        GridLayout {
+            spacing: 8px;
+            new-password := Field { row: 0; col: 0; label: @tr("New password"); secret: true; text <=> root.new1; input-height: 42px; }
+            repeat-password := Field {
+                row: root.stack-fields ? 1 : 0;
+                col: root.stack-fields ? 0 : 1;
+                label: @tr("Once more");
+                secret: true;
+                text <=> root.new2;
+                input-height: 42px;
+            }
+        }
+        PasswordAdvice { password: root.new1; }
+        Btn {
+            kind: primary;
+            busy: root.busy;
+            text: @tr("Change the password");
+            clicked => {
+                if (!root.busy) {
+                    root.change(root.old, root.new1, root.new2);
+                    root.old = "";
+                    root.new1 = "";
+                    root.new2 = "";
+                }
             }
         }
     }
-    Rectangle { height: 1px; background: Theme.line; }
-    Heading { text: @tr("Show the 24 words"); }
-    Muted { text: @tr("Make sure nobody sees the screen. Whoever knows the words controls the money."); }
-    Field { label: @tr("Password"); secret: true; text <=> root.pw; input-height: 42px; }
-    Btn {
-        busy: root.busy;
-        text: @tr("Show the words");
-        clicked => {
-            if (!root.busy) {
-                root.words(root.pw);
-                root.pw = "";
+    HorizontalLayout {
+        spacing: 6px;
+        name-section := Btn {
+            leading-icon: Icons.edit;
+            text: @tr("Name of this wallet");
+            size: S;
+            kind: root.panel == SecurityPanel.name ? BtnKind.tonal : BtnKind.outline;
+            enabled: !root.busy;
+            horizontal-stretch: 1;
+            clicked => { root.toggle(SecurityPanel.name); }
+        }
+        if root.panel == SecurityPanel.name: Ask { title: @tr("Name of this wallet"); text: @tr("It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."); }
+    }
+    if root.panel == SecurityPanel.name: VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Field { label: @tr("Name"); text <=> root.wallet-label; input-height: 42px; horizontal-stretch: 1; }
+            VerticalLayout { alignment: end; Btn { text: @tr("Save the name"); enabled: !root.busy; clicked => { root.rename(root.wallet-label); } } }
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        words-section := Btn {
+            leading-icon: Icons.key;
+            text: @tr("Show the 24 words");
+            size: S;
+            kind: root.panel == SecurityPanel.words ? BtnKind.tonal : BtnKind.outline;
+            enabled: !root.busy;
+            horizontal-stretch: 1;
+            clicked => { root.toggle(SecurityPanel.words); }
+        }
+    }
+    if root.panel == SecurityPanel.words: VerticalLayout {
+        spacing: 6px;
+        Muted { text: @tr("Make sure nobody sees the screen. Whoever knows the words controls the money."); }
+        Field { label: @tr("Password"); secret: true; text <=> root.pw; input-height: 42px; }
+        Btn {
+            kind: primary;
+            busy: root.busy;
+            text: @tr("Show the words");
+            clicked => {
+                if (!root.busy) {
+                    root.words(root.pw);
+                    root.pw = "";
+                }
             }
         }
     }
-    Rectangle { height: 1px; background: Theme.line; }
-    WalletPaths { files-path: root.files-path; guard-path: root.guard-path; }
-    Rectangle { height: 1px; background: Theme.line; }
-    Heading { text: @tr("Delete the wallet"); }
-    Text {
-        text: Device.phone
-            ? @tr("The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back.")
-            : @tr("The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back.");
-        color: Theme.warn;
-        font-size: 13px;
-        wrap: word-wrap;
+    HorizontalLayout {
+        spacing: 6px;
+        files-section := Btn {
+            leading-icon: Icons.file-text;
+            text: @tr("Where the wallet's files are");
+            size: S;
+            kind: root.panel == SecurityPanel.files ? BtnKind.tonal : BtnKind.outline;
+            enabled: !root.busy;
+            horizontal-stretch: 1;
+            clicked => { root.toggle(SecurityPanel.files); }
+        }
+        if root.panel == SecurityPanel.files: Ask { title: @tr("Where the wallet's files are"); text: @tr("Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
     }
-    WalletCheckBox { text: @tr("My 24 words are written down and I can find them"); checked <=> root.words-kept; }
-    Field { label: @tr("Password"); secret: true; text <=> root.del-pw; input-height: 42px; }
-    delete-button := Btn {
-        danger-filled: true;
-        kind: danger;
-        busy: root.busy;
-        enabled: root.words-kept && root.del-pw != "";
-        text: @tr("Delete the wallet for good");
-        clicked => {
-            if (!root.busy && root.words-kept && root.del-pw != "") {
-                root.delete(root.del-pw);
-                root.del-pw = "";
-                root.words-kept = false;
+    if root.panel == SecurityPanel.files: VerticalLayout {
+        spacing: 6px;
+        WalletPaths { show-heading: false; files-path: root.files-path; guard-path: root.guard-path; }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        remove-section := Btn {
+            leading-icon: Icons.trash;
+            text: @tr("Delete the wallet");
+            size: S;
+            kind: danger;
+            enabled: !root.busy;
+            horizontal-stretch: 1;
+            clicked => { root.toggle(SecurityPanel.remove); }
+        }
+    }
+    if root.panel == SecurityPanel.remove: VerticalLayout {
+        spacing: 6px;
+        Text {
+            text: Device.phone
+                ? @tr("The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back.")
+                : @tr("The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back.");
+            color: Theme.warn;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        WalletCheckBox { text: @tr("My 24 words are written down and I can find them"); checked <=> root.words-kept; }
+        Field { label: @tr("Password"); secret: true; text <=> root.del-pw; input-height: 42px; }
+        delete-button := Btn {
+            danger-filled: true;
+            kind: danger;
+            busy: root.busy;
+            enabled: root.words-kept && root.del-pw != "";
+            text: @tr("Delete the wallet for good");
+            clicked => {
+                if (!root.busy && root.words-kept && root.del-pw != "") {
+                    root.delete(root.del-pw);
+                    root.del-pw = "";
+                    root.words-kept = false;
+                }
             }
         }
     }
@@ -1373,34 +1463,60 @@ export component TorSheet inherits Sheet {
     help-title: @tr("How Tor is reached");
     help-text: @tr("Where Tor is blocked it can be reached through bridges: relays that are not in the public list, with the traffic disguised. The choice holds for everything the wallet does through Tor: messages, payments to an address, sending transactions.")
         + "\n\n" + @tr("With bridges chosen the wallet reaches Tor through them only. If they do not answer, Tor does not connect; it is never reached directly instead.");
+    // Drafts stay in this sheet. Never pass a custom obfs4 line to WebTunnel.
+    private property <string> custom-draft;
+    private property <string> tunnel-draft;
+    callback mode-changed();
+    function pick-mode(next: int) {
+        if root.mode != next {
+            if root.mode == 3 { root.custom-draft = root.own; }
+            if root.mode == 4 { root.tunnel-draft = root.own; }
+            root.mode = next;
+            root.own = next == 3 ? root.custom-draft : next == 4 ? root.tunnel-draft : "";
+            root.mode-changed();
+        }
+        if next == 4 && root.own == "" { root.own = ConnectionCheck.saved-webtunnel(""); }
+    }
     tor-ways := Segmented {
-        Segment { row: 0; col: 0; text: @tr("Directly"); selected: root.mode == 0; clicked => { root.mode = 0; } }
-        Segment { row: 0; col: 1; text: "obfs4"; selected: root.mode == 1; clicked => { root.mode = 1; } }
-        Segment { row: 0; col: 2; text: "Snowflake"; selected: root.mode == 2; clicked => { root.mode = 2; } }
-        Segment { row: 0; col: 3; text: "WebTunnel"; selected: root.mode == 4; clicked => { root.mode = 4; } }
-        Segment { row: 0; col: 4; text: @tr("My own"); selected: root.mode == 3; clicked => { root.mode = 3; } }
+        Segment { row: 0; col: 0; text: @tr("Directly"); selected: root.mode == 0; clicked => { root.pick-mode(0); } }
+        Segment { row: 0; col: 1; text: "obfs4"; selected: root.mode == 1; clicked => { root.pick-mode(1); } }
+        Segment { row: 0; col: 2; text: "Snowflake"; selected: root.mode == 2; clicked => { root.pick-mode(2); } }
+        tunnel-mode := Segment { row: 0; col: 3; text: "WebTunnel"; selected: root.mode == 4; clicked => { root.pick-mode(4); } }
+        custom-mode := Segment { row: 0; col: 4; text: @tr("My own"); selected: root.mode == 3; clicked => { root.pick-mode(3); } }
     }
     Muted {
         font-size: 12px;
         text: root.mode == 0 ? @tr("Directly — the ordinary way")
             : root.mode == 1 ? @tr("Through built-in obfs4 bridges — the first thing to try")
             : root.mode == 2 ? @tr("Through Snowflake — when obfs4 does not get through")
+            : root.mode == 4 && ConnectionCheck.managed ? @tr("Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project.")
             : root.mode == 4 ? @tr("Request WebTunnel bridges at bridges.torproject.org. Paste one complete line per bridge, including url=https://…")
             : @tr("One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot.");
     }
-    // 0.5.3B: WebTunnel asked for from here, and put into the box
-    if root.mode == 4: HorizontalLayout {
-        spacing: 10px;
-        VerticalLayout { alignment: center; Btn {
-            size: S;
-            kind: tonal;
-            leading-icon: Icons.incoming-payment;
-            text: @tr("Get WebTunnel");
-            busy: ConnectionCheck.webtunnel-busy;
-            enabled: ConnectionCheck.managed;
-            clicked => { ConnectionCheck.fetch-webtunnel(); }
-        } }
-        Text { text: ConnectionCheck.webtunnel-note; color: Theme.muted; font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+    if root.mode == 4: VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            if ConnectionCheck.has-webtunnel: use-saved := Btn {
+                size: S;
+                kind: tonal;
+                leading-icon: Icons.retry;
+                text: @tr("Use saved bridges");
+                clicked => {
+                    root.own = ConnectionCheck.saved-webtunnel(root.own);
+                }
+            }
+            Btn {
+                size: S;
+                leading-icon: Icons.incoming-payment;
+                text: @tr("Get WebTunnel");
+                busy: ConnectionCheck.webtunnel-busy;
+                busy-text: @tr("Get WebTunnel");
+                enabled: ConnectionCheck.managed && !ConnectionCheck.busy;
+                clicked => { ConnectionCheck.fetch-webtunnel(); }
+            }
+        }
+        Muted { text: ConnectionCheck.webtunnel-note; font-size: 12px; }
     }
     if root.mode == 3 || root.mode == 4: TextBox { label: @tr("My bridges"); hint: root.mode == 4 ? "webtunnel … url=https://…" : "obfs4 203.0.113.7:443 0123…CDEF cert=… iat-mode=0"; text <=> root.own; box-height: 84px; }
     if root.mode != 0 && !root.has-program: Text { text: @tr("The Tor bridge helper (lyrebird) is missing from this build."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
@@ -1417,5 +1533,5 @@ export component TorSheet inherits Sheet {
     }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
-    Btn { kind: primary; size: L; text: ConnectionCheck.managed ? @tr("Check the connection") : @tr("Save"); clicked => { root.save(root.mode, root.own); } }
+    Btn { kind: primary; size: L; enabled: root.mode != 4 || !ConnectionCheck.webtunnel-busy || root.own != ""; text: ConnectionCheck.managed ? @tr("Check the connection") : @tr("Save"); clicked => { root.save(root.mode, root.own); } }
 }

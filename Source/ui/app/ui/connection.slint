@@ -65,6 +65,8 @@ export global ConnectionCheck {
     in property <string> webtunnel-note;
     in property <bool> webtunnel-busy;
     callback fetch-webtunnel();
+    in property <bool> has-webtunnel;
+    callback saved-webtunnel(string) -> string;
     // 0.5.3B: the network center is open, and a window opened from it leads back
     in-out property <bool> center-open;
     in-out property <bool> back-to-center;

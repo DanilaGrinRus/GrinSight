@@ -2009,6 +2009,23 @@ fn the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet() -> Result<
     check.set_uses_tor(false);
     screen.paint(1280);
     assert!(element(&app, "TorSheet::chain-sync-tor").is_err());
+
+    // Switching from custom obfs4 must not carry that draft into WebTunnel.
+    check.set_has_webtunnel(true);
+    check.on_saved_webtunnel(|_| "webtunnel saved".into());
+    element(&app, "TorSheet::custom-mode")?.invoke_accessible_default_action();
+    app.set_tor_own_text("obfs4 draft".into());
+    element(&app, "TorSheet::tunnel-mode")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(app.get_tor_own_text().as_str(), "webtunnel saved");
+    app.set_tor_own_text("webtunnel edited".into());
+    element(&app, "TorSheet::custom-mode")?.invoke_accessible_default_action();
+    assert_eq!(app.get_tor_own_text().as_str(), "obfs4 draft");
+    element(&app, "TorSheet::tunnel-mode")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(app.get_tor_own_text().as_str(), "webtunnel edited");
+    element(&app, "TorSheet::use-saved")?.invoke_accessible_default_action();
+    assert_eq!(app.get_tor_own_text().as_str(), "webtunnel saved");
     app.hide()?;
     Ok(())
 }

@@ -8402,6 +8402,12 @@ msgstr "保存 Nostr 消息的服务器。钱包会监听列表中的所有中�
 msgid "Sync log"
 msgstr "同步日志"
 
+msgid "Use saved bridges"
+msgstr "使用已保存的网桥"
+
+msgid "Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project."
+msgstr "空白输入框会自动填入已保存的网桥。检查连接后即可使用。如果输入框为空，检查时会向 Tor Project 请求网桥。"
+
 msgid "Get WebTunnel"
 msgstr "获取 WebTunnel"
 

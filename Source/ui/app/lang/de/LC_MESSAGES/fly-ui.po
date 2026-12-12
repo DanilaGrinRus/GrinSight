@@ -8402,6 +8402,12 @@ msgstr "Server, die Nostr-Nachrichten aufbewahren. Die Wallet hört auf alle ihr
 msgid "Sync log"
 msgstr "Synchronisationsprotokoll"
 
+msgid "Use saved bridges"
+msgstr "Gespeicherte Brücken"
+
+msgid "Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project."
+msgstr "Gespeicherte Brücken füllen das leere Feld automatisch. Prüfen Sie die Verbindung, um sie zu verwenden. Ist das Feld leer, fordert die Prüfung Brücken beim Tor Project an."
+
 msgid "Get WebTunnel"
 msgstr "WebTunnel holen"
 
