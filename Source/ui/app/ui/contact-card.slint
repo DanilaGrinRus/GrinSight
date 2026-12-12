@@ -46,11 +46,10 @@ export component ContactCardFace inherits Rectangle {
     private property <bool> unkept: root.link != "" && root.card-name != root.wallet-name
         && root.card-name != Settings.card-name;
     private property <string> plain-link: root.key != "" ? root.make-link(root.card-name, root.key, root.address) : "";
-    private property <bool> include-invite;
     private property <bool> can-invite: ChatRequests.mode == "card" && ChatRequests.ready && ChatRequests.code != "";
-    private property <string> link: root.plain-link == "" || !root.include-invite || !root.can-invite
-        ? root.plain-link : root.plain-link + "&invite=" + ChatRequests.code;
-    private property <bool> exhausted: root.include-invite && root.can-invite && ChatRequests.exhausted;
+    private property <string> link: root.plain-link == "" || !ChatRequests.include-invite || !root.can-invite
+        ? root.plain-link : root.plain-link + "&invite=" + ChatRequests.card-code;
+    private property <bool> exhausted: ChatRequests.include-invite && root.can-invite && ChatRequests.card-exhausted;
     private property <bool> copied: false;
     // 0.5.3B: what was copied last by its own button: 1 the key, 2 the address
     private property <int> copied-part: 0;
@@ -206,8 +205,8 @@ export component ContactCardFace inherits Rectangle {
             if root.can-invite: VerticalLayout {
                 spacing: 2px;
                 WalletCheckBox {
-                    checked <=> root.include-invite;
-                    enabled: !ChatRequests.exhausted || root.include-invite;
+                    checked <=> ChatRequests.include-invite;
+                    enabled: !ChatRequests.card-exhausted || ChatRequests.include-invite;
                     text: @tr("Add an invitation to this card");
                 }
                 HorizontalLayout {
@@ -215,7 +214,7 @@ export component ContactCardFace inherits Rectangle {
                     Btn {
                         size: S; kind: outline;
                         leading-icon: Icons.edit;
-                        text: ChatRequests.limit-label;
+                        text: ChatRequests.card-limit-label;
                         horizontal-stretch: 1;
                         enabled: !ChatRequests.busy;
                         clicked => { ChatRequests.edit-limit(); }

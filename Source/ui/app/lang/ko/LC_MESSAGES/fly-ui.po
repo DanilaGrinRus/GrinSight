@@ -8856,9 +8856,6 @@ msgstr "한도 · 잔여 {} / {}"
 msgid "Number of requests"
 msgstr "요청 횟수"
 
-msgid "Old invitations will stop working. The new code starts with one request."
-msgstr "기존 초대는 무효가 됩니다. 새 코드는 처음에 요청 한 번만 허용합니다."
-
 msgid "Request limit"
 msgstr "요청 한도"
 
@@ -8867,3 +8864,24 @@ msgstr "받은 요청 · {}"
 
 msgid "Unlimited"
 msgstr "무제한"
+
+msgid "All 128 separate codes are active. Wait for one to run out or renew all codes."
+msgstr "별도 코드 128개가 모두 활성 상태입니다. 하나가 소진될 때까지 기다리거나 모든 코드를 갱신하세요."
+
+msgid "All previous invitations, including separate cards, will stop working. The new code starts with one request."
+msgstr "별도 명함을 포함한 모든 기존 초대가 무효가 됩니다. 새 코드는 처음에 요청 한 번만 허용합니다."
+
+msgid "Copies of this card share a separate limit. Reopen the card to issue another code."
+msgstr "이 명함의 사본은 별도의 한도를 공유합니다. 다른 코드를 발급하려면 명함을 다시 여세요."
+
+msgid "Shared limit"
+msgstr "공유 한도"
+
+msgid "This card only"
+msgstr "이 명함만"
+
+msgid "This card · unlimited"
+msgstr "명함 · 무제한"
+
+msgid "This card · {} / {}"
+msgstr "명함 · {} / {}"

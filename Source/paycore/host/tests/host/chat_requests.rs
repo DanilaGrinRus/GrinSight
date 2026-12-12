@@ -144,6 +144,13 @@ fn invitation_and_queue_follow_the_messaging_identity() -> TestResult {
     let initial = inbox(&mut host)?;
     let renewed = host.ok("host.chat_requests", json!({"action":"rotate"}))?;
     assert_ne!(initial["code"], renewed["code"]);
+    let issued = host.ok("host.chat_requests", json!({"action":"limit","scope":"card","code":renewed["code"],"limit":4}))?;
+    let private = issued["issued"]["code"].as_str().checked()?;
+    assert_ne!(private, renewed["code"]);
+    assert!(!inbox(&mut host)?.to_string().contains(private));
+    let edited = host.ok("host.chat_requests", json!({"action":"limit","scope":"card","code":private,"limit":5}))?;
+    assert_eq!(edited["cards"][0]["remaining"], 5);
+    assert_eq!(edited["remaining"], 1);
     let mut remote = Proc::start(HOST_TEST, &temp.0, "peer", None)?;
     create(&mut remote, password, &[])?;
     remote.ok("host.unlock", json!({"password":password}))?;
@@ -160,6 +167,7 @@ fn invitation_and_queue_follow_the_messaging_identity() -> TestResult {
     assert_ne!(original["npub"], replaced["npub"]);
     let fresh = inbox(&mut host)?;
     assert_ne!(fresh["code"], renewed["code"]);
+    assert_eq!(fresh["cards"], json!([]));
     assert_eq!(fresh["outgoing"], json!([]));
     assert_eq!(host.end()?.0, 0);
     assert_eq!(remote.end()?.0, 0);
@@ -215,5 +223,52 @@ fn legacy_card_with_open_inbox_preserves_existing_details_and_shares_only_the_se
     assert_eq!(after.pointer("/contacts/0/chat_only"), Some(&json!(true)));
     assert_eq!(a.end()?.0, 0);
     assert_eq!(b.end()?.0, 0);
+    Ok(())
+}
+
+#[test]
+fn separate_invitations_reach_the_restarted_inbox_without_spending_the_shared_limit() -> TestResult {
+    let temp = Temp::new("chat-separate")?;
+    let relay = temp.relay()?;
+    let start = |name: &str| Proc::start(HOST_TEST, &temp.0, name, Some(&relay));
+    let password = "isolated inbox";
+    let mut owner = start("owner")?;
+    create(&mut owner, password, &[])?;
+    owner.ok("host.unlock", json!({"password":password}))?;
+    let key = owner.ok("paycore.identity.create", json!({}))?;
+    let shared = inbox(&mut owner)?;
+    let mut issue = |limit: u32| owner.ok("host.chat_requests", json!({
+        "action":"limit","scope":"card","code":shared["code"],"limit":limit
+    }));
+    let a = issue(1)?;
+    let b = issue(3)?;
+    assert_eq!(owner.end()?.0, 0);
+
+    let mut owner = start("owner")?;
+    owner.ok("host.unlock", json!({"password":password}))?;
+    wait_for("restarted inbox", || Ok(owner.phase()? == "ready"))?;
+    for (index, (alias, card)) in [("Alice", a), ("Bob", b)].into_iter().enumerate() {
+        let mut sender = start(alias)?;
+        create(&mut sender, password, &[])?;
+        sender.ok("host.unlock", json!({"password":password}))?;
+        sender.ok("paycore.identity.create", json!({}))?;
+        wait_for("sender", || Ok(sender.phase()? == "ready"))?;
+        sender.ok("host.chat_requests", json!({
+            "action":"send","npub":key["npub"],"name":alias,"alias":"Owner",
+            "address":"","share_address":false,"text":"Hello","code":card["issued"]["code"]
+        }))?;
+        wait_for("independent request", || {
+            Ok(inbox(&mut owner)?["incoming"].as_array().checked()?.len() == index + 1)
+        })?;
+        assert_eq!(sender.end()?.0, 0);
+    }
+    let status = inbox(&mut owner)?;
+    assert_eq!(status["remaining"], 1);
+    assert_eq!(status["cards"][0]["remaining"], 0);
+    assert_eq!(status["cards"][1]["remaining"], 2);
+    let rotated = owner.ok("host.chat_requests", json!({"action":"rotate"}))?;
+    assert_eq!(rotated["cards"], json!([]));
+    assert_eq!(rotated["incoming"], status["incoming"]);
+    assert_eq!(owner.end()?.0, 0);
     Ok(())
 }

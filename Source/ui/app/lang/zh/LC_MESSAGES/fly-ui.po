@@ -8856,9 +8856,6 @@ msgstr "限额 · 剩余 {} / {}"
 msgid "Number of requests"
 msgstr "请求次数"
 
-msgid "Old invitations will stop working. The new code starts with one request."
-msgstr "旧邀请将失效。新代码初始仅允许一次请求。"
-
 msgid "Request limit"
 msgstr "请求次数上限"
 
@@ -8867,3 +8864,24 @@ msgstr "已收到的请求 · {}"
 
 msgid "Unlimited"
 msgstr "不限次数"
+
+msgid "All 128 separate codes are active. Wait for one to run out or renew all codes."
+msgstr "128 个单独的代码均在使用中。请等待其中一个用完或更新所有代码。"
+
+msgid "All previous invitations, including separate cards, will stop working. The new code starts with one request."
+msgstr "所有旧邀请（包括单独的名片）将失效。新代码初始仅允许一次请求。"
+
+msgid "Copies of this card share a separate limit. Reopen the card to issue another code."
+msgstr "此名片的所有副本共用单独的限额。重新打开名片即可生成另一个代码。"
+
+msgid "Shared limit"
+msgstr "共享限额"
+
+msgid "This card only"
+msgstr "仅此名片"
+
+msgid "This card · unlimited"
+msgstr "此名片 · 不限次数"
+
+msgid "This card · {} / {}"
+msgstr "此名片 · {} / {}"

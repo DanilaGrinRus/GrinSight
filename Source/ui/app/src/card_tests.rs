@@ -315,6 +315,7 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
     let requests = app.global::<crate::ui::ChatRequests>();
     requests.set_mode("card".into());
     requests.set_ready(true);
+    requests.set_cards_supported(true);
     requests.set_limit(10);
     requests.set_remaining(10);
     requests.set_code("0123456789abcdef0123456789abcdef".into());
@@ -341,6 +342,9 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
     button(&app, "Лимит · осталось 7 из 10")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert!(requests.get_editing_limit());
+    button(&app, "Только на эту визитку")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(button(&app, "Только на эту визитку")?.accessible_checked(), Some(true));
     if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
         crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("card-limit-editor.bmp"))?;
     }
@@ -349,6 +353,9 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
     unlimited.invoke_accessible_default_action();
     screen.paint(1280);
     assert_eq!(unlimited.accessible_checked(), Some(true));
+    button(&app, "Общий лимит")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(unlimited.accessible_checked(), Some(false));
     requests.invoke_dismiss();
     assert!(!requests.get_open());
     requests.set_limit(-1);
@@ -380,6 +387,7 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     let requests = app.global::<crate::ui::ChatRequests>();
     requests.set_ready(true);
     requests.set_mode("card".into());
+    requests.set_cards_supported(true);
     requests.set_limit(10);
     requests.set_remaining(10);
     requests.set_code("0123456789abcdef0123456789abcdef".into());
@@ -410,6 +418,36 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     }
     button(&app, "Copy the card")?.invoke_accessible_default_action();
     assert!(screen.clipboard.borrow().ends_with("&invite=0123456789abcdef0123456789abcdef"));
+    button(&app, "Limit · 10 of 10 left")?.invoke_accessible_default_action();
+    screen.paint(360);
+    button(&app, "This card only")?.invoke_accessible_default_action();
+    screen.paint(360);
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("card-scope-mobile.bmp"))?;
+    }
+    crate::set_language(&app, "ru");
+    screen.paint(360);
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("card-scope-ru-mobile.bmp"))?;
+    }
+    crate::set_language(&app, "en");
+    requests.invoke_dismiss();
+    requests.set_separate_code("abcdef0123456789abcdef0123456789".into());
+    requests.set_separate(true);
+    requests.set_remaining(0);
+    screen.paint(360);
+    let separate_copy = button(&app, "Copy the card")?;
+    separate_copy.invoke_accessible_default_action();
+    assert!(screen.clipboard.borrow().ends_with("&invite=abcdef0123456789abcdef0123456789"));
+    requests.set_separate_remaining(0);
+    requests.set_remaining(10);
+    screen.paint(360);
+    // A successful copy changes the accessible name to “Copied”.
+    assert_eq!(separate_copy.accessible_enabled(), Some(false));
+    assert_eq!(button(&app, "To a file")?.accessible_enabled(), Some(false));
+    app.set_sheet(0);
+    screen.paint(360);
+    assert!(!requests.get_separate() && requests.get_separate_code().is_empty());
 
     app.set_sheet(6);
     app.set_contact_edit_name("Existing draft".into());

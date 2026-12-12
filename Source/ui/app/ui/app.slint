@@ -334,6 +334,7 @@ export component App inherits Window {
     private property <int> sheet-was;
     private property <int> sheet-back;
     changed sheet => {
+        if root.sheet-was == 23 || root.sheet-was == 27 { ChatRequests.reset-card(); }
         if root.sheet != 0 && root.sheet-was != 0 && root.sheet != root.sheet-was {
             // 0.5.3B: the text of a payment (2), its signing (3) and an incoming
             // payment (5) are the next step of a payment, put there by the wallet,

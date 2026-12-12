@@ -4818,9 +4818,6 @@ msgstr "Лимит · осталось {} из {}"
 msgid "Number of requests"
 msgstr "Количество запросов"
 
-msgid "Old invitations will stop working. The new code starts with one request."
-msgstr "Старые приглашения перестанут действовать. Новый код будет рассчитан на один запрос."
-
 msgid "Request limit"
 msgstr "Лимит запросов"
 
@@ -4829,3 +4826,24 @@ msgstr "Получено запросов · {}"
 
 msgid "Unlimited"
 msgstr "Без лимита"
+
+msgid "All 128 separate codes are active. Wait for one to run out or renew all codes."
+msgstr "Все 128 отдельных кодов действуют. Дождитесь исчерпания одного из них или обновите все коды."
+
+msgid "All previous invitations, including separate cards, will stop working. The new code starts with one request."
+msgstr "Все прежние приглашения, включая отдельные визитки, перестанут действовать. Новый код будет рассчитан на один запрос."
+
+msgid "Copies of this card share a separate limit. Reopen the card to issue another code."
+msgstr "У этой визитки и её копий отдельный лимит. Для нового кода закройте и снова откройте визитку."
+
+msgid "Shared limit"
+msgstr "Общий лимит"
+
+msgid "This card only"
+msgstr "Только на эту визитку"
+
+msgid "This card · unlimited"
+msgstr "Визитка · без лимита"
+
+msgid "This card · {} / {}"
+msgstr "Визитка · {} / {}"

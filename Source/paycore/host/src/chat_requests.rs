@@ -36,6 +36,51 @@ impl Default for CardLimit {
     }
 }
 
+const MAX_SEPARATE: usize = 128;
+
+#[derive(Clone, Serialize, Deserialize)]
+struct SeparateCard {
+    handle: String,
+    code: String,
+    limit: CardLimit,
+    used: u64,
+}
+
+enum Admission {
+    Open,
+    Shared,
+    Separate(usize),
+}
+
+impl CardLimit {
+    fn read(limit: &Value) -> Result<Self, HostFail> {
+        if limit.as_str() == Some("unlimited") {
+            return Ok(Self::Unlimited);
+        }
+        limit
+            .as_u64()
+            .filter(|n| *n <= i32::MAX as u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .and_then(std::num::NonZeroU32::new)
+            .map(Self::Count)
+            .ok_or_else(|| bad_params("limit"))
+    }
+
+    fn remaining(self, used: u64) -> Option<u64> {
+        match self {
+            Self::Count(n) => Some(u64::from(n.get()).saturating_sub(used)),
+            Self::Unlimited => None,
+        }
+    }
+
+    fn value(self) -> Value {
+        match self {
+            Self::Count(n) => json!(n),
+            Self::Unlimited => json!("unlimited"),
+        }
+    }
+}
+
 fn legacy_limit() -> CardLimit {
     CardLimit::Count(std::num::NonZeroU32::new(10).unwrap_or(std::num::NonZeroU32::MIN))
 }
@@ -101,6 +146,8 @@ struct Saved {
     card_used: u64,
     #[serde(default = "legacy_limit")]
     card_limit: CardLimit,
+    #[serde(default)]
+    separate: Vec<SeparateCard>,
     blocked: BTreeSet<Key>,
     items: Vec<Item>,
     since: u64,
@@ -112,30 +159,59 @@ fn npub(key: &Key) -> Result<String, HostFail> {
 
 impl Saved {
     fn remaining(&self) -> Option<u64> {
-        match self.card_limit {
-            _ if self.mode != Mode::Card => Some(0),
-            CardLimit::Count(n) => Some(u64::from(n.get()).saturating_sub(self.card_used)),
-            CardLimit::Unlimited => None,
+        if self.mode == Mode::Card {
+            self.card_limit.remaining(self.card_used)
+        } else {
+            Some(0)
         }
     }
 
-    fn set_limit(&mut self, args: &Value) -> Result<(), HostFail> {
-        if self.mode != Mode::Card || self.code.is_empty() || field(args, "code") != self.code {
+    // The shared code authorizes issuance. Editing a separate card requires
+    // its own code. Never allocate a replacement for a stale editor.
+    fn set_limit(&mut self, args: &Value) -> Result<Option<Value>, HostFail> {
+        let code = field(args, "code");
+        if self.mode != Mode::Card || code.is_empty() || self.code.is_empty() {
             return Err(bad_params("code"));
         }
-        let limit = &args["limit"];
-        self.card_limit = if limit.as_str() == Some("unlimited") {
-            CardLimit::Unlimited
-        } else {
-            let count = limit
-                .as_u64()
-                .filter(|n| *n <= i32::MAX as u64)
-                .and_then(|n| u32::try_from(n).ok())
-                .and_then(std::num::NonZeroU32::new)
-                .ok_or_else(|| bad_params("limit"))?;
-            CardLimit::Count(count)
-        };
-        Ok(())
+        let limit = CardLimit::read(&args["limit"])?;
+        match args.get("scope") {
+            None => (),
+            Some(s) if s == "shared" => (),
+            Some(s) if s == "card" => {
+                if code != self.code {
+                    let card = self
+                        .separate
+                        .iter_mut()
+                        .find(|c| c.code == code)
+                        .ok_or_else(|| bad_params("code"))?;
+                    card.limit = limit;
+                    return Ok(None);
+                }
+                let card = SeparateCard {
+                    handle: random_id()?,
+                    code: random_id()?,
+                    limit,
+                    used: 0,
+                };
+                if self.separate.len() >= MAX_SEPARATE {
+                    let i = self
+                        .separate
+                        .iter()
+                        .position(|c| c.limit.remaining(c.used) == Some(0))
+                        .ok_or_else(|| bad_params("card capacity"))?;
+                    self.separate.remove(i);
+                }
+                let issued = json!({"id":card.handle,"code":card.code});
+                self.separate.push(card);
+                return Ok(Some(issued));
+            }
+            _ => return Err(bad_params("scope")),
+        }
+        if code != self.code {
+            return Err(bad_params("code"));
+        }
+        self.card_limit = limit;
+        Ok(None)
     }
 
     fn status(&self) -> Result<Value, HostFail> {
@@ -158,12 +234,12 @@ impl Saved {
             .iter()
             .map(npub)
             .collect::<Result<Vec<_>, _>>()?;
-        let limit = match self.card_limit {
-            CardLimit::Count(n) => json!(n),
-            CardLimit::Unlimited => json!("unlimited"),
-        };
+        let cards: Vec<_> = self.separate.iter().map(|c| json!({
+            "id":c.handle, "limit":c.limit.value(), "used":c.used, "remaining":c.limit.remaining(c.used)
+        })).collect();
         Ok(json!({
-            "mode":self.mode, "code":self.code, "limit":limit, "used":self.card_used,
+            "mode":self.mode, "code":self.code, "limit":self.card_limit.value(), "used":self.card_used, "cards":cards,
+            "cards_full":self.separate.len() >= MAX_SEPARATE && self.separate.iter().all(|c| c.limit.remaining(c.used) != Some(0)),
             "remaining":self.remaining(), "incoming":incoming, "outgoing":outgoing,
             "blocked":blocked, "ready":true
         }))
@@ -186,8 +262,7 @@ impl Saved {
         }
         // Keep tombstones until the original packet expires. Never evict an
         // unexpired decision to make room for a stranger.
-        if (self.mode == Mode::Card && self.remaining() == Some(0))
-            || p.at < self.since
+        if p.at < self.since
             || self.items.len() >= 512
             || self
                 .items
@@ -198,21 +273,27 @@ impl Saved {
             || self.items.iter().any(|i| {
                 i.peer == from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id)
             })
-            || !p.admits(self, net, from)
         {
             return None;
         }
+        let admission = p.admits(self, net, from)?;
+        let handle = random_id().ok()?;
+        match admission {
+            Admission::Open => (),
+            Admission::Shared => self.card_used = self.card_used.saturating_add(1),
+            Admission::Separate(index) => {
+                let card = self.separate.get_mut(index)?;
+                card.used = card.used.saturating_add(1);
+            }
+        }
         self.items.push(Item {
             peer: from,
-            handle: random_id().ok()?,
+            handle,
             name: p.name.clone(),
             address: p.address.clone(),
             packet: p,
             phase: Phase::Incoming,
         });
-        if self.mode == Mode::Card {
-            self.card_used = self.card_used.saturating_add(1);
-        }
         Some(())
     }
 
@@ -312,6 +393,7 @@ impl Saved {
         self.since = now;
         self.card_used = 0;
         self.card_limit = CardLimit::default();
+        self.separate.clear();
         // Renewing access to the inbox must not discard its contents.
         if rotating {
             return Ok(());
@@ -493,9 +575,10 @@ impl Service {
             return self.state()?.status();
         }
         let mut d = self.state()?.clone();
+        let mut issued = None;
         match action {
             "send" => d.send(self.net, bridge, &args, now)?,
-            "limit" => d.set_limit(&args)?,
+            "limit" => issued = d.set_limit(&args)?,
             "mode" => {
                 let mode =
                     serde_json::from_value(args["mode"].clone()).map_err(|_| bad_params("mode"))?;
@@ -515,7 +598,11 @@ impl Service {
         if action == "accept" {
             self.finish(bridge)?
         }
-        self.state()?.status()
+        let mut status = self.state()?.status()?;
+        if let Some(card) = issued {
+            status["issued"] = card;
+        }
+        Ok(status)
     }
 
     fn outgoing(&self) -> Option<(usize, Invitation)> {

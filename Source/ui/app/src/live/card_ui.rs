@@ -16,7 +16,7 @@ pub(super) fn wire_owner(app: &App) {
         let weak = app.as_weak();
         app.on_contact_card_share(move |link| {
             let Some(app) = weak.upgrade() else { return };
-            if app.get_page() == 1 && app.get_sheet() == 23 && !crate::contact_card_android::share(&link) {
+            if app.get_page() == 1 && matches!(app.get_sheet(), 23 | 27) && !crate::contact_card_android::share(&link) {
                 sheet_error(&app, tr("Could not open Android sharing. You can copy the link.", "Не удалось открыть меню Android. Ссылку можно скопировать."));
             }
         });

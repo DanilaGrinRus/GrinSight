@@ -168,17 +168,26 @@ impl Packet {
         Some(p)
     }
 
-    pub fn admits(&self, state: &Saved, net: Network, from: Key) -> bool {
+    pub(super) fn admits(&self, state: &Saved, net: Network, from: Key) -> Option<Admission> {
         if state.mode == Mode::Off
-            || (state.mode == Mode::Any && !self.tag.is_empty())
-            || (state.mode == Mode::Card
-                && (!id_ok(&state.code) || self.tag != self.tag(&state.code, from, state.owner)))
+            || !Self::valid_work(&self.challenge(from, state.owner).ok()?, self.work)
+            || !self.content_ok(net)
         {
-            return false;
+            return None;
         }
-        self.challenge(from, state.owner)
-            .is_ok_and(|c| Self::valid_work(&c, self.work))
-            && self.content_ok(net)
+        if state.mode == Mode::Any {
+            return self.tag.is_empty().then_some(Admission::Open);
+        }
+        // An invalid packet never triggers a scan of the separate codes.
+        let matches = |code: &str| id_ok(code) && self.tag == self.tag(code, from, state.owner);
+        if matches(&state.code) {
+            return (state.remaining() != Some(0)).then_some(Admission::Shared);
+        }
+        state
+            .separate
+            .iter()
+            .position(|c| c.limit.remaining(c.used) != Some(0) && matches(&c.code))
+            .map(Admission::Separate)
     }
 
     pub fn receipt(&self) -> Self {

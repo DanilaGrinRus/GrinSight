@@ -8856,9 +8856,6 @@ msgstr "Limit · noch {} von {}"
 msgid "Number of requests"
 msgstr "Anzahl der Anfragen"
 
-msgid "Old invitations will stop working. The new code starts with one request."
-msgstr "Alte Einladungen werden ungültig. Der neue Code erlaubt zunächst eine Anfrage."
-
 msgid "Request limit"
 msgstr "Anfragelimit"
 
@@ -8867,3 +8864,24 @@ msgstr "Erhaltene Anfragen · {}"
 
 msgid "Unlimited"
 msgstr "Unbegrenzt"
+
+msgid "All 128 separate codes are active. Wait for one to run out or renew all codes."
+msgstr "Alle 128 Einzelcodes sind aktiv. Warte, bis einer aufgebraucht ist, oder erneuere alle Codes."
+
+msgid "All previous invitations, including separate cards, will stop working. The new code starts with one request."
+msgstr "Alle bisherigen Einladungen einschließlich einzelner Karten werden ungültig. Der neue Code erlaubt zunächst eine Anfrage."
+
+msgid "Copies of this card share a separate limit. Reopen the card to issue another code."
+msgstr "Alle Kopien dieser Karte teilen ein eigenes Limit. Öffne die Karte erneut, um einen weiteren Code zu erstellen."
+
+msgid "Shared limit"
+msgstr "Gemeinsames Limit"
+
+msgid "This card only"
+msgstr "Nur diese Karte"
+
+msgid "This card · unlimited"
+msgstr "Karte · unbegrenzt"
+
+msgid "This card · {} / {}"
+msgstr "Karte · {} / {}"

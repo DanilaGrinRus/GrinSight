@@ -1,5 +1,5 @@
 import { Theme, Settings } from "theme.slint";
-import { Btn, BtnSize, BtnKind, Icons, Heading, Muted } from "parts.slint";
+import { Btn, BtnSize, BtnKind, Icons, Heading, Muted, Segmented, Segment } from "parts.slint";
 import { Field, Sheet, WalletCheckBox } from "flows.slint";
 import { ChatRequests } from "request-state.slint";
 
@@ -11,11 +11,26 @@ component Delivery inherits Muted {
 }
 
 component RequestLimit inherits VerticalLayout {
-    property <string> count: ChatRequests.limit > 0 ? "" + ChatRequests.limit : "1";
-    property <bool> unlimited: ChatRequests.unlimited;
+    property <bool> separate: !ChatRequests.return-to-requests && ChatRequests.separate;
+    property <int> current: root.separate ? ChatRequests.separate-limit : ChatRequests.limit;
+    property <string> count: root.current > 0 ? "" + root.current : "1";
+    property <bool> unlimited: root.current == -1;
     property <bool> valid: root.unlimited || ChatRequests.valid-limit(root.count);
+    property <bool> full: root.separate && ChatRequests.separate-id == "" && ChatRequests.cards-full;
+    function pick(single: bool) {
+        if root.separate != single && !ChatRequests.busy {
+            root.separate = single;
+            root.count = root.current > 0 ? "" + root.current : "1";
+            root.unlimited = root.current == -1;
+        }
+    }
     spacing: 10px;
-    Muted { text: @tr("Requests received · {}", ChatRequests.used); wrap: word-wrap; }
+    if !ChatRequests.return-to-requests && ChatRequests.cards-supported: Segmented {
+        Segment { row: 0; col: 0; text: @tr("Shared limit"); selected: !root.separate; clicked => { root.pick(false); } }
+        Segment { row: 0; col: 1; text: @tr("This card only"); selected: root.separate; clicked => { root.pick(true); } }
+    }
+    if ChatRequests.return-to-requests: Heading { text: @tr("Shared limit"); font-size: 15px; }
+    Muted { text: @tr("Requests received · {}", root.separate ? ChatRequests.separate-used : ChatRequests.used); wrap: word-wrap; }
     Field {
         label: @tr("Number of requests");
         text <=> root.count;
@@ -23,12 +38,21 @@ component RequestLimit inherits VerticalLayout {
     }
     if !root.valid: Muted { text: @tr("Enter a whole number from 1 to 2147483647."); color: Theme.warn; wrap: word-wrap; }
     WalletCheckBox { text: @tr("Unlimited"); checked <=> root.unlimited; enabled: !ChatRequests.busy; }
-    Muted { text: @tr("All copies of this code share the limit. Requests already received still count."); wrap: word-wrap; }
+    if !root.separate: Muted { text: @tr("All copies of this code share the limit. Requests already received still count."); wrap: word-wrap; }
+    if root.separate && !root.full: Muted {
+        text: @tr("Copies of this card share a separate limit. Reopen the card to issue another code.");
+        wrap: word-wrap;
+    }
+    if root.full: Muted {
+        text: @tr("All 128 separate codes are active. Wait for one to run out or renew all codes.");
+        color: Theme.warn;
+        wrap: word-wrap;
+    }
     Btn {
         kind: BtnKind.primary;
         text: @tr("Save");
-        enabled: root.valid && !ChatRequests.busy && ChatRequests.limit-code == ChatRequests.code;
-        clicked => { ChatRequests.save-limit(root.count, root.unlimited); }
+        enabled: root.valid && !root.full && !ChatRequests.busy && ChatRequests.limit-code == ChatRequests.code;
+        clicked => { ChatRequests.save-limit(root.count, root.unlimited, root.separate); }
     }
 }
 
@@ -113,7 +137,7 @@ export component ChatRequestsSheet inherits Sheet {
         }
         if root.pending != "": VerticalLayout {
             spacing: 6px;
-            if root.pending == "rotate": Muted { text: @tr("Old invitations will stop working. The new code starts with one request."); wrap: word-wrap; }
+            if root.pending == "rotate": Muted { text: @tr("All previous invitations, including separate cards, will stop working. The new code starts with one request."); wrap: word-wrap; }
             if root.pending != "rotate": Heading {
                 text: root.pending == "off" ? @tr("Off") : root.pending == "card" ? @tr("By invitation") : @tr("Anyone");
                 font-size: 14px;

@@ -8856,9 +8856,6 @@ msgstr "上限 · 残り {} / {}"
 msgid "Number of requests"
 msgstr "リクエスト数"
 
-msgid "Old invitations will stop working. The new code starts with one request."
-msgstr "以前の招待は無効になります。新しいコードの初期上限は 1 件です。"
-
 msgid "Request limit"
 msgstr "リクエストの上限"
 
@@ -8867,3 +8864,24 @@ msgstr "受信したリクエスト · {}"
 
 msgid "Unlimited"
 msgstr "無制限"
+
+msgid "All 128 separate codes are active. Wait for one to run out or renew all codes."
+msgstr "128 個の個別コードがすべて有効です。いずれかが上限に達するまで待つか、すべてのコードを更新してください。"
+
+msgid "All previous invitations, including separate cards, will stop working. The new code starts with one request."
+msgstr "個別の名刺を含む以前の招待はすべて無効になります。新しいコードの初期上限は 1 件です。"
+
+msgid "Copies of this card share a separate limit. Reopen the card to issue another code."
+msgstr "この名刺のコピー間で専用の上限を共有します。別のコードを発行するには名刺を開き直してください。"
+
+msgid "Shared limit"
+msgstr "共通の上限"
+
+msgid "This card only"
+msgstr "この名刺のみ"
+
+msgid "This card · unlimited"
+msgstr "名刺 · 無制限"
+
+msgid "This card · {} / {}"
+msgstr "名刺 · {} / {}"
