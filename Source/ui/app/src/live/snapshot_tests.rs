@@ -1,5 +1,72 @@
 use super::*;
 
+#[test]
+fn amounts_finer_than_a_nanogrin_are_never_rounded() -> crate::checked::TestResult {
+    use crate::checked::CheckedError;
+    for text in ["0.1234567891", "0,1234567891"] {
+        assert_eq!(parse_amount(text).checked_error()?, AmountError::TooPrecise);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_late_cancellation_does_not_clear_another_payment() {
+    let mut flow = Flow {
+        send: Some(SendFlow { op: "new".into(), slate_id: None }),
+        release: Some("held".into()),
+        ..Flow::default()
+    };
+    forget_cancelled(&mut flow, "old");
+    assert!(flow.send.is_some() && flow.release.is_some());
+    forget_cancelled(&mut flow, "new");
+    assert!(flow.send.is_none() && flow.release.is_some());
+}
+
+#[test]
+fn tor_retry_follows_the_payment_until_confirmation() -> Result<(), Box<dyn std::error::Error>> {
+    use sheets::{set_tor_retry, TorRetry};
+    use slint::Model;
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let row = |op: &str, made: u64| SendRow {
+        op: op.into(), made: Some(made), state: "prepared".into(), amount: 1_000_000_000,
+        fee: 23_000_000, ..SendRow::default()
+    };
+    let view = |sends| View {
+        sends,
+        onion_sends: vec![("a".into(), true, String::new()), ("b".into(), true, String::new())],
+        history_loaded: true, history_tip: Some(20), k_conf: 10, ..View::default()
+    };
+    apply(&app, view(vec![row("a", 1)]));
+    set_tor_retry(&app, "a", Some(TorRetry::Sending));
+    apply(&app, view(vec![row("a", 1), row("b", 2)]));
+    let line = |op: &str| app.get_all_ops().iter().find(|l| l.operation_id == op).ok_or("missing row");
+    assert!(line("a")?.retry_pending);
+    assert!(!line("b")?.retry_pending);
+    set_tor_retry(&app, "a", Some(TorRetry::Refused("offline".into())));
+    apply(&app, view(vec![row("b", 2), row("a", 1)]));
+    assert_eq!(line("a")?.retry_note.as_str(), "offline");
+    assert!(line("b")?.retry_note.is_empty());
+    for resolved in [
+        SendRow { held: true, ..row("a", 1) },
+        SendRow { state: "finalized".into(), signed: true, ..row("a", 1) },
+        SendRow { state: "cancelled".into(), ..row("a", 1) },
+    ] {
+        apply(&app, view(vec![resolved, row("b", 2)]));
+        assert!(!line("a")?.tor_failed && line("a")?.retry_note.is_empty());
+        assert!(line("b")?.tor_failed);
+    }
+    let confirmed = SendRow { state: "confirmed".into(), kernel_height: Some(12), ..row("a", 1) };
+    apply(&app, view(vec![row("b", 2), confirmed]));
+    set_tor_retry(&app, "a", Some(TorRetry::Refused("late".into())));
+    assert!(app.get_all_ops().iter().all(|l| l.retry_note.is_empty() && !l.retry_pending));
+    assert!(with(|f| f.tor_retries.is_empty()));
+    Ok(())
+}
+
 /// "All payments" offers the Slatepack text again only where the wallet
 /// can give it: a payment prepared by hand that still waits for its
 /// reply. Not one sent to a contact, not a signed one, not an invoice.
@@ -51,9 +118,7 @@ fn the_text_is_offered_again_only_where_there_is_one() -> Result<(), Box<dyn std
     // O50: hidden through block 7, the two that ended by then are left
     // out of the lists and counted; what is under way and what came
     // after stay, each with the same way back to its text
-    crate::set_history_hidden(7);
-    apply(&app, same());
-    crate::set_history_hidden(0);
+    apply_with_history_cutoff(&app, same(), 7);
     let amounts: Vec<String> = app.get_all_ops().iter().map(|o| o.amount.to_string()).collect();
     assert_eq!((amounts.len(), app.get_ops_hidden()), (6, 2), "{amounts:?}");
     assert!(!amounts.contains(&"+0.000000003".to_string()));
@@ -282,7 +347,30 @@ fn wallet_switch_forgets_notices_and_pending_publication() -> Result<(), Box<dyn
     market.set_publish_state("accepted".into());
     notices::publication(&app);
     assert_eq!(activity.get_board(), 1);
-    end_session(Some(&app));
+    let commands = app.global::<crate::ui::Commands>();
+    commands.set_text("pay Alice 1".into());
+    commands.set_open(true);
+    commands.set_invoice_amount("1".into());
+    app.set_flow_kind(2);
+    app.set_all_ops(model(vec![OpLine::default()]));
+    app.set_op_detail(0);
+    with(|f| {
+        f.switch_to = Some((0, OpenMode::Restore));
+        f.point_made = Some("123".into());
+        f.auto_pending = true;
+        f.replies.insert("s".into(), "old reply".into());
+        f.issued = Some("invoice".into());
+    });
+    assert!(matches!(begin_lock(Some(&app)), Some((0, OpenMode::Restore))));
+    assert!(with(|f| f.point_made.is_none() && !f.auto_pending && f.replies.is_empty()));
+    assert!(!update_has_pending_signing());
+    // Even without a receipt, the next attempt is a plain lock.
+    assert!(begin_lock(Some(&app)).is_none());
+    assert!(!commands.get_open());
+    assert!(commands.get_text().is_empty() && commands.get_invoice_amount().is_empty());
+    assert_eq!(app.get_flow_kind(), 0);
+    assert_eq!(app.get_op_detail(), -1);
+    assert_eq!(app.get_all_ops().row_count(), 0);
     assert_eq!(activity.get_open(), -1);
     assert_eq!(activity.get_journal().row_count(), 0);
     assert_eq!((activity.get_book(), activity.get_contacts(), activity.get_board()), (0, 0, 0));

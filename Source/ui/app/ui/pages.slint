@@ -62,6 +62,8 @@ export struct OpLine {
     continues-day: bool,
     // 0.5.3B: sent over Tor and not taken there: «retry» and «show the text»
     tor-failed: bool,
+    retry-pending: bool,
+    retry-note: string,
 }
 
 export struct ChatPeer {
@@ -1003,7 +1005,7 @@ export component OpsPage inherits Rectangle {
                                             VerticalLayout { alignment: center; OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; } }
                                             Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
                                         }
-                                        Text { text: op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; min-width: 80px; preferred-width: 80px; vertical-alignment: center; }
+                                        Text { text: op.retry-pending ? @tr("Sending…") : op.retry-note != "" ? op.retry-note : op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; min-width: 80px; preferred-width: 80px; vertical-alignment: center; }
                                         Text { text: op.block; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
                                         Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; width: 140px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
                                         Rectangle { width: 86px; }
@@ -1018,7 +1020,7 @@ export component OpsPage inherits Rectangle {
                                     width: 86px;
                                     spacing: 6px;
                                     alignment: end;
-                                    if op.tor-failed: VerticalLayout { alignment: center; IconBtn { sign: Icons.retry; says: @tr("Send over Tor again"); clicked => { root.retry(i); } } }
+                                    if op.tor-failed: VerticalLayout { alignment: center; IconBtn { sign: Icons.retry; says: @tr("Send over Tor again"); enabled: !op.retry-pending; clicked => { root.retry(i); } } }
                                     if op.show: VerticalLayout { alignment: center; IconBtn { sign: Icons.file-text; says: @tr("Show the Slatepack text"); clicked => { root.show(i); } } }
                                 }
                             }
@@ -1036,12 +1038,12 @@ export component OpsPage inherits Rectangle {
                                         Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
                                         Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
                                     }
-                                    Text { text: op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; min-width: 0px; }
+                                    Text { text: op.retry-pending ? @tr("Sending…") : op.retry-note != "" ? op.retry-note : op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; min-width: 0px; }
                                     if op.tor-failed || op.show: HorizontalLayout {
                                         alignment: start;
                                         spacing: 6px;
                                         padding-top: 4px;
-                                        if op.tor-failed: Btn { kind: text; size: S; text: @tr("Send over Tor again"); clicked => { root.retry(i); } }
+                                        if op.tor-failed: Btn { kind: text; size: S; text: @tr("Send over Tor again"); enabled: !op.retry-pending; clicked => { root.retry(i); } }
                                         if op.show: Btn { kind: text; size: S; text: @tr("Show the Slatepack text"); clicked => { root.show(i); } }
                                     }
                                     if op.cancel: OpCancelLine { index: i; }

@@ -33,6 +33,8 @@ struct Kept {
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Book {
     cards: Vec<Value>,
+    /// Position of the optional owner's card. The label alone proves no ownership.
+    self_card: Option<usize>,
     messages: Vec<Kept>,
     /// Payments of the conversations, kept as lines of them.
     payments: Vec<Kept>,
@@ -136,7 +138,12 @@ fn read(text: &str, testnet: bool) -> Result<Book, String> {
             continue;
         }
         let card = match row.strip_prefix("self ") {
-            Some(own) => paste(own, testnet),
+            Some(own) => {
+                if book.self_card.replace(book.cards.len()).is_some() {
+                    return Err(broken());
+                }
+                paste(own, testnet)
+            }
             None => book_card(row, testnet),
         }.map_err(|e| match e {
             Error::OtherNetwork => fill(tr("Line {}: the address is of the other network", "Строка {}: адрес из другой сети"), &[&at]),
@@ -235,6 +242,51 @@ enum KeyCame {
     Taken,
 }
 
+/// Use the identity actually active after the import. A previous UI snapshot
+/// may name a different key, including a genuine contact of the restored book.
+fn prepare_contacts(
+    book: &mut Book,
+    sealed: bool,
+    take_key: bool,
+    identity: impl FnOnce(Option<&str>) -> Result<Value, CallError>,
+) -> Result<KeyCame, String> {
+    if !sealed && book.key.is_some() {
+        return Err(tr("A message key may only come in a sealed book", "Ключ сообщений принимается только из запечатанной книги").into());
+    }
+    let too_many = || tr("At most 500 contacts at once", "Не больше 500 контактов за раз").to_owned();
+    if book.cards.len() > 500 && book.key.is_some() && book.self_card.is_none() {
+        return Err(too_many());
+    }
+    let key = book.key.take();
+    let status = match (&key, take_key) {
+        (None, _) => KeyCame::None,
+        (Some(_), true) => KeyCame::Taken,
+        (Some(_), false) => {
+            // Defer this card together with its key. Adding it as a contact
+            // now would prevent the user from installing the key on retry.
+            if let Some(index) = book.self_card.take() {
+                book.cards.remove(index);
+            }
+            KeyCame::Waiting
+        }
+    };
+    if book.cards.is_empty() && !matches!(status, KeyCame::Taken) {
+        return Ok(status);
+    }
+    let active = identity(key.as_deref().filter(|_| take_key).map(String::as_str))
+        .map_err(|e| super::messages::key_words(&e))?;
+    drop(key);
+    match active.get("npub").and_then(Value::as_str).and_then(nostr_public_key) {
+        Some((own, _)) => book.cards.retain(|card| card.get("npub").and_then(Value::as_str) != Some(own.as_str())),
+        None if !matches!(status, KeyCame::Taken) && active.get("public") == Some(&Value::Null) => {}
+        None => return Err(say(&CallError::Gone)),
+    }
+    if book.cards.len() > 500 {
+        return Err(too_many());
+    }
+    Ok(status)
+}
+
 fn fail(app: &App, why: String) {
     app.set_contact_book_busy(false);
     app.set_contact_book_good(false);
@@ -242,25 +294,27 @@ fn fail(app: &App, why: String) {
 }
 
 /// The archived messages of one contact, in requests the wallet takes.
-fn archive(client: &Client, key: &str, items: &[&Kept]) -> u64 {
+fn archive(key: &str, items: &[&Kept], mut call: impl FnMut(Value) -> Result<Value, CallError>) -> Result<u64, CallError> {
     let mut added = 0u64;
     let mut batch: Vec<Value> = Vec::new();
     let mut bytes = 0usize;
-    let mut send = |batch: &mut Vec<Value>| {
-        if batch.is_empty() { return; }
-        let reply = client.call("paycore.messages.archive", json!({ "key": key, "items": std::mem::take(batch) }), SLOW);
-        added = added.saturating_add(reply.ok().and_then(|r| r.get("added").and_then(Value::as_u64)).unwrap_or(0));
+    let mut send = |batch: &mut Vec<Value>| -> Result<(), CallError> {
+        if batch.is_empty() { return Ok(()); }
+        let reply = call(json!({ "key": key, "items": std::mem::take(batch) }))?;
+        let count = reply.get("added").and_then(Value::as_u64).ok_or(CallError::Gone)?;
+        added = added.saturating_add(count);
+        Ok(())
     };
     for m in items {
         if batch.len() >= BATCH || bytes.saturating_add(m.text.len()) > BATCH_BYTES {
-            send(&mut batch);
+            send(&mut batch)?;
             bytes = 0;
         }
         bytes = bytes.saturating_add(m.text.len());
         batch.push(json!({ "id": m.id, "dir": if m.out { "out" } else { "in" }, "at": m.at, "text": m.text }));
     }
-    send(&mut batch);
-    added
+    send(&mut batch)?;
+    Ok(added)
 }
 
 /// The book written and offered to be saved where the owner chooses.
@@ -392,7 +446,6 @@ pub(super) fn wire(app: &App) {
         }
         let Some(client) = client() else { return };
         let (taken, with_payments) = with(|f| (f.contacts.len(), f.plaques.keys().cloned().collect::<std::collections::BTreeSet<_>>()));
-        let own = nostr_public_key(&app.get_phrase()).map(|(npub, _)| npub);
         let text = text.to_string();
         let mut password = Zeroizing::new(password.to_string());
         let mut wallet_password = Zeroizing::new(wallet_password.to_string());
@@ -404,29 +457,15 @@ pub(super) fn wire(app: &App) {
             password.zeroize();
             let open = Zeroizing::new(open?);
             let mut book = read_for_import(&open, testnet, import_settings)?;
-            // A saved self-card of this wallet is not one of the 500 contacts.
-            if book.cards.iter().filter(|card| !own.as_deref().is_some_and(|me|
-                card.get("npub").and_then(Value::as_str) == Some(me))).count() > 500 {
-                return Err(tr("At most 500 contacts at once", "Не больше 500 контактов за раз").into());
-            }
-            // 0.5.3 (D3): a key in an open file is not taken: whoever had the file had the key
-            if !sealed && book.key.is_some() {
-                return Err(tr("A message key may only come in a sealed book", "Ключ сообщений принимается только из запечатанной книги").into());
-            }
-            let key_came = match book.key.take() {
-                None => KeyCame::None,
-                Some(_) if wallet_password.is_empty() => KeyCame::Waiting,
-                Some(nsec) => {
-                    let done = client.call_secrets("host.identity.import", json!({}), &[("password", &wallet_password), ("nsec", &nsec)], SLOW);
-                    wallet_password.zeroize();
-                    done.map_err(|e| super::messages::key_words(&e))?;
-                    KeyCame::Taken
-                }
-            };
+            drop(open);
+            let key_came = prepare_contacts(&mut book, sealed, !wallet_password.is_empty(), |key| match key {
+                Some(nsec) => client.call_secrets("host.identity.import", json!({}), &[("password", &wallet_password), ("nsec", nsec)], SLOW),
+                None => client.call("paycore.identity.get", json!({}), QUICK),
+            });
+            wallet_password.zeroize();
+            let key_came = key_came?;
             let (mut added, mut had) = (0usize, 0usize);
             for (index, mut params) in book.cards.into_iter().enumerate() {
-                // the owner's own card of this very wallet is not a contact of it
-                if own.as_deref().is_some_and(|own| params.get("npub").and_then(Value::as_str) == Some(own)) { continue; }
                 if let Some(fields) = params.as_object_mut() {
                     if !fields.contains_key("name") {
                         let number = taken.saturating_add(added).saturating_add(1);
@@ -453,7 +492,9 @@ pub(super) fn wire(app: &App) {
             let mut messages = 0u64;
             for (npub, items) in &by_contact {
                 let Some((_, key)) = nostr_public_key(npub) else { continue };
-                messages = messages.saturating_add(archive(&client, &hex(&key), items));
+                let count = archive(&hex(&key), items, |params| client.call("paycore.messages.archive", params, SLOW))
+                    .map_err(|e| book_words(&e))?;
+                messages = messages.saturating_add(count);
             }
             Ok((added, had, messages, key_came, std::mem::take(&mut book.settings)))
         }, |app, out| {
@@ -518,6 +559,72 @@ pub(super) fn wire(app: &App) {
 mod tests {
     use super::*;
     const KEY: &str = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
+    const OTHER: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
+
+    #[test]
+    fn sealed_restore_uses_the_installed_identity_and_defers_its_card_with_the_key() -> Result<(), String> {
+        let mine = card_text("Owner", KEY, "", false).ok_or("owner")?;
+        let contact = card_text("Friend", OTHER, "", false).ok_or("friend")?;
+        let text = format!("{HEADER}\nkey nsec1fixture\nself {mine}\n{contact}\nset delivery=hand");
+        let mut waiting = read_for_import(&text, false, true)?;
+        let status = prepare_contacts(&mut waiting, true, false, |key| {
+            assert!(key.is_none());
+            Ok(json!({"public": null}))
+        })?;
+        assert!(matches!(status, KeyCame::Waiting));
+        assert_eq!(waiting.cards.len(), 1);
+        assert_eq!(waiting.cards.first().ok_or("contact")?["npub"], OTHER);
+
+        let mut restored = read_for_import(&text, false, true)?;
+        let status = prepare_contacts(&mut restored, true, true, |key| {
+            assert!(key.is_some());
+            Ok(json!({"npub": KEY, "previous": [OTHER]}))
+        })?;
+        assert!(matches!(status, KeyCame::Taken));
+        assert_eq!(restored.cards, waiting.cards);
+        assert_eq!(restored.settings, vec!["delivery=hand"]);
+
+        let mut unsealed = read(&text, false)?;
+        assert!(prepare_contacts(&mut unsealed, false, true, |_| Ok(json!({"npub": KEY}))).is_err());
+        let mut failed = read(&text, false)?;
+        let conflict = CallError::Rpc { code: -32013, name: "conflict".into(), message: String::new() };
+        assert!(prepare_contacts(&mut failed, true, true, |_| Err(conflict)).is_err());
+        let mut missing = read(&text, false)?;
+        assert!(prepare_contacts(&mut missing, true, true, |_| Ok(json!({"public": null}))).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn self_label_is_not_proof_and_only_the_active_card_is_outside_the_limit() -> Result<(), String> {
+        let mine = card_text("Owner", KEY, "", false).ok_or("owner")?;
+        let contact = card_text("Friend", OTHER, "", false).ok_or("friend")?;
+        for prefix in ["", "key nsec1fixture\n"] {
+            let mut foreign = read(&format!("{prefix}self {contact}\n{mine}"), false)?;
+            prepare_contacts(&mut foreign, true, true, |_| Ok(json!({"npub": KEY})))?;
+            assert_eq!(foreign.cards.len(), 1);
+            assert_eq!(foreign.cards.first().ok_or("contact")?["npub"], OTHER);
+        }
+        let full = format!("key nsec1fixture\nself {mine}\n{}", format!("{contact}\n").repeat(500));
+        let mut restored = read(&full, false)?;
+        prepare_contacts(&mut restored, true, true, |_| Ok(json!({"npub": KEY})))?;
+        assert_eq!(restored.cards.len(), 500);
+        let mut excess = read(&format!("{contact}\n").repeat(501), false)?;
+        assert!(prepare_contacts(&mut excess, false, false, |_| Ok(json!({"npub": KEY}))).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn archive_does_not_report_partial_success_after_a_failed_batch() {
+        let item = Kept { npub: KEY.into(), out: false, at: 1, id: "aa".repeat(32), text: "past".into() };
+        let items = vec![&item; BATCH.saturating_add(1)];
+        let mut first = true;
+        let result = archive("peer", &items, |_| {
+            if std::mem::take(&mut first) { Ok(json!({"added": BATCH})) } else { Err(CallError::Timeout) }
+        });
+        assert_eq!(result, Err(CallError::Timeout));
+        assert_eq!(archive("peer", &[&item], |_| Ok(json!({}))), Err(CallError::Gone));
+        assert_eq!(archive("peer", &[&item], |_| Ok(json!({"added": 0, "kept": 1}))), Ok(0));
+    }
 
     #[test]
     fn book_keeps_full_wallet_aliases_without_relaxing_public_links() -> Result<(), String> {

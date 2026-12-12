@@ -149,9 +149,6 @@ export component Dashboard inherits Rectangle {
     in-out property <int> flow-kind: 0;
     private property <bool> board-filter: Marketplace.board-available;
     changed board-filter => { if !root.board-filter && root.flow-kind == 4 { root.flow-kind = 0; } }
-    // 0.5.2A: a narrow stream puts Send and Receive under the balance
-    private property <bool> flow-stack: root.width < 1120px;
-
 
     Ground { }
     // 0.5.2A «Лента»: the main screen as one stream, on a computer

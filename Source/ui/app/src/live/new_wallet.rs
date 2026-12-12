@@ -72,8 +72,7 @@ pub(super) fn wire(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         close(&app);
         // 0.5.3B: a free folder, and there the page of restoring from the words
-        super::wallet_open::RESTORE_NEXT.with(|r| r.set(true));
-        with(|f| { f.switch_to = Some(0); f.switch_password = Zeroizing::new(String::new()); });
+        with(|f| f.switch_to = Some((0, OpenMode::Restore)));
         app.invoke_leave();
     });
     let weak = app.as_weak();

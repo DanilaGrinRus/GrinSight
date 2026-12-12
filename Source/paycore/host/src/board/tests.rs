@@ -570,6 +570,88 @@ fn disabled_board_leaves_only_the_tor_backup_and_no_listing_jobs() -> TestResult
 }
 
 #[test]
+fn backup_switch_discards_pending_writes_before_reconnect_in_both_directions() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    service.backup_keys = crate::backup::derive(&[7; 32], secrets.network);
+    success(service.set_backup_enabled(true))?;
+    service.backup_read(BackupRead::Merge { cards: vec![], hash: "first".into() }, &[]);
+    assert!(matches!(service.backup_queued, Some((Job::BackupWrite { forget: false, .. }, _))));
+    service.pause_for_network();
+    success(service.set_backup_enabled(false))?;
+    assert!(service.backup_queued.is_none() && service.backup.queued_at.is_none());
+    assert!(service.saved.backup.forget);
+
+    let plain = crate::backup::Plain { v: 1, seq: 2, at: now(), cards: vec![] };
+    let request = service.backup_write_request(&plain, plain.at, true).checked()?;
+    let erase = Job::BackupWrite { seq: 2, created: plain.at, hash: String::new(), forget: true };
+    service.backup_queued = Some((erase, request));
+    service.backup.queued_at = Some(Instant::now());
+    service.connection_lost();
+    success(service.set_backup_enabled(true))?;
+    assert!(service.backup_queued.is_none() && service.backup.queued_at.is_none());
+    drop(service);
+    let reopened = Service::new(&places, &secrets);
+    assert!(reopened.saved.backup.enabled && !reopened.saved.backup.forget);
+    Ok(())
+}
+
+#[test]
+fn backup_merge_reply_cannot_publish_after_disable_or_a_quick_reenable() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    service.backup_keys = crate::backup::derive(&[7; 32], secrets.network);
+    let merge = || BackupRead::Merge { cards: vec![], hash: "old".into() };
+    for reenable in [false, true] {
+        success(service.set_backup_enabled(true))?;
+        service.in_flight = Some(Job::BackupRead(merge()));
+        success(service.set_backup_enabled(false))?;
+        if reenable { success(service.set_backup_enabled(true))?; }
+        let old = service.in_flight.take().checked()?;
+        assert!(service.response(old, Response::Backups { copies: vec![] }).is_none());
+        assert!(service.backup_queued.is_none());
+        assert_eq!(service.backup.state, if reenable { "looking" } else { "erasing" });
+        service.pause_for_network();
+        assert!(service.backup.tried.is_none(), "a pending choice is not a failed request");
+    }
+    success(service.set_backup_enabled(false))?;
+    service.backup_read(merge(), &[]);
+    assert!(service.backup_queued.is_none());
+    assert!(service.saved.backup.wants_job(&Job::BackupRead(BackupRead::Offer)));
+    Ok(())
+}
+
+#[test]
+fn backup_late_receipt_keeps_the_new_intent_and_the_sequence_on_disk() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    success(service.set_backup_enabled(true))?;
+    let created = now();
+    service.in_flight = Some(Job::BackupWrite { seq: 1, created, hash: "old".into(), forget: false });
+    success(service.set_backup_enabled(false))?;
+    let old = service.in_flight.take().checked()?;
+    assert!(service.response(old, Response::BackupWritten { status: Delivery::Accepted }).is_none());
+    assert_eq!(service.backup.state, "erasing");
+    drop(service);
+    let mut service = Service::new(&places, &secrets);
+    assert!(service.saved.backup.forget && !service.saved.backup.enabled);
+    assert_eq!(service.saved.backup.seq, 1);
+
+    let erased_at = created.saturating_add(1);
+    service.in_flight = Some(Job::BackupWrite { seq: 2, created: erased_at, hash: String::new(), forget: true });
+    success(service.set_backup_enabled(true))?;
+    let old = service.in_flight.take().checked()?;
+    assert!(service.response(old, Response::BackupWritten { status: Delivery::Accepted }).is_none());
+    assert_eq!(service.backup.state, "looking");
+    drop(service);
+    let reopened = Service::new(&places, &secrets);
+    assert!(reopened.saved.backup.enabled && !reopened.saved.backup.forget);
+    assert_eq!(reopened.saved.backup.seq, 2);
+    assert_eq!(reopened.saved.backup.created, erased_at);
+    Ok(())
+}
+
+#[test]
 fn relay_preferences_changed_after_board_open_reach_the_next_transport_config() -> TestResult {
     let route = crate::connection::Route::tor(Way::Tor, String::new(), 1, None).checked()?;
     let (home, places, secrets) = fixture(route)?;

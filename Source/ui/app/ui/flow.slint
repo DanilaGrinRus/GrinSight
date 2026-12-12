@@ -466,7 +466,7 @@ export component FeedRow inherits Rectangle {
             min-width: 0px;
             spacing: 2px;
             Text { text: root.line.who; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-            Text { text: root.line.sub; color: root.line.tor-failed ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; }
+            Text { text: root.line.retry-pending ? @tr("Sending…") : root.line.retry-note != "" ? root.line.retry-note : root.line.sub; color: root.line.tor-failed ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; }
         }
         VerticalLayout { alignment: center; Text { text: root.line.feed-amount != "" ? root.line.feed-amount : root.line.amount; color: root.line.tor-failed ? Theme.warn : Theme.text; font-size: 14px; font-family: "DejaVu Sans Mono"; } }
         if root.line.tor-failed: Rectangle { width: 86px; }
@@ -480,7 +480,7 @@ export component FeedRow inherits Rectangle {
         width: 82px;
         spacing: 6px;
         alignment: end;
-        VerticalLayout { alignment: center; IconBtn { sign: Icons.retry; says: @tr("Send over Tor again"); clicked => { root.retry(); } } }
+        VerticalLayout { alignment: center; IconBtn { sign: Icons.retry; says: @tr("Send over Tor again"); enabled: !root.line.retry-pending; clicked => { root.retry(); } } }
         VerticalLayout { alignment: center; IconBtn { sign: Icons.file-text; says: @tr("Show the Slatepack text"); clicked => { root.show-text(); } } }
     }
 }

@@ -113,12 +113,13 @@ export component GroupsSheet inherits Sheet {
         if Groups.view == 3 && Groups.review: Muted { text: Groups.note; font-size: 12px; wrap: word-wrap; }
         for p[i] in Groups.picks: WalletCheckBox {
             text: p.name;
+            enabled: !Groups.busy;
             checked: p.picked;
             toggled => { Groups.pick(i); }
         }
-        if Groups.view == 1: Field { label: @tr("Name of the group (optional)"); text <=> root.name; }
-        if Groups.view == 3: Field { label: @tr("Name of the group (optional)"); text <=> Groups.edit-name; }
-        if Groups.view == 1: Field { label: @tr("First message"); text <=> root.first; }
+        if Groups.view == 1: Field { label: @tr("Name of the group (optional)"); enabled: !Groups.busy; text <=> root.name; }
+        if Groups.view == 3: Field { label: @tr("Name of the group (optional)"); enabled: !Groups.busy; text <=> Groups.edit-name; }
+        if Groups.view == 1: Field { label: @tr("First message"); enabled: !Groups.busy; text <=> root.first; }
         if Groups.view == 3: Muted { text: @tr("Tick your recipients. Each contact decides separately who receives their messages."); font-size: 12px; wrap: word-wrap; }
         if Groups.error != "": Text { text: Groups.error; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
         if Groups.view == 1: Btn {

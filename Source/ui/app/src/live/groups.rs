@@ -397,15 +397,49 @@ fn show_group(app: &App, group: &Group, contacts: &[ContactRec], own: &str) {
     window.set_lines(model(lines));
 }
 
-/// Sends `text` to every member of `group` who is the owner's contact.
-fn send(app: &App, group: &Group, text: &str) {
-    send_kind(app, group, text, "", |_| {});
+enum Post<'a> {
+    First(&'a str),
+    Draft(&'a str),
+    Edit,
+    Leave,
 }
 
-/// 0.5.3B: a message or a notice ([`LEFT`], [`CHANGED`]) to every member of
-/// `group` who is the owner's contact; `done` when all went.
-fn send_kind(app: &App, group: &Group, text: &str, kind: &str, done: impl FnOnce(&App) + Send + 'static) {
+/// Check the actual UTF-8 envelope, including the member keys and JSON escaping.
+fn encoded_message(wire: &Wire) -> Option<String> {
+    wire.text().filter(|words| words.len() <= MOST_BYTES)
+}
+
+/// A group exists once the wallet has accepted at least one copy. A refresh
+/// may already have found that copy while the remaining calls were in flight.
+fn accept_first(group: Group, accepted: usize) -> Option<Group> {
+    if accepted == 0 {
+        OPEN.with(|o| o.borrow_mut().take());
+        return None;
+    }
+    GROUPS.with(|groups| {
+        let mut groups = groups.borrow_mut();
+        if let Some(found) = groups.iter().find(|g| g.id == group.id) {
+            return Some(found.clone());
+        }
+        groups.insert(0, group.clone());
+        Some(group)
+    })
+}
+
+fn clear_submitted_draft(submitted: Option<&str>, current: &str, failed: usize) -> bool {
+    failed == 0 && submitted == Some(current)
+}
+
+/// Send a message or notice to the owner's contacts and run `done` on full success.
+fn send_kind(app: &App, group: &Group, post: Post<'_>, done: impl FnOnce(&App) + Send + 'static) {
     let Some(client) = client() else { return };
+    let first = matches!(post, Post::First(_));
+    let (kind, text, draft) = match post {
+        Post::First(text) => ("", text, None),
+        Post::Draft(text) => ("", text.trim(), Some(text.to_owned())),
+        Post::Edit => (CHANGED, NOTICE_TEXT, None),
+        Post::Leave => (LEFT, NOTICE_TEXT, None),
+    };
     if kind.is_empty() && (group.left || group.proposal.is_some()) { return; }
     let Some(own) = own_key(app) else { return };
     let contacts = with(|f| f.contacts.clone());
@@ -413,7 +447,7 @@ fn send_kind(app: &App, group: &Group, text: &str, kind: &str, done: impl FnOnce
     if to.is_empty() && kind != LEFT {
         return app.global::<crate::ui::Groups>().set_error(tr("No member of the group is your contact", "Ни один участник группы не у вас в контактах").into());
     }
-    let text = if kind.is_empty() { text.to_owned() } else { NOTICE_TEXT.to_owned() };
+    let text = text.to_owned();
     // If no peer can be told, persist a local notice in an existing encrypted
     // conversation. An archived entry has no envelope and is never sent.
     let archive = to.is_empty().then(|| group.history.clone());
@@ -422,12 +456,13 @@ fn send_kind(app: &App, group: &Group, text: &str, kind: &str, done: impl FnOnce
         members = vec![own, group.history.clone()];
     }
     let wire = Wire { group: group.id.clone(), name: group.name.clone(), members, id: new_id(16), text, kind: kind.to_owned() };
-    let Some(words) = wire.text() else { return };
     let window = app.global::<crate::ui::Groups>();
-    // the wallet takes a message of at most 2000 bytes, the group's marks included
-    if words.len() > MOST_BYTES {
+    let Some(words) = encoded_message(&wire) else {
         return window.set_error(tr("The message is too long for a group: shorten it", "Сообщение слишком длинное для группы: сократите его").into());
-    }
+    };
+    // Keep the creation form, name, picks and first text until a copy is accepted.
+    let creating = first.then(|| group.clone());
+    if first { OPEN.with(|o| *o.borrow_mut() = Some(group.id.clone())); }
     window.set_busy(true);
     window.set_error(SharedString::new());
     let id = group.id.clone();
@@ -452,6 +487,12 @@ fn send_kind(app: &App, group: &Group, text: &str, kind: &str, done: impl FnOnce
             super::refresh(app);
             return;
         }
+        if let Some(group) = creating {
+            if let Some(accepted) = accept_first(group, sent.len()) {
+                show_group(app, &accepted, &with(|f| f.contacts.clone()), &own_key(app).unwrap_or_default());
+                window.set_view(2);
+            }
+        }
         // Before the next refresh, don't retry an exit to someone already
         // told or let a quick send go to the roster before an edit.
         if !sent.is_empty() && !wire.kind.is_empty() {
@@ -473,8 +514,10 @@ fn send_kind(app: &App, group: &Group, text: &str, kind: &str, done: impl FnOnce
                 show_group(app, &g, &with(|f| f.contacts.clone()), &own_key(app).unwrap_or_default());
             }
         }
+        if clear_submitted_draft(draft.as_deref(), window.get_draft().as_str(), failed) {
+            window.set_draft(SharedString::new());
+        }
         if failed == 0 {
-            if wire.kind != CHANGED { window.set_draft(SharedString::new()); }
             done(app);
         } else if all == 0 {
             window.set_error(tr("Could not save the exit in this wallet", "Не удалось сохранить выход в кошельке").into());
@@ -513,11 +556,10 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     window.on_send(move |text| {
         let Some(app) = weak.upgrade() else { return };
-        let text = text.trim().to_string();
-        if text.is_empty() || app.global::<crate::ui::Groups>().get_busy() { return; }
+        if text.trim().is_empty() || app.global::<crate::ui::Groups>().get_busy() { return; }
         let open = OPEN.with(|o| o.borrow().clone());
         let Some(group) = open.and_then(|id| GROUPS.with(|g| g.borrow().iter().find(|g| g.id == id).cloned())) else { return };
-        send(&app, &group, &text);
+        send_kind(&app, &group, Post::Draft(text.as_str()), |_| {});
     });
     let weak = app.as_weak();
     window.on_start_new(move || {
@@ -530,6 +572,7 @@ pub(super) fn wire(app: &App) {
             keys: usable.map(|c| (c.key.clone(), false)).collect(), ..Picks::default()
         });
         let window = app.global::<crate::ui::Groups>();
+        window.set_draft(SharedString::new());
         window.set_picks(model(rows));
         window.set_picked(0);
         window.set_error(SharedString::new());
@@ -594,7 +637,7 @@ pub(super) fn wire(app: &App) {
         }
         let name: String = name.trim().chars().take(NAME_CHARS_MOST).collect();
         let changed = Group { name, members, ..group };
-        send_kind(&app, &changed, "", CHANGED, |app| { app.global::<crate::ui::Groups>().set_view(2); });
+        send_kind(&app, &changed, Post::Edit, |app| { app.global::<crate::ui::Groups>().set_view(2); });
     });
     let weak = app.as_weak();
     window.on_leave(move || {
@@ -603,9 +646,10 @@ pub(super) fn wire(app: &App) {
         let open = OPEN.with(|o| o.borrow().clone());
         let Some(group) = open.and_then(|id| GROUPS.with(|g| g.borrow().iter().find(|g| g.id == id).cloned())) else { return };
         let id = group.id.clone();
-        send_kind(&app, &group, "", LEFT, move |app| {
+        send_kind(&app, &group, Post::Leave, move |app| {
             OPEN.with(|o| o.borrow_mut().take());
             GROUPS.with(|g| g.borrow_mut().retain(|g| g.id != id));
+            app.global::<crate::ui::Groups>().set_draft(SharedString::new());
             app.global::<crate::ui::Groups>().set_view(0);
         });
     });
@@ -635,13 +679,7 @@ pub(super) fn wire(app: &App) {
         }
         let name: String = name.trim().chars().take(NAME_CHARS_MOST).collect();
         let group = Group { id: new_id(16), name, members, ..Group::default() };
-        OPEN.with(|o| *o.borrow_mut() = Some(group.id.clone()));
-        GROUPS.with(|g| g.borrow_mut().insert(0, group.clone()));
-        let contacts = with(|f| f.contacts.clone());
-        let own = own_key(&app).unwrap_or_default();
-        show_group(&app, &group, &contacts, &own);
-        window.set_view(2);
-        send(&app, &group, &text);
+        send_kind(&app, &group, Post::First(&text), |_| {});
     });
 }
 
@@ -651,6 +689,45 @@ mod tests {
 
     fn key(n: u8) -> String {
         format!("{n:02x}").repeat(32)
+    }
+
+    #[test]
+    fn the_first_message_must_fit_with_the_full_group_envelope() -> Result<(), &'static str> {
+        let mut wire = Wire {
+            group: "ab".repeat(16), id: new_id(16), name: "Друзья".into(), kind: String::new(),
+            members: vec![key(1), key(2), key(3)], text: "я".repeat(900),
+        };
+        assert!(wire.text.len() < MOST_BYTES && encoded_message(&wire).is_none());
+        wire.text.clear();
+        let overhead = wire.text().ok_or("invalid envelope")?.len();
+        wire.text = "a".repeat(MOST_BYTES.checked_sub(overhead).ok_or("envelope too large")?);
+        assert_eq!(encoded_message(&wire).map(|w| w.len()), Some(MOST_BYTES));
+        wire.text.push('я');
+        assert!(encoded_message(&wire).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_first_send_leaves_no_group_and_refresh_cannot_duplicate_it() {
+        let group = Group { id: new_id(16), members: vec![key(1), key(2), key(3)], ..Default::default() };
+        OPEN.with(|o| *o.borrow_mut() = Some(group.id.clone()));
+        assert!(accept_first(group.clone(), 0).is_none());
+        OPEN.with(|o| assert!(o.borrow().is_none()));
+        GROUPS.with(|groups| assert!(groups.borrow().is_empty()));
+        OPEN.with(|o| *o.borrow_mut() = Some(group.id.clone()));
+        assert_eq!(accept_first(group.clone(), 1), Some(group.clone()));
+        assert_eq!(accept_first(group.clone(), 2), Some(group));
+        GROUPS.with(|groups| assert_eq!(groups.take().len(), 1));
+        OPEN.with(|o| o.take());
+    }
+
+    #[test]
+    fn only_an_unchanged_fully_delivered_draft_is_cleared() {
+        let submitted = Some(" сообщение ");
+        assert!(clear_submitted_draft(submitted, " сообщение ", 0));
+        assert!(!clear_submitted_draft(submitted, " сообщение ", 1));
+        assert!(!clear_submitted_draft(submitted, "следующее", 0));
+        assert!(!clear_submitted_draft(None, "черновик при изменении состава", 0));
     }
 
     fn contact(n: u8) -> ContactRec {

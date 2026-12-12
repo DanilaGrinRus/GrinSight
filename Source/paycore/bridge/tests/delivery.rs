@@ -1765,6 +1765,19 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
     let id = rpc(&mut b, "paycore.identity.import", json!({"nsec": theirs.as_str(), "replace": true}))?.checked()?;
     assert_eq!((*id.get("public").checked()?), hex(&contact(7)?));
     assert_eq!((id.get("imported").checked()?, id.get("previous").checked()?), (&json!(true), &json!([npub_encode(&public).checked()?])));
+    // Only an explicit retry with the very same secret succeeds without rotating.
+    let retry = rpc(&mut b, "paycore.identity.import", json!({"nsec": theirs.as_str(), "replace": true}))?.checked()?;
+    assert_eq!(retry, id);
+    let denied = rpc(&mut b, "paycore.identity.import", json!({"nsec": theirs.as_str()}))?.checked_error()?;
+    assert_eq!(denied.get("data").and_then(|d| d.get("kind")).checked()?, "refused");
+    // n - 7 has the same public x coordinate as 7, but another transport store key.
+    let mut opposite = grin_util::secp::constants::CURVE_ORDER;
+    let low = opposite.last_mut().checked()?;
+    *low = low.checked_sub(7).checked()?;
+    let other = nsec_encode(&opposite).checked()?;
+    let conflict = rpc(&mut b, "paycore.identity.import", json!({"nsec": other.as_str(), "replace": true}))?.checked_error()?;
+    assert_eq!(conflict.get("data").and_then(|d| d.get("kind")).checked()?, "conflict");
+    assert_eq!(rpc(&mut b, "paycore.identity.get", json!({}))?.checked()?, id);
     {
         let s = seen.borrow();
         assert_eq!(s.specs.len(), 2);

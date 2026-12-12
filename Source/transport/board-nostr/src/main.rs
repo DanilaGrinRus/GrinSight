@@ -180,9 +180,21 @@ impl Board {
         // Exercise the regular SDK and host pipe while keeping every test connection on loopback.
         #[cfg(feature = "loopback-test")]
         let relays = {
-            let executable = std::env::current_exe().map_err(|_| "board_test_port")?;
-            let port = std::fs::read_to_string(executable.with_file_name("board-test-port")).ok()
-                .and_then(|raw| raw.trim().parse::<std::num::NonZeroU16>().ok()).ok_or("board_test_port")?;
+            // Unit tests each reserve their own local port. Only a separate
+            // board process uses the port supplied by its integration runner.
+            #[cfg(test)]
+            let port = match config.direct_relays.as_slice() {
+                [url] => url.strip_prefix("wss://localhost:")
+                    .and_then(|raw| raw.parse::<std::num::NonZeroU16>().ok()),
+                _ => None,
+            };
+            #[cfg(not(test))]
+            let port = {
+                let executable = std::env::current_exe().map_err(|_| "board_test_port")?;
+                std::fs::read_to_string(executable.with_file_name("board-test-port")).ok()
+                    .and_then(|raw| raw.trim().parse::<std::num::NonZeroU16>().ok())
+            };
+            let port = port.ok_or("board_test_port")?;
             vec![format!("ws://127.0.0.1:{port}")]
         };
         let read = client(tor.as_ref());

@@ -2,6 +2,36 @@
 
 use super::*;
 
+pub(super) enum TorRetry {
+    Sending,
+    Refused(String),
+}
+
+pub(super) fn show_tor_retry(line: &mut OpLine, state: Option<&TorRetry>) {
+    line.retry_pending = matches!(state, Some(TorRetry::Sending));
+    line.retry_note = match state {
+        Some(TorRetry::Refused(reason)) => reason.as_str().into(),
+        _ => SharedString::new(),
+    };
+}
+
+// Resolve the row again by id: a refresh may reorder, hide or confirm a payment
+// before the host answers. Never attach a late refusal to the new row at index.
+pub(super) fn set_tor_retry(app: &App, op: &str, state: Option<TorRetry>) {
+    let rows = app.get_all_ops();
+    let found = rows.iter().enumerate().find(|(_, line)| line.tor_failed && line.operation_id == op);
+    let Some((index, mut line)) = found else {
+        with(|f| f.tor_retries.remove(op));
+        return;
+    };
+    show_tor_retry(&mut line, state.as_ref());
+    with(|f| match state {
+        Some(value) => f.tor_retries.insert(op.to_string(), value),
+        None => f.tor_retries.remove(op),
+    });
+    rows.set_row_data(index, line);
+}
+
 pub(super) fn sheet_error(app: &App, message: impl Into<SharedString>) {
     app.set_sheet_busy(false);
     app.set_sheet_error(message.into());
@@ -468,19 +498,19 @@ pub(super) fn wire_sheets(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         let Some(line) = usize::try_from(index).ok().and_then(|i| app.get_all_ops().row_data(i)) else { return };
         if !line.tor_failed || line.operation_id.is_empty() { return; }
-        let Some(client) = client() else { return };
         let op = line.operation_id.to_string();
-        if !with(|f| f.tor_retries.insert(op.clone())) { return; }
+        if with(|f| matches!(f.tor_retries.get(&op), Some(TorRetry::Sending))) { return; }
+        let Some(client) = client() else {
+            return set_tor_retry(&app, &op, Some(TorRetry::Refused(say_tor(&CallError::Gone))));
+        };
+        set_tor_retry(&app, &op, Some(TorRetry::Sending));
         let pending = op.clone();
-        app.global::<crate::ui::OpCancel>().set_error(SharedString::new());
         spawn(
             &app,
             move || client.call("paycore.onion.send", json!({ "op": op }), QUICK),
             move |app, out| {
-                with(|f| f.tor_retries.remove(&pending));
-                if let Err(e) = out {
-                    app.global::<crate::ui::OpCancel>().set_error(say_tor(&e).into());
-                }
+                set_tor_retry(app, &pending, out.err().map(|e| TorRetry::Refused(say_tor(&e))));
+                refresh(app);
             },
         );
     });

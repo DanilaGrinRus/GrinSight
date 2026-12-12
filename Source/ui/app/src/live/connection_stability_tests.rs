@@ -88,7 +88,11 @@ fn probe_route(targets: &Targets, route: &str) -> Result<Probe, Box<dyn Error>> 
 fn unusable_bridge_program_reports_an_error_before_confirmation() -> Result<(), Box<dyn Error>> {
     let scratch = tempfile::tempdir()?;
     let probe = probe_route(&targets(scratch.path())?, "unsupported")?;
-    assert_eq!(probe.reply.recv_timeout(Duration::from_secs(5))?, Err(BridgeProgramFailed));
+    // The worker includes process startup in the first sample. A shorter
+    // independent timeout races that startup on a busy Windows test runner.
+    // A timed-out sample returns Ok(empty), which must still fail this test.
+    let first_sample = Duration::from_secs(probe.attempt.seconds).saturating_add(RECEIPT_GRACE);
+    assert_eq!(probe.reply.recv_timeout(first_sample)?, Err(BridgeProgramFailed));
     assert!(!probe.confirming.load(Ordering::Acquire));
     Ok(())
 }

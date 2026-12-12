@@ -264,7 +264,6 @@ fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std
         window.request_redraw();
         window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
     };
-    let onboarding = app.global::<Onboarding>();
     let welcome = app.global::<crate::ui::Welcome>();
     app.set_page(1);
     app.set_sheet(0);

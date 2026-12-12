@@ -18,6 +18,12 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 
 ## Fixes
 
+- **Restoring an address book.** The wallet checks the owner's card against the active messaging key after import. If you defer the key, its card waits too. Importing the same key again keeps the existing identity. A failed archive batch now reports an error. Previously restored contacts and the key remain in place.
+- **Groups.** The first message is checked with the group name and members included. If all deliveries fail, the form stays open. An earlier send no longer clears a new draft.
+- **Switching wallets.** Search text, payment details and pending controls clear on lock. A failed switch cannot put the next wallet into recovery mode.
+- **Payments.** A late cancellation leaves a different payment open. A failed Tor retry is shown on its payment even after the list changes order. The retry action disappears once a reply is held or the payment is signed or cancelled.
+- **Board and exchange.** Late responses no longer restart a disabled address book backup. Losing an exchange session clears account details and drafts. Submitted orders and transfers remain available for reconciliation.
+
 - **Desktop feed.** With no filter selected the feed shows everything. Select a highlighted filter again to clear it, or choose another one to switch. Dates stay visible when filtering. Zero reserves and maturing amounts are hidden, and the status shows how long the initial sync took. The question mark in the search field opens the command guide.
 - **Activity and messages.** Only unread categories have counters. Use the journal in Activity to reopen any category. The empty chat shows the current Nostr route or connection state. The duplicate board shortcut was removed from People. A warning triangle and count open Problems.
 - **Desktop windows.** Opening Groups from the address book temporarily hides the book. Closing Groups restores its tab and search. In the Activity panel, the classifieds and exchange buttons show each service’s status and open the corresponding window. The notice counters still open their own journals.
@@ -39,7 +45,7 @@ The installed desktop app remembers the selected managed profile across restarts
 
 ## Tested, and not
 
-The review after b670013 included the host, bridge, chain, Tor and name resolution tests. The UI passed 310 tests in the regular run and 421 with layout checks enabled. These suites overlap. The board passed 12 tests, including refusal, silence and a lost acknowledgement on local relays.
+The pre-release review covered the changes since 0.5.3A. On Windows, 324 regular UI tests and 439 tests with layout checks passed. The suites overlap. Three additional tests on an isolated chain covered restore and payment, reopening a saved point, and retrying a payment request across two recipient restarts. Each board configuration passed 13 tests on local relays. The host passed 185 tests without the exchange and 198 with it enabled.
 
 Earlier baseline at `ff31a7a`: automated tests of the wallet core (among them the standard keys with keys above 65535), the bridge and the host; 292 window tests; the Windows installer built. On a real machine the author confirmed that the window no longer ends with the address book open and that the restored wallet moves its outputs.
 
@@ -67,6 +73,12 @@ Not tested: the other platforms on this source; the new parts of the window betw
 
 ## Исправления
 
+- **Восстановление адресной книги.** Кошелёк сверяет свою визитку с ключом сообщений после импорта. Если отложить импорт ключа, визитка тоже подождёт. Повторная загрузка того же ключа сохраняет действующую учётную запись. При сбое загрузки архива видно ошибку. Уже восстановленные контакты и ключ сохраняются.
+- **Группы.** Размер первого сообщения проверяется вместе с названием и составом группы. Если отправка всем участникам не удалась, форма остаётся открытой. Подтверждение предыдущей отправки больше не стирает новый черновик.
+- **Смена кошелька.** При блокировке очищаются строка поиска, сведения о платежах и незавершённые действия в окне. Неудачное переключение больше не переводит следующий кошелёк в режим восстановления.
+- **Платежи.** Запоздалая отмена оставляет другую отправку открытой. Ошибка повтора через Tor видна у нужного платежа даже после перестановки строк. После получения ответа, подписи или отмены кнопка повтора исчезает.
+- **Доска и биржа.** Запоздалый ответ больше не запускает отключённое копирование адресной книги. При потере сеанса биржи очищаются данные аккаунта и черновики. Отправленные заявки и переводы сохраняются для сверки.
+
 - **Лента на компьютере.** Без фильтра видны все записи. Повторное нажатие на выделенную кнопку снимает фильтр, а выбор другой кнопки переключает его. Даты видны и после фильтрации. Нулевые суммы в резерве и на созревании скрыты. После первой синхронизации видно, сколько она заняла. Значок вопроса в строке поиска открывает справку по командам.
 - **Активность и переписка.** Счётчики появляются только для разделов с новыми событиями. Прочитанные уведомления доступны через журнал в «Активности». В пустом чате виден маршрут Nostr или состояние подключения. В «Людях» убрана повторная кнопка доски. Значок предупреждения с числом открывает «Неполадки».
 - **Окна на компьютере.** При переходе в группы адресная книга временно скрывается. После закрытия групп возвращаются прежняя вкладка и поиск. В «Активности» кнопки доски и биржи показывают состояние каждого модуля и открывают его окно. Счётчики уведомлений по-прежнему открывают журналы.
@@ -92,7 +104,7 @@ Not tested: the other platforms on this source; the new parts of the window betw
 
 ## Проверено и не проверено
 
-После b670013 прошли автоматические проверки хоста, моста, цепи, Tor и поиска имён. Окно прошло 310 тестов в обычном режиме и 421 с проверкой раскладок. Наборы пересекаются. Доска прошла 12 тестов, включая отказ, молчание и потерю квитанции на локальных релеях.
+Перед выпуском проверили изменения после 0.5.3A. На Windows прошли 324 обычных теста окна и 439 с проверкой раскладок. Наборы пересекаются. На изолированной цепи отдельно проверили восстановление с платежом, открытие сохранённой точки и повтор запроса платежа после двух перезапусков получателя. В обоих режимах доски прошли по 13 тестов на локальных релеях. Хост прошёл 185 тестов без биржи и 198 с ней.
 
 Предыдущая проверка на исходном коде `ff31a7a`: автоматические тесты ядра кошелька (в том числе стандартные ключи с номерами выше 65535), моста и хоста; 292 теста окна; установщик Windows собран. На реальной машине автор подтвердил, что окно больше не закрывается при открытой адресной книге и что восстановленный кошелёк переносит выходы.
 

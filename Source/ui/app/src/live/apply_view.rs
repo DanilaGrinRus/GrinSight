@@ -13,7 +13,12 @@ pub(super) fn mark_feed_days(lines: &mut [OpLine]) {
     }
 }
 
-pub(super) fn apply(app: &App, mut view: View) {
+pub(super) fn apply(app: &App, view: View) {
+    apply_with_history_cutoff(app, view, crate::history_hidden());
+}
+
+// One consistent visibility boundary for every row in this snapshot.
+pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64) {
     if view.history_loaded {
         expire_signed_notice(app, Instant::now(), &view.incoming);
     }
@@ -297,8 +302,11 @@ pub(super) fn apply(app: &App, mut view: View) {
             } else {
                 format!("{sub} · {}", recipient_and_fee(row.amount, row.fee))
             };
-            // 0.5.3B: Tor did not take it, and it is in no block and not cancelled
-            let tor_failed = row.state != "cancelled" && row.exact_kernel_height().is_none()
+            // A transport failure may outlive the preparation (e.g. the reply
+            // was pasted by hand). Offer retry only while S1 can still be posted.
+            let action = outgoing_action(row);
+            let tor_failed = matches!(action, OpRef::Send(_)) && !row.held && row.to.is_none()
+                && row.kernel_height.is_none()
                 && view.onion_sends.iter().any(|(sent, failed, _)| sent == &row.op && *failed);
             let sub = if tor_failed { format!("{} · {sub}", tr("Did not get through Tor", "Не дошёл через Tor")) } else { sub };
             ops.push(Op { who: who.into(), sub: sub.into(), amount: format!("−{}", amount(left)).into(), tone,
@@ -318,7 +326,7 @@ pub(super) fn apply(app: &App, mut view: View) {
             // the text of a payment that still waits for its reply can be shown again
             // O55: every payment that is not signed can be opened from its
             // line and cancelled there - one sent to a contact too
-            refs.push(outgoing_action(row));
+            refs.push(action);
             if !shown_as_card(&row.op) {
                 waits.extend(wait_of(row));
             }
@@ -409,7 +417,7 @@ pub(super) fn apply(app: &App, mut view: View) {
         order.sort_by(|a, b| times.get(*b).cmp(&times.get(*a)).then(b.cmp(a)));
         // what the owner hid in this window is left out of both lists (O50)
         let all = order.len();
-        order.retain(|at| times.get(*at).is_some_and(|time| !hidden(*time, crate::history_hidden())));
+        order.retain(|at| times.get(*at).is_some_and(|time| !hidden(*time, through)));
         app.set_ops_hidden(i32::try_from(all.saturating_sub(order.len())).unwrap_or(i32::MAX));
         let ops: Vec<Op> = order.iter().filter_map(|at| ops.get(*at).cloned()).collect();
         let refs: Vec<OpRef> = order.iter().filter_map(|at| refs.get(*at).cloned()).collect();
@@ -465,6 +473,15 @@ pub(super) fn apply(app: &App, mut view: View) {
             let selected = app.get_all_ops().row_data(index);
             let next = selected.and_then(|old| lines.iter().position(|new| same_history_record(&old, new)));
             app.set_op_detail(next.and_then(|i| i.try_into().ok()).unwrap_or(-1));
+        }
+        if !f.tor_retries.is_empty() {
+            let mut retries = std::mem::take(&mut f.tor_retries);
+            for line in lines.iter_mut().filter(|l| l.tor_failed) {
+                if let Some(state) = retries.remove(line.operation_id.as_str()) {
+                    sheets::show_tor_retry(line, Some(&state));
+                    f.tor_retries.insert(line.operation_id.to_string(), state);
+                }
+            }
         }
         mark_feed_days(&mut lines);
         app.set_all_ops(model(lines));

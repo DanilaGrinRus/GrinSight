@@ -76,6 +76,20 @@ struct BackupState {
 
 impl BackupState {
     fn untouched(&self) -> bool { !self.enabled && !self.forget && self.seq == 0 }
+
+    fn wants_write(&self, forget: bool) -> bool {
+        if forget { self.forget && !self.enabled } else { self.enabled && !self.forget }
+    }
+
+    fn wants_job(&self, job: &Job) -> bool {
+        match job {
+            // An explicit lookup is allowed even if automatic backups are off.
+            Job::BackupRead(BackupRead::Offer) => true,
+            Job::BackupRead(BackupRead::Merge { .. }) => self.wants_write(false),
+            Job::BackupWrite { forget, .. } => self.wants_write(*forget),
+            _ => false,
+        }
+    }
 }
 
 /// 0.5.2B: a changed book is written after a random wait of one to six
@@ -205,6 +219,8 @@ struct Activity {
 
 enum Job {
     BackupRead(BackupRead),
+    // Consume the pending reply without applying it after a change of mind.
+    RetiredBackupRead,
     BackupWrite { seq: u64, created: u64, hash: String, forget: bool },
     Feed { others: bool, first: bool },
     Edit { id: String, edit: Edit },
@@ -232,7 +248,7 @@ fn job_name(job: &Job) -> &'static str {
         Job::PrepareReply { .. } | Job::DeliverReply { .. } => "reply",
         Job::Inbox { .. } => "inbox",
         Job::Done => "done",
-        Job::BackupRead(_) | Job::BackupWrite { .. } => "backup",
+        Job::BackupRead(_) | Job::RetiredBackupRead | Job::BackupWrite { .. } => "backup",
     }
 }
 
@@ -475,7 +491,9 @@ impl Service {
         if self.diag.last_pause.is_empty() { self.diag.last_pause = "other"; }
         self.diag.job_since = None;
         self.process = Process::Off;
-        self.in_flight = None;
+        if self.in_flight.take().is_some_and(|job| self.saved.backup.wants_job(&job)) {
+            self.backup_failed();
+        }
         self.queued = None;
         self.pending_done.clear();
         self.page = None;
@@ -485,9 +503,6 @@ impl Service {
         self.active_config = None;
         if let Some(activity) = &mut self.activity {
             if activity.state == "working" { activity.state = "unknown"; }
-        }
-        if matches!(self.backup.state, "looking" | "writing" | "erasing") && self.backup_queued.is_none() {
-            self.backup_failed();
         }
     }
 
@@ -502,7 +517,7 @@ impl Service {
         // Preserve jobs still in the queue. An interrupted write may have reached the relay.
         match self.in_flight.take() {
             Some(Job::Edit { .. } | Job::PrepareReply { .. } | Job::DeliverReply { .. }) => self.finish("unknown"),
-            Some(Job::BackupRead(_) | Job::BackupWrite { .. }) => self.backup_failed(),
+            Some(job) if self.saved.backup.wants_job(&job) => self.backup_failed(),
             _ => {}
         }
     }
@@ -1059,6 +1074,10 @@ impl Service {
         if self.saved.enabled {
             if let Some(user) = self.queued.take() { return Some(user); }
         }
+        if self.backup_queued.as_ref().is_some_and(|(job, _)| !self.saved.backup.wants_job(job)) {
+            self.backup_queued = None;
+            self.backup.queued_at = None;
+        }
         if self.backup_queued.is_some() && self.backup_ready() {
             self.backup.queued_at = None;
             return self.backup_queued.take();
@@ -1188,7 +1207,7 @@ impl Service {
             (Job::BackupRead(purpose), Response::Backups { copies }) => self.backup_read(purpose, &copies),
             (Job::BackupWrite { seq, created, hash, forget }, Response::BackupWritten { status }) =>
                 self.backup_written(seq, created, hash, forget, status),
-            (Job::BackupRead(_) | Job::BackupWrite { .. }, _) => self.backup_failed(),
+            (job, _) if self.saved.backup.wants_job(&job) => self.backup_failed(),
             (Job::Feed { others,first }, Response::Feed { listings,next }) if self.selected_scope == others => {
                 let index = usize::from(others);
                 if let Some(state) = self.feed_read.get_mut(index) { *state = Some(true); }
@@ -1356,6 +1375,7 @@ impl Service {
                     }
                 }
             }
+            BackupRead::Merge { .. } if !self.saved.backup.wants_write(false) => return,
             BackupRead::Merge { cards, hash } => {
                 // write only over what was read: a copy that does not open, a
                 // missing copy where one was written or seen, or an older one
@@ -1393,24 +1413,27 @@ impl Service {
     }
 
     fn backup_written(&mut self, seq: u64, created: u64, hash: String, forget: bool, status: Delivery) {
+        let current = self.saved.backup.wants_write(forget);
         if status != Delivery::Accepted {
-            self.backup_failed();
+            if current { self.backup_failed(); }
             return;
         }
+        // An already submitted write may have reached the relay. Keep its
+        // sequence and time, but never finish the opposite operation.
         let mut saved = self.saved.clone();
         saved.backup.seq = seq;
         saved.backup.created = created;
-        if forget {
+        if current && forget {
             saved.backup.forget = false;
             saved.backup.written = String::new();
-        } else {
+        } else if current {
             saved.backup.written = hash;
             saved.backup.due = 0;
         }
         self.backup.seen_seq = self.backup.seen_seq.max(seq);
         if self.store(saved).is_err() {
             self.backup_failed();
-        } else {
+        } else if current {
             self.backup.state = if forget { "off" } else { "saved" };
         }
     }
@@ -1438,7 +1461,7 @@ impl Service {
             }
         }
         if self.backup_queued.is_some() || self.backup_keys.is_none()
-            || matches!(self.in_flight, Some(Job::BackupRead(_) | Job::BackupWrite { .. })) {
+            || matches!(self.in_flight, Some(Job::BackupRead(_) | Job::RetiredBackupRead | Job::BackupWrite { .. })) {
             return;
         }
         if !self.saved.backup.enabled && !self.saved.backup.forget {
@@ -1488,6 +1511,29 @@ impl Service {
         }
     }
 
+    fn set_backup_enabled(&mut self, enabled: bool) -> Result<(), HostFail> {
+        let mut saved = self.saved.clone();
+        if enabled && saved.backup.forget {
+            // The empty replacement may already be on a relay, even without
+            // a receipt. Schedule a fresh copy of an unchanged book too.
+            saved.backup.written.clear();
+        }
+        saved.backup.enabled = enabled;
+        saved.backup.forget = !enabled;
+        if !enabled { saved.backup.due = 0; }
+        self.store(saved)?;
+
+        self.backup_queued = None;
+        self.backup.queued_at = None;
+        if matches!(self.in_flight, Some(Job::BackupRead(_))) {
+            self.in_flight = Some(Job::RetiredBackupRead);
+        }
+        self.backup.looked = false;
+        self.backup.tried = None;
+        self.backup.state = if enabled { "looking" } else { "erasing" };
+        Ok(())
+    }
+
     /// 0.5.2B: the window's actions on the copy, and its state. The window
     /// also tells the cards of the book, which a later write takes.
     fn backup_call(&mut self, bridge: &mut HostBridge, params: &Value) -> Result<Value, HostFail> {
@@ -1495,28 +1541,7 @@ impl Service {
         if self.backup_keys.is_none() { return Err(module_error("backup_unavailable")); }
         self.advance_connection();
         match action {
-            "on" if flag(params, "confirmed") => {
-                let mut saved = self.saved.clone();
-                saved.backup.enabled = true;
-                saved.backup.forget = false;
-                self.store(saved)?;
-                self.backup.looked = false;
-                self.backup.tried = None;
-                self.backup.state = "looking";
-            }
-            "off" if flag(params, "confirmed") => {
-                let mut saved = self.saved.clone();
-                saved.backup.enabled = false;
-                saved.backup.forget = true;
-                saved.backup.due = 0;
-                self.store(saved)?;
-                if matches!(self.backup_queued, Some((Job::BackupRead(_), _))) {
-                    self.backup_queued = None;
-                    self.backup.queued_at = None;
-                }
-                self.backup.tried = None;
-                self.backup.state = "erasing";
-            }
+            "on" | "off" if flag(params, "confirmed") => self.set_backup_enabled(action == "on")?,
             "look" if self.backup_queued.is_none() => {
                 if let Some(read) = self.backup_read_request() {
                     self.backup.state = "looking";

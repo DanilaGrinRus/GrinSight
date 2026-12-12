@@ -445,10 +445,22 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.identity_json()
             }
             "paycore.identity.import" => {
+                use subtle::ConstantTimeEq;
+
                 let before = self.core.identity().map(|i| i.public);
                 let secret = fly_paycore_wallet::nsec_decode(p.text("nsec")?)
                     .map_err(|_| bad_params("nsec"))?;
-                self.core.identity_import(&secret, p.flag("replace")?)?;
+                let replace = p.flag("replace")?;
+                match self.core.identity_import(&secret, replace) {
+                    Ok(_) => {}
+                    // An authorised retry of a backup must not rotate the identity.
+                    // Equal x-only public keys alone do not imply equal store keys.
+                    Err(CoreError::Conflict) if replace && self.core.identity_secret()
+                        .is_some_and(|active| bool::from(active.as_slice().ct_eq(secret.as_slice()))) => {
+                        return self.identity_json();
+                    }
+                    Err(e) => return Err(e.into()),
+                }
                 if before != self.core.identity().map(|i| i.public) {
                     self.phrases = contact_phrase::Phrases::default();
                     self.restart_transport();
