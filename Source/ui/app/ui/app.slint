@@ -332,7 +332,11 @@ export component App inherits Window {
     private property <int> sheet-back;
     changed sheet => {
         if root.sheet != 0 && root.sheet-was != 0 && root.sheet != root.sheet-was {
-            root.sheet-back = root.sheet == root.sheet-back ? 0 : root.sheet-was;
+            // 0.5.3B: the text of a payment (2), its signing (3) and an incoming
+            // payment (5) are the next step of a payment, put there by the wallet,
+            // not a window opened from another: closed, they do not bring the
+            // form before them back (a sent payment looked as if it had not gone)
+            root.sheet-back = root.sheet == root.sheet-back || root.sheet == 2 || root.sheet == 3 || root.sheet == 5 ? 0 : root.sheet-was;
             root.sheet-was = root.sheet;
         } else if root.sheet == 0 && root.sheet-back != 0 && root.sheet-was != root.sheet-back && (root.page == 1 || root.page == 4 || root.page == 5) {
             root.sheet-was = 0;

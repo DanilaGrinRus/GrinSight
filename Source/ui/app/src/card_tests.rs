@@ -2230,3 +2230,43 @@ fn the_cancel_question_fits_a_phone() -> Result<(), Box<dyn std::error::Error>> 
     app.hide()?;
     Ok(())
 }
+
+/// 0.5.3B: «back» returns to the window another one was opened from, but a
+/// step of a payment is not such a window: the text of a payment, its signing
+/// and an incoming payment, once closed, leave the main screen, and the form
+/// before them does not come back.
+#[test]
+fn a_closed_step_of_a_payment_does_not_bring_the_form_back() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::a_closed_step_of_a_payment_does_not_bring_the_form_back")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let width = 1280;
+    let app = screen.open(width)?;
+    crate::set_language(&app, "en");
+    screen.paint(width);
+    let walk = |steps: &[i32]| {
+        for sheet in steps {
+            app.set_sheet(*sheet);
+            screen.paint(width);
+        }
+        app.set_sheet(0);
+        screen.paint(width);
+        screen.paint(width);
+        app.get_sheet()
+    };
+    // sent: the form, then the text of the payment, closed
+    assert_eq!(walk(&[1, 2]), 0, "Send, the text of the payment");
+    // the reply pasted and signed
+    assert_eq!(walk(&[1, 2, 3]), 0, "Send, the text, the signing");
+    // received: the page, the incoming payment, the reply for the sender
+    assert_eq!(walk(&[4, 5]), 0, "Receive, the incoming payment");
+    assert_eq!(walk(&[4, 5, 2]), 0, "Receive, the incoming payment, the reply");
+    // a window opened from another one still returns there
+    assert_eq!(walk(&[14, 6]), 14, "the contacts, a new contact");
+    app.set_sheet(0);
+    screen.paint(width);
+    assert_eq!(app.get_sheet(), 0);
+    app.hide()?;
+    Ok(())
+}
