@@ -2,6 +2,7 @@
 // them: the board and a publication, the notices of the address book, of the
 // contacts and of the listings, what waits for the owner, and three switches.
 // Each kind of notice has its journal; nothing here blocks the wallet.
+import { ChatRequests } from "request-state.slint";
 import { Theme, Settings } from "theme.slint";
 import { Btn, BtnKind, BtnSize, Icon, Icons, CountBadge } from "parts.slint";
 import { Switch, RowSigns } from "setting-rows.slint";
@@ -261,6 +262,12 @@ export component ActivityBlock inherits Rectangle {
             } }
         }
         // Keep only unread categories here. Opening the chooser never marks anything seen.
+        if ChatRequests.incoming.length > 0: Btn {
+            size: BtnSize.S;
+            kind: BtnKind.tonal;
+            text: @tr("Chat requests") + " · " + ChatRequests.incoming.length;
+            clicked => { ChatRequests.show(false); }
+        }
         if !Settings.notices-muted && (Activity.book > 0 || Activity.contacts > 0 || Activity.board > 0): HorizontalLayout {
             spacing: 8px;
             if Activity.book > 0: NoticeTile { sign: RowSigns.book; label: @tr("Address book"); count: Activity.book; clicked => { Activity.open = 0; Activity.seen(0); } }

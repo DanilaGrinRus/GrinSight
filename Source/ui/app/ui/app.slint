@@ -6,6 +6,8 @@ import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateShee
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
+import { ChatRequests, ChatRequestRow } from "request-state.slint";
+import { ChatRequestsSheet } from "chat-requests.slint";
 import { MyContactCard } from "contact-card.slint";
 import { NewWallet, NewWalletSheet } from "new-wallet.slint";
 import { Groups, GroupsSheet, GroupRow, GroupLine, PickRow } from "groups.slint";
@@ -34,7 +36,7 @@ import "../fonts/Inter-SemiBold.otf";
 import "../fonts/DejaVuSansMono.ttf";
 import "../fonts/DejaVuSansMono-Bold.ttf";
 
-export { Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
+export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps }
 export { ContactPayment, GoblinRow }
@@ -1659,6 +1661,10 @@ export component App inherits Window {
         if root.page == 1 && NewWallet.open: NewWalletSheet {}
         // 0.5.3 (N3): group conversations
         if (root.page == 1 || root.page == 4 || root.page == 5) && Groups.open && !NewWallet.open: GroupsSheet {}
+        if (root.page == 1 || root.page == 4 || root.page == 5) && ChatRequests.open && !NewWallet.open: ChatRequestsSheet {
+            wallet-name: root.wallet-name;
+            alias: root.contact-edit-name;
+        }
         // O73: what a "?" says, over everything, at the size of ordinary text
         // O75: a phone's actions on one contact, from the bottom of the screen
         if root.menu-for >= 0 && root.menu-for < root.contacts.length: Rectangle {

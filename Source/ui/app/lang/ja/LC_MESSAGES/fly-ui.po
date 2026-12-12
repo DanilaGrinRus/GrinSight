@@ -8777,3 +8777,75 @@ msgstr "通知履歴"
 
 msgid "Synced in {}"
 msgstr "{} で同期完了"
+
+msgid "Accepted by relay"
+msgstr "リレーが受信済み"
+
+msgid "Add an invitation to this card"
+msgstr "このカードに招待を追加"
+
+msgid "Anyone"
+msgstr "全員"
+
+msgid "Anyone with this card can request a chat. To invalidate old invitations, renew the code in Chat requests."
+msgstr "このカードを持つ人は誰でもチャットをリクエストできます。古い招待を無効にするには、チャットリクエストでコードを更新してください。"
+
+msgid "Block sender"
+msgstr "送信者をブロック"
+
+msgid "Blocked senders"
+msgstr "ブロック中の送信者"
+
+msgid "By invitation"
+msgstr "招待のみ"
+
+msgid "Chat accepted"
+msgstr "チャット承認済み"
+
+msgid "Chat requests"
+msgstr "チャットリクエスト"
+
+msgid "Could not complete the action. Check the contact details and chat requests."
+msgstr "操作できませんでした。連絡先の情報とチャットリクエストを確認してください。"
+
+msgid "Include an invitation when sharing your contact card."
+msgstr "連絡先カードを共有する際は招待を含めてください。"
+
+msgid "Message (up to 200 characters)"
+msgstr "メッセージ（200文字まで）"
+
+msgid "Names are unverified. Check the key before accepting. Accepting adds a contact."
+msgstr "名前は未確認です。承認前に鍵を確認してください。承認すると連絡先に追加されます。"
+
+msgid "No incoming requests"
+msgstr "受信リクエストなし"
+
+msgid "Old invitations will stop working. Share a new card with an invitation."
+msgstr "古い招待は無効になります。招待付きの新しいカードを共有してください。"
+
+msgid "Queued"
+msgstr "送信待ち"
+
+msgid "Renew invitation code"
+msgstr "招待コードを更新"
+
+msgid "Request a chat"
+msgstr "チャットをリクエスト"
+
+msgid "Share my Grin address"
+msgstr "自分の Grin アドレスを共有"
+
+msgid "This card has no invitation. The recipient must allow requests from anyone."
+msgstr "このカードには招待がありません。相手が全員からのリクエストを許可している必要があります。"
+
+msgid "This will clear pending incoming requests."
+msgstr "保留中の受信リクエストが削除されます。"
+
+msgid "Unblock"
+msgstr "ブロック解除"
+
+msgid "Who can request a chat?"
+msgstr "誰がチャットをリクエストできますか？"
+
+msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
+msgstr "名前と Nostr 公開鍵を送信します。承認されるとチャットが始まります。"

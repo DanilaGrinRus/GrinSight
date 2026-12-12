@@ -116,6 +116,20 @@ fn unpack(bytes: &[u8]) -> TestResult<([u8; 32], [u8; 32], String)> {
 }
 
 impl Mailbox for Post {
+    fn invitation_step(
+        &mut self,
+        listen: bool,
+        outgoing: Option<fly_paycore_mailbox::Invitation>,
+    ) -> Result<fly_paycore_mailbox::InvitationBatch, String> {
+        let items = if listen {
+            vec![
+                ([8; 32], "gs-invite-v1:{invalid}".into()),
+                ([9; 32], r#"gs-invite-v1:{"name":"a \"quoted\" name"}"#.into()),
+            ]
+        } else { vec![] };
+        Ok((outgoing.is_some(), items))
+    }
+
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
         let mut s = self.0.borrow_mut();
         s.seals = s.seals.checked_add(1).checked()?;
@@ -527,6 +541,27 @@ fn status(w: &mut Wallet, op: &Value) -> TestResult<Value> {
 }
 
 // ----- scenarios ------------------------------------------------------------
+
+#[test]
+fn chat_approval_does_not_answer_a_payment_even_when_auto_receive_is_on() -> TestResult {
+    let World { mut a, mut b, relay, .. } = world(true)?;
+    let key = contact(1)?;
+    b.b()?.core_mut().contact_remove(&key).checked()?;
+    let added = b.rpc("paycore.contacts.add", json!({
+        "key": hex(&key), "name":"Alice", "chat_only":true
+    }))?.checked()?;
+    assert_eq!(added.get("added"), Some(&json!(true)));
+    b.restart()?;
+    assert!(b.b()?.core().auto_receive_since().is_some());
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let before = b.sim.ops();
+    let result = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!(result.pointer("/events/0/kind"), Some(&json!("needs_approval")));
+    assert_eq!(relay.borrow().publishes, 1);
+    assert_eq!(b.sim.ops(), before);
+    Ok(())
+}
 
 /// The whole payment: S1 goes out by itself, the recipient answers by
 /// itself, the reply waits for the sender's decision, the transaction is
@@ -2075,6 +2110,50 @@ fn archived_messages_are_kept_once_and_a_conversation_can_be_cleared() -> TestRe
     assert!(list.as_array().checked()?.is_empty());
     let contacts = a.rpc("paycore.contacts.list", json!({}))?.checked()?;
     assert!(contacts.get("contacts").and_then(Value::as_array).is_some_and(|list| !list.is_empty()), "the contact stays");
+    Ok(())
+}
+
+#[test]
+fn invitation_step_only_uses_the_host_nostr_port() -> TestResult {
+    let mut a = Wallet::new(1, &Relay::new())?;
+    let stranger = contact(3)?;
+    let item = (stranger, r#"gs-invite-v1:{"type":"request"}"#.to_owned());
+    let ops = a.sim.ops();
+    assert!(a.b()?.invitation_step(false, Some((stranger, "gs-invite-v1:{bad}".into()))).is_err());
+    assert_eq!(a.b()?.invitation_step(false, Some(item.clone())), Ok((true, vec![])));
+    let got = a.b()?.invitation_step(true, None).checked()?;
+    assert_eq!(got, (false, vec![([9; 32], r#"gs-invite-v1:{"name":"a \"quoted\" name"}"#.into())]));
+    assert_eq!(a.sim.ops(), ops);
+    assert!(a.b()?.core().contacts().is_empty());
+    assert!(a.rpc("paycore.invitation_step", json!({}))?.is_err());
+    assert_eq!(a.post.0.borrow().seals, 0);
+
+    // Even a live GlauxMail implementation with the same capabilities
+    // must not pick up invitations when Nostr is disabled.
+    let glaux = a.post.clone();
+    a.b()?.set_glaux_mailbox(Box::new(glaux));
+    a.b()?.replace_nostr(None, None, || false);
+    assert!(a.b()?.invitation_step(true, Some(item)).is_err());
+    Ok(())
+}
+
+#[test]
+fn invitations_cannot_be_delivered_as_chat_or_payment_replies() -> TestResult {
+    let mut w = world(false)?;
+    let alice = contact(1)?;
+    let bob = contact(2)?;
+    let decodes = w.b.decodes.get();
+    for text in ["gs-invite-v1:{}", "GSTEXT1\ngs-invite-v1:{}"] {
+        assert!(w.a.rpc("paycore.messages.send", json!({"key":hex(&bob), "text":text}))?.is_err());
+        let err = w.a.rpc("paycore.delivery.reply", json!({"id":hex(&[9; 32]), "slate":text}))?.checked_error()?;
+        assert_eq!(err.pointer("/data/kind"), Some(&json!("invalid_params")));
+        w.relay.borrow_mut().inject(alice, bob, text)?;
+        assert_eq!(w.b.kinds()?, vec!["dropped"]);
+    }
+    assert_eq!(w.a.post.0.borrow().seals, 0);
+    assert_eq!(w.b.decodes.get(), decodes);
+    let history = w.b.rpc("paycore.messages.list", json!({"key":hex(&alice)}))?.checked()?;
+    assert_eq!(history.get("messages"), Some(&json!([])));
     Ok(())
 }
 

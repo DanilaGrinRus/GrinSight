@@ -1,10 +1,11 @@
 //! Frames and the start-up message.
+use fly_paycore_mailbox::{invitation_frame, Invitation, InvitationBatch, MAX_INVITATIONS};
 use fly_paycore_pipe_link::Cut;
 
 /// Largest frame in either direction, checked before anything is allocated.
 pub const MAX_FRAME: usize = 256 * 1024;
 /// Version of this protocol; the two sides must agree exactly.
-pub const VERSION: u8 = 10;
+pub const VERSION: u8 = 11;
 
 // requests
 pub(crate) const SEAL: u8 = 0x01;
@@ -18,6 +19,7 @@ pub(crate) const PROBLEM: u8 = 0x07;
 pub(crate) const OWNS: u8 = 0x09;
 pub(crate) const REPLY_EXPIRY_TIME: u8 = 0x0a;
 pub(crate) const CONTACTS: u8 = 0x0b;
+pub(crate) const INVITATION_STEP: u8 = 0x0c;
 // answers
 pub(crate) const SEALED: u8 = 0x81;
 pub(crate) const NOT_SEALED: u8 = 0x82;
@@ -29,6 +31,47 @@ pub(crate) const OK: u8 = 0x87;
 pub(crate) const TEXT: u8 = 0x88;
 pub(crate) const LOOKUP_FAILED: u8 = 0x89;
 pub(crate) const CONTACTS_REFUSED: u8 = 0x8a;
+pub(crate) const INVITATIONS: u8 = 0x8b;
+pub(crate) const INVITATION_REFUSED: u8 = 0x8c;
+
+// Requests carry (listen, up to one outgoing), responses carry
+// (acknowledged, up to four incoming). Count and lengths are explicit.
+pub(crate) fn invitations(flag: bool, items: &[Invitation]) -> Option<Vec<u8>> {
+    if items.len() > MAX_INVITATIONS || items.iter().any(|(_, text)| !invitation_frame(text)) {
+        return None;
+    }
+    let mut out = vec![u8::from(flag), u8::try_from(items.len()).ok()?];
+    for (key, text) in items {
+        out.extend_from_slice(key);
+        out.extend_from_slice(&u16::try_from(text.len()).ok()?.to_le_bytes());
+        out.extend_from_slice(text.as_bytes());
+    }
+    Some(out)
+}
+
+pub(crate) fn read_invitations(bytes: &[u8], max: usize) -> Option<InvitationBatch> {
+    let mut c = Cut(bytes);
+    let flag = match c.u8()? {
+        0 => false,
+        1 => true,
+        _ => return None,
+    };
+    let count = usize::from(c.u8()?);
+    if count > max.min(MAX_INVITATIONS) {
+        return None;
+    }
+    let mut items = Vec::with_capacity(count);
+    for _ in 0..count {
+        let key = c.array::<32>()?;
+        let len = usize::from(c.u16()?);
+        let text = std::str::from_utf8(c.take(len)?).ok()?;
+        if !invitation_frame(text) {
+            return None;
+        }
+        items.push((key, text.to_owned()));
+    }
+    c.done().then_some((flag, items))
+}
 
 /// What the transport process needs to start. It crosses the pipe once, as
 /// the first frame; nothing of it is put on a command line or in the

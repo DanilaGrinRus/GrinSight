@@ -1,6 +1,7 @@
 // The cards of the main window: balance, waiting, requisites, contacts, conversation, GlauxMail, link, operations, incoming.
 // Moved out of app.slint unchanged (0.5.3).
 
+import { ChatRequests } from "request-state.slint";
 import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
@@ -535,6 +536,11 @@ export component ContactsCard inherits Card {
             // 0.5.3 (N3): group conversations
             VerticalLayout { alignment: center; Btn { size: S; kind: text; text: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } } }
             IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
+        }
+        Btn {
+            size: S;
+            text: @tr("Chat requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "");
+            clicked => { ChatRequests.show(false); }
         }
         if root.contacts.length == 0: Muted { text: @tr("No contacts yet."); font-size: 14px; }
         for c[i] in root.contacts: Rectangle {
@@ -1146,6 +1152,12 @@ export component ContactsSheet inherits Sheet {
     property <string> addresses;
     property <string> search;
     title: @tr("All contacts");
+    Btn {
+        size: S;
+        text: @tr("Chat requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "");
+        enabled: !root.busy && !root.book-busy;
+        clicked => { ChatRequests.show(false); }
+    }
     card-width: 620px;
     // 0.5.2B-ref: the two things the owner can ask for again from here: the
     // copy of the cards kept on Nostr relays, and the board with its names

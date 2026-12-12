@@ -144,13 +144,16 @@ fn read(text: &str, testnet: bool) -> Result<Book, String> {
                 }
                 paste(own, testnet)
             }
-            None => book_card(row, testnet),
+            None => book_card(row.strip_prefix("chat-only ").unwrap_or(row), testnet),
         }.map_err(|e| match e {
             Error::OtherNetwork => fill(tr("Line {}: the address is of the other network", "Строка {}: адрес из другой сети"), &[&at]),
             Error::Invalid => broken(),
         })?;
         let mut params = json!({ "npub": card.key });
         if let Some(fields) = params.as_object_mut() {
+            if row.starts_with("chat-only ") {
+                fields.insert("chat_only".into(), json!(true));
+            }
             if let Some(name) = card.name {
                 fields.insert("name".into(), json!(name));
             }
@@ -380,7 +383,19 @@ fn save(app: &App, save: Save) {
             text.push_str(setting);
             text.push('\n');
         }
-        for (_, _, card) in &contacts {
+        // Never turn a chat-only introduction into an ordinary contact on
+        // restore. A check mark and the invitation code are never exported.
+        let mut origins = std::collections::BTreeMap::new();
+        if !contacts.is_empty() {
+            let list = client.call("paycore.contacts.list", json!({}), QUICK)?;
+            for contact in list.get("contacts").and_then(Value::as_array).ok_or(CallError::Gone)? {
+                if let Some(key) = contact.get("key").and_then(Value::as_str) {
+                    origins.insert(key.to_owned(), contact.get("chat_only").and_then(Value::as_bool).unwrap_or(false));
+                }
+            }
+        }
+        for (key, _, card) in &contacts {
+            if *origins.get(key).ok_or(CallError::Gone)? { text.push_str("chat-only "); }
             text.push_str(card);
             text.push('\n');
         }
@@ -641,6 +656,17 @@ mod tests {
             assert_eq!(card["address"], hex(&[1; 32]));
             assert!(book_card_text(&format!("{name}b"), KEY, "", false).is_none());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn imported_chat_introductions_keep_the_payment_restriction() -> Result<(), String> {
+        let card = book_card_text("Alice", KEY, "", false).ok_or("card")?;
+        let book = read(&format!("{HEADER}\nchat-only {card}\n"), false)?;
+        let contact = book.cards.first().ok_or("missing contact")?;
+        assert_eq!(contact["chat_only"], true);
+        assert_eq!(contact["npub"], KEY);
+        assert!(contact.get("checked").is_none());
         Ok(())
     }
 

@@ -348,6 +348,16 @@ impl HostMailbox {
 }
 
 impl Mailbox for HostMailbox {
+    fn invitation_step(
+        &mut self,
+        listen: bool,
+        outgoing: Option<fly_paycore_mailbox::Invitation>,
+    ) -> Result<fly_paycore_mailbox::InvitationBatch, String> {
+        // This is chat traffic. live() enforces the current network switch
+        // and waits for the existing Nostr helper, including after a restart.
+        self.live().ok_or("the transport is not ready")?.invitation_step(listen, outgoing)
+    }
+
     fn poll_startup(&mut self) {
         self.advance_launch();
     }
@@ -482,6 +492,7 @@ mod tests {
             bytes: vec![6; 10],
             expires_at: u64::MAX,
         };
+        assert!(mailbox.invitation_step(true, None).is_err());
         assert_eq!(mailbox.seal(&[4; 32], "text").err().as_deref(), Some("the transport is not ready"));
         assert_eq!(mailbox.publish(&envelope), Published::Busy);
         assert!(mailbox.next_incoming().is_none());
@@ -524,6 +535,7 @@ mod tests {
         let mut mailbox = HostMailbox::start(&launcher, &spec, report.clone());
         let error = |r: &SharedReport| r.lock().map(|report| report.error.clone()).checked();
         assert_eq!(error(&report)?.as_deref(), Some(TOR_OFF), "not even tried");
+        assert!(mailbox.invitation_step(true, Some(([4; 32], "gs-invite-v1:{}".into()))).is_err());
         assert!(mailbox.next_incoming().is_none());
         assert_eq!(error(&report)?.as_deref(), Some(TOR_OFF), "nor retried");
         off.store(false, std::sync::atomic::Ordering::SeqCst);

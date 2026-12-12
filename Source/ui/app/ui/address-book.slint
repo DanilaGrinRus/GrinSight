@@ -29,6 +29,8 @@ export component AddressBookWindow inherits Window {
     callback all();
     // 0.5.3B: the group conversations, in the main window
     callback groups();
+    callback requests();
+    in property <int> request-count;
     // 0.5.3B: the people who published their contact on the board (it left
     // the board's tabs for here): «Connect» opens the private reply there
     in property <[Listing]> people;
@@ -103,6 +105,12 @@ export component AddressBookWindow inherits Window {
         if root.section == 0: VerticalLayout {
             spacing: 10px;
             vertical-stretch: 1;
+            Btn {
+                size: BtnSize.S;
+                text: @tr("Chat requests") + (root.request-count > 0 ? " · " + root.request-count : "");
+                kind: root.request-count > 0 ? BtnKind.primary : BtnKind.outline;
+                clicked => { root.requests(); }
+            }
             // my contacts
             HorizontalLayout {
                 spacing: 8px;

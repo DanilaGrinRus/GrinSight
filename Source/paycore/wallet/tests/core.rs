@@ -3845,6 +3845,27 @@ fn damaged_slatepack_text_never_panics() -> TestResult {
 // ----- transport identity and contacts ---------------------------------------
 
 #[test]
+fn chat_introduction_needs_a_separate_check_for_auto_receive() -> TestResult {
+    let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
+    core.identity_create(false).checked()?;
+    let key = xonly(9)?;
+    let addr = core.receive_address().checked()?;
+    core.contact_add_from_request(key, "Bob", Some(addr)).checked()?;
+    assert!(!core.contact_allows_auto_receive(&key));
+    assert!(core.contact_add_from_request(key, "Overwrite", None).is_err());
+    core.contact_set(key, "Bob 2", Some(addr)).checked()?;
+    core.checkpoint(None).checked()?;
+    drop(core);
+    let (mut core, _) = open(&sim, 1)?;
+    assert!(!core.contact_allows_auto_receive(&key));
+    core.contact_check(&key, true).checked()?;
+    assert!(core.contact_allows_auto_receive(&key));
+    core.contact_set(key, "Bob 2", None).checked()?;
+    assert!(!core.contact_allows_auto_receive(&key));
+    Ok(())
+}
+
+#[test]
 fn glaux_contacts_persist_and_cannot_be_retyped() -> TestResult {
     let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
     // Pick bytes usable by both key formats so the rejection tests the contact type.

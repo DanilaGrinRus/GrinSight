@@ -8777,3 +8777,75 @@ msgstr "通知记录"
 
 msgid "Synced in {}"
 msgstr "同步用时 {}"
+
+msgid "Accepted by relay"
+msgstr "中继已接收"
+
+msgid "Add an invitation to this card"
+msgstr "在名片中附上邀请"
+
+msgid "Anyone"
+msgstr "任何人"
+
+msgid "Anyone with this card can request a chat. To invalidate old invitations, renew the code in Chat requests."
+msgstr "持此名片的任何人都能请求聊天。请在“聊天请求”中更新邀请码，使旧邀请失效。"
+
+msgid "Block sender"
+msgstr "屏蔽发送者"
+
+msgid "Blocked senders"
+msgstr "已屏蔽的发送者"
+
+msgid "By invitation"
+msgstr "仅限受邀者"
+
+msgid "Chat accepted"
+msgstr "对方已接受"
+
+msgid "Chat requests"
+msgstr "聊天请求"
+
+msgid "Could not complete the action. Check the contact details and chat requests."
+msgstr "操作失败。请检查联系人信息和聊天请求。"
+
+msgid "Include an invitation when sharing your contact card."
+msgstr "分享名片时请附上邀请。"
+
+msgid "Message (up to 200 characters)"
+msgstr "消息（最多 200 字）"
+
+msgid "Names are unverified. Check the key before accepting. Accepting adds a contact."
+msgstr "姓名未经验证。接受前请核对密钥。接受后将添加联系人。"
+
+msgid "No incoming requests"
+msgstr "暂无收到的请求"
+
+msgid "Old invitations will stop working. Share a new card with an invitation."
+msgstr "旧邀请将失效。请分享带邀请的新名片。"
+
+msgid "Queued"
+msgstr "排队中"
+
+msgid "Renew invitation code"
+msgstr "更新邀请码"
+
+msgid "Request a chat"
+msgstr "请求聊天"
+
+msgid "Share my Grin address"
+msgstr "分享我的 Grin 地址"
+
+msgid "This card has no invitation. The recipient must allow requests from anyone."
+msgstr "此名片不含邀请。收件人必须允许任何人发出请求。"
+
+msgid "This will clear pending incoming requests."
+msgstr "这会清除待处理的收到的请求。"
+
+msgid "Unblock"
+msgstr "解除屏蔽"
+
+msgid "Who can request a chat?"
+msgstr "谁可以请求聊天？"
+
+msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
+msgstr "将发送您的姓名和 Nostr 公钥。对方接受后即可聊天。"

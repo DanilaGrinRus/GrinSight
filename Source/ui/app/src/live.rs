@@ -68,6 +68,7 @@ mod host;
 mod command_bar;
 mod new_wallet;
 mod groups;
+mod chat_requests;
 mod notices;
 pub(crate) use self::messages::*;
 use self::view::*;
@@ -729,6 +730,7 @@ struct Flow {
     signed_invoice_notice: Option<(String, Instant)>,
     /// O64: the contact being changed in the contact window.
     edit_key: Option<String>,
+    card_invite: Option<Zeroizing<String>>,
     contact_mismatches: std::collections::BTreeMap<String, String>,
     phrase_checks: contact_phrase::Session,
     collect_preview: Option<CollectPreview>,
@@ -924,6 +926,7 @@ fn end_session(app: Option<&App>) {
     if let Some(app) = app {
         marketplace::clear(app);
         groups::forget(app);
+        chat_requests::forget(app);
         notices::forget(app);
         command_bar::clear_session(app);
         app.set_auto_known(false);
@@ -2210,6 +2213,7 @@ pub(crate) fn wire_test_send_amounts(app: &App) {
 #[cfg(all(test, feature = "layout-audit"))]
 pub(crate) fn wire_test_contact_cards(app: &App) {
     with(|f| f.testnet = Some(false));
+    chat_requests::wire(app);
     card_ui::wire_owner(app);
     card_ui::wire_import(app);
 }
@@ -2327,6 +2331,7 @@ impl Live {
         wire_wallets(app, notes.clone());
         new_wallet::wire(app);
         groups::wire(app);
+        chat_requests::wire(app);
         notices::wire(app);
         wire_commands(app);
         own_notes(app);

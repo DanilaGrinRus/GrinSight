@@ -16,13 +16,14 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod invitations;
 pub mod store;
 
 use fly_nostr::nostr::contact_session::{
     seal_chat, seal_payment, ContactSession, Note, Publication, SessionError, MAX_DEFERRED,
 };
 use fly_nostr::nostr::protocol;
-use fly_paycore_mailbox::{Envelope, Incoming, Mailbox, Published, MAX_MESSAGE_LEN, MESSAGE_PREFIX};
+use fly_paycore_mailbox::{reserved_invitation, Envelope, Incoming, Mailbox, Published, MAX_MESSAGE_LEN, MESSAGE_PREFIX};
 use nostr_sdk::{Event, EventId, JsonUtil, Keys, PublicKey, Timestamp};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::future::Future;
@@ -144,6 +145,7 @@ pub struct NostrMailbox<C: Connector> {
     connector: C,
     payment_relays: Vec<usize>,
     chat_relays: Vec<usize>,
+    invitations: invitations::Invitations,
     chat_only: bool,
     timing: Timing,
     contacts: Vec<[u8; 32]>,
@@ -306,7 +308,8 @@ impl<C: Connector> NostrMailbox<C> {
         Ok(list)
     }
 
-    /// A mailbox for `keys` that talks to `contacts` and nobody else.
+    /// Only registered contacts can exchange chat and payment messages.
+    /// Invitations use a dedicated opt-in subscription.
     /// `replies` is where replies to incoming payments are kept. Nothing is
     /// connected here; sessions are opened when first needed.
     pub fn new(
@@ -377,6 +380,7 @@ impl<C: Connector> NostrMailbox<C> {
             connector,
             payment_relays,
             chat_relays,
+            invitations: invitations::Invitations::default(),
             timing,
             contacts: list,
             sessions: BTreeMap::new(),
@@ -742,7 +746,10 @@ impl<C: Connector> NostrMailbox<C> {
             return session.defer_received(message.envelope_id()).err().map(|_| Err(()));
         }
         let content = &message.rumor().content;
-        let text = if let Some(body) = content.strip_prefix(MESSAGE_PREFIX) {
+        let text = if reserved_invitation(content) {
+            // A malformed request cannot fall through to either regular parser.
+            None
+        } else if let Some(body) = content.strip_prefix(MESSAGE_PREFIX) {
             (self.chat_relays.contains(&relay) && !body.is_empty() && body.len() <= MAX_MESSAGE_LEN).then(|| content.clone())
         } else if !self.chat_only && self.payment_relays.contains(&relay) {
             protocol::extract_slatepack(content)
@@ -779,6 +786,14 @@ fn clear(note: &Note) {
 }
 
 impl<C: Connector> Mailbox for NostrMailbox<C> {
+    fn invitation_step(
+        &mut self,
+        listen: bool,
+        outgoing: Option<fly_paycore_mailbox::Invitation>,
+    ) -> Result<fly_paycore_mailbox::InvitationBatch, String> {
+        self.poll_invitations(listen, outgoing)
+    }
+
     fn set_contacts(&mut self, contacts: &[[u8; 32]]) -> Result<(), String> {
         let contacts = Self::contact_list(self.keys.public_key().to_bytes(), contacts)?;
         if contacts == self.contacts {
@@ -822,6 +837,9 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
     }
 
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
+        if reserved_invitation(text) {
+            return Err("reserved conversation request".into());
+        }
         if !self.contacts.contains(to) {
             return Err("not a contact".into());
         }
@@ -943,6 +961,9 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
     }
 
     fn reply(&mut self, incoming: &[u8; 32], text: &str) -> Published {
+        if reserved_invitation(text) {
+            return Published::Unknown;
+        }
         if let Some(outcome) = self.resend_reply(incoming) {
             return outcome;
         }
@@ -1017,6 +1038,7 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
 
 impl<C: Connector> Drop for NostrMailbox<C> {
     fn drop(&mut self) {
+        self.invitations.stop();
         for (_, (handle, _)) in std::mem::take(&mut self.connecting) {
             handle.abort();
         }

@@ -49,6 +49,17 @@ impl Script {
     }
 }
 impl Mailbox for Script {
+    fn invitation_step(
+        &mut self,
+        listen: bool,
+        outgoing: Option<fly_paycore_mailbox::Invitation>,
+    ) -> Result<fly_paycore_mailbox::InvitationBatch, String> {
+        let Some((peer, text)) = outgoing else { return Err("private detail".into()) };
+        assert_eq!(peer, [0x99; 32]);
+        let items = if listen { (1..=4).map(|n| ([n; 32], text.clone())).collect() } else { vec![] };
+        Ok((true, items))
+    }
+
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
         self.record(format!("seal {:02x} {}", to[0], text.len()));
         if text == "bad" {
@@ -102,6 +113,40 @@ fn ends() -> TestResult<Ends> {
         server_reads,
         server_writes,
     })
+}
+
+#[test]
+fn invitations_are_bounded_separate_and_fail_closed() -> TestResult {
+    let e = ends()?;
+    let (mut sr, mut sw) = (e.server_reads, e.server_writes);
+    let server = std::thread::spawn(move || serve(&mut sr, &mut sw, |_| Ok(Script::default())));
+    let mut m = PipeMailbox::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).checked()?;
+    let prefix = "gs-invite-v1:{\"text\":\"";
+    let suffix = "\"}";
+    let room = 2000usize.saturating_sub(prefix.len()).saturating_sub(suffix.len());
+    let text = format!("{prefix}{}{suffix}", "x".repeat(room));
+    let too_long = format!("{prefix}{}я{suffix}", "x".repeat(room));
+    for bad in ["GSTEXT1\nhello", "BEGINSLATEPACK.", "gs-invite-v1:[]", "gs-invite-v1:{ }", &too_long] {
+        assert!(m.invitation_step(true, Some(([0x99; 32], bad.into()))).is_err());
+    }
+    assert_eq!(m.invitation_step(true, None), Err("conversation requests are unavailable".into()));
+    let item = Some(([0x99; 32], text.clone()));
+    assert_eq!(m.invitation_step(false, item.clone()), Ok((true, vec![])));
+    let expected = (1..=4).map(|n| ([n; 32], text.clone())).collect::<Vec<_>>();
+    assert_eq!(m.invitation_step(true, item), Ok((true, expected)));
+    drop(m);
+    server.join().checked()?.checked()?;
+    Ok(())
+}
+
+#[test]
+fn unsolicited_acknowledgements_and_invalid_batches_close_the_pipe() -> TestResult {
+    for bad in [&[1, 0][..], &[0, 5], &[0, 1], &[0, 0, 0], &[2, 0]] {
+        let mut m = raw_peer(vec![frame(0x8b, bad)?], false)?;
+        assert!(m.invitation_step(true, None).is_err());
+        assert!(!m.alive());
+    }
+    Ok(())
 }
 
 /// Every call crosses the pipe and comes back as it was.
@@ -398,6 +443,9 @@ fn the_server_stops_on_requests_it_does_not_understand() -> TestResult {
     // after a good start: requests that make no sense
     for (what, request) in [
         ("an unknown request", frame(0x44, &[])?),
+        ("two outgoing invitations", frame(0x0c, &[1, 2])?),
+        ("invalid invitation switch", frame(0x0c, &[2, 0])?),
+        ("trailing invitation bytes", frame(0x0c, &[1, 0, 0])?),
         ("a key cut short", frame(0x06, &[1; 31])?),
         ("a key with a tail", frame(0x04, &[1; 33])?),
         ("\"next\" with a payload", frame(0x03, &[1])?),

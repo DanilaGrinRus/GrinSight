@@ -332,6 +332,8 @@ pub(crate) enum Event {
         address: Option<Vec<u8>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         glaux_invite: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        chat_only: bool,
     },
     /// A contact is removed.
     ContactRemoved {
@@ -777,6 +779,9 @@ pub(crate) struct ContactRec {
     pub address: Option<Vec<u8>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glaux_invite: Option<String>,
+    /// Introduced via an unverified chat request. Preserve this across edits.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chat_only: bool,
     /// K199: the owner compared the check code with the contact and it
     /// was the same. Holds for the key and the address it was made for.
     #[serde(default)]

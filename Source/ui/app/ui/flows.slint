@@ -1,3 +1,4 @@
+import { ChatRequests } from "request-state.slint";
 import { ScrollView } from "std-widgets.slint";
 // Screens and windows that do something: create and restore a wallet,
 // send, receive, sign, add a contact. Text from others reaches these only
@@ -2620,6 +2621,11 @@ export component ContactSheet inherits Sheet {
     }
     card-clipboard := TextInput { width: 0px; height: 0px; visible: false; }
     if root.card-filled: Heading { text: @tr("Filled in from a contact card"); font-size: 15px; wrap: word-wrap; }
+    if root.card-filled && !root.editing && root.npub != "" && root.npub == ChatRequests.card-key: Btn {
+        text: @tr("Request a chat");
+        enabled: !root.busy;
+        clicked => { ChatRequests.show(true); }
+    }
     if root.name-shortened: Muted { text: @tr("The contact name was shortened to fit."); wrap: word-wrap; }
     if root.card-filled: Muted {
         text: @tr("Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”.", root.name == "" ? @tr("the contact") : root.name);

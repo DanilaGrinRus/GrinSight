@@ -1,7 +1,8 @@
 import { Device, Theme, Files, Settings } from "theme.slint";
 import { Marketplace } from "marketplace.slint";
 import { Btn, BtnKind, Muted, Icon, Icons, IconBtn, GrinSign } from "parts.slint";
-import { Field, QrView, Sheet } from "flows.slint";
+import { ChatRequests } from "request-state.slint";
+import { Field, QrView, Sheet, WalletCheckBox } from "flows.slint";
 
 // 0.5.3B: the contact card itself, in its window and at the top of «My»
 export component ContactCardFace inherits Rectangle {
@@ -19,7 +20,11 @@ export component ContactCardFace inherits Rectangle {
     // a good name that is not the one kept yet
     private property <bool> unkept: root.link != "" && root.card-name != root.wallet-name
         && root.card-name != Settings.card-name;
-    private property <string> link: root.key != "" ? root.make-link(root.card-name, root.key, root.address) : "";
+    private property <string> plain-link: root.key != "" ? root.make-link(root.card-name, root.key, root.address) : "";
+    private property <bool> include-invite;
+    private property <bool> can-invite: ChatRequests.mode == "card" && ChatRequests.ready && ChatRequests.code != "";
+    private property <string> link: root.plain-link == "" || !root.include-invite || !root.can-invite
+        ? root.plain-link : root.plain-link + "&invite=" + ChatRequests.code;
     private property <bool> copied: false;
     // 0.5.3B: what was copied last by its own button: 1 the key, 2 the address
     private property <int> copied-part: 0;
@@ -170,6 +175,11 @@ export component ContactCardFace inherits Rectangle {
                 }
             }
 
+            if root.can-invite: WalletCheckBox { checked <=> root.include-invite; text: @tr("Add an invitation to this card"); }
+            if root.can-invite && root.include-invite: Muted {
+                text: @tr("Anyone with this card can request a chat. To invalidate old invitations, renew the code in Chat requests.");
+                wrap: word-wrap;
+            }
             // what the card is for
             if root.error != "": Muted { text: root.error; color: Theme.warn; }
             HorizontalLayout {

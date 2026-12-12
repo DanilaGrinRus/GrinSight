@@ -627,6 +627,52 @@ mod tests {
     }
 
     #[test]
+    fn request_counter_opens_the_inbox_and_buttons_use_the_local_id() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::request_counter_opens_the_inbox_and_buttons_use_the_local_id")? {
+            return Ok(());
+        }
+        use crate::ui::{ChatRequestRow, ChatRequests};
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        crate::set_language(&app, "ru");
+        app.global::<Theme>().set_flow(true);
+        app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
+        app.set_page(1);
+        app.set_live(true);
+        app.set_network("TESTNET".into());
+        let ui = app.global::<ChatRequests>();
+        ui.set_mode("card".into());
+        ui.set_ready(true);
+        ui.set_incoming(crate::model(vec![ChatRequestRow {
+            name: "Алиса".into(), token: "test-handle".into(), key: "npub1ccz8l9z…js38mnyd".into(),
+            message: "Привет! Мы познакомились на встрече Grin.".into(), ..Default::default()
+        }]));
+        let actions = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let target = actions.clone();
+        ui.on_act(move |action, id| target.borrow_mut().push((action.to_string(), id.to_string())));
+        app.show()?;
+        let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
+        main.set_size(slint::PhysicalSize::new(1280, 960));
+        frames(3);
+        press(&app, "Запросы на общение · 1")?;
+        frames(2);
+        assert!(ui.get_open() && !ui.get_composing());
+        for (phone, file) in [(false, "requests.bmp"), (true, "requests-mobile.bmp")] {
+            if phone {
+                app.global::<Device>().set_phone(true);
+                main.set_size(slint::PhysicalSize::new(390, 844));
+                frames(3);
+            }
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(file))?;
+            }
+            press(&app, "Принять")?;
+            assert_eq!(actions.borrow_mut().pop(), Some(("accept".into(), "test-handle".into())));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn feed_filters_toggle_switch_and_clear_when_the_board_disappears() -> Result<(), Box<dyn std::error::Error>> {
         if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::feed_filters_toggle_switch_and_clear_when_the_board_disappears")? {
             return Ok(());

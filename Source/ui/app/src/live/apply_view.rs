@@ -19,6 +19,9 @@ pub(super) fn apply(app: &App, view: View) {
 
 // One consistent visibility boundary for every row in this snapshot.
 pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64) {
+    if let Some(status) = view.chat_requests.take() {
+        chat_requests::apply(app, status);
+    }
     if view.history_loaded {
         expire_signed_notice(app, Instant::now(), &view.incoming);
     }

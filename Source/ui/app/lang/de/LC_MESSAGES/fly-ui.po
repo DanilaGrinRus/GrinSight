@@ -8777,3 +8777,75 @@ msgstr "Benachrichtigungsverlauf"
 
 msgid "Synced in {}"
 msgstr "Synchronisiert in {}"
+
+msgid "Accepted by relay"
+msgstr "Vom Relay angenommen"
+
+msgid "Add an invitation to this card"
+msgstr "Einladung zur Karte hinzufügen"
+
+msgid "Anyone"
+msgstr "Alle"
+
+msgid "Anyone with this card can request a chat. To invalidate old invitations, renew the code in Chat requests."
+msgstr "Jeder mit dieser Karte kann einen Chat anfragen. Um alte Einladungen zu sperren, erneuern Sie den Code unter „Chatanfragen“."
+
+msgid "Block sender"
+msgstr "Absender sperren"
+
+msgid "Blocked senders"
+msgstr "Gesperrte Absender"
+
+msgid "By invitation"
+msgstr "Mit Einladung"
+
+msgid "Chat accepted"
+msgstr "Chat angenommen"
+
+msgid "Chat requests"
+msgstr "Chatanfragen"
+
+msgid "Could not complete the action. Check the contact details and chat requests."
+msgstr "Aktion fehlgeschlagen. Prüfen Sie die Kontaktdaten und Chatanfragen."
+
+msgid "Include an invitation when sharing your contact card."
+msgstr "Teilen Sie Ihre Kontaktkarte mit einer Einladung."
+
+msgid "Message (up to 200 characters)"
+msgstr "Nachricht (bis zu 200 Zeichen)"
+
+msgid "Names are unverified. Check the key before accepting. Accepting adds a contact."
+msgstr "Namen sind ungeprüft. Prüfen Sie den Schlüssel, bevor Sie die Anfrage annehmen. Ein Kontakt wird hinzugefügt."
+
+msgid "No incoming requests"
+msgstr "Keine eingegangenen Anfragen"
+
+msgid "Old invitations will stop working. Share a new card with an invitation."
+msgstr "Alte Einladungen werden ungültig. Teilen Sie eine neue Karte mit Einladung."
+
+msgid "Queued"
+msgstr "In Warteschlange"
+
+msgid "Renew invitation code"
+msgstr "Einladungscode erneuern"
+
+msgid "Request a chat"
+msgstr "Chat anfragen"
+
+msgid "Share my Grin address"
+msgstr "Meine Grin-Adresse teilen"
+
+msgid "This card has no invitation. The recipient must allow requests from anyone."
+msgstr "Diese Karte hat keine Einladung. Der Empfänger muss Anfragen von allen erlauben."
+
+msgid "This will clear pending incoming requests."
+msgstr "Offene eingegangene Anfragen werden gelöscht."
+
+msgid "Unblock"
+msgstr "Entsperren"
+
+msgid "Who can request a chat?"
+msgstr "Wer darf einen Chat anfragen?"
+
+msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
+msgstr "Ihr Name und Ihr Nostr-Schlüssel werden übermittelt. Der Chat beginnt nach der Annahme."

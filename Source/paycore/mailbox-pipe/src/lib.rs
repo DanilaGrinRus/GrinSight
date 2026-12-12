@@ -33,7 +33,7 @@ mod wire;
 
 pub use wire::{Config, MAX_FRAME, VERSION};
 
-use fly_paycore_mailbox::{Envelope, Incoming, Mailbox, Published, MAX_CONTACTS};
+use fly_paycore_mailbox::{Envelope, Incoming, Invitation, InvitationBatch, Mailbox, Published, MAX_CONTACTS, MAX_INVITATIONS};
 use fly_paycore_pipe_link::{read_frame, wipe, write_failed, write_frame, write_ready, Cut, Link, HELLO};
 use std::io::{self, Read, Write};
 use std::path::Path;
@@ -225,6 +225,26 @@ impl PipeMailbox {
 }
 
 impl Mailbox for PipeMailbox {
+    fn invitation_step(&mut self, listen: bool, outgoing: Option<Invitation>) -> Result<InvitationBatch, String> {
+        let mut request = wire::invitations(listen, outgoing.as_slice()).ok_or("invalid conversation request")?;
+        let reply = self.ask(wire::INVITATION_STEP, &request);
+        wipe(&mut request);
+        match reply {
+            Some((wire::INVITATIONS, mut body)) => {
+                let max = if listen { MAX_INVITATIONS } else { 0 };
+                let decoded = wire::read_invitations(&body, max);
+                wipe(&mut body);
+                match decoded {
+                    Some((accepted, items)) if !accepted || outgoing.is_some() => Ok((accepted, items)),
+                    _ => self.confused(Err("invalid invitation reply".into())),
+                }
+            }
+            Some((wire::INVITATION_REFUSED, body)) if body.is_empty() => Err("conversation requests are unavailable".into()),
+            Some(_) => self.confused(Err("the transport answered nonsense".into())),
+            None => Err("the transport does not answer".into()),
+        }
+    }
+
     fn ready_for_send(&mut self) -> bool {
         self.alive()
     }
@@ -384,7 +404,7 @@ where
         }
     };
     write_ready(writer, VERSION, MAX_FRAME)?;
-    while let Some((tag, body)) = read_frame(reader, MAX_FRAME)? {
+    while let Some((tag, mut body)) = read_frame(reader, MAX_FRAME)? {
         let mut c = Cut(&body);
         match tag {
             wire::SEAL => {
@@ -443,6 +463,24 @@ where
                 let time = c.u64().filter(|_| c.done()).ok_or_else(bad)?;
                 mailbox.note_reply_expiry_time(time);
                 write_frame(writer, wire::OK, &[], MAX_FRAME)?;
+            }
+            wire::INVITATION_STEP => {
+                let decoded = wire::read_invitations(&body, 1);
+                wipe(&mut body);
+                let (listen, mut outgoing) = decoded.ok_or_else(bad)?;
+                let sending = !outgoing.is_empty();
+                match mailbox.invitation_step(listen, outgoing.pop()) {
+                    Ok((accepted, incoming)) => {
+                        if (accepted && !sending) || (!listen && !incoming.is_empty()) {
+                            return Err(bad());
+                        }
+                        let mut out = wire::invitations(accepted, &incoming).ok_or_else(bad)?;
+                        let written = write_frame(writer, wire::INVITATIONS, &out, MAX_FRAME);
+                        wipe(&mut out);
+                        written?;
+                    }
+                    Err(_) => write_frame(writer, wire::INVITATION_REFUSED, &[], MAX_FRAME)?,
+                }
             }
             wire::CONTACTS => {
                 let (contacts, trailing) = body.as_chunks::<32>();

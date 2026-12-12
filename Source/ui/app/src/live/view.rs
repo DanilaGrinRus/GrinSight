@@ -6,6 +6,7 @@ use super::*;
 /// What the screens show, gathered off the window's thread.
 #[derive(Default)]
 pub(super) struct View {
+    pub(super) chat_requests: Option<Value>,
     pub(super) history_loaded: bool,
     pub(super) history_at_tip: Option<bool>,
     /// Where the wallet process keeps the rollback guards, as it says.
@@ -94,7 +95,11 @@ pub(super) fn view_address(key: Option<[u8; 32]>, testnet: Option<bool>) -> Opti
 /// when one status answer is missing (a timeout must not blank or flip the
 /// addresses); a status answer that names the network always wins.
 pub(super) fn gather(client: &Client, chat: Option<String>, known: Option<bool>, opening: bool) -> View {
-    gather_from(chat, known, opening, |method, params| client.call(method, params, QUICK))
+    let mut view = gather_from(chat, known, opening, |method, params| client.call(method, params, QUICK));
+    // Ask for the local invitation status even on the first unlocked view.
+    // A card opened immediately must offer the same opt-in as one opened later.
+    view.chat_requests = client.call("host.chat_requests", json!({"action":"status"}), QUICK).ok();
+    view
 }
 
 pub(super) fn snapshot_read<T>(host_answered: bool, result: &Result<T, CallError>) -> Option<bool> {

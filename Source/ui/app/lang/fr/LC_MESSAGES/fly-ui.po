@@ -8777,3 +8777,75 @@ msgstr "Historique des notifications"
 
 msgid "Synced in {}"
 msgstr "Synchronisé en {}"
+
+msgid "Accepted by relay"
+msgstr "Acceptée par le relais"
+
+msgid "Add an invitation to this card"
+msgstr "Ajouter une invitation à cette carte"
+
+msgid "Anyone"
+msgstr "Tout le monde"
+
+msgid "Anyone with this card can request a chat. To invalidate old invitations, renew the code in Chat requests."
+msgstr "Toute personne ayant cette carte peut demander à discuter. Pour invalider les anciennes invitations, renouvelez le code dans « Demandes de discussion »."
+
+msgid "Block sender"
+msgstr "Bloquer l’expéditeur"
+
+msgid "Blocked senders"
+msgstr "Expéditeurs bloqués"
+
+msgid "By invitation"
+msgstr "Sur invitation"
+
+msgid "Chat accepted"
+msgstr "Discussion acceptée"
+
+msgid "Chat requests"
+msgstr "Demandes de discussion"
+
+msgid "Could not complete the action. Check the contact details and chat requests."
+msgstr "Action impossible. Vérifiez les coordonnées et les demandes de discussion."
+
+msgid "Include an invitation when sharing your contact card."
+msgstr "Joignez une invitation quand vous partagez votre carte de contact."
+
+msgid "Message (up to 200 characters)"
+msgstr "Message (200 caractères max.)"
+
+msgid "Names are unverified. Check the key before accepting. Accepting adds a contact."
+msgstr "Les noms ne sont pas vérifiés. Vérifiez la clé avant d’accepter. Accepter ajoute un contact."
+
+msgid "No incoming requests"
+msgstr "Aucune demande reçue"
+
+msgid "Old invitations will stop working. Share a new card with an invitation."
+msgstr "Les anciennes invitations ne fonctionneront plus. Partagez une nouvelle carte avec une invitation."
+
+msgid "Queued"
+msgstr "En attente d’envoi"
+
+msgid "Renew invitation code"
+msgstr "Renouveler le code d’invitation"
+
+msgid "Request a chat"
+msgstr "Demander à discuter"
+
+msgid "Share my Grin address"
+msgstr "Partager mon adresse Grin"
+
+msgid "This card has no invitation. The recipient must allow requests from anyone."
+msgstr "Cette carte ne contient pas d’invitation. Le destinataire doit autoriser les demandes de tout le monde."
+
+msgid "This will clear pending incoming requests."
+msgstr "Les demandes reçues en attente seront supprimées."
+
+msgid "Unblock"
+msgstr "Débloquer"
+
+msgid "Who can request a chat?"
+msgstr "Qui peut demander à discuter ?"
+
+msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
+msgstr "Votre nom et votre clé Nostr seront envoyés. La discussion commencera après acceptation."

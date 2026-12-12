@@ -310,6 +310,10 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     app.set_wallet_name("Wallet".into());
     let address = fly_safe_display::address_of_key(&[1; 32], false);
     app.set_address_full(address.as_str().into());
+    let requests = app.global::<crate::ui::ChatRequests>();
+    requests.set_ready(true);
+    requests.set_mode("card".into());
+    requests.set_code("0123456789abcdef0123456789abcdef".into());
     // The contact card is also available under «More».
     app.set_phone_tab(3);
     screen.paint(360);
@@ -321,10 +325,17 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     // 0.5.0: the card is the app's own text, no website
     assert!(own_link.starts_with("grinsight:contact?v=1&"), "{own_link}");
     assert_eq!(crate::contact_card::paste(&own_link, false), Ok(crate::contact_card::Card {
+        invite: None,
         name: Some("Wallet".into()),
         key: KEY.into(),
         address: Some(address.clone()),
     }));
+    let opt_in = ElementHandle::find_by_accessible_label(&app, "Add an invitation to this card")
+        .next().ok_or("card invitation option")?;
+    opt_in.invoke_accessible_default_action();
+    screen.paint(360);
+    button(&app, "Copy the card")?.invoke_accessible_default_action();
+    assert!(screen.clipboard.borrow().ends_with("&invite=0123456789abcdef0123456789abcdef"));
 
     app.set_sheet(6);
     app.set_contact_edit_name("Existing draft".into());
@@ -347,6 +358,22 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     assert!(app.get_sheet_error().is_empty());
     assert!(!app.get_contact_checked());
     assert_eq!(saves.get(), 0);
+    assert!(!requests.get_invited());
+    let card = crate::contact_card::card_text("Other", OTHER, &address, false).checked()?;
+    *screen.clipboard.borrow_mut() = format!("{card}&invite=0123456789abcdef0123456789abcdef");
+    button(&app, "Paste contact card")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert!(requests.get_invited());
+    button(&app, "Request a chat")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert!(requests.get_open() && requests.get_composing());
+    assert_eq!(requests.get_card_key(), OTHER);
+    assert_eq!(saves.get(), 0, "opening a request may not add a contact");
+    assert_eq!(requests.invoke_shorten("語".repeat(201).into()).chars().count(), 200);
+    requests.invoke_dismiss();
+    screen.paint(360);
+    assert!(!requests.get_open());
+    assert_eq!(app.get_sheet(), 6);
     *screen.clipboard.borrow_mut() = "grinsight:contact?v=2&k=npub1bad".into();
     button(&app, "Paste contact card")?.invoke_accessible_default_action();
     assert_eq!(app.get_contact_edit_name(), "Other");

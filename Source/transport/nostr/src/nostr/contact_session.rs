@@ -9,6 +9,8 @@ use nostr_sdk::{Client, Event, EventId, EventBuilder, Filter, Keys, Kind, Public
 use tokio::sync::broadcast;
 use super::{protocol, tor_transport, verified_unwrap::unwrap_from_contact};
 
+pub mod invitations;
+
 const MAX_WAIT: Duration = Duration::from_secs(120);
 const DELIVERY_TTL_SECS: u64 = 15 * 60;
 /// Longest delivery window a message may ask for: a week.
@@ -354,12 +356,16 @@ impl ContactSession {
         } else if !self.deferred.remove(&id) {
             return Err(SessionError::InvalidInput);
         }
+        self.remember(id);
+        Ok(())
+    }
+
+    fn remember(&mut self, id: EventId) {
         if self.seen.len() == MAX_SEEN {
             if let Some(oldest) = self.seen_order.pop_front() { self.seen.remove(&oldest); }
         }
         self.seen.insert(id);
         self.seen_order.push_back(id);
-        Ok(())
     }
 
     pub async fn close(self) { self.client.unsubscribe(&self.subscription).await; self.client.disconnect().await; }
@@ -405,7 +411,7 @@ pub async fn seal_payment(keys: &Keys, contact: PublicKey, armor: &str, note: Op
 /// Encrypt a private text message for one contact without payment-protocol tags.
 pub async fn seal_chat(keys: &Keys, contact: PublicKey, text: &str, delivery_window: Duration)
     -> Result<PreparedMessage, SessionError> {
-    if text.is_empty() || contact == keys.public_key() { return Err(SessionError::InvalidInput); }
+    if text.is_empty() || text.starts_with(invitations::PREFIX) || contact == keys.public_key() { return Err(SessionError::InvalidInput); }
     seal_rumor(keys, contact, text.to_owned(), Vec::new(), delivery_window).await
 }
 

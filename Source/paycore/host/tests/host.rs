@@ -20,6 +20,9 @@ mod glaux_udp;
 #[path = "host/invoice_recovery.rs"]
 mod invoice_recovery;
 
+#[path = "host/chat_requests.rs"]
+mod chat_requests;
+
 #[path = "host/request_payment.rs"]
 mod request_payment;
 

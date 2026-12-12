@@ -393,6 +393,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             self.strike(&msg.from);
             return dropped("too large");
         }
+        // Requests are never plain chat or a slate, even from a known contact.
+        if fly_paycore_mailbox::reserved_invitation(&msg.text) {
+            return dropped("conversation request on wrong channel");
+        }
         // words for a person: kept, never parsed as a slate (K120)
         if let Some(body) = msg.text.strip_prefix(MESSAGE_PREFIX) {
             if body.starts_with(contact_phrase::PREFIX) {
@@ -483,7 +487,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let stored = self.mailboxes.resend_reply(&msg.id);
                 let outcome = match stored {
                     Some(o) => o,
-                    None if !auto_receive => {
+                    None if !auto_receive || !self.core.contact_allows_auto_receive(&msg.from) => {
                         let mut fields = vec![("slate", Value::String(msg.text.clone()))];
                         fields.extend(about);
                         return Ok(("needs_approval", false, fields));

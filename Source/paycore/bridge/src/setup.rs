@@ -2,6 +2,12 @@
 //! Methods of `Bridge`, moved out of lib.rs unchanged (0.5.3).
 
 use super::*;
+use fly_paycore_mailbox::{invitation_frame, Invitation, InvitationBatch, INVITATION_PREFIX, MAX_INVITATIONS};
+
+fn valid_invitation(text: &str) -> bool {
+    invitation_frame(text) && text.strip_prefix(INVITATION_PREFIX)
+        .is_some_and(|body| serde_json::from_str::<Value>(body).is_ok_and(|v| v.is_object()))
+}
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Wrap a core the host has opened.
@@ -114,6 +120,28 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if self.mailboxes.nostr.is_none() {
             self.phrases.clear_transport();
         }
+    }
+
+    /// Host-only conversation requests, via the existing Nostr chat route.
+    /// An unknown key must never select GlauxMail, update contacts or enter
+    /// the ordinary message/payment journal. No corresponding RPC exists.
+    pub fn invitation_step(
+        &mut self,
+        listen: bool,
+        outgoing: Option<Invitation>,
+    ) -> Result<InvitationBatch, String> {
+        if outgoing.as_ref().is_some_and(|(_, text)| !valid_invitation(text)) {
+            return Err("invalid conversation request".into());
+        }
+        let sending = outgoing.is_some();
+        let mailbox = self.mailboxes.nostr.as_mut().ok_or("Nostr is unavailable")?;
+        let (accepted, mut incoming) = mailbox.invitation_step(listen, outgoing)?;
+        if (accepted && !sending) || (!listen && !incoming.is_empty()) || incoming.len() > MAX_INVITATIONS {
+            return Err("invalid invitation reply".into());
+        }
+        // A malformed sender cannot suppress other senders' valid requests.
+        incoming.retain(|(_, text)| valid_invitation(text));
+        Ok((accepted, incoming))
     }
 
     /// Give the session an independent GlauxMail transport.

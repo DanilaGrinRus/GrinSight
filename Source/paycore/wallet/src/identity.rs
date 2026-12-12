@@ -79,7 +79,25 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if !self.transport_key_valid(&key) {
             return Err(CoreError::Refused("contact is not usable"));
         }
-        self.write_contact(key, name, address, None)
+        self.write_contact(key, name, address, None, false)
+    }
+
+    /// Accepting a chat request cannot change an existing contact or grant payment privileges.
+    pub fn contact_add_from_request(&mut self, key: [u8; 32], name: &str, address: Option<[u8; 32]>) -> Result<(), CoreError> {
+        if !self.transport_key_valid(&key) || self.has_contact(&key) {
+            return Err(CoreError::Refused("contact is not usable"));
+        }
+        self.write_contact(key, name, address, None, true)
+    }
+
+    /// Preserve the origin restriction in a contact book, independently of today's check mark.
+    pub fn contact_from_request(&self, key: &[u8; 32]) -> bool {
+        self.st.contacts.get(&state::hex(key)).is_some_and(|c| c.chat_only)
+    }
+
+    /// A chat-only introduction requires a separate comparison before automatic replies.
+    pub fn contact_allows_auto_receive(&self, key: &[u8; 32]) -> bool {
+        self.st.contacts.get(&state::hex(key)).is_some_and(|c| !c.chat_only || c.checked)
     }
 
     /// Save a Glaux invitation authenticated for this Ed25519 key by the transport.
@@ -99,17 +117,17 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             None => self.st.contacts.get(&state::hex(&key)).and_then(|c| c.address.as_deref())
                 .map(<[u8; 32]>::try_from).transpose().map_err(|_| CoreError::Corrupt)?,
         };
-        self.write_contact(key, name, address, Some(invite.to_owned()))
+        self.write_contact(key, name, address, Some(invite.to_owned()), false)
     }
 
     /// Edit an existing Glaux contact's local details, preserving the invitation.
     pub fn contact_edit_glaux(&mut self, key: [u8; 32], name: &str, address: Option<[u8; 32]>) -> Result<(), CoreError> {
         let contact = self.st.contacts.get(&state::hex(&key)).ok_or(CoreError::NotFound)?;
         let invite = contact.glaux_invite.clone().ok_or(CoreError::Refused("contact uses another transport"))?;
-        self.write_contact(key, name, address, Some(invite))
+        self.write_contact(key, name, address, Some(invite), false)
     }
 
-    pub(crate) fn write_contact(&mut self, key: [u8; 32], name: &str, address: Option<[u8; 32]>, glaux_invite: Option<String>) -> Result<(), CoreError> {
+    fn write_contact(&mut self, key: [u8; 32], name: &str, address: Option<[u8; 32]>, glaux_invite: Option<String>, chat_only: bool) -> Result<(), CoreError> {
         if let Some(a) = &address {
             if ed25519_dalek::VerifyingKey::from_bytes(a).is_err() {
                 return Err(CoreError::Refused("contact is not usable"));
@@ -120,6 +138,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             name: name.to_string(),
             address: address.map(|a| a.to_vec()),
             glaux_invite,
+            chat_only,
         })
     }
 

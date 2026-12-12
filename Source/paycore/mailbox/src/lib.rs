@@ -19,6 +19,45 @@ pub const MESSAGE_PREFIX: &str = "GSTEXT1\n";
 pub const GLAUX_ENVELOPE_MAGIC: &[u8] = b"GLAUX1\n";
 /// Maximum size of a chat body in UTF-8 bytes.
 pub const MAX_MESSAGE_LEN: usize = 2000;
+/// Private conversation requests have their own transport channel.
+pub const INVITATION_PREFIX: &str = "gs-invite-v1:";
+/// Maximum number of authenticated requests or responses per poll.
+pub const MAX_INVITATIONS: usize = 4;
+/// Recipient on send, authenticated author on receive, and the full wire text.
+pub type Invitation = ([u8; 32], String);
+/// Acknowledgement for this outgoing item only, followed by incoming items.
+pub type InvitationBatch = (bool, Vec<Invitation>);
+
+/// Reserved in all regular delivery paths, including chat-wrapped input.
+pub fn reserved_invitation(text: &str) -> bool {
+    text.strip_prefix(MESSAGE_PREFIX).unwrap_or(text).starts_with(INVITATION_PREFIX)
+}
+
+/// Bound the wire representation before copying it across the pipe. The
+/// bridge parses JSON and the host checks its schema and author binding.
+pub fn invitation_frame(text: &str) -> bool {
+    if text.len() > MAX_MESSAGE_LEN {
+        return false;
+    }
+    let Some(body) = text.strip_prefix(INVITATION_PREFIX) else { return false };
+    if !body.starts_with('{') || !body.ends_with('}') || body.chars().any(char::is_control) {
+        return false;
+    }
+    // JSON must be compact. Spaces inside strings are part of the text.
+    let mut quoted = false;
+    let mut escaped = false;
+    for byte in body.bytes() {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' if quoted => escaped = true,
+            b'"' => quoted = !quoted,
+            b' ' if !quoted => return false,
+            _ => {}
+        }
+    }
+    !quoted
+}
+
 /// Maximum number of contacts accepted by the message transport.
 pub const MAX_CONTACTS: usize = 64;
 
@@ -72,6 +111,11 @@ pub trait Mailbox {
     /// Replace the contacts of a transport that supports live updates.
     fn set_contacts(&mut self, _contacts: &[[u8; 32]]) -> Result<(), String> {
         Err("this transport cannot update contacts".into())
+    }
+    /// One Nostr-only step, separate from ordinary chat and slates. Never
+    /// poll for new items unless requested. Other transports refuse it.
+    fn invitation_step(&mut self, _listen: bool, _outgoing: Option<Invitation>) -> Result<InvitationBatch, String> {
+        Err("conversation requests are unavailable".into())
     }
     /// A confirmed lower bound on time from the wallet's chain view. A
     /// transport can use it for irreversible expiry of retained replies.

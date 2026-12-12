@@ -19,9 +19,11 @@ pub(crate) const LINK_MAX: usize = 1024;
 const PASTE_MAX: usize = 16 * 1024;
 const BECH32_CHARS: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 
-#[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(PartialEq, Eq)]
 pub(crate) struct Card {
     pub name: Option<String>,
+    pub invite: Option<String>,
     pub key: String,
     pub address: Option<String>,
 }
@@ -108,7 +110,7 @@ pub(crate) fn paste(text: &str, testnet: bool) -> Result<Card, Error> {
             grin = Some(wallet_address(word, testnet)?);
         }
     }
-    Ok(Card { name: None, key: key.ok_or(Error::Invalid)?, address: grin })
+    Ok(Card { invite: None, name: None, key: key.ok_or(Error::Invalid)?, address: grin })
 }
 
 fn link(query: &str, testnet: bool, purpose: Purpose) -> Result<Card, Error> {
@@ -116,6 +118,7 @@ fn link(query: &str, testnet: bool, purpose: Purpose) -> Result<Card, Error> {
         return Err(Error::Invalid);
     }
     let (mut version, mut name, mut key, mut grin) = (None, None, None, None);
+    let mut invite = None;
     for pair in query.split('&') {
         let (field, value) = pair.split_once('=').ok_or(Error::Invalid)?;
         let slot = match field {
@@ -123,6 +126,9 @@ fn link(query: &str, testnet: bool, purpose: Purpose) -> Result<Card, Error> {
             "n" => &mut name,
             "k" => &mut key,
             "a" => &mut grin,
+            "invite" if matches!(purpose, Purpose::Public)
+                && value.len() == 32
+                && value.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f')) => &mut invite,
             _ => return Err(Error::Invalid),
         };
         if slot.is_some() {
@@ -134,6 +140,7 @@ fn link(query: &str, testnet: bool, purpose: Purpose) -> Result<Card, Error> {
         return Err(Error::Invalid);
     }
     Ok(Card {
+        invite,
         name: Some(card_name(name.as_deref().ok_or(Error::Invalid)?, purpose)?),
         key: key.as_deref().and_then(nostr_public_key).ok_or(Error::Invalid)?.0,
         address: grin.as_deref().map(|address| wallet_address(address, testnet)).transpose()?,
@@ -244,7 +251,7 @@ mod tests {
         assert!(url.starts_with(WEB));
         assert!(url.contains("%26"));
         assert!(!url.contains(' '));
-        let expected = Card { name: Some("Миша & 李+".into()), key: KEY.into(), address: Some(grin) };
+        let expected = Card { invite: None, name: Some("Миша & 李+".into()), key: KEY.into(), address: Some(grin) };
         assert_eq!(paste(&url, true), Ok(expected));
         assert_eq!(paste(&url, false), Err(Error::OtherNetwork));
         let app = url.replacen(WEB, APP, 1);
@@ -283,8 +290,8 @@ mod tests {
     #[test]
     fn plain_paste_requires_exactly_one_public_key_and_at_most_one_address() {
         let grin = fly_safe_display::address_of_key(&[2; 32], false);
-        assert_eq!(paste(&format!("Message key: ({KEY})\nGrin: {grin}."), false), Ok(Card { name: None, key: KEY.into(), address: Some(grin.clone()) }));
-        assert_eq!(paste(KEY, false), Ok(Card { name: None, key: KEY.into(), address: None }));
+        assert_eq!(paste(&format!("Message key: ({KEY})\nGrin: {grin}."), false), Ok(Card { invite: None, name: None, key: KEY.into(), address: Some(grin.clone()) }));
+        assert_eq!(paste(KEY, false), Ok(Card { invite: None, name: None, key: KEY.into(), address: None }));
         assert_eq!(paste(&format!("{KEY} npub1bad"), false), Err(Error::Invalid));
         assert_eq!(paste(&format!("{KEY} {grin} {grin}"), false), Err(Error::Invalid));
         assert_eq!(paste(&format!("{KEY} tgrin1bad"), false), Err(Error::Invalid));
@@ -299,5 +306,21 @@ mod tests {
         assert!(nostr_public_key(&damaged).is_none());
         assert!(nostr_public_key(&KEY.replacen("npub", "Npub", 1)).is_none());
         assert_eq!(nostr_public_key(&KEY.to_ascii_uppercase()), nostr_public_key(KEY));
+    }
+
+    #[test]
+    fn invitation_is_explicit_and_never_reexported_in_a_book() -> Result<(), &'static str> {
+        let plain = card_text("Test", KEY, "", false).ok_or("card")?;
+        let code = "0123456789abcdef0123456789abcdef";
+        let invited = format!("{plain}&invite={code}");
+        let card = paste(&invited, false).map_err(|_| "invitation")?;
+        assert_eq!(card.invite.as_deref(), Some(code));
+        assert_eq!(book_card_text(card.name.as_deref().ok_or("name")?, &card.key, "", false), Some(plain.clone()));
+        assert!(book_card(&invited, false).is_err());
+        assert!(paste(&format!("{invited}&invite={code}"), false).is_err());
+        for bad in ["", "ff", "0123456789abcdef0123456789abcdeA", "0123456789abcdef0123456789abcdez"] {
+            assert!(paste(&format!("{plain}&invite={bad}"), false).is_err());
+        }
+        Ok(())
     }
 }

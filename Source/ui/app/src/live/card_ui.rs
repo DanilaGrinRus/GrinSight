@@ -38,7 +38,7 @@ pub(super) fn wire_import(app: &App) {
 
 #[cfg(target_os = "android")]
 pub(super) fn poll_android(app: &App) {
-    if !matches!(app.get_page(), 1 | 4 | 5) || app.get_sheet() != 0 || app.get_sheet_busy() {
+    if app.global::<crate::ui::ChatRequests>().get_open() || !matches!(app.get_page(), 1 | 4 | 5) || app.get_sheet() != 0 || app.get_sheet_busy() {
         return;
     }
     let Some(testnet) = with(|f| f.testnet) else { return };
@@ -50,6 +50,7 @@ pub(super) fn poll_android(app: &App) {
 }
 
 fn fill_editor(app: &App, card: Result<contact_card::Card, contact_card::Error>) {
+    chat_requests::forget_card(app);
     let card = match card {
         Ok(card) => card,
         Err(contact_card::Error::OtherNetwork) => return sheet_error(app, tr("An address of the other network", "Адрес из другой сети")),
@@ -75,6 +76,7 @@ fn fill_editor(app: &App, card: Result<contact_card::Card, contact_card::Error>)
         }
         app.set_contact_edit_name(name.into());
     }
+    chat_requests::remember_card(app, &card.key, card.invite);
     app.set_contact_edit_npub(card.key.into());
     app.set_contact_edit_address(card.address.unwrap_or_default().into());
     app.set_contact_card_filled(true);
@@ -91,6 +93,7 @@ fn invalid(app: &App) {
 }
 
 pub(super) fn reset(app: &App) {
+    chat_requests::forget_card(app);
     with(|f| f.edit_key = None);
     app.set_contact_editing(false);
     app.set_contact_comparing(false);

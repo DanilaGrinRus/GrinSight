@@ -1,0 +1,146 @@
+import { Theme, Settings } from "theme.slint";
+import { Btn, BtnSize, BtnKind, Heading, Muted } from "parts.slint";
+import { Field, Sheet, WalletCheckBox } from "flows.slint";
+import { ChatRequests } from "request-state.slint";
+
+component Delivery inherits Muted {
+    in property <string> status;
+    text: root.status == "accepted" ? @tr("Chat accepted") : root.status == "sent" ? @tr("Accepted by relay") : @tr("Queued");
+    color: root.status == "accepted" ? Theme.state-ok : Theme.muted;
+    wrap: word-wrap;
+}
+
+export component ChatRequestsSheet inherits Sheet {
+    in property <string> wallet-name;
+    in property <string> alias;
+    property <string> sender: Settings.card-name != "" ? Settings.card-name : root.wallet-name;
+    property <string> message;
+    property <bool> share-address;
+    property <string> pending;
+    property <string> expanded;
+    title: ChatRequests.composing ? @tr("Request a chat") : @tr("Chat requests");
+    can-close: !ChatRequests.busy;
+    close-icon: Theme.flow;
+    close => { ChatRequests.dismiss(); }
+
+    if ChatRequests.failed: Muted {
+        text: @tr("Could not complete the action. Check the contact details and chat requests.");
+        color: Theme.warn;
+        wrap: word-wrap;
+    }
+    if !ChatRequests.ready: Muted { text: ChatRequests.mode == "" ? @tr("Checking…") : @tr("Create a message key first"); wrap: word-wrap; }
+    if ChatRequests.composing: VerticalLayout {
+        spacing: 8px;
+        Heading { text: root.alias; font-size: 16px; wrap: word-wrap; }
+        Muted { text: ChatRequests.card-hint; }
+        if ChatRequests.card-state != "": Delivery { status: ChatRequests.card-state; }
+        if ChatRequests.ready && ChatRequests.card-state == "": VerticalLayout {
+            spacing: 10px;
+            if !ChatRequests.invited: Muted {
+                text: @tr("This card has no invitation. The recipient must allow requests from anyone.");
+                wrap: word-wrap;
+            }
+            Field { label: @tr("Name on the card"); text <=> root.sender; enabled: !ChatRequests.busy; }
+            Field {
+                label: @tr("Message (up to 200 characters)");
+                text <=> root.message;
+                filter-edit(s) => { ChatRequests.shorten(s) }
+                enabled: !ChatRequests.busy;
+            }
+            WalletCheckBox { text: @tr("Share my Grin address"); checked <=> root.share-address; enabled: !ChatRequests.busy; }
+            Muted { text: @tr("Your name and Nostr key will be sent. Chat starts after acceptance."); wrap: word-wrap; }
+            Btn {
+                kind: BtnKind.primary;
+                text: @tr("Send");
+                enabled: !ChatRequests.busy && root.sender != "";
+                clicked => { ChatRequests.send(root.sender, root.message, root.share-address); }
+            }
+        }
+    }
+    if !ChatRequests.composing && ChatRequests.ready: VerticalLayout {
+        spacing: 8px;
+        Heading { text: @tr("Who can request a chat?"); font-size: 15px; wrap: word-wrap; }
+        for item in [
+            { value: "off", label: @tr("Off") },
+            { value: "card", label: @tr("By invitation") },
+            { value: "any", label: @tr("Anyone") }
+        ]: Btn {
+            text: item.label;
+            size: BtnSize.S;
+            kind: ChatRequests.mode == item.value ? BtnKind.primary : BtnKind.outline;
+            enabled: !ChatRequests.busy;
+            clicked => {
+                root.pending = "";
+                if ChatRequests.mode != item.value {
+                    if ChatRequests.incoming.length > 0 { root.pending = item.value; }
+                    else { ChatRequests.act("mode", item.value); }
+                }
+            }
+        }
+        if ChatRequests.mode == "card" && root.pending == "": VerticalLayout {
+            spacing: 6px;
+            Muted { text: @tr("Include an invitation when sharing your contact card."); wrap: word-wrap; }
+            Btn { text: @tr("Renew invitation code"); size: BtnSize.S; enabled: !ChatRequests.busy; clicked => { root.pending = "rotate"; } }
+        }
+        if root.pending != "": VerticalLayout {
+            spacing: 6px;
+            if root.pending == "rotate": Muted { text: @tr("Old invitations will stop working. Share a new card with an invitation."); wrap: word-wrap; }
+            if root.pending != "rotate": Heading {
+                text: root.pending == "off" ? @tr("Off") : root.pending == "card" ? @tr("By invitation") : @tr("Anyone");
+                font-size: 14px;
+            }
+            if ChatRequests.incoming.length > 0: Muted { text: @tr("This will clear pending incoming requests."); color: Theme.warn; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 6px;
+                Btn {
+                    text: @tr("Confirm");
+                    size: BtnSize.S;
+                    enabled: !ChatRequests.busy;
+                    clicked => {
+                        if root.pending == "rotate" { ChatRequests.act("rotate", ""); }
+                        else { ChatRequests.act("mode", root.pending); }
+                        root.pending = "";
+                    }
+                }
+                Btn { text: @tr("Cancel"); size: BtnSize.S; clicked => { root.pending = ""; } }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        Heading { text: @tr("Incoming") + " · " + ChatRequests.incoming.length; font-size: 15px; }
+        if ChatRequests.incoming.length == 0: Muted { text: @tr("No incoming requests"); }
+        if ChatRequests.incoming.length > 0: Muted {
+            text: @tr("Names are unverified. Check the key before accepting. Accepting adds a contact.");
+            wrap: word-wrap;
+        }
+        for row in ChatRequests.incoming: VerticalLayout {
+            spacing: 6px;
+            Heading { text: row.name; font-size: 15px; wrap: word-wrap; }
+            Btn {
+                kind: BtnKind.text;
+                size: BtnSize.S;
+                text: row.key;
+                clicked => { root.expanded = root.expanded == row.token ? "" : row.token; }
+            }
+            if root.expanded == row.token: Muted { text: row.npub; wrap: char-wrap; }
+            if row.address != "": Muted { text: @tr("Grin address") + " · " + row.address; wrap: char-wrap; }
+            if row.message != "": Text { text: row.message; color: Theme.text; font-size: 14px; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 6px;
+                Btn { kind: BtnKind.primary; size: BtnSize.S; text: @tr("Accept"); enabled: !ChatRequests.busy; clicked => { ChatRequests.act("accept", row.token); } }
+                Btn { size: BtnSize.S; text: @tr("Decline"); enabled: !ChatRequests.busy; clicked => { ChatRequests.act("decline", row.token); } }
+            }
+            Btn { kind: BtnKind.text; size: BtnSize.S; text: @tr("Block sender"); enabled: !ChatRequests.busy; clicked => { ChatRequests.act("block", row.token); } }
+            Rectangle { height: 1px; background: Theme.line; }
+        }
+        if ChatRequests.outgoing.length > 0: Heading { text: @tr("Outgoing"); font-size: 15px; }
+        for row in ChatRequests.outgoing: VerticalLayout {
+            Muted { text: row.key; }
+            Delivery { status: row.status; }
+        }
+        if ChatRequests.blocked.length > 0: Heading { text: @tr("Blocked senders"); font-size: 15px; }
+        for row in ChatRequests.blocked: VerticalLayout {
+            Muted { text: row.key; }
+            Btn { size: BtnSize.S; text: @tr("Unblock"); enabled: !ChatRequests.busy; clicked => { ChatRequests.act("unblock", row.npub); } }
+        }
+    }
+}

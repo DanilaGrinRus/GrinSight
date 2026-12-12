@@ -5,7 +5,7 @@
 //! form for a contact. One such window at most. It goes with the wallet:
 //! locking it or closing the main window closes it, as with the
 //! conversations in windows of their own.
-use crate::ui::{AddressBookWindow, App, Find, Groups, Marketplace, Settings, Theme};
+use crate::ui::{AddressBookWindow, App, ChatRequests, Find, Groups, Marketplace, Settings, Theme};
 use slint::Model;
 use slint::ComponentHandle;
 use std::cell::RefCell;
@@ -16,7 +16,7 @@ thread_local! {
     static FOUND: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
     static ADDING: RefCell<std::collections::BTreeSet<String>> = const { RefCell::new(std::collections::BTreeSet::new()) };
     static OPEN: RefCell<Option<AddressBookWindow>> = const { RefCell::new(None) };
-    // Only a Groups sheet opened by this exact book may bring it back.
+    // Only a sheet opened by this exact book may bring it back.
     static GROUP_PARENT: RefCell<Option<slint::Weak<AddressBookWindow>>> = const { RefCell::new(None) };
     // 0.5.3B: the people the window read itself, with this wallet's own contact
     static READ: RefCell<Vec<crate::ui::Listing>> = const { RefCell::new(Vec::new()) };
@@ -26,6 +26,7 @@ thread_local! {
 
 /// 0.5.3B: what the buttons of the window wait for: Tor, the Nostr relays.
 fn show_board_state(app: &App, w: &AddressBookWindow) {
+    w.set_request_count(i32::try_from(app.global::<ChatRequests>().get_incoming().row_count()).unwrap_or_default());
     let m = app.global::<Marketplace>();
     w.set_board_on(m.get_board_enabled());
     w.set_board_ready(m.get_board_phase() == "ready" && !m.get_board_busy());
@@ -336,6 +337,7 @@ pub(crate) fn open(app: &App) -> bool {
     let main = app.as_weak();
     window.on_add(move || {
         let Some(app) = main.upgrade() else { return };
+        super::card_ui::reset(&app);
         app.set_sheet_error(slint::SharedString::new());
         app.set_sheet(6);
         let _ = app.show();
@@ -349,14 +351,17 @@ pub(crate) fn open(app: &App) -> bool {
     });
     let main = app.as_weak();
     let own = window.as_weak();
+    window.on_requests(move || {
+        let (Some(app), Some(w)) = (main.upgrade(), own.upgrade().filter(current)) else { return };
+        if open_sheet(&app, &w) {
+            app.global::<ChatRequests>().invoke_show(false);
+        }
+    });
+    let main = app.as_weak();
+    let own = window.as_weak();
     window.on_groups(move || {
         let (Some(app), Some(w)) = (main.upgrade(), own.upgrade().filter(current)) else { return };
-        if !matches!(app.get_page(), 1 | 4 | 5) || app.global::<crate::ui::NewWallet>().get_open() { return; }
-        // Groups is a sheet of the main window. Showing that window again
-        // cannot raise its sheet above a separate native address book.
-        if app.window().is_minimized() { app.window().set_minimized(false); }
-        if app.show().is_err() || w.hide().is_err() { return; }
-        GROUP_PARENT.with(|parent| parent.replace(Some(w.as_weak())));
+        if !open_sheet(&app, &w) { return; }
         let groups = app.global::<Groups>();
         if !groups.get_open() {
             groups.set_view(0);
@@ -396,6 +401,18 @@ pub(crate) fn refresh(app: &App) {
             show_goblins(w);
         }
     });
+}
+
+// A native window otherwise covers a sheet of the main window.
+fn open_sheet(app: &App, w: &AddressBookWindow) -> bool {
+    if !matches!(app.get_page(), 1 | 4 | 5) || app.global::<crate::ui::NewWallet>().get_open()
+        || app.global::<ChatRequests>().get_open() || app.global::<Groups>().get_open() {
+        return false;
+    }
+    if app.window().is_minimized() { app.window().set_minimized(false); }
+    if app.show().is_err() || w.hide().is_err() { return false; }
+    GROUP_PARENT.with(|parent| parent.replace(Some(w.as_weak())));
+    true
 }
 
 /// Restore the same book, including its search and selected tab.
@@ -497,6 +514,7 @@ mod tests {
         app.set_page(1);
         app.show()?;
         super::super::groups::wire(&app);
+        super::super::chat_requests::wire(&app);
         let groups = app.global::<Groups>();
         assert!(open(&app));
         let book = OPEN.with(|o| o.borrow().as_ref().map(|w| w.clone_strong())).ok_or("book")?;
@@ -515,6 +533,13 @@ mod tests {
             groups.invoke_back();
             assert!(book.window().is_visible());
             assert_eq!(book.get_section(), 1);
+            assert_eq!(book.get_goblin_query(), "alice");
+            book.invoke_requests();
+            let requests = app.global::<ChatRequests>();
+            assert!(requests.get_open() && !requests.get_composing());
+            assert!(!book.window().is_visible());
+            requests.invoke_dismiss();
+            assert!(book.window().is_visible());
             assert_eq!(book.get_goblin_query(), "alice");
         }
         book.hide()?;

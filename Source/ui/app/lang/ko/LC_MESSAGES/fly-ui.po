@@ -8777,3 +8777,75 @@ msgstr "알림 기록"
 
 msgid "Synced in {}"
 msgstr "동기화 소요 시간 {}"
+
+msgid "Accepted by relay"
+msgstr "릴레이 수신 완료"
+
+msgid "Add an invitation to this card"
+msgstr "명함에 초대 추가"
+
+msgid "Anyone"
+msgstr "누구나"
+
+msgid "Anyone with this card can request a chat. To invalidate old invitations, renew the code in Chat requests."
+msgstr "이 명함을 가진 사람은 누구나 대화를 요청할 수 있습니다. 기존 초대를 무효화하려면 대화 요청에서 코드를 갱신하세요."
+
+msgid "Block sender"
+msgstr "보낸 사람 차단"
+
+msgid "Blocked senders"
+msgstr "차단된 발신자"
+
+msgid "By invitation"
+msgstr "초대받은 사람"
+
+msgid "Chat accepted"
+msgstr "대화 수락됨"
+
+msgid "Chat requests"
+msgstr "대화 요청"
+
+msgid "Could not complete the action. Check the contact details and chat requests."
+msgstr "작업을 완료하지 못했습니다. 연락처 정보와 대화 요청을 확인하세요."
+
+msgid "Include an invitation when sharing your contact card."
+msgstr "명함을 공유할 때 초대를 포함하세요."
+
+msgid "Message (up to 200 characters)"
+msgstr "메시지(최대 200자)"
+
+msgid "Names are unverified. Check the key before accepting. Accepting adds a contact."
+msgstr "이름은 인증되지 않았습니다. 수락하기 전에 키를 확인하세요. 수락하면 연락처가 추가됩니다."
+
+msgid "No incoming requests"
+msgstr "받은 요청 없음"
+
+msgid "Old invitations will stop working. Share a new card with an invitation."
+msgstr "기존 초대는 무효화됩니다. 초대가 포함된 새 명함을 공유하세요."
+
+msgid "Queued"
+msgstr "전송 대기 중"
+
+msgid "Renew invitation code"
+msgstr "초대 코드 갱신"
+
+msgid "Request a chat"
+msgstr "대화 요청하기"
+
+msgid "Share my Grin address"
+msgstr "내 Grin 주소 공유"
+
+msgid "This card has no invitation. The recipient must allow requests from anyone."
+msgstr "이 명함에는 초대가 없습니다. 상대방이 모든 사람의 요청을 허용해야 합니다."
+
+msgid "This will clear pending incoming requests."
+msgstr "대기 중인 수신 요청이 삭제됩니다."
+
+msgid "Unblock"
+msgstr "차단 해제"
+
+msgid "Who can request a chat?"
+msgstr "누가 대화를 요청할 수 있나요?"
+
+msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
+msgstr "이름과 Nostr 공개 키가 전송됩니다. 상대방이 수락하면 대화를 시작합니다."

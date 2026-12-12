@@ -4736,3 +4736,78 @@ msgstr "Журнал уведомлений"
 
 msgid "Synced in {}"
 msgstr "Синхронизировано за {}"
+
+msgid "Chat requests"
+msgstr "Запросы на общение"
+
+msgid "Request a chat"
+msgstr "Запросить общение"
+
+msgid "Add an invitation to this card"
+msgstr "Добавить приглашение в визитку"
+
+msgid "Anyone with this card can request a chat. To invalidate old invitations, renew the code in Chat requests."
+msgstr "Любой с этой визиткой сможет запросить общение. Чтобы старые приглашения перестали действовать, обновите код в разделе «Запросы на общение»."
+
+msgid "Who can request a chat?"
+msgstr "Кто может запросить общение?"
+
+msgid "By invitation"
+msgstr "По приглашению"
+
+msgid "Anyone"
+msgstr "Все"
+
+msgid "Renew invitation code"
+msgstr "Обновить код приглашения"
+
+msgid "Old invitations will stop working. Share a new card with an invitation."
+msgstr "Старые приглашения перестанут действовать. Поделитесь новой визиткой с приглашением."
+
+msgid "Include an invitation when sharing your contact card."
+msgstr "Когда делитесь визиткой, добавьте в неё приглашение."
+
+msgid "Names are unverified. Check the key before accepting. Accepting adds a contact."
+msgstr "Имена не проверены. Перед принятием сверьте ключ. После принятия появится контакт."
+
+msgid "Block sender"
+msgstr "Заблокировать"
+
+msgid "Unblock"
+msgstr "Разблокировать"
+
+msgid "Blocked senders"
+msgstr "Заблокированные"
+
+msgid "No incoming requests"
+msgstr "Нет входящих запросов"
+
+msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
+msgstr "Будут отправлены ваше имя и ключ Nostr. Общение начнётся после принятия запроса."
+
+msgid "Share my Grin address"
+msgstr "Передать мой адрес Grin"
+
+msgid "Message (up to 200 characters)"
+msgstr "Сообщение (до 200 символов)"
+
+msgid "This card has no invitation. The recipient must allow requests from anyone."
+msgstr "В визитке нет приглашения. Получатель должен разрешить запросы от всех."
+
+msgid "Queued"
+msgstr "В очереди"
+
+msgid "Accepted by relay"
+msgstr "Релей принял запрос"
+
+msgid "Chat accepted"
+msgstr "Запрос принят"
+
+msgid "Create a message key first"
+msgstr "Сначала создайте ключ сообщений"
+
+msgid "Could not complete the action. Check the contact details and chat requests."
+msgstr "Не удалось выполнить действие. Проверьте реквизиты и список запросов."
+
+msgid "This will clear pending incoming requests."
+msgstr "Входящие запросы, которые ждут решения, будут удалены."

@@ -1,0 +1,40 @@
+// One prompt belongs to the unlocked profile. A native book uses the
+// request count only, leaving all request data in the main window.
+export struct ChatRequestRow {
+    token: string,
+    key: string,
+    npub: string,
+    name: string,
+    message: string,
+    address: string,
+    status: string,
+}
+
+export global ChatRequests {
+    in-out property <bool> open;
+    in-out property <bool> composing;
+    in-out property <bool> busy;
+    in-out property <bool> failed;
+    in-out property <bool> ready;
+    in-out property <string> mode;
+    in-out property <string> code;
+    in-out property <string> card-key;
+    in-out property <string> card-hint;
+    in-out property <bool> invited;
+    in-out property <string> card-state;
+    in-out property <[ChatRequestRow]> incoming;
+    in-out property <[ChatRequestRow]> outgoing;
+    in-out property <[ChatRequestRow]> blocked;
+    callback act(string, string);
+    callback send(string, string, bool);
+    callback dismiss();
+    callback shorten(string) -> string;
+
+    public function show(compose: bool) {
+        if !root.open {
+            root.failed = false;
+            root.composing = compose;
+            root.open = true;
+        }
+    }
+}

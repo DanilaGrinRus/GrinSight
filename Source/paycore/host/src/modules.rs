@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{value::RawValue, Value};
 
 pub(super) struct Modules {
+    requests: crate::chat_requests::Service,
     board: crate::board::Service,
     senders: crate::senders::Service,
     history: history::Snapshots,
@@ -28,6 +29,7 @@ struct Request<'a> {
 impl Modules {
     pub(super) fn new(places: &Places, secrets: &Secrets) -> Self {
         Self {
+            requests: crate::chat_requests::Service::new(places, secrets),
             board: crate::board::Service::new(places, secrets),
             senders: crate::senders::Service::new(places, secrets),
             history: history::Snapshots::default(),
@@ -42,7 +44,11 @@ impl ProfileServices<HostBridge> for Modules {
         let request: Request<'_> = serde_json::from_str(line).ok()?;
         let params = request.params.map_or("null", RawValue::get);
         let result: Result<Value, HostFail> =
-            if let Some(method) = request.method.strip_prefix("host.board.") {
+            if request.method == "host.chat_requests" {
+                serde_json::from_str(params)
+                    .map_err(|_| crate::bad_params("params"))
+                    .and_then(|params| self.requests.call(bridge, params, now()))
+            } else if let Some(method) = request.method.strip_prefix("host.board.") {
                 serde_json::from_str(params)
                     .map_err(|_| crate::bad_params("params"))
                     .and_then(|params| self.board.call(bridge, method, params))
@@ -92,6 +98,7 @@ impl ProfileServices<HostBridge> for Modules {
     }
 
     fn poll(&mut self, _bridge: &mut HostBridge) -> Vec<String> {
+        self.requests.poll(_bridge, now());
         let events = self.board.poll();
         #[cfg(feature = "exchange-orkoswap")]
         self.exchange.poll(_bridge);
