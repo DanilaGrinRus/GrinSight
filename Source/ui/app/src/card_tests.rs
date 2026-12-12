@@ -315,10 +315,7 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
     let requests = app.global::<crate::ui::ChatRequests>();
     requests.set_mode("card".into());
     requests.set_ready(true);
-    requests.set_cards_supported(true);
-    requests.set_limit(10);
-    requests.set_remaining(10);
-    requests.set_code("0123456789abcdef0123456789abcdef".into());
+    requests.set_epoch("0123456789abcdef0123456789abcdef".into());
     app.set_sheet(23);
     screen.paint(1280);
     let copy = || button(&app, "Скопировать визитку");
@@ -329,6 +326,19 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
         Ok((action.size(), action.absolute_position(), button(&app, "Закрыть")?.absolute_position()))
     };
     let before = geometry()?;
+    toggle()?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(requests.get_editing_limit() && !requests.get_include_invite());
+    assert_eq!(requests.get_limit(), 1);
+    assert!(button(&app, "Общий лимит").is_err() && button(&app, "Только на эту визитку").is_err());
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("only-card.bmp"))?;
+    }
+    requests.invoke_dismiss();
+    assert!(!requests.get_include_invite() && requests.get_card_code().is_empty());
+    requests.set_card_code("abcdef0123456789abcdef0123456789".into());
+    requests.set_card_id("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into());
+    requests.set_limit(10);
     toggle()?.invoke_accessible_default_action();
     screen.paint(1280);
     assert_eq!(geometry()?, before);
@@ -342,9 +352,6 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
     button(&app, "Лимит · осталось 7 из 10")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert!(requests.get_editing_limit());
-    button(&app, "Только на эту визитку")?.invoke_accessible_default_action();
-    screen.paint(1280);
-    assert_eq!(button(&app, "Только на эту визитку")?.accessible_checked(), Some(true));
     if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
         crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("card-limit-editor.bmp"))?;
     }
@@ -353,9 +360,6 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
     unlimited.invoke_accessible_default_action();
     screen.paint(1280);
     assert_eq!(unlimited.accessible_checked(), Some(true));
-    button(&app, "Общий лимит")?.invoke_accessible_default_action();
-    screen.paint(1280);
-    assert_eq!(unlimited.accessible_checked(), Some(false));
     requests.invoke_dismiss();
     assert!(!requests.get_open());
     requests.set_limit(-1);
@@ -387,10 +391,7 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     let requests = app.global::<crate::ui::ChatRequests>();
     requests.set_ready(true);
     requests.set_mode("card".into());
-    requests.set_cards_supported(true);
-    requests.set_limit(10);
-    requests.set_remaining(10);
-    requests.set_code("0123456789abcdef0123456789abcdef".into());
+    requests.set_epoch("0123456789abcdef0123456789abcdef".into());
     // The contact card is also available under «More».
     app.set_phone_tab(3);
     screen.paint(360);
@@ -412,19 +413,8 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     let before = button(&app, "To a file")?.absolute_position();
     opt_in.invoke_accessible_default_action();
     screen.paint(360);
-    assert_eq!(button(&app, "To a file")?.absolute_position(), before);
-    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
-        crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("card-limit-mobile.bmp"))?;
-    }
-    button(&app, "Copy the card")?.invoke_accessible_default_action();
-    assert!(screen.clipboard.borrow().ends_with("&invite=0123456789abcdef0123456789abcdef"));
-    button(&app, "Limit · 10 of 10 left")?.invoke_accessible_default_action();
-    screen.paint(360);
-    button(&app, "This card only")?.invoke_accessible_default_action();
-    screen.paint(360);
-    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
-        crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("card-scope-mobile.bmp"))?;
-    }
+    assert!(requests.get_editing_limit());
+    assert!(button(&app, "Shared limit").is_err());
     crate::set_language(&app, "ru");
     screen.paint(360);
     if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
@@ -432,22 +422,26 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     }
     crate::set_language(&app, "en");
     requests.invoke_dismiss();
-    requests.set_separate_code("abcdef0123456789abcdef0123456789".into());
-    requests.set_separate(true);
-    requests.set_remaining(0);
+    requests.set_card_code("abcdef0123456789abcdef0123456789".into());
+    requests.set_card_id("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into());
+    opt_in.invoke_accessible_default_action();
     screen.paint(360);
+    assert_eq!(button(&app, "To a file")?.absolute_position(), before);
+    opt_in.invoke_accessible_default_action();
+    opt_in.invoke_accessible_default_action();
+    screen.paint(360);
+    assert!(!requests.get_open() && requests.get_include_invite());
     let separate_copy = button(&app, "Copy the card")?;
     separate_copy.invoke_accessible_default_action();
     assert!(screen.clipboard.borrow().ends_with("&invite=abcdef0123456789abcdef0123456789"));
-    requests.set_separate_remaining(0);
-    requests.set_remaining(10);
+    requests.set_remaining(0);
     screen.paint(360);
     // A successful copy changes the accessible name to “Copied”.
     assert_eq!(separate_copy.accessible_enabled(), Some(false));
     assert_eq!(button(&app, "To a file")?.accessible_enabled(), Some(false));
     app.set_sheet(0);
     screen.paint(360);
-    assert!(!requests.get_separate() && requests.get_separate_code().is_empty());
+    assert!(!requests.get_include_invite() && requests.get_card_code().is_empty());
 
     app.set_sheet(6);
     app.set_contact_edit_name("Existing draft".into());

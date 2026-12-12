@@ -4752,9 +4752,6 @@ msgstr "По приглашению"
 msgid "Anyone"
 msgstr "Все"
 
-msgid "Renew invitation code"
-msgstr "Обновить код приглашения"
-
 msgid "Names are unverified. Check the key before accepting. Accepting adds a contact."
 msgstr "Имена не проверены. Перед принятием сверьте ключ. После принятия появится контакт."
 
@@ -4806,9 +4803,6 @@ msgstr "Любой, кто получит приглашение, сможет �
 msgid "Invitation limit reached"
 msgstr "Лимит приглашения исчерпан"
 
-msgid "All copies of this code share the limit. Requests already received still count."
-msgstr "Лимит общий для всех копий этого кода. Уже полученные запросы учитываются."
-
 msgid "Enter a whole number from 1 to 2147483647."
 msgstr "Введите целое число от 1 до 2147483647."
 
@@ -4827,23 +4821,14 @@ msgstr "Получено запросов · {}"
 msgid "Unlimited"
 msgstr "Без лимита"
 
-msgid "All 128 separate codes are active. Wait for one to run out or renew all codes."
-msgstr "Все 128 отдельных кодов действуют. Дождитесь исчерпания одного из них или обновите все коды."
+msgid "All 128 codes are active. Wait for one to run out or revoke all invitations."
+msgstr "Все 128 кодов действуют. Дождитесь исчерпания одного из них или отмените все приглашения."
 
-msgid "All previous invitations, including separate cards, will stop working. The new code starts with one request."
-msgstr "Все прежние приглашения, включая отдельные визитки, перестанут действовать. Новый код будет рассчитан на один запрос."
+msgid "All issued invitations will stop working. Pending requests will stay in your inbox."
+msgstr "Все выданные приглашения перестанут действовать. Уже полученные запросы останутся во входящих."
 
-msgid "Copies of this card share a separate limit. Reopen the card to issue another code."
-msgstr "У этой визитки и её копий отдельный лимит. Для нового кода закройте и снова откройте визитку."
+msgid "Copies of this card use the same code. Reopen the card to create a new invitation."
+msgstr "Этот лимит действует только для этой визитки и её копий. Для нового приглашения закройте и снова откройте визитку."
 
-msgid "Shared limit"
-msgstr "Общий лимит"
-
-msgid "This card only"
-msgstr "Только на эту визитку"
-
-msgid "This card · unlimited"
-msgstr "Визитка · без лимита"
-
-msgid "This card · {} / {}"
-msgstr "Визитка · {} / {}"
+msgid "Revoke all invitations"
+msgstr "Отменить все приглашения"

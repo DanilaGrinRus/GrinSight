@@ -8814,9 +8814,6 @@ msgstr "Aucune demande reçue"
 msgid "Queued"
 msgstr "En attente d’envoi"
 
-msgid "Renew invitation code"
-msgstr "Renouveler le code d’invitation"
-
 msgid "Request a chat"
 msgstr "Demander à discuter"
 
@@ -8844,9 +8841,6 @@ msgstr "Toute personne disposant de l’invitation peut demander à discuter. Co
 msgid "Invitation limit reached"
 msgstr "Limite de l’invitation atteinte"
 
-msgid "All copies of this code share the limit. Requests already received still count."
-msgstr "Toutes les copies de ce code partagent la même limite. Les demandes déjà reçues sont comptabilisées."
-
 msgid "Enter a whole number from 1 to 2147483647."
 msgstr "Saisissez un nombre entier de 1 à 2147483647."
 
@@ -8865,23 +8859,14 @@ msgstr "Demandes reçues · {}"
 msgid "Unlimited"
 msgstr "Sans limite"
 
-msgid "All 128 separate codes are active. Wait for one to run out or renew all codes."
-msgstr "Les 128 codes distincts sont actifs. Attendez que l’un soit épuisé ou renouvelez tous les codes."
+msgid "All 128 codes are active. Wait for one to run out or revoke all invitations."
+msgstr "Les 128 codes sont actifs. Attendez que l’un soit épuisé ou révoquez toutes les invitations."
 
-msgid "All previous invitations, including separate cards, will stop working. The new code starts with one request."
-msgstr "Toutes les invitations précédentes, y compris celles des cartes distinctes, seront invalidées. Le nouveau code autorisera une seule demande au départ."
+msgid "All issued invitations will stop working. Pending requests will stay in your inbox."
+msgstr "Toutes les invitations émises seront invalidées. Les demandes en attente resteront dans votre boîte de réception."
 
-msgid "Copies of this card share a separate limit. Reopen the card to issue another code."
-msgstr "Les copies de cette carte partagent une limite distincte. Rouvrez la carte pour créer un autre code."
+msgid "Copies of this card use the same code. Reopen the card to create a new invitation."
+msgstr "Les copies de cette carte utilisent le même code. Rouvrez la carte pour créer une nouvelle invitation."
 
-msgid "Shared limit"
-msgstr "Limite commune"
-
-msgid "This card only"
-msgstr "Cette carte seulement"
-
-msgid "This card · unlimited"
-msgstr "Carte · sans limite"
-
-msgid "This card · {} / {}"
-msgstr "Carte · {} / {}"
+msgid "Revoke all invitations"
+msgstr "Révoquer toutes les invitations"

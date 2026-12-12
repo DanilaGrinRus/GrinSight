@@ -8814,9 +8814,6 @@ msgstr "Keine eingegangenen Anfragen"
 msgid "Queued"
 msgstr "In Warteschlange"
 
-msgid "Renew invitation code"
-msgstr "Einladungscode erneuern"
-
 msgid "Request a chat"
 msgstr "Chat anfragen"
 
@@ -8844,9 +8841,6 @@ msgstr "Jeder mit der Einladung kann einen Chat anfragen. Vergleichen Sie die se
 msgid "Invitation limit reached"
 msgstr "Einladungslimit erreicht"
 
-msgid "All copies of this code share the limit. Requests already received still count."
-msgstr "Das Limit gilt für alle Kopien dieses Codes zusammen. Bereits erhaltene Anfragen zählen mit."
-
 msgid "Enter a whole number from 1 to 2147483647."
 msgstr "Gib eine ganze Zahl von 1 bis 2147483647 ein."
 
@@ -8865,23 +8859,14 @@ msgstr "Erhaltene Anfragen · {}"
 msgid "Unlimited"
 msgstr "Unbegrenzt"
 
-msgid "All 128 separate codes are active. Wait for one to run out or renew all codes."
-msgstr "Alle 128 Einzelcodes sind aktiv. Warte, bis einer aufgebraucht ist, oder erneuere alle Codes."
+msgid "All 128 codes are active. Wait for one to run out or revoke all invitations."
+msgstr "Alle 128 Codes sind aktiv. Warte, bis einer aufgebraucht ist, oder widerrufe alle Einladungen."
 
-msgid "All previous invitations, including separate cards, will stop working. The new code starts with one request."
-msgstr "Alle bisherigen Einladungen einschließlich einzelner Karten werden ungültig. Der neue Code erlaubt zunächst eine Anfrage."
+msgid "All issued invitations will stop working. Pending requests will stay in your inbox."
+msgstr "Alle ausgestellten Einladungen werden ungültig. Offene Anfragen bleiben im Posteingang."
 
-msgid "Copies of this card share a separate limit. Reopen the card to issue another code."
-msgstr "Alle Kopien dieser Karte teilen ein eigenes Limit. Öffne die Karte erneut, um einen weiteren Code zu erstellen."
+msgid "Copies of this card use the same code. Reopen the card to create a new invitation."
+msgstr "Alle Kopien dieser Karte verwenden denselben Code. Öffne die Karte erneut, um eine neue Einladung zu erstellen."
 
-msgid "Shared limit"
-msgstr "Gemeinsames Limit"
-
-msgid "This card only"
-msgstr "Nur diese Karte"
-
-msgid "This card · unlimited"
-msgstr "Karte · unbegrenzt"
-
-msgid "This card · {} / {}"
-msgstr "Karte · {} / {}"
+msgid "Revoke all invitations"
+msgstr "Alle Einladungen widerrufen"

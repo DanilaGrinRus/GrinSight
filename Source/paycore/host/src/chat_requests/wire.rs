@@ -180,9 +180,6 @@ impl Packet {
         }
         // An invalid packet never triggers a scan of the separate codes.
         let matches = |code: &str| id_ok(code) && self.tag == self.tag(code, from, state.owner);
-        if matches(&state.code) {
-            return (state.remaining() != Some(0)).then_some(Admission::Shared);
-        }
         state
             .separate
             .iter()

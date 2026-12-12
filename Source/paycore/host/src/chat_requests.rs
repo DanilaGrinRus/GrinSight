@@ -48,7 +48,6 @@ struct SeparateCard {
 
 enum Admission {
     Open,
-    Shared,
     Separate(usize),
 }
 
@@ -140,12 +139,16 @@ impl Item {
 struct Saved {
     owner: Key,
     mode: Mode,
-    code: String,
-    // Keep the counter with the code, independent of expiring inbox entries.
+    // A generation invalidates stale issuance requests. It never admits an incoming packet.
     #[serde(default)]
-    card_used: u64,
-    #[serde(default = "legacy_limit")]
-    card_limit: CardLimit,
+    epoch: String,
+    // Only read on import of the earlier encrypted format.
+    #[serde(default, rename = "code", skip_serializing)]
+    legacy_code: String,
+    #[serde(default, rename = "card_used", skip_serializing)]
+    legacy_used: u64,
+    #[serde(default = "legacy_limit", rename = "card_limit", skip_serializing)]
+    legacy_cap: CardLimit,
     #[serde(default)]
     separate: Vec<SeparateCard>,
     blocked: BTreeSet<Key>,
@@ -158,60 +161,61 @@ fn npub(key: &Key) -> Result<String, HostFail> {
 }
 
 impl Saved {
-    fn remaining(&self) -> Option<u64> {
-        if self.mode == Mode::Card {
-            self.card_limit.remaining(self.card_used)
-        } else {
-            Some(0)
+    fn upgrade_cards(&mut self) -> Result<(), HostFail> {
+        if self.mode != Mode::Card || !self.epoch.is_empty() {
+            return Ok(());
         }
+        self.epoch = random_id()?;
+        if !self.legacy_code.is_empty() {
+            self.separate.push(SeparateCard {
+                handle: random_id()?,
+                code: std::mem::take(&mut self.legacy_code),
+                limit: self.legacy_cap,
+                used: self.legacy_used,
+            });
+        }
+        Ok(())
     }
 
-    // The shared code authorizes issuance. Editing a separate card requires
-    // its own code. Never allocate a replacement for a stale editor.
-    fn set_limit(&mut self, args: &Value) -> Result<Option<Value>, HostFail> {
+    fn issue(&mut self, args: &Value) -> Result<Value, HostFail> {
+        if self.mode != Mode::Card || self.epoch.is_empty() || field(args, "epoch") != self.epoch {
+            return Err(bad_params("epoch"));
+        }
+        let card = SeparateCard {
+            handle: random_id()?,
+            code: random_id()?,
+            limit: args
+                .get("limit")
+                .map(CardLimit::read)
+                .transpose()?
+                .unwrap_or_default(),
+            used: 0,
+        };
+        if self.separate.len() >= MAX_SEPARATE {
+            let i = self
+                .separate
+                .iter()
+                .position(|c| c.limit.remaining(c.used) == Some(0))
+                .ok_or_else(|| bad_params("card capacity"))?;
+            self.separate.remove(i);
+        }
+        let issued = json!({"id":card.handle,"code":card.code});
+        self.separate.push(card);
+        Ok(issued)
+    }
+
+    fn set_limit(&mut self, args: &Value) -> Result<(), HostFail> {
         let code = field(args, "code");
-        if self.mode != Mode::Card || code.is_empty() || self.code.is_empty() {
+        if self.mode != Mode::Card || code.is_empty() || args.get("scope").is_some() {
             return Err(bad_params("code"));
         }
-        let limit = CardLimit::read(&args["limit"])?;
-        match args.get("scope") {
-            None => (),
-            Some(s) if s == "shared" => (),
-            Some(s) if s == "card" => {
-                if code != self.code {
-                    let card = self
-                        .separate
-                        .iter_mut()
-                        .find(|c| c.code == code)
-                        .ok_or_else(|| bad_params("code"))?;
-                    card.limit = limit;
-                    return Ok(None);
-                }
-                let card = SeparateCard {
-                    handle: random_id()?,
-                    code: random_id()?,
-                    limit,
-                    used: 0,
-                };
-                if self.separate.len() >= MAX_SEPARATE {
-                    let i = self
-                        .separate
-                        .iter()
-                        .position(|c| c.limit.remaining(c.used) == Some(0))
-                        .ok_or_else(|| bad_params("card capacity"))?;
-                    self.separate.remove(i);
-                }
-                let issued = json!({"id":card.handle,"code":card.code});
-                self.separate.push(card);
-                return Ok(Some(issued));
-            }
-            _ => return Err(bad_params("scope")),
-        }
-        if code != self.code {
-            return Err(bad_params("code"));
-        }
-        self.card_limit = limit;
-        Ok(None)
+        let card = self
+            .separate
+            .iter_mut()
+            .find(|c| c.code == code)
+            .ok_or_else(|| bad_params("code"))?;
+        card.limit = CardLimit::read(&args["limit"])?;
+        Ok(())
     }
 
     fn status(&self) -> Result<Value, HostFail> {
@@ -238,9 +242,9 @@ impl Saved {
             "id":c.handle, "limit":c.limit.value(), "used":c.used, "remaining":c.limit.remaining(c.used)
         })).collect();
         Ok(json!({
-            "mode":self.mode, "code":self.code, "limit":self.card_limit.value(), "used":self.card_used, "cards":cards,
+            "mode":self.mode, "epoch":self.epoch, "cards":cards,
             "cards_full":self.separate.len() >= MAX_SEPARATE && self.separate.iter().all(|c| c.limit.remaining(c.used) != Some(0)),
-            "remaining":self.remaining(), "incoming":incoming, "outgoing":outgoing,
+            "incoming":incoming, "outgoing":outgoing,
             "blocked":blocked, "ready":true
         }))
     }
@@ -280,7 +284,6 @@ impl Saved {
         let handle = random_id().ok()?;
         match admission {
             Admission::Open => (),
-            Admission::Shared => self.card_used = self.card_used.saturating_add(1),
             Admission::Separate(index) => {
                 let card = self.separate.get_mut(index)?;
                 card.used = card.used.saturating_add(1);
@@ -385,14 +388,13 @@ impl Saved {
     fn change_mode(&mut self, mode: Mode, now: u64) -> Result<(), HostFail> {
         let rotating = mode == Mode::Card && self.mode == Mode::Card;
         self.mode = mode;
-        self.code = if mode == Mode::Card {
+        self.epoch = if mode == Mode::Card {
             random_id()?
         } else {
             String::new()
         };
         self.since = now;
-        self.card_used = 0;
-        self.card_limit = CardLimit::default();
+        self.legacy_code.clear();
         self.separate.clear();
         // Renewing access to the inbox must not discard its contents.
         if rotating {
@@ -485,8 +487,13 @@ impl Service {
             };
             fresh.change_mode(fresh.mode, if s.owner == [0; 32] { 0 } else { now })?;
             self.save(fresh)?;
-        } else if s
-            .items
+        } else if s.mode == Mode::Card && s.epoch.is_empty() {
+            let mut migrated = s.clone();
+            migrated.upgrade_cards()?;
+            self.save(migrated)?;
+        }
+        let s = self.state()?;
+        if s.items
             .iter()
             .any(|i| i.packet.at.saturating_add(TTL) <= now)
         {
@@ -566,7 +573,7 @@ impl Service {
         if !self.refresh(bridge, now)? {
             if action == "status" {
                 return Ok(
-                    json!({"mode":"off","code":"","remaining":0,"incoming":[],"outgoing":[],"blocked":[],"ready":false}),
+                    json!({"mode":"off","epoch":"","cards":[],"incoming":[],"outgoing":[],"blocked":[],"ready":false}),
                 );
             }
             return Err(bad_params("identity"));
@@ -578,7 +585,8 @@ impl Service {
         let mut issued = None;
         match action {
             "send" => d.send(self.net, bridge, &args, now)?,
-            "limit" => issued = d.set_limit(&args)?,
+            "issue" => issued = Some(d.issue(&args)?),
+            "limit" => d.set_limit(&args)?,
             "mode" => {
                 let mode =
                     serde_json::from_value(args["mode"].clone()).map_err(|_| bad_params("mode"))?;

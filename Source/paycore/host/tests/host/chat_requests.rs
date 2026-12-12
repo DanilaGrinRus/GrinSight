@@ -51,11 +51,12 @@ fn card_request_replays_once_after_recipient_restart_then_opens_chat() -> TestRe
 
     let card = inbox(&mut b)?;
     assert_eq!(card["mode"], "card");
-    assert_eq!(card["limit"], 1);
-    assert!(!card["code"].as_str().checked()?.is_empty());
+    assert!(card.get("code").is_none());
+    let issued = b.ok("host.chat_requests", json!({"action":"issue","epoch":card["epoch"]}))?;
+    assert_eq!(issued["cards"][0]["limit"], 1);
     let send = json!({
         "action":"send","npub":bob["npub"],"name":"Alice","alias":"Bob",
-        "address":"","share_address":false,"text":"May we talk?","code":card["code"]
+        "address":"","share_address":false,"text":"May we talk?","code":issued["issued"]["code"]
     });
     a.ok("host.chat_requests", send.clone())?;
     wait_for("one pending request", || {
@@ -63,7 +64,7 @@ fn card_request_replays_once_after_recipient_restart_then_opens_chat() -> TestRe
             && inbox(&mut b)?["incoming"].as_array().checked()?.len() == 1)
     })?;
     let pending = inbox(&mut b)?;
-    assert_eq!(pending["remaining"], 0);
+    assert_eq!(pending["cards"][0]["remaining"], 0);
     let request = &pending["incoming"][0];
     assert_eq!(request["npub"], alice["npub"]);
     assert_eq!(request["text"], "May we talk?");
@@ -91,19 +92,19 @@ fn card_request_replays_once_after_recipient_restart_then_opens_chat() -> TestRe
     })?;
     assert!(a.call("host.chat_requests", send)?.is_err());
     assert_eq!(inbox(&mut b)?["incoming"], pending["incoming"]);
-    assert_eq!(inbox(&mut b)?["remaining"], 0);
+    assert_eq!(inbox(&mut b)?["cards"][0]["remaining"], 0);
     no_contact(&mut b, &alice)?;
 
-    let adjust = |limit: Value| json!({"action":"limit","code":card["code"],"limit":limit});
+    let adjust = |limit: Value| json!({"action":"limit","code":issued["issued"]["code"],"limit":limit});
     let raised = b.ok("host.chat_requests", adjust(json!(4)))?;
-    assert_eq!(raised["remaining"], 3);
+    assert_eq!(raised["cards"][0]["remaining"], 3);
     let open = b.ok("host.chat_requests", adjust(json!("unlimited")))?;
-    assert_eq!(open["limit"], "unlimited");
-    assert!(open["remaining"].is_null());
+    assert_eq!(open["cards"][0]["limit"], "unlimited");
+    assert!(open["cards"][0]["remaining"].is_null());
     b.ok("host.lock", json!({}))?;
     b.ok("host.unlock", json!({"password":password}))?;
     assert_eq!(inbox(&mut b)?, open);
-    assert_eq!(b.ok("host.chat_requests", adjust(json!(1)))?["remaining"], 0);
+    assert_eq!(b.ok("host.chat_requests", adjust(json!(1)))?["cards"][0]["remaining"], 0);
     let accept = json!({"action":"accept","id":request["id"]});
     let accepted = b.ok("host.chat_requests", accept.clone())?;
     assert_eq!(accepted["incoming"], json!([]));
@@ -143,14 +144,14 @@ fn invitation_and_queue_follow_the_messaging_identity() -> TestResult {
     let original = host.ok("paycore.identity.create", json!({}))?;
     let initial = inbox(&mut host)?;
     let renewed = host.ok("host.chat_requests", json!({"action":"rotate"}))?;
-    assert_ne!(initial["code"], renewed["code"]);
-    let issued = host.ok("host.chat_requests", json!({"action":"limit","scope":"card","code":renewed["code"],"limit":4}))?;
+    assert_ne!(initial["epoch"], renewed["epoch"]);
+    let issued = host.ok("host.chat_requests", json!({"action":"issue","epoch":renewed["epoch"],"limit":4}))?;
     let private = issued["issued"]["code"].as_str().checked()?;
-    assert_ne!(private, renewed["code"]);
+    assert_ne!(private, renewed["epoch"]);
     assert!(!inbox(&mut host)?.to_string().contains(private));
-    let edited = host.ok("host.chat_requests", json!({"action":"limit","scope":"card","code":private,"limit":5}))?;
+    let edited = host.ok("host.chat_requests", json!({"action":"limit","code":private,"limit":5}))?;
     assert_eq!(edited["cards"][0]["remaining"], 5);
-    assert_eq!(edited["remaining"], 1);
+    assert!(edited.get("remaining").is_none());
     let mut remote = Proc::start(HOST_TEST, &temp.0, "peer", None)?;
     create(&mut remote, password, &[])?;
     remote.ok("host.unlock", json!({"password":password}))?;
@@ -166,7 +167,7 @@ fn invitation_and_queue_follow_the_messaging_identity() -> TestResult {
     let replaced = host.ok("paycore.identity.create", json!({"replace":true}))?;
     assert_ne!(original["npub"], replaced["npub"]);
     let fresh = inbox(&mut host)?;
-    assert_ne!(fresh["code"], renewed["code"]);
+    assert_ne!(fresh["epoch"], renewed["epoch"]);
     assert_eq!(fresh["cards"], json!([]));
     assert_eq!(fresh["outgoing"], json!([]));
     assert_eq!(host.end()?.0, 0);
@@ -227,7 +228,7 @@ fn legacy_card_with_open_inbox_preserves_existing_details_and_shares_only_the_se
 }
 
 #[test]
-fn separate_invitations_reach_the_restarted_inbox_without_spending_the_shared_limit() -> TestResult {
+fn separate_invitations_reach_the_restarted_inbox_independently() -> TestResult {
     let temp = Temp::new("chat-separate")?;
     let relay = temp.relay()?;
     let start = |name: &str| Proc::start(HOST_TEST, &temp.0, name, Some(&relay));
@@ -236,9 +237,9 @@ fn separate_invitations_reach_the_restarted_inbox_without_spending_the_shared_li
     create(&mut owner, password, &[])?;
     owner.ok("host.unlock", json!({"password":password}))?;
     let key = owner.ok("paycore.identity.create", json!({}))?;
-    let shared = inbox(&mut owner)?;
+    let current = inbox(&mut owner)?;
     let mut issue = |limit: u32| owner.ok("host.chat_requests", json!({
-        "action":"limit","scope":"card","code":shared["code"],"limit":limit
+        "action":"issue","epoch":current["epoch"],"limit":limit
     }));
     let a = issue(1)?;
     let b = issue(3)?;
@@ -263,7 +264,7 @@ fn separate_invitations_reach_the_restarted_inbox_without_spending_the_shared_li
         assert_eq!(sender.end()?.0, 0);
     }
     let status = inbox(&mut owner)?;
-    assert_eq!(status["remaining"], 1);
+    assert!(status.get("remaining").is_none());
     assert_eq!(status["cards"][0]["remaining"], 0);
     assert_eq!(status["cards"][1]["remaining"], 2);
     let rotated = owner.ok("host.chat_requests", json!({"action":"rotate"}))?;

@@ -8814,9 +8814,6 @@ msgstr "受信リクエストなし"
 msgid "Queued"
 msgstr "送信待ち"
 
-msgid "Renew invitation code"
-msgstr "招待コードを更新"
-
 msgid "Request a chat"
 msgstr "チャットをリクエスト"
 
@@ -8844,9 +8841,6 @@ msgstr "招待を持つ人は誰でもチャットをリクエストできます
 msgid "Invitation limit reached"
 msgstr "招待の上限に達しました"
 
-msgid "All copies of this code share the limit. Requests already received still count."
-msgstr "このコードのすべてのコピーで上限を共有します。受信済みのリクエストも含まれます。"
-
 msgid "Enter a whole number from 1 to 2147483647."
 msgstr "1 から 2147483647 までの整数を入力してください。"
 
@@ -8865,23 +8859,14 @@ msgstr "受信したリクエスト · {}"
 msgid "Unlimited"
 msgstr "無制限"
 
-msgid "All 128 separate codes are active. Wait for one to run out or renew all codes."
-msgstr "128 個の個別コードがすべて有効です。いずれかが上限に達するまで待つか、すべてのコードを更新してください。"
+msgid "All 128 codes are active. Wait for one to run out or revoke all invitations."
+msgstr "128 個のコードがすべて有効です。いずれかが上限に達するまで待つか、すべての招待を取り消してください。"
 
-msgid "All previous invitations, including separate cards, will stop working. The new code starts with one request."
-msgstr "個別の名刺を含む以前の招待はすべて無効になります。新しいコードの初期上限は 1 件です。"
+msgid "All issued invitations will stop working. Pending requests will stay in your inbox."
+msgstr "発行済みのすべての招待が無効になります。保留中のリクエストは受信箱に残ります。"
 
-msgid "Copies of this card share a separate limit. Reopen the card to issue another code."
-msgstr "この名刺のコピー間で専用の上限を共有します。別のコードを発行するには名刺を開き直してください。"
+msgid "Copies of this card use the same code. Reopen the card to create a new invitation."
+msgstr "この名刺のコピーには同じコードが使われます。新しい招待を作成するには名刺を開き直してください。"
 
-msgid "Shared limit"
-msgstr "共通の上限"
-
-msgid "This card only"
-msgstr "この名刺のみ"
-
-msgid "This card · unlimited"
-msgstr "名刺 · 無制限"
-
-msgid "This card · {} / {}"
-msgstr "名刺 · {} / {}"
+msgid "Revoke all invitations"
+msgstr "すべての招待を取り消す"

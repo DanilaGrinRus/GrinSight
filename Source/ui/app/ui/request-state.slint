@@ -17,46 +17,33 @@ export global ChatRequests {
     in-out property <bool> failed;
     in-out property <bool> ready;
     in-out property <string> mode;
-    in-out property <string> code;
-    in-out property <int> remaining;
-    in-out property <int> limit;
-    in-out property <string> used;
+    in-out property <string> epoch;
+    in-out property <string> card-code;
+    in-out property <string> card-id;
+    in-out property <bool> include-invite;
+    in-out property <int> remaining: 1;
+    in-out property <int> limit: 1;
+    in-out property <string> used: "0";
+    in-out property <bool> cards-full;
     out property <bool> unlimited: root.limit == -1;
     out property <bool> exhausted: !root.unlimited && root.remaining == 0;
     out property <string> limit-label: root.unlimited ? @tr("Unlimited") : @tr("Limit · {} of {} left", root.remaining, root.limit);
-    // One open owner card. Switching back to shared never reissues this code.
-    in-out property <bool> include-invite;
-    in-out property <bool> separate;
-    in-out property <string> separate-code;
-    in-out property <string> separate-id;
-    in-out property <int> separate-limit: 1;
-    in-out property <int> separate-remaining: 1;
-    in-out property <string> separate-used: "0";
-    in-out property <bool> cards-full;
-    in-out property <bool> cards-supported;
-    out property <bool> card-exhausted: root.separate ? (root.separate-limit != -1 && root.separate-remaining == 0) : root.exhausted;
-    out property <string> card-code: root.separate ? root.separate-code : root.code;
-    out property <string> card-limit-label: !root.separate ? root.limit-label
-        : root.separate-limit == -1 ? @tr("This card · unlimited") : @tr("This card · {} / {}", root.separate-remaining, root.separate-limit);
     public function reset-card() {
         root.include-invite = false;
-        root.separate = false;
-        root.separate-code = "";
-        root.separate-id = "";
-        root.separate-limit = 1;
-        root.separate-remaining = 1;
-        root.separate-used = "0";
+        root.card-code = "";
+        root.card-id = "";
+        root.limit = 1;
+        root.remaining = 1;
+        root.used = "0";
     }
-    in-out property <string> limit-code;
-    in-out property <bool> return-to-requests;
-    out property <bool> editing-limit: root.limit-code != "";
+    in-out property <string> edit-epoch;
+    out property <bool> editing-limit: root.edit-epoch != "";
     pure callback valid-limit(string) -> bool;
-    callback save-limit(string, bool, bool);
+    callback save-limit(string, bool);
     public function edit-limit() {
-        if root.ready && root.mode == "card" && root.code != "" && !root.busy && !root.composing && !root.editing-limit {
-            root.return-to-requests = root.open;
+        if root.ready && root.mode == "card" && root.epoch != "" && !root.busy && !root.open {
             root.failed = false;
-            root.limit-code = root.code;
+            root.edit-epoch = root.epoch;
             root.open = true;
         }
     }

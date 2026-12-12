@@ -8814,9 +8814,6 @@ msgstr "暂无收到的请求"
 msgid "Queued"
 msgstr "排队中"
 
-msgid "Renew invitation code"
-msgstr "更新邀请码"
-
 msgid "Request a chat"
 msgstr "请求聊天"
 
@@ -8844,9 +8841,6 @@ msgstr "任何持有邀请的人都可以请求聊天。请当面或通过电话
 msgid "Invitation limit reached"
 msgstr "邀请次数已用完"
 
-msgid "All copies of this code share the limit. Requests already received still count."
-msgstr "此代码的所有副本共用同一限额。已收到的请求也计入其中。"
-
 msgid "Enter a whole number from 1 to 2147483647."
 msgstr "请输入 1 到 2147483647 之间的整数。"
 
@@ -8865,23 +8859,14 @@ msgstr "已收到的请求 · {}"
 msgid "Unlimited"
 msgstr "不限次数"
 
-msgid "All 128 separate codes are active. Wait for one to run out or renew all codes."
-msgstr "128 个单独的代码均在使用中。请等待其中一个用完或更新所有代码。"
+msgid "All 128 codes are active. Wait for one to run out or revoke all invitations."
+msgstr "128 个代码均在使用中。请等待其中一个用完或撤销所有邀请。"
 
-msgid "All previous invitations, including separate cards, will stop working. The new code starts with one request."
-msgstr "所有旧邀请（包括单独的名片）将失效。新代码初始仅允许一次请求。"
+msgid "All issued invitations will stop working. Pending requests will stay in your inbox."
+msgstr "已发出的所有邀请将失效。待处理的请求将保留在收件箱中。"
 
-msgid "Copies of this card share a separate limit. Reopen the card to issue another code."
-msgstr "此名片的所有副本共用单独的限额。重新打开名片即可生成另一个代码。"
+msgid "Copies of this card use the same code. Reopen the card to create a new invitation."
+msgstr "此名片的副本使用同一代码。重新打开名片即可创建新邀请。"
 
-msgid "Shared limit"
-msgstr "共享限额"
-
-msgid "This card only"
-msgstr "仅此名片"
-
-msgid "This card · unlimited"
-msgstr "此名片 · 不限次数"
-
-msgid "This card · {} / {}"
-msgstr "此名片 · {} / {}"
+msgid "Revoke all invitations"
+msgstr "撤销所有邀请"

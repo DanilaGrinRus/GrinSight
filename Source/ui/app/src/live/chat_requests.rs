@@ -65,12 +65,11 @@ fn token(s: &str) -> bool {
     s.len() == 32 && s.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
 }
 
-fn quota(status: &Value, legacy: bool) -> (i32, u64, i32) {
+fn quota(status: &Value) -> (i32, u64, i32) {
     let remaining = field(status, "remaining").as_u64().and_then(|n| i32::try_from(n).ok());
     let (limit, used) = match (status.get("limit"), field(status, "used").as_u64()) {
         (Some(Value::String(s)), Some(n)) if s == "unlimited" => return (-1, n, 0),
         (Some(amount), Some(n)) => (amount.as_u64().and_then(|a| i32::try_from(a).ok()).unwrap_or(0), n),
-        (None, None) if legacy && matches!(remaining, Some(0..=10)) => (10, 10 - remaining.unwrap_or(0) as u64),
         _ => return (0, 0, 0),
     };
     let left = remaining.filter(|&r| r as u64 == (limit as u64).saturating_sub(used)).unwrap_or(0);
@@ -87,27 +86,21 @@ pub(super) fn apply(app: &App, status: Value) {
     let mode = string(&status, "mode");
     ui.set_ready(field(&status, "ready").as_bool().unwrap_or_default());
     ui.set_mode(mode.into());
-    let code = string(&status, "code");
-    let valid = ui.get_ready() && mode == "card" && token(code);
-    let (limit, used, remaining) = quota(&status, true);
-    let valid = valid && limit != 0;
-    if !valid || code != ui.get_code().as_str() {
+    let epoch = string(&status, "epoch");
+    let valid = ui.get_ready() && mode == "card" && token(epoch) && status["cards"].is_array();
+    if !valid || epoch != ui.get_epoch().as_str() {
         ui.invoke_reset_card();
     }
-    ui.set_limit(if valid { limit } else { 0 });
-    ui.set_used(if valid { used.to_string().into() } else { SharedString::new() });
-    ui.set_remaining(if valid { remaining } else { 0 });
-    ui.set_code(if valid { code.into() } else { SharedString::new() });
-    ui.set_cards_supported(valid && status["cards"].is_array());
+    ui.set_epoch(if valid { epoch.into() } else { SharedString::new() });
     ui.set_cards_full(status["cards_full"].as_bool().unwrap_or(false));
-    let id = ui.get_separate_id();
+    let id = ui.get_card_id();
     if !id.is_empty() {
         let card = list(&status, "cards").find(|c| string(c, "id") == id.as_str());
-        // Missing code: disable its QR and export rather than substituting a shared invitation.
-        let (cap, spent, left) = quota(card.unwrap_or(&Value::Null), false);
-        ui.set_separate_limit(cap);
-        ui.set_separate_used(spent.to_string().into());
-        ui.set_separate_remaining(left);
+        // Missing or invalid status must not enable export.
+        let (cap, spent, left) = quota(card.unwrap_or(&Value::Null));
+        ui.set_limit(cap);
+        ui.set_used(spent.to_string().into());
+        ui.set_remaining(left);
     }
     // Preserve focus and in-progress clicks across unchanged periodic polls.
     let arrivals: Vec<_> = list(&status, "incoming").filter_map(incoming).collect();
@@ -160,8 +153,7 @@ pub(super) fn forget_card(app: &App) {
 pub(super) fn forget(app: &App) {
     let ui = app.global::<ChatRequests>();
     ui.set_open(false);
-    ui.set_limit_code(SharedString::new());
-    ui.set_return_to_requests(false);
+    ui.set_edit_epoch(SharedString::new());
     ui.set_composing(false);
     ui.set_busy(false);
     ui.set_failed(false);
@@ -169,38 +161,31 @@ pub(super) fn forget(app: &App) {
     apply(app, Value::Null);
 }
 
-// Only the response to an explicit save can select a separate invitation.
-// Polls update its balance without reissuing a code or changing scope.
-fn select_card(app: &App, status: &Value, separate: bool) -> bool {
+// Only a successful save can attach a code to the open card.
+// Polls, toggling, copying and exporting never mint invitations.
+fn select_card(app: &App, status: &Value) -> bool {
     let ui = app.global::<ChatRequests>();
-    let shared = string(status, "code");
-    if !ui.get_editing_limit() || shared != ui.get_limit_code().as_str() || !token(shared) {
+    let epoch = string(status, "epoch");
+    if !ui.get_editing_limit() || epoch != ui.get_edit_epoch().as_str() || !token(epoch)
+        || !matches!(app.get_sheet(), 23 | 27)
+    {
         return false;
     }
-    if ui.get_return_to_requests() {
-        return !separate;
-    }
-    if !matches!(app.get_sheet(), 23 | 27) {
+    let issued = &status["issued"];
+    let old = ui.get_card_id();
+    let id = if old.is_empty() { string(issued, "id") } else { old.as_str() };
+    if !token(id) || !list(status, "cards").any(|c| string(c, "id") == id && quota(c).0 != 0) {
         return false;
     }
-    if separate {
-        let issued = &status["issued"];
-        let old = ui.get_separate_id();
-        let id = if old.is_empty() { string(issued, "id") } else { old.as_str() };
-        if !token(id) || !list(status, "cards").any(|c| string(c, "id") == id && quota(c, false).0 != 0) {
+    if old.is_empty() {
+        let code = string(issued, "code");
+        if !token(code) || code == epoch {
             return false;
         }
-        if old.is_empty() {
-            let code = string(issued, "code");
-            if !token(code) || code == shared {
-                return false;
-            }
-            ui.set_separate_code(code.into());
-            ui.set_separate_id(id.into());
-        }
-        ui.set_include_invite(true);
+        ui.set_card_code(code.into());
+        ui.set_card_id(id.into());
     }
-    ui.set_separate(separate);
+    ui.set_include_invite(true);
     true
 }
 
@@ -212,7 +197,6 @@ fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
     let Some(client) = client() else {
         return ui.set_failed(true);
     };
-    let separate = params["scope"] == "card";
     ui.set_busy(true);
     ui.set_failed(false);
     spawn(
@@ -226,7 +210,7 @@ fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
             ui.set_busy(false);
             match result {
                 Ok(status) => {
-                    let saved = !ui.get_editing_limit() || select_card(app, &status, separate);
+                    let saved = !ui.get_editing_limit() || select_card(app, &status);
                     apply(app, status);
                     if !saved {
                         ui.set_failed(true);
@@ -252,13 +236,8 @@ pub(super) fn wire(app: &App) {
             return;
         }
         if ui.get_editing_limit() {
-            let back = ui.get_return_to_requests();
-            ui.set_limit_code(SharedString::new());
-            ui.set_return_to_requests(false);
+            ui.set_edit_epoch(SharedString::new());
             ui.set_failed(false);
-            if back {
-                return;
-            }
         }
         ui.set_open(false);
         if ui.get_composing() && !ui.get_card_state().is_empty() && app.get_sheet() == 6 {
@@ -269,11 +248,11 @@ pub(super) fn wire(app: &App) {
     });
     ui.on_valid_limit(|s| parse_limit(&s).is_some());
     let weak = app.as_weak();
-    ui.on_save_limit(move |text, unlimited, separate| {
+    ui.on_save_limit(move |text, unlimited| {
         let Some(app) = weak.upgrade() else { return };
         let ui = app.global::<ChatRequests>();
-        let code = ui.get_limit_code();
-        if code.is_empty() || ui.get_mode() != "card" || code != ui.get_code() {
+        let epoch = ui.get_edit_epoch();
+        if epoch.is_empty() || ui.get_mode() != "card" || epoch != ui.get_epoch() {
             return ui.set_failed(true);
         }
         let limit = if unlimited {
@@ -283,17 +262,16 @@ pub(super) fn wire(app: &App) {
         } else {
             return ui.set_failed(true);
         };
-        let (scope, code) = if separate {
-            if !ui.get_cards_supported() || ui.get_return_to_requests() || !matches!(app.get_sheet(), 23 | 27) {
-                return ui.set_failed(true);
-            }
-            let existing = ui.get_separate_code();
-            ("card", if existing.is_empty() { code } else { existing })
+        if !matches!(app.get_sheet(), 23 | 27) {
+            return ui.set_failed(true);
+        }
+        let code = ui.get_card_code();
+        if code.is_empty() {
+            dispatch(&app, json!({"action":"issue","limit":limit,"epoch":epoch.as_str()}), None);
         } else {
-            ("shared", code)
-        };
-        let params = json!({"action":"limit","limit":limit,"scope":scope});
-        dispatch(&app, params, Some(Zeroizing::new(code.to_string())));
+            let params = json!({"action":"limit","limit":limit});
+            dispatch(&app, params, Some(Zeroizing::new(code.to_string())));
+        }
     });
     let weak = app.as_weak();
     ui.on_act(move |action, value| {
@@ -370,7 +348,7 @@ mod tests {
         apply(
             &app,
             json!({
-                "mode":"card","code":CODE,"ready":true,"remaining":9,
+                "mode":"card","epoch":CODE,"ready":true,"cards":[],
                 "incoming":[
                     {"id":"deadbeef","npub":OTHER,"name":"A\u{202e}B","text":"Hi","address":""},
                     {"id":"abc","npub":"not-a-key","name":"Invalid"}
@@ -379,8 +357,8 @@ mod tests {
                 "blocked":[OTHER]
             }),
         );
-        assert_eq!(ui.get_code(), CODE);
-        assert_eq!(ui.get_remaining(), 9);
+        assert_eq!(ui.get_epoch(), CODE);
+        assert_eq!(ui.get_remaining(), 1);
         assert_eq!(ui.get_card_state(), "sent");
         assert_eq!(ui.get_incoming().row_count(), 1);
         let item = ui.get_incoming().row_data(0).ok_or("request")?;
@@ -392,7 +370,7 @@ mod tests {
         app.invoke_contact_paste_card(link.into());
         assert!(!ui.get_invited() && with(|f| f.card_invite.is_none()));
         apply(&app, json!({"mode":"off","code":CODE,"ready":true}));
-        assert!(ui.get_code().is_empty() && ui.get_card_state().is_empty());
+        assert!(ui.get_epoch().is_empty() && ui.get_card_state().is_empty());
         ui.invoke_show(true);
         app.set_contact_edit_npub("changed".into());
         ui.invoke_send("Sender".into(), "Message".into(), false);
@@ -402,48 +380,42 @@ mod tests {
             &app,
             json!({"mode":"card","code":CODE,"ready":true,"remaining":9,"blocked":[OTHER]}),
         );
-        assert_eq!(ui.get_limit(), 10);
+        // Earlier hosts expose only a shared code. Do not use it.
+        assert!(ui.get_epoch().is_empty() && ui.get_card_code().is_empty());
         ui.invoke_dismiss();
-        apply(&app, json!({"mode":"card","code":CODE,"ready":true,"used":31,"limit":50,"remaining":19}));
-        assert_eq!(ui.get_remaining(), 19);
+        apply(&app, json!({"mode":"card","epoch":CODE,"ready":true,"cards":[]}));
+        assert_eq!(ui.get_remaining(), 1);
         app.set_sheet(23);
         ui.invoke_edit_limit();
         let id = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
         let private = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        let mut saved = json!({"mode":"card","code":CODE,"ready":true,"used":31,"limit":50,"remaining":19,
+        let mut saved = json!({"mode":"card","epoch":CODE,"ready":true,
             "issued":{"id":id,"code":private},
             "cards":[{"id":id,"used":0,"limit":1,"remaining":1}]});
-        assert!(select_card(&app, &saved, true));
+        assert!(select_card(&app, &saved));
         apply(&app, saved.clone());
         ui.invoke_dismiss();
         assert_eq!(ui.get_card_code(), private);
-        assert!(ui.get_include_invite() && !ui.get_card_exhausted());
+        assert!(ui.get_include_invite() && !ui.get_exhausted());
         saved["issued"] = Value::Null;
         saved["cards"][0]["used"] = json!(1);
         saved["cards"][0]["remaining"] = json!(0);
         apply(&app, saved.clone());
-        assert!(ui.get_card_exhausted() && !ui.get_exhausted());
+        assert!(ui.get_exhausted());
         ui.invoke_edit_limit();
-        assert!(select_card(&app, &saved, false));
-        assert_eq!(ui.get_card_code(), CODE);
-        assert!(select_card(&app, &saved, true));
+        saved["cards"][0] = json!({"id":id,"used":1,"limit":"unlimited","remaining":null});
+        assert!(select_card(&app, &saved));
+        apply(&app, saved);
         assert_eq!(ui.get_card_code(), private);
-        ui.invoke_dismiss();
-        ui.invoke_show(false);
-        ui.invoke_edit_limit();
-        ui.invoke_dismiss();
-        assert!(ui.get_open() && !ui.get_editing_limit());
-        apply(&app, json!({"mode":"card","code":CODE,"ready":true,"used":31,"limit":"unlimited","remaining":null}));
         assert!(ui.get_unlimited() && !ui.get_exhausted());
-        assert_eq!(ui.get_used(), "31");
-        ui.invoke_edit_limit();
-        assert_eq!(ui.get_limit_code(), CODE);
+        assert_eq!(ui.get_used(), "1");
+        assert_eq!(ui.get_edit_epoch(), CODE);
         end_session(Some(&app));
-        assert!(ui.get_limit_code().is_empty() && ui.get_used().is_empty());
+        assert!(ui.get_edit_epoch().is_empty() && ui.get_card_code().is_empty());
         assert!(!ui.get_open() && !ui.get_ready() && !ui.get_invited());
-        assert!(ui.get_code().is_empty() && ui.get_card_key().is_empty());
+        assert!(ui.get_epoch().is_empty() && ui.get_card_key().is_empty());
         assert_eq!(ui.get_blocked().row_count(), 0);
-        assert_eq!(ui.get_remaining(), 0);
+        assert_eq!(ui.get_remaining(), 1);
         assert!(with(|f| f.card_invite.is_none()));
         Ok(())
     }

@@ -1,6 +1,16 @@
 use super::*;
 use crate::checked::{Checked, TestResult};
 
+fn issue_one(s: &mut Saved) -> TestResult<String> {
+    let issued = s.issue(&json!({"epoch":s.epoch})).ok().checked()?;
+    Ok(field(&issued, "code").to_owned())
+}
+
+fn remaining(s: &Saved) -> Option<u64> {
+    let card = s.separate.first()?;
+    card.limit.remaining(card.used)
+}
+
 fn request(code: &str, from: Key, to: Key) -> TestResult<Packet> {
     let mut p = Packet {
         network: Network::Test.name().into(),
@@ -22,13 +32,14 @@ fn card_limits_decisions_and_replays() -> TestResult {
     let (a, b) = ([1; 32], [2; 32]);
     let mut s = Saved {
         owner: b,
-        code: random_id().ok().checked()?,
+        epoch: random_id().ok().checked()?,
         ..Saved::default()
     };
     let net = Network::Test;
-    let p = request(&s.code, a, b)?;
+    let code = issue_one(&mut s)?;
+    let p = request(&code, a, b)?;
     let frame = (a, p.encode().ok().checked()?);
-    assert!(!frame.1.contains(&s.code));
+    assert!(!frame.1.contains(&code));
     assert!(s.receive(Network::Main, frame.clone(), 100).is_none());
     assert!(s.receive(net, frame.clone(), 100 + TTL).is_none());
     assert!(s.receive(net, ([4; 32], frame.1.clone()), 100).is_none());
@@ -37,10 +48,10 @@ fn card_limits_decisions_and_replays() -> TestResult {
         .is_none());
     let mut tamper = p.clone();
     tamper.text = "x".repeat(201);
-    assert!(tamper.prepare(net, &s.code, a, b).is_err());
+    assert!(tamper.prepare(net, &code, a, b).is_err());
     tamper.text = "normal".into();
     tamper.name = "X\u{202e}Y".into();
-    assert!(tamper.prepare(net, &s.code, a, b).is_err());
+    assert!(tamper.prepare(net, &code, a, b).is_err());
     // Choose a definitely invalid work nonce instead of relying on probability.
     let mut bad = p.clone();
     bad.work = (0..256)
@@ -57,7 +68,7 @@ fn card_limits_decisions_and_replays() -> TestResult {
     let id = s.items.first().checked()?.handle.clone();
     s.decide(&id, "decline").ok().checked()?;
     assert!(s.receive(net, frame.clone(), 100).is_none());
-    let another = request(&s.code, a, b)?;
+    let another = request(&code, a, b)?;
     s.change_mode(Mode::Card, 100).ok().checked()?;
     assert!(s
         .receive(net, (a, another.encode().ok().checked()?), 100)
@@ -127,10 +138,17 @@ fn legacy_ten_per_code_across_replay_expiry_and_encrypted_reopen() -> TestResult
     let legacy = json!({"owner":owner,"code":code,"mode":"card","items":[],"since":0,"blocked":[]});
     let mut partial = legacy.clone();
     partial["card_used"] = json!(7);
-    let migrated: Saved = serde_json::from_value(partial).checked()?;
-    assert_eq!(migrated.remaining(), Some(3));
+    let mut migrated: Saved = serde_json::from_value(partial).checked()?;
+    migrated.upgrade_cards().ok().checked()?;
+    migrated.upgrade_cards().ok().checked()?;
+    assert_eq!(migrated.separate.len(), 1);
+    let restored: Saved =
+        serde_json::from_value(serde_json::to_value(&migrated).checked()?).checked()?;
+    assert_eq!(remaining(&restored), Some(3));
+    assert_eq!(remaining(&migrated), Some(3));
     let mut s: Saved = serde_json::from_value(legacy).checked()?;
-    assert_eq!(s.remaining(), Some(10));
+    s.upgrade_cards().ok().checked()?;
+    assert_eq!(remaining(&s), Some(10));
     for n in 1..=10u8 {
         let from = [n; 32];
         let frame = (from, request(&code, from, owner)?.encode().ok().checked()?);
@@ -141,22 +159,23 @@ fn legacy_ten_per_code_across_replay_expiry_and_encrypted_reopen() -> TestResult
             s.decide(&id, "decline").ok().checked()?;
             assert!(s.receive(net, frame, 100).is_none());
         }
-        assert_eq!(s.remaining(), Some(10u64.saturating_sub(u64::from(n))));
+        assert_eq!(remaining(&s), Some(10u64.saturating_sub(u64::from(n))));
     }
     let mut service = Service::new(&places, &secrets);
     service.save(s).ok().checked()?;
     drop(service);
     let reopened = Service::new(&places, &secrets);
     let mut s: Saved = reopened.file.as_ref().checked()?.load().checked()?;
-    assert_eq!(s.remaining(), Some(0));
+    assert_eq!(remaining(&s), Some(0));
     let next = [45; 32];
     let overflow = (next, request(&code, next, owner)?.encode().ok().checked()?);
     assert!(s.receive(net, overflow.clone(), 100).is_none());
     let mut expired = s.clone();
     expired.items.clear();
-    assert_eq!(expired.remaining(), Some(0));
+    assert_eq!(remaining(&expired), Some(0));
     s.change_mode(Mode::Card, 100).ok().checked()?;
-    assert_eq!(s.remaining(), Some(1));
+    let code = issue_one(&mut s)?;
+    assert_eq!(remaining(&s), Some(1));
     assert_eq!(
         s.status()
             .ok()
@@ -169,31 +188,28 @@ fn legacy_ten_per_code_across_replay_expiry_and_encrypted_reopen() -> TestResult
         5
     );
     assert!(s.receive(net, overflow, 100).is_none());
-    let valid = (
-        next,
-        request(&s.code, next, owner)?.encode().ok().checked()?,
-    );
+    let valid = (next, request(&code, next, owner)?.encode().ok().checked()?);
     s.receive(net, valid, 100).checked()?;
-    assert_eq!(s.remaining(), Some(0));
+    assert_eq!(remaining(&s), Some(0));
     Ok(())
 }
 
 #[test]
-fn changing_the_cap_never_refills_a_shared_card() -> TestResult {
+fn changing_the_cap_never_refills_a_card() -> TestResult {
     let owner = [90; 32];
     let net = Network::Test;
-    let code = random_id().ok().checked()?;
     let mut s = Saved {
         owner,
-        code: code.clone(),
+        epoch: random_id().ok().checked()?,
         ..Saved::default()
     };
+    let code = issue_one(&mut s)?;
     let make = |n: u8| -> TestResult<Invitation> {
         let key = [n; 32];
         Ok((key, request(&code, key, owner)?.encode().ok().checked()?))
     };
     let limit = |n: Value| json!({"code":code,"limit":n});
-    assert_eq!(s.remaining(), Some(1));
+    assert_eq!(remaining(&s), Some(1));
     s.receive(net, make(1)?, 100).checked()?;
     assert!(s.receive(net, make(2)?, 100).is_none());
     for invalid in [
@@ -207,26 +223,26 @@ fn changing_the_cap_never_refills_a_shared_card() -> TestResult {
     ] {
         assert!(s.set_limit(&limit(invalid)).is_err());
     }
-    assert_eq!(s.remaining(), Some(0));
+    assert_eq!(remaining(&s), Some(0));
     s.set_limit(&limit(json!(3))).ok().checked()?;
-    assert_eq!(s.remaining(), Some(2));
+    assert_eq!(remaining(&s), Some(2));
     s.receive(net, make(2)?, 100).checked()?;
     s.set_limit(&limit(json!(1))).ok().checked()?;
-    assert_eq!(s.remaining(), Some(0));
+    assert_eq!(remaining(&s), Some(0));
     s.set_limit(&limit(json!("unlimited"))).ok().checked()?;
     for n in 3..=12 {
         s.receive(net, make(n)?, 100).checked()?;
     }
-    assert_eq!(s.remaining(), None);
-    assert_eq!(s.card_used, 12);
+    assert_eq!(remaining(&s), None);
+    assert_eq!(s.separate.first().checked()?.used, 12);
     assert!(s.receive(net, make(3)?, 100).is_none());
     let no_code = request("", [13; 32], owner)?.encode().ok().checked()?;
     assert!(s.receive(net, ([13; 32], no_code), 100).is_none());
     s.set_limit(&limit(json!(14))).ok().checked()?;
-    assert_eq!(s.remaining(), Some(2));
+    assert_eq!(remaining(&s), Some(2));
     s.change_mode(Mode::Card, 100).ok().checked()?;
     assert!(s.set_limit(&limit(json!("unlimited"))).is_err());
-    assert_eq!(s.remaining(), Some(1));
+    assert!(s.separate.is_empty());
     Ok(())
 }
 
@@ -236,24 +252,20 @@ fn separate_cards_survive_restart_and_spend_only_the_matched_limit() -> TestResu
         crate::module_file::fixture(crate::connection::Route::pending(1))?;
     let net = Network::Test;
     let owner = [91; 32];
-    let shared = random_id().ok().checked()?;
+    let epoch = random_id().ok().checked()?;
     let mut s = Saved {
         owner,
-        code: shared.clone(),
+        epoch: epoch.clone(),
         ..Saved::default()
     };
-    let adjust = |code: &str, n: Value| json!({"code":code,"scope":"card","limit":n});
-    let issue = |s: &mut Saved| -> TestResult<String> {
-        let v = s
-            .set_limit(&adjust(&shared, json!(1)))
-            .ok()
-            .checked()?
-            .checked()?;
-        Ok(field(&v, "code").to_owned())
-    };
-    let a = issue(&mut s)?;
-    let b = issue(&mut s)?;
-    assert!(a != b && a != shared && b != shared);
+    let adjust = |code: &str, n: Value| json!({"code":code,"limit":n});
+    let a = issue_one(&mut s)?;
+    let b = issue_one(&mut s)?;
+    assert!(a != b && a != epoch && b != epoch);
+    assert!(s.set_limit(&adjust(&epoch, json!(9))).is_err());
+    assert!(s
+        .set_limit(&json!({"code":a,"scope":"shared","limit":9}))
+        .is_err());
     assert!(!s.status().ok().checked()?.to_string().contains(&a));
     let make = |code: &str, n: u8| -> TestResult<Invitation> {
         let key = [n; 32];
@@ -262,53 +274,90 @@ fn separate_cards_survive_restart_and_spend_only_the_matched_limit() -> TestResu
     let frame = make(&a, 1)?;
     s.receive(net, frame.clone(), 100).checked()?;
     assert!(s.receive(net, make(&a, 2)?, 100).is_none());
-    assert_eq!(s.remaining(), Some(1));
-    s.receive(net, make(&shared, 2)?, 100).checked()?;
+    assert_eq!(remaining(&s), Some(0));
+    assert!(s.receive(net, make(&epoch, 2)?, 100).is_none());
     let mut file = Service::new(&places, &secrets);
     file.save(s).ok().checked()?;
     drop(file);
     let reopened = Service::new(&places, &secrets);
     let mut s: Saved = reopened.file.as_ref().checked()?.load().checked()?;
-    assert_eq!(s.remaining(), Some(0));
+    assert_eq!(remaining(&s), Some(0));
     s.receive(net, make(&b, 3)?, 100).checked()?;
     assert!(s.receive(net, make(&a, 4)?, 100).is_none());
-    assert!(s
-        .set_limit(&adjust(&a, json!("unlimited")))
+    s.set_limit(&adjust(&a, json!("unlimited")))
         .ok()
-        .checked()?
-        .is_none());
+        .checked()?;
     assert!(s.receive(net, frame, 100).is_none());
     s.receive(net, make(&a, 4)?, 100).checked()?;
     s.set_limit(&adjust(&a, json!(3))).ok().checked()?;
     let status = s.status().ok().checked()?;
     assert_eq!(status["cards"][0]["remaining"], 1);
     assert_eq!(status["cards"][1]["remaining"], 0);
-    assert_eq!(status["remaining"], 0);
-    assert!(s
-        .set_limit(&json!({"scope":"invalid","code":shared,"limit":2}))
-        .is_err());
+    for key in ["code", "limit", "remaining", "used"] {
+        assert!(status.get(key).is_none());
+    }
     s.change_mode(Mode::Card, 100).ok().checked()?;
     assert!(s.separate.is_empty() && s.receive(net, make(&a, 5)?, 100).is_none());
     assert!(s.set_limit(&adjust(&a, json!(1))).is_err());
-    assert_eq!(s.items.len(), 4);
+    assert!(s.issue(&json!({"epoch":epoch})).is_err());
+    assert_eq!(s.items.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn upgrade_preserves_both_old_kinds_of_cards_across_encrypted_restart() -> TestResult {
+    let (_home, places, secrets) =
+        crate::module_file::fixture(crate::connection::Route::pending(1))?;
+    let owner = [95; 32];
+    let old = random_id().ok().checked()?;
+    let other = random_id().ok().checked()?;
+    let snapshot = json!({
+        "owner":owner, "mode":"card", "code":old, "card_limit":{"Count":4}, "card_used":3,
+        "separate":[{"handle":random_id().ok().checked()?,"code":other,"limit":"Unlimited","used":15}],
+        "items":[], "since":0, "blocked":[]
+    });
+    let mut service = Service::new(&places, &secrets);
+    let file = service.file.as_ref().checked()?;
+    file.save(&snapshot).checked()?;
+    let mut migrated: Saved = file.load().checked()?;
+    migrated.upgrade_cards().ok().checked()?;
+    service.save(migrated).ok().checked()?;
+    drop(service);
+    let reopened = Service::new(&places, &secrets);
+    let mut s: Saved = reopened.file.as_ref().checked()?.load().checked()?;
+    s.upgrade_cards().ok().checked()?;
+    assert_eq!(s.separate.len(), 2);
+    let fresh = issue_one(&mut s)?;
+    let make = |code: &str, n: u8| -> TestResult<Invitation> {
+        let key = [n; 32];
+        Ok((key, request(code, key, owner)?.encode().ok().checked()?))
+    };
+    s.receive(Network::Test, make(&old, 1)?, 100).checked()?;
+    assert!(s.receive(Network::Test, make(&old, 2)?, 100).is_none());
+    s.receive(Network::Test, make(&other, 2)?, 100).checked()?;
+    s.receive(Network::Test, make(&fresh, 3)?, 100).checked()?;
+    let status = s.status().ok().checked()?;
+    assert_eq!(status["cards"][0]["used"], 16);
+    assert_eq!(status["cards"][1]["used"], 4);
+    assert_eq!(status["cards"][2]["used"], 1);
     Ok(())
 }
 
 #[test]
 fn issuing_never_evicts_a_live_invitation() -> TestResult {
     let mut s = Saved {
-        code: random_id().ok().checked()?,
+        epoch: random_id().ok().checked()?,
         ..Saved::default()
     };
-    let args = json!({"code":s.code,"scope":"card","limit":1});
+    let args = json!({"epoch":s.epoch,"limit":1});
     for _ in 0..MAX_SEPARATE {
-        s.set_limit(&args).ok().checked()?;
+        s.issue(&args).ok().checked()?;
     }
-    assert!(s.set_limit(&args).is_err());
+    assert!(s.issue(&args).is_err());
     let old = s.separate.first_mut().checked()?;
     old.used = 1;
     let expired = old.code.clone();
-    s.set_limit(&args).ok().checked()?;
+    s.issue(&args).ok().checked()?;
     assert_eq!(s.separate.len(), MAX_SEPARATE);
     assert!(!s.separate.iter().any(|c| c.code == expired));
     s.change_mode(Mode::Any, 100).ok().checked()?;
