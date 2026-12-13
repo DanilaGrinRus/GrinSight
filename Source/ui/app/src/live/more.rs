@@ -728,6 +728,7 @@ pub(super) fn wire_more(app: &App) {
         let mut password = password.to_string();
         let mut nsec = nsec.to_string();
         let Some(client) = client() else { return };
+        let previous = app.get_phrase().to_string();
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
         app.set_security_note(SharedString::new());
@@ -739,9 +740,19 @@ pub(super) fn wire_more(app: &App) {
                 nsec.zeroize();
                 done
             },
-            |app, out| {
+            move |app, out| {
                 app.set_sheet_busy(false);
                 match out {
+                    // An authenticated retry succeeds without replacing the key.
+                    // Only the host decides whether the secret matches.
+                    Ok(result) if previous.starts_with("npub1")
+                        && result.get("npub").and_then(Value::as_str) == Some(previous.as_str()) => {
+                        app.set_security_note(tr(
+                            "This wallet already uses this key",
+                            "Этот кошелёк уже пользуется этим ключом",
+                        ).into());
+                        refresh(app);
+                    }
                     Ok(_) => {
                         app.set_security_note(tr(
                             "The key is in this wallet. Compare the check code with each contact again, and do not keep using the key in the other wallet.",

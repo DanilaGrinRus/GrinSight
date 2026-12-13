@@ -87,6 +87,19 @@ impl Run {
         }
     }
 
+    // Two separate clicks must not be coalesced into one child-sheet
+    // transition. A nested dialog returns to its parent on the next tick.
+    fn close_to_main(&mut self, app: &App) {
+        for _ in 0..2 {
+            let sheet = app.get_sheet();
+            if sheet == 0 { break; }
+            app.invoke_sheet_closed(sheet);
+            app.set_sheet(0);
+            self.pump(app, Duration::ZERO, |_| true);
+        }
+        self.check("back navigation returns to the wallet", app.get_sheet() == 0, &app.get_sheet().to_string());
+    }
+
     fn check(&mut self, what: &'static str, ok: bool, seen: &str) {
         if std::env::var_os("GRINSIGHT_SCENARIO_TRACE").is_some() {
             eprintln!("{} {what}", if ok { "ok" } else { "FAIL" });
@@ -358,7 +371,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     app.invoke_send_prepare("1".into(), -2, "".into(), false);
     run.check("over Tor without an address asks for the address", app.get_sheet_error() == "Впишите адрес получателя grin1…" && !app.get_sheet_busy(), &app.get_sheet_error());
     run.draw("live-send-no-money");
-    app.set_sheet(0);
+    run.close_to_main(&app);
 
     // ---- receiving a text that is not a payment
     app.set_sheet(4);
@@ -377,9 +390,10 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     run.pump(&app, Duration::from_millis(300), |_| false);
     run.check("an invoice waiting for the chain cannot be signed", app.get_sheet() == 10 && !app.get_sheet_busy() && !app.get_inv_reviewed(), &app.get_signing_wait());
     run.draw("live-invoice-waiting");
-    app.set_sheet(0);
+    run.close_to_main(&app);
 
-    // ---- a contact
+    // Exercise plain save first and automatic comparison after the key import.
+    app.global::<Settings>().set_compare_new(false);
     app.set_sheet(6);
     app.set_sheet_error("".into());
     app.invoke_contact_add("Тест".into(), "npub1notakey".into(), "".into());
@@ -430,8 +444,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     let added = run.pump(&app, QUICK, |a| a.get_contact_names().row_count() == 3 && !a.get_sheet_busy());
     run.check("a list of contacts is added, each named in turn", added && app.get_contacts_note() == "Добавлено: 2" && names(&app).contains(&"Контакт 2".to_string()) && names(&app).contains(&"Контакт 3".to_string()), &format!("{:?} {}", names(&app), app.get_sheet_error()));
     run.draw("live-contacts");
-    app.set_sheet(0);
-    app.invoke_sheet_closed(14);
+    run.close_to_main(&app);
     // one changed: the same window, with its name and address
     app.invoke_contact_edit(at(&app, "Тест"));
     run.check("a contact opens to be changed, with its name", app.get_sheet() == 6 && app.get_contact_editing() && app.get_contact_edit_name() == "Тест" && app.get_contact_edit_address() == mine.as_str(), &app.get_contact_edit_name());
@@ -458,8 +471,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     app.invoke_contacts_add_list(format!("{NPUB}\n{NPUB}").into(), "".into());
     let skipped = run.pump(&app, QUICK, |a| !a.get_sheet_busy() && a.get_contacts_note() == "Добавлено: 0");
     run.check("bulk import skips a checked contact and preserves its name and mark", skipped && marked(&app, "Тест 2") == Some(true) && names(&app).len() == 3, &app.get_contacts_note());
-    app.set_sheet(0);
-    app.invoke_sheet_closed(14);
+    run.close_to_main(&app);
     app.invoke_contact_edit(at(&app, "Тест 2"));
     run.check("bulk import preserves the saved wallet address", app.get_contact_stored_address().as_str() == mine, &app.get_sheet_error());
     app.invoke_contact_add("Тест 2".into(), "".into(), "".into());
@@ -575,7 +587,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     let shown = words_of(&app);
     run.check("the words shown are the wallet's words", app.get_sheet() == 8 && shown.as_str() == words.as_str(), &app.get_sheet_error());
     app.invoke_words_closed();
-    app.set_sheet(0);
+    run.close_to_main(&app);
     run.check("closing drops the words from the window", app.get_words().row_count() == 0, "");
     // 0.5.0: the message key for the password; brought back into the same wallet it changes nothing
     app.set_sheet(26);
@@ -590,17 +602,26 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     app.invoke_words_closed();
     app.set_sheet(26);
     run.check("closing drops the message key from the window", app.get_words_line().is_empty(), "");
+    let public_before = app.get_phrase();
     app.invoke_import_key(NEW_PASSWORD.into(), key.as_str().into());
     run.pump(&app, SLOW, |a| !a.get_sheet_busy() && (!a.get_sheet_error().is_empty() || !a.get_security_note().is_empty()));
-    run.check("the wallet's own key is not taken again", app.get_sheet_error() == "Этот кошелёк уже пользуется этим ключом", &app.get_sheet_error());
+    run.check("the wallet's own key is not taken again",
+        app.get_sheet_error().is_empty() && app.get_security_note() == "Этот кошелёк уже пользуется этим ключом"
+            && public_before.starts_with("npub1") && app.get_phrase() == public_before, &app.get_sheet_error());
     app.set_sheet_error("".into());
     app.set_security_note("".into());
-    app.set_sheet(0);
+    run.close_to_main(&app);
 
     // O70: a conversation open in a window of its own does not outlive the lock
+    app.global::<Settings>().set_compare_new(true);
     app.set_sheet(6);
     app.invoke_contact_add("Окно".into(), NPUB2.into(), "".into());
-    let again = run.pump(&app, QUICK, |a| a.get_contact_names().row_count() == 1 && a.get_sheet() == 0);
+    let again = run.pump(&app, QUICK, |a| a.get_contact_names().row_count() == 1 && a.get_contact_comparing());
+    run.check("new contact comparison asks for the missing address",
+        again && app.get_sheet() == 6 && app.get_contact_stored_key() == NPUB2
+            && app.get_contact_stored_address().is_empty() && app.get_contact_code().is_empty()
+            && !app.get_sheet_error().is_empty(), &app.get_sheet_error());
+    run.close_to_main(&app);
     app.invoke_chat_apart(0);
     let open_before = live::apart::keys().len();
     // Delayed IPC completions use exactly the same session fence as spawn().
