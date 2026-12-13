@@ -135,9 +135,6 @@ msgstr "Hinzufügen"
 msgid "Add a contact"
 msgstr "Einen Kontakt hinzufügen"
 
-msgid "Add a contact by their message key (npub1…): you can write to them and pay them by name. Messages travel over Tor."
-msgstr "Fügen Sie einen Kontakt über seinen Nachrichtenschlüssel (npub1…) hinzu. Sie können ihm dann schreiben und ihn namentlich für Zahlungen auswählen. Nachrichten laufen über Tor."
-
 msgid "Add a list"
 msgstr "Eine Liste hinzufügen"
 
@@ -1799,6 +1796,10 @@ msgid "The wallet's folder is not known"
 msgstr "Der Ordner der Wallet ist unbekannt"
 
 #. runtime
+msgid "Wallet 1 identifies this imported folder. Deleting or replacing it would prevent GrinSight from reopening the folder."
+msgstr "Wallet 1 kennzeichnet diesen importierten Ordner. Wird sie gelöscht oder ersetzt, kann GrinSight den Ordner nicht mehr öffnen."
+
+#. runtime
 msgid "The words do not match this wallet's. Nothing was deleted."
 msgstr "Die Wörter stimmen nicht mit denen dieser Wallet überein. Es wurde nichts gelöscht."
 
@@ -1954,9 +1955,6 @@ msgstr "Über Snowflake — wenn obfs4 nicht durchkommt"
 
 msgid "Through built-in obfs4 bridges — the first thing to try"
 msgstr "Über eingebaute obfs4-Brücken — zuerst versuchen"
-
-msgid "Through my own bridges"
-msgstr "Über eigene Brücken"
 
 #. runtime
 msgid "Through your own bridges: {}"
@@ -2938,9 +2936,6 @@ msgstr "Direkter Chat"
 msgid "Contact payments use manual Slatepack. Payments to a grin1 address still use Tor."
 msgstr "Zahlungen an Kontakte werden manuell per Slatepack übermittelt. Zahlungen an eine grin1-Adresse nutzen weiterhin Tor."
 
-msgid "Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice."
-msgstr "Wenn Tor blockiert ist, können Brücken helfen. Ohne Tor sind Zahlungen an Adressen ausgeschaltet. Transaktionen gehen direkt an Knoten, die Ihre IP sehen. Der direkte Chat ist separat einstellbar."
-
 #. runtime
 msgid "Chat service ready. Direct connections expose your IP to the relay."
 msgstr "Chatdienst bereit. Bei direkter Verbindung sieht das Relay Ihre IP."
@@ -3603,9 +3598,6 @@ msgstr "Zahlungen"
 msgid "QR code for the message key"
 msgstr "QR-Code des Nachrichtenschlüssels"
 
-msgid "Recent contacts"
-msgstr "Letzte Kontakte"
-
 msgid "Show routes"
 msgstr "Verbindungswege anzeigen"
 
@@ -4251,9 +4243,6 @@ msgstr "Kontakt speichern"
 msgid "Share"
 msgstr "Teilen"
 
-msgid "The card holds only public details. Still compare the six check words in person or by phone."
-msgstr "Die Karte enthält nur öffentliche Daten. Vergleiche die sechs Prüfwörter persönlich oder am Telefon."
-
 #. runtime
 msgid "The contact changed. Paste the card again to review it."
 msgstr "Der Kontakt wurde geändert. Füge die Karte erneut ein, um die Daten zu prüfen."
@@ -4547,9 +4536,6 @@ msgstr "Bald verfügbar"
 msgid "Communication"
 msgstr "Kommunikation"
 
-msgid "Computing proof of work…"
-msgstr "Arbeitsnachweis wird berechnet…"
-
 msgid "Confirm"
 msgstr "Bestätigen"
 
@@ -4601,9 +4587,6 @@ msgstr "Kleinanzeigen aktivieren"
 
 msgid "Enable exchange via OrkoSwap"
 msgstr "Handel über OrkoSwap aktivieren"
-
-msgid "Enable module"
-msgstr "Modul aktivieren"
 
 #. runtime
 msgid "Enable the listener and enter an invitation address first."
@@ -5435,9 +5418,6 @@ msgstr "Grin-Kette auch über Tor synchronisieren"
 
 msgid "more private, but much slower; may not sync through bridges"
 msgstr "privater, aber viel langsamer; über Brücken evtl. keine Synchronisierung"
-
-msgid "blocks come directly; payments and messages go through Tor"
-msgstr "Blöcke kommen direkt; Zahlungen und Nachrichten laufen über Tor"
 
 #. runtime
 msgid "Tor is switched in the Network window: choose a way there or work directly."
@@ -6798,9 +6778,6 @@ msgstr "Buch importieren"
 msgid "Save to a file"
 msgstr "In Datei speichern"
 
-msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. Relays, sending transactions and payments to a grin1 address keep going through Tor."
-msgstr "Das Wallet läuft über Tor. GlauxMail verbindet die beiden Wallets direkt: Kontakte mit Ihrer Einladung sehen die IP-Adresse dieses Computers. Die Relays, das Senden von Transaktionen und Zahlungen an eine grin1-Adresse laufen weiter über Tor."
-
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "Einverstanden: Kontakte mit meiner Einladung sehen meine IP-Adresse"
 
@@ -7068,29 +7045,11 @@ msgstr "Erste Schritte"
 msgid "Start"
 msgstr "Loslegen"
 
-msgid "Tor hides your address"
-msgstr "Tor verbirgt Ihre Adresse"
-
-msgid "Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."
-msgstr "Zahlungen und Nachrichten laufen über Tor, daher sehen Relays und die Knoten, die Ihre Transaktionen annehmen, die Adresse Ihres Geräts nicht. Blöcke werden direkt geladen, solange Sie Tor für die Kette nicht in den Einstellungen einschalten. Wo Tor blockiert ist, helfen Brücken."
-
 msgid "Now the wallet works without Tor."
 msgstr "Die Wallet arbeitet gerade ohne Tor."
 
-msgid "Classifieds are on."
-msgstr "Kleinanzeigen sind eingeschaltet."
-
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "Zuerst braucht die Wallet einen Nachrichtenschlüssel: Damit können andere Ihnen schreiben."
-
-msgid "The exchange is not available in this version."
-msgstr "Die Börse ist in dieser Version nicht verfügbar."
-
-msgid "The exchange is on."
-msgstr "Die Börse ist eingeschaltet."
-
-msgid "The board and the exchange can be turned off at any time in Settings, Connection."
-msgstr "Board und Börse lassen sich jederzeit unter Einstellungen, Verbindung ausschalten."
 
 msgid "All set"
 msgstr "Alles bereit"
@@ -7539,9 +7498,6 @@ msgstr "Anzeigen zum Kaufen und Verkaufen gegen Grin. Sie können das übersprin
 msgid "Listings on the board are public."
 msgstr "Anzeigen auf dem Brett sind öffentlich."
 
-msgid "A separate module to exchange Grin for other coins. You can skip this."
-msgstr "Ein eigenes Modul, um Grin gegen andere Coins zu tauschen. Sie können das überspringen."
-
 msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
 msgstr "Wir können nicht wissen, wer das wo nutzt. Prüfen Sie die Börsen- und Handelsgesetze Ihres Landes selbst."
 
@@ -7715,17 +7671,11 @@ msgstr "Je nach Dienst"
 msgid "each on its own"
 msgstr "jeder für sich"
 
-msgid "Payments and messages"
-msgstr "Zahlungen und Nachrichten"
-
 msgid "Directly"
 msgstr "Direkt"
 
 msgid "Blocks from Grin nodes"
 msgstr "Blöcke von Grin-Nodes"
-
-msgid "through Tor only together with payments"
-msgstr "über Tor nur zusammen mit Zahlungen"
 
 msgid "The board and the exchange are turned on after you log in."
 msgstr "Board und Börse werden nach der Anmeldung eingeschaltet."
@@ -7748,8 +7698,8 @@ msgstr "nach der Anmeldung fragt die Wallet noch einmal; du kannst ihn später e
 msgid "Start loading blocks right away"
 msgstr "Blöcke sofort laden"
 
-msgid "while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address"
-msgstr "während Tor geprüft wird, laden Blöcke direkt: 1–2 Minuten lang sehen Nodes deine IP-Adresse"
+msgid "Grin nodes see your IP during direct sync, even after the Tor check."
+msgstr "Bei direkter Synchronisierung sehen Grin-Knoten deine IP auch nach der Tor-Prüfung."
 
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "Blöcke warten, bis Tor geprüft ist: 1–2 Minuten"
@@ -8053,9 +8003,6 @@ msgstr "Zurückgeholte Wallets: {}."
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "Zurückgeholte Wallets: {}. Nicht zurückgeholt: {} (kein freier Platz oder der Ordner ist in Gebrauch)."
 
-msgid "The wallet will try each ticked way to reach Tor in turn: directly, through obfs4, Snowflake and WebTunnel bridges. WebTunnel bridges are asked of the Tor Project through a CDN, so your provider does not see the request. It will also check which Nostr relays answer. This usually takes 1–3 minutes. The working way is remembered; you can change it in Settings, under Connection."
-msgstr "Das Wallet probiert nacheinander jeden angehakten Weg zu Tor: direkt, über obfs4-, Snowflake- und WebTunnel-Brücken. WebTunnel-Brücken werden über ein CDN beim Tor Project angefragt, sodass Ihr Anbieter die Anfrage nicht sieht. Außerdem prüft es, welche Nostr-Relays antworten. Das dauert meist 1–3 Minuten. Der funktionierende Weg wird gemerkt; Sie können ihn unter Einstellungen → Verbindung ändern."
-
 msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
 msgstr "sonst wird zuerst normales Tor versucht, dann obfs4, Snowflake und WebTunnel"
 
@@ -8126,3 +8073,823 @@ msgstr "Schreiben Sie die erste Nachricht"
 #. runtime
 msgid "The message is too long for a group: shorten it"
 msgstr "Die Nachricht ist für eine Gruppe zu lang: kürzen Sie sie"
+
+msgid "Which interface do you prefer?"
+msgstr "Welche Oberfläche ist Ihnen lieber?"
+
+msgid "classic: everything at hand on one screen"
+msgstr "klassisch: alles griffbereit auf einem Bildschirm"
+
+msgid "minimal: one stream, commands and search across everything from one line"
+msgstr "minimal: ein Strom, Befehle und Suche über alles aus einer Zeile"
+
+msgid "Your name on the contact card"
+msgstr "Ihr Name auf der Kontaktkarte"
+
+msgid "Classic"
+msgstr "Klassisch"
+
+msgid "Adaptive"
+msgstr "Adaptiv"
+
+msgid "My contacts"
+msgstr "Meine Kontakte"
+
+msgid "Find people"
+msgstr "Personen finden"
+
+msgid "No one on the board yet."
+msgstr "Noch niemand auf der Pinnwand."
+
+msgid "The board is starting…"
+msgstr "Die Pinnwand startet…"
+
+msgid "People who want to be found publish their contact on the board. Turn the board on to see them."
+msgstr "Wer gefunden werden möchte, veröffentlicht seinen Kontakt auf der Pinnwand. Schalten Sie die Pinnwand ein, um sie zu sehen."
+
+msgid "No one checks who is behind a name: compare the check words before you pay."
+msgstr "Niemand prüft, wer hinter einem Namen steht: Vergleichen Sie vor dem Bezahlen die Prüfwörter."
+
+msgid "It changes at once; you can change it later in Settings, Appearance."
+msgstr "Er wechselt sofort; später ändern Sie ihn unter Einstellungen, Darstellung."
+
+msgid "I have read this, enable"
+msgstr "Gelesen, einschalten"
+
+msgid "I have read this, allow"
+msgstr "Gelesen, erlauben"
+
+msgid "Create my contact"
+msgstr "Meinen Kontakt anlegen"
+
+msgid "Publishing: proof of work, then the relays. Over Tor it takes up to a minute."
+msgstr "Wird veröffentlicht: erst der Arbeitsnachweis, dann die Relays. Über Tor dauert das bis zu einer Minute."
+
+msgid "you"
+msgstr "Sie"
+
+msgid "My"
+msgstr "Meins"
+
+msgid "My address, key and backup"
+msgstr "Meine Adresse, mein Schlüssel und Sicherung"
+
+msgid "Backup"
+msgstr "Sicherung"
+
+msgid "Wallet settings"
+msgstr "Wallet-Einstellungen"
+
+msgid "Encrypt the file with the wallet password"
+msgstr "Datei mit dem Wallet-Passwort verschlüsseln"
+
+msgid "The message key is saved only into an encrypted file."
+msgstr "Der Nachrichtenschlüssel wird nur in eine verschlüsselte Datei gesichert."
+
+msgid "Without encryption whoever gets the file reads everything in it."
+msgstr "Ohne Verschlüsselung liest jeder, der die Datei bekommt, alles darin."
+
+msgid "Save a backup…"
+msgstr "Sicherung speichern…"
+
+#. runtime
+msgid "Settings taken from the file: {}."
+msgstr "Einstellungen aus der Datei übernommen: {}."
+
+msgid "Change the name"
+msgstr "Namen ändern"
+
+msgid "Outputs: by the wallet"
+msgstr "Ausgänge: wählt die Wallet"
+
+msgid "Outputs: mark below"
+msgstr "Ausgänge: unten markieren"
+
+msgid "invoice Anna 3"
+msgstr "invoice Anna 3"
+
+msgid "receive"
+msgstr "receive"
+
+msgid "password"
+msgstr "password"
+
+msgid "theme"
+msgstr "theme"
+
+msgid "settings"
+msgstr "settings"
+
+msgid "relays"
+msgstr "relays"
+
+msgid "board"
+msgstr "board"
+
+msgid "send 2"
+msgstr "send 2"
+
+msgid "exchange"
+msgstr "exchange"
+
+msgid "contacts"
+msgstr "contacts"
+
+msgid "What the line can do"
+msgstr "Was die Zeile kann"
+
+msgid "Money"
+msgstr "Geld"
+
+msgid "Keys"
+msgstr "Tasten"
+
+msgid "Places of the wallet"
+msgstr "Bereiche der Wallet"
+
+msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
+msgstr "Tor und Brücken: obfs4, Snowflake, WebTunnel"
+
+msgid "all settings"
+msgstr "alle Einstellungen"
+
+msgid "Ctrl F (or any letter on the main screen) puts you in the line · ↑ ↓ choose in the list · Enter opens · Esc closes."
+msgstr "Ctrl F (oder ein beliebiger Buchstabe auf dem Hauptbildschirm) führt in die Zeile · ↑ ↓ wählen in der Liste · Enter öffnet · Esc schließt."
+
+msgid "appearance, colour, language"
+msgstr "Darstellung, Farbe, Sprache"
+
+msgid "ask a contact for a sum: an invoice"
+msgstr "einen Kontakt um einen Betrag bitten: eine Rechnung"
+
+msgid "the exchange via OrkoSwap"
+msgstr "der Tausch über OrkoSwap"
+
+msgid "look for money the wallet does not show"
+msgstr "Geld suchen, das die Wallet nicht zeigt"
+
+msgid "Nostr servers for messages, payments and the board"
+msgstr "Nostr-Server für Nachrichten, Zahlungen und das Brett"
+
+msgid "password, the 24 words and the backup"
+msgstr "Passwort, die 24 Wörter und die Sicherung"
+
+msgid "the classifieds"
+msgstr "die Kleinanzeigen"
+
+msgid "the address book"
+msgstr "das Adressbuch"
+
+msgid "the Send window with the amount; you choose whom"
+msgstr "das Fenster «Senden» mit dem Betrag; an wen, wählen Sie selbst"
+
+msgid "Type what you want in plain words, in English or Russian. The line says what it understood and opens the window that checks it: nothing is sent from the line itself. Press an example to try it."
+msgstr "Schreiben Sie in einfachen Worten, auf Englisch oder Russisch, was Sie wollen. Die Zeile sagt, was sie verstanden hat, und öffnet das Fenster, das es prüft: aus der Zeile selbst wird nichts gesendet. Tippen Sie auf ein Beispiel, um es zu probieren."
+
+msgid "your address and QR code"
+msgstr "Ihre Adresse und der QR-Code"
+
+msgid "the Send window, to the contact, with the amount"
+msgstr "das Fenster «Senden», an den Kontakt, mit dem Betrag"
+
+msgid "waiting for Tor"
+msgstr "warte auf Tor"
+
+msgid "the board is off"
+msgstr "das Brett ist aus"
+
+msgid "needs permission to connect directly"
+msgstr "braucht die Erlaubnis für eine direkte Verbindung"
+
+msgid "connecting to Nostr…"
+msgstr "verbinde mit Nostr…"
+
+msgid "the Nostr relays do not answer"
+msgstr "die Nostr-Relays antworten nicht"
+
+msgid "Card"
+msgstr "Karte"
+
+msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
+msgstr "Die 24 Wörter bringen die Münzen und die Zahlungsadresse zurück. Was sie nicht zurückbringen, lässt sich in einer Datei sichern."
+
+msgid "Backup…"
+msgstr "Sicherung…"
+
+msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
+msgstr "Wählen Sie, was in die Datei kommt. Die Zahlungsadresse wird nicht gesichert: die 24 Wörter bringen sie zurück."
+
+msgid "Whom"
+msgstr "Wem"
+
+msgid "How much"
+msgstr "Wie viel"
+
+msgid "over Tor, straight to that wallet"
+msgstr "über Tor, direkt an diese Wallet"
+
+msgid "A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."
+msgstr "Ein Tippen auf eine Zeile öffnet die Zahlung. Ausblenden löscht nichts: die Einträge bleiben in der verschlüsselten Datei der Wallet."
+
+msgid "you sign it yourself"
+msgstr "Sie unterschreiben selbst"
+
+msgid "Name, address, amount, block"
+msgstr "Name, Adresse, Betrag, Block"
+
+msgid "Send over Tor again"
+msgstr "Erneut über Tor senden"
+
+msgid "Received in 30 days"
+msgstr "Erhalten in 30 Tagen"
+
+msgid "Sent in 30 days"
+msgstr "Gesendet in 30 Tagen"
+
+msgid "Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."
+msgstr "Nach der Unterschrift lässt sich die Zahlung nicht mehr abbrechen. Lassen Sie die Wallet offen, bis die Zahlung unterschrieben ist."
+
+msgid "· did not get through Tor: {}"
+msgstr "· nicht über Tor durchgekommen: {}"
+
+msgid "you pass the text on yourself"
+msgstr "Sie geben den Text selbst weiter"
+
+msgid "Journal"
+msgstr "Journal"
+
+msgid "The reply"
+msgstr "Die Antwort"
+
+msgid "Amount including fee"
+msgstr "Betrag inklusive Gebühr"
+
+msgid "no"
+msgstr "nein"
+
+msgid "yes"
+msgstr "ja"
+
+msgid "Next: check"
+msgstr "Weiter: prüfen"
+
+msgid "Ask for a sum · from whom"
+msgstr "Einen Betrag anfordern · von wem"
+
+msgid "Every operation of this wallet"
+msgstr "Alle Vorgänge dieser Wallet"
+
+msgid "signed automatically"
+msgstr "wird automatisch unterschrieben"
+
+msgid "Change the options"
+msgstr "Optionen ändern"
+
+msgid "amount, GRIN"
+msgstr "Betrag, GRIN"
+
+msgid "By hand · Slatepack"
+msgstr "Von Hand · Slatepack"
+
+#. runtime
+msgid "Did not get through Tor"
+msgstr "Nicht über Tor durchgekommen"
+
+msgid "Vivid"
+msgstr "Lebhaft"
+
+msgid "Listings come from the Nostr relays. One published a moment ago comes when the relays are asked again."
+msgstr "Anzeigen kommen von den Nostr-Relays. Eine eben veröffentlichte erscheint, wenn die Relays erneut gefragt werden."
+
+msgid "Network center"
+msgstr "Netzwerkzentrale"
+
+msgid "How the wallet goes online"
+msgstr "Wie die Wallet ins Netz geht"
+
+msgid "Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time."
+msgstr "Nachrichten und Zahlungen an Kontakte. Über Tor verbindet es sich, nachdem Tor steht, nicht gleichzeitig."
+
+msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
+msgstr "Server, die Nostr-Nachrichten aufbewahren. Die Wallet hört auf alle ihrer Liste; die Zahlung eines Kontakts kommt an, wenn Sie mindestens ein Relay gemeinsam haben."
+
+msgid "Sync log"
+msgstr "Synchronisationsprotokoll"
+
+msgid "Use saved bridges"
+msgstr "Gespeicherte Brücken"
+
+msgid "Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project."
+msgstr "Gespeicherte Brücken füllen das leere Feld automatisch. Prüfen Sie die Verbindung, um sie zu verwenden. Ist das Feld leer, fordert die Prüfung Brücken beim Tor Project an."
+
+msgid "Get WebTunnel"
+msgstr "WebTunnel holen"
+
+msgid "No contacts yet. Add one, or send to a grin1 address."
+msgstr "Noch keine Kontakte. Fügen Sie einen hinzu oder senden Sie an eine grin1-Adresse."
+
+#. runtime
+msgid "WebTunnel: {} bridges kept for when Tor is blocked."
+msgstr "WebTunnel: {} Brücken für den Fall einer Tor-Sperre bereit."
+
+#. runtime
+msgid "WebTunnel: no bridges kept yet."
+msgstr "WebTunnel: noch keine Brücken bereit."
+
+#. runtime
+msgid "WebTunnel: the last asking gave no bridges: {}"
+msgstr "WebTunnel: die letzte Anfrage brachte keine Brücken: {}"
+
+#. runtime
+msgid "WebTunnel: asking the Tor Project for bridges…"
+msgstr "WebTunnel: Brücken werden beim Tor Project angefragt…"
+
+msgid "With a contact, the request goes to them in one press. No contacts yet."
+msgstr "An einen Kontakt geht die Anfrage mit einem Klick. Noch keine Kontakte."
+
+msgid "My own"
+msgstr "Eigene"
+
+msgid "Each payment waits for you in «Waiting for you»."
+msgstr "Jede Zahlung wartet unter «Wartet auf Sie» auf Sie."
+
+msgid "How payments are received"
+msgstr "Wie Zahlungen empfangen werden"
+
+msgid "Payments arrive by themselves while the wallet is open."
+msgstr "Zahlungen kommen von selbst an, solange das Wallet geöffnet ist."
+
+msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
+msgstr "Anzeigen zum Kaufen und Verkaufen gegen Grin. Wir prüfen weder Anzeigen noch Personen; das Brett verwahrt kein Geld und ist am Geschäft nicht beteiligt."
+
+msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
+msgstr "Eine Zahlung an Ihre Adresse oder von einem Kontakt kann das Wallet selbst annehmen, solange es geöffnet ist. Oder jede wartet auf Sie, und Sie nehmen sie selbst an."
+
+msgid "Right after a contact is added, its window opens on the six check words."
+msgstr "Gleich nach dem Hinzufügen öffnet sich das Fenster des Kontakts bei den sechs Prüfwörtern."
+
+msgid "Tor is off: payments go to nodes directly, and they see the address of your device."
+msgstr "Tor ist aus: Zahlungen gehen direkt an die Knoten, und diese sehen die Adresse Ihres Geräts."
+
+msgid "Compare the check code with a new contact"
+msgstr "Prüfcode mit einem neuen Kontakt vergleichen"
+
+msgid "Members and name"
+msgstr "Mitglieder und Name"
+
+msgid "Save and tell the members"
+msgstr "Speichern und den Mitgliedern mitteilen"
+
+msgid "not in this build"
+msgstr "nicht in diesem Build"
+
+msgid "Leave the group"
+msgstr "Gruppe verlassen"
+
+msgid "I2P: being made"
+msgstr "I2P: in Arbeit"
+
+msgid "Leave"
+msgstr "Verlassen"
+
+#. runtime
+msgid "You"
+msgstr "Sie"
+
+#. runtime
+msgid "{} left the group"
+msgstr "{} hat die Gruppe verlassen"
+
+#. runtime
+msgid "{} changed the name or the members of the group"
+msgstr "{} hat den Namen oder die Mitglieder der Gruppe geändert"
+
+msgid "Notices are off: they are kept in the journals, no counters"
+msgstr "Hinweise sind aus: sie bleiben in den Journalen, ohne Zähler"
+
+msgid "Listings"
+msgstr "Anzeigen"
+
+msgid "Notices are on"
+msgstr "Hinweise sind an"
+
+msgid "Not published"
+msgstr "Nicht veröffentlicht"
+
+msgid "Journal: contacts"
+msgstr "Journal: Kontakte"
+
+msgid "Classifieds are off"
+msgstr "Anzeigenbrett ist aus"
+
+msgid "Nothing yet in this session."
+msgstr "In dieser Sitzung noch nichts."
+
+msgid "Journal: listings"
+msgstr "Journal: Anzeigen"
+
+msgid "Journal: address book"
+msgstr "Journal: Adressbuch"
+
+msgid "Compare new contacts"
+msgstr "Neue Kontakte prüfen"
+
+#. runtime
+msgid "Contact added: {}"
+msgstr "Kontakt hinzugefügt: {}"
+
+#. runtime
+msgid "New message from {}"
+msgstr "Neue Nachricht von {}"
+
+#. runtime
+msgid "New replies on the board: {}"
+msgstr "Neue Antworten auf dem Brett: {}"
+
+#. runtime
+msgid "My contact is published in the address book of the board"
+msgstr "Mein Kontakt ist im Adressbuch des Bretts veröffentlicht"
+
+#. runtime
+msgid "The listing is published"
+msgstr "Die Anzeige ist veröffentlicht"
+
+#. runtime
+msgid "My contact was not published: send it again"
+msgstr "Mein Kontakt wurde nicht veröffentlicht: erneut senden"
+
+#. runtime
+msgid "The listing was not published: send it again"
+msgstr "Die Anzeige wurde nicht veröffentlicht: erneut senden"
+
+msgid "Notices on"
+msgstr "Hinweise"
+
+msgid "Other networks"
+msgstr "Andere Netzwerke"
+
+msgid "Activity"
+msgstr "Aktivität"
+
+msgid "Contacts and notices"
+msgstr "Kontakte und Hinweise"
+
+msgid "Goblin users go by a name: alice, or alice@domain for another name service. The wallet asks the name service through Tor which key stands behind it."
+msgstr "Goblin-Nutzer haben einen Namen: alice, oder alice@domain für einen anderen Namensdienst. Das Wallet fragt den Namensdienst über Tor, welcher Schlüssel dahintersteht."
+
+msgid "Asking…"
+msgstr "Frage an…"
+
+msgid "Already in your contacts."
+msgstr "Bereits in Ihren Kontakten."
+
+msgid "Ours"
+msgstr "Unsere"
+
+msgid "Check the name"
+msgstr "Namen prüfen"
+
+msgid "The name service also names the relays this key reads: {}."
+msgstr "Der Namensdienst nennt auch die Relays dieses Schlüssels: {}."
+
+msgid "The name service names no relays for this key."
+msgstr "Der Namensdienst nennt keine Relays für diesen Schlüssel."
+
+msgid "alice or alice@goblin.st"
+msgstr "alice oder alice@goblin.st"
+
+msgid "The name now points to another key: do not pay before you compare"
+msgstr "Der Name zeigt jetzt auf einen anderen Schlüssel: nicht zahlen, bevor Sie vergleichen"
+
+msgid "By a Goblin name"
+msgstr "Über einen Goblin-Namen"
+
+msgid "Through a Tor of its own: the first search can take up to a minute."
+msgstr "Über ein eigenes Tor: die erste Suche kann bis zu einer Minute dauern."
+
+msgid "Whoever holds the domain decides whom the name points to. The wallet keeps the key; compare the six check words before you pay."
+msgstr "Wer die Domain hält, entscheidet, auf wen der Name zeigt. Das Wallet behält den Schlüssel; vergleichen Sie die sechs Prüfwörter, bevor Sie zahlen."
+
+msgid "Find"
+msgstr "Suchen"
+
+msgid "No contacts by a Goblin name yet."
+msgstr "Noch keine Kontakte über einen Goblin-Namen."
+
+#. runtime
+msgid "The chain helper is missing"
+msgstr "Der Chain-Helfer fehlt"
+
+#. runtime
+msgid "The name service did not answer"
+msgstr "Der Namensdienst hat nicht geantwortet"
+
+#. runtime
+msgid "Not found: {}"
+msgstr "Nicht gefunden: {}"
+
+#. runtime
+msgid "Added. Compare the check words with them before you pay."
+msgstr "Hinzugefügt. Vergleichen Sie die Prüfwörter, bevor Sie zahlen."
+
+#. runtime
+msgid "{}: the name still points to the same key."
+msgstr "{}: der Name zeigt weiterhin auf denselben Schlüssel."
+
+#. runtime
+msgid "{}: the name now points to another key. Your contact keeps the old one; do not pay before you compare the check words."
+msgstr "{}: der Name zeigt jetzt auf einen anderen Schlüssel. Ihr Kontakt behält den alten; zahlen Sie nicht, bevor Sie die Prüfwörter verglichen haben."
+
+#. runtime
+msgid "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was."
+msgstr "Diese Wallet hat keinen Standardschlüssel mehr für einen neuen Ausgang (m/0/0/n endet bei 65535). Sie kann deshalb kein Wechselgeld bilden, keine Ausgänge zusammenfassen und nichts empfangen. Es wurde nichts geändert; das Geld ist, wo es war."
+
+#. runtime
+msgid "A contact could not be saved. Check the names and addresses."
+msgstr "Ein Kontakt konnte nicht gespeichert werden. Namen und Adressen prüfen."
+
+#. runtime
+msgid "Cannot read the Tor bridges."
+msgstr "Tor-Brücken können nicht gelesen werden."
+
+msgid "Check My listings"
+msgstr "Meine Anzeigen prüfen"
+
+#. runtime
+msgid "Choose a connection first."
+msgstr "Zuerst eine Verbindung auswählen."
+
+#. runtime
+msgid "Contacts changed. Open the list again."
+msgstr "Die Kontakte haben sich geändert. Öffnen Sie die Liste erneut."
+
+msgid "Copy text"
+msgstr "Text kopieren"
+
+#. runtime
+msgid "Could not save the exit in this wallet"
+msgstr "Der Austritt konnte in dieser Wallet nicht gespeichert werden."
+
+#. runtime
+msgid "Could not start the bridge request."
+msgstr "Brückenanfrage konnte nicht gestartet werden."
+
+#. runtime
+msgid "Could not start the search."
+msgstr "Suche konnte nicht gestartet werden."
+
+#. runtime
+msgid "Enter the wallet password"
+msgstr "Wallet-Passwort eingeben"
+
+#. runtime
+msgid "Extension not confirmed"
+msgstr "Verlängerung nicht bestätigt"
+
+msgid "Leave the group? Only members in your contacts can be notified."
+msgstr "Gruppe verlassen? Nur Mitglieder in Ihren Kontakten können benachrichtigt werden."
+
+#. runtime
+msgid "Listing extended"
+msgstr "Anzeige verlängert"
+
+#. runtime
+msgid "Listing withdrawn"
+msgstr "Anzeige zurückgezogen"
+
+#. runtime
+msgid "No settings selected"
+msgstr "Keine Einstellungen ausgewählt"
+
+#. runtime
+msgid "Not a name: alice or alice@domain"
+msgstr "Ungültiger Name. Beispiel: alice oder alice@domain"
+
+msgid "Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."
+msgstr "Nur die eigene Sicherung verwenden. Die Anzahl der Bestätigungen, die automatische Signatur und die Zustellung können sich ändern."
+
+#. runtime
+msgid "Proposed members: {}. Review and save your recipients before writing."
+msgstr "Vorgeschlagene Mitglieder: {}. Prüfen und speichern Sie vor dem Schreiben die Empfänger."
+
+msgid "Restore settings from this file"
+msgstr "Einstellungen aus dieser Datei wiederherstellen"
+
+#. runtime
+msgid "Some members still need the exit notice. Retry to finish leaving."
+msgstr "Einige Mitglieder müssen noch über den Austritt informiert werden. Versuchen Sie es erneut."
+
+#. runtime
+msgid "The name lookup is busy or unavailable."
+msgstr "Namenssuche läuft oder ist nicht verfügbar."
+
+#. runtime
+msgid "The name service does not know this name."
+msgstr "Der Namensdienst kennt diesen Namen nicht."
+
+#. runtime
+msgid "This name is too long for a contact. Add the key by hand."
+msgstr "Dieser Name ist zu lang. Schlüssel von Hand hinzufügen."
+
+msgid "Tick your recipients. Each contact decides separately who receives their messages."
+msgstr "Wählen Sie die Empfänger. Jeder Kontakt entscheidet selbst, wer seine Nachrichten erhält."
+
+#. runtime
+msgid "Use alice or alice@domain."
+msgstr "alice oder alice@domain eingeben."
+
+#. runtime
+msgid "Withdrawal not confirmed"
+msgstr "Rücknahme der Anzeige nicht bestätigt"
+
+#. runtime
+msgid "Could not save the change request. The password is unchanged."
+msgstr "Änderungsanfrage konnte nicht gespeichert werden. Das Passwort bleibt unverändert."
+
+#. runtime
+msgid "Could not unlock the profile. Check the wallet, keyboard layout and spaces. The profile file may also be damaged."
+msgstr "Profil konnte nicht entsperrt werden. Prüfe Wallet, Tastaturlayout und Leerzeichen. Auch die Profildatei könnte beschädigt sein."
+
+#. runtime
+msgid "Password change unconfirmed. Try the new password first, then the previous one."
+msgstr "Passwortänderung unbestätigt. Versuche zuerst das neue, dann das bisherige Passwort."
+
+#. runtime
+msgid "Saved profile unavailable. Choose a profile in Options → Find profiles."
+msgstr "Gespeichertes Profil nicht verfügbar. Wähle ein Profil unter Optionen → Profile suchen."
+
+#. runtime
+msgid "The last wallet selection is unavailable. Check which wallet is selected before entering your password."
+msgstr "Die letzte Wallet-Auswahl ist nicht verfügbar. Prüfe vor der Passworteingabe, welche Wallet ausgewählt ist."
+
+msgid "Use the default wallet folder"
+msgstr "Standardordner für Wallets verwenden"
+
+#. runtime
+msgid "Chat delivery is affected. See Problems for details."
+msgstr "Die Nachrichtenzustellung ist gestört. Details unter „Probleme“."
+
+#. runtime
+msgid "Delivery is delayed. Check Nostr in Problems. The funds remain reserved."
+msgstr "Zustellung verzögert. Prüfe Nostr unter „Probleme“. Der Betrag bleibt reserviert."
+
+#. runtime
+msgid "Payment delivery is affected. See Problems for details."
+msgstr "Die Zahlungszustellung ist gestört. Details unter „Probleme“."
+
+msgid "Check status"
+msgstr "Status prüfen"
+
+msgid "Permission needed"
+msgstr "Zustimmung nötig"
+
+msgid "Unavailable"
+msgstr "Nicht verfügbar"
+
+msgid "Add a contact by key (npub1…)."
+msgstr "Kontakt per Schlüssel (npub1…) hinzufügen."
+
+msgid "Notification history"
+msgstr "Benachrichtigungsverlauf"
+
+msgid "Synced in {}"
+msgstr "Synchronisiert in {}"
+
+msgid "Accepted by relay"
+msgstr "Vom Relay angenommen"
+
+msgid "Add an invitation to this card"
+msgstr "Einladung zur Karte hinzufügen"
+
+msgid "Anyone"
+msgstr "Alle"
+
+msgid "Block sender"
+msgstr "Absender sperren"
+
+msgid "Blocked senders"
+msgstr "Gesperrte Absender"
+
+msgid "By invitation"
+msgstr "Mit Einladung"
+
+msgid "Chat accepted"
+msgstr "Chat angenommen"
+
+msgid "Chat requests"
+msgstr "Chatanfragen"
+
+msgid "Could not complete the action. Check the contact details and chat requests."
+msgstr "Aktion fehlgeschlagen. Prüfen Sie die Kontaktdaten und Chatanfragen."
+
+msgid "Message (up to 200 characters)"
+msgstr "Nachricht (bis zu 200 Zeichen)"
+
+msgid "Names are unverified. Check the key before accepting. Accepting adds a contact."
+msgstr "Namen sind ungeprüft. Prüfen Sie den Schlüssel, bevor Sie die Anfrage annehmen. Ein Kontakt wird hinzugefügt."
+
+msgid "No incoming requests"
+msgstr "Keine eingegangenen Anfragen"
+
+msgid "Queued"
+msgstr "In Warteschlange"
+
+msgid "Request a chat"
+msgstr "Chat anfragen"
+
+msgid "Share my Grin address"
+msgstr "Meine Grin-Adresse teilen"
+
+msgid "This card has no invitation. The recipient must allow requests from anyone."
+msgstr "Diese Karte hat keine Einladung. Der Empfänger muss Anfragen von allen erlauben."
+
+msgid "This will clear pending incoming requests."
+msgstr "Offene eingegangene Anfragen werden gelöscht."
+
+msgid "Unblock"
+msgstr "Entsperren"
+
+msgid "Who can request a chat?"
+msgstr "Wer darf einen Chat anfragen?"
+
+msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
+msgstr "Ihr Name und Ihr Nostr-Schlüssel werden übermittelt. Der Chat beginnt nach der Annahme."
+
+msgid "Anyone with the invitation can request a chat. Compare the six words in person or by phone."
+msgstr "Jeder mit der Einladung kann einen Chat anfragen. Vergleichen Sie die sechs Wörter persönlich oder am Telefon."
+
+msgid "Invitation limit reached"
+msgstr "Einladungslimit erreicht"
+
+msgid "Enter a whole number from 1 to 2147483647."
+msgstr "Gib eine ganze Zahl von 1 bis 2147483647 ein."
+
+msgid "Limit · {} of {} left"
+msgstr "Limit · noch {} von {}"
+
+msgid "Number of requests"
+msgstr "Anzahl der Anfragen"
+
+msgid "Request limit"
+msgstr "Anfragelimit"
+
+msgid "Requests received · {}"
+msgstr "Erhaltene Anfragen · {}"
+
+msgid "Unlimited"
+msgstr "Unbegrenzt"
+
+msgid "All 128 codes are active. Wait for one to run out or revoke all invitations."
+msgstr "Alle 128 Codes sind aktiv. Warte, bis einer aufgebraucht ist, oder widerrufe alle Einladungen."
+
+msgid "All issued invitations will stop working. Pending requests will stay in your inbox."
+msgstr "Alle ausgestellten Einladungen werden ungültig. Offene Anfragen bleiben im Posteingang."
+
+msgid "Copies of this card use the same code. Reopen the card to create a new invitation."
+msgstr "Alle Kopien dieser Karte verwenden denselben Code. Öffne die Karte erneut, um eine neue Einladung zu erstellen."
+
+msgid "Revoke all invitations"
+msgstr "Alle Einladungen widerrufen"
+
+msgid "Bridges: obfs4, Snowflake or WebTunnel. Direct bridge downloads need permission."
+msgstr "Brücken per obfs4, Snowflake oder WebTunnel. Direkter Abruf nur mit Zustimmung."
+
+msgid "Direct connections reveal your IP to the selected nodes or relays."
+msgstr "Bei direkter Verbindung sehen die gewählten Knoten oder Relays Ihre IP."
+
+msgid "Only the selected Tor methods are tried. The wallet checks a Grin node and Nostr relays."
+msgstr "Nur gewählte Tor-Zugänge werden versucht. Die Wallet prüft einen Grin-Knoten und Nostr-Relays."
+
+msgid "Allow direct WebTunnel download if Tor is unavailable (reveals IP)"
+msgstr "WebTunnel bei Tor-Ausfall direkt abrufen (IP sichtbar)"
+
+msgid "Nostr via Tor"
+msgstr "Nostr über Tor"
+
+msgid "Nostr · chats and contact payments"
+msgstr "Nostr · Chats und Zahlungen an Kontakte"
+
+msgid "Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."
+msgstr "Ohne Tor stoppen Adresszahlungen. Knoten und Nostr-Relays sehen Ihre IP."
+
+msgid "The board connects directly. Nostr contact backups wait for Tor."
+msgstr "Direkte Anzeigen. Nostr-Kontaktsicherungen warten auf die Rückkehr zu Tor."
+
+msgid "By service"
+msgstr "Je Dienst"
+
+msgid "Connect Nostr directly? Relays will see your IP for chats and contact payments."
+msgstr "Nostr direkt verbinden? Relays sehen Ihre IP bei Chats und Kontaktzahlungen."
+
+msgid "Offline"
+msgstr "Offline"
+
+msgid "Transaction broadcast and address payments use Tor."
+msgstr "Transaktionen und Adresszahlungen laufen über Tor."
+
+#. runtime
+msgid "Enable direct bridge download or connect to Tor first."
+msgstr "Direkten Brückenabruf erlauben oder zuerst Tor verbinden."
+
+msgid "GlauxMail connects directly. Contacts with an invitation can see your IP."
+msgstr "GlauxMail verbindet direkt. Kontakte mit Einladung sehen Ihre IP."

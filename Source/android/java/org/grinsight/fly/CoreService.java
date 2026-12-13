@@ -7,6 +7,9 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
 import android.net.wifi.WifiManager;
@@ -51,6 +54,33 @@ import org.json.JSONObject;
  * as the first line of its input.
  */
 public class CoreService extends Service {
+    private ConnectivityManager connectivity;
+    private final ConnectivityManager.NetworkCallback networkReturn =
+            new ConnectivityManager.NetworkCallback() {
+        private Network ready;
+
+        @Override public void onLost(Network network) {
+            if (network.equals(ready)) ready = null;
+        }
+
+        @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                if (network.equals(ready)) ready = null;
+                return;
+            }
+            if (network.equals(ready) || stopping) return;
+            // No network identifiers or addresses cross the process boundary.
+            try {
+                File marker = new File(getFilesDir(), "chain-network-ready");
+                if (marker.createNewFile() || marker.setLastModified(System.currentTimeMillis())) {
+                    ready = network;
+                }
+            } catch (IOException | SecurityException ignored) {
+                // Normal retries are independent of this hint.
+            }
+        }
+    };
+
     private static final String SOCKET = "org.grinsight.fly.core";
     private static final String CHANNEL = "core";
     private static final String PAYMENT_CHANNEL = "contact-payments";
@@ -101,6 +131,12 @@ public class CoreService extends Service {
     public void onCreate() {
         super.onCreate();
         startForegroundNotice();
+        try {
+            connectivity = getSystemService(ConnectivityManager.class);
+            if (connectivity != null) connectivity.registerDefaultNetworkCallback(networkReturn);
+        } catch (RuntimeException unavailable) {
+            connectivity = null;
+        }
         startHost();
         genesisPoll.scheduleWithFixedDelay(this::pollGenesisProgress, 0, GenesisPower.POLL_MILLIS, TimeUnit.MILLISECONDS);
         genesisPoll.scheduleWithFixedDelay(this::pollContactPayment, 1, 2, TimeUnit.SECONDS);
@@ -129,6 +165,10 @@ public class CoreService extends Service {
     @Override
     public void onDestroy() {
         stopping = true;
+        if (connectivity != null) {
+            try { connectivity.unregisterNetworkCallback(networkReturn); }
+            catch (RuntimeException ignored) {}
+        }
         genesisPoll.shutdownNow();
         LocalServerSocket listener = server;
         server = null;

@@ -80,6 +80,10 @@ impl Relay {
                         let challenge = "[\"AUTH\",\"a-challenge-for-this-connection\"]".to_string();
                         tokio::spawn(async move {
                             while let Some(text) = outbox.recv().await {
+                                if text.is_empty() {
+                                    let _ = sink.send(Wire::Close(None)).await;
+                                    return;
+                                }
                                 if sink.send(Wire::Text(text.into())).await.is_err() {
                                     return;
                                 }
@@ -1261,39 +1265,41 @@ fn payment_uses_the_same_envelope_when_the_primary_relay_has_no_ack() -> TestRes
     Ok(())
 }
 
+fn split_pipe(
+    me: &Keys, contacts: Vec<[u8; 32]>, dir: &Temp, payments: &Relay, chat: &Relay, allow_payments: bool,
+) -> TestResult<PipeMailbox> {
+    let config = Config {
+        identity_secret: me.secret_key().to_secret_bytes(),
+        identity_public: me.public_key().to_bytes(),
+        store_key: [7; 32],
+        relay: payments.url.clone(),
+        chat_relay: chat.url.clone(),
+        data_dir: dir.0.to_string_lossy().into_owned(),
+        contacts,
+        delivery_window_secs: 600,
+        publish_timeout_ms: 2000,
+        poll_ms: 100,
+        start_timeout_secs: 5,
+        tor_bridges: String::new(),
+        direct_chat: true,
+        socks_proxy: String::new(),
+        payments_without_tor: allow_payments,
+    };
+    PipeMailbox::spawn_begin_without_tor(
+        std::path::Path::new(env!("CARGO_BIN_EXE_fly-mailbox")), &config, Duration::from_secs(8),
+    ).and_then(|start| start.wait()).checked()
+}
+
 #[test]
 fn chat_and_payments_use_only_their_configured_relays() -> TestResult {
     use fly_paycore_mailbox::MESSAGE_PREFIX;
-    use fly_paycore_mailbox_pipe::{Config, PipeMailbox};
 
     let payments = Relay::start()?;
     let chat = Relay::start()?;
     let (alice, bob) = (Keys::generate(), Keys::generate());
     let (alice_dir, bob_dir) = (Temp::new("split-alice")?, Temp::new("split-bob")?);
-    let start = |me: &Keys, other: &Keys, dir: &Temp| -> TestResult<PipeMailbox> {
-        let config = Config {
-            identity_secret: me.secret_key().to_secret_bytes(),
-            identity_public: me.public_key().to_bytes(),
-            store_key: [7; 32],
-            relay: payments.url.clone(),
-            chat_relay: chat.url.clone(),
-            data_dir: dir.0.to_string_lossy().into_owned(),
-            contacts: vec![other.public_key().to_bytes()],
-            delivery_window_secs: 600,
-            publish_timeout_ms: 2000,
-            poll_ms: 100,
-            start_timeout_secs: 5,
-            tor_bridges: String::new(),
-            direct_chat: true,
-            socks_proxy: String::new(),
-            payments_without_tor: true,
-        };
-        PipeMailbox::spawn_begin_without_tor(
-            std::path::Path::new(env!("CARGO_BIN_EXE_fly-mailbox")), &config, Duration::from_secs(8),
-        ).and_then(|start| start.wait()).checked()
-    };
-    let mut a = start(&alice, &bob, &alice_dir)?;
-    let mut b = start(&bob, &alice, &bob_dir)?;
+    let mut a = split_pipe(&alice, vec![bob.public_key().to_bytes()], &alice_dir, &payments, &chat, true)?;
+    let mut b = split_pipe(&bob, vec![alice.public_key().to_bytes()], &bob_dir, &payments, &chat, true)?;
     let to = bob.public_key().to_bytes();
     let text = format!("{MESSAGE_PREFIX}hello");
     let note = a.seal(&to, &text).checked()?;
@@ -1314,5 +1320,283 @@ fn chat_and_payments_use_only_their_configured_relays() -> TestResult {
         }
     }
     assert_eq!(seen, [note.event_id, payment.event_id].into_iter().collect());
+
+    // Report only the failing role, including through the helper pipe.
+    payments.set(REFUSING);
+    let second = a.seal(&to, S1).checked()?;
+    assert_eq!(a.publish(&second), Published::Unknown);
+    assert!(a.problem().checked()?.starts_with("Payments: "));
+    chat.set(REFUSING);
+    let other = a.seal(&to, &format!("{MESSAGE_PREFIX}other")).checked()?;
+    assert_eq!(a.publish_chat(&other), Published::Unknown);
+    let both = a.problem().checked()?;
+    assert!(!both.starts_with("Payments: ") && !both.starts_with("Chat: "));
+    payments.set(UP);
+    assert_eq!(a.publish(&second), Published::Accepted);
+    assert!(a.problem().checked()?.starts_with("Chat: "));
+    chat.set(UP);
+    assert_eq!(a.publish_chat(&other), Published::Accepted);
+    assert_eq!(a.problem(), None);
+    Ok(())
+}
+
+#[test]
+fn awaiting_approval_does_not_hold_back_chat_or_another_reply() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("pending-in")?, Temp::new("pending-out")?);
+    let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
+    let mut b = mailbox(&bob, &[&alice], &relay.url, &db, timing())?;
+    let to = bob.public_key().to_bytes();
+    let request = a.seal(&to, S1).checked()?;
+    let chat = a.seal(&to, "GSTEXT1\nhello").checked()?;
+    let answer = a.seal(&to, S2).checked()?;
+    assert_eq!(a.publish(&request), Published::Accepted);
+    assert_eq!(a.publish_chat(&chat), Published::Accepted);
+    assert_eq!(a.publish(&answer), Published::Accepted);
+    let waiting = wait_incoming(&mut b);
+    assert_eq!(waiting.id, request.event_id);
+    for other in [&chat, &answer] {
+        let fresh = b.next_incoming().checked()?;
+        assert_eq!(fresh.id, other.event_id);
+        b.done(&fresh.id);
+        assert!(b.owns_incoming(&waiting.id).checked()?);
+    }
+    assert!(b.next_incoming().is_none());
+    assert_eq!(wait_incoming(&mut b), waiting);
+    assert_eq!(b.resend_reply(&waiting.id), None);
+    assert_eq!(b.reply(&waiting.id, S2), Published::Accepted);
+    b.done(&waiting.id);
+    assert!(b.next_incoming().is_none());
+    assert_eq!(b.resend_reply(&waiting.id), Some(Published::Accepted));
+    assert_eq!(relay.stored()?.len(), 4);
+    Ok(())
+}
+
+#[test]
+fn a_full_deferred_queue_never_evicts_a_request() -> TestResult {
+    use fly_nostr::nostr::contact_session::MAX_DEFERRED;
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("many-in")?, Temp::new("many-out")?);
+    let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
+    let mut b = mailbox(&bob, &[&alice], &relay.url, &db, timing())?;
+    let mut ids = Vec::new();
+    for _ in 0..=MAX_DEFERRED {
+        let request = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
+        assert_eq!(a.publish(&request), Published::Accepted);
+        ids.push(request.event_id);
+    }
+    for id in ids.iter().take(MAX_DEFERRED) {
+        assert_eq!(wait_incoming(&mut b).id, *id);
+    }
+    assert!(b.next_incoming().is_none());
+    for id in ids.iter().take(MAX_DEFERRED) {
+        assert!(b.owns_incoming(id).checked()?);
+    }
+    assert_eq!(wait_incoming(&mut b).id, *ids.first().checked()?);
+    b.done(ids.first().checked()?);
+    // The next deferred request is eligible for retry, and the one
+    // which had no space is still on the subscription.
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..MAX_DEFERRED {
+        let item = wait_incoming(&mut b);
+        assert!(seen.insert(item.id));
+        b.done(&item.id);
+    }
+    assert_eq!(seen, ids.into_iter().skip(1).collect());
+    assert!(b.next_incoming().is_none());
+    Ok(())
+}
+
+#[test]
+fn idle_disconnect_is_visible_and_reconnect_preserves_the_pending_request() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("idle-a")?, Temp::new("idle-b")?);
+    let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
+    let mut b = mailbox(&bob, &[&alice], &relay.url, &db, timing())?;
+    let request = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
+    assert_eq!(a.publish(&request), Published::Accepted);
+    let waiting = wait_incoming(&mut b);
+    assert_eq!(b.problem(), None);
+    let (_, socket) = relay.state.subs.lock().checked()?.last().checked()?.clone();
+    socket.send(String::new()).checked()?;
+    for down in [true, false] {
+        let until = std::time::Instant::now().checked_add(Duration::from_secs(30)).checked()?;
+        while b.problem().is_some() != down {
+            assert!(std::time::Instant::now() < until, "expected disconnected={down}");
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        assert!(b.owns_incoming(&waiting.id).checked()?);
+    }
+    assert!(b.next_incoming().is_none());
+    assert_eq!(wait_incoming(&mut b), waiting);
+    b.done(&waiting.id);
+    assert!(b.next_incoming().is_none());
+    Ok(())
+}
+
+/// Two complete mailbox processes, no previous contacts, no payment route.
+/// A backlog of ordinary text and payment messages is not a request.
+#[test]
+fn invitation_between_strangers_uses_only_the_chat_relay() -> TestResult {
+    use fly_paycore_mailbox::{INVITATION_PREFIX, MESSAGE_PREFIX};
+
+    let (payments, chat) = (Relay::start()?, Relay::start()?);
+    let (alice, bob, carol) = (Keys::generate(), Keys::generate(), Keys::generate());
+    let (da, db, dc) = (Temp::new("invite-a")?, Temp::new("invite-b")?, Temp::new("invite-c")?);
+    let to = bob.public_key().to_bytes();
+    let ordinary = format!("{MESSAGE_PREFIX}hello");
+    let text = format!(r#"{INVITATION_PREFIX}{{"id":"test-private-request"}}"#);
+    let mut c = mailbox(&carol, &[&bob], &chat.url, &dc, timing())?;
+    let note = c.seal(&to, &ordinary).checked()?;
+    assert_eq!(c.publish_chat(&note), Published::Accepted);
+    let pay = c.seal(&to, S1).checked()?;
+    assert_eq!(c.publish(&pay), Published::Accepted);
+    assert!(c.seal(&to, &text).is_err());
+    assert!(c.seal(&to, &format!("{MESSAGE_PREFIX}{text}")).is_err());
+
+    let mut a = split_pipe(&alice, vec![], &da, &payments, &chat, false)?;
+    assert!(a.seal(&to, &ordinary).is_err());
+    let until = std::time::Instant::now().checked_add(Duration::from_secs(10)).checked()?;
+    loop {
+        let (ok, items) = a.invitation_step(false, Some((to, text.clone()))).checked()?;
+        assert!(items.is_empty());
+        if ok { break; }
+        assert!(std::time::Instant::now() < until, "no request receipt");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let stored = chat.stored()?;
+    assert_eq!(stored.len(), 3);
+    let request = stored.last().checked()?;
+    assert_eq!(request.tags.len(), 1);
+    assert!(!request.as_json().contains("test-private-request"));
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
+    let gift = rt.block_on(fly_nostr::nostr::verified_unwrap::unwrap_verified_sender(&bob, request)).checked()?;
+    assert_eq!(gift.sender, alice.public_key());
+    assert_eq!(gift.rumor.content, text);
+    let lifetime = gift.rumor.tags.expiration().checked()?.as_secs().saturating_sub(gift.rumor.created_at.as_secs());
+    assert!((604_798..=604_800).contains(&lifetime));
+
+    let mut b = split_pipe(&bob, vec![], &db, &payments, &chat, false)?;
+    assert_eq!(b.invitation_step(false, None).checked()?, (false, vec![]));
+    let until = std::time::Instant::now().checked_add(Duration::from_secs(10)).checked()?;
+    loop {
+        let (ok, items) = b.invitation_step(true, None).checked()?;
+        assert!(!ok);
+        if !items.is_empty() {
+            assert_eq!(items, vec![(alice.public_key().to_bytes(), text.clone())]);
+            break;
+        }
+        assert!(std::time::Instant::now() < until, "no authenticated request");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(b.next_incoming().is_none());
+    assert!(b.seal(&alice.public_key().to_bytes(), &ordinary).is_err());
+    assert_eq!(b.invitation_step(false, None).checked()?, (false, vec![]));
+    assert_eq!(payments.state.connections.load(Ordering::SeqCst), 0);
+    Ok(())
+}
+
+#[test]
+fn invitation_receipt_cannot_acknowledge_a_different_request() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let dir = Temp::new("invite-receipt")?;
+    let mut a = mailbox(&alice, &[], &relay.url, &dir, timing())?;
+    let to = bob.public_key().to_bytes();
+    for bad in [S1.to_string(), "GSTEXT1\nhello".to_string(), format!("gs-invite-v1:{{{S1}}}"),
+                format!("gs-invite-v1:{{{}}}", "a".repeat(2_000))] {
+        assert!(a.invitation_step(true, Some((to, bad))).is_err());
+    }
+    assert_eq!(relay.state.connections.load(Ordering::SeqCst), 0);
+
+    let first = r#"gs-invite-v1:{"id":1}"#.to_owned();
+    let second = r#"gs-invite-v1:{"id":2}"#.to_owned();
+    assert_eq!(a.invitation_step(true, Some((to, first))).checked()?, (false, vec![]));
+    let until = std::time::Instant::now().checked_add(Duration::from_secs(10)).checked()?;
+    while relay.stored()?.is_empty() {
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    // The first event was accepted, the new one cannot be.
+    relay.set(REFUSING);
+    while relay.state.publishes.load(Ordering::SeqCst) < 2 {
+        assert_eq!(a.invitation_step(true, Some((to, second.clone()))).checked()?, (false, vec![]));
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert_eq!(a.invitation_step(true, Some((to, second))).checked()?, (false, vec![]));
+    assert_eq!(a.invitation_step(false, None).checked()?, (false, vec![]));
+    Ok(())
+}
+
+#[test]
+fn invitation_retries_keep_the_same_encrypted_event_after_lost_ok() -> TestResult {
+    let relay = Relay::start()?;
+    relay.set(SILENT);
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let dir = Temp::new("invite-retry")?;
+    let quick = Timing { publish_timeout: Duration::from_millis(400), ..timing() };
+    let mut a = mailbox(&alice, &[], &relay.url, &dir, quick)?;
+    let item = (bob.public_key().to_bytes(), r#"gs-invite-v1:{"id":3}"#.to_owned());
+    let until = std::time::Instant::now().checked_add(Duration::from_secs(10)).checked()?;
+    loop {
+        let (ok, _) = a.invitation_step(false, Some(item.clone())).checked()?;
+        if ok { break; }
+        if !relay.stored()?.is_empty() {
+            relay.set(UP);
+        }
+        assert!(std::time::Instant::now() < until, "no retry after missing receipt");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(relay.state.publishes.load(Ordering::SeqCst) >= 2);
+    assert_eq!(relay.stored()?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn invitation_requires_an_inner_deadline_and_recipient_and_never_becomes_a_payment() -> TestResult {
+    use nostr_sdk::{EventBuilder, Kind, Tag, Timestamp};
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let dir = Temp::new("invite-input")?;
+    let text = r#"gs-invite-v1:{"id":"valid"}"#;
+    let bad = r#"gs-invite-v1:{"id":"bad"}"#;
+    let malformed = format!(r#"gs-invite-v1:{{"quoted":"{S1}"}}"#);
+    let now = Timestamp::now().as_secs();
+    let valid = now.saturating_add(600);
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
+    rt.block_on(async {
+        for (content, recipient, expiry) in [
+            (bad, bob.public_key(), None),
+            (bad, bob.public_key(), Some(now.saturating_sub(1))),
+            (bad, bob.public_key(), Some(now.saturating_add(700_000))),
+            (bad, alice.public_key(), Some(valid)),
+            (malformed.as_str(), bob.public_key(), Some(valid)),
+            (text, bob.public_key(), Some(valid)),
+        ] {
+            let mut rumor = EventBuilder::new(Kind::PrivateDirectMessage, content).tag(Tag::public_key(recipient));
+            if let Some(at) = expiry {
+                rumor = rumor.tag(Tag::expiration(Timestamp::from(at)));
+            }
+            let event = EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor.build(alice.public_key()), []).await.checked()?;
+            relay.state.events.lock().checked()?.push(event);
+        }
+        TestResult::Ok(())
+    })?;
+    let mut b = mailbox(&bob, &[&alice], &relay.url, &dir, timing())?;
+    let until = std::time::Instant::now().checked_add(Duration::from_secs(10)).checked()?;
+    loop {
+        let (_, items) = b.invitation_step(true, None).checked()?;
+        if !items.is_empty() {
+            assert_eq!(items, vec![(alice.public_key().to_bytes(), text.to_owned())]);
+            break;
+        }
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(b.next_incoming().is_none(), "payment armor inside a request reached the regular inbox");
     Ok(())
 }

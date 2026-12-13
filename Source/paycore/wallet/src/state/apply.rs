@@ -249,7 +249,7 @@ impl State {
                 }
                 Ok(())
             }
-            Event::ContactSet { key, name, address, glaux_invite } => {
+            Event::ContactSet { key, name, address, glaux_invite, chat_only } => {
                 let name_ok = !name.is_empty()
                     && name.len() <= crate::MAX_CONTACT_NAME
                     && !name.chars().any(char::is_control)
@@ -283,6 +283,7 @@ impl State {
                         name: name.clone(),
                         address: address.clone(),
                         glaux_invite: glaux_invite.clone(),
+                        chat_only: *chat_only || previous.is_some_and(|c| c.chat_only),
                         checked,
                     },
                 );

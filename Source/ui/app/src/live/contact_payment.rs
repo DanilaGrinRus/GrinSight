@@ -54,6 +54,7 @@ enum Progress {
     InNetwork,
     InBlock,
     DeliveryTor,
+    DeliveryIssue,
     BroadcastTor,
     CheckChain,
     Manual,
@@ -62,7 +63,7 @@ enum Progress {
 }
 
 impl Progress {
-    fn of(row: &SendRow, attempt: &mut Attempt, view: &View, now: Instant, uses_tor: bool) -> Option<Self> {
+    fn of(row: &SendRow, attempt: &mut Attempt, view: &View, now: Instant, via_nostr: bool) -> Option<Self> {
         if row.replaced_by.is_some() { return None; }
         match row.state.as_str() {
             "prepared" if row.session_expired => Some(Self::Expired),
@@ -73,9 +74,12 @@ impl Progress {
             "prepared" if attempt.rejected => Some(Self::Rejected),
             "prepared" if row.delivery.as_deref() == Some("relay_accepted") => Some(Self::Replying),
             "prepared" if matches!(row.delivery.as_deref(), Some("queued" | "waiting_relay" | "queue_busy" | "queue_full")) => {
-                let tor_unavailable = uses_tor && view.sync.answered && !view.transport_ready;
-                Some(if tor_unavailable && now.duration_since(attempt.created) >= DELIVERY_WAIT {
+                let delayed = now.duration_since(attempt.created) >= DELIVERY_WAIT;
+                Some(if delayed && via_nostr && view.sync.tor_delivery_failed() {
                     Self::DeliveryTor
+                } else if delayed && view.sync.answered && !view.transport_ready
+                    && via_nostr {
+                    Self::DeliveryIssue
                 } else {
                     Self::Queued
                 })
@@ -113,6 +117,8 @@ impl Progress {
             Self::Queued | Self::Replying => fill(
                 tr("Keep the wallet unlocked until {} replies: otherwise the reply cannot be signed.",
                    "Не запирайте кошелёк, пока {} не ответит: без этого ответ не подписать."), &[who]),
+            Self::DeliveryIssue => tr("Delivery is delayed. Check Nostr in Problems. The funds remain reserved.",
+                                      "Доставка задерживается. Проверьте Nostr в «Неполадках». Сумма остаётся в резерве.").into(),
             Self::DeliveryTor => tr("Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved.",
                                      "Не доставлено: Tor не подключается. Платёж ждёт в очереди, деньги в резерве.").into(),
             Self::BroadcastTor => tr("Signed but not sent to the network: Tor is not connecting. The wallet keeps trying.",
@@ -136,7 +142,7 @@ impl Progress {
             _ => tr("Payment", "Платёж").to_owned(),
         };
         let step = match self {
-            Self::Queued => 1,
+            Self::Queued | Self::DeliveryIssue => 1,
             Self::Replying => 2,
             Self::Signing | Self::Broadcasting | Self::InNetwork | Self::CheckChain | Self::Manual | Self::Rejected => 3,
             Self::InBlock => 4,
@@ -148,7 +154,7 @@ impl Progress {
             who: who.into(),
             status: status.into(),
             amount: format!("−{} GRIN", amount(row.amount)).into(),
-            sent: if self == Self::Queued { queued } else { sent }.into(),
+            sent: if matches!(self, Self::Queued | Self::DeliveryIssue) { queued } else { sent }.into(),
             route: route.into(),
             replying: replying.into(),
             signing: signing.into(),
@@ -157,13 +163,13 @@ impl Progress {
             warning: warning.into(),
             bridges: matches!(self, Self::DeliveryTor | Self::BroadcastTor | Self::CheckChain),
             nostr_direct: self == Self::DeliveryTor,
-            pass_text: matches!(self, Self::DeliveryTor | Self::Rejected),
+            pass_text: matches!(self, Self::DeliveryTor | Self::DeliveryIssue | Self::Rejected),
             send_direct: self == Self::BroadcastTor,
             sign: self == Self::Manual,
             retry: self == Self::Expired && retry_available,
             cancel_expired: self == Self::Expired,
             can_cancel,
-            reserve_note: !matches!(self, Self::Expired | Self::InBlock | Self::DeliveryTor),
+            reserve_note: !matches!(self, Self::Expired | Self::InBlock | Self::DeliveryTor | Self::DeliveryIssue),
         }
     }
 }
@@ -180,16 +186,16 @@ pub(super) fn cards(f: &mut Flow, view: &View, time: u64) -> Vec<ContactPayment>
         }
         if !expired && !tracked.contains_key(&row.op) { continue; }
         let contact = f.contacts.iter().find(|contact| contact.key == *key);
-        let (route, uses_tor) = if contact.is_some_and(|contact| contact.glaux) {
+        let (route, via_nostr) = if contact.is_some_and(|contact| contact.glaux) {
             ("GlauxMail", false)
         } else {
-            ("Nostr", !view.sync.nostr_off && !view.sync.direct_chat && !view.sync.socks_chat)
+            ("Nostr", !view.sync.nostr_off)
         };
         let who = payee(f, row);
         if expired {
             cards.push(Progress::Expired.card(row, &who, route, "", contact.is_some()));
         } else if let Some(attempt) = tracked.get_mut(&row.op) {
-            if let Some(progress) = Progress::of(row, attempt, view, now, uses_tor) {
+            if let Some(progress) = Progress::of(row, attempt, view, now, via_nostr) {
                 let time = when(attempt.started_at, time);
                 cards.push(progress.card(row, &who, route, &time, false));
             } else {
@@ -298,7 +304,8 @@ fn reopening_the_window_recovers_the_queued_payment_and_its_wait_time() -> crate
     assert_eq!(restored.len(), 1);
     let card = restored.first().checked()?;
     assert_eq!(card.op.as_str(), "auto-op");
-    assert!(card.bridges && card.nostr_direct && card.pass_text);
+    assert!(!card.bridges && !card.nostr_direct && card.pass_text);
+    assert!(!card.warning.is_empty());
     Ok(())
 }
 
@@ -309,6 +316,16 @@ fn progress_distinguishes_the_relay_tip_and_chain_receipts() -> crate::checked::
     let mut attempt = Attempt::new();
     let time = attempt.created.checked_add(DELIVERY_WAIT).checked()?;
     let mut view = View { sync: crate::sync::Facts { answered: true, ..crate::sync::Facts::default() }, ..View::default() };
+    view.sync.transport.configured = true;
+    view.sync.transport.phase = "ready".into();
+    view.sync.transport.problem = "Payments: relay refused".into();
+    view.sync.problem_channel = "payments".into();
+    assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::DeliveryIssue));
+    let failed = Progress::DeliveryIssue.card(&row, "A", "Nostr", "", false);
+    assert!(!failed.bridges && !failed.nostr_direct && failed.pass_text);
+    view.sync.transport.phase = "down".into();
+    view.sync.transport.problem.clear();
+    view.sync.onion.phase = "failed".into();
     assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::DeliveryTor));
     assert_eq!(Progress::of(&row, &mut attempt, &view, time, false), Some(Progress::Queued));
     row.delivery = Some("relay_accepted".into());

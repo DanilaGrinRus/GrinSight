@@ -1,0 +1,705 @@
+//! A profile's pre-contact inbox. A request is never an ordinary message.
+#[cfg(test)]
+mod tests;
+mod wire;
+
+use crate::{
+    bad_params,
+    module_file::ModuleFile,
+    profile::{Network, Secrets},
+    profile_io,
+    session::{HostBridge, Places},
+    HostFail,
+};
+use fly_paycore_mailbox::{invitation_frame, Invitation, INVITATION_PREFIX};
+use fly_paycore_wallet::{npub_decode, npub_encode};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+use wire::{decode_address, encode_address, peer_key, random_id, valid_name, Packet, TTL};
+type Key = [u8; 32];
+// Older snapshots have a fixed ten-use code. Only newly issued codes
+// default to a single use. Unlimited is a distinct, explicit choice.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+enum CardLimit {
+    Count(std::num::NonZeroU32),
+    Unlimited,
+}
+
+impl Default for CardLimit {
+    fn default() -> Self {
+        Self::Count(std::num::NonZeroU32::MIN)
+    }
+}
+
+const MAX_SEPARATE: usize = 128;
+
+#[derive(Clone, Serialize, Deserialize)]
+struct SeparateCard {
+    handle: String,
+    code: String,
+    limit: CardLimit,
+    used: u64,
+}
+
+enum Admission {
+    Open,
+    Separate(usize),
+}
+
+impl CardLimit {
+    fn read(limit: &Value) -> Result<Self, HostFail> {
+        if limit.as_str() == Some("unlimited") {
+            return Ok(Self::Unlimited);
+        }
+        limit
+            .as_u64()
+            .filter(|n| *n <= i32::MAX as u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .and_then(std::num::NonZeroU32::new)
+            .map(Self::Count)
+            .ok_or_else(|| bad_params("limit"))
+    }
+
+    fn remaining(self, used: u64) -> Option<u64> {
+        match self {
+            Self::Count(n) => Some(u64::from(n.get()).saturating_sub(used)),
+            Self::Unlimited => None,
+        }
+    }
+
+    fn value(self) -> Value {
+        match self {
+            Self::Count(n) => json!(n),
+            Self::Unlimited => json!("unlimited"),
+        }
+    }
+}
+
+fn legacy_limit() -> CardLimit {
+    CardLimit::Count(std::num::NonZeroU32::new(10).unwrap_or(std::num::NonZeroU32::MIN))
+}
+
+pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
+    profile.join(format!("requests-{}", hex::encode(instance)))
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    Off,
+    #[default]
+    Card,
+    Any,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+enum Phase {
+    Incoming,
+    Approving,
+    Receipt,
+    Closed,
+    Queued,
+    Sent,
+    Completing,
+    Accepted,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Item {
+    peer: Key,
+    // Unique local handle. Two different senders can choose the same wire ID.
+    handle: String,
+    packet: Packet,
+    name: String,
+    address: String,
+    phase: Phase,
+}
+
+impl Item {
+    fn outbound(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::Queued | Phase::Sent | Phase::Completing | Phase::Accepted
+        )
+    }
+    fn close(&mut self) {
+        self.phase = Phase::Closed;
+        self.packet = self.packet.receipt();
+        self.name.clear();
+        self.address.clear();
+    }
+}
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+struct Saved {
+    owner: Key,
+    mode: Mode,
+    // A generation invalidates stale issuance requests. It never admits an incoming packet.
+    #[serde(default)]
+    epoch: String,
+    // Only read on import of the earlier encrypted format.
+    #[serde(default, rename = "code", skip_serializing)]
+    legacy_code: String,
+    #[serde(default, rename = "card_used", skip_serializing)]
+    legacy_used: u64,
+    #[serde(default = "legacy_limit", rename = "card_limit", skip_serializing)]
+    legacy_cap: CardLimit,
+    #[serde(default)]
+    separate: Vec<SeparateCard>,
+    blocked: BTreeSet<Key>,
+    items: Vec<Item>,
+    since: u64,
+}
+
+fn npub(key: &Key) -> Result<String, HostFail> {
+    npub_encode(key).map_err(|_| bad_params("npub"))
+}
+
+impl Saved {
+    fn upgrade_cards(&mut self) -> Result<(), HostFail> {
+        if self.mode != Mode::Card || !self.epoch.is_empty() {
+            return Ok(());
+        }
+        self.epoch = random_id()?;
+        if !self.legacy_code.is_empty() {
+            self.separate.push(SeparateCard {
+                handle: random_id()?,
+                code: std::mem::take(&mut self.legacy_code),
+                limit: self.legacy_cap,
+                used: self.legacy_used,
+            });
+        }
+        Ok(())
+    }
+
+    fn issue(&mut self, args: &Value) -> Result<Value, HostFail> {
+        if self.mode != Mode::Card || self.epoch.is_empty() || field(args, "epoch") != self.epoch {
+            return Err(bad_params("epoch"));
+        }
+        let card = SeparateCard {
+            handle: random_id()?,
+            code: random_id()?,
+            limit: args
+                .get("limit")
+                .map(CardLimit::read)
+                .transpose()?
+                .unwrap_or_default(),
+            used: 0,
+        };
+        if self.separate.len() >= MAX_SEPARATE {
+            let i = self
+                .separate
+                .iter()
+                .position(|c| c.limit.remaining(c.used) == Some(0))
+                .ok_or_else(|| bad_params("card capacity"))?;
+            self.separate.remove(i);
+        }
+        let issued = json!({"id":card.handle,"code":card.code});
+        self.separate.push(card);
+        Ok(issued)
+    }
+
+    fn set_limit(&mut self, args: &Value) -> Result<(), HostFail> {
+        let code = field(args, "code");
+        if self.mode != Mode::Card || code.is_empty() || args.get("scope").is_some() {
+            return Err(bad_params("code"));
+        }
+        let card = self
+            .separate
+            .iter_mut()
+            .find(|c| c.code == code)
+            .ok_or_else(|| bad_params("code"))?;
+        card.limit = CardLimit::read(&args["limit"])?;
+        Ok(())
+    }
+
+    fn status(&self) -> Result<Value, HostFail> {
+        let mut incoming = Vec::new();
+        let mut outgoing = Vec::new();
+        for item in &self.items {
+            if item.phase == Phase::Incoming {
+                incoming.push(json!({"id":item.handle,"npub":npub(&item.peer)?,"name":item.name,"address":item.address,"text":item.packet.text}));
+            } else if item.outbound() {
+                let state = match item.phase {
+                    Phase::Queued => "queued",
+                    Phase::Accepted => "accepted",
+                    _ => "sent",
+                };
+                outgoing.push(json!({"npub":npub(&item.peer)?,"state":state}));
+            }
+        }
+        let blocked = self
+            .blocked
+            .iter()
+            .map(npub)
+            .collect::<Result<Vec<_>, _>>()?;
+        let cards: Vec<_> = self.separate.iter().map(|c| json!({
+            "id":c.handle, "limit":c.limit.value(), "used":c.used, "remaining":c.limit.remaining(c.used)
+        })).collect();
+        Ok(json!({
+            "mode":self.mode, "epoch":self.epoch, "cards":cards,
+            "cards_full":self.separate.len() >= MAX_SEPARATE && self.separate.iter().all(|c| c.limit.remaining(c.used) != Some(0)),
+            "incoming":incoming, "outgoing":outgoing,
+            "blocked":blocked, "ready":true
+        }))
+    }
+
+    fn receive(&mut self, net: Network, (from, text): Invitation, now: u64) -> Option<()> {
+        if from == self.owner || self.blocked.contains(&from) {
+            return None;
+        }
+        let p = Packet::read(&text, net, now)?;
+        if p.accept {
+            let item = self.items.iter_mut().find(|i| {
+                i.peer == from
+                    && i.packet.id == p.id
+                    && i.packet.at == p.at
+                    && matches!(i.phase, Phase::Sent | Phase::Queued)
+            })?;
+            item.phase = Phase::Completing;
+            return Some(());
+        }
+        // Keep tombstones until the original packet expires. Never evict an
+        // unexpired decision to make room for a stranger.
+        if p.at < self.since
+            || self.items.len() >= 512
+            || self
+                .items
+                .iter()
+                .filter(|i| i.phase == Phase::Incoming)
+                .count()
+                >= 64
+            || self.items.iter().any(|i| {
+                i.peer == from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id)
+            })
+        {
+            return None;
+        }
+        let admission = p.admits(self, net, from)?;
+        let handle = random_id().ok()?;
+        match admission {
+            Admission::Open => (),
+            Admission::Separate(index) => {
+                let card = self.separate.get_mut(index)?;
+                card.used = card.used.saturating_add(1);
+            }
+        }
+        self.items.push(Item {
+            peer: from,
+            handle,
+            name: p.name.clone(),
+            address: p.address.clone(),
+            packet: p,
+            phase: Phase::Incoming,
+        });
+        Some(())
+    }
+
+    fn send(
+        &mut self,
+        net: Network,
+        bridge: &HostBridge,
+        args: &Value,
+        now: u64,
+    ) -> Result<(), HostFail> {
+        let to = peer_key(field(args, "npub"))?;
+        if to == self.owner
+            || self.blocked.contains(&to)
+            || self.items.len() >= 544
+            || self.items.iter().filter(|i| i.outbound()).count() >= 32
+            || self.items.iter().any(|i| i.peer == to && i.outbound())
+        {
+            return Err(bad_params("recipient"));
+        }
+        let address = field(args, "address");
+        if !address.is_empty() && decode_address(net, address).is_none() {
+            return Err(bad_params("address"));
+        }
+        let alias = field(args, "alias").trim();
+        let name = if alias.is_empty() {
+            npub(&to)?
+        } else if valid_name(alias) {
+            alias.to_owned()
+        } else {
+            return Err(bad_params("alias"));
+        };
+        let own = if args["share_address"] == true {
+            encode_address(
+                net,
+                bridge
+                    .core()
+                    .receive_address()
+                    .map_err(|_| bad_params("address"))?,
+            )?
+        } else {
+            String::new()
+        };
+        let mut p = Packet {
+            network: net.name().into(),
+            id: random_id()?,
+            at: now,
+            accept: false,
+            name: field(args, "name").trim().into(),
+            text: field(args, "text").trim().into(),
+            address: own,
+            tag: String::new(),
+            work: 0,
+        };
+        p.prepare(net, field(args, "code"), self.owner, to)?;
+        self.items.push(Item {
+            peer: to,
+            handle: random_id()?,
+            name,
+            address: address.into(),
+            packet: p,
+            phase: Phase::Queued,
+        });
+        Ok(())
+    }
+
+    fn decide(&mut self, id: &str, action: &str) -> Result<(), HostFail> {
+        let item = self
+            .items
+            .iter_mut()
+            .find(|i| i.handle == id && i.phase == Phase::Incoming)
+            .ok_or_else(|| bad_params("id"))?;
+        match action {
+            "accept" => item.phase = Phase::Approving,
+            "block" => {
+                let peer = item.peer;
+                if self.blocked.len() >= 256 {
+                    return Err(bad_params("blocked"));
+                }
+                self.blocked.insert(peer);
+                for i in self.items.iter_mut().filter(|i| i.peer == peer) {
+                    i.close()
+                }
+            }
+            _ => item.close(),
+        }
+        Ok(())
+    }
+
+    fn change_mode(&mut self, mode: Mode, now: u64) -> Result<(), HostFail> {
+        let rotating = mode == Mode::Card && self.mode == Mode::Card;
+        self.mode = mode;
+        self.epoch = if mode == Mode::Card {
+            random_id()?
+        } else {
+            String::new()
+        };
+        self.since = now;
+        self.legacy_code.clear();
+        self.separate.clear();
+        // Renewing access to the inbox must not discard its contents.
+        if rotating {
+            return Ok(());
+        }
+        for i in &mut self.items {
+            if i.phase == Phase::Incoming {
+                i.close()
+            }
+        }
+        Ok(())
+    }
+}
+
+fn field<'a>(args: &'a Value, key: &str) -> &'a str {
+    args[key].as_str().unwrap_or("")
+}
+
+pub(super) struct Service {
+    file: Option<ModuleFile>,
+    net: Network,
+    saved: Option<Saved>,
+    last: Option<Instant>,
+    active: bool,
+    cursor: usize,
+    attempt: Option<(String, Instant)>,
+}
+
+impl Service {
+    pub fn new(places: &Places, secrets: &Secrets) -> Self {
+        let file = ModuleFile::new(
+            directory(&places.profile, &secrets.instance),
+            &secrets.root,
+            b"GrinSight chat requests v1",
+            1 << 20,
+        )
+        .ok();
+        Self {
+            file,
+            net: secrets.network,
+            saved: None,
+            last: None,
+            active: false,
+            cursor: 0,
+            attempt: None,
+        }
+    }
+    fn state(&self) -> Result<&Saved, HostFail> {
+        self.saved
+            .as_ref()
+            .ok_or_else(|| bad_params("request store"))
+    }
+
+    fn save(&mut self, draft: Saved) -> Result<(), HostFail> {
+        let file = self
+            .file
+            .as_ref()
+            .ok_or_else(|| bad_params("request store"))?;
+        if let Err(error) = file.save(&draft) {
+            // A directory sync can fail after replacement. Reload before
+            // allowing another request against a potentially stale count.
+            self.saved = None;
+            return Err(profile_io(error));
+        }
+        self.saved = Some(draft);
+        Ok(())
+    }
+
+    fn refresh(&mut self, bridge: &HostBridge, now: u64) -> Result<bool, HostFail> {
+        let Some(id) = bridge.core().identity() else {
+            self.saved = None;
+            return Ok(false);
+        };
+        if self.saved.is_none() {
+            self.saved = Some(
+                self.file
+                    .as_ref()
+                    .ok_or_else(|| bad_params("request store"))?
+                    .load()
+                    .map_err(profile_io)?,
+            );
+        }
+        let s = self.state()?;
+        if s.owner != id.public {
+            let mut fresh = Saved {
+                owner: id.public,
+                mode: s.mode,
+                blocked: s.blocked.clone(),
+                ..Saved::default()
+            };
+            fresh.change_mode(fresh.mode, if s.owner == [0; 32] { 0 } else { now })?;
+            self.save(fresh)?;
+        } else if s.mode == Mode::Card && s.epoch.is_empty() {
+            let mut migrated = s.clone();
+            migrated.upgrade_cards()?;
+            self.save(migrated)?;
+        }
+        let s = self.state()?;
+        if s.items
+            .iter()
+            .any(|i| i.packet.at.saturating_add(TTL) <= now)
+        {
+            let mut draft = s.clone();
+            draft
+                .items
+                .retain(|i| i.packet.at.saturating_add(TTL) > now);
+            self.save(draft)?;
+        }
+        Ok(true)
+    }
+
+    // The approval intent is durable before touching the contact journal.
+    // Adding an existing key is a no-op, including after a crash between writes.
+    fn finish(&mut self, bridge: &mut HostBridge) -> Result<(), HostFail> {
+        let s = self.state()?;
+        if !s
+            .items
+            .iter()
+            .any(|i| matches!(i.phase, Phase::Approving | Phase::Completing))
+        {
+            return Ok(());
+        }
+        let mut draft = s.clone();
+        let mut failed = false;
+        let mut changed = false;
+        for i in draft
+            .items
+            .iter_mut()
+            .filter(|i| matches!(i.phase, Phase::Approving | Phase::Completing))
+        {
+            let mut params = json!({"key":hex::encode(i.peer),"name":i.name,"chat_only":true});
+            if !i.address.is_empty() {
+                params["address"] = hex::encode(
+                    decode_address(self.net, &i.address).ok_or_else(|| bad_params("address"))?,
+                )
+                .into();
+            }
+            let req =
+                json!({"jsonrpc":"2.0","method":"paycore.contacts.add","id":1,"params":params});
+            let response: Value = serde_json::from_str(&bridge.call(&req.to_string()))
+                .map_err(|_| bad_params("contact"))?;
+            if !response["result"]["added"].is_boolean() {
+                // No receipt on failure (e.g. a full address book). Let the
+                // recipient retry or decline instead of losing the item.
+                if i.phase == Phase::Approving {
+                    i.phase = Phase::Incoming;
+                    changed = true;
+                    failed = true;
+                }
+                continue;
+            }
+            i.phase = if i.phase == Phase::Approving {
+                Phase::Receipt
+            } else {
+                Phase::Accepted
+            };
+            i.packet = i.packet.receipt();
+            changed = true;
+        }
+        if changed {
+            self.save(draft)?
+        }
+        if failed {
+            return Err(bad_params("contact"));
+        }
+        Ok(())
+    }
+
+    pub fn call(
+        &mut self,
+        bridge: &mut HostBridge,
+        args: Value,
+        now: u64,
+    ) -> Result<Value, HostFail> {
+        let action = field(&args, "action");
+        if !self.refresh(bridge, now)? {
+            if action == "status" {
+                return Ok(
+                    json!({"mode":"off","epoch":"","cards":[],"incoming":[],"outgoing":[],"blocked":[],"ready":false}),
+                );
+            }
+            return Err(bad_params("identity"));
+        }
+        if action == "status" {
+            return self.state()?.status();
+        }
+        let mut d = self.state()?.clone();
+        let mut issued = None;
+        match action {
+            "send" => d.send(self.net, bridge, &args, now)?,
+            "issue" => issued = Some(d.issue(&args)?),
+            "limit" => d.set_limit(&args)?,
+            "mode" => {
+                let mode =
+                    serde_json::from_value(args["mode"].clone()).map_err(|_| bad_params("mode"))?;
+                if mode != d.mode {
+                    d.change_mode(mode, now)?
+                }
+            }
+            "rotate" if d.mode == Mode::Card => d.change_mode(Mode::Card, now)?,
+            "unblock" => {
+                d.blocked.remove(&peer_key(field(&args, "npub"))?);
+            }
+            "accept" | "decline" | "block" => d.decide(field(&args, "id"), action)?,
+            _ => return Err(bad_params("action")),
+        }
+        self.save(d)?;
+        self.last = None;
+        if action == "accept" {
+            self.finish(bridge)?
+        }
+        let mut status = self.state()?.status()?;
+        if let Some(card) = issued {
+            status["issued"] = card;
+        }
+        Ok(status)
+    }
+
+    fn outgoing(&self) -> Option<(usize, Invitation)> {
+        let s = self.saved.as_ref()?;
+        let mut pending = s
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| matches!(i.phase, Phase::Queued | Phase::Receipt));
+        let (idx, i) = pending
+            .clone()
+            .find(|(n, _)| *n >= self.cursor)
+            .or_else(|| pending.next())?;
+        Some((idx, (i.peer, i.packet.encode().ok()?)))
+    }
+
+    fn step(&mut self, bridge: &mut HostBridge, now: u64) -> Result<(), HostFail> {
+        if !self.refresh(bridge, now)? {
+            return Ok(());
+        }
+        let _ = self.finish(bridge);
+        let s = self.state()?;
+        let listen = s.mode != Mode::Off
+            || s.items
+                .iter()
+                .any(|i| matches!(i.phase, Phase::Queued | Phase::Sent));
+        let pending = self.outgoing();
+        let index = pending.as_ref().map(|(idx, _)| *idx);
+        if let Some(i) = index.and_then(|n| s.items.get(n)) {
+            if !self.attempt.as_ref().is_some_and(|(id, _)| id == &i.handle) {
+                self.attempt = Some((i.handle.clone(), Instant::now()));
+            }
+        } else {
+            self.attempt = None
+        }
+        if !listen && index.is_none() && !self.active {
+            return Ok(());
+        }
+        let Ok((accepted, incoming)) = bridge.invitation_step(listen, pending.map(|(_, p)| p))
+        else {
+            return Ok(());
+        };
+        self.active = listen || index.is_some();
+        // Keep the packet stable while a worker waits for its relay receipt.
+        if accepted
+            || self
+                .attempt
+                .as_ref()
+                .is_some_and(|(_, t)| t.elapsed() >= Duration::from_secs(90))
+        {
+            if let Some(n) = index {
+                self.cursor = n.saturating_add(1)
+            }
+            self.attempt = None;
+        }
+        if !accepted && incoming.is_empty() {
+            return Ok(());
+        }
+        let mut d = self.state()?.clone();
+        let mut changed = false;
+        if let Some(i) = index.filter(|_| accepted).and_then(|n| d.items.get_mut(n)) {
+            if i.phase == Phase::Receipt {
+                i.close()
+            } else {
+                i.phase = Phase::Sent
+            }
+            changed = true;
+        }
+        for packet in incoming {
+            changed |= d.receive(self.net, packet, now).is_some()
+        }
+        if changed {
+            self.save(d)?;
+            self.finish(bridge)?
+        }
+        Ok(())
+    }
+
+    pub fn poll(&mut self, bridge: &mut HostBridge, now: u64) {
+        if self
+            .last
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(1))
+        {
+            return;
+        }
+        self.last = Some(Instant::now());
+        if self.step(bridge, now).is_err() && self.active {
+            let _ = bridge.invitation_step(false, None);
+            self.active = false;
+        }
+    }
+}

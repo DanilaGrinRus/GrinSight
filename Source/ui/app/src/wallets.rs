@@ -69,14 +69,55 @@ fn network_of(profile: &Path) -> Option<String> {
     }
 }
 
-/// Only a missing or empty directory is available for a new wallet. A
-/// journal without its profile.json still belongs to the existing wallet.
-fn vacant(profile: &Path) -> bool {
+/// The host retains its publication lock across removal and creation.
+/// Any other entry (including a journal without its profile) still owns
+/// the number. Restoring by directory rename needs a truly empty target.
+fn vacant(profile: &Path, allow_lock: bool) -> bool {
     match std::fs::symlink_metadata(profile) {
         Err(error) => error.kind() == std::io::ErrorKind::NotFound,
-        Ok(meta) if meta.is_dir() => std::fs::read_dir(profile).is_ok_and(|mut entries| entries.next().is_none()),
+        Ok(meta) if meta.is_dir() => std::fs::read_dir(profile).is_ok_and(|mut entries| {
+            let Some(entry) = entries.next() else { return true };
+            allow_lock && entry.is_ok_and(|entry| {
+                entry.file_name() == "profile.publish.lock"
+                    && std::fs::symlink_metadata(entry.path()).is_ok_and(|m| m.is_file() && m.len() == 0)
+            }) && entries.next().is_none()
+        }),
         Ok(_) => false,
     }
+}
+
+/// Older hosts could leave sender metadata behind after deleting a wallet.
+/// Hide only this exact residue. Never erase it or make the slot reusable:
+/// free() and archive restoration still require a vacant directory.
+fn sender_residue_only(profile: &Path) -> bool {
+    if !std::fs::symlink_metadata(profile).is_ok_and(|m| m.is_dir()) { return false; }
+    let Ok(entries) = std::fs::read_dir(profile) else { return false };
+    let mut sender_dir = false;
+    for entry in entries {
+        let Ok(entry) = entry else { return false };
+        let name = entry.file_name();
+        if name == "profile.publish.lock" {
+            if !std::fs::symlink_metadata(entry.path()).is_ok_and(|m| m.is_file() && m.len() == 0) { return false; }
+            continue;
+        }
+        let Some(id) = name.to_str().and_then(|name| name.strip_prefix("senders-")) else { return false };
+        if sender_dir || id.len() != 32 || !id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+            return false;
+        }
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) { return false; }
+        let Ok(mut files) = std::fs::read_dir(entry.path()) else { return false };
+        if !files.all(|f| f.is_ok_and(|f| f.file_name() == "state.bin" && f.file_type().is_ok_and(|kind| kind.is_file()))) {
+            return false;
+        }
+        sender_dir = true;
+    }
+    sender_dir
+}
+
+/// Recheck the destination before showing the password prompt and before
+/// locking the current wallet. Another instance can remove a listed wallet.
+pub(crate) fn can_open(number: u32) -> bool {
+    first().and_then(|base| folder(&base, number)).and_then(|path| network_of(&path)).is_some()
 }
 
 /// The wallets that exist, in order.
@@ -84,27 +125,44 @@ pub(crate) fn list(first: &Path) -> Vec<Slot> {
     (1..=MOST)
         .filter_map(|number| {
             let path = folder(first, number)?;
-            (!vacant(&path)).then(|| Slot { number, network: network_of(&path) })
+            if vacant(&path, true) { return None; }
+            let network = network_of(&path);
+            if network.is_none() && sender_residue_only(&path) { return None; }
+            Some(Slot { number, network })
         })
         .collect()
 }
 
 /// The lowest number no wallet has yet.
 pub(crate) fn free(first: &Path) -> Option<u32> {
-    (1..=MOST).find(|number| folder(first, *number).is_some_and(|dir| vacant(&dir)))
+    first_vacant(first, true)
+}
+
+fn first_vacant(first: &Path, allow_lock: bool) -> Option<u32> {
+    (1..=MOST).find(|number| folder(first, *number).is_some_and(|dir| {
+        vacant(&dir, allow_lock) && (*number != 1 || !crate::app_layout::ProfileSearch::is_collection_anchor(&dir))
+    }))
 }
 
 /// The number written down; the first wallet when nothing usable is.
 pub(crate) fn chosen(first: &Path) -> u32 {
-    let Some(file) = first.parent().map(|dir| dir.join(CHOICE)) else { return 1 };
+    saved_choice(first).unwrap_or(1)
+}
+
+pub(crate) fn saved_choice(first: &Path) -> Option<u32> {
+    let file = first.parent()?.join(CHOICE);
     let small = std::fs::symlink_metadata(&file).is_ok_and(|meta| meta.is_file() && meta.len() <= 8);
     if !small {
-        return 1;
+        return None;
     }
     std::fs::read_to_string(file).ok()
-        .and_then(|text| text.trim().parse::<u32>().ok())
+        .and_then(|text| {
+            // Keep the window and Android's WalletChoice on the same profile.
+            let digits = text.trim_matches(|c: char| c.is_ascii_whitespace());
+            if digits.len() > 2 || !digits.bytes().all(|b| b.is_ascii_digit()) { return None; }
+            digits.parse::<u32>().ok()
+        })
         .filter(|number| (1..=MOST).contains(number))
-        .unwrap_or(1)
 }
 
 /// Write the choice down, whole or not at all.
@@ -257,6 +315,52 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn only_the_retained_host_lock_is_not_a_second_wallet() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let first = root.path().join("profile");
+        let second = root.path().join("profile-2");
+        make(&first, "test")?;
+        make(&second, "test")?;
+        let lock = second.join("profile.publish.lock");
+        std::fs::write(&lock, b"")?;
+        assert_eq!(list(&first).len(), 2);
+        std::fs::remove_file(second.join("profile.json"))?;
+        assert_eq!(list(&first), vec![Slot { number: 1, network: Some("test".into()) }]);
+        assert_eq!(free(&first), Some(2));
+        assert!(!vacant(&second, false));
+        assert!(lock.is_file());
+        std::fs::write(&lock, b"unexpected")?;
+        assert_eq!(free(&first), Some(3));
+        std::fs::write(lock, b"")?;
+        std::fs::create_dir(second.join("wallet-orphan"))?;
+        assert_eq!(list(&first).get(1), Some(&Slot { number: 2, network: None }));
+        assert_eq!(free(&first), Some(3));
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_sender_residue_is_hidden_but_not_vacant() -> std::io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let first = root.path().join("profile");
+        let second = root.path().join("profile-2");
+        let senders = second.join(format!("senders-{}", "a1".repeat(16)));
+        make(&first, "test")?;
+        std::fs::create_dir_all(&senders)?;
+        std::fs::write(second.join("profile.publish.lock"), b"")?;
+        std::fs::write(senders.join("state.bin"), b"fixture")?;
+        assert_eq!(list(&first), vec![Slot { number: 1, network: Some("test".into()) }]);
+        assert_eq!(free(&first), Some(3));
+        assert!(!vacant(&second, false));
+        assert!(senders.join("state.bin").is_file());
+        std::fs::write(second.join("profile.json"), b"{")?;
+        assert_eq!(list(&first).get(1), Some(&Slot { number: 2, network: None }));
+        std::fs::remove_file(second.join("profile.json"))?;
+        std::fs::create_dir(second.join("wallet-orphan"))?;
+        assert_eq!(list(&first).get(1), Some(&Slot { number: 2, network: None }));
+        Ok(())
+    }
+
     /// 0.5.3: a name is kept per number, cleaned to one short line; an empty
     /// one takes it away; a broken file names nobody; the folders keep their numbers.
     #[test]
@@ -289,10 +393,13 @@ mod tests {
         assert_eq!(chosen(&first), 3);
         assert!(choose(&first, 0).is_err() && choose(&first, MOST + 1).is_err());
         assert_eq!(chosen(&first), 3);
-        for wrong in ["0", "21", "-2", "../x", "2 2", "", "999999999"] {
+        for wrong in ["0", "21", "-2", "+2", "002", "2\0", "../x", "2 2", "", "999999999"] {
             std::fs::write(root.path().join(CHOICE), wrong)?;
+            assert!(saved_choice(&first).is_none());
             assert_eq!(chosen(&first), 1, "{wrong:?}");
         }
+        std::fs::write(root.path().join(CHOICE), "02\r\n")?;
+        assert_eq!(chosen(&first), 2);
         std::fs::write(root.path().join(CHOICE), " 2\n")?;
         assert_eq!(chosen(&first), 2);
         assert_eq!(std::fs::read_dir(root.path())?.count(), 1, "no temporary file is left behind");
@@ -396,7 +503,9 @@ pub(crate) fn bring_back(first: &Path, wallet: &Path) -> std::io::Result<u32> {
     if !inside || network_of(wallet).is_none() {
         return Err(std::io::ErrorKind::InvalidInput.into());
     }
-    let number = free(first).ok_or(std::io::ErrorKind::StorageFull)?;
+    // Do not unlink the host lock to make room for a directory rename.
+    let number = first_vacant(first, false)
+        .ok_or(std::io::ErrorKind::StorageFull)?;
     let target = folder(first, number).ok_or(std::io::ErrorKind::InvalidInput)?;
     if target.exists() {
         // an empty folder of a free number goes, so that the rename lands

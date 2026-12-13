@@ -28,6 +28,13 @@ pub(super) fn wire(app: &App) {
         let key = with(|f| f.chat.clone()).unwrap_or_default();
         for_contact(&app, &key);
     });
+    // 0.5.3B: a contact chosen in Receive by its place in the list
+    let weak = app.as_weak();
+    app.global::<crate::ui::InvoiceFor>().on_choose(move |index| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(key) = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).map(|c| c.key.clone()))) else { return };
+        for_contact(&app, &key);
+    });
     let weak = app.as_weak();
     app.global::<crate::ui::InvoiceFor>().on_issue(move |typed| {
         let Some(app) = weak.upgrade() else { return };

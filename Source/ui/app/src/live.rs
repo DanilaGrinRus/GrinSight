@@ -61,12 +61,15 @@ mod apply_view;
 mod chat;
 mod sheets;
 mod more;
+mod password_change;
 mod network;
 mod wallet_open;
 mod host;
 mod command_bar;
 mod new_wallet;
 mod groups;
+mod chat_requests;
+mod notices;
 pub(crate) use self::messages::*;
 use self::view::*;
 pub(crate) use self::chain_status::*;
@@ -120,6 +123,11 @@ pub struct Live {
 }
 
 thread_local! {
+    /// 0.5.3B: the contact just added, whose check code is compared once it is in the list
+    static COMPARE_NEXT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+thread_local! {
     /// The wallet process of this window; replaced when it is started again
     /// with other arguments, dropped (and so locked) with the window.
     static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
@@ -127,7 +135,7 @@ thread_local! {
 
 impl Drop for Live {
     fn drop(&mut self) {
-        connection::leave();
+        connection::leave(None);
         end_session(None);
         HOST.with(|h| drop(h.borrow_mut().take()));
     }
@@ -480,6 +488,7 @@ fn out_state(state: &str) -> &'static str {
 /// when a marked one is among them and the word was given. Refused here,
 /// before the wallet is asked, when a marked one is chosen without it.
 fn chosen_params(outputs: &[OutRow], picked: &std::collections::BTreeSet<String>, spend_kept: bool) -> Result<Option<(Vec<String>, bool)>, &'static str> {
+    if picked.is_empty() { return Ok(None); }
     // only what the wallet still lists counts: an output spent meanwhile is not asked for
     let chosen: Vec<&OutRow> = outputs.iter().filter(|o| picked.contains(&o.commit)).collect();
     if chosen.is_empty() {
@@ -722,6 +731,7 @@ struct Flow {
     signed_invoice_notice: Option<(String, Instant)>,
     /// O64: the contact being changed in the contact window.
     edit_key: Option<String>,
+    card_invite: Option<Zeroizing<String>>,
     contact_mismatches: std::collections::BTreeMap<String, String>,
     phrase_checks: contact_phrase::Session,
     collect_preview: Option<CollectPreview>,
@@ -741,6 +751,8 @@ struct Flow {
     /// The payment that went over Tor from the text window that is still
     /// open: its outcome is shown there, not only in the lists.
     tor_wait: Option<String>,
+    // Only the affected payment may show a refusal or disable its retry button.
+    tor_retries: std::collections::BTreeMap<String, sheets::TorRetry>,
     /// K200: the incoming payments whose sender's text the wallet keeps.
     requests: std::collections::BTreeSet<String>,
     /// K200: the incoming payment whose reply is shown, when its sender's text can be shown too.
@@ -794,9 +806,7 @@ struct Flow {
     /// the wallet is locked its process is started anew without that part.
     restart_after_lock: bool,
     /// 0.5.2A: the wallet the rail asked for; it opens once this one is locked
-    switch_to: Option<u32>,
-    /// 0.5.2B-ref: the password typed over the feed for the wallet in `switch_to`.
-    switch_password: Zeroizing<String>,
+    switch_to: Option<(u32, OpenMode)>,
     network_settings: crate::NetworkSettings,
     applied_network: Option<crate::NetworkConfiguration>,
     network_retry: Option<NetworkRetry>,
@@ -818,8 +828,25 @@ thread_local! {
     static FLOW: RefCell<Flow> = RefCell::new(Flow::default());
 }
 
+thread_local! {
+    /// 0.5.3B: where the wallet's state was last taken by `with`, to name
+    /// both places when it is asked for a second time while still held.
+    static HOLDER: std::cell::Cell<Option<&'static std::panic::Location<'static>>> = const { std::cell::Cell::new(None) };
+}
+
+#[track_caller]
 fn with<T>(f: impl FnOnce(&mut Flow) -> T) -> T {
-    FLOW.with(|flow| f(&mut flow.borrow_mut()))
+    let here = std::panic::Location::caller();
+    FLOW.with(|flow| {
+        let Ok(mut flow) = flow.try_borrow_mut() else {
+            let held = HOLDER.with(std::cell::Cell::get).map_or_else(|| "outside with()".to_owned(), ToString::to_string);
+            panic!("the wallet's state is asked for at {here} while it is held at {held}");
+        };
+        let before = HOLDER.with(|h| h.replace(Some(here)));
+        let out = f(&mut flow);
+        HOLDER.with(|h| h.set(before));
+        out
+    })
 }
 
 fn client() -> Option<Arc<Client>> {
@@ -862,44 +889,71 @@ fn enter_after_lock<T, E>(
     unlock()
 }
 
+// A failed or interrupted lock must not leave a password or restore request
+// waiting for an unrelated attempt.
+fn begin_lock(app: Option<&App>) -> Option<(u32, OpenMode)> {
+    let switch = with(|f| f.switch_to.take());
+    end_session(app);
+    switch
+}
+
 fn end_session(app: Option<&App>) {
     SESSION.with(|s| *s.borrow_mut() = Arc::new(()));
-    // the next opening is timed anew
+    address_book::close();
+    COMPARE_NEXT.with(|next| next.borrow_mut().take());
     FLOW.with(|flow| {
         if let Ok(mut f) = flow.try_borrow_mut() {
-            f.opened_at = None;
-            f.synced_after = None;
-            f.gauge_start = None;
-            f.chain_seen = None;
-            f.tip_seen = BlockWatch::default();
-            f.block_coming = false;
-            f.history_catching_up = false;
-            f.deferred = None;
-            f.deferred_at = None;
-            f.retired_point_ack = None;
-            f.refresh = RefreshState::Idle;
-            f.open_after_refresh = false;
-            f.open_view_ready = false;
-            f.opening_started = None;
-            f.opening_cancelled = false;
-            f.send_fee = send_fee::Preview::default();
-            f.send_attempt = None;
-            f.signed_invoice_notice = None;
-            f.history_cache = None;
-            f.journal = crate::sync::Journal::default();
-            f.retry = None;
-            f.contact_payments.clear();
-            f.contacts.clear();
-            f.contact_cards.clear();
-            f.expired_contacts.clear();
-            f.collect_preview = None;
-            f.contact_mismatches.clear();
-            f.phrase_checks = contact_phrase::Session::default();
-            f.seen.clear();
-            f.summaries = None;
+            // Keep only the process and its launch settings for the lock RPC
+            // and possible restart. All wallet data, including future fields,
+            // defaults to session-local. Dropping Zeroizing clears its contents.
+            *f = Flow {
+                client: f.client.take(),
+                lock_unconfirmed: f.lock_unconfirmed,
+                testnet: f.testnet,
+                onion: f.onion,
+                program: std::mem::take(&mut f.program),
+                base_args: std::mem::take(&mut f.base_args),
+                restart_after_lock: f.restart_after_lock,
+                network_settings: std::mem::take(&mut f.network_settings),
+                applied_network: f.applied_network.take(),
+                network_retry: f.network_retry.take(),
+                notes: f.notes.take(),
+                profile: f.profile.take(),
+                tor_program: f.tor_program,
+                ..Flow::default()
+            };
         }
     });
     if let Some(app) = app {
+        marketplace::clear(app);
+        groups::forget(app);
+        chat_requests::forget(app);
+        notices::forget(app);
+        command_bar::clear_session(app);
+        app.set_auto_known(false);
+        app.set_waiting(model(Vec::new()));
+        app.set_wait_note(SharedString::new());
+        app.set_out_text(SharedString::new());
+        app.set_chat_lines(model(Vec::new()));
+        app.set_flow_kind(0);
+        app.set_op_detail(-1);
+        app.global::<crate::ui::OpCancel>().set_asked(-1);
+        app.global::<crate::ui::OpCancel>().set_error(SharedString::new());
+        app.set_op_contacts(model(Vec::new()));
+        app.set_all_ops(model(Vec::new()));
+        app.set_ops(model(Vec::new()));
+        app.set_ops_came(SharedString::new());
+        app.set_ops_went(SharedString::new());
+        app.set_ops_tor_failed(0);
+        app.set_ops_under_way(0);
+        app.set_recent_contacts(model(Vec::new()));
+        app.set_contacts(model(Vec::new()));
+        app.set_unread_contacts(0);
+        app.set_contact_book_note(SharedString::new());
+        app.set_contact_book_busy(false);
+        app.set_contact_book_good(false);
+        app.global::<crate::ui::Groups>().set_open(false);
+        app.global::<crate::ui::Groups>().set_lines(model(Vec::new()));
         app.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
         app.set_signed_notice(SharedString::new());
         crate::show_problems(app, &crate::sync::Journal::default());
@@ -1677,6 +1731,8 @@ fn install_rest(app: &App) {
         }
         let Some(client) = client() else { return };
         let saved = text(&params, "key").or_else(|| text(&params, "npub"));
+        let adding = params.get("key").is_none();
+        let added_name = typed_name.clone();
         let method = if params.get("key").is_some() { "paycore.contacts.set" } else { "paycore.contacts.add" };
         app.set_sheet_busy(true);
         spawn(
@@ -1688,6 +1744,11 @@ fn install_rest(app: &App) {
                 }
                 Ok(_) => {
                     if let Some(saved) = saved {
+                        // 0.5.3B: a new contact (not one changed) is compared at once
+                        if adding {
+                            COMPARE_NEXT.with(|next| *next.borrow_mut() = Some(saved.clone()));
+                            notices::note(app, notices::BOOK, &fill(tr("Contact added: {}", "Контакт добавлен: {}"), &[&added_name]), "");
+                        }
                         with(|f| f.phrase_checks.saved(saved));
                     }
                     close_sheet(app);
@@ -1776,12 +1837,13 @@ fn install_rest(app: &App) {
         }
     });
     // any way a window is left, not only its own button: the same for the agreement
-    app.on_sheet_changed(drop_deferred);
+    let weak = app.as_weak();
+    app.on_sheet_changed(move || {
+        drop_deferred();
+        if let Some(app) = weak.upgrade() { address_book::sheet_changed(&app); }
+    });
 }
 
-/// Lets a payment go: cancels it, or - `release` - gives up one locked
-/// after a restore. `listed`: asked from «Ждут вас», where no window is
-/// open to show a refusal in; it is written above the list instead.
 /// 0.5.2B: an incoming payment or a request is no longer waited for. The
 /// wallet keeps its key: a payment that still comes is found by the scan.
 fn give_up_incoming(app: &App, slate: String) {
@@ -1797,6 +1859,18 @@ fn give_up_incoming(app: &App, slate: String) {
     });
 }
 
+// A list action can finish while another payment is open.
+fn forget_cancelled(f: &mut Flow, op: &str) {
+    if f.send.as_ref().is_some_and(|flow| flow.op == op) {
+        f.send = None;
+    }
+    if f.release.as_deref() == Some(op) {
+        f.release = None;
+    }
+}
+
+/// Cancel a preparation or release a reserve after restoring. From a list
+/// the refusal belongs above the list, and no sheet should close.
 fn cancel_op(app: &App, op: String, release: bool, listed: bool) {
     app.global::<crate::ui::OpCancel>().set_error(SharedString::new());
     let Some(client) = client() else { return };
@@ -1804,15 +1878,13 @@ fn cancel_op(app: &App, op: String, release: bool, listed: bool) {
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
     }
+    let params = cancel_params(&op, release);
     spawn(
         app,
-        move || client.call("paycore.send.cancel", cancel_params(&op, release), QUICK),
+        move || client.call("paycore.send.cancel", params, QUICK),
         move |app, out| match out {
             Ok(_) => {
-                with(|f| {
-                    f.send = None;
-                    f.release = None;
-                });
+                with(|f| forget_cancelled(f, &op));
                 if !listed {
                     close_sheet(app);
                 }
@@ -2146,6 +2218,7 @@ pub(crate) fn wire_test_send_amounts(app: &App) {
 #[cfg(all(test, feature = "layout-audit"))]
 pub(crate) fn wire_test_contact_cards(app: &App) {
     with(|f| f.testnet = Some(false));
+    chat_requests::wire(app);
     card_ui::wire_owner(app);
     card_ui::wire_import(app);
 }
@@ -2249,6 +2322,7 @@ impl Live {
                 note(app, "There is no wallet on this computer yet.", "На этом компьютере кошелька ещё нет.");
             }
         }
+        if !unlocked && app.get_has_profile() { password_change::remind(app); }
         wire_create(app);
         wire_sheets(app);
         card_ui::wire_import(app);
@@ -2262,6 +2336,8 @@ impl Live {
         wire_wallets(app, notes.clone());
         new_wallet::wire(app);
         groups::wire(app);
+        chat_requests::wire(app);
+        notices::wire(app);
         wire_commands(app);
         own_notes(app);
         wire_tor(app);
@@ -2291,6 +2367,8 @@ impl Live {
             show_opening_elapsed(&app);
             let password = Zeroizing::new(password.to_string());
             let login_notes = enter_notes.clone();
+            let wizard = app.global::<crate::ui::Onboarding>();
+            let redo = wizard.get_pending() && wizard.get_redo();
             spawn(
                 &app,
                 move || {
@@ -2299,7 +2377,7 @@ impl Live {
                     }).transpose()?;
                     let client = restarted.as_ref().map(|(host, _, _)| host.client()).or(previous);
                     let opened = match client {
-                        Some(client) => login_on_client(&client, retry_lock && restarted.is_none(), backup_only, password, &login_notes),
+                        Some(client) => login_on_client(&client, retry_lock && restarted.is_none(), backup_only, redo, password, &login_notes),
                         None if backup_only => Ok(LoginOutcome::ChainOptionsBlocked),
                         None => Err(CallError::Gone),
                     };
@@ -2332,6 +2410,7 @@ impl Live {
                     }
                     match opened {
                         Ok(LoginOutcome::Unlocked(status)) => {
+                            password_change::unlocked();
                             with(|f| f.lock_unconfirmed = false);
                             app.set_login_note(SharedString::new());
                             open_after_refresh(app, status);
@@ -2412,32 +2491,20 @@ impl Live {
                     with(|f| f.restart_after_lock = true);
                 }
                 glaux::clear(&app);
-                marketplace::clear(&app);
                 other_coins::clear(&app);
                 checkpoint::interrupt_export(&app);
             }
-            end_session(weak.upgrade().as_ref());
+            let switch = begin_lock(weak.upgrade().as_ref());
             with(|f| {
                 f.lock_unconfirmed = true;
                 f.testnet = None;
-                f.phrase.zeroize();
-                f.backup_password.zeroize();
-                f.send = None;
-                f.picked.clear();
-                f.receive = None;
-                f.invoice = None;
-                f.invoice_pending = None;
-                f.incoming.clear();
-                f.waits.clear();
-                f.release = None;
-                f.op_to.clear();
-                f.chat = None;
             });
             // O70: no conversation stays on the screen behind a locked wallet
             apart::close_all();
             modules_apart::close_all();
-            connection::leave();
-            if let Some(app) = weak.upgrade() {
+            let window = weak.upgrade();
+            connection::leave(window.as_ref());
+            if let Some(app) = window {
                 app.set_bootstrap_submitting(false);
                 app.set_checkpoint_file_action(0);
                 checkpoint::show_status(&app, &checkpoint::Summary::default());
@@ -2449,9 +2516,6 @@ impl Live {
                 app.invoke_clear_copied_words();
                 // 0.5.3 (D4): a wallet being made over this one is let go with it
                 new_wallet::close(&app);
-                groups::forget();
-                app.global::<crate::ui::Groups>().set_open(false);
-                app.global::<crate::ui::Groups>().set_lines(model(Vec::new()));
                 app.set_words_line(SharedString::new());
                 app.global::<crate::ui::Help>().set_open(false);
                 app.set_spend_kept(false);
@@ -2475,6 +2539,7 @@ impl Live {
                 let unavailable = tr("Wallet lock was not confirmed. Retry before opening.", "Кошелёк не подтвердил блокировку. При входе она будет повторена.");
                 let Some(client) = client() else {
                     app.set_busy(false);
+                    app.set_switching(SharedString::new());
                     if !restart_if_switched(&app) {
                         app.set_login_error(unavailable.into());
                     }
@@ -2488,14 +2553,18 @@ impl Live {
                     app.global::<crate::ui::Session>().set_locking(false);
                     // a process started anew holds no open wallet: that is a lock too
                     if restart_if_switched(app) {
+                        app.set_switching(SharedString::new());
                         app.global::<crate::ui::ReleaseNews>().invoke_update_lock_result(false);
                         return;
                     }
                     if receipt.is_ok() {
                         with(|f| f.lock_unconfirmed = false);
-                        switch_after_lock(app);
+                        password_change::remind(app);
+                        if let Some((number, mode)) = switch {
+                            switch_after_lock(app, number, mode);
+                        }
                     } else {
-                        with(|f| { f.switch_to = None; f.switch_password = Zeroizing::new(String::new()); });
+                        app.set_switching(SharedString::new());
                         app.set_login_error(unavailable.into());
                     }
                     app.global::<crate::ui::ReleaseNews>().invoke_update_lock_result(receipt.is_ok());

@@ -44,11 +44,11 @@ export enum BtnKind { primary, tonal, outline, text, danger }
 export enum BtnSize { L, M, S }
 
 global ButtonColors {
-    out property <color> tonal-bg: Theme.instrument ? (Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.mono ? #17150D : Theme.tint == Tint.emerald ? #123829 : #133540) : Theme.name == ThemeName.emerald ? #153A2C
+    out property <color> tonal-bg: Theme.instrument ? ((Theme.tint == Tint.vivid || Theme.tint == Tint.honey) ? #FFC61A26 : Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.mono ? #17150D : Theme.tint == Tint.emerald ? #123829 : #133540) : Theme.name == ThemeName.emerald ? #153A2C
         : Theme.name == ThemeName.ice ? #203B59 : Theme.name == ThemeName.honey ? #4A3D14 : #494949;
-    out property <color> tonal-text: Theme.instrument ? (Theme.tint == Tint.honey ? #FFD866 : Theme.tint == Tint.mono ? #FFC814 : Theme.tint == Tint.emerald ? #8FF2C4 : #8BE8FF) : Theme.name == ThemeName.emerald ? #8FF2C4
+    out property <color> tonal-text: Theme.instrument ? ((Theme.tint == Tint.vivid || Theme.tint == Tint.honey) ? #FFC61A : Theme.tint == Tint.honey ? #FFD866 : Theme.tint == Tint.mono ? #FFC814 : Theme.tint == Tint.emerald ? #8FF2C4 : #8BE8FF) : Theme.name == ThemeName.emerald ? #8FF2C4
         : Theme.name == ThemeName.ice ? #81C6FF : Theme.name == ThemeName.honey ? #FFD758 : Theme.text;
-    out property <color> neutral-selection: Theme.instrument ? (Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.mono ? #262626 : Theme.tint == Tint.emerald ? #123829 : #133540) : Theme.name == ThemeName.emerald ? #24323F
+    out property <color> neutral-selection: Theme.instrument ? ((Theme.tint == Tint.vivid || Theme.tint == Tint.honey) ? #2A2D32 : Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.mono ? #262626 : Theme.tint == Tint.emerald ? #123829 : #133540) : Theme.name == ThemeName.emerald ? #24323F
         : Theme.name == ThemeName.ice ? #2A3343 : Theme.name == ThemeName.honey ? #312F2D : #343434;
     out property <color> danger: #FF9A9E;
     out property <color> danger-border: #7A2E33;
@@ -241,8 +241,9 @@ export component Segment inherits Btn {
     inset: 6px;
     border-radius: Theme.corner(8px);
     border-color: root.focused ? Theme.accent : transparent;
-    background: !root.enabled ? Theme.disabled-bg : root.selected ? ButtonColors.neutral-selection : root.hovered ? Theme.soft : transparent;
-    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? (Theme.instrument ? ButtonColors.tonal-text : Theme.text) : Theme.muted;
+    // 0.5.3B «Лента»: the chosen one light with dark letters, as in the mock-ups
+    background: !root.enabled ? Theme.disabled-bg : root.selected ? (Theme.flow ? Theme.text : ButtonColors.neutral-selection) : root.hovered ? Theme.soft : transparent;
+    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? (Theme.flow ? Theme.bg : Theme.instrument ? ButtonColors.tonal-text : Theme.text) : Theme.muted;
     accessible-role: radio-button;
     accessible-checkable: true;
     accessible-checked: root.selected;
@@ -250,11 +251,16 @@ export component Segment inherits Btn {
 
 export component FilterChip inherits Segment {
     min-width: root.preferred-width;
-    inset: 12px;
+    inset: Theme.flow ? 14px : 12px;
     horizontal-stretch: 0;
-    min-height: Device.phone ? 44px : 40px;
-    border-radius: Theme.corner(20px);
-    border-color: root.focused ? Theme.accent : root.selected ? transparent : Theme.line;
+    min-height: Device.phone ? 44px : Theme.flow ? 34px : 40px;
+    border-radius: Theme.flow ? 17px : Theme.corner(20px);
+    border-color: root.focused ? Theme.accent : root.selected ? transparent : Theme.flow ? Theme.line-strong : Theme.line;
+    // 0.5.3B «Лента»: as in the mock-ups: the chosen one light, the others outlined
+    background: !root.enabled ? Theme.disabled-bg : root.selected ? (Theme.flow ? Theme.text : ButtonColors.neutral-selection)
+        : root.hovered ? Theme.soft : transparent;
+    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? (Theme.flow ? Theme.bg : Theme.instrument ? ButtonColors.tonal-text : Theme.text)
+        : Theme.flow ? Theme.text : Theme.muted;
 }
 
 export component FilterChips inherits Flickable {
@@ -525,12 +531,15 @@ export component Ground inherits Rectangle {
 
 // O75: the signs of the actions on a contact, drawn as lines (24-unit box).
 export global Icons {
+    out property <string> help-sign: "M 21 12 C 21 17 17 21 12 21 C 7 21 3 17 3 12 C 3 7 7 3 12 3 C 17 3 21 7 21 12 Z M 9 9 C 9 6 15 6 15 9 C 15 11 12 11 12 13 M 12 16 L 12 16.3";
     out property <string> send: "M 4 12 L 20 4 L 14 20 L 11.5 13.5 Z M 11.5 13.5 L 20 4";
     out property <string> chevron: "M 9 6 L 15 12 L 9 18";
     out property <string> file-text: "M 6 3 L 15 3 L 19 7 L 19 21 L 6 21 Z M 9 11 L 16 11 M 9 15 L 16 15";
     out property <string> close: "M 6 6 L 18 18 M 18 6 L 6 18";
     out property <string> eye-off: "M 3 3 L 21 21 M 6 6 C 3 8 2 12 2 12 C 2 12 5 18 12 18 C 14 18 16 17 17 17 M 10 6 C 16 5 20 8 22 12 C 22 12 21 14 20 15";
     out property <string> spinner: "M 12 4 A 8 8 0 1 1 4 12";
+    // 0.5.3B: once more
+    out property <string> retry: "M 20 12 A 8 8 0 1 1 17.7 6.3 M 20 4 L 20 9 L 15 9";
     out property <string> incoming-payment: "M 18 6 L 6 18 M 6 10 L 6 18 L 14 18";
     out property <string> outgoing-payment: "M 6 18 L 18 6 M 10 6 L 18 6 L 18 14";
     out property <string> edit: "M 4 20 L 8 20 L 19 9 L 15 5 L 4 16 Z M 13.5 6.5 L 17.5 10.5";
@@ -545,7 +554,8 @@ export global Icons {
     out property <string> person: "M 12 12 A 4 4 0 1 1 12 4 A 4 4 0 1 1 12 12 M 4 21 C 4 16.5 7.5 14.5 12 14.5 C 16.5 14.5 20 16.5 20 21";
     out property <string> find: "M 16 16 L 20 20 M 18 11 C 18 14.9 14.9 18 11 18 C 7.1 18 4 14.9 4 11 C 4 7.1 7.1 4 11 4 C 14.9 4 18 7.1 18 11 Z";
     out property <string> tick: "M 5 12 L 10 17 L 19 7";
-    out property <string> settings: "M 5 6 L 12 6 M 16 6 L 19 6 M 14 3 L 14 9 M 5 12 L 8 12 M 12 12 L 19 12 M 10 9 L 10 15 M 5 18 L 14 18 M 18 18 L 19 18 M 16 15 L 16 21";
+    // 0.5.3B: a gear
+    out property <string> settings: "M 18.8 9.6 L 21.4 9.9 L 21.4 14.1 L 18.8 14.4 L 18.5 15.1 L 20.1 17.1 L 17.1 20.1 L 15.1 18.5 L 14.4 18.8 L 14.1 21.4 L 9.9 21.4 L 9.6 18.8 L 8.9 18.5 L 6.9 20.1 L 3.9 17.1 L 5.5 15.1 L 5.2 14.4 L 2.6 14.1 L 2.6 9.9 L 5.2 9.6 L 5.5 8.9 L 3.9 6.9 L 6.9 3.9 L 8.9 5.5 L 9.6 5.2 L 9.9 2.6 L 14.1 2.6 L 14.4 5.2 L 15.1 5.5 L 17.1 3.9 L 20.1 6.9 L 18.5 8.9 Z M 15 12 A 3 3 0 1 1 9 12 A 3 3 0 1 1 15 12";
     out property <string> lock: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 8 C 8 3 16 3 16 8 L 16 11 M 12 14 L 12 17";
     out property <string> key: "M 21 7 C 21 10 19 12 16 12 C 15 12 14 12 13 11 L 6 18 L 3 18 L 3 15 L 10 8 C 10 5 12 2 16 2 C 19 2 21 4 21 7 Z M 17 6 L 17 6.1";
     out property <string> copy: "M 8 8 L 20 8 L 20 20 L 8 20 Z M 16 8 L 16 4 L 4 4 L 4 16 L 8 16";
@@ -570,7 +580,7 @@ export component IconBtn inherits Rectangle {
     height: self.width;
     border-radius: Theme.corner(12px);
     border-width: 1px;
-    property <bool> highlighted: root.enabled && (touch.has-hover || focus.has-focus);
+    out property <bool> highlighted: root.enabled && (touch.has-hover || focus.has-focus);
     border-color: root.highlighted ? (root.danger ? ButtonColors.danger : Theme.accent) : root.danger ? ButtonColors.danger-border : Theme.line;
     background: root.highlighted ? Theme.soft : Theme.card;
     accessible-role: button;

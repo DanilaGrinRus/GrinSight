@@ -135,9 +135,6 @@ msgstr "添加"
 msgid "Add a contact"
 msgstr "添加联系人"
 
-msgid "Add a contact by their message key (npub1…): you can write to them and pay them by name. Messages travel over Tor."
-msgstr "用消息密钥（npub1…）添加联系人后，就能给对方发消息并按名字付款。消息经由 Tor 传送。"
-
 msgid "Add a list"
 msgstr "添加列表"
 
@@ -1799,6 +1796,10 @@ msgid "The wallet's folder is not known"
 msgstr "钱包文件夹未知"
 
 #. runtime
+msgid "Wallet 1 identifies this imported folder. Deleting or replacing it would prevent GrinSight from reopening the folder."
+msgstr "钱包 1 用于标识此导入的文件夹。删除或替换它将导致 GrinSight 无法重新打开此文件夹。"
+
+#. runtime
 msgid "The words do not match this wallet's. Nothing was deleted."
 msgstr "恢复词与此钱包不匹配。没有删除任何内容。"
 
@@ -1954,9 +1955,6 @@ msgstr "通过 Snowflake — obfs4 无法连通时"
 
 msgid "Through built-in obfs4 bridges — the first thing to try"
 msgstr "通过内置 obfs4 网桥 — 首先尝试"
-
-msgid "Through my own bridges"
-msgstr "通过我自己的网桥"
 
 #. runtime
 msgid "Through your own bridges: {}"
@@ -2938,9 +2936,6 @@ msgstr "直接聊天"
 msgid "Contact payments use manual Slatepack. Payments to a grin1 address still use Tor."
 msgstr "向联系人付款时手动传递 Slatepack。向 grin1 地址付款仍通过 Tor。"
 
-msgid "Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice."
-msgstr "Tor 被封锁时可尝试网桥。关闭 Tor 后，地址付款将停用，交易直接发给节点，节点可看到您的 IP。直接聊天需单独设置。"
-
 #. runtime
 msgid "Chat service ready. Direct connections expose your IP to the relay."
 msgstr "聊天服务已就绪。直接连接时中继能看到您的 IP。"
@@ -3603,9 +3598,6 @@ msgstr "交易"
 msgid "QR code for the message key"
 msgstr "消息密钥二维码"
 
-msgid "Recent contacts"
-msgstr "最近联系人"
-
 msgid "Show routes"
 msgstr "显示连接路径"
 
@@ -4251,9 +4243,6 @@ msgstr "保存联系人"
 msgid "Share"
 msgstr "发送名片"
 
-msgid "The card holds only public details. Still compare the six check words in person or by phone."
-msgstr "名片只含公开信息。请当面或通过电话核对六个验证词。"
-
 #. runtime
 msgid "The contact changed. Paste the card again to review it."
 msgstr "联系人信息已更改。请重新粘贴名片以核对。"
@@ -4547,9 +4536,6 @@ msgstr "即将推出"
 msgid "Communication"
 msgstr "通信"
 
-msgid "Computing proof of work…"
-msgstr "正在计算工作量证明…"
-
 msgid "Confirm"
 msgstr "确认"
 
@@ -4601,9 +4587,6 @@ msgstr "启用分类公告"
 
 msgid "Enable exchange via OrkoSwap"
 msgstr "启用 OrkoSwap 兑换功能"
-
-msgid "Enable module"
-msgstr "启用模块"
 
 #. runtime
 msgid "Enable the listener and enter an invitation address first."
@@ -5435,9 +5418,6 @@ msgstr "Grin 链也通过 Tor 同步"
 
 msgid "more private, but much slower; may not sync through bridges"
 msgstr "更隐私，但慢得多；通过网桥可能无法同步"
-
-msgid "blocks come directly; payments and messages go through Tor"
-msgstr "区块直接下载；付款和消息通过 Tor"
 
 #. runtime
 msgid "Tor is switched in the Network window: choose a way there or work directly."
@@ -6798,9 +6778,6 @@ msgstr "导入联系人簿"
 msgid "Save to a file"
 msgstr "保存到文件"
 
-msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. Relays, sending transactions and payments to a grin1 address keep going through Tor."
-msgstr "钱包正通过 Tor 运行。GlauxMail 会把两个钱包直接相连：持有您邀请的联系人将看到这台电脑的 IP 地址。中继、交易的发送以及向 grin1 地址的付款仍然走 Tor。"
-
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "我同意：持有我邀请的联系人可以看到我的 IP 地址"
 
@@ -7068,29 +7045,11 @@ msgstr "开始使用"
 msgid "Start"
 msgstr "开始"
 
-msgid "Tor hides your address"
-msgstr "Tor 隐藏您的地址"
-
-msgid "Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."
-msgstr "付款和消息通过 Tor 发送，因此中继和接收您交易的节点看不到您设备的地址。区块直接下载，除非您在设置中为链开启 Tor。在 Tor 被封锁的地方，网桥可以帮忙。"
-
 msgid "Now the wallet works without Tor."
 msgstr "钱包当前未使用 Tor。"
 
-msgid "Classifieds are on."
-msgstr "公告板已开启。"
-
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "钱包首先需要一个消息密钥：有了它，别人才能给您写信。"
-
-msgid "The exchange is not available in this version."
-msgstr "此版本不提供交易所。"
-
-msgid "The exchange is on."
-msgstr "交易所已开启。"
-
-msgid "The board and the exchange can be turned off at any time in Settings, Connection."
-msgstr "公告板和交易所可随时在“设置 › 连接”中关闭。"
 
 msgid "All set"
 msgstr "一切就绪"
@@ -7539,9 +7498,6 @@ msgstr "用 Grin 买卖的公告。可以跳过，以后在设置中开启。"
 msgid "Listings on the board are public."
 msgstr "公告板上的公告是公开的。"
 
-msgid "A separate module to exchange Grin for other coins. You can skip this."
-msgstr "一个单独的模块，用于把 Grin 兑换成其他币。可以跳过。"
-
 msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
 msgstr "我们无法知道谁在何处使用它。请自行查明你所在国家关于交易所和交易的法律。"
 
@@ -7715,17 +7671,11 @@ msgstr "按服务选择"
 msgid "each on its own"
 msgstr "分别设置"
 
-msgid "Payments and messages"
-msgstr "付款和消息"
-
 msgid "Directly"
 msgstr "直连"
 
 msgid "Blocks from Grin nodes"
 msgstr "来自 Grin 节点的区块"
-
-msgid "through Tor only together with payments"
-msgstr "仅在付款也走 Tor 时可用"
 
 msgid "The board and the exchange are turned on after you log in."
 msgstr "公告板和兑换在登录后开启。"
@@ -7748,8 +7698,8 @@ msgstr "登录后钱包会再确认一次；之后可以撤下"
 msgid "Start loading blocks right away"
 msgstr "立即开始下载区块"
 
-msgid "while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address"
-msgstr "检查 Tor 期间区块直连下载：1–2 分钟内节点能看到你的 IP 地址"
+msgid "Grin nodes see your IP during direct sync, even after the Tor check."
+msgstr "直接同步时，即使 Tor 检查已结束，Grin 节点仍能看到你的 IP 地址。"
 
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "区块等待 Tor 检查完成：1–2 分钟"
@@ -8053,9 +8003,6 @@ msgstr "已恢复钱包：{}。"
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "已恢复钱包：{}。未能恢复：{}（没有空位或文件夹正被占用）。"
 
-msgid "The wallet will try each ticked way to reach Tor in turn: directly, through obfs4, Snowflake and WebTunnel bridges. WebTunnel bridges are asked of the Tor Project through a CDN, so your provider does not see the request. It will also check which Nostr relays answer. This usually takes 1–3 minutes. The working way is remembered; you can change it in Settings, under Connection."
-msgstr "钱包会依次尝试勾选的连接 Tor 方式：直接连接，或通过 obfs4、Snowflake 和 WebTunnel 网桥。WebTunnel 网桥经 CDN 向 Tor Project 申请，因此网络服务商看不到这个请求。它还会检查哪些 Nostr 中继有响应。通常需要 1–3 分钟。可用的方式会被记住，可在“设置”的“连接”中更改。"
-
 msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
 msgstr "否则先尝试普通 Tor，然后是 obfs4、Snowflake 和 WebTunnel"
 
@@ -8126,3 +8073,823 @@ msgstr "请写第一条消息"
 #. runtime
 msgid "The message is too long for a group: shorten it"
 msgstr "消息对群组来说太长，请缩短"
+
+msgid "Which interface do you prefer?"
+msgstr "您更喜欢哪种界面？"
+
+msgid "classic: everything at hand on one screen"
+msgstr "经典：所有功能都在一个屏幕上"
+
+msgid "minimal: one stream, commands and search across everything from one line"
+msgstr "极简：一条信息流，一行命令即可搜索全部内容"
+
+msgid "Your name on the contact card"
+msgstr "名片上的名字"
+
+msgid "Classic"
+msgstr "经典"
+
+msgid "Adaptive"
+msgstr "自适应"
+
+msgid "My contacts"
+msgstr "我的联系人"
+
+msgid "Find people"
+msgstr "查找他人"
+
+msgid "No one on the board yet."
+msgstr "看板上还没有人。"
+
+msgid "The board is starting…"
+msgstr "看板正在启动…"
+
+msgid "People who want to be found publish their contact on the board. Turn the board on to see them."
+msgstr "想被找到的人会在看板上发布联系方式。开启看板即可看到他们。"
+
+msgid "No one checks who is behind a name: compare the check words before you pay."
+msgstr "没有人核实名字背后是谁：付款前请核对校验词。"
+
+msgid "It changes at once; you can change it later in Settings, Appearance."
+msgstr "立即切换；之后可在设置的“外观”中更改。"
+
+msgid "I have read this, enable"
+msgstr "已阅读，开启"
+
+msgid "I have read this, allow"
+msgstr "已阅读，允许"
+
+msgid "Create my contact"
+msgstr "创建我的联系人"
+
+msgid "Publishing: proof of work, then the relays. Over Tor it takes up to a minute."
+msgstr "正在发布：先计算工作量证明，再发送到中继。通过 Tor 最多需要一分钟。"
+
+msgid "you"
+msgstr "你"
+
+msgid "My"
+msgstr "我的"
+
+msgid "My address, key and backup"
+msgstr "我的地址、密钥和备份"
+
+msgid "Backup"
+msgstr "备份"
+
+msgid "Wallet settings"
+msgstr "钱包设置"
+
+msgid "Encrypt the file with the wallet password"
+msgstr "用钱包密码加密文件"
+
+msgid "The message key is saved only into an encrypted file."
+msgstr "消息密钥只保存到加密文件中。"
+
+msgid "Without encryption whoever gets the file reads everything in it."
+msgstr "不加密的话，拿到文件的人能读到其中全部内容。"
+
+msgid "Save a backup…"
+msgstr "保存备份…"
+
+#. runtime
+msgid "Settings taken from the file: {}."
+msgstr "从文件取回的设置：{}。"
+
+msgid "Change the name"
+msgstr "更改名称"
+
+msgid "Outputs: by the wallet"
+msgstr "输出：由钱包选择"
+
+msgid "Outputs: mark below"
+msgstr "输出：在下方勾选"
+
+msgid "invoice Anna 3"
+msgstr "invoice Anna 3"
+
+msgid "receive"
+msgstr "receive"
+
+msgid "password"
+msgstr "password"
+
+msgid "theme"
+msgstr "theme"
+
+msgid "settings"
+msgstr "settings"
+
+msgid "relays"
+msgstr "relays"
+
+msgid "board"
+msgstr "board"
+
+msgid "send 2"
+msgstr "send 2"
+
+msgid "exchange"
+msgstr "exchange"
+
+msgid "contacts"
+msgstr "contacts"
+
+msgid "What the line can do"
+msgstr "命令行能做什么"
+
+msgid "Money"
+msgstr "资金"
+
+msgid "Keys"
+msgstr "按键"
+
+msgid "Places of the wallet"
+msgstr "钱包的各个部分"
+
+msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
+msgstr "Tor 和网桥：obfs4、Snowflake、WebTunnel"
+
+msgid "all settings"
+msgstr "全部设置"
+
+msgid "Ctrl F (or any letter on the main screen) puts you in the line · ↑ ↓ choose in the list · Enter opens · Esc closes."
+msgstr "Ctrl F（或在主界面直接输入字母）进入命令行 · ↑ ↓ 在列表中选择 · Enter 打开 · Esc 关闭。"
+
+msgid "appearance, colour, language"
+msgstr "外观、颜色、语言"
+
+msgid "ask a contact for a sum: an invoice"
+msgstr "向联系人请求一笔金额：发票"
+
+msgid "the exchange via OrkoSwap"
+msgstr "通过 OrkoSwap 兑换"
+
+msgid "look for money the wallet does not show"
+msgstr "查找钱包没有显示的资金"
+
+msgid "Nostr servers for messages, payments and the board"
+msgstr "用于消息、付款和公告板的 Nostr 服务器"
+
+msgid "password, the 24 words and the backup"
+msgstr "密码、24 个助记词和备份"
+
+msgid "the classifieds"
+msgstr "分类广告"
+
+msgid "the address book"
+msgstr "通讯录"
+
+msgid "the Send window with the amount; you choose whom"
+msgstr "带金额的「发送」窗口；收款人由您选择"
+
+msgid "Type what you want in plain words, in English or Russian. The line says what it understood and opens the window that checks it: nothing is sent from the line itself. Press an example to try it."
+msgstr "用英文或俄文的普通词语写下您想做的事。命令行会说明它理解了什么，并打开用于核对的窗口：命令行本身不会发送任何东西。点击示例试试。"
+
+msgid "your address and QR code"
+msgstr "您的地址和二维码"
+
+msgid "the Send window, to the contact, with the amount"
+msgstr "「发送」窗口，发给该联系人，附金额"
+
+msgid "waiting for Tor"
+msgstr "等待 Tor"
+
+msgid "the board is off"
+msgstr "公告板已关闭"
+
+msgid "needs permission to connect directly"
+msgstr "需要允许直接连接"
+
+msgid "connecting to Nostr…"
+msgstr "正在连接 Nostr…"
+
+msgid "the Nostr relays do not answer"
+msgstr "Nostr 中继没有响应"
+
+msgid "Card"
+msgstr "名片"
+
+msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
+msgstr "24 个助记词可以恢复币和收款地址。它们恢复不了的内容可以保存到文件。"
+
+msgid "Backup…"
+msgstr "备份…"
+
+msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
+msgstr "选择要放进文件的内容。收款地址不会保存：24 个助记词可以恢复它。"
+
+msgid "Whom"
+msgstr "收款人"
+
+msgid "How much"
+msgstr "金额"
+
+msgid "over Tor, straight to that wallet"
+msgstr "通过 Tor 直接发到该钱包"
+
+msgid "A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."
+msgstr "点击一行打开该付款。隐藏不会删除任何内容：记录仍保存在钱包的加密文件中。"
+
+msgid "you sign it yourself"
+msgstr "由您自己签名"
+
+msgid "Name, address, amount, block"
+msgstr "名称、地址、金额、区块"
+
+msgid "Send over Tor again"
+msgstr "再次通过 Tor 发送"
+
+msgid "Received in 30 days"
+msgstr "30 天内收到"
+
+msgid "Sent in 30 days"
+msgstr "30 天内发出"
+
+msgid "Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."
+msgstr "签名后付款无法取消。在付款签名完成前请保持钱包解锁。"
+
+msgid "· did not get through Tor: {}"
+msgstr "· 未能通过 Tor：{}"
+
+msgid "you pass the text on yourself"
+msgstr "由您自己转交文本"
+
+msgid "Journal"
+msgstr "日志"
+
+msgid "The reply"
+msgstr "回复"
+
+msgid "Amount including fee"
+msgstr "含手续费金额"
+
+msgid "no"
+msgstr "否"
+
+msgid "yes"
+msgstr "是"
+
+msgid "Next: check"
+msgstr "下一步：核对"
+
+msgid "Ask for a sum · from whom"
+msgstr "请求金额 · 向谁"
+
+msgid "Every operation of this wallet"
+msgstr "此钱包的全部操作"
+
+msgid "signed automatically"
+msgstr "自动签名"
+
+msgid "Change the options"
+msgstr "更改选项"
+
+msgid "amount, GRIN"
+msgstr "金额，GRIN"
+
+msgid "By hand · Slatepack"
+msgstr "手动 · Slatepack"
+
+#. runtime
+msgid "Did not get through Tor"
+msgstr "未能通过 Tor"
+
+msgid "Vivid"
+msgstr "鲜艳"
+
+msgid "Listings come from the Nostr relays. One published a moment ago comes when the relays are asked again."
+msgstr "广告来自 Nostr 中继。刚发布的广告会在再次询问中继后出现。"
+
+msgid "Network center"
+msgstr "网络中心"
+
+msgid "How the wallet goes online"
+msgstr "钱包如何联网"
+
+msgid "Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time."
+msgstr "发给联系人的消息和付款。经由 Tor 时，它在 Tor 启动后再连接，而不是同时连接。"
+
+msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
+msgstr "保存 Nostr 消息的服务器。钱包会监听列表中的所有中继；只要您与联系人至少共用一个中继，对方的付款就能到达。"
+
+msgid "Sync log"
+msgstr "同步日志"
+
+msgid "Use saved bridges"
+msgstr "使用已保存的网桥"
+
+msgid "Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project."
+msgstr "空白输入框会自动填入已保存的网桥。检查连接后即可使用。如果输入框为空，检查时会向 Tor Project 请求网桥。"
+
+msgid "Get WebTunnel"
+msgstr "获取 WebTunnel"
+
+msgid "No contacts yet. Add one, or send to a grin1 address."
+msgstr "还没有联系人。请添加一个，或发送到 grin1 地址。"
+
+#. runtime
+msgid "WebTunnel: {} bridges kept for when Tor is blocked."
+msgstr "WebTunnel：已备好 {} 个网桥，以防 Tor 被封锁。"
+
+#. runtime
+msgid "WebTunnel: no bridges kept yet."
+msgstr "WebTunnel：尚无备用网桥。"
+
+#. runtime
+msgid "WebTunnel: the last asking gave no bridges: {}"
+msgstr "WebTunnel：上次请求未获得网桥：{}"
+
+#. runtime
+msgid "WebTunnel: asking the Tor Project for bridges…"
+msgstr "WebTunnel：正在向 Tor Project 请求网桥…"
+
+msgid "With a contact, the request goes to them in one press. No contacts yet."
+msgstr "向联系人发起请求只需一次点击。还没有联系人。"
+
+msgid "My own"
+msgstr "自定义"
+
+msgid "Each payment waits for you in «Waiting for you»."
+msgstr "每笔付款都会在“等待您处理”中等您。"
+
+msgid "How payments are received"
+msgstr "如何接收付款"
+
+msgid "Payments arrive by themselves while the wallet is open."
+msgstr "钱包打开期间，付款会自动到账。"
+
+msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
+msgstr "用 Grin 买卖的分类信息。我们不审核信息或用户；公告板不持有资金，也不参与交易。"
+
+msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
+msgstr "发到您地址或来自联系人的付款，可以在钱包打开时由钱包自动接收；也可以每笔都等您亲自接受。"
+
+msgid "Right after a contact is added, its window opens on the six check words."
+msgstr "添加联系人后，其窗口会立即打开到六个校验词。"
+
+msgid "Tor is off: payments go to nodes directly, and they see the address of your device."
+msgstr "Tor 已关闭：付款直接发往节点，节点能看到您设备的地址。"
+
+msgid "Compare the check code with a new contact"
+msgstr "与新联系人核对校验码"
+
+msgid "Members and name"
+msgstr "成员和名称"
+
+msgid "Save and tell the members"
+msgstr "保存并通知成员"
+
+msgid "not in this build"
+msgstr "此版本中没有"
+
+msgid "Leave the group"
+msgstr "退出群组"
+
+msgid "I2P: being made"
+msgstr "I2P：开发中"
+
+msgid "Leave"
+msgstr "退出"
+
+#. runtime
+msgid "You"
+msgstr "您"
+
+#. runtime
+msgid "{} left the group"
+msgstr "{} 退出了群组"
+
+#. runtime
+msgid "{} changed the name or the members of the group"
+msgstr "{} 更改了群组名称或成员"
+
+msgid "Notices are off: they are kept in the journals, no counters"
+msgstr "通知已关闭：仍保存在日志中，不显示计数"
+
+msgid "Listings"
+msgstr "分类信息"
+
+msgid "Notices are on"
+msgstr "通知已开启"
+
+msgid "Not published"
+msgstr "未发布"
+
+msgid "Journal: contacts"
+msgstr "日志：联系人"
+
+msgid "Classifieds are off"
+msgstr "分类信息已关闭"
+
+msgid "Nothing yet in this session."
+msgstr "本次会话中还没有内容。"
+
+msgid "Journal: listings"
+msgstr "日志：分类信息"
+
+msgid "Journal: address book"
+msgstr "日志：通讯录"
+
+msgid "Compare new contacts"
+msgstr "核对新联系人"
+
+#. runtime
+msgid "Contact added: {}"
+msgstr "已添加联系人：{}"
+
+#. runtime
+msgid "New message from {}"
+msgstr "来自 {} 的新消息"
+
+#. runtime
+msgid "New replies on the board: {}"
+msgstr "公告板上的新回复：{}"
+
+#. runtime
+msgid "My contact is published in the address book of the board"
+msgstr "我的联系人已发布到公告板通讯录"
+
+#. runtime
+msgid "The listing is published"
+msgstr "信息已发布"
+
+#. runtime
+msgid "My contact was not published: send it again"
+msgstr "我的联系人未发布：请重新发送"
+
+#. runtime
+msgid "The listing was not published: send it again"
+msgstr "信息未发布：请重新发送"
+
+msgid "Notices on"
+msgstr "通知"
+
+msgid "Other networks"
+msgstr "其他网络"
+
+msgid "Activity"
+msgstr "动态"
+
+msgid "Contacts and notices"
+msgstr "联系人和通知"
+
+msgid "Goblin users go by a name: alice, or alice@domain for another name service. The wallet asks the name service through Tor which key stands behind it."
+msgstr "Goblin 用户有一个名字：alice，或用于其他名称服务的 alice@域名。钱包通过 Tor 向名称服务询问名字背后的密钥。"
+
+msgid "Asking…"
+msgstr "正在询问…"
+
+msgid "Already in your contacts."
+msgstr "已在您的联系人中。"
+
+msgid "Ours"
+msgstr "我们的"
+
+msgid "Check the name"
+msgstr "检查名字"
+
+msgid "The name service also names the relays this key reads: {}."
+msgstr "名称服务还列出了此密钥读取的中继：{}。"
+
+msgid "The name service names no relays for this key."
+msgstr "名称服务没有列出此密钥的中继。"
+
+msgid "alice or alice@goblin.st"
+msgstr "alice 或 alice@goblin.st"
+
+msgid "The name now points to another key: do not pay before you compare"
+msgstr "名字现在指向另一个密钥：核对前请勿付款"
+
+msgid "By a Goblin name"
+msgstr "通过 Goblin 名字"
+
+msgid "Through a Tor of its own: the first search can take up to a minute."
+msgstr "通过单独的 Tor：首次搜索可能需要一分钟。"
+
+msgid "Whoever holds the domain decides whom the name points to. The wallet keeps the key; compare the six check words before you pay."
+msgstr "域名的持有者决定名字指向谁。钱包保存的是密钥；付款前请核对六个校验词。"
+
+msgid "Find"
+msgstr "查找"
+
+msgid "No contacts by a Goblin name yet."
+msgstr "还没有通过 Goblin 名字添加的联系人。"
+
+#. runtime
+msgid "The chain helper is missing"
+msgstr "缺少链助手"
+
+#. runtime
+msgid "The name service did not answer"
+msgstr "名称服务没有响应"
+
+#. runtime
+msgid "Not found: {}"
+msgstr "未找到：{}"
+
+#. runtime
+msgid "Added. Compare the check words with them before you pay."
+msgstr "已添加。付款前请与对方核对校验词。"
+
+#. runtime
+msgid "{}: the name still points to the same key."
+msgstr "{}：名字仍指向同一个密钥。"
+
+#. runtime
+msgid "{}: the name now points to another key. Your contact keeps the old one; do not pay before you compare the check words."
+msgstr "{}：名字现在指向另一个密钥。您的联系人保留旧密钥；核对校验词前请勿付款。"
+
+#. runtime
+msgid "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was."
+msgstr "此钱包已没有可用于新输出的标准密钥（m/0/0/n 到 65535 为止），因此无法找零、合并输出或收款。未作任何更改；资金仍在原处。"
+
+#. runtime
+msgid "A contact could not be saved. Check the names and addresses."
+msgstr "无法保存联系人。请检查名称和地址。"
+
+#. runtime
+msgid "Cannot read the Tor bridges."
+msgstr "无法读取 Tor 网桥。"
+
+msgid "Check My listings"
+msgstr "查看“我的公告”"
+
+#. runtime
+msgid "Choose a connection first."
+msgstr "请先选择连接。"
+
+#. runtime
+msgid "Contacts changed. Open the list again."
+msgstr "联系人已更改。请重新打开列表。"
+
+msgid "Copy text"
+msgstr "复制文本"
+
+#. runtime
+msgid "Could not save the exit in this wallet"
+msgstr "无法在此钱包中保存退出记录。"
+
+#. runtime
+msgid "Could not start the bridge request."
+msgstr "无法发起网桥请求。"
+
+#. runtime
+msgid "Could not start the search."
+msgstr "无法开始搜索。"
+
+#. runtime
+msgid "Enter the wallet password"
+msgstr "输入钱包密码"
+
+#. runtime
+msgid "Extension not confirmed"
+msgstr "延期尚未确认"
+
+msgid "Leave the group? Only members in your contacts can be notified."
+msgstr "要退出群组吗？只能通知您联系人中的成员。"
+
+#. runtime
+msgid "Listing extended"
+msgstr "公告已延期"
+
+#. runtime
+msgid "Listing withdrawn"
+msgstr "公告已撤回"
+
+#. runtime
+msgid "No settings selected"
+msgstr "未选择设置"
+
+#. runtime
+msgid "Not a name: alice or alice@domain"
+msgstr "名称无效，请输入 alice 或 alice@domain"
+
+msgid "Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."
+msgstr "请仅使用自己的备份。确认次数、自动签名和发送方式可能会改变。"
+
+#. runtime
+msgid "Proposed members: {}. Review and save your recipients before writing."
+msgstr "建议的成员：{}。请先核对并保存收件人，再发消息。"
+
+msgid "Restore settings from this file"
+msgstr "从此文件恢复设置"
+
+#. runtime
+msgid "Some members still need the exit notice. Retry to finish leaving."
+msgstr "部分成员尚未收到退出通知。请重试以完成退出。"
+
+#. runtime
+msgid "The name lookup is busy or unavailable."
+msgstr "名称查询繁忙或不可用。"
+
+#. runtime
+msgid "The name service does not know this name."
+msgstr "名称服务找不到该名称。"
+
+#. runtime
+msgid "This name is too long for a contact. Add the key by hand."
+msgstr "此名称过长，请手动添加密钥。"
+
+msgid "Tick your recipients. Each contact decides separately who receives their messages."
+msgstr "请勾选收件人。每位联系人都可以自行选择向谁发送消息。"
+
+#. runtime
+msgid "Use alice or alice@domain."
+msgstr "请输入 alice 或 alice@domain。"
+
+#. runtime
+msgid "Withdrawal not confirmed"
+msgstr "公告撤回尚未确认"
+
+#. runtime
+msgid "Could not save the change request. The password is unchanged."
+msgstr "无法保存更改请求。密码未更改。"
+
+#. runtime
+msgid "Could not unlock the profile. Check the wallet, keyboard layout and spaces. The profile file may also be damaged."
+msgstr "无法解锁配置。请检查钱包、键盘布局和空格。配置文件也可能已损坏。"
+
+#. runtime
+msgid "Password change unconfirmed. Try the new password first, then the previous one."
+msgstr "密码更改未确认。请先尝试新密码，再尝试原密码。"
+
+#. runtime
+msgid "Saved profile unavailable. Choose a profile in Options → Find profiles."
+msgstr "已保存的配置不可用。请在“选项 → 查找配置”中选择配置。"
+
+#. runtime
+msgid "The last wallet selection is unavailable. Check which wallet is selected before entering your password."
+msgstr "无法确定上次选择的钱包。输入密码前，请确认当前选择的钱包。"
+
+msgid "Use the default wallet folder"
+msgstr "使用默认钱包文件夹"
+
+#. runtime
+msgid "Chat delivery is affected. See Problems for details."
+msgstr "消息传递异常。请查看“问题”了解详情。"
+
+#. runtime
+msgid "Delivery is delayed. Check Nostr in Problems. The funds remain reserved."
+msgstr "传递延迟。请在“问题”中检查 Nostr。款项仍处于预留状态。"
+
+#. runtime
+msgid "Payment delivery is affected. See Problems for details."
+msgstr "付款传递异常。请查看“问题”了解详情。"
+
+msgid "Check status"
+msgstr "检查状态"
+
+msgid "Permission needed"
+msgstr "需要授权"
+
+msgid "Unavailable"
+msgstr "不可用"
+
+msgid "Add a contact by key (npub1…)."
+msgstr "通过公钥 (npub1…) 添加联系人。"
+
+msgid "Notification history"
+msgstr "通知记录"
+
+msgid "Synced in {}"
+msgstr "同步用时 {}"
+
+msgid "Accepted by relay"
+msgstr "中继已接收"
+
+msgid "Add an invitation to this card"
+msgstr "在名片中附上邀请"
+
+msgid "Anyone"
+msgstr "任何人"
+
+msgid "Block sender"
+msgstr "屏蔽发送者"
+
+msgid "Blocked senders"
+msgstr "已屏蔽的发送者"
+
+msgid "By invitation"
+msgstr "仅限受邀者"
+
+msgid "Chat accepted"
+msgstr "对方已接受"
+
+msgid "Chat requests"
+msgstr "聊天请求"
+
+msgid "Could not complete the action. Check the contact details and chat requests."
+msgstr "操作失败。请检查联系人信息和聊天请求。"
+
+msgid "Message (up to 200 characters)"
+msgstr "消息（最多 200 字）"
+
+msgid "Names are unverified. Check the key before accepting. Accepting adds a contact."
+msgstr "姓名未经验证。接受前请核对密钥。接受后将添加联系人。"
+
+msgid "No incoming requests"
+msgstr "暂无收到的请求"
+
+msgid "Queued"
+msgstr "排队中"
+
+msgid "Request a chat"
+msgstr "请求聊天"
+
+msgid "Share my Grin address"
+msgstr "分享我的 Grin 地址"
+
+msgid "This card has no invitation. The recipient must allow requests from anyone."
+msgstr "此名片不含邀请。收件人必须允许任何人发出请求。"
+
+msgid "This will clear pending incoming requests."
+msgstr "这会清除待处理的收到的请求。"
+
+msgid "Unblock"
+msgstr "解除屏蔽"
+
+msgid "Who can request a chat?"
+msgstr "谁可以请求聊天？"
+
+msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
+msgstr "将发送您的姓名和 Nostr 公钥。对方接受后即可聊天。"
+
+msgid "Anyone with the invitation can request a chat. Compare the six words in person or by phone."
+msgstr "任何持有邀请的人都可以请求聊天。请当面或通过电话核对六个词。"
+
+msgid "Invitation limit reached"
+msgstr "邀请次数已用完"
+
+msgid "Enter a whole number from 1 to 2147483647."
+msgstr "请输入 1 到 2147483647 之间的整数。"
+
+msgid "Limit · {} of {} left"
+msgstr "限额 · 剩余 {} / {}"
+
+msgid "Number of requests"
+msgstr "请求次数"
+
+msgid "Request limit"
+msgstr "请求次数上限"
+
+msgid "Requests received · {}"
+msgstr "已收到的请求 · {}"
+
+msgid "Unlimited"
+msgstr "不限次数"
+
+msgid "All 128 codes are active. Wait for one to run out or revoke all invitations."
+msgstr "128 个代码均在使用中。请等待其中一个用完或撤销所有邀请。"
+
+msgid "All issued invitations will stop working. Pending requests will stay in your inbox."
+msgstr "已发出的所有邀请将失效。待处理的请求将保留在收件箱中。"
+
+msgid "Copies of this card use the same code. Reopen the card to create a new invitation."
+msgstr "此名片的副本使用同一代码。重新打开名片即可创建新邀请。"
+
+msgid "Revoke all invitations"
+msgstr "撤销所有邀请"
+
+msgid "Bridges: obfs4, Snowflake or WebTunnel. Direct bridge downloads need permission."
+msgstr "网桥支持 obfs4、Snowflake 或 WebTunnel。直接下载需要授权。"
+
+msgid "Direct connections reveal your IP to the selected nodes or relays."
+msgstr "直连时，所选节点或中继能看到您的 IP 地址。"
+
+msgid "Only the selected Tor methods are tried. The wallet checks a Grin node and Nostr relays."
+msgstr "仅尝试选定的 Tor 连接方式，检查 Grin 节点和 Nostr 中继。"
+
+msgid "Allow direct WebTunnel download if Tor is unavailable (reveals IP)"
+msgstr "Tor 不可用时允许直接获取 WebTunnel 网桥（暴露 IP）"
+
+msgid "Nostr via Tor"
+msgstr "Nostr 通过 Tor"
+
+msgid "Nostr · chats and contact payments"
+msgstr "Nostr · 聊天和联系人付款"
+
+msgid "Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."
+msgstr "关闭 Tor 将停用地址付款。节点和 Nostr 中继会看到您的 IP。"
+
+msgid "The board connects directly. Nostr contact backups wait for Tor."
+msgstr "公告板直连。Nostr 联系人备份将等待切回 Tor。"
+
+msgid "By service"
+msgstr "按服务"
+
+msgid "Connect Nostr directly? Relays will see your IP for chats and contact payments."
+msgstr "直连 Nostr？聊天和联系人付款时中继将看到您的 IP。"
+
+msgid "Offline"
+msgstr "离线"
+
+msgid "Transaction broadcast and address payments use Tor."
+msgstr "交易广播和地址付款通过 Tor 进行。"
+
+#. runtime
+msgid "Enable direct bridge download or connect to Tor first."
+msgstr "请允许直接获取网桥或先连接 Tor。"
+
+msgid "GlauxMail connects directly. Contacts with an invitation can see your IP."
+msgstr "GlauxMail 使用直连。收到邀请的联系人能看到您的 IP 地址。"

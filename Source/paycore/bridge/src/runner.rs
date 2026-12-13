@@ -38,7 +38,7 @@ pub enum RunnerError {
 enum Job {
     Call(Zeroizing<String>, mpsc::Sender<String>),
     Nostr(Option<NostrFactory>, Option<NostrFactory>, Box<dyn FnOnce() -> bool + Send>, mpsc::Sender<bool>),
-    Network(Box<dyn FnOnce() -> std::io::Result<()> + Send>, mpsc::Sender<std::io::Result<()>>),
+    Network(bool, Box<dyn FnOnce() -> std::io::Result<()> + Send>, mpsc::Sender<std::io::Result<()>>),
     Stop,
 }
 
@@ -244,9 +244,9 @@ impl Runner {
                             let _ = answer.send(applied);
                             next_round = Instant::now();
                         }
-                        Ok(Job::Network(install, answer)) => {
+                        Ok(Job::Network(keep_chain, install, answer)) => {
                             services.pause_network();
-                            let _ = answer.send(bridge.reconfigure_network(install));
+                            let _ = answer.send(bridge.reconfigure_network(keep_chain, install));
                             next_round = Instant::now();
                         }
                         Ok(Job::Stop) | Err(RecvTimeoutError::Disconnected) => break,
@@ -352,8 +352,25 @@ impl Runner {
         &self,
         install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
     ) -> Result<std::io::Result<()>, RunnerError> {
+        self.apply_network(false, install)
+    }
+
+    /// Only for an unchanged chain configuration. A failed install must
+    /// revoke the route and will also close the retained feed.
+    pub fn reconfigure_services(
+        &self,
+        install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
+    ) -> Result<std::io::Result<()>, RunnerError> {
+        self.apply_network(true, install)
+    }
+
+    fn apply_network(
+        &self,
+        keep_chain: bool,
+        install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
+    ) -> Result<std::io::Result<()>, RunnerError> {
         let (answer, reply) = mpsc::channel();
-        self.submit(Job::Network(Box::new(install), answer))?;
+        self.submit(Job::Network(keep_chain, Box::new(install), answer))?;
         reply.recv().map_err(|_| RunnerError::Stopped)
     }
 

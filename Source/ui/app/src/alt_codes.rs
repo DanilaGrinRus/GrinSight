@@ -100,6 +100,22 @@ pub(crate) fn start() {
     TIMER.with(|timer| timer.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(1), adopt_windows));
 }
 
+// Do not run a first-chance handler on an exhausted stack. Windows owns
+// stack overflow reporting. Only record the exception code for other faults.
+pub(crate) fn watch_crashes() {
+    use windows::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter;
+    unsafe { let _ = SetUnhandledExceptionFilter(Some(last_look)); }
+}
+
+unsafe extern "system" fn last_look(info: *const windows::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
+    let Some(record) = (unsafe { info.as_ref().and_then(|i| i.ExceptionRecord.as_ref()) }) else { return 0 };
+    let code = record.ExceptionCode.0 as u32;
+    static CRASHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if code == 0xC000_00FD || CRASHED.swap(true, std::sync::atomic::Ordering::Relaxed) { return 0; }
+    crate::record_failure(&format!("GrinSight {} native failure 0x{code:08X}\n", crate::APP_VERSION));
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

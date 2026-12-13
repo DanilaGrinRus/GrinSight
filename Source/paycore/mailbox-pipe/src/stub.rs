@@ -4,7 +4,7 @@
 //! "Relay" is a directory both stubs can see: one file per message.
 //! Two contact keys make it misbehave on purpose: sealing for `[0xDD; 32]`
 //! kills the process, sealing for `[0xCC; 32]` never answers.
-use fly_paycore_mailbox::{Envelope, Incoming, Mailbox, Published};
+use fly_paycore_mailbox::{Envelope, Incoming, Invitation, InvitationBatch, Mailbox, Published, MAX_INVITATIONS};
 use crate::{serve, Config};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -18,6 +18,7 @@ struct Stub {
     sealed: u64,
     done: BTreeSet<[u8; 32]>,
     round: BTreeSet<[u8; 32]>,
+    read_invitations: BTreeSet<PathBuf>,
 }
 fn key(b: &[u8], at: usize) -> [u8; 32] {
     let mut k = [0u8; 32];
@@ -58,6 +59,55 @@ impl Stub {
     }
 }
 impl Mailbox for Stub {
+    // Independent test-only relay lane. The files survive the process;
+    // the delivery cursor does not, so restarting replays old packets.
+    fn invitation_step(&mut self, listen: bool, outgoing: Option<Invitation>) -> Result<InvitationBatch, String> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        if self.trouble().is_some() {
+            return Ok((false, vec![]));
+        }
+        let accepted = outgoing.is_some();
+        if let Some((to, text)) = outgoing {
+            let mut bytes = to.to_vec();
+            let packet = crate::wire::invitations(false, &[(self.me, text)]).ok_or("bad invitation")?;
+            bytes.extend_from_slice(&packet);
+            // The hash only names a test fixture. Publish complete frames.
+            let mut hash = DefaultHasher::new();
+            bytes.hash(&mut hash);
+            let path = self.dir.join(format!("{:016x}.invite", hash.finish()));
+            if !path.exists() {
+                let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+                std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+                std::fs::rename(tmp, path).map_err(|e| e.to_string())?;
+            }
+        }
+        let mut incoming = Vec::new();
+        if listen {
+            let dir = std::fs::read_dir(&self.dir).map_err(|e| e.to_string())?;
+            for path in dir.flatten().map(|e| e.path()) {
+                if !path.extension().is_some_and(|ext| ext == "invite") || self.read_invitations.contains(&path) {
+                    continue;
+                }
+                let Ok(bytes) = std::fs::read(&path) else { continue };
+                let Some((to, packet)) = bytes.split_at_checked(32) else { continue };
+                if to != self.me {
+                    continue;
+                }
+                let Some((false, batch)) = crate::wire::read_invitations(packet, 1) else { continue };
+                incoming.extend(batch);
+                // The test can distinguish actual redelivery from merely
+                // loading the saved inbox on the next host launch.
+                let read = path.with_extension(format!("read-{}", std::process::id()));
+                std::fs::write(read, b"").map_err(|e| e.to_string())?;
+                self.read_invitations.insert(path);
+                if incoming.len() == MAX_INVITATIONS {
+                    break;
+                }
+            }
+        }
+        Ok((accepted, incoming))
+    }
+
     fn set_contacts(&mut self, _contacts: &[[u8; 32]]) -> Result<(), String> {
         Ok(())
     }
@@ -181,6 +231,7 @@ pub fn run() {
             sealed: 0,
             done: BTreeSet::new(),
             round: BTreeSet::new(),
+            read_invitations: BTreeSet::new(),
         })
     });
     // a clean end (the wallet closed the pipe) removes the marker

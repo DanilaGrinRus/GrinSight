@@ -41,6 +41,26 @@ fn view(id: &str, author: &str, time: u64) -> Listing {
     }
 }
 
+#[test]
+fn renewal_requires_the_original_event_on_the_current_board() -> TestResult {
+    let mut card = own("card", "author", 100)?;
+    card.draft.category = Category::People;
+    card.view.category = Some(Category::People);
+    let mut record = card.view.clone();
+    let time = record.expires_at - 1;
+    let cards = BTreeMap::from([(record.id.clone(), card)]);
+    let check = |event: &Listing, t| renewal_due(&cards, std::slice::from_ref(event), t);
+    assert!(renewal_due(&cards, &[], time).is_none());
+    assert_eq!(check(&record, time).as_deref(), Some("card"));
+    assert!(check(&record, time + 1).is_none());
+    record.others = true;
+    assert!(check(&record, time).is_none());
+    record.others = false;
+    record.event_id = "b".repeat(64);
+    assert!(check(&record, time).is_none());
+    Ok(())
+}
+
 fn own(id: &str, author: &str, time: u64) -> TestResult<Own> {
     let data = json!({
         "draft":draft(),
@@ -244,6 +264,20 @@ fn consent_gates_module_and_outlives_restart_without_enabling_other_routes() -> 
     success(service.configure(&json!({"direct_allowed":true,"confirmed":true})))?;
     let mut reopened = Service::new(&places, &secrets);
     assert!(reopened.saved.enabled && reopened.direct_grant.allowed());
+    places.tor.replace_route(crate::connection::Route::tor(Way::Tor, String::new(), 3, None).checked()?);
+    reopened.program = Some(home.path().join("would-start-board"));
+    assert!(matches!(reopened.config().map(|c| c.route), Some(Route::Tor { .. })));
+    reopened.program = None;
+    assert!(reopened.configure(&json!({"direct_only":true})).is_err());
+    success(reopened.configure(&json!({"direct_only":true,"confirmed":true})))?;
+    let mut reopened = Service::new(&places, &secrets);
+    assert!(reopened.direct_only.allowed());
+    reopened.program = Some(home.path().join("would-start-board"));
+    if !board_identity::direct_relays().is_empty() {
+        assert!(matches!(reopened.config().map(|c| c.route), Some(Route::Direct)));
+    }
+    places.tor.replace_route(crate::connection::Route::pending_answered(4));
+    assert!(reopened.config().is_none());
     let installed = reopened.file.as_ref().checked()?;
     let mut legacy = serde_json::to_value(&reopened.saved).checked()?;
     legacy.as_object_mut().checked()?.insert("direct_allowed".into(), json!(true));
@@ -252,7 +286,7 @@ fn consent_gates_module_and_outlives_restart_without_enabling_other_routes() -> 
     reopened.program = None;
     success(reopened.configure(&json!({"enabled":false})))?;
     let disabled = Service::new(&places, &secrets);
-    assert!(!disabled.saved.enabled && !disabled.direct_grant.allowed());
+    assert!(!disabled.saved.enabled && !disabled.direct_grant.allowed() && !disabled.direct_only.allowed());
     let installed = disabled.file.as_ref().checked()?;
     std::fs::write(installed.directory().join("state.bin"), snapshot).checked()?;
     let restored = Service::new(&places, &secrets);
@@ -326,6 +360,7 @@ fn discard_cross_listing_reply_before_delivering_a_valid_incoming_message() -> T
 fn full_archive_keeps_slots_for_active_listings_and_favorites() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let mut service = Service::new(&places, &secrets);
+    service.saved.enabled = true;
     let author = "a".repeat(64);
     for i in 0..MAX_ARCHIVE + MAX_ACTIVE {
         let id = format!("{i:064x}");
@@ -429,6 +464,7 @@ fn an_unconfirmed_withdrawal_is_kept_until_both_writes_are_accepted() -> TestRes
 fn a_replaced_board_process_releases_its_request_without_repeating_an_ambiguous_write() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let mut service = Service::new(&places, &secrets);
+    service.saved.enabled = true;
     let id = "a".repeat(64);
     service.activity = Some(Activity { id:id.clone(), action:"withdraw", state:"working", ticket:None });
     service.in_flight = Some(Job::Edit { id:id.clone(), edit:Edit::Withdraw });
@@ -465,6 +501,53 @@ fn pausing_abandons_ephemeral_work_and_clears_both_feed_scopes() -> TestResult {
     assert!(service.in_flight.is_none() && service.queued.is_none() && service.page.is_none());
     assert!(service.pending_done.is_empty());
     assert_eq!(service.activity.as_ref().checked()?.state,"unknown");
+    Ok(())
+}
+
+#[test]
+fn book_refresh_does_not_switch_the_board_or_discard_a_feed() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    service.saved.enabled = true;
+    service.next_inbox = Instant::now() + Duration::from_secs(60);
+    let mut external = view(&"a".repeat(64), &"b".repeat(64), now());
+    external.others = true;
+    let mut person = view(&"c".repeat(64), &"d".repeat(64), now());
+    person.category = Some(Category::People);
+    let listing = view(&"e".repeat(64), &"f".repeat(64), now());
+    let other = json!({"view":"public", "others":true});
+    success(service.feed(&other))?;
+    let (job, _) = service.next_job().checked()?;
+    assert!(matches!(job, Job::Feed { others:true, .. }));
+    success(service.feed(&json!({"view":"people", "refresh":true})))?;
+    let _ = service.response(job, Response::Feed { listings:vec![external], next:None });
+    let (job, _) = service.next_job().checked()?;
+    assert!(matches!(job, Job::Feed { others:false, .. }));
+    let _ = service.response(job, Response::Feed { listings:vec![listing, person.clone()], next:None });
+    let book = success(service.feed(&json!({"view":"people"})))?;
+    assert_eq!(book["listings"], json!([person]));
+    assert!(service.selected_scope);
+    assert_eq!(success(service.feed(&other))?["listings"].as_array().checked()?.len(), 1);
+    let main = success(service.feed(&json!({"view":"public"})))?;
+    assert_eq!(main["listings"].as_array().checked()?.len(), 2);
+    assert!(!service.selected_scope);
+    Ok(())
+}
+
+#[test]
+fn disconnected_board_starts_on_page_one_and_idle_pause_is_not_a_restart() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    service.pause_for_network();
+    service.pause();
+    assert_eq!(service.diag.pauses, 0);
+    service.saved.enabled = true;
+    service.next_inbox = Instant::now() + Duration::from_secs(60);
+    service.next_feed = [service.next_inbox; 2];
+    service.wanted_feed[0] = true;
+    service.page = Some((false, 10));
+    service.connection_lost();
+    assert!(matches!(service.next_job(), Some((Job::Feed { first:true, .. }, Request::Feed { offset:None, .. }))));
     Ok(())
 }
 
@@ -535,6 +618,117 @@ fn board_host_replies_are_bounded_and_offer_a_cursor_for_remaining_content() -> 
     };
     assert_ne!(oldest(&page).checked()?, oldest(&older).checked()?);
     assert_eq!(page.pointer("/threads/1/messages").and_then(Value::as_array).checked()?.len(), 0);
+    Ok(())
+}
+
+#[test]
+fn disabled_board_leaves_only_the_tor_backup_and_no_listing_jobs() -> TestResult {
+    let route = crate::connection::Route::tor(Way::Tor, String::new(), 1, None).checked()?;
+    let (home, places, secrets) = fixture(route)?;
+    let mut service = Service::new(&places, &secrets);
+    service.program = Some(home.path().join("would-start-board"));
+    service.backup_keys = crate::backup::derive(&[7; 32], secrets.network);
+    service.saved.backup.enabled = true;
+    service.saved.enabled = true;
+    assert!(!service.config().checked()?.backup_only);
+    service.saved.enabled = false;
+    assert!(service.config().checked()?.backup_only);
+    let id = "a".repeat(64);
+    service.saved.own.insert(id.clone(), own(&id, &"b".repeat(64), now())?);
+    service.wanted_feed = [true; 2];
+    service.page = Some((false, 1));
+    service.pending_done.push_back(id);
+    assert!(service.next_job().is_none());
+    assert!(service.ready_for_action(&json!({})).is_err());
+    assert!(matches!(service.process, Process::Off));
+    service.in_flight = Some(Job::BackupRead(BackupRead::Offer));
+    service.connection_lost();
+    assert_eq!(service.backup.state, "failed");
+    places.tor.replace_route(crate::connection::Route::direct(2, 1_800_000_000, false).checked()?);
+    service.direct_grant.set(true).checked()?;
+    assert!(service.config().is_none());
+    Ok(())
+}
+
+#[test]
+fn backup_switch_discards_pending_writes_before_reconnect_in_both_directions() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    service.backup_keys = crate::backup::derive(&[7; 32], secrets.network);
+    success(service.set_backup_enabled(true))?;
+    service.backup_read(BackupRead::Merge { cards: vec![], hash: "first".into() }, &[]);
+    assert!(matches!(service.backup_queued, Some((Job::BackupWrite { forget: false, .. }, _))));
+    service.pause_for_network();
+    success(service.set_backup_enabled(false))?;
+    assert!(service.backup_queued.is_none() && service.backup.queued_at.is_none());
+    assert!(service.saved.backup.forget);
+
+    let plain = crate::backup::Plain { v: 1, seq: 2, at: now(), cards: vec![] };
+    let request = service.backup_write_request(&plain, plain.at, true).checked()?;
+    let erase = Job::BackupWrite { seq: 2, created: plain.at, hash: String::new(), forget: true };
+    service.backup_queued = Some((erase, request));
+    service.backup.queued_at = Some(Instant::now());
+    service.connection_lost();
+    success(service.set_backup_enabled(true))?;
+    assert!(service.backup_queued.is_none() && service.backup.queued_at.is_none());
+    drop(service);
+    let reopened = Service::new(&places, &secrets);
+    assert!(reopened.saved.backup.enabled && !reopened.saved.backup.forget);
+    Ok(())
+}
+
+#[test]
+fn backup_merge_reply_cannot_publish_after_disable_or_a_quick_reenable() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    service.backup_keys = crate::backup::derive(&[7; 32], secrets.network);
+    let merge = || BackupRead::Merge { cards: vec![], hash: "old".into() };
+    for reenable in [false, true] {
+        success(service.set_backup_enabled(true))?;
+        service.in_flight = Some(Job::BackupRead(merge()));
+        success(service.set_backup_enabled(false))?;
+        if reenable { success(service.set_backup_enabled(true))?; }
+        let old = service.in_flight.take().checked()?;
+        assert!(service.response(old, Response::Backups { copies: vec![] }).is_none());
+        assert!(service.backup_queued.is_none());
+        assert_eq!(service.backup.state, if reenable { "looking" } else { "erasing" });
+        service.pause_for_network();
+        assert!(service.backup.tried.is_none(), "a pending choice is not a failed request");
+    }
+    success(service.set_backup_enabled(false))?;
+    service.backup_read(merge(), &[]);
+    assert!(service.backup_queued.is_none());
+    assert!(service.saved.backup.wants_job(&Job::BackupRead(BackupRead::Offer)));
+    Ok(())
+}
+
+#[test]
+fn backup_late_receipt_keeps_the_new_intent_and_the_sequence_on_disk() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    success(service.set_backup_enabled(true))?;
+    let created = now();
+    service.in_flight = Some(Job::BackupWrite { seq: 1, created, hash: "old".into(), forget: false });
+    success(service.set_backup_enabled(false))?;
+    let old = service.in_flight.take().checked()?;
+    assert!(service.response(old, Response::BackupWritten { status: Delivery::Accepted }).is_none());
+    assert_eq!(service.backup.state, "erasing");
+    drop(service);
+    let mut service = Service::new(&places, &secrets);
+    assert!(service.saved.backup.forget && !service.saved.backup.enabled);
+    assert_eq!(service.saved.backup.seq, 1);
+
+    let erased_at = created.saturating_add(1);
+    service.in_flight = Some(Job::BackupWrite { seq: 2, created: erased_at, hash: String::new(), forget: true });
+    success(service.set_backup_enabled(true))?;
+    let old = service.in_flight.take().checked()?;
+    assert!(service.response(old, Response::BackupWritten { status: Delivery::Accepted }).is_none());
+    assert_eq!(service.backup.state, "looking");
+    drop(service);
+    let reopened = Service::new(&places, &secrets);
+    assert!(reopened.saved.backup.enabled && !reopened.saved.backup.forget);
+    assert_eq!(reopened.saved.backup.seq, 2);
+    assert_eq!(reopened.saved.backup.created, erased_at);
     Ok(())
 }
 

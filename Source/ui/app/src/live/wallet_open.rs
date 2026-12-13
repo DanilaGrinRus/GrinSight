@@ -7,20 +7,29 @@ pub(super) fn show_wallets(app: &App) {
     let Some(first) = crate::wallets::first() else { return };
     let current = with(|f| f.profile.clone());
     let here = |number: u32| crate::wallets::folder(&first, number) == current;
-    let rows: Vec<crate::ui::WalletSlot> = crate::wallets::list(&first).iter().map(|slot| crate::ui::WalletSlot {
+    let (rows, unavailable): (Vec<_>, Vec<_>) = crate::wallets::list(&first).iter().map(|slot| crate::ui::WalletSlot {
         number: i32::try_from(slot.number).unwrap_or(0),
         testnet: slot.network.as_deref() == Some("test"),
         unavailable: slot.network.is_none(),
         current: here(slot.number),
-    }).collect();
+    }).partition(|slot| !slot.unavailable);
     let wallets = app.global::<crate::ui::Wallets>();
     let number = (1..=crate::wallets::MOST).find(|number| here(*number)).unwrap_or(1);
     wallets.set_current(i32::try_from(number).unwrap_or(1));
+    discard_other_setup(app, wallets.get_current());
+    // Never choose another wallet or free a slot just because its profile cannot be read.
+    wallets.set_current_unavailable(unavailable.iter().any(|slot| slot.current));
+    wallets.set_unavailable_others(model(unavailable.into_iter()
+        .filter(|slot| !slot.current).map(|slot| slot.number).collect()));
     // the network of a wallet that exists was chosen when it was made
     if app.get_page() == 0 {
-        if let Some(slot) = rows.iter().find(|slot| slot.current && !slot.unavailable) {
+        if let Some(slot) = rows.iter().find(|slot| slot.current) {
             app.set_testnet(slot.testnet);
         }
+    }
+    if app.get_page() == 0 && number == 1 && rows.len() > 1 && app.get_login_note().is_empty()
+        && crate::wallets::saved_choice(&first).is_none() {
+        app.set_login_note(tr("The last wallet selection is unavailable. Check which wallet is selected before entering your password.", "Не удалось определить последний кошелёк. Перед вводом пароля проверьте, какой кошелёк выбран.").into());
     }
     wallets.set_list(model(rows));
     // 0.5.3: the names by number, for Wallets.title
@@ -60,14 +69,17 @@ fn show_archived(app: &App, first: &std::path::Path) {
 /// where no wallet is open. If the other cannot be started, the choice goes
 /// back to the wallet that was there.
 pub(super) fn open_wallet(app: &App, number: u32, notes: &Notes) {
-    open_wallet_with(app, number, notes, Zeroizing::new(String::new()));
+    open_wallet_with(app, number, notes, OpenMode::Login);
 }
 
-/// 0.5.2B-ref: `password` is the one typed over the feed for the chosen wallet;
-/// when the wallet's process is up it is entered at once, so the owner is not
-/// left on the page of the password. Empty: the page asks, as before. It is
-/// used for this opening only and dropped on every other way out.
-pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, password: Zeroizing<String>) {
+/// One intent travels with one lock request, even if locking or host startup fails.
+pub(super) enum OpenMode {
+    Login,
+    Restore,
+    Unlock(Zeroizing<String>),
+}
+
+pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, mode: OpenMode) {
     if app.get_page() != 0 || app.get_busy() {
         return;
     }
@@ -111,6 +123,7 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, password: 
                 app.set_login_error(SharedString::new());
                 if !none {
                     app.set_login_note(SharedString::new());
+                    password_change::remind(app);
                 } else if cfg!(target_os = "android") {
                     note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
                 } else {
@@ -118,10 +131,13 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, password: 
                 }
                 wallets.set_open(false);
                 show_wallets(app);
-                if !none && !password.is_empty() {
-                    app.invoke_enter(password.as_str().into());
-                } else {
-                    app.set_switching(SharedString::new());
+                match mode {
+                    OpenMode::Restore if none => {
+                        app.set_switching(SharedString::new());
+                        app.invoke_go_restore();
+                    }
+                    OpenMode::Unlock(password) if !none => app.invoke_enter(password.as_str().into()),
+                    _ => app.set_switching(SharedString::new()),
                 }
             }
             Err(_) => {
@@ -138,6 +154,27 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, password: 
     });
 }
 
+// A shared UI preferences file must never apply one wallet's pending
+// route or publishing prompt to another wallet.
+fn discard_other_setup(app: &App, number: i32) {
+    let wizard = app.global::<crate::ui::Onboarding>();
+    if wizard.get_for_wallet() == number || !(wizard.get_pending() || wizard.get_interface_due() || wizard.get_key_due() || wizard.get_ways_due()) {
+        return;
+    }
+    wizard.set_pending(false);
+    wizard.set_redo(false);
+    wizard.set_key_due(false);
+    wizard.set_ways_due(false);
+    wizard.set_interface_due(false);
+    wizard.set_publish(false);
+    wizard.set_mode(wizard.get_default_mode());
+    wizard.set_chain_tor(false);
+    wizard.set_nostr_tor(true);
+    wizard.set_sync_now(!wizard.get_chain() && !wizard.get_direct());
+    wizard.set_answered(false);
+    app.global::<crate::ui::ConnectionCheck>().set_allow_bridge_download(false);
+}
+
 pub(super) fn wire_wallets(app: &App, notes: Notes) {
     let wallets = app.global::<crate::ui::Wallets>();
     let weak = app.as_weak();
@@ -145,7 +182,9 @@ pub(super) fn wire_wallets(app: &App, notes: Notes) {
     let weak = app.as_weak();
     let pick_notes = notes.clone();
     wallets.on_pick(move |number| {
-        if let (Some(app), Ok(number)) = (weak.upgrade(), u32::try_from(number)) { open_wallet(&app, number, &pick_notes); }
+        let (Some(app), Ok(number)) = (weak.upgrade(), u32::try_from(number)) else { return };
+        if !crate::wallets::can_open(number) { return show_wallets(&app); }
+        open_wallet(&app, number, &pick_notes);
     });
     let weak = app.as_weak();
     wallets.on_add(move || {
@@ -437,7 +476,7 @@ pub(super) enum LoginOutcome {
     ShowBackup(Zeroizing<String>, Zeroizing<String>),
 }
 
-pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bool, password: Zeroizing<String>, notes: &Notes) -> Result<LoginOutcome, CallError> {
+pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bool, redo: bool, password: Zeroizing<String>, notes: &Notes) -> Result<LoginOutcome, CallError> {
     let resume = || client.call_secret("host.profile.resume_backup", json!({}), "password", &password, SLOW);
     if backup_only {
         let result = enter_after_lock(retry_lock,
@@ -457,7 +496,7 @@ pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bo
                     note.in_opening = false;
                 }
             }
-            client.call_secret("host.unlock", json!(null), "password", &password, SLOW)
+            client.call_secret("host.unlock", json!({"setup_pending":redo}), "password", &password, SLOW)
         });
     match opened {
         Ok(_) => { Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok()

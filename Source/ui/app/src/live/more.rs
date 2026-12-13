@@ -11,6 +11,7 @@ pub(super) fn wire_more(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         let Some(c) = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).cloned())) else { return };
         // O63: on a wide window the conversation stays on the main screen
+        address_book::forget_return();
         let inline = app.get_chat_inline() && app.get_page() == 1;
         let ready = glaux::can_chat(&app, &c);
         let note = name_note(&c, ready);
@@ -23,9 +24,15 @@ pub(super) fn wire_more(app: &App) {
         app.set_chat_error(SharedString::new());
         app.set_chat_lines(model(Vec::new()));
         app.set_chat_can_write(ready);
-        if !inline {
+        if inline {
+            // A chat opened from the separate address book replaces the
+            // inline board before the duplicate window can disappear.
+            let market = app.global::<crate::ui::Marketplace>();
+            if !market.get_apart_open() { market.set_tab(0); }
+        } else {
             app.set_page(4);
         }
+        apart::close_duplicate(&app.get_chat_key());
         refresh(&app);
     });
     let weak = app.as_weak();
@@ -611,41 +618,7 @@ pub(super) fn wire_more(app: &App) {
             }
         });
     });
-    let weak = app.as_weak();
-    app.on_change_password(move |old, first, second| {
-        let Some(app) = weak.upgrade() else { return };
-        let mut old = old.to_string();
-        let mut first = first.to_string();
-        let mut second = second.to_string();
-        let problem = password_problem(&first, &second, false);
-        second.zeroize();
-        if let Some(problem) = problem {
-            old.zeroize();
-            first.zeroize();
-            app.set_sheet_error(problem.into());
-            return;
-        }
-        let Some(client) = client() else { return };
-        app.set_sheet_busy(true);
-        app.set_sheet_error(SharedString::new());
-        app.set_security_note(SharedString::new());
-        spawn(
-            &app,
-            move || {
-                let done = client.call_secrets("host.profile.change_password", json!({}), &[("password", &old), ("new_password", &first)], SLOW);
-                old.zeroize();
-                first.zeroize();
-                done
-            },
-            |app, out| {
-                app.set_sheet_busy(false);
-                match out {
-                    Ok(_) => app.set_security_note(tr("The password is changed.", "Пароль изменён.").into()),
-                    Err(e) => app.set_sheet_error(say(&e).into()),
-                }
-            },
-        );
-    });
+    password_change::wire(app);
     // Deleting the wallet (0.5.3): the password, and the owner's word that
     // the 24 words are written down - the window lets the button be pressed
     // only once that is marked; the host asks for the password either way.
@@ -668,9 +641,15 @@ pub(super) fn wire_more(app: &App) {
                 app.set_sheet_busy(false);
                 match out {
                     Ok(_) => {
-                        // the wallet is gone: back to the first screen, as for a computer with no wallet
+                        let current = app.global::<crate::ui::Wallets>().get_current();
                         app.invoke_leave();
                         app.set_has_profile(false);
+                        if let (Some(first), Ok(number)) = (crate::wallets::first(), u32::try_from(current)) {
+                            if crate::wallets::names(&first).contains_key(&number) {
+                                let _ = crate::wallets::rename(&first, number, "");
+                            }
+                        }
+                        wallet_open::show_wallets(app);
                     }
                     Err(e) => app.set_sheet_error(say(&e).into()),
                 }
@@ -749,6 +728,7 @@ pub(super) fn wire_more(app: &App) {
         let mut password = password.to_string();
         let mut nsec = nsec.to_string();
         let Some(client) = client() else { return };
+        let previous = app.get_phrase().to_string();
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
         app.set_security_note(SharedString::new());
@@ -760,9 +740,19 @@ pub(super) fn wire_more(app: &App) {
                 nsec.zeroize();
                 done
             },
-            |app, out| {
+            move |app, out| {
                 app.set_sheet_busy(false);
                 match out {
+                    // An authenticated retry succeeds without replacing the key.
+                    // Only the host decides whether the secret matches.
+                    Ok(result) if previous.starts_with("npub1")
+                        && result.get("npub").and_then(Value::as_str) == Some(previous.as_str()) => {
+                        app.set_security_note(tr(
+                            "This wallet already uses this key",
+                            "Этот кошелёк уже пользуется этим ключом",
+                        ).into());
+                        refresh(app);
+                    }
                     Ok(_) => {
                         app.set_security_note(tr(
                             "The key is in this wallet. Compare the check code with each contact again, and do not keep using the key in the other wallet.",

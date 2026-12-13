@@ -55,7 +55,7 @@ export component WalletNameButton inherits Rectangle {
                     if !slot.current && !slot.unavailable: MenuItem {
                         sign: Icons.window;
                         text: @tr("Open wallet {}", Wallets.title(slot.number));
-                        clicked => { Commands.switch-ask = slot.number; menu.close(); }
+                        clicked => { Commands.ask-switch-wallet(slot.number); menu.close(); }
                     }
                 }
                 if Wallets.available && Wallets.can-add: MenuItem { sign: Icons.plus; text: @tr("Another wallet"); clicked => { Commands.switch-wallet(0); menu.close(); } }

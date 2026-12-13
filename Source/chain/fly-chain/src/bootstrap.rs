@@ -917,6 +917,7 @@ pub(crate) fn prepare(
     route: &crate::net::Route,
     view: &SharedView,
     stop: &AtomicBool,
+    excluded: std::collections::BTreeSet<std::net::SocketAddr>,
 ) -> io::Result<Handoff> {
     let mut pass = Pass::new(net, view, stop);
     pass.setup(root, || fs::create_dir_all(root))?;
@@ -970,7 +971,7 @@ pub(crate) fn prepare(
     let metrics = Arc::new(metrics::Metrics::default());
     view.lock().unwrap_or_else(|e| e.into_inner()).genesis_metrics = Some(metrics.clone());
     pass.collect_metrics(metrics.clone());
-    let pool = Arc::new(Mutex::new(peers::Pool::new(net, peers, route.clone())));
+    let pool = Arc::new(Mutex::new(peers::Pool::new(net, peers, route.clone(), excluded)));
     let mut prefetch = prefetch::Prefetch::mainnet(&dir, net, pool.clone(), route.clone(), cursor(&data), metrics.wire.clone(), metrics.staged_bytes.clone());
     let mut fallback_until = None;
     let mut rows = Vec::with_capacity(BATCH);
@@ -1740,7 +1741,7 @@ mod tests {
 
         let view = Arc::new(Mutex::new(View::default()));
         let stop = AtomicBool::new(false);
-        let handoff = prepare(net, &dir.0, &[], &crate::net::Route::Native, &view, &stop).checked()?;
+        let handoff = prepare(net, &dir.0, &[], &crate::net::Route::Native, &view, &stop, Default::default()).checked()?;
         assert!(handoff.reopened_compact());
         let (chain, _) = handoff.open_chain(net).checked()?;
         assert_eq!(chain.start().height(), 20);

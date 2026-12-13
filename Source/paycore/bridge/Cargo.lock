@@ -902,6 +902,7 @@ dependencies = [
  "grin_keychain",
  "grin_util",
  "serde_json",
+ "subtle",
  "zeroize",
 ]
 

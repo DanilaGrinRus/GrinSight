@@ -1,0 +1,357 @@
+// 0.5.3B: what goes on around the conversations, in a block of its own under
+// them: the board and a publication, the notices of the address book, of the
+// contacts and of the listings, what waits for the owner, and three switches.
+// Each kind of notice has its journal; nothing here blocks the wallet.
+import { ChatRequests } from "request-state.slint";
+import { Theme, Settings } from "theme.slint";
+import { Btn, BtnKind, BtnSize, Icon, Icons, CountBadge } from "parts.slint";
+import { Switch, RowSigns } from "setting-rows.slint";
+import { FlowSigns } from "flow.slint";
+import { Marketplace } from "marketplace.slint";
+import { Sheet } from "flows.slint";
+import { Waiting } from "app-types.slint";
+
+export struct NoticeRow {
+    // 0 the address book, 1 a contact, 2 the listings
+    category: int,
+    text: string,
+    when: string,
+}
+
+export global Activity {
+    in-out property <[NoticeRow]> journal;
+    // notices not seen yet, by kind
+    in-out property <int> book;
+    in-out property <int> contacts;
+    in-out property <int> board;
+    // the journal open: -1 none, 0..2 a kind of notice, 3 what waits for you, 4 journal chooser
+    in-out property <int> open: -1;
+    // a kind of notice opened: its notices are seen, and put in `journal`
+    callback seen(int);
+    callback act(int);
+}
+
+// a round sign, soft behind it
+component Round inherits Rectangle {
+    in property <string> sign;
+    in property <color> tint: Theme.accent;
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    background: root.tint.with-alpha(0.14);
+    Icon { x: 9px; y: 9px; size: 16px; sign: root.sign; tint: root.tint; }
+}
+
+// The module status is independent of its activity journal. Opening it
+// never grants consent, acknowledges a notice or submits a request.
+component ModuleTile inherits Rectangle {
+    in property <string> sign;
+    in property <string> label;
+    in property <bool> available;
+    in property <bool> active;
+    in property <bool> ready;
+    in property <bool> starting;
+    in property <bool> permission;
+    in property <bool> trouble;
+    in property <string> route;
+    callback clicked();
+    private property <bool> good: root.available && root.active && root.ready && !root.trouble && !root.permission;
+    private property <color> ink: !root.available || !root.active ? Theme.muted
+        : root.good ? Theme.state-ok : root.starting && !root.permission ? Theme.state-busy : Theme.warn;
+    private property <string> status: !root.available ? @tr("Unavailable")
+        : !root.active ? @tr("Off") : root.permission ? @tr("Permission needed")
+        : root.starting ? @tr("Connecting…") : root.trouble ? @tr("Check status")
+        : !root.good ? @tr("No connection")
+        : root.route == "direct" ? @tr("Direct") : root.route == "tor" ? @tr("via Tor") : @tr("Ready to use");
+    height: 56px;
+    horizontal-stretch: 1;
+    preferred-width: 1px;
+    background: area.pressed ? Theme.soft : area.has-hover && root.available ? root.ink.with-alpha(0.09) : Theme.bg;
+    border-width: 1px;
+    border-radius: Theme.corner(12px);
+    border-color: area.has-hover && root.available ? root.ink : Theme.line;
+    accessible-role: button;
+    accessible-label: root.label + " · " + root.status;
+    accessible-enabled: root.available;
+    accessible-action-default => { if root.available { root.clicked(); } }
+    HorizontalLayout {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        padding-left: root.width < 145px ? 6px : 9px;
+        padding-right: 6px;
+        spacing: root.width < 145px ? 5px : 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.width < 145px ? 22px : 28px;
+                height: self.width;
+                border-radius: Theme.corner(9px);
+                background: root.ink.with-alpha(0.14);
+                Icon { sign: root.sign; size: 16px; tint: root.ink; x: (parent.width - self.width)/2; y: (parent.height - self.height)/2; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            min-width: 0px;
+            horizontal-stretch: 1;
+            spacing: 3px;
+            Text { text: root.label; font-size: 12px; font-weight: 600; color: Theme.text; overflow: elide; }
+            Text { text: root.status; font-size: 11px; color: root.ink; overflow: elide; }
+        }
+    }
+    area := TouchArea { enabled: root.available; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A count appears only when there is a new notice. The whole tile opens the journal.
+component NoticeTile inherits Rectangle {
+    in property <string> sign;
+    in property <string> label;
+    in property <int> count;
+    callback clicked;
+    horizontal-stretch: 1;
+    preferred-width: 1px;
+    height: 44px;
+    border-radius: Theme.corner(10px);
+    background: area.has-hover ? Theme.soft : Theme.bg;
+    border-width: 1px;
+    border-color: Theme.accent.with-alpha(0.6);
+    accessible-role: button;
+    accessible-label: root.label + " · " + root.count;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        padding-top: 6px;
+        padding-left: root.width < 110px ? 2px : 6px;
+        padding-right: root.width < 110px ? 2px : 6px;
+        spacing: 4px;
+        if root.width >= 110px: VerticalLayout { alignment: center; Icon { sign: root.sign; size: 14px; tint: Theme.muted; } }
+        Text {
+            text: root.label; color: Theme.text;
+            font-size: 11px; wrap: word-wrap; overflow: elide; vertical-alignment: center; horizontal-alignment: center;
+            horizontal-stretch: 1; min-width: 0px;
+        }
+    }
+    CountBadge {
+        count: root.count;
+        x: parent.width - self.width - 4px;
+        y: -6px;
+        accessible-role: none;
+    }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// a switch with its sign and words, for the last lines of the block
+component SwitchCell inherits Rectangle {
+    in property <string> sign;
+    in property <string> label;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    horizontal-stretch: 1;
+    preferred-width: 1px;
+    height: 40px;
+    border-radius: Theme.corner(10px);
+    background: touch.has-hover && root.enabled ? Theme.soft.with-alpha(0.6) : transparent;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.toggled(!root.on); } }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.toggled(!root.on); } }
+    private property <bool> small: root.width < 155px;
+    HorizontalLayout {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        padding-left: root.small ? 3px : 6px;
+        padding-right: root.small ? 3px : 6px;
+        spacing: root.small ? 5px : 8px;
+        if !root.small: VerticalLayout { alignment: center; Icon { sign: root.sign; size: 15px; tint: root.on ? Theme.accent : Theme.muted; } }
+        Text { text: root.label; color: root.enabled ? Theme.text : Theme.muted; font-size: root.small ? 11px : 12px; vertical-alignment: center; wrap: word-wrap; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+        VerticalLayout { alignment: center; Switch { small: true; on: root.on; enabled: root.enabled; } }
+    }
+}
+
+export component ActivityBlock inherits Rectangle {
+    // what waits for the owner: its count, the first one and its action
+    in property <int> waiting;
+    in property <string> first-who;
+    in property <string> first-what;
+    in property <string> first-action;
+    in property <bool> auto-on;
+    in property <bool> auto-known;
+    callback act-first();
+    callback set-auto(bool);
+    private property <string> phase: Marketplace.publish-state;
+    private property <bool> failed: root.phase == "refused" || root.phase == "unknown";
+    private property <bool> compact: root.width < 340px;
+    vertical-stretch: 0;
+    border-radius: Theme.corner(16px);
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.line;
+    VerticalLayout {
+        padding: root.compact ? 10px : 12px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: @tr("Activity"); color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            notice-history := Btn {
+                size: S;
+                kind: text;
+                text: root.compact ? @tr("Notifications") : @tr("Notification history");
+                elide-label: true;
+                min-width: 0px;
+                accessible-label: @tr("Notification history");
+                clicked => { Activity.open = 4; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            activity-board := ModuleTile {
+                sign: RowSigns.board;
+                label: root.compact ? @tr("Board") : @tr("Classifieds");
+                available: Marketplace.board-available;
+                active: Marketplace.board-enabled;
+                ready: Marketplace.board-phase == "ready";
+                starting: Marketplace.board-phase == "starting";
+                permission: Marketplace.board-phase == "consent";
+                trouble: Marketplace.board-error != "" || Marketplace.feed-state == "unavailable" || Marketplace.board-reason != "";
+                route: Marketplace.board-route;
+                clicked => { Marketplace.open-service(1); }
+            }
+            activity-exchange := ModuleTile {
+                sign: FlowSigns.exchange;
+                label: @tr("Exchange service");
+                available: Marketplace.exchange-available;
+                active: Marketplace.exchange-enabled;
+                ready: Marketplace.exchange-ready;
+                starting: Marketplace.exchange-phase == "starting";
+                permission: Marketplace.exchange-reason == "exchange_direct_consent";
+                trouble: Marketplace.exchange-reason != "" || Marketplace.exchange-error == "unavailable";
+                route: Marketplace.exchange-route;
+                clicked => { Marketplace.open-service(2); }
+            }
+        }
+        // Keep progress and retries separate from the board's connection state.
+        if root.phase == "working" || root.phase == "accepted" || root.failed: HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                spacing: 1px;
+                Text {
+                    text: root.phase == "working" ? @tr("Publishing: proof of work, then the relays. Over Tor it takes up to a minute.")
+                        : root.phase == "accepted" ? Marketplace.accepted-text
+                        : Marketplace.edit-result ? @tr("Check My listings") : @tr("Not published");
+                    color: root.failed ? Theme.warn : root.phase == "accepted" ? Theme.state-ok : Theme.muted;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+            }
+            if root.phase == "working": VerticalLayout { alignment: center; Icon { sign: Icons.spinner; size: 16px; tint: Theme.accent; } }
+            if root.failed && !Marketplace.edit-result: VerticalLayout { alignment: center;
+                draft := TextInput { visible: false; read-only: true; text: Marketplace.retry-text; }
+                Btn { size: BtnSize.S; text: @tr("Copy text"); clicked => { draft.select-all(); draft.copy(); draft.clear-selection(); } }
+                Btn {
+                size: BtnSize.S;
+                kind: BtnKind.tonal;
+                leading-icon: Icons.retry;
+                text: @tr("Send again");
+                enabled: !Marketplace.board-busy && Marketplace.board-phase == "ready";
+                clicked => { Marketplace.publish-again(); }
+            } }
+        }
+        // Keep only unread categories here. Opening the chooser never marks anything seen.
+        if ChatRequests.incoming.length > 0: Btn {
+            size: BtnSize.S;
+            kind: BtnKind.tonal;
+            text: @tr("Chat requests") + " · " + ChatRequests.incoming.length;
+            clicked => { ChatRequests.show(false); }
+        }
+        if !Settings.notices-muted && (Activity.book > 0 || Activity.contacts > 0 || Activity.board > 0): HorizontalLayout {
+            spacing: 8px;
+            if Activity.book > 0: NoticeTile { sign: RowSigns.book; label: @tr("Address book"); count: Activity.book; clicked => { Activity.open = 0; Activity.seen(0); } }
+            if Activity.contacts > 0: NoticeTile { sign: RowSigns.chat; label: @tr("Contacts"); count: Activity.contacts; clicked => { Activity.open = 1; Activity.seen(1); } }
+            if Activity.board > 0: NoticeTile { sign: RowSigns.board; label: @tr("Listings"); count: Activity.board; clicked => { Activity.open = 2; Activity.seen(2); } }
+        }
+        // 3: what waits for the owner: sign, accept and the rest
+        if root.waiting > 0: Rectangle {
+            border-radius: Theme.corner(12px);
+            background: Theme.soft;
+            HorizontalLayout {
+                padding: 8px;
+                spacing: 10px;
+                Round { sign: RowSigns.wait; tint: Theme.accent; }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    spacing: 1px;
+                    Text { text: @tr("Waiting for you") + " · " + root.waiting; color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; }
+                    Text { text: root.first-who + " · " + root.first-what; color: Theme.muted; font-size: 12px; overflow: elide; }
+                }
+                if root.waiting > 1: VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.text; link-arrow: false; text: @tr("All"); accessible-label: @tr("Waiting for you") + " · " + root.waiting; clicked => { Activity.open = 3; } } }
+                if root.first-action != "": VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; text: root.first-action; clicked => { root.act-first(); } } }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        // 4: the switches
+        HorizontalLayout {
+            spacing: 8px;
+            SwitchCell { sign: RowSigns.receive; label: @tr("Auto-receive"); on: root.auto-on; enabled: root.auto-known; toggled(v) => { root.set-auto(v); } }
+            SwitchCell { sign: RowSigns.compare; label: @tr("Compare new contacts"); on: Settings.compare-new; toggled(v) => { Settings.compare-new = v; Settings.save(); } }
+        }
+        SwitchCell {
+            sign: Settings.notices-muted ? RowSigns.mic-off : RowSigns.mic;
+            label: Settings.notices-muted ? @tr("Notices are off: they are kept in the journals, no counters") : @tr("Notices are on");
+            on: !Settings.notices-muted;
+            toggled(v) => { Settings.notices-muted = !v; Settings.save(); }
+        }
+    }
+}
+
+// the journal of one kind of notice, or of what waits for the owner
+export component ActivityJournal inherits Sheet {
+    in property <[Waiting]> waiting;
+    callback act-waiting(int);
+    title: Activity.open == 0 ? @tr("Journal: address book") : Activity.open == 1 ? @tr("Journal: contacts")
+        : Activity.open == 2 ? @tr("Journal: listings") : Activity.open == 3 ? @tr("Waiting for you") : @tr("Notification history");
+    card-width: 520px;
+    close-icon: true;
+    close => { Activity.open = -1; }
+    if Activity.open == 4: VerticalLayout {
+        spacing: 8px;
+        Btn { text: @tr("Journal: address book"); leading-icon: RowSigns.book; clicked => { Activity.open = 0; Activity.seen(0); } }
+        Btn { text: @tr("Journal: contacts"); leading-icon: RowSigns.chat; clicked => { Activity.open = 1; Activity.seen(1); } }
+        Btn { text: @tr("Journal: listings"); leading-icon: RowSigns.board; clicked => { Activity.open = 2; Activity.seen(2); } }
+    }
+    // Rust puts here the notices of the kind opened, newest first
+    if Activity.open < 3 && Activity.journal.length == 0: Text { text: @tr("Nothing yet in this session."); color: Theme.muted; font-size: 13px; }
+    if Activity.open < 3: VerticalLayout {
+        spacing: 2px;
+        for n[i] in Activity.journal: Rectangle {
+            border-radius: 10px;
+            background: row.has-hover ? Theme.card : transparent;
+            accessible-role: button;
+            accessible-label: n.text;
+            accessible-action-default => { Activity.act(i); }
+            row := TouchArea { mouse-cursor: pointer; clicked => { Activity.act(i); } }
+            HorizontalLayout {
+                padding: 10px;
+                spacing: 12px;
+                VerticalLayout { alignment: center; Icon { sign: n.category == 0 ? RowSigns.book : n.category == 1 ? RowSigns.chat : RowSigns.board; size: 15px; tint: Theme.accent; } }
+                Text { text: n.text; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: n.when; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                VerticalLayout { alignment: center; Icon { sign: Icons.chevron; size: 12px; tint: Theme.muted; } }
+            }
+        }
+    }
+    if Activity.open == 3: VerticalLayout {
+        spacing: 6px;
+        for w[i] in root.waiting: HorizontalLayout {
+            spacing: 10px;
+            Text { text: w.who + " · " + w.what; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+            if w.action != "": VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; text: w.action; clicked => { Activity.open = -1; root.act-waiting(i); } } }
+        }
+    }
+}

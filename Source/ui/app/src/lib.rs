@@ -352,7 +352,8 @@ fn theme_word(name: ThemeName) -> &'static str {
 fn tint_word(tint: ui::Tint) -> &'static str {
     match tint {
         ui::Tint::Cyan => "cyan",
-        ui::Tint::Honey => "honey",
+        // 0.5.3B: «Яркая» is now called «Мёд», and the old «Мёд» is gone
+        ui::Tint::Honey | ui::Tint::Vivid => "honey",
         ui::Tint::Mono => "mono",
         ui::Tint::Emerald => "emerald",
     }
@@ -395,45 +396,75 @@ const UI_FIELDS: &[&str] = &[
     "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
-    "first-start", "card-name", "card-name-ask",
+    "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
 ];
 
 /// 0.5.3: the answers of the first-start window that still wait for the new
 /// wallet, as one word: the way to go online (0 Tor, 1 directly, 2 by
-/// service), then a 1 or 0 each for payments over Tor, the chain over Tor,
+/// service), then a 1 or 0 each for Nostr over Tor, the chain over Tor,
 /// bridges first, the Nostr key, the contact, blocks during the check, the
 /// questions of the first unlock still to answer, the key still to make and
-/// the three ways still to show. Nothing while nothing waits.
-fn first_start_word(onboarding: &ui::Onboarding<'_>) -> Option<String> {
-    if !(onboarding.get_pending() || onboarding.get_key_due() || onboarding.get_ways_due()) {
+/// the three ways still to show; 0.5.3B adds the interface still to ask and
+/// the choices made again for a wallet that exists. Four Tor method bits
+/// and the target slot follow. Nothing while nothing waits.
+fn first_start_word(app: &App) -> Option<String> {
+    let onboarding = app.global::<ui::Onboarding>();
+    let check = app.global::<ui::ConnectionCheck>();
+    if !(onboarding.get_pending() || onboarding.get_key_due() || onboarding.get_ways_due() || onboarding.get_interface_due()) {
         return None;
     }
     let bit = |on: bool| if on { '1' } else { '0' };
     let mut word = onboarding.get_mode().clamp(0, 2).to_string();
-    for on in [onboarding.get_payments_tor(), onboarding.get_chain_tor(), onboarding.get_bridges(),
+    for on in [onboarding.get_nostr_tor(), onboarding.get_chain_tor(), onboarding.get_bridges(),
         onboarding.get_nostr(), onboarding.get_publish(), onboarding.get_sync_now(),
-        onboarding.get_pending(), onboarding.get_key_due(), onboarding.get_ways_due()] {
+        onboarding.get_pending(), onboarding.get_key_due(), onboarding.get_ways_due(),
+        onboarding.get_interface_due(), onboarding.get_redo(), check.get_try_direct(), check.get_try_obfs4(),
+        check.get_try_snowflake(), check.get_try_webtunnel()] {
         word.push(bit(on));
     }
+    word.push(':');
+    word.push_str(&onboarding.get_for_wallet().to_string());
     Some(word)
 }
 
-fn read_first_start(onboarding: &ui::Onboarding<'_>, word: &str) {
+fn read_first_start(app: &App, word: &str) {
+    let onboarding = app.global::<ui::Onboarding>();
+    let (word, slot) = match word.split_once(':') {
+        Some((word, slot)) => {
+            let Some(n) = slot.parse::<u32>().ok().filter(|n| (1..=wallets::MOST).contains(n)) else { return };
+            (word, i32::try_from(n).unwrap_or(1))
+        }
+        None if matches!(word.len(), 10 | 12) => (word, 1),
+        None => return,
+    };
     let chars: Vec<char> = word.chars().collect();
-    if chars.len() != 10 || !matches!(chars[0], '0'..='2') || chars[1..].iter().any(|c| !matches!(c, '0' | '1')) {
+    // ten signs before 0.5.3B, twelve since
+    if !matches!(chars.len(), 10 | 12 | 16) || !matches!(chars[0], '0'..='2') || chars[1..].iter().any(|c| !matches!(c, '0' | '1')) {
         return;
     }
     let on = |i: usize| chars[i] == '1';
+    onboarding.set_for_wallet(slot);
     onboarding.set_mode(i32::from(chars[0] as u8 - b'0'));
-    onboarding.set_payments_tor(on(1));
+    // A legacy direct payment choice meant the whole wallet was direct.
+    if chars.len() < 16 && chars[0] == '2' && !on(1) { onboarding.set_mode(1); }
+    onboarding.set_nostr_tor(chars.len() < 16 || on(1));
+    if chars.len() == 16 {
+        let check = app.global::<ui::ConnectionCheck>();
+        check.set_try_direct(on(12));
+        check.set_try_obfs4(on(13));
+        check.set_try_snowflake(on(14));
+        check.set_try_webtunnel(on(15));
+    }
     onboarding.set_chain_tor(on(2));
     onboarding.set_bridges(on(3));
     onboarding.set_nostr(on(4));
     onboarding.set_publish(on(5));
-    onboarding.set_sync_now(on(6));
+    onboarding.set_sync_now(chars.len() == 16 && !onboarding.get_chain() && on(6));
     onboarding.set_pending(on(7));
     onboarding.set_key_due(on(8));
     onboarding.set_ways_due(on(9));
+    onboarding.set_interface_due(chars.len() >= 12 && on(10));
+    onboarding.set_redo(chars.len() >= 12 && on(11));
     onboarding.set_key_quiet(on(8) && !on(5));
     onboarding.set_answered(true);
 }
@@ -473,6 +504,82 @@ fn replace_ui_preferences(path: &Path, values: UiPreferences) -> std::io::Result
     replace_settings(path, &text)
 }
 
+/// 0.5.3B: the settings a backup carries: how the wallet looks and behaves,
+/// nothing of a first start or of what was hidden on this device.
+const BACKUP_SETTINGS: &[&str] = &[
+    "lang", "tint", "interface", "delivery", "auto-finalize-contacts", "requisites",
+    "received", "gather", "problems", "other-coins", "card-name", "card-name-ask",
+];
+
+/// 0.5.3B: one `name=value` of a backup: a name of [`BACKUP_SETTINGS`], a
+/// short value on one line.
+pub(crate) fn backup_setting_ok(line: &str) -> bool {
+    line.split_once('=').is_some_and(|(name, value)| BACKUP_SETTINGS.contains(&name)
+        && value.chars().count() <= 64 && !value.chars().any(char::is_control)
+        && match name {
+            "auto-finalize-contacts" | "gather" | "other-coins" | "card-name-ask" => matches!(value, "on" | "off"),
+            "delivery" => matches!(value, "hand" | "tor"),
+            "received" => value.parse::<u64>().is_ok_and(|n| (1..=1000).contains(&n)),
+            "interface" => matches!(value, "instrument" | "flow"),
+            "requisites" | "problems" => matches!(value, "collapsed" | "expanded"),
+            _ => true,
+        })
+}
+
+/// 0.5.3B: the settings of this window as lines of a backup.
+pub(crate) fn backup_settings(app: &App) -> Vec<String> {
+    ui_preferences(app).into_iter().filter(|(name, _)| BACKUP_SETTINGS.contains(name))
+        .map(|(name, value)| format!("{name}={value}")).filter(|line| backup_setting_ok(line)).collect()
+}
+
+/// 0.5.3B: the settings of a backup put in place and kept; how many were taken.
+pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
+    let settings = app.global::<Settings>();
+    let mut taken = 0usize;
+    for line in lines {
+        let Some((name, value)) = line.split_once('=').filter(|_| backup_setting_ok(line)) else { continue };
+        let done = match (name, value) {
+            ("lang", code) => language::known(code).map(|code| set_language(app, code)).is_some(),
+            ("tint", word) => match word {
+                "cyan" | "ice" => Some(ui::Tint::Cyan),
+                "honey" | "vivid" => Some(ui::Tint::Honey),
+                "mono" => Some(ui::Tint::Mono),
+                "emerald" => Some(ui::Tint::Emerald),
+                _ => None,
+            }.map(|tint| app.global::<Theme>().set_tint(tint)).is_some(),
+            ("interface", word) => {
+                app.global::<Theme>().set_flow(word == "flow" && !cfg!(target_os = "android"));
+                true
+            }
+            ("delivery", word) => { settings.set_by_hand(word == "hand"); true }
+            ("auto-finalize-contacts", word) => { settings.set_auto_finalize_contacts(word != "off"); true }
+            ("requisites", word) => { settings.set_requisites_collapsed(word == "collapsed"); true }
+            ("received", count) => count.parse::<u64>().ok().filter(|n| (1..=1000).contains(n)).map(set_confirmations).is_some(),
+            ("gather", word) => { set_gather(word == "on"); true }
+            ("problems", word) => { settings.set_problems_collapsed(word == "collapsed"); true }
+            ("other-coins", word) => { settings.set_other_coins_enabled(word == "on"); true }
+            ("card-name", chosen) => card_name_kept(chosen).map(|chosen| settings.set_card_name(chosen.into())).is_some(),
+            ("card-name-ask", word) => { settings.set_card_name_no_ask(word == "off"); true }
+            _ => false,
+        };
+        if done { taken = taken.saturating_add(1); }
+    }
+    if taken > 0 { let _ = settings.invoke_save(); }
+    taken
+}
+
+#[test]
+fn a_backup_carries_only_its_own_settings() {
+    assert!(backup_setting_ok("lang=ru"));
+    assert!(backup_setting_ok("card-name=#0000123"));
+    assert!(!backup_setting_ok("first-start=2111110111"));
+    assert!(!backup_setting_ok("lang"));
+    assert!(!backup_setting_ok("auto-finalize-contacts=invalid"));
+    assert!(!backup_setting_ok("received=0"));
+    assert!(!backup_setting_ok("delivery=unknown"));
+    assert!(!backup_setting_ok("card-name=a\nb"));
+}
+
 fn ui_preferences(app: &App) -> UiPreferences {
     let settings = app.global::<Settings>();
     let mut values = UiPreferences::from([
@@ -495,9 +602,11 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if settings.get_other_coins_enabled() { values.insert("other-coins", "on".into()); }
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
     if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
+    if !settings.get_compare_new() { values.insert("compare-new", "off".into()); }
+    if settings.get_notices_muted() { values.insert("notices", "off".into()); }
     if let Some(chosen) = card_name_kept(settings.get_card_name().as_str()) { values.insert("card-name", chosen.into()); }
     if settings.get_card_name_no_ask() { values.insert("card-name-ask", "off".into()); }
-    if let Some(word) = first_start_word(&app.global::<ui::Onboarding>()) { values.insert("first-start", word); }
+    if let Some(word) = first_start_word(app) { values.insert("first-start", word); }
     if let Some(word) = screenshots_word(settings.get_screenshots_allowed(), cfg!(target_os = "android")) {
         values.insert("screenshots", word.into());
     }
@@ -563,8 +672,12 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     let path = dir.path().join("ui.txt");
     let app = App::new()?;
     wire_settings(&app, Some(path.clone()));
+    assert_eq!(app.global::<Theme>().get_flow(), cfg!(any(target_os = "windows", target_os = "linux")));
+    app.global::<Theme>().set_flow(false);
     let onboarding = app.global::<ui::Onboarding>();
     onboarding.set_mode(2);
+    onboarding.set_for_wallet(2);
+    app.global::<ui::ConnectionCheck>().set_try_direct(false);
     onboarding.set_chain_tor(true);
     onboarding.set_bridges(true);
     onboarding.set_publish(true);
@@ -573,13 +686,16 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     onboarding.set_key_due(true);
     onboarding.set_ways_due(true);
     assert!(app.global::<Settings>().invoke_save());
-    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=2111110111"));
+    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=2111110111000111:2"));
     let again = App::new()?;
     wire_settings(&again, Some(path.clone()));
+    assert!(!again.global::<Theme>().get_flow(), "keep the saved Classic interface");
     let restored = again.global::<ui::Onboarding>();
     assert!(restored.get_pending() && restored.get_key_due() && restored.get_ways_due() && restored.get_answered());
     assert!(restored.get_chain() && !restored.get_direct() && restored.get_bridges() && !restored.get_sync_now());
     assert!(!restored.get_key_quiet());
+    assert_eq!(restored.get_for_wallet(), 2);
+    assert!(!again.global::<ui::ConnectionCheck>().get_try_direct());
     // used up: the word goes from the file
     restored.set_pending(false);
     restored.set_key_due(false);
@@ -751,7 +867,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut tint: Option<ui::Tint> = None;
     let mut network_policy = NetworkPolicy::default();
     let mut screenshots: Option<&'static str> = None;
-    let mut flow = false;
+    let mut flow = cfg!(any(target_os = "windows", target_os = "linux"));
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
         for line in text.lines().take(32) {
@@ -770,6 +886,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 }
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
+                "compare-new=off" => app.global::<Settings>().set_compare_new(false),
+                "notices=off" => app.global::<Settings>().set_notices_muted(true),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
                 "welcome=done" => app.global::<Settings>().set_welcome_done(true),
@@ -780,8 +898,9 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 }
                 "card-name-ask=off" => app.global::<Settings>().set_card_name_no_ask(true),
                 "interface=flow" => flow = true,
+                "interface=instrument" => flow = false,
                 word if word.starts_with("first-start=") => {
-                    read_first_start(&app.global::<ui::Onboarding>(), &word["first-start=".len()..]);
+                    read_first_start(app, &word["first-start=".len()..]);
                 }
                 "screenshots=on" => screenshots = Some("on"),
                 "screenshots=off" => screenshots = Some("off"),
@@ -794,7 +913,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "look=mono" => look_tint = Some(ui::Tint::Mono),
                 "look=instrument" => look_tint = None,
                 "tint=cyan" | "tint=ice" => tint = Some(ui::Tint::Cyan),
-                "tint=honey" => tint = Some(ui::Tint::Honey),
+                "tint=honey" | "tint=vivid" => tint = Some(ui::Tint::Honey),
                 "tint=mono" => tint = Some(ui::Tint::Mono),
                 "tint=emerald" => tint = Some(ui::Tint::Emerald),
                 _ => {}
@@ -802,10 +921,13 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
         }
     }
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    // 0.5.2B: Лента only on a computer, and only when the owner chose it
+    // An explicit choice overrides the desktop default. Android keeps its own layout.
     app.global::<Theme>().set_flow(flow && !cfg!(target_os = "android"));
     if let Some(chosen) = look_tint.or(tint) {
         app.global::<Theme>().set_tint(chosen);
+    } else if flow {
+        // 0.5.3B: «Лента» with no colour chosen yet starts in «Мёд» (was «Яркая»)
+        app.global::<Theme>().set_tint(ui::Tint::Honey);
     }
     // 0.4.9C: screenshots are allowed on a phone unless the owner switched
     // them off; a mark left by an earlier run does not decide it. The pages
@@ -830,6 +952,12 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut initial = ui_preferences(app);
     if language.is_none() { initial.remove("lang"); }
     let saved = std::cell::RefCell::new(initial);
+    // 0.5.3B: a contact card is never nameless: «#0000123» until the owner
+    // names it (on the first-start window or on the card); kept with the
+    // next save of the settings
+    if card_name_kept(app.global::<Settings>().get_card_name().as_str()).is_none() {
+        app.global::<Settings>().set_card_name(random_card_name().into());
+    }
     let weak = app.as_weak();
     app.global::<Settings>().on_retry_save(move || {
         if let Some(app) = weak.upgrade() { app.global::<Settings>().invoke_save(); }
@@ -860,7 +988,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.3A";
+pub const APP_VERSION: &str = "0.5.3B";
 
 /// 0.5.3: a number like "4 143 734" is not broken at the end of a line:
 /// the spaces between its groups of digits do not break.
@@ -906,6 +1034,15 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     lamps.set_tor(words.into());
     lamps.set_tor_hint(hint.into());
     let (tone, words, hint) = sync::nostr_lamp(facts);
+    // A working relay and the route must come from the same host status.
+    // In particular, an omitted proxy address does not mean Tor.
+    let route = match (tone, facts.socks_chat, facts.direct_chat, facts.tor_off) {
+        (1, true, false, _) => "socks5",
+        (1, false, true, _) => "direct",
+        (1, false, false, false) => "tor",
+        _ => "",
+    };
+    lamps.set_nostr_route(route.into());
     lamps.set_nostr_tone(tone);
     lamps.set_nostr(words.into());
     lamps.set_nostr_hint(hint.into());
@@ -1024,6 +1161,7 @@ fn sample_facts() -> sync::Facts {
         chain: sync::Part { problem: "headers verified to 4118626 from a release starting point: public nodes of two operators named it when it was made (4115520); blocks applied to the tip, 4118626; the tip is confirmed by public nodes".into(), ..part("ready") },
         checkpoint: Default::default(),
         transport: part("ready"),
+        problem_channel: String::new(),
         auto_receive_error: String::new(),
         onion: part("listening"),
         onion_failed: Vec::new(),
@@ -1062,6 +1200,22 @@ fn card_name_kept(name: &str) -> Option<&str> {
     let name = name.trim();
     let count = name.chars().count();
     ((1..=40).contains(&count) && !name.chars().any(char::is_control)).then_some(name)
+}
+
+/// 0.5.3B: a name for a contact card nobody named yet: `#` and seven
+/// digits, from the process's own random hash keys.
+fn random_card_name() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default());
+    format!("#{:07}", hasher.finish() % 10_000_000)
+}
+
+#[test]
+fn a_made_up_card_name_is_kept_and_looks_like_a_number() {
+    let name = random_card_name();
+    assert_eq!(card_name_kept(&name), Some(name.as_str()));
+    assert!(name.len() == 8 && name.starts_with('#') && name.chars().skip(1).all(|c| c.is_ascii_digit()), "{name}");
 }
 
 /// The name the owner goes by on a contact card: the one chosen, or the
@@ -1162,6 +1316,7 @@ pub struct Args {
     saved_wallet: bool,
     layout_notice: Option<app_layout::Notice>,
     layout_error: bool,
+    profile_choice_error: bool,
     update_failed: bool,
     #[cfg(windows)]
     update_start: bool,
@@ -1280,6 +1435,7 @@ fn portable(args: &mut Args) {
     let installed = !includes("--profile") && (installed_windows || cfg!(target_os = "macos")
         || (cfg!(target_os = "linux") && args.installed_layout));
     let selected_guard = !includes("--guard-dir");
+    args.installed_layout = installed && selected_guard;
     let layout = app_layout::desktop(std::env::consts::OS, installed, explicit("--profile").map(Path::new));
     args.host = Some(host);
     let mut defaults = Vec::new();
@@ -1309,6 +1465,29 @@ fn portable(args: &mut Args) {
         }
     }
     args.host_args.extend(defaults);
+    #[cfg(not(target_os = "android"))]
+    if args.installed_layout && layout.is_ok() {
+        match app_layout::ProfileSearch::remembered(std::env::consts::OS) {
+            Ok(None) => {}
+            Ok(Some(selected)) => {
+                if wallets::point(&mut args.host_args, &selected.profile) {
+                    guard_args(args, selected.guard);
+                    return;
+                }
+                args.profile_choice_error = true;
+            }
+            Err(_) => args.profile_choice_error = true,
+        }
+        if args.profile_choice_error {
+            // Keep search usable, but do not start another wallet, read its
+            // preferences or mark it as already selected.
+            if let Some(at) = args.host_args.iter().position(|a| a == "--profile") {
+                args.host_args.drain(at..at + 2);
+            }
+            args.layout_error = true;
+            return;
+        }
+    }
     match layout {
         Ok(layout) if selected_guard => guard_args(args, layout.guard),
         Ok(_) => {}
@@ -1318,7 +1497,49 @@ fn portable(args: &mut Args) {
 
 /// The desktop program: arguments from the command line, the portable
 /// layout when started without them.
+// The diagnostic belongs next to this profile's UI settings, including in
+// portable mode. Never fall back to a shared temporary or home directory.
+static FAILURE_FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+fn record_failure(text: &str) {
+    use std::io::Write;
+    let Some(path) = FAILURE_FILE.get() else { return };
+    let Some(dir) = path.parent() else { return };
+    // Atomic replacement also avoids following a pre-existing file symlink.
+    if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(dir) {
+        if tmp.write_all(text.as_bytes()).is_ok() { let _ = tmp.persist(path); }
+    }
+}
+
+fn failure_record(file: &str, line: u32, column: u32) -> String {
+    let name = file.rsplit(['/', '\\']).next().unwrap_or("");
+    let name = if name.len() <= 80 && name.ends_with(".rs") && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b)) {
+        name
+    } else { "unknown" };
+    format!("GrinSight {APP_VERSION} panic {name}:{line}:{column}\n")
+}
+
+#[test]
+fn failure_does_not_include_a_path_or_untrusted_text() {
+    let report = failure_record("C:/private/owner/window.rs", 45, 3);
+    assert!(report.contains("window.rs:45:3"));
+    assert!(!report.contains("private"));
+    assert!(!failure_record("secret\nvalue", 0, 0).contains("secret"));
+}
+
+fn keep_failures() {
+    std::panic::set_hook(Box::new(|info| {
+        static WRITTEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if WRITTEN.swap(true, std::sync::atomic::Ordering::Relaxed) { return; }
+        // Neither the panic payload nor the default hook (which prints it to stderr).
+        let text = info.location().map(|l| failure_record(l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| failure_record("", 0, 0));
+        record_failure(&text);
+    }));
+}
+
 pub fn desktop_main() {
+    keep_failures();
     let mut args = match parse_args() {
         Ok(args) => args,
         Err(err) => {
@@ -1342,6 +1563,11 @@ pub fn desktop_main() {
     }
     let saved_wallet = args.saved_wallet || !args.host_args.iter().any(|arg| arg == "--profile");
     portable(&mut args);
+    if let Some(path) = settings_path(&args) {
+        let _ = FAILURE_FILE.set(path.with_file_name("grinsight-last-failure.txt"));
+    }
+    #[cfg(windows)]
+    alt_codes::watch_crashes();
     // several wallets side by side: open the one chosen last; drawn pictures and scenarios keep their own folder
     if args.snapshot.is_none() && args.scenario.is_none() {
         wallets::apply(&mut args.host_args, saved_wallet);
@@ -1431,6 +1657,13 @@ fn run_window(args: &Args) {
     app.set_nostr_on(!nostr_off());
     // The host lives as long as the window; dropping it locks the profile.
     let _live = match (&args.host, args.layout_error) {
+        (_, true) if args.profile_choice_error => {
+            fill_common(&app);
+            app.set_profile_unavailable(true);
+            app.set_live(true);
+            app.set_login_note(tr("Saved profile unavailable. Choose a profile in Options → Find profiles.", "Выбранный профиль недоступен. Откройте «Опции → Поиск профилей».").into());
+            None
+        }
         (_, true) => {
             fill_common(&app);
             app.set_live(true);
@@ -1459,7 +1692,7 @@ fn run_window(args: &Args) {
     }
     #[cfg(not(target_os = "android"))]
     if let Some(host) = &args.host {
-        live::profiles::wire(&app, host, &args.host_args);
+        live::profiles::wire(&app, host, &args.host_args, args.installed_layout);
     }
     // O56: a closed window means an ended program. Whatever is still at
     // work then - a thread, a child that will not go - gets a few seconds,

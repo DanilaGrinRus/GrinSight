@@ -20,6 +20,65 @@ fn shown(app: &App, name: &str) -> bool {
 }
 
 #[test]
+fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::phone_starts_with_direct_sync_only_and_remembers_tor")? {
+        return Ok(());
+    }
+    use crate::ui::{Device, ConnectionCheck, SetupStage};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    let wizard = app.global::<Onboarding>();
+    let check = app.global::<ConnectionCheck>();
+    assert!(wizard.get_chain() && check.get_setup_chain_tor());
+    app.global::<Device>().set_phone(true);
+    assert_eq!(wizard.get_mode(), 2);
+    assert!(!wizard.get_chain() && !wizard.get_direct() && wizard.get_nostr_tor());
+    assert!(!check.get_setup_chain_tor() && wizard.get_sync_now() && !wizard.get_pending());
+    app.show()?;
+    window.set_size(PhysicalSize::new(390, 1000));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 1000];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 390); });
+    };
+    wizard.set_open(true);
+    wizard.set_step(3);
+    paint();
+    assert!(shown(&app, "Blocks from Grin nodes"));
+    assert!(shown(&app, "Direct connections reveal your IP to the selected nodes or relays."));
+    wizard.set_pending(true);
+    let immediate = crate::first_start_word(&app).ok_or("missing direct setup")?;
+    wizard.set_sync_now(false);
+    let wait = crate::first_start_word(&app).ok_or("missing deferred setup")?;
+    wizard.set_pending(false);
+    press(&app, "Everything through Tor")?;
+    paint();
+    assert!(wizard.get_chain() && !wizard.get_direct());
+    wizard.set_pending(true);
+    let saved = crate::first_start_word(&app).ok_or("missing setup")?;
+    wizard.set_open(false);
+    wizard.set_pending(false);
+    app.set_has_profile(true);
+    app.set_page(0);
+    check.set_setup_stage(SetupStage::Sync);
+    paint();
+    press(&app, "Sync the Grin chain through Tor too")?;
+    assert!(check.get_setup_chain_tor());
+    app.hide()?;
+    let restored = App::new()?;
+    restored.global::<Device>().set_phone(true);
+    crate::read_first_start(&restored, &immediate);
+    assert!(restored.global::<Onboarding>().get_sync_now());
+    crate::read_first_start(&restored, &wait);
+    assert!(!restored.global::<Onboarding>().get_sync_now());
+    crate::read_first_start(&restored, &saved);
+    assert!(restored.global::<Onboarding>().get_chain());
+    Ok(())
+}
+
+#[test]
 fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_first_start_leads_from_the_greeting_to_creating_a_wallet")? {
         return Ok(());
@@ -35,7 +94,7 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
     let onboarding = app.global::<Onboarding>();
     // a narrow window tall enough that the lowest switch is laid out: what is
     // scrolled away keeps its old state until it is drawn
-    for (width, height) in [(1100u32, 760u32), (360, 1100)] {
+    for (width, height) in [(1100u32, 1000u32), (360, 1600)] {
         window.set_size(PhysicalSize::new(width, height));
         let paint = || {
             let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
@@ -69,19 +128,31 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
         assert_eq!(onboarding.get_step(), 3);
         paint();
 
+        assert!(onboarding.get_chain() && !onboarding.get_sync_now() && onboarding.get_nostr_tor());
+        assert!(!shown(&app, "Start loading blocks right away"));
         // directly: nothing about bridges or waiting for Tor
         press(&app, "Everything directly")?;
         paint();
         assert!(onboarding.get_direct() && !onboarding.get_chain());
         assert!(!shown(&app, "Start loading blocks right away"));
-        // by service: blocks over Tor only with payments over Tor
+        // by service starts with direct blocks and Tor for Nostr
         press(&app, "Choose by service")?;
         paint();
         assert!(!onboarding.get_direct() && !onboarding.get_chain());
+        let check = app.global::<crate::ui::ConnectionCheck>();
+        check.set_try_direct(false);
+        check.set_try_obfs4(false);
+        check.set_try_snowflake(false);
+        check.set_try_webtunnel(false);
+        paint();
+        assert!(!check.get_try_any());
+        assert!(shown(&app, "Tick at least one way."));
+        check.set_try_obfs4(true);
+        assert!(check.get_try_any());
         press(&app, "Everything through Tor")?;
         paint();
         assert!(!onboarding.get_direct() && onboarding.get_chain());
-        assert!(shown(&app, "Start loading blocks right away"));
+        assert!(!shown(&app, "Start loading blocks right away"));
 
         // the contact is published only with a key
         press(&app, "Create a Nostr key: one click")?;
@@ -90,8 +161,48 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
         press(&app, "Create a wallet")?;
         assert!(!onboarding.get_open() && onboarding.get_pending() && onboarding.get_key_due() && onboarding.get_key_quiet());
         assert!(onboarding.get_answered() && onboarding.get_ways_due());
+        // 0.5.3B: then, on a computer, the interface and the card name, before the three ways
+        assert!(onboarding.get_interface_due());
+        onboarding.set_interface_due(false);
     }
     assert_eq!(created.get(), 2);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_new_wallet_asks_the_interface_first_and_switches_it_at_once() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_new_wallet_asks_the_interface_first_and_switches_it_at_once")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.show()?;
+    window.set_size(PhysicalSize::new(1100, 760));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1100 * 760];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1100); });
+    };
+    let onboarding = app.global::<Onboarding>();
+    let theme = app.global::<crate::ui::Theme>();
+    onboarding.set_interface_due(true);
+    onboarding.set_ways_due(true);
+    app.set_page(1);
+    app.set_sheet(0);
+    paint();
+    assert!(shown(&app, "Which interface do you prefer?"));
+    assert!(!shown(&app, "Three ways to pay"));
+    press(&app, "Adaptive")?;
+    assert!(theme.get_flow());
+    press(&app, "Classic")?;
+    assert!(!theme.get_flow());
+    press(&app, "Done")?;
+    paint();
+    assert!(!onboarding.get_interface_due());
+    assert!(shown(&app, "Three ways to pay"));
     app.hide()?;
     Ok(())
 }
@@ -224,38 +335,23 @@ fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std
         window.request_redraw();
         window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
     };
-    let onboarding = app.global::<Onboarding>();
     let welcome = app.global::<crate::ui::Welcome>();
     app.set_page(1);
     app.set_sheet(0);
     for flow in [false, true] {
         app.global::<crate::ui::Theme>().set_flow(flow);
         paint();
-        // the setup step by step, at once
+        // the setup step by step, at once; in «Лента» it is in the network center
+        if flow {
+            press(&app, "Network center")?;
+            paint();
+        }
         press(&app, "Setup step by step")?;
         assert!(welcome.get_open(), "flow {flow}");
         welcome.set_open(false);
         paint();
-        // the cards, then the setup
-        press(&app, "Getting to know Grin")?;
-        paint();
-        assert!(onboarding.get_open() && onboarding.get_tour() && onboarding.get_step() == 2);
-        assert!(shown(&app, "Getting started"), "the cards are shown over the wallet");
-        press(&app, "Next")?;
-        paint();
-        press(&app, "Next")?;
-        paint();
-        press(&app, "To the setup")?;
-        paint();
-        assert!(!onboarding.get_open() && !onboarding.get_tour());
-        assert!(welcome.get_open() && welcome.get_step() == 0, "the cards end in the setup");
-        welcome.set_open(false);
-        // closing the cards leaves the wallet as it was
-        press(&app, "Getting to know Grin")?;
-        paint();
-        press(&app, "Back")?;
-        paint();
-        assert!(!onboarding.get_open() && !onboarding.get_tour() && !welcome.get_open());
+        // 0.5.3B: «Getting to know Grin» left the header; the setup stays
+        assert!(!shown(&app, "Getting to know Grin"));
         // the first start of a device is not opened on the page of the password by it
         assert_eq!(app.get_page(), 1);
     }
@@ -267,7 +363,8 @@ fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std
 /// its own; a phone keeps its list, and so does a book with no one in it yet.
 #[test]
 fn the_contacts_open_as_an_address_book_in_a_window_of_its_own() {
-    assert!(crate::APP_SLINT.contains("if n == 14 && !Device.phone && root.contacts.length > 0 { root.address-book(); }"));
+    // 0.5.3B: with no contact yet as well
+    assert!(crate::APP_SLINT.contains("if n == 14 && !Device.phone { root.address-book(); }"));
     let book = include_str!("../ui/address-book.slint");
     assert!(book.contains("export component AddressBookWindow inherits Window"));
     assert!(book.contains("Find.matches(c.name, root.search)"), "searched as in the list");
@@ -329,7 +426,7 @@ fn a_new_wallet_is_made_in_a_small_window_over_the_open_one() -> Result<(), Box<
     let made = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
     let seen = made.clone();
     let new = app.global::<crate::ui::NewWallet>();
-    new.on_make(move |name, first, _, count| seen.borrow_mut().push(format!("{name}/{first}/{count}")));
+    new.on_make(move |name, first, _, count, _| seen.borrow_mut().push(format!("{name}/{first}/{count}")));
     app.show()?;
     app.set_page(1);
     for (width, height) in [(1100u32, 760u32), (360, 900)] {
@@ -346,6 +443,7 @@ fn a_new_wallet_is_made_in_a_small_window_over_the_open_one() -> Result<(), Box<
         assert!(shown(&app, "Make the wallet"));
         assert!(shown(&app, "I have the words of a wallet"));
         assert!(shown(&app, "12 words") && shown(&app, "18 words") && shown(&app, "24 words"));
+        assert!(shown(&app, "Allow a short password"), "0.5.3B: as on the page of a new wallet");
         new.set_words(std::rc::Rc::new(slint::VecModel::from((1..=24).map(|n| slint::SharedString::from(format!("word{n}"))).collect::<Vec<_>>())).into());
         new.set_step(1);
         paint();
@@ -406,8 +504,8 @@ fn groups_are_listed_made_and_read_in_their_window() -> Result<(), Box<dyn std::
         paint();
         assert!(shown(&app, "Create and send"));
         groups.set_lines(std::rc::Rc::new(slint::VecModel::from(vec![
-            crate::ui::GroupLine { mine: false, from: "Ann".into(), text: "hello all".into(), when: "10:00".into(), state: "".into() },
-            crate::ui::GroupLine { mine: true, from: "".into(), text: "hi".into(), when: "10:01".into(), state: "sent".into() },
+            crate::ui::GroupLine { mine: false, notice: false, from: "Ann".into(), text: "hello all".into(), when: "10:00".into(), state: "".into() },
+            crate::ui::GroupLine { mine: true, notice: false, from: "".into(), text: "hi".into(), when: "10:01".into(), state: "sent".into() },
         ])).into());
         groups.set_title("Friends".into());
         groups.set_view(2);
@@ -417,5 +515,85 @@ fn groups_are_listed_made_and_read_in_their_window() -> Result<(), Box<dyn std::
         paint();
         assert!(!shown(&app, "Create and send"));
     }
+    Ok(())
+}
+
+#[test]
+fn setup_separates_network_choices_and_waits_for_consent() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::setup_separates_network_choices_and_waits_for_consent")? {
+        return Ok(());
+    }
+    use crate::ui::{ConnectionCheck, Marketplace, Welcome};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.show()?;
+    window.set_size(PhysicalSize::new(940, 840));
+    let paint = || {
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        let mut frame = vec![PremultipliedRgbaColor::default(); 940 * 840];
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 940); });
+    };
+    let check = app.global::<ConnectionCheck>();
+    let welcome = app.global::<Welcome>();
+    let market = app.global::<Marketplace>();
+    let sent = std::rc::Rc::new(std::cell::Cell::new(None));
+    let recorded = sent.clone();
+    check.on_set_nostr_direct(move |on| recorded.set(Some(on)));
+    app.set_page(1);
+    app.set_tor_on(true);
+    app.set_nostr_on(true);
+    check.set_managed(true);
+    check.set_uses_tor(true);
+    check.set_sync_over_tor(true);
+    welcome.set_open(true);
+    welcome.set_step(0);
+    paint();
+    press(&app, "Nostr via Tor")?;
+    paint();
+    assert_eq!(sent.get(), None);
+    press(&app, "Direct connection")?;
+    assert_eq!(sent.get(), Some(true));
+    assert!(check.get_sync_over_tor());
+    check.set_nostr_direct(true);
+    paint();
+    press(&app, "Nostr via Tor")?;
+    assert_eq!(sent.get(), Some(false));
+    market.set_board_available(true);
+    market.set_board_enabled(true);
+    market.set_exchange_available(true);
+    market.set_exchange_enabled(true);
+    welcome.set_step(3);
+    paint();
+    press(&app, "Classifieds · Tor")?;
+    assert_eq!(market.get_consent(), 6);
+    paint();
+    assert!(shown(&app, "I have read this, allow"));
+    market.set_consent(0);
+    paint();
+    press(&app, "OrkoSwap · Tor")?;
+    assert_eq!(market.get_consent(), 5);
+    market.set_consent(0);
+    if let Some(path) = std::env::var_os("GRINSIGHT_ROUTES_SHOT") {
+        let dir = std::path::PathBuf::from(path);
+        crate::set_language(&app, "ru");
+        app.global::<crate::ui::Theme>().set_tint(crate::ui::Tint::Honey);
+        check.set_sync_over_tor(false);
+        check.set_nostr_direct(false);
+        welcome.set_step(0);
+        paint();
+        crate::snapshot::draw(&window, &dir.join("services.bmp"))?;
+        welcome.set_open(false);
+        app.set_page(0);
+        let setup = app.global::<Onboarding>();
+        setup.set_mode(2);
+        setup.set_step(3);
+        setup.set_open(true);
+        paint();
+        crate::snapshot::draw(&window, &dir.join("setup.bmp"))?;
+    }
+    app.hide()?;
     Ok(())
 }

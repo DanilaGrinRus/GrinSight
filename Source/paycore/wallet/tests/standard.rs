@@ -435,3 +435,59 @@ fn money_spent_elsewhere_is_listed_by_block() -> TestResult {
     assert_eq!(a.spent_elsewhere(), [(chain.height, 7 * GRIN, 2)]);
     Ok(())
 }
+
+/// 0.5.3B (the owner's report): words that another wallet gave standard keys
+/// far above 65535 (m/0/0/27231054 was seen). Those indexes are the other
+/// wallet's range and do not move the counter: it starts below, so the wallet
+/// can collect such outputs onto a standard key of its own, pay with change,
+/// and is not stopped when one more such output comes. Before, the counter
+/// stood at its ceiling at once and every new output was refused.
+#[test]
+fn standard_keys_far_above_the_ceiling_do_not_use_up_the_counter() -> TestResult {
+    net();
+    let sim = Sim::new();
+    let mut c = create(&sim, 1)?;
+    let mut chain = Chain::new();
+    chain.fund_on(&mut [&mut c], 1, &[10 * GRIN, 5 * GRIN], &[std_path(27_231_052), std_path(27_231_054)])?;
+    chain.empty(&mut [&mut c], MATURITY)?;
+    assert!(c.standard_keys_settle().checked()?);
+    assert_eq!(c.balance().spendable, 15 * GRIN, "the money is seen and spendable");
+    let first = legacy_after_search(None);
+    assert_eq!(c.branches().legacy_next(), Some(first), "the counter starts below, with the margin alone");
+
+    // collected into one: the wallet pays itself, the new output is a standard key from `first` on
+    let (p, amount, fee, count) = c.collect_prepare(None, false, 100).checked()?;
+    assert_eq!((count, amount + fee), (2, 15 * GRIN));
+    let s2 = c.receive_draft(&p.s1, None).checked()?;
+    let fin = c.send_finalize(&p.op, &s2).checked()?;
+    chain.mine(&mut [&mut c], &fin.tx)?;
+    chain.empty(&mut [&mut c], MATURITY)?;
+    let made = paths(&fin.tx, 1)?;
+    assert!(matches!(made.as_slice(), [KeyPath::Legacy { account: 0, index }] if (first..LEGACY_RESERVED).contains(index)), "{made:?}");
+    let next = c.branches().legacy_next();
+    assert_eq!(c.balance().spendable, amount);
+
+    // the other wallet hands out one more key up there: nothing moves here
+    chain.fund_on(&mut [&mut c], 1, &[GRIN], &[std_path(27_231_060)])?;
+    assert_eq!(c.branches().legacy_next(), next);
+    assert!(!c.standard_keys_used_elsewhere());
+
+    // a payment with change: the change takes the next standard key
+    let other = Sim::new();
+    let mut b = create(&other, 2)?;
+    let mut chain_b = Chain::new();
+    chain_b.empty(&mut [&mut b], 1)?;
+    let p = c.send_prepare(GRIN, 0, None, false).checked()?;
+    let s2 = b.receive_draft(&p.s1, None).checked()?;
+    let fin = c.send_finalize(&p.op, &s2).checked()?;
+    assert_eq!(paths(&fin.tx, 1)?, [std_path(next.checked()?)]);
+
+    // low and high keys together: the counter goes past the low one only
+    let mixed = Sim::new();
+    let mut d = create(&mixed, 1)?;
+    let mut chain_d = Chain::new();
+    chain_d.fund_on(&mut [&mut d], 1, &[GRIN, GRIN], &[std_path(7), std_path(27_231_054)])?;
+    assert!(d.standard_keys_settle().checked()?);
+    assert_eq!(d.branches().legacy_next(), Some(legacy_after_search(Some(7))));
+    Ok(())
+}

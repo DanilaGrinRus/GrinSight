@@ -295,7 +295,11 @@ mod tests {
         button("Payments")?.invoke_accessible_default_action();
         assert!(!settings.get_other_coins_enabled());
         assert!(button("Receive other coins").is_err());
-        button("Show addresses for other networks")?.invoke_accessible_default_action();
+        // 0.5.3B: the choices of Settings are rows with a switch
+        ElementHandle::find_by_accessible_label(&app, "Show addresses for other networks")
+            .find(|item| item.accessible_role() == Some(AccessibleRole::Checkbox))
+            .ok_or_else(|| TestFailure::new(format_args!("missing switch {:?}", "Show addresses for other networks")))?
+            .invoke_accessible_default_action();
         assert!(settings.get_other_coins_enabled());
         assert!(std::fs::read_to_string(path)?
             .lines()

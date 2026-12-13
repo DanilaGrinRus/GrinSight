@@ -1,5 +1,72 @@
 use super::*;
 
+#[test]
+fn amounts_finer_than_a_nanogrin_are_never_rounded() -> crate::checked::TestResult {
+    use crate::checked::CheckedError;
+    for text in ["0.1234567891", "0,1234567891"] {
+        assert_eq!(parse_amount(text).checked_error()?, AmountError::TooPrecise);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_late_cancellation_does_not_clear_another_payment() {
+    let mut flow = Flow {
+        send: Some(SendFlow { op: "new".into(), slate_id: None }),
+        release: Some("held".into()),
+        ..Flow::default()
+    };
+    forget_cancelled(&mut flow, "old");
+    assert!(flow.send.is_some() && flow.release.is_some());
+    forget_cancelled(&mut flow, "new");
+    assert!(flow.send.is_none() && flow.release.is_some());
+}
+
+#[test]
+fn tor_retry_follows_the_payment_until_confirmation() -> Result<(), Box<dyn std::error::Error>> {
+    use sheets::{set_tor_retry, TorRetry};
+    use slint::Model;
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let row = |op: &str, made: u64| SendRow {
+        op: op.into(), made: Some(made), state: "prepared".into(), amount: 1_000_000_000,
+        fee: 23_000_000, ..SendRow::default()
+    };
+    let view = |sends| View {
+        sends,
+        onion_sends: vec![("a".into(), true, String::new()), ("b".into(), true, String::new())],
+        history_loaded: true, history_tip: Some(20), k_conf: 10, ..View::default()
+    };
+    apply(&app, view(vec![row("a", 1)]));
+    set_tor_retry(&app, "a", Some(TorRetry::Sending));
+    apply(&app, view(vec![row("a", 1), row("b", 2)]));
+    let line = |op: &str| app.get_all_ops().iter().find(|l| l.operation_id == op).ok_or("missing row");
+    assert!(line("a")?.retry_pending);
+    assert!(!line("b")?.retry_pending);
+    set_tor_retry(&app, "a", Some(TorRetry::Refused("offline".into())));
+    apply(&app, view(vec![row("b", 2), row("a", 1)]));
+    assert_eq!(line("a")?.retry_note.as_str(), "offline");
+    assert!(line("b")?.retry_note.is_empty());
+    for resolved in [
+        SendRow { held: true, ..row("a", 1) },
+        SendRow { state: "finalized".into(), signed: true, ..row("a", 1) },
+        SendRow { state: "cancelled".into(), ..row("a", 1) },
+    ] {
+        apply(&app, view(vec![resolved, row("b", 2)]));
+        assert!(!line("a")?.tor_failed && line("a")?.retry_note.is_empty());
+        assert!(line("b")?.tor_failed);
+    }
+    let confirmed = SendRow { state: "confirmed".into(), kernel_height: Some(12), ..row("a", 1) };
+    apply(&app, view(vec![row("b", 2), confirmed]));
+    set_tor_retry(&app, "a", Some(TorRetry::Refused("late".into())));
+    assert!(app.get_all_ops().iter().all(|l| l.retry_note.is_empty() && !l.retry_pending));
+    assert!(with(|f| f.tor_retries.is_empty()));
+    Ok(())
+}
+
 /// "All payments" offers the Slatepack text again only where the wallet
 /// can give it: a payment prepared by hand that still waits for its
 /// reply. Not one sent to a contact, not a signed one, not an invoice.
@@ -51,9 +118,7 @@ fn the_text_is_offered_again_only_where_there_is_one() -> Result<(), Box<dyn std
     // O50: hidden through block 7, the two that ended by then are left
     // out of the lists and counted; what is under way and what came
     // after stay, each with the same way back to its text
-    crate::set_history_hidden(7);
-    apply(&app, same());
-    crate::set_history_hidden(0);
+    apply_with_history_cutoff(&app, same(), 7);
     let amounts: Vec<String> = app.get_all_ops().iter().map(|o| o.amount.to_string()).collect();
     assert_eq!((amounts.len(), app.get_ops_hidden()), (6, 2), "{amounts:?}");
     assert!(!amounts.contains(&"+0.000000003".to_string()));
@@ -239,8 +304,9 @@ fn contacts_and_their_conversation_are_laid_out_as_agreed() -> crate::checked::T
     }
     // 0.5.2B: and "Look for a copy on Nostr"
     assert!(settings.contains("Marketplace.backup(\"look\", false)"));
-    assert_eq!(settings.matches("SettingsAction {").count(), actions.len() + 2, "the actions, “Bring a contact book” and the copy on Nostr");
-    assert_eq!(settings.matches("explanation: @tr(").count(), actions.len() + 2);
+    // 0.5.3B: each action is a row that says what it does under its name
+    assert!(settings.matches("LinkRow {").count() >= actions.len() + 2, "the actions, “Bring a contact book” and the copy on Nostr");
+    assert!(settings.matches("detail: @tr(").count() >= actions.len() + 2);
     Ok(())
 }
 
@@ -261,6 +327,56 @@ fn new_messages_are_counted_from_what_was_seen() {
     seen.entry("a".into()).or_default().acknowledge(3);
     assert_eq!(unread(&mut seen, "a", 5), 2);
     assert_eq!(unread(&mut seen, "b", 9), 9);
+}
+
+#[test]
+fn wallet_switch_forgets_notices_and_pending_publication() -> Result<(), Box<dyn std::error::Error>> {
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let activity = app.global::<crate::ui::Activity>();
+    activity.set_open(0);
+    notices::note(&app, notices::BOOK, "private", "");
+    assert_eq!(activity.get_journal().row_count(), 1);
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_retry_text("draft".into());
+    market.set_publication_token("old".into());
+    market.set_publish_kind("withdraw".into());
+    market.set_publish_state("accepted".into());
+    notices::publication(&app);
+    assert_eq!(activity.get_board(), 1);
+    let commands = app.global::<crate::ui::Commands>();
+    commands.set_text("pay Alice 1".into());
+    commands.set_open(true);
+    commands.set_invoice_amount("1".into());
+    app.set_flow_kind(2);
+    app.set_all_ops(model(vec![OpLine::default()]));
+    app.set_op_detail(0);
+    with(|f| {
+        f.switch_to = Some((0, OpenMode::Restore));
+        f.point_made = Some("123".into());
+        f.auto_pending = true;
+        f.replies.insert("s".into(), "old reply".into());
+        f.issued = Some("invoice".into());
+    });
+    assert!(matches!(begin_lock(Some(&app)), Some((0, OpenMode::Restore))));
+    assert!(with(|f| f.point_made.is_none() && !f.auto_pending && f.replies.is_empty()));
+    assert!(!update_has_pending_signing());
+    // Even without a receipt, the next attempt is a plain lock.
+    assert!(begin_lock(Some(&app)).is_none());
+    assert!(!commands.get_open());
+    assert!(commands.get_text().is_empty() && commands.get_invoice_amount().is_empty());
+    assert_eq!(app.get_flow_kind(), 0);
+    assert_eq!(app.get_op_detail(), -1);
+    assert_eq!(app.get_all_ops().row_count(), 0);
+    assert_eq!(activity.get_open(), -1);
+    assert_eq!(activity.get_journal().row_count(), 0);
+    assert_eq!((activity.get_book(), activity.get_contacts(), activity.get_board()), (0, 0, 0));
+    assert!(market.get_retry_text().is_empty());
+    assert!(market.get_publication_token().is_empty());
+    Ok(())
 }
 
 #[test]
@@ -315,6 +431,8 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
     let app = App::new()?;
     wire_chat_reader(&app);
+    notices::wire(&app);
+    let activity = app.global::<crate::ui::Activity>();
     let viewport = app.global::<crate::ui::ChatRead>();
     let reported_visible = || viewport.invoke_displayed("Alice".into(), viewport.get_watermark());
     app.set_page(4);
@@ -369,13 +487,72 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
     }
     reported_visible();
     assert_eq!(app.get_unread_contacts(), 1, "the second incoming message was not in that snapshot");
+    assert_eq!(activity.get_contacts(), 1, "the journal still covers the second message");
     let mut displayed = view(None);
     displayed.chat = Some(("Alice".into(), vec![(false, 1, "first".into(), String::new()), (false, 2, "second".into(), String::new())]));
     displayed.chat_received = Some(2);
     apply(&app, displayed);
     reported_visible();
     assert_eq!(app.get_unread_contacts(), 0, "reading the conversation cleared its badge");
+    assert_eq!(activity.get_contacts(), 0, "no need to open the journal");
+    // No intervening refresh after reading. Both new notices must appear.
+    apply(&app, view(Some(vec![summary("Alice", 101, 5, 3), summary("Bob", 2, 6, 1)])));
+    assert_eq!(activity.get_contacts(), 2);
+    let mut next = view(None);
+    next.chat_received = Some(3);
+    next.chat = Some(("Alice".into(), vec![(false, 5, "third".into(), String::new())]));
+    apply(&app, next);
+    reported_visible();
+    assert_eq!(activity.get_contacts(), 1, "Bob remains unread");
+    assert_eq!(app.get_unread_contacts(), 1);
+    activity.invoke_seen(1);
+    assert_eq!(activity.get_contacts(), 0);
+    assert_eq!(activity.get_journal().row_count(), 3, "reading preserves the journal");
+    assert_eq!(app.get_unread_contacts(), 1, "opening the journal does not read Bob's chat");
+    apply(&app, view(Some(vec![summary("Alice", 1, 7, 4), summary("Bob", 3, 8, 2)])));
+    for i in 3..=103 {
+        apply(&app, view(Some(vec![summary("Alice", 1, 7, 4), summary("Bob", i, 8, i)])));
+    }
+    notices::displayed(&app, "Bob", 103, 0);
+    assert_eq!(activity.get_contacts(), 1, "a full journal cannot read Alice's notice");
+    book::cleared_conversation(&app, "Alice");
+    assert_eq!(activity.get_contacts(), 0);
+    apply(&app, view(Some(vec![summary("Alice", 1, 9, 1)])));
+    assert_eq!(activity.get_contacts(), 1, "first arrival immediately after clearing");
+    assert_eq!(app.get_unread_contacts(), 1);
     app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn a_changed_proof_address_invalidates_the_contact_payment() -> Result<(), Box<dyn std::error::Error>> {
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let view = |address: &str| View {
+        contacts_known: true,
+        contacts: vec![ContactRec {
+            key: "Alice".into(), npub: String::new(), shown: "Alice".into(), raw_name: "Alice".into(),
+            glaux: false, needs_signed_invite: false, address: Some(address.into()), checked: false,
+            phrase: contact_phrase::Phrase::Unavailable,
+        }],
+        ..View::default()
+    };
+    apply(&app, view("first"));
+    app.set_sheet(1);
+    app.set_send_to(0);
+    app.set_send_amount("2".into());
+    app.set_send_quote_ready(true);
+    apply(&app, View::default());
+    apply(&app, view("first"));
+    assert_eq!(app.get_send_to(), 0);
+    assert_eq!(app.get_send_amount(), "2");
+    apply(&app, view("other"));
+    assert_eq!(app.get_send_to(), -1);
+    assert!(!app.get_send_quote_ready() && app.get_send_amount().is_empty());
+    assert!(!app.get_sheet_error().is_empty());
     Ok(())
 }
 

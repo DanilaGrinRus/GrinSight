@@ -66,6 +66,8 @@ pub enum Event {
     },
     /// A connection attempt ended.
     Connected {
+        /// Only the chain generation that requested this connection may accept it.
+        origin: Arc<()>,
         /// The address tried.
         addr: SocketAddr,
         /// The peer, or why not.

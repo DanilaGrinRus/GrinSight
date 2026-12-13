@@ -357,18 +357,19 @@ impl Service {
         self.active_route = None;
         self.work = None;
         self.restore_attempted = false;
-        self.signed_in = false;
         self.snapshot = None;
         self.market = None;
+        self.forget_account();
+    }
+
+    /// A review can only be confirmed under the session that prepared it.
+    /// Keep the durable movement and pending order for reconciliation.
+    fn forget_account(&mut self) {
+        self.signed_in = false;
         self.balances = None;
         self.deposit = None;
         self.offer = None;
         self.fee_change = None;
-        self.forget_account();
-    }
-
-    /// What was read under a session is not shown under another one.
-    fn forget_account(&mut self) {
         self.login_owner = None;
         self.active_owner = None;
         self.recovery_orders = None;
@@ -382,17 +383,34 @@ impl Service {
         self.reread_balances = false;
     }
 
-    /// The exchange follows the wallet's own way to the network: through Tor
-    /// when the wallet uses Tor; directly only when the wallet works without
-    /// Tor and the owner allowed that for the exchange as well.
+    fn session_expired(&mut self) {
+        self.forget_account();
+        let _ = self.save(self.saved.with_token(self.saved.enabled, None));
+    }
+
+    fn connection_lost(&mut self) {
+        if matches!(self.work, Some(Work::Logout)) {
+            self.logout = Some(LogoutStatus::Unconfirmed);
+        }
+        self.forget_account();
+        self.work = None;
+        self.restore_attempted = false;
+        self.process = Process::Failed(Instant::now());
+    }
+
+    // A per-exchange override may change an online route, never go online
+    // while offline or while only temporary chain sync is authorised.
     fn route(&self) -> Option<Path> {
         if self.damaged || !self.saved.enabled || self.program.is_none() {
+            return None;
+        }
+        let route = self.tor.route()?;
+        if route.way == Way::Pending {
             return None;
         }
         if self.direct_only.allowed() {
             return Some(Path::Direct);
         }
-        let route = self.tor.route()?;
         if route.way.uses_tor() {
             Some(Path::Tor(route.bridges))
         } else if route.way == Way::Direct && self.direct_grant.allowed() {
@@ -400,6 +418,37 @@ impl Service {
         } else {
             None
         }
+    }
+
+    fn configure(&mut self, params: &Value) -> Result<(), HostFail> {
+        let enabled = params.get("enabled").and_then(Value::as_bool)
+            .ok_or_else(|| bad_params("enabled"))?;
+        if enabled && !yes(params, "confirmed") {
+            return Err(error("exchange_notice_required"));
+        }
+        let direct = params.get("direct_allowed").and_then(Value::as_bool);
+        let only = params.get("direct_only").and_then(Value::as_bool);
+        let revoke = !enabled || direct == Some(false) || only == Some(false);
+        if revoke {
+            if !enabled || self.active_route == Some(Path::Direct) { self.pause(); }
+            // Either stop button revokes both paths. Even a storage error
+            // must clear both in memory before returning.
+            let regular = self.direct_grant.set(false);
+            let separate = self.direct_only.set(false);
+            regular.and(separate).map_err(|_| error("exchange_storage"))?;
+        }
+        let token = self.saved.token.as_ref().filter(|_| enabled)
+            .map(|token| Secret::new(token.expose().into()));
+        self.save(self.saved.with_token(enabled, token))?;
+        if !revoke {
+            if direct == Some(true) {
+                self.direct_grant.set(true).map_err(|_| error("exchange_storage"))?;
+            }
+            if only == Some(true) {
+                self.direct_only.set(true).map_err(|_| error("exchange_storage"))?;
+            }
+        }
+        Ok(())
     }
 
     fn direct_consent_missing(&self) -> bool {
@@ -423,16 +472,7 @@ impl Service {
                 Some(Err(_)) => self.process = Process::Failed(Instant::now()),
                 None => {}
             },
-            Process::Ready(pipe) if !pipe.alive() => {
-                if matches!(self.work, Some(Work::Logout)) {
-                    self.logout = Some(LogoutStatus::Unconfirmed);
-                }
-                self.signed_in = false;
-                self.balances = None;
-                self.work = None;
-                self.restore_attempted = false;
-                self.process = Process::Failed(Instant::now());
-            }
+            Process::Ready(pipe) if !pipe.alive() => self.connection_lost(),
             Process::Off | Process::Failed(_) => {
                 if matches!(self.process, Process::Failed(at) if at.elapsed() < START_RETRY) {
                     return;
@@ -876,9 +916,21 @@ impl Service {
         self.fee_change = None;
         let result = self.start(Work::WithdrawStart, Request::WithdrawStart { amount, totp });
         if result.is_err() {
-            self.mark(funding::Stage::Unknown);
+            // Pipe::begin did not enqueue the request.
+            self.mark(funding::Stage::Cancelled);
         }
         result
+    }
+
+    fn withdrawal_not_started(&mut self, code: ErrorCode) {
+        self.problem = Some(code);
+        if self.saved.movement.as_ref().is_some_and(|movement|
+            movement.kind == funding::Kind::Withdrawal && movement.stage == funding::Stage::Starting
+                && movement.wallet_id.is_none())
+            && matches!(code, ErrorCode::Unavailable | ErrorCode::ResponseInvalid)
+        {
+            self.mark(funding::Stage::Cancelled);
+        }
     }
 
     fn check_withdraw_offer(&mut self, bridge: &mut HostBridge, review: ReviewOffer) {
@@ -1070,38 +1122,7 @@ impl Service {
                 Ok(self.status())
             }
             "configure" => {
-                let enabled = params
-                    .get("enabled")
-                    .and_then(Value::as_bool)
-                    .ok_or_else(|| bad_params("enabled"))?;
-                if enabled {
-                    if !yes(&params, "confirmed") {
-                        return Err(error("exchange_notice_required"));
-                    }
-                    let token = self
-                        .saved
-                        .token
-                        .as_ref()
-                        .map(|token| Secret::new(token.expose().into()));
-                    let direct = params.get("direct_allowed").and_then(Value::as_bool);
-                    if direct == Some(false) {
-                        if self.active_route == Some(Path::Direct) { self.pause(); }
-                        self.direct_grant.set(false).map_err(|_| error("exchange_storage"))?;
-                    }
-                    self.save(self.saved.with_token(true, token))?;
-                    if direct == Some(true) {
-                        self.direct_grant.set(true).map_err(|_| error("exchange_storage"))?;
-                    }
-                    // 0.5.2: only the exchange, directly; the route changes below
-                    if let Some(only) = params.get("direct_only").and_then(Value::as_bool) {
-                        self.direct_only.set(only).map_err(|_| error("exchange_storage"))?;
-                    }
-                } else {
-                    self.pause();
-                    self.direct_grant.set(false).map_err(|_| error("exchange_storage"))?;
-                    self.direct_only.set(false).map_err(|_| error("exchange_storage"))?;
-                    self.save(self.saved.with_token(false, None))?;
-                }
+                self.configure(&params)?;
                 self.connection();
                 Ok(self.status())
             }
@@ -1347,6 +1368,9 @@ impl Service {
                         funding::Stage::Unknown
                     });
                 }
+                (Some(Work::WithdrawStart), Ok(Response::WithdrawalNotStarted { code })) => {
+                    self.withdrawal_not_started(code);
+                }
                 (Some(Work::WithdrawCancel), Ok(Response::Acknowledged)) => {
                     self.mark(funding::Stage::Cancelled)
                 }
@@ -1379,10 +1403,7 @@ impl Service {
                         self.reread_balances = true;
                     }
                     if code == ErrorCode::SessionExpired {
-                        self.signed_in = false;
-                        self.balances = None;
-                        self.forget_account();
-                        let _ = self.save(self.saved.with_token(self.saved.enabled, None));
+                        self.session_expired();
                     }
                     if matches!(work, Some(Work::WithdrawStart))
                         && matches!(
@@ -1399,14 +1420,10 @@ impl Service {
                 }
                 (_, Err(code)) => {
                     self.problem = Some(code);
-                    self.signed_in = false;
-                    self.balances = None;
-                    self.forget_account();
+                    self.connection_lost();
                     if matches!(work, Some(Work::Order)) {
                         self.placed = Some(json!({"state":"unknown"}));
                     }
-                    self.restore_attempted = false;
-                    self.process = Process::Failed(Instant::now());
                     if work.is_some_and(Work::funding) {
                         self.mark(funding::Stage::Unknown);
                     }
@@ -1472,6 +1489,125 @@ fn six_digit_code(code: &str) -> bool {
 mod status_tests {
     use super::*;
     use crate::checked::{Checked, TestResult};
+
+    #[test]
+    fn session_end_discards_reviews_but_preserves_submitted_work() -> TestResult {
+        let endings: [fn(&mut Service); 3] = [Service::session_expired, Service::connection_lost, Service::pause];
+        for end in endings {
+            let (_home, places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+            let mut service = Service::new(&places, &secrets);
+            let amount: Amount = "4".parse().checked()?;
+            let fee: Amount = "1".parse().checked()?;
+            let order = LimitOrder::checked("GRIN-BTC", Side::Sell, "0.0000003".parse().checked()?, amount).checked()?;
+            let sent = SentOrder { owner: "A".into(), submitted_at: 100, order: order.clone(), exchange_id: None };
+            let movement = funding::Movement {
+                kind: funding::Kind::Deposit, stage: funding::Stage::Unknown,
+                amount, fee: Some(fee), receive: None, wallet_id: Some("prior".into()), unsigned_expires: None,
+            };
+            service.save(Saved {
+                pending_order: Some(sent), movement: Some(movement), ..Default::default()
+            }).map_err(|e| e.kind)?;
+            service.signed_in = true;
+            service.active_owner = Some("A".into());
+            service.available = Some(json!({"GRIN":"4"}));
+            service.orders = Some(json!([{"id":41}]));
+            service.order = Some(DraftOrder { id: "draft-A".into(), terms: order });
+            service.deposit = Some(funding::Deposit { amount, fee: 1, debit: 4_000_000_001, all: false });
+            service.offer = Some(ReviewOffer {
+                fee_limit: fee,
+                offer: WithdrawalOffer {
+                    slate_id: "offer-A".into(), amount, fee, receive: "3".parse().checked()?,
+                    expires_at: u64::MAX, slatepack: Secret::new(String::new()), finish_key: Secret::new(String::new()),
+                },
+            });
+            service.fee_change = Some(FeeChange { expected: fee, offered: amount, cancelled: false });
+            end(&mut service);
+            assert!(!service.signed_in && service.active_owner.is_none());
+            service.active_owner = Some("B".into());
+            service.signed_in = true;
+            let status = service.status();
+            for field in ["free", "orders", "order", "withdraw_fee", "withdraw_fee_change"] {
+                assert!(status.get(field).checked()?.is_null(), "{field}");
+            }
+            for action in ["confirm_order", "confirm_deposit", "confirm_withdraw"] {
+                assert_eq!(status.get("actions").checked()?.get(action).and_then(Value::as_bool), Some(false));
+            }
+            assert!(service.deposit.is_none() && service.offer.is_none() && service.order.is_none());
+            drop(service);
+            let reopened = Service::new(&places, &secrets);
+            assert_eq!(reopened.saved.pending_order.as_ref().checked()?.owner, "A");
+            assert_eq!(reopened.saved.movement.as_ref().checked()?.wallet_id.as_deref(), Some("prior"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn transport_loss_during_logout_does_not_claim_success() -> TestResult {
+        let (_home, places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+        let mut service = Service::new(&places, &secrets);
+        service.signed_in = true;
+        service.work = Some(Work::Logout);
+        service.logout = Some(LogoutStatus::Pending);
+        service.connection_lost();
+        assert!(matches!(service.logout, Some(LogoutStatus::Unconfirmed)));
+        assert!(!service.signed_in && service.work.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn direct_override_never_opens_an_offline_route_and_either_stop_revokes_both() -> TestResult {
+        use crate::connection::Route;
+        let (_home, places, secrets) = crate::module_file::fixture(Route::pending(1))?;
+        for stop in ["direct_allowed", "direct_only"] {
+            let mut service = Service::new(&places, &secrets);
+            service.program = Some(PathBuf::from("fixture"));
+            for grant in ["direct_allowed", "direct_only"] {
+                service.configure(&json!({"enabled":true, "confirmed":true, (grant):true}))
+                    .map_err(|e| e.kind)?;
+            }
+            places.tor.replace_route(Route::pending_answered(2));
+            places.tor.set_temporary_sync(true);
+            assert!(service.route().is_none());
+            places.tor.replace_route(Route::tor(Way::Tor, String::new(), 3, None).checked()?);
+            assert!(service.route() == Some(Path::Direct));
+            service.active_route = Some(Path::Direct);
+            service.configure(&json!({"enabled":true, "confirmed":true, (stop):false}))
+                .map_err(|e| e.kind)?;
+            assert!(service.active_route.is_none());
+            assert!(matches!(service.route(), Some(Path::Tor(_))));
+            drop(service);
+            places.tor.replace_route(Route::direct(4, 1_800_000_000, false).checked()?);
+            let mut reopened = Service::new(&places, &secrets);
+            reopened.program = Some(PathBuf::from("fixture"));
+            assert!(reopened.saved.enabled && !reopened.damaged);
+            assert!(!reopened.direct_only.allowed() && !reopened.direct_grant.allowed());
+            assert!(reopened.route().is_none() && reopened.direct_consent_missing());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_read_failure_clears_the_withdrawal_after_restart() -> TestResult {
+        let (_home, places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+        for (code, blocked) in [(ErrorCode::Unavailable, false), (ErrorCode::ResponseInvalid, false), (ErrorCode::OutcomeUnknown, true)] {
+            let mut service = Service::new(&places, &secrets);
+            service.movement(funding::Movement {
+                kind: funding::Kind::Withdrawal, stage: funding::Stage::Starting,
+                amount: "2".parse().checked()?, fee: None, receive: None,
+                wallet_id: None, unsigned_expires: None,
+            }).map_err(|e| e.kind)?;
+            service.withdrawal_not_started(code);
+            drop(service);
+            let mut reopened = Service::new(&places, &secrets);
+            assert!(!reopened.damaged);
+            assert_eq!(reopened.saved.movement.as_ref().checked()?.awaiting(), blocked);
+            if blocked {
+                reopened.withdrawal_not_started(ErrorCode::Unavailable);
+                assert!(reopened.saved.movement.as_ref().checked()?.stage == funding::Stage::Unknown);
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn exchange_refuses_an_older_local_backup_after_reopening() -> TestResult {

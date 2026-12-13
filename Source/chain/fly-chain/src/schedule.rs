@@ -80,6 +80,9 @@ pub enum Piece {
 }
 
 struct Out<K> {
+    // A verified archive reply won a race. The other transfer still
+    // occupies its peer's quota until it replies or times out.
+    redundant: bool,
     piece: K,
     addr: SocketAddr,
     at: Instant,
@@ -88,6 +91,7 @@ struct Out<K> {
 #[derive(Default)]
 struct Use {
     last: Option<Instant>,
+    last_reply: Option<Instant>,
     responses: std::collections::VecDeque<Duration>,
     silent: u32,
     stray: u32,
@@ -194,6 +198,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
         }
         for (addr, piece) in &plan {
             self.out.push(Out {
+                redundant: false,
                 piece: *piece,
                 addr: *addr,
                 at: now,
@@ -214,7 +219,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
         self.failed.retain(|(failed, _)| *failed != piece);
         self.failed.push((piece, addr));
         self.deferred.retain(|o| (o.piece != piece || o.addr != addr) && now.saturating_duration_since(o.at) < SEGMENT_TIMEOUT);
-        self.deferred.push(Out { piece, addr, at: now });
+        self.deferred.push(Out { redundant: false, piece, addr, at: now });
         true
     }
 
@@ -226,7 +231,22 @@ impl<K: Copy + PartialEq> Schedule<K> {
         !self.deferred.iter().any(|o| o.piece == piece && o.addr == addr && now.saturating_duration_since(o.at) < SEGMENT_TIMEOUT)
     }
 
+    pub(crate) fn elapsed(&self, from: SocketAddr, piece: K, now: Instant) -> Option<Duration> {
+        self.out.iter().find(|o| o.addr == from && o.piece == piece)
+            .map(|o| now.saturating_duration_since(o.at))
+    }
+
+    pub(crate) fn consume_duplicate(&mut self, from: SocketAddr, piece: K) -> bool {
+        let Some(at) = self.out.iter().position(|o| o.redundant && o.addr == from && o.piece == piece)
+        else { return false };
+        self.out.swap_remove(at);
+        true
+    }
+
     pub(crate) fn accepted(&mut self, piece: K) {
+        for other in self.out.iter_mut().filter(|o| o.piece == piece) {
+            other.redundant = true;
+        }
         self.deferred.retain(|o| o.piece != piece);
         self.unreadable.retain(|(p, _)| *p != piece);
     }
@@ -255,6 +275,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
             .min_by_key(|addr| self.out_to(**addr))
             .copied()?;
         self.out.push(Out {
+            redundant: false,
             piece,
             addr: choice,
             at: now,
@@ -268,18 +289,9 @@ impl<K: Copy + PartialEq> Schedule<K> {
 
     /// Deadline of the peer first asked for the head of the window.
     pub(crate) fn hedge_after(&self, piece: K) -> Duration {
-        let mut times: Vec<_> = self
-            .out
-            .iter()
-            .find(|request| request.piece == piece)
+        self.out.iter().find(|request| request.piece == piece)
             .and_then(|request| self.peers.get(&request.addr))
-            .into_iter()
-            .flat_map(|p| p.responses.iter().copied())
-            .collect();
-        times.sort_unstable();
-        times
-            .get(times.len() / 2)
-            .copied()
+            .and_then(Use::median)
             .unwrap_or_default()
             .saturating_mul(3)
             .max(Duration::from_secs(1))
@@ -302,6 +314,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
             peer.responses.pop_front();
         }
         peer.responses.push_back(now.saturating_duration_since(sent));
+        peer.last_reply = Some(now);
         peer.silent = 0;
         peer.stray = 0;
         if let Some(stats) = self.stats {
@@ -323,13 +336,18 @@ impl<K: Copy + PartialEq> Schedule<K> {
     /// Returns the peers that have now left [`MAX_SILENT`] requests in a
     /// row unanswered.
     pub fn expire(&mut self, now: Instant) -> Vec<SocketAddr> {
+        self.expire_after(now, SEGMENT_TIMEOUT)
+    }
+
+    pub(crate) fn expire_after(&mut self, now: Instant, timeout: Duration) -> Vec<SocketAddr> {
         self.observe_clock(now);
         let mut leave = Vec::new();
         let (late, waiting): (Vec<Out<K>>, Vec<Out<K>>) = std::mem::take(&mut self.out)
             .into_iter()
-            .partition(|o| now.saturating_duration_since(o.at) > SEGMENT_TIMEOUT);
+            .partition(|o| now.saturating_duration_since(o.at) > timeout);
         self.out = waiting;
         for o in late {
+            if o.redundant { continue; }
             self.failed.retain(|(failed, _)| *failed != o.piece);
             self.failed.push((o.piece, o.addr));
             let peer = self.peers.entry(o.addr).or_default();
@@ -346,6 +364,13 @@ impl<K: Copy + PartialEq> Schedule<K> {
     pub fn overdue(&mut self, now: Instant, which: impl Fn(&K) -> bool) -> bool {
         self.observe_clock(now);
         self.out.iter().any(|o| which(&o.piece) && now.saturating_duration_since(o.at) > SEGMENT_TIMEOUT)
+    }
+
+    /// Do not abandon a segment size while a backup for the head still has time.
+    pub(crate) fn all_expired(&mut self, now: Instant, piece: K, timeout: Duration) -> bool {
+        self.observe_clock(now);
+        self.pending(piece) && self.out.iter().filter(|o| o.piece == piece)
+            .all(|o| now.saturating_duration_since(o.at) > timeout)
     }
 
     fn observe_clock(&mut self, now: Instant) {
@@ -378,6 +403,81 @@ impl<K: Copy + PartialEq> Schedule<K> {
         self.out.retain(|o| o.addr != addr);
         self.peers.remove(&addr);
         self.failed.retain(|(_, failed)| *failed != addr);
+    }
+}
+
+impl Use {
+    fn median(&self) -> Option<Duration> {
+        median_reply(&self.responses)
+    }
+}
+
+pub(crate) fn median_reply(replies: &std::collections::VecDeque<Duration>) -> Option<Duration> {
+    let mut times = [Duration::ZERO; 9];
+    let samples = times.get_mut(..replies.len())?;
+    for (slot, value) in samples.iter_mut().zip(replies) {
+        *slot = *value;
+    }
+    samples.sort_unstable();
+    samples.get(samples.len() / 2).copied()
+}
+
+/// Only block bodies use this policy. Segment and rangeproof quotas stay independent.
+impl Schedule<u64> {
+    pub(crate) fn body_plan(
+        &mut self,
+        now: Instant,
+        wanted: &[u64],
+        available: &[SocketAddr],
+    ) -> Vec<(SocketAddr, u64)> {
+        if wanted.is_empty() || available.is_empty() {
+            return Vec::new();
+        }
+        // Compare with two *recently responsive* peers, including ones in
+        // cooldown. One exceptionally fast peer must not sideline all others.
+        let mut recent: Vec<_> = self.peers.values().filter(|p| {
+            p.responses.len() >= 3 && p.last_reply.is_some_and(|t| now.saturating_duration_since(t) < Duration::from_secs(3))
+        }).filter_map(Use::median).collect();
+        recent.sort_unstable();
+        let reference = recent.get(1).copied();
+        let slow_after = reference.map(|t| t.saturating_mul(3).max(Duration::from_millis(500)));
+        let mut active = Vec::new();
+        let mut reserve = Vec::new();
+        for addr in available {
+            let peer = self.peers.get(addr);
+            let median = peer.and_then(Use::median);
+            let slow = peer.is_some_and(|p| p.responses.len() >= 3)
+                && median.zip(slow_after).is_some_and(|(rtt, limit)| rtt > limit);
+            if !slow {
+                active.push((*addr, median.unwrap_or_default()));
+            } else if self.out_to(*addr) == 0 && peer.and_then(|p| p.last)
+                .is_none_or(|sent| now.saturating_duration_since(sent) >= Duration::from_secs(6))
+            {
+                reserve.push(*addr);
+            }
+        }
+        active.sort_by_key(|(_, rtt)| *rtt);
+        let ready: Vec<_> = active.into_iter().map(|(addr, _)| addr).collect();
+        let mut plan = Vec::new();
+        // Hedge at most one of the first four missing heights per pass. Do
+        // not let the slow source alone set the deadline for the whole queue.
+        for &height in wanted.iter().take(4) {
+            let mut after = self.hedge_after(height);
+            if let Some(fast) = reference {
+                after = after.min(fast.saturating_mul(3).max(Duration::from_secs(1)));
+            }
+            if let Some(addr) = self.hedge(now, height, after, &ready) {
+                plan.push((addr, height));
+                break;
+            }
+        }
+        plan.extend(self.plan(now, wanted, &ready));
+        if !reserve.is_empty() {
+            // Probe with real work at the far end, not the next block needed.
+            let tail: Vec<_> = wanted.iter().rev().copied().collect();
+            plan.extend(self.plan(now, &tail, &reserve));
+        }
+        plan
     }
 }
 
@@ -570,6 +670,89 @@ mod tests {
         assert_eq!(s.plan(now + ASK_GAP, &[1], &[a, b, c]), vec![(c, 1)]);
         s.forget(c);
         assert_eq!(s.plan(now + SEGMENT_TIMEOUT, &[1], &[a]), vec![(a, 1)]);
+    }
+
+    fn sampled(now: Instant, delay_ms: u64) -> Use {
+        Use {
+            last: Some(now - Duration::from_secs(1)),
+            last_reply: Some(now),
+            responses: [Duration::from_millis(delay_ms); 3].into(),
+            ..Use::default()
+        }
+    }
+
+    #[test]
+    fn slow_body_sources_get_tail_probes_and_rejoin_after_recovery() {
+        let (a, b, slow) = (addr(1), addr(2), addr(3));
+        let mut q = Schedule::new();
+        let t = Instant::now() + Duration::from_secs(10);
+        for (p, ms) in [(a, 80), (b, 100), (slow, 900)] {
+            q.peers.insert(p, sampled(t, ms));
+        }
+        let peers = [slow, b, a];
+        assert_eq!(q.body_plan(t, &[1, 2, 3], &peers), [(a, 1), (b, 2)]);
+        assert!(q.body_plan(t, &[3], &[slow]).is_empty());
+        // Different slots, same policy while the fast links cool down.
+        let t = t + Duration::from_secs(6);
+        q.peers.insert(a, sampled(t, 80));
+        q.peers.insert(b, sampled(t, 100));
+        let probe = q.body_plan(t, &[3, 4, 5, 6], &peers);
+        assert_eq!(probe, [(a, 3), (b, 4), (slow, 6)]);
+        assert!(q.answered_at(slow, 6, t + Duration::from_millis(90)));
+        assert!(q.body_plan(t + ASK_GAP, &[5], &[slow]).is_empty());
+        // No fresh alternatives: a previously slow peer is immediately usable.
+        assert_eq!(q.body_plan(t + Duration::from_secs(3), &[5], &[slow]), [(slow, 5)]);
+        q.forget(slow);
+        assert!(!q.peers.contains_key(&slow));
+    }
+
+    #[test]
+    fn a_redundant_archive_request_keeps_its_quota_without_penalizing_the_peer() {
+        let (a, b) = (addr(1), addr(2));
+        let mut q = Schedule::new();
+        let t = Instant::now();
+        for i in 0..3 {
+            let sent = t + Duration::from_secs(i);
+            let piece = output(i);
+            assert_eq!(q.plan(sent, &[piece], &[a]), [(a, piece)]);
+            assert_eq!(q.hedge(sent, piece, Duration::ZERO, &[b]), Some(b));
+            assert!(q.answered_at(b, piece, sent));
+            q.accepted(piece);
+        }
+        assert_eq!(q.out_to(a), 3);
+        assert!(q.expire_after(t + Duration::from_secs(61), Duration::from_secs(60)).is_empty());
+        assert_eq!(q.out_to(a), 2);
+        assert!(q.expire_after(t + Duration::from_secs(63), Duration::from_secs(60)).is_empty());
+        assert_eq!(q.out_to(a), 0);
+        assert_eq!(q.peers[&a].silent, 0);
+    }
+
+    #[test]
+    fn one_fast_peer_cannot_exclude_every_other_source() {
+        let (a, b) = (addr(1), addr(2));
+        let mut q = Schedule::new();
+        let t = Instant::now() + Duration::from_secs(2);
+        q.peers.insert(a, sampled(t, 50));
+        q.peers.insert(b, sampled(t, 1100));
+        assert_eq!(q.body_plan(t, &[1, 2], &[b, a]), [(a, 1), (b, 2)]);
+    }
+
+    #[test]
+    fn slow_second_height_can_be_hedged_before_the_first_completes() {
+        let (a, b, slow) = (addr(1), addr(2), addr(3));
+        let mut q = Schedule::new();
+        let t = Instant::now() + Duration::from_secs(2);
+        q.peers.insert(a, sampled(t, 100));
+        q.peers.insert(b, sampled(t, 150));
+        q.peers.insert(slow, sampled(t, 1100));
+        assert_eq!(q.plan(t, &[2], &[slow]), [(slow, 2)]);
+        assert_eq!(q.plan(t + Duration::from_millis(700), &[1], &[a]), [(a, 1)]);
+        let later = t + Duration::from_secs(1);
+        assert_eq!(q.body_plan(later, &[1, 2], &[b]), [(b, 2)]);
+        assert!(q.body_plan(later + ASK_GAP, &[2], &[a]).is_empty());
+        assert!(q.answered_at(b, 2, later + ASK_GAP));
+        assert!(q.answered_at(slow, 2, later + ASK_GAP));
+        assert_eq!(q.out(), 1);
     }
 
     #[test]

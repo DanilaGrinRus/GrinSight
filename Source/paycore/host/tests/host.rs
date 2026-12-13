@@ -20,6 +20,9 @@ mod glaux_udp;
 #[path = "host/invoice_recovery.rs"]
 mod invoice_recovery;
 
+#[path = "host/chat_requests.rs"]
+mod chat_requests;
+
 #[path = "host/request_payment.rs"]
 mod request_payment;
 
@@ -119,6 +122,53 @@ fn product_routes_require_one_explicit_consent_and_refuse_a_stale_probe() -> Tes
 }
 
 #[test]
+fn setup_reopens_offline_and_keeps_the_chain_choice_across_activation() -> TestResult {
+    let tmp = Temp::new("repeat-setup")?;
+    let password = "network setup test fixture";
+    let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
+    host.ok("host.profile.create", json!({"network":"test","password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    for initial in ["direct", "tor"] {
+        if initial == "direct" {
+            host.ok("host.connection", json!({"action":"direct","consent":true}))?;
+        }
+        host.ok("host.lock", json!({}))?;
+        assert_eq!(host.kind("host.unlock", json!({"password":"wrong","setup_pending":true}))?, "wrong_password");
+        assert_eq!(host.status()?.get_or_null("connection").get_or_null("way"), initial);
+        host.ok("host.unlock", json!({"password":password,"setup_pending":true}))?;
+        let before = host.status()?;
+        assert_eq!(before.get_or_null("connection").get_or_null("way"), "pending");
+        assert_eq!(before.get_or_null("connection").get_or_null("asked"), false);
+        let rev = before.get_or_null("connection").get_or_null("revision");
+        assert!(host.call("host.connection",json!({"action":"checking","temporary_sync":true,"consent":true,"sync_over_tor":true}))?.is_err());
+        assert!(host.call("host.connection",json!({"action":"checking","nostr_direct":true,"expected_revision":rev}))?.is_err());
+        let once = host.ok("host.connection",json!({"action":"checking","temporary_sync":true,"temporary_only":true,"consent":true,"sync_over_tor":true}))?;
+        assert_eq!(once.get_or_null("sync_over_tor"), true);
+        assert_eq!(once.get_or_null("temporary_sync"), true);
+        let rev = once.get_or_null("revision");
+        let choice = initial == "direct";
+        let setup = host.ok("host.connection", json!({"action":"checking","sync_over_tor":choice,"expected_revision":rev,"confirmed":true,"nostr_direct":choice}))?;
+        assert_eq!(setup.get_or_null("temporary_sync"), false);
+        assert_eq!(setup.get_or_null("sync_over_tor"), choice);
+        let applied = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":"","checked":true}))?;
+        assert_eq!(applied.get_or_null("sync_over_tor"), choice);
+        drop(host);
+        host = Proc::start(HOST, &tmp.0, "p", None)?;
+        host.ok("host.unlock", json!({"password":password}))?;
+        let reopened = host.status()?;
+        let route = reopened.get_or_null("connection");
+        assert_eq!(route.get_or_null("sync_over_tor"), choice);
+        assert_eq!(route.get_or_null("nostr_direct"), choice);
+        assert!(host.call("host.connection", json!({"action":"nostr_route","expected_revision":rev,"confirmed":true,"nostr_direct":true}))?.is_err());
+        let back = host.ok("host.connection", json!({"action":"nostr_route","expected_revision":route.get_or_null("revision"),"nostr_direct":false}))?;
+        assert_eq!(back.get_or_null("nostr_direct"), false);
+        assert_eq!(back.get_or_null("sync_over_tor"), choice);
+        assert_eq!(reopened.get_or_null("connection").get_or_null("way"), "tor");
+    }
+    Ok(())
+}
+
+#[test]
 fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> TestResult {
     let tmp = Temp::new("temporary-direct-sync")?;
     let chain = Chain::new(&tmp.0)?;
@@ -169,7 +219,8 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     wait_for("chain only on temporary direct sync", || Ok(host.tip()? == Chain::ANCHOR))?;
     let chain_data = only_dir(&tmp.0.join("p"), "chain-")?;
     let told = std::fs::read_to_string(chain_data.join("told")).checked()?;
-    assert!(told.ends_with("\ntor_off=1\ndirect_post=0\n"), "{told}");
+    assert!(told.ends_with("\ndirect_post=0\n") && !told.contains("tor_off")
+        && !told.contains("sync_over_tor"), "{told}");
     let status = host.status()?;
     assert_eq!(status.get_or_null("direct_post"), false);
     assert_eq!(status.get_or_null("transport").get_or_null("starts"), 0);
@@ -187,12 +238,13 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     wait_for("temporarily started chain stopped", || Ok(chain.processes()?.is_empty()))?;
     host.ok("host.connection", grant.clone())?;
     wait_for("temporary direct chain restarts on a new approval", || Ok(host.chain_phase()? == "ready"))?;
+    let active = chain.processes()?;
+    assert_eq!(active.len(), 1);
     let selected = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
     assert_eq!(selected.get_or_null("temporary_sync"), false);
-    wait_for("chain restarts on the selected Tor route", || {
-        Ok(std::fs::read_to_string(chain_data.join("told")).is_ok_and(|config|
-            config.ends_with("\ndirect_post=0\n") && !config.contains("tor_off")))
-    })?;
+    assert_eq!(host.chain_phase()?, "ready");
+    assert_eq!(host.tip()?, Chain::ANCHOR);
+    assert_eq!(chain.processes()?, active, "direct feed survives promotion to mixed mode");
     // 0.4.9A: on a Tor route the chain syncs directly unless the owner asks
     assert!(!std::fs::read_to_string(chain_data.join("told")).checked()?.contains("sync_over_tor"));
     let synced = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":true}))?;
@@ -202,6 +254,7 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
         Ok(std::fs::read_to_string(chain_data.join("told")).is_ok_and(|config|
             config.ends_with("\nsync_over_tor=1\ndirect_post=0\n")))
     })?;
+    assert_ne!(chain.processes()?, active, "Tor-only sync requires a fresh process");
     let again = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
     assert_eq!(again.get_or_null("sync_over_tor"), true, "a new route keeps the owner's choice");
     let direct_sync = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":false}))?;
@@ -386,6 +439,63 @@ fn pending_testnet_profile_does_not_start_helpers_and_route_changes_keep_it_unlo
     assert_eq!(status.get_or_null("profile"), "unlocked");
     assert_eq!(status.get_or_null("tor_off"), false);
     assert_eq!(host.ok("paycore.identity.get", json!({}))?.get_or_null("public"), identity.get_or_null("public"));
+    let mut revision = status.get_or_null("connection").get_or_null("revision").clone();
+    for direct in [true, false] {
+        let receipt = host.ok("host.connection", json!({"action":"nostr_route",
+            "nostr_direct":direct, "confirmed":direct, "expected_revision":revision}))?;
+        revision = receipt.get_or_null("revision").clone();
+        wait_for("Nostr relaunched after changing only its route", || Ok(host.phase()? == "ready"))?;
+        let current = host.status()?;
+        assert_eq!(current.get_or_null("transport").get_or_null("direct_chat"), direct);
+        assert_eq!(current.get_or_null("transport").get_or_null("payments_without_tor"), direct);
+        assert_eq!(current.get_or_null("tor_off"), false);
+        assert_eq!(current.get_or_null("direct_post"), false);
+        assert_eq!(current.get_or_null("connection").get_or_null("way"), "tor");
+    }
+    Ok(())
+}
+
+#[test]
+fn tor_mailbox_waits_for_the_address_on_route_change_and_unlock() -> TestResult {
+    let tmp = Temp::new("tor-before-mailbox")?;
+    let mut args = Command::new(HOST);
+    args.arg("--profile").arg(tmp.0.join("p")).arg("--guard-dir").arg(tmp.0.join("p-guard"))
+        .arg("--transport").arg(STUB).arg("--relay").arg(tmp.relay()?).arg("--onion").arg(ONION);
+    let mut host = Proc::spawn(args)?;
+    let password = "isolated startup fixture";
+    host.ok("host.profile.create", json!({"network":"test","password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    host.ok("paycore.identity.create", json!({}))?;
+    let net = tmp.0.join("tor-net");
+    assert!(!net.exists());
+    assert_eq!(host.status()?.get_or_null("transport").get_or_null("starts"), 0);
+
+    // Hold the address stub in Starting. Neither entry path may race it.
+    std::fs::create_dir_all(&net).checked()?;
+    let down = net.join("down");
+    std::fs::write(&down, b"").checked()?;
+    let waiting = |host: &mut Proc| -> TestResult {
+        let status = host.status()?;
+        let transport = status.get_or_null("transport");
+        assert_eq!(transport.get_or_null("starts"), 0);
+        assert_eq!(transport.get_or_null("problem"), "waiting for Tor to come up first");
+        Ok(())
+    };
+    host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
+    waiting(&mut host)?;
+    host.ok("host.lock", json!({}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    waiting(&mut host)?;
+    std::fs::remove_file(&down).checked()?;
+    wait_for("Tor readiness without a UI query", || Ok(host.phase()? == "ready"))?;
+
+    std::fs::write(&down, b"").checked()?;
+    let status = host.status()?;
+    let rev = status.get_or_null("connection").get_or_null("revision");
+    host.ok("host.connection", json!({"action":"nostr_route","nostr_direct":true,
+        "confirmed":true,"expected_revision":rev}))?;
+    wait_for("direct Nostr while the address is starting", || Ok(host.phase()? == "ready"))?;
+    assert_eq!(host.status()?.get_or_null("transport").get_or_null("direct_chat"), true);
     Ok(())
 }
 
@@ -425,6 +535,7 @@ fn webtunnel_requires_a_valid_https_bridge_and_survives_restart() -> TestResult 
     again.ok("host.unlock", json!({"password":password}))?;
     again.ok("paycore.identity.create", json!({}))?;
     wait_for("the three helpers to receive the saved WebTunnel recipe", || {
+        // No UI status requests: the worker alone must unblock delivery.
         let mut seen = Vec::new();
         seen_under(&profile, &mut seen);
         Ok(seen.len() == 3 && seen.iter().all(|path| std::fs::read_to_string(path).is_ok_and(|text| text == lines)))
@@ -1211,7 +1322,7 @@ fn a_profile_opens_only_with_its_password() -> TestResult {
     let mut h = Proc::start(HOST_TEST, &t.0, "p", None)?;
     let st = h.status()?;
     assert_eq!((&(*st.get_or_null("profile")), &(*st.get_or_null("network"))), (&json!("none"), &Value::Null));
-    assert_eq!((*st.get_or_null("transport")), json!({"available": false, "configured": false, "route_settings": null, "direct_chat": false, "socks_chat": false, "payments_without_tor": false, "relay_count": 0, "chat_relay_count": 0, "phase": "none", "error": null, "problem": null, "starts": 0}));
+    assert_eq!((*st.get_or_null("transport")), json!({"available": false, "configured": false, "route_settings": null, "direct_chat": false, "socks_chat": false, "payments_without_tor": false, "relay_count": 0, "chat_relay_count": 0, "phase": "none", "error": null, "problem": null, "problem_channel": null, "starts": 0}));
     assert_eq!(h.kind("paycore.balance", json!({}))?, "locked");
     assert_eq!(h.kind("host.unlock", json!({"password": "pw one"}))?, "no_profile");
     assert_eq!(h.kind("host.profile.create", json!({"password": "", "network": "automated"}))?, "invalid_params");
@@ -1491,6 +1602,8 @@ fn a_payment_crosses_between_two_hosts() -> TestResult {
 
     // no secret of the wallet in any file, as text or as hex
     // 0.5.0: the message key leaves only for the password, never by the wallet's own request
+    assert!(a.call("host.profile.verify_password", json!({"password": "password of b"}))?.is_err());
+    assert_eq!(a.ok("host.profile.verify_password", json!({"password": "password of a"}))?, json!({}));
     assert!(a.call("paycore.identity.export", json!({}))?.is_err());
     assert!(a.call("host.identity.export", json!({"password": "password of b"}))?.is_err());
     let nsec = a.ok("host.identity.export", json!({"password": "password of a"}))?.get_or_null("nsec").as_str().checked()?.to_string();
@@ -1595,6 +1708,7 @@ fn the_users_tor_bridges_reach_the_process_that_uses_tor() -> TestResult {
     e.ok("paycore.identity.create", json!({}))?;
     let mut found = Vec::new();
     wait_for("the three processes of e to be handed the bridges", || {
+        // As on a sleeping phone, do not poll paycore.onion.status.
         found.clear();
         seen_under(&t.0.join("e"), &mut found);
         Ok(found.len() >= 3)
@@ -1611,9 +1725,6 @@ fn the_users_tor_bridges_reach_the_process_that_uses_tor() -> TestResult {
     std::fs::write(&file, new_lines).checked()?;
     assert_eq!(e.ok("host.tor.bridges", json!({}))?, json!({"lines": 1, "usable": true}));
     wait_for("the three processes of e to be started anew on the new lines", || {
-        let _ = e.tip()?;
-        let _ = e.ok("paycore.onion.status", json!({}))?;
-        let _ = e.ok("paycore.transport.status", json!({}))?;
         found.clear();
         seen_under(&t.0.join("e"), &mut found);
         Ok(found.len() == 3 && found.iter().all(|p| std::fs::read_to_string(p).is_ok_and(|text| text == new_lines)))
@@ -3922,13 +4033,32 @@ fn a_wallet_is_deleted_with_the_password_once_the_words_are_kept() -> TestResult
     let mut h = Proc::start(HOST_TEST, &t.0, "p", None)?;
     create(&mut h, "pw one", &[])?;
     h.ok("host.lock", json!({}))?;
-    let profile = t.0.join("p").join("profile.json");
+    let dir = t.0.join("p");
+    let profile = dir.join("profile.json");
+    let journal = std::fs::read_dir(&dir).checked()?.filter_map(Result::ok)
+        .find(|entry| entry.file_name().to_string_lossy().starts_with("wallet-")).checked()?.path();
+    let instance = journal.file_name().checked()?.to_str().checked()?.strip_prefix("wallet-").checked()?;
+    let senders = dir.join(format!("senders-{instance}"));
+    let other = dir.join(format!("senders-{}", "f".repeat(32)));
+    let marker = dir.join("password-change-pending");
+    let unrelated = dir.join("unrelated");
+    std::fs::write(&marker, b"").checked()?;
+    std::fs::write(&unrelated, b"unrelated").checked()?;
+    for path in [&senders, &other] {
+        std::fs::create_dir_all(path).checked()?;
+        std::fs::write(path.join("state.bin"), b"fixture").checked()?;
+    }
     assert_eq!(h.kind("host.profile.delete", json!({"password": "pw one"}))?, "invalid_params");
     assert_eq!(h.kind("host.profile.delete", json!({"password": "pw one", "words_kept": false}))?, "invalid_params");
     assert_eq!(h.kind("host.profile.delete", json!({"password": "nope", "words_kept": true}))?, "wrong_password");
     assert!(profile.exists(), "a refusal deleted nothing");
+    assert!(senders.join("state.bin").is_file() && marker.is_file());
     h.ok("host.profile.delete", json!({"password": "pw one", "words_kept": true}))?;
     assert!(!profile.exists());
+    assert!(!marker.exists());
+    assert_eq!(std::fs::read(unrelated).checked()?, b"unrelated");
+    assert!(!senders.exists(), "a deleted profile must not retain sender data");
+    assert!(other.join("state.bin").is_file(), "other instances must be left alone");
     assert_eq!(h.end()?, (0, String::new()));
     Ok(())
 }

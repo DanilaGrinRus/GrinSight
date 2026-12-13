@@ -29,8 +29,10 @@ struct Last {
     board_worker_busy: bool,
     board_error: SharedString,
     publish_state: SharedString,
+    publish_kind: SharedString,
     publication_token: SharedString,
     feed_state: SharedString,
+    feed_people: i32,
     board_diag: SharedString,
     tor_waiting: bool,
     relays_asked: bool,
@@ -84,6 +86,7 @@ struct Last {
     book_folded: bool,
     tape_folded: bool,
     exchange_route: SharedString,
+    exchange_direct_only: bool,
     has_draft: bool,
     draft: OrderDraft,
     order_draft_id: SharedString,
@@ -180,9 +183,11 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, board_requesting, get_board_requesting, set_board_requesting);
     meet!(m, a, last, board_worker_busy, get_board_worker_busy, set_board_worker_busy);
     meet!(m, a, last, board_error, get_board_error, set_board_error);
+    meet!(m, a, last, publish_kind, get_publish_kind, set_publish_kind);
     meet!(m, a, last, publish_state, get_publish_state, set_publish_state);
     meet!(m, a, last, publication_token, get_publication_token, set_publication_token);
     meet!(m, a, last, feed_state, get_feed_state, set_feed_state);
+    meet!(m, a, last, feed_people, get_feed_people, set_feed_people);
     meet!(m, a, last, board_diag, get_board_diag, set_board_diag);
     meet!(m, a, last, tor_waiting, get_tor_waiting, set_tor_waiting);
     meet!(m, a, last, relays_asked, get_relays_asked, set_relays_asked);
@@ -236,6 +241,7 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, book_folded, get_book_folded, set_book_folded);
     meet!(m, a, last, tape_folded, get_tape_folded, set_tape_folded);
     meet!(m, a, last, exchange_route, get_exchange_route, set_exchange_route);
+    meet!(m, a, last, exchange_direct_only, get_exchange_direct_only, set_exchange_direct_only);
     meet!(m, a, last, has_draft, get_has_draft, set_has_draft);
     meet!(m, a, last, draft, get_draft, set_draft);
     meet!(m, a, last, order_draft_id, get_order_draft_id, set_order_draft_id);
@@ -343,16 +349,22 @@ pub(crate) fn close_all() {
 fn open(app: &App) {
     let m = app.global::<Marketplace>();
     m.set_modules_open(false);
-    let shown = OPEN.with_borrow(|open| {
-        open.as_ref().map(|o| {
-            let a = o.window.global::<Marketplace>();
-            a.set_modules_view(m.get_modules_view());
-            a.set_modules_open(true);
-            o.window.show()
-        })
-    });
-    if shown.is_some() {
+    let existing = OPEN.with_borrow(|open| open.as_ref().map(|o| o.window.clone_strong()));
+    if let Some(window) = existing {
+        let a = window.global::<Marketplace>();
+        a.set_modules_view(m.get_modules_view());
+        a.set_modules_open(true);
         sync();
+        if window.window().is_minimized() { window.window().set_minimized(false); }
+        // A second show() on an already visible winit window does nothing.
+        // Reuse the same component, including its forms and unsent drafts.
+        #[cfg(target_os = "windows")]
+        if window.window().is_visible() { let _ = window.hide(); }
+        if window.show().is_err() {
+            close_all();
+            m.set_apart_capable(false);
+            m.set_modules_open(true);
+        }
         return;
     }
     let Ok(window) = ModulesApart::new() else {
@@ -525,14 +537,19 @@ pub(super) fn wire(app: &App) {
     m.set_apart_capable(!cfg!(target_os = "android"));
     m.set_apart_open(false);
     let weak = app.as_weak();
+    let opening = std::rc::Rc::new(std::cell::Cell::new(false));
     m.on_open_apart(move || {
+        // Both the selected panel and its visibility can change on one click.
+        if opening.replace(true) { return; }
+        let scheduled = opening.clone();
         // 0.5.1G: the request comes from a `changed` handler of the main
         // window. Making and showing a window runs the change handlers again,
         // and Slint stops the program when the handler still running is
         // reached a second time; so the window opens right after it.
         let weak = weak.clone();
         Timer::single_shot(Duration::ZERO, move || {
-            if let Some(app) = weak.upgrade() { open(&app); }
+            scheduled.set(false);
+            if let Some(app) = weak.upgrade().filter(|app| app.get_page() == 1) { open(&app); }
         });
     });
     TICK.with_borrow_mut(|tick| {
@@ -610,6 +627,290 @@ mod tests {
             .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton | AccessibleRole::Tab)))
             .ok_or_else(|| format!("no button {label:?}"))?;
         button.invoke_accessible_default_action();
+        Ok(())
+    }
+
+    #[test]
+    fn request_counter_opens_the_inbox_and_buttons_use_the_local_id() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::request_counter_opens_the_inbox_and_buttons_use_the_local_id")? {
+            return Ok(());
+        }
+        use crate::ui::{ChatRequestRow, ChatRequests};
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        crate::set_language(&app, "ru");
+        app.global::<Theme>().set_flow(true);
+        app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
+        app.set_page(1);
+        app.set_live(true);
+        app.set_network("TESTNET".into());
+        let ui = app.global::<ChatRequests>();
+        ui.set_mode("card".into());
+        ui.set_ready(true);
+        ui.set_incoming(crate::model(vec![ChatRequestRow {
+            name: "Алиса".into(), token: "test-handle".into(), key: "npub1ccz8l9z…js38mnyd".into(),
+            message: "Привет! Мы познакомились на встрече Grin.".into(), ..Default::default()
+        }]));
+        let actions = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let target = actions.clone();
+        ui.on_act(move |action, id| target.borrow_mut().push((action.to_string(), id.to_string())));
+        app.show()?;
+        let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
+        main.set_size(slint::PhysicalSize::new(1280, 960));
+        frames(3);
+        press(&app, "Запросы на общение · 1")?;
+        frames(2);
+        assert!(ui.get_open() && !ui.get_composing());
+        for (phone, file) in [(false, "requests.bmp"), (true, "requests-mobile.bmp")] {
+            if phone {
+                app.global::<Device>().set_phone(true);
+                main.set_size(slint::PhysicalSize::new(390, 844));
+                frames(3);
+            }
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(file))?;
+            }
+            press(&app, "Принять")?;
+            assert_eq!(actions.borrow_mut().pop(), Some(("accept".into(), "test-handle".into())));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn feed_filters_toggle_switch_and_clear_when_the_board_disappears() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::feed_filters_toggle_switch_and_clear_when_the_board_disappears")? {
+            return Ok(());
+        }
+        use i_slint_backend_testing::ElementHandle;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        crate::set_language(&app, "ru");
+        app.global::<Theme>().set_flow(true);
+        app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
+        app.set_page(1);
+        app.set_live(true);
+        app.set_balance("7.50".into());
+        app.set_network("TESTNET".into());
+        let m = app.global::<Marketplace>();
+        m.set_board_available(true);
+        let line = |who: &str, amount: &str, incoming: bool| crate::ui::OpLine {
+            who: who.into(), amount: amount.into(), day: "Сегодня".into(), incoming,
+            sub: "в блоке".into(), ..Default::default()
+        };
+        let incoming = line("Аня", "+2.00", true);
+        let mut lines = vec![line("Павел", "−1.00", false), incoming.clone(), line("Олег", "−0.75", false),
+                             crate::ui::OpLine { day: "Вчера".into(), ..line("Юля", "+0.50", true) }];
+        crate::live::apply_view::mark_feed_days(&mut lines);
+        app.set_all_ops(crate::model(lines));
+        app.show()?;
+        let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
+        main.set_size(slint::PhysicalSize::new(1280, 960));
+        frames(3);
+        let has = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+        assert!(!has("Всё"));
+        let filters = ["Входящие", "Исходящие", "Доска"];
+        let toggle = |label: &str| ElementHandle::find_by_accessible_label(&app, label)
+            .find(|e| e.accessible_checkable() == Some(true))
+            .ok_or_else(|| format!("missing filter {label}"));
+        for (click, selected) in [("", ""), ("Входящие", "Входящие"), ("Исходящие", "Исходящие"),
+                                  ("Исходящие", ""), ("Доска", "Доска"), ("Доска", ""), ("Входящие", "Входящие"), ("Входящие", "")] {
+            if !click.is_empty() {
+                toggle(click)?.invoke_accessible_default_action();
+                frames(2);
+            }
+            for label in filters {
+                assert_eq!(toggle(label)?.accessible_checked(), Some(label == selected), "{label} after {click}");
+            }
+            assert_eq!(ElementHandle::find_by_accessible_label(&app, "Сегодня").count(), usize::from(selected != "Доска"));
+            assert_eq!(has("Вчера"), selected.is_empty() || selected == "Входящие");
+            assert_eq!(has("Аня +2.00"), selected.is_empty() || selected == "Входящие");
+            assert_eq!(has("Павел −1.00"), selected.is_empty() || selected == "Исходящие");
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                let file = match selected { "" => "feed-all.bmp", "Входящие" => "feed-in.bmp", _ => continue };
+                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(file))?;
+            }
+        }
+        toggle("Доска")?.invoke_accessible_default_action();
+        frames(2);
+        m.set_board_available(false);
+        frames(3);
+        assert!(toggle("Доска").is_err() && has("Аня +2.00") && has("Павел −1.00"));
+        app.set_all_ops(crate::model(vec![incoming]));
+        toggle("Исходящие")?.invoke_accessible_default_action();
+        frames(2);
+        assert!(has("Ничего не найдено") && !has("Аня +2.00"));
+        toggle("Исходящие")?.invoke_accessible_default_action();
+        frames(2);
+        assert!(!has("Ничего не найдено") && has("Аня +2.00"));
+        app.hide()?;
+        Ok(())
+    }
+
+    #[test]
+    fn desktop_feed_shows_live_routes_and_keeps_quiet_journals_accessible() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::desktop_feed_shows_live_routes_and_keeps_quiet_journals_accessible")? {
+            return Ok(());
+        }
+        use crate::ui::{Activity, Commands, Gauge};
+        use i_slint_backend_testing::ElementHandle;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        crate::set_language(&app, "ru");
+        app.global::<Theme>().set_flow(true);
+        app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
+        app.set_page(1);
+        app.set_live(true);
+        app.set_auto_known(true);
+        app.set_auto_on(true);
+        app.set_wallet_name("Демо".into());
+        app.set_balance("7.50".into());
+        app.set_network("TESTNET".into());
+        app.set_verified_good(true);
+        app.set_verified_chip("ПРОВЕРЕНО".into());
+        app.global::<Gauge>().set_at_tip(true);
+        app.global::<Gauge>().set_clock("7 с".into());
+        let mut facts = crate::sync::Facts { answered: true, ..Default::default() };
+        facts.transport.configured = true;
+        facts.transport.phase = "ready".into();
+        app.show()?;
+        let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
+        main.set_size(slint::PhysicalSize::new(1280, 960));
+        let has = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+        for (direct, socks, off, route) in [(true, false, false, "Напрямую"), (false, true, false, "SOCKS5"),
+                                            (false, false, true, "выключен"), (false, false, false, "через Tor")] {
+            facts.direct_chat = direct;
+            facts.socks_chat = socks;
+            facts.nostr_off = off;
+            crate::show_sync(&app, &facts, &Default::default());
+            frames(2);
+            assert!(has(&format!("Добавьте контакт по ключу npub1…\nNostr · {route}")), "{route}");
+        }
+        let market = app.global::<Marketplace>();
+        market.set_board_available(true);
+        market.set_exchange_available(true);
+        market.set_board_enabled(true);
+        market.set_exchange_enabled(true);
+        market.set_board_phase("ready".into());
+        market.set_exchange_phase("ready".into());
+        market.set_exchange_ready(true);
+        market.set_board_route("tor".into());
+        market.set_exchange_route("tor".into());
+        app.set_active_problems(2);
+        let activity = app.global::<Activity>();
+        let seen = Rc::new(std::cell::Cell::new(-1));
+        let tracked = seen.clone();
+        activity.on_seen(move |kind| tracked.set(kind));
+        let capture = |name: &str| -> Result<(), String> {
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(name))?;
+            }
+            Ok(())
+        };
+        crate::live::show_money(&app, Some((7_500_000_000, 0, 0, 0, false)));
+        frames(3);
+        assert!(has("Синхронизировано за 7 с") && has("Неполадки · 2"));
+        assert!(!has("в резерве 0.00") && !has("созревает 0.00"));
+        assert!(!has("Переписка · 3"));
+        capture("quiet.bmp")?;
+        activity.set_contacts(3);
+        crate::live::show_money(&app, Some((7_500_000_000, 500_000_000, 250_000_000, 0, false)));
+        main.set_size(slint::PhysicalSize::new(1060, 900));
+        frames(3);
+        assert!(has("в резерве 0.50") && has("созревает 0.25"));
+        assert!(has("Переписка · 3"));
+        let book = ElementHandle::find_by_element_id(&app, "ConversationCard::narrow-book").next().ok_or("narrow address book")?;
+        let chat = ElementHandle::find_by_element_id(&app, "Dashboard::flow-conversation").next().ok_or("chat panel")?;
+        assert!(book.absolute_position().x >= chat.absolute_position().x);
+        assert!(book.absolute_position().x + book.size().width <= chat.absolute_position().x + chat.size().width);
+        capture("notices.bmp")?;
+        press(&app, "Журнал уведомлений")?;
+        frames(2);
+        assert_eq!(seen.get(), -1);
+        press(&app, "Журнал: контакты")?;
+        assert_eq!(seen.get(), 1);
+        activity.set_open(-1);
+        app.global::<Settings>().set_notices_muted(true);
+        frames(2);
+        assert!(!has("Переписка · 3") && has("Журнал уведомлений"));
+        app.global::<Commands>().set_open(true);
+        press(&app, "Что умеет строка")?;
+        assert!(app.global::<Commands>().get_guide() && !app.global::<Commands>().get_open());
+        app.hide()?;
+        Ok(())
+    }
+
+    #[test]
+    fn activity_opens_the_named_module_without_consent_or_reading_another_feed() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::activity_opens_the_named_module_without_consent_or_reading_another_feed")? {
+            return Ok(());
+        }
+        use i_slint_backend_testing::ElementHandle;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        wire(&app);
+        app.set_page(1);
+        app.set_live(true);
+        crate::set_language(&app, "ru");
+        app.global::<Theme>().set_flow(true);
+        app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
+        app.set_wallet_name("Демо".into());
+        app.set_network("TESTNET".into());
+        app.set_balance("7.50".into());
+        app.set_auto_known(true);
+        app.set_auto_on(true);
+        let m = app.global::<Marketplace>();
+        m.set_board_available(true);
+        m.set_exchange_available(true);
+        m.set_board_enabled(true);
+        m.set_board_phase("ready".into());
+        m.set_board_route("tor".into());
+        m.set_exchange_enabled(true);
+        m.set_exchange_ready(true);
+        m.set_exchange_phase("ready".into());
+        m.set_exchange_route("tor".into());
+        app.show()?;
+        let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
+        for width in [1060, 1280] {
+            app.global::<crate::ui::Activity>().set_contacts(if width < 1100 { 3 } else { 0 });
+            main.set_size(slint::PhysicalSize::new(width, 960));
+            frames(3);
+            let board = ElementHandle::find_by_element_id(&app, "ActivityBlock::activity-board").next().ok_or("board tile")?;
+            let exchange = ElementHandle::find_by_element_id(&app, "ActivityBlock::activity-exchange").next().ok_or("exchange tile")?;
+            assert!(board.size().width >= 100. && board.size().height >= 44.);
+            assert!(board.absolute_position().x + board.size().width <= exchange.absolute_position().x);
+            assert!(exchange.absolute_position().x + exchange.size().width <= width as f32);
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("activity-{width}.bmp")))?;
+            }
+        }
+        press(&app, "Доска объявлений · через Tor")?;
+        frames(6);
+        assert!(apart().ok_or("board window")?.global::<Marketplace>().get_board_shown());
+        m.set_thread_listing("thread".into());
+        m.set_thread_draft("unsent".into());
+        press(&app, "Биржа · через Tor")?;
+        frames(7);
+        let window = apart().ok_or("exchange window")?;
+        let a = window.global::<Marketplace>();
+        assert!(a.get_apart_exchange() && !a.get_board_shown() && !window.get_board_thread_visible());
+        assert_eq!(m.get_tab(), 0);
+        assert_eq!(app.global::<crate::ui::Activity>().get_open(), -1);
+        press(&app, "Доска объявлений · через Tor")?;
+        frames(6);
+        assert!(a.get_board_shown() && window.get_board_thread_visible());
+        assert_eq!(a.get_thread_draft(), "unsent");
+        close_all();
+        m.set_exchange_enabled(false);
+        m.set_exchange_ready(false);
+        m.set_exchange_phase("off".into());
+        frames(4);
+        press(&app, "Биржа · Выкл")?;
+        frames(6);
+        let window = apart().ok_or("off exchange")?;
+        let a = window.global::<Marketplace>();
+        assert!(a.get_apart_exchange() && !a.get_exchange_enabled());
+        assert_eq!(a.get_consent(), 0);
+        close_all();
         Ok(())
     }
 
@@ -753,6 +1054,7 @@ mod tests {
         slint::platform::set_platform(Box::new(Windows))?;
         let app = App::new()?;
         wire(&app);
+        app.set_page(1);
         let m = app.global::<Marketplace>();
         assert_eq!(m.get_apart_capable(), !cfg!(target_os = "android"));
         m.set_board_available(true);
@@ -782,6 +1084,17 @@ mod tests {
         a.set_category("services".into());
         a.invoke_reload_board();
         assert_eq!(seen.borrow().as_str(), "services");
+        m.set_feed_people(1);
+        sync();
+        assert_eq!(a.get_feed_people(), 1);
+        a.invoke_choose_scope(true);
+        assert!(m.get_others());
+        assert_eq!(m.get_feed().row_count(), 0);
+        assert_eq!(m.get_feed_people(), 0);
+        assert_eq!(m.get_feed_state(), "loading");
+        a.invoke_all_listings();
+        assert!(!m.get_others());
+        assert!(m.get_category().is_empty());
         // and what the wallet sets in the main window comes to the window
         m.set_board_error("busy".into());
         sync();

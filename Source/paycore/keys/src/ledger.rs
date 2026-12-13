@@ -126,6 +126,8 @@ pub struct BranchState {
 /// The counter after the search for old outputs: past the highest standard
 /// index found on the chain, and [`LEGACY_MARGIN`] further for keys handed
 /// out before the restore whose payments are not in a block yet.
+/// 0.5.3B: the wallet passes only indexes below [`LEGACY_RESERVED`]; a key
+/// another wallet handed out above it does not move the counter.
 pub fn legacy_after_search(highest_found: Option<u32>) -> u32 {
     let past = highest_found.map_or(0, |h| h.saturating_add(1));
     past.saturating_add(LEGACY_MARGIN).min(LEGACY_RESERVED)

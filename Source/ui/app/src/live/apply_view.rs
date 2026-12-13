@@ -2,7 +2,26 @@
 
 use super::*;
 
-pub(super) fn apply(app: &App, mut view: View) {
+// Keep the original indices for details/retry, even when the first row
+// of a day is hidden by the incoming/outgoing filter.
+pub(super) fn mark_feed_days(lines: &mut [OpLine]) {
+    let mut previous = [SharedString::new(), SharedString::new()];
+    for line in lines {
+        let last = &mut previous[usize::from(line.incoming)];
+        line.continues_day = !line.day.is_empty() && *last == line.day;
+        *last = line.day.clone();
+    }
+}
+
+pub(super) fn apply(app: &App, view: View) {
+    apply_with_history_cutoff(app, view, crate::history_hidden());
+}
+
+// One consistent visibility boundary for every row in this snapshot.
+pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64) {
+    if let Some(status) = view.chat_requests.take() {
+        chat_requests::apply(app, status);
+    }
     if view.history_loaded {
         expire_signed_notice(app, Instant::now(), &view.incoming);
     }
@@ -119,14 +138,17 @@ pub(super) fn apply(app: &App, mut view: View) {
     let chain = view.sync.state.as_deref().map(|state| (state, view.sync.wallet_height, view.sync.selected_height));
     let chain = chain.filter(|(state, _, _)| *state != "at_tip" || view.balance.is_some());
     let (chip, good, line) = chain_chip(chain, view.sync.chain.configured, searching, coming);
-    let (time, clock) = with(|f| {
+    let (time, clock, timing) = with(|f| {
         let opened = *f.opened_at.get_or_insert_with(Instant::now);
         let since = opened.elapsed().as_secs();
         let (time, took) = opening_time(good, since, f.synced_after);
         f.synced_after = took;
-        (time, span_words(took.unwrap_or(since)))
+        (time, span_words(took.unwrap_or(since)), took.is_none())
     });
-    app.global::<crate::ui::Gauge>().set_clock(clock.into());
+    let gauge_ui = app.global::<crate::ui::Gauge>();
+    gauge_ui.set_clock(clock.into());
+    gauge_ui.set_timing(timing);
+    gauge_ui.set_at_tip(good && matches!(chain, Some(("at_tip", _, _))));
     app.set_verified_chip(chip.into());
     let scale = chain.and_then(|(state, wallet, selected)| {
         let at = wallet?;
@@ -149,7 +171,10 @@ pub(super) fn apply(app: &App, mut view: View) {
     settings.set_host_non_tor(view.sync.socks_chat || view.sync.direct_chat);
     settings.set_active_payment_route(crate::sync::non_tor_payment_route(&view.sync).into());
     app.set_link_good(view.transport_ready);
-    app.set_contact_tor_wait(view.sync.answered && !view.sync.direct_chat && !view.sync.socks_chat && !view.transport_ready);
+    app.set_contact_tor_wait(view.sync.tor_delivery_failed()
+        || (view.sync.answered && !view.sync.tor_off && !view.sync.nostr_off
+            && !view.sync.direct_chat && !view.sync.socks_chat && view.sync.transport.phase == "starting"
+            && !matches!(view.sync.onion.phase.as_str(), "up" | "listening")));
     let mut troubles = crate::sync::troubles(&view.sync);
     if connection::explicitly_offline() {
         troubles.push(crate::sync::Trouble { kind: crate::sync::Kind::OfflineConnection, detail: String::new() });
@@ -169,6 +194,10 @@ pub(super) fn apply(app: &App, mut view: View) {
         crate::event_log::note(app, tr("Connection and sync", "Связь и синхронизация"), &text);
     }
     crate::show_sync(app, &view.sync, &journal);
+    // 0.5.3B: once Tor works, WebTunnel bridges are put by for the day it is blocked
+    if app.global::<crate::ui::Lamps>().get_tor_tone() == 1 {
+        connection::tor_came_up(app);
+    }
     slow_tor(app, !view.sync.tor_off && connection::snowflake_in_use());
     if view.sync.nostr_off && app.global::<crate::ui::Glaux>().get_enabled() {
         app.set_tor_line(tr("Nostr is off. GlauxMail contacts use a direct connection.", "Nostr выключен. Связь с контактами GlauxMail идёт напрямую.").into());
@@ -215,12 +244,26 @@ pub(super) fn apply(app: &App, mut view: View) {
             pending_read(&app.global::<crate::ui::ChatRead>(), key, view.chat_received);
         }
     }
+    let mut compare_after: Option<i32> = None;
+    let mut fresh_unread: Option<Vec<(String, String, i32, String)>> = None;
     with(|f| {
         f.testnet = view.testnet;
         f.my_address = full;
         if let Ok(index) = usize::try_from(app.get_send_to()) {
-            if app.get_sheet() == 1 && f.contacts.get(index).map(|c| (&c.key, c.glaux, c.needs_signed_invite)) != view.contacts.get(index).map(|c| (&c.key, c.glaux, c.needs_signed_invite)) {
+            // A refresh must not silently change the proof address or
+            // turn a reviewed contact payment into a manual payment.
+            fn destination(c: &ContactRec) -> (&str, Option<&str>, bool, bool) {
+                (&c.key, c.address.as_deref(), c.glaux, c.needs_signed_invite)
+            }
+            if app.get_sheet() == 1
+                && f.contacts.get(index).map(destination) != view.contacts.get(index).map(destination)
+            {
                 app.set_send_to(-1);
+                app.set_send_amount(SharedString::new());
+                app.set_send_quote_ready(false);
+                if !app.get_sheet_busy() {
+                    app.set_sheet_error(tr("Choose the original contact to send this payment again.", "Чтобы отправить платёж заново, выберите того же получателя.").into());
+                }
             }
         }
         if view.contacts_known {
@@ -274,6 +317,13 @@ pub(super) fn apply(app: &App, mut view: View) {
             } else {
                 format!("{sub} · {}", recipient_and_fee(row.amount, row.fee))
             };
+            // A transport failure may outlive the preparation (e.g. the reply
+            // was pasted by hand). Offer retry only while S1 can still be posted.
+            let action = outgoing_action(row);
+            let tor_failed = matches!(action, OpRef::Send(_)) && !row.held && row.to.is_none()
+                && row.kernel_height.is_none()
+                && view.onion_sends.iter().any(|(sent, failed, _)| sent == &row.op && *failed);
+            let sub = if tor_failed { format!("{} · {sub}", tr("Did not get through Tor", "Не дошёл через Tor")) } else { sub };
             ops.push(Op { who: who.into(), sub: sub.into(), amount: format!("−{}", amount(left)).into(), tone,
                 show: false, cancel: false, cancelled: row.state == "cancelled" });
             times.push(op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested")));
@@ -285,12 +335,13 @@ pub(super) fn apply(app: &App, mut view: View) {
                 operation_id: row.op.as_str().into(),
                 slate_id: row.slate_id.as_str().into(),
                 fee: amount(row.fee).into(),
+                tor_failed,
                 ..Default::default()
             });
             // the text of a payment that still waits for its reply can be shown again
             // O55: every payment that is not signed can be opened from its
             // line and cancelled there - one sent to a contact too
-            refs.push(outgoing_action(row));
+            refs.push(action);
             if !shown_as_card(&row.op) {
                 waits.extend(wait_of(row));
             }
@@ -381,7 +432,7 @@ pub(super) fn apply(app: &App, mut view: View) {
         order.sort_by(|a, b| times.get(*b).cmp(&times.get(*a)).then(b.cmp(a)));
         // what the owner hid in this window is left out of both lists (O50)
         let all = order.len();
-        order.retain(|at| times.get(*at).is_some_and(|time| !hidden(*time, crate::history_hidden())));
+        order.retain(|at| times.get(*at).is_some_and(|time| !hidden(*time, through)));
         app.set_ops_hidden(i32::try_from(all.saturating_sub(order.len())).unwrap_or(i32::MAX));
         let ops: Vec<Op> = order.iter().filter_map(|at| ops.get(*at).cloned()).collect();
         let refs: Vec<OpRef> = order.iter().filter_map(|at| refs.get(*at).cloned()).collect();
@@ -395,7 +446,7 @@ pub(super) fn apply(app: &App, mut view: View) {
             }
         };
         let days: Vec<SharedString> = order.iter().map(|&at| times.get(at).map_or_else(SharedString::new, |t| day_of(*t))).collect();
-        let lines: Vec<_> = order.iter().filter_map(|&at| details.get(at).cloned()).zip(&ops).zip(&refs).zip(&days)
+        let mut lines: Vec<_> = order.iter().filter_map(|&at| details.get(at).cloned()).zip(&ops).zip(&refs).zip(&days)
             .map(|(((line, op), reference), day)| OpLine {
                 day: day.clone(),
                 who: op.who.clone(),
@@ -410,6 +461,21 @@ pub(super) fn apply(app: &App, mut view: View) {
                 ..line
             })
             .collect();
+        // 0.5.3B: the journal's tiles: the last 30 days in and out, what is under way
+        let (mut came, mut went, mut under_way) = (0u64, 0u64, 0i32);
+        for (line, &at) in lines.iter().zip(&order) {
+            if line.cancelled { continue; }
+            let time = times.get(at).copied().unwrap_or(0);
+            if time == u64::MAX { under_way = under_way.saturating_add(1); continue; }
+            let recent = view.history_tip.is_some_and(|tip| tip.saturating_sub(time) <= 30 * 1440);
+            let value = parse_amount(line.amount.trim_start_matches(['+', '−', '-'])).unwrap_or(0);
+            if recent && line.incoming { came = came.saturating_add(value); }
+            if recent && !line.incoming { went = went.saturating_add(value); }
+        }
+        app.set_ops_came(format!("+{}", amount(came)).into());
+        app.set_ops_went(format!("−{}", amount(went)).into());
+        app.set_ops_under_way(under_way);
+        app.set_ops_tor_failed(i32::try_from(lines.iter().filter(|l| l.tor_failed).count()).unwrap_or(i32::MAX));
         let mut names: Vec<SharedString> = Vec::new();
         for line in &lines {
             if !line.contact.is_empty() && !names.contains(&line.contact) {
@@ -423,6 +489,16 @@ pub(super) fn apply(app: &App, mut view: View) {
             let next = selected.and_then(|old| lines.iter().position(|new| same_history_record(&old, new)));
             app.set_op_detail(next.and_then(|i| i.try_into().ok()).unwrap_or(-1));
         }
+        if !f.tor_retries.is_empty() {
+            let mut retries = std::mem::take(&mut f.tor_retries);
+            for line in lines.iter_mut().filter(|l| l.tor_failed) {
+                if let Some(state) = retries.remove(line.operation_id.as_str()) {
+                    sheets::show_tor_retry(line, Some(&state));
+                    f.tor_retries.insert(line.operation_id.to_string(), state);
+                }
+            }
+        }
+        mark_feed_days(&mut lines);
         app.set_all_ops(model(lines));
         // 0.5.2: the terminal's own list: only the payments to OrkoSwap and from it
         let funding: Vec<crate::ui::FundingRow> = ops
@@ -592,8 +668,15 @@ pub(super) fn apply(app: &App, mut view: View) {
             }
         }).collect();
         app.set_unread_contacts(rows.iter().map(|c| c.unread).fold(0, i32::saturating_add));
+        // 0.5.3B: a conversation with more unread than before is a notice
+        if view.contacts_known {
+            let seen: Vec<(String, String, i32, String)> = contacts.iter().zip(rows.iter())
+                .map(|(c, row)| (c.key.clone(), row.name.to_string(), row.unread, row.last.to_string())).collect();
+            fresh_unread = Some(seen);
+        }
         app.set_contacts(model(rows));
-        address_book::refresh(app);
+        // 0.5.3B: the keys go with the list: the window must not read the state again from here
+        address_book::set_keys(contacts);
         activity.sort_unstable();
         // More than ever fit: the card shows as many as it has room for.
         app.set_recent_contacts(model(activity.into_iter().take(8).map(|(_, _, index)| index).collect()));
@@ -602,7 +685,24 @@ pub(super) fn apply(app: &App, mut view: View) {
             .and_then(|index| i32::try_from(index).ok())
             .unwrap_or(-1);
         app.set_chat_index(chat_index);
+        // 0.5.3B: a contact just added: its check code is compared at once
+        let added = super::COMPARE_NEXT.with(|next| next.borrow().clone())
+            .and_then(|saved| contacts.iter().position(|c| c.key == saved || c.npub == saved));
+        if let Some(index) = added {
+            super::COMPARE_NEXT.with(|next| next.borrow_mut().take());
+            compare_after = i32::try_from(index).ok();
+        }
     });
+    // Refresh the second window only after releasing the wallet state.
+    address_book::refresh(app);
+    if let Some(seen) = fresh_unread {
+        notices::contacts(app, &seen);
+    }
+    if let Some(index) = compare_after {
+        if app.get_sheet() == 0 && app.global::<crate::ui::Settings>().get_compare_new() {
+            app.invoke_contact_compare(index);
+        }
+    }
     apart::read(app);
     if view.contacts_known {
         contact_phrase::pump(app);

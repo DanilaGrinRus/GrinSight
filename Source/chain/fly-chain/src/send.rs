@@ -100,6 +100,8 @@ pub(crate) enum Dial {
         dir: PathBuf,
         /// Tor, once it is up.
         tor: Option<fly_chain_tor::Tor>,
+        failures: u8,
+        failed_at: Option<std::time::Instant>,
         /// Tor bridges the user chose, one a line; empty for none. With
         /// any, Tor is reached through them only.
         bridges: String,
@@ -128,12 +130,25 @@ fn open(dial: &mut Dial, off: &AtomicBool, stop: &Stop, host: &str, port: u16) -
     dial.open(host, port, stop)
 }
 
+#[cfg(not(feature = "test-net"))]
+fn record_stream<T>(
+    tor: &mut Option<T>, failures: &mut u8, failed_at: &mut Option<std::time::Instant>,
+    error: Option<fly_chain_tor::TorError>,
+) {
+    if crate::net::restart_error(failures, error).is_some() {
+        *tor = None;
+        *failed_at = Some(std::time::Instant::now());
+    }
+}
+
 impl Dial {
     /// Let go of a Tor that runs; the next `open` brings one up again.
     fn rest(&mut self) {
         #[cfg(not(feature = "test-net"))]
-        if let Dial::Tor { tor, .. } = self {
+        if let Dial::Tor { tor, failures, failed_at, .. } = self {
             *tor = None;
+            *failures = 0;
+            *failed_at = None;
         }
     }
 
@@ -151,7 +166,7 @@ impl Dial {
         }
         #[cfg(not(feature = "test-net"))]
         {
-            Dial::Tor { dir, tor: None, bridges }
+            Dial::Tor { dir, tor: None, bridges, failures: 0, failed_at: None }
         }
     }
 
@@ -164,7 +179,10 @@ impl Dial {
             Dial::Routed(_) => Err(TOR_DOWN.to_string()),
             Dial::Off => Err(TOR_DOWN.to_string()),
             #[cfg(not(feature = "test-net"))]
-            Dial::Tor { dir, tor, bridges } => {
+            Dial::Tor { dir, tor, bridges, failures, failed_at } => {
+                if failed_at.is_some_and(|at| at.elapsed() < crate::net::TOR_RESTART_DELAY) {
+                    return Err(TOR_DOWN.into());
+                }
                 if tor.is_none() {
                     // lines that are not bridge lines stop Tor here: it is never reached
                     // directly when the user asked for bridges
@@ -173,8 +191,12 @@ impl Dial {
                     *tor = Some(started.map_err(|e| e.to_string())?);
                 }
                 stop.check()?;
-                let tor = tor.as_ref().ok_or(TOR_DOWN)?;
-                let stream = tor.stream_cancellable(host, port, REACH_WITHIN, Some(&|| stop.stopped())).map_err(|e| e.to_string())?;
+                let result = tor.as_ref().ok_or(TOR_DOWN)?
+                    .stream_cancellable(host, port, REACH_WITHIN, Some(&|| stop.stopped()));
+                // Keep the chosen bridges. Only this client is retired, and
+                // the next eligible retry still has to go through Tor.
+                record_stream(tor, failures, failed_at, result.as_ref().err().copied());
+                let stream = result.map_err(|e| e.to_string())?;
                 let peer = stream.peer_addr().map_err(|e| e.to_string())?;
                 Ok((stream, peer))
             }
@@ -258,11 +280,22 @@ struct Stop {
     process: Arc<AtomicBool>,
     generation: AtomicBool,
     socket: Mutex<Option<TcpStream>>,
+    // Jobs can wait behind a previous Tor attempt. Re-check the bounded
+    // candidate exclusions when using an address from that earlier snapshot.
+    rejected: Mutex<std::collections::BTreeSet<SocketAddr>>,
 }
 
 impl Stop {
     fn new(process: Arc<AtomicBool>) -> Self {
-        Self { process, generation: AtomicBool::new(false), socket: Mutex::new(None) }
+        Self { process, generation: AtomicBool::new(false), socket: Mutex::new(None), rejected: Mutex::default() }
+    }
+
+    fn destinations<'a>(&'a self, job: &Job) -> impl Iterator<Item = SocketAddr> + 'a {
+        from_turn(&job.nodes, job.turn).into_iter().filter(|to| self.allowed(to)).take(TRIES)
+    }
+
+    fn allowed(&self, peer: &SocketAddr) -> bool {
+        self.rejected.lock().is_ok_and(|set| !set.contains(peer))
     }
 
     fn stopped(&self) -> bool {
@@ -300,6 +333,10 @@ impl Stop {
 }
 
 impl Worker {
+    pub(crate) fn reject(&self, peer: SocketAddr) {
+        self.stop.rejected.lock().unwrap_or_else(|e| e.into_inner()).insert(peer);
+    }
+
     pub(crate) fn enqueue(&self, job: Job) -> bool {
         !self.stop.stopped() && self.queue.as_ref().is_some_and(|q| q.try_send(job).is_ok())
     }
@@ -406,10 +443,10 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>) -> Result<Way, String> {
         }
     }
     // the nodes of the network, by their own network code
-    for to in from_turn(&job.nodes, job.turn).iter().take(TRIES) {
+    for to in stop.destinations(job) {
         stop.check()?;
         let conn = match &setup.dial {
-            Dial::Routed(route) => route.connect_cancellable(to, REACH_WITHIN, Some(&|| stop.stopped())).map_err(|error| error.to_string()),
+            Dial::Routed(route) => route.connect_cancellable(&to, REACH_WITHIN, Some(&|| stop.stopped())).map_err(|error| error.to_string()),
             _ => open(&mut setup.dial, &setup.off, stop, &to.ip().to_string(), to.port())
                 .and_then(|(stream, _)| {
                     stop.check()?;
@@ -417,10 +454,10 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>) -> Result<Way, String> {
                 }),
         };
         let result = conn.and_then(|conn| stop.track(conn).map_err(|e| e.to_string()))
-            .and_then(|conn| stem(setup, conn, *to, &job.tx, stop));
+            .and_then(|conn| stem(setup, conn, to, &job.tx, stop));
         stop.clear_socket();
         match result {
-            Ok(()) => return Ok(Way::Network { to: *to }),
+            Ok(()) => return Ok(Way::Network { to }),
             Err(e) if e == TOR_DOWN => return Err(e),
             Err(e) => why = e,
         }
@@ -429,16 +466,21 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>) -> Result<Way, String> {
 }
 
 /// Hand `tx` as a stem transaction to the node behind `at`.
-fn stem(setup: &Setup, conn: TcpStream, peer: SocketAddr, tx: &Transaction, stop: &Stop) -> Result<(), String> {
+fn stem(setup: &Setup, conn: TcpStream, peer_addr: SocketAddr, tx: &Transaction, stop: &Stop) -> Result<(), String> {
     {
         conn.set_read_timeout(Some(CALL_WITHIN)).map_err(|e| e.to_string())?;
         conn.set_write_timeout(Some(CALL_WITHIN)).map_err(|e| e.to_string())?;
     }
     // this process listens nowhere; it says so
     let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
-    let peer = Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(1), nowhere, PeerAddr(peer), &setup.handshake, setup.adapter.clone())
+    let peer = Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(1), nowhere, PeerAddr(peer_addr), &setup.handshake, setup.adapter.clone())
         .map_err(|_| "the node did not take the connection".to_string())?;
-    let sent = stop.check().and_then(|()| peer.send_stem_transaction(tx).map_err(|_| "the transaction could not be written".to_string()));
+    let sent = stop.check().and_then(|()| {
+        if !stop.allowed(&peer_addr) {
+            return Err("this node has been retired".into());
+        }
+        peer.send_stem_transaction(tx).map_err(|_| "the transaction could not be written".to_string())
+    });
     // The peer writes on a separate thread. Cancellation unparks this worker.
     let began = std::time::Instant::now();
     while sent.is_ok() && !stop.stopped() && began.elapsed() < LINGER {
@@ -464,6 +506,26 @@ mod tests {
             done.send(()).unwrap();
         });
         joined.recv_timeout(Duration::from_secs(3)).expect("sender did not join");
+    }
+
+    #[test]
+    fn a_job_queued_before_rejection_loses_the_retired_destination() {
+        let (events, inbox) = sync_channel(1);
+        let (ready, wait) = sync_channel(1);
+        let (release, blocked) = sync_channel(1);
+        let addr = SocketAddr::from(([127, 0, 0, 1], 3414));
+        let worker = Worker::start(events, Arc::default(), Arc::new(()), move |job, stop| {
+            ready.send(()).unwrap();
+            blocked.recv_timeout(Duration::from_secs(3)).unwrap();
+            assert!(stop.destinations(job).next().is_none());
+            Err("retired".into())
+        }).unwrap();
+        assert!(worker.enqueue(Job { nodes: vec![addr], ..job() }));
+        wait.recv_timeout(Duration::from_secs(3)).unwrap();
+        worker.reject(addr);
+        release.send(()).unwrap();
+        assert!(matches!(inbox.recv_timeout(Duration::from_secs(3)), Ok(Event::Sent { result: Err(_), .. })));
+        join_worker(worker);
     }
 
     #[test]
@@ -573,6 +635,31 @@ mod tests {
 mod bridge_tests {
     use super::*;
     use std::time::Instant;
+
+    #[test]
+    fn payments_only_tor_retires_a_stale_client_and_keeps_its_bridges() {
+        use fly_chain_tor::TorError;
+        let mut client = Some(());
+        let mut failures = 0;
+        let mut failed_at = None;
+        for error in [Some(TorError::Late), None, Some(TorError::Bridges), Some(TorError::Cancelled),
+            Some(TorError::Late), Some(TorError::Late)] {
+            record_stream(&mut client, &mut failures, &mut failed_at, error);
+            assert!(client.is_some() && failed_at.is_none());
+        }
+        record_stream(&mut client, &mut failures, &mut failed_at, Some(TorError::Late));
+        assert!(client.is_none() && failed_at.is_some());
+        assert_eq!(failures, 0);
+        let mut dial = Dial::Tor {
+            dir: PathBuf::new(), tor: None, bridges: "invalid bridge".into(), failures, failed_at,
+        };
+        let stop = Stop::new(Arc::default());
+        assert_eq!(dial.open("example.com", 80, &stop).err().as_deref(), Some(TOR_DOWN));
+        if let Dial::Tor { failed_at, .. } = &mut dial {
+            *failed_at = Instant::now().checked_sub(crate::net::TOR_RESTART_DELAY);
+        }
+        assert_eq!(dial.open("example.com", 80, &stop).err(), Some(TorError::Bridges.to_string()));
+    }
 
     /// With Tor bridges chosen, a sending never goes round them: lines
     /// that are not bridge lines, a file the host could not use, or a

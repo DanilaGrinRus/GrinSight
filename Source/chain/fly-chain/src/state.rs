@@ -134,6 +134,37 @@ fn ask_ahead(next: u64, segments: u64, window: u64, waiting: impl Fn(u64) -> boo
     (next..end).filter(|idx| !waiting(*idx)).collect()
 }
 
+/// Only verified large output segments inform these waits. Bitmap replies
+/// and the small tail proofs are not representative of multi-MB transfers.
+#[derive(Default)]
+struct OutputWait {
+    replies: std::collections::VecDeque<Duration>,
+}
+
+impl OutputWait {
+    fn record(&mut self, elapsed: Duration) {
+        if self.replies.len() == 9 {
+            self.replies.pop_front();
+        }
+        self.replies.push_back(elapsed);
+    }
+
+    fn limits(&self) -> (Duration, Duration) {
+        let secs = Duration::from_secs;
+        if self.replies.len() < 3 {
+            return (secs(8), secs(30));
+        }
+        let median = crate::schedule::median_reply(&self.replies).unwrap_or(secs(10));
+        let hedge = median.saturating_add(median / 2).clamp(secs(4), secs(12));
+        let expiry = median.saturating_mul(3).clamp(secs(20), secs(60));
+        (hedge, expiry)
+    }
+}
+
+fn large(piece: Piece) -> bool {
+    matches!(piece, Piece::Output(id) if id.height > SMALL_OUTPUT_HEIGHT)
+}
+
 /// The collection of the state at one archive header.
 pub struct Fetch {
     dir: std::path::PathBuf,
@@ -142,6 +173,8 @@ pub struct Fetch {
     header: BlockHeader,
     block: Hash,
     schedule: Schedule<Piece>,
+    output_wait: OutputWait,
+    hedged_head: Option<Piece>,
     ahead: BTreeMap<u64, (SocketAddr, Segment<OutputIdentifier>)>,
     output_peers: BTreeSet<SocketAddr>,
     opened: Opened,
@@ -192,6 +225,8 @@ impl Fetch {
             block,
             header,
             schedule: Schedule::counted(&crate::schedule::ARCHIVE),
+            output_wait: OutputWait::default(),
+            hedged_head: None,
             ahead: BTreeMap::new(),
             output_peers: BTreeSet::new(),
             opened,
@@ -218,6 +253,10 @@ impl Fetch {
         self.progress = (total, if paused { store.saved_segments() } else { taken });
         self.file_len = store.file_len();
         if !paused && store.wanted() == Wanted::Nothing {
+            // No more archive work will drive expiry after completion.
+            // Release the losing transfer's slot before following blocks.
+            self.schedule.withdraw(|_| true);
+            self.hedged_head = None;
             self.state = self.store.take().and_then(Store::finish);
             self.unspent = self.state.as_ref().map(|state| u64::try_from(state.unspent.len()).unwrap_or(u64::MAX));
             self.ahead.clear();
@@ -352,16 +391,35 @@ impl Fetch {
             return Vec::new();
         }
         let wanted = self.wanted();
+        // Race only the missing head. Later pieces can be buffered and
+        // must not multiply traffic. Keep both requests valid until one
+        // passes the archive check. The normal quota includes the backup.
+        let mut plan = Vec::new();
         if let Some((head, rest)) = wanted.split_first() {
+            if self.hedged_head != Some(*head) || !self.schedule.pending(*head) {
+                self.hedged_head = None;
+            }
+            if large(*head) && self.hedged_head.is_none() && self.schedule.pending(*head) {
+                let (after, _) = self.output_wait.limits();
+                let alternatives: Vec<_> = peers.iter().copied().filter(|addr| {
+                    self.store.as_ref().is_some_and(|s| !s.assembly_failures().iter()
+                        .any(|attempt| attempt.contains(addr)))
+                }).collect();
+                if let Some(addr) = self.schedule.hedge(now, *head, after, &alternatives) {
+                    self.hedged_head = Some(*head);
+                    plan.push((addr, *head));
+                }
+            }
             if self.schedule.awaiting_readable_copy(*head) {
                 // Earlier whole-archive failures must not hide the alternate
                 // source for this piece. Other requests keep their preference.
-                let mut plan = self.schedule.plan(now, std::slice::from_ref(head), peers);
+                plan.extend(self.schedule.plan(now, std::slice::from_ref(head), peers));
                 plan.extend(self.plan_archive(now, rest, peers));
                 return plan;
             }
         }
-        self.plan_archive(now, &wanted, peers)
+        plan.extend(self.plan_archive(now, &wanted, peers));
+        plan
     }
 
     fn plan_archive(&mut self, now: Instant, wanted: &[Piece], peers: &[SocketAddr]) -> Vec<(SocketAddr, Piece)> {
@@ -419,10 +477,17 @@ impl Fetch {
         if self.fault || self.file_trouble() {
             return Vec::new();
         }
-        if self.schedule.overdue(now, |piece| matches!(piece, Piece::Output(id) if id.height > SMALL_OUTPUT_HEIGHT)) {
+        let Some(Wanted::Output(id)) = self.store.as_ref().map(Store::wanted) else {
+            return self.schedule.expire(now);
+        };
+        if id.height == SMALL_OUTPUT_HEIGHT {
+            return self.schedule.expire(now);
+        }
+        let (_, expiry) = self.output_wait.limits();
+        if id.idx == 0 && self.schedule.all_expired(now, Piece::Output(id), expiry) {
             self.small_segments();
         }
-        self.schedule.expire(now)
+        self.schedule.expire_after(now, expiry)
     }
 
     /// A peer is gone.
@@ -514,7 +579,18 @@ impl Fetch {
         if self.fault {
             return Took::Unasked;
         }
+        let key = piece.key();
+        if block == self.block && self.schedule.consume_duplicate(from, key) {
+            return Took::Unasked;
+        }
+        let elapsed = self.schedule.elapsed(from, key, Instant::now());
         match self.arrived_inner(from, block, piece) {
+            Took::Taken if large(key) => {
+                if let Some(elapsed) = elapsed {
+                    self.output_wait.record(elapsed);
+                }
+                Took::Taken
+            }
             Took::Unasked if self.file_trouble() => Took::Storage,
             Took::Unasked if self.schedule.stray(from) => Took::Pushy,
             took => took,
@@ -655,6 +731,88 @@ mod assembly_tests {
     fn opened(dir: &Path, header: BlockHeader) -> TestResult<Fetch> {
         Fetch::open_in(dir, header, false, SMALL_OUTPUT_HEIGHT)
             .map_err(|error| io::Error::other(format!("{error:?}")).into())
+    }
+
+    #[test]
+    fn large_output_timing_tracks_recent_replies_with_hard_bounds() {
+        let mut timer = OutputWait::default();
+        let s = Duration::from_secs;
+        assert_eq!(timer.limits(), (s(8), s(30)));
+        for n in [1, 2, 120] { timer.record(s(n)); }
+        assert_eq!(timer.limits(), (s(4), s(20)));
+        for _ in 0..9 { timer.record(s(15)); }
+        assert_eq!(timer.limits(), (s(12), s(45)));
+        for _ in 0..9 { timer.record(s(100)); }
+        assert_eq!(timer.limits(), (s(12), s(60)));
+        assert_eq!(timer.replies.len(), 9);
+    }
+
+    #[test]
+    fn large_output_hedge_keeps_the_other_answer_valid_and_commits_only_once() -> TestResult {
+        let source = Source::thin(40);
+        let header = source.archive();
+        let block = header.hash();
+        let (a, b, c) = (source_peer(3414), source_peer(3415), source_peer(3416));
+        for (winner, loser, expire_first) in [(b, a, false), (a, b, false), (b, a, true)] {
+            let dir = tempfile::tempdir()?;
+            let mut f = Fetch::open(dir.path(), header.clone(), false)
+                .map_err(|error| io::Error::other(format!("{error:?}")))?;
+            let mut now = Instant::now();
+            let (_, bitmap, took) = next(&source, &mut f, &mut now, &[a])?;
+            assert!(matches!(bitmap, Piece::Bitmap(_)));
+            assert_eq!(took, Took::Taken);
+            let at = |n| now.checked_add(Duration::from_secs(n)).ok_or_else(|| io::Error::other("clock"));
+            let plan = f.plan(at(1)?, &[a]);
+            let [(_, Piece::Output(id))] = plan.as_slice() else { return Err("no head".into()) };
+            let piece = Piece::Output(*id);
+            assert_eq!(id.height, LARGE_OUTPUT_HEIGHT);
+            assert!(f.plan(at(8)?, &[b]).is_empty());
+            assert!(f.plan(at(9)?, &[a]).is_empty());
+            assert_eq!(f.plan(at(9)?, &[b]), [(b, piece)]);
+            assert!(f.plan(at(15)?, &[c]).is_empty());
+            if expire_first {
+                for n in 1..=32 { assert!(f.expire(at(n)?).is_empty()); }
+                assert_eq!((f.outstanding(a), f.outstanding(b)), (0, 1));
+                assert_eq!(f.output_height(), Some(LARGE_OUTPUT_HEIGHT));
+                assert!(f.plan(at(32)?, &[c]).is_empty());
+            }
+            let segmenter = source.chain.segmenter()?;
+            let reply = || segmenter.output_segment(*id).map(|(segment, _)| Arrived::Output(segment));
+            assert_eq!(f.arrived(winner, block, reply()?), Took::Taken);
+            let saved = (f.file_len(), f.progress());
+            assert_eq!(saved.1.1, 2);
+            assert_eq!(f.arrived(loser, block, reply()?), Took::Unasked);
+            assert_eq!(f.in_flight(), 0);
+            assert_eq!(f.output_wait.replies.len(), 1);
+            assert_eq!((f.file_len(), f.progress()), saved);
+            drop(f);
+            let reopened = Fetch::open(dir.path(), header.clone(), false)
+                .map_err(|error| io::Error::other(format!("{error:?}")))?;
+            assert_eq!((reopened.file_len(), reopened.progress()), saved);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn large_output_falls_back_only_after_both_sources_time_out() -> TestResult {
+        let source = Source::thin(40);
+        let dir = tempfile::tempdir()?;
+        let mut fetch = Fetch::open(dir.path(), source.archive(), false)
+            .map_err(|error| io::Error::other(format!("{error:?}")))?;
+        let (a, b) = (source_peer(3414), source_peer(3415));
+        let mut now = Instant::now();
+        assert_eq!(next(&source, &mut fetch, &mut now, &[a])?.2, Took::Taken);
+        for n in 1..=40 {
+            let at = now.checked_add(Duration::from_secs(n)).ok_or_else(|| io::Error::other("clock"))?;
+            assert!(fetch.expire(at).is_empty());
+            if n == 1 || n == 9 {
+                assert_eq!(fetch.plan(at, &[if n == 1 { a } else { b }]).len(), 1);
+            }
+            let expected = if n < 40 { LARGE_OUTPUT_HEIGHT } else { SMALL_OUTPUT_HEIGHT };
+            assert_eq!(fetch.output_height(), Some(expected));
+        }
+        assert_eq!(fetch.in_flight(), 0);
+        Ok(())
     }
 
     #[test]

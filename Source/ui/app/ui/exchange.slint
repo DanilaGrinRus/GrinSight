@@ -3,6 +3,7 @@
 // book, a tape of trades, buy and sell forms, funds); the colours and parts
 // are the wallet's own.
 import { Theme, Device, Settings } from "theme.slint";
+import { ConnectionCheck } from "connection.slint";
 import { Btn, BtnKind, Card, Choice, FilterChip, Segment, Segmented, IconBtn } from "parts.slint";
 import { Field, Sheet } from "flows.slint";
 import { Marketplace, FundingRow, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, MarketText, MarketHeading } from "marketplace.slint";
@@ -80,8 +81,11 @@ component DirectStop inherits Btn {
 component ExchangeRoute inherits Btn {
     size: S;
     kind: Marketplace.exchange-direct-only ? BtnKind.outline : BtnKind.text;
-    text: Marketplace.exchange-direct-only ? @tr("Back to Tor") : @tr("Direct connection");
-    accessible-label: Marketplace.exchange-direct-only ? @tr("Reach the exchange via Tor again") : @tr("Reach only the exchange directly, without Tor");
+    private property <bool> stop-only: Marketplace.exchange-direct-only && !ConnectionCheck.uses-tor;
+    text: root.stop-only ? @tr("Stop reaching the exchange without Tor")
+        : Marketplace.exchange-direct-only ? @tr("Back to Tor") : @tr("Direct connection");
+    accessible-label: root.stop-only ? root.text
+        : Marketplace.exchange-direct-only ? @tr("Reach the exchange via Tor again") : @tr("Reach only the exchange directly, without Tor");
     enabled: Marketplace.exchange-enabled;
     clicked => {
         if Marketplace.exchange-direct-only { Marketplace.configure("exchange-direct-only", false); }

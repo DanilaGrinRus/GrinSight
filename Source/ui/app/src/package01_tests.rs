@@ -202,6 +202,156 @@ fn without_in_app_updates_the_release_page_is_offered() -> Result<(), Box<dyn st
 }
 
 #[test]
+fn the_rail_never_prompts_for_an_unavailable_wallet() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::the_rail_never_prompts_for_an_unavailable_wallet")? {
+        return Ok(());
+    }
+    let root = tempfile::tempdir()?;
+    let first = root.path().join("profile");
+    let second = root.path().join("profile-2");
+    for dir in [&first, &second] {
+        std::fs::create_dir(dir)?;
+        std::fs::write(dir.join("profile.json"), br#"{"format":"grinsight-fly-profile","network":"test"}"#)?;
+    }
+    let mut args = vec!["--profile".into(), first.to_string_lossy().into_owned()];
+    crate::wallets::apply(&mut args, false);
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    crate::live::wire_commands(&app);
+    app.set_live(true);
+    app.set_has_profile(true);
+    app.set_page(1);
+    app.global::<Theme>().set_flow(true);
+    let wallets = app.global::<crate::ui::Wallets>();
+    let commands = app.global::<crate::ui::Commands>();
+    wallets.set_available(true);
+    wallets.set_names(crate::model(vec!["".into(), "First".into(), "Second".into()]));
+    let rows = |unavailable| crate::model(vec![
+        crate::ui::WalletSlot { number: 1, current: true, testnet: true, unavailable: false },
+        crate::ui::WalletSlot { number: 2, current: false, testnet: true, unavailable },
+    ]);
+    wallets.set_list(rows(true));
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 960));
+    slint::platform::update_timers_and_animations();
+    assert!(button(&app, "First (1)").is_ok());
+    let other = || button(&app, "Open wallet Second (2)");
+    assert!(other().is_err());
+    wallets.set_list(rows(false));
+    other()?.invoke_accessible_default_action();
+    assert_eq!(commands.get_switch_ask(), 2);
+    std::fs::write(second.join("profile.json"), b"{")?;
+    let left = Rc::new(Cell::new(false));
+    let flag = left.clone();
+    app.on_leave(move || flag.set(true));
+    commands.invoke_switch_wallet_with(2, "fixture".into());
+    assert!(!left.get());
+    assert_eq!(commands.get_switch_ask(), 0);
+    wallets.set_list(rows(false));
+    commands.invoke_ask_switch_wallet(2);
+    assert_eq!(commands.get_switch_ask(), 0);
+    assert!(!left.get());
+    // The stale destination is no longer counted by the chooser or the rail.
+    use slint::Model;
+    assert_eq!(wallets.get_list().row_count(), 1);
+    assert_eq!(wallets.get_unavailable_others().row_data(0), Some(2));
+    assert_eq!(wallets.get_current(), 1);
+    assert!(second.join("profile.json").is_file());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn changing_the_wallet_discards_the_previous_login() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::changing_the_wallet_discards_the_previous_login")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_has_profile(true);
+    let wallets = app.global::<crate::ui::Wallets>();
+    wallets.set_available(true);
+    wallets.set_names(crate::model(vec!["".into(), "First".into(), "Second".into()]));
+    wallets.set_list(crate::model(vec![
+        crate::ui::WalletSlot { number: 1, current: true, testnet: true, unavailable: false },
+        crate::ui::WalletSlot { number: 2, current: false, testnet: true, unavailable: false },
+    ]));
+    let picked = Rc::new(Cell::new(0));
+    let slot = picked.clone();
+    wallets.on_pick(move |number| slot.set(number));
+    let submitted = Rc::new(RefCell::new(Vec::new()));
+    let lengths = submitted.clone();
+    app.on_enter(move |value| lengths.borrow_mut().push(value.len()));
+    app.show()?;
+    window.set_size(PhysicalSize::new(1100, 900));
+    let type_one = || -> TestResult<()> {
+        slint::platform::update_timers_and_animations();
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1100 * 900];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1100); });
+        let field = element(&app, "Password", AccessibleRole::TextInput)?;
+        let at = field.absolute_position();
+        let size = field.size();
+        let position = LogicalPosition::new(at.x + size.width / 2., at.y + size.height / 2.);
+        let button = slint::platform::PointerEventButton::Left;
+        app.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+        app.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+        app.window().dispatch_event(WindowEvent::KeyPressed { text: "x".into() });
+        app.window().dispatch_event(WindowEvent::KeyReleased { text: "x".into() });
+        Ok(())
+    };
+    type_one()?;
+    button(&app, "Unlock")?.invoke_accessible_default_action();
+    assert_eq!(submitted.borrow().as_slice(), &[1]);
+    app.set_login_error("Previous login failed".into());
+    type_one()?;
+    // The mock handler does not complete the switch. No stale input may
+    // remain while the next host starts, or when opening it fails.
+    button(&app, "Second (2) · Testnet")?.invoke_accessible_default_action();
+    assert_eq!(picked.get(), 2);
+    assert!(app.get_login_error().is_empty());
+    button(&app, "Unlock")?.invoke_accessible_default_action();
+    assert_eq!(submitted.borrow().as_slice(), &[1, 0]);
+    // A stale second slot stays out of the chooser and appears as a non-actionable
+    // diagnostic only when Options is open.
+    wallets.set_list(crate::model(vec![
+        crate::ui::WalletSlot { number: 1, current: true, testnet: true, unavailable: false },
+    ]));
+    wallets.set_unavailable_others(crate::model(vec![2]));
+    let stale = "Second (2) · This profile is unavailable";
+    let warning = || ElementHandle::find_by_accessible_label(&app, stale).next().is_some();
+    assert!(!warning());
+    assert!(button(&app, "First (1) · Testnet ✓").is_err());
+    app.set_options_open(true);
+    assert!(warning() && button(&app, stale).is_err());
+    app.set_options_open(false);
+    assert!(!warning());
+    wallets.set_unavailable_others(crate::model(Vec::new()));
+    // A lost slot preference must not leave the only usable row unclickable.
+    wallets.set_list(crate::model(vec![
+        crate::ui::WalletSlot { number: 2, current: false, testnet: true, unavailable: false },
+    ]));
+    picked.set(0);
+    button(&app, "Second (2) · Testnet")?.invoke_accessible_default_action();
+    assert_eq!(picked.get(), 2);
+    // A stale root requires a deliberate choice before another password.
+    app.set_profile_unavailable(true);
+    let choice = Rc::new(Cell::new(0));
+    let reset = choice.clone();
+    app.on_select_profile(move |index| reset.set(index));
+    assert!(button(&app, "Unlock").is_err());
+    button(&app, "Use the default wallet folder")?.invoke_accessible_default_action();
+    assert_eq!(choice.get(), -1);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::Device;
 
@@ -226,10 +376,33 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
         assert_eq!(control.size().height, 44.);
         assert!(control.absolute_position().y + control.size().height < restore.absolute_position().y);
     }
+    // 0.5.3B: the network is chosen in the window of the connection, under «More»
+    let setup = app.global::<crate::ui::Onboarding>();
+    button(&app, "Connection")?.invoke_accessible_default_action();
+    slint::platform::update_timers_and_animations();
+    assert!(setup.get_open() && setup.get_setup_only() && setup.get_step() == 3, "the window of the connection: open {} only {} step {}", setup.get_open(), setup.get_setup_only(), setup.get_step());
+    // the row of the network is the last of a long page: it is made once it
+    // is drawn, so the page is drawn in a window tall enough to hold it
+    window.set_size(PhysicalSize::new(360, 2400));
+    let draw = || {
+        let mut frame = vec![slint::platform::software_renderer::PremultipliedRgbaColor::default(); 360 * 2400];
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 360); });
+    };
+    draw();
+    button(&app, "More")?.invoke_accessible_default_action();
+    draw();
     let mainnet = button(&app, "Mainnet")?;
     let testnet = button(&app, "Testnet")?;
-    assert!(mainnet.size().width >= 80. && testnet.size().width >= 80.);
+    // they are the two halves of one switch now, each a full target for a finger
+    for half in [&mainnet, &testnet] {
+        assert!(half.size().width >= 44. && half.size().height >= 44., "{}x{}", half.size().width, half.size().height);
+    }
     assert_eq!(mainnet.absolute_position().y, testnet.absolute_position().y);
+    setup.set_setup_only(false);
+    setup.set_open(false);
+    window.set_size(PhysicalSize::new(360, 930));
 
     crate::fill_sample(&app);
     app.set_page(1);
@@ -262,7 +435,12 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
         let x = control.absolute_position().x;
         let next_x = settings.absolute_position().x;
         let gap = next_x - x - control.size().width;
-        assert!(x >= 0. && (0. ..=12.).contains(&gap));
+        // 0.5.3B: a wide Прибор (760 px and more) has Help in its strip below; narrower, by Settings
+        if width < 760 {
+            assert!(x >= 0. && (0. ..=12.).contains(&gap));
+        } else {
+            assert!(x >= 0. && x + control.size().width <= f32::from(width) && control.absolute_position().y > settings.absolute_position().y);
+        }
         assert!(next_x + settings.size().width <= f32::from(width));
         control.invoke_accessible_default_action();
         assert!(guide.get_open());
@@ -371,7 +549,10 @@ fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn s
     app.on_contacts_save_book(move |messages, own, password, key, wallet| observed.set(!messages && !own && password.is_empty() && !key && wallet.is_empty()));
     let added = Rc::new(RefCell::new(Vec::<String>::new()));
     let observed = added.clone();
-    app.on_contacts_add_book(move |text, _, _| observed.borrow_mut().push(text.to_string()));
+    app.on_contacts_add_book(move |text, _, _, settings| {
+        assert!(!settings, "Recovery imports contacts only");
+        observed.borrow_mut().push(text.to_string());
+    });
     button(&app, "Save the contact book…")?.invoke_accessible_default_action();
     assert!(saved.get());
     assert!(button(&app, "Add these contacts").is_err());
@@ -478,6 +659,14 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                     } else {
                         assert!((second.x - first.x).abs() < 1. && second.y > first.y);
                     }
+                    assert!(by_id(&app, last_id).is_err());
+                    for section in ["name", "words", "files", "remove"] {
+                        by_id(&app, &format!("SecuritySheet::{section}-section"))?.invoke_accessible_default_action();
+                        paint();
+                        assert!(by_id(&app, "SecuritySheet::new-password").is_err());
+                        assert_eq!(by_id(&app, last_id).is_ok(), section == "remove");
+                    }
+                    close = dismiss.absolute_position();
                 }
                 let viewport = scroll.absolute_position();
                 let wheel = |delta_x, delta_y| {
@@ -557,6 +746,7 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
         assert!(ElementHandle::find_by_accessible_label(&app, "Copy")
             .filter(|item| item.accessible_role() == Some(AccessibleRole::Button)).count() >= 2);
         button(&app, "Password and words")?.invoke_accessible_default_action();
+        button(&app, "Show the 24 words")?.invoke_accessible_default_action();
         button(&app, "Show the words")?;
         button(&app, "Close")?.invoke_accessible_default_action();
         button(&app, "Settings")?.invoke_accessible_default_action();
@@ -566,7 +756,7 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
         button(&app, "Close")?.invoke_accessible_default_action();
         button(&app, "Settings")?.invoke_accessible_default_action();
         button(&app, "Connection")?.invoke_accessible_default_action();
-        button(&app, "Details")?.invoke_accessible_default_action();
+        button(&app, "Sync log")?.invoke_accessible_default_action();
         assert_eq!(app.get_sheet(), 15);
         button(&app, "Close")?.invoke_accessible_default_action();
     }
@@ -661,7 +851,9 @@ fn package01_header_fits_on_three_pages_in_each_language() -> Result<(), Box<dyn
                 let left = current.absolute_position().x;
                 let right = left + current.size().width;
                 assert!(left >= 0. && right <= f32::from(width), "{language}/{page}/{width}: {left}..{right}");
-                assert!(current.absolute_position().y < 96.);
+                // 0.5.3B: a wide Прибор has the updates in its strip below
+                let below = page == 1 && width >= 760;
+                assert!(below || current.absolute_position().y < 96.);
                 current.invoke_accessible_default_action();
                 assert!(news.get_menu_open());
                 news.set_menu_open(false);
@@ -674,7 +866,7 @@ fn package01_header_fits_on_three_pages_in_each_language() -> Result<(), Box<dyn
                     let left = item.absolute_position().x;
                     let right = left + item.size().width;
                     assert!(left >= 0. && right <= f32::from(width), "{language}/{page}/{width}: {left}..{right}");
-                    assert!(item.absolute_position().y < 96.);
+                    assert!(below || item.absolute_position().y < 96.);
                 }
             }
         }

@@ -299,6 +299,84 @@ fn a_contact_card_goes_to_a_file_and_comes_back_from_one() -> Result<(), Box<dyn
 }
 
 #[test]
+fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    crate::set_language(&app, "ru");
+    app.global::<crate::ui::Theme>().set_flow(true);
+    app.global::<crate::ui::Theme>().set_tint(crate::ui::Tint::Honey);
+    crate::live::wire_test_contact_cards(&app);
+    app.set_wallet_name("Алиса".into());
+    app.global::<Settings>().set_card_name_no_ask(true);
+    app.set_address_full(fly_safe_display::address_of_key(&[1; 32], false).into());
+    let requests = app.global::<crate::ui::ChatRequests>();
+    requests.set_mode("card".into());
+    requests.set_ready(true);
+    requests.set_epoch("0123456789abcdef0123456789abcdef".into());
+    app.set_sheet(23);
+    screen.paint(1280);
+    let copy = || button(&app, "Скопировать визитку");
+    let toggle = || ElementHandle::find_by_accessible_label(&app, "Добавить приглашение в визитку")
+        .next().ok_or("no invitation toggle");
+    let geometry = || -> TestResult<_> {
+        let action = copy()?;
+        Ok((action.size(), action.absolute_position(), button(&app, "Закрыть")?.absolute_position()))
+    };
+    let before = geometry()?;
+    toggle()?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(requests.get_editing_limit() && !requests.get_include_invite());
+    assert_eq!(requests.get_limit(), 1);
+    assert!(button(&app, "Общий лимит").is_err() && button(&app, "Только на эту визитку").is_err());
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("only-card.bmp"))?;
+    }
+    requests.invoke_dismiss();
+    assert!(!requests.get_include_invite() && requests.get_card_code().is_empty());
+    requests.set_card_code("abcdef0123456789abcdef0123456789".into());
+    requests.set_card_id("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into());
+    requests.set_limit(10);
+    toggle()?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(geometry()?, before);
+    requests.set_used("3".into());
+    requests.set_remaining(7);
+    screen.paint(1280);
+    assert_eq!(geometry()?, before);
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("card-limit.bmp"))?;
+    }
+    button(&app, "Лимит · осталось 7 из 10")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(requests.get_editing_limit());
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("card-limit-editor.bmp"))?;
+    }
+    let unlimited = ElementHandle::find_by_accessible_label(&app, "Без лимита")
+        .next().ok_or("no unlimited switch")?;
+    unlimited.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(unlimited.accessible_checked(), Some(true));
+    requests.invoke_dismiss();
+    assert!(!requests.get_open());
+    requests.set_limit(-1);
+    requests.set_remaining(0);
+    screen.paint(1280);
+    assert_eq!(copy()?.accessible_enabled(), Some(true));
+    requests.set_limit(3);
+    screen.paint(1280);
+    assert_eq!(copy()?.accessible_enabled(), Some(false));
+    toggle()?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(copy()?.accessible_enabled(), Some(true));
+    assert_eq!(toggle()?.accessible_enabled(), Some(false));
+    Ok(())
+}
+
+#[test]
 fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::contact_card_clipboard_prefills_before_the_owner_saves")? {
         return Ok(());
@@ -310,6 +388,10 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     app.set_wallet_name("Wallet".into());
     let address = fly_safe_display::address_of_key(&[1; 32], false);
     app.set_address_full(address.as_str().into());
+    let requests = app.global::<crate::ui::ChatRequests>();
+    requests.set_ready(true);
+    requests.set_mode("card".into());
+    requests.set_epoch("0123456789abcdef0123456789abcdef".into());
     // The contact card is also available under «More».
     app.set_phone_tab(3);
     screen.paint(360);
@@ -321,10 +403,45 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     // 0.5.0: the card is the app's own text, no website
     assert!(own_link.starts_with("grinsight:contact?v=1&"), "{own_link}");
     assert_eq!(crate::contact_card::paste(&own_link, false), Ok(crate::contact_card::Card {
+        invite: None,
         name: Some("Wallet".into()),
         key: KEY.into(),
         address: Some(address.clone()),
     }));
+    let opt_in = ElementHandle::find_by_accessible_label(&app, "Add an invitation to this card")
+        .next().ok_or("card invitation option")?;
+    let before = button(&app, "To a file")?.absolute_position();
+    opt_in.invoke_accessible_default_action();
+    screen.paint(360);
+    assert!(requests.get_editing_limit());
+    assert!(button(&app, "Shared limit").is_err());
+    crate::set_language(&app, "ru");
+    screen.paint(360);
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("card-scope-ru-mobile.bmp"))?;
+    }
+    crate::set_language(&app, "en");
+    requests.invoke_dismiss();
+    requests.set_card_code("abcdef0123456789abcdef0123456789".into());
+    requests.set_card_id("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into());
+    opt_in.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(button(&app, "To a file")?.absolute_position(), before);
+    opt_in.invoke_accessible_default_action();
+    opt_in.invoke_accessible_default_action();
+    screen.paint(360);
+    assert!(!requests.get_open() && requests.get_include_invite());
+    let separate_copy = button(&app, "Copy the card")?;
+    separate_copy.invoke_accessible_default_action();
+    assert!(screen.clipboard.borrow().ends_with("&invite=abcdef0123456789abcdef0123456789"));
+    requests.set_remaining(0);
+    screen.paint(360);
+    // A successful copy changes the accessible name to “Copied”.
+    assert_eq!(separate_copy.accessible_enabled(), Some(false));
+    assert_eq!(button(&app, "To a file")?.accessible_enabled(), Some(false));
+    app.set_sheet(0);
+    screen.paint(360);
+    assert!(!requests.get_include_invite() && requests.get_card_code().is_empty());
 
     app.set_sheet(6);
     app.set_contact_edit_name("Existing draft".into());
@@ -347,6 +464,22 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     assert!(app.get_sheet_error().is_empty());
     assert!(!app.get_contact_checked());
     assert_eq!(saves.get(), 0);
+    assert!(!requests.get_invited());
+    let card = crate::contact_card::card_text("Other", OTHER, &address, false).checked()?;
+    *screen.clipboard.borrow_mut() = format!("{card}&invite=0123456789abcdef0123456789abcdef");
+    button(&app, "Paste contact card")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert!(requests.get_invited());
+    button(&app, "Request a chat")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert!(requests.get_open() && requests.get_composing());
+    assert_eq!(requests.get_card_key(), OTHER);
+    assert_eq!(saves.get(), 0, "opening a request may not add a contact");
+    assert_eq!(requests.invoke_shorten("語".repeat(201).into()).chars().count(), 200);
+    requests.invoke_dismiss();
+    screen.paint(360);
+    assert!(!requests.get_open());
+    assert_eq!(app.get_sheet(), 6);
     *screen.clipboard.borrow_mut() = "grinsight:contact?v=2&k=npub1bad".into();
     button(&app, "Paste contact card")?.invoke_accessible_default_action();
     assert_eq!(app.get_contact_edit_name(), "Other");
@@ -967,7 +1100,21 @@ fn reading_older_messages_keeps_the_new_arrival_unread_until_scrolling_back() ->
     let screen = Screen::new()?;
     let width = 800;
     let app = screen.open(width)?;
+    app.set_page(1);
+    assert!(app.get_chat_pane_visible());
+    let activity = app.global::<crate::ui::Activity>();
+    activity.set_open(0);
+    assert!(!app.get_chat_pane_visible());
+    activity.set_open(-1);
+    let connection = app.global::<crate::ui::ConnectionCheck>();
+    connection.set_center_open(true);
+    assert!(!app.get_chat_pane_visible());
+    connection.set_center_open(false);
+    assert!(app.get_chat_pane_visible());
     app.set_page(4);
+    app.global::<crate::ui::Wallets>().set_renaming(true);
+    assert!(!app.get_chat_pane_visible());
+    app.global::<crate::ui::Wallets>().set_renaming(false);
     app.set_chat_name("Alice".into());
     app.set_chat_key("alice".into());
     let viewport = app.global::<crate::ui::ChatRead>();
@@ -1210,7 +1357,7 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
         asked.set(asked.get() + 1);
         if let Some(app) = weak.upgrade() { app.set_sheet(14); }
     });
-    button(&app, "Contact list")?.invoke_accessible_default_action();
+    button(&app, "Address book")?.invoke_accessible_default_action();
     screen.paint(width);
     assert_eq!(book.get(), 1);
     assert_eq!(app.get_sheet(), 14);
@@ -1260,7 +1407,8 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     screen.paint(width);
     let meter = element(&app, "LinkCard::search-meter")?;
     assert!(meter.size().width > 200.);
-    assert_eq!(meter.size().height, 5.);
+    // 0.5.3B: the meter of the redrawn card is 6px
+    assert_eq!(meter.size().height, 6.);
     app.set_search_progress(-1.);
     relays.invoke_accessible_default_action();
     screen.paint(width);
@@ -1301,7 +1449,10 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
         let ops = element(&app, "Dashboard::operations")?;
         let y = chat.absolute_position().y;
         assert!(y >= ops.absolute_position().y + ops.size().height);
-        assert!(y + 34. <= 700., "the chat heading is below the first screen at {width}px (y={y})");
+        // 0.5.3B, the owner's choice: the card of the network keeps the room
+        // of all its stages, so nothing under it moves; the price is that the
+        // heading of the chat is one short scroll below the first screen
+        assert!(y + 34. <= 800., "the chat heading is too far below the first screen at {width}px (y={y})");
         assert!((deck.size().width - chat.size().width).abs() < 1.);
         assert!(deck.size().width <= 1440.);
         assert!((chat.absolute_position().x * 2. + chat.size().width - f32::from(width)).abs() <= 15.);
@@ -1872,6 +2023,23 @@ fn the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet() -> Result<
     check.set_uses_tor(false);
     screen.paint(1280);
     assert!(element(&app, "TorSheet::chain-sync-tor").is_err());
+
+    // Switching from custom obfs4 must not carry that draft into WebTunnel.
+    check.set_has_webtunnel(true);
+    check.on_saved_webtunnel(|_| "webtunnel saved".into());
+    element(&app, "TorSheet::custom-mode")?.invoke_accessible_default_action();
+    app.set_tor_own_text("obfs4 draft".into());
+    element(&app, "TorSheet::tunnel-mode")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(app.get_tor_own_text().as_str(), "webtunnel saved");
+    app.set_tor_own_text("webtunnel edited".into());
+    element(&app, "TorSheet::custom-mode")?.invoke_accessible_default_action();
+    assert_eq!(app.get_tor_own_text().as_str(), "obfs4 draft");
+    element(&app, "TorSheet::tunnel-mode")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(app.get_tor_own_text().as_str(), "webtunnel edited");
+    element(&app, "TorSheet::use-saved")?.invoke_accessible_default_action();
+    assert_eq!(app.get_tor_own_text().as_str(), "webtunnel saved");
     app.hide()?;
     Ok(())
 }
@@ -2227,6 +2395,46 @@ fn the_cancel_question_fits_a_phone() -> Result<(), Box<dyn std::error::Error>> 
         no.invoke_accessible_default_action();
         screen.paint(360);
     }
+    app.hide()?;
+    Ok(())
+}
+
+/// 0.5.3B: «back» returns to the window another one was opened from, but a
+/// step of a payment is not such a window: the text of a payment, its signing
+/// and an incoming payment, once closed, leave the main screen, and the form
+/// before them does not come back.
+#[test]
+fn a_closed_step_of_a_payment_does_not_bring_the_form_back() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::a_closed_step_of_a_payment_does_not_bring_the_form_back")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let width = 1280;
+    let app = screen.open(width)?;
+    crate::set_language(&app, "en");
+    screen.paint(width);
+    let walk = |steps: &[i32]| {
+        for sheet in steps {
+            app.set_sheet(*sheet);
+            screen.paint(width);
+        }
+        app.set_sheet(0);
+        screen.paint(width);
+        screen.paint(width);
+        app.get_sheet()
+    };
+    // sent: the form, then the text of the payment, closed
+    assert_eq!(walk(&[1, 2]), 0, "Send, the text of the payment");
+    // the reply pasted and signed
+    assert_eq!(walk(&[1, 2, 3]), 0, "Send, the text, the signing");
+    // received: the page, the incoming payment, the reply for the sender
+    assert_eq!(walk(&[4, 5]), 0, "Receive, the incoming payment");
+    assert_eq!(walk(&[4, 5, 2]), 0, "Receive, the incoming payment, the reply");
+    // a window opened from another one still returns there
+    assert_eq!(walk(&[14, 6]), 14, "the contacts, a new contact");
+    app.set_sheet(0);
+    screen.paint(width);
+    assert_eq!(app.get_sheet(), 0);
     app.hide()?;
     Ok(())
 }

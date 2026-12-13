@@ -197,7 +197,7 @@ impl Node {
             .iter()
             .filter(|link| {
                 !run.avoid.contains(&link.addr)
-                    && !self.asked.is_some_and(|asked| asked.addr == link.addr)
+                    && !self.requested_headers(link.addr)
                     && self.bulk_available(link.addr, now)
             })
             .min_by_key(|link| self.history_rates.rank(link.addr))

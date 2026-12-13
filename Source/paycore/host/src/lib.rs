@@ -67,6 +67,7 @@ mod glaux_transport;
 mod backup;
 mod board;
 mod board_contact;
+mod chat_requests;
 mod book;
 mod board_identity;
 mod module_file;
@@ -235,6 +236,11 @@ struct HostParams {
     consent: Option<bool>,
     decline_automatic: Option<bool>,
     temporary_sync: Option<bool>,
+    temporary_only: Option<bool>,
+    // An explicit retry of the setup wizard must gate the previous route before services start.
+    setup_pending: Option<bool>,
+    sync_over_tor: Option<bool>,
+    nostr_direct: Option<bool>,
     verified_relays: Option<Vec<String>>,
     #[serde(default)]
     test: Option<Value>,
@@ -975,7 +981,7 @@ impl Host {
         let launcher = nostr.filter(|nostr| nostr.enabled).map(|nostr| &nostr.launcher);
         let active = launcher.map(Launcher::active_relays);
         let route = self.places.tor.way();
-        let direct = route == Some(connection::Way::Direct);
+        let direct = self.places.tor.route().is_some_and(|route| route.nostr_direct());
         json!({
             "available": nostr.is_some(),
             "configured": launcher.is_some(),
@@ -987,6 +993,13 @@ impl Host {
             "chat_relay_count": active.as_ref().map_or(0, |(_, chat)| chat.lines().count()),
             "phase": phase_name(report.phase),
             "error": report.error,
+            // The helper prefixes failures local to a relay group. Older helpers
+            // have a single unscoped problem, which conservatively affects both.
+            "problem_channel": report.problem.as_deref().map(|s| {
+                if s.starts_with("Payments: ") { "payments" }
+                else if s.starts_with("Chat: ") { "chat" }
+                else { "both" }
+            }),
             "problem": report.problem,
             "starts": report.starts,
         })
@@ -1101,6 +1114,27 @@ impl Host {
         } else {
             None
         };
+        if temporary_sync && p.sync_over_tor.unwrap_or(current.sync_over_tor) && p.temporary_only != Some(true) {
+            return Err(bad_params("direct startup is not allowed with Tor-only sync"));
+        }
+        if p.nostr_direct.is_some() && !matches!(action, "checking" | "nostr_route") {
+            return Err(bad_params("unexpected Nostr route"));
+        }
+        let nostr_direct_at = match p.nostr_direct {
+            Some(true) if p.expected_revision.is_some() && p.confirmed == Some(true) => Some(now()?),
+            Some(true) => return Err(bad_params("direct Nostr needs explicit consent and a current revision")),
+            Some(false) => None,
+            None => current.nostr_direct_at,
+        };
+        if action == "nostr_route" {
+            if !current.way.uses_tor() || p.nostr_direct.is_none() || p.expected_revision.is_none() {
+                return Err(bad_params("choose a Tor route before setting a Nostr exception"));
+            }
+            let mut next = current;
+            next.revision = revision;
+            next.nostr_direct_at = nostr_direct_at;
+            return self.install_connection(next, revision, false);
+        }
         if action == "sync_over_tor" {
             let on = p.enabled.ok_or_else(|| bad_params("enabled: missing"))?;
             let next = current.with_sync_over_tor(revision, on);
@@ -1126,8 +1160,15 @@ impl Host {
             next.verified_relays = Some(connection::RelaySelection::new(relays.clone(), &launcher.relay, &launcher.chat_relay)
                 .ok_or_else(|| bad_params("verified relays differ from the connection check candidates"))?);
         }
-        // the owner's choice about syncing stays with every new route
-        next.sync_over_tor = current.sync_over_tor;
+        // Persist the wizard choice before starting any chain worker. In particular,
+        // never publish a Tor route with the old default while waiting for a second RPC.
+        if matches!(action, "checking" | "tor") {
+            next.nostr_direct_at = nostr_direct_at;
+        }
+        next.sync_over_tor = match action {
+            "checking" | "tor" => p.sync_over_tor.unwrap_or(current.sync_over_tor),
+            _ => current.sync_over_tor,
+        };
         self.install_connection(next, revision, temporary_sync)
     }
 
@@ -1141,6 +1182,7 @@ impl Host {
         }
         let gate = self.places.tor.clone();
         let refresh = gate.route().is_some_and(|saved| next.refreshes_check_of(&saved));
+        let keep_chain = gate.keeps_chain(&next);
         let path_to_save = path.clone();
         let install = move || {
             let saved = connection::save(&path_to_save, &next);
@@ -1151,7 +1193,7 @@ impl Host {
             } else {
                 Route::pending(revision)
             };
-            gate.replace_route(route);
+            gate.install_route(route, keep_chain && saved.is_ok());
             if saved.is_ok() && temporary_sync {
                 gate.set_temporary_sync(true);
             }
@@ -1163,6 +1205,8 @@ impl Host {
                 // A failed save selected Pending. Stop the old helpers as for a route change.
                 Err(error) => wallet.runner.reconfigure_network(move || Err(error))?,
             }
+        } else if keep_chain {
+            wallet.runner.reconfigure_services(install)?
         } else {
             wallet.runner.reconfigure_network(install)?
         };
@@ -1235,10 +1279,18 @@ impl Host {
         }
     }
 
+    fn check_profile_replacement(&self) -> Result<(), HostFail> {
+        if app_layout::ProfileSearch::is_collection_anchor(&self.places.profile) {
+            return Err(fail(-32049, "collection_anchor", "wallet 1 identifies the collected folder"));
+        }
+        Ok(())
+    }
+
     /// Make the journal and then the profile file of a new profile around
     /// `seed`. The profile stays locked. `restored`: the seed was brought
     /// by the user and may have a history.
     fn make_profile(&mut self, p: &HostParams, seed: Zeroizing<Vec<u8>>, restored: bool) -> Result<(), HostFail> {
+        self.check_profile_replacement()?;
         let lease = self.lease()?;
         if profile::exists(&self.places.profile) {
             return Err(ProfileError::Exists.into());
@@ -1297,6 +1349,20 @@ impl Host {
             return Err(ProfileError::Damaged("network").into());
         }
         ready_for_unlock(&secrets)?;
+        if p.setup_pending == Some(true) {
+            let current = self.places.tor.route().ok_or_else(|| bad_params("unmanaged connection"))?;
+            let path = connection::path(&self.places.profile).ok_or_else(|| bad_params("missing connection path"))?;
+            let revision = self.connection_revision.checked_add(1)
+                .ok_or_else(|| bad_params("connection revision exhausted"))?;
+            // We hold the profile lease. No helper has started. A failed save
+            // aborts unlock, and a crash after it leaves the wallet offline.
+            let pending = connection::Route::pending(revision).with_sync_over_tor(revision, current.sync_over_tor);
+            connection::save(&path, &pending)
+                .map_err(|_| fail(-32049, "connection_io", "the connection settings could not be saved"))?;
+            self.places.tor.replace_route(pending.clone());
+            self.connection_on_disk = Some(pending);
+            self.connection_revision = revision;
+        }
         let network = secrets.network;
         let instance = secrets.instance;
         let other_addresses = other_coins::at_unlock(&secrets.seed);
@@ -1425,6 +1491,11 @@ impl Host {
                 Ok(line) => return line,
                 Err(e) => Err(e),
             },
+            // Verify against the active profile without returning any secret.
+            "host.profile.verify_password" if self.runner.is_some() => password(&p.password, "password")
+                .and_then(|pass| self.profile_for_session(&pass))
+                .map(|_| json!({})),
+            "host.profile.verify_password" => Err(fail(-32040, "locked", "")),
             "host.profile.mnemonic" => {
                 let shown = password(&p.password, "password")
                     .and_then(|pass| self.profile_for_session(&pass))
@@ -1542,6 +1613,7 @@ impl Host {
     /// after this only the words bring the money back. The wallet is closed,
     /// its own directories go, the profile's file goes last.
     fn delete(&mut self, p: &HostParams) -> Result<(), HostFail> {
+        self.check_profile_replacement()?;
         let lease = self.lease()?;
         let pass = password(&p.password, "password")?;
         // 0.5.3: two of the words, or the owner's word that all 24 are
@@ -1576,7 +1648,7 @@ impl Host {
                 self.runner.as_ref().map(|wallet| wallet.other_addresses.as_ref()),
                 |pass| self.profile_for_session(pass));
         }
-        if method.starts_with("host.") && !["host.glaux.", "host.board.", "host.exchange.", "host.book."].iter().any(|prefix| method.starts_with(prefix)) {
+        if method.starts_with("host.") && method != "host.chat_requests" && !["host.glaux.", "host.board.", "host.exchange.", "host.book."].iter().any(|prefix| method.starts_with(prefix)) {
             return self.host_call(method, &id, line);
         }
         if identity_direct(method) {

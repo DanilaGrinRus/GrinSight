@@ -2,6 +2,17 @@
 
 use super::*;
 
+pub(super) fn clear_session(app: &App) {
+    let commands = app.global::<crate::ui::Commands>();
+    commands.set_open(false);
+    commands.set_text(SharedString::new());
+    commands.set_selected(0);
+    commands.set_guide(false);
+    commands.set_switch_ask(0);
+    commands.set_settings_pane(-1);
+    commands.set_invoice_amount(SharedString::new());
+}
+
 /// 0.5.2A «Лента»: the names of the contacts, in the order of the list.
 pub(super) fn contact_names() -> Vec<String> {
     with(|f| f.contacts.iter().map(|c| c.raw_name.clone()).collect())
@@ -139,6 +150,18 @@ pub(crate) fn wire_commands(app: &App) {
         }
     });
     let weak = app.as_weak();
+    commands.on_ask_switch_wallet(move |number| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_page() != 1 || app.get_busy() || app.get_sheet() != 0 { return; }
+        let wallets = app.global::<crate::ui::Wallets>();
+        if wallets.get_current() == number { return; }
+        if !u32::try_from(number).is_ok_and(crate::wallets::can_open) {
+            show_wallets(&app);
+            return;
+        }
+        app.global::<crate::ui::Commands>().set_switch_ask(number);
+    });
+    let weak = app.as_weak();
     commands.on_switch_wallet(move |number| {
         let Some(app) = weak.upgrade() else { return };
         if app.get_page() != 1 || app.get_busy() {
@@ -149,8 +172,9 @@ pub(crate) fn wire_commands(app: &App) {
         if number == 0 && super::new_wallet::offered() {
             return super::new_wallet::open(&app);
         }
+        if number != 0 && !crate::wallets::can_open(number) { return show_wallets(&app); }
         // the open wallet locks first; the chosen one then asks for its password
-        with(|f| { f.switch_to = Some(number); f.switch_password = Zeroizing::new(String::new()); });
+        with(|f| f.switch_to = Some((number, OpenMode::Login)));
         app.invoke_leave();
     });
     // 0.5.2B-ref: the same with the password of the chosen wallet typed over the feed
@@ -163,7 +187,8 @@ pub(crate) fn wire_commands(app: &App) {
             return;
         }
         let Some(number) = u32::try_from(number).ok().filter(|number| *number > 0) else { return };
-        with(|f| { f.switch_to = Some(number); f.switch_password = password; });
+        if !crate::wallets::can_open(number) { return show_wallets(&app); }
+        with(|f| f.switch_to = Some((number, OpenMode::Unlock(password))));
         // 0.5.3: the page of the password is covered until this wallet is open
         app.set_switching(app.global::<crate::ui::Wallets>().invoke_title(i32::try_from(number).unwrap_or(1)));
         app.invoke_leave();
@@ -218,26 +243,22 @@ pub(super) fn run_command(app: &App, text: &str) {
 
 /// 0.5.2A: after a lock asked for by the rail, the chosen wallet: another
 /// one opens on the page of the password, 0 makes room for a new one.
-pub(super) fn switch_after_lock(app: &App) -> bool {
-    // the password goes with this switch only: taken out whatever follows
-    let password = with(|f| std::mem::take(&mut f.switch_password));
-    let Some(number) = with(|f| f.switch_to.take()) else { return false };
-    let Some(notes) = with(|f| f.notes.clone()) else { return false };
-    if number != 0 && !password.is_empty() {
-        open_wallet_with(app, number, &notes, password);
-        // nothing started: the page of the password is shown as it is
-        if !app.get_busy() {
-            app.set_switching(SharedString::new());
-        }
-        return true;
-    }
-    app.set_switching(SharedString::new());
-    if number == 0 {
-        if let Some(free) = crate::wallets::first().and_then(|first| crate::wallets::free(&first)) {
-            open_wallet(app, free, &notes);
-        }
+pub(super) fn switch_after_lock(app: &App, number: u32, mode: OpenMode) {
+    let Some(notes) = with(|f| f.notes.clone()) else {
+        app.set_switching(SharedString::new());
+        return;
+    };
+    let target = if number == 0 {
+        crate::wallets::first().and_then(|first| crate::wallets::free(&first))
     } else {
-        open_wallet(app, number, &notes);
+        crate::wallets::can_open(number).then_some(number)
+    };
+    if let Some(number) = target {
+        open_wallet_with(app, number, &notes, mode);
+    } else {
+        app.global::<crate::ui::Wallets>().set_failed(true);
     }
-    true
+    if !app.get_busy() {
+        app.set_switching(SharedString::new());
+    }
 }

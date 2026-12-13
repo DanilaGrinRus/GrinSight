@@ -1,5 +1,5 @@
 //! P2P discovery scoped to heavy data transfers. Named peers keep their own provenance.
-use super::{Candidate, Node, Try, BULK_PEERS};
+use super::{Candidate, Node, Try, BLOCK_PEERS, BULK_PEERS};
 
 /// Addresses nodes advertised that are remembered for bulk data. 0.5.2: on
 /// a computer there is room for the twelve peers of the blocks and for
@@ -24,6 +24,37 @@ fn discovery_due(next: &mut Option<Instant>, now: Instant, usable: usize) -> boo
     now >= *next.get_or_insert(start)
 }
 
+// A refused connection is not a protocol rejection. Only the former
+// can yield its slot. Keep rejected addresses so they cannot be reintroduced.
+fn replaceable(c: &Candidate) -> bool {
+    c.bulk_only && c.state == Try::Idle && !c.dropped && c.wait > super::RETRY_FIRST
+}
+
+fn room(pool: &[Candidate]) -> bool {
+    pool.iter().filter(|c| c.bulk_only && !c.dropped).count() < REMEMBERED
+        && pool.iter().filter(|c| c.bulk_only).count() < REMEMBERED + super::MAX_CANDIDATES
+}
+
+// A long catch-up can leave eleven data-only links when the last named
+// peer drops. Even after the target shrinks, reuse its slot for headers.
+fn connection_slots(target: usize, busy: usize, needs_named: bool) -> usize {
+    target.saturating_sub(busy).max(usize::from(needs_named && busy < BLOCK_PEERS))
+}
+
+fn remember(pool: &mut Vec<Candidate>, addr: SocketAddr, now: Instant) {
+    if pool.iter().any(|c| c.addr == addr) {
+        return;
+    }
+    if !room(pool) {
+        let stale = pool.iter().enumerate()
+            .filter(|(_, c)| replaceable(c))
+            .max_by_key(|(_, c)| (c.wait, std::cmp::Reverse(c.last_named)));
+        let Some((index, _)) = stale else { return };
+        pool.remove(index);
+    }
+    pool.push(Candidate::new(addr, true, now));
+}
+
 impl Node {
     pub(super) fn advertised(
         &mut self,
@@ -40,13 +71,7 @@ impl Node {
             return;
         }
         for addr in addrs {
-            if self.candidates.iter().any(|c| c.addr == addr) {
-                continue;
-            }
-            if self.candidates.iter().filter(|c| c.bulk_only).count() >= REMEMBERED {
-                break;
-            }
-            self.candidates.push(Candidate::new(addr, true, now));
+            remember(&mut self.candidates, addr, now);
         }
     }
     pub(super) fn connect_available(&mut self, now: Instant) {
@@ -79,21 +104,44 @@ impl Node {
                 self.leave(addr, false, "bulk transfer finished");
             }
         }
+        // A phone need not keep all of the extra named connections alive.
+        // Keep the original control set. Never retire a link during posting,
+        // fork investigation, archive rotation or outstanding data requests.
+        #[cfg(target_os = "android")]
+        if self.links.len() > super::TARGET_PEERS && !bulk_wanted && self.at_tip()
+            && self.outbox.is_empty() && self.fork_probe.is_none() && self.rolling.is_none()
+            && self.asked.is_empty() && !self.bulk_still_in_use(now)
+        {
+            let idle: Vec<_> = self.control_links().skip(super::TARGET_PEERS)
+                .filter(|l| l.work <= self.our_work() && self.bulk_outstanding(l) == 0)
+                .map(|l| l.addr).collect();
+            for addr in idle {
+                self.leave(addr, false, "block catch-up finished");
+                // Normal retirement is not a failed handshake.
+                if let Some(c) = self.candidate(addr) {
+                    c.wait = super::RETRY_FIRST;
+                    c.next_try = now;
+                }
+            }
+        }
         let busy = self
             .candidates
             .iter()
             .filter(|c| c.state != Try::Idle)
             .count();
-        // When the bulk target shrinks and our last named link drops, the data
-        // links still in use must not keep its replacement from connecting.
         let needs_named = !self
             .candidates
             .iter()
             .any(|c| !c.bulk_only && c.state != Try::Idle);
-        let wanted = self
-            .target_peers(now)
-            .saturating_sub(busy)
-            .max(usize::from(needs_named && busy < BULK_PEERS));
+        let wanted = connection_slots(self.target_peers(now), busy, needs_named);
+        // Race one more named address only if every initial handshake is stuck.
+        // Keep the normal target for established connections.
+        let rescue = wanted == 0 && busy == super::TARGET_PEERS && self.links.is_empty()
+            && now >= self.extra_dial_after && self.candidates.iter()
+                .filter(|c| c.state != Try::Idle)
+                .all(|c| !c.bulk_only && c.dialing_since.is_some_and(|sent|
+                    now.saturating_duration_since(sent) >= super::BACKUP_AFTER));
+        let wanted = wanted + usize::from(rescue);
         // A named source is already connected whenever bulk_wanted holds.
         let next: Vec<SocketAddr> = self
             .candidates
@@ -104,6 +152,9 @@ impl Node {
             .take(wanted)
             .map(|c| c.addr)
             .collect();
+        if rescue && !next.is_empty() {
+            self.extra_dial_after = super::later(now, super::BACKUP_AFTER);
+        }
         for addr in next {
             self.connect(addr);
         }
@@ -123,26 +174,29 @@ impl Node {
     fn discover_bulk(&mut self, now: Instant) {
         let usable = self.links.iter().filter(|l| l.pibd).count();
         if usable >= self.target_peers(now)
-            || self.candidates.iter().filter(|c| c.bulk_only).count() >= REMEMBERED
+            || (!room(&self.candidates) && !self.candidates.iter().any(replaceable))
             || !discovery_due(&mut self.bulk_discovery_at, now, usable)
         {
             return;
         }
         let candidate = self
             .control_links()
-            .find(|l| !l.asked_addresses && self.bulk_available(l.addr, now))
+            .filter(|l| l.addresses_after.is_none_or(|retry| now >= retry)
+                && self.bulk_available(l.addr, now))
+            .min_by_key(|l| l.addresses_after)
             .map(|l| l.addr);
         if let Some(addr) = candidate {
             self.bulk_discovery_at = Some(super::later(now, DISCOVERY_INTERVAL));
             if let Some(link) = self.links.iter_mut().find(|l| l.addr == addr) {
                 link.discovery_ticket.store(true, Ordering::Release);
-                link.asked_addresses = true;
+                link.addresses_after = Some(super::later(now, super::REQUEST_TIMEOUT));
                 if link
                     .peer
                     .send_peer_request(Capabilities::PIBD_HIST)
                     .is_err()
                 {
                     link.discovery_ticket.store(false, Ordering::Release);
+                    link.addresses_after = Some(super::later(now, super::RETRY_FIRST));
                     return;
                 }
             }
@@ -155,6 +209,47 @@ impl Node {
 mod tests {
     use super::*;
     use crate::node::Names;
+
+    #[test]
+    fn shrinking_target_keeps_a_slot_for_the_last_named_peer() {
+        for target in [crate::node::TARGET_PEERS, BULK_PEERS] {
+            for data_links in BULK_PEERS..BLOCK_PEERS {
+                assert_eq!(connection_slots(target, data_links, true), 1);
+                // A pending or connected named peer already covers this need.
+                assert_eq!(connection_slots(target, data_links + 1, false), 0);
+            }
+            assert_eq!(connection_slots(target, BLOCK_PEERS, true), 0);
+            assert_eq!(connection_slots(target, 0, true), target);
+        }
+    }
+
+    #[test]
+    fn a_full_pool_only_yields_failed_idle_slots() {
+        let now = Instant::now();
+        let addr = |port| SocketAddr::from(([127,0,0,1], port));
+        let mut pool = Vec::new();
+        for port in 1..=u16::try_from(REMEMBERED).unwrap() {
+            remember(&mut pool, addr(port), now);
+        }
+        remember(&mut pool, addr(101), now);
+        assert_eq!(pool.len(), REMEMBERED);
+        for (index, candidate) in pool.iter_mut().take(3).enumerate() {
+            candidate.wait = super::super::RETRY_MAX;
+            candidate.state = match index { 0 => Try::Pending, 1 => Try::Connected, _ => Try::Idle };
+        }
+        remember(&mut pool, addr(101), now);
+        assert_eq!(pool.len(), REMEMBERED);
+        assert!(pool.iter().any(|p| p.addr == addr(101) && p.bulk_only));
+        assert!(!pool.iter().any(|p| p.addr == addr(3)));
+        if let Some(rejected) = pool.first_mut() {
+            rejected.state = Try::Idle;
+            rejected.dropped = true;
+        }
+        remember(&mut pool, addr(1), now);
+        remember(&mut pool, addr(102), now);
+        assert!(pool.iter().any(|p| p.addr == addr(1) && p.dropped));
+        assert_eq!(pool.iter().filter(|p| !p.dropped).count(), REMEMBERED);
+    }
 
     #[test]
     fn discovery_gives_existing_sources_time_and_spreads_fallback_requests() {

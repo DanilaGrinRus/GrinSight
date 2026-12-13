@@ -36,6 +36,12 @@ class PackageVersions(unittest.TestCase):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 version(tag)
 
+    def test_android_upgrade_from_test_build_and_published_release(self):
+        self.assertEqual(version("0.5.3A")["android"], 2974)
+        self.assertEqual(version("0.5.3B")["android"], 2994)
+        self.assertLess(version("0.5.3B")["android"], version("0.5.3C")["android"])
+        self.assertLess(version("0.5.3Z")["android"], version("0.5.4")["android"])
+
     def test_each_successor_is_installable_over_every_letter_revision(self):
         tags = (["0.4.8"] + ["0.4.8" + chr(n) for n in range(ord("A"), ord("Z") + 1)]
                 + ["0.4.9", "0.4.99Z", "0.5.0", "0.99.99Z", "1.0.0", "99.99.99Z"])

@@ -19,6 +19,8 @@ mod view;
 struct State {
     status_pending: bool,
     feed_pending: bool,
+    people_pending: bool,
+    people_again: bool,
     feed_loaded_at: u64,
     thread_pending: bool,
     thread_ids: Vec<String>,
@@ -27,6 +29,7 @@ struct State {
     sent_draft: Option<SentDraft>,
     seen: BTreeMap<(String, String), BTreeSet<String>>,
     publication_id: String,
+    last_publish: Option<Value>,
     exchange_loaded_at: u64,
     exchange_snapshot_at: u64,
     markets: Vec<String>,
@@ -210,6 +213,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
             .unwrap_or(true),
     );
     m.set_board_enabled(enabled);
+    // Reading a status cannot grant consent to enable a service.
     let feed_state = if flag(&reply, "feed_others") == m.get_others() {
         match reply.get("feed_read").and_then(Value::as_bool) {
             Some(true) => "ready", Some(false) => "unavailable", None => "loading",
@@ -218,6 +222,8 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     m.set_feed_state(feed_state.into());
     m.set_board_diag(if feed_state == "ready" { SharedString::new() } else { board_diag(reply.get("diag").unwrap_or(&Value::Null)).into() });
     m.set_unseen(if enabled { count(&reply, "unseen") } else { 0 });
+    // 0.5.3B: new replies and an ended publication are notices
+    super::notices::board_unseen(app, m.get_unseen());
     let route = match field(&reply, "route") {
         "tor" => "tor",
         "direct" => "direct",
@@ -229,6 +235,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     }
     m.set_board_route(route.into());
     m.set_direct_allowed(flag(&reply, "direct_allowed"));
+    m.set_board_direct_only(flag(&reply, "direct_only"));
     m.set_board_reason(
         match field(&reply, "reason") {
             "board_direct_relays" => "board_direct_relays",
@@ -267,9 +274,11 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     {
         m.set_publish_state(state.into());
     }
+    super::notices::publication(app);
     if !enabled {
         m.set_reply_notice("".into());
         m.set_external_count(-1);
+        m.set_feed_people(0);
         m.set_feed(model(Vec::new()));
         m.set_personal(model(Vec::new()));
         m.set_compose(false);
@@ -409,6 +418,47 @@ fn check_own_contact(app: &App) {
     );
 }
 
+/// 0.5.3B: the address book reads the people of the board itself, whatever
+/// tab of the board is open (the board's feed is read only while it is
+/// shown): the relays asked again when `ask`, the people of the feed, and
+/// this wallet's own contact, which the feed leaves out.
+pub(super) fn book_people(app: &App, ask: bool) {
+    let m = app.global::<Marketplace>();
+    if !m.get_board_enabled() { return; }
+    let Some(c) = client() else { return };
+    if STATE.with_borrow_mut(|s| {
+        if s.people_pending {
+            s.people_again |= ask;
+            return true;
+        }
+        s.people_pending = true;
+        false
+    }) { return; }
+    spawn(
+        app,
+        move || -> Result<Vec<Listing>, CallError> {
+            if ask {
+                let _ = c.call("host.board.feed", json!({"others": false, "view": "people", "offset": 0, "refresh": true}), QUICK);
+            }
+            let mut people: Vec<Listing> = feed_pages(&c, false, "mine", "my_listings", 120)?
+                .into_iter().filter(|row| row.category == "people").collect();
+            people.extend(feed_pages(&c, false, "people", "listings", 500)?
+                .into_iter().filter(|row| row.category == "people"));
+            Ok(people)
+        },
+        |app, reply| {
+            let again = STATE.with_borrow_mut(|s| {
+                s.people_pending = false;
+                std::mem::take(&mut s.people_again)
+            });
+            if app.global::<Marketplace>().get_board_enabled() {
+                if let Ok(people) = reply { super::address_book::set_people(app, people); }
+                if again { book_people(app, true); }
+            }
+        },
+    );
+}
+
 fn published_contact(items: &[Listing]) -> bool {
     items.iter().any(|row| row.category == "people" && !row.archived && !row.sold)
 }
@@ -457,7 +507,11 @@ fn load_feed(app: &App) {
                                 .unwrap_or_default(),
                         );
                     }
+                    let people = feed.iter().filter(|row| row.category == "people").count();
+                    m.set_feed_people(i32::try_from(people).unwrap_or_default());
                     m.set_feed(model(feed));
+                    // 0.5.3B: the people of the board are shown in the address book window too
+                    super::address_book::refresh(app);
                 }
                 load_contact_updates(app);
             }
@@ -1431,9 +1485,10 @@ pub(super) fn tick(app: &App) {
             m.set_glaux_ready(g.get_enabled() && !g.get_advertise().is_empty());
             let feed_age =
                 unix_now().saturating_sub(STATE.with_borrow(|state| state.feed_loaded_at));
-            // 0.4.9B: since the board sits in a block of the main page its tab stays chosen, so the
-            // feed is re-read only while that page is the one on screen.
-            if m.get_board_enabled() && m.get_tab() != 0 && app.get_page() == 1 && feed_age >= 5 {
+            // A detached board stays visible while the main window changes pages.
+            if m.get_board_enabled() && m.get_tab() != 0
+                && (app.get_page() == 1 || m.get_apart_open()) && feed_age >= 5
+            {
                 load_feed(app);
             }
             if thread_read_on_screen(app) {
@@ -1462,13 +1517,18 @@ pub(super) fn clear(app: &App) {
     m.set_board_route("offline".into());
     m.set_board_phase("off".into());
     m.set_direct_allowed(false);
+    m.set_board_direct_only(false);
     m.set_board_requesting(false);
     m.set_board_worker_busy(false);
     m.set_board_reason("".into());
     m.set_board_error("".into());
     m.set_publish_state("".into());
+    m.set_publish_kind("".into());
+    m.set_retry_text("".into());
+    m.set_publication_token("".into());
     m.set_tab(0);
     m.set_others(false);
+    m.set_feed_people(0);
     m.set_external_count(-1);
     m.set_category("".into());
     m.set_feed(model(Vec::new()));
@@ -1498,8 +1558,20 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
     m.set_board_requesting(true);
     m.set_board_error("".into());
     if publication {
-        STATE.with_borrow_mut(|state| state.publication_id.clear());
+        let fresh = method == "host.board.publish";
+        STATE.with_borrow_mut(|state| {
+            state.publication_id.clear();
+            state.last_publish = fresh.then(|| params.clone());
+        });
+        if fresh {
+            m.set_publish_kind(field(&params, "category").into());
+            m.set_retry_text(format!("{}\n{}", field(&params, "title"), field(&params, "text")).into());
+        } else {
+            m.set_publish_kind(if method == "host.board.extend" { "extend" } else { "withdraw" }.into());
+            m.set_retry_text("".into());
+        }
         m.set_publish_state("working".into());
+        super::notices::publication(app);
     }
     let draft = (method == "host.board.reply").then(|| (
         (field(&params, "id").to_owned(), field(&params, "thread").to_owned()),
@@ -1556,6 +1628,7 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
                     }
                 }
             }
+            super::notices::publication(app);
             tick(app);
             load_feed(app);
             load_thread(app, None);
@@ -1573,6 +1646,10 @@ fn configure(app: &App, which: &str, enabled: bool) {
                 json!({ "enabled": enabled, "confirmed": enabled }),
                 false,
             );
+        }
+        "board-direct-only" if m.get_board_enabled() => {
+            board_call(app, "host.board.configure",
+                json!({"direct_only":enabled, "confirmed":enabled}), false);
         }
         "direct" if m.get_board_enabled() && m.get_board_route() == "direct" => {
             board_call(
@@ -1597,7 +1674,8 @@ fn configure(app: &App, which: &str, enabled: bool) {
             exchange_call(
                 app,
                 "host.exchange.configure",
-                json!({ "enabled": true, "confirmed": true, "direct_only": enabled }),
+                if enabled { json!({ "enabled": true, "confirmed": true, "direct_only": true }) }
+                else { json!({ "enabled": true, "confirmed": true, "direct_allowed": false, "direct_only": false }) },
                 false,
             );
         }
@@ -1605,7 +1683,8 @@ fn configure(app: &App, which: &str, enabled: bool) {
             exchange_call(
                 app,
                 "host.exchange.configure",
-                json!({ "enabled": true, "confirmed": true, "direct_allowed": enabled }),
+                if enabled { json!({ "enabled": true, "confirmed": true, "direct_allowed": true }) }
+                else { json!({ "enabled": true, "confirmed": true, "direct_allowed": false, "direct_only": false }) },
                 false,
             );
         }
@@ -1880,10 +1959,8 @@ fn refresh_exchange(app: &App, manual: bool) {
 
 /// 0.5.1: the exchange is on screen: in the right block or the modules window.
 fn exchange_shown(m: &Marketplace) -> bool {
-    // 0.5.1G: the modules window has its exchange tab again
-    // 0.5.2A: the window of its own shows the board alone; the exchange is
-    // on screen when the modules over the page show it
     m.get_right() == 2 || (m.get_modules_shown() == 2 && m.get_modules_open())
+        || (m.get_apart_open() && m.get_apart_exchange())
 }
 
 fn exchange_call(app: &App, method: &'static str, params: Value, switched_off: bool) {
@@ -2281,11 +2358,10 @@ pub(super) fn wire(app: &App) {
         let m = app.global::<Marketplace>();
         if !m.get_board_enabled() || m.get_names_busy() { return; }
         let Some(c) = client() else { return };
-        let others = m.get_others();
         m.set_names_busy(true);
         spawn(
             &app,
-            move || feed_pages(&c, others, "public", "listings", 500).is_ok(),
+            move || feed_pages(&c, false, "people", "listings", 500).is_ok(),
             |app, _read| {
                 let m = app.global::<Marketplace>();
                 m.set_names_busy(false);
@@ -2333,6 +2409,22 @@ pub(super) fn wire(app: &App) {
             board_call(&app, "host.board.publish", params, true);
         } else {
             m.set_board_error("invalid_listing".into());
+        }
+    });
+    let weak = app.as_weak();
+    m.on_publish_again(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let m = app.global::<Marketplace>();
+        if !m.get_board_enabled() || m.get_board_phase() != "ready" || !matches!(m.get_publish_state().as_str(), "refused" | "unknown") {
+            return;
+        }
+        if let Some(params) = STATE.with_borrow(|s| s.last_publish.clone()) {
+            // Never turn a retry of a Tor publication into permission to use direct transport.
+            if !direct_confirmation(&m, flag(&params, "direct_confirmed")) {
+                m.set_board_error("direct_consent".into());
+                return;
+            }
+            board_call(&app, "host.board.publish", params, true);
         }
     });
     let weak = app.as_weak();

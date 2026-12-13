@@ -13,17 +13,21 @@ impl Node {
             return false;
         };
         let gap_ok = link.last_bulk.is_none_or(|last| now.saturating_duration_since(last) >= REQUEST_GAP);
+        gap_ok && self.bulk_outstanding(link) < crate::schedule::PER_PEER
+    }
+
+    pub(super) fn bulk_outstanding(&self, link: &Link) -> usize {
+        let addr = link.addr;
         let bodies = self.follow.as_ref().map(|f| &f.queue).or(self.prefetched.as_ref())
             .map_or(0, |q| q.outstanding(addr));
         let state = self.fetch.as_ref().map_or(0, |f| f.outstanding(addr))
             .saturating_add(self.rolling.as_ref().map_or(0, |rolling| rolling.outstanding(addr)));
         let discovery = usize::from(link.discovery_ticket.load(Ordering::Acquire));
-        let headers = usize::from(self.asked.is_some_and(|pending| pending.addr == addr)
+        let headers = usize::from(self.requested_headers(addr)
             || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr)));
-        let outstanding = bodies.saturating_add(state).saturating_add(self.old.outstanding(addr))
+        bodies.saturating_add(state).saturating_add(self.old.outstanding(addr))
             .saturating_add(self.history_kernels.outstanding(addr))
-            .saturating_add(discovery).saturating_add(headers);
-        gap_ok && outstanding < crate::schedule::PER_PEER
+            .saturating_add(discovery).saturating_add(headers)
     }
 
     pub(super) fn note_bulk_request(&mut self, addr: SocketAddr) {
@@ -51,9 +55,7 @@ impl Node {
             let link = self.links.swap_remove(at);
             link.peer.stop(why);
         }
-        if self.asked.is_some_and(|asked| asked.addr == addr) {
-            self.asked = None;
-        }
+        self.asked.retain(|request| request.addr != addr);
         if let Some(fetch) = &mut self.fetch {
             fetch.forget(addr);
         }
@@ -71,11 +73,21 @@ impl Node {
             c.dropped = c.dropped || for_good;
             c.next_try = later(now, c.wait);
             c.wait = c.wait.saturating_mul(2).min(RETRY_MAX);
+            if for_good {
+                if let Some(sender) = &self.sender {
+                    sender.reject(addr);
+                }
+            }
         }
     }
 
+    pub(super) fn requested_headers(&self, addr: SocketAddr) -> bool {
+        self.asked.iter().any(|request| request.addr == addr)
+    }
+
     pub(super) fn ask(&mut self, addr: SocketAddr) {
-        if !self.bulk_available(addr, Instant::now())
+        if self.requested_headers(addr) || !headers_due(&self.asked, Instant::now())
+            || !self.bulk_available(addr, Instant::now())
             || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr))
         {
             return;
@@ -102,7 +114,13 @@ impl Node {
             Some(true) => {
                 let now = Instant::now();
                 self.note_bulk_request(addr);
-                self.asked = Some(Pending {
+                let backup = self.asked.iter().any(|p| !p.superseded);
+                for request in &mut self.asked {
+                    request.hedged = true;
+                }
+                self.asked.push(Pending {
+                    hedged: backup,
+                    superseded: false,
                     addr,
                     at: now,
                     last: now,
@@ -117,10 +135,12 @@ impl Node {
 
     /// The answer to the request that is out has ended: note what it was
     /// worth, and let the peer rest if it was worth nothing.
-    pub(super) fn close_request(&mut self) {
-        let Some(pending) = self.asked.take() else {
+    pub(super) fn close_request(&mut self, addr: SocketAddr) {
+        let Some(index) = self.asked.iter().position(|p| p.addr == addr) else { return };
+        let pending = self.asked.swap_remove(index);
+        if pending.superseded && !pending.progress {
             return;
-        };
+        }
         if let Some(link) = self.links.iter_mut().find(|l| l.addr == pending.addr) {
             if pending.progress {
                 link.fruitless = 0;
@@ -177,11 +197,11 @@ impl Node {
             Err(_) => {
                 self.file_trouble = true;
                 // A local write can fail after the peer has answered.
-                if let Some(pending) = self.asked.as_mut().filter(|pending| pending.addr == from) {
+                if let Some(pending) = self.asked.iter_mut().find(|pending| pending.addr == from) {
                     pending.got = pending.got.saturating_add(headers.len());
                     pending.last = Instant::now();
                     if pending.got >= MAX_BATCH {
-                        self.asked = None;
+                        self.asked.retain(|p| p.addr != from);
                     }
                 }
                 if self.chain.switch_pending() && self.switch_retry.is_none() {
@@ -203,7 +223,7 @@ impl Node {
         let mut probe_progress = false;
         if self.point.autonomous()
             && matches!(offered.outcome, Outcome::TooDeep { .. } | Outcome::Detached)
-            && self.asked.is_some_and(|p| p.addr == from)
+            && self.requested_headers(from)
         {
             match self.investigate_fork(from, headers) {
                 Ok(progress) => probe_progress = progress,
@@ -234,6 +254,11 @@ impl Node {
         let selected_progress = matches!(offered.outcome, Outcome::Extended { .. } | Outcome::Switched { .. });
         if selected_progress {
             self.fork_probe = None;
+            if self.requested_headers(from) {
+                for request in &mut self.asked {
+                    request.superseded = request.addr != from;
+                }
+            }
         }
         let progress = selected_progress || probe_progress;
         let mut strikes = 0;
@@ -247,7 +272,7 @@ impl Node {
         }
         let now = Instant::now();
         let mut full = false;
-        if let Some(pending) = self.asked.as_mut().filter(|p| p.addr == from) {
+        if let Some(pending) = self.asked.iter_mut().find(|p| p.addr == from) {
             pending.got = pending.got.saturating_add(headers.len());
             pending.last = now;
             pending.progress = pending.progress || progress;
@@ -255,12 +280,12 @@ impl Node {
         }
         if full {
             // a full answer has more behind it
-            let worth = self.asked.is_some_and(|p| p.progress);
-            self.close_request();
+            let worth = self.asked.iter().any(|p| p.addr == from && p.progress);
+            self.close_request(from);
             if worth && !offered.held {
                 self.ask(from);
             }
-        } else if detached && self.asked.is_none() {
+        } else if detached && self.asked.is_empty() {
             // news that hangs in the air: ask where it comes from
             self.ask(from);
         }
@@ -313,6 +338,7 @@ impl Node {
         let heard = adapter.heard.clone();
         let (events, handshake) = (self.events.clone(), self.handshake.clone());
         let route = self.route.clone();
+        let origin = self.discovery.origin.clone();
         let work = self.our_work().max(1);
         let spawned = thread::Builder::new().name("fly-chain-connect".into()).spawn(move || {
             let peer = route.connect(&addr, CONNECT_TIMEOUT)
@@ -324,9 +350,10 @@ impl Node {
                         .map(Arc::new)
                         .map_err(|e| handshake_error(&e).to_string())
                 });
-            let _ = events.send(Event::Connected { addr, peer, ticket, heard });
+            let _ = events.send(Event::Connected { origin, addr, peer, ticket, heard });
         });
         if let Some(c) = self.candidate(addr) {
+            c.dialing_since = spawned.is_ok().then(Instant::now);
             c.state = if spawned.is_ok() { Try::Pending } else { Try::Idle };
         }
     }

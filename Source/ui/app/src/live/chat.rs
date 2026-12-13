@@ -166,6 +166,7 @@ pub(super) fn acknowledge_display(app: &App, viewport: &crate::ui::ChatRead<'_>,
         Some((index, i32::try_from(mark.summary.saturating_sub(mark.displayed)).unwrap_or(i32::MAX)))
     });
     if let Some((index, unread)) = update {
+        notices::displayed(app, key, count, unread);
         let rows = app.get_contacts();
         if let Some(mut row) = rows.row_data(index) {
             row.unread = unread;

@@ -47,7 +47,7 @@ pub(super) struct Service {
     waiting: BTreeMap<String, Got>,
 }
 
-fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
+pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     let name: String = instance.iter().map(|byte| format!("{byte:02x}")).collect();
     profile.join(format!("senders-{name}"))
 }

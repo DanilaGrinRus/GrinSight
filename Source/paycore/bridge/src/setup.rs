@@ -2,6 +2,12 @@
 //! Methods of `Bridge`, moved out of lib.rs unchanged (0.5.3).
 
 use super::*;
+use fly_paycore_mailbox::{invitation_frame, Invitation, InvitationBatch, INVITATION_PREFIX, MAX_INVITATIONS};
+
+fn valid_invitation(text: &str) -> bool {
+    invitation_frame(text) && text.strip_prefix(INVITATION_PREFIX)
+        .is_some_and(|body| serde_json::from_str::<Value>(body).is_ok_and(|v| v.is_object()))
+}
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Wrap a core the host has opened.
@@ -116,6 +122,28 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
     }
 
+    /// Host-only conversation requests, via the existing Nostr chat route.
+    /// An unknown key must never select GlauxMail, update contacts or enter
+    /// the ordinary message/payment journal. No corresponding RPC exists.
+    pub fn invitation_step(
+        &mut self,
+        listen: bool,
+        outgoing: Option<Invitation>,
+    ) -> Result<InvitationBatch, String> {
+        if outgoing.as_ref().is_some_and(|(_, text)| !valid_invitation(text)) {
+            return Err("invalid conversation request".into());
+        }
+        let sending = outgoing.is_some();
+        let mailbox = self.mailboxes.nostr.as_mut().ok_or("Nostr is unavailable")?;
+        let (accepted, mut incoming) = mailbox.invitation_step(listen, outgoing)?;
+        if (accepted && !sending) || (!listen && !incoming.is_empty()) || incoming.len() > MAX_INVITATIONS {
+            return Err("invalid invitation reply".into());
+        }
+        // A malformed sender cannot suppress other senders' valid requests.
+        incoming.retain(|(_, text)| valid_invitation(text));
+        Ok((accepted, incoming))
+    }
+
     /// Give the session an independent GlauxMail transport.
     pub fn set_glaux_mailbox(&mut self, mailbox: Box<dyn ports::GlauxControl>) {
         self.mailboxes.glaux = Some(mailbox);
@@ -165,15 +193,22 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.message_wait.clear();
     }
 
-    pub(crate) fn reconfigure_network(
-        &mut self,
-        install: impl FnOnce() -> std::io::Result<()>,
-    ) -> std::io::Result<()> {
+    fn suspend_chain(&mut self) {
         self.at_tip = false;
         self.awaiting_chain_anchor = false;
         self.chain_sync_tail = None;
         if let Some(feed) = self.feed.as_mut() {
             feed.suspend_network();
+        }
+    }
+
+    pub(crate) fn reconfigure_network(
+        &mut self,
+        keep_chain: bool,
+        install: impl FnOnce() -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        if !keep_chain {
+            self.suspend_chain();
         }
         self.stop_nostr();
         self.suspend_onion_network();
@@ -181,6 +216,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             glaux.suspend_network();
         }
         let result = install();
+        if result.is_ok() {
+            // As on unlock, the mailbox must see the address starting Tor.
+            self.resume_onion_network();
+        } else if keep_chain {
+            self.suspend_chain();
+        }
         self.start_nostr();
         self.update_glaux_contacts();
         result

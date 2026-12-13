@@ -387,6 +387,49 @@ fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dy
 }
 
 #[test]
+fn hiding_gate_instructions_keeps_the_memo_and_fee_guard() -> Result<(), Box<dyn std::error::Error>> {
+    let screen = Screen::new()?;
+    let app = screen.show(false, 1000, 1800)?;
+    slint::select_bundled_translation("")?;
+    crate::live::wire_test_send_amounts(&app);
+    app.set_send_to(-1);
+    app.set_balance("10.00".into());
+    app.set_send_amount("1".into());
+    app.set_send_auto_fee(true);
+    app.set_send_includes_fee(true);
+    screen.draw(1000, 1800);
+    let toggle = || element(&app, "SendSheet::memo-toggle");
+    toggle()?.invoke_accessible_default_action();
+    screen.draw(1000, 1800);
+    let field = ElementHandle::find_by_accessible_label(&app, "Your MEMO on Gate")
+        .find(|e| e.accessible_role() == Some(AccessibleRole::TextInput))
+        .ok_or("MEMO input missing")?;
+    field.mock_single_click(slint::platform::PointerEventButton::Left);
+    let window = screen.window.window();
+    for digit in ["0", "3"] {
+        window.dispatch_event(WindowEvent::KeyPressed { text: digit.into() });
+        window.dispatch_event(WindowEvent::KeyReleased { text: digit.into() });
+    }
+    assert_eq!(app.get_send_amount(), "1.03");
+    assert!(!app.get_send_auto_fee() && !app.get_send_includes_fee());
+    toggle()?.invoke_accessible_default_action();
+    screen.draw(1000, 1800);
+    let ready = || element(&app, "SendSheet::prepare-payment").map(|b| b.accessible_enabled());
+    app.set_send_quote_ready(true);
+    assert_eq!(ready()?, Some(true));
+    assert_eq!(element(&app, "SendSheet::send-share-ten")?.accessible_enabled(), Some(false));
+    app.set_send_amount("1.30".into());
+    app.set_send_quote_ready(true);
+    assert_eq!(ready()?, Some(false));
+    app.set_send_amount("1.03".into());
+    app.set_send_includes_fee(true);
+    app.set_send_quote_ready(true);
+    assert_eq!(ready()?, Some(false));
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn typing_and_share_controls_fill_the_amount_without_submitting() -> Result<(), Box<dyn std::error::Error>> {
     use slint::platform::PointerEventButton;
     use std::cell::Cell;
@@ -414,10 +457,27 @@ fn typing_and_share_controls_fill_the_amount_without_submitting() -> Result<(), 
     view.dispatch_event(WindowEvent::PointerMoved { position });
     view.dispatch_event(WindowEvent::PointerPressed { position, button });
     view.dispatch_event(WindowEvent::PointerReleased { position, button });
-    for letter in "0,1325124855".chars() {
-        let text: SharedString = letter.to_string().into();
+    let type_text = |text: SharedString| {
         view.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
         view.dispatch_event(WindowEvent::KeyReleased { text });
+    };
+    let backspace = || type_text(slint::platform::Key::Backspace.into());
+    for (language, prefix) in [("ru", "0,"), ("en", "0.")] {
+        app.global::<Settings>().set_language(language.into());
+        type_text("0".into());
+        assert_eq!(app.get_send_amount().as_str(), prefix);
+        app.invoke_send_quote();
+        assert!(!app.get_send_quote_ready() && app.get_send_quote_note().is_empty());
+        type_text("5".into());
+        assert_eq!(app.get_send_amount().as_str(), format!("{prefix}5"));
+        backspace();
+        backspace();
+        assert_eq!(app.get_send_amount().as_str(), "0");
+        backspace();
+        assert!(app.get_send_amount().is_empty());
+    }
+    for letter in "0,1325124855".chars() {
+        type_text(letter.to_string().into());
     }
     assert_eq!(app.get_send_amount().as_str(), "0,132512485");
 

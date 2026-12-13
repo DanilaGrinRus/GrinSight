@@ -445,10 +445,22 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.identity_json()
             }
             "paycore.identity.import" => {
+                use subtle::ConstantTimeEq;
+
                 let before = self.core.identity().map(|i| i.public);
                 let secret = fly_paycore_wallet::nsec_decode(p.text("nsec")?)
                     .map_err(|_| bad_params("nsec"))?;
-                self.core.identity_import(&secret, p.flag("replace")?)?;
+                let replace = p.flag("replace")?;
+                match self.core.identity_import(&secret, replace) {
+                    Ok(_) => {}
+                    // An authorised retry of a backup must not rotate the identity.
+                    // Equal x-only public keys alone do not imply equal store keys.
+                    Err(CoreError::Conflict) if replace && self.core.identity_secret()
+                        .is_some_and(|active| bool::from(active.as_slice().ct_eq(secret.as_slice()))) => {
+                        return self.identity_json();
+                    }
+                    Err(e) => return Err(e.into()),
+                }
                 if before != self.core.identity().map(|i| i.public) {
                     self.phrases = contact_phrase::Phrases::default();
                     self.restart_transport();
@@ -469,7 +481,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     .contacts()
                     .iter()
                     .map(|c| {
-                        Ok(json!({
+                        let mut record = json!({
                             "key": hex(&c.key),
                             "npub": if c.glaux_invite.is_none() { Some(fly_paycore_wallet::npub_encode(&c.key)?) } else { None },
                             "transport": if c.glaux_invite.is_some() { "glaux" } else { "nostr" },
@@ -479,7 +491,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "phrase": self.contact_phrase_state(&c.key, c.address.is_some(), c.glaux_invite.is_none(), now),
                             // K199: the owner compared the check code with this contact
                             "checked": c.checked,
-                        }))
+                        });
+                        if self.core.contact_from_request(&c.key) {
+                            if let Some(fields) = record.as_object_mut() {
+                                fields.insert("chat_only".into(), Value::Bool(true));
+                            }
+                        }
+                        Ok(record)
                     })
                     .collect::<Result<Vec<Value>, Fail>>()?;
                 Ok(json!({ "contacts": list }))
@@ -522,7 +540,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     return Ok(json!({"added": false}));
                 }
                 let before = self.contact_keys();
-                if self.mailboxes.glaux_keys.contains(&key) {
+                if adding && p.flag("chat_only")? {
+                    self.core.contact_add_from_request(key, name, address)?;
+                } else if self.mailboxes.glaux_keys.contains(&key) {
                     self.core.contact_edit_glaux(key, name, address)?;
                 } else {
                     self.core.contact_set(key, name, address)?;
@@ -535,6 +555,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "paycore.messages.send" => {
                 let to = p.bytes::<32>("key")?;
                 let text = p.text("text")?.to_string();
+                if fly_paycore_mailbox::reserved_invitation(&text) {
+                    return Err(CoreError::Refused("reserved conversation request").into());
+                }
                 if text.starts_with(contact_phrase::PREFIX) {
                     return Err(CoreError::Refused("reserved contact comparison message").into());
                 }
@@ -563,7 +586,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         Some("in") => false,
                         _ => return Err(bad_params("dir")),
                     };
-                    if text.starts_with(contact_phrase::PREFIX) {
+                    if text.starts_with(contact_phrase::PREFIX) || fly_paycore_mailbox::reserved_invitation(text) {
                         continue;
                     }
                     if self.core.message_archive(with, id, out, text, at)? { added = added.saturating_add(1); } else { kept = kept.saturating_add(1); }
@@ -662,10 +685,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 if !p.0.contains_key("enabled") { return Err(bad_params("enabled")); }
                 let advertise = if p.0.contains_key("advertise") { p.text("advertise")? } else { "" };
                 // 0.5.2: the owner's consent to run beside Tor comes with the request that needs it
-                if p.0.contains_key("beside_tor") {
-                    mailbox.set_beside_tor(p.flag("beside_tor")?).map_err(|why| fail(-32035, "glaux_refused", &why))?;
-                }
-                mailbox.configure(p.flag("enabled")?, p.text("listen")?, advertise)
+                let beside = p.0.contains_key("beside_tor").then(|| p.flag("beside_tor")).transpose()?;
+                mailbox.configure_listener(p.flag("enabled")?, p.text("listen")?, advertise, beside)
                     .map_err(|why| fail(-32035, "glaux_refused", &why))?;
                 Ok(mailbox.status())
             }
@@ -804,6 +825,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 // goes back the way the payment came
                 let id = p.bytes::<32>("id")?;
                 let text = p.text("slate")?;
+                if fly_paycore_mailbox::reserved_invitation(text) {
+                    return Err(bad_params("slate"));
+                }
                 if !self.mailboxes.running() { return Err(no_mailbox()); }
                 let mailbox = self.mailboxes.for_reply(&id)
                     .map_err(|reason| fail(-32035, "incoming_unavailable", &reason))?;

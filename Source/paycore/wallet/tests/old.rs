@@ -494,6 +494,108 @@ fn a_restored_wallet_finds_what_the_seed_holds() -> TestResult {
     Ok(())
 }
 
+/// 0.5.2 drew the full 32 bits for a branch. A wallet listing accounts
+/// shows m/0/0/3801014264 as the parent, not the complete output path.
+#[test]
+fn a_self_payment_on_a_32_bit_branch_survives_reopen_and_full_search() -> TestResult {
+    use fly_paycore_store::Store;
+    const BRANCH: u32 = 3_801_014_264;
+    net();
+    let sim = Sim::new();
+    // Reproduce the Init frame of 0.5.2. New journals draw only 31 bits.
+    let mut store = Store::create(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id()).checked()?;
+    let init = serde_json::json!({"Init": {
+        "account": 0, "branch": BRANCH, "archive_conflict_undo": true, "archive_instances": true
+    }});
+    store.commit_sealed(fly_paycore_wallet::KIND_EVENT, &serde_json::to_vec(&init).checked()?).checked()?;
+    drop(store);
+    let mut wallet = open(&sim, 1)?;
+    assert_eq!(wallet.branches().peek(), Some((BRANCH, 0)));
+    assert!(!wallet.standard_keys_ready());
+
+    let mut world = World::new();
+    let other = Sim::new();
+    let mut sender = create(&other, 2)?;
+    world.block(&[(2, 8 * GRIN, false)], &[])?;
+    world.empty(MATURITY)?;
+    world.feed(&mut sender)?;
+    world.feed(&mut wallet)?;
+    let incoming = sender.send_prepare(5 * GRIN, 0, None, false).checked()?;
+    let reply = wallet.receive_draft(&incoming.s1, None).checked()?;
+    world.mine_tx(&sender.send_finalize(&incoming.op, &reply).checked()?.tx)?;
+    world.empty(MATURITY)?;
+    world.feed(&mut wallet)?;
+    assert_eq!(wallet.balance().spendable, 5 * GRIN);
+    assert_eq!(wallet.branches().peek(), Some((BRANCH, 1)));
+
+    // Spend the incoming output. Both the payment and its change are ours.
+    let p = wallet.send_prepare(2 * GRIN, 0, None, false).checked()?;
+    let reply = wallet.receive_draft(&p.s1, None).checked()?;
+    let tx = wallet.send_finalize(&p.op, &reply).checked()?;
+    // A signed self-payment is not necessarily mined. The whole input,
+    // not just the amount, stays reserved across a restart and rescan.
+    drop(wallet);
+    let mut wallet = open(&sim, 1)?;
+    wallet.old_search_start().checked()?;
+    world.search(&mut wallet, world.height)?;
+    assert_eq!(wallet.send_status(&p.op), Some(SendStatus::Finalized));
+    assert_eq!((wallet.balance().spendable, wallet.balance().reserved), (0, 5 * GRIN));
+    let made = world.mine_tx(&tx.tx)?;
+    let mut paths = Vec::new();
+    let keychain = kc(1)?;
+    for output in world.outs.iter().filter(|o| made.contains(&o.commit)) {
+        let owned = fly_paycore_keys::scan::rewind(&keychain, output.commit, output.proof).checked()?.checked()?;
+        let parent = grin_wallet_libwallet::output_parent_key_id(&owned.key_id);
+        assert_eq!(parent.to_bip_32_string(), "m/0/0/3801014264");
+        paths.push(owned.path.checked()?);
+    }
+    paths.sort();
+    assert_eq!(paths, [1, 2].map(|index| KeyPath::Branch { account: 0, branch: BRANCH, index }));
+    world.empty(MATURITY)?;
+    world.feed(&mut wallet)?;
+    assert_eq!(wallet.send_status(&p.op), Some(SendStatus::Confirmed));
+    let expected = 5 * GRIN - fin_fee(&wallet, &p.op)?;
+    assert_eq!(wallet.balance().spendable, expected);
+    let outputs = held(&wallet);
+    assert_eq!(outputs.len(), 2);
+    drop(wallet);
+
+    let mut reopened = open(&sim, 1)?;
+    assert_eq!(held(&reopened), outputs);
+    assert_eq!(reopened.balance().spendable, expected);
+    assert_eq!(reopened.balance().reserved, 0);
+    assert!(reopened.standard_keys_settle().checked()?);
+    // The device missed 11,761 blocks. Use the wallet's gap recovery
+    // path and the same verified unspent set as a fresh restore.
+    world.empty(11_761)?;
+    reopened.chain_reanchor(world.height, world.hash(world.height)?).checked()?;
+    let clean = Sim::new();
+    let mut restored = create(&clean, 1)?;
+    restored.chain_reanchor(world.height, world.hash(world.height)?).checked()?;
+    for w in [&mut reopened, &mut restored] {
+        w.old_search_start().checked()?;
+        world.search(w, world.height)?;
+        assert_eq!(held(w), outputs);
+        assert_eq!(w.balance().spendable, expected);
+    }
+
+    // A clean restore can sign with both old keys and move to a standard one.
+    assert!(restored.standard_keys_settle().checked()?);
+    let (p, amount, fee, count) = restored.collect_prepare(None, false, 100).checked()?;
+    assert_eq!((count, amount + fee), (2, expected));
+    let reply = restored.receive_draft(&p.s1, None).checked()?;
+    let collected = restored.send_finalize(&p.op, &reply).checked()?;
+    world.mine_tx(&collected.tx)?;
+    let output = world.outs.last().checked()?.clone();
+    let owned = fly_paycore_keys::scan::rewind(&keychain, output.commit, output.proof).checked()?.checked()?;
+    assert_eq!(grin_wallet_libwallet::output_parent_key_id(&owned.key_id).to_bip_32_string(), "m/0/0");
+    world.empty(MATURITY)?;
+    world.feed(&mut restored)?;
+    assert_eq!(held(&restored), [(output.commit.0, amount)]);
+    assert_eq!(restored.balance().spendable, amount);
+    Ok(())
+}
+
 /// A piece says what is unspent after one block. It is taken only by a
 /// wallet that stands at that very block, as the piece that is next, and
 /// only if it reaches the blocks the wallet has. A refused piece changes

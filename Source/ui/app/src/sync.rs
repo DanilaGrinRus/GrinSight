@@ -230,6 +230,8 @@ pub(crate) struct Facts {
     pub chain: Part,
     pub checkpoint: crate::live::checkpoint::Summary,
     pub transport: Part,
+    /// Empty and unknown values use the legacy joint health indication.
+    pub problem_channel: String,
     /// A failed write when trying to enable unattended receive by default.
     pub auto_receive_error: String,
     pub wallet_info_answered: bool,
@@ -428,6 +430,22 @@ fn phase_words(part: &Part) -> (String, i32) {
         (fill(tr("{} · started {} times", "{} · запусков: {}"), &[word, &part.starts.to_string()]), tone.max(if part.phase == "ready" { 1 } else { 2 }))
     } else {
         (word.into(), tone)
+    }
+}
+
+impl Facts {
+    pub(crate) fn payment_hindered(&self) -> bool {
+        !self.transport.problem.is_empty() && self.problem_channel != "chat"
+    }
+
+    fn chat_hindered(&self) -> bool {
+        !self.transport.problem.is_empty() && self.problem_channel != "payments"
+    }
+
+    pub(crate) fn tor_delivery_failed(&self) -> bool {
+        self.answered && !self.tor_off && !self.nostr_off && !self.direct_chat && !self.socks_chat
+            && self.transport.configured && self.transport.phase != "ready"
+            && self.transport.problem.is_empty() && self.onion.phase == "failed"
     }
 }
 
@@ -960,8 +978,8 @@ pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), (String, bo
         (tr("Messages (Nostr): switched off — payments to contacts go by hand", "Сообщения (Nostr): выключены — платежи контактам передаются вручную"), false)
     } else if (f.direct_chat || f.socks_chat) && f.answered {
         match f.transport.phase.as_str() {
-            "ready" if f.socks_chat && f.transport.problem.is_empty() => ("SOCKS5", true),
-            "ready" if f.transport.problem.is_empty() => (tr("Chat service ready. Direct connections expose your IP to the relay.", "Служба чата готова. При прямом подключении релей видит ваш IP."), true),
+            "ready" if f.socks_chat && !f.chat_hindered() => ("SOCKS5", true),
+            "ready" if !f.chat_hindered() => (tr("Chat service ready. Direct connections expose your IP to the relay.", "Служба чата готова. При прямом подключении релей видит ваш IP."), true),
             "none" => (tr("Create a message key under My details to start chat.", "Для переписки создайте ключ сообщений в «Моих реквизитах»."), false),
             "starting" if f.socks_chat => ("SOCKS5…", false),
             _ if f.socks_chat => (tr("Check the relay list and proxy address (IP:port).", "Проверьте список релеев и адрес прокси (IP:порт)."), false),
@@ -976,7 +994,7 @@ pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), (String, bo
         (tr("Tor for messages: not set up — payments go by hand", "Tor для сообщений: не настроен — платежи передаются вручную"), false)
     } else {
         match f.transport.phase.as_str() {
-            "ready" if f.transport.problem.is_empty() => (tr("Chat service ready. Messages use Tor.", "Служба чата готова. Сообщения идут через Tor."), true),
+            "ready" if !f.chat_hindered() => (tr("Chat service ready. Messages use Tor.", "Служба чата готова. Сообщения идут через Tor."), true),
             "ready" => (tr("Tor for messages: connected, but delivery is hindered — see Problems", "Tor для сообщений: подключён, но доставке что-то мешает — см. «Неполадки»"), false),
             "starting" => (tr("Tor for messages: connecting…", "Tor для сообщений: подключается…"), false),
             // no message key yet: there is nothing to start it for, and nothing is wrong
@@ -1085,6 +1103,10 @@ pub(crate) fn nostr_lamp(f: &Facts) -> Lamp {
     match f.transport.phase.as_str() {
         "ready" if f.transport.problem.is_empty() => (1, tr("working", "работает"),
             tr("The message service is ready.", "Служба сообщений готова.")),
+        "ready" if f.problem_channel == "payments" => (2, tr("hindered", "с помехами"),
+            tr("Payment delivery is affected. See Problems for details.", "Проблема с доставкой платежей. Подробности в «Неполадках».")),
+        "ready" if f.problem_channel == "chat" => (2, tr("hindered", "с помехами"),
+            tr("Chat delivery is affected. See Problems for details.", "Проблема с доставкой сообщений. Подробности в «Неполадках».")),
         "ready" => (2, tr("hindered", "с помехами"),
             tr("Message delivery is hindered. See Problems for the cause.",
                "Доставке сообщений что-то мешает. Причина указана в «Неполадках».")),
@@ -2543,6 +2565,19 @@ mod lamp_tests {
                 assert!(!word.is_empty() && hint.len() > word.len(), "{word}: a hint for every case");
             }
         }
+    }
+
+    #[test]
+    fn relay_problems_preserve_the_other_channel() {
+        let mut facts = Facts::default();
+        facts.transport.problem = "unreachable".into();
+        assert!(facts.chat_hindered() && facts.payment_hindered());
+        facts.problem_channel = "chat".into();
+        assert!(facts.chat_hindered() && !facts.payment_hindered());
+        facts.problem_channel = "payments".into();
+        assert!(!facts.chat_hindered() && facts.payment_hindered());
+        facts.transport.problem.clear();
+        assert!(!facts.chat_hindered() && !facts.payment_hindered());
     }
 
     #[test]

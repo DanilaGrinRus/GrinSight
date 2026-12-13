@@ -33,6 +33,8 @@ const LOOK_BUDGET: Duration = Duration::from_secs(5);
 /// that was just added takes longer than five seconds to come up.
 const FEED_BUDGET_TOR: Duration = Duration::from_secs(20);
 const WRITE_BUDGET: Duration = Duration::from_secs(7);
+// 0.5.3B: a publication answers within this, under the pipe's 45 s
+const PUBLISH_BUDGET: Duration = Duration::from_secs(38);
 /// 0.5.2B: how long a relay's last answer to the feed stands in for it.
 const ANSWER_KEPT: Duration = Duration::from_secs(3600);
 const MAX_REPLY: usize = 4096;
@@ -142,6 +144,9 @@ fn client(tor: Option<&fly_tor::SharedTor>) -> Client {
 
 impl Board {
     async fn start(config: Config) -> Result<Self, &'static str> {
+        if config.backup_only && !matches!(config.route, Route::Tor { .. }) {
+            return Err("board_backup_route");
+        }
         if config.data_dir.is_empty() || !Path::new(&config.data_dir).is_absolute()
             || config.chat_relays.len() > MAX_RELAYS || config.direct_relays.len() > MAX_RELAYS
             || config.tor_relays.len() > MAX_RELAYS
@@ -175,14 +180,28 @@ impl Board {
         // Exercise the regular SDK and host pipe while keeping every test connection on loopback.
         #[cfg(feature = "loopback-test")]
         let relays = {
-            let executable = std::env::current_exe().map_err(|_| "board_test_port")?;
-            let port = std::fs::read_to_string(executable.with_file_name("board-test-port")).ok()
-                .and_then(|raw| raw.trim().parse::<std::num::NonZeroU16>().ok()).ok_or("board_test_port")?;
+            // Unit tests each reserve their own local port. Only a separate
+            // board process uses the port supplied by its integration runner.
+            #[cfg(test)]
+            let port = match config.direct_relays.as_slice() {
+                [url] => url.strip_prefix("wss://localhost:")
+                    .and_then(|raw| raw.parse::<std::num::NonZeroU16>().ok()),
+                _ => None,
+            };
+            #[cfg(not(test))]
+            let port = {
+                let executable = std::env::current_exe().map_err(|_| "board_test_port")?;
+                std::fs::read_to_string(executable.with_file_name("board-test-port")).ok()
+                    .and_then(|raw| raw.trim().parse::<std::num::NonZeroU16>().ok())
+            };
+            let port = port.ok_or("board_test_port")?;
             vec![format!("ws://127.0.0.1:{port}")]
         };
         let read = client(tor.as_ref());
         let interact = client(tor.as_ref());
-        Self::add_relays(&read, &interact, &relays).await;
+        if !config.backup_only {
+            Self::add_relays(&read, &interact, &relays).await;
+        }
         let now = Instant::now();
         Ok(Self {
             config, read, interact, record, coordinate, pages: Vec::new(),
@@ -279,6 +298,9 @@ impl Board {
     }
 
     async fn publish(&mut self, update: ListingEdit) -> Response {
+        // 0.5.3B: the whole call has CALL_BUDGET (45 s) in the pipe; the
+        // tries below stop in time to answer within it
+        let deadline = Instant::now().checked_add(PUBLISH_BUDGET);
         let ListingEdit { edit,key,identifier,draft,locale,published_at,previous } = update;
         let Some(keys) = keys(&key) else { return error(ErrorCode::BadRequest) };
         let now = Timestamp::now().as_secs();
@@ -299,26 +321,48 @@ impl Board {
         } else {
             None
         };
-        self.interact.connect().await;
-        // over Tor a circuit to each relay takes a while: a listing sent when
-        // only the first relay is up would reach only the readers of that one
+        // The two events share one pipe deadline. Keep time for the sold listing.
+        let first = first_deadline(deadline, deletion.is_some());
         let wait = match self.config.route { Route::Tor { .. } => FEED_BUDGET_TOR, Route::Direct => LOOK_BUDGET };
-        self.interact.wait_for_connection(wait).await;
+        let budget = remaining(first).saturating_sub(WRITE_BUDGET).min(wait);
+        if !budget.is_zero() {
+            let _ = tokio::time::timeout(budget, async {
+                self.interact.connect().await;
+                self.interact.wait_for_connection(budget).await;
+            }).await;
+        }
         let deletion = match deletion {
-            Some(event) => Some(self.send_everywhere(event).await),
+            Some(event) => Some(self.send_everywhere(event, first).await),
             None => None,
         };
-        let status = self.send_everywhere(event).await;
+        let status = self.send_everywhere(event, deadline).await;
         Response::Published { status, deletion, listing: view }
     }
 
     /// 0.5.2B: sends to every relay; those that did not take the event are
     /// tried again later. Accepted when at least one relay took it.
-    async fn send_everywhere(&mut self, event: Event) -> Delivery {
-        let relays: BTreeSet<RelayUrl> = self.interact.relays().await.into_keys().collect();
-        let taken = send_output(&self.interact, &event).await;
+    /// Bound all attempts, including setup. A fast refusal must not spin.
+    async fn send_everywhere(&mut self, event: Event, deadline: Option<Instant>) -> Delivery {
+        let mut taken = BTreeSet::new();
+        let mut required = None;
+        let _ = tokio::time::timeout(remaining(deadline), async {
+            required = Some(self.interact.relays().await.len());
+            for attempt in 0..=2 {
+                if attempt > 0 {
+                    let pause = Duration::from_secs(1 << attempt);
+                    if remaining(deadline) < pause + WRITE_BUDGET { break; }
+                    tokio::time::sleep(pause).await;
+                    self.interact.connect().await;
+                    let wait = remaining(deadline).saturating_sub(WRITE_BUDGET).min(LOOK_BUDGET);
+                    if !wait.is_zero() { self.interact.wait_for_connection(wait).await; }
+                }
+                if remaining(deadline).is_zero() { break; }
+                taken = send_output(&self.interact, &event).await;
+                if !taken.is_empty() { break; }
+            }
+        }).await;
         let status = if taken.is_empty() { Delivery::Unknown } else { Delivery::Accepted };
-        if taken.len() < relays.len() {
+        if taken.is_empty() || required.is_none_or(|count| taken.len() < count) {
             self.resend.retain(|item| item.event.id != event.id);
             let now = Instant::now();
             self.resend.push(Resend { event, taken, tries: 0, next: now.checked_add(RESEND_FIRST).unwrap_or(now) });
@@ -333,11 +377,15 @@ impl Board {
         if !self.resend.iter().any(|item| item.next <= now) { return; }
         let relays: BTreeSet<RelayUrl> = self.interact.relays().await.into_keys().collect();
         self.interact.connect().await;
+        // The whole retry queue shares one write budget. A slow relay must
+        // not make a feed call wait for 32 consecutive seven-second writes.
+        let deadline = now.checked_add(WRITE_BUDGET);
         let mut kept = Vec::new();
         for mut item in std::mem::take(&mut self.resend) {
-            if item.next <= now {
+            let left = remaining(deadline);
+            if item.next <= now && !left.is_zero() {
                 let missing: Vec<RelayUrl> = relays.difference(&item.taken).cloned().collect();
-                if let Ok(Ok(output)) = tokio::time::timeout(WRITE_BUDGET, self.interact.send_event_to(missing, &item.event)).await {
+                if let Ok(Ok(output)) = tokio::time::timeout(left, self.interact.send_event_to(missing, &item.event)).await {
                     if output.val == item.event.id { item.taken.extend(output.success); }
                 }
                 item.tries = item.tries.saturating_add(1);
@@ -504,6 +552,9 @@ impl Board {
     }
 
     async fn handle(&mut self, request: Request) -> Response {
+        if self.config.backup_only && !matches!(request, Request::BackupRead { .. } | Request::BackupWrite { .. }) {
+            return error(ErrorCode::Unavailable);
+        }
         match request {
             Request::Feed { others, offset } => self.feed(others, offset).await,
             Request::Publish { edit, key, identifier, draft, locale, published_at, previous_created_at, direct_confirmed } => {
@@ -656,6 +707,24 @@ fn valid_message(message: &Message) -> bool {
         MessageKind::ContactCard => message.text.starts_with("grinsight:contact?"),
         MessageKind::GlauxOffer => fly_paycore_board_pipe::board_invite_format(&message.text),
     }
+}
+
+fn remaining(deadline: Option<Instant>) -> Duration {
+    deadline.map_or(Duration::ZERO, |at| at.saturating_duration_since(Instant::now()))
+}
+
+fn first_deadline(end: Option<Instant>, withdrawal: bool) -> Option<Instant> {
+    if withdrawal { end.and_then(|at| at.checked_sub(WRITE_BUDGET)) } else { end }
+}
+
+#[test]
+fn withdrawal_preserves_time_for_the_listing() {
+    let now = Instant::now();
+    let end = now.checked_add(PUBLISH_BUDGET);
+    assert_eq!(first_deadline(end, true), now.checked_add(PUBLISH_BUDGET - WRITE_BUDGET));
+    assert_eq!(first_deadline(end, false), end);
+    assert!(remaining(Some(now)).is_zero());
+    assert!(remaining(None).is_zero());
 }
 
 /// 0.5.2B: the relays that took an event.

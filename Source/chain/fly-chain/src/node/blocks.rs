@@ -190,15 +190,12 @@ impl Node {
         self.leave(source, true, "an invalid block");
     }
 
-    /// How many peers to keep connected now. More while there is much to
-    /// fetch; those connected for that are not sent away afterwards, but
-    /// when they go they are not replaced.
+    /// Only increase the Android target for a long catch-up.
     pub(super) fn target_peers(&self, now: Instant) -> usize {
         let collecting = self.fetch.as_ref().is_some_and(|fetch| !fetch.complete());
-        let tip = self.chain.tip().height;
-        let behind = self.follow.as_ref().is_some_and(|follow| follow.header().height.saturating_add(crate::follow::WINDOW) < tip);
-        if behind {
-            BLOCK_PEERS
+        let lag = self.follow.as_ref().map_or(0, |f| self.chain.tip().height.saturating_sub(f.header().height));
+        if lag > crate::follow::WINDOW {
+            if cfg!(target_os = "android") && lag <= 256 { BULK_PEERS } else { BLOCK_PEERS }
         } else if collecting || self.old.wanted(now) || self.history_kernels.active(now) || self.transfer_run.is_some() {
             BULK_PEERS
         } else {

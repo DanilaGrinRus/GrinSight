@@ -59,10 +59,17 @@ pub struct TorSet {
     off: std::sync::atomic::AtomicBool,
     /// Grows with every change of the bridges the host is told of.
     turn: std::sync::atomic::AtomicU64,
+    /// Service and chain restarts differ when a temporary feed is promoted.
+    chain_turn: std::sync::atomic::AtomicU64,
     /// Native applications use an explicit route independently of old switches.
     route: Mutex<Option<Route>>,
     /// Does not authorize transactions or any of the other network ports.
-    temporary_sync: std::sync::atomic::AtomicBool,
+    temporary_sync: Mutex<Option<std::time::Instant>>,
+    /// 0.5.3B: the Tor of the address has come up on the bridges as they are
+    /// now; the messages start after it, not beside it
+    up: std::sync::atomic::AtomicBool,
+    /// 0.5.3B: an address's Tor runs in this host: there is a Tor to wait for
+    onion: std::sync::atomic::AtomicBool,
 }
 
 impl TorSet {
@@ -78,24 +85,72 @@ impl TorSet {
         self.route.lock().unwrap_or_else(|error| error.into_inner()).as_ref().map(|route| route.way)
     }
 
+    /// 0.5.3B: whether Tor has come up on the route as it is now.
+    pub(crate) fn tor_up(&self) -> bool {
+        self.up.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub(crate) fn set_tor_up(&self, up: bool) {
+        self.up.store(up, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// 0.5.3B: whether an address's Tor runs to be waited for.
+    pub(crate) fn onion_runs(&self) -> bool {
+        self.onion.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub(crate) fn set_onion_runs(&self, runs: bool) {
+        self.onion.store(runs, std::sync::atomic::Ordering::SeqCst);
+        if !runs { self.up.store(false, std::sync::atomic::Ordering::SeqCst); }
+    }
+
+    fn chain_turn(&self) -> u64 {
+        self.chain_turn.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    // Chain settings include the transaction route, even for a direct feed.
+    // A temporary reader is launched with plain Tor posting configured but
+    // both post methods remain gated until the permanent route is saved.
+    pub(crate) fn keeps_chain(&self, next: &Route) -> bool {
+        self.route().is_some_and(|old| {
+            let same_way = old.way == next.way && old.way != Way::Pending;
+            let promote = old.way == Way::Pending && self.temporary_sync()
+                && !old.sync_over_tor && next.way == Way::Tor;
+            (same_way || promote) && old.bridges == next.bridges
+                && old.chain_sync_over_tor() == next.chain_sync_over_tor()
+        })
+    }
+
     pub(crate) fn replace_route(&self, route: Route) {
+        self.install_route(route, false);
+    }
+
+    pub(crate) fn install_route(&self, route: Route, keep_chain: bool) {
         let mut current = self.route.lock().unwrap_or_else(|error| error.into_inner());
         let refresh = current.as_ref().is_some_and(|saved| route.refreshes_check_of(saved));
         *current = Some(route);
         if !refresh {
-            self.temporary_sync.store(false, std::sync::atomic::Ordering::SeqCst);
+            if !keep_chain {
+                self.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            self.up.store(false, std::sync::atomic::Ordering::SeqCst);
+            *self.temporary_sync.lock().unwrap_or_else(|e| e.into_inner()) = None;
             self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
     }
 
     pub(crate) fn temporary_sync(&self) -> bool {
-        self.temporary_sync.load(std::sync::atomic::Ordering::SeqCst)
+        self.temporary_sync.lock().ok().and_then(|end| *end).is_some_and(|end| end > std::time::Instant::now())
     }
 
     pub(crate) fn set_temporary_sync(&self, allow: bool) {
         let allow = allow && self.way() == Some(Way::Pending);
-        let was_allowed = self.temporary_sync.swap(allow, std::sync::atomic::Ordering::SeqCst);
+        // The UI can disappear while Android keeps the service alive.
+        let mut end = self.temporary_sync.lock().unwrap_or_else(|e| e.into_inner());
+        let was_allowed = end.is_some();
+        *end = allow.then(|| std::time::Instant::now() + std::time::Duration::from_secs(120));
         if was_allowed != allow {
+            self.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
     }
@@ -147,6 +202,8 @@ pub fn bridges_turn(switch: &TorSwitch) -> u64 {
 /// K201: the owner changed the bridges. Every process that uses Tor is
 /// let go and started anew, with the lines as they are now.
 pub fn bridges_changed(switch: &TorSwitch) {
+    switch.up.store(false, std::sync::atomic::Ordering::SeqCst);
+    switch.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     switch.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 
@@ -315,8 +372,10 @@ impl HostChain {
         self.problem_due = false;
         // a process is told at its start what the switch says then
         let route = self.launcher.tor_off.route();
-        self.told_off = tor_is_off(&self.launcher.tor_off);
-        self.turn = bridges_turn(&self.launcher.tor_off);
+        self.told_off = route.as_ref().map_or_else(
+            || tor_is_off(&self.launcher.tor_off), |selected| selected.way == Way::Direct,
+        );
+        self.turn = self.launcher.tor_off.chain_turn();
         if !self.launcher.tor_off.sync_allowed() {
             self.down("a network connection has not been selected".into());
             return;
@@ -391,7 +450,7 @@ impl HostChain {
         // lines is let go and one is started at once on the new. With Tor
         // switched off too: the lines it starts with are the ones its Tor
         // would use if the switch were moved back.
-        if bridges_turn(&self.launcher.tor_off) != self.turn {
+        if self.launcher.tor_off.chain_turn() != self.turn {
             // the old one first, to its end: two at once would contend for
             // the same files, and the new one would be the one to lose
             self.stage = Stage::Down(Instant::now());
@@ -831,6 +890,29 @@ mod tests {
     }
 
     #[test]
+    fn only_matching_chain_settings_can_keep_the_worker() -> TestResult {
+        let gate = TorSet::managed(Route::pending(0));
+        let mixed = Route::tor(Way::Tor, String::new(), 1, None).checked()?;
+        let direct = Route::direct(2, 1, false).checked()?;
+        assert!(!gate.keeps_chain(&mixed));
+        gate.set_temporary_sync(true);
+        assert!(gate.keeps_chain(&mixed));
+        assert!(!gate.keeps_chain(&mixed.with_sync_over_tor(2, true)));
+        assert!(!gate.keeps_chain(&direct));
+        assert!(!gate.keeps_chain(&Route::pending(2)));
+        *gate.temporary_sync.lock().checked()? = Some(Instant::now());
+        assert!(!gate.keeps_chain(&mixed));
+        gate.replace_route(mixed.clone());
+        assert!(!gate.keeps_chain(&direct));
+        assert!(!gate.keeps_chain(&mixed.with_sync_over_tor(3, true)));
+        assert!(gate.keeps_chain(&mixed));
+        let mut changed = mixed;
+        changed.bridges = "different bridge".into();
+        assert!(!gate.keeps_chain(&changed));
+        Ok(())
+    }
+
+    #[test]
     fn temporary_direct_sync_rejects_both_transaction_posts_with_chain_ready() -> TestResult {
         fn fixed(config: &Config, timeout: Duration) -> Result<Starting, String> {
             serve_inside(config, timeout, |_| Ok(Fixed), || {})
@@ -851,6 +933,10 @@ mod tests {
         assert!(!link.unattended_receive_allowed());
         assert!(matches!(link.payment_basis().signing_block, Some(SigningWait::Connection)));
 
+        // A lost Android window cannot renew the deadline by polling status.
+        *route.temporary_sync.lock().checked()? = Some(Instant::now());
+        assert!(!route.temporary_sync());
+        assert!(link.status().is_none());
         let selected = Route::tor(Way::Tor, String::new(), 1, None).checked()?;
         route.replace_route(selected);
         assert!(!route.temporary_sync());

@@ -184,6 +184,8 @@ pub enum Event {
 pub trait Onion {
     /// Retire the connection before the host changes routes.
     fn suspend_network(&mut self) {}
+    /// Begin a permitted connection after a route change without waiting for bootstrap.
+    fn resume_network(&mut self) {}
     /// Start posting `body` to the onion service of the address key `to`.
     /// `false`: not taken, nothing was sent. The outcome comes as
     /// [`Event::Posted`] with the same ticket.

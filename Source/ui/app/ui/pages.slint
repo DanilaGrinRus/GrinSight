@@ -1,8 +1,8 @@
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
-import { Theme, Device, Settings, Words, Glaux } from "theme.slint";
+import { Theme, Device, Settings, Words, Glaux, Find } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
-import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
+import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, Segmented, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
 import { Field, Sheet, TextBox, PasswordAdvice, NetworkTabs, WalletCheckBox } from "flows.slint";
 import { ConnectionCheck } from "connection.slint";
 import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -58,6 +58,12 @@ export struct OpLine {
     // 0.5.2B: the day it belongs to, as the feed groups it ("Today", a date,
     // "Under way" for one not in a block yet)
     day: string,
+    // An earlier row of this day already heads the same direction.
+    continues-day: bool,
+    // 0.5.3B: sent over Tor and not taken there: «retry» and «show the text»
+    tor-failed: bool,
+    retry-pending: bool,
+    retry-note: string,
 }
 
 export struct ChatPeer {
@@ -111,6 +117,7 @@ export component ChatBox inherits VerticalLayout {
     in property <bool> flat: false;
     callback send(string);
     property <string> draft;
+    out property <bool> has-draft: root.draft != "";
     private property <string> submitted;
     // 0.4.9A: the newest message stays in view. The binding of the scroll
     // position is gone once the owner scrolls by hand, so it is set again:
@@ -510,6 +517,7 @@ export component ContactCheckAction inherits Rectangle {
 }
 
 export component ChatPage inherits Rectangle {
+    out property <bool> has-draft: conversation.has-draft;
     in property <string> name;
     in property <string> note;
     in property <[ChatLine]> lines;
@@ -543,6 +551,7 @@ export component ChatPage inherits Rectangle {
     property <bool> compact: root.width < 760px;
     property <bool> side-contacts: root.apart && root.width >= 720px;
     property <bool> picker-open;
+    changed side-contacts => { if root.side-contacts { root.picker-open = false; } }
     Ground { }
     VerticalLayout {
         // placed by hand: the page takes its size from what holds it (the
@@ -577,7 +586,15 @@ export component ChatPage inherits Rectangle {
                     }
                     if root.note != "": Text { text: root.note; color: Theme.warn; font-size: 12px; overflow: elide; }
                 }
-                VerticalLayout { alignment: center; Btn { kind: tonal; text: root.small ? "GRIN" : @tr("Send GRIN"); accessible-label: @tr("Send GRIN"); clicked => { root.pay(); } } }
+                VerticalLayout {
+                    alignment: center;
+                    Btn {
+                        kind: tonal;
+                        text: root.small && !root.apart ? "GRIN" : @tr("Send GRIN");
+                        accessible-label: root.apart ? self.text : @tr("Send GRIN");
+                        clicked => { root.pay(); }
+                    }
+                }
                 if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); clicked => { root.ask(); } } }
                 if !root.apart && Glaux.available && root.width >= 1080px: VerticalLayout { alignment: center; Btn { text: @tr("Direct channel"); clicked => { Glaux.channel-open(); } } }
                 if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } } }
@@ -650,11 +667,11 @@ export component ChatPage inherits Rectangle {
             vertical-stretch: 1;
             spacing: 12px;
             padding: root.small ? 10px : 16px;
-            ChatBox {
+            conversation := ChatBox {
                 vertical-stretch: 1;
                 horizontal-stretch: 1;
                 min-width: 0px;
-                can-read: !root.picker-open;
+                can-read: root.side-contacts || !root.picker-open;
                 flat: true;
                 name: root.name;
                 draft-key: root.peer-key;
@@ -682,6 +699,7 @@ export component ChatPage inherits Rectangle {
 // computer. The same page as in the main window, without the way back;
 // the wallet opens at most three of them and closes them when it locks.
 export component ChatWindow inherits Window {
+    out property <bool> has-draft: page.has-draft;
     in property <[ChatPeer]> people;
     in property <string> peer-key;
     in property <bool> checked;
@@ -711,7 +729,7 @@ export component ChatWindow inherits Window {
     min-height: 360px;
     default-font-family: Settings.font-family;
     background: Theme.bg;
-    ChatPage {
+    page := ChatPage {
         apart: true;
         checked: root.checked;
         mismatch: root.mismatch;
@@ -781,9 +799,15 @@ export component OpsPage inherits Rectangle {
     callback unhide();
     callback settings();
     callback lock();
-    // 0 all, 1 incoming, 2 outgoing, 3 canceled, 4 one contact
+    // 0.5.3B «Journal»: the tiles, and a payment Tor did not take sent again
+    in property <string> came;
+    in property <string> went;
+    in property <int> under-way;
+    in property <int> tor-failed;
+    callback retry(int);
     private property <int> filter: 0;
     private property <string> who;
+    private property <string> query;
     private property <bool> hide-asked: false;
     private property <bool> wide: root.width >= 760px;
     background: root.embedded ? Theme.bg : transparent;
@@ -791,11 +815,12 @@ export component OpsPage inherits Rectangle {
     border-width: root.embedded ? 1px : 0px;
     border-radius: root.embedded ? Theme.corner(18px) : 0px;
     pure function seen(op: OpLine) -> bool {
-        root.filter == 0
+        (root.filter == 0
             || (root.filter == 1 && op.incoming)
             || (root.filter == 2 && !op.incoming)
             || (root.filter == 3 && op.cancelled)
-            || (root.filter == 4 && op.contact != "" && op.contact == root.who)
+            || (root.filter == 4 && op.contact != "" && op.contact == root.who))
+        && (root.query == "" || Find.matches(op.who + " " + op.sub + " " + op.amount + " " + op.block + " " + op.contact, root.query))
     }
     function filter-by-contact() {
         root.filter = 4;
@@ -805,43 +830,115 @@ export component OpsPage inherits Rectangle {
     }
     if !root.embedded: Ground { }
     VerticalLayout {
-        padding: root.width < 600px ? 10px : 18px;
-        spacing: 10px;
+        padding: root.width < 600px ? 10px : 22px;
+        spacing: 14px;
         if root.stale: Muted { text: @tr("Payment history could not be refreshed."); color: Theme.warn; wrap: word-wrap; }
         if root.cancel-error != "": cancel-refusal := Muted { text: root.cancel-error; color: Theme.warn; wrap: word-wrap; }
+        // the head: the name, the search, hiding, closing
         HorizontalLayout {
             spacing: 10px;
             height: max(46px, history-title.preferred-height);
             if !root.embedded: VerticalLayout { alignment: center; Btn { text: root.wide ? @tr("Back") : "‹"; accessible-label: @tr("Back"); clicked => { root.back(); } } }
-            history-title := Heading {
-                text: @tr("All payments");
-                font-family: Settings.font-family;
-                font-size: 20px;
-                font-weight: 600;
-                vertical-alignment: center;
+            VerticalLayout {
+                alignment: center;
                 horizontal-stretch: 1;
                 min-width: 0px;
-                wrap: Device.phone ? word-wrap : no-wrap;
-                overflow: Device.phone ? clip : elide;
+                history-title := Heading {
+                    text: @tr("Journal");
+                    font-family: Settings.font-family;
+                    font-size: 24px;
+                    font-weight: 800;
+                    wrap: Device.phone ? word-wrap : no-wrap;
+                    overflow: Device.phone ? clip : elide;
+                }
+                if root.wide: Muted { text: @tr("Every operation of this wallet"); font-size: 12px; }
+            }
+            if root.wide: VerticalLayout { alignment: center; Field { width: 300px; hint: @tr("Name, address, amount, block"); text <=> root.query; input-height: 40px; } }
+            VerticalLayout {
+                alignment: center;
+                IconBtn { sign: Icons.eye-off; says: @tr("Hide the history"); clicked => { root.hide-asked = !root.hide-asked; } }
             }
             if root.embedded: VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 0;
                 history-close := Btn { text: @tr("Close"); size: S; clicked => { root.back(); } }
             }
-            VerticalLayout {
-                alignment: center;
-                IconBtn { sign: Icons.eye-off; says: @tr("Hide the history"); clicked => { root.hide-asked = !root.hide-asked; } }
-            }
             if !root.embedded: VerticalLayout { alignment: center; WalletActions { version: root.app-version; compact: !root.wide; settings => { root.settings(); } lock => { root.lock(); } } }
         }
         if !root.embedded && !root.wide: WalletReleaseLine { version: root.app-version; }
-        Card {
-            vertical-stretch: 0;
+        if !root.wide: Field { hint: @tr("Name, address, amount, block"); text <=> root.query; }
+        if root.hide-asked: Rectangle {
+            background: Theme.soft;
+            border-radius: Theme.corner(12px);
             VerticalLayout {
-                padding: root.wide ? 12px : 8px;
-                spacing: 6px;
+                padding: 12px;
+                spacing: 8px;
+                Text { text: @tr("Hide every payment that has ended by now from the lists of this window? Nothing is deleted: the records stay in the wallet's encrypted file, which needs them — for payments under way and so that no payment is answered twice. Payments still under way and new ones stay visible. You can show the hidden ones again."); color: Theme.text; font-size: 13px; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Btn { size: S; text: @tr("Hide"); clicked => { root.hide-asked = false; root.hide(); } }
+                    Btn { size: S; text: @tr("Cancel"); clicked => { root.hide-asked = false; } }
+                }
+            }
+        }
+        // 0.5.3B: four tiles: 30 days in, 30 days out, under way, hidden
+        if root.wide: HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                horizontal-stretch: 1; preferred-width: 1px;
+                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.line;
+                VerticalLayout { padding: 14px; spacing: 6px;
+                    Muted { text: @tr("Received in 30 days"); font-size: 12px; }
+                    Text { text: root.came; color: Theme.accent; font-family: "DejaVu Sans Mono"; font-size: 20px; font-weight: 700; overflow: elide; }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1; preferred-width: 1px;
+                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.line;
+                VerticalLayout { padding: 14px; spacing: 6px;
+                    Muted { text: @tr("Sent in 30 days"); font-size: 12px; }
+                    Text { text: root.went; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 20px; font-weight: 700; overflow: elide; }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1; preferred-width: 1px;
+                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: root.tor-failed > 0 ? Theme.warn.with-alpha(0.5) : Theme.line;
+                VerticalLayout { padding: 14px; spacing: 6px;
+                    Muted { text: @tr("Under way"); font-size: 12px; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: root.under-way; color: Theme.text; font-size: 20px; font-weight: 700; }
+                        if root.tor-failed > 0: Text { text: @tr("· did not get through Tor: {}", root.tor-failed); color: Theme.warn; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1; preferred-width: 1px;
+                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.line;
+                VerticalLayout { padding: 14px; spacing: 6px;
+                    Muted { text: @tr("Hidden in this window:"); font-size: 12px; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: root.hidden-count; color: Theme.text; font-size: 20px; font-weight: 700; horizontal-stretch: 1; }
+                        if root.hidden-count > 0: Btn { size: S; kind: text; text: @tr("Show them again"); clicked => { root.unhide(); } }
+                    }
+                }
+            }
+        }
+        if !root.wide && root.hidden-count > 0: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Muted { text: @tr("Hidden in this window:") + " " + root.hidden-count; font-size: 12px; vertical-alignment: center; }
+            Btn { size: S; text: @tr("Show them again"); clicked => { root.unhide(); } }
+        }
+        // the filters, and when an incoming payment is called received
+        VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 12px;
                 history-filters := FilterChips {
+                    horizontal-stretch: 1;
                     for caption[index] in [@tr("All"), @tr("Incoming"), @tr("Outgoing"), @tr("Canceled")]: FilterChip {
                         text: caption;
                         selected: root.filter == index;
@@ -853,93 +950,93 @@ export component OpsPage inherits Rectangle {
                         clicked => { root.filter-by-contact(); }
                     }
                 }
-                Stepper { value: root.confirmations; change(v) => { root.set-confirmations(v); } }
-                // O68: many contacts do not push the page wider.
-                if root.filter == 4: FilterChips {
-                    for c in root.contacts: FilterChip { text: c; selected: root.who == c; clicked => { root.who = c; } }
-                }
-                if root.hide-asked: Rectangle {
-                    background: Theme.bg;
-                    border-radius: Theme.corner(10px);
-                    VerticalLayout {
-                        padding: 12px;
-                        spacing: 8px;
-                        Text { text: @tr("Hide every payment that has ended by now from the lists of this window? Nothing is deleted: the records stay in the wallet's encrypted file, which needs them — for payments under way and so that no payment is answered twice. Payments still under way and new ones stay visible. You can show the hidden ones again."); color: Theme.text; font-size: 13px; wrap: word-wrap; }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
-                            Btn { size: S; text: @tr("Hide"); clicked => { root.hide-asked = false; root.hide(); } }
-                            Btn { size: S; text: @tr("Cancel"); clicked => { root.hide-asked = false; } }
-                        }
-                    }
-                }
-                if root.hidden-count > 0: HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    Muted { text: @tr("Hidden in this window:") + " " + root.hidden-count; font-size: 12px; vertical-alignment: center; }
-                    Btn { size: S; text: @tr("Show them again"); clicked => { root.unhide(); } }
-                }
+                if root.wide: Stepper { value: root.confirmations; change(v) => { root.set-confirmations(v); } }
+            }
+            if !root.wide: Stepper { value: root.confirmations; change(v) => { root.set-confirmations(v); } }
+            // O68: many contacts do not push the page wider.
+            if root.filter == 4: FilterChips {
+                for c in root.contacts: FilterChip { text: c; selected: root.who == c; clicked => { root.who = c; } }
             }
         }
-        Card {
+        Rectangle {
             vertical-stretch: 1;
+            border-radius: Theme.corner(16px);
+            border-width: 1px;
+            border-color: Theme.line;
+            background: Theme.card.with-alpha(0.6);
+            clip: true;
             VerticalLayout {
                 // the head of the table, on a window wide enough for one (O50)
                 if root.wide: HorizontalLayout {
-                    padding: 16px;
+                    padding: 18px;
                     padding-top: 12px;
                     padding-bottom: 9px;
                     spacing: 12px;
                     HorizontalLayout {
-                        width: 190px;
+                        width: 220px;
                         padding-left: 38px;
-                        Muted { text: @tr("Who"); font-weight: 600; }
+                        Muted { text: @tr("Who"); font-weight: 600; font-size: 12px; }
                     }
-                    Muted { text: @tr("State"); font-weight: 600; horizontal-stretch: 1; }
-                    Muted { text: @tr("Block"); font-weight: 600; width: 96px; horizontal-alignment: right; }
-                    Muted { text: @tr("Amount, GRIN"); font-weight: 600; width: 150px; horizontal-alignment: right; }
-                    Rectangle { width: 40px; }
+                    Muted { text: @tr("State"); font-weight: 600; font-size: 12px; horizontal-stretch: 1; }
+                    Muted { text: @tr("Block"); font-weight: 600; font-size: 12px; width: 96px; horizontal-alignment: right; }
+                    Muted { text: @tr("Amount, GRIN"); font-weight: 600; font-size: 12px; width: 140px; horizontal-alignment: right; }
+                    Rectangle { width: 86px; }
                 }
-                if root.wide: Rectangle { height: 1px; background: Theme.line; }
                 ops-scroll := Flickable {
                     vertical-stretch: 1;
                     content-width: self.width;
                     content-height: max(col.preferred-height, self.height);
                     col := VerticalLayout {
                         width: parent.width;
-                        padding: root.wide ? 16px : 12px;
-                        padding-top: 2px;
+                        padding: root.wide ? 18px : 12px;
+                        padding-top: 0px;
                         alignment: start;
                         if root.ops.length == 0: Muted { text: root.hidden-count > 0 ? @tr("Everything is hidden") : @tr("No payments yet"); }
                         for op[i] in root.ops: VerticalLayout {
-                            if root.seen(op) && root.wide: wide-operation := PaymentRowAction {
-                                label: op.who + " " + op.amount;
-                                open => { root.detail(i); }
-                                HorizontalLayout {
-                                    padding-top: 7px;
-                                    padding-bottom: 7px;
-                                    spacing: 12px;
+                            // 0.5.3B: a line with the day where the day changes
+                            if root.seen(op) && op.day != "" && (i == 0 || root.ops[i - 1].day != op.day): HorizontalLayout {
+                                padding-top: 12px;
+                                padding-bottom: 4px;
+                                Text { text: op.day; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; }
+                            }
+                            if root.seen(op): Rectangle { height: 1px; background: Theme.line; }
+                            if root.seen(op) && root.wide: Rectangle {
+                                background: op.tor-failed ? Theme.warn.with-alpha(0.06) : transparent;
+                                border-radius: Theme.corner(10px);
+                                VerticalLayout {
+                                wide-operation := PaymentRowAction {
+                                    label: op.who + " " + op.amount;
+                                    open => { root.detail(i); }
                                     HorizontalLayout {
-                                        width: 190px;
-                                        spacing: 8px;
-                                        VerticalLayout { alignment: center; OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; } }
-                                        Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-                                    }
-                                    Text { text: op.sub; color: !op.cancelled && op.tone == 2 ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; min-width: 80px; preferred-width: 80px; vertical-alignment: center; }
-                                    Text { text: op.block; color: Theme.muted; font-size: 13px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
-                                    Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; width: 150px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
-                                    Rectangle {
-                                        width: 40px;
-                                        if op.show: IconBtn {
-                                            sign: Icons.file-text;
-                                            says: @tr("Show the Slatepack text");
-                                            y: (parent.height - self.height) / 2;
-                                            clicked => { root.show(i); }
+                                        padding-top: 8px;
+                                        padding-bottom: 8px;
+                                        spacing: 12px;
+                                        HorizontalLayout {
+                                            width: 220px;
+                                            spacing: 8px;
+                                            VerticalLayout { alignment: center; OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; } }
+                                            Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
                                         }
+                                        Text { text: op.retry-pending ? @tr("Sending…") : op.retry-note != "" ? op.retry-note : op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; min-width: 80px; preferred-width: 80px; vertical-alignment: center; }
+                                        Text { text: op.block; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
+                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; width: 140px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
+                                        Rectangle { width: 86px; }
                                     }
                                 }
+                                }
+                                // the actions over the row, so that a press on them is theirs
+                                HorizontalLayout {
+                                    x: parent.width - 86px;
+                                    y: 0px;
+                                    height: parent.height;
+                                    width: 86px;
+                                    spacing: 6px;
+                                    alignment: end;
+                                    if op.tor-failed: VerticalLayout { alignment: center; IconBtn { sign: Icons.retry; says: @tr("Send over Tor again"); enabled: !op.retry-pending; clicked => { root.retry(i); } } }
+                                    if op.show: VerticalLayout { alignment: center; IconBtn { sign: Icons.file-text; says: @tr("Show the Slatepack text"); clicked => { root.show(i); } } }
+                                }
                             }
-                            if root.seen(op) && root.wide && op.cancel: HorizontalLayout { padding-left: 198px; padding-bottom: 7px; alignment: start; OpCancelLine { index: i; } }
+                            if root.seen(op) && root.wide && op.cancel: HorizontalLayout { padding-left: 228px; padding-bottom: 8px; alignment: start; OpCancelLine { index: i; } }
                             if root.seen(op) && !root.wide: narrow-operation := PaymentRowAction {
                                 label: op.who + " " + op.amount;
                                 open => { root.detail(i); }
@@ -951,19 +1048,25 @@ export component OpsPage inherits Rectangle {
                                         spacing: 8px;
                                         OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; }
                                         Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
+                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
                                     }
-                                    Text { text: op.sub; color: !op.cancelled && op.tone == 2 ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-                                    if op.show: HorizontalLayout { alignment: start; padding-top: 4px; Btn { kind: text; size: S; text: @tr("Show the Slatepack text"); clicked => { root.show(i); } } }
+                                    Text { text: op.retry-pending ? @tr("Sending…") : op.retry-note != "" ? op.retry-note : op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; min-width: 0px; }
+                                    if op.tor-failed || op.show: HorizontalLayout {
+                                        alignment: start;
+                                        spacing: 6px;
+                                        padding-top: 4px;
+                                        if op.tor-failed: Btn { kind: text; size: S; text: @tr("Send over Tor again"); enabled: !op.retry-pending; clicked => { root.retry(i); } }
+                                        if op.show: Btn { kind: text; size: S; text: @tr("Show the Slatepack text"); clicked => { root.show(i); } }
+                                    }
                                     if op.cancel: OpCancelLine { index: i; }
                                 }
                             }
-                            if root.seen(op): Rectangle { height: 1px; background: Theme.line; }
                         }
                     }
                 }
             }
         }
+        if root.wide: Muted { text: @tr("A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."); font-size: 11px; }
     }
 }
 
@@ -1022,10 +1125,13 @@ export component WalletPaths inherits VerticalLayout {
     in property <string> files-path;
     in property <string> guard-path;
     spacing: 8px;
-    Explained { title: @tr("Where the wallet's files are"); words: @tr("Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
+    in property <bool> show-heading: true;
+    if root.show-heading: Explained { title: @tr("Where the wallet's files are"); words: @tr("Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
     if root.files-path != "": PathLine { path: root.files-path; }
     if root.guard-path != "": PathLine { path: root.guard-path; }
 }
+
+enum SecurityPanel { closed, password, name, words, files, remove }
 
 export component SecuritySheet inherits Sheet {
     in property <bool> busy;
@@ -1050,80 +1156,167 @@ export component SecuritySheet inherits Sheet {
     property <string> pw;
     private property <bool> stack-fields: root.width < 520px;
     title: @tr("Password and words");
-    row-spacing: 8px;
-    Explained { title: @tr("Name of this wallet"); words: @tr("It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."); }
+    private property <SecurityPanel> panel: password;
+    callback changed-panel();
+    function toggle(next: SecurityPanel) {
+        if !root.busy {
+            root.old = "";
+            root.new1 = "";
+            root.new2 = "";
+            root.pw = "";
+            root.del-pw = "";
+            root.words-kept = false;
+            root.panel = root.panel == next ? SecurityPanel.closed : next;
+            root.changed-panel();
+        }
+    }
+    row-spacing: 6px;
+    close-icon: Theme.flow;
     HorizontalLayout {
-        spacing: 8px;
-        Field { label: @tr("Name"); text <=> root.wallet-label; input-height: 42px; horizontal-stretch: 1; }
-        VerticalLayout { alignment: end; Btn { text: @tr("Save the name"); enabled: !root.busy; clicked => { root.rename(root.wallet-label); } } }
-    }
-    Rectangle { height: 1px; background: Theme.line; }
-    Explained { title: @tr("Change the password"); words: @tr("Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."); }
-    Field { label: @tr("Current password"); secret: true; text <=> root.old; input-height: 42px; }
-    GridLayout {
-        spacing: 8px;
-        new-password := Field { row: 0; col: 0; label: @tr("New password"); secret: true; text <=> root.new1; input-height: 42px; }
-        repeat-password := Field {
-            row: root.stack-fields ? 1 : 0;
-            col: root.stack-fields ? 0 : 1;
-            label: @tr("Once more");
-            secret: true;
-            text <=> root.new2;
-            input-height: 42px;
+        spacing: 6px;
+        password-section := Btn {
+            leading-icon: Icons.lock;
+            text: @tr("Change the password");
+            size: S;
+            kind: root.panel == SecurityPanel.password ? BtnKind.tonal : BtnKind.outline;
+            enabled: !root.busy;
+            horizontal-stretch: 1;
+            clicked => { root.toggle(SecurityPanel.password); }
         }
+        if root.panel == SecurityPanel.password: Ask { title: @tr("Change the password"); text: @tr("Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."); }
     }
-    PasswordAdvice { password: root.new1; }
-    Btn {
-        busy: root.busy;
-        text: @tr("Change the password");
-        clicked => {
-            if (!root.busy) {
-                root.change(root.old, root.new1, root.new2);
-                root.old = "";
-                root.new1 = "";
-                root.new2 = "";
+    if root.panel == SecurityPanel.password: VerticalLayout {
+        spacing: 6px;
+        Field { label: @tr("Current password"); secret: true; text <=> root.old; input-height: 42px; }
+        GridLayout {
+            spacing: 8px;
+            new-password := Field { row: 0; col: 0; label: @tr("New password"); secret: true; text <=> root.new1; input-height: 42px; }
+            repeat-password := Field {
+                row: root.stack-fields ? 1 : 0;
+                col: root.stack-fields ? 0 : 1;
+                label: @tr("Once more");
+                secret: true;
+                text <=> root.new2;
+                input-height: 42px;
+            }
+        }
+        PasswordAdvice { password: root.new1; }
+        Btn {
+            kind: primary;
+            busy: root.busy;
+            text: @tr("Change the password");
+            clicked => {
+                if (!root.busy) {
+                    root.change(root.old, root.new1, root.new2);
+                    root.old = "";
+                    root.new1 = "";
+                    root.new2 = "";
+                }
             }
         }
     }
-    Rectangle { height: 1px; background: Theme.line; }
-    Heading { text: @tr("Show the 24 words"); }
-    Muted { text: @tr("Make sure nobody sees the screen. Whoever knows the words controls the money."); }
-    Field { label: @tr("Password"); secret: true; text <=> root.pw; input-height: 42px; }
-    Btn {
-        busy: root.busy;
-        text: @tr("Show the words");
-        clicked => {
-            if (!root.busy) {
-                root.words(root.pw);
-                root.pw = "";
+    HorizontalLayout {
+        spacing: 6px;
+        name-section := Btn {
+            leading-icon: Icons.edit;
+            text: @tr("Name of this wallet");
+            size: S;
+            kind: root.panel == SecurityPanel.name ? BtnKind.tonal : BtnKind.outline;
+            enabled: !root.busy;
+            horizontal-stretch: 1;
+            clicked => { root.toggle(SecurityPanel.name); }
+        }
+        if root.panel == SecurityPanel.name: Ask { title: @tr("Name of this wallet"); text: @tr("It is shown with the wallet's number, the number of its folder: \"Savings (2)\". Only this window keeps the name; the password is not needed."); }
+    }
+    if root.panel == SecurityPanel.name: VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Field { label: @tr("Name"); text <=> root.wallet-label; input-height: 42px; horizontal-stretch: 1; }
+            VerticalLayout { alignment: end; Btn { text: @tr("Save the name"); enabled: !root.busy; clicked => { root.rename(root.wallet-label); } } }
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        words-section := Btn {
+            leading-icon: Icons.key;
+            text: @tr("Show the 24 words");
+            size: S;
+            kind: root.panel == SecurityPanel.words ? BtnKind.tonal : BtnKind.outline;
+            enabled: !root.busy;
+            horizontal-stretch: 1;
+            clicked => { root.toggle(SecurityPanel.words); }
+        }
+    }
+    if root.panel == SecurityPanel.words: VerticalLayout {
+        spacing: 6px;
+        Muted { text: @tr("Make sure nobody sees the screen. Whoever knows the words controls the money."); }
+        Field { label: @tr("Password"); secret: true; text <=> root.pw; input-height: 42px; }
+        Btn {
+            kind: primary;
+            busy: root.busy;
+            text: @tr("Show the words");
+            clicked => {
+                if (!root.busy) {
+                    root.words(root.pw);
+                    root.pw = "";
+                }
             }
         }
     }
-    Rectangle { height: 1px; background: Theme.line; }
-    WalletPaths { files-path: root.files-path; guard-path: root.guard-path; }
-    Rectangle { height: 1px; background: Theme.line; }
-    Heading { text: @tr("Delete the wallet"); }
-    Text {
-        text: Device.phone
-            ? @tr("The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back.")
-            : @tr("The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back.");
-        color: Theme.warn;
-        font-size: 13px;
-        wrap: word-wrap;
+    HorizontalLayout {
+        spacing: 6px;
+        files-section := Btn {
+            leading-icon: Icons.file-text;
+            text: @tr("Where the wallet's files are");
+            size: S;
+            kind: root.panel == SecurityPanel.files ? BtnKind.tonal : BtnKind.outline;
+            enabled: !root.busy;
+            horizontal-stretch: 1;
+            clicked => { root.toggle(SecurityPanel.files); }
+        }
+        if root.panel == SecurityPanel.files: Ask { title: @tr("Where the wallet's files are"); text: @tr("Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
     }
-    WalletCheckBox { text: @tr("My 24 words are written down and I can find them"); checked <=> root.words-kept; }
-    Field { label: @tr("Password"); secret: true; text <=> root.del-pw; input-height: 42px; }
-    delete-button := Btn {
-        danger-filled: true;
-        kind: danger;
-        busy: root.busy;
-        enabled: root.words-kept && root.del-pw != "";
-        text: @tr("Delete the wallet for good");
-        clicked => {
-            if (!root.busy && root.words-kept && root.del-pw != "") {
-                root.delete(root.del-pw);
-                root.del-pw = "";
-                root.words-kept = false;
+    if root.panel == SecurityPanel.files: VerticalLayout {
+        spacing: 6px;
+        WalletPaths { show-heading: false; files-path: root.files-path; guard-path: root.guard-path; }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        remove-section := Btn {
+            leading-icon: Icons.trash;
+            text: @tr("Delete the wallet");
+            size: S;
+            kind: danger;
+            enabled: !root.busy;
+            horizontal-stretch: 1;
+            clicked => { root.toggle(SecurityPanel.remove); }
+        }
+    }
+    if root.panel == SecurityPanel.remove: VerticalLayout {
+        spacing: 6px;
+        Text {
+            text: Device.phone
+                ? @tr("The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back.")
+                : @tr("The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back.");
+            color: Theme.warn;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        WalletCheckBox { text: @tr("My 24 words are written down and I can find them"); checked <=> root.words-kept; }
+        Field { label: @tr("Password"); secret: true; text <=> root.del-pw; input-height: 42px; }
+        delete-button := Btn {
+            danger-filled: true;
+            kind: danger;
+            busy: root.busy;
+            enabled: root.words-kept && root.del-pw != "";
+            text: @tr("Delete the wallet for good");
+            clicked => {
+                if (!root.busy && root.words-kept && root.del-pw != "") {
+                    root.delete(root.del-pw);
+                    root.del-pw = "";
+                    root.words-kept = false;
+                }
             }
         }
     }
@@ -1266,29 +1459,84 @@ export component TorSheet inherits Sheet {
     callback to-nostr();
     title: Theme.instrument && root.with-nostr ? @tr("Network: Tor and Nostr") : @tr("How Tor is reached");
     if Theme.instrument && root.with-nostr: NetworkTabs { tor: true; pick(tor) => { if !tor { root.to-nostr(); } } }
-    Muted { text: @tr("Where Tor is blocked it can be reached through bridges: relays that are not in the public list, with the traffic disguised. The choice holds for everything the wallet does through Tor: messages, payments to an address, sending transactions."); }
-    Choice { text: @tr("Directly — the ordinary way"); chosen: root.mode == 0; clicked => { root.mode = 0; } }
-    Choice { text: @tr("Through built-in obfs4 bridges — the first thing to try"); chosen: root.mode == 1; clicked => { root.mode = 1; } }
-    Choice { text: @tr("Through Snowflake — when obfs4 does not get through"); chosen: root.mode == 2; clicked => { root.mode = 2; } }
-    Choice { text: "WebTunnel"; chosen: root.mode == 4; clicked => { root.mode = 4; } }
-    Choice { text: @tr("Through my own bridges"); chosen: root.mode == 3; clicked => { root.mode = 3; } }
-    if root.mode == 3: Muted { text: @tr("One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot."); }
-    if root.mode == 4: Muted { text: @tr("Request WebTunnel bridges at bridges.torproject.org. Paste one complete line per bridge, including url=https://…"); }
-    if root.mode == 3 || root.mode == 4: TextBox { label: @tr("My bridges"); hint: root.mode == 4 ? "webtunnel … url=https://…" : "obfs4 203.0.113.7:443 0123…CDEF cert=… iat-mode=0"; text <=> root.own; box-height: 110px; }
+    // 0.5.3B: the ways in one line, what the chosen one means under it;
+    // the long explanation behind the «?» by the cross
+    help-title: @tr("How Tor is reached");
+    help-text: @tr("Where Tor is blocked it can be reached through bridges: relays that are not in the public list, with the traffic disguised. The choice holds for everything the wallet does through Tor: messages, payments to an address, sending transactions.")
+        + "\n\n" + @tr("With bridges chosen the wallet reaches Tor through them only. If they do not answer, Tor does not connect; it is never reached directly instead.");
+    // Drafts stay in this sheet. Never pass a custom obfs4 line to WebTunnel.
+    private property <string> custom-draft;
+    private property <string> tunnel-draft;
+    callback mode-changed();
+    function pick-mode(next: int) {
+        if root.mode != next {
+            if root.mode == 3 { root.custom-draft = root.own; }
+            if root.mode == 4 { root.tunnel-draft = root.own; }
+            root.mode = next;
+            root.own = next == 3 ? root.custom-draft : next == 4 ? root.tunnel-draft : "";
+            root.mode-changed();
+        }
+        if next == 4 && root.own == "" { root.own = ConnectionCheck.saved-webtunnel(""); }
+    }
+    tor-ways := Segmented {
+        Segment { row: 0; col: 0; text: @tr("Directly"); selected: root.mode == 0; clicked => { root.pick-mode(0); } }
+        Segment { row: 0; col: 1; text: "obfs4"; selected: root.mode == 1; clicked => { root.pick-mode(1); } }
+        Segment { row: 0; col: 2; text: "Snowflake"; selected: root.mode == 2; clicked => { root.pick-mode(2); } }
+        tunnel-mode := Segment { row: 0; col: 3; text: "WebTunnel"; selected: root.mode == 4; clicked => { root.pick-mode(4); } }
+        custom-mode := Segment { row: 0; col: 4; text: @tr("My own"); selected: root.mode == 3; clicked => { root.pick-mode(3); } }
+    }
+    Muted {
+        font-size: 12px;
+        text: root.mode == 0 ? @tr("Directly — the ordinary way")
+            : root.mode == 1 ? @tr("Through built-in obfs4 bridges — the first thing to try")
+            : root.mode == 2 ? @tr("Through Snowflake — when obfs4 does not get through")
+            : root.mode == 4 && ConnectionCheck.managed ? @tr("Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project.")
+            : root.mode == 4 ? @tr("Request WebTunnel bridges at bridges.torproject.org. Paste one complete line per bridge, including url=https://…")
+            : @tr("One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot.");
+    }
+    if root.mode == 4: VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            if ConnectionCheck.has-webtunnel: use-saved := Btn {
+                size: S;
+                kind: tonal;
+                leading-icon: Icons.retry;
+                text: @tr("Use saved bridges");
+                clicked => {
+                    root.own = ConnectionCheck.saved-webtunnel(root.own);
+                }
+            }
+            Btn {
+                size: S;
+                leading-icon: Icons.incoming-payment;
+                text: @tr("Get WebTunnel");
+                busy: ConnectionCheck.webtunnel-busy;
+                busy-text: @tr("Get WebTunnel");
+                enabled: ConnectionCheck.managed && !ConnectionCheck.busy;
+                clicked => { ConnectionCheck.fetch-webtunnel(); }
+            }
+        }
+        WalletCheckBox {
+            text: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)");
+            checked <=> ConnectionCheck.allow-bridge-download;
+        }
+        Muted { text: ConnectionCheck.webtunnel-note; font-size: 12px; }
+    }
+    if root.mode == 3 || root.mode == 4: TextBox { label: @tr("My bridges"); hint: root.mode == 4 ? "webtunnel … url=https://…" : "obfs4 203.0.113.7:443 0123…CDEF cert=… iat-mode=0"; text <=> root.own; box-height: 84px; }
     if root.mode != 0 && !root.has-program: Text { text: @tr("The Tor bridge helper (lyrebird) is missing from this build."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-    if root.mode != 0: Muted { text: @tr("With bridges chosen the wallet reaches Tor through them only. If they do not answer, Tor does not connect; it is never reached directly instead."); }
     // 0.4.9A: the chain syncs directly unless the owner asks for Tor here;
     // payments and messages use Tor either way
     if root.with-nostr && ConnectionCheck.managed && ConnectionCheck.uses-tor: chain-sync-tor := WalletCheckBox {
         text: @tr("Sync the Grin chain through Tor too");
         detail: ConnectionCheck.sync-over-tor
             ? @tr("more private, but much slower; may not sync through bridges")
-            : @tr("blocks come directly; payments and messages go through Tor");
+            : @tr("Direct connections reveal your IP to the selected nodes or relays.");
         enabled: !ConnectionCheck.busy;
         checked <=> ConnectionCheck.sync-over-tor;
         toggled(on) => { ConnectionCheck.set-sync-over-tor(on); }
     }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
-    Btn { kind: primary; size: L; text: ConnectionCheck.managed ? @tr("Check the connection") : @tr("Save"); clicked => { root.save(root.mode, root.own); } }
+    Btn { kind: primary; size: L; enabled: root.mode != 4 || !ConnectionCheck.webtunnel-busy || root.own != ""; text: ConnectionCheck.managed ? @tr("Check the connection") : @tr("Save"); clicked => { root.save(root.mode, root.own); } }
 }

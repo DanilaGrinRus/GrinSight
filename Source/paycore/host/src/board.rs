@@ -76,6 +76,20 @@ struct BackupState {
 
 impl BackupState {
     fn untouched(&self) -> bool { !self.enabled && !self.forget && self.seq == 0 }
+
+    fn wants_write(&self, forget: bool) -> bool {
+        if forget { self.forget && !self.enabled } else { self.enabled && !self.forget }
+    }
+
+    fn wants_job(&self, job: &Job) -> bool {
+        match job {
+            // An explicit lookup is allowed even if automatic backups are off.
+            Job::BackupRead(BackupRead::Offer) => true,
+            Job::BackupRead(BackupRead::Merge { .. }) => self.wants_write(false),
+            Job::BackupWrite { forget, .. } => self.wants_write(*forget),
+            _ => false,
+        }
+    }
 }
 
 /// 0.5.2B: a changed book is written after a random wait of one to six
@@ -205,6 +219,8 @@ struct Activity {
 
 enum Job {
     BackupRead(BackupRead),
+    // Consume the pending reply without applying it after a change of mind.
+    RetiredBackupRead,
     BackupWrite { seq: u64, created: u64, hash: String, forget: bool },
     Feed { others: bool, first: bool },
     Edit { id: String, edit: Edit },
@@ -232,7 +248,7 @@ fn job_name(job: &Job) -> &'static str {
         Job::PrepareReply { .. } | Job::DeliverReply { .. } => "reply",
         Job::Inbox { .. } => "inbox",
         Job::Done => "done",
-        Job::BackupRead(_) | Job::BackupWrite { .. } => "backup",
+        Job::BackupRead(_) | Job::RetiredBackupRead | Job::BackupWrite { .. } => "backup",
     }
 }
 
@@ -251,6 +267,7 @@ pub(super) struct Service {
     relays: Vec<String>,
     file: Option<ModuleFile>,
     direct_grant: ModuleDirectGrant,
+    direct_only: ModuleDirectGrant,
     saved: Saved,
     damaged: bool,
     process: Process,
@@ -279,10 +296,15 @@ pub(super) struct Service {
 
 /// 0.5.2B: the own published contact that has less than three days left:
 /// not withdrawn, sent once already, not waiting for a publication.
-fn renewal_due(own: &BTreeMap<String, Own>, time: u64) -> Option<String> {
+// The encrypted snapshot can also contain a card from a test board.
+// Require its signed event on the current board before automatic renewal.
+fn renewal_due(own: &BTreeMap<String, Own>, feed: &[Listing], time: u64) -> Option<String> {
     own.iter().find(|(_, entry)| entry.draft.category == fly_paycore_board_pipe::Category::People
         && !entry.archived && !entry.publication_pending && !entry.view.event_id.is_empty()
-        && entry.view.expires_at.saturating_sub(time) < RENEW_AHEAD)
+        && entry.view.expires_at > time && entry.view.expires_at - time < RENEW_AHEAD
+        && feed.iter().any(|item| !item.others && item.id == entry.view.id
+            && item.author == entry.view.author && item.event_id == entry.view.event_id
+            && item.category == Some(fly_paycore_board_pipe::Category::People) && !item.sold))
         .map(|(id, _)| id.clone())
 }
 
@@ -413,6 +435,10 @@ impl Service {
             crate::session::guard_path(places, &secrets.instance),
             "board-direct", &secrets.root, b"GrinSight board direct grant v1",
         );
+        let direct_only = ModuleDirectGrant::new(
+            crate::session::guard_path(places, &secrets.instance),
+            "board-direct-only", &secrets.root, b"GrinSight board independent route v1",
+        );
         let damaged = loaded.is_none();
         let time = Instant::now();
         let relays: BTreeSet<String> = match &places.nostr {
@@ -422,7 +448,7 @@ impl Service {
         };
         Self {
             tor: places.tor.clone(), network: secrets.network, program: helper(), profile: places.profile.clone(),
-            relays: relays.into_iter().collect(), file, direct_grant,
+            relays: relays.into_iter().collect(), file, direct_grant, direct_only,
             saved: loaded.unwrap_or_default(), damaged, process: Process::Off, active_config: None,
             in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
             feed: [Vec::new(), Vec::new()], feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
@@ -445,8 +471,10 @@ impl Service {
         if self.damaged || !(self.saved.enabled || self.backup_wanted()) || self.program.is_none() { return None; }
         let route = self.tor.route()?;
         let route = match route.way {
+            Way::Pending => return None,
+            _ if self.saved.enabled && self.direct_only.allowed() => Route::Direct,
             way if way.uses_tor() => Route::Tor { bridges: route.bridges },
-            Way::Direct if self.direct_grant.allowed() => Route::Direct,
+            Way::Direct if self.saved.enabled && self.direct_grant.allowed() => Route::Direct,
             _ => return None,
         };
         let direct_relays = board_identity::direct_relays();
@@ -459,23 +487,35 @@ impl Service {
         let data_dir = self.file.as_ref()?.directory().join("network");
         let data_dir = std::path::absolute(data_dir).ok()?.to_str()?.to_owned();
         Some(Config {
-            route, identity: board_identity::identity()?, tor_relays: DEFAULT_RELAYS.lines().map(str::to_owned).collect(),
+            backup_only: !self.saved.enabled, route, identity: board_identity::identity()?, tor_relays: DEFAULT_RELAYS.lines().map(str::to_owned).collect(),
             chat_relays: chat.into_iter().collect(), direct_relays, data_dir,
         })
     }
 
     /// The wallet's network is being set up anew.
     pub(super) fn pause_for_network(&mut self) {
-        self.diag.last_pause = "network";
-        self.pause();
+        self.pause_with_reason("network");
     }
 
     pub(super) fn pause(&mut self) {
-        self.diag.pauses = self.diag.pauses.saturating_add(1);
-        if self.diag.last_pause.is_empty() { self.diag.last_pause = "other"; }
+        self.pause_with_reason("other");
+    }
+
+    fn stopped(&mut self, reason: &'static str) {
+        if matches!(self.process, Process::Starting(_) | Process::Ready(_)) {
+            self.diag.pauses = self.diag.pauses.saturating_add(1);
+            self.diag.last_pause = reason;
+        }
+    }
+
+    fn pause_with_reason(&mut self, reason: &'static str) {
+        self.stopped(reason);
+        self.diag.feed = None;
         self.diag.job_since = None;
         self.process = Process::Off;
-        self.in_flight = None;
+        if self.in_flight.take().is_some_and(|job| self.saved.backup.wants_job(&job)) {
+            self.backup_failed();
+        }
         self.queued = None;
         self.pending_done.clear();
         self.page = None;
@@ -486,12 +526,13 @@ impl Service {
         if let Some(activity) = &mut self.activity {
             if activity.state == "working" { activity.state = "unknown"; }
         }
-        if matches!(self.backup.state, "looking" | "writing" | "erasing") && self.backup_queued.is_none() {
-            self.backup_failed();
-        }
     }
 
     fn connection_lost(&mut self) {
+        self.stopped("lost");
+        // Cursors belong to the old fly-board process.
+        self.page = None;
+        self.next_feed = [Instant::now(); 2];
         if self.in_flight.as_ref().is_some_and(|job| matches!(job, Job::Feed { .. })) {
             self.diag.feed = Some((Instant::now(), "lost".to_owned()));
         }
@@ -500,16 +541,17 @@ impl Service {
         self.feed_read = [Some(false); 2];
         // The replacement process cannot answer a request sent to its predecessor.
         // Preserve jobs still in the queue. An interrupted write may have reached the relay.
-        if matches!(self.in_flight.take(), Some(Job::Edit { .. } | Job::PrepareReply { .. } | Job::DeliverReply { .. })) {
-            self.finish("unknown");
+        match self.in_flight.take() {
+            Some(Job::Edit { .. } | Job::PrepareReply { .. } | Job::DeliverReply { .. }) => self.finish("unknown"),
+            Some(job) if self.saved.backup.wants_job(&job) => self.backup_failed(),
+            _ => {}
         }
     }
 
     fn advance_connection(&mut self) {
         let config = self.config();
         if config != self.active_config {
-            if self.active_config.is_some() { self.diag.last_pause = "settings"; }
-            self.pause();
+            self.pause_with_reason("settings");
             self.active_config = config;
         }
         let (Some(config), Some(program)) = (&self.active_config, &self.program) else { return; };
@@ -519,7 +561,7 @@ impl Service {
             }
             Process::Starting(starting) => match starting.poll() {
                 Some(Ok(link)) => self.process = Process::Ready(link),
-                Some(Err(_)) => self.process = Process::Failed(Instant::now()),
+                Some(Err(_)) => self.connection_lost(),
                 None => {}
             },
             Process::Off | Process::Failed(_) => {
@@ -545,14 +587,15 @@ impl Service {
             (Process::Ready(_), _) => ("ready", ""),
             (Process::Starting(_), _) => ("starting", ""),
             (Process::Failed(_), _) => ("unavailable", "board_transport"),
-            (Process::Off, _) if effective_way == Way::Direct && !self.direct_grant.allowed() => ("consent", "board_direct_consent"),
+            (Process::Off, _) if effective_way == Way::Direct && !self.direct_grant.allowed() && !self.direct_only.allowed() => ("consent", "board_direct_consent"),
             (Process::Off, _) if effective_way == Way::Direct && board_identity::direct_relays().is_empty() =>
                 ("unavailable", "board_direct_relays"),
             (Process::Off, _) => ("unavailable", "board_route"),
         };
         json!({
             "available":self.program.is_some() && board_identity::identity().is_some() && !self.damaged,
-            "enabled": self.saved.enabled, "direct_allowed":self.direct_grant.allowed(),
+            "enabled": self.saved.enabled, "direct_allowed":self.direct_grant.allowed() || self.direct_only.allowed(),
+            "direct_only": self.direct_only.allowed(),
             "route": if effective_way == Way::Direct { "direct" } else { route_name(&self.active_config) },
             "phase":phase, "reason":reason, "activity":self.activity,
             "feed_read":self.feed_read.get(usize::from(self.selected_scope)).copied().flatten(), "feed_others":self.selected_scope,
@@ -569,6 +612,7 @@ impl Service {
     }
 
     fn ready_for_action(&mut self, params: &Value) -> Result<bool, HostFail> {
+        if !self.saved.enabled { return Err(module_error("board_offline")); }
         self.advance_connection();
         if !matches!(self.process, Process::Ready(_)) { return Err(module_error("board_offline")); }
         if self.queued.is_some() || self.activity.as_ref().is_some_and(|work| work.state == "working") {
@@ -595,40 +639,54 @@ impl Service {
             if enabled && !flag(params, "confirmed") {
                 return Err(module_error("board_notice_required"));
             }
+            if !enabled {
+                self.wanted_feed = [false; 2];
+                self.pause();
+            }
             saved.enabled = enabled;
         }
         let direct = field(params, "direct_allowed");
-        if direct == Some(true) && (!saved.enabled || !flag(params, "confirmed")) {
+        let only = field(params, "direct_only");
+        if (direct == Some(true) || only == Some(true)) && (!saved.enabled || !flag(params, "confirmed")) {
             return Err(module_error("board_direct_consent"));
         }
-        if direct == Some(false) || field(params, "enabled") == Some(false) {
+        let revoke = direct == Some(false) || only == Some(false) || !saved.enabled;
+        if revoke {
             if self.active_config.as_ref().is_some_and(|config| config.route == Route::Direct) {
                 self.pause();
             }
-            self.direct_grant.set(false).map_err(|_| module_error("board_storage"))?;
+            let regular = self.direct_grant.set(false);
+            let separate = self.direct_only.set(false);
+            regular.and(separate).map_err(|_| module_error("board_storage"))?;
         }
         self.store(saved)?;
-        if direct == Some(true) {
+        if !revoke && only == Some(true) {
+            self.direct_only.set(true).map_err(|_| module_error("board_storage"))?;
+        }
+        if !revoke && direct == Some(true) {
             self.direct_grant.set(true).map_err(|_| module_error("board_storage"))?;
         }
         Ok(self.status())
     }
 
     fn feed(&mut self, params: &Value) -> Result<Value, HostFail> {
-        let others = flag(params, "others");
         let view = params.get("view").and_then(Value::as_str).unwrap_or("public");
+        // The book reads only native listings, without changing the visible board.
+        let people = view == "people";
+        let others = !people && flag(params, "others");
         let offset = params.get("offset").and_then(Value::as_u64)
             .and_then(|offset| usize::try_from(offset).ok()).unwrap_or_default().min(MAX_FEED);
         let index = usize::from(others);
         match view {
-            "public" => {
-                if self.selected_scope != others {
-                    if let Some(previous) = self.feed.get_mut(usize::from(self.selected_scope)) { previous.clear(); }
-                    if let Some(state) = self.feed_read.get_mut(index) { *state = None; }
-                    if let Some(next) = self.next_feed.get_mut(index) { *next = Instant::now(); }
+            "public" | "people" => {
+                if !people && self.selected_scope != others {
+                    self.diag.feed = None;
+                    self.selected_scope = others;
+                    self.wanted_feed[usize::from(!others)] = false;
                 }
-                self.selected_scope = others;
-                if let Some(wanted) = self.wanted_feed.get_mut(index) { *wanted = true; }
+                if !people || !self.selected_scope || flag(params, "refresh") || Instant::now() >= self.next_feed[index] {
+                    self.wanted_feed[index] = true;
+                }
                 // 0.5.3: the owner asks the relays now instead of at the next poll
                 if flag(params, "refresh") {
                     if let Some(next) = self.next_feed.get_mut(index) { *next = (*next).min(Instant::now()); }
@@ -638,6 +696,7 @@ impl Service {
                 let time = now();
                 let mut found = self.feed.get(index).into_iter().flatten().filter(|listing| {
                     listing.expires_at > time && !self.saved.hidden.contains(&listing.author) && !self.saved.own.contains_key(&listing.id)
+                        && (!people || listing.category == Some(fly_paycore_board_pipe::Category::People))
                 }).skip(offset);
                 let page: Vec<_> = found.by_ref().take(PAGE_SIZE).collect();
                 Ok(json!({"listings":page, "next_offset":found.next().map(|_| offset.saturating_add(page.len()))}))
@@ -966,7 +1025,7 @@ impl Service {
     fn contact_updates(&self, bridge: &mut HostBridge) -> Result<Value, HostFail> {
         if self.saved.links.is_empty() { return Ok(json!({"updates":[]})); }
         let names = contact_names(&through_bridge(bridge, "paycore.contacts.list", json!({}))?);
-        let fresh = |listing: &str| self.feed.iter().flatten()
+        let fresh = |listing: &str| self.feed[0].iter().filter(|item| item.expires_at > now())
             .find(|item| item.id == listing && item.category == Some(fly_paycore_board_pipe::Category::People));
         let updates: Vec<_> = self.saved.links.iter().filter_map(|(key, link)| {
             let (name, _) = names.get(key)?;
@@ -986,7 +1045,7 @@ impl Service {
         let key = text(params, "key")?.to_owned();
         let accept = field(params, "accept").ok_or_else(|| bad_params("accept"))?;
         let link = self.saved.links.get(&key).ok_or_else(|| bad_params("key"))?;
-        let now = self.feed.iter().flatten()
+        let now = self.feed[0].iter().filter(|item| item.expires_at > now())
             .find(|item| item.id == link.listing && item.category == Some(fly_paycore_board_pipe::Category::People))
             .map(|item| item.title.clone()).ok_or_else(|| bad_params("listing"))?;
         if accept {
@@ -1049,11 +1108,18 @@ impl Service {
     }
 
     fn next_job(&mut self) -> Option<(Job, Request)> {
-        if let Some(user) = self.queued.take() { return Some(user); }
+        if self.saved.enabled {
+            if let Some(user) = self.queued.take() { return Some(user); }
+        }
+        if self.backup_queued.as_ref().is_some_and(|(job, _)| !self.saved.backup.wants_job(job)) {
+            self.backup_queued = None;
+            self.backup.queued_at = None;
+        }
         if self.backup_queued.is_some() && self.backup_ready() {
             self.backup.queued_at = None;
             return self.backup_queued.take();
         }
+        if !self.saved.enabled { return None; }
         if let Some(id) = self.pending_done.pop_front() { return Some((Job::Done, Request::Done { id })); }
         let time = Instant::now();
         // A slow or multi-page feed and an overdue inbox each get a turn.
@@ -1067,11 +1133,16 @@ impl Service {
             self.last_background_was_inbox = false;
             return Some((Job::Feed { others, first:false }, Request::Feed { others,offset:Some(offset) }));
         }
-        let index = usize::from(self.selected_scope);
-        if self.wanted_feed.get(index) == Some(&true) && self.next_feed.get(index).is_some_and(|at| time >= *at) {
-            self.last_background_was_inbox = false;
-            if let Some(at) = self.next_feed.get_mut(index) { *at = time.checked_add(FEED_POLL).unwrap_or(time); }
-            return Some((Job::Feed { others:self.selected_scope,first:true }, Request::Feed { others:self.selected_scope,offset:None }));
+        // A book request during an external feed gets its own turn. Keep
+        // a single page sequence, since the helper has one paging cursor.
+        for others in [self.selected_scope, false] {
+            let index = usize::from(others);
+            if self.wanted_feed[index] && time >= self.next_feed[index] {
+                self.last_background_was_inbox = false;
+                if others != self.selected_scope { self.wanted_feed[index] = false; }
+                self.next_feed[index] = time.checked_add(FEED_POLL).unwrap_or(time);
+                return Some((Job::Feed { others, first:true }, Request::Feed { others,offset:None }));
+            }
         }
         let inbox = self.next_inbox_job(time);
         if inbox.is_some() { self.last_background_was_inbox = true; }
@@ -1113,6 +1184,7 @@ impl Service {
         if let Process::Ready(link) = &mut self.process {
             if link.begin(&request) { self.in_flight = Some(job); self.diag.job_since = Some(Instant::now()); }
             else if matches!(job, Job::Edit { .. } | Job::PrepareReply { .. } | Job::DeliverReply { .. }) { self.finish("unknown"); }
+            else if matches!(job, Job::BackupRead(_) | Job::BackupWrite { .. }) { self.backup_failed(); }
         }
     }
 
@@ -1177,11 +1249,14 @@ impl Service {
             (Job::BackupRead(purpose), Response::Backups { copies }) => self.backup_read(purpose, &copies),
             (Job::BackupWrite { seq, created, hash, forget }, Response::BackupWritten { status }) =>
                 self.backup_written(seq, created, hash, forget, status),
-            (Job::BackupRead(_) | Job::BackupWrite { .. }, _) => self.backup_failed(),
-            (Job::Feed { others,first }, Response::Feed { listings,next }) if self.selected_scope == others => {
+            (job, _) if self.saved.backup.wants_job(&job) => self.backup_failed(),
+            (Job::Feed { others,first }, Response::Feed { listings,next }) => {
                 let index = usize::from(others);
                 if let Some(state) = self.feed_read.get_mut(index) { *state = Some(true); }
-                if first { self.diag.feed = Some((Instant::now(), format!("ok {}", listings.len()))); }
+                if first && self.selected_scope == others {
+                    let ads = listings.iter().filter(|item| item.category != Some(fly_paycore_board_pipe::Category::People)).count();
+                    self.diag.feed = Some((Instant::now(), format!("ok {ads}")));
+                }
                 if let Some(feed) = self.feed.get_mut(index) {
                     if first { feed.clear(); }
                     if listings.len() <= PAGE_SIZE {
@@ -1193,7 +1268,7 @@ impl Service {
                 }
             }
             (Job::Feed {others, ..}, Response::Error {..}) => {
-                self.diag.feed = Some((Instant::now(), "unavailable".to_owned()));
+                if self.selected_scope == others { self.diag.feed = Some((Instant::now(), "unavailable".to_owned())); }
                 if let Some(state) = self.feed_read.get_mut(usize::from(others)) { *state = Some(false); }
                 // 0.5.2B: no relay answered in time: asked again soon, not in 45 seconds
                 let time = Instant::now();
@@ -1268,13 +1343,16 @@ impl Service {
     /// the wallet renews it before then, through Tor only: going direct
     /// needs the owner's word each time.
     fn renew_contact(&mut self) {
+        // An existing local card may have been published on the test board.
+        // In public previews only an explicit owner action can publish it.
+        if cfg!(feature = "preview-public-board") { return; }
         let time = Instant::now();
-        if time < self.next_renew || !matches!(self.process, Process::Ready(_)) || self.queued.is_some()
+        if !self.saved.enabled || time < self.next_renew || !matches!(self.process, Process::Ready(_)) || self.queued.is_some()
             || self.in_flight.is_some() || self.activity.as_ref().is_some_and(|work| work.state == "working")
             || !matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Tor { .. })) {
             return;
         }
-        let Some(id) = renewal_due(&self.saved.own, now()) else { return };
+        let Some(id) = renewal_due(&self.saved.own, &self.feed[0], now()) else { return };
         self.next_renew = time.checked_add(RENEW_EVERY).unwrap_or(time);
         let _ = self.queue_edit("extend", id, false);
     }
@@ -1345,6 +1423,7 @@ impl Service {
                     }
                 }
             }
+            BackupRead::Merge { .. } if !self.saved.backup.wants_write(false) => return,
             BackupRead::Merge { cards, hash } => {
                 // write only over what was read: a copy that does not open, a
                 // missing copy where one was written or seen, or an older one
@@ -1382,24 +1461,27 @@ impl Service {
     }
 
     fn backup_written(&mut self, seq: u64, created: u64, hash: String, forget: bool, status: Delivery) {
+        let current = self.saved.backup.wants_write(forget);
         if status != Delivery::Accepted {
-            self.backup_failed();
+            if current { self.backup_failed(); }
             return;
         }
+        // An already submitted write may have reached the relay. Keep its
+        // sequence and time, but never finish the opposite operation.
         let mut saved = self.saved.clone();
         saved.backup.seq = seq;
         saved.backup.created = created;
-        if forget {
+        if current && forget {
             saved.backup.forget = false;
             saved.backup.written = String::new();
-        } else {
+        } else if current {
             saved.backup.written = hash;
             saved.backup.due = 0;
         }
         self.backup.seen_seq = self.backup.seen_seq.max(seq);
         if self.store(saved).is_err() {
             self.backup_failed();
-        } else {
+        } else if current {
             self.backup.state = if forget { "off" } else { "saved" };
         }
     }
@@ -1427,7 +1509,7 @@ impl Service {
             }
         }
         if self.backup_queued.is_some() || self.backup_keys.is_none()
-            || matches!(self.in_flight, Some(Job::BackupRead(_) | Job::BackupWrite { .. })) {
+            || matches!(self.in_flight, Some(Job::BackupRead(_) | Job::RetiredBackupRead | Job::BackupWrite { .. })) {
             return;
         }
         if !self.saved.backup.enabled && !self.saved.backup.forget {
@@ -1477,6 +1559,29 @@ impl Service {
         }
     }
 
+    fn set_backup_enabled(&mut self, enabled: bool) -> Result<(), HostFail> {
+        let mut saved = self.saved.clone();
+        if enabled && saved.backup.forget {
+            // The empty replacement may already be on a relay, even without
+            // a receipt. Schedule a fresh copy of an unchanged book too.
+            saved.backup.written.clear();
+        }
+        saved.backup.enabled = enabled;
+        saved.backup.forget = !enabled;
+        if !enabled { saved.backup.due = 0; }
+        self.store(saved)?;
+
+        self.backup_queued = None;
+        self.backup.queued_at = None;
+        if matches!(self.in_flight, Some(Job::BackupRead(_))) {
+            self.in_flight = Some(Job::RetiredBackupRead);
+        }
+        self.backup.looked = false;
+        self.backup.tried = None;
+        self.backup.state = if enabled { "looking" } else { "erasing" };
+        Ok(())
+    }
+
     /// 0.5.2B: the window's actions on the copy, and its state. The window
     /// also tells the cards of the book, which a later write takes.
     fn backup_call(&mut self, bridge: &mut HostBridge, params: &Value) -> Result<Value, HostFail> {
@@ -1484,28 +1589,7 @@ impl Service {
         if self.backup_keys.is_none() { return Err(module_error("backup_unavailable")); }
         self.advance_connection();
         match action {
-            "on" if flag(params, "confirmed") => {
-                let mut saved = self.saved.clone();
-                saved.backup.enabled = true;
-                saved.backup.forget = false;
-                self.store(saved)?;
-                self.backup.looked = false;
-                self.backup.tried = None;
-                self.backup.state = "looking";
-            }
-            "off" if flag(params, "confirmed") => {
-                let mut saved = self.saved.clone();
-                saved.backup.enabled = false;
-                saved.backup.forget = true;
-                saved.backup.due = 0;
-                self.store(saved)?;
-                if matches!(self.backup_queued, Some((Job::BackupRead(_), _))) {
-                    self.backup_queued = None;
-                    self.backup.queued_at = None;
-                }
-                self.backup.tried = None;
-                self.backup.state = "erasing";
-            }
+            "on" | "off" if flag(params, "confirmed") => self.set_backup_enabled(action == "on")?,
             "look" if self.backup_queued.is_none() => {
                 if let Some(read) = self.backup_read_request() {
                     self.backup.state = "looking";

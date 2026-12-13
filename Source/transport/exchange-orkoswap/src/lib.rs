@@ -454,10 +454,18 @@ impl<A: Api> Client<A> {
         {
             return Err(Failure::OutcomeUnknown);
         }
-        let fees = self.grin_ready(amount, true).await?;
-        let fee_limit = model::grin_withdrawal_fee(&fees, amount)?;
+        // Only the read-only part may report that no withdrawal was sent.
+        // A lost response after the write remains ambiguous.
+        let check = self.grin_ready(amount, true).await
+            .and_then(|fees| model::grin_withdrawal_fee(&fees, amount))
+            .and_then(|fee| now_unix().map(|now| (fee, now)));
+        let (fee_limit, now) = match check {
+            Ok(checked) => checked,
+            Err(Failure::Unavailable) => return Ok(Response::WithdrawalNotStarted { code: ErrorCode::Unavailable }),
+            Err(Failure::InvalidResponse) => return Ok(Response::WithdrawalNotStarted { code: ErrorCode::ResponseInvalid }),
+            Err(other) => return Err(other),
+        };
         let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
-        let now = now_unix()?;
         let began = Instant::now();
         let result = account(
             &mut self.api,

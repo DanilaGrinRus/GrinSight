@@ -132,6 +132,38 @@ fn in_scroll(
 }
 
 #[test]
+fn activity_retries_only_a_publication() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::activity_retries_only_a_publication",
+    )? { return Ok(()); }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.global::<crate::ui::Theme>().set_flow(true);
+    app.set_page(1);
+    app.set_sheet(0);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1440, 960));
+    let m = app.global::<Marketplace>();
+    m.set_board_available(true);
+    m.set_board_enabled(true);
+    m.set_board_phase("ready".into());
+    m.set_publish_kind("sell".into());
+    m.set_publish_state("refused".into());
+    let count = Rc::new(std::cell::Cell::new(0));
+    let events = count.clone();
+    m.on_publish_again(move || events.set(events.get()+1));
+    button(&app, "Send again")?.invoke_accessible_default_action();
+    assert_eq!(count.get(), 1);
+    for kind in ["extend", "withdraw"] {
+        m.set_publish_kind(kind.into());
+        assert!(button(&app, "Send again").is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn consent_is_separate_and_direct_confirmation_is_per_action(
 ) -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process(
@@ -170,10 +202,10 @@ fn consent_is_separate_and_direct_confirmation_is_per_action(
     assert!(button(&app, "Exchange").is_err());
     m.invoke_pick(1);
     paint();
-    button(&app, "Enable module")?.invoke_accessible_default_action();
     assert!(configured.borrow().is_empty());
-    button(&app, "I have read this")?.invoke_accessible_default_action();
-    button(&app, "Enable module")?.invoke_accessible_default_action();
+    paint();
+    // 0.5.3B: one press, read and turned on
+    button(&app, "I have read this, enable")?.invoke_accessible_default_action();
     assert_eq!(configured.borrow().as_slice(), &[("board".into(), true)]);
 
     m.set_board_enabled(true);
@@ -678,12 +710,10 @@ fn the_exchange_asks_separately_before_it_goes_without_tor(
     assert_eq!(m.get_consent(), 4);
     assert!(configured.borrow().is_empty());
     paint();
-    // the question's own button is one more, and does nothing until the warning is read
-    assert_eq!(press_all("Allow without Tor"), asking.saturating_add(1));
+    // 0.5.3B: the question allows it in one press, after the warning
     assert!(configured.borrow().is_empty());
-    button(&app, "I have read this")?.invoke_accessible_default_action();
+    button(&app, "I have read this, allow")?.invoke_accessible_default_action();
     paint();
-    press_all("Allow without Tor");
     assert_eq!(configured.borrow().as_slice(), &[("exchange-direct".to_owned(), true)]);
     // on the direct route the terminal says so and offers to take it back
     m.set_consent(0);
@@ -775,12 +805,16 @@ fn the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press(
     assert!(m.get_exchange_open());
     assert!(back());
     assert!(!m.get_exchange_open());
-    // a sheet that may not be closed now stays, and so does the wallet
+    // 0.5.3B: once a listing is sent its form goes by itself (the publication
+    // goes on in the background); an open form closes by Back
     m.set_compose(true);
+    paint();
     m.set_publish_state("working".into());
-    assert!(back());
-    assert!(m.get_compose());
+    paint();
+    assert!(!m.get_compose());
     m.set_publish_state("".into());
+    m.set_compose(true);
+    paint();
     assert!(back());
     assert!(!m.get_compose());
     // the help card is above everything
@@ -949,6 +983,12 @@ fn a_secret_page_is_covered_until_the_window_is_closed_to_screenshots(
     assert!(app.get_secret_on_screen() && !covered());
     app.set_page(1);
     pass(60);
+
+    let switch = app.global::<crate::ui::Commands>();
+    switch.set_switch_ask(2);
+    assert!(app.get_secret_on_screen());
+    switch.set_switch_ask(0);
+    assert!(!app.get_secret_on_screen());
 
     // A phone. A start is closed by the activity before the first frame, and
     // still the page of the password is covered until the activity says so.

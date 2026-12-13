@@ -165,6 +165,7 @@ pub(super) fn show(app: &App, status: Option<&Status>) {
 pub(super) fn clear(app: &App) {
     show(app, None);
     let g = app.global::<Glaux>();
+    g.set_allow_beside_tor(false);
     g.set_initial_name("".into());
     g.set_reply_window_expired(false);
     g.set_expected_key("".into());
@@ -441,6 +442,7 @@ pub(super) fn wire(app: &App) {
             }
             if let Some(object) = params.as_object_mut() {
                 object.insert("beside_tor".into(), true.into());
+                g.set_allow_beside_tor(false);
             }
         }
         let Some(c) = client() else { return };

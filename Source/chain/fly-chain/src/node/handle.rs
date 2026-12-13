@@ -9,8 +9,17 @@ impl Node {
             Event::Resolved { origin, addrs } => {
                 self.discovery.answered(&origin, addrs, &mut self.candidates, Instant::now());
             }
-            Event::Connected { addr, peer, ticket, heard } => {
+            Event::Connected { origin, addr, peer, ticket, heard } => {
+                if !Arc::ptr_eq(&origin, &self.discovery.origin)
+                    || !self.candidates.iter().any(|c| c.addr == addr && c.state == Try::Pending && !c.dropped)
+                {
+                    if let Ok(peer) = peer { peer.stop("connection no longer requested"); }
+                    return;
+                }
                 let now = Instant::now();
+                if let Some(c) = self.candidate(addr) {
+                    c.dialing_since = None;
+                }
                 // the time the handshake took is not silence
                 heard.store(crate::adapter::heard_clock(), Ordering::Relaxed);
                 match peer {
@@ -18,6 +27,15 @@ impl Node {
                         let (work, height) = (peer.info.total_difficulty().to_num(), peer.info.height());
                         let pibd = peer.info.capabilities.contains(Capabilities::PIBD_HIST);
                         let bulk_only = self.candidate(addr).is_some_and(|c| c.bulk_only);
+                        // A slow original handshake can finish after its replacement.
+                        if !bulk_only && self.control_links().count() >= self.target_peers(now) {
+                            peer.stop("connection target reached");
+                            if let Some(c) = self.candidate(addr) {
+                                c.state = Try::Idle;
+                                c.next_try = later(now, RETRY_FIRST);
+                            }
+                            return;
+                        }
                         if bulk_only && !pibd {
                             peer.stop("bulk peer does not serve PIBD");
                             self.leave(addr, true, "bulk peer does not serve PIBD");
@@ -29,7 +47,7 @@ impl Node {
                         }
                         fly_debug_log::dlog!(Chain, Info, "node {addr} connected: height {height}, pibd {pibd}, bulk only {bulk_only}");
                         self.links.push(Link {
-                            bulk_only, discovery_ticket: ticket, asked_addresses: false, last_bulk: None,
+                            bulk_only, discovery_ticket: ticket, addresses_after: None, last_bulk: None,
                             addr,
                             peer,
                             work,
