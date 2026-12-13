@@ -135,7 +135,13 @@ pub(crate) fn list(first: &Path) -> Vec<Slot> {
 
 /// The lowest number no wallet has yet.
 pub(crate) fn free(first: &Path) -> Option<u32> {
-    (1..=MOST).find(|number| folder(first, *number).is_some_and(|dir| vacant(&dir, true)))
+    first_vacant(first, true)
+}
+
+fn first_vacant(first: &Path, allow_lock: bool) -> Option<u32> {
+    (1..=MOST).find(|number| folder(first, *number).is_some_and(|dir| {
+        vacant(&dir, allow_lock) && (*number != 1 || !crate::app_layout::ProfileSearch::is_collection_anchor(&dir))
+    }))
 }
 
 /// The number written down; the first wallet when nothing usable is.
@@ -498,7 +504,7 @@ pub(crate) fn bring_back(first: &Path, wallet: &Path) -> std::io::Result<u32> {
         return Err(std::io::ErrorKind::InvalidInput.into());
     }
     // Do not unlink the host lock to make room for a directory rename.
-    let number = (1..=MOST).find(|number| folder(first, *number).is_some_and(|dir| vacant(&dir, false)))
+    let number = first_vacant(first, false)
         .ok_or(std::io::ErrorKind::StorageFull)?;
     let target = folder(first, number).ok_or(std::io::ErrorKind::InvalidInput)?;
     if target.exists() {

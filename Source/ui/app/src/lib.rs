@@ -672,6 +672,8 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     let path = dir.path().join("ui.txt");
     let app = App::new()?;
     wire_settings(&app, Some(path.clone()));
+    assert_eq!(app.global::<Theme>().get_flow(), cfg!(any(target_os = "windows", target_os = "linux")));
+    app.global::<Theme>().set_flow(false);
     let onboarding = app.global::<ui::Onboarding>();
     onboarding.set_mode(2);
     onboarding.set_for_wallet(2);
@@ -687,6 +689,7 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=2111110111000111:2"));
     let again = App::new()?;
     wire_settings(&again, Some(path.clone()));
+    assert!(!again.global::<Theme>().get_flow(), "keep the saved Classic interface");
     let restored = again.global::<ui::Onboarding>();
     assert!(restored.get_pending() && restored.get_key_due() && restored.get_ways_due() && restored.get_answered());
     assert!(restored.get_chain() && !restored.get_direct() && restored.get_bridges() && !restored.get_sync_now());
@@ -864,7 +867,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut tint: Option<ui::Tint> = None;
     let mut network_policy = NetworkPolicy::default();
     let mut screenshots: Option<&'static str> = None;
-    let mut flow = false;
+    let mut flow = cfg!(any(target_os = "windows", target_os = "linux"));
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
         for line in text.lines().take(32) {
@@ -895,6 +898,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 }
                 "card-name-ask=off" => app.global::<Settings>().set_card_name_no_ask(true),
                 "interface=flow" => flow = true,
+                "interface=instrument" => flow = false,
                 word if word.starts_with("first-start=") => {
                     read_first_start(app, &word["first-start=".len()..]);
                 }
@@ -917,7 +921,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
         }
     }
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    // 0.5.2B: Лента only on a computer, and only when the owner chose it
+    // An explicit choice overrides the desktop default. Android keeps its own layout.
     app.global::<Theme>().set_flow(flow && !cfg!(target_os = "android"));
     if let Some(chosen) = look_tint.or(tint) {
         app.global::<Theme>().set_tint(chosen);
@@ -984,7 +988,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.3T";
+pub const APP_VERSION: &str = "0.5.3B";
 
 /// 0.5.3: a number like "4 143 734" is not broken at the end of a line:
 /// the spaces between its groups of digits do not break.

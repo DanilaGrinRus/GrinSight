@@ -27,7 +27,10 @@ END {
     values["numeric"] = numeric
     values["revision"] = rank + 1
     values["deb"] = numeric "-" (rank + 1)
-    values["android"] = sprintf("%d", code)
+    # The pre-release 0.5.3T APK already used 2993. Keep that upgrade
+    # path open without changing other platforms or earlier releases.
+    android_code = code + ((serial > 503 || (serial == 503 && rank >= 2)) ? 19 : 0)
+    values["android"] = sprintf("%d", android_code)
     values["bundle"] = sprintf("%d.%d.%d", 1 + int(code / 10000), int(code / 100) % 100, code % 100)
     values["windows"] = numeric "." rank
     if (field != "") {
@@ -35,7 +38,7 @@ END {
         print values[field]
     } else {
         printf "{\"display\":\"%s\",\"numeric\":\"%s\",\"revision\":%d,\"deb\":\"%s\",", version, numeric, values["revision"], values["deb"]
-        printf "\"android\":%d,\"bundle\":\"%s\",\"windows\":\"%s\"}\n", code, values["bundle"], values["windows"]
+        printf "\"android\":%d,\"bundle\":\"%s\",\"windows\":\"%s\"}\n", android_code, values["bundle"], values["windows"]
     }
 }
 

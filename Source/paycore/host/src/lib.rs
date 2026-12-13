@@ -1279,10 +1279,18 @@ impl Host {
         }
     }
 
+    fn check_profile_replacement(&self) -> Result<(), HostFail> {
+        if app_layout::ProfileSearch::is_collection_anchor(&self.places.profile) {
+            return Err(fail(-32049, "collection_anchor", "wallet 1 identifies the collected folder"));
+        }
+        Ok(())
+    }
+
     /// Make the journal and then the profile file of a new profile around
     /// `seed`. The profile stays locked. `restored`: the seed was brought
     /// by the user and may have a history.
     fn make_profile(&mut self, p: &HostParams, seed: Zeroizing<Vec<u8>>, restored: bool) -> Result<(), HostFail> {
+        self.check_profile_replacement()?;
         let lease = self.lease()?;
         if profile::exists(&self.places.profile) {
             return Err(ProfileError::Exists.into());
@@ -1605,6 +1613,7 @@ impl Host {
     /// after this only the words bring the money back. The wallet is closed,
     /// its own directories go, the profile's file goes last.
     fn delete(&mut self, p: &HostParams) -> Result<(), HostFail> {
+        self.check_profile_replacement()?;
         let lease = self.lease()?;
         let pass = password(&p.password, "password")?;
         // 0.5.3: two of the words, or the owner's word that all 24 are

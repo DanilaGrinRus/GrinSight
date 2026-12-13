@@ -216,7 +216,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             glaux.suspend_network();
         }
         let result = install();
-        if keep_chain && result.is_err() {
+        if result.is_ok() {
+            // As on unlock, the mailbox must see the address starting Tor.
+            self.resume_onion_network();
+        } else if keep_chain {
             self.suspend_chain();
         }
         self.start_nostr();

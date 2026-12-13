@@ -157,6 +157,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.onion.asks.clear();
     }
 
+    pub(crate) fn resume_onion_network(&mut self) {
+        if let Some(port) = &mut self.onion.port {
+            port.resume_network();
+        }
+    }
+
     /// Use this Onion port. For hosts that start the Tor process
     /// themselves and for tests.
     pub fn set_onion(&mut self, port: Box<dyn Onion>) {

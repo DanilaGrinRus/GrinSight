@@ -1796,6 +1796,10 @@ msgid "The wallet's folder is not known"
 msgstr "钱包文件夹未知"
 
 #. runtime
+msgid "Wallet 1 identifies this imported folder. Deleting or replacing it would prevent GrinSight from reopening the folder."
+msgstr "钱包 1 用于标识此导入的文件夹。删除或替换它将导致 GrinSight 无法重新打开此文件夹。"
+
+#. runtime
 msgid "The words do not match this wallet's. Nothing was deleted."
 msgstr "恢复词与此钱包不匹配。没有删除任何内容。"
 

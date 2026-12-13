@@ -1796,6 +1796,10 @@ msgid "The wallet's folder is not known"
 msgstr "Le dossier du portefeuille est inconnu"
 
 #. runtime
+msgid "Wallet 1 identifies this imported folder. Deleting or replacing it would prevent GrinSight from reopening the folder."
+msgstr "Le portefeuille nº 1 identifie ce dossier importé. Si vous le supprimez ou le remplacez, GrinSight ne pourra plus ouvrir ce dossier."
+
+#. runtime
 msgid "The words do not match this wallet's. Nothing was deleted."
 msgstr "Ces mots ne correspondent pas à ceux du portefeuille. Rien n’a été supprimé."
 

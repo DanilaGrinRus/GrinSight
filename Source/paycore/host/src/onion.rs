@@ -205,6 +205,10 @@ impl Onion for HostOnion {
     fn suspend_network(&mut self) {
         self.down(TOR_OFF);
     }
+    fn resume_network(&mut self) {
+        // live checks the installed route and polls startup without asking for state.
+        let _ = self.live();
+    }
     fn post(&mut self, ticket: &[u8; 16], to: &[u8; 32], body: &str) -> bool {
         self.live().is_some_and(|onion| onion.post(ticket, to, body))
     }

@@ -1,10 +1,15 @@
-# GrinSight 0.5.3B (in preparation)
+# GrinSight 0.5.3B · Release candidate
 
-0.5.3B is not released. This page lists what the source has after 0.5.3A; it is written from the commits and is completed at the release. Test builds of this source are named 0.5.3T: they are not signed and are not a release. The released version is 0.5.3A.
+This candidate includes the changes since 0.5.3A and the 0.5.3T test builds. The last published version is 0.5.3A.
 
 The chain, the journal format, the transaction format and Grin's consensus are those of 0.5.3A.
 
 ## What is new since 0.5.3A
+
+- A public contact card can renew automatically over Tor only while its original event is still visible on the current board. A local copy from a test board does not authorize publication.
+- Android version code 2994 follows 2974 (0.5.3A) and 2993 (test build). Android requires the same signing certificate for an in-place update.
+- While catching up, the wallet can replace a lost header peer even with eleven data connections open. When messaging uses Tor, it waits for the address service to start Tor first.
+- The first wallet identifies a managed folder imported from another installation. Its deletion or replacement is blocked to preserve access to other wallets in that folder.
 
 - **Android setup.** New wallets start with direct Grin sync selected. Grin nodes see the device IP. Nostr and broadcasting transactions still use Tor by default. Network access waits for consent. Saved routes stay in effect.
 - **Parallel startup.** When direct block sync is selected, the setup wizard offers to start it during Tor checks by default. Waiting remains available. Only an explicit setup answer grants temporary sync, for up to 120 seconds. No payment or messaging access is granted by this option. Keep the chain and its verified tip when the approved direct feed continues with identical posting, Tor and bridge settings. Revoke it on failure, timeout, offline or lock. Change of chain route or broadcast policy requires a fresh worker. No stored choice or profile format changes.
@@ -12,7 +17,7 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 
 - **Block catch-up.** When more than 256 blocks behind, Android can use up to 12 peers. The wallet gives earlier blocks to responsive peers and periodically checks slower ones for recovery. After catch-up Android releases idle connections when it can safely return to three peers. The chosen route and tip verification stay the same.
 
-- **Two looks of the window.** Classic and Adaptive, chosen after the wallet is made and on the first start; the Vivid theme is now called Honey. Send goes in three steps, Receive is one page, and there is a Journal. Connection and synchronisation are drawn in the Adaptive style everywhere.
+- **Desktop layout.** Windows and Linux use the Adaptive feed by default. A saved choice of Classic is preserved. The Vivid theme is now called Honey. Send goes in three steps, Receive is one page, and there is a Journal. Connection and synchronisation are drawn in the Adaptive style everywhere.
 - **Settings redone.** A rail with signs and states; choices as rows on cards with switches.
 - **Лента.** A block under the conversations: the board and publication, notices by source with their journals, what waits for you, three switches. Publication does not block the wallet and can be sent again. A new block no longer moves the money down.
 - **The address book** on one screen, beside "Add a contact" everywhere; its window finds the people of the board by itself. **Goblin names:** a part of their own in the address book, a NIP-05 lookup through Tor, adding by key, checking a name again.
@@ -22,7 +27,7 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 - **A line of commands** in the middle of the window, with a window that teaches it.
 - **The timer on the Unlock button;** one wallet is one line in the list of wallets.
 
-- **Setup step by step.** The initial selection uses Tor for blocks, transaction broadcast and Nostr. Under “Choose by service”, direct access for blocks and for Nostr can be selected independently. Chat and contact payments share the Nostr route. The board and exchange have separate direct permissions. With direct classifieds, address book backups wait until the board returns to Tor.
+- **Setup step by step.** Desktop setup starts with Tor for blocks, transaction broadcast and Nostr. Android proposes direct block sync and Tor for the other two services. Under “Choose by service”, direct access for blocks and for Nostr can be selected independently. Chat and contact payments share the Nostr route. The board and exchange have separate direct permissions. With direct classifieds, address book backups wait until the board returns to Tor.
 
 ## Fixes
 
@@ -64,20 +69,26 @@ Not tested: the other platforms on this source; the new parts of the window betw
 
 ---
 
-# GrinSight 0.5.3B (готовится)
+# GrinSight 0.5.3B · Кандидат в выпуск
 
-0.5.3B не выпущена. Здесь перечислено, что есть в исходном коде после 0.5.3A; страница написана по коммитам и дополняется к выпуску. Тестовые сборки этого кода называются 0.5.3T: они не подписаны и выпуском не являются. Выпущенная версия — 0.5.3A.
+Включены изменения после 0.5.3A, в том числе правки из тестовой 0.5.3T. Последняя опубликованная версия — 0.5.3A.
 
 Цепь, формат журнала, формат транзакции и консенсус Grin — как в 0.5.3A.
 
 ## Что нового после 0.5.3A
+
+- Автопродление контакта через Tor требует действующую публикацию на текущей доске. Локальная копия с тестовой доски не даёт разрешения на публикацию.
+- Код версии Android повышен до 2994 с учётом тестовой сборки 2993. Для обновления поверх прежней установки нужна та же подпись Android.
+- Если при догонке отключился последний пир для заголовков, кошелёк может подключить замену даже при одиннадцати соединениях для загрузки данных.
+- При использовании Tor для сообщений кошелёк сначала даёт службе адреса запустить Tor.
+- В перенесённой папке кошелёк № 1 связывает каталог с журналом. Его удаление и замена заблокированы, чтобы сохранить доступ к остальным кошелькам папки.
 
 - **Первый запуск на Android.** Для синхронизации блоков выбран прямой маршрут. Узлы Grin видят IP устройства. Nostr и отправка транзакций по умолчанию используют Tor. Сеть ждёт согласия. Сохранённые маршруты не меняются.
 - **Загрузка архива.** Время ожидания крупных сегментов выходов зависит от скорости ответов и ограничено сверху. Если следующая часть задержалась, кошелёк может запросить её ещё у одного пира по тому же маршруту. Лимиты запросов и проверка ответов сохраняются.
 
 - **Синхронизация блоков.** При отставании более чем на 256 блоков Android может подключить до 12 пиров. Кошелёк запрашивает ближайшие блоки у быстрых пиров и периодически проверяет, восстановилась ли скорость остальных. Догнав сеть, Android закрывает свободные соединения, когда можно безопасно вернуться к трём пирам. Выбранный маршрут и проверка вершины сохраняются.
 
-- **Два вида окна.** «Классический» и «Адаптивный», выбор после создания кошелька и при первом запуске; тема «Яркая» теперь называется «Мёд». Отправка идёт в три шага, получение — на одной странице, появился «Журнал». Связь и синхронизация везде нарисованы в адаптивном стиле.
+- **Два вида окна.** В Windows и Linux по умолчанию открывается «Адаптивный» с лентой. Сохранённый выбор «Классического» остаётся в силе. Выбрать вид можно в настройках. Тема «Яркая» теперь называется «Мёд». Отправка идёт в три шага, получение — на одной странице, появился «Журнал». Связь и синхронизация везде нарисованы в адаптивном стиле.
 - **Настройки переделаны.** Рейка со значками и состояниями; выборы — строками на карточках с переключателями.
 - **Лента.** Блок под разговорами: доска и публикация, уведомления по источникам со своими журналами, то, что ждёт вас, три переключателя. Публикация не блокирует кошелёк, и её можно отправить снова. Новый блок больше не сдвигает деньги вниз.
 - **Адресная книга** на одном экране, рядом с «Добавить контакт» везде; её окно само находит людей доски. **Goblin-имена:** своя часть в адресной книге, поиск по NIP-05 через Tor, добавление по ключу, повторная проверка имени.
@@ -87,7 +98,7 @@ Not tested: the other platforms on this source; the new parts of the window betw
 - **Строка команд** посередине окна, с окном, которое ей учит.
 - **Таймер на кнопке «Войти»;** один кошелёк — одна строка в списке кошельков.
 
-- **Настройка шаг за шагом.** При первой установке предлагается Tor для блоков, отправки транзакций и Nostr. В режиме «По службам» можно отдельно подключить напрямую блоки и Nostr. Переписка и платёжные сообщения Nostr используют один маршрут. У доски и биржи свои разрешения. Когда доска подключена напрямую, копирование адресной книги ждёт возврата доски на Tor.
+- **Настройка шаг за шагом.** На компьютере предлагается Tor для блоков, отправки транзакций и Nostr. На Android после согласия блоки могут загружаться напрямую во время проверки Tor. В режиме «По службам» можно отдельно подключить напрямую блоки и Nostr. Переписка и платёжные сообщения Nostr используют один маршрут. У доски и биржи свои разрешения. Когда доска подключена напрямую, копирование адресной книги ждёт возврата доски на Tor.
 
 ## Исправления
 

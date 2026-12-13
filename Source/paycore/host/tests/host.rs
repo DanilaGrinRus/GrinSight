@@ -456,6 +456,50 @@ fn pending_testnet_profile_does_not_start_helpers_and_route_changes_keep_it_unlo
 }
 
 #[test]
+fn tor_mailbox_waits_for_the_address_on_route_change_and_unlock() -> TestResult {
+    let tmp = Temp::new("tor-before-mailbox")?;
+    let mut args = Command::new(HOST);
+    args.arg("--profile").arg(tmp.0.join("p")).arg("--guard-dir").arg(tmp.0.join("p-guard"))
+        .arg("--transport").arg(STUB).arg("--relay").arg(tmp.relay()?).arg("--onion").arg(ONION);
+    let mut host = Proc::spawn(args)?;
+    let password = "isolated startup fixture";
+    host.ok("host.profile.create", json!({"network":"test","password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    host.ok("paycore.identity.create", json!({}))?;
+    let net = tmp.0.join("tor-net");
+    assert!(!net.exists());
+    assert_eq!(host.status()?.get_or_null("transport").get_or_null("starts"), 0);
+
+    // Hold the address stub in Starting. Neither entry path may race it.
+    std::fs::create_dir_all(&net).checked()?;
+    let down = net.join("down");
+    std::fs::write(&down, b"").checked()?;
+    let waiting = |host: &mut Proc| -> TestResult {
+        let status = host.status()?;
+        let transport = status.get_or_null("transport");
+        assert_eq!(transport.get_or_null("starts"), 0);
+        assert_eq!(transport.get_or_null("problem"), "waiting for Tor to come up first");
+        Ok(())
+    };
+    host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
+    waiting(&mut host)?;
+    host.ok("host.lock", json!({}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    waiting(&mut host)?;
+    std::fs::remove_file(&down).checked()?;
+    wait_for("Tor readiness without a UI query", || Ok(host.phase()? == "ready"))?;
+
+    std::fs::write(&down, b"").checked()?;
+    let status = host.status()?;
+    let rev = status.get_or_null("connection").get_or_null("revision");
+    host.ok("host.connection", json!({"action":"nostr_route","nostr_direct":true,
+        "confirmed":true,"expected_revision":rev}))?;
+    wait_for("direct Nostr while the address is starting", || Ok(host.phase()? == "ready"))?;
+    assert_eq!(host.status()?.get_or_null("transport").get_or_null("direct_chat"), true);
+    Ok(())
+}
+
+#[test]
 fn webtunnel_requires_a_valid_https_bridge_and_survives_restart() -> TestResult {
     let tmp = Temp::new("webtunnel")?;
     let password = "synthetic bridge test profile";

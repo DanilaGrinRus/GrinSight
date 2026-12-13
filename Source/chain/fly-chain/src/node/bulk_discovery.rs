@@ -1,5 +1,5 @@
 //! P2P discovery scoped to heavy data transfers. Named peers keep their own provenance.
-use super::{Candidate, Node, Try, BULK_PEERS};
+use super::{Candidate, Node, Try, BLOCK_PEERS, BULK_PEERS};
 
 /// Addresses nodes advertised that are remembered for bulk data. 0.5.2: on
 /// a computer there is room for the twelve peers of the blocks and for
@@ -33,6 +33,12 @@ fn replaceable(c: &Candidate) -> bool {
 fn room(pool: &[Candidate]) -> bool {
     pool.iter().filter(|c| c.bulk_only && !c.dropped).count() < REMEMBERED
         && pool.iter().filter(|c| c.bulk_only).count() < REMEMBERED + super::MAX_CANDIDATES
+}
+
+// A long catch-up can leave eleven data-only links when the last named
+// peer drops. Even after the target shrinks, reuse its slot for headers.
+fn connection_slots(target: usize, busy: usize, needs_named: bool) -> usize {
+    target.saturating_sub(busy).max(usize::from(needs_named && busy < BLOCK_PEERS))
 }
 
 fn remember(pool: &mut Vec<Candidate>, addr: SocketAddr, now: Instant) {
@@ -123,16 +129,11 @@ impl Node {
             .iter()
             .filter(|c| c.state != Try::Idle)
             .count();
-        // When the bulk target shrinks and our last named link drops, the data
-        // links still in use must not keep its replacement from connecting.
         let needs_named = !self
             .candidates
             .iter()
             .any(|c| !c.bulk_only && c.state != Try::Idle);
-        let wanted = self
-            .target_peers(now)
-            .saturating_sub(busy)
-            .max(usize::from(needs_named && busy < BULK_PEERS));
+        let wanted = connection_slots(self.target_peers(now), busy, needs_named);
         // Race one more named address only if every initial handshake is stuck.
         // Keep the normal target for established connections.
         let rescue = wanted == 0 && busy == super::TARGET_PEERS && self.links.is_empty()
@@ -208,6 +209,19 @@ impl Node {
 mod tests {
     use super::*;
     use crate::node::Names;
+
+    #[test]
+    fn shrinking_target_keeps_a_slot_for_the_last_named_peer() {
+        for target in [crate::node::TARGET_PEERS, BULK_PEERS] {
+            for data_links in BULK_PEERS..BLOCK_PEERS {
+                assert_eq!(connection_slots(target, data_links, true), 1);
+                // A pending or connected named peer already covers this need.
+                assert_eq!(connection_slots(target, data_links + 1, false), 0);
+            }
+            assert_eq!(connection_slots(target, BLOCK_PEERS, true), 0);
+            assert_eq!(connection_slots(target, 0, true), target);
+        }
+    }
 
     #[test]
     fn a_full_pool_only_yields_failed_idle_slots() {

@@ -41,6 +41,26 @@ fn view(id: &str, author: &str, time: u64) -> Listing {
     }
 }
 
+#[test]
+fn renewal_requires_the_original_event_on_the_current_board() -> TestResult {
+    let mut card = own("card", "author", 100)?;
+    card.draft.category = Category::People;
+    card.view.category = Some(Category::People);
+    let mut record = card.view.clone();
+    let time = record.expires_at - 1;
+    let cards = BTreeMap::from([(record.id.clone(), card)]);
+    let check = |event: &Listing, t| renewal_due(&cards, std::slice::from_ref(event), t);
+    assert!(renewal_due(&cards, &[], time).is_none());
+    assert_eq!(check(&record, time).as_deref(), Some("card"));
+    assert!(check(&record, time + 1).is_none());
+    record.others = true;
+    assert!(check(&record, time).is_none());
+    record.others = false;
+    record.event_id = "b".repeat(64);
+    assert!(check(&record, time).is_none());
+    Ok(())
+}
+
 fn own(id: &str, author: &str, time: u64) -> TestResult<Own> {
     let data = json!({
         "draft":draft(),

@@ -296,10 +296,15 @@ pub(super) struct Service {
 
 /// 0.5.2B: the own published contact that has less than three days left:
 /// not withdrawn, sent once already, not waiting for a publication.
-fn renewal_due(own: &BTreeMap<String, Own>, time: u64) -> Option<String> {
+// The encrypted snapshot can also contain a card from a test board.
+// Require its signed event on the current board before automatic renewal.
+fn renewal_due(own: &BTreeMap<String, Own>, feed: &[Listing], time: u64) -> Option<String> {
     own.iter().find(|(_, entry)| entry.draft.category == fly_paycore_board_pipe::Category::People
         && !entry.archived && !entry.publication_pending && !entry.view.event_id.is_empty()
-        && entry.view.expires_at.saturating_sub(time) < RENEW_AHEAD)
+        && entry.view.expires_at > time && entry.view.expires_at - time < RENEW_AHEAD
+        && feed.iter().any(|item| !item.others && item.id == entry.view.id
+            && item.author == entry.view.author && item.event_id == entry.view.event_id
+            && item.category == Some(fly_paycore_board_pipe::Category::People) && !item.sold))
         .map(|(id, _)| id.clone())
 }
 
@@ -1347,7 +1352,7 @@ impl Service {
             || !matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Tor { .. })) {
             return;
         }
-        let Some(id) = renewal_due(&self.saved.own, now()) else { return };
+        let Some(id) = renewal_due(&self.saved.own, &self.feed[0], now()) else { return };
         self.next_renew = time.checked_add(RENEW_EVERY).unwrap_or(time);
         let _ = self.queue_edit("extend", id, false);
     }

@@ -624,15 +624,7 @@ pub(crate) fn open(
     if let Some(link) = link {
         bridge.set_chain_feed(Box::new(link));
     }
-    let mut nostr_settings_changed = false;
-    if let Some(nostr) = places.nostr.as_ref().filter(|nostr| nostr.enabled) {
-        let factory = nostr_factory(&places.profile, &secrets.instance, &nostr.launcher, report.clone())?;
-        let signal = signal_factory(&places.profile, &secrets.instance, &nostr.launcher)
-            .map(|factory| -> fly_paycore_bridge::ports::MailboxFactory { factory });
-        nostr_settings_changed = !bridge.replace_nostr(Some(factory), signal, || {
-            super::saved_relay_preferences(&places.profile) == nostr.preferences
-        });
-    }
+    // The mailbox checks whether the address is starting Tor before it launches.
     if let Some(given) = &places.onion {
         let data = onion_dir(&places.profile, &secrets.instance);
         make_private_dir(&data).map_err(|_| other("the Tor directory could not be made"))?;
@@ -642,6 +634,15 @@ pub(crate) fn open(
             .to_string();
         let given = crate::onion::OnionProgram { data_dir, ..given.clone() };
         bridge.set_onion_factory(Box::new(move |secret, public| Ok(Box::new(crate::onion::HostOnion::start(&given, secret, public)))));
+    }
+    let mut nostr_settings_changed = false;
+    if let Some(nostr) = places.nostr.as_ref().filter(|nostr| nostr.enabled) {
+        let factory = nostr_factory(&places.profile, &secrets.instance, &nostr.launcher, report.clone())?;
+        let signal = signal_factory(&places.profile, &secrets.instance, &nostr.launcher)
+            .map(|factory| -> fly_paycore_bridge::ports::MailboxFactory { factory });
+        nostr_settings_changed = !bridge.replace_nostr(Some(factory), signal, || {
+            super::saved_relay_preferences(&places.profile) == nostr.preferences
+        });
     }
     Ok((
         bridge,

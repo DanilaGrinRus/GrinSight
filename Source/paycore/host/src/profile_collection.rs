@@ -104,6 +104,21 @@ impl Locations {
     fn managed(&self) -> PathBuf {
         self.data.new.join("profiles")
     }
+
+    // The folder name binds this collection to the journal of wallet 1.
+    // Check the reserved location even if its vault is already missing.
+    fn is_collection_anchor(&self, profile: &Path) -> bool {
+        let Some(data) = profile.parent() else { return false };
+        if !profile.file_name().is_some_and(|name| name == "profile")
+            || !data.file_name().and_then(|name| name.to_str()).is_some_and(id)
+        {
+            return false;
+        }
+        let Some(parent) = data.parent() else { return false };
+        let managed = self.managed();
+        parent == managed || matches!((parent.canonicalize(), managed.canonicalize()),
+            (Ok(actual), Ok(expected)) if actual == expected)
+    }
 }
 
 fn id(value: &str) -> bool {
@@ -262,6 +277,12 @@ fn guard_directory_present(dir: &Path) -> io::Result<bool> {
 }
 
 impl ProfileSearch {
+    pub(crate) fn is_collection_anchor(profile: &Path) -> bool {
+        Locations::from_environment(std::env::consts::OS)
+            .is_ok_and(|locations| locations.is_collection_anchor(profile)
+                || profile.canonicalize().is_ok_and(|path| locations.is_collection_anchor(&path)))
+    }
+
     // Installed launches alone use this choice. Never use a path from
     // preferences, nor allow a missing managed profile to select a neighbour.
     pub(crate) fn remembered(os: &str) -> io::Result<Option<CollectedProfile>> {
@@ -607,6 +628,23 @@ mod tests {
         fs::create_dir_all(&item)?;
         fs::write(item.join("guard.key"), b"FLYGKW01synthetic")?;
         Ok(item)
+    }
+
+    #[test]
+    fn only_the_first_wallet_of_a_collected_directory_is_reserved() -> io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let l = Locations::windows(tmp.path());
+        let root = l.managed().join(PORTABLE);
+        let anchor = root.join("profile");
+        // Recreating wallet 1 with a new journal id would break selection too.
+        assert!(l.is_collection_anchor(&anchor));
+        profile(&root, PORTABLE, &PORTABLE_BYTES)?;
+        assert!(l.is_collection_anchor(&anchor));
+        assert!(!l.is_collection_anchor(&root.join("profile-2")));
+        assert!(!l.is_collection_anchor(&l.data.new.join("profile")));
+        assert!(!l.is_collection_anchor(&l.managed().join("misc/profile")));
+        assert!(!l.is_collection_anchor(&tmp.path().join("portable/profiles").join(PORTABLE).join("profile")));
+        Ok(())
     }
 
     #[test]

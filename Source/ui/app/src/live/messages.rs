@@ -11,6 +11,7 @@ pub(super) fn say(err: &CallError) -> String {
             "wrong_password" => tr("Could not unlock the profile. Check the wallet, keyboard layout and spaces. The profile file may also be damaged.", "Не удалось открыть профиль. Проверьте кошелёк, раскладку и пробелы в пароле. Возможно, файл профиля повреждён.").into(),
             "wrong_words" => tr("The words do not match this wallet's. Nothing was deleted.", "Слова не совпали со словами этого кошелька. Ничего не удалено.").into(),
             "no_profile" => tr("There is no wallet in this folder", "В этом каталоге нет кошелька").into(),
+            "collection_anchor" => tr("Wallet 1 identifies this imported folder. Deleting or replacing it would prevent GrinSight from reopening the folder.", "По кошельку №1 GrinSight находит перенесённую папку. Его нельзя удалить или заменить, иначе папка перестанет открываться.").into(),
             "profile_exists" => tr("There is a wallet here already — a new one is not made over it", "Здесь уже есть кошелёк — поверх него новый не создаётся").into(),
             "already_unlocked" => tr("The wallet is already open", "Кошелёк уже открыт").into(),
             "guard" => tr("The rollback guard does not match this wallet — it must not be opened here", "Защита от отката не совпала с этим кошельком — открывать его здесь нельзя").into(),
