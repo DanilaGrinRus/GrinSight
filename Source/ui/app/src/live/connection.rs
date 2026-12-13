@@ -587,6 +587,10 @@ pub(super) fn pending() -> bool {
 pub(super) fn unlocked(app: &App, status: HostStatus) {
     app.global::<ConnectionCheck>().set_return_after_bridges(false);
     let detached = status.temporary_sync;
+    if status.route == Route::Pending {
+        let phone = app.global::<crate::ui::Device>().get_phone();
+        app.global::<ConnectionCheck>().set_setup_chain_tor(!phone || status.sync_over_tor);
+    }
     update(app, status);
     STATE.with(|state| {
         let mut state = state.borrow_mut();
@@ -1265,15 +1269,26 @@ fn show_failure(app: &App, interrupted: bool) {
     show(app);
 }
 
+// Only the visible login question may apply the phone default. A retry
+// after a failed check (including after restart) keeps the saved choice.
+fn setup_sync_tor(status: &HostStatus, stage: Option<SetupStage>, selected: bool) -> bool {
+    if stage == Some(SetupStage::Sync) {
+        selected
+    } else {
+        !status.asked || status.sync_over_tor
+    }
+}
+
 fn submit_decision(app: &App, decision: Decision) {
     let global = app.global::<ConnectionCheck>();
     if global.get_busy() { return; }
     let expected = STATE.with(|state| {
         let state = state.borrow();
         state.status.as_ref().filter(|_| state.unlocked)
-            .map(|status| (status.route, status.revision))
+            .map(|status| (status.route, status.revision,
+                setup_sync_tor(status, state.setup, global.get_setup_chain_tor())))
     });
-    let (Some((way, revision)), Some(host)) = (expected, client()) else {
+    let (Some((way, revision, sync_tor)), Some(host)) = (expected, client()) else {
         show_error(app);
         return;
     };
@@ -1281,8 +1296,7 @@ fn submit_decision(app: &App, decision: Decision) {
     let onboarding = wizard.get_pending() && matches!(decision, Decision::Start(_) | Decision::Direct { .. });
     let chain = match decision {
         Decision::Start(_) if onboarding => Some(wizard.get_chain()),
-        // A separate yes to immediate sync allows direct reads only during the probe.
-        Decision::Start(_) => Some(true),
+        Decision::Start(_) => Some(sync_tor),
         _ => None,
     };
     let nostr_direct = chain.filter(|_| onboarding).map(|_| wizard.get_mode() == 2 && !wizard.get_nostr_tor());
@@ -2395,6 +2409,22 @@ mod tests {
             assert!(sequence(Some(Mode::WebTunnel), blocked, false).is_empty());
         }
         assert!(sequence(None, true, false).is_empty());
+    }
+
+    #[test]
+    fn retry_of_a_pending_route_never_replaces_the_wizard_choice_with_the_phone_default() -> TestResult {
+        for tor in [true, false] {
+            let mut status = HostStatus::read(&json!({"way":"pending", "network":"test", "nostr_enabled":false,
+                "sync_over_tor":tor, "revision":2})).checked()?;
+            status.asked = false;
+            assert!(setup_sync_tor(&status, None, false));
+            assert_eq!(setup_sync_tor(&status, Some(SetupStage::Sync), !tor), !tor);
+            status.asked = true;
+            for stage in [SetupStage::Failed, SetupStage::Offline] {
+                assert_eq!(setup_sync_tor(&status, Some(stage), !tor), tor);
+            }
+        }
+        Ok(())
     }
 
     #[test]

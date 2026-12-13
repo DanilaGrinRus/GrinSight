@@ -3984,8 +3984,8 @@ msgstr "после входа кошелёк спросит ещё раз; уб�
 msgid "Start loading blocks right away"
 msgstr "Начать загрузку блоков сразу"
 
-msgid "while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address"
-msgstr "пока проверяется Tor, блоки грузятся напрямую: 1–2 минуты ноды видят твой IP-адрес"
+msgid "Grin nodes see your IP during direct sync, even after the Tor check."
+msgstr "При прямой синхронизации узлы Grin видят ваш IP и после проверки Tor."
 
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "блоки ждут проверки Tor: 1–2 минуты"

@@ -80,6 +80,9 @@ pub enum Piece {
 }
 
 struct Out<K> {
+    // A verified archive reply won a race. The other transfer still
+    // occupies its peer's quota until it replies or times out.
+    redundant: bool,
     piece: K,
     addr: SocketAddr,
     at: Instant,
@@ -195,6 +198,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
         }
         for (addr, piece) in &plan {
             self.out.push(Out {
+                redundant: false,
                 piece: *piece,
                 addr: *addr,
                 at: now,
@@ -215,7 +219,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
         self.failed.retain(|(failed, _)| *failed != piece);
         self.failed.push((piece, addr));
         self.deferred.retain(|o| (o.piece != piece || o.addr != addr) && now.saturating_duration_since(o.at) < SEGMENT_TIMEOUT);
-        self.deferred.push(Out { piece, addr, at: now });
+        self.deferred.push(Out { redundant: false, piece, addr, at: now });
         true
     }
 
@@ -227,7 +231,22 @@ impl<K: Copy + PartialEq> Schedule<K> {
         !self.deferred.iter().any(|o| o.piece == piece && o.addr == addr && now.saturating_duration_since(o.at) < SEGMENT_TIMEOUT)
     }
 
+    pub(crate) fn elapsed(&self, from: SocketAddr, piece: K, now: Instant) -> Option<Duration> {
+        self.out.iter().find(|o| o.addr == from && o.piece == piece)
+            .map(|o| now.saturating_duration_since(o.at))
+    }
+
+    pub(crate) fn consume_duplicate(&mut self, from: SocketAddr, piece: K) -> bool {
+        let Some(at) = self.out.iter().position(|o| o.redundant && o.addr == from && o.piece == piece)
+        else { return false };
+        self.out.swap_remove(at);
+        true
+    }
+
     pub(crate) fn accepted(&mut self, piece: K) {
+        for other in self.out.iter_mut().filter(|o| o.piece == piece) {
+            other.redundant = true;
+        }
         self.deferred.retain(|o| o.piece != piece);
         self.unreadable.retain(|(p, _)| *p != piece);
     }
@@ -256,6 +275,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
             .min_by_key(|addr| self.out_to(**addr))
             .copied()?;
         self.out.push(Out {
+            redundant: false,
             piece,
             addr: choice,
             at: now,
@@ -316,13 +336,18 @@ impl<K: Copy + PartialEq> Schedule<K> {
     /// Returns the peers that have now left [`MAX_SILENT`] requests in a
     /// row unanswered.
     pub fn expire(&mut self, now: Instant) -> Vec<SocketAddr> {
+        self.expire_after(now, SEGMENT_TIMEOUT)
+    }
+
+    pub(crate) fn expire_after(&mut self, now: Instant, timeout: Duration) -> Vec<SocketAddr> {
         self.observe_clock(now);
         let mut leave = Vec::new();
         let (late, waiting): (Vec<Out<K>>, Vec<Out<K>>) = std::mem::take(&mut self.out)
             .into_iter()
-            .partition(|o| now.saturating_duration_since(o.at) > SEGMENT_TIMEOUT);
+            .partition(|o| now.saturating_duration_since(o.at) > timeout);
         self.out = waiting;
         for o in late {
+            if o.redundant { continue; }
             self.failed.retain(|(failed, _)| *failed != o.piece);
             self.failed.push((o.piece, o.addr));
             let peer = self.peers.entry(o.addr).or_default();
@@ -339,6 +364,13 @@ impl<K: Copy + PartialEq> Schedule<K> {
     pub fn overdue(&mut self, now: Instant, which: impl Fn(&K) -> bool) -> bool {
         self.observe_clock(now);
         self.out.iter().any(|o| which(&o.piece) && now.saturating_duration_since(o.at) > SEGMENT_TIMEOUT)
+    }
+
+    /// Do not abandon a segment size while a backup for the head still has time.
+    pub(crate) fn all_expired(&mut self, now: Instant, piece: K, timeout: Duration) -> bool {
+        self.observe_clock(now);
+        self.pending(piece) && self.out.iter().filter(|o| o.piece == piece)
+            .all(|o| now.saturating_duration_since(o.at) > timeout)
     }
 
     fn observe_clock(&mut self, now: Instant) {
@@ -376,14 +408,18 @@ impl<K: Copy + PartialEq> Schedule<K> {
 
 impl Use {
     fn median(&self) -> Option<Duration> {
-        let mut times = [Duration::ZERO; 9];
-        let samples = times.get_mut(..self.responses.len())?;
-        for (slot, value) in samples.iter_mut().zip(&self.responses) {
-            *slot = *value;
-        }
-        samples.sort_unstable();
-        samples.get(samples.len() / 2).copied()
+        median_reply(&self.responses)
     }
+}
+
+pub(crate) fn median_reply(replies: &std::collections::VecDeque<Duration>) -> Option<Duration> {
+    let mut times = [Duration::ZERO; 9];
+    let samples = times.get_mut(..replies.len())?;
+    for (slot, value) in samples.iter_mut().zip(replies) {
+        *slot = *value;
+    }
+    samples.sort_unstable();
+    samples.get(samples.len() / 2).copied()
 }
 
 /// Only block bodies use this policy. Segment and rangeproof quotas stay independent.
@@ -668,6 +704,27 @@ mod tests {
         assert_eq!(q.body_plan(t + Duration::from_secs(3), &[5], &[slow]), [(slow, 5)]);
         q.forget(slow);
         assert!(!q.peers.contains_key(&slow));
+    }
+
+    #[test]
+    fn a_redundant_archive_request_keeps_its_quota_without_penalizing_the_peer() {
+        let (a, b) = (addr(1), addr(2));
+        let mut q = Schedule::new();
+        let t = Instant::now();
+        for i in 0..3 {
+            let sent = t + Duration::from_secs(i);
+            let piece = output(i);
+            assert_eq!(q.plan(sent, &[piece], &[a]), [(a, piece)]);
+            assert_eq!(q.hedge(sent, piece, Duration::ZERO, &[b]), Some(b));
+            assert!(q.answered_at(b, piece, sent));
+            q.accepted(piece);
+        }
+        assert_eq!(q.out_to(a), 3);
+        assert!(q.expire_after(t + Duration::from_secs(61), Duration::from_secs(60)).is_empty());
+        assert_eq!(q.out_to(a), 2);
+        assert!(q.expire_after(t + Duration::from_secs(63), Duration::from_secs(60)).is_empty());
+        assert_eq!(q.out_to(a), 0);
+        assert_eq!(q.peers[&a].silent, 0);
     }
 
     #[test]

@@ -6,6 +6,9 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 
 ## What is new since 0.5.3A
 
+- **Android setup.** New wallets start with direct Grin sync selected. Grin nodes see the device IP. Nostr and broadcasting transactions still use Tor by default. Network access waits for consent. Saved routes stay in effect.
+- **Archive downloads.** Large output segments get a bounded response window based on observed delays. A second peer can supply the next missing segment. Both requests follow the same route, share existing quotas and require normal validation.
+
 - **Block catch-up.** When more than 256 blocks behind, Android can use up to 12 peers. The wallet gives earlier blocks to responsive peers and periodically checks slower ones for recovery. After catch-up Android releases idle connections when it can safely return to three peers. The chosen route and tip verification stay the same.
 
 - **Two looks of the window.** Classic and Adaptive, chosen after the wallet is made and on the first start; the Vivid theme is now called Honey. Send goes in three steps, Receive is one page, and there is a Journal. Connection and synchronisation are drawn in the Adaptive style everywhere.
@@ -67,6 +70,9 @@ Not tested: the other platforms on this source; the new parts of the window betw
 Цепь, формат журнала, формат транзакции и консенсус Grin — как в 0.5.3A.
 
 ## Что нового после 0.5.3A
+
+- **Первый запуск на Android.** Для синхронизации блоков выбран прямой маршрут. Узлы Grin видят IP устройства. Nostr и отправка транзакций по умолчанию используют Tor. Сеть ждёт согласия. Сохранённые маршруты не меняются.
+- **Загрузка архива.** Время ожидания крупных сегментов выходов зависит от скорости ответов и ограничено сверху. Если следующая часть задержалась, кошелёк может запросить её ещё у одного пира по тому же маршруту. Лимиты запросов и проверка ответов сохраняются.
 
 - **Синхронизация блоков.** При отставании более чем на 256 блоков Android может подключить до 12 пиров. Кошелёк запрашивает ближайшие блоки у быстрых пиров и периодически проверяет, восстановилась ли скорость остальных. Догнав сеть, Android закрывает свободные соединения, когда можно безопасно вернуться к трём пирам. Выбранный маршрут и проверка вершины сохраняются.
 

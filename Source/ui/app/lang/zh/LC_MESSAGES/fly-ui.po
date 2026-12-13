@@ -7694,8 +7694,8 @@ msgstr "登录后钱包会再确认一次；之后可以撤下"
 msgid "Start loading blocks right away"
 msgstr "立即开始下载区块"
 
-msgid "while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address"
-msgstr "检查 Tor 期间区块直连下载：1–2 分钟内节点能看到你的 IP 地址"
+msgid "Grin nodes see your IP during direct sync, even after the Tor check."
+msgstr "直接同步时，即使 Tor 检查已结束，Grin 节点仍能看到你的 IP 地址。"
 
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "区块等待 Tor 检查完成：1–2 分钟"

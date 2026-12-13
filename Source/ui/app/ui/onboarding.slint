@@ -19,7 +19,8 @@ export global Onboarding {
     in-out property <int> card;
     // 0 private, 1 direct, 2 mixed. Sending transactions and receiving
     // at an onion address use Tor whenever the Tor service is selected.
-    in-out property <int> mode: 0;
+    out property <int> default-mode: Device.phone ? 2 : 0;
+    in-out property <int> mode: root.default-mode;
     in-out property <bool> nostr-tor: true;
     in-out property <bool> chain-tor: false;
     in-out property <bool> bridges;
@@ -444,15 +445,15 @@ export component OnboardingWindow inherits Rectangle {
                         Heading { text: @tr("How should the wallet go online?"); font-size: 20px; wrap: word-wrap; }
                         if root.wide: HorizontalLayout {
                             spacing: 8px;
-                            Pick { title: @tr("Everything through Tor"); sub: @tr("recommended"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
+                            Pick { title: @tr("Everything through Tor"); sub: Device.phone ? @tr("nodes and relays don't see your IP address") : @tr("recommended"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
                             Pick { title: @tr("Everything directly"); sub: @tr("faster; nodes see your IP"); chosen: Onboarding.mode == 1; clicked => { Onboarding.mode = 1; } }
-                            Pick { title: @tr("Choose by service"); sub: @tr("each on its own"); chosen: Onboarding.mode == 2; clicked => { Onboarding.mode = 2; } }
+                            Pick { title: @tr("Choose by service"); sub: Device.phone ? @tr("recommended") : @tr("each on its own"); chosen: Onboarding.mode == 2; clicked => { Onboarding.mode = 2; } }
                         }
                         if !root.wide: VerticalLayout {
                             spacing: 8px;
-                            Pick { title: @tr("Everything through Tor"); sub: @tr("recommended"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
+                            Pick { title: @tr("Everything through Tor"); sub: Device.phone ? @tr("nodes and relays don't see your IP address") : @tr("recommended"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
                             Pick { title: @tr("Everything directly"); sub: @tr("faster; nodes see your IP"); chosen: Onboarding.mode == 1; clicked => { Onboarding.mode = 1; } }
-                            Pick { title: @tr("Choose by service"); sub: @tr("each on its own"); chosen: Onboarding.mode == 2; clicked => { Onboarding.mode = 2; } }
+                            Pick { title: @tr("Choose by service"); sub: Device.phone ? @tr("recommended") : @tr("each on its own"); chosen: Onboarding.mode == 2; clicked => { Onboarding.mode = 2; } }
                         }
                         if Onboarding.mode == 2: Rectangle {
                             border-radius: Theme.corner(14px);
@@ -505,7 +506,7 @@ export component OnboardingWindow inherits Rectangle {
                         if !Onboarding.direct && !Onboarding.chain: Check {
                             text: @tr("Start loading blocks right away");
                             detail: Onboarding.sync-now
-                                ? @tr("while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address")
+                                ? @tr("Grin nodes see your IP during direct sync, even after the Tor check.")
                                 : @tr("blocks wait until Tor is checked: 1–2 minutes");
                             checked: Onboarding.sync-now;
                             toggled => { Onboarding.sync-now = !Onboarding.sync-now; }

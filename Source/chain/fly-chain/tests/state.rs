@@ -542,6 +542,14 @@ fn the_large_segments_are_asked_for_first() -> TestResult {
     assert_eq!(fetch.output_height(), Some(15));
     drop(fetch);
 
+    // Advance with regular ticks so a long request is not mistaken for
+    // a sleeping device. Before three samples, large pieces have 30 s.
+    let wait_for_large = |fetch: &mut Fetch, now: &mut Instant| {
+        for _ in 0..30 {
+            *now += Duration::from_secs(1);
+            assert!(fetch.expire(*now).is_empty());
+        }
+    };
     // Nobody answers the large ones.
     let dir = Temp::new("large-unanswered")?;
     let mut now = Instant::now();
@@ -552,10 +560,10 @@ fn the_large_segments_are_asked_for_first() -> TestResult {
     begin(&mut fetch, &mut now)?;
     assert_eq!(fetch.plan(now, &[a, b]), vec![(a, Piece::Output(large(0))), (b, Piece::Output(large(1)))]);
     // until the time for an answer is over they are waited for
-    now += SEGMENT_TIMEOUT;
+    wait_for_large(&mut fetch, &mut now);
     assert_eq!(fetch.expire(now), vec![]);
     assert_eq!((fetch.output_height(), fetch.progress()), (Some(12), (5, 1)));
-    assert_eq!(fetch.plan(now, &[a, b]), vec![]);
+    assert!(fetch.plan(now, &[a]).is_empty(), "no hedge to the same source");
     // then the small ones are asked for: three of them, of the same peers
     now += Duration::from_millis(1);
     assert_eq!(fetch.expire(now), vec![], "nobody is left for it");
@@ -602,13 +610,15 @@ fn the_large_segments_are_asked_for_first() -> TestResult {
     assert_eq!(fetch.arrived(b, block, give(large(1))?), Took::Taken, "before its turn: it waits");
     assert_eq!(fetch.progress(), (5, 1));
     for _ in 0..2 {
-        now += SEGMENT_TIMEOUT + Duration::from_millis(1);
+        wait_for_large(&mut fetch, &mut now);
+        now += Duration::from_millis(1);
         assert_eq!(fetch.expire(now), vec![]);
         assert_eq!(fetch.output_height(), Some(12));
         // with nobody else to ask, the same peer again
         assert_eq!(fetch.plan(now, &[a]), vec![(a, Piece::Output(large(0)))]);
     }
-    now += SEGMENT_TIMEOUT + Duration::from_millis(1);
+    wait_for_large(&mut fetch, &mut now);
+    now += Duration::from_millis(1);
     assert_eq!(fetch.expire(now), vec![a], "three in a row");
     assert_eq!(fetch.output_height(), Some(12));
     assert_eq!(fetch.plan(now, &[a, b]), vec![(b, Piece::Output(large(0)))], "of the other peer");
@@ -631,7 +641,8 @@ fn the_large_segments_are_asked_for_first() -> TestResult {
     begin(&mut fetch, &mut now)?;
     assert_eq!(fetch.plan(now, &[a, b]), vec![(a, Piece::Output(large(0))), (b, Piece::Output(large(1)))]);
     assert_eq!(fetch.arrived(a, block, give(large(0))?), Took::Taken);
-    now += SEGMENT_TIMEOUT + Duration::from_millis(1);
+    wait_for_large(&mut fetch, &mut now);
+    now += Duration::from_millis(1);
     assert_eq!(fetch.expire(now), vec![]);
     assert_eq!((fetch.output_height(), fetch.progress()), (Some(12), (5, 2)));
     assert_eq!(fetch.plan(now, &[a, b]), vec![(a, Piece::Output(large(1)))]);

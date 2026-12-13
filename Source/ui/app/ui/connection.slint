@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Theme, Device } from "theme.slint";
 import { Btn, Card, Heading, Muted } from "parts.slint";
 import { Sheet, WalletCheckBox } from "flows.slint";
 import { CopyLink } from "wallet-header.slint";
@@ -9,6 +9,9 @@ export enum SetupStage { hidden, automatic, sync, running, success, failed, dire
 export global ConnectionCheck {
     in property <SetupStage> setup-stage;
     in-out property <bool> setup-help;
+    // Pending profiles have no active route. Keep this selection separate
+    // from sync-over-tor, which is refreshed from the running host.
+    in-out property <bool> setup-chain-tor: !Device.phone;
     in property <bool> setup-interrupted;
     in property <string> setup-way;
     in property <int> relay-answered;
@@ -137,8 +140,14 @@ export component LoginConnectionQuestion inherits VerticalLayout {
         text: @tr("Nostr and outgoing payments wait until the check ends.");
         wrap: word-wrap;
     }
+    if !root.first && Device.phone: WalletCheckBox {
+        text: @tr("Sync the Grin chain through Tor too");
+        checked <=> ConnectionCheck.setup-chain-tor;
+        enabled: !ConnectionCheck.busy;
+    }
     Muted {
         text: root.first ? @tr("If you choose No, Grin nodes and Nostr relays will see your device's IP address.")
+            : !ConnectionCheck.setup-chain-tor ? @tr("Grin nodes see your IP during direct sync, even after the Tor check.")
             : @tr("Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes.");
         color: Theme.warn; wrap: word-wrap;
     }

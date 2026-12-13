@@ -7694,8 +7694,8 @@ msgstr "nach der Anmeldung fragt die Wallet noch einmal; du kannst ihn später e
 msgid "Start loading blocks right away"
 msgstr "Blöcke sofort laden"
 
-msgid "while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address"
-msgstr "während Tor geprüft wird, laden Blöcke direkt: 1–2 Minuten lang sehen Nodes deine IP-Adresse"
+msgid "Grin nodes see your IP during direct sync, even after the Tor check."
+msgstr "Bei direkter Synchronisierung sehen Grin-Knoten deine IP auch nach der Tor-Prüfung."
 
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "Blöcke warten, bis Tor geprüft ist: 1–2 Minuten"

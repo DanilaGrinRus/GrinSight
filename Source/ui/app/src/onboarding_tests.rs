@@ -20,6 +20,56 @@ fn shown(app: &App, name: &str) -> bool {
 }
 
 #[test]
+fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::phone_starts_with_direct_sync_only_and_remembers_tor")? {
+        return Ok(());
+    }
+    use crate::ui::{Device, ConnectionCheck, SetupStage};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    let wizard = app.global::<Onboarding>();
+    let check = app.global::<ConnectionCheck>();
+    assert!(wizard.get_chain() && check.get_setup_chain_tor());
+    app.global::<Device>().set_phone(true);
+    assert_eq!(wizard.get_mode(), 2);
+    assert!(!wizard.get_chain() && !wizard.get_direct() && wizard.get_nostr_tor());
+    assert!(!check.get_setup_chain_tor() && !wizard.get_sync_now() && !wizard.get_pending());
+    app.show()?;
+    window.set_size(PhysicalSize::new(390, 1000));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 1000];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 390); });
+    };
+    wizard.set_open(true);
+    wizard.set_step(3);
+    paint();
+    assert!(shown(&app, "Blocks from Grin nodes"));
+    assert!(shown(&app, "Direct connections reveal your IP to the selected nodes or relays."));
+    press(&app, "Everything through Tor")?;
+    paint();
+    assert!(wizard.get_chain() && !wizard.get_direct());
+    wizard.set_pending(true);
+    let saved = crate::first_start_word(&app).ok_or("missing setup")?;
+    wizard.set_open(false);
+    wizard.set_pending(false);
+    app.set_has_profile(true);
+    app.set_page(0);
+    check.set_setup_stage(SetupStage::Sync);
+    paint();
+    press(&app, "Sync the Grin chain through Tor too")?;
+    assert!(check.get_setup_chain_tor());
+    app.hide()?;
+    let restored = App::new()?;
+    restored.global::<Device>().set_phone(true);
+    crate::read_first_start(&restored, &saved);
+    assert!(restored.global::<Onboarding>().get_chain());
+    Ok(())
+}
+
+#[test]
 fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_first_start_leads_from_the_greeting_to_creating_a_wallet")? {
         return Ok(());

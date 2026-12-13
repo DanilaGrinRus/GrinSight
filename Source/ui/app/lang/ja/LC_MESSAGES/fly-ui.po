@@ -7694,8 +7694,8 @@ msgstr "ログイン後にもう一度確認します。あとで取り下げら
 msgid "Start loading blocks right away"
 msgstr "すぐにブロックの読み込みを始める"
 
-msgid "while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address"
-msgstr "Tor の確認中はブロックを直接読み込みます。1〜2分間ノードに IP アドレスが見えます"
+msgid "Grin nodes see your IP during direct sync, even after the Tor check."
+msgstr "直接同期では、Tor の確認後も Grin ノードに IP アドレスが伝わります。"
 
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "Tor の確認が終わるまでブロックは待機：1〜2分"

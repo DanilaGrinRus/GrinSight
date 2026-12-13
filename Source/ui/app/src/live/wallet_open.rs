@@ -167,7 +167,8 @@ fn discard_other_setup(app: &App, number: i32) {
     wizard.set_ways_due(false);
     wizard.set_interface_due(false);
     wizard.set_publish(false);
-    wizard.set_mode(0);
+    wizard.set_mode(wizard.get_default_mode());
+    wizard.set_chain_tor(false);
     wizard.set_nostr_tor(true);
     wizard.set_sync_now(false);
     wizard.set_answered(false);

@@ -7694,8 +7694,8 @@ msgstr "après la connexion, le portefeuille redemande ; tu pourras le retirer p
 msgid "Start loading blocks right away"
 msgstr "Charger les blocs tout de suite"
 
-msgid "while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address"
-msgstr "pendant la vérification de Tor, les blocs se chargent en direct : pendant 1 à 2 minutes, les nœuds voient ton adresse IP"
+msgid "Grin nodes see your IP during direct sync, even after the Tor check."
+msgstr "En synchronisation directe, les nœuds Grin voient votre IP même après la vérification de Tor."
 
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "les blocs attendent la vérification de Tor : 1 à 2 minutes"
