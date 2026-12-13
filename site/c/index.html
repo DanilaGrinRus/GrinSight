@@ -7,36 +7,39 @@
   <meta name="referrer" content="no-referrer">
   <title>GrinSight contact card</title>
   <style>
-    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; }
+    :root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; color: #1b1b16; }
     * { box-sizing: border-box; }
-    body { margin: 0; padding: clamp(1rem, 5vw, 3rem); background: #0c111a; color: #edf3fb; }
-    main { width: min(100%, 30rem); margin: auto; }
-    header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.2rem; }
-    .brand { font-size: 1.25rem; font-weight: 750; }
-    .brand b { color: #ffd326; }
-    article { border: 1px solid #273a50; border-radius: 1rem; background: #121c2b; padding: clamp(1rem, 4vw, 1.5rem); }
-    h1 { font-size: 1.45rem; margin: 0 0 .8rem; overflow-wrap: anywhere; }
+    body { margin: 0; min-height: 100vh; padding: clamp(20px, 6vw, 84px) 16px;
+      background: repeating-radial-gradient(ellipse at 91% 130%, transparent 0 32px, #e4dece 33px, transparent 34px), #f7f3e9; }
+    main { max-width: 32rem; margin: auto; }
+    header, .brand { display: flex; align-items: center; gap: 10px; }
+    header { justify-content: space-between; margin: 0 4px 26px; }
+    .brand { font-size: 25px; letter-spacing: -1px; font-weight: 800; }
+    article { border: 1px solid #ded9c9; border-top: 6px solid #ffc51a; border-radius: 22px; background: #fffdf7;
+      box-shadow: 0 20px 55px #52472a12; padding: clamp(21px, 5vw, 35px); }
+    h1 { font-size: 1.75rem; line-height: 1.15; letter-spacing: -.04em; margin: 0 0 22px; overflow-wrap: anywhere; }
     dl { margin: 0 0 1rem; }
-    dt { font-size: .9rem; color: #a7bbd2; }
-    dd { margin: .1rem 0 .8rem; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
-    p { margin: 0 0 1rem; color: #bdcce0; }
-    .actions { display: grid; gap: .55rem; }
-    .button { min-height: 2.75rem; padding: .55rem .9rem; border: 1px solid #324a64; border-radius: .55rem;
-      background: transparent; color: inherit; font: inherit; font-weight: 650; text-align: center; text-decoration: none;
-      cursor: pointer; }
-    .button:hover { background: #1c2e44; }
-    .primary { background: #5baef2; border-color: #5baef2; color: #091825; }
-    .primary:hover { background: #81c4fa; }
-    :focus-visible { outline: 2px solid #8dcaff; outline-offset: 3px; }
+    dt { margin-top: 14px; font-weight: 650; }
+    dd { margin: 6px 0; border-radius: 10px; padding: 12px; background: #f2efe6;
+      font: 14px/1.55 ui-monospace, monospace; overflow-wrap: anywhere; }
+    p { margin: 0 0 22px; color: #54534c; }
+    .actions { display: grid; gap: 10px; }
+    .button { padding: 12px 15px; border: 1px solid #cbc9bd; border-radius: 12px; color: inherit;
+      background: transparent; font: inherit; font-weight: 650; text-align: center; text-decoration: none; cursor: pointer; }
+    header .button { padding: 8px 13px; }
+    .button:hover { background: #f1eee3; }
+    .primary { background: #ffc51a; border-color: #ffc51a; }
+    .primary:hover { background: #ffcf3d; }
+    :focus-visible { outline: 3px solid #287198; outline-offset: 4px; }
     [hidden] { display: none !important; }
-    #copy-status:not(:empty) { margin: .75rem 0 0; }
+    #copy-status:not(:empty) { margin: 15px 0 0; }
   </style>
   <script src="card.js" defer></script>
 </head>
 <body>
   <main>
     <header>
-      <span class="brand">Grin<b>Sight</b></span>
+      <span class="brand"><svg width="40" height="40" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 124 124"><path d="M60.00 4.00 L108.50 32.00 L108.50 88.00 L60.00 116.00 L11.50 88.00 L11.50 32.00 Z" fill="#F5C518" stroke="#F5C518" stroke-width="6" stroke-linejoin="round"/><circle cx="36.5" cy="37.4" r="12.4" fill="#0B0F14"/><circle cx="83.5" cy="37.4" r="12.4" fill="#0B0F14"/><ellipse cx="60.0" cy="65.0" rx="33.8" ry="31.7" fill="#0B0F14"/><ellipse cx="60.0" cy="78.8" rx="14.5" ry="10.8" fill="#F5C518"/><ellipse cx="60.0" cy="74.0" rx="5.5" ry="4.0" fill="#0B0F14"/></svg>GrinSight</span>
       <button class="button" id="language" type="button" lang="ru" aria-label="Русский">RU</button>
     </header>
     <article aria-labelledby="name">
