@@ -26,7 +26,7 @@ export global Onboarding {
     in-out property <bool> bridges;
     in-out property <bool> nostr: true;
     in-out property <bool> publish;
-    in-out property <bool> sync-now: false;
+    in-out property <bool> sync-now: !root.direct && !root.chain;
     // the window was answered in this run of the program
     in-out property <bool> answered;
     // its connection choices wait for the first unlock

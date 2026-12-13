@@ -219,7 +219,8 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     wait_for("chain only on temporary direct sync", || Ok(host.tip()? == Chain::ANCHOR))?;
     let chain_data = only_dir(&tmp.0.join("p"), "chain-")?;
     let told = std::fs::read_to_string(chain_data.join("told")).checked()?;
-    assert!(told.ends_with("\ntor_off=1\ndirect_post=0\n"), "{told}");
+    assert!(told.ends_with("\ndirect_post=0\n") && !told.contains("tor_off")
+        && !told.contains("sync_over_tor"), "{told}");
     let status = host.status()?;
     assert_eq!(status.get_or_null("direct_post"), false);
     assert_eq!(status.get_or_null("transport").get_or_null("starts"), 0);
@@ -237,12 +238,13 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     wait_for("temporarily started chain stopped", || Ok(chain.processes()?.is_empty()))?;
     host.ok("host.connection", grant.clone())?;
     wait_for("temporary direct chain restarts on a new approval", || Ok(host.chain_phase()? == "ready"))?;
+    let active = chain.processes()?;
+    assert_eq!(active.len(), 1);
     let selected = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
     assert_eq!(selected.get_or_null("temporary_sync"), false);
-    wait_for("chain restarts on the selected Tor route", || {
-        Ok(std::fs::read_to_string(chain_data.join("told")).is_ok_and(|config|
-            config.ends_with("\ndirect_post=0\n") && !config.contains("tor_off")))
-    })?;
+    assert_eq!(host.chain_phase()?, "ready");
+    assert_eq!(host.tip()?, Chain::ANCHOR);
+    assert_eq!(chain.processes()?, active, "direct feed survives promotion to mixed mode");
     // 0.4.9A: on a Tor route the chain syncs directly unless the owner asks
     assert!(!std::fs::read_to_string(chain_data.join("told")).checked()?.contains("sync_over_tor"));
     let synced = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":true}))?;
@@ -252,6 +254,7 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
         Ok(std::fs::read_to_string(chain_data.join("told")).is_ok_and(|config|
             config.ends_with("\nsync_over_tor=1\ndirect_post=0\n")))
     })?;
+    assert_ne!(chain.processes()?, active, "Tor-only sync requires a fresh process");
     let again = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
     assert_eq!(again.get_or_null("sync_over_tor"), true, "a new route keeps the owner's choice");
     let direct_sync = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":false}))?;

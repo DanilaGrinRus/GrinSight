@@ -7,6 +7,7 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 ## What is new since 0.5.3A
 
 - **Android setup.** New wallets start with direct Grin sync selected. Grin nodes see the device IP. Nostr and broadcasting transactions still use Tor by default. Network access waits for consent. Saved routes stay in effect.
+- **Parallel startup.** When direct block sync is selected, the setup wizard offers to start it during Tor checks by default. Waiting remains available. Only an explicit setup answer grants temporary sync, for up to 120 seconds. No payment or messaging access is granted by this option. Keep the chain and its verified tip when the approved direct feed continues with identical posting, Tor and bridge settings. Revoke it on failure, timeout, offline or lock. Change of chain route or broadcast policy requires a fresh worker. No stored choice or profile format changes.
 - **Archive downloads.** Large output segments get a bounded response window based on observed delays. A second peer can supply the next missing segment. Both requests follow the same route, share existing quotas and require normal validation.
 
 - **Block catch-up.** When more than 256 blocks behind, Android can use up to 12 peers. The wallet gives earlier blocks to responsive peers and periodically checks slower ones for recovery. After catch-up Android releases idle connections when it can safely return to three peers. The chosen route and tip verification stay the same.

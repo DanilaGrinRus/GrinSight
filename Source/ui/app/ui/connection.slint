@@ -1,5 +1,5 @@
 import { Theme, Device } from "theme.slint";
-import { Btn, Card, Heading, Muted } from "parts.slint";
+import { Btn, BtnKind, Card, Heading, Muted } from "parts.slint";
 import { Sheet, WalletCheckBox } from "flows.slint";
 import { CopyLink } from "wallet-header.slint";
 
@@ -158,8 +158,8 @@ export component LoginConnectionQuestion inherits VerticalLayout {
         Btn { kind: primary; text: @tr("Yes"); enabled: ConnectionCheck.try-any; clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.automatic(true); } }
         Btn { text: @tr("No"); clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.automatic(false); } }
     }
-    if !root.first: Btn { kind: primary; text: @tr("Wait for the check"); clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.sync-during-check(false); } }
-    if !root.first: Btn { text: @tr("Start now"); clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.sync-during-check(true); } }
+    if !root.first: Btn { kind: ConnectionCheck.setup-chain-tor ? BtnKind.primary : BtnKind.outline; text: @tr("Wait for the check"); clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.sync-during-check(false); } }
+    if !root.first: Btn { kind: ConnectionCheck.setup-chain-tor ? BtnKind.outline : BtnKind.primary; text: @tr("Start now"); clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.sync-during-check(true); } }
 }
 
 component FreshBridge inherits VerticalLayout {

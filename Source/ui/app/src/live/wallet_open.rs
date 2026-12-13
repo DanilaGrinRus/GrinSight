@@ -170,7 +170,7 @@ fn discard_other_setup(app: &App, number: i32) {
     wizard.set_mode(wizard.get_default_mode());
     wizard.set_chain_tor(false);
     wizard.set_nostr_tor(true);
-    wizard.set_sync_now(false);
+    wizard.set_sync_now(!wizard.get_chain() && !wizard.get_direct());
     wizard.set_answered(false);
     app.global::<crate::ui::ConnectionCheck>().set_allow_bridge_download(false);
 }

@@ -1182,6 +1182,7 @@ impl Host {
         }
         let gate = self.places.tor.clone();
         let refresh = gate.route().is_some_and(|saved| next.refreshes_check_of(&saved));
+        let keep_chain = gate.keeps_chain(&next);
         let path_to_save = path.clone();
         let install = move || {
             let saved = connection::save(&path_to_save, &next);
@@ -1192,7 +1193,7 @@ impl Host {
             } else {
                 Route::pending(revision)
             };
-            gate.replace_route(route);
+            gate.install_route(route, keep_chain && saved.is_ok());
             if saved.is_ok() && temporary_sync {
                 gate.set_temporary_sync(true);
             }
@@ -1204,6 +1205,8 @@ impl Host {
                 // A failed save selected Pending. Stop the old helpers as for a route change.
                 Err(error) => wallet.runner.reconfigure_network(move || Err(error))?,
             }
+        } else if keep_chain {
+            wallet.runner.reconfigure_services(install)?
         } else {
             wallet.runner.reconfigure_network(install)?
         };

@@ -35,7 +35,7 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     app.global::<Device>().set_phone(true);
     assert_eq!(wizard.get_mode(), 2);
     assert!(!wizard.get_chain() && !wizard.get_direct() && wizard.get_nostr_tor());
-    assert!(!check.get_setup_chain_tor() && !wizard.get_sync_now() && !wizard.get_pending());
+    assert!(!check.get_setup_chain_tor() && wizard.get_sync_now() && !wizard.get_pending());
     app.show()?;
     window.set_size(PhysicalSize::new(390, 1000));
     let paint = || {
@@ -48,6 +48,11 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     paint();
     assert!(shown(&app, "Blocks from Grin nodes"));
     assert!(shown(&app, "Direct connections reveal your IP to the selected nodes or relays."));
+    wizard.set_pending(true);
+    let immediate = crate::first_start_word(&app).ok_or("missing direct setup")?;
+    wizard.set_sync_now(false);
+    let wait = crate::first_start_word(&app).ok_or("missing deferred setup")?;
+    wizard.set_pending(false);
     press(&app, "Everything through Tor")?;
     paint();
     assert!(wizard.get_chain() && !wizard.get_direct());
@@ -64,6 +69,10 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     app.hide()?;
     let restored = App::new()?;
     restored.global::<Device>().set_phone(true);
+    crate::read_first_start(&restored, &immediate);
+    assert!(restored.global::<Onboarding>().get_sync_now());
+    crate::read_first_start(&restored, &wait);
+    assert!(!restored.global::<Onboarding>().get_sync_now());
     crate::read_first_start(&restored, &saved);
     assert!(restored.global::<Onboarding>().get_chain());
     Ok(())

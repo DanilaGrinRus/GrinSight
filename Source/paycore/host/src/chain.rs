@@ -59,6 +59,8 @@ pub struct TorSet {
     off: std::sync::atomic::AtomicBool,
     /// Grows with every change of the bridges the host is told of.
     turn: std::sync::atomic::AtomicU64,
+    /// Service and chain restarts differ when a temporary feed is promoted.
+    chain_turn: std::sync::atomic::AtomicU64,
     /// Native applications use an explicit route independently of old switches.
     route: Mutex<Option<Route>>,
     /// Does not authorize transactions or any of the other network ports.
@@ -102,11 +104,35 @@ impl TorSet {
         if !runs { self.up.store(false, std::sync::atomic::Ordering::SeqCst); }
     }
 
+    fn chain_turn(&self) -> u64 {
+        self.chain_turn.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    // Chain settings include the transaction route, even for a direct feed.
+    // A temporary reader is launched with plain Tor posting configured but
+    // both post methods remain gated until the permanent route is saved.
+    pub(crate) fn keeps_chain(&self, next: &Route) -> bool {
+        self.route().is_some_and(|old| {
+            let same_way = old.way == next.way && old.way != Way::Pending;
+            let promote = old.way == Way::Pending && self.temporary_sync()
+                && !old.sync_over_tor && next.way == Way::Tor;
+            (same_way || promote) && old.bridges == next.bridges
+                && old.chain_sync_over_tor() == next.chain_sync_over_tor()
+        })
+    }
+
     pub(crate) fn replace_route(&self, route: Route) {
+        self.install_route(route, false);
+    }
+
+    pub(crate) fn install_route(&self, route: Route, keep_chain: bool) {
         let mut current = self.route.lock().unwrap_or_else(|error| error.into_inner());
         let refresh = current.as_ref().is_some_and(|saved| route.refreshes_check_of(saved));
         *current = Some(route);
         if !refresh {
+            if !keep_chain {
+                self.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
             self.up.store(false, std::sync::atomic::Ordering::SeqCst);
             *self.temporary_sync.lock().unwrap_or_else(|e| e.into_inner()) = None;
             self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -124,6 +150,7 @@ impl TorSet {
         let was_allowed = end.is_some();
         *end = allow.then(|| std::time::Instant::now() + std::time::Duration::from_secs(120));
         if was_allowed != allow {
+            self.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
     }
@@ -176,6 +203,7 @@ pub fn bridges_turn(switch: &TorSwitch) -> u64 {
 /// let go and started anew, with the lines as they are now.
 pub fn bridges_changed(switch: &TorSwitch) {
     switch.up.store(false, std::sync::atomic::Ordering::SeqCst);
+    switch.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     switch.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 
@@ -344,8 +372,10 @@ impl HostChain {
         self.problem_due = false;
         // a process is told at its start what the switch says then
         let route = self.launcher.tor_off.route();
-        self.told_off = tor_is_off(&self.launcher.tor_off);
-        self.turn = bridges_turn(&self.launcher.tor_off);
+        self.told_off = route.as_ref().map_or_else(
+            || tor_is_off(&self.launcher.tor_off), |selected| selected.way == Way::Direct,
+        );
+        self.turn = self.launcher.tor_off.chain_turn();
         if !self.launcher.tor_off.sync_allowed() {
             self.down("a network connection has not been selected".into());
             return;
@@ -420,7 +450,7 @@ impl HostChain {
         // lines is let go and one is started at once on the new. With Tor
         // switched off too: the lines it starts with are the ones its Tor
         // would use if the switch were moved back.
-        if bridges_turn(&self.launcher.tor_off) != self.turn {
+        if self.launcher.tor_off.chain_turn() != self.turn {
             // the old one first, to its end: two at once would contend for
             // the same files, and the new one would be the one to lose
             self.stage = Stage::Down(Instant::now());
@@ -857,6 +887,29 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         Ok(false)
+    }
+
+    #[test]
+    fn only_matching_chain_settings_can_keep_the_worker() -> TestResult {
+        let gate = TorSet::managed(Route::pending(0));
+        let mixed = Route::tor(Way::Tor, String::new(), 1, None).checked()?;
+        let direct = Route::direct(2, 1, false).checked()?;
+        assert!(!gate.keeps_chain(&mixed));
+        gate.set_temporary_sync(true);
+        assert!(gate.keeps_chain(&mixed));
+        assert!(!gate.keeps_chain(&mixed.with_sync_over_tor(2, true)));
+        assert!(!gate.keeps_chain(&direct));
+        assert!(!gate.keeps_chain(&Route::pending(2)));
+        *gate.temporary_sync.lock().checked()? = Some(Instant::now());
+        assert!(!gate.keeps_chain(&mixed));
+        gate.replace_route(mixed.clone());
+        assert!(!gate.keeps_chain(&direct));
+        assert!(!gate.keeps_chain(&mixed.with_sync_over_tor(3, true)));
+        assert!(gate.keeps_chain(&mixed));
+        let mut changed = mixed;
+        changed.bridges = "different bridge".into();
+        assert!(!gate.keeps_chain(&changed));
+        Ok(())
     }
 
     #[test]

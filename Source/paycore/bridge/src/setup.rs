@@ -193,15 +193,22 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.message_wait.clear();
     }
 
-    pub(crate) fn reconfigure_network(
-        &mut self,
-        install: impl FnOnce() -> std::io::Result<()>,
-    ) -> std::io::Result<()> {
+    fn suspend_chain(&mut self) {
         self.at_tip = false;
         self.awaiting_chain_anchor = false;
         self.chain_sync_tail = None;
         if let Some(feed) = self.feed.as_mut() {
             feed.suspend_network();
+        }
+    }
+
+    pub(crate) fn reconfigure_network(
+        &mut self,
+        keep_chain: bool,
+        install: impl FnOnce() -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        if !keep_chain {
+            self.suspend_chain();
         }
         self.stop_nostr();
         self.suspend_onion_network();
@@ -209,6 +216,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             glaux.suspend_network();
         }
         let result = install();
+        if keep_chain && result.is_err() {
+            self.suspend_chain();
+        }
         self.start_nostr();
         self.update_glaux_contacts();
         result
