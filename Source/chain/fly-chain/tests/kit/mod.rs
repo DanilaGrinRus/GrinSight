@@ -47,9 +47,12 @@ impl Drop for Temp {
     }
 }
 
+type Replay = (Arc<std::collections::HashMap<Hash, core::Block>>, usize);
+
 /// What the node's network code is given in these tests: a list of
 /// headers and, for a node that gives its state out, the chain behind them.
 pub struct Served {
+    pub replay: std::sync::OnceLock<Replay>,
     pub referrals: Mutex<Vec<PeerAddr>>,
     pub discovery_requests: AtomicUsize,
     pub headers: Mutex<Vec<BlockHeader>>,
@@ -208,6 +211,14 @@ impl ChainAdapter for Served {
             return None;
         }
         let source = self.source.as_ref()?.read().ok()?;
+        if let Some((blocks, delay)) = self.replay.get() {
+            if let Some(block) = blocks.get(&hash) {
+                if *delay != 0 {
+                    std::thread::sleep(Duration::from_millis(*delay as u64));
+                }
+                return Some(block.clone());
+            }
+        }
         let mut block = source.chain.get_block(&hash).ok()?;
         if self.bend_blocks.load(Ordering::Relaxed) {
             // not the block the header is about: one range proof changed
@@ -510,6 +521,7 @@ impl Node {
             Capabilities::TXHASHSET_HIST
         };
         let served = Arc::new(Served {
+            replay: std::sync::OnceLock::new(),
             referrals: Mutex::new(Vec::new()),
             discovery_requests: AtomicUsize::new(0),
             headers: Mutex::new(headers.to_vec()),

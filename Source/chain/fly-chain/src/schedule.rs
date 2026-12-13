@@ -88,6 +88,7 @@ struct Out<K> {
 #[derive(Default)]
 struct Use {
     last: Option<Instant>,
+    last_reply: Option<Instant>,
     responses: std::collections::VecDeque<Duration>,
     silent: u32,
     stray: u32,
@@ -268,18 +269,9 @@ impl<K: Copy + PartialEq> Schedule<K> {
 
     /// Deadline of the peer first asked for the head of the window.
     pub(crate) fn hedge_after(&self, piece: K) -> Duration {
-        let mut times: Vec<_> = self
-            .out
-            .iter()
-            .find(|request| request.piece == piece)
+        self.out.iter().find(|request| request.piece == piece)
             .and_then(|request| self.peers.get(&request.addr))
-            .into_iter()
-            .flat_map(|p| p.responses.iter().copied())
-            .collect();
-        times.sort_unstable();
-        times
-            .get(times.len() / 2)
-            .copied()
+            .and_then(Use::median)
             .unwrap_or_default()
             .saturating_mul(3)
             .max(Duration::from_secs(1))
@@ -302,6 +294,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
             peer.responses.pop_front();
         }
         peer.responses.push_back(now.saturating_duration_since(sent));
+        peer.last_reply = Some(now);
         peer.silent = 0;
         peer.stray = 0;
         if let Some(stats) = self.stats {
@@ -378,6 +371,77 @@ impl<K: Copy + PartialEq> Schedule<K> {
         self.out.retain(|o| o.addr != addr);
         self.peers.remove(&addr);
         self.failed.retain(|(_, failed)| *failed != addr);
+    }
+}
+
+impl Use {
+    fn median(&self) -> Option<Duration> {
+        let mut times = [Duration::ZERO; 9];
+        let samples = times.get_mut(..self.responses.len())?;
+        for (slot, value) in samples.iter_mut().zip(&self.responses) {
+            *slot = *value;
+        }
+        samples.sort_unstable();
+        samples.get(samples.len() / 2).copied()
+    }
+}
+
+/// Only block bodies use this policy. Segment and rangeproof quotas stay independent.
+impl Schedule<u64> {
+    pub(crate) fn body_plan(
+        &mut self,
+        now: Instant,
+        wanted: &[u64],
+        available: &[SocketAddr],
+    ) -> Vec<(SocketAddr, u64)> {
+        if wanted.is_empty() || available.is_empty() {
+            return Vec::new();
+        }
+        // Compare with two *recently responsive* peers, including ones in
+        // cooldown. One exceptionally fast peer must not sideline all others.
+        let mut recent: Vec<_> = self.peers.values().filter(|p| {
+            p.responses.len() >= 3 && p.last_reply.is_some_and(|t| now.saturating_duration_since(t) < Duration::from_secs(3))
+        }).filter_map(Use::median).collect();
+        recent.sort_unstable();
+        let reference = recent.get(1).copied();
+        let slow_after = reference.map(|t| t.saturating_mul(3).max(Duration::from_millis(500)));
+        let mut active = Vec::new();
+        let mut reserve = Vec::new();
+        for addr in available {
+            let peer = self.peers.get(addr);
+            let median = peer.and_then(Use::median);
+            let slow = peer.is_some_and(|p| p.responses.len() >= 3)
+                && median.zip(slow_after).is_some_and(|(rtt, limit)| rtt > limit);
+            if !slow {
+                active.push((*addr, median.unwrap_or_default()));
+            } else if self.out_to(*addr) == 0 && peer.and_then(|p| p.last)
+                .is_none_or(|sent| now.saturating_duration_since(sent) >= Duration::from_secs(6))
+            {
+                reserve.push(*addr);
+            }
+        }
+        active.sort_by_key(|(_, rtt)| *rtt);
+        let ready: Vec<_> = active.into_iter().map(|(addr, _)| addr).collect();
+        let mut plan = Vec::new();
+        // Hedge at most one of the first four missing heights per pass. Do
+        // not let the slow source alone set the deadline for the whole queue.
+        for &height in wanted.iter().take(4) {
+            let mut after = self.hedge_after(height);
+            if let Some(fast) = reference {
+                after = after.min(fast.saturating_mul(3).max(Duration::from_secs(1)));
+            }
+            if let Some(addr) = self.hedge(now, height, after, &ready) {
+                plan.push((addr, height));
+                break;
+            }
+        }
+        plan.extend(self.plan(now, wanted, &ready));
+        if !reserve.is_empty() {
+            // Probe with real work at the far end, not the next block needed.
+            let tail: Vec<_> = wanted.iter().rev().copied().collect();
+            plan.extend(self.plan(now, &tail, &reserve));
+        }
+        plan
     }
 }
 
@@ -570,6 +634,68 @@ mod tests {
         assert_eq!(s.plan(now + ASK_GAP, &[1], &[a, b, c]), vec![(c, 1)]);
         s.forget(c);
         assert_eq!(s.plan(now + SEGMENT_TIMEOUT, &[1], &[a]), vec![(a, 1)]);
+    }
+
+    fn sampled(now: Instant, delay_ms: u64) -> Use {
+        Use {
+            last: Some(now - Duration::from_secs(1)),
+            last_reply: Some(now),
+            responses: [Duration::from_millis(delay_ms); 3].into(),
+            ..Use::default()
+        }
+    }
+
+    #[test]
+    fn slow_body_sources_get_tail_probes_and_rejoin_after_recovery() {
+        let (a, b, slow) = (addr(1), addr(2), addr(3));
+        let mut q = Schedule::new();
+        let t = Instant::now() + Duration::from_secs(10);
+        for (p, ms) in [(a, 80), (b, 100), (slow, 900)] {
+            q.peers.insert(p, sampled(t, ms));
+        }
+        let peers = [slow, b, a];
+        assert_eq!(q.body_plan(t, &[1, 2, 3], &peers), [(a, 1), (b, 2)]);
+        assert!(q.body_plan(t, &[3], &[slow]).is_empty());
+        // Different slots, same policy while the fast links cool down.
+        let t = t + Duration::from_secs(6);
+        q.peers.insert(a, sampled(t, 80));
+        q.peers.insert(b, sampled(t, 100));
+        let probe = q.body_plan(t, &[3, 4, 5, 6], &peers);
+        assert_eq!(probe, [(a, 3), (b, 4), (slow, 6)]);
+        assert!(q.answered_at(slow, 6, t + Duration::from_millis(90)));
+        assert!(q.body_plan(t + ASK_GAP, &[5], &[slow]).is_empty());
+        // No fresh alternatives: a previously slow peer is immediately usable.
+        assert_eq!(q.body_plan(t + Duration::from_secs(3), &[5], &[slow]), [(slow, 5)]);
+        q.forget(slow);
+        assert!(!q.peers.contains_key(&slow));
+    }
+
+    #[test]
+    fn one_fast_peer_cannot_exclude_every_other_source() {
+        let (a, b) = (addr(1), addr(2));
+        let mut q = Schedule::new();
+        let t = Instant::now() + Duration::from_secs(2);
+        q.peers.insert(a, sampled(t, 50));
+        q.peers.insert(b, sampled(t, 1100));
+        assert_eq!(q.body_plan(t, &[1, 2], &[b, a]), [(a, 1), (b, 2)]);
+    }
+
+    #[test]
+    fn slow_second_height_can_be_hedged_before_the_first_completes() {
+        let (a, b, slow) = (addr(1), addr(2), addr(3));
+        let mut q = Schedule::new();
+        let t = Instant::now() + Duration::from_secs(2);
+        q.peers.insert(a, sampled(t, 100));
+        q.peers.insert(b, sampled(t, 150));
+        q.peers.insert(slow, sampled(t, 1100));
+        assert_eq!(q.plan(t, &[2], &[slow]), [(slow, 2)]);
+        assert_eq!(q.plan(t + Duration::from_millis(700), &[1], &[a]), [(a, 1)]);
+        let later = t + Duration::from_secs(1);
+        assert_eq!(q.body_plan(later, &[1, 2], &[b]), [(b, 2)]);
+        assert!(q.body_plan(later + ASK_GAP, &[2], &[a]).is_empty());
+        assert!(q.answered_at(b, 2, later + ASK_GAP));
+        assert!(q.answered_at(slow, 2, later + ASK_GAP));
+        assert_eq!(q.out(), 1);
     }
 
     #[test]

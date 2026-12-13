@@ -66,21 +66,10 @@ fn ask_ahead(at: u64, tip: u64, capacity: u64, waiting: impl Fn(u64) -> bool) ->
     (first..end).filter(|height| !waiting(*height)).collect()
 }
 
-/// The requests to send now when the state is at `at` and the header chain
-/// at `tip`: the window ahead, and the block whose turn it is once more of
-/// a second peer when the first has kept it for its measured response deadline.
+/// Keep the window bounded even when a slow peer is being probed.
 fn asks(schedule: &mut Schedule<u64>, now: Instant, at: u64, tip: u64, waiting: impl Fn(u64) -> bool, peers: &[SocketAddr], capacity: u64) -> Vec<(SocketAddr, u64)> {
-    // what everything waits on comes first
-    let mut asks = Vec::new();
-    let next = at.saturating_add(1);
-    if next <= tip && !waiting(next) {
-        if let Some(addr) = schedule.hedge(now, next, schedule.hedge_after(next), peers) {
-            asks.push((addr, next));
-        }
-    }
     let wanted = ask_ahead(at, tip, capacity, waiting);
-    asks.extend(schedule.plan(now, &wanted, peers));
-    asks
+    schedule.body_plan(now, &wanted, peers)
 }
 
 /// The header of the verified chain at `height`.

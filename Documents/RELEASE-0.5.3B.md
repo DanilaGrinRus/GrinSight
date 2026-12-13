@@ -6,6 +6,8 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 
 ## What is new since 0.5.3A
 
+- **Block catch-up.** When more than 256 blocks behind, Android can use up to 12 peers. The wallet gives earlier blocks to responsive peers and periodically checks slower ones for recovery. After catch-up Android releases idle connections when it can safely return to three peers. The chosen route and tip verification stay the same.
+
 - **Two looks of the window.** Classic and Adaptive, chosen after the wallet is made and on the first start; the Vivid theme is now called Honey. Send goes in three steps, Receive is one page, and there is a Journal. Connection and synchronisation are drawn in the Adaptive style everywhere.
 - **Settings redone.** A rail with signs and states; choices as rows on cards with switches.
 - **Лента.** A block under the conversations: the board and publication, notices by source with their journals, what waits for you, three switches. Publication does not block the wallet and can be sent again. A new block no longer moves the money down.
@@ -65,6 +67,8 @@ Not tested: the other platforms on this source; the new parts of the window betw
 Цепь, формат журнала, формат транзакции и консенсус Grin — как в 0.5.3A.
 
 ## Что нового после 0.5.3A
+
+- **Синхронизация блоков.** При отставании более чем на 256 блоков Android может подключить до 12 пиров. Кошелёк запрашивает ближайшие блоки у быстрых пиров и периодически проверяет, восстановилась ли скорость остальных. Догнав сеть, Android закрывает свободные соединения, когда можно безопасно вернуться к трём пирам. Выбранный маршрут и проверка вершины сохраняются.
 
 - **Два вида окна.** «Классический» и «Адаптивный», выбор после создания кошелька и при первом запуске; тема «Яркая» теперь называется «Мёд». Отправка идёт в три шага, получение — на одной странице, появился «Журнал». Связь и синхронизация везде нарисованы в адаптивном стиле.
 - **Настройки переделаны.** Рейка со значками и состояниями; выборы — строками на карточках с переключателями.

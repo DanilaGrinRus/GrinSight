@@ -13,6 +13,11 @@ impl Node {
             return false;
         };
         let gap_ok = link.last_bulk.is_none_or(|last| now.saturating_duration_since(last) >= REQUEST_GAP);
+        gap_ok && self.bulk_outstanding(link) < crate::schedule::PER_PEER
+    }
+
+    pub(super) fn bulk_outstanding(&self, link: &Link) -> usize {
+        let addr = link.addr;
         let bodies = self.follow.as_ref().map(|f| &f.queue).or(self.prefetched.as_ref())
             .map_or(0, |q| q.outstanding(addr));
         let state = self.fetch.as_ref().map_or(0, |f| f.outstanding(addr))
@@ -20,10 +25,9 @@ impl Node {
         let discovery = usize::from(link.discovery_ticket.load(Ordering::Acquire));
         let headers = usize::from(self.requested_headers(addr)
             || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr)));
-        let outstanding = bodies.saturating_add(state).saturating_add(self.old.outstanding(addr))
+        bodies.saturating_add(state).saturating_add(self.old.outstanding(addr))
             .saturating_add(self.history_kernels.outstanding(addr))
-            .saturating_add(discovery).saturating_add(headers);
-        gap_ok && outstanding < crate::schedule::PER_PEER
+            .saturating_add(discovery).saturating_add(headers)
     }
 
     pub(super) fn note_bulk_request(&mut self, addr: SocketAddr) {

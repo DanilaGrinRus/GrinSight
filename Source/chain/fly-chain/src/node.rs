@@ -61,12 +61,9 @@ pub const TARGET_PEERS: usize = 3;
 /// run of blocks, the old outputs. A node is asked no faster for it -
 /// there are more nodes to ask.
 pub const BULK_PEERS: usize = 8;
-/// 0.5.2: peers kept connected while the blocks catch up with the tip, on
-/// a computer. That stage was measured to wait on the nodes, not on the
-/// processor, and went about twice as fast with sixteen; the owner chose
-/// twelve. The archive did not go faster with more peers and the search for
-/// old outputs did not either, so those keep to [`BULK_PEERS`]; so does a phone.
-pub const BLOCK_PEERS: usize = if cfg!(target_os = "android") { 8 } else { 12 };
+/// Target while catching up a long range of bodies. Archive transfers
+/// and old-output searches still use BULK_PEERS on all platforms.
+pub const BLOCK_PEERS: usize = 12;
 /// Most addresses remembered from names and arguments.
 pub(crate) const MAX_CANDIDATES: usize = 64;
 const BACKUP_AFTER: Duration = Duration::from_secs(2);

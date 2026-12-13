@@ -31,6 +31,9 @@ use checked::{Checked, TestResult};
 
 mod http;
 
+#[cfg(all(test, target_os = "android"))]
+mod peer_test;
+
 use arti_client::config::{CfgPath, TorClientConfigBuilder};
 use arti_client::{HasKind, TorClient};
 use fly_paycore_onion_pipe as pipe;

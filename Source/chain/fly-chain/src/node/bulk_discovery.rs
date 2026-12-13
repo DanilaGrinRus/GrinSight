@@ -98,6 +98,26 @@ impl Node {
                 self.leave(addr, false, "bulk transfer finished");
             }
         }
+        // A phone need not keep all of the extra named connections alive.
+        // Keep the original control set. Never retire a link during posting,
+        // fork investigation, archive rotation or outstanding data requests.
+        #[cfg(target_os = "android")]
+        if self.links.len() > super::TARGET_PEERS && !bulk_wanted && self.at_tip()
+            && self.outbox.is_empty() && self.fork_probe.is_none() && self.rolling.is_none()
+            && self.asked.is_empty() && !self.bulk_still_in_use(now)
+        {
+            let idle: Vec<_> = self.control_links().skip(super::TARGET_PEERS)
+                .filter(|l| l.work <= self.our_work() && self.bulk_outstanding(l) == 0)
+                .map(|l| l.addr).collect();
+            for addr in idle {
+                self.leave(addr, false, "block catch-up finished");
+                // Normal retirement is not a failed handshake.
+                if let Some(c) = self.candidate(addr) {
+                    c.wait = super::RETRY_FIRST;
+                    c.next_try = now;
+                }
+            }
+        }
         let busy = self
             .candidates
             .iter()
