@@ -267,6 +267,7 @@ pub(super) struct Service {
     relays: Vec<String>,
     file: Option<ModuleFile>,
     direct_grant: ModuleDirectGrant,
+    direct_only: ModuleDirectGrant,
     saved: Saved,
     damaged: bool,
     process: Process,
@@ -429,6 +430,10 @@ impl Service {
             crate::session::guard_path(places, &secrets.instance),
             "board-direct", &secrets.root, b"GrinSight board direct grant v1",
         );
+        let direct_only = ModuleDirectGrant::new(
+            crate::session::guard_path(places, &secrets.instance),
+            "board-direct-only", &secrets.root, b"GrinSight board independent route v1",
+        );
         let damaged = loaded.is_none();
         let time = Instant::now();
         let relays: BTreeSet<String> = match &places.nostr {
@@ -438,7 +443,7 @@ impl Service {
         };
         Self {
             tor: places.tor.clone(), network: secrets.network, program: helper(), profile: places.profile.clone(),
-            relays: relays.into_iter().collect(), file, direct_grant,
+            relays: relays.into_iter().collect(), file, direct_grant, direct_only,
             saved: loaded.unwrap_or_default(), damaged, process: Process::Off, active_config: None,
             in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
             feed: [Vec::new(), Vec::new()], feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
@@ -461,6 +466,8 @@ impl Service {
         if self.damaged || !(self.saved.enabled || self.backup_wanted()) || self.program.is_none() { return None; }
         let route = self.tor.route()?;
         let route = match route.way {
+            Way::Pending => return None,
+            _ if self.saved.enabled && self.direct_only.allowed() => Route::Direct,
             way if way.uses_tor() => Route::Tor { bridges: route.bridges },
             Way::Direct if self.saved.enabled && self.direct_grant.allowed() => Route::Direct,
             _ => return None,
@@ -575,14 +582,15 @@ impl Service {
             (Process::Ready(_), _) => ("ready", ""),
             (Process::Starting(_), _) => ("starting", ""),
             (Process::Failed(_), _) => ("unavailable", "board_transport"),
-            (Process::Off, _) if effective_way == Way::Direct && !self.direct_grant.allowed() => ("consent", "board_direct_consent"),
+            (Process::Off, _) if effective_way == Way::Direct && !self.direct_grant.allowed() && !self.direct_only.allowed() => ("consent", "board_direct_consent"),
             (Process::Off, _) if effective_way == Way::Direct && board_identity::direct_relays().is_empty() =>
                 ("unavailable", "board_direct_relays"),
             (Process::Off, _) => ("unavailable", "board_route"),
         };
         json!({
             "available":self.program.is_some() && board_identity::identity().is_some() && !self.damaged,
-            "enabled": self.saved.enabled, "direct_allowed":self.direct_grant.allowed(),
+            "enabled": self.saved.enabled, "direct_allowed":self.direct_grant.allowed() || self.direct_only.allowed(),
+            "direct_only": self.direct_only.allowed(),
             "route": if effective_way == Way::Direct { "direct" } else { route_name(&self.active_config) },
             "phase":phase, "reason":reason, "activity":self.activity,
             "feed_read":self.feed_read.get(usize::from(self.selected_scope)).copied().flatten(), "feed_others":self.selected_scope,
@@ -633,17 +641,24 @@ impl Service {
             saved.enabled = enabled;
         }
         let direct = field(params, "direct_allowed");
-        if direct == Some(true) && (!saved.enabled || !flag(params, "confirmed")) {
+        let only = field(params, "direct_only");
+        if (direct == Some(true) || only == Some(true)) && (!saved.enabled || !flag(params, "confirmed")) {
             return Err(module_error("board_direct_consent"));
         }
-        if direct == Some(false) || field(params, "enabled") == Some(false) {
+        let revoke = direct == Some(false) || only == Some(false) || !saved.enabled;
+        if revoke {
             if self.active_config.as_ref().is_some_and(|config| config.route == Route::Direct) {
                 self.pause();
             }
-            self.direct_grant.set(false).map_err(|_| module_error("board_storage"))?;
+            let regular = self.direct_grant.set(false);
+            let separate = self.direct_only.set(false);
+            regular.and(separate).map_err(|_| module_error("board_storage"))?;
         }
         self.store(saved)?;
-        if direct == Some(true) {
+        if !revoke && only == Some(true) {
+            self.direct_only.set(true).map_err(|_| module_error("board_storage"))?;
+        }
+        if !revoke && direct == Some(true) {
             self.direct_grant.set(true).map_err(|_| module_error("board_storage"))?;
         }
         Ok(self.status())

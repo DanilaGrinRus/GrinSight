@@ -194,8 +194,9 @@ pub trait GlauxControl: Mailbox {
     }
     /// 0.5.2: let the listener run while the wallet goes through Tor, on the
     /// owner's word that contacts may see this computer's address.
-    fn set_beside_tor(&mut self, _on: bool) -> Result<(), String> {
-        Err("GlauxMail cannot run beside Tor here".into())
+    fn configure_listener(&mut self, enabled: bool, listen: &str, advertise: &str, beside: Option<bool>) -> Result<(), String> {
+        if beside == Some(true) { return Err("GlauxMail cannot run beside Tor here".into()); }
+        self.configure(enabled, listen, advertise)
     }
     /// Configure the listener and the address included in invitations.
     fn configure(&mut self, enabled: bool, listen: &str, advertise: &str) -> Result<(), String>;

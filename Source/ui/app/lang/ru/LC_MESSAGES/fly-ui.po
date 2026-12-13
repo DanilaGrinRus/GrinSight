@@ -948,9 +948,6 @@ msgstr "Прямой чат"
 msgid "Contact payments use manual Slatepack. Payments to a grin1 address still use Tor."
 msgstr "Платежи контактам передаются вручную через Slatepack. Платежи на адрес grin1 по-прежнему идут через Tor."
 
-msgid "Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice."
-msgstr "Если Tor заблокирован, попробуйте мосты. При выключенном Tor платежи на адрес недоступны, а транзакции отправляются напрямую и ноды видят ваш IP. Прямой чат включается отдельно."
-
 msgid "Chat service ready. Direct connections expose your IP to the relay."
 msgstr "Служба чата готова. При прямом подключении релей видит ваш IP."
 
@@ -2517,9 +2514,6 @@ msgstr "Синхронизировать цепочку Grin тоже через
 msgid "more private, but much slower; may not sync through bridges"
 msgstr "скрытнее, но намного медленнее; через мосты может не синхронизироваться"
 
-msgid "blocks come directly; payments and messages go through Tor"
-msgstr "блоки качаются напрямую, платежи и сообщения идут через Tor"
-
 msgid "Swaps"
 msgstr "Свопы"
 
@@ -3384,9 +3378,6 @@ msgstr "Импорт книги"
 msgid "Save to a file"
 msgstr "Сохранить в файл"
 
-msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. Relays, sending transactions and payments to a grin1 address keep going through Tor."
-msgstr "Кошелёк работает через Tor. GlauxMail соединяет два кошелька напрямую: контакты, у которых есть ваше приглашение, увидят IP-адрес этого компьютера. Релеи, отправка транзакций и платежи на адрес grin1 по-прежнему идут через Tor."
-
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "Согласен: контакты с моим приглашением увидят мой IP-адрес"
 
@@ -3623,12 +3614,6 @@ msgstr "Начало работы"
 
 msgid "Start"
 msgstr "Начать"
-
-msgid "Tor hides your address"
-msgstr "Tor скрывает ваш адрес"
-
-msgid "Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."
-msgstr "Платежи и сообщения идут через Tor, поэтому релеи и узлы, принимающие ваши транзакции, не видят адрес вашего устройства. Блоки загружаются напрямую, пока вы не включите Tor для цепи в настройках. Где Tor заблокирован, помогают мосты."
 
 msgid "Now the wallet works without Tor."
 msgstr "Сейчас кошелёк работает без Tor."
@@ -3972,17 +3957,11 @@ msgstr "Выбрать по службам"
 msgid "each on its own"
 msgstr "для каждой отдельно"
 
-msgid "Payments and messages"
-msgstr "Платежи и сообщения"
-
 msgid "Directly"
 msgstr "Напрямую"
 
 msgid "Blocks from Grin nodes"
 msgstr "Блоки от нод Grin"
-
-msgid "through Tor only together with payments"
-msgstr "через Tor — только вместе с платежами"
 
 msgid "The board and the exchange are turned on after you log in."
 msgstr "Доска и биржа включаются после входа."
@@ -4208,9 +4187,6 @@ msgstr "Мосты obfs4"
 
 msgid "Tick at least one way."
 msgstr "Отметьте хотя бы один способ."
-
-msgid "The wallet will try each ticked way to reach Tor in turn: directly, through obfs4, Snowflake and WebTunnel bridges. WebTunnel bridges are asked of the Tor Project through a CDN, so your provider does not see the request. It will also check which Nostr relays answer. This usually takes 1–3 minutes. The working way is remembered; you can change it in Settings, under Connection."
-msgstr "Кошелёк по очереди попробует отмеченные способы подключиться к Tor: напрямую, через мосты obfs4, Snowflake и WebTunnel. Мосты WebTunnel запрашиваются у Tor Project через CDN, так что провайдер не видит этот запрос. Ещё он проверит, какие реле Nostr отвечают. Обычно это занимает 1–3 минуты. Рабочий способ запоминается; изменить его можно в «Настройках», раздел «Подключение»."
 
 msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
 msgstr "иначе сначала пробуется обычный Tor, затем obfs4, Snowflake и WebTunnel"
@@ -4536,12 +4512,6 @@ msgstr "Центр сети"
 msgid "How the wallet goes online"
 msgstr "Как кошелёк выходит в сеть"
 
-msgid "Hides the address of your device from nodes and relays. Payments to a grin1 address go through it."
-msgstr "Скрывает адрес вашего устройства от узлов и релеев. Через него идут платежи на адрес grin1."
-
-msgid "Where Tor is blocked: obfs4, Snowflake and WebTunnel. WebTunnel bridges are asked for automatically from the Tor Project."
-msgstr "Там, где Tor заблокирован: obfs4, Snowflake и WebTunnel. Мосты WebTunnel запрашиваются у Tor Project автоматически."
-
 msgid "Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time."
 msgstr "Сообщения и платежи контактам. Через Tor подключается после того, как поднялся Tor, а не одновременно с ним."
 
@@ -4838,3 +4808,42 @@ msgstr "Этот лимит действует только для этой ви
 
 msgid "Revoke all invitations"
 msgstr "Отменить все приглашения"
+
+msgid "Bridges: obfs4, Snowflake or WebTunnel. Direct bridge downloads need permission."
+msgstr "Мосты obfs4, Snowflake или WebTunnel. Для прямой загрузки мостов нужно разрешение."
+
+msgid "Direct connections reveal your IP to the selected nodes or relays."
+msgstr "При прямом подключении выбранные узлы или релеи видят ваш IP."
+
+msgid "Only the selected Tor methods are tried. The wallet checks a Grin node and Nostr relays."
+msgstr "Кошелёк попробует только выбранные способы подключения к Tor и проверит ответы узла Grin и релеев Nostr."
+
+msgid "Allow direct WebTunnel download if Tor is unavailable (reveals IP)"
+msgstr "Если Tor недоступен, разрешить прямую загрузку мостов WebTunnel (виден IP)"
+
+msgid "Nostr via Tor"
+msgstr "Nostr через Tor"
+
+msgid "Nostr · chats and contact payments"
+msgstr "Nostr · переписка и платежи контактам"
+
+msgid "Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."
+msgstr "При отключении Tor платежи по адресу остановятся. Узлы и релеи Nostr увидят ваш IP."
+
+msgid "The board connects directly. Nostr contact backups wait for Tor."
+msgstr "Доска подключается напрямую. Копирование контактов в Nostr ждёт возврата доски на Tor."
+
+msgid "By service"
+msgstr "По службам"
+
+msgid "Connect Nostr directly? Relays will see your IP for chats and contact payments."
+msgstr "Подключить Nostr напрямую? При переписке и платежах контактам релеи увидят ваш IP."
+
+msgid "Offline"
+msgstr "Без сети"
+
+msgid "Transaction broadcast and address payments use Tor."
+msgstr "Отправка транзакций в сеть и платежи по адресу идут через Tor."
+
+msgid "GlauxMail connects directly. Contacts with an invitation can see your IP."
+msgstr "GlauxMail соединяет кошельки напрямую. Контакты с приглашением видят ваш IP."

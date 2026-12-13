@@ -288,8 +288,12 @@ impl Glaux {
     }
 
     fn may_connect(&self) -> bool {
+        self.allowed_with(self.settings.beside_tor)
+    }
+
+    fn allowed_with(&self, beside: bool) -> bool {
         self.connection.as_ref().and_then(|connection| connection.way())
-            .is_none_or(|way| way == crate::connection::Way::Direct || self.settings.beside_tor)
+            .is_none_or(|way| way == crate::connection::Way::Direct || (way.uses_tor() && beside))
     }
 
     fn refresh_offline_inbox(&mut self) {
@@ -462,7 +466,11 @@ impl Glaux {
     }
 
     fn start(&self, listen: SocketAddr, auto: bool) -> Result<GlauxMailbox, String> {
-        if !self.may_connect() {
+        self.start_with_consent(listen, auto, self.settings.beside_tor)
+    }
+
+    fn start_with_consent(&self, listen: SocketAddr, auto: bool, beside: bool) -> Result<GlauxMailbox, String> {
+        if !self.allowed_with(beside) {
             return Err("GlauxMail needs permission to use a direct connection".into());
         }
         // Found by itself: every address of this computer, IPv6 and IPv4,
@@ -609,17 +617,6 @@ impl GlauxControl for Glaux {
                 .is_some_and(|way| way != crate::connection::Way::Direct),
         })
     }
-    fn set_beside_tor(&mut self, on: bool) -> Result<(), String> {
-        let mut next = self.settings.clone();
-        next.beside_tor = on;
-        self.save(&next)?;
-        self.settings = next;
-        if !self.may_connect() {
-            self.mailbox = None;
-            self.sync_reach();
-        }
-        Ok(())
-    }
     fn set_stun(&mut self, servers: &str) -> Result<(), String> {
         let own: Vec<String> = servers.split([',', ' ', '\n']).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect();
         let valid = |server: &String| {
@@ -668,9 +665,13 @@ impl GlauxControl for Glaux {
     }
 
     fn configure(&mut self, enabled: bool, listen: &str, advertise: &str) -> Result<(), String> {
+        self.configure_listener(enabled, listen, advertise, None)
+    }
+
+    fn configure_listener(&mut self, enabled: bool, listen: &str, advertise: &str, beside: Option<bool>) -> Result<(), String> {
         // Both addresses left empty: the wallet finds them itself. Turning
         // the listener off keeps that choice and its port.
-        let next = if enabled && listen.trim().is_empty() && advertise.trim().is_empty() {
+        let mut next = if enabled && listen.trim().is_empty() && advertise.trim().is_empty() {
             Settings { enabled, listen: Some(self.auto_port()?), advertise: None, auto: true, stun: self.settings.stun.clone(), beside_tor: self.settings.beside_tor }
         } else if !enabled && self.settings.auto {
             Settings { enabled, ..self.settings.clone() }
@@ -684,6 +685,10 @@ impl GlauxControl for Glaux {
             }
             Settings { enabled, listen, advertise, auto: false, stun: self.settings.stun.clone(), beside_tor: self.settings.beside_tor }
         };
+        next.beside_tor = enabled && beside.unwrap_or(self.settings.beside_tor);
+        if enabled && !self.allowed_with(next.beside_tor) {
+            return Err("GlauxMail needs permission to use a direct connection".into());
+        }
         let (listen, auto) = (next.listen, next.auto);
         // Keep the extended Windows spelling for both sides of the rename.
         #[cfg(windows)]
@@ -703,7 +708,7 @@ impl GlauxControl for Glaux {
         if rebind {
             // The old router port belongs to the old listener.
             self.reach = None;
-            match self.start(listen.ok_or("Set a listener address")?, auto) {
+            match self.start_with_consent(listen.ok_or("Set a listener address")?, auto, next.beside_tor) {
                 Ok(mailbox) => replacement = Some(mailbox),
                 Err(error) => {
                     if was_running {
@@ -1102,6 +1107,33 @@ mod invitation_tests {
 
     /// 0.5.2: the consent to run beside Tor is kept only when given, so a
     /// file without it still reads in earlier versions.
+    #[test]
+    fn offline_blocks_glaux_and_failed_setup_does_not_grant_direct_access() -> TestResult {
+        use crate::connection::{Route, Way};
+        let (_dir, alice, _bob) = pair()?;
+        let gate = crate::chain::TorSet::managed(Route::pending_answered(1));
+        let mut a = alice.with_connection(gate.clone());
+        a.settings.beside_tor = true;
+        assert!(!a.may_connect());
+        gate.set_temporary_sync(true);
+        assert!(!a.may_connect());
+        gate.replace_route(Route::tor(Way::Tor, String::new(), 2, None).checked()?);
+        assert!(a.may_connect());
+        a.configure(false, "", "")?;
+        assert!(!a.may_connect());
+        assert!(a.configure_listener(true, "bad", "", Some(true)).is_err());
+        assert!(!a.may_connect());
+        let address = std::net::TcpListener::bind("127.0.0.1:0").checked()?.local_addr().checked()?;
+        a.configure_listener(true, &address.to_string(), "", Some(true))?;
+        assert!(a.mailbox.is_some());
+        a.suspend_network();
+        gate.replace_route(Route::pending_answered(3));
+        a.update_contacts(&[]);
+        assert!(a.mailbox.is_none());
+        drop(std::net::TcpListener::bind(address).checked()?);
+        Ok(())
+    }
+
     #[test]
     fn the_consent_to_run_beside_tor_is_written_only_when_given() {
         let off = serde_json::to_string(&super::Settings::default()).unwrap_or_default();

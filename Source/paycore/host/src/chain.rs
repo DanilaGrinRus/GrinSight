@@ -62,7 +62,7 @@ pub struct TorSet {
     /// Native applications use an explicit route independently of old switches.
     route: Mutex<Option<Route>>,
     /// Does not authorize transactions or any of the other network ports.
-    temporary_sync: std::sync::atomic::AtomicBool,
+    temporary_sync: Mutex<Option<std::time::Instant>>,
     /// 0.5.3B: the Tor of the address has come up on the bridges as they are
     /// now; the messages start after it, not beside it
     up: std::sync::atomic::AtomicBool,
@@ -108,18 +108,21 @@ impl TorSet {
         *current = Some(route);
         if !refresh {
             self.up.store(false, std::sync::atomic::Ordering::SeqCst);
-            self.temporary_sync.store(false, std::sync::atomic::Ordering::SeqCst);
+            *self.temporary_sync.lock().unwrap_or_else(|e| e.into_inner()) = None;
             self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
     }
 
     pub(crate) fn temporary_sync(&self) -> bool {
-        self.temporary_sync.load(std::sync::atomic::Ordering::SeqCst)
+        self.temporary_sync.lock().ok().and_then(|end| *end).is_some_and(|end| end > std::time::Instant::now())
     }
 
     pub(crate) fn set_temporary_sync(&self, allow: bool) {
         let allow = allow && self.way() == Some(Way::Pending);
-        let was_allowed = self.temporary_sync.swap(allow, std::sync::atomic::Ordering::SeqCst);
+        // The UI can disappear while Android keeps the service alive.
+        let mut end = self.temporary_sync.lock().unwrap_or_else(|e| e.into_inner());
+        let was_allowed = end.is_some();
+        *end = allow.then(|| std::time::Instant::now() + std::time::Duration::from_secs(120));
         if was_allowed != allow {
             self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
@@ -877,6 +880,10 @@ mod tests {
         assert!(!link.unattended_receive_allowed());
         assert!(matches!(link.payment_basis().signing_block, Some(SigningWait::Connection)));
 
+        // A lost Android window cannot renew the deadline by polling status.
+        *route.temporary_sync.lock().checked()? = Some(Instant::now());
+        assert!(!route.temporary_sync());
+        assert!(link.status().is_none());
         let selected = Route::tor(Way::Tor, String::new(), 1, None).checked()?;
         route.replace_route(selected);
         assert!(!route.temporary_sync());

@@ -1024,10 +1024,11 @@ export component GlauxSheet inherits Sheet {
         }
         if Glaux.problem != "" && Glaux.inbox-issue == "": Muted { text: Glaux.problem; color: Theme.warn; wrap: word-wrap; }
         // 0.5.2: through Tor the listener runs beside it only on the owner's word
-        if Glaux.known && !Glaux.enabled && Glaux.tor-route && !Glaux.beside-tor: VerticalLayout {
+        if Glaux.known && !Glaux.enabled && ConnectionCheck.pending: Muted { text: @tr("Offline"); }
+        if Glaux.known && !Glaux.enabled && !ConnectionCheck.pending && Glaux.tor-route && !Glaux.beside-tor: VerticalLayout {
             spacing: 6px;
             Text {
-                text: @tr("The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. Relays, sending transactions and payments to a grin1 address keep going through Tor.");
+                text: @tr("GlauxMail connects directly. Contacts with an invitation can see your IP.");
                 color: Theme.warn;
                 font-size: 14px;
                 wrap: word-wrap;
@@ -1038,7 +1039,7 @@ export component GlauxSheet inherits Sheet {
                 clicked => { Glaux.allow-beside-tor = !Glaux.allow-beside-tor; }
             }
         }
-        if Glaux.known && !Glaux.enabled: Btn { kind: primary; size: L; text: @tr("Enable listener"); enabled: !Glaux.busy && (!Glaux.tor-route || Glaux.beside-tor || Glaux.allow-beside-tor); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.by-hand ? root.listen : "", root.by-hand ? root.advertised : ""); } } }
+        if Glaux.known && !Glaux.enabled: Btn { kind: primary; size: L; text: @tr("Enable listener"); enabled: !ConnectionCheck.pending && !Glaux.busy && (!Glaux.tor-route || Glaux.beside-tor || Glaux.allow-beside-tor); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.by-hand ? root.listen : "", root.by-hand ? root.advertised : ""); } } }
         if !Glaux.known || Glaux.enabled: Btn { text: @tr("Stop listener"); clicked => { if (!Glaux.busy) { Glaux.configure(false, Glaux.auto ? "" : Glaux.listen, Glaux.auto ? "" : Glaux.advertise); } } }
         if Glaux.known: ToggleChip {
             text: @tr("Set the address by hand");
@@ -1565,7 +1566,7 @@ export component LinkCard inherits Card {
                     text: root.ask-part == 1
                         ? (root.tor-on
                             ? (ConnectionCheck.managed ? @tr("Changing this setting opens a confirmation for the wallet's whole connection.")
-                                : @tr("Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice."))
+                                : @tr("Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."))
                             : @tr("Switch Tor on? It takes effect at once; Tor needs a little time to come up."))
                         : (root.nostr-on
                             ? @tr("Switch Nostr off? This pauses Nostr messages and payments to saved contacts.")

@@ -16,6 +16,7 @@ pub(super) fn show_wallets(app: &App) {
     let wallets = app.global::<crate::ui::Wallets>();
     let number = (1..=crate::wallets::MOST).find(|number| here(*number)).unwrap_or(1);
     wallets.set_current(i32::try_from(number).unwrap_or(1));
+    discard_other_setup(app, wallets.get_current());
     // Never choose another wallet or free a slot just because its profile cannot be read.
     wallets.set_current_unavailable(unavailable.iter().any(|slot| slot.current));
     wallets.set_unavailable_others(model(unavailable.into_iter()
@@ -151,6 +152,26 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, mode: Open
             }
         }
     });
+}
+
+// A shared UI preferences file must never apply one wallet's pending
+// route or publishing prompt to another wallet.
+fn discard_other_setup(app: &App, number: i32) {
+    let wizard = app.global::<crate::ui::Onboarding>();
+    if wizard.get_for_wallet() == number || !(wizard.get_pending() || wizard.get_interface_due() || wizard.get_key_due() || wizard.get_ways_due()) {
+        return;
+    }
+    wizard.set_pending(false);
+    wizard.set_redo(false);
+    wizard.set_key_due(false);
+    wizard.set_ways_due(false);
+    wizard.set_interface_due(false);
+    wizard.set_publish(false);
+    wizard.set_mode(0);
+    wizard.set_nostr_tor(true);
+    wizard.set_sync_now(false);
+    wizard.set_answered(false);
+    app.global::<crate::ui::ConnectionCheck>().set_allow_bridge_download(false);
 }
 
 pub(super) fn wire_wallets(app: &App, notes: Notes) {

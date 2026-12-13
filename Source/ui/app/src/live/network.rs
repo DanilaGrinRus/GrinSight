@@ -141,7 +141,11 @@ pub(super) fn network_ack(status: &Value, args: &[String], configuration: &crate
     } else {
         (flag("--chain-direct-post"), flag("--chain-no-tor"), flag("--transport") && !flag("--nostr-off"))
     };
-    if status.get("connection").and_then(connection::HostStatus::read).is_some() {
+    if let Some(route) = status.get("connection").and_then(connection::HostStatus::read) {
+        if nostr && ["direct_chat", "payments_without_tor"].iter().any(|key|
+            status.get("transport").and_then(|t| t.get(*key)).and_then(Value::as_bool) != Some(route.direct_nostr())) {
+            return false;
+        }
         return status.pointer("/transport/configured").and_then(Value::as_bool) == Some(nostr)
             && (!nostr || status.get("transport").is_some_and(|transport| relay_preferences_ack(transport, configuration.relay.as_ref())));
     }
@@ -527,7 +531,8 @@ pub(super) fn save_relay_preferences(dir: &Path, pref: &crate::relay_preferences
 
 pub(super) fn show_active_relay(app: &App, choice: Option<&crate::relay_preferences::RelayPreferences>) {
     let settings = app.global::<crate::ui::Settings>();
-    if let Some(direct) = connection::direct() {
+    if connection::managed() {
+        let direct = app.global::<crate::ui::ConnectionCheck>().get_nostr_direct();
         settings.set_chat_proxy("".into());
         settings.set_direct_chat(direct && choice.is_some());
         settings.set_payments_without_tor(direct && choice.is_some());

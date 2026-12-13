@@ -12,11 +12,15 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 - **The address book** on one screen, beside "Add a contact" everywhere; its window finds the people of the board by itself. **Goblin names:** a part of their own in the address book, a NIP-05 lookup through Tor, adding by key, checking a name again.
 - **The contact card** is drawn as a card: the key and the address are copied each by its own button, "My" shows the same card with a backup, your contact can be published from the card. Receive says why only "By hand" is offered.
 - **Groups:** leaving a group, its members and name, notices.
-- **The network center** by the checks, with actions and help; Nostr goes over Tor once Tor is up; WebTunnel on demand and in the bridge editor; why the last asking for WebTunnel bridges gave nothing is kept. Enabling the board or exchange requires confirmation. Existing choices are preserved. The contact buttons wait for Tor and the Nostr relays.
+- **The network center** by the checks, with actions and help; Nostr follows Tor unless direct access was chosen separately; WebTunnel on demand and in the bridge editor; why the last asking for WebTunnel bridges gave nothing is kept. Enabling the board or exchange requires confirmation. Existing choices are preserved. The contact buttons wait for Tor and the Nostr relays.
 - **A line of commands** in the middle of the window, with a window that teaches it.
 - **The timer on the Unlock button;** one wallet is one line in the list of wallets.
 
+- **Setup step by step.** The initial selection uses Tor for blocks, transaction broadcast and Nostr. Under “Choose by service”, direct access for blocks and for Nostr can be selected independently. Chat and contact payments share the Nostr route. The board and exchange have separate direct permissions. With direct classifieds, address book backups wait until the board returns to Tor.
+
 ## Fixes
+
+- A pending or offline profile does not start GlauxMail even with previous permission. Turning off its listener revokes permission to run alongside Tor. Temporary direct block reading is limited to two minutes. A disconnected window cannot resume that permission. The initial check respects the selected methods and bridge preference. Direct download of WebTunnel bridges requires an opt-in.
 
 - **Restoring an address book.** The wallet checks the owner's card against the active messaging key after import. If you defer the key, its card waits too. Importing the same key again keeps the existing identity. A failed archive batch now reports an error. Previously restored contacts and the key remain in place.
 - **Groups.** The first message is checked with the group name and members included. If all deliveries fail, the form stays open. An earlier send no longer clears a new draft.
@@ -68,11 +72,15 @@ Not tested: the other platforms on this source; the new parts of the window betw
 - **Адресная книга** на одном экране, рядом с «Добавить контакт» везде; её окно само находит людей доски. **Goblin-имена:** своя часть в адресной книге, поиск по NIP-05 через Tor, добавление по ключу, повторная проверка имени.
 - **Визитка контакта** нарисована карточкой: ключ и адрес копируются каждый своей кнопкой, «Моя» показывает ту же карточку с резервной копией, свой контакт можно опубликовать с визитки. «Получить» говорит, почему предложено только «Вручную».
 - **Группы:** выход из группы, её участники и название, уведомления.
-- **Центр сети** по проверкам, с действиями и справкой; Nostr идёт через Tor, когда Tor поднялся; WebTunnel по запросу и в редакторе мостов; сохраняется, почему последний запрос мостов WebTunnel ничего не дал. Включение доски и обмена требует подтверждения. Сохранённый выбор остаётся в силе. Кнопки контакта ждут Tor и реле Nostr.
+- **Центр сети** по проверкам, с действиями и справкой; Nostr следует за Tor, если владелец отдельно не выбрал прямой доступ; WebTunnel по запросу и в редакторе мостов; сохраняется, почему последний запрос мостов WebTunnel ничего не дал. Включение доски и обмена требует подтверждения. Сохранённый выбор остаётся в силе. Кнопки контакта ждут Tor и реле Nostr.
 - **Строка команд** посередине окна, с окном, которое ей учит.
 - **Таймер на кнопке «Войти»;** один кошелёк — одна строка в списке кошельков.
 
+- **Настройка шаг за шагом.** При первой установке предлагается Tor для блоков, отправки транзакций и Nostr. В режиме «По службам» можно отдельно подключить напрямую блоки и Nostr. Переписка и платёжные сообщения Nostr используют один маршрут. У доски и биржи свои разрешения. Когда доска подключена напрямую, копирование адресной книги ждёт возврата доски на Tor.
+
 ## Исправления
+
+- До выбора маршрута и в режиме без сети GlauxMail не запускается даже с прежним разрешением. Остановка приёма отзывает согласие на работу параллельно с Tor. Временное прямое чтение блоков ограничено двумя минутами и отзывается при восстановлении окна. При первом подключении учитываются выбор мостов и отмеченные способы. Прямая загрузка мостов WebTunnel требует отдельного разрешения.
 
 - **Восстановление адресной книги.** Кошелёк сверяет свою визитку с ключом сообщений после импорта. Если отложить импорт ключа, визитка тоже подождёт. Повторная загрузка того же ключа сохраняет действующую учётную запись. При сбое загрузки архива видно ошибку. Уже восстановленные контакты и ключ сохраняются.
 - **Группы.** Размер первого сообщения проверяется вместе с названием и составом группы. Если отправка всем участникам не удалась, форма остаётся открытой. Подтверждение предыдущей отправки больше не стирает новый черновик.

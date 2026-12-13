@@ -86,6 +86,7 @@ struct Last {
     book_folded: bool,
     tape_folded: bool,
     exchange_route: SharedString,
+    exchange_direct_only: bool,
     has_draft: bool,
     draft: OrderDraft,
     order_draft_id: SharedString,
@@ -240,6 +241,7 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, book_folded, get_book_folded, set_book_folded);
     meet!(m, a, last, tape_folded, get_tape_folded, set_tape_folded);
     meet!(m, a, last, exchange_route, get_exchange_route, set_exchange_route);
+    meet!(m, a, last, exchange_direct_only, get_exchange_direct_only, set_exchange_direct_only);
     meet!(m, a, last, has_draft, get_has_draft, set_has_draft);
     meet!(m, a, last, draft, get_draft, set_draft);
     meet!(m, a, last, order_draft_id, get_order_draft_id, set_order_draft_id);

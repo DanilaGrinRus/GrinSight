@@ -7,7 +7,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Settings, Device } from "theme.slint";
 import { Btn, BtnKind, BtnSize, Heading, Muted, Logo, Segmented, Segment, Icon, Icons, IconBtn } from "parts.slint";
-import { WaysToCheck } from "connection.slint";
+import { ConnectionCheck, WaysToCheck } from "connection.slint";
 import { Field } from "flows.slint";
 
 export global Onboarding {
@@ -17,20 +17,20 @@ export global Onboarding {
     // 0 the language, 1 the greeting, 2 the cards, 3 the choices
     in-out property <int> step;
     in-out property <int> card;
-    // 0 everything through Tor, 1 everything directly, 2 by service
-    // 0.5.3B: by service at first: payments and messages through Tor, the
-    // blocks from Grin nodes directly (faster; the nodes see the IP address)
-    in-out property <int> mode: 2;
-    in-out property <bool> payments-tor: true;
+    // 0 private, 1 direct, 2 mixed. Sending transactions and receiving
+    // at an onion address use Tor whenever the Tor service is selected.
+    in-out property <int> mode: 0;
+    in-out property <bool> nostr-tor: true;
     in-out property <bool> chain-tor: false;
     in-out property <bool> bridges;
     in-out property <bool> nostr: true;
     in-out property <bool> publish;
-    in-out property <bool> sync-now: true;
+    in-out property <bool> sync-now: false;
     // the window was answered in this run of the program
     in-out property <bool> answered;
     // its connection choices wait for the first unlock
     in-out property <bool> pending;
+    in-out property <int> for-wallet: 1;
     // at the feed of that wallet: ask for the Nostr key once
     in-out property <bool> key-due;
     // the key made from here asks to publish the contact only if chosen
@@ -45,8 +45,19 @@ export global Onboarding {
     // 0.5.3B: after a wallet was made or restored, on a computer: which
     // interface, and the name on the contact card
     in-out property <bool> interface-due;
-    out property <bool> direct: root.mode == 1 || (root.mode == 2 && !root.payments-tor);
+    out property <bool> direct: root.mode == 1;
     out property <bool> chain: !root.direct && (root.mode == 0 || root.chain-tor);
+}
+
+component ServiceRoute inherits HorizontalLayout {
+    in property <string> title;
+    in-out property <bool> tor;
+    spacing: 10px;
+    Text { text: root.title; color: Theme.text; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+    Segmented {
+        Segment { row: 0; col: 0; text: "Tor"; selected: root.tor; clicked => { root.tor = true; } }
+        Segment { row: 0; col: 1; text: @tr("Directly"); selected: !root.tor; clicked => { root.tor = false; } }
+    }
 }
 
 component Pick inherits Rectangle {
@@ -237,6 +248,8 @@ export component OnboardingWindow inherits Rectangle {
     callback finish();
     callback leave();
     private property <bool> more;
+    private property <bool> advanced;
+    private property <bool> can-finish: Onboarding.step != 3 || Onboarding.direct || ConnectionCheck.try-any;
     private property <bool> wide: root.width >= 640px;
     // the main button of each step: on, then create on the last
     private property <string> forward-text:
@@ -450,46 +463,36 @@ export component OnboardingWindow inherits Rectangle {
                                 padding: 8px;
                                 padding-left: 14px;
                                 spacing: 6px;
-                                HorizontalLayout {
-                                    spacing: 10px;
-                                    Text { text: @tr("Payments and messages"); color: Theme.text; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
-                                    Segmented {
-                                        Segment { row: 0; col: 0; text: "Tor"; selected: Onboarding.payments-tor; clicked => { Onboarding.payments-tor = true; } }
-                                        Segment { row: 0; col: 1; text: @tr("Directly"); selected: !Onboarding.payments-tor; clicked => { Onboarding.payments-tor = false; } }
-                                    }
-                                }
-                                HorizontalLayout {
-                                    spacing: 10px;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        alignment: center;
-                                        Text { text: @tr("Blocks from Grin nodes"); color: Onboarding.payments-tor ? Theme.text : Theme.muted; font-size: 14px; wrap: word-wrap; }
-                                        if !Onboarding.payments-tor: Text { text: @tr("through Tor only together with payments"); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-                                    }
-                                    Segmented {
-                                        Segment { row: 0; col: 0; text: "Tor"; enabled: Onboarding.payments-tor; selected: Onboarding.chain; clicked => { Onboarding.chain-tor = true; } }
-                                        Segment { row: 0; col: 1; text: @tr("Directly"); enabled: Onboarding.payments-tor; selected: !Onboarding.chain; clicked => { Onboarding.chain-tor = false; } }
-                                    }
-                                }
+                                Text { text: @tr("Transaction broadcast and address payments use Tor."); color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+                                ServiceRoute { title: @tr("Blocks from Grin nodes"); tor <=> Onboarding.chain-tor; }
+                                ServiceRoute { title: @tr("Nostr · chats and contact payments"); tor <=> Onboarding.nostr-tor; }
                                 Text { text: @tr("The board and the exchange are turned on after you log in."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
                             }
                         }
-                        if !Onboarding.direct: Check {
+                        if Onboarding.direct || (Onboarding.mode == 2 && (!Onboarding.chain || !Onboarding.nostr-tor)): Text {
+                            text: @tr("Direct connections reveal your IP to the selected nodes or relays.");
+                            font-size: 13px; color: Theme.warn; wrap: word-wrap;
+                        }
+                        if !Onboarding.direct: HorizontalLayout {
+                            alignment: start;
+                            Btn { text: @tr("Tor bridges"); kind: BtnKind.text; clicked => { root.advanced = !root.advanced; } }
+                        }
+                        if !Onboarding.direct && root.advanced: Check {
                             text: @tr("Tor is blocked here: start with bridges");
                             detail: @tr("otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel");
                             checked: Onboarding.bridges;
                             toggled => { Onboarding.bridges = !Onboarding.bridges; }
                         }
                         // 0.5.3: which ways are checked: all, or those ticked
-                        if !Onboarding.direct: WaysToCheck { compact: true; }
+                        if !Onboarding.direct && (root.advanced || !ConnectionCheck.try-any): WaysToCheck { compact: true; }
                         Rectangle { height: 1px; background: Theme.line; }
-                        Check {
+                        if !Onboarding.setup-only: Check {
                             text: @tr("Create a Nostr key: one click");
                             detail: @tr("for messages and payments to contacts; it does not show your wallet address");
                             checked: Onboarding.nostr;
                             toggled => { Onboarding.nostr = !Onboarding.nostr; }
                         }
-                        HorizontalLayout {
+                        if !Onboarding.setup-only && (root.more || Onboarding.publish): HorizontalLayout {
                             padding-left: 32px;
                             Check {
                                 text: @tr("Publish my contact so that people can find me");
@@ -499,7 +502,7 @@ export component OnboardingWindow inherits Rectangle {
                                 toggled => { Onboarding.publish = !Onboarding.publish; }
                             }
                         }
-                        if !Onboarding.direct: Check {
+                        if !Onboarding.direct && !Onboarding.chain: Check {
                             text: @tr("Start loading blocks right away");
                             detail: Onboarding.sync-now
                                 ? @tr("while Tor is checked, blocks load directly: for 1–2 minutes nodes see your IP address")
@@ -535,9 +538,9 @@ export component OnboardingWindow inherits Rectangle {
                 if Onboarding.step == 2: Btn { text: @tr("Skip the cards"); kind: BtnKind.text; link-arrow: false; clicked => { if Onboarding.tour { root.finish(); } else { Onboarding.step = 3; } } }
                 Rectangle { horizontal-stretch: 1; }
                 if Onboarding.step >= 1: Btn { text: @tr("Back"); clicked => { root.back(); } }
-                if Onboarding.step == 3 && !Onboarding.setup-only: Btn { text: @tr("I have the words"); clicked => { root.restore(); } }
+                if Onboarding.step == 3 && !Onboarding.setup-only: Btn { text: @tr("I have the words"); enabled: root.can-finish; clicked => { root.restore(); } }
                 // the greeting asks its own question: no main button there
-                if Onboarding.step != 1: Btn { kind: BtnKind.primary; min-width: 140px; text: root.forward-text; clicked => { root.forward(); } }
+                if Onboarding.step != 1: Btn { kind: BtnKind.primary; min-width: 140px; text: root.forward-text; enabled: root.can-finish; clicked => { root.forward(); } }
             }
             // a phone: the main button across, the others under it
             if !root.wide: VerticalLayout {
@@ -546,12 +549,12 @@ export component OnboardingWindow inherits Rectangle {
                 padding-top: 10px;
                 padding-bottom: 12px;
                 spacing: 8px;
-                if Onboarding.step != 1: Btn { kind: BtnKind.primary; text: root.forward-text; clicked => { root.forward(); } }
+                if Onboarding.step != 1: Btn { kind: BtnKind.primary; text: root.forward-text; enabled: root.can-finish; clicked => { root.forward(); } }
                 if Onboarding.step >= 1: HorizontalLayout {
                     spacing: 8px;
                     Btn { horizontal-stretch: 1; text: @tr("Back"); clicked => { root.back(); } }
                     if Onboarding.step == 2: Btn { horizontal-stretch: 2; text: @tr("Skip the cards"); clicked => { if Onboarding.tour { root.finish(); } else { Onboarding.step = 3; } } }
-                    if Onboarding.step == 3 && !Onboarding.setup-only: Btn { horizontal-stretch: 2; text: @tr("I have the words"); clicked => { root.restore(); } }
+                    if Onboarding.step == 3 && !Onboarding.setup-only: Btn { horizontal-stretch: 2; text: @tr("I have the words"); enabled: root.can-finish; clicked => { root.restore(); } }
                 }
             }
         }

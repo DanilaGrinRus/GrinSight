@@ -150,6 +150,7 @@ export global Marketplace {
     in-out property <string> board-route;
     in-out property <string> board-reason;
     in-out property <bool> direct-allowed;
+    in-out property <bool> board-direct-only;
     in-out property <bool> board-requesting;
     in-out property <bool> board-worker-busy;
     out property <bool> board-busy: board-requesting || board-worker-busy;
@@ -1367,8 +1368,12 @@ export component ModuleConsent inherits Sheet {
         MarketText { text: @tr("We have not confirmed an independent audit of OrkoSwap."); }
         MarketText { text: @tr("We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."); color: Theme.warn; }
     }
-    if root.which == 3: MarketText {
+    if root.which == 3 || root.which == 6: MarketText {
         text: @tr("Without Tor, the relay will see your device's address next to the listing and its replies.");
+        color: Theme.warn;
+    }
+    if root.which == 6: MarketText {
+        text: @tr("The board connects directly. Nostr contact backups wait for Tor.");
         color: Theme.warn;
     }
     if root.which == 4: VerticalLayout {
@@ -1388,7 +1393,7 @@ export component ModuleConsent inherits Sheet {
         kind: BtnKind.primary;
         clicked => {
             Marketplace.configure(root.which == 1 ? "board" : root.which == 2 ? "exchange" : root.which == 4 ? "exchange-direct"
-                : root.which == 5 ? "exchange-direct-only" : "direct", true);
+                : root.which == 5 ? "exchange-direct-only" : root.which == 6 ? "board-direct-only" : "direct", true);
             Marketplace.consent = 0;
         }
     }

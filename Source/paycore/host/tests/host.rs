@@ -139,8 +139,15 @@ fn setup_reopens_offline_and_keeps_the_chain_choice_across_activation() -> TestR
         let before = host.status()?;
         assert_eq!(before.get_or_null("connection").get_or_null("way"), "pending");
         assert_eq!(before.get_or_null("connection").get_or_null("asked"), false);
+        let rev = before.get_or_null("connection").get_or_null("revision");
+        assert!(host.call("host.connection",json!({"action":"checking","temporary_sync":true,"consent":true,"sync_over_tor":true}))?.is_err());
+        assert!(host.call("host.connection",json!({"action":"checking","nostr_direct":true,"expected_revision":rev}))?.is_err());
+        let once = host.ok("host.connection",json!({"action":"checking","temporary_sync":true,"temporary_only":true,"consent":true,"sync_over_tor":true}))?;
+        assert_eq!(once.get_or_null("sync_over_tor"), true);
+        assert_eq!(once.get_or_null("temporary_sync"), true);
+        let rev = once.get_or_null("revision");
         let choice = initial == "direct";
-        let setup = host.ok("host.connection", json!({"action":"checking","sync_over_tor":choice}))?;
+        let setup = host.ok("host.connection", json!({"action":"checking","sync_over_tor":choice,"expected_revision":rev,"confirmed":true,"nostr_direct":choice}))?;
         assert_eq!(setup.get_or_null("temporary_sync"), false);
         assert_eq!(setup.get_or_null("sync_over_tor"), choice);
         let applied = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":"","checked":true}))?;
@@ -149,7 +156,13 @@ fn setup_reopens_offline_and_keeps_the_chain_choice_across_activation() -> TestR
         host = Proc::start(HOST, &tmp.0, "p", None)?;
         host.ok("host.unlock", json!({"password":password}))?;
         let reopened = host.status()?;
-        assert_eq!(reopened.get_or_null("connection").get_or_null("sync_over_tor"), choice);
+        let route = reopened.get_or_null("connection");
+        assert_eq!(route.get_or_null("sync_over_tor"), choice);
+        assert_eq!(route.get_or_null("nostr_direct"), choice);
+        assert!(host.call("host.connection", json!({"action":"nostr_route","expected_revision":rev,"confirmed":true,"nostr_direct":true}))?.is_err());
+        let back = host.ok("host.connection", json!({"action":"nostr_route","expected_revision":route.get_or_null("revision"),"nostr_direct":false}))?;
+        assert_eq!(back.get_or_null("nostr_direct"), false);
+        assert_eq!(back.get_or_null("sync_over_tor"), choice);
         assert_eq!(reopened.get_or_null("connection").get_or_null("way"), "tor");
     }
     Ok(())
@@ -423,6 +436,19 @@ fn pending_testnet_profile_does_not_start_helpers_and_route_changes_keep_it_unlo
     assert_eq!(status.get_or_null("profile"), "unlocked");
     assert_eq!(status.get_or_null("tor_off"), false);
     assert_eq!(host.ok("paycore.identity.get", json!({}))?.get_or_null("public"), identity.get_or_null("public"));
+    let mut revision = status.get_or_null("connection").get_or_null("revision").clone();
+    for direct in [true, false] {
+        let receipt = host.ok("host.connection", json!({"action":"nostr_route",
+            "nostr_direct":direct, "confirmed":direct, "expected_revision":revision}))?;
+        revision = receipt.get_or_null("revision").clone();
+        wait_for("Nostr relaunched after changing only its route", || Ok(host.phase()? == "ready"))?;
+        let current = host.status()?;
+        assert_eq!(current.get_or_null("transport").get_or_null("direct_chat"), direct);
+        assert_eq!(current.get_or_null("transport").get_or_null("payments_without_tor"), direct);
+        assert_eq!(current.get_or_null("tor_off"), false);
+        assert_eq!(current.get_or_null("direct_post"), false);
+        assert_eq!(current.get_or_null("connection").get_or_null("way"), "tor");
+    }
     Ok(())
 }
 

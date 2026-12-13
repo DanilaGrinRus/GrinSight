@@ -132,6 +132,7 @@ pub(super) struct HostStatus {
     temporary_sync: bool,
     verified_relays: Option<Vec<String>>,
     sync_over_tor: bool,
+    nostr_direct: bool,
 }
 
 // 0.4.9A: more relays than a check can try keep the first ones. Refusing the
@@ -212,8 +213,13 @@ impl HostStatus {
             declined: value.get("declined_automatic").and_then(Value::as_bool) == Some(true),
             temporary_sync: value.get("temporary_sync").and_then(Value::as_bool) == Some(true),
             verified_relays,
+            nostr_direct: value.get("nostr_direct").and_then(Value::as_bool) == Some(true),
             sync_over_tor: value.get("sync_over_tor").and_then(Value::as_bool) == Some(true),
         })
+    }
+
+    pub(super) fn direct_nostr(&self) -> bool {
+        self.direct() || (matches!(self.route, Route::Tor(_)) && self.nostr_direct)
     }
 
     pub(super) fn direct(&self) -> bool { self.route == Route::Direct }
@@ -336,6 +342,7 @@ struct Targets {
     relays: Vec<String>,
     peers: String,
     nostr: bool,
+    allow_bridge_download: bool,
     webtunnel_route: Option<(Mode, Arc<str>)>,
 }
 
@@ -349,6 +356,7 @@ impl Targets {
             relays: status.relays.clone(),
             peers: status.peers.clone(),
             nostr: status.nostr,
+            allow_bridge_download: app.global::<ConnectionCheck>().get_allow_bridge_download(),
             webtunnel_route: match status.route {
                 Route::Tor(mode) if app.global::<crate::ui::Lamps>().get_tor_tone() == 1 =>
                     Some((mode, status.bridges.clone())),
@@ -578,6 +586,7 @@ pub(super) fn pending() -> bool {
 
 pub(super) fn unlocked(app: &App, status: HostStatus) {
     app.global::<ConnectionCheck>().set_return_after_bridges(false);
+    let detached = status.temporary_sync;
     update(app, status);
     STATE.with(|state| {
         let mut state = state.borrow_mut();
@@ -596,7 +605,12 @@ pub(super) fn unlocked(app: &App, status: HostStatus) {
     });
     publish_release_recipe();
     show(app);
-    answer_from_onboarding(app);
+    if detached {
+        // Android may reconnect to a service after losing its window and probe.
+        submit_decision(app, Decision::Revoke { interrupted: true });
+    } else {
+        answer_from_onboarding(app);
+    }
 }
 
 /// 0.5.3: the first-start window already answered the questions of the first
@@ -614,7 +628,7 @@ fn answer_from_onboarding(app: &App) {
         choose(app, onboarding.get_bridges(), false);
     }
     answer_automatic(app, true);
-    answer_sync(app, onboarding.get_sync_now());
+    answer_sync(app, !onboarding.get_chain() && onboarding.get_sync_now());
 }
 
 pub(super) fn requires_setup_answer() -> bool {
@@ -822,6 +836,7 @@ fn ask_webtunnel(chain: &Path, scratch: &Path, route: Option<(Mode, &str)>, coun
 fn fetch_webtunnel(targets: &Targets, cancelled: &AtomicBool) -> Option<String> {
     if let Some((lines, _)) = kept_webtunnel(&targets.scratch) { return Some(lines); }
     let route = targets.webtunnel_route.as_ref().map(|(mode, text)| (*mode, text.as_ref()));
+    if route.is_none() && !targets.allow_bridge_download { return None; }
     ask_webtunnel(&targets.chain, &targets.scratch, route, None, cancelled).ok()
 }
 
@@ -956,6 +971,8 @@ pub(super) fn nip05_prepare() -> Result<Nip05Ask, String> {
 }
 
 impl Nip05Ask {
+    pub(super) fn token(&self) -> Arc<AtomicBool> { self.cancelled.clone() }
+
     /// The key the name stands for, and the relays its service names, asked
     /// through a Tor of the chain helper's own. Blocking: for a thread of its own.
     pub(super) fn run(&self, name: &str) -> Result<(String, Vec<String>), String> {
@@ -1029,6 +1046,10 @@ fn fetch_webtunnel_now(app: &App) {
             Err(why) => { check.set_webtunnel_note(why.into()); return; }
         }
     } else { None };
+    if through_tor.is_none() && !check.get_allow_bridge_download() {
+        check.set_webtunnel_note(tr("Enable direct bridge download or connect to Tor first.", "Разрешите прямую загрузку мостов или сначала подключите Tor.").into());
+        return;
+    }
     // A refresh can replace automatically inserted lines, never a manual draft.
     let previous = kept_webtunnel(&scratch).map(|(lines, _)| lines);
     let requested_here = app.get_sheet() == 12 && app.get_tor_mode() == Mode::WebTunnel.index();
@@ -1202,7 +1223,7 @@ fn start_setup(app: &App, choice: Option<(Mode, String)>) {
         state.setup_started = Some(Instant::now());
         state.setup_result = None;
     });
-    run(app, false, CheckKind::Setup, choice);
+    run(app, app.global::<ConnectionCheck>().get_blocked(), CheckKind::Setup, choice);
     if !STATE.with(|state| state.borrow().check.is_some()) {
         fail_setup(app, false);
     }
@@ -1258,10 +1279,16 @@ fn submit_decision(app: &App, decision: Decision) {
     };
     let wizard = app.global::<crate::ui::Onboarding>();
     let onboarding = wizard.get_pending() && matches!(decision, Decision::Start(_) | Decision::Direct { .. });
-    let chain = (onboarding && matches!(decision, Decision::Start(_))).then(|| wizard.get_chain());
+    let chain = match decision {
+        Decision::Start(_) if onboarding => Some(wizard.get_chain()),
+        // A separate yes to immediate sync allows direct reads only during the probe.
+        Decision::Start(_) => Some(true),
+        _ => None,
+    };
+    let nostr_direct = chain.filter(|_| onboarding).map(|_| wizard.get_mode() == 2 && !wizard.get_nostr_tor());
     let mut params = match decision {
         Decision::Direct { declined } => json!({"action":"direct","consent":true,"decline_automatic":declined}),
-        Decision::Start(now) => json!({"action":"checking","temporary_sync":now,"consent":now,"sync_over_tor":chain}),
+        Decision::Start(now) => json!({"action":"checking","temporary_sync":now,"temporary_only":now && !onboarding,"consent":now,"sync_over_tor":chain,"nostr_direct":nostr_direct,"confirmed":nostr_direct}),
         Decision::Offline => json!({"action":"offline"}),
         Decision::Revoke { .. } => json!({"action":"stop_temporary_sync"}),
     };
@@ -1278,7 +1305,8 @@ fn submit_decision(app: &App, decision: Decision) {
         let accepted = receipt.as_ref().is_some_and(|status| match decision {
             Decision::Direct { declined } => status.direct() && status.asked && status.declined == declined,
             Decision::Start(now) => status.route == Route::Pending && status.asked && status.temporary_sync == now
-                && chain.is_none_or(|on| status.sync_over_tor == on),
+                && chain.is_none_or(|on| status.sync_over_tor == on)
+                && nostr_direct.is_none_or(|on| status.nostr_direct == on),
             Decision::Offline => status.route == Route::Pending && status.asked && !status.temporary_sync,
             Decision::Revoke { .. } => !status.temporary_sync,
         });
@@ -1340,9 +1368,7 @@ fn show_error(app: &App) {
 /// always checked.
 fn ticked_ways(app: &App) -> [bool; 4] {
     let check = app.global::<ConnectionCheck>();
-    let ways = [check.get_try_direct(), check.get_try_obfs4(), check.get_try_snowflake(), check.get_try_webtunnel()];
-    // nothing ticked is not "check nothing": then all are checked
-    if ways.iter().any(|on| *on) { ways } else { [true; 4] }
+    [check.get_try_direct(), check.get_try_obfs4(), check.get_try_snowflake(), check.get_try_webtunnel()]
 }
 
 fn ticked(ways: [bool; 4], mode: Mode) -> bool {
@@ -1385,10 +1411,7 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         } else {
             let mut planned = plan(saved.as_ref().map(|(mode, _)| *mode).or_else(|| bridge.as_ref().map(|(mode, _)| *mode)),
                 blocked, with(|f| f.tor_program));
-            // the owner's own choice of ways, for a check they started
-            if matches!(kind, CheckKind::Setup | CheckKind::Foreground) {
-                planned.retain(|attempt| ticked(ways, attempt.mode));
-            }
+            planned.retain(|attempt| ticked(ways, attempt.mode));
             planned
         };
         let own = bridge.map(|(_, lines)| lines).unwrap_or_default();
@@ -1442,6 +1465,7 @@ pub(super) fn stop(app: &App) {
 
 pub(super) fn leave(app: Option<&App>) {
     cancel_lookups(app);
+    if let Some(app) = app { app.global::<ConnectionCheck>().set_allow_bridge_download(false); }
     if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }
     cancel_checks();
     STATE.with(|state| {
@@ -1498,6 +1522,14 @@ pub(super) fn update(app: &App, status: HostStatus) {
     {
         return;
     }
+    if STATE.with(|state| state.borrow().status.as_ref().is_some_and(|old|
+        old.route != status.route || old.bridges != status.bridges || old.nostr_direct != status.nostr_direct
+            || old.sync_over_tor != status.sync_over_tor || old.network != status.network
+            || old.relays != status.relays))
+    {
+        cancel_lookups(Some(app));
+        cancel_checks();
+    }
     let direct = status.direct();
     crate::set_direct(direct);
     let tor_on = matches!(status.route, Route::Tor(_));
@@ -1505,11 +1537,12 @@ pub(super) fn update(app: &App, status: HostStatus) {
     let check = app.global::<ConnectionCheck>();
     check.set_uses_tor(tor_on);
     check.set_sync_over_tor(tor_on && status.sync_over_tor);
+    check.set_nostr_direct(status.direct_nostr());
     app.set_direct_post(direct);
     app.set_tor_on(tor_on);
     let settings = app.global::<Settings>();
-    settings.set_direct_chat(direct && status.nostr);
-    settings.set_payments_without_tor(direct && status.nostr);
+    settings.set_direct_chat(status.direct_nostr() && status.nostr);
+    settings.set_payments_without_tor(status.direct_nostr() && status.nostr);
     settings.set_chat_proxy("".into());
     app.global::<ConnectionCheck>().set_managed(true);
     let saved = STATE.with(|state| {
@@ -1636,6 +1669,23 @@ fn direct_params(state: &State) -> Option<Value> {
 }
 
 /// The owner's choice: the Grin chain through Tor as well, or directly.
+fn set_nostr_direct(app: &App, on: bool) {
+    let check = app.global::<ConnectionCheck>();
+    if !check.get_uses_tor() || check.get_busy() { return; }
+    let Some(revision) = STATE.with(|state| state.borrow().status.as_ref().and_then(|s| s.revision)) else { return };
+    let Some(host) = client() else { return };
+    check.set_busy(true);
+    let params = json!({"action":"nostr_route", "nostr_direct":on, "confirmed":on, "expected_revision":revision});
+    spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
+        app.global::<ConnectionCheck>().set_busy(false);
+        match result.ok().as_ref().and_then(HostStatus::read).filter(|s| matches!(s.route, Route::Tor(_)) && s.nostr_direct == on) {
+            Some(status) => update(app, status),
+            None => show_error(app),
+        }
+        show(app);
+    });
+}
+
 fn set_sync_over_tor(app: &App, on: bool) {
     let check = app.global::<ConnectionCheck>();
     let revision = STATE.with(|state| state.borrow().status.as_ref().and_then(|status| status.revision));
@@ -1776,6 +1826,10 @@ fn tick_at(app: &App, now: Instant) {
     }
     let step = STATE.with(|state| advance(&mut state.borrow_mut()));
     if let Step::Success(success) = &step {
+        if !STATE.with(|state| state.borrow().status.as_ref().is_some_and(|s| success.matches_status(s, app.get_testnet()))) {
+            show(app);
+            return;
+        }
         if !matches!(success.mode, Mode::WebTunnel | Mode::Own) {
             refresh_webtunnel(app, success.mode, &success.bridges);
         }
@@ -1940,6 +1994,8 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
     });
     let weak = app.as_weak();
     check.on_fetch_webtunnel(move || { if let Some(app) = weak.upgrade() { fetch_webtunnel_now(&app); } });
+    let weak = app.as_weak();
+    check.on_set_nostr_direct(move |on| { if let Some(app) = weak.upgrade() { set_nostr_direct(&app, on); } });
     let weak = app.as_weak();
     check.on_set_sync_over_tor(move |on| { if let Some(app) = weak.upgrade() { set_sync_over_tor(&app, on); } });
     let weak = app.as_weak();
@@ -2342,6 +2398,20 @@ mod tests {
     }
 
     #[test]
+    fn a_direct_nostr_exception_is_independent_of_blocks_and_inactive_offline() -> TestResult {
+        for way in ["tor", "pending"] {
+            for sync in [true, false] {
+                let status = HostStatus::read(&json!({"way":way,"network":"test","nostr_enabled":true,
+                    "probe_relays":["wss://relay.invalid"], "sync_over_tor":sync,"nostr_direct":true,"revision":3})).checked()?;
+                assert_eq!(status.direct_nostr(), way == "tor");
+                assert_eq!(status.sync_over_tor, sync);
+                assert!(!status.direct());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn a_direct_receipt_requires_an_explicit_confirmation_and_timestamp() -> TestResult {
         let receipt = json!({"way":"pending","network":"test","nostr_enabled":false,"revision":7});
         let status = HostStatus::read(&receipt).checked()?;
@@ -2402,7 +2472,7 @@ mod tests {
         let check = Check {
             targets: Targets {
                 chain: PathBuf::new(), transport: None, scratch: PathBuf::new(), network: "test",
-                webtunnel_route: None,
+                webtunnel_route: None, allow_bridge_download: false,
                 relays: vec!["wss://first.invalid".into(), "wss://second.invalid".into()], peers: String::new(), nostr,
             },
             own: String::new(),

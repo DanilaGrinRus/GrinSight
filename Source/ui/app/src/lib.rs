@@ -401,45 +401,70 @@ const UI_FIELDS: &[&str] = &[
 
 /// 0.5.3: the answers of the first-start window that still wait for the new
 /// wallet, as one word: the way to go online (0 Tor, 1 directly, 2 by
-/// service), then a 1 or 0 each for payments over Tor, the chain over Tor,
+/// service), then a 1 or 0 each for Nostr over Tor, the chain over Tor,
 /// bridges first, the Nostr key, the contact, blocks during the check, the
 /// questions of the first unlock still to answer, the key still to make and
 /// the three ways still to show; 0.5.3B adds the interface still to ask and
-/// the choices made again for a wallet that exists. Nothing while nothing waits.
-fn first_start_word(onboarding: &ui::Onboarding<'_>) -> Option<String> {
+/// the choices made again for a wallet that exists. Four Tor method bits
+/// and the target slot follow. Nothing while nothing waits.
+fn first_start_word(app: &App) -> Option<String> {
+    let onboarding = app.global::<ui::Onboarding>();
+    let check = app.global::<ui::ConnectionCheck>();
     if !(onboarding.get_pending() || onboarding.get_key_due() || onboarding.get_ways_due() || onboarding.get_interface_due()) {
         return None;
     }
     let bit = |on: bool| if on { '1' } else { '0' };
     let mut word = onboarding.get_mode().clamp(0, 2).to_string();
-    for on in [onboarding.get_payments_tor(), onboarding.get_chain_tor(), onboarding.get_bridges(),
+    for on in [onboarding.get_nostr_tor(), onboarding.get_chain_tor(), onboarding.get_bridges(),
         onboarding.get_nostr(), onboarding.get_publish(), onboarding.get_sync_now(),
         onboarding.get_pending(), onboarding.get_key_due(), onboarding.get_ways_due(),
-        onboarding.get_interface_due(), onboarding.get_redo()] {
+        onboarding.get_interface_due(), onboarding.get_redo(), check.get_try_direct(), check.get_try_obfs4(),
+        check.get_try_snowflake(), check.get_try_webtunnel()] {
         word.push(bit(on));
     }
+    word.push(':');
+    word.push_str(&onboarding.get_for_wallet().to_string());
     Some(word)
 }
 
-fn read_first_start(onboarding: &ui::Onboarding<'_>, word: &str) {
+fn read_first_start(app: &App, word: &str) {
+    let onboarding = app.global::<ui::Onboarding>();
+    let (word, slot) = match word.split_once(':') {
+        Some((word, slot)) => {
+            let Some(n) = slot.parse::<u32>().ok().filter(|n| (1..=wallets::MOST).contains(n)) else { return };
+            (word, i32::try_from(n).unwrap_or(1))
+        }
+        None if matches!(word.len(), 10 | 12) => (word, 1),
+        None => return,
+    };
     let chars: Vec<char> = word.chars().collect();
     // ten signs before 0.5.3B, twelve since
-    if !matches!(chars.len(), 10 | 12) || !matches!(chars[0], '0'..='2') || chars[1..].iter().any(|c| !matches!(c, '0' | '1')) {
+    if !matches!(chars.len(), 10 | 12 | 16) || !matches!(chars[0], '0'..='2') || chars[1..].iter().any(|c| !matches!(c, '0' | '1')) {
         return;
     }
     let on = |i: usize| chars[i] == '1';
+    onboarding.set_for_wallet(slot);
     onboarding.set_mode(i32::from(chars[0] as u8 - b'0'));
-    onboarding.set_payments_tor(on(1));
+    // A legacy direct payment choice meant the whole wallet was direct.
+    if chars.len() < 16 && chars[0] == '2' && !on(1) { onboarding.set_mode(1); }
+    onboarding.set_nostr_tor(chars.len() < 16 || on(1));
+    if chars.len() == 16 {
+        let check = app.global::<ui::ConnectionCheck>();
+        check.set_try_direct(on(12));
+        check.set_try_obfs4(on(13));
+        check.set_try_snowflake(on(14));
+        check.set_try_webtunnel(on(15));
+    }
     onboarding.set_chain_tor(on(2));
     onboarding.set_bridges(on(3));
     onboarding.set_nostr(on(4));
     onboarding.set_publish(on(5));
-    onboarding.set_sync_now(on(6));
+    onboarding.set_sync_now(chars.len() == 16 && !onboarding.get_chain() && on(6));
     onboarding.set_pending(on(7));
     onboarding.set_key_due(on(8));
     onboarding.set_ways_due(on(9));
-    onboarding.set_interface_due(chars.len() == 12 && on(10));
-    onboarding.set_redo(chars.len() == 12 && on(11));
+    onboarding.set_interface_due(chars.len() >= 12 && on(10));
+    onboarding.set_redo(chars.len() >= 12 && on(11));
     onboarding.set_key_quiet(on(8) && !on(5));
     onboarding.set_answered(true);
 }
@@ -581,7 +606,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if settings.get_notices_muted() { values.insert("notices", "off".into()); }
     if let Some(chosen) = card_name_kept(settings.get_card_name().as_str()) { values.insert("card-name", chosen.into()); }
     if settings.get_card_name_no_ask() { values.insert("card-name-ask", "off".into()); }
-    if let Some(word) = first_start_word(&app.global::<ui::Onboarding>()) { values.insert("first-start", word); }
+    if let Some(word) = first_start_word(app) { values.insert("first-start", word); }
     if let Some(word) = screenshots_word(settings.get_screenshots_allowed(), cfg!(target_os = "android")) {
         values.insert("screenshots", word.into());
     }
@@ -649,6 +674,8 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     wire_settings(&app, Some(path.clone()));
     let onboarding = app.global::<ui::Onboarding>();
     onboarding.set_mode(2);
+    onboarding.set_for_wallet(2);
+    app.global::<ui::ConnectionCheck>().set_try_direct(false);
     onboarding.set_chain_tor(true);
     onboarding.set_bridges(true);
     onboarding.set_publish(true);
@@ -657,13 +684,15 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     onboarding.set_key_due(true);
     onboarding.set_ways_due(true);
     assert!(app.global::<Settings>().invoke_save());
-    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=211111011100"));
+    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=2111110111000111:2"));
     let again = App::new()?;
     wire_settings(&again, Some(path.clone()));
     let restored = again.global::<ui::Onboarding>();
     assert!(restored.get_pending() && restored.get_key_due() && restored.get_ways_due() && restored.get_answered());
     assert!(restored.get_chain() && !restored.get_direct() && restored.get_bridges() && !restored.get_sync_now());
     assert!(!restored.get_key_quiet());
+    assert_eq!(restored.get_for_wallet(), 2);
+    assert!(!again.global::<ui::ConnectionCheck>().get_try_direct());
     // used up: the word goes from the file
     restored.set_pending(false);
     restored.set_key_due(false);
@@ -867,7 +896,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "card-name-ask=off" => app.global::<Settings>().set_card_name_no_ask(true),
                 "interface=flow" => flow = true,
                 word if word.starts_with("first-start=") => {
-                    read_first_start(&app.global::<ui::Onboarding>(), &word["first-start=".len()..]);
+                    read_first_start(app, &word["first-start=".len()..]);
                 }
                 "screenshots=on" => screenshots = Some("on"),
                 "screenshots=off" => screenshots = Some("off"),

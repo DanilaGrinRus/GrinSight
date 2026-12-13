@@ -1140,8 +1140,8 @@ export component Dashboard inherits Rectangle {
         card-width: 640px;
         // 0.5.3B: how the wallet goes online, behind the «?» by the cross
         help-title: @tr("How the wallet goes online");
-        help-text: "Tor · " + @tr("Hides the address of your device from nodes and relays. Payments to a grin1 address go through it.")
-            + "\n\n" + @tr("Bridges") + " · " + @tr("Where Tor is blocked: obfs4, Snowflake and WebTunnel. WebTunnel bridges are asked for automatically from the Tor Project.")
+        help-text: "Tor · " + @tr("Transaction broadcast and address payments use Tor.")
+            + "\n\n" + @tr("Bridges") + " · " + @tr("Bridges: obfs4, Snowflake or WebTunnel. Direct bridge downloads need permission.")
             + "\n\nNostr · " + @tr("Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time.")
             + "\n\n" + @tr("Relays") + " · " + @tr("Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay.");
         close-icon: true;

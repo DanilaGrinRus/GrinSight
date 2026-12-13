@@ -54,7 +54,7 @@ pub struct Launcher {
 
 impl Launcher {
     pub(crate) fn active_relays(&self) -> (String, String) {
-        self.off.route().and_then(|route| route.verified_relays)
+        self.off.route().filter(|route| !route.nostr_direct()).and_then(|route| route.verified_relays)
             .filter(|selection| selection.matches(&self.relay, &self.chat_relay))
             .map_or_else(|| (self.relay.clone(), self.chat_relay.clone()),
                 |selection| selection.effective(&self.relay, &self.chat_relay))
@@ -207,9 +207,10 @@ impl HostMailbox {
         self.config.tor_bridges = self.launcher.off.bridge_text();
         self.config.start_timeout_secs = crate::connection::bridge_start_seconds(&self.config.tor_bridges, START_TIMEOUT_SECS);
         (self.config.relay, self.config.chat_relay) = self.launcher.active_relays();
-        if let Some(way) = self.launcher.off.way() {
-            self.config.direct_chat = way == Way::Direct;
-            self.config.payments_without_tor = way == Way::Direct;
+        if let Some(route) = self.launcher.off.route() {
+            self.config.direct_chat = route.nostr_direct();
+            self.config.payments_without_tor = route.nostr_direct();
+            if route.nostr_direct() { self.config.tor_bridges.clear(); }
             self.config.socks_proxy.clear();
         }
         self.turn = crate::chain::bridges_turn(&self.launcher.off);
@@ -252,7 +253,8 @@ impl HostMailbox {
             (true, false) => self.rest(),
             (false, true) => self.begin(),
             // K201: the bridges were changed - a new process, on the new lines, at once
-            (false, false) if !self.without_tor() && crate::chain::bridges_turn(&self.launcher.off) != self.turn => {
+            (false, false) if (!self.without_tor() || self.launcher.off.way().is_some())
+                && crate::chain::bridges_turn(&self.launcher.off) != self.turn => {
                 // the old one first, to its end: two at once would contend for the same files
                 self.stage = Stage::Down(Instant::now());
                 self.begin();
@@ -324,9 +326,9 @@ impl HostMailbox {
     }
 
     fn without_tor(&self) -> bool {
-        self.launcher.off.way().map_or_else(
+        self.launcher.off.route().map_or_else(
             || self.launcher.direct_chat || !self.launcher.socks_proxy.is_empty(),
-            |way| way == Way::Direct,
+            |route| route.nostr_direct(),
         )
     }
 
@@ -570,6 +572,29 @@ mod tests {
         off.set_tor_up(true);
         assert!(mailbox.next_incoming().is_none());
         assert_eq!(mailbox.turn, 2);
+
+        // Both Nostr channels follow their own grant, even while onion is starting.
+        let mut tor = crate::connection::Route::tor(Way::Tor, String::new(), 3, None).checked()?;
+        tor.sync_over_tor = true;
+        off.replace_route(tor.clone());
+        mailbox.advance_launch();
+        assert!(matches!(mailbox.stage, Stage::AfterTor(_)));
+        tor.nostr_direct_at = Some(1);
+        off.replace_route(tor.clone());
+        mailbox.advance_launch();
+        assert!(mailbox.without_tor() && mailbox.config.direct_chat && mailbox.config.payments_without_tor);
+        assert!(mailbox.config.tor_bridges.is_empty());
+        assert!(tor.chain_sync_over_tor() && off.onion_allowed());
+        tor.nostr_direct_at = None;
+        off.replace_route(tor);
+        mailbox.advance_launch();
+        assert!(matches!(mailbox.stage, Stage::AfterTor(_)));
+        off.set_tor_up(true);
+        mailbox.advance_launch();
+        assert!(!mailbox.without_tor() && !mailbox.config.direct_chat && !mailbox.config.payments_without_tor);
+        off.replace_route(crate::connection::Route::pending_answered(4));
+        mailbox.advance_launch();
+        assert!(matches!(mailbox.stage, Stage::Off));
         Ok(())
     }
 }

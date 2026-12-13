@@ -1517,6 +1517,10 @@ export component TorSheet inherits Sheet {
                 clicked => { ConnectionCheck.fetch-webtunnel(); }
             }
         }
+        WalletCheckBox {
+            text: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)");
+            checked <=> ConnectionCheck.allow-bridge-download;
+        }
         Muted { text: ConnectionCheck.webtunnel-note; font-size: 12px; }
     }
     if root.mode == 3 || root.mode == 4: TextBox { label: @tr("My bridges"); hint: root.mode == 4 ? "webtunnel … url=https://…" : "obfs4 203.0.113.7:443 0123…CDEF cert=… iat-mode=0"; text <=> root.own; box-height: 84px; }
@@ -1527,7 +1531,7 @@ export component TorSheet inherits Sheet {
         text: @tr("Sync the Grin chain through Tor too");
         detail: ConnectionCheck.sync-over-tor
             ? @tr("more private, but much slower; may not sync through bridges")
-            : @tr("blocks come directly; payments and messages go through Tor");
+            : @tr("Direct connections reveal your IP to the selected nodes or relays.");
         enabled: !ConnectionCheck.busy;
         checked <=> ConnectionCheck.sync-over-tor;
         toggled(on) => { ConnectionCheck.set-sync-over-tor(on); }

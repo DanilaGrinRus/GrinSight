@@ -235,6 +235,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     }
     m.set_board_route(route.into());
     m.set_direct_allowed(flag(&reply, "direct_allowed"));
+    m.set_board_direct_only(flag(&reply, "direct_only"));
     m.set_board_reason(
         match field(&reply, "reason") {
             "board_direct_relays" => "board_direct_relays",
@@ -1516,6 +1517,7 @@ pub(super) fn clear(app: &App) {
     m.set_board_route("offline".into());
     m.set_board_phase("off".into());
     m.set_direct_allowed(false);
+    m.set_board_direct_only(false);
     m.set_board_requesting(false);
     m.set_board_worker_busy(false);
     m.set_board_reason("".into());
@@ -1644,6 +1646,10 @@ fn configure(app: &App, which: &str, enabled: bool) {
                 json!({ "enabled": enabled, "confirmed": enabled }),
                 false,
             );
+        }
+        "board-direct-only" if m.get_board_enabled() => {
+            board_call(app, "host.board.configure",
+                json!({"direct_only":enabled, "confirmed":enabled}), false);
         }
         "direct" if m.get_board_enabled() && m.get_board_route() == "direct" => {
             board_call(

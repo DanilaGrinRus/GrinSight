@@ -75,6 +75,9 @@ pub(crate) struct Route {
     /// transactions and messages use Tor, as before 0.4.8C.
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) sync_over_tor: bool,
+    // Independent, explicitly approved exception for BOTH Nostr channels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) nostr_direct_at: Option<u64>,
 }
 
 fn is_false(value: &bool) -> bool { !value }
@@ -141,7 +144,7 @@ impl Default for Route {
         Self {
             version: VERSION, way: Way::Pending, bridges: String::new(), checked: None, direct_consent: None,
             revision: 0, migration: None, asked: false, declined_automatic: false, verified_relays: None,
-            sync_over_tor: false,
+            sync_over_tor: false, nostr_direct_at: None,
         }
     }
 }
@@ -166,7 +169,12 @@ impl Route {
             "asked": self.asked || self.way != Way::Pending,
             "declined_automatic": self.declined_automatic,
             "sync_over_tor": self.sync_over_tor,
+            "nostr_direct": self.nostr_direct_at.is_some(),
         })
+    }
+
+    pub(crate) fn nostr_direct(&self) -> bool {
+        self.way == Way::Direct || (self.way.uses_tor() && self.nostr_direct_at.is_some())
     }
 
     /// Whether the chain process syncs through Tor on this route.
@@ -201,7 +209,8 @@ impl Route {
     }
 
     fn valid(&self) -> bool {
-        if self.version != VERSION || self.bridges.len() > crate::tor_bridges::MAX_FILE
+        if self.nostr_direct_at.is_some_and(|at| at == 0 || self.way == Way::Direct || (self.way == Way::Pending && !self.asked))
+            || self.version != VERSION || self.bridges.len() > crate::tor_bridges::MAX_FILE
             || self.bridges.contains('\0')
             || self.checked.as_ref().is_some_and(|check| check.at == 0 || !matches!(check.network.as_str(), "main" | "test"))
             || (self.migration == Some(Migration::PreviousDirect) && self.way != Way::Pending)

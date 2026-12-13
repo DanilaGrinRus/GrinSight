@@ -123,9 +123,8 @@ export component App inherits Window {
         // to another page (the backup of a new wallet): the cover goes
         if root.page != 0 { root.switching = ""; }
         if root.page == 1 && Welcome.armed && Theme.flow {
-            // 0.5.3: after the first-start window the connection and the key
-            // are chosen; keep the payments step
-            Welcome.armed = false; Welcome.step = Onboarding.answered ? 1 : 0; Welcome.open = true;
+            // Setup is always available in the network center. Do not ask twice.
+            Welcome.armed = false; Welcome.step = 0; Welcome.open = !Onboarding.answered;
         }
         // 0.5.3: the Nostr key asked for in the first-start window, made once
         // the new wallet is open
@@ -819,9 +818,9 @@ export component App inherits Window {
             height: parent.height;
             testnet <=> root.testnet;
             fixed-network: root.has-profile && root.live;
-            setup-done => { Onboarding.open = false; Onboarding.setup-only = false; Onboarding.pending = true; Onboarding.redo = root.has-profile; Onboarding.answered = true; Settings.save(); }
-            create => { Onboarding.interface-due = !Device.phone; Onboarding.open = false; Onboarding.pending = true; Onboarding.key-due = Onboarding.nostr; Onboarding.key-quiet = Onboarding.nostr && !Onboarding.publish; Onboarding.answered = true; Onboarding.ways-due = true; Settings.save(); root.go-create(); }
-            restore => { Onboarding.interface-due = !Device.phone; Onboarding.open = false; Onboarding.pending = true; Onboarding.key-due = Onboarding.nostr; Onboarding.key-quiet = Onboarding.nostr && !Onboarding.publish; Onboarding.answered = true; Onboarding.ways-due = true; Settings.save(); root.go-restore(); }
+            setup-done => { Onboarding.open = false; Onboarding.setup-only = false; Onboarding.for-wallet = max(1, Wallets.current); Onboarding.pending = true; Onboarding.redo = root.has-profile; Onboarding.answered = true; Settings.save(); }
+            create => { Onboarding.interface-due = !Device.phone; Onboarding.open = false; Onboarding.for-wallet = max(1, Wallets.current); Onboarding.pending = true; Onboarding.key-due = Onboarding.nostr; Onboarding.key-quiet = Onboarding.nostr && !Onboarding.publish; Onboarding.answered = true; Onboarding.ways-due = true; Settings.save(); root.go-create(); }
+            restore => { Onboarding.interface-due = !Device.phone; Onboarding.open = false; Onboarding.for-wallet = max(1, Wallets.current); Onboarding.pending = true; Onboarding.key-due = Onboarding.nostr; Onboarding.key-quiet = Onboarding.nostr && !Onboarding.publish; Onboarding.answered = true; Onboarding.ways-due = true; Settings.save(); root.go-restore(); }
         }
         if root.page == 2: CreatePage {
             step: root.create-step;
@@ -1139,7 +1138,7 @@ export component App inherits Window {
             pick(i) => { root.out-pick(i); }
             unpick => { root.outs-unpick(); }
         }
-        if (root.page == 1 || root.page == 4) && root.sheet == 18: GlauxSheet { close => { root.sheet = 0; } }
+        if (root.page == 1 || root.page == 4) && root.sheet == 18: GlauxSheet { close => { Glaux.allow-beside-tor = false; root.sheet = 0; } }
         // 0.5.2: a direct channel offered from a conversation, and one offered to the owner
         // 0.5.3: renaming the open wallet, from the menu on its name
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0 && Wallets.renaming: RenameWalletSheet {
@@ -1937,7 +1936,7 @@ export component App inherits Window {
             leave => { Onboarding.open = false; Onboarding.tour = false; }
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
-        if root.page == 1 && Marketplace.consent != 0 && (!Marketplace.apart-open
+        if root.page == 1 && Marketplace.consent != 0 && (Marketplace.consent == 6 || !Marketplace.apart-open
             || ((Marketplace.consent == 2 || Marketplace.consent == 4 || Marketplace.consent == 5)
                 && !(Theme.flow && Marketplace.modules-view == 2 && Marketplace.exchange-available))): ModuleConsent {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {

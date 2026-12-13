@@ -236,9 +236,11 @@ struct HostParams {
     consent: Option<bool>,
     decline_automatic: Option<bool>,
     temporary_sync: Option<bool>,
+    temporary_only: Option<bool>,
     // An explicit retry of the setup wizard must gate the previous route before services start.
     setup_pending: Option<bool>,
     sync_over_tor: Option<bool>,
+    nostr_direct: Option<bool>,
     verified_relays: Option<Vec<String>>,
     #[serde(default)]
     test: Option<Value>,
@@ -979,7 +981,7 @@ impl Host {
         let launcher = nostr.filter(|nostr| nostr.enabled).map(|nostr| &nostr.launcher);
         let active = launcher.map(Launcher::active_relays);
         let route = self.places.tor.way();
-        let direct = route == Some(connection::Way::Direct);
+        let direct = self.places.tor.route().is_some_and(|route| route.nostr_direct());
         json!({
             "available": nostr.is_some(),
             "configured": launcher.is_some(),
@@ -1112,6 +1114,27 @@ impl Host {
         } else {
             None
         };
+        if temporary_sync && p.sync_over_tor.unwrap_or(current.sync_over_tor) && p.temporary_only != Some(true) {
+            return Err(bad_params("direct startup is not allowed with Tor-only sync"));
+        }
+        if p.nostr_direct.is_some() && !matches!(action, "checking" | "nostr_route") {
+            return Err(bad_params("unexpected Nostr route"));
+        }
+        let nostr_direct_at = match p.nostr_direct {
+            Some(true) if p.expected_revision.is_some() && p.confirmed == Some(true) => Some(now()?),
+            Some(true) => return Err(bad_params("direct Nostr needs explicit consent and a current revision")),
+            Some(false) => None,
+            None => current.nostr_direct_at,
+        };
+        if action == "nostr_route" {
+            if !current.way.uses_tor() || p.nostr_direct.is_none() || p.expected_revision.is_none() {
+                return Err(bad_params("choose a Tor route before setting a Nostr exception"));
+            }
+            let mut next = current;
+            next.revision = revision;
+            next.nostr_direct_at = nostr_direct_at;
+            return self.install_connection(next, revision, false);
+        }
         if action == "sync_over_tor" {
             let on = p.enabled.ok_or_else(|| bad_params("enabled: missing"))?;
             let next = current.with_sync_over_tor(revision, on);
@@ -1139,6 +1162,9 @@ impl Host {
         }
         // Persist the wizard choice before starting any chain worker. In particular,
         // never publish a Tor route with the old default while waiting for a second RPC.
+        if matches!(action, "checking" | "tor") {
+            next.nostr_direct_at = nostr_direct_at;
+        }
         next.sync_over_tor = match action {
             "checking" | "tor" => p.sync_over_tor.unwrap_or(current.sync_over_tor),
             _ => current.sync_over_tor,

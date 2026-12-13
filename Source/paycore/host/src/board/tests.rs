@@ -244,6 +244,20 @@ fn consent_gates_module_and_outlives_restart_without_enabling_other_routes() -> 
     success(service.configure(&json!({"direct_allowed":true,"confirmed":true})))?;
     let mut reopened = Service::new(&places, &secrets);
     assert!(reopened.saved.enabled && reopened.direct_grant.allowed());
+    places.tor.replace_route(crate::connection::Route::tor(Way::Tor, String::new(), 3, None).checked()?);
+    reopened.program = Some(home.path().join("would-start-board"));
+    assert!(matches!(reopened.config().map(|c| c.route), Some(Route::Tor { .. })));
+    reopened.program = None;
+    assert!(reopened.configure(&json!({"direct_only":true})).is_err());
+    success(reopened.configure(&json!({"direct_only":true,"confirmed":true})))?;
+    let mut reopened = Service::new(&places, &secrets);
+    assert!(reopened.direct_only.allowed());
+    reopened.program = Some(home.path().join("would-start-board"));
+    if !board_identity::direct_relays().is_empty() {
+        assert!(matches!(reopened.config().map(|c| c.route), Some(Route::Direct)));
+    }
+    places.tor.replace_route(crate::connection::Route::pending_answered(4));
+    assert!(reopened.config().is_none());
     let installed = reopened.file.as_ref().checked()?;
     let mut legacy = serde_json::to_value(&reopened.saved).checked()?;
     legacy.as_object_mut().checked()?.insert("direct_allowed".into(), json!(true));
@@ -252,7 +266,7 @@ fn consent_gates_module_and_outlives_restart_without_enabling_other_routes() -> 
     reopened.program = None;
     success(reopened.configure(&json!({"enabled":false})))?;
     let disabled = Service::new(&places, &secrets);
-    assert!(!disabled.saved.enabled && !disabled.direct_grant.allowed());
+    assert!(!disabled.saved.enabled && !disabled.direct_grant.allowed() && !disabled.direct_only.allowed());
     let installed = disabled.file.as_ref().checked()?;
     std::fs::write(installed.directory().join("state.bin"), snapshot).checked()?;
     let restored = Service::new(&places, &secrets);
