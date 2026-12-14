@@ -1,8 +1,8 @@
 <p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="https://danilagrinrus.github.io/GrinSight/">Сайт</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
 
-# GrinSight 0.5.3B
+# GrinSight 0.5.4
 
-[Скачать 0.5.3B](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.3B) · [Изменения](Documents/RELEASE-0.5.3B.md#русский)
+[Скачать 0.5.4](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4) · [Изменения](Documents/RELEASE-0.5.4.md#русский)
 
 Лёгкий кошелёк Grin, который сам проверяет цепь на вашем устройстве. Он проверяет заголовки и доказательство работы, историю до точки старта (доказательством с нулевым разглашением всей истории заголовков от первого блока), состояние, от которого зависят ваши монеты, и каждый новый блок. Вершину подтверждают публичные ноды разных операторов. Своя полная нода не нужна, консенсус Grin не меняется.
 
@@ -14,27 +14,27 @@
 
 | Система | Пакет |
 |---|---|
-| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-windows-x64-portable.exe) |
-| macOS 11+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-macos-arm64.dmg) |
-| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-linux-x86_64.tar.gz) |
-| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-android-arm64.apk) |
+| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-windows-x64-portable.exe) |
+| macOS 11+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-macos-arm64.dmg) |
+| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-linux-x86_64.tar.gz) |
+| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/GrinSight-0.5.4-android-arm64.apk) |
 
-[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.3B) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.3B.zip)
+[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.4/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.4.zip)
 
 Пакеты не подписаны сертификатами Microsoft и Apple, поэтому Windows покажет «неизвестный издатель». Список SHA-256 подписан ключом Ed25519 автора. Встроенное обновление отключено: ставьте новую версию поверх старой, кошелёк и история сохранятся. Подпись APK та же, что у прежних выпусков.
 
-## Что нового в 0.5.3B
+## Что нового в 0.5.4
 
-- **Адаптивная лента.** На Windows и Linux лента открывается по умолчанию. Если вы уже выбрали классический вид, он сохранится.
-- **Маршруты по службам.** На Android предлагается скачивать блоки напрямую, а для отправки транзакций и Nostr использовать Tor. При большом отставании кошелёк может подключить до 12 пиров.
-- **Визитки.** В визитку можно добавить приглашение на общение. По умолчанию каждая визитка допускает один запрос. Можно выбрать другое число или снять ограничение.
-- **Платежи и переписка.** Комиссия рассчитывается при вводе суммы. Прочитанные сообщения больше не увеличивают счётчик уведомлений.
+- **Центр связи.** Видно, как подключена каждая служба. Можно проверить мосты Tor и реле Nostr, заменить медленных пиров Grin. В новом кошельке доска включена, при обновлении сохраняется ваш выбор.
+- **Платежи.** Откройте операцию, чтобы увидеть пройденные этапы. Если результат неясен, проверьте платёж перед повторной отправкой.
+- **Конфиденциальность.** Кнопка с глазом или Ctrl+Shift+H на компьютере скрывает личные данные и оставляет на виду состояние связи. Перед уходом заблокируйте кошелёк.
+- **Оформление.** Обновлены «Лента», «Прибор» и окно получения платежей. Доступны пять цветовых схем, включая «Сияние».
 
-[Заметки к выпуску](Documents/RELEASE-0.5.3B.md) · [Что было в 0.5.3A](Documents/RELEASE-0.5.3A.md) · [Прежние выпуски](Documents/RELEASE_NOTES_RU.md)
+[Заметки к выпуску](Documents/RELEASE-0.5.4.md) · [Что было в 0.5.3B](Documents/RELEASE-0.5.3B.md) · [Прежние выпуски](Documents/RELEASE_NOTES_RU.md)
 
 ## Как пользоваться
 
-1. **Выберите, как подключаться.** При первом запуске программа спросит язык, коротко расскажет о Grin, если нужно, и предложит выбрать: всё через Tor, напрямую или по службам, мосты там, где Tor заблокирован, ключ Nostr. Свои мосты и прямое подключение без Tor — потом в окне «Сеть».
+1. **Выберите способ подключения.** При первом запуске выберите язык и настройки сети. Позже в Центре связи можно сменить мосты Tor и настроить маршруты для отдельных служб.
 2. **Создайте или восстановите** кошелёк. Задайте пароль для этого устройства и запишите 24 слова. Переносная версия Windows хранит кошелёк в папке `data` рядом с файлом.
 3. **Дождитесь «ПРОВЕРЕНО».** Первая проверка идёт дольше, повторные открытия — быстро.
 4. **Получайте** по адресу `grin1` через Tor, от контактов через Nostr или вручную текстом Slatepack.
@@ -43,9 +43,9 @@
 
 ## Что проверено, а что нет
 
-В ходе проверок выпуска получили 1 352 успешных запуска и 38 пропусков. Наборы частично пересекаются. Прошли 459 тестов интерфейса и вёрстки. В Windows portable, Linux и macOS на Apple silicon готовый кошелёк прошёл по 133 проверки.
+Прошли 1 196 тестов, включая 484 проверки интерфейса. Пропущено 46 тестов. В Windows portable, Linux и macOS на Apple silicon упакованный кошелёк прошёл по 133 проверки.
 
-Подписанный APK ARM64 запустился в эмуляторе. В отдельном тесте на Android 17 x86_64 после обновления тестовой сборки с 2993 до 2994 оба профиля Testnet остались на экране входа. Проверка балансов в этот тест не входила. Физический телефон ARM64 не использовался. Сертификаты обоих APK совпали с 0.5.3A. Независимого криптографического аудита пока не было.
+Подписанный APK ARM64 прошёл установку и три запуска в эмуляторе, включая восстановление остановленного процесса кошелька. Сертификаты обоих APK совпадают с 0.5.3B. Хеши всех девяти файлов совпали с подписанным списком SHA-256. Windows portable 0.5.3B проверила новый пакет portable. На физическом Android-телефоне эту версию не проверяли. Пакеты для Windows и macOS без сертификатов издателя Microsoft и Apple.
 
 Отдельной проверки требуют мосты Tor на устройстве ARM64 и GlauxMail между разными сетями.
 
