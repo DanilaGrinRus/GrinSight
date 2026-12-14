@@ -1,5 +1,7 @@
 //! Connection choices and isolated probes. Only a host receipt can activate
 //! a wallet route. Probe processes get the same bridge file and no wallet data.
+#[path = "bear_transport.rs"]
+mod bear_transport;
 use super::{civil_date, client, refresh, spawn, tor_file, with};
 use crate::tor::{self, Mode};
 use crate::ui::{App, ConnectionCheck, ConnectionStage, Settings, SetupStage};
@@ -133,6 +135,7 @@ pub(super) struct HostStatus {
     verified_relays: Option<Vec<String>>,
     sync_over_tor: bool,
     nostr_direct: bool,
+    route_profile: i32,
 }
 
 // 0.4.9A: more relays than a check can try keep the first ones. Refusing the
@@ -213,6 +216,7 @@ impl HostStatus {
             declined: value.get("declined_automatic").and_then(Value::as_bool) == Some(true),
             temporary_sync: value.get("temporary_sync").and_then(Value::as_bool) == Some(true),
             verified_relays,
+            route_profile: value.get("route_profile").and_then(Value::as_u64).filter(|id| *id <= 2).unwrap_or_default() as i32,
             nostr_direct: value.get("nostr_direct").and_then(Value::as_bool) == Some(true),
             sync_over_tor: value.get("sync_over_tor").and_then(Value::as_bool) == Some(true),
         })
@@ -317,6 +321,8 @@ impl Drop for ProbeChild {
 
 struct Probe {
     attempt: Attempt,
+    // A starred single bridge cannot certify the whole configured bridge pool.
+    priority_only: bool,
     bridges: Arc<str>,
     /// 0.5.3: WebTunnel bridges fetched for this attempt, in place of `bridges`
     fetched: Arc<Mutex<Option<Arc<str>>>>,
@@ -409,6 +415,7 @@ enum CheckKind { Foreground, Setup, Background, Return }
 struct Check {
     targets: Targets,
     own: String,
+    preferred: Option<(Mode, Arc<str>)>,
     saved: Option<(Mode, Arc<str>)>,
     expected: Route,
     revision: Option<u64>,
@@ -436,6 +443,7 @@ enum Outcome { Applying, Verified(Mode, bool), NodeOnly(Mode), NoReply, SetupErr
 #[derive(Default)]
 struct State {
     bridge_program_failed: bool,
+    last_bridge_check: Option<(Mode, String, Duration)>,
     check: Option<Check>,
     outcome: Option<Outcome>,
     status: Option<HostStatus>,
@@ -485,6 +493,7 @@ fn cancel_lookups(app: Option<&App>) {
     WEBTUNNEL_AFTER_TOR.store(false, Ordering::Release);
     if let Some(app) = app {
         let check = app.global::<ConnectionCheck>();
+        bear_transport::invalidate_measurements(app);
         check.set_webtunnel_busy(false);
         check.set_webtunnel_note(Default::default());
         check.set_has_webtunnel(false);
@@ -1056,6 +1065,8 @@ fn fetch_webtunnel_now(app: &App) {
     }
     // A refresh can replace automatically inserted lines, never a manual draft.
     let previous = kept_webtunnel(&scratch).map(|(lines, _)| lines);
+    let center = app.global::<crate::ui::BearTransport>();
+    let requested_center = check.get_center_open() && center.get_mode() == Mode::WebTunnel.index();
     let requested_here = app.get_sheet() == 12 && app.get_tor_mode() == Mode::WebTunnel.index();
     let cancelled = lookup_token();
     asking_webtunnel(app);
@@ -1071,6 +1082,11 @@ fn fetch_webtunnel_now(app: &App) {
             match result {
                 Ok(lines) => {
                     show_webtunnel(&app);
+                    let center = app.global::<crate::ui::BearTransport>();
+                    if requested_center && check.get_center_open() && center.get_mode() == Mode::WebTunnel.index()
+                        && (center.get_own().is_empty() || previous.as_deref() == Some(center.get_own().as_str())) {
+                        center.set_own(lines.clone().into());
+                    }
                     if requested_here && app.get_sheet() == 12 && app.get_tor_mode() == Mode::WebTunnel.index()
                         && previous.as_deref() == Some(app.get_tor_own_text().as_str()) {
                         app.set_tor_own_text(lines.into());
@@ -1139,20 +1155,28 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
         });
         let _ = send.send(result);
     })?;
-    Ok(Probe { attempt, bridges, fetched, began, cancelled, node_ready, confirming, reply })
+    Ok(Probe { attempt, priority_only: false, bridges, fetched, began, cancelled, node_ready, confirming, reply })
 }
 
 fn start_next(state: &mut State) {
     let Some(check) = &mut state.check else { return };
     while let Some(attempt) = check.remaining.pop_front() {
-        let tried = match recipe(check.saved.as_ref(), attempt.mode, &check.own) {
+        // An explicit priority is scoped to this check. Never change transports
+        // or permit an unbridged fallback when the preferred bridge fails.
+        let preferred = check.preferred.take();
+        let attempt = if let Some((mode, _)) = preferred.as_ref() {
+            check.remaining.push_front(attempt);
+            Attempt { mode: *mode, seconds: attempt.seconds }
+        } else { attempt };
+        let tried = match recipe(preferred.as_ref().or(check.saved.as_ref()), attempt.mode, &check.own) {
             // 0.5.3: WebTunnel without lines of its own gets them fetched
             Err(_) if attempt.mode == Mode::WebTunnel => start_probe_with(check.targets.clone(), attempt, Arc::from(""), true),
             other => other.map_err(|_| io::Error::other("invalid Tor bridge settings"))
                 .and_then(|bridges| start_probe(check.targets.clone(), attempt, bridges)),
         };
         match tried {
-            Ok(probe) => {
+            Ok(mut probe) => {
+                probe.priority_only = preferred.is_some();
                 check.probing = Some(probe);
                 state.outcome = None;
                 return;
@@ -1299,10 +1323,15 @@ fn submit_decision(app: &App, decision: Decision) {
         Decision::Start(_) => Some(sync_tor),
         _ => None,
     };
-    let nostr_direct = chain.filter(|_| onboarding).map(|_| wizard.get_mode() == 2 && !wizard.get_nostr_tor());
+    let profile = chain.filter(|_| onboarding).map(|_| match wizard.get_mode() {
+        0 => 1, // all Tor
+        3 => 2, // address payments
+        _ => 0, // custom
+    });
+    let nostr_direct = profile.map(|id| id == 2 || (id == 0 && !wizard.get_nostr_tor()));
     let mut params = match decision {
         Decision::Direct { declined } => json!({"action":"direct","consent":true,"decline_automatic":declined}),
-        Decision::Start(now) => json!({"action":"checking","temporary_sync":now,"temporary_only":now && !onboarding,"consent":now,"sync_over_tor":chain,"nostr_direct":nostr_direct,"confirmed":nostr_direct}),
+        Decision::Start(now) => json!({"action":"checking","temporary_sync":now,"temporary_only":now && !onboarding,"consent":now,"sync_over_tor":chain,"nostr_direct":nostr_direct,"route_profile":profile,"confirmed":nostr_direct}),
         Decision::Offline => json!({"action":"offline"}),
         Decision::Revoke { .. } => json!({"action":"stop_temporary_sync"}),
     };
@@ -1320,6 +1349,7 @@ fn submit_decision(app: &App, decision: Decision) {
             Decision::Direct { declined } => status.direct() && status.asked && status.declined == declined,
             Decision::Start(now) => status.route == Route::Pending && status.asked && status.temporary_sync == now
                 && chain.is_none_or(|on| status.sync_over_tor == on)
+                && profile.is_none_or(|id| id == status.route_profile)
                 && nostr_direct.is_none_or(|on| status.nostr_direct == on),
             Decision::Offline => status.route == Route::Pending && status.asked && !status.temporary_sync,
             Decision::Revoke { .. } => !status.temporary_sync,
@@ -1431,7 +1461,10 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         let own = bridge.map(|(_, lines)| lines).unwrap_or_default();
         state.bridge_program_failed = false;
         state.outcome = remaining.is_empty().then_some(Outcome::SetupError);
-        state.check = Some(Check { targets, own, saved, expected, revision, kind, remaining, probing: None, stopped: false });
+        let preferred = if kind == CheckKind::Foreground && saved.is_none() && remaining.len() == 1 {
+            remaining.front().and_then(|a| bear_transport::preferred(app, a.mode, &own))
+        } else { None };
+        state.check = Some(Check { targets, own, preferred, saved, expected, revision, kind, remaining, probing: None, stopped: false });
         start_next(&mut state);
         true
     });
@@ -1478,6 +1511,7 @@ pub(super) fn stop(app: &App) {
 }
 
 pub(super) fn leave(app: Option<&App>) {
+    if let Some(app) = app { bear_transport::clear(app); }
     cancel_lookups(app);
     if let Some(app) = app { app.global::<ConnectionCheck>().set_allow_bridge_download(false); }
     if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }
@@ -1485,6 +1519,7 @@ pub(super) fn leave(app: Option<&App>) {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
         state.unlocked = false;
+        state.last_bridge_check = None;
         state.bridge_draft = None;
         state.setup = None;
         state.setup_started = None;
@@ -1537,12 +1572,16 @@ pub(super) fn update(app: &App, status: HostStatus) {
         return;
     }
     if STATE.with(|state| state.borrow().status.as_ref().is_some_and(|old|
-        old.route != status.route || old.bridges != status.bridges || old.nostr_direct != status.nostr_direct
+        old.route != status.route || old.route_profile != status.route_profile || old.bridges != status.bridges || old.nostr_direct != status.nostr_direct
             || old.sync_over_tor != status.sync_over_tor || old.network != status.network
-            || old.relays != status.relays))
+            || old.nostr != status.nostr || old.relays != status.relays))
     {
         cancel_lookups(Some(app));
         cancel_checks();
+    } else if STATE.with(|state| state.borrow().status.as_ref().is_some_and(|old| old.revision != status.revision)) {
+        // An in-flight receipt also checks the revision. Do not interrupt
+        // unrelated bridge requests and NIP-05 lookups on the same route.
+        bear_transport::clear_wss(app);
     }
     let direct = status.direct();
     crate::set_direct(direct);
@@ -1552,6 +1591,7 @@ pub(super) fn update(app: &App, status: HostStatus) {
     check.set_uses_tor(tor_on);
     check.set_sync_over_tor(tor_on && status.sync_over_tor);
     check.set_nostr_direct(status.direct_nostr());
+    check.set_route_profile(status.route_profile);
     app.set_direct_post(direct);
     app.set_tor_on(tor_on);
     let settings = app.global::<Settings>();
@@ -1682,7 +1722,23 @@ fn direct_params(state: &State) -> Option<Value> {
     Some(json!({"action":"direct","consent":true,"expected_way":status.route.word(),"expected_revision":status.revision}))
 }
 
-/// The owner's choice: the Grin chain through Tor as well, or directly.
+fn set_route_profile(app: &App, id: i32) {
+    let check = app.global::<ConnectionCheck>();
+    if !(0..=2).contains(&id) || !check.get_uses_tor() || check.get_busy() { return; }
+    let Some(revision) = STATE.with(|state| state.borrow().status.as_ref().and_then(|s| s.revision)) else { return };
+    let Some(host) = client() else { return };
+    check.set_busy(true);
+    let params = json!({"action":"route_profile", "route_profile":id, "confirmed":true, "expected_revision":revision});
+    spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
+        app.global::<ConnectionCheck>().set_busy(false);
+        match result.ok().as_ref().and_then(HostStatus::read).filter(|s| matches!(s.route, Route::Tor(_)) && s.route_profile == id) {
+            Some(status) => update(app, status),
+            None => show_error(app),
+        }
+        show(app);
+    });
+}
+
 fn set_nostr_direct(app: &App, on: bool) {
     let check = app.global::<ConnectionCheck>();
     if !check.get_uses_tor() || check.get_busy() { return; }
@@ -1794,10 +1850,13 @@ fn advance(state: &mut State) -> Step {
         state.check = None;
         return Step::Refresh;
     }
-    if result.node {
+    // Only the queued full attempt can authorize saving the pool. Selecting
+    // "use this bridge only" is an ordinary one-entry attempt, not a star.
+    if result.node && !probe.priority_only {
         let mode = probe.attempt.mode;
         let fetched = probe.fetched.lock().ok().and_then(|slot| slot.clone());
         let bridges = fetched.unwrap_or_else(|| probe.bridges.clone()).to_string();
+        state.last_bridge_check = Some((mode, bridges.clone(), probe.began.elapsed()));
         let success = Success { mode, bridges, expected: check.expected, revision: check.revision,
             network: check.targets.network, nostr: check.targets.nostr, kind: check.kind,
             relays: answering_relays(&check.targets.relays, result.mask), relay_total: check.targets.relays.len() };
@@ -1961,6 +2020,7 @@ pub(super) fn show(app: &App) {
 }
 
 pub(super) fn wire(app: &App, status: Option<HostStatus>) {
+    bear_transport::wire(app);
     cancel_lookups(Some(app));
     if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }
     STATE.with(|state| *state.borrow_mut() = State::default());
@@ -2008,6 +2068,8 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
     });
     let weak = app.as_weak();
     check.on_fetch_webtunnel(move || { if let Some(app) = weak.upgrade() { fetch_webtunnel_now(&app); } });
+    let weak = app.as_weak();
+    check.on_set_route_profile(move |id| { if let Some(app) = weak.upgrade() { set_route_profile(&app, id); } });
     let weak = app.as_weak();
     check.on_set_nostr_direct(move |on| { if let Some(app) = weak.upgrade() { set_nostr_direct(&app, on); } });
     let weak = app.as_weak();
@@ -2506,13 +2568,14 @@ mod tests {
                 relays: vec!["wss://first.invalid".into(), "wss://second.invalid".into()], peers: String::new(), nostr,
             },
             own: String::new(),
-            saved: None,
+            preferred: None, saved: None,
             expected: Route::Pending,
             revision: Some(4),
             kind: CheckKind::Foreground,
             remaining: VecDeque::new(),
             probing: Some(Probe {
                 attempt: Attempt { mode: Mode::Direct, seconds: 60 },
+                priority_only: false,
                 bridges: "".into(),
                 fetched: Arc::new(Mutex::new(None)),
                 began: Instant::now(),
@@ -2524,6 +2587,28 @@ mod tests {
             stopped,
         };
         (send, State { check: Some(check), ..Default::default() })
+    }
+
+    #[test]
+    fn a_starred_bridge_cannot_replace_the_pool_but_an_explicit_single_bridge_can() -> TestResult {
+        for priority_only in [true, false] {
+            let (send, mut state) = test_attempt(false, false, false);
+            let check = state.check.as_mut().checked()?;
+            let probe = check.probing.as_mut().checked()?;
+            probe.attempt.mode = Mode::WebTunnel;
+            probe.priority_only = priority_only;
+            probe.bridges = WEBTUNNEL.into();
+            send.send(Ok(Evidence { node: true, mask: 0 })).checked()?;
+            let step = advance(&mut state);
+            if priority_only {
+                // The full attempt is unavailable in this fixture. Fail closed.
+                assert!(matches!(step, Step::Refresh));
+                assert!(state.last_bridge_check.is_none());
+            } else {
+                assert!(matches!(step, Step::Success(success) if success.bridges == WEBTUNNEL));
+            }
+        }
+        Ok(())
     }
 
     #[test]

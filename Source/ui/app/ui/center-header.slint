@@ -1,0 +1,145 @@
+import { Theme, Device } from "theme.slint";
+import { Btn, IconBtn, Icon, Icons } from "parts.slint";
+import { GuideSigns } from "guide-buttons.slint";
+
+component Tool inherits IconBtn {
+    border-width: root.highlighted ? 1px : 0px;
+    border-color: Theme.line-strong;
+    ink: root.highlighted ? Theme.accent : Theme.muted;
+    background: root.highlighted ? Theme.soft : transparent;
+}
+
+component HeaderAction inherits Btn {
+    raised: root.selected;
+    in property <bool> selected;
+    size: S;
+    inset: 10px;
+    elide-label: true;
+    border-radius: 9px;
+    border-color: root.focused ? Theme.accent : root.selected ? Theme.line : transparent;
+    background: root.selected ? Theme.card : root.hovered ? Theme.soft : transparent;
+    foreground: root.selected ? Theme.text : root.hovered || root.focused ? Theme.accent : Theme.muted;
+}
+
+// All five pages have the same controls, even when the header wraps.
+component Sections inherits Rectangle {
+    in property <int> tab;
+    in property <bool> compact;
+    callback navigate(int);
+    callback setup();
+    background: Theme.text.with-alpha(0.055);
+    border-radius: 12px;
+    min-width: 0px;
+    GridLayout {
+        spacing: 2px;
+        padding: 3px;
+        for item[i] in [
+            { title: @tr("Map"), sign: "M 6 8 L 13 4 M 6 12 L 18 12 M 11 19 L 18 14 M 6 10 A 2 2 0 1 1 2 10 A 2 2 0 1 1 6 10 M 17 4 A 2 2 0 1 1 13 4 A 2 2 0 1 1 17 4 M 22 12 A 2 2 0 1 1 18 12 A 2 2 0 1 1 22 12 M 11 20 A 2 2 0 1 1 7 20 A 2 2 0 1 1 11 20" },
+            { title: @tr("Tor bridges"), sign: Icons.shield },
+            { title: @tr("Nostr relays"), sign: Icons.relay },
+            { title: @tr("Nodes"), sign: "M 3 4 H 21 V 10 H 3 Z M 3 14 H 21 V 20 H 3 Z M 6 7 H 7 M 6 17 H 7" },
+            { title: @tr("Logs"), sign: Icons.file-text }
+        ]: HeaderAction {
+            row: root.compact ? floor(i / 3) : 0;
+            col: root.compact ? mod(i, 3) : i;
+            horizontal-stretch: 1;
+            inset: root.compact ? 3px : 10px;
+            text: item.title;
+            leading-icon: root.compact && root.width < 510px ? "" : item.sign;
+            wrap-label: root.compact;
+            selected: root.tab == i;
+            foreground: self.selected ? Theme.accent : self.hovered ? Theme.text : Theme.muted;
+            clicked => { root.navigate(i); }
+        }
+        if root.compact: compact-setup := HeaderAction {
+            row: 1; col: 2;
+            horizontal-stretch: 1;
+            inset: 3px;
+            text: @tr("Setup");
+            accessible-label: @tr("Setup step by step");
+            leading-icon: root.width < 510px ? "" : GuideSigns.setup;
+            foreground: Theme.accent;
+            clicked => { root.setup(); }
+        }
+    }
+}
+
+export component CenterHeader inherits Rectangle {
+    in property <int> tab;
+    in property <bool> masked;
+    callback navigate(int);
+    callback toggle-mask();
+    callback back();
+    callback help();
+    callback setup();
+    callback close();
+    private property <bool> wide: root.width >= 1160px && !Device.phone;
+    private property <bool> compact: root.width < 680px;
+    private property <length> inset: root.compact ? 8px : 20px;
+    private property <string> arrow: "M 20 12 H 4 M 11 5 L 4 12 L 11 19";
+    background: Theme.glass;
+    horizontal-stretch: 1;
+    VerticalLayout {
+        padding-left: root.inset;
+        padding-right: root.inset;
+        padding-top: root.compact ? 4px : 10px;
+        padding-bottom: root.compact ? 6px : 10px;
+        spacing: 5px;
+        HorizontalLayout {
+            spacing: root.compact ? 2px : 6px;
+            height: 44px;
+            if root.compact: Tool { sign: root.arrow; says: @tr("Back"); clicked => { root.back(); } }
+            if !root.compact: HeaderAction {
+                text: @tr("Back");
+                leading-icon: root.arrow;
+                horizontal-stretch: 0;
+                clicked => { root.back(); }
+            }
+            if !root.compact: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 38px; height: 38px;
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    border-radius: 9px;
+                    Icon { sign: GuideSigns.network; size: 20px; x: 9px; y: 9px; }
+                }
+            }
+            Text {
+                text: @tr("Network center");
+                accessible-role: text;
+                accessible-label: self.text;
+                color: Theme.text; font-size: root.compact ? 16px : 19px; font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                overflow: elide;
+            }
+            if root.wide: Sections {
+                tab: root.tab;
+                width: min(600px, root.width * 0.435);
+                navigate(i) => { root.navigate(i); }
+            }
+            Tool {
+                says: root.masked ? @tr("Show addresses") : @tr("Hide addresses");
+                sign: root.masked ? "M 2 12 C 7 3 17 3 22 12 C 17 21 7 21 2 12 Z M 15 12 A 3 3 0 1 1 9 12 A 3 3 0 1 1 15 12" : Icons.eye-off;
+                clicked => { root.toggle-mask(); }
+            }
+            Tool { sign: Icons.help-sign; says: @tr("How the wallet goes online"); clicked => { root.help(); } }
+            if !root.compact: wide-setup := HeaderAction {
+                text: @tr("Setup step by step");
+                leading-icon: GuideSigns.setup;
+                horizontal-stretch: 0;
+                clicked => { root.setup(); }
+            }
+            Tool { sign: Icons.close; says: @tr("Close"); clicked => { root.close(); } }
+        }
+        if !root.wide: Sections {
+            tab: root.tab;
+            compact: root.compact;
+            navigate(i) => { root.navigate(i); }
+            setup => { root.setup(); }
+        }
+    }
+    Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.line; }
+}

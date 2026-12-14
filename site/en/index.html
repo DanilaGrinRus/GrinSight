@@ -2,220 +2,254 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="gs-version" content="0.5.3A">
+<meta name="gs-version" content="0.5.3B">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="GrinSight 0.5.3A is a light Grin wallet that verifies the chain itself, on your device. Packages for Windows, Linux and Android with a signed SHA-256 list.">
+<meta name="description" content="GrinSight 0.5.3B is a light Grin wallet that verifies the chain itself, on your device. Packages for Windows, macOS, Linux and Android with a signed SHA-256 list.">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../favicon.ico" sizes="48x48">
 <link rel="canonical" href="https://danilagrinrus.github.io/GrinSight/en/">
 <link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/">
 <link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/">
-<meta name="theme-color" content="#0D0F11">
+<meta name="theme-color" content="#f7f3e9">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="GrinSight">
-<meta property="og:title" content="GrinSight 0.5.3A — a light Grin wallet">
-<meta property="og:description" content="GrinSight 0.5.3A is a light Grin wallet that verifies the chain itself, on your device. Packages for Windows, Linux and Android with a signed SHA-256 list.">
+<meta property="og:title" content="GrinSight 0.5.3B — a light Grin wallet">
+<meta property="og:description" content="GrinSight 0.5.3B is a light Grin wallet that verifies the chain itself, on your device. Packages for Windows, macOS, Linux and Android with a signed SHA-256 list.">
 <meta property="og:url" content="https://danilagrinrus.github.io/GrinSight/en/">
 <meta property="og:image" content="https://danilagrinrus.github.io/GrinSight/shot-main-en.png?v=0.5.3A">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="ru_RU">
 <meta name="twitter:card" content="summary_large_image">
-<title>GrinSight 0.5.3A — a light Grin wallet that checks your balance before it shows it</title>
-<link rel="stylesheet" href="../style.css?v=0.5.3A">
+<title>GrinSight 0.5.3B — a light Grin wallet that checks your balance before it shows it</title>
+<link rel="stylesheet" href="../style.css?v=expedition1">
+<link rel="preload" as="image" href="../expedition.png">
 </head>
-<body>
+<body id="top">
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="icon-windows" viewBox="0 0 24 24" fill="currentColor"><path d="m1 4 9-1.3V11H1zm10.5-1.5L23 1v10H11.5zM1 12.5h9v8.3L1 19.6zm10.5 0H23V23l-11.5-1.8z"/></symbol>
+<symbol id="icon-apple" viewBox="0 0 24 24" fill="currentColor"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol>
+<symbol id="icon-linux" viewBox="0 0 24 24" fill="currentColor"><path d="M12.504 0c-.155 0-.315.008-.48.021-4.226.333-3.105 4.807-3.17 6.298-.076 1.092-.3 1.953-1.05 3.02-.885 1.051-2.127 2.75-2.716 4.521-.278.832-.41 1.684-.287 2.489a.424.424 0 00-.11.135c-.26.268-.45.6-.663.839-.199.199-.485.267-.797.4-.313.136-.658.269-.864.68-.09.189-.136.394-.132.602 0 .199.027.4.055.536.058.399.116.728.04.97-.249.68-.28 1.145-.106 1.484.174.334.535.47.94.601.81.2 1.91.135 2.774.6.926.466 1.866.67 2.616.47.526-.116.97-.464 1.208-.946.587-.003 1.23-.269 2.26-.334.699-.058 1.574.267 2.577.2.025.134.063.198.114.333l.003.003c.391.778 1.113 1.132 1.884 1.071.771-.06 1.592-.536 2.257-1.306.631-.765 1.683-1.084 2.378-1.503.348-.199.629-.469.649-.853.023-.4-.2-.811-.714-1.376v-.097l-.003-.003c-.17-.2-.25-.535-.338-.926-.085-.401-.182-.786-.492-1.046h-.003c-.059-.054-.123-.067-.188-.135a.357.357 0 00-.19-.064c.431-1.278.264-2.55-.173-3.694-.533-1.41-1.465-2.638-2.175-3.483-.796-1.005-1.576-1.957-1.56-3.368.026-2.152.236-6.133-3.544-6.139zm.529 3.405h.013c.213 0 .396.062.584.198.19.135.33.332.438.533.105.259.158.459.166.724 0-.02.006-.04.006-.06v.105a.086.086 0 01-.004-.021l-.004-.024a1.807 1.807 0 01-.15.706.953.953 0 01-.213.335.71.71 0 00-.088-.042c-.104-.045-.198-.064-.284-.133a1.312 1.312 0 00-.22-.066c.05-.06.146-.133.183-.198.053-.128.082-.264.088-.402v-.02a1.21 1.21 0 00-.061-.4c-.045-.134-.101-.2-.183-.333-.084-.066-.167-.132-.267-.132h-.016c-.093 0-.176.03-.262.132a.8.8 0 00-.205.334 1.18 1.18 0 00-.09.4v.019c.002.089.008.179.02.267-.193-.067-.438-.135-.607-.202a1.635 1.635 0 01-.018-.2v-.02a1.772 1.772 0 01.15-.768c.082-.22.232-.406.43-.533a.985.985 0 01.594-.2zm-2.962.059h.036c.142 0 .27.048.399.135.146.129.264.288.344.465.09.199.14.4.153.667v.004c.007.134.006.2-.002.266v.08c-.03.007-.056.018-.083.024-.152.055-.274.135-.393.2.012-.09.013-.18.003-.267v-.015c-.012-.133-.04-.2-.082-.333a.613.613 0 00-.166-.267.248.248 0 00-.183-.064h-.021c-.071.006-.13.04-.186.132a.552.552 0 00-.12.27.944.944 0 00-.023.33v.015c.012.135.037.2.08.334.046.134.098.2.166.268.01.009.02.018.034.024-.07.057-.117.07-.176.136a.304.304 0 01-.131.068 2.62 2.62 0 01-.275-.402 1.772 1.772 0 01-.155-.667 1.759 1.759 0 01.08-.668 1.43 1.43 0 01.283-.535c.128-.133.26-.2.418-.2zm1.37 1.706c.332 0 .733.065 1.216.399.293.2.523.269 1.052.468h.003c.255.136.405.266.478.399v-.131a.571.571 0 01.016.47c-.123.31-.516.643-1.063.842v.002c-.268.135-.501.333-.775.465-.276.135-.588.292-1.012.267a1.139 1.139 0 01-.448-.067 3.566 3.566 0 01-.322-.198c-.195-.135-.363-.332-.612-.465v-.005h-.005c-.4-.246-.616-.512-.686-.71-.07-.268-.005-.47.193-.6.224-.135.38-.271.483-.336.104-.074.143-.102.176-.131h.002v-.003c.169-.202.436-.47.839-.601.139-.036.294-.065.466-.065zm2.8 2.142c.358 1.417 1.196 3.475 1.735 4.473.286.534.855 1.659 1.102 3.024.156-.005.33.018.513.064.646-1.671-.546-3.467-1.089-3.966-.22-.2-.232-.335-.123-.335.59.534 1.365 1.572 1.646 2.757.13.535.16 1.104.021 1.67.067.028.135.06.205.067 1.032.534 1.413.938 1.23 1.537v-.043c-.06-.003-.12 0-.18 0h-.016c.151-.467-.182-.825-1.065-1.224-.915-.4-1.646-.336-1.77.465-.008.043-.013.066-.018.135-.068.023-.139.053-.209.064-.43.268-.662.669-.793 1.187-.13.533-.17 1.156-.205 1.869v.003c-.02.334-.17.838-.319 1.35-1.5 1.072-3.58 1.538-5.348.334a2.645 2.645 0 00-.402-.533 1.45 1.45 0 00-.275-.333c.182 0 .338-.03.465-.067a.615.615 0 00.314-.334c.108-.267 0-.697-.345-1.163-.345-.467-.931-.995-1.788-1.521-.63-.4-.986-.87-1.15-1.396-.165-.534-.143-1.085-.015-1.645.245-1.07.873-2.11 1.274-2.763.107-.065.037.135-.408.974-.396.751-1.14 2.497-.122 3.854a8.123 8.123 0 01.647-2.876c.564-1.278 1.743-3.504 1.836-5.268.048.036.217.135.289.202.218.133.38.333.59.465.21.201.477.335.876.335.039.003.075.006.11.006.412 0 .73-.134.997-.268.29-.134.52-.334.74-.4h.005c.467-.135.835-.402 1.044-.7zm2.185 8.958c.037.6.343 1.245.882 1.377.588.134 1.434-.333 1.791-.765l.211-.01c.315-.007.577.01.847.268l.003.003c.208.199.305.53.391.876.085.4.154.78.409 1.066.486.527.645.906.636 1.14l.003-.007v.018l-.003-.012c-.015.262-.185.396-.498.595-.63.401-1.746.712-2.457 1.57-.618.737-1.37 1.14-2.036 1.191-.664.053-1.237-.2-1.574-.898l-.005-.003c-.21-.4-.12-1.025.056-1.69.176-.668.428-1.344.463-1.897.037-.714.076-1.335.195-1.814.12-.465.308-.797.641-.984l.045-.022zm-10.814.049h.01c.053 0 .105.005.157.014.376.055.706.333 1.023.752l.91 1.664.003.003c.243.533.754 1.064 1.189 1.637.434.598.77 1.131.729 1.57v.006c-.057.744-.48 1.148-1.125 1.294-.645.135-1.52.002-2.395-.464-.968-.536-2.118-.469-2.857-.602-.369-.066-.61-.2-.723-.4-.11-.2-.113-.602.123-1.23v-.004l.002-.003c.117-.334.03-.752-.027-1.118-.055-.401-.083-.71.043-.94.16-.334.396-.4.69-.533.294-.135.64-.202.915-.47h.002v-.002c.256-.268.445-.601.668-.838.19-.201.38-.336.663-.336zm7.159-9.074c-.435.201-.945.535-1.488.535-.542 0-.97-.267-1.28-.466-.154-.134-.28-.268-.373-.335-.164-.134-.144-.333-.074-.333.109.016.129.134.199.2.096.066.215.2.36.333.292.2.68.467 1.167.467.485 0 1.053-.267 1.398-.466.195-.135.445-.334.648-.467.156-.136.149-.267.279-.267.128.016.034.134-.147.332a8.097 8.097 0 01-.69.468zm-1.082-1.583V5.64c-.006-.02.013-.042.029-.05.074-.043.18-.027.26.004.063 0 .16.067.15.135-.006.049-.085.066-.135.066-.055 0-.092-.043-.141-.068-.052-.018-.146-.008-.163-.065zm-.551 0c-.02.058-.113.049-.166.066-.047.025-.086.068-.14.068-.05 0-.13-.02-.136-.068-.01-.066.088-.133.15-.133.08-.031.184-.047.259-.005.019.009.036.03.03.05v.02h.003z"/></symbol>
+<symbol id="icon-android" viewBox="0 0 24 24" fill="currentColor"><path d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"/></symbol>
+<symbol id="icon-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
+<symbol id="icon-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="10" />
+  <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+  <path d="M2 12h20" /></symbol>
+<symbol id="icon-arrow-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 5v14" />
+  <path d="m19 12-7 7-7-7" /></symbol>
+<symbol id="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 5h16" />
+  <path d="M4 12h16" />
+  <path d="M4 19h16" /></symbol>
+<symbol id="icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M18 6 6 18" />
+  <path d="m6 6 12 12" /></symbol>
+<symbol id="icon-arrow-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M7 7h10v10" />
+  <path d="M7 17 17 7" /></symbol>
+<symbol id="icon-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 15V3" />
+  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+  <path d="m7 10 5 5 5-5" /></symbol>
+<symbol id="icon-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m6 9 6 6 6-6" /></symbol>
+<symbol id="icon-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></symbol>
+<symbol id="icon-key-round" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+  <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></symbol>
+<symbol id="icon-shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" /></symbol>
+<symbol id="icon-route" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15" />
+  <circle cx="18" cy="19" r="3" />
+  <circle cx="6" cy="5" r="3" /></symbol>
+<symbol id="icon-code-xml" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m18 16 4-4-4-4" />
+  <path d="m6 8-4 4 4 4" />
+  <path d="m14.5 4-5 16" /></symbol>
+<symbol id="icon-rows-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M21 9H3" />
+  <path d="M21 15H3" /></symbol>
+<symbol id="icon-layout-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect width="7" height="9" x="3" y="3" rx="1" />
+  <rect width="7" height="5" x="14" y="3" rx="1" />
+  <rect width="7" height="9" x="14" y="12" rx="1" />
+  <rect width="7" height="5" x="3" y="16" rx="1" /></symbol>
+<symbol id="icon-smartphone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="2" ry="2" />
+  <path d="M12 18h.01" /></symbol>
+<symbol id="icon-maximize-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M15 3h6v6" />
+  <path d="m21 3-7 7" />
+  <path d="m3 21 7-7" />
+  <path d="M9 21H3v-6" /></symbol>
+<symbol id="icon-arrow-down-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m7 7 10 10" />
+  <path d="M17 7v10H7" /></symbol>
+<symbol id="icon-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m9 18 6-6-6-6" /></symbol>
+<symbol id="icon-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 12h14" />
+  <path d="M12 5v14" /></symbol>
+<symbol id="icon-file-check-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M10.5 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v6" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="m14 20 2 2 4-4" /></symbol>
+<symbol id="icon-circle-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" />
+  <circle cx="12" cy="12" r="10" /></symbol>
+<symbol id="icon-arrow-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m5 12 7-7 7 7" />
+  <path d="M12 19V5" /></symbol></svg>
 <a class="skip" href="#main">Skip to content</a>
 <header class="nav">
-  <nav class="wrap nav-in" aria-label="Sections">
-    <a class="brand" href="#top"><img src="../favicon.svg" alt=""><span>Grin<b>Sight</b></span></a>
-    <div class="nav-links"><a href="#download">Download</a><a href="#views">Two approaches</a><a href="#new">What's new</a><a href="#checks">What it checks</a><a href="#guide">How to use</a><a href="#tested">Tested</a><a href="#docs">Documents</a></div>
+  <nav class="wrap nav-in" aria-label="Main">
+    <a class="brand" href="#top"><img width="42" height="42" src="../favicon.svg" alt="">GrinSight</a>
+    <div id="links"><a href="#views">Overview</a><a href="#checks">How it works</a><a href="#guide">Get started</a><a href="#docs">Docs</a></div>
     <div class="nav-end">
-      <a class="chip" href="../" hreflang="ru" lang="ru">RU</a>
-      <a class="chip" href="https://github.com/DanilaGrinRus/GrinSight">GitHub</a>
+      <a class="git" title="GitHub" aria-label="GitHub" href="https://github.com/DanilaGrinRus/GrinSight"><svg class="icon" aria-hidden="true"><use href="#icon-github"/></svg></a>
+      <a class="lang" href="../index.html" hreflang="ru" lang="ru"><svg class="icon" aria-hidden="true"><use href="#icon-globe"/></svg>RU</a>
+      <a class="btn dark" href="#download">Download <svg class="icon" aria-hidden="true"><use href="#icon-arrow-down"/></svg></a>
+      <button type="button" id="menu" hidden aria-label="Menu" aria-controls="links" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#icon-menu"/></svg><svg class="icon" aria-hidden="true"><use href="#icon-x"/></svg></button>
     </div>
   </nav>
 </header>
-
 <main id="main">
-<div id="top" class="wrap">
-  <div class="hero">
-    <div>
-      <p class="eyebrow" data-release-version>light wallet for Grin · v0.5.3A</p>
-      <h1>Don't trust the balance.<br><span>Verify it.</span></h1>
-      <p class="lead">GrinSight takes data from Grin nodes and verifies it on your device: headers and proof of work, the history before its starting point, the coins your balance depends on, and every new block. No full node of your own needed.</p>
-      <div class="actions">
-        <a class="btn btn-primary" href="#download" data-release-version>Download 0.5.3A</a>
-        <a class="btn btn-line" href="#new">What's new</a>
+<section class="hero">
+  <div class="wrap intro">
+    <a href="#new" class="version"><span class="dot"></span><span data-release-version>Version 0.5.3B</span><span class="version-more">What’s new <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg></span></a>
+    <h1>A lightweight<br>wallet for <span>Grin<svg viewBox="0 0 190 17" aria-hidden="true"><path fill="currentColor" d="M2 10Q86 -4 180 4L189 9Q118 6 6 17Z"/></svg></span></h1>
+    <p class="sub">Send and receive GRIN without running a full node. GrinSight checks the chain on your device. Your keys stay with you.</p>
+    <div class="actions">
+      <div class="split"><a class="btn primary" id="quick" href="#download"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg><span>Download GrinSight</span></a><button hidden id="toggle" aria-expanded="false" aria-label="Other platforms" aria-controls="choices"><svg class="icon" aria-hidden="true"><use href="#icon-chevron-down"/></svg></button>
+        <div class="popover" id="choices" hidden><a href="#download" data-os="0"><svg class="icon" aria-hidden="true"><use href="#icon-windows"/></svg>Windows</a><a href="#download" data-os="1"><svg class="icon" aria-hidden="true"><use href="#icon-apple"/></svg>macOS</a><a href="#download" data-os="2"><svg class="icon" aria-hidden="true"><use href="#icon-linux"/></svg>Linux</a><a href="#download" data-os="3"><svg class="icon" aria-hidden="true"><use href="#icon-android"/></svg>Android</a></div>
       </div>
+      <a class="watch" aria-label="Watch overview" href="#video"><span><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></span>Watch overview</a>
     </div>
-    <figure class="shot">
-      <img src="../shot-main-en.png?v=0.5.3A" width="1280" height="960" alt="GrinSight main window in the Instrument theme: the balance above the chain check scale, payments, contacts and chat">
-      <figcaption>Main window, Instrument theme. Sample data.</figcaption>
-    </figure>
-  </div>
-
-  <div class="gauge" aria-label="The chain check scale, as in the wallet">
-    <div class="gauge-top"><span class="verified">VERIFIED</span><span>up to tip 4,118,626 · confirmed by public nodes of two operators</span></div>
-    <div class="scale" aria-hidden="true"><i></i></div>
-    <div class="scale-ends"><span>built-in point 4,090,000</span><b>tip 4,118,626</b></div>
-    <div class="readings">
-      <div><small>history before the point</small><span>checked by sampling its work</span></div>
-      <div><small>headers after the point</small><span>every one, with its proof of work</span></div>
-      <div><small>your coins</small><span>found in the verified state</span></div>
-    </div>
-  </div>
-</div>
-
-<section id="download" class="wrap">
-  <div class="head"><h2 data-release-version>Download GrinSight 0.5.3A</h2><p>One wallet, the same source for every system</p></div>
-  <div class="platforms">
-    <div class="platform"><h3>Windows 10/11</h3><p>x64. An installer that needs no administrator rights, or a portable single file.</p>
-      <a class="btn btn-primary" href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-windows-x64-setup.exe">Installer</a>
-      <div class="alt"><a href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-windows-x64-portable.exe">Portable</a></div>
-    </div>
-    <div class="platform"><h3>macOS 11+</h3><p>Apple silicon (M1 and later), with Tor bridges.</p>
-      <a class="btn btn-line" href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-macos-arm64.dmg">DMG</a>
-    </div>
-    <div class="platform"><h3>Linux x86_64</h3><p>Debian 10+, Ubuntu 20.04+, Fedora, RHEL 8+, openSUSE, or any with glibc 2.28+.</p>
-      <a class="btn btn-primary" href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-linux-amd64.deb">.deb package</a>
-      <div class="alt"><a href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-linux-x86_64.rpm">.rpm</a><a href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-linux-x86_64.tar.gz">.tar.gz</a></div>
-    </div>
-    <div class="platform"><h3>Android 8+</h3><p>arm64. Installs over the previous version: same signature.</p>
-      <a class="btn btn-primary" href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-android-arm64.apk">APK file</a>
-    </div>
-  </div>
-  <div class="files">
-    <a href="https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.3A">All release files</a>
-    <a href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/SHA256SUMS.txt">SHA256SUMS.txt</a>
-    <a href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/SHA256SUMS.txt.sig">SHA256SUMS.txt.sig</a>
-    <a href="https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.3A.zip" data-release-source>Source at the tag</a>
-  </div>
-  <p class="note"><b>The packages carry no Microsoft or Apple certificate</b>, so Windows will warn about an unknown publisher. Check a file against the SHA-256 list; the list itself is signed with the author's Ed25519 key. In-app updates are off: download the new version here and install it over the old one, your wallet and history stay.</p>
-</section>
-
-<section id="views" class="wrap views">
-  <div class="head"><h2>Two approaches, one wallet</h2><p>Look at your money the way that suits you. Both check the chain the same way</p></div>
-  <div class="stage">
-    <figure class="view view-pribor">
-      <div class="frame"><img src="../shot-main-en.png?v=0.5.3A" width="1280" height="960" loading="lazy" alt="The Instrument panel approach: the balance over the chain gauge, payments, notifications, contacts and the conversation on one screen"></div>
-      <figcaption>
-        <span class="tag ok">stable · on by default</span>
-        <h3>Instrument panel</h3>
-        <p class="say">Everything you need, one click away</p>
-        <p>The balance over the chain gauge, payments, notifications, contacts and the conversation share one screen. No tabs, no hidden menus: what you need is already in front of you.</p>
-      </figcaption>
-    </figure>
-    <figure class="view view-flow">
-      <div class="frame"><img src="../shot-flow-en.png?v=0.5.3A" width="1280" height="960" loading="lazy" alt="The Feed approach: the balance, the command line, Waiting for you and events in one stream by day"></div>
-      <figcaption>
-        <span class="tag test">in active testing</span>
-        <h3>Feed</h3>
-        <p class="say">Compact, smart design</p>
-        <p>Everything that happens flows in one stream, grouped by day. The line at the top understands requests such as “pay Anna 1.5”, “Tor” or “relays”, and the rest shows up only when you call for it.</p>
-      </figcaption>
-    </figure>
-  </div>
-  <p class="views-note">Switch in Settings → Appearance → Interface; the choice is kept. A phone stays on the Instrument panel. The pictures use sample data.</p>
-</section>
-
-<section id="new" class="wrap">
-  <div class="head"><h2>New in 0.5.3A and the releases before it</h2><p>The board, exchange and other-coin modules stay off until you turn them on</p></div>
-  <div class="cols">
-    <div class="item"><span class="k">0.5.3A · groups</span><h3>Group conversations</h3><p>Tick two or more contacts, name the group and write: each member gets every message encrypted, with the sender's name. Only text — no payments in a group.</p></div>
-    <div class="item"><span class="k">0.5.3A · wallets</span><h3>A new wallet without leaving the open one</h3><p>"+" opens a small window: name, password, 12, 18 or 24 words, three typed back, then "Go to it now" without the page of the password. After a clean installation, wallets of the archive come back with one button.</p></div>
-    <div class="item"><span class="k">0.5.3A · Tor</span><h3>WebTunnel by itself</h3><p>With no bridge line of your own, WebTunnel bridges for your country are asked of the Tor Project through a CDN, as Tor Browser does. "Check all", or ticks for what to check.</p></div>
-    <div class="item"><span class="k">0.5.3A · security</span><h3>A review of the code</h3><p>The onion service holds connections shorter and reads requests more strictly, Tor connections no longer pass through a shared port, and the store reads a damaged tail no further than one record.</p></div>
-    <div class="item"><span class="k">0.5.3 · start</span><h3>A first start before any wallet</h3><p>Language, then three short cards for those new to Grin and one window of choices: Tor, direct or by service, bridges, a Nostr key. The answers hold until the first unlock, and then a window shows the three ways to pay on this wallet.</p></div>
-    <div class="item"><span class="k">0.5.3 · wallets</span><h3>Wallets with names</h3><p>The name in the header opens a menu, in both approaches and on a phone: rename the wallet, open another, add one. Deleting a wallet asks for its password once the words are marked as written down.</p></div>
-    <div class="item"><span class="k">0.5.3 · chain</span><h3>The first check, step by step</h3><p>Until the first VERIFIED the details list the steps with the time each was reached; the current one has its own timer, the whole run a total that stays beside the mark.</p></div>
-    <div class="item"><span class="k">0.5.3 · board · Windows</span><h3>Board and a clean installation</h3><p>While Tor starts the board says it waits for Tor, and "Ask the relays again" reads listings at once. The Windows installer can keep old data, move it to an archive folder or delete it for good.</p></div>
-    <div class="item"><span class="k">interface</span><h3>The Instrument theme</h3><p>A chain check scale above the balance and Tor and Nostr lamps that turn green only when they really work, with a hint for every state. Four colours: cyan, honey, black and white with gold, and emerald.</p></div>
-    <div class="item"><span class="k">connection</span><h3>Tor that connects</h3><p>The chain syncs directly again while payments and messages go through Tor. If you want full privacy, sync can go through Tor too. The connection check keeps Tor's directory and is more patient with Snowflake.</p></div>
-    <div class="item"><span class="k">payments</span><h3>Pay a contact in two taps</h3><p>Amount and Send; fee from the amount, chosen outputs and other ways are under "All options". Asking a contact for GRIN makes an invoice.</p></div>
-    <div class="item"><span class="k">phone</span><h3>A layout and keys of its own</h3><p>Four sections at the bottom, windows that come up from the bottom edge. Under the latest payments, one press leads to the exchange, the board, the outputs and the connection. The 24 words are typed on the wallet's own keys, and the phone's keyboard never sees them. Screenshots are allowed except on the pages of the password and of the words.</p></div>
-    <div class="item"><span class="k">wallets</span><h3>Several wallets side by side</h3><p>Each has its own password and its own 24 words; the others stay on the device, locked. On the phone and on the computer.</p></div>
-    <div class="item off"><span class="k">module · off by default</span><h3>Classifieds board</h3><p>Buy, sell, trade or offer work for GRIN. Listings go over Nostr, each signed by a new key: neither your grin1 address nor your messaging key is in it.</p></div>
-    <div class="item off"><span class="k">module · off by default</span><h3>Exchange through OrkoSwap</h3><p>Sign-in with a 2FA code, GRIN in and out as ordinary wallet payments, an order book and limit orders. The exchange is reached over Tor at its .onion address; without Tor only with a permission of its own. Funds stay with the exchange during a deal: this is not an atomic swap.</p></div>
-    <div class="item off"><span class="k">module · off by default</span><h3>Receive other coins</h3><p>TRON (TRX, USDT) and Solana (SOL, USDC) addresses from the same 24 words. Addresses only, no network or balance; spend in TronLink or Phantom.</p></div>
+    <div class="systems"><a href="#download" data-os="0"><svg class="icon" aria-hidden="true"><use href="#icon-windows"/></svg>Windows</a><a href="#download" data-os="1"><svg class="icon" aria-hidden="true"><use href="#icon-apple"/></svg>macOS</a><a href="#download" data-os="2"><svg class="icon" aria-hidden="true"><use href="#icon-linux"/></svg>Linux</a><a href="#download" data-os="3"><svg class="icon" aria-hidden="true"><use href="#icon-android"/></svg>Android</a></div>
   </div>
 </section>
-
-<section id="checks" class="wrap">
-  <div class="head"><h2>What the wallet checks</h2><p>No change to Grin's consensus: what it needs is already in every header</p></div>
-  <div class="cols3">
-    <div class="item"><h3>The history before its start</h3><p>The wallet starts from a built-in point but does not take it on trust: it checks the history before it by sampling the accumulated work, after the FlyClient scheme. The proof ships with the program. It can also start from the first block.</p></div>
-    <div class="item"><h3>The chain after the point</h3><p>Every header up to the tip, with its proof of work and difficulty rule. The state your coins depend on is assembled from archive segments and matched against the roots in the headers.</p></div>
-    <div class="item"><h3>The tip and the time</h3><p>Public nodes of different operators confirm the selected tip. Without that confirmation the scale and the status strip say so, and signing a payment waits.</p></div>
+<div class="band"><div class="wrap benefits"><a href="#guide"><svg class="icon" aria-hidden="true"><use href="#icon-key-round"/></svg><span><b>Your keys</b><small>Stored on your device</small></span></a><a href="#checks"><svg class="icon" aria-hidden="true"><use href="#icon-shield-check"/></svg><span><b>Chain checks</b><small>Built into the wallet</small></span></a><a href="#guide"><svg class="icon" aria-hidden="true"><use href="#icon-route"/></svg><span><b>Tor support</b><small>Choose your route</small></span></a><a href="https://github.com/DanilaGrinRus/GrinSight"><svg class="icon" aria-hidden="true"><use href="#icon-code-xml"/></svg><span><b>Open source</b><small>Explore on GitHub</small></span></a></div></div>
+<section class="wrap block showcase" id="views">
+  <div class="heading"><div><div class="label">Interface</div><h2>Inside the wallet</h2></div>
+    <div class="switches" role="group" aria-label="Wallet display" hidden><button type="button" aria-pressed="true" data-view="flow"><svg class="icon" aria-hidden="true"><use href="#icon-rows-3"/></svg> Feed</button><button type="button" aria-pressed="false" data-view="main"><svg class="icon" aria-hidden="true"><use href="#icon-layout-dashboard"/></svg> Dashboard</button><button type="button" aria-pressed="false" data-view="phone"><svg class="icon" aria-hidden="true"><use href="#icon-smartphone"/></svg> Android</button></div>
   </div>
+  <div class="screens"><figure class="screen flow" id="screen-flow">
+        <button class="enlarge" aria-label="Enlarge · Feed"><img loading="lazy" src="../shot-flow-en.png?v=0.5.3A" alt="Feed · GrinSight"><span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span></button>
+        <figcaption>The feed brings payments, contacts and conversations together. It is the default on Windows and Linux.</figcaption>
+      </figure><figure class="screen main" id="screen-main">
+        <button class="enlarge" aria-label="Enlarge · Dashboard"><img loading="lazy" src="../shot-main-en.png?v=0.5.3A" alt="Dashboard · GrinSight"><span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span></button>
+        <figcaption>See your balance, verification progress and latest transactions together.</figcaption>
+      </figure><figure class="screen phone" id="screen-phone">
+        <button class="enlarge" aria-label="Enlarge · Android"><img loading="lazy" src="../shot-phone-en.png?v=0.5.3A" alt="Android · GrinSight"><span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span></button>
+        <figcaption>On your phone, find your wallet address and messaging key under My details.</figcaption>
+      </figure></div>
+  <p class="micro center">Screenshots use demo data.</p>
 </section>
-
-<section id="guide" class="wrap">
-  <div class="head"><h2>How to use it</h2></div>
-  <div class="split">
+<section class="ink" id="checks">
+  <div class="wrap block">
+    <div class="label">How GrinSight works</div>
+    <h2>From the first block to your balance</h2>
     <div class="steps">
-      <div class="item"><h3>Create or restore a wallet</h3><p>Choose a language, set a password for this device and write down the 24 words. Windows portable keeps the wallet in the data folder next to the file.</p></div>
-      <div class="item"><h3>Choose how to connect</h3><p>After the password the wallet offers to find a connection itself: Tor directly, obfs4 bridges or Snowflake. Your own bridges and a direct connection without Tor are in the "Network: Tor and Nostr" window.</p></div>
-      <div class="item"><h3>Wait for VERIFIED</h3><p>The first check takes longer; reopening is quick. While it runs you see which stage the wallet is at.</p></div>
-      <div class="item"><h3>Receive</h3><p>At your grin1 address over Tor, from contacts over Nostr, or by hand as a Slatepack text. Automatic receiving from contacts is one switch.</p></div>
-      <div class="item"><h3>Send</h3><p>To a contact, to an address or by hand. Before signing the wallet shows the amount, the fee and the recipient.</p></div>
-      <div class="item"><h3>Verify a contact</h3><p>The six check words in a chat match on both sides only if each of you sees the other's real details.</p></div>
+      <article><span class="number">01</span><h3>Starting point</h3><p>On its first Mainnet launch, GrinSight verifies the bundled ZeroRisk proof. It covers the history of block headers from genesis through block 4,134,220.</p></article>
+      <article><span class="number">02</span><h3>New blocks</h3><p>The wallet checks the proof of work and difficulty of every subsequent header. It checks unspent output data against the roots in those headers and saves its progress for the next launch.</p></article>
+      <article><span class="number">03</span><h3>Chain tip</h3><p>GrinSight checks the tip against public nodes run by different operators. Until enough nodes confirm it, the wallet shows sync progress and waits to sign payments.</p></article>
     </div>
-    <figure class="shot phone">
-      <img src="../shot-phone-en.png?v=0.5.3A" width="430" height="930" alt="GrinSight on a phone: balance, the Send and Receive buttons, Waiting for you, payments and four sections at the bottom">
-      <figcaption>Android. Sample data.</figcaption>
-    </figure>
+    <a class="text-link" href="#tested">Tests and limitations <svg class="icon" aria-hidden="true"><use href="#icon-arrow-down-right"/></svg></a>
   </div>
 </section>
-
-<section id="tested" class="wrap">
-  <div class="head"><h2>What is tested, and what is not</h2></div>
-  <div class="ledger">
-    <div class="item"><h3>Tested</h3><ul>
-      <li>Automated tests of the core, the chain process, delivery, the board and the exchange; 266 window tests and 362 layout tests with the layout audit across window and phone sizes.</li>
-      <li>At build time the packages pass the wallet scenario: Windows in a clean folder, Linux on Debian 10. The macOS package is built and checked on Apple silicon; the APK installs and starts three times on an emulator.</li>
-      <li>A live Mainnet start from the proven point without funds: at the tip in 9 minutes, reopening in seconds. A Testnet payment confirmed in a block.</li>
-      <li>The APK signature is matched against the certificate of earlier releases, all packages against the signed SHA-256 list.</li>
-    </ul></div>
-    <div class="item open"><h3>Not tested, and limits</h3><ul>
-      <li>No independent human cryptographic audit yet.</li>
-      <li>Tor bridges on a real ARM64 phone, and GlauxMail between two real networks. The macOS package was checked on GitHub's machine only.</li>
-      <li>The exchange holds funds during a deal; the board is public listings that everyone can see.</li>
-      <li>The packages carry no Microsoft or Apple certificate.</li>
-    </ul></div>
+<section id="download" class="block wrap">
+  <div class="label">Installation</div>
+  <div class="heading"><h2>Download GrinSight</h2><a class="version" href="https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.3B"><span class="dot"></span><span data-release-version>v0.5.3B</span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg></a></div>
+  <div class="downloads">
+    <div class="os-pick" role="group" aria-label="Operating system" hidden><button data-device="0" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-windows"/></svg>Windows<svg class="icon" aria-hidden="true"><use href="#icon-chevron-right"/></svg></button><button data-device="1" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-apple"/></svg>macOS<svg class="icon" aria-hidden="true"><use href="#icon-chevron-right"/></svg></button><button data-device="2" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-linux"/></svg>Linux<svg class="icon" aria-hidden="true"><use href="#icon-chevron-right"/></svg></button><button data-device="3" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-android"/></svg>Android<svg class="icon" aria-hidden="true"><use href="#icon-chevron-right"/></svg></button></div>
+    <div class="builds">
+      <div class="platform" id="os-0"><h3>Windows 10 or 11 · x64</h3><div class="package"><a class="asset" href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-windows-x64-setup.exe" data-sha="edac998ae1ff57bd49c3bb5bf7c46460aa59f39ecf18894fed3a07b906b30139">
+        <span>Installer <small>.exe</small></span>
+        <span class="file-meta"><span>53.8 MB</span><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg></span></a></div><div class="package"><a class="asset" href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-windows-x64-portable.exe" data-sha="32bad9a12a2b8d3ceb30077bfe9d78b0a8434fcf7fc64abf61615fb5ff458d46">
+        <span>Portable <small>.exe</small></span>
+        <span class="file-meta"><span>84.6 MB</span><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg></span></a></div></div><div class="platform" id="os-1"><h3>macOS 11+ · Apple silicon</h3><div class="package"><a class="asset" href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-macos-arm64.dmg" data-sha="b9976fc3c951aec5e4944dbc349a6f3bb9d8a2fed978cf565c86caa529361e68">
+        <span>Disk image <small>.dmg</small></span>
+        <span class="file-meta"><span>91.9 MB</span><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg></span></a></div></div><div class="platform" id="os-2"><h3>Linux · x86_64 · glibc 2.28+</h3><div class="package"><a class="asset" href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-linux-amd64.deb" data-sha="0d02e5e7b402f7dfd7da6861c322a541509a7a4ff78627d8a91fc680668c0831">
+        <span>Debian and Ubuntu <small>.deb</small></span>
+        <span class="file-meta"><span>55.2 MB</span><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg></span></a></div><div class="package"><a class="asset" href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-linux-x86_64.rpm" data-sha="e619664387f21734dfccb31785770124124105b8c5c9b4a25c5a6692c928b743">
+        <span>Fedora and openSUSE <small>.rpm</small></span>
+        <span class="file-meta"><span>83.0 MB</span><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg></span></a></div><div class="package"><a class="asset" href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-linux-x86_64.tar.gz" data-sha="a8ed22bd21830950deb36ab8158935743f21206fc51e4b0c9bce8245e94fd00a">
+        <span>Archive <small>.tar.gz</small></span>
+        <span class="file-meta"><span>83.6 MB</span><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg></span></a></div><div class="package"><a class="asset" href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/PKGBUILD" data-sha="f1d0d115ec9d401d82997e97f161c9ae593aa914cc425e022e4eb27a06317b97">
+        <span>Arch Linux recipe <small>PKGBUILD</small></span>
+        <span class="file-meta"><span>684 B</span><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg></span></a></div></div><div class="platform" id="os-3"><h3>Android 8+</h3><div class="package"><a class="asset" href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-android-arm64.apk" data-sha="e05d7c9dc1703286d460dbb0708530f19ac9a516b09dc3491c370cd095d98522">
+        <span>Phones and tablets <small>arm64 · .apk</small></span>
+        <span class="file-meta"><span>90.6 MB</span><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg></span></a></div><div class="package"><a class="asset" href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-android-x86_64.apk" data-sha="103086395a724101860bdda3e4b704c3b81b612bd796243c63fe823abd478c4a">
+        <span>Emulators and x86 devices <small>x86_64 · .apk</small></span>
+        <span class="file-meta"><span>91.3 MB</span><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg></span></a></div></div>
+      <p class="micro">In-app updates are off. Install the new version over the previous one. Windows and macOS packages have no Microsoft or Apple certificate.</p>
+    </div>
   </div>
+  <details class="integrity">
+    <summary><svg class="icon" aria-hidden="true"><use href="#icon-shield-check"/></svg>Check your download<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary>
+    <p id="manual-check">Compare the SHA-256 of your download with the entry for your platform in SHA256SUMS.txt. Use the Ed25519 signature to authenticate the list.</p>
+    <p id="local-check" hidden>Choose your GrinSight package. Your browser calculates its SHA-256 locally and compares it with this release’s list. The file stays on your device. For independent verification, use the Ed25519 signature.</p>
+    <div id="check-action" hidden><label class="btn dark"><svg class="icon" aria-hidden="true"><use href="#icon-file-check-2"/></svg> Choose a file<input id="verify" type="file" aria-describedby="local-check"></label><output id="result" aria-live="polite"></output></div>
+    <div class="files">
+    <a href="https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.3B">All release files</a>
+    <a href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/SHA256SUMS.txt">SHA256SUMS.txt</a>
+    <a href="https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/SHA256SUMS.txt.sig">SHA256SUMS.txt.sig</a>
+    <a href="https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.3B.zip" data-release-source>Source at the tag</a>
+  </div>
+  </details>
 </section>
-
-<section id="video" class="wrap">
-  <div class="head"><h2>Video</h2><p>Recorded on 0.4.8: the interface has changed since, the steps have not</p></div>
+<section class="soft" id="guide"><div class="block wrap pair">
+  <div><div class="label">Guide</div><h2>Getting started</h2>
+    <a class="text-link" href="#video"><svg class="icon" aria-hidden="true"><use href="#icon-circle-play"/></svg> Video guide</a>
+  </div>
+  <div><details open><summary>Create or restore a wallet<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><p>Choose a language and set a password. For a new wallet, write down the 24 recovery words and keep them separate from the device. The portable Windows version stores your wallet in the data folder next to the executable.</p></div></details>
+<details><summary>Choose how to connect<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><p>Choose routes for block sync, transaction broadcast and Nostr separately. Android suggests a direct connection for block sync. A direct peer sees your IP address. For Tor you can test obfs4, Snowflake and WebTunnel bridges.</p></div></details>
+<details><summary>Wait for VERIFIED<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><p>The first check can take several minutes. Open sync details to see the current stage and how many blocks are left.</p></div></details>
+<details><summary>Receive<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><p>Receive a payment at your grin1 address over Tor, from a contact over Nostr, or by exchanging Slatepack text manually. You can turn on automatic acceptance for contacts.</p></div></details>
+<details><summary>Send<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><p>Choose a contact, enter an address or exchange Slatepack text manually. Review the amount, fee and recipient before signing.</p></div></details>
+<details><summary>Verify a contact<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><p>Save the contact’s Grin address and Nostr key. Compare all six words over a separate channel, such as a phone call. Matching words confirm the stored details.</p></div></details>
+</div>
+</div></section>
+<section class="block wrap" id="video">
+  <div class="label">Watch</div><h2>Wallet walkthroughs</h2>
+  <p>Recorded in version 0.4.8. Some controls have moved in newer versions.</p>
   <div class="videos">
     <figure class="vid"><video controls preload="none" playsinline poster="../video/overview-en.jpg" width="1920" height="1080"><source src="../video/overview-en.mp4" type="video/mp4"></video><figcaption><b>Overview</b><span>what makes GrinSight different, and first steps</span></figcaption></figure>
     <figure class="vid"><video controls preload="none" playsinline poster="../video/guide-en.jpg" width="1920" height="1080"><source src="../video/guide-en.mp4" type="video/mp4"></video><figcaption><b>Guide</b><span>install, payments, contacts, Tor and settings</span></figcaption></figure>
   </div>
-</section>
 
-<section id="docs" class="wrap">
-  <div class="head"><h2>Documents</h2></div>
+</section>
+<div class="soft">
+<section class="block wrap pair" id="new">
+  <div><div class="label">Release history</div><h2>What’s new</h2>
+  <a class="text-link" href="https://github.com/DanilaGrinRus/GrinSight/releases">All releases <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg></a></div>
+  <div><details open><summary>Feed, network and contact cards · 0.5.3B<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><h3>Adaptive feed</h3><p>Windows and Linux now open in the feed by default. If you selected Classic, the wallet keeps your choice.</p><h3>Network routes</h3><p>Android suggests direct block sync and Tor for transaction broadcast and Nostr. When catching up, the wallet can connect to up to 12 peers.</p><h3>Contact cards</h3><p>A contact card can include an invitation to chat. Each card allows one request by default. You can choose a different limit or allow unlimited requests.</p><h3>Payments and chat</h3><p>The fee preview starts as you type the amount. Messages you have read no longer add to the unread count.</p></div></details>
+<details><summary>Groups, profiles and bridges · 0.5.3A<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><h3>Group conversations</h3><p>Tick two or more contacts, name the group and write: each member gets every message encrypted, with the sender's name. Only text — no payments in a group.</p><h3>A new wallet without leaving the open one</h3><p>"+" opens a small window: name, password, 12, 18 or 24 words, three typed back, then "Go to it now" without the page of the password. After a clean installation, wallets of the archive come back with one button.</p><h3>WebTunnel by itself</h3><p>With no bridge line of your own, WebTunnel bridges for your country are asked of the Tor Project through a CDN, as Tor Browser does. "Check all", or ticks for what to check.</p><h3>A review of the code</h3><p>The onion service holds connections shorter and reads requests more strictly, Tor connections no longer pass through a shared port, and the store reads a damaged tail no further than one record.</p></div></details>
+<details><summary>Setup and verification · 0.5.3<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><h3>A first start before any wallet</h3><p>Language, then three short cards for those new to Grin and one window of choices: Tor, direct or by service, bridges, a Nostr key. The answers hold until the first unlock, and then a window shows the three ways to pay on this wallet.</p><h3>Wallets with names</h3><p>The name in the header opens a menu, in both approaches and on a phone: rename the wallet, open another, add one. Deleting a wallet asks for its password once the words are marked as written down.</p><h3>The first check, step by step</h3><p>Until the first VERIFIED the details list the steps with the time each was reached; the current one has its own timer, the whole run a total that stays beside the mark.</p><h3>Board and a clean installation</h3><p>While Tor starts the board says it waits for Tor, and "Ask the relays again" reads listings at once. The Windows installer can keep old data, move it to an archive folder or delete it for good.</p></div></details>
+<details><summary>Interface, connectivity and payments<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><h3>The Instrument theme</h3><p>A chain check scale above the balance and Tor and Nostr lamps that turn green only when they really work, with a hint for every state. Four colours: cyan, honey, black and white with gold, and emerald.</p><h3>Tor that connects</h3><p>The chain syncs directly again while payments and messages go through Tor. If you want full privacy, sync can go through Tor too. The connection check keeps Tor's directory and is more patient with Snowflake.</p><h3>Pay a contact in two taps</h3><p>Amount and Send; fee from the amount, chosen outputs and other ways are under "All options". Asking a contact for GRIN makes an invoice.</p><h3>A layout and keys of its own</h3><p>Four sections at the bottom, windows that come up from the bottom edge. Under the latest payments, one press leads to the exchange, the board, the outputs and the connection. The 24 words are typed on the wallet's own keys, and the phone's keyboard never sees them. Screenshots are allowed except on the pages of the password and of the words.</p><h3>Several wallets side by side</h3><p>Each has its own password and its own 24 words; the others stay on the device, locked. On the phone and on the computer.</p></div></details>
+<details><summary>Optional modules<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><h3>Classifieds board</h3><p>Buy, sell, trade or offer work for GRIN. Listings go over Nostr, each signed by a new key: neither your grin1 address nor your messaging key is in it.</p><h3>Exchange through OrkoSwap</h3><p>Sign-in with a 2FA code, GRIN in and out as ordinary wallet payments, an order book and limit orders. The exchange is reached over Tor at its .onion address; without Tor only with a permission of its own. Funds stay with the exchange during a deal: this is not an atomic swap.</p><h3>Receive other coins</h3><p>TRON (TRX, USDT) and Solana (SOL, USDC) addresses from the same 24 words. Addresses only, no network or balance; spend in TronLink or Phantom.</p></div></details>
+</div>
+</section>
+<section class="block wrap pair" id="tested">
+  <div><div class="label">Transparency</div><h2>Testing and limits</h2><p>There has not yet been an independent cryptographic audit.</p></div>
+  <div><details open><summary>Tested<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><ul>
+      <li>1,352 checks passed, including 459 UI and layout tests. The suites overlap. 38 checks were skipped.</li>
+      <li>The packaged wallet passed 133 checks on each of Windows portable, Linux and macOS on Apple silicon.</li>
+      <li>The signed ARM64 APK launched in the emulator. A separate test update retained both test profiles on the login screen.</li>
+      <li>Both APKs retain the 0.5.3A certificate. All nine downloads matched the signed list of SHA-256 hashes.</li>
+    </ul></div></details>
+<details><summary>Not tested, and limits<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><ul>
+      <li>GrinSight has yet to undergo an independent cryptographic audit.</li>
+      <li>Tor bridges on an ARM64 phone and GlauxMail across two separate networks still need testing. The macOS build has only been tested on a GitHub runner.</li>
+      <li>The exchange holds your funds during a trade. Anyone can see public listings on the board.</li>
+      <li>The packages carry no Microsoft or Apple certificate.</li>
+    </ul></div></details>
+</div>
+</section></div>
+<section class="block wrap" id="docs">
+  <div class="label">Resources</div><h2>Docs and community</h2>
   <div class="docs">
-    <a class="doc" href="https://github.com/DanilaGrinRus/GrinSight/blob/v0.5.3A/Documents/RELEASE-0.5.3A.md">0.5.3A release notes<span>what changed and how it was checked</span></a>
-    <a class="doc" href="https://github.com/DanilaGrinRus/GrinSight/blob/GrinSight/Documents/HOW_IT_WORKS_EN.md">How it works<span>the programs, the ZeroRisk start and the path of the data</span></a>
-    <a class="doc" href="https://github.com/DanilaGrinRus/GrinSight/blob/GrinSight/Documents/MATHEMATICS_EN.md">The mathematics<span>the ZeroRisk receipt, the checks after it and what is trusted</span></a>
-    <a class="doc" href="https://github.com/mimblewimble/grin-rfcs/pull/95">RFC: history proof<span>a proposal for Grin, grin-rfcs #95</span></a>
-    <a class="doc" href="https://github.com/DanilaGrinRus/GrinSight/blob/GrinSight/Documents/RELEASE-0.5.2-SECURITY.md">Security check<span>0.5.2 dependencies against RustSec</span></a>
-    <a class="doc" href="https://t.me/grinsightwallet">Telegram<span>release news and questions</span></a>
+    <a class="doc" href="https://github.com/DanilaGrinRus/GrinSight/blob/GrinSight/Documents/RELEASE-0.5.3B.md">0.5.3B release notes<span>what changed and how it was checked</span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg></a>
+    <a class="doc" href="https://github.com/DanilaGrinRus/GrinSight/blob/GrinSight/Documents/HOW_IT_WORKS_EN.md">How it works<span>the programs, the ZeroRisk start and the path of the data</span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg></a>
+    <a class="doc" href="https://github.com/DanilaGrinRus/GrinSight/blob/GrinSight/Documents/MATHEMATICS_EN.md">The mathematics<span>the ZeroRisk receipt, the checks after it and what is trusted</span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg></a>
+    <a class="doc" href="https://github.com/mimblewimble/grin-rfcs/pull/95">RFC: history proof<span>a proposal for Grin, grin-rfcs #95</span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg></a>
+    <a class="doc" href="https://github.com/DanilaGrinRus/GrinSight/blob/GrinSight/Documents/RELEASE-0.5.2-SECURITY.md">Security check<span>0.5.2 dependencies against RustSec</span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg></a>
+    <a class="doc" href="https://t.me/grinsightwallet">Telegram<span>release news and questions</span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg></a>
   </div>
+
 </section>
 </main>
-
-<footer>
-  <div class="wrap strip">
-    <span class="lamp">Tor</span><span class="lamp">Nostr</span><span class="lamp">VERIFIED</span>
-    <div class="end">
-      <span data-release-version>v0.5.3A · by DanilaBear</span>
-      <span>code MIT · packages GPLv3 (Slint) · documents CC BY 4.0 · <a href="https://github.com/DanilaGrinRus/GrinSight/blob/v0.5.3A/NOTICE.md">NOTICE</a></span>
-      <a href="#top">Top</a>
-    </div>
-  </div>
-</footer>
-<script src="../release.js?v=0.5.3A" defer></script>
+<footer class="ink"><div class="wrap">
+  <div class="heading"><a class="brand" href="#top"><img width="42" height="42" src="../favicon.svg" alt="">GrinSight</a><a href="#top">Back to top <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up"/></svg></a></div>
+  <div class="end">
+      <span data-release-version>v0.5.3B · by DanilaBear</span>
+      <span>code MIT · packages GPLv3 (Slint) · documents CC BY 4.0 · <a href="https://github.com/DanilaGrinRus/GrinSight/blob/v0.5.3B/NOTICE.md">NOTICE</a></span>
+      </div>
+</div></footer>
+<dialog id="viewer" aria-label="Media viewer"><button class="dismiss" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#icon-x"/></svg></button><div class="media"></div></dialog>
+<script src="../site.js?v=expedition1" defer></script>
+<script src="../release.js?v=expedition1" defer></script>
 </body>
 </html>

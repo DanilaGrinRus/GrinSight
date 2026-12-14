@@ -1,6 +1,7 @@
 // The chain gauge, the status strip, payment delivery and the phone blocks.
 // Moved out of app.slint unchanged (0.5.3).
 
+import { PrivacyButton } from "privacy.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
@@ -12,7 +13,7 @@ import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, Con
 import { MyContactCard } from "contact-card.slint";
 import { ModulesWindow, ModulesApart } from "modules.slint";
 import { Welcome, WelcomeSheet } from "welcome.slint";
-import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
+import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill, FlowSigns } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
 import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
@@ -81,7 +82,8 @@ export component StatusCell inherits Rectangle {
     in property <int> tone;
     callback clicked;
     horizontal-stretch: 0;
-    min-width: cell.preferred-width;
+    in property <bool> flexible;
+    min-width: root.flexible ? 0px : cell.preferred-width;
     border-radius: Theme.corner(6px);
     background: touch.has-hover || focus.has-focus ? Theme.soft : transparent;
     border-width: focus.has-focus ? 1px : 0px;
@@ -111,7 +113,7 @@ export component StatusCell inherits Rectangle {
                 background: root.tone == 1 ? Theme.state-ok : root.tone == 2 ? Theme.state-alert : transparent;
             }
         }
-        Text { text: root.label; color: root.tone == 2 ? Theme.warn : root.tone < 0 ? Theme.accent : Theme.muted; font-size: 12px; vertical-alignment: center; }
+        Text { text: root.label; overflow: elide; min-width: 0px; color: root.tone == 2 ? Theme.warn : root.tone < 0 ? Theme.accent : Theme.muted; font-size: 12px; vertical-alignment: center; }
     }
 }
 
@@ -163,7 +165,7 @@ export component StatusStrip inherits Rectangle {
     callback connection();
     callback open(int);
     height: root.compact ? 34px : 30px;
-    background: Theme.card;
+    background: Theme.glass;
     border-radius: Theme.corner(8px);
     border-width: 1px;
     border-color: Theme.line;
@@ -359,18 +361,70 @@ export component PhoneTop inherits HorizontalLayout {
     VerticalLayout { alignment: center; IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } } }
 }
 
-// The money, large; what is on its way and what is set aside, as marks.
+export component BalanceSurface inherits Card {
+    background: Theme.balance-panel;
+    edge: Theme.instrument ? Theme.line-strong : Theme.line;
+    border-radius: Theme.instrument ? 18px : Theme.corner(18px);
+    // Fine contour lines on the denomination end. No amounts or sync data.
+    if Theme.instrument: Rectangle {
+        x: parent.width - self.width - 2px;
+        y: 2px;
+        width: min(320px, parent.width * 0.52);
+        height: min(166px, parent.height - 4px);
+        clip: true;
+        border-radius: 16px;
+        for i in 9: Path {
+            width: parent.width;
+            height: parent.height;
+            x: i * parent.width / 32;
+            y: i * 4px;
+            viewbox-width: 300;
+            viewbox-height: 160;
+            commands: "M 0 114 C 93 114 75 30 176 30 C 230 30 241 68 300 42";
+            stroke: (Theme.aurora ? #cdb6ff : Theme.accent).with-alpha(0.10 - i * 0.009);
+            stroke-width: 1px;
+            fill: transparent;
+        }
+    }
+}
+
+// Keep the complete balance and the currency on one line, including nanoGRIN.
+// Reserve a constant row height as the number of digits changes.
+export component BalanceAmount inherits HorizontalLayout {
+    in property <string> amount;
+    in property <length> maximum;
+    private property <length> digit-size: min(root.maximum, (root.width - 10px) / (1.05 + 0.64 * max(1, root.amount.character-count)));
+    min-width: 0px;
+    preferred-width: 0px;
+    height: root.maximum * 1.25;
+    spacing: 8px;
+    alignment: start;
+    digits := Text {
+        text: root.amount;
+        color: Theme.text;
+        font-family: "DejaVu Sans Mono";
+        font-size: max(12px, root.digit-size);
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+    VerticalLayout {
+        alignment: center;
+        unit := GrinSign { size: max(12px, root.digit-size * 0.88); tint: Theme.accent; }
+    }
+}
+
 export component PhoneBalance inherits VerticalLayout {
+    callback privacy();
     in property <bool> details-shown;
     callback details();
     in property <string> balance;
     in property <string> balance-note;
     in property <string> incoming;
     spacing: 6px;
-    padding-top: 6px;
     HorizontalLayout {
-        spacing: 8px;
-        Muted { text: @tr("Available"); font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+        spacing: 6px;
+        Muted { text: @tr("Available"); min-width: 0px; wrap: word-wrap; font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+        PrivacyButton { clicked => { root.privacy(); } }
         my-details := Btn {
             kind: root.details-shown ? tonal : outline;
             size: S;
@@ -383,12 +437,7 @@ export component PhoneBalance inherits VerticalLayout {
             clicked => { root.details(); }
         }
     }
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        Text { text: root.balance; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 44px; font-weight: 700; vertical-alignment: bottom; }
-        VerticalLayout { alignment: end; padding-bottom: 3px; GrinSign { size: 46px; } }
-    }
+    BalanceAmount { amount: root.balance; maximum: 44px; }
     if Money.known && (Money.has-reserved || Money.has-maturing): HorizontalLayout {
         spacing: 8px;
         alignment: start;
@@ -413,11 +462,13 @@ export component PhoneNavItem inherits Rectangle {
     callback clicked();
     horizontal-stretch: 1;
     border-radius: Theme.corner(12px);
-    background: nav-touch.pressed ? Theme.soft : transparent;
+    background: nav-touch.pressed ? Theme.accent.with-alpha(0.20) : root.on ? Theme.soft : transparent;
+    accessible-checkable: true;
+    accessible-checked: root.on;
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
-    nav-touch := TouchArea { clicked => { root.clicked(); } }
+    nav-touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     VerticalLayout {
         alignment: center;
         spacing: 4px;
@@ -432,15 +483,15 @@ export component PhoneNav inherits Rectangle {
     in property <int> unread-contacts;
     callback pick(int);
     height: 86px;
-    background: Theme.card;
+    background: Theme.glass;
     Rectangle { y: 0px; height: 1px; background: Theme.line; }
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
         padding-top: 6px;
         padding-bottom: 22px;
-        PhoneNavItem { sign: "M 3 7 L 21 7 L 21 19 L 3 19 Z M 3 11 L 21 11 M 16 15 L 18 15"; label: @tr("Wallet"); on: root.tab == 0; clicked => { root.pick(0); } }
-        PhoneNavItem { sign: "M 8 7 L 20 7 M 8 12 L 20 12 M 8 17 L 20 17 M 4 7 L 4.1 7 M 4 12 L 4.1 12 M 4 17 L 4.1 17"; label: @tr("Payments"); clicked => { root.pick(1); } }
+        PhoneNavItem { sign: FlowSigns.wallet; label: @tr("Wallet"); on: root.tab == 0; clicked => { root.pick(0); } }
+        PhoneNavItem { sign: "M 8 7 L 20 7 M 8 12 L 20 12 M 8 17 L 20 17 M 4 7 L 4.1 7 M 4 12 L 4.1 12 M 4 17 L 4.1 17"; label: @tr("Payments"); on: root.tab == 1; clicked => { root.pick(1); } }
         // 0.5.0: on a phone the board is under «Contacts»
         PhoneNavItem { sign: Icons.person; label: @tr("Contacts"); on: root.tab == 2; count: min(100, root.unread-contacts) + min(100, Marketplace.unseen); clicked => { root.pick(2); } }
         PhoneNavItem { sign: Icons.more; label: @tr("More"); on: root.tab == 3; clicked => { root.pick(3); } }
@@ -495,11 +546,11 @@ export component PhoneTile inherits Rectangle {
     horizontal-stretch: 1;
     min-width: 0px;
     preferred-width: 0px;
-    height: 72px;
+    height: 82px;
     border-radius: Theme.corner(14px);
     border-width: 1px;
     border-color: root.selected ? Theme.accent.with-alpha(0.6) : Theme.line;
-    background: tile-touch.pressed || root.selected ? Theme.soft : Theme.card;
+    background: tile-touch.pressed || root.selected ? Theme.soft : Theme.glass;
     accessible-role: button;
     accessible-label: root.label;
     accessible-checkable: true;
@@ -510,10 +561,18 @@ export component PhoneTile inherits Rectangle {
     VerticalLayout {
         alignment: start;
         spacing: 5px;
-        padding-top: 11px;
+        padding-top: 8px;
         padding-left: 4px;
         padding-right: 4px;
-        HorizontalLayout { alignment: center; Icon { sign: root.sign; size: 22px; tint: Theme.accent; } }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px; height: 32px;
+                border-radius: 11px;
+                background: Theme.soft;
+                Icon { sign: root.sign; size: 20px; tint: Theme.accent; }
+            }
+        }
         Text { text: root.label; horizontal-alignment: center; font-size: 12px; color: Theme.text; wrap: word-wrap; overflow: elide; }
     }
     if root.count > 0: CountBadge { count: root.count; x: parent.width - self.width - 6px; y: 6px; }

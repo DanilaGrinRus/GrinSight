@@ -4,8 +4,9 @@ import { ScrollView } from "std-widgets.slint";
 // send, receive, sign, add a contact. Text from others reaches these only
 // after `fly-safe-display` (О1–О8); the signing window follows О10.
 import { Theme, Device, Files, Qr, Settings, Glaux, Find, InvoiceFor, Back, Words, Help } from "theme.slint";
+import { RowSigns } from "setting-rows.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
-import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, BtnKind, BtnSize, Segmented, Segment, ToggleChip, ContactPeerHint } from "parts.slint";
+import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, BtnKind, BtnSize, Segmented, Segment, ToggleChip, FilterChips, FilterChip, ContactPeerHint } from "parts.slint";
 
 // One line of input with a label and a hint.
 export component Field inherits VerticalLayout {
@@ -448,11 +449,19 @@ export component AddressLine inherits Rectangle {
     hidden := TextInput { text: root.full; read-only: true; width: 0px; height: 0px; visible: false; }
 }
 
+component SheetTool inherits IconBtn {
+    border-width: root.highlighted ? 1px : 0px;
+    border-color: Theme.line-strong;
+    ink: root.highlighted ? Theme.accent : Theme.muted;
+    background: root.highlighted ? Theme.soft : transparent;
+}
+
 // The title and close button stay above the scrolling form.
 export component Sheet inherits Rectangle {
     out property <length> scroll-top: -body-scroll.content-y;
     out property <length> scroll-height: body-scroll.visible-height;
     in property <string> title;
+    in property <string> title-icon;
     in property <length> card-width: 560px;
     in property <bool> full-page;
     in property <length> row-spacing: 10px;
@@ -462,6 +471,7 @@ export component Sheet inherits Rectangle {
     in property <string> help-title;
     in property <string> help-text;
     // 0.5.3B: a way back to the window this one was opened from, before the title
+    in property <bool> back-navigates;
     in property <string> back-label;
     callback go-back();
     in property <string> footer-label;
@@ -489,7 +499,7 @@ export component Sheet inherits Rectangle {
         if root.back-serial > Back.claim { Back.claim = root.back-serial; }
     }
     changed back-go => {
-        if Back.chosen == root.back-serial && root.can-close { root.close(); }
+        if Back.chosen == root.back-serial && root.can-close { if root.back-navigates { root.go-back(); } else { root.close(); } }
     }
     private property <length> inset: root.width < 480px ? 14px : 18px;
     // A phone: the window comes up from the bottom edge, as wide as the screen.
@@ -504,23 +514,48 @@ export component Sheet inherits Rectangle {
         y: root.full-page ? 0px : root.phone-sheet ? root.height - self.height : (root.height - self.height) / 2;
         border-bottom-left-radius: root.phone-sheet ? 0px : self.border-radius;
         border-bottom-right-radius: root.phone-sheet ? 0px : self.border-radius;
-        background: root.full-page ? Theme.bg : Theme.card;
+        background: Theme.sheet;
+        edge: Theme.aurora ? #94a8c4 : Theme.line;
         border-width: root.full-page ? 0px : 1px;
         clip: true;
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: panel.width - 2px;
+            height: heading-row.y + heading-row.height + 4px;
+            background: Theme.glass;
+            if Theme.aurora: Rectangle {
+                y: 0px;
+                height: 1px;
+                background: @linear-gradient(90deg, #defcee99, #ffffff18 44%, #eee7ff88);
+            }
+        }
         heading-row := HorizontalLayout {
             x: root.inset;
-            y: root.inset - 3px + (root.phone-sheet ? 8px : 0px);
+            y: root.phone-sheet ? 14px : 9px;
             width: panel.width - 2 * root.inset;
-            height: max(title-text.preferred-height, Device.phone || root.close-icon ? 44px : 36px);
-            spacing: 10px;
-            if root.back-label != "": IconBtn {
-                sign: "M 15 6 L 9 12 L 15 18";
+            height: max(title-text.preferred-height, Device.phone ? 44px : 40px);
+            spacing: panel.width < 480px ? 4px : 10px;
+            if root.back-label != "": SheetTool {
+                sign: "M 20 12 H 4 M 11 5 L 4 12 L 11 19";
                 says: root.back-label;
                 clicked => { root.go-back(); }
             }
+            if panel.width >= 480px && root.title-icon != "" && root.back-label == "": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 34px;
+                    height: 34px;
+                    border-radius: Theme.corner(9px);
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    Icon { x: 8px; y: 8px; size: 18px; sign: root.title-icon; tint: Theme.accent; }
+                }
+            }
             title-text := Heading {
                 text: root.title;
-                font-size: 18px;
+                font-size: panel.width < 480px ? 16px : 19px;
+                font-weight: 700;
                 horizontal-stretch: 1;
                 min-width: 0px;
                 vertical-alignment: center;
@@ -528,19 +563,13 @@ export component Sheet inherits Rectangle {
                 accessible-role: text;
                 accessible-label: root.title;
             }
-            if root.help-text != "": IconBtn {
-                sign: "M 9 9 C 9 7.3 10.3 6 12 6 C 13.7 6 15 7.3 15 9 C 15 10.5 13.8 11.2 12.8 11.8 C 12.3 12.1 12 12.6 12 13.2 L 12 14 M 12 17.5 L 12 18";
+            if root.help-text != "": SheetTool {
+                sign: Icons.help-sign;
                 says: root.help-title != "" ? root.help-title : @tr("Help");
                 clicked => { Help.title = root.help-title != "" ? root.help-title : root.title; Help.text = root.help-text; Help.open = true; }
             }
-            if !root.close-icon: dismiss := Btn {
-                size: S;
-                text: @tr("Close");
-                horizontal-stretch: 0;
-                enabled: root.can-close;
-                clicked => { if root.can-close { root.close(); } }
-            }
-            if root.close-icon: IconBtn {
+            dismiss := SheetTool {
+                border-width: root.close-icon || self.highlighted ? 1px : 0px;
                 sign: Icons.close;
                 says: @tr("Close");
                 enabled: root.can-close;
@@ -555,8 +584,7 @@ export component Sheet inherits Rectangle {
             border-radius: 2px;
             background: Theme.line-strong;
         }
-        // Прибор: the heading is set off by a thin line, as on a panel
-        if Theme.instrument: Rectangle {
+        Rectangle {
             x: 1px;
             y: heading-row.y + heading-row.height + 4px;
             width: panel.width - 2px;
@@ -565,7 +593,7 @@ export component Sheet inherits Rectangle {
         }
         body-scroll := ScrollView {
             x: 1px;
-            y: heading-row.y + heading-row.height + (Theme.instrument ? 12px : 9px);
+            y: heading-row.y + heading-row.height + 14px;
             width: panel.width - 2px;
             height: max(0px, panel.height - self.y - footer.height - root.bottom-gap);
             horizontal-scrollbar-policy: always-off;
@@ -655,6 +683,7 @@ export component SignSheet inherits Sheet {
     property <string> sign-text: root.busy ? @tr("Signing…") : root.tor-doubt != "" ? @tr("Sign and wait for Tor") : @tr("Sign and send");
     private property <bool> pin-sign: Device.phone && root.tor-doubt == "";
     title: @tr("Sign the payment");
+    title-icon: Icons.shield;
     footer-label: root.pin-sign ? @tr("Sign and send") : "";
     footer-total: root.total + " GRIN";
     footer-hint: root.pin-sign ? @tr("Hold for a second so you don't press it by accident") : "";
@@ -1455,6 +1484,7 @@ export component SendSheet inherits Sheet {
     private property <string> whom: root.contact-chosen ? root.contacts[root.to] : root.to == -2 ? root.address : @tr("By hand · Slatepack");
     // `to`: a contact's number, -2 an address over Tor, -1 by hand
     title: @tr("Send");
+    title-icon: Icons.outgoing-payment;
     // 0.5.3B «Лента»: a cross, as in the other windows of the Лента, not a second «Close»
     close-icon: Theme.flow;
     // 0.5.3B: in the steps, «Contact» is a tab: while its list is open, the
@@ -1465,8 +1495,12 @@ export component SendSheet inherits Sheet {
         for name[i] in [@tr("Whom"), @tr("How much"), @tr("Check")]: VerticalLayout {
             horizontal-stretch: 1;
             spacing: 6px;
-            Rectangle { height: 4px; border-radius: 2px; background: i < root.step ? Theme.accent : Theme.line; }
-            Text { text: "\{i + 1} · \{name}"; color: i + 1 == root.step ? Theme.text : Theme.muted; font-size: 12px; font-weight: i + 1 == root.step ? 600 : 400; }
+            Rectangle {
+                height: 3px;
+                border-radius: 2px;
+                background: i + 1 < root.step ? Theme.state-ok : i + 1 == root.step ? Theme.accent : Theme.line;
+            }
+            Text { text: "\{i + 1} · \{name}"; color: i + 1 == root.step ? Theme.accent : Theme.muted; font-size: 12px; font-weight: i + 1 == root.step ? 700 : 500; wrap: word-wrap; }
         }
     }
     // 0.5.2A «Лента»: whom to, one press: the first contacts as pills
@@ -2125,6 +2159,7 @@ export component OutputsSheet inherits Sheet {
     callback collect-cancel();
     private property <bool> editable: !root.busy && root.plan == "";
     title: @tr("Manage coins");
+    title-icon: RowSigns.coins;
     card-width: 620px;
     close-icon: Device.phone;
     can-close: !root.busy;
@@ -2139,7 +2174,7 @@ export component OutputsSheet inherits Sheet {
         border-radius: Theme.corner(10px);
         border-width: 1px;
         border-color: o.picked ? Theme.accent : Theme.line;
-        background: Theme.bg;
+        background: o.picked ? Theme.accent.with-alpha(0.08) : Theme.card;
         HorizontalLayout {
             padding: 5px;
             padding-right: 8px;
@@ -2165,6 +2200,9 @@ export component OutputsSheet inherits Sheet {
                 alignment: center;
                 ToggleChip {
                     text: @tr("Not to be spent");
+                    wrap-label: true;
+                    elide-label: true;
+                    inset: 8px;
                     selected: o.kept;
                     warning: true;
                     leading-icon: Icons.lock;
@@ -2176,7 +2214,9 @@ export component OutputsSheet inherits Sheet {
     }
     Rectangle {
         border-radius: Theme.corner(10px);
-        background: Theme.bg;
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.line;
         VerticalLayout {
             padding: 12px;
             spacing: 8px;
@@ -2187,6 +2227,8 @@ export component OutputsSheet inherits Sheet {
             }
             if root.plan == "": ToggleChip {
                 text: @tr("Take small ones with payments");
+                wrap-label: true;
+                elide-label: true;
                 selected: root.gather;
                 enabled: root.editable;
                 clicked => { root.set-gather(!root.gather); }
@@ -2218,12 +2260,14 @@ export component OutputsSheet inherits Sheet {
         }
         HorizontalLayout {
             spacing: 6px;
-            Muted { text: @tr("{} selected · {} GRIN", root.picked-count, root.picked-count > 0 ? root.picked-sum : "0.00"); horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
+            Muted { color: root.picked-count > 0 ? Theme.accent : Theme.muted; font-weight: 600; text: @tr("{} selected · {} GRIN", root.picked-count, root.picked-count > 0 ? root.picked-sum : "0.00"); horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
             if root.picked-count > 0: Btn { size: S; text: @tr("Clear selection"); enabled: root.editable; clicked => { root.unpick(); } }
         }
         Btn {
             kind: primary;
             size: L;
+            wrap-label: true;
+            elide-label: true;
             text: root.picked-count > 0 ? @tr("Move the selected to the standard wallet paths (m/0/0/n)") : @tr("Move to the standard wallet paths (m/0/0/n)");
             // with nothing selected: every output seen only in GrinSight that can be spent
             enabled: root.editable && StandardKeys.ready && (root.picked-count > 0 || StandardKeys.hidden > 0);
@@ -2314,148 +2358,135 @@ export component SlateSheet inherits Sheet {
     if !root.wants-reply: Btn { text: @tr("Done"); clicked => { root.close(); } }
 }
 
-// Receive: my address, or a Slatepack from the other side: a payment to
-// accept or an invoice to pay.
+// Keep the three methods in one sheet. Switching methods does not lose a draft.
+component ReceiveMethod inherits Segment {
+    min-width: 0px;
+    wrap-label: true;
+    background: root.selected ? Theme.card : root.hovered ? Theme.soft : transparent;
+    border-color: root.focused ? Theme.accent : root.selected ? Theme.line : transparent;
+    foreground: root.selected ? Theme.accent : Theme.muted;
+}
+
 export component ReceiveSheet inherits Sheet {
     in property <[string]> groups;
     in property <string> full;
     in property <bool> busy;
     in property <string> error;
+    in property <string> preset;
+    in property <[string]> contacts;
     callback read(string);
-    // O64: ask for GRIN - an invoice made here, to pass on as text
     callback invoice(string);
     callback add-contact();
-    // 0.5.2A: a sum the line of commands asked for
-    in property <string> preset;
-    // 0.5.3B «Лента»: whom to ask, one press
-    in property <[string]> contacts;
     property <string> text;
     property <string> asked: root.preset;
-    title: InvoiceFor.name != "" && !Theme.flow ? @tr("Ask for GRIN: {}", InvoiceFor.name) : @tr("Receive");
-    // Прибор: one of three at a time - the address, a text you were sent, an invoice
-    property <int> tab: InvoiceFor.name != "" || root.preset != "" ? 2 : 0;
-    // 0.5.3B «Лента»: everything on one page, no tabs
-    private property <bool> tabs: Theme.instrument && !Theme.flow;
-    private property <bool> show-address: Theme.flow || (root.tabs ? root.tab == 0 : InvoiceFor.name == "");
-    private property <bool> show-paste: !root.tabs || root.tab == 1;
-    private property <bool> show-invoice: !Theme.flow && (!root.tabs || root.tab == 2);
     property <bool> standard: false;
+    property <int> tab: InvoiceFor.name != "" || root.preset != "" ? 2 : 0;
+    private property <bool> wide: root.width >= 620px;
     private property <bool> request: InvoiceFor.name != "" && !root.standard;
+    title-icon: Icons.incoming-payment;
+    title: root.tab == 2 && InvoiceFor.name != "" ? @tr("Ask for GRIN: {}", InvoiceFor.name) : @tr("Receive");
+    close-icon: true;
+    row-spacing: 14px;
     function create() {
         if root.busy { return; }
         if root.request { InvoiceFor.issue(root.asked); } else { root.invoice(root.asked); }
     }
-    if root.tabs: receive-tabs := Segmented {
-        Segment { row: 0; col: 0; text: @tr("My address"); selected: root.tab == 0; clicked => { root.tab = 0; } }
-        Segment { row: 0; col: 1; text: @tr("Paste a text"); selected: root.tab == 1; clicked => { root.tab = 1; } }
-        Segment { row: 0; col: 2; text: @tr("Invoice"); selected: root.tab == 2; clicked => { root.tab = 2; } }
+    receive-tabs := Segmented {
+        ReceiveMethod { row: 0; col: 0; text: @tr("My address"); leading-icon: root.wide ? Icons.qr : ""; enabled: !root.busy; selected: root.tab == 0; clicked => { root.tab = 0; } }
+        ReceiveMethod { row: 0; col: 1; text: Theme.flow ? @tr("Ask for GRIN") : @tr("Invoice"); leading-icon: root.wide ? Icons.ask : ""; enabled: !root.busy; selected: root.tab == 2; clicked => { root.tab = 2; } }
+        ReceiveMethod { row: 0; col: 2; text: Theme.flow ? @tr("Payment text") : @tr("Paste a text"); leading-icon: root.wide ? Icons.file-text : ""; enabled: !root.busy; selected: root.tab == 1; clicked => { root.tab = 1; } }
     }
-    if root.show-address: Muted { text: @tr("Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."); }
-    if root.show-address: AddressLine { groups: root.groups; full: root.full; with-qr: true; }
-    if !Theme.instrument && root.show-address: Rectangle { height: 1px; background: Theme.line; }
-    // 0.5.3B «Лента»: ask for a sum: from a contact, or as a text by hand
-    if Theme.flow: VerticalLayout {
-        spacing: 8px;
-        Text { text: @tr("Ask for a sum · from whom"); color: Theme.muted; font-size: 12px; font-weight: 600; }
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            for name[i] in root.contacts: Rectangle {
-                visible: i < 5;
-                width: i < 5 ? ask-pill.preferred-width + 28px : 0px;
-                height: 36px;
-                border-radius: 18px;
-                background: InvoiceFor.name == name ? Theme.text : transparent;
-                border-width: InvoiceFor.name == name ? 0px : 1px;
-                border-color: Theme.line-strong;
-                accessible-role: button;
-                accessible-label: name;
-                accessible-checked: InvoiceFor.name == name;
-                accessible-action-default => { InvoiceFor.choose(i); }
-                ask-pill := Text { text: name; color: InvoiceFor.name == name ? Theme.bg : Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
-                TouchArea { mouse-cursor: pointer; enabled: !root.busy; clicked => { InvoiceFor.choose(i); } }
-            }
-            Rectangle {
-                width: hand-pill.preferred-width + 28px;
-                height: 36px;
-                border-radius: 18px;
-                background: InvoiceFor.name == "" ? Theme.text : transparent;
-                border-width: InvoiceFor.name == "" ? 0px : 1px;
-                border-color: Theme.line-strong;
-                accessible-role: button;
-                accessible-label: @tr("By hand");
-                accessible-checked: InvoiceFor.name == "";
-                accessible-action-default => { InvoiceFor.name = ""; }
-                hand-pill := Text { text: @tr("By hand"); color: InvoiceFor.name == "" ? Theme.bg : Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
-                TouchArea { mouse-cursor: pointer; enabled: !root.busy; clicked => { InvoiceFor.name = ""; } }
-            }
-        }
-        // 0.5.3B: «By hand» alone means there is nobody to ask yet: say so, and the way
-        if root.contacts.length == 0: HorizontalLayout {
-            spacing: 10px;
-            Text { text: @tr("With a contact, the request goes to them in one press. No contacts yet."); color: Theme.muted; font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
-            VerticalLayout { alignment: center; Btn { size: S; kind: tonal; leading-icon: Icons.plus; text: @tr("Add a contact"); enabled: !root.busy; clicked => { root.add-contact(); } } }
-        }
-        if InvoiceFor.name != "": Segmented {
-            Segment { row: 0; col: 0; text: "GrinSight"; selected: !root.standard; clicked => { root.standard = false; } }
-            Segment { row: 0; col: 1; text: "Slatepack"; selected: root.standard; clicked => { root.standard = true; } }
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            Field { width: 170px; hint: @tr("amount, GRIN"); mono: true; text <=> root.asked; input-height: 48px; input-font-size: 18px; }
+    if root.tab == 0: Rectangle {
+        border-radius: Theme.corner(14px);
+        background: Theme.bg;
+        border-color: Theme.line;
+        border-width: 1px;
+        GridLayout {
+            padding: 14px;
+            spacing: 12px;
             VerticalLayout {
-                alignment: end;
+                row: 0; col: 0;
+                spacing: 8px;
+                min-width: 0px;
                 horizontal-stretch: 1;
-                Btn {
-                    kind: BtnKind.primary;
-                    size: L;
-                    text: root.request && InvoiceFor.by-chat ? @tr("Send the request") : root.request ? @tr("Create request") : @tr("Make an invoice");
-                    enabled: !root.busy && root.asked != "" && (!root.request || InvoiceFor.by-chat || InvoiceFor.address != "");
-                    clicked => { root.create(); }
+                alignment: center;
+                Text { text: @tr("Wallet address"); color: Theme.text; font-weight: 600; font-size: 15px; }
+                AddressLine { groups: root.groups; full: root.full; per-row: root.wide ? 8 : 6; }
+                Muted { text: @tr("Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."); wrap: word-wrap; }
+            }
+            if root.full != "": VerticalLayout {
+                row: root.wide ? 0 : 1; col: root.wide ? 1 : 0;
+                horizontal-stretch: 0;
+                alignment: center;
+                HorizontalLayout {
+                    alignment: center;
+                    QrView { width: root.wide ? 192px : 216px; max-side: self.width; text: root.full; }
                 }
             }
+        }
+    }
+    if root.tab == 2: VerticalLayout {
+        spacing: 12px;
+        if Theme.flow: VerticalLayout {
+            spacing: 6px;
+            Text { text: @tr("Ask for a sum · from whom"); color: Theme.muted; font-size: 13px; font-weight: 600; }
+            FilterChips {
+                FilterChip {
+                    text: @tr("By hand");
+                    selected: InvoiceFor.name == "";
+                    enabled: !root.busy;
+                    clicked => { root.tab = 2; InvoiceFor.name = ""; root.standard = false; }
+                }
+                for name[i] in root.contacts: FilterChip {
+                    text: name;
+                    selected: InvoiceFor.name == name;
+                    enabled: !root.busy;
+                    clicked => { InvoiceFor.choose(i); }
+                }
+            }
+            if root.contacts.length == 0 && InvoiceFor.name == "": HorizontalLayout {
+                spacing: 10px;
+                Text { text: @tr("With a contact, the request goes to them in one press. No contacts yet."); color: Theme.muted; font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; Btn { size: S; kind: tonal; leading-icon: Icons.plus; text: @tr("Add a contact"); enabled: !root.busy; clicked => { root.add-contact(); } } }
+            }
+        }
+        if InvoiceFor.name != "": Segmented {
+            ReceiveMethod { row: 0; col: 0; text: "GrinSight"; selected: !root.standard; enabled: !root.busy; clicked => { root.standard = false; } }
+            ReceiveMethod { row: 0; col: 1; text: "Slatepack"; selected: root.standard; enabled: !root.busy; clicked => { root.standard = true; } }
+        }
+        Field {
+            hint: Theme.flow ? @tr("amount, GRIN") : @tr("amount to ask for, GRIN");
+            mono: true; text <=> root.asked; enabled: !root.busy;
+            input-height: 52px; input-font-size: 21px;
         }
         Muted {
             text: root.request
                 ? (InvoiceFor.by-chat ? @tr("The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid.", InvoiceFor.name)
                     : InvoiceFor.address == "" ? @tr("Add a wallet address to this contact or choose Slatepack.") : @tr("Send the request to this contact. They finish the payment after your reply."))
-                : @tr("To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice.");
-            font-size: 12px;
+                : (InvoiceFor.name != "" ? @tr("Make an invoice for {}: they pay it, you paste their answer here.", InvoiceFor.name)
+                    : @tr("To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."));
             wrap: word-wrap;
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        if !root.request && InvoiceFor.name != "": Muted { text: @tr("Keep the wallet unlocked until you paste their reply and finish the invoice."); wrap: word-wrap; }
+        Btn {
+            kind: primary; size: L; busy: root.busy;
+            leading-icon: root.request && InvoiceFor.by-chat ? Icons.send : Icons.ask;
+            text: root.request && InvoiceFor.by-chat ? @tr("Send the request") : root.request ? @tr("Create request") : @tr("Make an invoice");
+            enabled: !root.busy && (!Theme.flow || root.asked != "") && (!root.request || InvoiceFor.by-chat || InvoiceFor.address != "");
+            clicked => { root.create(); }
+        }
     }
-    if root.show-paste: TextBox { with-files: true; label: @tr("Payment text"); hint: @tr("Paste a GrinSight request, its reply, or a Slatepack"); text <=> root.text; box-height: Theme.instrument ? 150px : 110px; }
+    if root.tab == 1: VerticalLayout {
+        spacing: 12px;
+        TextBox { with-files: true; label: @tr("Payment text"); hint: @tr("Paste a GrinSight request, its reply, or a Slatepack"); text <=> root.text; box-height: 150px; }
+        Btn {
+            kind: primary; size: L; enabled: root.text != ""; busy: root.busy;
+            leading-icon: Icons.file-text;
+            busy-text: @tr("Reading…"); text: @tr("Read payment text");
+            clicked => { if (!root.busy) { root.read(root.text); } }
+        }
+    }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
-    // Прибор: the button is coloured only once there is a text to accept
-    if root.show-paste: Btn { kind: Theme.instrument && root.text == "" ? BtnKind.outline : BtnKind.primary; size: Theme.instrument && root.text == "" ? BtnSize.M : BtnSize.L; busy: root.busy; busy-text: @tr("Reading…"); text: @tr("Read payment text"); clicked => { if (!root.busy) { root.read(root.text); } } }
-    if !Theme.instrument && root.show-invoice: Rectangle { height: 1px; background: Theme.line; }
-    if root.show-invoice && InvoiceFor.name != "": Segmented {
-        Segment { row: 0; col: 0; text: "GrinSight"; selected: !root.standard; clicked => { root.standard = false; } }
-        Segment { row: 0; col: 1; text: "Slatepack"; selected: root.standard; clicked => { root.standard = true; } }
-    }
-    if root.show-invoice && root.request: Muted {
-        text: InvoiceFor.by-chat ? @tr("The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid.", InvoiceFor.name)
-            : InvoiceFor.address == "" ? @tr("Add a wallet address to this contact or choose Slatepack.") : @tr("Send the request to this contact. They finish the payment after your reply.");
-        wrap: word-wrap;
-    }
-    if root.show-invoice && !root.request: Muted {
-        text: InvoiceFor.name != "" ? @tr("Make an invoice for {}: they pay it, you paste their answer here.", InvoiceFor.name)
-            : @tr("To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice.");
-        font-size: Theme.instrument ? 13px : 12px;
-        wrap: word-wrap;
-    }
-    if root.show-invoice && !Device.phone: HorizontalLayout {
-        spacing: 8px;
-        Field { hint: @tr("amount to ask for, GRIN"); mono: true; text <=> root.asked; horizontal-stretch: 1; input-height: Theme.instrument ? 52px : 46px; input-font-size: Theme.instrument ? 22px : 15px; }
-        VerticalLayout { alignment: end; Btn { kind: Theme.instrument ? BtnKind.primary : BtnKind.tonal; text: root.request && InvoiceFor.by-chat ? @tr("Send the request") : root.request ? @tr("Create request") : @tr("Make an invoice"); enabled: !root.busy && (!root.request || InvoiceFor.by-chat || InvoiceFor.address != ""); clicked => { root.create(); } } }
-    }
-    if root.show-invoice && Device.phone: VerticalLayout {
-        spacing: 6px;
-        Field { hint: @tr("amount to ask for, GRIN"); mono: true; text <=> root.asked; }
-        Btn { kind: Theme.instrument ? BtnKind.primary : BtnKind.tonal; text: root.request && InvoiceFor.by-chat ? @tr("Send the request") : root.request ? @tr("Create request") : @tr("Make an invoice"); enabled: !root.busy && (!root.request || InvoiceFor.by-chat || InvoiceFor.address != ""); clicked => { root.create(); } }
-    }
-    if root.show-invoice && !root.request && InvoiceFor.name != "": Muted { text: @tr("Keep the wallet unlocked until you paste their reply and finish the invoice."); font-size: 12px; wrap: word-wrap; }
 }
 
 // An incoming payment waiting for a yes or a no.
@@ -2469,6 +2500,7 @@ export component IncomingSheet inherits Sheet {
     callback accept();
     callback decline();
     title: @tr("Incoming payment");
+    title-icon: Icons.incoming-payment;
     // Прибор: the amount as the large reading of the window
     if Theme.instrument: VerticalLayout {
         spacing: 0px;
@@ -2523,6 +2555,7 @@ export component InvoiceSheet inherits Sheet {
     in property <string> error;
     callback pay();
     title: @tr("Pay the invoice");
+    title-icon: Icons.file-text;
     if root.reviewed: GridLayout {
         spacing: 8px;
         Row {
@@ -2571,6 +2604,7 @@ export component ReleaseSheet inherits Sheet {
     in property <string> error;
     callback release();
     title: @tr("Review the payment reserve");
+    title-icon: Icons.lock;
     Text { text: root.note; color: Theme.text; font-size: 14px; wrap: word-wrap; }
     Text { text: @tr("If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     Muted { text: @tr("The payment history records a manual release of the reserve."); font-size: 13px; }

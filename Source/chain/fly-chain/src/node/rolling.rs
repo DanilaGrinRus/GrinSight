@@ -51,6 +51,10 @@ pub(super) struct Rolling {
 }
 
 impl Rolling {
+    pub(super) fn storage_wait(&self) -> bool {
+        self.fetch.file_trouble()
+    }
+
     pub(super) fn fault(&self) -> bool {
         self.fetch.fault()
     }

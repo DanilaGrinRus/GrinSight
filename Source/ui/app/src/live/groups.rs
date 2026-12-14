@@ -296,6 +296,7 @@ pub(super) fn forget(app: &App) {
     w.set_draft(SharedString::new());
     w.set_edit_name(SharedString::new());
     w.set_members(SharedString::new());
+    w.set_unknown(model(Vec::new()));
     w.set_error(SharedString::new());
     w.set_note(SharedString::new());
 }
@@ -350,6 +351,18 @@ pub(super) fn show(app: &App, groups: Vec<Group>) {
     GROUPS.with(|g| *g.borrow_mut() = groups);
 }
 
+// A group can suggest public keys, never authorise direct messages. Only
+// offer members of the current roster, and recheck the full key on click.
+fn unknown_members(group: &Group, contacts: &[ContactRec], own: &str) -> Vec<SharedString> {
+    if group.left || group.proposal.is_some() || !group.members.iter().any(|m| m == own) {
+        return Vec::new();
+    }
+    group.members.iter().filter(|m| *m != own && !contacts.iter().any(|c| c.key == **m))
+        .filter_map(|m| hex32(m))
+        .map(|key| fly_safe_display::npub_of_key(&key).into())
+        .collect()
+}
+
 fn show_group(app: &App, group: &Group, contacts: &[ContactRec], own: &str) {
     let now = unix_now();
     let window = app.global::<crate::ui::Groups>();
@@ -357,6 +370,7 @@ fn show_group(app: &App, group: &Group, contacts: &[ContactRec], own: &str) {
     let others: Vec<&String> = group.members.iter().filter(|m| *m != own).collect();
     let missing: Vec<String> = others.iter().filter(|m| !contacts.iter().any(|c| c.key == ***m)).map(|m| name_of(m, contacts)).collect();
     window.set_members(others.iter().map(|m| name_of(m, contacts)).collect::<Vec<_>>().join(", ").into());
+    window.set_unknown(model(unknown_members(group, contacts, own)));
     window.set_retry_exit(group.left && group.proposal.is_none());
     window.set_review(group.proposal.is_some());
     window.set_note(if let Some(offer) = &group.proposal {
@@ -531,6 +545,22 @@ fn send_kind(app: &App, group: &Group, post: Post<'_>, done: impl FnOnce(&App) +
 pub(super) fn wire(app: &App) {
     let window = app.global::<crate::ui::Groups>();
     let weak = app.as_weak();
+    window.on_add_member(move |npub| {
+        let Some(app) = weak.upgrade() else { return };
+        let w = app.global::<crate::ui::Groups>();
+        if !matches!(app.get_page(), 1 | 4 | 5) || !matches!(app.get_sheet(), 0 | 14)
+            || app.get_sheet_busy() || !w.get_open() || w.get_view() != 4 || w.get_busy() { return; }
+        let Some(own) = own_key(&app) else { return };
+        let Some(id) = OPEN.with(|o| o.borrow().clone()) else { return };
+        let allowed = GROUPS.with_borrow(|groups| groups.iter().find(|g| g.id == id)
+            .is_some_and(|g| with(|f| unknown_members(g, &f.contacts, &own).contains(&npub))));
+        if !allowed { return; }
+        super::card_ui::reset(&app);
+        app.set_sheet_error(SharedString::new());
+        app.set_sheet(6);
+        app.invoke_contact_paste_card(npub);
+    });
+    let weak = app.as_weak();
     window.on_open_group(move |index| {
         let Some(app) = weak.upgrade() else { return };
         let Ok(index) = usize::try_from(index) else { return };
@@ -689,6 +719,24 @@ mod tests {
 
     fn key(n: u8) -> String {
         format!("{n:02x}").repeat(32)
+    }
+
+    #[test]
+    fn exchange_only_offers_unknown_current_members_and_never_adds_a_recipient() {
+        let mut g = Group { members: vec![key(1), key(2), key(3)], ..Default::default() };
+        let contacts = [contact(2)];
+        let own = key(1);
+        let keys = unknown_members(&g, &contacts, &own);
+        assert_eq!(keys.len(), 1);
+        assert_eq!(crate::contact_card::nostr_public_key(&keys[0]).map(|(_, k)| k), Some([3; 32]));
+        assert_eq!(recipients(&g, &own, &contacts, false), vec![key(2)]);
+        assert!(unknown_members(&g, &[contact(2), contact(3)], &own).is_empty());
+        assert!(unknown_members(&g, &contacts, &key(9)).is_empty());
+        g.left = true;
+        assert!(unknown_members(&g, &contacts, &own).is_empty());
+        g.left = false;
+        g.proposal = Wire::read(&line(false, 20, CHANGED, &[1, 2, 4]).2);
+        assert!(unknown_members(&g, &contacts, &own).is_empty());
     }
 
     #[test]

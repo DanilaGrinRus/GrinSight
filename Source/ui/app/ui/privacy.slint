@@ -1,0 +1,85 @@
+// Separate, read-only surface. Never pass names, identifiers or amounts here.
+import { Theme, Lamps } from "theme.slint";
+import { Btn, IconBtn, Icon, Icons, Logo } from "parts.slint";
+
+export component PrivacyButton inherits IconBtn {
+    sign: Icons.eye-off;
+    says: @tr("Hide personal data");
+}
+
+export component PrivacyNotice inherits Rectangle {
+    background: Theme.bg;
+    TouchArea {}
+    VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+        HorizontalLayout { alignment: center; Icon { sign: Icons.eye-off; size: 26px; tint: Theme.accent; } }
+        Text { text: @tr("Personal data hidden"); color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+    }
+}
+
+component HealthRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> state;
+    in property <int> tone;
+    spacing: 10px;
+    height: 42px;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 8px; height: 8px; border-radius: 4px;
+            background: root.tone == 1 ? Theme.state-ok : root.tone == 2 ? Theme.warn : root.tone == 3 ? Theme.state-busy : Theme.muted;
+        }
+    }
+    Text { text: root.label; color: Theme.text; font-size: 14px; vertical-alignment: center; }
+    Text {
+        text: root.state == "" ? "—" : root.state;
+        color: root.tone == 1 ? Theme.state-ok : root.tone == 2 ? Theme.warn : Theme.muted;
+        font-size: 14px; horizontal-alignment: right; vertical-alignment: center; wrap: word-wrap;
+    }
+}
+
+export component PrivacyView inherits Rectangle {
+    in property <bool> active;
+    in property <bool> verified;
+    callback reveal();
+    callback lock();
+    background: Theme.bg;
+    TouchArea {}
+    VerticalLayout {
+        alignment: center;
+        padding: 14px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: min(490px, root.width - 28px);
+                height: content.preferred-height;
+                background: Theme.card;
+                border-radius: Theme.corner(18px);
+                border-width: 1px; border-color: Theme.line;
+                content := VerticalLayout {
+                    padding: root.width < 400px ? 16px : 24px;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Logo { width: 32px; height: 36px; }
+                        Text { text: "GrinSight"; font-size: 18px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                        VerticalLayout { alignment: center; Icon { sign: Icons.eye-off; size: 22px; tint: Theme.accent; } }
+                    }
+                    Rectangle { height: 1px; background: Theme.line; }
+                    Text { text: @tr("Personal data hidden"); font-size: 18px; font-weight: 600; color: Theme.text; wrap: word-wrap; }
+                    if root.active: Text { text: @tr("The wallet stays unlocked. Other windows are covered too."); color: Theme.muted; font-size: 14px; wrap: word-wrap; }
+                    if root.active: VerticalLayout {
+                        HealthRow { label: @tr("Synchronisation"); state: root.verified ? @tr("Verified") : @tr("Not verified"); tone: root.verified ? 1 : 0; }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        HealthRow { label: "Tor"; state: Lamps.tor; tone: Lamps.tor-tone; }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        HealthRow { label: "Nostr"; state: Lamps.nostr; tone: Lamps.nostr-tone; }
+                    }
+                    if root.active: Btn { kind: outline; leading-icon: Icons.lock; text: @tr("Lock"); clicked => { root.lock(); } }
+                    Btn { kind: primary; text: @tr("Show personal data"); clicked => { root.reveal(); } }
+                }
+            }
+        }
+    }
+}

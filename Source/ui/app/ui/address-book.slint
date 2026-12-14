@@ -3,6 +3,7 @@
 // press on a name opens the conversation in the main window; «Add» opens
 // the main window's form for a contact. It belongs to the open wallet and
 // closes with it, as the conversations in windows of their own do.
+import { PrivacyNotice } from "privacy.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Settings, Find } from "theme.slint";
 import { Btn, BtnKind, BtnSize, CountBadge, Icon, Icons, IconBtn, Muted, Segmented, Segment } from "parts.slint";
@@ -24,6 +25,7 @@ export struct GoblinRow {
 }
 
 export component AddressBookWindow inherits Window {
+    in property <bool> private-screen;
     in property <[Contact]> contacts;
     callback chat(int);
     callback add();
@@ -71,238 +73,251 @@ export component AddressBookWindow inherits Window {
     min-width: 300px;
     min-height: 360px;
     default-font-family: Settings.font-family;
+    // Keep scrolling and text entry over a solid surface. Tint only the header.
     background: Theme.bg;
     private property <bool> narrow: root.width < 390px;
-    VerticalLayout {
-        x: 0px;
+    if Theme.instrument && !root.private-screen: Rectangle {
         y: 0px;
-        width: root.width;
-        height: root.height;
-        padding: root.narrow ? 12px : 18px;
-        spacing: 12px;
-        HorizontalLayout {
-            spacing: 10px;
-            if !root.narrow: VerticalLayout { alignment: center; Icon { sign: FlowSigns.people; size: 22px; tint: Theme.accent; } }
-            Text {
-                text: @tr("Address book"); color: Theme.text; font-size: root.narrow ? 17px : 20px;
-                font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide;
-            }
-            Btn { size: S; kind: primary; leading-icon: Icons.plus; text: @tr("Add"); accessible-label: @tr("Add a contact"); clicked => { root.add(); } }
-        }
-        Segmented {
-            Segment { row: 0; col: 0; text: @tr("Ours"); selected: root.section == 0; clicked => { root.section = 0; } }
-            Segment { row: 0; col: 1; text: "Goblin" + (root.goblins.length > 0 ? " · " + root.goblins.length : ""); selected: root.section == 1; clicked => { root.section = 1; } }
-        }
-        if root.section == 0: VerticalLayout {
-            spacing: 10px;
-            vertical-stretch: 1;
-            Field { hint: @tr("Find by name"); text <=> root.search; input-height: 42px; vertical-stretch: 0; }
-            HorizontalLayout {
-                spacing: 8px;
-                Btn { size: S; leading-icon: root.narrow ? "" : FlowSigns.groups; text: @tr("Groups"); clicked => { root.groups(); } }
-                Btn {
-                    size: S; leading-icon: root.narrow ? "" : Icons.send;
-                    text: @tr("Chat requests") + (root.request-count > 0 ? " · " + root.request-count : "");
-                    kind: root.request-count > 0 ? BtnKind.tonal : BtnKind.outline;
-                    clicked => { root.requests(); }
+        height: book-header.height + (root.narrow ? 18px : 24px);
+        background: Theme.glass;
+    }
+    FocusScope {
+        visible: !root.private-screen;
+        enabled: !root.private-screen;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            padding: root.narrow ? 12px : 18px;
+            spacing: 12px;
+            book-header := HorizontalLayout {
+                spacing: 10px;
+                if !root.narrow: VerticalLayout { alignment: center; Icon { sign: FlowSigns.people; size: 22px; tint: Theme.accent; } }
+                Text {
+                    text: @tr("Address book"); color: Theme.text; font-size: root.narrow ? 17px : 20px;
+                    font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide;
                 }
+                Btn { size: S; kind: primary; leading-icon: Icons.plus; text: @tr("Add"); accessible-label: @tr("Add a contact"); clicked => { root.add(); } }
             }
-            // One scroll area: short contact lists no longer reserve half of the window.
-            ScrollView {
+            Segmented {
+                Segment { row: 0; col: 0; text: @tr("Ours"); selected: root.section == 0; clicked => { root.section = 0; } }
+                Segment { row: 0; col: 1; text: "Goblin" + (root.goblins.length > 0 ? " · " + root.goblins.length : ""); selected: root.section == 1; clicked => { root.section = 1; } }
+            }
+            if root.section == 0: VerticalLayout {
+                spacing: 10px;
                 vertical-stretch: 1;
-                horizontal-scrollbar-policy: always-off;
-                VerticalLayout {
-                    spacing: 6px;
-                    padding-right: 8px;
-                    alignment: start;
-                    HorizontalLayout {
-                        spacing: 4px;
-                        Text {
-                            text: @tr("My contacts") + " · " + root.contacts.length; color: Theme.text;
-                            font-size: 14px; font-weight: 700; vertical-alignment: center;
-                            horizontal-stretch: 1; min-width: 0px; overflow: elide;
-                        }
-                        Btn { size: S; kind: BtnKind.text; text: @tr("All contacts"); clicked => { root.all(); } }
-                    }
-                    if root.contacts.length == 0: Muted { text: @tr("No contacts yet"); wrap: word-wrap; }
-                    for c[i] in root.contacts: Rectangle {
-                        private property <bool> matches: root.search == "" || Find.matches(c.name, root.search);
-                        visible: self.matches;
-                        height: self.matches ? 60px : 0px;
-                        // 0.5.3 (D2): as in Лента's list of people
-                        border-radius: Theme.corner(12px);
-                        background: row-touch.has-hover ? Theme.soft : Theme.card;
-                        accessible-role: button;
-                        accessible-label: c.name;
-                        accessible-action-default => { root.chat(i); }
-                        row-touch := TouchArea { mouse-cursor: pointer; clicked => { root.chat(i); } }
-                        if self.matches: HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
-                            spacing: 12px;
-                            VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 36px; } }
-                            VerticalLayout {
-                                alignment: center;
-                                horizontal-stretch: 1;
-                                min-width: 0px;
-                                Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-                                if c.last != "": Text { text: c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
-                                if c.last == "": ContactState { c: c; show-tick: true; font-size: 12px; min-width: 0px; }
-                            }
-                            if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
-                        }
-                    }
-
-                    Rectangle { height: 10px; }
-                    Rectangle { height: 1px; background: Theme.line; }
-                    HorizontalLayout {
-                        spacing: 4px;
-                        Text {
-                            text: @tr("Find people"); color: Theme.text; font-size: 14px; font-weight: 700;
-                            vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide;
-                        }
-                        if root.board-on && !root.narrow: Btn {
-                            size: S; kind: BtnKind.text; link-arrow: false; leading-icon: Icons.retry;
-                            text: @tr("Ask the relays again");
-                            enabled: root.board-wait == ""; busy: root.asking; busy-text: @tr("Asking the relays…");
-                            clicked => { root.ask(); }
-                        }
-                        if root.board-on && root.narrow: IconBtn {
-                            sign: Icons.retry; says: @tr("Ask the relays again"); enabled: !root.asking && root.board-wait == "";
-                            clicked => { root.ask(); }
-                        }
-                    }
-                    if root.board-on && root.board-wait != "": Muted { text: root.board-wait; wrap: word-wrap; }
-                    if !root.board-on: VerticalLayout {
-                        spacing: 8px;
-                        Muted { text: @tr("People who want to be found publish their contact on the board. Turn the board on to see them."); wrap: word-wrap; }
-                        Btn { size: S; leading-icon: FlowSigns.board; text: @tr("Board"); clicked => { root.board(); } }
-                    }
-                    if root.board-on && !root.own-published: Btn {
-                        size: S; kind: tonal; leading-icon: Icons.relay;
-                        text: @tr("Publish my contact"); enabled: root.board-wait == "";
-                        clicked => { root.publish(); }
-                    }
-                    if root.board-on && root.people.length == 0 && root.board-wait == "": Muted {
-                        text: root.board-ready ? @tr("No one on the board yet.") : @tr("The board is starting…"); wrap: word-wrap;
-                    }
-                    for p in root.people: Rectangle {
-                        private property <bool> matches: root.search == "" || Find.matches(p.title + " " + p.description, root.search);
-                        visible: self.matches;
-                        height: self.matches ? 62px : 0px;
-                        border-radius: Theme.corner(12px);
-                        background: person-touch.has-hover ? Theme.soft : Theme.card;
-                        person-touch := TouchArea { mouse-cursor: pointer; }
-                        if self.matches: HorizontalLayout {
-                            padding: 8px;
-                            spacing: 12px;
-                            VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.soft; Icon { x: 8px; y: 8px; sign: Icons.person; size: 20px; tint: Theme.accent; } } }
-                            VerticalLayout {
-                                alignment: center;
-                                horizontal-stretch: 1;
-                                min-width: 0px;
-                                Text { text: p.own ? p.title + " · " + @tr("you") : p.title; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-                                if p.description != "": Text { text: p.description; color: Theme.muted; font-size: 12px; overflow: elide; wrap: no-wrap; }
-                            }
-                            if !p.own: VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.tonal; text: @tr("Connect"); enabled: root.board-ready; clicked => { root.connect(p.id, p.title); } } }
-                        }
-                    }
-                }
-            }
-            if root.board-on: HorizontalLayout {
-                spacing: 8px;
-                Icon { sign: Icons.shield; tint: Theme.muted; }
-                Muted { text: @tr("No one checks who is behind a name: compare the check words before you pay."); font-size: 12px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
-            }
-        }
-        if root.section == 1: VerticalLayout {
-            spacing: 10px;
-            vertical-stretch: 1;
-            Text { text: @tr("Goblin users go by a name: alice, or alice@domain for another name service. The wallet asks the name service through Tor which key stands behind it."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-            HorizontalLayout {
-                spacing: 8px;
-                Field {
-                    label: ""; hint: @tr("alice or alice@goblin.st"); text <=> root.goblin-query;
-                    horizontal-stretch: 1; plain: true; enabled: !root.goblin-busy;
-                    filter-edit(value) => {
-                        root.found-key = "";
-                        if value.character-count <= 320 { root.last-query = value; }
-                        return root.last-query;
-                    }
-                    accepted => { if !root.goblin-busy && root.goblin-query != "" { root.goblin-find(root.goblin-query); } }
-                }
-                VerticalLayout { alignment: center; Btn { kind: BtnKind.primary; busy: root.goblin-busy; busy-text: @tr("Asking…"); leading-icon: "M 16 16 L 20 20 M 18 11 C 18 14.9 14.9 18 11 18 C 7.1 18 4 14.9 4 11 C 4 7.1 7.1 4 11 4 C 14.9 4 18 7.1 18 11 Z"; text: @tr("Find"); enabled: root.goblin-query != ""; clicked => { root.goblin-find(root.goblin-query); } } }
-            }
-            if root.goblin-busy: Muted { text: @tr("Through a Tor of its own: the first search can take up to a minute."); font-size: 12px; wrap: word-wrap; }
-            if root.goblin-note != "": Text { text: root.goblin-note; color: root.goblin-note-warn ? Theme.warn : Theme.muted; font-size: 12px; wrap: word-wrap; }
-            // what was found
-            if root.found-key != "": Rectangle {
-                border-radius: Theme.corner(14px);
-                background: Theme.card;
-                border-width: 1px;
-                border-color: Theme.accent.with-alpha(0.5);
-                VerticalLayout {
-                    padding: 12px;
+                Field { hint: @tr("Find by name"); text <=> root.search; input-height: 42px; vertical-stretch: 0; }
+                HorizontalLayout {
                     spacing: 8px;
-                    HorizontalLayout {
-                        spacing: 12px;
-                        Rectangle { width: 40px; height: 40px; border-radius: 20px; background: Theme.soft; Text { text: "G"; color: Theme.accent; font-size: 17px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; } }
-                        VerticalLayout {
-                            alignment: center;
-                            horizontal-stretch: 1;
-                            min-width: 0px;
-                            Text { text: root.found-name; color: Theme.text; font-size: 15px; font-weight: 700; overflow: elide; }
-                            Text { text: root.found-key; color: Theme.muted; font-size: 11px; font-family: "DejaVu Sans Mono"; overflow: elide; }
-                        }
-                    }
-                    Text { text: root.found-relays > 0 ? @tr("The name service also names the relays this key reads: {}.", root.found-relays) : @tr("The name service names no relays for this key."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-                    Text { text: @tr("Whoever holds the domain decides whom the name points to. The wallet keeps the key; compare the six check words before you pay."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
-                    HorizontalLayout {
-                        alignment: start;
-                        if !root.found-known: Btn { kind: BtnKind.primary; size: BtnSize.S; leading-icon: Icons.plus; text: @tr("Add to contacts"); enabled: !root.goblin-busy; clicked => { root.goblin-add(); } }
-                        if root.found-known: Text { text: @tr("Already in your contacts."); color: Theme.state-ok; font-size: 12px; vertical-alignment: center; }
+                    Btn { size: S; leading-icon: root.narrow ? "" : FlowSigns.groups; text: @tr("Groups"); clicked => { root.groups(); } }
+                    Btn {
+                        size: S; leading-icon: root.narrow ? "" : Icons.send;
+                        text: @tr("Chat requests") + (root.request-count > 0 ? " · " + root.request-count : "");
+                        kind: root.request-count > 0 ? BtnKind.tonal : BtnKind.outline;
+                        clicked => { root.requests(); }
                     }
                 }
-            }
-            // the contacts that came by a Goblin name
-            Text { text: @tr("By a Goblin name") + " · " + root.goblins.length; color: Theme.muted; font-size: 12px; font-weight: 600; }
-            if root.goblins.length == 0: Muted { text: @tr("No contacts by a Goblin name yet."); font-size: 12px; }
-            if root.goblins.length > 0: ScrollView {
-                vertical-stretch: 1;
-                horizontal-scrollbar-policy: always-off;
-                VerticalLayout {
-                    spacing: 4px;
-                    alignment: start;
-                    for g[i] in root.goblins: Rectangle {
-                        height: 56px;
-                        border-radius: 12px;
-                        background: goblin-touch.has-hover ? Theme.card : transparent;
-                        accessible-role: button;
-                        accessible-label: g.name;
-                        accessible-action-default => { if g.index >= 0 { root.chat(g.index); } }
-                        goblin-touch := TouchArea { mouse-cursor: pointer; clicked => { if g.index >= 0 { root.chat(g.index); } } }
+                // One scroll area: short contact lists no longer reserve half of the window.
+                ScrollView {
+                    vertical-stretch: 1;
+                    horizontal-scrollbar-policy: always-off;
+                    VerticalLayout {
+                        spacing: 6px;
+                        padding-right: 8px;
+                        alignment: start;
                         HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
+                            spacing: 4px;
+                            Text {
+                                text: @tr("My contacts") + " · " + root.contacts.length; color: Theme.text;
+                                font-size: 14px; font-weight: 700; vertical-alignment: center;
+                                horizontal-stretch: 1; min-width: 0px; overflow: elide;
+                            }
+                            Btn { size: S; kind: BtnKind.text; text: @tr("All contacts"); clicked => { root.all(); } }
+                        }
+                        if root.contacts.length == 0: Muted { text: @tr("No contacts yet"); wrap: word-wrap; }
+                        for c[i] in root.contacts: Rectangle {
+                            private property <bool> matches: root.search == "" || Find.matches(c.name, root.search);
+                            visible: self.matches;
+                            height: self.matches ? 60px : 0px;
+                            // 0.5.3 (D2): as in Лента's list of people
+                            border-radius: Theme.corner(12px);
+                            background: row-touch.has-hover ? Theme.soft : Theme.card;
+                            accessible-role: button;
+                            accessible-label: c.name;
+                            accessible-action-default => { root.chat(i); }
+                            row-touch := TouchArea { mouse-cursor: pointer; clicked => { root.chat(i); } }
+                            if self.matches: HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 12px;
+                                VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 36px; } }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    min-width: 0px;
+                                    Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                                    if c.last != "": Text { text: c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
+                                    if c.last == "": ContactState { c: c; show-tick: true; font-size: 12px; min-width: 0px; }
+                                }
+                                if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
+                            }
+                        }
+
+                        Rectangle { height: 10px; }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Text {
+                                text: @tr("Find people"); color: Theme.text; font-size: 14px; font-weight: 700;
+                                vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide;
+                            }
+                            if root.board-on && !root.narrow: Btn {
+                                size: S; kind: BtnKind.text; link-arrow: false; leading-icon: Icons.retry;
+                                text: @tr("Ask the relays again");
+                                enabled: root.board-wait == ""; busy: root.asking; busy-text: @tr("Asking the relays…");
+                                clicked => { root.ask(); }
+                            }
+                            if root.board-on && root.narrow: IconBtn {
+                                sign: Icons.retry; says: @tr("Ask the relays again"); enabled: !root.asking && root.board-wait == "";
+                                clicked => { root.ask(); }
+                            }
+                        }
+                        if root.board-on && root.board-wait != "": Muted { text: root.board-wait; wrap: word-wrap; }
+                        if !root.board-on: VerticalLayout {
+                            spacing: 8px;
+                            Muted { text: @tr("People who want to be found publish their contact on the board. Turn the board on to see them."); wrap: word-wrap; }
+                            Btn { size: S; leading-icon: FlowSigns.board; text: @tr("Board"); clicked => { root.board(); } }
+                        }
+                        if root.board-on && !root.own-published: Btn {
+                            size: S; kind: tonal; leading-icon: Icons.relay;
+                            text: @tr("Publish my contact"); enabled: root.board-wait == "";
+                            clicked => { root.publish(); }
+                        }
+                        if root.board-on && root.people.length == 0 && root.board-wait == "": Muted {
+                            text: root.board-ready ? @tr("No one on the board yet.") : @tr("The board is starting…"); wrap: word-wrap;
+                        }
+                        for p in root.people: Rectangle {
+                            private property <bool> matches: root.search == "" || Find.matches(p.title + " " + p.description, root.search);
+                            visible: self.matches;
+                            height: self.matches ? 62px : 0px;
+                            border-radius: Theme.corner(12px);
+                            background: person-touch.has-hover ? Theme.soft : Theme.card;
+                            person-touch := TouchArea { mouse-cursor: pointer; }
+                            if self.matches: HorizontalLayout {
+                                padding: 8px;
+                                spacing: 12px;
+                                VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.soft; Icon { x: 8px; y: 8px; sign: Icons.person; size: 20px; tint: Theme.accent; } } }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    min-width: 0px;
+                                    Text { text: p.own ? p.title + " · " + @tr("you") : p.title; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                                    if p.description != "": Text { text: p.description; color: Theme.muted; font-size: 12px; overflow: elide; wrap: no-wrap; }
+                                }
+                                if !p.own: VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.tonal; text: @tr("Connect"); enabled: root.board-ready; clicked => { root.connect(p.id, p.title); } } }
+                            }
+                        }
+                    }
+                }
+                if root.board-on: HorizontalLayout {
+                    spacing: 8px;
+                    Icon { sign: Icons.shield; tint: Theme.muted; }
+                    Muted { text: @tr("No one checks who is behind a name: compare the check words before you pay."); font-size: 12px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
+                }
+            }
+            if root.section == 1: VerticalLayout {
+                spacing: 10px;
+                vertical-stretch: 1;
+                Text { text: @tr("Goblin users go by a name: alice, or alice@domain for another name service. The wallet asks the name service through Tor which key stands behind it."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Field {
+                        label: ""; hint: @tr("alice or alice@goblin.st"); text <=> root.goblin-query;
+                        horizontal-stretch: 1; plain: true; enabled: !root.goblin-busy;
+                        filter-edit(value) => {
+                            root.found-key = "";
+                            if value.character-count <= 320 { root.last-query = value; }
+                            return root.last-query;
+                        }
+                        accepted => { if !root.goblin-busy && root.goblin-query != "" { root.goblin-find(root.goblin-query); } }
+                    }
+                    VerticalLayout { alignment: center; Btn { kind: BtnKind.primary; busy: root.goblin-busy; busy-text: @tr("Asking…"); leading-icon: "M 16 16 L 20 20 M 18 11 C 18 14.9 14.9 18 11 18 C 7.1 18 4 14.9 4 11 C 4 7.1 7.1 4 11 4 C 14.9 4 18 7.1 18 11 Z"; text: @tr("Find"); enabled: root.goblin-query != ""; clicked => { root.goblin-find(root.goblin-query); } } }
+                }
+                if root.goblin-busy: Muted { text: @tr("Through a Tor of its own: the first search can take up to a minute."); font-size: 12px; wrap: word-wrap; }
+                if root.goblin-note != "": Text { text: root.goblin-note; color: root.goblin-note-warn ? Theme.warn : Theme.muted; font-size: 12px; wrap: word-wrap; }
+                // what was found
+                if root.found-key != "": Rectangle {
+                    border-radius: Theme.corner(14px);
+                    background: Theme.card;
+                    border-width: 1px;
+                    border-color: Theme.accent.with-alpha(0.5);
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+                        HorizontalLayout {
                             spacing: 12px;
-                            VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.soft; Text { text: "G"; color: Theme.accent; font-size: 15px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; } } }
+                            Rectangle { width: 40px; height: 40px; border-radius: 20px; background: Theme.soft; Text { text: "G"; color: Theme.accent; font-size: 17px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; } }
                             VerticalLayout {
                                 alignment: center;
                                 horizontal-stretch: 1;
                                 min-width: 0px;
-                                Text { text: g.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-                                Text {
-                                    text: g.state == "changed" ? @tr("The name now points to another key: do not pay before you compare") : g.ident + (g.when != "" ? " · " + g.when : "");
-                                    color: g.state == "changed" ? Theme.warn : Theme.muted;
-                                    font-size: 12px;
-                                    overflow: elide;
-                                }
+                                Text { text: root.found-name; color: Theme.text; font-size: 15px; font-weight: 700; overflow: elide; }
+                                Text { text: root.found-key; color: Theme.muted; font-size: 11px; font-family: "DejaVu Sans Mono"; overflow: elide; }
                             }
-                            VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.text; link-arrow: false; text: @tr("Check the name"); enabled: !root.goblin-busy; clicked => { root.goblin-check(i); } } }
+                        }
+                        Text { text: root.found-relays > 0 ? @tr("The name service also names the relays this key reads: {}.", root.found-relays) : @tr("The name service names no relays for this key."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                        Text { text: @tr("Whoever holds the domain decides whom the name points to. The wallet keeps the key; compare the six check words before you pay."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+                        HorizontalLayout {
+                            alignment: start;
+                            if !root.found-known: Btn { kind: BtnKind.primary; size: BtnSize.S; leading-icon: Icons.plus; text: @tr("Add to contacts"); enabled: !root.goblin-busy; clicked => { root.goblin-add(); } }
+                            if root.found-known: Text { text: @tr("Already in your contacts."); color: Theme.state-ok; font-size: 12px; vertical-alignment: center; }
+                        }
+                    }
+                }
+                // the contacts that came by a Goblin name
+                Text { text: @tr("By a Goblin name") + " · " + root.goblins.length; color: Theme.muted; font-size: 12px; font-weight: 600; }
+                if root.goblins.length == 0: Muted { text: @tr("No contacts by a Goblin name yet."); font-size: 12px; }
+                if root.goblins.length > 0: ScrollView {
+                    vertical-stretch: 1;
+                    horizontal-scrollbar-policy: always-off;
+                    VerticalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        for g[i] in root.goblins: Rectangle {
+                            height: 56px;
+                            border-radius: 12px;
+                            background: goblin-touch.has-hover ? Theme.card : transparent;
+                            accessible-role: button;
+                            accessible-label: g.name;
+                            accessible-action-default => { if g.index >= 0 { root.chat(g.index); } }
+                            goblin-touch := TouchArea { mouse-cursor: pointer; clicked => { if g.index >= 0 { root.chat(g.index); } } }
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 12px;
+                                VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.soft; Text { text: "G"; color: Theme.accent; font-size: 15px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; } } }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    min-width: 0px;
+                                    Text { text: g.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                                    Text {
+                                        text: g.state == "changed" ? @tr("The name now points to another key: do not pay before you compare") : g.ident + (g.when != "" ? " · " + g.when : "");
+                                        color: g.state == "changed" ? Theme.warn : Theme.muted;
+                                        font-size: 12px;
+                                        overflow: elide;
+                                    }
+                                }
+                                VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.text; link-arrow: false; text: @tr("Check the name"); enabled: !root.goblin-busy; clicked => { root.goblin-check(i); } } }
+                            }
                         }
                     }
                 }
             }
         }
     }
+    if root.private-screen: PrivacyNotice {}
 }

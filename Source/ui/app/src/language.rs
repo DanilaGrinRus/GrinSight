@@ -67,6 +67,7 @@ mod tests {
         crate::wire_settings(&app, Some(path.clone()));
         assert!(app.global::<Settings>().get_choose_language());
         assert!(!path.exists());
+        assert_eq!(app.global::<crate::Theme>().get_tint(), crate::ui::Tint::Honey);
         for code in CODES {
             let settings = app.global::<Settings>();
             settings.set_choose_language(true);
@@ -104,6 +105,25 @@ mod tests {
         let iced = App::new()?;
         crate::wire_settings(&iced, Some(path.clone()));
         assert_eq!(iced.global::<crate::Theme>().get_tint(), crate::ui::Tint::Cyan);
+        for layout in ["instrument", "flow"] {
+            std::fs::write(&path, format!("interface={layout}\n"))?;
+            let fresh = App::new()?;
+            crate::wire_settings(&fresh, Some(path.clone()));
+            let palette = fresh.global::<crate::Theme>();
+            assert_eq!(palette.get_tint(), crate::ui::Tint::Honey);
+            for (tint, name, _) in crate::card_tests::PALETTES {
+                palette.set_tint(tint);
+                assert!(fresh.global::<Settings>().invoke_save());
+                let again = App::new()?;
+                crate::wire_settings(&again, Some(path.clone()));
+                assert_eq!(again.global::<crate::Theme>().get_tint(), tint);
+                let saved = format!("tint={name}");
+                assert!(crate::backup_settings(&again).contains(&saved));
+                palette.set_tint(if tint == crate::ui::Tint::Honey { crate::ui::Tint::Mono } else { crate::ui::Tint::Honey });
+                assert_eq!(crate::restore_settings(&fresh, &[saved]), 1);
+                assert_eq!(palette.get_tint(), tint);
+            }
+        }
         Ok(())
     }
 }

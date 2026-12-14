@@ -39,7 +39,7 @@
           tag: j.tag_name,
           url: j.html_url,
           assets: (j.assets || []).map(function (a) {
-            return { name: a.name, url: a.browser_download_url, size: a.size, digest: a.digest || null };
+            return { name: a.name, url: a.browser_download_url, size: a.size };
           })
         };
         remember(data);
@@ -61,11 +61,6 @@
   function mb(bytes) {
     var v = (bytes / 1048576).toFixed(1);
     return ru ? v.replace('.', ',') + ' МБ' : v + ' MB';
-  }
-
-  function shortHash(digest) {
-    var h = String(digest).replace(/^sha256:/, '');
-    return /^[0-9a-f]{64}$/.test(h) ? 'sha256 ' + h.slice(0, 8) + '…' + h.slice(-6) : null;
   }
 
   function apply(rel) {
@@ -99,16 +94,11 @@
     });
 
     document.querySelectorAll('.file-meta').forEach(function (fm) {
-      var card = fm.parentElement, link = card && card.querySelector('a[href]');
+      var link = fm.closest('a[href]');
       var asset = link && assetFor.get(link);
       if (!asset) return;
       var size = fm.querySelector('span');
-      if (size) size.textContent = mb(asset.size);
-      var hash = fm.querySelector('.hash');
-      if (hash) {
-        hash.textContent = (asset.digest && shortHash(asset.digest)) ||
-          (ru ? 'sha256 — в SHA256SUMS.txt' : 'sha256 — see SHA256SUMS.txt');
-      }
+      if (size) size.textContent = asset.size >= 1048576 ? mb(asset.size) : asset.size + (ru ? ' Б' : ' B');
     });
 
     document.querySelectorAll('[data-release-version]').forEach(function (el) {
@@ -118,7 +108,11 @@
     document.querySelectorAll('meta[name="description"],meta[property="og:title"],meta[property="og:description"]').forEach(function (el) {
       el.setAttribute('content', el.getAttribute('content').replace(baked, ver));
     });
+    // The bundled hashes were checked against the original signed manifest.
+    document.querySelectorAll('[data-sha]').forEach(function (el) { el.removeAttribute('data-sha'); });
+    document.querySelectorAll('.intro .version').forEach(function (a) { a.href = releaseUrl; });
     meta.setAttribute('content', ver);
+    document.dispatchEvent(new Event('releasechange'));
   }
 
   function start() { load().then(apply).catch(function () { /* keep the static release */ }); }

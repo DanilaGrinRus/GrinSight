@@ -209,6 +209,7 @@ fn open_board(app: &App, people: bool) {
 
 /// Opens the window, or shows it again; `false` if none can be made here.
 pub(crate) fn open(app: &App) -> bool {
+    if app.get_private_screen() { return false; }
     if PARENT.with_borrow(Option::is_some) { return true; }
     let shown = OPEN.with_borrow(|o| o.as_ref().map(|w| {
         sync_look(app, w);
@@ -437,8 +438,14 @@ fn visible_book() -> Option<AddressBookWindow> {
     OPEN.with_borrow(|o| o.as_ref().filter(|w| w.window().is_visible()).map(ComponentHandle::clone_strong))
 }
 
+pub(super) fn cover(hidden: bool) {
+    OPEN.with_borrow(|book| {
+        if let Some(window) = book { window.set_private_screen(hidden); }
+    });
+}
+
 fn occupied(app: &App) -> bool {
-    !matches!(app.get_page(), 1 | 4 | 5) || app.get_sheet() != 0
+    app.get_private_screen() || !matches!(app.get_page(), 1 | 4 | 5) || app.get_sheet() != 0
         || app.global::<crate::ui::NewWallet>().get_open()
         || app.global::<ChatRequests>().get_open() || app.global::<Groups>().get_open()
 }
@@ -642,6 +649,14 @@ mod tests {
         };
         book.set_section(1);
         book.set_goblin_query("alice".into());
+        super::super::modules_apart::wire(&app);
+        app.invoke_cover(true);
+        settle();
+        assert!(book.get_private_screen() && !open(&app));
+        app.invoke_cover(false);
+        settle();
+        assert!(!book.get_private_screen());
+        assert_eq!(book.get_goblin_query(), "alice");
         for page in [1, 4, 5] {
             app.set_page(page);
             assert!(book.window().is_visible());

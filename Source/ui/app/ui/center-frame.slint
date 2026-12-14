@@ -1,0 +1,108 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Back, Help } from "theme.slint";
+import { Btn, Icon, Icons } from "parts.slint";
+import { SyncRow } from "app-types.slint";
+import { CenterHeader } from "center-header.slint";
+
+// Only the body scrolls. Keep navigation and the latest check result reachable.
+export component CenterFrame inherits Rectangle {
+    in property <int> tab;
+    in property <bool> masked;
+    in property <bool> checks;
+    in property <string> help-title;
+    in property <string> help-text;
+    in property <string> readiness;
+    in property <bool> ready;
+    in property <[SyncRow]> stages;
+    out property <length> map-room: body.visible-height - 82px;
+    callback navigate(int);
+    callback toggle-mask();
+    callback go-back();
+    callback close();
+    callback setup();
+    callback details();
+    private property <int> serial;
+    private property <int> ask: Back.ask;
+    private property <int> go: Back.go;
+    init => { Back.serial += 1; root.serial = Back.serial; }
+    changed ask => { if root.serial > Back.claim { Back.claim = root.serial; } }
+    changed go => { if Back.chosen == root.serial { root.go-back(); } }
+    public function scroll-top() { body.content-y = 0px; }
+    changed tab => { body.content-y = 0px; }
+    changed checks => { body.content-y = 0px; }
+    background: Theme.backdrop;
+    TouchArea {}
+    bar := CenterHeader {
+        y: 0px;
+        width: root.width;
+        height: self.preferred-height;
+        tab: root.tab;
+        masked: root.masked;
+        navigate(i) => { root.navigate(i); }
+        toggle-mask => { root.toggle-mask(); }
+        back => { root.go-back(); }
+        close => { root.close(); }
+        setup => { root.setup(); }
+        help => { Help.title = root.help-title; Help.text = root.help-text; Help.open = true; }
+    }
+    body := ScrollView {
+        y: bar.height;
+        width: root.width;
+        height: max(0px, root.height - bar.height - strip.height);
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, inner.preferred-height);
+        inner := VerticalLayout {
+            y: 0px;
+            width: body.visible-width;
+            height: self.preferred-height;
+            padding-top: root.width < 700px ? 10px : 16px;
+            padding-bottom: 12px;
+            padding-left: max(root.width < 700px ? 12px : 24px, (body.visible-width - 1420px)/2);
+            padding-right: self.padding-left;
+            spacing: 10px;
+            @children
+        }
+    }
+    strip := Rectangle {
+        height: root.tab != 0 ? 0px : root.width < 820px ? 54px : 70px;
+        visible: root.tab == 0;
+        y: root.height - self.height;
+        width: root.width;
+        background: Theme.glass;
+        Rectangle { y: 0px; height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            padding-left: root.width < 700px ? 12px : 24px;
+            padding-right: self.padding-left;
+            spacing: 10px;
+            VerticalLayout { alignment: center; Icon { size: 21px; tint: root.ready ? Theme.state-ok : Theme.state-busy;
+                sign: root.ready ? "M 21 12 A 9 9 0 1 1 3 12 A 9 9 0 1 1 21 12 M 8 12 L 11 15 L 16 9" : Icons.spinner;
+            } }
+            Text {
+                text: root.readiness;
+                font-size: 15px; font-weight: 600; color: root.ready ? Theme.state-ok : Theme.text;
+                vertical-alignment: center; overflow: elide; min-width: 0px;
+                max-width: root.width < 820px ? root.width : 210px;
+            }
+            if root.width >= 820px: HorizontalLayout {
+                spacing: 10px;
+                horizontal-stretch: 1;
+                for stage in root.stages: HorizontalLayout {
+                    spacing: 6px;
+                    VerticalLayout { alignment: center; Rectangle { height: 1px; background: Theme.line; min-width: 4px; horizontal-stretch: 1; } }
+                    Text {
+                        text: stage.tone == 1 ? "✓" : stage.tone == 2 ? "!" : "○";
+                        font-size: 14px; vertical-alignment: center;
+                        color: stage.tone == 1 ? Theme.state-ok : stage.tone == 2 ? Theme.warn : Theme.muted;
+                    }
+                    Text { text: stage.label; min-width: 0px; font-size: 13px; overflow: elide; color: Theme.text; vertical-alignment: center; }
+                }
+            }
+            VerticalLayout { alignment: center;
+                Btn { text: root.checks ? @tr("Map") : @tr("All checks"); size: S; kind: text;
+                    clicked => { root.details(); }
+                }
+            }
+        }
+    }
+}

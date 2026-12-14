@@ -1,0 +1,491 @@
+import { Switch, SwitchRow } from "setting-rows.slint";
+import { Theme, Device, Settings, Lamps } from "theme.slint";
+import { Btn, Icon, Icons, IconBtn, Muted, Segmented, Segment } from "parts.slint";
+import { Sheet, TextBox, Field, WalletCheckBox } from "flows.slint";
+import { ConnectionCheck } from "connection.slint";
+
+export struct BearRelay {
+    url: string, pay: int, chat: int, enabled: bool, state: int, ms: int,
+}
+export global BearTransport {
+    callback load-bridges();
+    callback measure-bridge(int, string, int);
+    in-out property <int> priority: -1;
+    in property <int> testing: -1;
+    in property <string> timing;
+    callback apply-bridges(int, string);
+    pure callback bridge-list(int, string) -> [string];
+    callback edit-bridge(int, string, int, bool) -> string;
+    in-out property <int> mode;
+    in-out property <string> own;
+    in property <string> active;
+    in property <bool> helper;
+    in-out property <string> notice;
+    in property <[BearRelay]> relays;
+    callback load-relays(string, string);
+    callback edit-relay(int, int, string) -> bool;
+    callback save-relays(string, int, string, bool) -> bool;
+    callback measure();
+    in property <bool> measuring;
+    in property <string> result;
+}
+
+component SectionLabel inherits Text {
+    color: Theme.text; font-weight: 700; font-size: 15px;
+    vertical-alignment: center; wrap: word-wrap;
+}
+global ServiceSigns {
+    out property <string> star: "M 12 2 L 15 9 L 22 9 L 17 14 L 18 21 L 12 18 L 6 21 L 7 14 L 2 9 L 9 9 Z";
+    out property <string> power: "M 12 2 V 12 M 6 5 A 9 9 0 1 0 18 5";
+}
+
+// Both the quick menu and the full editor use the host's Mode indices.
+component Methods inherits Rectangle {
+    in property <int> selected: -1;
+    callback choose(int);
+    background: Theme.card; border-width: 1px; border-color: Theme.line; border-radius: 13px;
+    VerticalLayout {
+        padding: 2px;
+        for method[i] in [4, 1, 2, 0, 3]: row-item := Rectangle {
+            private property <bool> chosen: root.selected == method;
+            private property <color> violet: #bc9aff;
+            private property <string> title: method == 4 ? "WebTunnel" : method == 1 ? "obfs4" : method == 2 ? "Snowflake" : method == 0 ? @tr("No bridge") : @tr("My bridges");
+            height: max(58px, labels.preferred-height + 14px);
+            background: chosen ? violet.with-alpha(0.12) : hit.has-hover || focus.has-focus ? Theme.soft : transparent;
+            border-radius: 10px;
+            accessible-role: button;
+            accessible-label: title;
+            accessible-action-default => { root.choose(method); }
+            if i > 0: Rectangle { y: 0px; height: 1px; background: Theme.line; }
+            Icon {
+                x: 13px; y: (parent.height - self.height) / 2; size: 19px;
+                sign: method == 1 ? Icons.shield : method == 3 ? Icons.bridge : method == 0 ? "M 4 12 H 20 M 13 5 L 20 12 L 13 19" :
+                    method == 2 ? "M 12 2 V 22 M 3 7 L 21 17 M 3 17 L 21 7 M 9 4 L 12 7 L 15 4 M 9 20 L 12 17 L 15 20" :
+                    "M 22 12 A 10 10 0 1 1 2 12 A 10 10 0 1 1 22 12 M 2 12 H 22 M 12 2 Q 3 12 12 22 Q 21 12 12 2";
+                tint: parent.chosen ? parent.violet : Theme.muted;
+            }
+            labels := VerticalLayout {
+                x: 44px; width: max(0px, parent.width - 78px); alignment: center; spacing: 3px;
+                Text { text: row-item.title; font-size: 15px; font-weight: 600; color: row-item.chosen ? row-item.violet : Theme.text; wrap: word-wrap; }
+                Muted { font-size: 12px; wrap: word-wrap; text: method == 4 ? @tr("Saved and new bridges") : method == 1 ? @tr("Built-in bridges") : method == 2 ? @tr("Automatic selection") : method == 0 ? @tr("Connect directly to Tor") : @tr("Add or edit bridges"); }
+            }
+            if row-item.chosen: Icon { size: 18px; x: parent.width - 29px; y: (parent.height - self.height)/2; sign: Icons.tick; tint: row-item.violet; }
+            focus := FocusScope { key-pressed(event) => {
+                if event.text == Key.Return || event.text == " " { root.choose(method); return accept; }
+                return reject;
+            } }
+            hit := TouchArea { mouse-cursor: pointer; clicked => { root.choose(method); } }
+        }
+    }
+}
+
+export component TorMenu inherits Sheet {
+    in property <bool> on;
+    callback automatic();
+    callback manual(int);
+    callback disable();
+    private property <bool> expanded;
+    private property <bool> confirm;
+    title: root.on ? "Tor" : @tr("Turn Tor on");
+    card-width: 412px;
+    close-icon: true;
+    if !root.confirm: VerticalLayout {
+        spacing: 9px;
+        if ConnectionCheck.available: auto-connect := Btn {
+            text: @tr("Automatically"); kind: primary; leading-icon: Icons.retry;
+            enabled: !ConnectionCheck.busy && !ConnectionCheck.webtunnel-busy;
+            clicked => { root.automatic(); }
+        }
+        manual-connect := Btn {
+            text: @tr("Choose manually");
+            leading-icon: root.expanded ? "M 5 16 L 12 9 L 19 16" : "M 5 9 L 12 16 L 19 9";
+            clicked => { root.expanded = !root.expanded; }
+        }
+        if root.expanded: Methods { choose(m) => { root.manual(m); } }
+        if root.on: Btn { size: S; text: @tr("Switch off") + " Tor"; kind: danger; enabled: !ConnectionCheck.busy;
+            clicked => { if ConnectionCheck.managed { root.disable(); } else { root.confirm = true; } }
+        }
+        if !root.on && !ConnectionCheck.available: Btn { kind: primary; text: @tr("Switch on"); clicked => { root.automatic(); } }
+    }
+    if root.confirm: VerticalLayout {
+        spacing: 10px;
+        Muted { text: @tr("Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."); color: Theme.warn; wrap: word-wrap; }
+        Btn { text: @tr("Switch off"); kind: danger; clicked => { root.disable(); } }
+    }
+}
+
+component ServiceToggle inherits Rectangle {
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <string> name;
+    callback toggle();
+    height: 42px; horizontal-stretch: 0;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-enabled: root.enabled;
+    accessible-label: root.name;
+    accessible-action-default => { if root.enabled { root.toggle(); } }
+    HorizontalLayout {
+        spacing: 10px;
+        Text { text: root.on ? @tr("On") : @tr("Off"); color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+        VerticalLayout { alignment: center; Switch { on: root.on; enabled: root.enabled; background: root.on ? Theme.state-ok : Theme.line-strong; } }
+    }
+    FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " { root.toggle(); return accept; }
+            return reject;
+        }
+    }
+    TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.toggle(); } }
+}
+
+export component BearBridges inherits VerticalLayout {
+    in property <bool> masked;
+    private property <string> custom;
+    private property <string> tunnel;
+    private property <bool> edit;
+    private property <int> mode: BearTransport.mode;
+    private property <bool> writable: root.mode == 3 || root.mode == 4;
+    spacing: 8px;
+    init => { BearTransport.load-bridges(); root.use-request(); }
+    function pick(next: int) {
+        if root.mode == next { return; }
+        if root.mode == 3 { root.custom = BearTransport.own; }
+        if root.mode == 4 { root.tunnel = BearTransport.own; }
+        BearTransport.priority = -1;
+        BearTransport.mode = next;
+        BearTransport.own = next == 3 ? root.custom : next == 4 ? root.tunnel : "";
+        if next == 4 && BearTransport.own == "" { BearTransport.own = ConnectionCheck.saved-webtunnel(""); }
+        BearTransport.notice = "";
+        root.edit = false;
+    }
+    in property <bool> on;
+    in-out property <int> requested: -1;
+    callback change-power();
+    callback reveal();
+    callback map();
+    private property <bool> wide: root.width >= 820px;
+    private property <bool> more;
+    private property <string> draft: BearTransport.own;
+    changed draft => { BearTransport.priority = -1; }
+    private property <[string]> lines: BearTransport.bridge-list(root.mode, BearTransport.own);
+    function use-request() {
+        if root.requested >= 0 {
+            root.pick(root.requested);
+            root.requested = -1;
+        }
+    }
+    changed requested => { root.use-request(); }
+    HorizontalLayout {
+        spacing: 10px;
+        SectionLabel { text: @tr("Tor bridges"); font-size: 18px; }
+        if root.wide && root.on: Muted { text: Lamps.tor; color: Lamps.tor-tone == 1 ? Theme.state-ok : Theme.muted; vertical-alignment: center; }
+        Rectangle { horizontal-stretch: 1; }
+        ServiceToggle { name: "Tor"; on: root.on; enabled: !ConnectionCheck.busy; toggle => { root.change-power(); } }
+    }
+    GridLayout {
+        spacing: root.wide ? 22px : 10px;
+        VerticalLayout {
+            row: 0; col: 0; spacing: 8px;
+            min-width: root.wide ? root.width * 0.33 : 0px;
+            max-width: root.wide ? root.width * 0.33 : root.width;
+            alignment: start;
+            SectionLabel { text: @tr("Connect to Tor"); min-height: 36px; }
+            Methods { selected: root.mode; choose(m) => { root.pick(m); } }
+        }
+        VerticalLayout {
+            row: root.wide ? 0 : 1; col: root.wide ? 1 : 0;
+            spacing: 8px; alignment: start; horizontal-stretch: 1;
+            GridLayout {
+                spacing: 6px;
+                SectionLabel { row: 0; col: 0; text: root.mode == 0 ? @tr("No bridge") : (root.writable ? @tr("My bridges") : @tr("Built-in bridges")) + " · " + root.lines.length; horizontal-stretch: 1; min-height: 36px; }
+                if root.writable: Btn {
+                    row: root.wide ? 0 : 1; col: root.wide ? 1 : 0; size: S; kind: text; link-arrow: false; wrap-label: true; elide-label: true;
+                    leading-icon: root.edit && !root.masked ? Icons.tick : Icons.plus;
+                    text: root.edit && !root.masked ? @tr("Done") : @tr("Add or edit bridges");
+                    clicked => { if root.masked { root.reveal(); root.edit = true; } else { root.edit = !root.edit; } }
+                }
+            }
+            if root.writable && root.edit && !root.masked: TextBox { label: @tr("My bridges"); hint: root.mode == 4 ? "webtunnel … url=https://…" : "obfs4 … cert=…"; text <=> BearTransport.own; box-height: 90px; }
+            if root.lines.length > 0: Rectangle {
+                background: Theme.card; border-radius: 12px; border-color: Theme.line; border-width: 1px;
+                VerticalLayout {
+                    padding-left: 10px; padding-right: 10px;
+                    for line[i] in root.lines: VerticalLayout {
+                        spacing: 6px; padding-bottom: 8px;
+                        if i > 0: Rectangle { height: 1px; background: Theme.line; }
+                        GridLayout {
+                            spacing: 6px; padding-top: 8px;
+                            HorizontalLayout {
+                                row: 0; col: 0; spacing: 8px; horizontal-stretch: 1;
+                                VerticalLayout { alignment: center; Icon { sign: BearTransport.priority == i ? Icons.tick : Icons.bridge; tint: #bc9aff; } }
+                                Text { text: root.masked ? "#" + (i + 1) + "  ••••" : line; font-family: "DejaVu Sans Mono"; font-weight: 600; font-size: 13px; color: Theme.text; min-width: 0px; wrap: char-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                            }
+                            if root.lines.length > 1: HorizontalLayout {
+                                row: root.wide ? 0 : 1; col: root.wide ? 1 : 0; alignment: start;
+                                Btn { wrap-label: true; elide-label: true; link-arrow: false; size: S; kind: text; text: @tr("Use only this bridge"); enabled: BearTransport.testing < 0;
+                                    clicked => {
+                                        BearTransport.own = BearTransport.edit-bridge(root.mode, BearTransport.own, i, false);
+                                        if !root.writable { BearTransport.mode = 3; }
+                                        BearTransport.notice = "";
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                row: root.wide ? 0 : 2; col: root.wide ? 2 : 0; spacing: 6px; alignment: end;
+                                Btn { text: @tr("Check"); size: S; busy: BearTransport.testing == i;
+                                    enabled: BearTransport.testing < 0 && !ConnectionCheck.busy && BearTransport.helper;
+                                    clicked => { BearTransport.measure-bridge(root.mode, BearTransport.own, i); } }
+                                if ConnectionCheck.managed: IconBtn {
+                                    says: @tr("Make first"); sign: ServiceSigns.star; ink: BearTransport.priority == i ? Theme.accent : Theme.muted;
+                                    enabled: BearTransport.testing < 0 && !ConnectionCheck.busy;
+                                    clicked => { BearTransport.priority = BearTransport.priority == i ? -1 : i; }
+                                }
+                                if root.writable: IconBtn { says: @tr("Delete"); sign: Icons.trash; enabled: !root.masked && BearTransport.testing < 0;
+                                    clicked => { BearTransport.own = BearTransport.edit-bridge(root.mode, BearTransport.own, i, true); } }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.mode == 4: VerticalLayout {
+                spacing: 6px;
+                GridLayout {
+                    spacing: 6px;
+                    Btn { row: 0; col: 0; wrap-label: true; size: S; leading-icon: Icons.ask; text: @tr("Get WebTunnel"); busy: ConnectionCheck.webtunnel-busy;
+                        enabled: ConnectionCheck.managed && !ConnectionCheck.busy;
+                        clicked => { ConnectionCheck.fetch-webtunnel(); } }
+                    if root.wide: Rectangle { row: 0; col: 2; horizontal-stretch: 1; }
+                    if ConnectionCheck.has-webtunnel: Btn { row: root.wide ? 0 : 1; col: root.wide ? 1 : 0; wrap-label: true; elide-label: true; size: S; text: @tr("Use saved bridges"); clicked => { BearTransport.own = ConnectionCheck.saved-webtunnel(BearTransport.own); } }
+                }
+                if ConnectionCheck.webtunnel-note != "": Muted { text: ConnectionCheck.webtunnel-note; wrap: word-wrap; }
+                WalletCheckBox { text: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)"); checked <=> ConnectionCheck.allow-bridge-download; }
+            }
+            if root.mode != 4 || root.lines.length == 0: Muted { text: root.mode == 0 ? @tr("Connect directly to Tor")
+                : root.mode == 4 ? @tr("Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project.")
+                : root.mode == 3 ? @tr("One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot.")
+                : @tr("Tor chooses from the built-in bridges. Select one to use it exclusively."); wrap: word-wrap; }
+            if root.writable && root.lines.length > 1: Muted { text: @tr("Selecting one bridge restricts the check to it. To keep the whole list, leave the choice to Tor."); wrap: word-wrap; }
+            if BearTransport.timing != "": Muted { text: BearTransport.timing; wrap: word-wrap; }
+            if BearTransport.priority >= 0: Muted { text: @tr("Try this bridge first, then the full list if it fails.") + "  ·  " + (BearTransport.priority + 1); wrap: word-wrap; }
+        }
+    }
+    if root.mode != 0 && !BearTransport.helper: Muted { color: Theme.warn; text: @tr("The Tor bridge helper (lyrebird) is missing from this build."); }
+    if BearTransport.notice != "": Muted { color: Theme.warn; text: BearTransport.notice; wrap: word-wrap; }
+    Rectangle { height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        alignment: start;
+        Btn { size: S; text: @tr("Advanced settings"); kind: text; leading-icon: Icons.settings; link-arrow: !root.more; clicked => { root.more = !root.more; } }
+    }
+    if root.more: VerticalLayout {
+        spacing: 8px;
+        Muted { text: root.masked ? @tr("Address hidden") : BearTransport.active; wrap: word-wrap; }
+        if ConnectionCheck.available: SwitchRow {
+            title: @tr("Start with bridges where Tor is blocked"); on: ConnectionCheck.blocked;
+            toggled(v) => { ConnectionCheck.choose(v, false); }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        spacing: 8px;
+        if root.wide: Muted { text: @tr("These settings apply to services using Tor."); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        Btn { size: S; kind: text; text: @tr("Map"); clicked => { root.map(); } }
+        check-method := Btn { wrap-label: true; leading-icon: Icons.retry;
+            kind: primary; text: ConnectionCheck.managed ? @tr("Check Tor") : @tr("Save");
+            enabled: BearTransport.testing < 0 && !ConnectionCheck.busy && !ConnectionCheck.webtunnel-busy && (root.mode == 0 || BearTransport.helper);
+            clicked => { BearTransport.apply-bridges(root.mode, BearTransport.own); }
+        }
+    }
+}
+
+component RoleBtn inherits Btn {
+    in property <bool> picked;
+    size: S; elide-label: true; wrap-label: true;
+    leading-icon: root.picked ? Icons.tick : "";
+    foreground: !root.enabled ? Theme.muted : root.picked ? #62dcd4 : Theme.text;
+    border-color: root.focused || root.hovered ? Theme.accent : root.picked ? #62dcd455 : Theme.line;
+    background: root.picked ? #62dcd414 : transparent;
+}
+
+export component BearRelays inherits VerticalLayout {
+    in property <bool> masked;
+    callback route();
+    callback groups();
+    private property <string> baseline;
+    private property <string> proxy;
+    private property <int> channel;
+    private property <bool> payments;
+    private property <bool> dirty;
+    spacing: 10px;
+    function reload() {
+        root.baseline = Settings.load-relay-route();
+        root.proxy = Settings.draft-chat-proxy;
+        root.channel = root.proxy != "" ? 2 : Settings.draft-direct-chat ? 1 : 0;
+        root.payments = Settings.draft-payments-without-tor;
+        BearTransport.load-relays(Settings.draft-payment-relay, Settings.draft-chat-relay);
+        root.dirty = false;
+    }
+    init => { root.reload(); }
+    function change-channel(next: int) {
+        if root.channel != next {
+            root.channel = next;
+            root.payments = false;
+            root.dirty = true;
+        }
+    }
+    function change(index: int, action: int) {
+        if BearTransport.edit-relay(index, action, "") { root.dirty = true; }
+    }
+    in property <bool> on;
+    callback change-power();
+    callback reveal();
+    private property <bool> adding;
+    private property <bool> choice;
+    private property <bool> confirm;
+    private property <bool> ask-direct;
+    private property <bool> wide: root.width >= 870px;
+    private property <bool> direct: ConnectionCheck.nostr-direct || ConnectionCheck.direct-active;
+    private property <bool> busy: ConnectionCheck.busy || BearTransport.measuring;
+    HorizontalLayout {
+        spacing: 10px;
+        SectionLabel { text: @tr("Nostr relays"); font-size: 18px; }
+        if root.wide && root.on: Muted { text: Lamps.nostr-tone == 1 ? @tr("Service ready") : Lamps.nostr; vertical-alignment: center; color: Lamps.nostr-tone == 1 ? Theme.state-ok : Theme.muted; }
+        Rectangle { horizontal-stretch: 1; }
+        ServiceToggle { name: "Nostr"; on: root.on; enabled: !root.busy && !root.dirty;
+            toggle => { root.confirm = !root.confirm; } }
+    }
+    if root.confirm: VerticalLayout {
+        spacing: 6px;
+        Muted { wrap: word-wrap; text: root.on ? @tr("Switch Nostr off? This pauses Nostr messages and payments to saved contacts.") : @tr("Switch Nostr on? It uses the route you chose in Nostr relays."); }
+        HorizontalLayout {
+            spacing: 8px;
+            Btn { size: S; text: @tr("Cancel"); clicked => { root.confirm = false; } }
+            Btn { size: S; text: root.on ? @tr("Switch off") : @tr("Switch on"); kind: primary; enabled: !root.busy && !root.dirty;
+                clicked => { root.confirm = false; root.change-power(); } }
+        }
+    }
+    GridLayout {
+        spacing: 8px;
+        if ConnectionCheck.managed: Btn {
+            row: 0; col: 0; size: S; enabled: !root.busy && !root.dirty;
+            text: (root.direct ? @tr("Direct") : "Tor") + "  ⌄";
+            foreground: root.direct ? #62dcd4 : #c4a4ff;
+            background: self.foreground.with-alpha(0.08); border-color: self.foreground.with-alpha(0.32);
+            clicked => { root.choice = !root.choice; root.ask-direct = false; }
+        }
+        Btn { row: 0; col: 1; size: S; kind: text; leading-icon: Icons.person; text: @tr("Groups"); clicked => { root.groups(); } }
+        if root.wide: Rectangle { row: 0; col: 2; horizontal-stretch: 1; }
+        Btn {
+            row: root.wide ? 0 : 1; col: root.wide ? 3 : 0; colspan: root.wide ? 1 : 2;
+            size: S; leading-icon: root.adding && !root.masked ? Icons.close : Icons.plus;
+            text: root.adding && !root.masked ? @tr("Cancel") : @tr("Add relay");
+            clicked => { if root.masked { root.reveal(); root.adding = true; } else { root.adding = !root.adding; } }
+        }
+    }
+    if root.choice && ConnectionCheck.managed: VerticalLayout {
+        spacing: 6px;
+        if ConnectionCheck.route-profile != 0 || !ConnectionCheck.uses-tor: Btn {
+            text: @tr("Tor profile") + "  ·  " + @tr("Map"); size: S; clicked => { root.route(); }
+        }
+        if ConnectionCheck.route-profile == 0 && ConnectionCheck.uses-tor: HorizontalLayout {
+            spacing: 8px;
+            Btn { size: S; text: "Tor"; enabled: root.direct && !root.busy && !root.dirty;
+                clicked => { root.choice = false; ConnectionCheck.set-nostr-direct(false); } }
+            Btn { size: S; text: @tr("Directly"); enabled: !root.direct && !root.busy && !root.dirty;
+                clicked => { root.ask-direct = true; } }
+        }
+        if root.ask-direct && ConnectionCheck.route-profile == 0 && ConnectionCheck.uses-tor: VerticalLayout {
+            spacing: 6px;
+            Muted { color: Theme.warn; text: @tr("Direct connections show your IP to the relay."); wrap: word-wrap; }
+            Btn { size: S; text: @tr("Apply"); enabled: !root.busy && !root.dirty;
+                clicked => { root.choice = false; root.ask-direct = false; ConnectionCheck.set-nostr-direct(true); } }
+        }
+    }
+    if root.adding && !root.masked: HorizontalLayout {
+        spacing: 8px;
+        address := Field { hint: "wss://"; horizontal-stretch: 1; }
+        Btn { size: S; text: @tr("Add"); enabled: !root.busy && address.text != "";
+            clicked => { if BearTransport.edit-relay(-1, 0, address.text) { address.text = ""; root.dirty = true; root.adding = false; } } }
+    }
+    VerticalLayout {
+        spacing: 6px;
+        if !ConnectionCheck.managed: Segmented {
+            Segment { row: 0; col: 0; text: "Tor"; selected: root.channel == 0; clicked => { root.change-channel(0); } }
+            Segment { row: 0; col: 1; text: @tr("Direct"); selected: root.channel == 1; clicked => { root.change-channel(1); } }
+            Segment { row: 0; col: 2; text: "SOCKS5"; selected: root.channel == 2; clicked => { root.change-channel(2); } }
+        }
+        if !ConnectionCheck.managed && root.channel == 2 && !root.masked: Field { label: @tr("SOCKS5 proxy (IP:port)"); text <=> root.proxy; changed text => { if root.proxy != Settings.draft-chat-proxy { root.dirty = true; } } }
+        if !ConnectionCheck.managed && root.channel != 0: Muted { text: root.channel == 2 ? @tr("The proxy resolves relay names and sees your IP.") : @tr("Direct connections show your IP to the relay."); color: Theme.warn; }
+        if !ConnectionCheck.managed && root.channel != 0: WalletCheckBox {
+            text: @tr("Send and receive contact payments over Nostr without Tor");
+            detail: @tr("This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network.");
+            checked <=> root.payments; toggled(v) => { root.dirty = true; }
+        }
+    }
+    Rectangle {
+        background: Theme.card; border-radius: 14px; border-color: Theme.line; border-width: 1px;
+        VerticalLayout {
+            padding-left: 10px; padding-right: 10px;
+            for relay[i] in BearTransport.relays: VerticalLayout {
+                if i > 0: Rectangle { height: 1px; background: Theme.line; }
+                GridLayout {
+                    padding-top: 10px; padding-bottom: 10px; spacing: 8px;
+                    if root.wide: VerticalLayout {
+                        row: 0; col: 0; alignment: center;
+                        Rectangle { width: 36px; height: 36px; border-radius: 10px; background: #4fdbce15;
+                            Icon { sign: Icons.relay; size: 20px; tint: #62dcd4; }
+                        }
+                    }
+                    VerticalLayout {
+                        row: 0; col: root.wide ? 1 : 0; colspan: root.wide ? 1 : 3;
+                        alignment: center; spacing: 4px; horizontal-stretch: 1;
+                        Text { text: root.masked ? "wss://••••   #" + (i + 1) : relay.url; font-family: "DejaVu Sans Mono"; font-size: 14px;
+                            font-weight: 600; min-width: 0px; wrap: char-wrap; color: relay.enabled ? Theme.text : Theme.muted; }
+                        Muted { font-size: 12px; text: !relay.enabled ? @tr("Off") : (relay.pay > 0 ? @tr("Payments via relay") + " · " + relay.pay : "") +
+                            (relay.pay > 0 && relay.chat > 0 ? "    " : "") + (relay.chat > 0 ? @tr("Chats") + " · " + relay.chat : ""); wrap: word-wrap; }
+                    }
+                    Text { horizontal-stretch: 0; min-width: root.wide ? 146px : 0px; row: root.wide ? 0 : 1; col: root.wide ? 2 : 0; colspan: root.wide ? 1 : 3;
+                        vertical-alignment: center; font-size: 13px; wrap: word-wrap;
+                        text: !relay.enabled ? @tr("Off") : root.dirty || !root.on || relay.state == 0 ? @tr("Not checked")
+                            : relay.state == 2 ? @tr("Answered earlier") : relay.state < 0 ? @tr("No reply")
+                            : "✓ " + (relay.ms > 0 ? relay.ms + " " + @tr("ms") : @tr("Answered"));
+                        color: !relay.enabled || root.dirty || !root.on || relay.state == 0 || relay.state == 2 ? Theme.muted : relay.state < 0 ? Theme.warn : Theme.state-ok; }
+                    HorizontalLayout {
+                        horizontal-stretch: 0; row: root.wide ? 0 : 2; col: root.wide ? 3 : 0; colspan: root.wide ? 1 : 3; spacing: 6px;
+                        RoleBtn { text: @tr("Payments via relay"); picked: relay.pay > 0; enabled: relay.enabled && !root.busy; clicked => { root.change(i, 1); } }
+                        RoleBtn { text: @tr("Chats"); picked: relay.chat > 0; enabled: relay.enabled && !root.busy; clicked => { root.change(i, 2); } }
+                    }
+                    HorizontalLayout {
+                        horizontal-stretch: 0; row: root.wide ? 0 : 3; col: root.wide ? 4 : 0; colspan: root.wide ? 1 : 3; spacing: 6px; alignment: end;
+                        IconBtn { says: @tr("Make first"); sign: ServiceSigns.star;
+                            ink: relay.enabled && (relay.pay == 1 || relay.chat == 1) ? Theme.accent : Theme.muted;
+                            enabled: relay.enabled && !root.busy && (relay.pay > 1 || relay.chat > 1); clicked => { root.change(i, 4); } }
+                        IconBtn { says: relay.enabled ? @tr("Switch off") : @tr("Switch on"); sign: ServiceSigns.power;
+                            ink: relay.enabled ? Theme.accent : Theme.muted; enabled: !root.busy; clicked => { root.change(i, 3); } }
+                        IconBtn { says: @tr("Delete"); sign: Icons.trash; enabled: !root.busy; clicked => { root.change(i, 5); } }
+                    }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Muted { text: @tr("Up to five relays per role. Number 1 has priority."); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        Btn { size: S; text: @tr("Defaults"); leading-icon: Icons.retry; enabled: !root.busy; clicked => { BearTransport.load-relays("", ""); root.dirty = true; } }
+    }
+    if Settings.relay-error != "": Muted { text: Settings.relay-error; color: Theme.warn; wrap: word-wrap; }
+    if !root.dirty && root.on && BearTransport.result != "": Muted { text: BearTransport.result; wrap: word-wrap; }
+    Rectangle { height: 1px; background: Theme.line; }
+    GridLayout {
+        spacing: 8px;
+        if ConnectionCheck.managed && root.direct: Muted { row: 0; col: 0; colspan: root.wide ? 1 : 2; text: @tr("Direct connections show your IP to the relay."); wrap: word-wrap; vertical-alignment: center; }
+        if root.wide: Rectangle { row: 0; col: 1; horizontal-stretch: 1; }
+        Btn { row: root.wide ? 0 : 1; col: root.wide ? 2 : 0; kind: text; size: S; text: @tr("Map"); clicked => { root.route(); } }
+        Btn { row: root.wide ? 0 : 1; col: root.wide ? 3 : 1; text: @tr("Check relays"); leading-icon: Icons.retry; kind: root.dirty ? outline : primary;
+            wrap-label: true; elide-label: true; enabled: !root.dirty && !ConnectionCheck.busy; busy: BearTransport.measuring; clicked => { BearTransport.measure(); } }
+        if root.dirty: Btn { row: root.wide ? 0 : 2; col: root.wide ? 4 : 0; colspan: root.wide ? 1 : 2; text: @tr("Save"); kind: primary; enabled: root.baseline != "" && !root.busy;
+            clicked => { if BearTransport.save-relays(root.baseline, root.channel, root.proxy, root.payments) { root.reload(); } } }
+    }
+}

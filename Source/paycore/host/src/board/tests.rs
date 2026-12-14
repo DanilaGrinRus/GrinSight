@@ -235,6 +235,34 @@ fn incoming(id: &str, sender: &str, message_id: &str, outer_id: &str) -> Respons
 }
 
 #[test]
+fn fresh_board_waits_for_its_route_and_cannot_override_an_existing_choice() -> TestResult {
+    let (home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    std::fs::create_dir(&places.profile).checked()?;
+    // Absent settings on an upgraded profile never activate a service.
+    assert!(!Service::new(&places, &secrets).saved.enabled);
+    initialize_new(settings(&places, &secrets).checked()?).checked()?;
+    let mut board = Service::new(&places, &secrets);
+    board.program = Some(home.path().join("would-start-board"));
+    assert!(board.saved.enabled && !board.damaged);
+    assert!(board.saved.own.is_empty() && !board.saved.backup.enabled);
+    assert!(!board.direct_grant.allowed() && !board.direct_only.allowed());
+    assert!(board.config().is_none());
+    let tor = crate::connection::Route::tor(Way::Tor, String::new(), 2, None).checked()?;
+    places.tor.replace_route(tor.select_profile(crate::connection::RouteProfile::Address, 3, 10).checked()?);
+    assert!(board.config().is_none());
+    assert_eq!(board.status().get("phase").and_then(Value::as_str), Some("consent"));
+    places.tor.replace_route(crate::connection::Route::direct(4, 1, false).checked()?);
+    assert!(board.config().is_none());
+    places.tor.replace_route(tor.select_profile(crate::connection::RouteProfile::AllTor, 5, 10).checked()?);
+    assert!(matches!(board.config().map(|c| c.route), Some(Route::Tor { .. })));
+    board.program = None;
+    success(board.configure(&json!({"enabled":false})))?;
+    assert!(initialize_new(settings(&places, &secrets).checked()?).is_err());
+    assert!(!Service::new(&places, &secrets).saved.enabled);
+    Ok(())
+}
+
+#[test]
 fn consent_gates_module_and_outlives_restart_without_enabling_other_routes() -> TestResult {
     let (home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let mut service = Service::new(&places, &secrets);
@@ -254,6 +282,10 @@ fn consent_gates_module_and_outlives_restart_without_enabling_other_routes() -> 
     assert_eq!(service.status().get("route").and_then(Value::as_str), Some("offline"));
     assert!(matches!(service.process, Process::Off));
 
+    let tor = crate::connection::Route::tor(Way::Tor, String::new(), 1, None).checked()?;
+    places.tor.replace_route(tor.select_profile(crate::connection::RouteProfile::Address, 2, 10).checked()?);
+    assert!(service.config().is_none());
+    assert_eq!(service.status().get("phase").and_then(Value::as_str), Some("consent"));
     places.tor.replace_route(crate::connection::Route::direct(2, 1, false).checked()?);
     assert!(service.config().is_none());
     assert_eq!(service.status().get("phase").and_then(Value::as_str), Some("consent"));
@@ -276,6 +308,8 @@ fn consent_gates_module_and_outlives_restart_without_enabling_other_routes() -> 
     if !board_identity::direct_relays().is_empty() {
         assert!(matches!(reopened.config().map(|c| c.route), Some(Route::Direct)));
     }
+    places.tor.replace_route(tor.select_profile(crate::connection::RouteProfile::AllTor, 4, 10).checked()?);
+    assert!(matches!(reopened.config().map(|c| c.route), Some(Route::Tor { .. })));
     places.tor.replace_route(crate::connection::Route::pending_answered(4));
     assert!(reopened.config().is_none());
     let installed = reopened.file.as_ref().checked()?;

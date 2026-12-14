@@ -95,6 +95,8 @@ fn main() -> ExitCode {
     match args.as_slice() {
         [] => serve_mailbox(false),
         [mode] if mode == "serve-without-tor" => serve_mailbox(true),
+        [mode, scratch, bridge_file, seconds] if mode == "measure-tor-relays" || mode == "measure-direct-relays" =>
+            probe::measure(Path::new(scratch), Path::new(bridge_file), seconds, mode == "measure-direct-relays"),
         [mode, scratch, bridge_file, seconds] if mode == "probe-relay" =>
             probe::run(Path::new(scratch), Path::new(bridge_file), seconds, false),
         [mode, scratch, bridge_file, seconds] if mode == "probe-relays" =>

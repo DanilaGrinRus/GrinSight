@@ -4,6 +4,7 @@
 // 0.5.2B-ref: one size for every step, centred on the window; the steps on
 // the left with their state; a footer that stays in its place. It opens once
 // a wallet has been created or restored, and from Help.
+import { Switch } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Settings, Device, Glaux } from "theme.slint";
 import { Btn, BtnKind, BtnSize, Icon, Icons, IconBtn, ToggleChip } from "parts.slint";
@@ -122,21 +123,12 @@ component WelcomeSwitch inherits Rectangle {
         }
         VerticalLayout {
             alignment: center;
-            Rectangle {
+            Switch {
                 width: 44px;
                 height: 26px;
-                border-radius: 13px;
-                background: root.on ? Theme.accent : Theme.line-strong;
-                opacity: root.enabled ? 1.0 : 0.5;
-                Rectangle {
-                    x: root.on ? parent.width - self.width - 3px : 3px;
-                    y: 3px;
-                    width: 20px;
-                    height: 20px;
-                    border-radius: 10px;
-                    background: root.on ? Theme.on-accent : Theme.text;
-                    animate x { duration: 120ms; }
-                }
+                on: root.on;
+                inset: 3px;
+                enabled: root.enabled;
             }
         }
     }
@@ -159,7 +151,7 @@ export component WelcomeSheet inherits Rectangle {
     callback make-key();
     private property <int> last: 4;
     private property <bool> through-tor: ConnectionCheck.uses-tor && !ConnectionCheck.pending;
-    private property <bool> mixed: root.through-tor && (!ConnectionCheck.sync-over-tor
+    private property <bool> mixed: root.through-tor && ConnectionCheck.route-profile != 1 && (!ConnectionCheck.sync-over-tor
         || (root.nostr-on && ConnectionCheck.nostr-direct)
         || (Marketplace.board-enabled && Marketplace.board-direct-only)
         || (Marketplace.exchange-enabled && Marketplace.exchange-direct-only) || Glaux.enabled);
@@ -293,7 +285,7 @@ export component WelcomeSheet inherits Rectangle {
                                 on: root.nostr-on;
                                 toggled(v) => { if v { root.switch-nostr(true); } else { root.ask-off = 2; } }
                             }
-                            if root.through-tor && root.nostr-on: WelcomeSwitch {
+                            if root.through-tor && root.nostr-on && ConnectionCheck.route-profile == 0: WelcomeSwitch {
                                 title: @tr("Nostr via Tor");
                                 detail: ConnectionCheck.nostr-direct ? @tr("Direct connections reveal your IP to the selected nodes or relays.") : @tr("Nostr · chats and contact payments");
                                 on: !ConnectionCheck.nostr-direct;
@@ -315,7 +307,7 @@ export component WelcomeSheet inherits Rectangle {
                                     } }
                                 }
                             }
-                            if ConnectionCheck.managed && ConnectionCheck.uses-tor: WelcomeSwitch {
+                            if ConnectionCheck.managed && ConnectionCheck.uses-tor && ConnectionCheck.route-profile == 0: WelcomeSwitch {
                                 title: @tr("Sync the Grin chain through Tor too");
                                 detail: ConnectionCheck.sync-over-tor
                                     ? @tr("more private, but much slower; may not sync through bridges")
@@ -413,26 +405,26 @@ export component WelcomeSheet inherits Rectangle {
                                 enabled: !Marketplace.exchange-busy;
                                 toggled(v) => { if v { Marketplace.consent = 2; } else { Marketplace.configure("exchange", false); } }
                             }
-                            if Marketplace.board-available && Marketplace.board-enabled && root.through-tor: WelcomeSwitch {
+                            if Marketplace.board-available && Marketplace.board-enabled && root.through-tor && ConnectionCheck.route-profile == 0: WelcomeSwitch {
                                 title: @tr("Classifieds") + " · Tor";
                                 detail: Marketplace.board-direct-only ? @tr("The board connects directly. Nostr contact backups wait for Tor.") : @tr("through Tor");
                                 on: !Marketplace.board-direct-only;
                                 enabled: !Marketplace.board-busy;
                                 toggled(v) => { if v { Marketplace.configure("board-direct-only", false); } else { Marketplace.consent = 6; } }
                             }
-                            if Marketplace.exchange-available && Marketplace.exchange-enabled && root.through-tor: WelcomeSwitch {
+                            if Marketplace.exchange-available && Marketplace.exchange-enabled && root.through-tor && ConnectionCheck.route-profile == 0: WelcomeSwitch {
                                 title: "OrkoSwap · Tor";
                                 detail: Marketplace.exchange-direct-only ? @tr("Without Tor, OrkoSwap and your internet provider see your device's address.") : @tr("through Tor");
                                 on: !Marketplace.exchange-direct-only;
                                 enabled: !Marketplace.exchange-busy;
                                 toggled(v) => { if v { Marketplace.configure("exchange-direct-only", false); } else { Marketplace.consent = 5; } }
                             }
-                            if Marketplace.exchange-available && Marketplace.exchange-enabled && ConnectionCheck.direct-active: Btn {
+                            if Marketplace.exchange-available && Marketplace.exchange-enabled && (ConnectionCheck.direct-active || ConnectionCheck.route-profile == 2): Btn {
                                 text: Marketplace.exchange-route == "direct" ? @tr("Stop reaching the exchange without Tor") : @tr("Reach the exchange without Tor");
                                 enabled: !Marketplace.exchange-busy;
                                 clicked => { if Marketplace.exchange-route == "direct" { Marketplace.configure("exchange-direct", false); } else { Marketplace.consent = 4; } }
                             }
-                            if Marketplace.board-enabled && Marketplace.direct-allowed && ConnectionCheck.direct-active: Btn {
+                            if Marketplace.board-enabled && Marketplace.direct-allowed && (ConnectionCheck.direct-active || ConnectionCheck.route-profile == 2): Btn {
                                 text: @tr("Turn off direct classifieds");
                                 enabled: !Marketplace.board-busy;
                                 clicked => { Marketplace.configure("direct", false); }

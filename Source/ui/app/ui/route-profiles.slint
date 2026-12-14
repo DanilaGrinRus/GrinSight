@@ -1,0 +1,159 @@
+import { Theme } from "theme.slint";
+import { Btn, BtnSize, BtnKind, Icons, Icon } from "parts.slint";
+import { ConnectionCheck } from "connection.slint";
+import { Marketplace } from "marketplace.slint";
+
+component RouteChoice inherits HorizontalLayout {
+    in property <string> title;
+    in property <bool> tor;
+    in property <bool> busy;
+    callback choose(bool);
+    spacing: 6px;
+    Text { text: root.title; font-size: 13px; color: Theme.text; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+    Btn { wrap-label: true;
+        text: "Tor"; size: BtnSize.S; kind: root.tor ? BtnKind.tonal : BtnKind.outline;
+        enabled: !root.busy; clicked => { if !root.tor { root.choose(true); } }
+    }
+    Btn { wrap-label: true;
+        text: @tr("Directly"); size: BtnSize.S; kind: !root.tor ? BtnKind.tonal : BtnKind.outline;
+        enabled: !root.busy; clicked => { if root.tor { root.choose(false); } }
+    }
+}
+
+component Preset inherits Btn {
+    in property <bool> selected;
+    size: S;
+    wrap-label: true;
+    elide-label: true;
+    private property <color> accent: Theme.accent;
+    background: root.selected ? root.accent.with-alpha(0.09) : root.hovered ? Theme.soft : transparent;
+    border-color: root.selected || root.focused ? root.accent : Theme.line;
+    foreground: root.selected ? root.accent : Theme.text;
+    border-radius: 10px;
+}
+
+export component RouteProfiles inherits VerticalLayout {
+    spacing: 7px;
+    private property <int> profile: ConnectionCheck.route-profile;
+    private property <bool> active: ConnectionCheck.uses-tor && !ConnectionCheck.pending;
+    private property <bool> busy: ConnectionCheck.busy || !root.active;
+    // Direct sync and Nostr need an informed choice. The board and exchange
+    // use their own independent consent dialogs even in the address preset.
+    private property <int> ask: -1;
+    changed profile => { root.ask = -1; root.edit = -1; }
+    changed active => { root.ask = -1; }
+    function choose(id: int) {
+        root.ask = -1;
+        if id != root.profile {
+            if id == 1 { ConnectionCheck.set-route-profile(id); }
+            else { root.ask = id; }
+        }
+    }
+    private property <bool> wide: root.width >= 1040px;
+    private property <int> edit: -1;
+    public function edit-route(i: int) {
+        if !root.busy {
+            if root.profile != 0 { root.choose(0); }
+            else { root.ask = -1; root.edit = root.edit == i ? -1 : i; }
+        }
+    }
+    GridLayout {
+        spacing: 7px;
+        if root.wide: HorizontalLayout {
+            row: 0; col: 0; spacing: 7px; horizontal-stretch: 0;
+            VerticalLayout { alignment: center; Icon { sign: Icons.shield; size: 20px; tint: #aa89ed; } }
+            Text { text: @tr("Tor profile"); color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+        }
+        for label[i] in [@tr("Custom"), @tr("Everything through Tor"), @tr("Address payments only")]: Preset {
+            row: !root.wide && root.width < 650px && i == 2 ? 1 : 0;
+            col: root.wide ? i + 1 : root.width < 650px && i == 2 ? 0 : i;
+            colspan: !root.wide && root.width < 650px && i == 2 ? 2 : 1;
+            horizontal-stretch: root.wide ? 0 : 1;
+            text: label;
+            leading-icon: i == 0 && root.wide ? "M 3 7 H 8 M 12 7 H 21 M 10 4 V 10 M 3 17 H 13 M 17 17 H 21 M 15 14 V 20" : "";
+            selected: root.active && root.profile == i;
+            enabled: !root.busy;
+            clicked => { root.edit = -1; root.choose(i); }
+        }
+        if root.wide || root.profile != 2: Btn {
+            row: root.wide ? 0 : root.width < 650px ? 2 : 1;
+            col: root.wide ? 4 : 0;
+            text: @tr("Reset to default"); background: self.hovered && self.enabled ? Theme.soft : transparent; size: S; kind: text; link-arrow: false;
+            foreground: root.busy || root.profile == 2 ? Theme.muted : Theme.text;
+            leading-icon: root.wide ? Icons.retry : "";
+            wrap-label: true; elide-label: true; horizontal-stretch: 0;
+            enabled: !root.busy && root.profile != 2;
+            clicked => { root.choose(2); }
+        }
+        if root.wide: Rectangle { row: 0; col: 5; horizontal-stretch: 1; }
+        Btn {
+            row: root.wide ? 0 : root.width < 650px ? 2 : 1;
+            col: root.wide ? 6 : root.profile == 2 ? 0 : 1;
+            colspan: root.wide ? 1 : (root.width < 650px ? 2 : 3) - (root.profile == 2 ? 0 : 1);
+            size: S; kind: primary; leading-icon: Icons.retry;
+            border-radius: 11px;
+            background: !self.enabled ? Theme.disabled-bg : Theme.accent;
+            foreground: !self.enabled ? Theme.disabled-fg : Theme.on-accent;
+            wrap-label: true; elide-label: true;
+            text: @tr("Check the connection"); enabled: ConnectionCheck.available;
+            busy: ConnectionCheck.busy; clicked => { ConnectionCheck.begin(); }
+        }
+    }
+    if root.active: VerticalLayout {
+        spacing: 6px;
+        if root.ask < 0 && root.profile == 0: VerticalLayout {
+            spacing: 5px;
+            if root.edit == 3: RouteChoice {
+                title: @tr("Blocks from Grin nodes"); tor: ConnectionCheck.sync-over-tor; busy: root.busy;
+                choose(tor) => { if tor { ConnectionCheck.set-sync-over-tor(true); } else { root.ask = 3; } }
+            }
+            if root.edit == 1: RouteChoice {
+                title: "Nostr"; tor: !ConnectionCheck.nostr-direct; busy: root.busy;
+                choose(tor) => { if tor { ConnectionCheck.set-nostr-direct(false); } else { root.ask = 4; } }
+            }
+            if root.edit == 5 && Marketplace.board-enabled: RouteChoice {
+                title: @tr("Classifieds"); tor: !Marketplace.board-direct-only; busy: root.busy || Marketplace.board-busy;
+                choose(tor) => { if tor { Marketplace.configure("board-direct-only", false); } else { Marketplace.consent = 6; } }
+            }
+            if root.edit == 2 && Marketplace.exchange-enabled: RouteChoice {
+                title: "OrkoSwap"; tor: !Marketplace.exchange-direct-only; busy: root.busy || Marketplace.exchange-busy;
+                choose(tor) => { if tor { Marketplace.configure("exchange-direct-only", false); } else { Marketplace.consent = 5; } }
+            }
+        }
+        if root.ask < 0 && root.profile == 2: VerticalLayout {
+            spacing: 4px;
+            if !root.wide: Text { text: @tr("Direct sync and Nostr") + ". " + @tr("Transaction broadcast and address payments use Tor."); color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+            if Marketplace.board-phase == "consent": Btn { wrap-label: true;
+                text: @tr("Allow direct classifieds"); size: BtnSize.S; enabled: !root.busy && !Marketplace.board-busy; clicked => { Marketplace.consent = 3; }
+            }
+            if Marketplace.exchange-reason == "exchange_direct_consent": Btn { wrap-label: true;
+                text: @tr("Reach the exchange without Tor"); size: BtnSize.S; enabled: !root.busy && !Marketplace.exchange-busy; clicked => { Marketplace.consent = 4; }
+            }
+        }
+        if root.ask < 0 && root.profile == 1: Text {
+            text: @tr("If Tor stops, services wait for it. GlauxMail is paused."); font-size: 13px; color: Theme.muted; wrap: word-wrap;
+        }
+        if root.ask >= 0: VerticalLayout {
+            spacing: 6px;
+            Text {
+                text: (root.ask == 0 ? @tr("Restore your custom routes?") : root.ask == 2 ? @tr("Direct sync and Nostr") + ". " + @tr("Transaction broadcast and address payments use Tor.") : root.ask == 3 ? @tr("Blocks from Grin nodes") : "Nostr")
+                    + " " + @tr("Direct connections reveal your IP to the selected nodes or relays.");
+                font-size: 13px; color: Theme.warn; wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                Btn { wrap-label: true; text: @tr("Cancel"); size: BtnSize.S; clicked => { root.ask = -1; } }
+                Btn { wrap-label: true;
+                    text: @tr("Apply"); size: BtnSize.S; kind: BtnKind.primary; enabled: !root.busy;
+                    clicked => {
+                        if root.ask == 3 { ConnectionCheck.set-sync-over-tor(false); }
+                        else if root.ask == 4 { ConnectionCheck.set-nostr-direct(true); }
+                        else { ConnectionCheck.set-route-profile(root.ask); }
+                        root.ask = -1;
+                    }
+                }
+            }
+        }
+    }
+    if !root.active: Text { text: @tr("Turn on Tor to select a routing profile."); font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+}

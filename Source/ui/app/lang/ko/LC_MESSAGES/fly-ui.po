@@ -972,6 +972,7 @@ msgstr "아무것도 바뀌지 않았습니다."
 msgid "Nothing went wrong since the wallet was opened."
 msgstr "지갑을 연 뒤 발생한 문제가 없습니다."
 
+#. runtime
 msgid "Off"
 msgstr "끔"
 
@@ -7656,15 +7657,6 @@ msgstr "지갑이 어떻게 인터넷에 연결할까요?"
 msgid "Everything through Tor"
 msgstr "모두 Tor로"
 
-msgid "recommended"
-msgstr "권장"
-
-msgid "Everything directly"
-msgstr "모두 직접"
-
-msgid "faster; nodes see your IP"
-msgstr "더 빠름; 노드가 IP를 봅니다"
-
 msgid "Choose by service"
 msgstr "서비스별 선택"
 
@@ -8440,14 +8432,8 @@ msgstr "멤버와 이름"
 msgid "Save and tell the members"
 msgstr "저장하고 멤버에게 알리기"
 
-msgid "not in this build"
-msgstr "이 빌드에는 없음"
-
 msgid "Leave the group"
 msgstr "그룹 나가기"
-
-msgid "I2P: being made"
-msgstr "I2P: 개발 중"
 
 msgid "Leave"
 msgstr "나가기"
@@ -8743,6 +8729,7 @@ msgstr "상태 확인"
 msgid "Permission needed"
 msgstr "동의 필요"
 
+#. runtime
 msgid "Unavailable"
 msgstr "사용 불가"
 
@@ -8797,9 +8784,6 @@ msgstr "전송 대기 중"
 msgid "Request a chat"
 msgstr "대화 요청하기"
 
-msgid "Share my Grin address"
-msgstr "내 Grin 주소 공유"
-
 msgid "This card has no invitation. The recipient must allow requests from anyone."
 msgstr "이 명함에는 초대가 없습니다. 상대방이 모든 사람의 요청을 허용해야 합니다."
 
@@ -8811,9 +8795,6 @@ msgstr "차단 해제"
 
 msgid "Who can request a chat?"
 msgstr "누가 대화를 요청할 수 있나요?"
-
-msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
-msgstr "이름과 Nostr 공개 키가 전송됩니다. 상대방이 수락하면 대화를 시작합니다."
 
 msgid "Anyone with the invitation can request a chat. Compare the six words in person or by phone."
 msgstr "초대를 받은 사람은 누구나 대화를 요청할 수 있습니다. 직접 만나거나 전화로 여섯 단어를 확인하세요."
@@ -8893,3 +8874,439 @@ msgstr "브리지 직접 다운로드를 허용하거나 먼저 Tor에 연결하
 
 msgid "GlauxMail connects directly. Contacts with an invitation can see your IP."
 msgstr "GlauxMail은 직접 연결합니다. 초대받은 연락처는 IP를 볼 수 있습니다."
+
+msgid "Address payments only"
+msgstr "주소 결제만"
+
+msgid "Direct sync and Nostr"
+msgstr "동기화 및 Nostr 직접 연결"
+
+msgid "Custom"
+msgstr "사용자 지정"
+
+msgid "Reset to default"
+msgstr "기본값으로 재설정"
+
+msgid "Restore your custom routes?"
+msgstr "사용자 지정 경로를 복원할까요?"
+
+msgid "Turn on Tor to select a routing profile."
+msgstr "경로 프로필을 선택하려면 Tor를 켜세요."
+
+msgid "If Tor stops, services wait for it. GlauxMail is paused."
+msgstr "Tor가 끊기면 서비스는 복구될 때까지 기다립니다. GlauxMail은 일시 중지됩니다."
+
+msgid "Apply"
+msgstr "적용"
+
+msgid "Chain tip"
+msgstr "체인 끝"
+
+msgid "Checking peers…"
+msgstr "피어 확인 중…"
+
+msgid "Data only"
+msgstr "데이터 전용"
+
+msgid "Download"
+msgstr "수신"
+
+msgid "Downloading"
+msgstr "다운로드 중"
+
+msgid "Headers"
+msgstr "헤더"
+
+msgid "Height"
+msgstr "높이"
+
+msgid "Keep connected until a replacement is ready."
+msgstr "대체 피어가 준비될 때까지 연결을 유지합니다."
+
+msgid "Low download speed"
+msgstr "느린 수신"
+
+msgid "Maximum ms"
+msgstr "최대 응답 시간(ms)"
+
+msgid "Minimum KiB/s"
+msgstr "최소 속도(KiB/s)"
+
+msgid "No connected peers."
+msgstr "연결된 피어가 없습니다."
+
+msgid "Observing"
+msgstr "측정 중"
+
+msgid "Peer"
+msgstr "피어"
+
+msgid "Replace slow peers"
+msgstr "느린 피어 교체"
+
+msgid "Response"
+msgstr "응답 시간"
+
+msgid "Slow response"
+msgstr "느린 응답"
+
+msgid "Sort"
+msgstr "정렬"
+
+msgid "Standing by"
+msgstr "대기 중"
+
+msgid "Sync"
+msgstr "동기화"
+
+msgid "The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."
+msgstr "지난 1분 동안 지속적인 다운로드만 속도 평가에 반영합니다. 응답은 핑 이후 작업량 보고까지 걸린 시간의 중앙값입니다."
+
+msgid "Thresholds"
+msgstr "기준값"
+
+msgid "Upload"
+msgstr "송신"
+
+msgid "Uptime"
+msgstr "연결 시간"
+
+#. runtime
+msgid "Looking for replacements ·"
+msgstr "대체 피어 검색 중 ·"
+
+#. runtime
+msgid "No persistently slow peers."
+msgstr "지속적으로 느린 피어가 없습니다."
+
+#. runtime
+msgid "Peer information is unavailable."
+msgstr "피어 정보가 없습니다."
+
+#. runtime
+msgid "Peers replaced ·"
+msgstr "교체된 피어 ·"
+
+msgid "Map"
+msgstr "연결도"
+
+msgid "Routes"
+msgstr "경로"
+
+msgid "No events"
+msgstr "이벤트 없음"
+
+msgid "Show addresses"
+msgstr "주소 표시"
+
+msgid "Hide addresses"
+msgstr "주소 숨기기"
+
+#. runtime
+msgid "In progress"
+msgstr "진행 중"
+
+#. runtime
+msgid "Address payments"
+msgstr "주소 결제"
+
+#. runtime
+msgid "Ready"
+msgstr "준비됨"
+
+msgid "Add or edit bridges"
+msgstr "브리지 추가 또는 편집"
+
+msgid "Address hidden"
+msgstr "주소 숨김"
+
+msgid "Answered"
+msgstr "응답함"
+
+msgid "Built-in bridges"
+msgstr "내장 브리지"
+
+msgid "Defaults"
+msgstr "기본값"
+
+msgid "Make first"
+msgstr "우선 사용"
+
+msgid "No bridge"
+msgstr "브리지 없음"
+
+msgid "No reply"
+msgstr "응답 없음"
+
+msgid "Not checked"
+msgstr "미확인"
+
+msgid "Selecting one bridge restricts the check to it. To keep the whole list, leave the choice to Tor."
+msgstr "하나를 선택하면 해당 브리지만 검사합니다. 전체 목록을 유지하려면 Tor가 선택하도록 두세요."
+
+msgid "Tor chooses from the built-in bridges. Select one to use it exclusively."
+msgstr "Tor가 내장 브리지 중 선택합니다. 하나만 사용하려면 직접 선택하세요."
+
+msgid "Up to five relays per role. Number 1 has priority."
+msgstr "역할별 최대 5개이며 1번을 우선 사용합니다."
+
+msgid "Use only this bridge"
+msgstr "이 브리지만 사용"
+
+msgid "ms"
+msgstr "밀리초"
+
+#. runtime
+msgid " · Tor selects the bridge"
+msgstr " · Tor가 브리지 선택"
+
+#. runtime
+msgid " · stability check {} s"
+msgstr " · 안정성 검사 {}초"
+
+#. runtime
+msgid "Active relays saved. Could not save the disabled list."
+msgstr "활성 릴레이는 저장했으나 비활성 목록을 저장할 수 없습니다."
+
+#. runtime
+msgid "Assign each enabled relay a role. Keep at least one relay per role."
+msgstr "모든 활성 릴레이에 역할을 지정하세요. 역할마다 하나 이상 필요합니다."
+
+#. runtime
+msgid "Checking WSS directly…"
+msgstr "WSS 직접 확인 중…"
+
+#. runtime
+msgid "Checking WSS over Tor…"
+msgstr "Tor로 WSS 확인 중…"
+
+#. runtime
+msgid "Enter a unique wss:// address."
+msgstr "중복되지 않은 wss:// 주소를 입력하세요."
+
+#. runtime
+msgid "Relay check failed."
+msgstr "릴레이 확인 실패."
+
+#. runtime
+msgid "Remove a relay before adding another."
+msgstr "먼저 릴레이 하나를 제거하세요."
+
+#. runtime
+msgid "Up to five relays per role."
+msgstr "역할별 최대 5개입니다."
+
+#. runtime
+msgid "WSS handshake time"
+msgstr "WSS 연결 시간"
+
+#. runtime
+msgid "Wait for Nostr to connect."
+msgstr "Nostr 연결을 기다리세요."
+
+msgid "Try this bridge first, then the full list if it fails."
+msgstr "이 브리지를 먼저 시도하고 실패하면 전체 목록을 사용합니다."
+
+#. runtime
+msgid "Check the bridge line."
+msgstr "브리지 정보를 확인하세요."
+
+#. runtime
+msgid "Grin via Tor · {} ms"
+msgstr "Tor 경유 Grin · {}밀리초"
+
+#. runtime
+msgid "No Grin node replied."
+msgstr "Grin 노드가 응답하지 않았습니다."
+
+msgid "Check the selected route before continuing."
+msgstr "실제 경로가 선택한 경로와 다릅니다. 설정을 확인하세요."
+
+msgid "Exchange contacts"
+msgstr "연락처 교환"
+
+msgid "For two-way delivery, add each other. Check the public key with the person first. Your card is only shared when you choose to share it."
+msgstr "서로 메시지를 받으려면 상대방을 연락처에 추가하세요. 먼저 상대방과 공개 키를 확인하세요. 내 명함은 직접 공유할 때만 전달됩니다."
+
+msgid "No new members to add."
+msgstr "추가할 새 구성원이 없습니다."
+
+msgid "Activity settings"
+msgstr "활동 설정"
+
+msgid "Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."
+msgstr "두 옵션 모두 이름과 Nostr 공개 키를 보냅니다. 수락 후 문구를 대조하려면 Grin 주소를 포함하세요."
+
+msgid "Send with my Grin address"
+msgstr "Grin 주소와 함께 보내기"
+
+msgid "Chat only, no address"
+msgstr "주소 없이 채팅만"
+
+msgid "Tor profile"
+msgstr "Tor 프로필"
+
+msgid "All checks"
+msgstr "모든 검사"
+
+msgid "Check relays"
+msgstr "릴레이 확인"
+
+msgid "Connect to Tor"
+msgstr "Tor 연결"
+
+msgid "All events"
+msgstr "모든 이벤트"
+
+msgid "KiB/s"
+msgstr "KiB/초"
+
+msgid "Automatically"
+msgstr "자동으로"
+
+msgid "Choose manually"
+msgstr "직접 선택"
+
+msgid "Connect directly to Tor"
+msgstr "Tor에 직접 연결"
+
+msgid "Automatic selection"
+msgstr "자동 선택"
+
+msgid "Export"
+msgstr "내보내기"
+
+msgid "Add relay"
+msgstr "릴레이 추가"
+
+msgid "Advanced settings"
+msgstr "고급 설정"
+
+msgid "Saved and new bridges"
+msgstr "저장된 브리지 및 새 브리지"
+
+msgid "Grin peers"
+msgstr "Grin 피어"
+
+msgid "More events"
+msgstr "더 많은 이벤트"
+
+msgid "Session logs"
+msgstr "세션 로그"
+
+msgid "Check Tor"
+msgstr "Tor 확인"
+
+msgid "Payments via relay"
+msgstr "결제"
+
+msgid "Chats"
+msgstr "채팅"
+
+msgid "These settings apply to services using Tor."
+msgstr "Tor를 사용하는 서비스에 적용됩니다."
+
+msgid "Other connections"
+msgstr "기타 연결"
+
+msgid "Hide personal data"
+msgstr "개인 정보 숨기기"
+
+msgid "Show personal data"
+msgstr "개인 정보 표시"
+
+msgid "Personal data hidden"
+msgstr "개인 정보 숨김"
+
+msgid "The wallet stays unlocked. Other windows are covered too."
+msgstr "지갑은 잠기지 않습니다. 다른 창도 가려집니다."
+
+msgid "Verified"
+msgstr "확인됨"
+
+msgid "Not verified"
+msgstr "미확인"
+
+msgid "Payment diagnostics"
+msgstr "결제 진단"
+
+msgid "Cancelled. Check the history before starting again."
+msgstr "취소됨. 다시 시작하기 전에 내역을 확인하세요."
+
+msgid "Wait for the wallet to finish checking the chain."
+msgstr "지갑의 체인 검증이 끝날 때까지 기다리세요."
+
+msgid "Recorded on chain. No further action needed."
+msgstr "체인에 기록됨. 추가 작업이 필요 없습니다."
+
+msgid "Check the chain and confirm with the other party before repeating this payment."
+msgstr "재결제 전 체인 기록과 상대방에게 결과를 확인하세요."
+
+msgid "Reply received. Review and sign it in the wallet."
+msgstr "답변을 받았습니다. 지갑에서 확인하고 서명하세요."
+
+msgid "Reply received. Keep the wallet unlocked for signing."
+msgstr "답변을 받았습니다. 서명할 때까지 잠금을 해제해 두세요."
+
+msgid "Check Tor, then retry the same payment or share its Slatepack."
+msgstr "Tor 확인 후 같은 결제를 다시 보내거나 Slatepack을 공유하세요."
+
+msgid "Delivery acknowledged. Waiting for the recipient to reply."
+msgstr "전송이 확인되었습니다. 수신자의 응답을 기다리고 있습니다."
+
+msgid "Waiting for delivery confirmation. Check the connection."
+msgstr "전송 확인을 기다리고 있습니다. 연결을 확인하세요."
+
+msgid "Waiting for a reply. For manual payments, exchange Slatepacks with the recipient."
+msgstr "답변 대기 중. 수동 결제는 수신자와 Slatepack을 교환하세요."
+
+msgid "Make sure the invoice issuer has your signed reply."
+msgstr "청구인에게 서명한 답변이 전달됐는지 확인하세요."
+
+msgid "A node accepted the transaction. Wait for inclusion in a block."
+msgstr "노드가 거래를 수락했습니다. 블록에 포함될 때까지 기다리세요."
+
+msgid "No broadcast receipt yet. Check connectivity before taking further action."
+msgstr "전파 확인이 없습니다. 연결을 확인하세요."
+
+msgid "In a block. Wait for the wallet to confirm receipt."
+msgstr "블록에 포함됨. 수신 확인을 기다리세요."
+
+msgid "Tracking stopped. A later payment may still appear during sync."
+msgstr "대기 중지됨. 이후 결제는 동기화 중 나타날 수 있습니다."
+
+msgid "Check the invoice reply and keep the wallet unlocked until completion."
+msgstr "청구서 답변을 확인하고 완료될 때까지 잠금을 해제해 두세요."
+
+msgid "Reply saved. For a manual payment, return that reply to the sender."
+msgstr "답변 저장됨. 수동 결제 시 발신자에게 답변을 전달하세요."
+
+msgid "No block yet. Check with the sender if the payment is delayed."
+msgstr "블록 대기 중. 지연 시 발신자에게 확인하세요."
+
+msgid "Output found on chain. No matching payment record in this wallet."
+msgstr "체인에서 출력을 발견했습니다. 해당 결제 기록이 없습니다."
+
+msgid "Total spent in this block. Check the wallet that made the payment for details."
+msgstr "이 블록에서 지출한 총액입니다. 결제한 지갑에서 내역을 확인하세요."
+
+msgid "Service ready"
+msgstr "서비스 준비됨"
+
+msgid "Feed loaded"
+msgstr "피드 로드됨"
+
+msgid "Markets loaded"
+msgstr "시장 로드됨"
+
+msgid "UDP ready"
+msgstr "UDP 준비됨"
+
+msgid "Configured"
+msgstr "설정됨"
+
+msgid "Answered earlier"
+msgstr "이전에 응답함"
+
+msgid "Aurora"
+msgstr "오로라"

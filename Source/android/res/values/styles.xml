@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="GrinSightWindow" parent="@android:style/Theme.DeviceDefault.Light.DarkActionBar" />
+    <style name="GrinSightWindow" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0B1017</item>
+        <item name="android:statusBarColor">#0B1017</item>
+        <item name="android:navigationBarColor">#0B1017</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorAccent">#FFC619</item>
+    </style>
 </resources>

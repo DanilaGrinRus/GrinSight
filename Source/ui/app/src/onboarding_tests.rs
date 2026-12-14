@@ -31,9 +31,9 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     crate::set_language(&app, "en");
     let wizard = app.global::<Onboarding>();
     let check = app.global::<ConnectionCheck>();
-    assert!(wizard.get_chain() && check.get_setup_chain_tor());
+    assert!(!wizard.get_chain() && check.get_setup_chain_tor());
     app.global::<Device>().set_phone(true);
-    assert_eq!(wizard.get_mode(), 2);
+    assert_eq!(wizard.get_mode(), 3);
     assert!(!wizard.get_chain() && !wizard.get_direct() && wizard.get_nostr_tor());
     assert!(!check.get_setup_chain_tor() && wizard.get_sync_now() && !wizard.get_pending());
     app.show()?;
@@ -46,7 +46,7 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     wizard.set_open(true);
     wizard.set_step(3);
     paint();
-    assert!(shown(&app, "Blocks from Grin nodes"));
+    assert!(shown(&app, "Address payments only"));
     assert!(shown(&app, "Direct connections reveal your IP to the selected nodes or relays."));
     wizard.set_pending(true);
     let immediate = crate::first_start_word(&app).ok_or("missing direct setup")?;
@@ -130,11 +130,11 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
 
         assert!(onboarding.get_chain() && !onboarding.get_sync_now() && onboarding.get_nostr_tor());
         assert!(!shown(&app, "Start loading blocks right away"));
-        // directly: nothing about bridges or waiting for Tor
-        press(&app, "Everything directly")?;
+        // Address payments still use Tor, with independent direct sync.
+        press(&app, "Address payments only")?;
         paint();
-        assert!(onboarding.get_direct() && !onboarding.get_chain());
-        assert!(!shown(&app, "Start loading blocks right away"));
+        assert!(!onboarding.get_direct() && !onboarding.get_chain());
+        assert!(shown(&app, "Start loading blocks right away"));
         // by service starts with direct blocks and Tor for Nostr
         press(&app, "Choose by service")?;
         paint();

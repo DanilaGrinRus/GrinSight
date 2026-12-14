@@ -243,6 +243,7 @@ pub(super) fn wire_wallets(app: &App, notes: Notes) {
 
 pub(super) fn wire_options(app: &App, notes: Notes) {
     checkpoint::wire(app);
+    super::peers::wire(app);
     previous_chain::wire(app);
     wire_relay_route(app);
     let weak = app.as_weak();

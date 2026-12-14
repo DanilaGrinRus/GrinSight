@@ -1,39 +1,36 @@
 <p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://danilagrinrus.github.io/GrinSight/en/">Website</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
 
-# GrinSight 0.5.3A
+# GrinSight 0.5.3B
 
-> The released version is 0.5.3A; the downloads below are that release. The source of this branch is ahead of it: it is 0.5.3B in preparation (its test builds are named 0.5.3T, not signed, not a release). What it has so far: [Documents/RELEASE-0.5.3B.md](Documents/RELEASE-0.5.3B.md).
+[Download 0.5.3B](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.3B) · [Release notes](Documents/RELEASE-0.5.3B.md)
 
 A light Grin wallet that verifies the chain itself, on your device. It checks the headers and their proof of work, the history before its starting point (a zero-knowledge proof of the whole header history from the first block), the state your coins depend on, and every new block. Public nodes of different operators confirm the tip. No full node of your own, and no change to Grin's consensus.
 
 <p align="center">
-  <img src="site/shot-main-en.png" width="800" alt="GrinSight 0.5.3A main window in the Instrument theme, with sample data">
+  <img src="site/shot-flow-en.png" width="800" alt="GrinSight main window in feed mode, with sample data">
 </p>
 
 ## Download
 
 | System | Package |
 |---|---|
-| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-windows-x64-portable.exe) |
-| macOS 11+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-macos-arm64.dmg) |
-| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-linux-x86_64.tar.gz) |
-| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/GrinSight-0.5.3A-android-arm64.apk) |
+| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-windows-x64-portable.exe) |
+| macOS 11+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-macos-arm64.dmg) |
+| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-linux-x86_64.tar.gz) |
+| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/GrinSight-0.5.3B-android-arm64.apk) |
 
-[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.3A) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3A/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.3A.zip)
+[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.3B) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.3B/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.3B.zip)
 
 The packages carry no Microsoft or Apple certificate, so Windows warns about an unknown publisher. The SHA-256 list is signed with the author's Ed25519 key. In-app updates are off: install the new version over the old one, the wallet and its history stay. The APK has the same signature as earlier releases.
 
-## New in 0.5.3A
+## New in 0.5.3B
 
-- **Group conversations.** "Groups" beside the contacts: tick two or more contacts, name the group, write. Each member gets every message encrypted as usual, with the sender's name above it. Only text, no payments in a group.
-- **A new wallet without leaving the open one.** "+" opens a small window: name, password, 12, 18 or 24 words, three typed back, then "Go to it now" without the page of the password.
-- **WebTunnel by itself.** With no bridge line of your own, WebTunnel bridges for your country are asked of the Tor Project through a CDN, as Tor Browser does; when Tor works another way, fresh ones are taken through it.
-- **What to check.** "Check all", or ticks for Tor directly, obfs4, Snowflake and WebTunnel.
-- **Wallets from the archive** of a clean installation, with their date: bring back the ticked or all. The list of wallets is always open.
-- **Small things.** The name on the contact card is asked once; the address book looks like the people of Feed; the message key can travel in a sealed address book; Alt signs on Windows reach the field; Gate's MEMO in the send window.
-- **Security.** The onion service, Tor connections and the store were tightened after a line-by-line review.
+- **Adaptive feed.** Windows and Linux now open in the feed by default. If you selected Classic, the wallet keeps your choice.
+- **Network routes.** Android suggests direct block sync and Tor for transaction broadcast and Nostr. When catching up, the wallet can connect to up to 12 peers.
+- **Contact cards.** A contact card can include an invitation to chat. Each card allows one request by default. You can choose a different limit or allow unlimited requests.
+- **Payments and chat.** The fee preview starts as you type the amount. Messages you have read no longer add to the unread count.
 
-[Release notes](Documents/RELEASE-0.5.3A.md) · [What came in 0.5.3](Documents/RELEASE-0.5.3.md) · [Earlier releases](Documents/RELEASE_NOTES_EN.md)
+[Release notes](Documents/RELEASE-0.5.3B.md) · [What came in 0.5.3A](Documents/RELEASE-0.5.3A.md) · [Earlier releases](Documents/RELEASE_NOTES_EN.md)
 
 ## How to use it
 
@@ -46,9 +43,11 @@ The packages carry no Microsoft or Apple certificate, so Windows warns about an 
 
 ## Tested, and not
 
-Tested: automated tests of the core, the chain process, delivery, the board and the exchange; 277 window tests and 375 layout tests; at build time the Windows and Linux (Debian 10) packages pass the wallet scenario, the macOS package is built and checked on Apple silicon; the APK signature is matched against earlier releases.
+The release checks recorded 1,352 passes and 38 skips across overlapping suites. These included 459 interface and layout tests. The packaged wallet passed 133 checks on each of Windows portable, Linux and macOS on Apple silicon.
 
-Not tested: no independent human cryptographic audit yet; Tor bridges on a real ARM64 phone; GlauxMail between two real networks.
+The signed ARM64 APK started in the emulator. A separate Android 17 x86_64 test updated a test build from 2993 to 2994 and retained both Testnet profiles on the login screen. We did not check balances in that upgrade test or use a physical ARM64 phone. Both APK signing certificates match 0.5.3A. There has been no independent cryptographic audit.
+
+Tor bridges on a physical ARM64 phone and GlauxMail across separate networks still need testing.
 
 [How it works](Documents/HOW_IT_WORKS_EN.md) · [The mathematics](Documents/MATHEMATICS_EN.md) · [RFC: history proof, grin-rfcs #95](https://github.com/mimblewimble/grin-rfcs/pull/95) · [0.4.7A acceptance and timings](Documents/archive/BOOTSTRAP-0.4.7A-ACCEPT.md) · [0.5.2 security check](Documents/RELEASE-0.5.2-SECURITY.md) · [0.4.7A security review](Documents/archive/RELEASE-0.4.7A-SECURITY.md)
 

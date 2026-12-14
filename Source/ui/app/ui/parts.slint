@@ -1,4 +1,4 @@
-import { Theme, ThemeName, Tint, Device, Help, Settings, OpCancel } from "theme.slint";
+import { Theme, ThemeName, Device, Help, Settings, OpCancel } from "theme.slint";
 
 export component Card inherits Rectangle {
     in property <color> edge: Theme.line;
@@ -44,17 +44,33 @@ export enum BtnKind { primary, tonal, outline, text, danger }
 export enum BtnSize { L, M, S }
 
 global ButtonColors {
-    out property <color> tonal-bg: Theme.instrument ? ((Theme.tint == Tint.vivid || Theme.tint == Tint.honey) ? #FFC61A26 : Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.mono ? #17150D : Theme.tint == Tint.emerald ? #123829 : #133540) : Theme.name == ThemeName.emerald ? #153A2C
+    out property <color> tonal-bg: Theme.instrument ? Theme.accent.with-alpha(0.15) : Theme.name == ThemeName.emerald ? #153A2C
         : Theme.name == ThemeName.ice ? #203B59 : Theme.name == ThemeName.honey ? #4A3D14 : #494949;
-    out property <color> tonal-text: Theme.instrument ? ((Theme.tint == Tint.vivid || Theme.tint == Tint.honey) ? #FFC61A : Theme.tint == Tint.honey ? #FFD866 : Theme.tint == Tint.mono ? #FFC814 : Theme.tint == Tint.emerald ? #8FF2C4 : #8BE8FF) : Theme.name == ThemeName.emerald ? #8FF2C4
+    out property <color> tonal-text: Theme.instrument ? Theme.accent : Theme.name == ThemeName.emerald ? #8FF2C4
         : Theme.name == ThemeName.ice ? #81C6FF : Theme.name == ThemeName.honey ? #FFD758 : Theme.text;
-    out property <color> neutral-selection: Theme.instrument ? ((Theme.tint == Tint.vivid || Theme.tint == Tint.honey) ? #2A2D32 : Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.mono ? #262626 : Theme.tint == Tint.emerald ? #123829 : #133540) : Theme.name == ThemeName.emerald ? #24323F
+    out property <color> neutral-selection: Theme.instrument ? Theme.card.mix(Theme.accent, 0.12) : Theme.name == ThemeName.emerald ? #24323F
         : Theme.name == ThemeName.ice ? #2A3343 : Theme.name == ThemeName.honey ? #312F2D : #343434;
     out property <color> danger: #FF9A9E;
     out property <color> danger-border: #7A2E33;
 }
 
+// Satin finish: the rim stays inside the outline so keyboard focus is
+// visible. Only the contents travel, never the hit target or hold meter.
+component SoftDepth inherits Rectangle {
+    in property <length> radius;
+    in property <bool> down;
+    in property <bool> bright;
+    in property <bool> hovered;
+    border-radius: root.radius;
+    background: root.down
+        ? @linear-gradient(180deg, #00000054 0%, #00000022 14%, #0000000a 85%, #ffffff15 100%)
+        : root.bright
+            ? @linear-gradient(180deg, #ffffff98 0%, #ffffff42 4%, #ffffff09 47%, #00000010 94%, #00000053 100%)
+            : @linear-gradient(180deg, root.hovered ? #ffffff4c : #ffffff36 0%, root.hovered ? #ffffff20 : #ffffff16 5%, #ffffff08 85%, #00000032 100%);
+}
+
 export component Btn inherits Rectangle {
+    in property <bool> raised: root.kind != BtnKind.text && !root.danger-quiet;
     in property <string> text;
     in property <string> font-family: Settings.font-family;
     in property <BtnKind> kind: outline;
@@ -64,6 +80,7 @@ export component Btn inherits Rectangle {
     in property <string> busy-text: "…";
     in property <string> leading-icon;
     in property <string> detail;
+    in property <bool> wrap-label;
     in property <bool> elide-label;
     in property <bool> hold-to-activate;
     in property <bool> link-arrow: root.kind == BtnKind.text;
@@ -71,7 +88,7 @@ export component Btn inherits Rectangle {
     in property <bool> danger-quiet;
     in property <color> ink: Theme.text;
     in property <color> foreground: !root.enabled && !root.busy ? Theme.disabled-fg : root.hot ? Theme.hot-fg
-        : root.kind == BtnKind.primary ? (Theme.gold ? Theme.hot-fg : Theme.name == ThemeName.emerald ? #06291B : Theme.on-accent)
+        : root.kind == BtnKind.primary ? (Theme.name == ThemeName.emerald ? #06291B : Theme.on-accent)
         : root.kind == BtnKind.tonal ? ButtonColors.tonal-text
         : root.kind == BtnKind.text ? (Theme.name == ThemeName.emerald ? #7FE0B5 : Theme.accent)
         : root.kind == BtnKind.danger ? (root.danger-filled ? white : ButtonColors.danger) : root.ink;
@@ -83,8 +100,8 @@ export component Btn inherits Rectangle {
     private property <bool> compact: root.size == BtnSize.S && !Device.phone;
     private property <bool> large: root.size == BtnSize.L;
     private property <bool> interactive: root.enabled && !root.busy;
-    // Ч/Б and Прибор in black and white: black and gold under the pointer or focus
-    private property <bool> hot: (Theme.dots || Theme.gold) && root.interactive && (touch.has-hover || focus.has-focus);
+    // The legacy dotted layout retains its original focus treatment.
+    private property <bool> hot: Theme.dots && root.interactive && (touch.has-hover || focus.has-focus);
     in property <length> inset: root.compact ? 10px : 12px;
     private property <length> icon-room: root.busy || root.leading-icon != "" ? 22px : 0px;
     private property <length> arrow-room: root.link-arrow ? 18px : 0px;
@@ -102,7 +119,14 @@ export component Btn inherits Rectangle {
     preferred-width: max(idle-label.preferred-width + (root.leading-icon != "" ? 22px : 0px),
         root.busy-text == "…" ? 0px : working-label.preferred-width + 22px,
         detail-width.preferred-width) + root.inset * 2 + root.arrow-room;
+    private property <bool> depressed: root.raised && root.interactive && touch.pressed && !root.holding;
+    private property <length> travel: root.depressed ? 1px : 0px;
+    private property <bool> bright: root.kind == BtnKind.primary && !root.hot;
     border-radius: Theme.corner(root.large ? 14px : root.compact ? 10px : 12px);
+    drop-shadow-offset-y: root.depressed ? 0px : 2px;
+    drop-shadow-blur: 1px;
+    drop-shadow-color: !root.raised || !root.interactive || root.depressed ? transparent
+        : root.bright ? Theme.shade : #00000088;
     border-width: focus.has-focus && root.interactive ? 2px : 1px;
     clip: true;
     accessible-role: button;
@@ -110,19 +134,29 @@ export component Btn inherits Rectangle {
     accessible-enabled: root.interactive;
     accessible-action-default => { root.activate(); }
     background: !root.enabled && !root.busy ? Theme.disabled-bg : root.hot ? Theme.hot-bg
-        : root.kind == BtnKind.primary && Theme.gold ? Theme.hot-bg
         : root.kind == BtnKind.primary ? (touch.pressed && !root.hold-to-activate
             ? (Theme.name == ThemeName.emerald ? #2FB97E : Theme.accent.darker(0.12))
             : touch.has-hover && !root.holding ? (Theme.name == ThemeName.emerald ? #6AE8B2 : Theme.accent.brighter(0.08)) : Theme.accent)
         : root.kind == BtnKind.tonal ? ButtonColors.tonal-bg
         : root.kind == BtnKind.danger && root.danger-filled ? #D93A40
-        : root.interactive && touch.has-hover ? Theme.soft : transparent;
-    border-color: root.hot ? Theme.hot-fg : Theme.gold && root.kind == BtnKind.primary && root.interactive ? Theme.hot-fg.with-alpha(0.7)
+        : root.interactive && touch.has-hover ? Theme.soft
+        : root.kind == BtnKind.outline && root.raised ? Theme.card : transparent;
+    border-color: root.hot ? Theme.hot-fg
         : focus.has-focus && root.interactive ? Theme.accent
         : !root.enabled && !root.busy ? transparent
         : root.kind == BtnKind.danger && !root.danger-quiet && !root.danger-filled ? ButtonColors.danger-border
         : root.kind == BtnKind.outline ? (Theme.name == ThemeName.emerald ? #2D3B49 : Theme.line-strong) : transparent;
 
+    if root.raised && root.interactive: SoftDepth {
+        x: root.border-width;
+        y: self.x;
+        width: max(0px, parent.width - 2 * self.x);
+        height: max(0px, parent.height - 2 * self.y);
+        radius: max(0px, root.border-radius - self.x);
+        bright: root.bright;
+        hovered: touch.has-hover;
+        down: root.depressed;
+    }
     if root.holding: Rectangle {
         width: parent.width * root.progress;
         height: parent.height;
@@ -133,6 +167,7 @@ export component Btn inherits Rectangle {
     detail-width := Text { visible: false; text: root.detail; font-size: 13px; font-family: "DejaVu Sans Mono"; }
     caption := VerticalLayout {
         x: root.inset + root.icon-room;
+        y: root.travel;
         width: max(0px, parent.width - self.x - root.inset - root.arrow-room);
         height: parent.height;
         alignment: center;
@@ -143,8 +178,8 @@ export component Btn inherits Rectangle {
             font-size: root.large ? 16px : root.compact ? 13px : 15px;
             font-weight: root.kind == BtnKind.primary || root.large ? 700 : 600;
             min-width: 0px;
-            // 0.5.2: one line always; only a button asked to may cut its label
-            wrap: no-wrap;
+            // Compact network controls may grow vertically in longer translations.
+            wrap: root.wrap-label ? word-wrap : no-wrap;
             overflow: root.elide-label ? elide : clip;
             horizontal-alignment: center;
             vertical-alignment: center;
@@ -159,14 +194,14 @@ export component Btn inherits Rectangle {
     }
     if root.busy || root.leading-icon != "": Icon {
         x: max(root.inset, caption.x + (caption.width - label.preferred-width) / 2 - self.width - 6px);
-        y: (parent.height - self.height) / 2;
+        y: (parent.height - self.height) / 2 + root.travel;
         sign: root.busy ? Icons.spinner : root.leading-icon;
         tint: root.foreground;
         transform-rotation: root.busy ? (mod(animation-tick(), 1s) / 1s) * 360deg : 0deg;
     }
     if root.link-arrow: Icon {
         x: min(parent.width - root.inset - self.width, caption.x + (caption.width + label.preferred-width) / 2 + 4px);
-        y: (parent.height - self.height) / 2;
+        y: (parent.height - self.height) / 2 + root.travel;
         sign: Icons.chevron;
         tint: root.foreground;
         size: 14px;
@@ -204,13 +239,11 @@ export component Btn inherits Rectangle {
 }
 
 export component Segmented inherits Rectangle {
-    background: Theme.bg;
-    border-color: Theme.line;
-    border-width: 1px;
+    background: Theme.text.with-alpha(0.055);
     border-radius: Theme.corner(12px);
     GridLayout {
-        padding: 4px;
-        spacing: 4px;
+        padding: 3px;
+        spacing: 2px;
         @children
     }
 }
@@ -236,20 +269,22 @@ export component CountBadge inherits Rectangle {
 }
 
 export component Segment inherits Btn {
+    raised: root.selected;
     in property <bool> selected;
     size: S;
     inset: 6px;
     border-radius: Theme.corner(8px);
-    border-color: root.focused ? Theme.accent : transparent;
-    // 0.5.3B «Лента»: the chosen one light with dark letters, as in the mock-ups
-    background: !root.enabled ? Theme.disabled-bg : root.selected ? (Theme.flow ? Theme.text : ButtonColors.neutral-selection) : root.hovered ? Theme.soft : transparent;
-    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? (Theme.flow ? Theme.bg : Theme.instrument ? ButtonColors.tonal-text : Theme.text) : Theme.muted;
+    border-color: root.focused ? Theme.accent : root.selected ? Theme.line : transparent;
+    background: !root.enabled ? Theme.disabled-bg : root.selected ? Theme.card : root.hovered ? Theme.soft : transparent;
+    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? Theme.accent
+        : root.hovered ? Theme.text : Theme.muted;
     accessible-role: radio-button;
     accessible-checkable: true;
     accessible-checked: root.selected;
 }
 
 export component FilterChip inherits Segment {
+    raised: true;
     min-width: root.preferred-width;
     inset: Theme.flow ? 14px : 12px;
     horizontal-stretch: 0;
@@ -331,7 +366,7 @@ export component Choice inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-label: text;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    property <bool> hot: (Theme.dots || Theme.gold) && (touch.has-hover || focus.has-focus);
+    property <bool> hot: Theme.dots && (touch.has-hover || focus.has-focus);
     background: !root.enabled ? Theme.bg
         : hot ? Theme.hot-bg : root.chosen ? ButtonColors.neutral-selection : (touch.has-hover ? Theme.soft : transparent);
     border-color: hot ? Theme.hot-fg : focus.has-focus ? Theme.accent : Theme.line;
@@ -519,7 +554,7 @@ export component Logo inherits Image {
 
 // The dotted ground of the Ч/Б theme.
 export component Ground inherits Rectangle {
-    background: Theme.bg;
+    background: Theme.backdrop;
     if Theme.dots: Image {
         width: parent.width;
         height: parent.height;
@@ -583,13 +618,26 @@ export component IconBtn inherits Rectangle {
     out property <bool> highlighted: root.enabled && (touch.has-hover || focus.has-focus);
     border-color: root.highlighted ? (root.danger ? ButtonColors.danger : Theme.accent) : root.danger ? ButtonColors.danger-border : Theme.line;
     background: root.highlighted ? Theme.soft : Theme.card;
+    private property <bool> raised: root.enabled && root.border-width > 0px;
+    drop-shadow-offset-y: touch.pressed ? 0px : 2px;
+    drop-shadow-blur: 1px;
+    drop-shadow-color: root.raised && !touch.pressed ? #00000075 : transparent;
+    if root.raised: SoftDepth {
+        x: root.border-width;
+        y: self.x;
+        width: max(0px, parent.width - 2 * self.x);
+        height: max(0px, parent.height - 2 * self.y);
+        radius: max(0px, root.border-radius - self.x);
+        hovered: root.highlighted;
+        down: touch.pressed;
+    }
     accessible-role: button;
     accessible-label: root.says;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     Icon {
         x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
+        y: (parent.height - self.height) / 2 + (root.raised && touch.pressed ? 1px : 0px);
         sign: root.sign;
         size: 18px;
         tint: !root.enabled ? Theme.muted : root.danger ? ButtonColors.danger : root.ink != transparent ? root.ink : root.highlighted ? Theme.accent : Theme.text;

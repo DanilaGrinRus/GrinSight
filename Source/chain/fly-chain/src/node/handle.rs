@@ -28,7 +28,18 @@ impl Node {
                         let pibd = peer.info.capabilities.contains(Capabilities::PIBD_HIST);
                         let bulk_only = self.candidate(addr).is_some_and(|c| c.bulk_only);
                         // A slow original handshake can finish after its replacement.
-                        if !bulk_only && self.control_links().count() >= self.target_peers(now) {
+                        let replacement = self.replacement_dial(addr);
+                        let replace = self.checked_swap(addr, work, pibd, bulk_only, now)
+                            .filter(|_| peer.is_connected());
+                        if replacement && replace.is_none() {
+                            peer.stop("no suitable exchange");
+                            if let Some(c) = self.candidate(addr) {
+                                c.state = Try::Idle;
+                                c.next_try = later(now, RETRY_FIRST);
+                            }
+                            return;
+                        }
+                        if !bulk_only && replace.is_none() && self.control_links().count() >= self.target_peers(now) {
                             peer.stop("connection target reached");
                             if let Some(c) = self.candidate(addr) {
                                 c.state = Try::Idle;
@@ -52,6 +63,7 @@ impl Node {
                             peer,
                             work,
                             height,
+                            meter: peer_panel::Meter::new(now),
                             last_ping: now,
                             heard,
                             detached: 0,
@@ -59,6 +71,10 @@ impl Node {
                             fruitless: 0,
                             pibd,
                         });
+                        if let Some(old) = replace {
+                            self.leave(old, false, "replaced after a successful handshake");
+                            self.peer_swap.done += 1;
+                        }
                     }
                     Err(why) => {
                         fly_debug_log::dlog!(Chain, Debug, "node {addr} not connected: {why}");
@@ -75,6 +91,7 @@ impl Node {
             Event::HistoricalRun { locator, avoid, bytes, rows, reply } => self.request_history(locator, avoid, bytes, rows, reply),
             Event::Seen { from, work, height } => {
                 if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
+                    link.meter.reply(Instant::now());
                     link.work = work;
                     link.height = height;
                 }
@@ -161,6 +178,9 @@ impl Node {
                 self.carry_out(todo);
                 self.tell_watch();
                 let _ = reply.try_send(true);
+            }
+            Event::PeerPanel { data, deadline, reply } => {
+                let _ = reply.try_send(self.peer_panel(&data, deadline));
             }
             Event::CheckpointControl { request, reply } => {
                 let Ok(data) = serde_json::from_str::<serde_json::Value>(&request) else {

@@ -241,6 +241,7 @@ struct HostParams {
     setup_pending: Option<bool>,
     sync_over_tor: Option<bool>,
     nostr_direct: Option<bool>,
+    route_profile: Option<u8>,
     verified_relays: Option<Vec<String>>,
     #[serde(default)]
     test: Option<Value>,
@@ -1120,12 +1121,28 @@ impl Host {
         if p.nostr_direct.is_some() && !matches!(action, "checking" | "nostr_route") {
             return Err(bad_params("unexpected Nostr route"));
         }
+        let profile = match p.route_profile {
+            Some(id) if matches!(action, "checking" | "route_profile") && p.expected_revision.is_some() =>
+                Some(connection::RouteProfile::from_id(id).ok_or_else(|| bad_params("unknown route profile"))?),
+            Some(_) => return Err(bad_params("unexpected route profile")),
+            None => None,
+        };
+        if action == "route_profile" {
+            let selected = profile.filter(|_| p.confirmed == Some(true))
+                .ok_or_else(|| bad_params("route profile needs confirmation"))?;
+            let next = current.select_profile(selected, revision, now()?)
+                .ok_or_else(|| bad_params("choose a Tor route before setting a profile"))?;
+            return self.install_connection(next, revision, false);
+        }
         let nostr_direct_at = match p.nostr_direct {
             Some(true) if p.expected_revision.is_some() && p.confirmed == Some(true) => Some(now()?),
             Some(true) => return Err(bad_params("direct Nostr needs explicit consent and a current revision")),
             Some(false) => None,
             None => current.nostr_direct_at,
         };
+        if matches!(action, "nostr_route" | "sync_over_tor") && current.route_profile != connection::RouteProfile::Custom {
+            return Err(bad_params("select custom routing before editing individual routes"));
+        }
         if action == "nostr_route" {
             if !current.way.uses_tor() || p.nostr_direct.is_none() || p.expected_revision.is_none() {
                 return Err(bad_params("choose a Tor route before setting a Nostr exception"));
@@ -1133,6 +1150,7 @@ impl Host {
             let mut next = current;
             next.revision = revision;
             next.nostr_direct_at = nostr_direct_at;
+            next.route_profile = connection::RouteProfile::Custom;
             return self.install_connection(next, revision, false);
         }
         if action == "sync_over_tor" {
@@ -1169,6 +1187,11 @@ impl Host {
             "checking" | "tor" => p.sync_over_tor.unwrap_or(current.sync_over_tor),
             _ => current.sync_over_tor,
         };
+        next.inherit_profile(&current);
+        if let Some(profile) = profile {
+            next.route_profile = profile;
+            if !next.profile_matches() { return Err(bad_params("profile does not match routes")); }
+        }
         self.install_connection(next, revision, temporary_sync)
     }
 
@@ -1314,6 +1337,7 @@ impl Host {
             Some(_) => p.test.clone().unwrap_or(Value::Null),
             None => Value::Null,
         };
+        let board_settings = board::settings(&self.places, &secrets);
         session::creation::checkpoint(&extra, "after_marker");
         // on a thread of its own: the chain selection of that thread and
         // the keychain end with it
@@ -1332,6 +1356,11 @@ impl Host {
             connection::initialize_new(&self.places.profile, &lease).map_err(profile_io)?;
         }
         lease.write_new(&text)?;
+        // The vault has committed. Failure of an optional module must not
+        // report failed wallet creation or be retried on a later unlock.
+        if board_settings.and_then(board::initialize_new).is_err() {
+            eprintln!("fly-paycore-host: new profile saved with classifieds unavailable");
+        }
         session::creation::checkpoint(&extra, "after_vault");
         unpublished.published();
         Ok(())
@@ -1356,7 +1385,8 @@ impl Host {
                 .ok_or_else(|| bad_params("connection revision exhausted"))?;
             // We hold the profile lease. No helper has started. A failed save
             // aborts unlock, and a crash after it leaves the wallet offline.
-            let pending = connection::Route::pending(revision).with_sync_over_tor(revision, current.sync_over_tor);
+            let mut pending = connection::Route::pending(revision).with_sync_over_tor(revision, current.sync_over_tor);
+            pending.inherit_profile(&current);
             connection::save(&path, &pending)
                 .map_err(|_| fail(-32049, "connection_io", "the connection settings could not be saved"))?;
             self.places.tor.replace_route(pending.clone());

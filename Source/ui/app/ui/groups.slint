@@ -29,13 +29,15 @@ export struct PickRow {
 
 export global Groups {
     in-out property <bool> open;
-    // 0 the list, 1 a new group, 2 one group, 3 its members and name changed
+    // 0 the list, 1 a new group, 2 one group, 3 edit members, 4 exchange contacts
     in-out property <int> view;
     in-out property <[GroupRow]> list;
     in-out property <[PickRow]> picks;
     in-out property <int> picked;
     in-out property <string> title;
     in-out property <string> members;
+    in-out property <[string]> unknown;
+    callback add-member(string);
     in-out property <string> note;
     in-out property <[GroupLine]> lines;
     in-out property <string> draft;
@@ -62,14 +64,17 @@ export component GroupsSheet inherits Sheet {
     property <string> name;
     property <string> first;
     property <bool> leaving;
-    title: Groups.view == 2 ? Groups.title : Groups.view == 1 ? @tr("New group") : Groups.view == 3 ? @tr("Members and name") : @tr("Groups");
+    in property <bool> can-share;
+    callback show-card();
+    title: Groups.view == 4 ? @tr("Exchange contacts") : Groups.view == 2 ? Groups.title : Groups.view == 1 ? @tr("New group") : Groups.view == 3 ? @tr("Members and name") : @tr("Groups");
     card-width: 560px;
     close-icon: Theme.flow;
-    back-label: Groups.view == 1 ? @tr("Groups") : Groups.view == 2 ? @tr("Groups") : Groups.view == 3 ? Groups.title : "";
+    back-label: Groups.view == 1 ? @tr("Groups") : Groups.view == 2 ? @tr("Groups") : Groups.view == 3 || Groups.view == 4 ? Groups.title : "";
+    back-navigates: Groups.view == 4;
     go-back => {
         root.leaving = false;
         Groups.error = "";
-        if Groups.view == 3 { Groups.view = 2; } else { Groups.back(); Groups.view = 0; }
+        if Groups.view == 3 || Groups.view == 4 { Groups.view = 2; } else { Groups.back(); Groups.view = 0; }
     }
     close => { root.leaving = false; Groups.open = false; Groups.view = 0; Groups.back(); }
     if Groups.view == 0: VerticalLayout {
@@ -137,6 +142,22 @@ export component GroupsSheet inherits Sheet {
             clicked => { Groups.save-edit(Groups.edit-name); }
         }
     }
+    if Groups.view == 4: VerticalLayout {
+        spacing: 10px;
+        Muted { text: @tr("For two-way delivery, add each other. Check the public key with the person first. Your card is only shared when you choose to share it."); wrap: word-wrap; }
+        if root.can-share: Btn { text: @tr("My contact card"); enabled: !Groups.busy; clicked => { root.show-card(); } }
+        if Groups.unknown.length == 0: Muted { text: @tr("No new members to add."); wrap: word-wrap; }
+        for key in Groups.unknown: Rectangle {
+            border-radius: Theme.corner(12px);
+            background: Theme.soft;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                Text { text: key; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 13px; wrap: char-wrap; }
+                Btn { size: BtnSize.S; text: @tr("Add a contact"); enabled: !Groups.busy; clicked => { Groups.add-member(key); } }
+            }
+        }
+    }
     if Groups.view == 2: VerticalLayout {
         spacing: 8px;
         HorizontalLayout {
@@ -157,6 +178,13 @@ export component GroupsSheet inherits Sheet {
             }
         }
         if Groups.note != "": Muted { text: Groups.note; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+        if !Groups.review && !Groups.retry-exit: Btn {
+            size: BtnSize.S;
+            kind: BtnKind.tonal;
+            enabled: !Groups.busy;
+            text: @tr("Exchange contacts") + (Groups.unknown.length > 0 ? " · " + Groups.unknown.length : "");
+            clicked => { root.leaving = false; Groups.view = 4; }
+        }
         if Groups.review: Btn { text: @tr("Members and name"); enabled: !Groups.busy; clicked => { root.leaving = false; Groups.edit(); } }
         ScrollView {
             min-height: 260px;

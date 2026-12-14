@@ -216,9 +216,18 @@ impl ChainFeed for Feed {
         // owner thread applies the kept blocks at a start it answers nothing,
         // and the wallet process, which asks on behalf of the window, must
         // not stand still for all of that time (0.4.9B).
-        let status = serde_json::from_str::<serde_json::Value>(request)
-            .is_ok_and(|data| data.get("action").and_then(serde_json::Value::as_str) == Some("status"));
+        let data = serde_json::from_str::<serde_json::Value>(request)
+            .map_err(|_| "invalid checkpoint request".to_string())?;
+        let action = data.get("action").and_then(serde_json::Value::as_str);
+        let status = action == Some("status");
         let (reply, answer) = sync_channel(1);
+        if action == Some("peers") {
+            let deadline = std::time::Instant::now() + ANSWER_WITHIN;
+            self.events.try_send(Event::PeerPanel { data, deadline, reply })
+                .map_err(|_| POINT_BUSY.to_string())?;
+            return answer.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+                .map_err(|_| POINT_BUSY.to_string())?;
+        }
         if self.events.try_send(Event::CheckpointControl { request: request.into(), reply }).is_err() {
             return self.unavailable_checkpoint(status, POINT_BUSY);
         }
@@ -490,6 +499,23 @@ mod tests {
         // and a status read is answered as before when the owner is there
         assert_eq!(feed.checkpoint_control(r#"{"action":"status"}"#), Ok(r#"{"action":"status"}"#.to_string()));
         assert_eq!(owner.join().unwrap(), 3);
+    }
+
+    #[test]
+    fn a_queued_replacement_expires_before_the_owner_can_start_it() {
+        let (events, inbox) = sync_channel(1);
+        let mut feed = Feed::new(Arc::new(Mutex::new(View::default())), events);
+        let owner = std::thread::spawn(move || {
+            let Event::PeerPanel { data, deadline, reply } = inbox.recv().unwrap() else {
+                panic!("wrong queue for peer request");
+            };
+            assert_eq!(data["replace"], true);
+            std::thread::sleep(ANSWER_WITHIN + Duration::from_millis(500));
+            assert!(std::time::Instant::now() >= deadline);
+            assert!(reply.try_send(Ok(String::new())).is_err());
+        });
+        assert_eq!(feed.checkpoint_control(r#"{"action":"peers","replace":true}"#), Err(POINT_BUSY.into()));
+        owner.join().unwrap();
     }
 
     #[test]

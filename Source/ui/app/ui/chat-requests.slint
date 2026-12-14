@@ -46,7 +46,6 @@ export component ChatRequestsSheet inherits Sheet {
     in property <string> alias;
     property <string> sender: Settings.card-name != "" ? Settings.card-name : root.wallet-name;
     property <string> message;
-    property <bool> share-address;
     property <string> pending;
     property <string> expanded;
     title: ChatRequests.editing-limit ? @tr("Request limit") : ChatRequests.composing ? @tr("Request a chat") : @tr("Chat requests");
@@ -78,13 +77,17 @@ export component ChatRequestsSheet inherits Sheet {
                 filter-edit(s) => { ChatRequests.shorten(s) }
                 enabled: !ChatRequests.busy;
             }
-            WalletCheckBox { text: @tr("Share my Grin address"); checked <=> root.share-address; enabled: !ChatRequests.busy; }
-            Muted { text: @tr("Your name and Nostr key will be sent. Chat starts after acceptance."); wrap: word-wrap; }
+            Muted { text: @tr("Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."); wrap: word-wrap; }
             Btn {
                 kind: BtnKind.primary;
-                text: @tr("Send");
+                text: @tr("Send with my Grin address");
                 enabled: !ChatRequests.busy && root.sender != "";
-                clicked => { ChatRequests.send(root.sender, root.message, root.share-address); }
+                clicked => { ChatRequests.send(root.sender, root.message, true); }
+            }
+            Btn {
+                text: @tr("Chat only, no address");
+                enabled: !ChatRequests.busy && root.sender != "";
+                clicked => { ChatRequests.send(root.sender, root.message, false); }
             }
         }
     }
@@ -155,6 +158,7 @@ export component ChatRequestsSheet inherits Sheet {
                 clicked => { root.expanded = root.expanded == row.token ? "" : row.token; }
             }
             if root.expanded == row.token: Muted { text: row.npub; wrap: char-wrap; }
+            if row.address == "": Muted { text: @tr("Chat only, no address"); wrap: word-wrap; }
             if row.address != "": Muted { text: @tr("Grin address") + " · " + row.address; wrap: char-wrap; }
             if row.message != "": Text { text: row.message; color: Theme.text; font-size: 14px; wrap: word-wrap; }
             HorizontalLayout {

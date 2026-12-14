@@ -347,6 +347,7 @@ pub(crate) fn close_all() {
 }
 
 fn open(app: &App) {
+    if app.get_private_screen() { return; }
     let m = app.global::<Marketplace>();
     m.set_modules_open(false);
     let existing = OPEN.with_borrow(|open| open.as_ref().map(|o| o.window.clone_strong()));
@@ -533,6 +534,13 @@ fn forward(window: &ModulesApart) {
 /// On a computer the modules open in a window of their own; the timer keeps
 /// it and the main window together and closes it when its Close was pressed.
 pub(super) fn wire(app: &App) {
+    app.on_cover_windows(|hidden| {
+        super::apart::cover(hidden);
+        super::address_book::cover(hidden);
+        OPEN.with_borrow(|open| {
+            if let Some(entry) = open { entry.window.set_private_screen(hidden); }
+        });
+    });
     let m = app.global::<Marketplace>();
     m.set_apart_capable(!cfg!(target_os = "android"));
     m.set_apart_open(false);
@@ -673,6 +681,18 @@ mod tests {
             press(&app, "Принять")?;
             assert_eq!(actions.borrow_mut().pop(), Some(("accept".into(), "test-handle".into())));
         }
+        let choices = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let saved = choices.clone();
+        ui.on_send(move |_, _, share| saved.borrow_mut().push(share));
+        ui.set_open(false);
+        frames(2);
+        app.set_wallet_name("Тест".into());
+        ui.set_composing(true);
+        ui.set_open(true);
+        frames(3);
+        press(&app, "Отправить с адресом Grin")?;
+        press(&app, "Только чат, без адреса")?;
+        assert_eq!(*choices.borrow(), [true, false]);
         Ok(())
     }
 
@@ -742,6 +762,70 @@ mod tests {
         toggle("Исходящие")?.invoke_accessible_default_action();
         frames(2);
         assert!(!has("Ничего не найдено") && has("Аня +2.00"));
+        app.hide()?;
+        Ok(())
+    }
+
+    #[test]
+    fn outside_spend_stays_open_while_pointing_at_technical_details() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::outside_spend_stays_open_while_pointing_at_technical_details")? {
+            return Ok(());
+        }
+        use i_slint_backend_testing::ElementHandle;
+        use slint::platform::{PointerEventButton, WindowEvent};
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        app.global::<Theme>().set_flow(true);
+        app.set_page(1);
+        app.set_live(true);
+        app.show()?;
+        app.window().set_size(slint::PhysicalSize::new(1280, 850));
+        let poll = || crate::live::apply_view::apply_with_history_cutoff(&app, crate::live::View {
+            history_loaded: true, history_tip: Some(120),
+            spent_elsewhere: vec![(105, 58_930_479, 1)],
+            ..Default::default()
+        }, 0);
+        poll();
+        app.set_op_detail(0);
+        frames(3);
+        let button = ElementHandle::find_by_element_id(&app, "App::technical-toggle").next().ok_or("technical details")?;
+        let pos = button.absolute_position();
+        let position = slint::LogicalPosition::new(pos.x + button.size().width/2., pos.y + button.size().height/2.);
+        app.window().dispatch_event(WindowEvent::PointerMoved { position });
+        poll();
+        frames(2);
+        assert_eq!(app.get_op_detail(), 0);
+        app.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
+        app.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+        frames(3);
+        poll();
+        frames(2);
+        assert!(ElementHandle::find_by_accessible_label(&app, "Kernel ID is unavailable for this record.").next().is_some());
+        if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+            app.set_op_detail(-1);
+            frames(2);
+            crate::set_language(&app, "ru");
+            crate::live::apply_view::apply_with_history_cutoff(&app, crate::live::View {
+                history_loaded: true,
+                history_at_tip: Some(true),
+                history_tip: Some(120),
+                sends: vec![crate::live::SendRow {
+                    op: "demo".into(),
+                    amount: 1_000_000_000,
+                    fee: 23_000_000,
+                    state: "finalized".into(),
+                    signed: true,
+                    broadcast_accepted: true,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }, 0);
+            app.set_op_detail(0);
+            frames(3);
+            let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
+            crate::snapshot::draw(&main, &std::path::Path::new(&dir).join("payment-diagnostics.bmp"))?;
+        }
         app.hide()?;
         Ok(())
     }
@@ -835,6 +919,89 @@ mod tests {
         app.global::<Commands>().set_open(true);
         press(&app, "Что умеет строка")?;
         assert!(app.global::<Commands>().get_guide() && !app.global::<Commands>().get_open());
+        app.global::<Commands>().set_guide(false);
+        app.set_contacts(crate::model(["Алиса", "Илья", "Марта", "Макс", "Нина"].iter().enumerate().map(|(i, name)| crate::ui::Contact {
+            name: (*name).into(), initial: name.chars().next().unwrap_or_default().to_string().into(),
+            unread: if i == 3 { 2 } else { 0 }, ..Default::default()
+        }).collect()));
+        app.set_chat_picked_at_start(0);
+        app.set_chat_name("Алиса".into());
+        app.set_chat_key("alice".into());
+        app.set_chat_lines(crate::model(vec![
+            crate::ui::ChatLine { text: "Привет! Перевод дошёл?".into(), when: "12:40".into(), ..Default::default() },
+            crate::ui::ChatLine { kind: 1, text: "Вы получили 1.00 GRIN".into(), state: "в блоке · подтверждений 12".into(), ..Default::default() },
+            crate::ui::ChatLine { mine: true, text: "Да, спасибо!".into(), when: "12:42".into(), ..Default::default() },
+        ]));
+        app.set_chat_can_write(true);
+        app.set_verified_good(false);
+        app.set_verified_chip("Синхронизация".into());
+        app.set_sync_stages(crate::model(["Заголовки", "Состояние", "Блоки", "Вершина", "Кошелёк"]
+            .iter().enumerate().map(|(i, label)| crate::ui::SyncRow {
+                label: (*label).into(), value: "".into(), tone: [1, 1, 3, 0, 0][i],
+            }).collect()));
+        let gauge = app.global::<crate::ui::Gauge>();
+        gauge.set_shown(true);
+        gauge.set_good(true);
+        gauge.set_at(0.62);
+        gauge.set_from("4 145 212".into());
+        gauge.set_to("4 146 900".into());
+        main.set_size(slint::PhysicalSize::new(1280, 900));
+        frames(3);
+        capture("dashboard-sync.bmp")?;
+        let sync = ElementHandle::find_by_element_id(&app, "Dashboard::flow-sync-place").next().ok_or("sync progress")?;
+        let full = sync.size().height;
+        sync.invoke_accessible_default_action();
+        frames(2);
+        assert_eq!(app.get_sheet(), 15);
+        capture("dashboard-details.bmp")?;
+        press(&app, "Управление монетами")?;
+        assert_eq!(app.get_sheet(), 13);
+        app.set_sheet(0);
+        frames(2);
+        sync.invoke_accessible_default_action();
+        frames(2);
+        press(&app, "Заново найти старые выходы кошелька")?;
+        assert_eq!(app.get_sheet(), 22);
+        app.set_sheet(0);
+        app.set_verified_good(true);
+        app.set_verified_chip("ПРОВЕРЕНО".into());
+        gauge.set_at(1.);
+        frames(3);
+        assert!(sync.size().height < full);
+        capture("dashboard-ready.bmp")?;
+        if std::env::var_os("GRINSIGHT_ACTIVITY_SHOT").is_some() {
+            for (tint, name, _) in crate::card_tests::PALETTES {
+                app.global::<Theme>().set_tint(tint);
+                frames(3);
+                capture(&format!("{name}-dashboard.bmp"))?;
+            }
+            app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
+            frames(3);
+        }
+        main.set_size(slint::PhysicalSize::new(1180, 640));
+        frames(3);
+        let pane = ElementHandle::find_by_element_id(&app, "Dashboard::people-scroll").next().ok_or("people scroll")?;
+        let top = pane.absolute_position();
+        let bottom = top.y + pane.size().height;
+        let feed = ElementHandle::find_by_element_id(&app, "Dashboard::flow-feed").next().ok_or("feed")?;
+        let feed_y = feed.absolute_position().y;
+        let button_y = chat.absolute_position().y;
+        app.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+            position: slint::LogicalPosition::new(top.x + 10., top.y + 90.),
+            delta_x: 0., delta_y: -3000.,
+        });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        loop {
+            frames(1);
+            if ElementHandle::find_by_element_id(&app, "Dashboard::flow-activity").next()
+                .is_some_and(|row| row.absolute_position().y + row.size().height <= bottom + 1.)
+            { break; }
+            assert!(std::time::Instant::now() < deadline, "activity must be reachable in a short window");
+            std::thread::sleep(std::time::Duration::from_millis(16));
+        }
+        assert!(chat.absolute_position().y < button_y);
+        assert_eq!(feed_y, feed.absolute_position().y);
+        capture("people-scrolled.bmp")?;
         app.hide()?;
         Ok(())
     }
@@ -883,6 +1050,14 @@ mod tests {
                 crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("activity-{width}.bmp")))?;
             }
         }
+        let block = ElementHandle::find_by_element_id(&app, "Dashboard::flow-activity").next().ok_or("activity")?;
+        let folded = block.size().height;
+        press(&app, "Настройки активности")?;
+        frames(3);
+        assert!(block.size().height > folded + 100.);
+        press(&app, "Настройки активности")?;
+        frames(3);
+        assert!((block.size().height - folded).abs() < 1.);
         press(&app, "Доска объявлений · через Tor")?;
         frames(6);
         assert!(apart().ok_or("board window")?.global::<Marketplace>().get_board_shown());
@@ -898,6 +1073,12 @@ mod tests {
         press(&app, "Доска объявлений · через Tor")?;
         frames(6);
         assert!(a.get_board_shown() && window.get_board_thread_visible());
+        app.invoke_cover(true);
+        frames(2);
+        assert!(window.get_private_screen() && !window.get_board_thread_visible() && !thread_visible());
+        app.invoke_cover(false);
+        frames(2);
+        assert!(!window.get_private_screen() && window.get_board_thread_visible());
         assert_eq!(a.get_thread_draft(), "unsent");
         close_all();
         m.set_exchange_enabled(false);

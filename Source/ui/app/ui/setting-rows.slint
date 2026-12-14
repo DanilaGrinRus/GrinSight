@@ -15,13 +15,26 @@ export component Switch inherits Rectangle {
     background: root.on ? Theme.accent : Theme.line-strong;
     opacity: root.enabled ? 1.0 : 0.45;
     animate background { duration: 120ms; }
+    in property <length> inset: 2px;
     Rectangle {
-        x: root.on ? parent.width - self.width - 2px : 2px;
-        y: 2px;
-        width: parent.height - 4px;
+        x: parent.border-width; y: self.x;
+        width: parent.width - self.x * 2;
+        height: parent.height - self.y * 2;
+        border-radius: self.height / 2;
+        background: @linear-gradient(180deg, #00000053 0%, #00000008 20%, #ffffff08 88%, #ffffff39 100%);
+    }
+    Rectangle {
+        x: root.on ? parent.width - self.width - root.inset : root.inset;
+        y: root.inset;
+        width: parent.height - root.inset * 2;
         height: self.width;
         border-radius: self.width / 2;
-        background: root.on ? Theme.on-accent : Theme.text;
+        border-width: 1px;
+        border-color: root.on ? Theme.on-accent : #ccd4dc;
+        background: root.on ? Theme.on-accent : @linear-gradient(180deg, #ffffff, #d2d9e1);
+        drop-shadow-offset-y: 1px;
+        drop-shadow-blur: 2px;
+        drop-shadow-color: #00000050;
         animate x { duration: 120ms; }
     }
 }
@@ -33,10 +46,10 @@ export component RowGroup inherits VerticalLayout {
     spacing: 6px;
     if root.caption != "": Text {
         text: root.caption;
-        color: Theme.muted;
-        font-size: 12px;
-        font-weight: 600;
-        letter-spacing: 0.3px;
+        color: Theme.text;
+        font-size: 14px;
+        font-weight: 700;
+        wrap: word-wrap;
     }
     Rectangle {
         border-radius: Theme.corner(14px);
@@ -77,8 +90,8 @@ export component SwitchRow inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> warn;
     callback toggled(bool);
-    min-height: Device.phone ? 56px : 52px;
-    background: touch.has-hover && root.enabled ? Theme.soft.with-alpha(0.5) : transparent;
+    min-height: Device.phone ? 56px : 48px;
+    background: touch.has-hover && root.enabled ? Theme.soft : transparent;
     accessible-role: checkbox;
     accessible-checkable: true;
     accessible-checked: root.on;
@@ -90,9 +103,9 @@ export component SwitchRow inherits Rectangle {
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 14px;
-        padding-top: 10px;
-        padding-bottom: 10px;
-        spacing: 12px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 10px;
         if root.sign != "": VerticalLayout { alignment: center; RowSign { sign: root.sign; tint: root.warn ? Theme.warn : Theme.accent; } }
         VerticalLayout {
             alignment: center;
@@ -116,8 +129,8 @@ export component LinkRow inherits Rectangle {
     in property <bool> danger;
     in property <bool> busy;
     callback clicked;
-    min-height: Device.phone ? 56px : 52px;
-    background: touch.has-hover && root.enabled ? Theme.soft.with-alpha(0.5) : transparent;
+    min-height: Device.phone ? 56px : 48px;
+    background: touch.has-hover && root.enabled ? Theme.soft : transparent;
     accessible-role: button;
     accessible-label: root.title;
     accessible-description: root.detail;
@@ -127,9 +140,9 @@ export component LinkRow inherits Rectangle {
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 12px;
-        padding-top: 10px;
-        padding-bottom: 10px;
-        spacing: 12px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 10px;
         if root.sign != "": VerticalLayout { alignment: center; RowSign { sign: root.sign; tint: root.danger ? Theme.warn : Theme.accent; } }
         VerticalLayout {
             alignment: center;
@@ -154,9 +167,9 @@ export component NavItem inherits Rectangle {
     callback clicked;
     height: root.compact ? 40px : (root.state != "" ? 52px : 44px);
     border-radius: Theme.corner(12px);
-    background: root.selected ? Theme.soft : area.has-hover ? Theme.card : transparent;
-    border-width: root.compact ? 1px : 0px;
-    border-color: root.selected ? Theme.accent.with-alpha(0.5) : Theme.line;
+    background: root.selected ? Theme.accent.with-alpha(0.09) : area.has-hover ? Theme.soft : transparent;
+    border-width: root.compact || root.selected ? 1px : 0px;
+    border-color: root.selected ? Theme.accent.with-alpha(0.35) : Theme.line;
     accessible-role: button;
     accessible-checkable: true;
     accessible-checked: root.selected;
@@ -164,8 +177,6 @@ export component NavItem inherits Rectangle {
     accessible-description: root.state;
     accessible-action-default => { root.clicked(); }
     area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    // the mark of the chosen one, at the left
-    if root.selected && !root.compact: Rectangle { x: 0px; y: (parent.height - self.height) / 2; width: 3px; height: 20px; border-radius: 2px; background: Theme.accent; }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 10px;
@@ -175,7 +186,7 @@ export component NavItem inherits Rectangle {
             alignment: center;
             horizontal-stretch: 1;
             min-width: 0px;
-            Text { text: root.label; color: root.selected ? Theme.text : Theme.text.with-alpha(0.85); font-size: 13px; font-weight: root.selected ? 700 : 500; overflow: elide; }
+            Text { text: root.label; color: root.selected ? Theme.accent : area.has-hover ? Theme.text : Theme.text.with-alpha(0.85); font-size: 13px; font-weight: root.selected ? 700 : 500; overflow: elide; }
             if root.state != "" && !root.compact: Text { text: root.state; color: Theme.muted; font-size: 11px; overflow: elide; }
         }
     }

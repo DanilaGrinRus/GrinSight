@@ -14,6 +14,15 @@ use slint::{ComponentHandle, SharedString};
 use std::cell::RefCell;
 use std::sync::Arc;
 
+// Separate Slint windows each own their theme globals.
+fn sync_theme(app: &App, window: &ChatWindow) {
+    let src = app.global::<Theme>();
+    let dst = window.global::<Theme>();
+    dst.set_name(src.get_name());
+    dst.set_tint(src.get_tint());
+    dst.set_flow(src.get_flow());
+}
+
 /// How many conversations may be open in windows of their own.
 pub(crate) const MOST: usize = 3;
 
@@ -89,23 +98,50 @@ fn show_contact(app: &App, window: &ChatWindow, c: &super::ContactRec) {
     window.set_can_write(ready);
 }
 
+/// Collapse the inline pane only after the correct window is visible.
+/// A pending send or two independent drafts must stay with their own editor.
+fn hand_off(app: &App, key: &str, window: &ChatWindow) {
+    if app.get_page() != 1 || app.get_chat_busy() || app.get_chat_key().as_str() != key
+        || !with(|f| f.chat.as_deref() == Some(key)) || window.get_peer_key().as_str() != key
+    {
+        return;
+    }
+    let draft = app.global::<crate::ui::ChatRead>().get_moving_draft();
+    if !draft.is_empty() {
+        if window.get_busy() || window.get_has_draft() { return; }
+        window.invoke_take_draft(draft);
+    }
+    app.invoke_chat_closed();
+    app.set_chat_lines(model(Vec::new()));
+    app.set_chat_error(SharedString::new());
+}
+
+pub(super) fn cover(hidden: bool) {
+    OPEN.with_borrow(|windows| {
+        for entry in windows { entry.window.set_private_screen(hidden); }
+    });
+}
+
 /// Opens the conversation with the contact at `index` in a window of its own.
 pub(crate) fn open(app: &App, index: i32) -> Opened {
+    if app.get_private_screen() { return Opened::No; }
     let Some(c) = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).cloned())) else { return Opened::No };
     match room(&keys(), &c.key) {
         Opened::Already => {
-            OPEN.with(|o| {
-                if let Some(w) = o.borrow().iter().find(|w| w.key == c.key) {
-                    let _ = w.window.show();
+            let existing = OPEN.with(|o| o.borrow().iter().find(|w| w.key == c.key)
+                .map(|w| w.window.clone_strong()));
+            if let Some(window) = existing {
+                if window.show().is_ok() {
+                    hand_off(app, &c.key, &window);
                 }
-            });
+            }
             return Opened::Already;
         }
         Opened::Full => return Opened::Full,
         Opened::New | Opened::No => {}
     }
     let Ok(window) = ChatWindow::new() else { return Opened::No };
-    window.global::<Theme>().set_name(app.global::<Theme>().get_name());
+    sync_theme(app, &window);
     show_contact(app, &window, &c);
     window.set_people(model(people()));
     let id = Arc::new(());
@@ -215,6 +251,7 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
     if window.show().is_err() {
         return Opened::No;
     }
+    hand_off(app, &c.key, &window);
     OPEN.with(|o| o.borrow_mut().push(Open { id, key: c.key, window, issued_read: 0, applied_read: 0 }));
     read(app);
     Opened::New
@@ -355,13 +392,12 @@ pub(crate) fn read(app: &App) {
     }
     let Some(client) = client() else { return };
     // what the main window knows by now: the names, the theme, the key for messages
-    let theme = app.global::<Theme>().get_name();
     let choices = model(people());
     for key in &keys {
         let contact = with(|f| f.contacts.iter().find(|c| &c.key == key).cloned());
         match contact {
             Some(c) => each(key, |w| {
-                w.global::<Theme>().set_name(theme);
+                sync_theme(app, w);
                 w.set_people(choices.clone());
                 show_contact(app, w, &c);
             }),
@@ -474,6 +510,8 @@ mod tests {
         let surface = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
         slint::platform::set_platform(Box::new(crate::keys_tests::Plain(surface.clone())))?;
         let chat = ChatWindow::new()?;
+        chat.global::<Theme>().set_tint(crate::ui::Tint::Aurora);
+        chat.global::<Theme>().set_flow(true);
         chat.set_name("A long contact name that should not displace the payment button".into());
         let paid = std::rc::Rc::new(std::cell::Cell::new(false));
         let pressed = paid.clone();
@@ -524,6 +562,55 @@ mod tests {
     }
 
     #[test]
+    fn detached_chat_follows_the_main_palette() -> Result<(), Box<dyn std::error::Error>> {
+        // Each window needs a separate adapter for a theme hand-off.
+        let app = test_app()?;
+        let chat = ChatWindow::new()?;
+        for (tint, flow) in [(crate::ui::Tint::Aurora, true), (crate::ui::Tint::Honey, false)] {
+            app.global::<Theme>().set_tint(tint);
+            app.global::<Theme>().set_flow(flow);
+            sync_theme(&app, &chat);
+            assert_eq!(chat.global::<Theme>().get_tint(), tint);
+            assert_eq!(chat.global::<Theme>().get_flow(), flow);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn detached_chat_takes_only_its_own_inline_draft_after_opening() -> Result<(), Box<dyn std::error::Error>> {
+        use super::super::{apply, more, View};
+        let app = test_app()?;
+        app.window().set_size(slint::PhysicalSize::new(1180, 740));
+        more::wire_more(&app);
+        apply(&app, View { contacts_known: true, contacts: contacts(), ..Default::default() });
+        app.invoke_open_chat(0);
+        assert_eq!(app.get_chat_key(), "Alice");
+        app.invoke_chat_apart(1);
+        assert_eq!(app.get_chat_key(), "Alice");
+        let read = app.global::<crate::ui::ChatRead>();
+        read.set_moving_draft("unsent".into());
+        app.invoke_chat_apart(0);
+        read.set_moving_draft(SharedString::new());
+        assert_eq!(app.get_chat_index(), -1);
+        assert!(app.get_chat_key().is_empty() && with(|f| f.chat.is_none()));
+        slint::platform::update_timers_and_animations();
+        let alice = OPEN.with(|o| o.borrow().iter().find(|w| w.key == "Alice")
+            .map(|w| w.window.clone_strong())).ok_or("Alice")?;
+        assert!(alice.window().is_visible() && alice.get_has_draft());
+        app.invoke_open_chat(0);
+        assert_eq!(app.get_chat_key(), "Alice");
+        read.set_moving_draft("another".into());
+        app.invoke_chat_apart(0);
+        assert_eq!(app.get_chat_key(), "Alice", "preserve both drafts");
+        read.set_moving_draft(SharedString::new());
+        app.invoke_chat_apart(0);
+        assert_eq!(app.get_chat_index(), -1);
+        assert!(alice.get_has_draft());
+        close_all();
+        Ok(())
+    }
+
+    #[test]
     fn opening_in_main_closes_only_the_matching_idle_window() -> Result<(), Box<dyn std::error::Error>> {
         use super::super::{apply, more, View};
         let app = test_app()?;
@@ -532,6 +619,12 @@ mod tests {
         assert_eq!(open(&app, 0), Opened::New);
         assert_eq!(open(&app, 1), Opened::New);
         let bob = OPEN.with(|o| o.borrow().last().map(|w| w.window.clone_strong())).ok_or("Bob")?;
+        super::super::modules_apart::wire(&app);
+        app.invoke_cover(true);
+        assert!(bob.get_private_screen());
+        assert_eq!(open(&app, 0), Opened::No);
+        app.invoke_cover(false);
+        assert!(!bob.get_private_screen());
         app.invoke_open_chat(5);
         assert_eq!(keys(), ["Alice", "Bob"]);
         bob.set_busy(true);
@@ -551,6 +644,10 @@ mod tests {
             alice.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: "A".into() });
             alice.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: "A".into() });
             assert!(alice.get_has_draft());
+            app.invoke_cover(true);
+            assert!(alice.get_private_screen() && alice.get_has_draft());
+            app.invoke_cover(false);
+            assert!(!alice.get_private_screen() && alice.get_has_draft());
             app.invoke_open_chat(0);
             assert!(alice.window().is_visible() && alice.get_has_draft());
         }

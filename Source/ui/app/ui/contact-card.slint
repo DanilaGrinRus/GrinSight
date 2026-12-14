@@ -46,6 +46,10 @@ export component ContactCardFace inherits Rectangle {
     private property <bool> unkept: root.link != "" && root.card-name != root.wallet-name
         && root.card-name != Settings.card-name;
     private property <string> plain-link: root.key != "" ? root.make-link(root.card-name, root.key, root.address) : "";
+    private property <bool> prepare: root.can-invite && root.plain-link != "" && !ChatRequests.attempted
+        && !ChatRequests.busy && !ChatRequests.open && ChatRequests.card-id == "";
+    init => { if root.prepare { ChatRequests.prepare-card(); } }
+    changed prepare => { if root.prepare { ChatRequests.prepare-card(); } }
     private property <bool> can-invite: ChatRequests.mode == "card" && ChatRequests.ready && ChatRequests.epoch != "";
     private property <string> link: root.plain-link == "" || !ChatRequests.include-invite || !root.can-invite
         ? root.plain-link : ChatRequests.card-code == "" ? "" : root.plain-link + "&invite=" + ChatRequests.card-code;
@@ -208,6 +212,7 @@ export component ContactCardFace inherits Rectangle {
                     checked <=> ChatRequests.include-invite;
                     enabled: !ChatRequests.busy && (!ChatRequests.exhausted || ChatRequests.include-invite);
                     toggled(on) => {
+                        ChatRequests.attempted = true;
                         if on && ChatRequests.card-code == "" {
                             ChatRequests.include-invite = false;
                             ChatRequests.edit-limit();
@@ -231,6 +236,14 @@ export component ContactCardFace inherits Rectangle {
                         clicked => { ChatRequests.show(false); }
                     }
                 }
+            }
+            if root.can-invite && ChatRequests.card-id == "" && ChatRequests.cards-full: Muted {
+                text: @tr("All 128 codes are active. Wait for one to run out or revoke all invitations.");
+                color: Theme.warn; wrap: word-wrap;
+            }
+            if root.can-invite && ChatRequests.include-invite && ChatRequests.card-code == "" && !ChatRequests.busy && !ChatRequests.cards-full: Muted {
+                text: @tr("Could not complete the action. Check the contact details and chat requests.");
+                color: Theme.warn; wrap: word-wrap;
             }
             // what the card is for
             if root.error != "": Muted { text: root.error; color: Theme.warn; }

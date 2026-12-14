@@ -1,5 +1,6 @@
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
+import { PrivacyNotice } from "privacy.slint";
 import { Theme, Device, Settings, Words, Glaux, Find } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, Segmented, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
@@ -32,7 +33,10 @@ export global PayRequest {
     callback cancel(string);
 }
 
+export enum PaymentPhase { none, cancelled, syncing, recorded, review, sign, signing, tor-failed, relayed, queued, reply, issuer, accepted, broadcast, confirming, abandoned, invoice, reply-saved, pending, found, external }
+
 export struct OpLine {
+    phase: PaymentPhase,
     who: string,
     sub: string,
     amount: string,
@@ -50,6 +54,9 @@ export struct OpLine {
     slate-id: string,
     operation-id: string,
     output-commit: string,
+    // Local row identity for a block of spends made outside this wallet.
+    // Never shown or exported as an operation ID.
+    external-spend-key: string,
     fee: string,
     seen-by: string,
     cancelled: bool,
@@ -64,6 +71,49 @@ export struct OpLine {
     tor-failed: bool,
     retry-pending: bool,
     retry-note: string,
+}
+
+
+export component PaymentDiagnostics inherits Rectangle {
+    in property <PaymentPhase> phase;
+    private property <bool> attention: root.phase == PaymentPhase.review || root.phase == PaymentPhase.tor-failed;
+    private property <color> ink: root.attention ? Theme.warn : root.phase == PaymentPhase.recorded ? Theme.state-ok : Theme.state-busy;
+    background: root.ink.with-alpha(0.055);
+    border-color: root.ink.with-alpha(0.2);
+    border-width: 1px;
+    border-radius: 12px;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 5px;
+        Text { text: @tr("Payment diagnostics"); font-weight: 700; font-size: 14px; color: root.ink; wrap: word-wrap; }
+        Text {
+            color: Theme.text;
+            font-size: 14px;
+            wrap: word-wrap;
+            text:
+                root.phase == PaymentPhase.cancelled ? @tr("Cancelled. Check the history before starting again.") :
+                root.phase == PaymentPhase.syncing ? @tr("Wait for the wallet to finish checking the chain.") :
+                root.phase == PaymentPhase.recorded ? @tr("Recorded on chain. No further action needed.") :
+                root.phase == PaymentPhase.review ? @tr("Check the chain and confirm with the other party before repeating this payment.") :
+                root.phase == PaymentPhase.sign ? @tr("Reply received. Review and sign it in the wallet.") :
+                root.phase == PaymentPhase.signing ? @tr("Reply received. Keep the wallet unlocked for signing.") :
+                root.phase == PaymentPhase.tor-failed ? @tr("Check Tor, then retry the same payment or share its Slatepack.") :
+                root.phase == PaymentPhase.relayed ? @tr("Delivery acknowledged. Waiting for the recipient to reply.") :
+                root.phase == PaymentPhase.queued ? @tr("Waiting for delivery confirmation. Check the connection.") :
+                root.phase == PaymentPhase.reply ? @tr("Waiting for a reply. For manual payments, exchange Slatepacks with the recipient.") :
+                root.phase == PaymentPhase.issuer ? @tr("Make sure the invoice issuer has your signed reply.") :
+                root.phase == PaymentPhase.accepted ? @tr("A node accepted the transaction. Wait for inclusion in a block.") :
+                root.phase == PaymentPhase.broadcast ? @tr("No broadcast receipt yet. Check connectivity before taking further action.") :
+                root.phase == PaymentPhase.confirming ? @tr("In a block. Wait for the wallet to confirm receipt.") :
+                root.phase == PaymentPhase.abandoned ? @tr("Tracking stopped. A later payment may still appear during sync.") :
+                root.phase == PaymentPhase.invoice ? @tr("Check the invoice reply and keep the wallet unlocked until completion.") :
+                root.phase == PaymentPhase.reply-saved ? @tr("Reply saved. For a manual payment, return that reply to the sender.") :
+                root.phase == PaymentPhase.pending ? @tr("No block yet. Check with the sender if the payment is delayed.") :
+                root.phase == PaymentPhase.found ? @tr("Output found on chain. No matching payment record in this wallet.") :
+                root.phase == PaymentPhase.external ? @tr("Total spent in this block. Check the wallet that made the payment for details.") :
+                "";
+        }
+    }
 }
 
 export struct ChatPeer {
@@ -100,6 +150,8 @@ export global ChatRead {
     in-out property <string> key;
     in-out property <string> watermark;
     callback displayed(string, string);
+    // Synchronous hand-off during the detach click only.
+    in-out property <string> moving-draft;
 }
 
 export component ChatBox inherits VerticalLayout {
@@ -116,7 +168,12 @@ export component ChatBox inherits VerticalLayout {
     // O75: inside a pane of its own, without a card around the messages
     in property <bool> flat: false;
     callback send(string);
-    property <string> draft;
+    in-out property <string> draft;
+    private property <string> draft-owner;
+    public function take-draft(words: string) {
+        root.draft-owner = root.draft-key;
+        root.draft = words;
+    }
     out property <bool> has-draft: root.draft != "";
     private property <string> submitted;
     // 0.4.9A: the newest message stays in view. The binding of the scroll
@@ -171,7 +228,9 @@ export component ChatBox inherits VerticalLayout {
     }
     pin-timer := Timer { interval: 600ms; running: root.pin; triggered => { root.pin = false; } }
     changed draft-key => {
-        root.draft = "";
+        // A new window may receive its draft before the initial key change runs.
+        if root.draft-owner != root.draft-key { root.draft = ""; }
+        root.draft-owner = root.draft-key;
         root.submitted = "";
         root.follow();
     }
@@ -518,6 +577,7 @@ export component ContactCheckAction inherits Rectangle {
 
 export component ChatPage inherits Rectangle {
     out property <bool> has-draft: conversation.has-draft;
+    public function take-draft(words: string) { conversation.take-draft(words); }
     in property <string> name;
     in property <string> note;
     in property <[ChatLine]> lines;
@@ -699,7 +759,9 @@ export component ChatPage inherits Rectangle {
 // computer. The same page as in the main window, without the way back;
 // the wallet opens at most three of them and closes them when it locks.
 export component ChatWindow inherits Window {
+    in property <bool> private-screen;
     out property <bool> has-draft: page.has-draft;
+    public function take-draft(words: string) { page.take-draft(words); }
     in property <[ChatPeer]> people;
     in property <string> peer-key;
     in property <bool> checked;
@@ -721,7 +783,7 @@ export component ChatWindow inherits Window {
     callback edit();
     callback compare();
     callback choose(string);
-    title: root.name + " · GrinSight";
+    title: root.private-screen ? "GrinSight" : root.name + " · GrinSight";
     icon: @image-url("../images/icon.png");
     preferred-width: 460px;
     preferred-height: 640px;
@@ -729,30 +791,37 @@ export component ChatWindow inherits Window {
     min-height: 360px;
     default-font-family: Settings.font-family;
     background: Theme.bg;
-    page := ChatPage {
-        apart: true;
-        checked: root.checked;
-        mismatch: root.mismatch;
-        phrase: root.phrase;
-        peer-check-hint: root.peer-check-hint;
-        peer-check-dismiss => { root.peer-check-dismiss(); }
-        peer-check-compare => { root.peer-check-compare(); }
-        people: root.people;
-        peer-key: root.peer-key;
-        name: root.name;
-        note: root.note;
-        lines: root.lines;
-        busy: root.busy;
-        sent: root.sent;
-        error: root.error;
-        can-write: root.can-write;
-        send(t) => { root.send(t); }
-        pay => { root.pay(); }
-        ask => { root.ask(); }
-        edit => { root.edit(); }
-        compare => { root.compare(); }
-        choose(key) => { root.choose(key); }
+    FocusScope {
+        visible: !root.private-screen;
+        enabled: !root.private-screen;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        page := ChatPage {
+            apart: true;
+            checked: root.checked;
+            mismatch: root.mismatch;
+            phrase: root.phrase;
+            peer-check-hint: root.peer-check-hint;
+            peer-check-dismiss => { root.peer-check-dismiss(); }
+            peer-check-compare => { root.peer-check-compare(); }
+            people: root.people;
+            peer-key: root.peer-key;
+            name: root.name;
+            note: root.note;
+            lines: root.lines;
+            busy: root.busy;
+            sent: root.sent;
+            error: root.error;
+            can-write: root.can-write;
+            send(t) => { root.send(t); }
+            pay => { root.pay(); }
+            ask => { root.ask(); }
+            edit => { root.edit(); }
+            compare => { root.compare(); }
+            choose(key) => { root.choose(key); }
+        }
     }
+    if root.private-screen: PrivacyNotice {}
 }
 
 // Every payment, newest first.
@@ -1019,7 +1088,7 @@ export component OpsPage inherits Rectangle {
                                         }
                                         Text { text: op.retry-pending ? @tr("Sending…") : op.retry-note != "" ? op.retry-note : op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; min-width: 80px; preferred-width: 80px; vertical-alignment: center; }
                                         Text { text: op.block; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
-                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; width: 140px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
+                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; width: 140px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; }
                                         Rectangle { width: 86px; }
                                     }
                                 }
@@ -1048,7 +1117,7 @@ export component OpsPage inherits Rectangle {
                                         spacing: 8px;
                                         OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; }
                                         Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
+                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; }
                                     }
                                     Text { text: op.retry-pending ? @tr("Sending…") : op.retry-note != "" ? op.retry-note : op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; min-width: 0px; }
                                     if op.tor-failed || op.show: HorizontalLayout {
@@ -1527,7 +1596,7 @@ export component TorSheet inherits Sheet {
     if root.mode != 0 && !root.has-program: Text { text: @tr("The Tor bridge helper (lyrebird) is missing from this build."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     // 0.4.9A: the chain syncs directly unless the owner asks for Tor here;
     // payments and messages use Tor either way
-    if root.with-nostr && ConnectionCheck.managed && ConnectionCheck.uses-tor: chain-sync-tor := WalletCheckBox {
+    if root.with-nostr && ConnectionCheck.managed && ConnectionCheck.uses-tor && ConnectionCheck.route-profile == 0: chain-sync-tor := WalletCheckBox {
         text: @tr("Sync the Grin chain through Tor too");
         detail: ConnectionCheck.sync-over-tor
             ? @tr("more private, but much slower; may not sync through bridges")

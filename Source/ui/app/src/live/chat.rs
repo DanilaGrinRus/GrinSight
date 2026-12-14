@@ -64,9 +64,12 @@ pub(super) fn text_notice(shown: &fly_safe_display::Shown) -> &'static str {
 /// O75: a payment to a contact, shown in the conversation with it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Plaque {
-    /// When, as near as the wallet can say: the time of its block, counted
-    /// back from now a minute a block; one under way is now.
+    /// In-memory identity only. Not shown, copied or exported.
+    pub(super) id: String,
+    /// Position in the conversation, independent of confirmation status.
     pub(super) at: u64,
+    /// Current chain evidence, not the colour or delivery status of a chat row.
+    pub(super) confirmed: bool,
     pub(super) text: String,
     pub(super) state: String,
     pub(super) warn: bool,
@@ -84,7 +87,9 @@ pub(super) fn plaques(sends: &[SendRow], tip: Option<u64>, now: u64) -> std::col
         if matches!(row.state.as_str(), "cancelled" | "expired") {
             continue;
         }
-        let block = row.exact_kernel_height().or(row.made);
+        // History exposes a creation height, not a wall clock for sends.
+        // Prefer the creation height, including after a restart.
+        let block = row.made.or_else(|| row.exact_kernel_height());
         let at = match (block, tip) {
             (Some(h), Some(tip)) => now.saturating_sub(tip.saturating_sub(h).saturating_mul(60)),
             _ => now,
@@ -92,7 +97,10 @@ pub(super) fn plaques(sends: &[SendRow], tip: Option<u64>, now: u64) -> std::col
         let confirmed = row.state == "confirmed";
         let (state, _) = outgoing_caption(row, tip);
         let text = fill(tr("You sent {} GRIN", "Вы отправили {} GRIN"), &[&amount(row.amount)]);
-        out.entry(key.clone()).or_default().push(Plaque { at, text, state, warn: !confirmed, incoming: false, value: row.amount });
+        out.entry(key.clone()).or_default().push(Plaque {
+            id: row.op.clone(), at, text, state, warn: !confirmed, incoming: false, value: row.amount,
+            confirmed: confirmed && confirmations(row.kernel_height, tip).is_some(),
+        });
     }
     out
 }
@@ -116,12 +124,44 @@ pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<
             None if got.auto => (tr("accepted automatically", "принят автоматически").to_string(), false),
             None => (String::new(), false),
         };
-        let at = match (row.and_then(|row| row.kernel_height), tip) {
-            (Some(h), Some(tip)) => now.saturating_sub(tip.saturating_sub(h).saturating_mul(60)),
-            _ => got.at.min(now),
+        // A later block records confirmation, not when this wallet answered.
+        let at = if got.at != 0 {
+            got.at.min(now)
+        } else {
+            match (row.and_then(|row| row.made.or(row.kernel_height)), tip) {
+                (Some(h), Some(tip)) => now.saturating_sub(tip.saturating_sub(h).saturating_mul(60)),
+                _ => now,
+            }
         };
         let text = fill(tr("You received {} GRIN", "Вы получили {} GRIN"), &[&amount(got.value)]);
-        out.entry(got.from.clone()).or_default().push(Plaque { at, text, state, warn, incoming: true, value: got.value });
+        out.entry(got.from.clone()).or_default().push(Plaque {
+            id: got.slate_id.clone(), at, text, state, warn, incoming: true, value: got.value,
+            confirmed: !catching_up && !got.slate_id.is_empty() && row.is_some_and(|r| {
+                r.status == "confirmed" && r.value == got.value && confirmations(r.kernel_height, tip).is_some()
+            }),
+        });
+    }
+}
+
+/// Both chat windows use the same session snapshot. Preserve the instant
+/// of each payment even when the tip moves, a confirmation is reversed,
+/// or another RPC supplies a different order. A lock drops the snapshot.
+pub(super) fn keep_chat_positions(
+    current: &mut std::collections::BTreeMap<String, Vec<Plaque>>,
+    previous: &std::collections::BTreeMap<String, Vec<Plaque>>,
+) {
+    for (contact, rows) in current {
+        if let Some(old) = previous.get(contact) {
+            let positions: std::collections::BTreeMap<_, _> = old.iter()
+                .filter(|p| !p.id.is_empty())
+                .map(|p| ((p.incoming, p.id.as_str()), p.at)).collect();
+            for p in rows.iter_mut() {
+                if let Some(at) = positions.get(&(p.incoming, p.id.as_str())) {
+                    p.at = *at;
+                }
+            }
+        }
+        rows.sort_by(|a, b| (a.at, a.incoming, &a.id).cmp(&(b.at, b.incoming, &b.id)));
     }
 }
 
@@ -156,6 +196,7 @@ pub(super) fn pending_read(viewport: &crate::ui::ChatRead<'_>, key: &str, receiv
 
 pub(super) fn acknowledge_display(app: &App, viewport: &crate::ui::ChatRead<'_>, key: &str, watermark: &str) {
     use slint::Model;
+    if app.get_private_screen() { return; }
     if viewport.get_key().as_str() != key || viewport.get_watermark().as_str() != watermark { return; }
     let Ok(count) = watermark.parse::<u64>() else { return };
     viewport.set_watermark(SharedString::new());
@@ -207,6 +248,7 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
     let answers: Vec<(bool, String, &str)> = lines.iter()
         .filter_map(|(out, _, words, _)| payment_request::read_answer(words).map(|(id, said)| (*out, id, said))).collect();
     let mut used = vec![false; pays.len()];
+    let mut requests = std::collections::BTreeSet::new();
     let mut events: Vec<(u64, ChatLine)> = Vec::with_capacity(lines.len());
     for (out, at, words, state) in lines {
         if payment_request::read_answer(words).is_some() { continue; }
@@ -216,23 +258,30 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
             events.push((*at, chat_line(*out, *at, words, state, now, glaux)));
             continue;
         };
+        // A replay must not add another Pay button for the same request.
+        if !requests.insert((*out, ask.id.clone())) { continue; }
         let answered = |said: &str| answers.iter().any(|(by, id, s)| *id == ask.id && *s == said && (*by == *out) == (said == "cancelled"));
-        // paid: a payment of the amount from the payer to the one who asked, after the request
-        let paid = pays.iter().enumerate().find(|(i, p)| !used.get(*i).copied().unwrap_or(true)
-            && p.value == ask.value && p.incoming == *out && p.at.saturating_add(600) >= *at).map(|(i, _)| i);
-        let (kind, said) = if let Some(i) = paid {
-            if let Some(mark) = used.get_mut(i) { *mark = true; }
-            (5, tr("paid", "оплачен"))
-        } else if answered("cancelled") {
-            (5, tr("cancelled", "отменён"))
+        // The chat format carries no transaction ID. Approximate times up to
+        // ten minutes early still block a repeat, but never prove payment.
+        let (kind, said, warn) = if answered("cancelled") {
+            (5, tr("cancelled", "отменён"), false)
         } else if answered("declined") {
-            (5, tr("declined", "отклонён"))
+            (5, tr("declined", "отклонён"), false)
+        } else if let Some((taken, payment)) = used.iter_mut().zip(pays).find(|(used, p)| {
+            !**used && p.value == ask.value && p.incoming == *out && p.at.saturating_add(600) >= *at
+        }) {
+            *taken = true;
+            if payment.confirmed && payment.at >= *at {
+                (5, tr("paid", "оплачен"), false)
+            } else {
+                (5, tr("Review payment", "Проверить платёж"), true)
+            }
         } else {
-            (4, if *out { tr("waiting for payment", "ждёт оплаты") } else { "" })
+            (4, if *out { tr("waiting for payment", "ждёт оплаты") } else { "" }, false)
         };
         let text = if *out { fill(tr("You asked for {} GRIN", "Вы попросили {} GRIN"), &[&amount(ask.value)]) }
             else { fill(tr("Asks you for {} GRIN", "Просит у вас {} GRIN"), &[&amount(ask.value)]) };
-        events.push((*at, ChatLine { mine: *out, text: text.into(), when: chat_time(*at, now).into(), state: said.into(), warn: false, kind, link: words.trim().into() }));
+        events.push((*at, ChatLine { mine: *out, text: text.into(), when: chat_time(*at, now).into(), state: said.into(), warn, kind, link: words.trim().into() }));
     }
     for p in pays {
         events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: chat_time(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1, link: Default::default() }));

@@ -328,6 +328,18 @@ pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("board-{}", hex(instance)))
 }
 
+pub(super) fn settings(places: &Places, secrets: &Secrets) -> std::io::Result<ModuleFile> {
+    ModuleFile::new(directory(&places.profile, &secrets.instance), &secrets.root, DOMAIN, MAX_STORE)
+}
+
+/// Only a newly committed profile gets this opt-in. Never overwrite an
+/// existing directory. Missing or damaged state on unlock stays off.
+/// Direct grants, the publishing key and contact backups remain separate.
+pub(super) fn initialize_new(file: ModuleFile) -> std::io::Result<()> {
+    crate::session::create_directory(file.directory(), false)?;
+    file.save(&Saved { enabled: true, ..Saved::default() })
+}
+
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |duration| duration.as_secs())
 }
@@ -429,7 +441,7 @@ fn own_reference(bridge: &mut HostBridge, fields: &[&str]) -> Result<bool, HostF
 
 impl Service {
     pub(super) fn new(places: &Places, secrets: &Secrets) -> Self {
-        let file = ModuleFile::new(directory(&places.profile, &secrets.instance), &secrets.root, DOMAIN, MAX_STORE).ok();
+        let file = settings(places, secrets).ok();
         let loaded = file.as_ref().and_then(|file| file.load::<Saved>().ok());
         let direct_grant = ModuleDirectGrant::new(
             crate::session::guard_path(places, &secrets.instance),
@@ -472,9 +484,10 @@ impl Service {
         let route = self.tor.route()?;
         let route = match route.way {
             Way::Pending => return None,
-            _ if self.saved.enabled && self.direct_only.allowed() => Route::Direct,
+            _ if self.saved.enabled && !route.all_tor() && self.direct_only.allowed() => Route::Direct,
+            _ if self.saved.enabled && route.modules_direct() && self.direct_grant.allowed() => Route::Direct,
+            _ if self.saved.enabled && route.modules_direct() => return None,
             way if way.uses_tor() => Route::Tor { bridges: route.bridges },
-            Way::Direct if self.saved.enabled && self.direct_grant.allowed() => Route::Direct,
             _ => return None,
         };
         let direct_relays = board_identity::direct_relays();
@@ -580,7 +593,7 @@ impl Service {
 
     fn status(&mut self) -> Value {
         self.advance_connection();
-        let effective_way = self.tor.route().map_or(Way::Pending, |route| route.way);
+        let effective_way = self.tor.route().map_or(Way::Pending, |route| if route.modules_direct() { Way::Direct } else { route.way });
         let (phase, reason) = match (&self.process, self.saved.enabled) {
             (_, false) if self.damaged => ("unavailable", "board_storage"),
             (_, false) => ("off", ""),

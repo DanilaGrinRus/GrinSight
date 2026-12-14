@@ -972,6 +972,7 @@ msgstr "Rien n'a été changé."
 msgid "Nothing went wrong since the wallet was opened."
 msgstr "Aucun problème depuis l’ouverture du portefeuille."
 
+#. runtime
 msgid "Off"
 msgstr "Désactivé"
 
@@ -7656,15 +7657,6 @@ msgstr "Comment le portefeuille doit-il se connecter ?"
 msgid "Everything through Tor"
 msgstr "Tout via Tor"
 
-msgid "recommended"
-msgstr "recommandé"
-
-msgid "Everything directly"
-msgstr "Tout en direct"
-
-msgid "faster; nodes see your IP"
-msgstr "plus rapide ; les nœuds voient ton IP"
-
 msgid "Choose by service"
 msgstr "Choisir par service"
 
@@ -8440,14 +8432,8 @@ msgstr "Membres et nom"
 msgid "Save and tell the members"
 msgstr "Enregistrer et prévenir les membres"
 
-msgid "not in this build"
-msgstr "absent de cette version"
-
 msgid "Leave the group"
 msgstr "Quitter le groupe"
-
-msgid "I2P: being made"
-msgstr "I2P : en cours"
 
 msgid "Leave"
 msgstr "Quitter"
@@ -8743,6 +8729,7 @@ msgstr "Vérifier l’état"
 msgid "Permission needed"
 msgstr "Accord requis"
 
+#. runtime
 msgid "Unavailable"
 msgstr "Indisponible"
 
@@ -8797,9 +8784,6 @@ msgstr "En attente d’envoi"
 msgid "Request a chat"
 msgstr "Demander à discuter"
 
-msgid "Share my Grin address"
-msgstr "Partager mon adresse Grin"
-
 msgid "This card has no invitation. The recipient must allow requests from anyone."
 msgstr "Cette carte ne contient pas d’invitation. Le destinataire doit autoriser les demandes de tout le monde."
 
@@ -8811,9 +8795,6 @@ msgstr "Débloquer"
 
 msgid "Who can request a chat?"
 msgstr "Qui peut demander à discuter ?"
-
-msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
-msgstr "Votre nom et votre clé Nostr seront envoyés. La discussion commencera après acceptation."
 
 msgid "Anyone with the invitation can request a chat. Compare the six words in person or by phone."
 msgstr "Toute personne disposant de l’invitation peut demander à discuter. Comparez les six mots en personne ou par téléphone."
@@ -8893,3 +8874,439 @@ msgstr "Autorisez le téléchargement direct des ponts ou connectez Tor."
 
 msgid "GlauxMail connects directly. Contacts with an invitation can see your IP."
 msgstr "GlauxMail se connecte directement. Les contacts invités voient votre IP."
+
+msgid "Address payments only"
+msgstr "Paiements par adresse uniquement"
+
+msgid "Direct sync and Nostr"
+msgstr "Synchronisation et Nostr en direct"
+
+msgid "Custom"
+msgstr "Personnalisé"
+
+msgid "Reset to default"
+msgstr "Rétablir le profil par défaut"
+
+msgid "Restore your custom routes?"
+msgstr "Rétablir vos itinéraires personnalisés ?"
+
+msgid "Turn on Tor to select a routing profile."
+msgstr "Activez Tor pour choisir un profil de routage."
+
+msgid "If Tor stops, services wait for it. GlauxMail is paused."
+msgstr "Les services attendent le rétablissement de Tor en cas de panne. GlauxMail est suspendu."
+
+msgid "Apply"
+msgstr "Appliquer"
+
+msgid "Chain tip"
+msgstr "Sommet de la chaîne"
+
+msgid "Checking peers…"
+msgstr "Vérification des pairs…"
+
+msgid "Data only"
+msgstr "Données seules"
+
+msgid "Download"
+msgstr "Réception"
+
+msgid "Downloading"
+msgstr "Téléchargement"
+
+msgid "Headers"
+msgstr "En-têtes"
+
+msgid "Height"
+msgstr "Hauteur"
+
+msgid "Keep connected until a replacement is ready."
+msgstr "La connexion reste active tant qu’aucun remplaçant n’est prêt."
+
+msgid "Low download speed"
+msgstr "Réception lente"
+
+msgid "Maximum ms"
+msgstr "Délai maximal (ms)"
+
+msgid "Minimum KiB/s"
+msgstr "Débit minimal (Kio/s)"
+
+msgid "No connected peers."
+msgstr "Aucun pair connecté."
+
+msgid "Observing"
+msgstr "Mesure en cours"
+
+msgid "Peer"
+msgstr "Pair"
+
+msgid "Replace slow peers"
+msgstr "Remplacer les lents"
+
+msgid "Response"
+msgstr "Délai"
+
+msgid "Slow response"
+msgstr "Réponse lente"
+
+msgid "Sort"
+msgstr "Tri"
+
+msgid "Standing by"
+msgstr "En attente"
+
+msgid "Sync"
+msgstr "Synchronisation"
+
+msgid "The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."
+msgstr "Sur la dernière minute, le débit ne compte que pour un téléchargement soutenu. Le délai est la médiane du temps entre un ping et le rapport de travail."
+
+msgid "Thresholds"
+msgstr "Seuils"
+
+msgid "Upload"
+msgstr "Envoi"
+
+msgid "Uptime"
+msgstr "Durée"
+
+#. runtime
+msgid "Looking for replacements ·"
+msgstr "Recherche de remplaçants ·"
+
+#. runtime
+msgid "No persistently slow peers."
+msgstr "Aucun pair durablement lent."
+
+#. runtime
+msgid "Peer information is unavailable."
+msgstr "Informations sur les pairs indisponibles."
+
+#. runtime
+msgid "Peers replaced ·"
+msgstr "Pairs remplacés ·"
+
+msgid "Map"
+msgstr "Schéma"
+
+msgid "Routes"
+msgstr "Routes"
+
+msgid "No events"
+msgstr "Aucun événement"
+
+msgid "Show addresses"
+msgstr "Afficher les adresses"
+
+msgid "Hide addresses"
+msgstr "Masquer les adresses"
+
+#. runtime
+msgid "In progress"
+msgstr "En cours"
+
+#. runtime
+msgid "Address payments"
+msgstr "Paiements par adresse"
+
+#. runtime
+msgid "Ready"
+msgstr "Prêt"
+
+msgid "Add or edit bridges"
+msgstr "Ajouter ou modifier des ponts"
+
+msgid "Address hidden"
+msgstr "Adresse masquée"
+
+msgid "Answered"
+msgstr "Réponse reçue"
+
+msgid "Built-in bridges"
+msgstr "Ponts intégrés"
+
+msgid "Defaults"
+msgstr "Par défaut"
+
+msgid "Make first"
+msgstr "Prioritaire"
+
+msgid "No bridge"
+msgstr "Sans pont"
+
+msgid "No reply"
+msgstr "Sans réponse"
+
+msgid "Not checked"
+msgstr "Non vérifié"
+
+msgid "Selecting one bridge restricts the check to it. To keep the whole list, leave the choice to Tor."
+msgstr "Si vous choisissez un pont, seul celui-ci sera testé. Laissez Tor choisir pour garder toute la liste."
+
+msgid "Tor chooses from the built-in bridges. Select one to use it exclusively."
+msgstr "Tor choisit parmi les ponts intégrés. Sélectionnez un pont pour utiliser uniquement celui-ci."
+
+msgid "Up to five relays per role. Number 1 has priority."
+msgstr "Cinq relais par rôle au maximum. Le n° 1 est prioritaire."
+
+msgid "Use only this bridge"
+msgstr "Ce pont uniquement"
+
+msgid "ms"
+msgstr "ms"
+
+#. runtime
+msgid " · Tor selects the bridge"
+msgstr " · Tor choisit le pont"
+
+#. runtime
+msgid " · stability check {} s"
+msgstr " · contrôle de stabilité {} s"
+
+#. runtime
+msgid "Active relays saved. Could not save the disabled list."
+msgstr "Relais actifs enregistrés. Échec de l’enregistrement des relais désactivés."
+
+#. runtime
+msgid "Assign each enabled relay a role. Keep at least one relay per role."
+msgstr "Attribuez un rôle à chaque relais actif et gardez au moins un relais par rôle."
+
+#. runtime
+msgid "Checking WSS directly…"
+msgstr "Vérification WSS en direct…"
+
+#. runtime
+msgid "Checking WSS over Tor…"
+msgstr "Vérification WSS via Tor…"
+
+#. runtime
+msgid "Enter a unique wss:// address."
+msgstr "Entrez une adresse wss:// unique."
+
+#. runtime
+msgid "Relay check failed."
+msgstr "Échec de la vérification des relais."
+
+#. runtime
+msgid "Remove a relay before adding another."
+msgstr "Retirez d’abord un relais."
+
+#. runtime
+msgid "Up to five relays per role."
+msgstr "Cinq relais par rôle au maximum."
+
+#. runtime
+msgid "WSS handshake time"
+msgstr "Durée de connexion WSS"
+
+#. runtime
+msgid "Wait for Nostr to connect."
+msgstr "Attendez la connexion à Nostr."
+
+msgid "Try this bridge first, then the full list if it fails."
+msgstr "Essayer ce pont en premier, puis toute la liste en cas d’échec."
+
+#. runtime
+msgid "Check the bridge line."
+msgstr "Vérifiez la ligne du pont."
+
+#. runtime
+msgid "Grin via Tor · {} ms"
+msgstr "Grin via Tor · {} ms"
+
+#. runtime
+msgid "No Grin node replied."
+msgstr "Aucun nœud Grin n’a répondu."
+
+msgid "Check the selected route before continuing."
+msgstr "Le trajet actif diffère de celui choisi. Vérifiez vos réglages."
+
+msgid "Exchange contacts"
+msgstr "Échanger des coordonnées"
+
+msgid "For two-way delivery, add each other. Check the public key with the person first. Your card is only shared when you choose to share it."
+msgstr "Ajoutez-vous mutuellement pour recevoir les messages de chacun. Vérifiez d’abord la clé publique avec la personne. Vous choisissez avec qui partager votre carte."
+
+msgid "No new members to add."
+msgstr "Aucun nouveau membre à ajouter."
+
+msgid "Activity settings"
+msgstr "Réglages de l’activité"
+
+msgid "Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."
+msgstr "Les deux options envoient votre nom et votre clé Nostr. Ajoutez votre adresse Grin pour comparer la phrase après acceptation."
+
+msgid "Send with my Grin address"
+msgstr "Envoyer avec mon adresse Grin"
+
+msgid "Chat only, no address"
+msgstr "Chat seul, sans adresse"
+
+msgid "Tor profile"
+msgstr "Profil Tor"
+
+msgid "All checks"
+msgstr "Tous les contrôles"
+
+msgid "Check relays"
+msgstr "Tester les relais"
+
+msgid "Connect to Tor"
+msgstr "Connexion à Tor"
+
+msgid "All events"
+msgstr "Tous les événements"
+
+msgid "KiB/s"
+msgstr "Kio/s"
+
+msgid "Automatically"
+msgstr "Automatiquement"
+
+msgid "Choose manually"
+msgstr "Choisir manuellement"
+
+msgid "Connect directly to Tor"
+msgstr "Connexion directe à Tor"
+
+msgid "Automatic selection"
+msgstr "Sélection automatique"
+
+msgid "Export"
+msgstr "Exporter"
+
+msgid "Add relay"
+msgstr "Ajouter un relais"
+
+msgid "Advanced settings"
+msgstr "Paramètres avancés"
+
+msgid "Saved and new bridges"
+msgstr "Ponts enregistrés et nouveaux"
+
+msgid "Grin peers"
+msgstr "Pairs Grin"
+
+msgid "More events"
+msgstr "Plus d’événements"
+
+msgid "Session logs"
+msgstr "Journal de session"
+
+msgid "Check Tor"
+msgstr "Tester Tor"
+
+msgid "Payments via relay"
+msgstr "Paiements"
+
+msgid "Chats"
+msgstr "Discussions"
+
+msgid "These settings apply to services using Tor."
+msgstr "Ces réglages concernent les services utilisant Tor."
+
+msgid "Other connections"
+msgstr "Autres connexions"
+
+msgid "Hide personal data"
+msgstr "Masquer les données personnelles"
+
+msgid "Show personal data"
+msgstr "Afficher les données personnelles"
+
+msgid "Personal data hidden"
+msgstr "Données personnelles masquées"
+
+msgid "The wallet stays unlocked. Other windows are covered too."
+msgstr "Le portefeuille reste déverrouillé. Les autres fenêtres sont aussi masquées."
+
+msgid "Verified"
+msgstr "Vérifié"
+
+msgid "Not verified"
+msgstr "Non vérifié"
+
+msgid "Payment diagnostics"
+msgstr "Diagnostic du paiement"
+
+msgid "Cancelled. Check the history before starting again."
+msgstr "Annulé. Vérifiez l’historique avant de recommencer."
+
+msgid "Wait for the wallet to finish checking the chain."
+msgstr "Attendez la fin de la vérification de la chaîne."
+
+msgid "Recorded on chain. No further action needed."
+msgstr "Inscrit dans la chaîne. Aucune action requise."
+
+msgid "Check the chain and confirm with the other party before repeating this payment."
+msgstr "Avant de réessayer, vérifiez la chaîne et consultez l’autre partie."
+
+msgid "Reply received. Review and sign it in the wallet."
+msgstr "Réponse reçue. Vérifiez et signez dans le portefeuille."
+
+msgid "Reply received. Keep the wallet unlocked for signing."
+msgstr "Réponse reçue. Gardez le portefeuille déverrouillé pour signer."
+
+msgid "Check Tor, then retry the same payment or share its Slatepack."
+msgstr "Vérifiez Tor. Renvoyez ce même paiement ou partagez son Slatepack."
+
+msgid "Delivery acknowledged. Waiting for the recipient to reply."
+msgstr "Livraison confirmée. En attente de la réponse du destinataire."
+
+msgid "Waiting for delivery confirmation. Check the connection."
+msgstr "En attente de confirmation de livraison. Vérifiez la connexion."
+
+msgid "Waiting for a reply. For manual payments, exchange Slatepacks with the recipient."
+msgstr "En attente de réponse. Pour un paiement manuel, échangez les Slatepacks."
+
+msgid "Make sure the invoice issuer has your signed reply."
+msgstr "Vérifiez que l’émetteur de la facture a reçu votre réponse signée."
+
+msgid "A node accepted the transaction. Wait for inclusion in a block."
+msgstr "Transaction acceptée par un nœud. Attendez son inclusion dans un bloc."
+
+msgid "No broadcast receipt yet. Check connectivity before taking further action."
+msgstr "Envoi au réseau non confirmé. Vérifiez la connexion."
+
+msgid "In a block. Wait for the wallet to confirm receipt."
+msgstr "Dans un bloc. Attendez la confirmation de réception."
+
+msgid "Tracking stopped. A later payment may still appear during sync."
+msgstr "Attente arrêtée. Un paiement ultérieur peut apparaître à la synchronisation."
+
+msgid "Check the invoice reply and keep the wallet unlocked until completion."
+msgstr "Vérifiez la réponse à la facture. Gardez le portefeuille déverrouillé."
+
+msgid "Reply saved. For a manual payment, return that reply to the sender."
+msgstr "Réponse enregistrée. Pour un paiement manuel, transmettez-la à l’expéditeur."
+
+msgid "No block yet. Check with the sender if the payment is delayed."
+msgstr "Pas encore de bloc. En cas de retard, consultez l’expéditeur."
+
+msgid "Output found on chain. No matching payment record in this wallet."
+msgstr "Sortie trouvée dans la chaîne. Aucun paiement correspondant enregistré."
+
+msgid "Total spent in this block. Check the wallet that made the payment for details."
+msgstr "Total dépensé dans ce bloc. Consultez le portefeuille utilisé pour payer."
+
+msgid "Service ready"
+msgstr "Service prêt"
+
+msgid "Feed loaded"
+msgstr "Fil chargé"
+
+msgid "Markets loaded"
+msgstr "Marchés chargés"
+
+msgid "UDP ready"
+msgstr "UDP prêt"
+
+msgid "Configured"
+msgstr "Configuré"
+
+msgid "Answered earlier"
+msgstr "A déjà répondu"
+
+msgid "Aurora"
+msgstr "Aurore"

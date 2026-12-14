@@ -169,6 +169,43 @@ fn setup_reopens_offline_and_keeps_the_chain_choice_across_activation() -> TestR
 }
 
 #[test]
+fn route_profiles_restore_after_restart_and_preserve_independent_exceptions() -> TestResult {
+    let tmp = Temp::new("route-profiles")?;
+    let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
+    let password = "local-route-fixture";
+    host.ok("host.profile.create", json!({"network":"test","password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let before = host.status()?;
+    let rev = before.get_or_null("connection").get_or_null("revision");
+    let selected = host.ok("host.connection", json!({"action":"checking","route_profile":2,
+        "sync_over_tor":false,"nostr_direct":true,"confirmed":true,"expected_revision":rev}))?;
+    assert_eq!(selected.get_or_null("route_profile"), 2);
+    let mut state = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":"","checked":true}))?;
+    assert_eq!(state.get_or_null("route_profile"), 2);
+    assert!(host.call("host.connection", json!({"action":"route_profile","route_profile":1,"confirmed":true,"expected_revision":rev}))?.is_err());
+    for (profile, sync, direct) in [(0, false, true), (1, true, false), (2, false, true), (0, true, true)] {
+        let revision = state.get_or_null("revision");
+        let choice = json!({"action":"route_profile","route_profile":profile,"confirmed":true,"expected_revision":revision});
+        state = host.ok("host.connection", choice)?;
+        assert_eq!(state.get_or_null("sync_over_tor"), sync);
+        assert_eq!(state.get_or_null("nostr_direct"), direct);
+        assert_eq!(state.get_or_null("route_profile"), profile);
+        if profile == 0 && !sync {
+            state = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":true,"expected_revision":state.get_or_null("revision")}))?;
+        }
+        drop(host);
+        host = Proc::start(HOST, &tmp.0, "p", None)?;
+        host.ok("host.unlock", json!({"password":password}))?;
+        let reopened = host.ok("host.connection", json!({"action":"status"}))?;
+        for key in ["way","route_profile","sync_over_tor","nostr_direct"] {
+            assert_eq!(reopened.get_or_null(key), state.get_or_null(key));
+        }
+        state = reopened;
+    }
+    Ok(())
+}
+
+#[test]
 fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> TestResult {
     let tmp = Temp::new("temporary-direct-sync")?;
     let chain = Chain::new(&tmp.0)?;
@@ -956,6 +993,29 @@ fn create(p: &mut Proc, password: &str, funds: &[u64]) -> TestResult<String> {
         json!({"password": password, "network": "automated", "test": {"funds": funds}}),
     )?;
     Ok(made.get_or_null("mnemonic").as_str().checked()?.to_string())
+}
+
+#[test]
+fn new_board_default_is_written_once_and_disabling_survives_restart() -> TestResult {
+    let tmp = Temp::new("board-default")?;
+    let open = || Proc::start(HOST_TEST, &tmp.0, "owner", None);
+    let password = "local board default test";
+    let mut host = open()?;
+    create(&mut host, password, &[])?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let board = host.ok("host.board.status", json!({}))?;
+    assert_eq!(board.get_or_null("enabled"), true);
+    assert_eq!(board.get_or_null("direct_allowed"), false);
+    assert_eq!(board.get_or_null("direct_only"), false);
+    host.ok("host.board.configure", json!({"enabled":false}))?;
+    assert_eq!(host.end()?.0, 0);
+    let mut host = open()?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let board = host.ok("host.board.status", json!({}))?;
+    assert_eq!(board.get_or_null("enabled"), false);
+    assert_eq!(board.get_or_null("phase"), "off");
+    assert_eq!(host.end()?.0, 0);
+    Ok(())
 }
 
 #[test]

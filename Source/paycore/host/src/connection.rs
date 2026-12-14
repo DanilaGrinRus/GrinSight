@@ -55,6 +55,35 @@ impl Way {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
+struct CustomRoutes {
+    sync_over_tor: bool,
+    nostr_direct: bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Default, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum RouteProfile {
+    #[default]
+    Custom = 0,
+    AllTor = 1,
+    Address = 2,
+}
+
+impl RouteProfile {
+    fn is_custom(&self) -> bool { *self == Self::Custom }
+
+    pub(crate) fn from_id(id: u8) -> Option<Self> {
+        match id {
+            0 => Some(Self::Custom),
+            1 => Some(Self::AllTor),
+            2 => Some(Self::Address),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Route {
     version: u8,
     pub(crate) way: Way,
@@ -78,6 +107,10 @@ pub(crate) struct Route {
     // Independent, explicitly approved exception for BOTH Nostr channels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) nostr_direct_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "RouteProfile::is_custom")]
+    pub(crate) route_profile: RouteProfile,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    custom: Option<CustomRoutes>,
 }
 
 fn is_false(value: &bool) -> bool { !value }
@@ -144,7 +177,7 @@ impl Default for Route {
         Self {
             version: VERSION, way: Way::Pending, bridges: String::new(), checked: None, direct_consent: None,
             revision: 0, migration: None, asked: false, declined_automatic: false, verified_relays: None,
-            sync_over_tor: false, nostr_direct_at: None,
+            sync_over_tor: false, nostr_direct_at: None, route_profile: RouteProfile::Custom, custom: None,
         }
     }
 }
@@ -169,8 +202,62 @@ impl Route {
             "asked": self.asked || self.way != Way::Pending,
             "declined_automatic": self.declined_automatic,
             "sync_over_tor": self.sync_over_tor,
+            "route_profile": self.route_profile as u8,
             "nostr_direct": self.nostr_direct_at.is_some(),
         })
+    }
+
+    pub(crate) fn all_tor(&self) -> bool {
+        self.route_profile == RouteProfile::AllTor
+    }
+
+    pub(crate) fn modules_direct(&self) -> bool {
+        self.way == Way::Direct || (self.way.uses_tor() && self.route_profile == RouteProfile::Address)
+    }
+
+    fn current_routes(&self) -> CustomRoutes {
+        CustomRoutes { sync_over_tor: self.sync_over_tor, nostr_direct: self.nostr_direct_at.is_some() }
+    }
+
+    // Bridge changes and failed checks must not erase a saved custom choice.
+    pub(crate) fn inherit_profile(&mut self, previous: &Self) {
+        self.custom = previous.custom.clone();
+        if !self.way.uses_tor() && previous.way.uses_tor() && previous.route_profile == RouteProfile::Custom {
+            self.custom = Some(previous.current_routes());
+        }
+        if self.way.uses_tor() || (self.way == Way::Pending && self.asked) {
+            self.route_profile = previous.route_profile;
+            if !self.profile_matches() { self.route_profile = RouteProfile::Custom; }
+        }
+    }
+
+    pub(crate) fn profile_matches(&self) -> bool {
+        match self.route_profile {
+            RouteProfile::Custom => true,
+            RouteProfile::AllTor => self.sync_over_tor && self.nostr_direct_at.is_none(),
+            RouteProfile::Address => !self.sync_over_tor && self.nostr_direct_at.is_some(),
+        }
+    }
+
+    pub(crate) fn select_profile(&self, profile: RouteProfile, revision: u64, now: u64) -> Option<Self> {
+        if !self.way.uses_tor() { return None; }
+        let mut next = self.clone();
+        if self.route_profile == RouteProfile::Custom {
+            next.custom = Some(self.current_routes());
+        }
+        next.revision = revision;
+        next.route_profile = profile;
+        let (sync, nostr) = match profile {
+            RouteProfile::AllTor => (true, false),
+            RouteProfile::Address => (false, true),
+            RouteProfile::Custom => next.custom.as_ref().map_or(
+                (self.sync_over_tor, self.nostr_direct_at.is_some()),
+                |saved| (saved.sync_over_tor, saved.nostr_direct),
+            ),
+        };
+        next.sync_over_tor = sync;
+        next.nostr_direct_at = nostr.then_some(now);
+        next.valid().then_some(next)
     }
 
     pub(crate) fn nostr_direct(&self) -> bool {
@@ -184,7 +271,7 @@ impl Route {
 
     /// The same route under a new revision with the owner's sync choice.
     pub(crate) fn with_sync_over_tor(&self, revision: u64, on: bool) -> Self {
-        Self { revision, sync_over_tor: on, ..self.clone() }
+        Self { revision, sync_over_tor: on, route_profile: RouteProfile::Custom, ..self.clone() }
     }
 
     /// Only the evidence of a successful Tor check and its revision may change.
@@ -209,7 +296,7 @@ impl Route {
     }
 
     fn valid(&self) -> bool {
-        if self.nostr_direct_at.is_some_and(|at| at == 0 || self.way == Way::Direct || (self.way == Way::Pending && !self.asked))
+        if !self.profile_matches() || self.nostr_direct_at.is_some_and(|at| at == 0 || self.way == Way::Direct || (self.way == Way::Pending && !self.asked))
             || self.version != VERSION || self.bridges.len() > crate::tor_bridges::MAX_FILE
             || self.bridges.contains('\0')
             || self.checked.as_ref().is_some_and(|check| check.at == 0 || !matches!(check.network.as_str(), "main" | "test"))
@@ -461,6 +548,38 @@ mod tests {
         std::fs::write(&path, r#"{"version":1,"way":"tor","bridges":"","checked":null,"direct_consent":null,"revision":3,"migration":"unreadable_bridges"}"#)?;
         assert_eq!(load(&path).way, Way::Pending);
         assert_eq!(load(&path).revision, 3);
+        Ok(())
+    }
+
+    #[test]
+    fn route_profiles_keep_custom_across_reset_restart_and_bridge_refresh() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join(FILE);
+        let custom = Route::tor(Way::Tor, String::new(), 1, None)
+            .ok_or_else(|| io::Error::other("missing tor"))?;
+        assert_eq!(custom.route_profile, RouteProfile::Custom);
+        let address = custom.select_profile(RouteProfile::Address, 2, 10)
+            .ok_or_else(|| io::Error::other("missing address"))?;
+        assert!(address.modules_direct() && address.nostr_direct() && !address.chain_sync_over_tor());
+        assert!(address.way.uses_tor());
+        let private = address.select_profile(RouteProfile::AllTor, 3, 11)
+            .ok_or_else(|| io::Error::other("missing all tor"))?;
+        assert!(!private.modules_direct() && !private.nostr_direct() && private.chain_sync_over_tor());
+        let reset = private.select_profile(RouteProfile::Address, 4, 12)
+            .ok_or_else(|| io::Error::other("missing reset"))?;
+        save(&path, &reset)?;
+        let saved = load(&path);
+        assert_eq!(saved, reset);
+        let mut refreshed = custom.clone();
+        refreshed.nostr_direct_at = saved.nostr_direct_at;
+        refreshed.inherit_profile(&saved);
+        assert_eq!(refreshed.route_profile, RouteProfile::Address);
+        let restored = refreshed.select_profile(RouteProfile::Custom, 5, 13)
+            .ok_or_else(|| io::Error::other("missing custom"))?;
+        assert!(!restored.chain_sync_over_tor() && !restored.nostr_direct() && !restored.modules_direct());
+        assert!(Route::pending(6).select_profile(RouteProfile::Address, 7, 14).is_none());
+        assert!(RouteProfile::from_id(3).is_none());
+        assert!(!Route { nostr_direct_at: Some(1), ..private }.valid());
         Ok(())
     }
 

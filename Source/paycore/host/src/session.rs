@@ -354,7 +354,7 @@ pub(super) fn exchange_dir(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("exchange-{}", hex(instance)))
 }
 
-fn create_directory(path: &Path, recursive: bool) -> std::io::Result<()> {
+pub(super) fn create_directory(path: &Path, recursive: bool) -> std::io::Result<()> {
     let mut b = std::fs::DirBuilder::new();
     b.recursive(recursive);
     #[cfg(unix)]

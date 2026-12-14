@@ -1,10 +1,14 @@
-# GrinSight 0.5.3B · Release candidate
+# GrinSight 0.5.3B
 
-This candidate includes the changes since 0.5.3A and the 0.5.3T test builds. The last published version is 0.5.3A.
+[Русский](#русский) · [Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.3B)
+
+This release includes the changes since 0.5.3A and the 0.5.3T test builds.
 
 The chain, the journal format, the transaction format and Grin's consensus are those of 0.5.3A.
 
 ## What is new since 0.5.3A
+
+- **Chat requests.** A contact card can include an invitation to chat. Each card allows one request by default. You can choose a different limit or allow unlimited requests.
 
 - A public contact card can renew automatically over Tor only while its original event is still visible on the current board. A local copy from a test board does not authorize publication.
 - Android version code 2994 follows 2974 (0.5.3A) and 2993 (test build). Android requires the same signing certificate for an in-place update.
@@ -19,7 +23,7 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 
 - **Desktop layout.** Windows and Linux use the Adaptive feed by default. A saved choice of Classic is preserved. The Vivid theme is now called Honey. Send goes in three steps, Receive is one page, and there is a Journal. Connection and synchronisation are drawn in the Adaptive style everywhere.
 - **Settings redone.** A rail with signs and states; choices as rows on cards with switches.
-- **Лента.** A block under the conversations: the board and publication, notices by source with their journals, what waits for you, three switches. Publication does not block the wallet and can be sent again. A new block no longer moves the money down.
+- **Feed.** A block under the conversations: the board and publication, notices by source with their journals, what waits for you, three switches. Publication does not block the wallet and can be sent again. A new block no longer moves the money down.
 - **The address book** on one screen, beside "Add a contact" everywhere; its window finds the people of the board by itself. **Goblin names:** a part of their own in the address book, a NIP-05 lookup through Tor, adding by key, checking a name again.
 - **The contact card** is drawn as a card: the key and the address are copied each by its own button, "My" shows the same card with a backup, your contact can be published from the card. Receive says why only "By hand" is offered.
 - **Groups:** leaving a group, its members and name, notices.
@@ -59,23 +63,29 @@ The chain, the journal format, the transaction format and Grin's consensus are t
 
 The installed desktop app remembers the selected managed profile across restarts. It validates the profile and rollback guard again before opening. Explicit launch paths and portable wallets remain independent. The login form clears the previous input on switching wallets. A failed decryption can also indicate the wrong profile or damaged data. An interrupted password change leaves a reminder until a successful login.
 
-## Tested, and not
+## Release checks
 
-The pre-release review covered the changes since 0.5.3A. On Windows, 324 regular UI tests and 439 tests with layout checks passed. The suites overlap. Three additional tests on an isolated chain covered restore and payment, reopening a saved point, and retrying a payment request across two recipient restarts. Each board configuration passed 13 tests on local relays. The host passed 185 tests without the exchange and 198 with it enabled.
+The release checks recorded 1,352 passes and 38 skips across overlapping suites. These included 459 interface and layout tests. The packaged wallet passed 133 checks on each of Windows portable, Linux and macOS on Apple silicon.
+
+The signed ARM64 APK started in the emulator. A separate Android 17 x86_64 test updated a test build from 2993 to 2994 and retained both Testnet profiles on the login screen. We did not check balances in that upgrade test or use a physical ARM64 phone. Both APK signing certificates match 0.5.3A. There has been no independent cryptographic audit.
+
+An earlier review covered the changes since 0.5.3A. On Windows, 324 regular UI tests and 439 tests with layout checks passed. The suites overlap. Three additional tests on an isolated chain covered restore and payment, reopening a saved point, and retrying a payment request across two recipient restarts. Each board configuration passed 13 tests on local relays. The host passed 185 tests without the exchange and 198 with it enabled.
 
 Earlier baseline at `ff31a7a`: automated tests of the wallet core (among them the standard keys with keys above 65535), the bridge and the host; 292 window tests; the Windows installer built. On a real machine the author confirmed that the window no longer ends with the address book open and that the restored wallet moves its outputs.
 
-Not tested: the other platforms on this source; the new parts of the window between real wallets over Nostr and Tor; no independent human cryptographic audit.
+Full testing of the new interface between live wallets over Nostr and Tor remains outstanding.
 
 ---
 
-# GrinSight 0.5.3B · Кандидат в выпуск
+# Русский
 
-Включены изменения после 0.5.3A, в том числе правки из тестовой 0.5.3T. Последняя опубликованная версия — 0.5.3A.
+GrinSight 0.5.3B включает изменения после 0.5.3A и доработки тестовых сборок 0.5.3T.
 
 Цепь, формат журнала, формат транзакции и консенсус Grin — как в 0.5.3A.
 
 ## Что нового после 0.5.3A
+
+- **Запросы на общение.** В визитку можно добавить приглашение на общение. По умолчанию каждая визитка допускает один запрос. Можно выбрать другое число или снять ограничение.
 
 - Автопродление контакта через Tor требует действующую публикацию на текущей доске. Локальная копия с тестовой доски не даёт разрешения на публикацию.
 - Код версии Android повышен до 2994 с учётом тестовой сборки 2993. Для обновления поверх прежней установки нужна та же подпись Android.
@@ -134,10 +144,14 @@ Not tested: the other platforms on this source; the new parts of the window betw
 
 До запроса смены пароля в профиле создаётся пустая отметка password-change-pending. Она даёт только подсказку. Стирается при подтверждённом результате или успешном входе. Формат ключей и profile.json прежний. Критерии проверки включают потерю ответа, смену кошелька и повторное открытие при недоступном профиле.
 
-## Проверено и не проверено
+## Проверки выпуска
 
-Перед выпуском проверили изменения после 0.5.3A. На Windows прошли 324 обычных теста окна и 439 с проверкой раскладок. Наборы пересекаются. На изолированной цепи отдельно проверили восстановление с платежом, открытие сохранённой точки и повтор запроса платежа после двух перезапусков получателя. В обоих режимах доски прошли по 13 тестов на локальных релеях. Хост прошёл 185 тестов без биржи и 198 с ней.
+В ходе проверок выпуска получили 1 352 успешных запуска и 38 пропусков. Наборы частично пересекаются. Прошли 459 тестов интерфейса и вёрстки. В Windows portable, Linux и macOS на Apple silicon готовый кошелёк прошёл по 133 проверки.
+
+Подписанный APK ARM64 запустился в эмуляторе. В отдельном тесте на Android 17 x86_64 после обновления тестовой сборки с 2993 до 2994 оба профиля Testnet остались на экране входа. Проверка балансов в этот тест не входила. Физический телефон ARM64 не использовался. Сертификаты обоих APK совпали с 0.5.3A. Независимого криптографического аудита пока не было.
+
+На промежуточной сборке проверили изменения после 0.5.3A. На Windows прошли 324 обычных теста окна и 439 с проверкой раскладок. Наборы пересекаются. На изолированной цепи отдельно проверили восстановление с платежом, открытие сохранённой точки и повтор запроса платежа после двух перезапусков получателя. В обоих режимах доски прошли по 13 тестов на локальных релеях. Хост прошёл 185 тестов без биржи и 198 с ней.
 
 Предыдущая проверка на исходном коде `ff31a7a`: автоматические тесты ядра кошелька (в том числе стандартные ключи с номерами выше 65535), моста и хоста; 292 теста окна; установщик Windows собран. На реальной машине автор подтвердил, что окно больше не закрывается при открытой адресной книге и что восстановленный кошелёк переносит выходы.
 
-Не проверено: остальные платформы на этом коде; новые части окна между настоящими кошельками через Nostr и Tor; независимого криптографического аудита человеком не было.
+Проверка всех новых сценариев между реальными кошельками через Nostr и Tor остаётся открытой.

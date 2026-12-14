@@ -44,11 +44,11 @@ pub(crate) fn prepare(kind: &str, text: &str) -> Option<Export> {
             })
         }
         // 0.5.2: the contact book: public cards, one a line
-        "book" => {
+        "book" | "network" => {
             let text = text.trim();
             (!text.is_empty() && text.len() <= MAX_BOOK).then(|| Export {
                 bytes: format!("{text}\n").into_bytes(),
-                name: "grinsight-contacts.txt",
+                name: if kind == "network" { "grinsight-network.txt" } else { "grinsight-contacts.txt" },
                 ending: "txt",
                 mime: "text/plain",
                 kind_words: "Text",

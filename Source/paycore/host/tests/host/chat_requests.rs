@@ -273,3 +273,46 @@ fn separate_invitations_reach_the_restarted_inbox_independently() -> TestResult 
     assert_eq!(owner.end()?.0, 0);
     Ok(())
 }
+
+#[test]
+fn full_card_and_shared_address_survive_restart_without_granting_trust() -> TestResult {
+    let temp = Temp::new("chat-full-card")?;
+    let relay = temp.relay()?;
+    let start = |name: &str| Proc::start(HOST_TEST, &temp.0, name, Some(&relay));
+    let password = "isolated full card";
+    let mut sender = start("sender")?;
+    let mut owner = start("owner")?;
+    for host in [&mut sender, &mut owner] {
+        create(host, password, &[])?;
+        host.ok("host.unlock", json!({"password":password}))?;
+        host.ok("paycore.identity.create", json!({}))?;
+    }
+    wait_for("both helpers", || Ok(sender.phase()? == "ready" && owner.phase()? == "ready"))?;
+    let alice = sender.ok("paycore.address", json!({}))?;
+    let bob = owner.ok("paycore.address", json!({}))?;
+    let key = owner.ok("paycore.identity.get", json!({}))?;
+    let state = inbox(&mut owner)?;
+    let card = owner.ok("host.chat_requests", json!({"action":"issue","epoch":state["epoch"],"limit":1}))?;
+    sender.ok("host.chat_requests", json!({
+        "action":"send","npub":key["npub"],"name":"Alice","alias":"Bob",
+        "address":bob["slatepack"],"share_address":true,"code":card["issued"]["code"]
+    }))?;
+    wait_for("shared address", || Ok(inbox(&mut owner)?["incoming"][0]["address"] == alice["slatepack"]))?;
+    let incoming = inbox(&mut owner)?;
+    owner.ok("host.chat_requests", json!({"action":"accept","id":incoming["incoming"][0]["id"]}))?;
+    wait_for("receipt", || Ok(inbox(&mut sender)?["outgoing"][0]["state"] == "accepted"))?;
+    assert_eq!(sender.end()?.0, 0);
+    assert_eq!(owner.end()?.0, 0);
+    for (profile, peer) in [("owner", alice), ("sender", bob)] {
+        let mut host = start(profile)?;
+        host.ok("host.unlock", json!({"password":password}))?;
+        let list = host.ok("paycore.contacts.list", json!({}))?;
+        let contact = &list["contacts"][0];
+        assert!(peer["address"].is_string());
+        assert_eq!(contact["address"], peer["address"]);
+        assert_eq!(contact["checked"], false);
+        assert_eq!(contact["chat_only"], true);
+        assert_eq!(host.end()?.0, 0);
+    }
+    Ok(())
+}

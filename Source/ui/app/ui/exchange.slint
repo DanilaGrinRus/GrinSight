@@ -1300,7 +1300,7 @@ export component ExchangeSheet inherits Sheet {
         Stat { label: @tr("Last trade"); value: root.quote.at; }
         Rectangle { horizontal-stretch: 1; }
         Lamp {}
-        VerticalLayout { alignment: center; ExchangeRoute {} }
+        if ConnectionCheck.route-profile == 0: VerticalLayout { alignment: center; ExchangeRoute {} }
         if root.quote.checked != "": MarketText { text: @tr("Updated {}", root.quote.checked); color: Theme.muted; font-size: 13px; vertical-alignment: center; }
         VerticalLayout {
             alignment: center;
@@ -1321,7 +1321,7 @@ export component ExchangeSheet inherits Sheet {
         HorizontalLayout {
             spacing: 8px;
             MarketChips { horizontal-stretch: 1; }
-            VerticalLayout { alignment: center; ExchangeRoute {} }
+            if ConnectionCheck.route-profile == 0: VerticalLayout { alignment: center; ExchangeRoute {} }
             IconBtn {
                 sign: Deal.refresh;
                 says: @tr("Refresh exchange data");
