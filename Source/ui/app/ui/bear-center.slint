@@ -1,0 +1,350 @@
+import { Theme, Lamps, Files, Glaux } from "theme.slint";
+import { BtnKind, Btn, Icon, Icons, Logo, Muted, MenuItem } from "parts.slint";
+import { ConnectionCheck } from "connection.slint";
+import { Marketplace } from "marketplace.slint";
+import { LogRow } from "app-types.slint";
+
+export global BearJournal {
+    in-out property <[LogRow]> history;
+    in-out property <[LogRow]> rows;
+    in-out property <string> text;
+    in-out property <int> filter;
+    callback select(int);
+}
+
+component LogFilter inherits Btn {
+    in property <[string]> labels: [@tr("All events"), @tr("Sync"), @tr("Routes"), @tr("Problems")];
+    callback chosen(int);
+    text: root.labels[BearJournal.filter];
+    leading-icon: "M 6 9 L 12 15 L 18 9";
+    size: S;
+    wrap-label: true;
+    clicked => { menu.show(); }
+    menu := PopupWindow {
+        x: 0px;
+        y: root.height + 4px;
+        width: 220px;
+        Rectangle {
+            background: Theme.card;
+            border-radius: Theme.corner(12px);
+            border-color: Theme.line;
+            border-width: 1px;
+            VerticalLayout {
+                padding: 5px;
+                for label[i] in root.labels: MenuItem {
+                    text: label;
+                    sign: BearJournal.filter == i ? Icons.tick : "";
+                    clicked => { root.chosen(i); menu.close(); }
+                }
+            }
+        }
+    }
+}
+
+component SessionEvent inherits VerticalLayout {
+    in property <LogRow> entry;
+    private property <bool> small: self.width < 540px;
+    // count is a bit mask for network events. A route can also be a problem.
+    private property <bool> problem: entry.count >= 4;
+    private property <color> tone: root.problem ? Theme.warn : Theme.state-busy;
+    Rectangle { height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: root.small ? 10px : 16px;
+        if !root.small: Text {
+            width: 110px; vertical-alignment: center; wrap: word-wrap;
+            text: root.entry.when; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 13px;
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px; height: 32px; border-radius: 16px; background: root.tone.with-alpha(0.10);
+                Icon {
+                    size: 17px; tint: root.tone;
+                    sign: root.problem ? "M 12 3 L 22 20 H 2 Z M 12 9 V 13 M 12 16 L 12 16.3"
+                        : mod(root.entry.count, 2) == 1 ? Icons.retry
+                        : root.entry.source == "Tor" ? Icons.shield
+                        : root.entry.source == "GlauxMail" ? Icons.lock : Icons.relay;
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 3px; horizontal-stretch: 1;
+            Text { color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; text: root.entry.source; }
+            Text { color: root.problem ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; text: root.entry.text; }
+            if root.small: Text { text: root.entry.when; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+        }
+    }
+}
+
+export component BearLog inherits VerticalLayout {
+    spacing: 12px;
+    callback details();
+    private property <bool> copied;
+    private property <int> limit: 7;
+    private property <bool> compact: self.width < 700px;
+    private property <string> caption: @tr("Session logs") + "  ·  " + BearJournal.rows.length;
+    private property <string> current: BearJournal.text;
+    changed current => { root.copied = false; }
+    if root.compact: Text { text: root.caption; color: Theme.text; font-size: 17px; font-weight: 600; wrap: word-wrap; }
+    HorizontalLayout {
+        spacing: 10px;
+        if !root.compact: Text {
+            text: root.caption; color: Theme.text; font-size: 17px; font-weight: 600;
+            vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap;
+        }
+        LogFilter {
+            min-width: root.compact ? 0px : 168px;
+            chosen(i) => {
+                root.copied = false;
+                root.limit = 7;
+                BearJournal.select(i);
+            }
+        }
+        Btn {
+            text: @tr("Export") + " .txt"; size: S; leading-icon: Icons.file-text;
+            wrap-label: true; enabled: BearJournal.text != "";
+            clicked => { Files.export("network", BearJournal.text); }
+        }
+    }
+    if Files.export-kind == "network" && Files.export-note != "": Muted { text: Files.export-note; wrap: word-wrap; }
+    if BearJournal.rows.length == 0: Muted { text: @tr("No events"); }
+    VerticalLayout {
+        for item[i] in BearJournal.rows: VerticalLayout {
+            if i < root.limit: SessionEvent { entry: item; }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+    }
+    if BearJournal.rows.length > root.limit: HorizontalLayout {
+        alignment: start;
+        Btn {
+            text: @tr("More events") + " · " + (BearJournal.rows.length - root.limit); size: S;
+            clicked => { root.limit += 14; }
+        }
+    }
+    GridLayout {
+        spacing: 8px;
+        Btn { row: 0; col: 0; wrap-label: true; text: @tr("Sync log"); size: S; kind: text; clicked => { root.details(); } }
+        if !root.compact: Rectangle { row: 0; col: 1; horizontal-stretch: 1; }
+        Btn {
+            row: root.compact ? 1 : 0; col: root.compact ? 0 : 2;
+            wrap-label: true; text: root.copied ? @tr("Copied") : @tr("Copy"); size: S;
+            leading-icon: root.copied ? Icons.tick : Icons.copy;
+            enabled: BearJournal.text != "";
+            clicked => { clip.select-all(); clip.copy(); clip.clear-selection(); root.copied = true; }
+        }
+    }
+    // Pagination affects only the screen. Copy and export cover the entire filter.
+    clip := TextInput { read-only: true; text: BearJournal.text; visible: false; width: 0px; height: 0px; }
+}
+
+component Junction inherits Rectangle {
+    in property <color> tint;
+    in property <string> sign;
+    in property <string> name;
+    in property <bool> compact;
+    in property <bool> active;
+    callback tapped();
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.tapped(); }
+    border-color: tint.with-alpha(active || hit.has-hover ? 1 : 0.5);
+    border-width: 1px;
+    border-radius: compact ? self.height / 2 : 12px;
+    background: tint.with-alpha(active || hit.has-hover ? 0.24 : 0.1);
+    in property <string> note;
+    Icon { sign: root.sign; tint: root.tint; x: root.compact ? (parent.width - self.width)/2 : 14px; y: (parent.height - self.height)/2; size: 21px; }
+    Text { text: root.name; x: root.compact ? -12px : 44px; y: root.compact ? root.height + 3px : 0px;
+        height: root.compact ? 18px : root.height - 20px; width: root.compact ? root.width + 24px : root.width - 65px;
+        horizontal-alignment: center; vertical-alignment: center; color: Theme.text; font-size: root.compact ? 12px : 15px; font-weight: 700;
+    }
+    if !root.compact: Text { text: root.note; x: 41px; y: root.height / 2 + 4px; width: root.width - 60px;
+        horizontal-alignment: center; color: root.tint; font-size: 12px; overflow: elide; }
+    if !root.compact: Icon { sign: Icons.chevron; tint: root.tint; x: root.width - 21px; y: (root.height - self.height)/2; size: 14px; }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.tapped(); } }
+}
+
+component Wire inherits Rectangle {
+    in property <length> start;
+    in property <length> end;
+    in property <color> tint;
+    in property <bool> strong;
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        stroke: root.tint;
+        stroke-width: root.strong ? 2.8px : 1.8px;
+        MoveTo { x: 0; y: root.start / 1px; }
+        CubicTo { control-1-x: root.width / 2px; control-1-y: root.start / 1px;
+            control-2-x: root.width / 2px; control-2-y: root.end / 1px;
+            x: root.width / 1px; y: root.end / 1px; }
+    }
+    Rectangle {
+        x: root.width - 4px; y: root.end - 3px; width: 6px; height: 6px;
+        border-radius: 3px; background: root.tint;
+    }
+}
+
+// A ready worker proves only local startup. A completed feed read and a
+// loaded quote snapshot describe the last result, never a persistent socket.
+export global ModuleHealth {
+    out property <bool> board-trouble: Marketplace.board-error != "" || Marketplace.feed-state == "unavailable" || Marketplace.board-reason != "";
+    out property <bool> exchange-trouble: Marketplace.exchange-reason != "" || Marketplace.exchange-error == "unavailable";
+    out property <bool> board-read: Marketplace.board-available && Marketplace.board-enabled && Marketplace.board-phase == "ready"
+        && !root.board-trouble && Marketplace.feed-state == "ready";
+    out property <bool> exchange-read: Marketplace.exchange-available && Marketplace.exchange-enabled && Marketplace.exchange-ready
+        && !root.exchange-trouble && Marketplace.quotes.length > 0;
+    out property <string> board: !Marketplace.board-available ? @tr("Unavailable") : !Marketplace.board-enabled ? @tr("Off")
+        : Marketplace.board-phase == "consent" ? @tr("Permission needed") : root.board-trouble ? @tr("Check status")
+        : Marketplace.board-phase == "starting" ? @tr("Connecting…") : root.board-read ? @tr("Feed loaded")
+        : Marketplace.board-phase == "ready" ? @tr("Service ready") : @tr("No connection");
+    out property <string> exchange: !Marketplace.exchange-available ? @tr("Unavailable") : !Marketplace.exchange-enabled ? @tr("Off")
+        : Marketplace.exchange-reason == "exchange_direct_consent" ? @tr("Permission needed") : root.exchange-trouble ? @tr("Check status")
+        : Marketplace.exchange-phase == "starting" ? @tr("Connecting…") : root.exchange-read ? @tr("Markets loaded")
+        : Marketplace.exchange-ready ? @tr("Service ready") : @tr("No connection");
+}
+
+export component BearMap inherits Rectangle {
+    in property <bool> masked;
+    in property <string> address;
+    in property <string> network;
+    in property <int> addr-tone;
+    in property <string> progress;
+    in property <bool> ready;
+    callback inspect(int);
+    callback configure(int);
+    in property <length> room;
+    private property <bool> small: root.width < 760px;
+    private property <bool> wide: root.width >= 960px;
+    private property <length> gap: small ? 65px : clamp(room / 6, 64px, 86px);
+    private property <length> side: small ? min(155px, root.width * 0.35) : root.width * 0.414;
+    private property <length> badge: small ? min(44px, side * 0.3) : min(88px, side * 0.20);
+    private property <length> origin: small ? 0px : side * 0.11;
+    private property <length> junction: small ? 34px : min(160px, side * 0.37);
+    private property <length> left: small ? side * 0.48 : side * 0.44;
+    private property <length> ty: gap * 0.85;
+    private property <length> dy: gap * 3.65;
+    private property <color> violet: #b494f2;
+    private property <color> aqua: #48d6c6;
+    private property <int> highlight: -1;
+    private property <bool> mail-on: Glaux.available && Glaux.enabled && !ConnectionCheck.pending && ConnectionCheck.route-profile != 1;
+    private property <bool> mail-ready: mail-on && Glaux.known && Glaux.problem == "" && Glaux.punch == "ready";
+    private property <string> mail-status: !Glaux.available || !Glaux.known ? @tr("Unavailable") : !mail-on ? @tr("Off")
+        : Glaux.problem != "" ? @tr("Check status") : mail-ready ? @tr("UDP ready")
+        : Glaux.reach == "searching" ? @tr("Connecting…") : Glaux.reach == "local" ? @tr("Only your local network")
+        : Glaux.reach == "none" ? @tr("No connection") : @tr("Configured");
+    private property <string> chat-route: ConnectionCheck.pending ? "" : Lamps.nostr-configured;
+    private property <bool> address-ready: !ConnectionCheck.pending && root.addr-tone == 1 && ConnectionCheck.uses-tor;
+    private property <string> address-status: !ConnectionCheck.uses-tor || ConnectionCheck.pending ? @tr("Off")
+        : address-ready ? (root.masked || root.address == "" ? @tr("Listening") : root.address)
+        : root.addr-tone == 3 ? @tr("Connecting…") : @tr("No connection");
+    private property <bool> sync-ready: !ConnectionCheck.pending && root.ready && Lamps.chain-verified;
+    private property <string> sync-status: ConnectionCheck.pending ? @tr("Not checked")
+        : !Lamps.chain-running ? @tr("No connection")
+        : root.progress == "" || (root.ready && !Lamps.chain-verified) ? @tr("Checking…") : root.progress;
+    height: gap * 6;
+    horizontal-stretch: 1;
+    Image {
+        x: 0px; width: root.side; height: root.height;
+        source: @image-url("../images/dot.png");
+        horizontal-tiling: repeat; vertical-tiling: repeat; opacity: 0.64;
+    }
+    for route[i] in ["Tor", "Direct"]: Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        property <length> mid: i == 0 ? root.ty : root.dy;
+        property <color> ink: i == 0 ? root.violet : root.aqua;
+        Wire { height: root.height; x: root.origin + root.badge; width: max(1px,root.left - self.x); start: root.height / 2; end: parent.mid; tint: parent.ink; strong: root.highlight == i; }
+        Junction { x: root.left; y: parent.mid - self.height/2; width: root.junction; height: root.small ? 34px : 62px;
+            note: i == 0 ? Lamps.tor : @tr("Nodes");
+            compact: root.small; tint: parent.ink; name: route; sign: i == 0 ? Icons.shield : Icons.relay; active: root.highlight == i;
+            tapped => { root.highlight = i; root.inspect(6 + i); }
+        }
+    }
+    Logo { width: root.badge; height: root.badge; y: (root.height - root.badge)/2; x: root.origin; }
+    if !root.small: VerticalLayout {
+        x: root.origin + root.badge / 2 - 58px; y: (root.height + root.badge)/2 + 9px; width: 116px; height: 46px;
+        Text { text: "GrinSight"; color: Theme.text; font-weight: 700; font-size: 14px; horizontal-alignment: center; }
+        Text { text: root.network; color: Theme.muted; font-size: 12px; horizontal-alignment: center; }
+    }
+    for item[i] in [
+        { title: @tr("Address payments"), route: ConnectionCheck.uses-tor ? "tor" : "", sign: "M 4 8 V 6 Q 4 4 6 4 H 17 V 8 M 4 8 H 20 V 20 H 4 Z M 20 12 H 14 V 16 H 20", status: root.address-status, good: root.address-ready, trouble: root.addr-tone == 2 && ConnectionCheck.uses-tor, busy: root.addr-tone == 3 },
+        { title: "Nostr · " + @tr("Groups"), route: root.chat-route, sign: "M 4 14 V 5 H 16 V 14 H 9 L 5 18 V 14 Z M 16 9 H 21 V 21 L 17 18 H 11 V 14", status: ConnectionCheck.pending ? @tr("Not checked") : Lamps.nostr-tone == 1 ? @tr("Service ready") : Lamps.nostr, good: !ConnectionCheck.pending && Lamps.nostr-route != "" && Lamps.nostr-tone == 1, trouble: Lamps.nostr-tone == 2, busy: Lamps.nostr-tone == 3 },
+        { title: "OrkoSwap", route: Marketplace.exchange-enabled ? Marketplace.exchange-route : "", sign: "M 4 8 H 20 L 16 4 M 20 16 H 4 L 8 20", status: ModuleHealth.exchange, good: ModuleHealth.exchange-read, trouble: Marketplace.exchange-enabled && ModuleHealth.exchange-trouble, busy: Marketplace.exchange-phase == "starting" },
+        { title: @tr("Sync"), route: ConnectionCheck.pending ? "" : ConnectionCheck.sync-over-tor ? "tor" : ConnectionCheck.direct-active || ConnectionCheck.uses-tor ? "direct" : "", sign: "M 12 2 L 21 7 V 17 L 12 22 L 3 17 V 7 Z M 3 7 L 12 12 L 21 7 M 12 12 V 22 M 8 4 L 17 9", status: root.sync-status, good: root.sync-ready, trouble: !ConnectionCheck.pending && !Lamps.chain-running, busy: Lamps.chain-running && !root.sync-ready },
+        { title: "GlauxMail", route: !root.mail-on ? "" : Glaux.reach == "local" && Glaux.punch != "ready" ? "lan" : "direct", sign: Icons.send, status: root.mail-status, good: root.mail-ready, trouble: root.mail-on && (Glaux.problem != "" || Glaux.reach == "none"), busy: Glaux.reach == "searching" },
+        { title: @tr("Board"), route: Marketplace.board-enabled ? Marketplace.board-route : "", sign: Icons.file-text, status: ModuleHealth.board, good: ModuleHealth.board-read, trouble: Marketplace.board-enabled && ModuleHealth.board-trouble, busy: Marketplace.board-phase == "starting" }
+    ]: Rectangle {
+        x: 0px; y: 0px; width: root.width;
+        property <bool> tor: item.route == "tor";
+        property <bool> direct: item.route == "direct" || item.route == "lan";
+        property <color> ink: tor ? root.violet : direct ? root.aqua : Theme.muted;
+        height: root.height;
+        if item.route == "tor" || item.route == "direct" || item.route == "lan": Wire {
+            height: root.height; x: root.left + root.junction;
+            width: max(1px,root.side - self.x);
+            start: parent.tor ? root.ty : root.dy; end: root.gap * (i + 0.5);
+            tint: parent.ink.with-alpha(item.good || tap.has-hover ? 1 : 0.4);
+            strong: tap.has-hover || root.highlight == (parent.tor ? 0 : 1);
+        }
+        row := Rectangle {
+            property <color> ink-color: parent.ink;
+            property <bool> via-tor: parent.tor;
+            x: root.side; y: root.gap * i + (root.small ? 4px : 6px); width: root.width - self.x; height: root.gap - (root.small ? 8px : 12px);
+            border-radius: 10px; border-width: 1px; border-color: tap.has-hover ? parent.ink : Theme.line;
+            background: tap.has-hover ? Theme.soft : item.route == "" ? Theme.bg : Theme.card;
+            accessible-role: button; accessible-label: item.title + " " + item.status;
+            accessible-action-default => { root.inspect(i); }
+            property <bool> changeable: (i == 1 || i == 3 || (i == 2 && Marketplace.exchange-enabled) || (i == 5 && Marketplace.board-enabled))
+                && ConnectionCheck.uses-tor && !ConnectionCheck.pending && !ConnectionCheck.busy;
+            property <string> route-label: item.route == "tor" ? "Tor" : item.route == "direct" ? "Direct" : item.route == "lan" ? "LAN" : item.route == "socks5" ? "SOCKS5" : "—";
+            tap := TouchArea { mouse-cursor: pointer; clicked => { root.highlight = row.via-tor ? 0 : item.route == "direct" || item.route == "lan" ? 1 : -1; root.inspect(i); } }
+            HorizontalLayout {
+                padding-left: root.small ? 7px : 14px; padding-right: root.small ? 6px : 12px; spacing: root.small ? 4px : 12px;
+                if !root.small: VerticalLayout { alignment: center;
+                    Rectangle {
+                        width: 34px; height: 34px; border-radius: 10px; background: row.ink-color.with-alpha(0.10);
+                        Icon { sign: item.sign; size: 19px; tint: row.ink-color; }
+                    }
+                }
+                if root.wide: Text {
+                    text: item.title; color: Theme.text; font-size: 15px; font-weight: 600;
+                    width: row.width * 0.32; vertical-alignment: center; overflow: elide;
+                }
+                VerticalLayout {
+                    alignment: center; spacing: 3px; min-width: 0px; horizontal-stretch: 1;
+                    if !root.wide: Text { text: item.title; color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; }
+                    HorizontalLayout {
+                        spacing: 7px;
+                        VerticalLayout { alignment: center;
+                            Rectangle { width: 7px; height: 7px; border-radius: 4px; background: item.good ? Theme.state-ok : item.trouble ? Theme.warn : item.busy ? Theme.state-busy : Theme.muted; }
+                        }
+                        Text { text: item.status == "" ? "—" : item.status; color: item.good ? Theme.text : Theme.muted; font-size: root.small ? 12px : 13px;
+                            overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+                    }
+                }
+                VerticalLayout { alignment: center;
+                    Rectangle {
+                        width: root.small ? 68px : 102px; height: 34px; border-radius: 8px;
+                        background: row.ink-color.with-alpha(route-hit.has-hover ? 0.18 : 0.08);
+                        border-color: row.ink-color.with-alpha(0.3); border-width: 1px;
+                        HorizontalLayout {
+                            alignment: center; spacing: 5px;
+                            if i == 0 && row.via-tor: VerticalLayout { alignment: center; Icon { sign: Icons.lock; tint: row.ink-color; size: 15px; } }
+                            Text { text: row.route-label; vertical-alignment: center; color: row.ink-color; font-size: root.small ? 12px : 14px; font-weight: 600; }
+                            if row.changeable: VerticalLayout { alignment: center; Icon { sign: "M 5 9 L 12 16 L 19 9"; tint: row.ink-color; size: 13px; } }
+                        }
+                        if row.changeable: Rectangle {
+                            accessible-role: button; accessible-label: item.title + " · " + row.route-label;
+                            accessible-action-default => { root.configure(i); }
+                        }
+                        route-hit := TouchArea { enabled: row.changeable; mouse-cursor: pointer; clicked => { root.configure(i); } }
+                    }
+                }
+                if !root.small: VerticalLayout { alignment: center; Icon { sign: Icons.chevron; tint: Theme.muted; size: 16px; } }
+            }
+        }
+    }
+}

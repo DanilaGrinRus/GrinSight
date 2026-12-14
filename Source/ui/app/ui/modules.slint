@@ -2,6 +2,7 @@
 // by tabs, where the wallet cannot make a window of its own. 0.5.2: a window
 // of its own on a computer is the board alone; it opens from the board's tab
 // beside the chat and from anything that opens the board (a listing, a reply).
+import { PrivacyNotice } from "privacy.slint";
 import { Theme, Device, Settings } from "theme.slint";
 import { Btn, Card, Segment, Muted } from "parts.slint";
 import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, GlauxOfferConfirmation, ModuleConsent } from "marketplace.slint";
@@ -12,7 +13,7 @@ export component ModulesWindow inherits Rectangle {
     // in a window of its own: no dimmed page around it, the card fills it
     in property <bool> apart;
     private property <bool> shown: Marketplace.board-shown;
-    background: root.apart ? Theme.bg : #000000b0;
+    background: root.apart ? Theme.backdrop : #000000b0;
     // the board feed runs while this window shows the board
     changed shown => { root.sync(); }
     init => { root.sync(); }
@@ -136,6 +137,7 @@ export component ModulesWindow inherits Rectangle {
 // moves and sizes freely, apart from the main window. Its state is the main
 // window's: the wallet copies it both ways and passes every action on.
 export component ModulesApart inherits Window {
+    in property <bool> private-screen;
     title: (Theme.flow && Marketplace.modules-view == 2 ? @tr("Exchange service") : @tr("Board")) + " · GrinSight";
     icon: @image-url("../images/icon.png");
     preferred-width: 1100px;
@@ -145,22 +147,29 @@ export component ModulesApart inherits Window {
     default-font-family: Settings.font-family;
     background: Theme.bg;
     // a thread counts as read here only when nothing covers it
-    out property <bool> board-thread-visible: !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.thread-listing != ""
+    out property <bool> board-thread-visible: !root.private-screen && !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.thread-listing != ""
         && !Marketplace.glaux-confirm && Marketplace.pending-action == "" && Marketplace.consent == 0;
-    ModulesWindow { apart: true; }
-    // The listing fields live in this component. Keep them while viewing the exchange.
-    if Marketplace.board-enabled && Marketplace.compose: BoardCompose { visible: !Marketplace.apart-exchange; }
-    if !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.detail-id != "" && Marketplace.thread-listing == "": BoardListingSheet {}
-    if !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.thread-listing != "": BoardThread {
-        reading: root.board-thread-visible;
+    FocusScope {
+        visible: !root.private-screen;
+        enabled: !root.private-screen;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        ModulesWindow { apart: true; }
+        // The listing fields live in this component. Keep them while viewing the exchange.
+        if Marketplace.board-enabled && Marketplace.compose: BoardCompose { visible: !Marketplace.apart-exchange; }
+        if !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.detail-id != "" && Marketplace.thread-listing == "": BoardListingSheet {}
+        if !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.thread-listing != "": BoardThread {
+            reading: root.board-thread-visible;
+        }
+        if !Marketplace.apart-exchange && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
+        if !Marketplace.apart-exchange && Marketplace.pending-action != "": BoardActionConfirmation {}
+        // 0.5.2: the board's consents (1, 3) here; the exchange and its consents
+        // (2, 4) are in the main window
+        if !Marketplace.apart-exchange && (Marketplace.consent == 1 || Marketplace.consent == 3): ModuleConsent {}
+        // 0.5.3 «Лента»: the exchange opened into this window asks here too, in
+        // front of it, and not behind it in the main window
+        if Marketplace.apart-exchange
+            && (Marketplace.consent == 2 || Marketplace.consent == 4 || Marketplace.consent == 5): ModuleConsent {}
     }
-    if !Marketplace.apart-exchange && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
-    if !Marketplace.apart-exchange && Marketplace.pending-action != "": BoardActionConfirmation {}
-    // 0.5.2: the board's consents (1, 3) here; the exchange and its consents
-    // (2, 4) are in the main window
-    if !Marketplace.apart-exchange && (Marketplace.consent == 1 || Marketplace.consent == 3): ModuleConsent {}
-    // 0.5.3 «Лента»: the exchange opened into this window asks here too, in
-    // front of it, and not behind it in the main window
-    if Marketplace.apart-exchange
-        && (Marketplace.consent == 2 || Marketplace.consent == 4 || Marketplace.consent == 5): ModuleConsent {}
+    if root.private-screen: PrivacyNotice {}
 }

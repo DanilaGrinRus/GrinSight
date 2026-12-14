@@ -295,6 +295,7 @@ impl Node {
             }
         }
         self.connect_available(now);
+        self.observe_peers(now);
         // tell peers where this chain stands; their answer says where theirs does
         let tip = self.chain.tip();
         self.tip.work.store(tip.total_work, Ordering::Relaxed);
@@ -303,6 +304,7 @@ impl Node {
         for link in &mut self.links {
             if now.saturating_duration_since(link.last_ping) >= PING_EVERY {
                 link.last_ping = now;
+                link.meter.ping = Some(now);
                 if link.peer.send_ping(Difficulty::from_num(tip.total_work.max(1)), tip.height).is_err() {
                     failed.push(link.addr);
                 }

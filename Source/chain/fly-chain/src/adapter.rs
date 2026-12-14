@@ -130,6 +130,15 @@ pub enum Event {
         /// Where the answer goes.
         reply: SyncSender<Result<fly_paycore_chain_port::kernel::Answer, fly_paycore_chain_port::Unknown>>,
     },
+    /// Time-bounded local statistics request, optionally scheduling replacements.
+    PeerPanel {
+        /// Validated by the owner before changing the replacement queue.
+        data: serde_json::Value,
+        /// A request left in the queue past this instant has no effect.
+        deadline: std::time::Instant,
+        /// Current measurements and replacement progress.
+        reply: SyncSender<Result<String, String>>,
+    },
     /// A local checkpoint operation, serialized with branch changes.
     CheckpointControl {
         /// Bounded UTF-8 request from the local wallet host.

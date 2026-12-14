@@ -392,10 +392,70 @@ mod ask_tests {
             line(false, 140, answer_link(b, "declined")), line(false, 150, answer_link(d, "cancelled")),
             line(false, 160, answer_link(c, "declined")),
         ];
-        let paid = Plaque { at: 200, text: String::new(), state: String::new(), warn: false, incoming: true, value: 100_000_000 };
+        let paid = Plaque { id: "test".into(), at: 200, confirmed: true, incoming: true, value: 100_000_000, ..Default::default() };
         let view = chat_view(&lines, &[paid], 1_000, false);
         let cards: Vec<(i32, String)> = view.iter().filter(|l| l.kind >= 4).map(|l| (l.kind, l.state.to_string())).collect();
         assert_eq!(cards, vec![(5, "paid".into()), (5, "declined".into()), (4, String::new()), (4, "waiting for payment".into())]);
         assert!(!view.iter().any(|l| l.text.contains("ask-answer")), "answers are not lines of their own");
+    }
+
+    fn request_states(lines: &[Said], payments: &[Plaque]) -> Vec<(i32, String, bool)> {
+        chat_view(lines, payments, 2_000, false).into_iter()
+            .filter(|line| line.kind >= 4)
+            .map(|line| (line.kind, line.state.to_string(), line.warn)).collect()
+    }
+
+    #[test]
+    fn only_chain_evidence_marks_an_ask_paid_and_reorg_does_not_offer_a_repeat() {
+        let id = "aaaaaaaaaaaaaaaa";
+        let request = (false, 1_000, ask_link(id, 100), String::new());
+        let lines = [request.clone(), request]; // a repeated request has only one card
+        let mut send = SendRow {
+            op: "op".into(), to: Some("peer".into()), amount: 100, made: Some(91),
+            ..Default::default()
+        };
+        let review = vec![(5, "Review payment".to_string(), true)];
+        for state in ["prepared", "finalized", "unknown", "dead", "confirmed", "finalized"] {
+            send.state = state.into();
+            send.kernel_height = (state == "confirmed").then_some(92);
+            let map = plaques(std::slice::from_ref(&send), Some(100), 2_000);
+            let cards = request_states(&lines, map.get("peer").map(Vec::as_slice).unwrap_or_default());
+            if state == "confirmed" {
+                assert_eq!(cards, [(5, "paid".to_string(), false)]);
+            } else {
+                assert_eq!(cards, review, "{state}");
+            }
+        }
+        let earlier = Plaque { at: 990, confirmed: true, value: 100, ..Default::default() };
+        assert_eq!(request_states(&lines, std::slice::from_ref(&earlier)), review);
+        for (out, answer) in [(true, "declined"), (false, "cancelled")] {
+            let mut answered = lines.to_vec();
+            answered.push((out, 1_005, answer_link(id, answer), String::new()));
+            assert_eq!(request_states(&answered, std::slice::from_ref(&earlier)), [(5, answer.to_owned(), false)]);
+        }
+    }
+
+    #[test]
+    fn a_contact_receipt_is_not_a_confirmed_payment() {
+        let lines = [(true, 1_000, ask_link("bbbbbbbbbbbbbbbb", 100), String::new())];
+        let got = [ReceivedRow { slate_id: "s".into(), value: 100, from: "peer".into(), at: 1_010, auto: true }];
+        let status = |incoming: &[IncomingRow], catching_up| {
+            let mut map = Default::default();
+            received_plaques(&mut map, &got, incoming, Some(100), 10, catching_up, 2_000);
+            request_states(&lines, map.get("peer").map(Vec::as_slice).unwrap_or_default())
+        };
+        let review = vec![(5, "Review payment".to_string(), true)];
+        assert_eq!(status(&[], false), review);
+        let mut row = IncomingRow { slate_id: "s".into(), value: 100, abandoned: true, ..Default::default() };
+        assert_eq!(status(std::slice::from_ref(&row), false), [(4, "waiting for payment".to_string(), false)]);
+        row.kernel_height = Some(90);
+        row.status = "preliminary".into();
+        assert_eq!(status(std::slice::from_ref(&row), false), review);
+        row.status = "confirmed".into();
+        assert_eq!(status(std::slice::from_ref(&row), true), review);
+        assert_eq!(status(std::slice::from_ref(&row), false), [(5, "paid".to_string(), false)]);
+        row.kernel_height = None;
+        row.abandoned = false;
+        assert_eq!(status(&[row], false), review);
     }
 }

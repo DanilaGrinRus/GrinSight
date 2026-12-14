@@ -235,6 +235,11 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
     });
     let mut payments = plaques(&view.sends, view.history_tip, now);
     received_plaques(&mut payments, &view.received, &view.incoming, view.history_tip, view.k_conf, history_catching_up, now);
+    // A cached history keeps the row visible, but cannot certify an ask as paid.
+    if !view.history_loaded || history_catching_up {
+        for row in payments.values_mut().flatten() { row.confirmed = false; }
+    }
+    with(|f| keep_chat_positions(&mut payments, &f.plaques));
     if let Some((key, lines)) = &view.chat {
         let open = with(|f| f.chat.as_deref() == Some(key.as_str()));
         if open {
@@ -336,6 +341,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
                 slate_id: row.slate_id.as_str().into(),
                 fee: amount(row.fee).into(),
                 tor_failed,
+                phase: payment_diagnostics::outgoing(row, tor_failed, history_catching_up, view.signing_wait),
                 ..Default::default()
             });
             // the text of a payment that still waits for its reply can be shown again
@@ -393,6 +399,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
                 kernel_excess: row.kernel_excess.as_deref().unwrap_or_default().into(),
                 slate_id: row.slate_id.as_str().into(),
                 fee: row.fee.map(amount).unwrap_or_default().into(),
+                phase: payment_diagnostics::incoming(row, history_catching_up),
                 ..Default::default()
             });
         }
@@ -407,6 +414,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
                 seen_by: if row.by_search { crate::sync::spaced(row.height).into() } else { SharedString::new() },
                 incoming: true,
                 output_commit: row.commit.as_str().into(),
+                phase: payment_diagnostics::Phase::Found,
                 ..Default::default()
             });
         }
@@ -424,7 +432,15 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
                 cancelled: false,
             });
             times.push(op_time(Some(height), None, false));
-            details.push(OpLine { block: crate::sync::spaced(height).into(), incoming: false, ..Default::default() });
+            // One aggregate per block, without a slate, kernel or payment ID.
+            // Include the raw totals so a revised aggregate closes stale details.
+            details.push(OpLine {
+                block: crate::sync::spaced(height).into(),
+                external_spend_key: format!("{height}:{value}:{outputs}").into(),
+                phase: payment_diagnostics::Phase::External,
+                incoming: false,
+                ..Default::default()
+            });
         }
         f.history_tip = view.history_tip;
         // the newest on top, whatever kind it is (O49)

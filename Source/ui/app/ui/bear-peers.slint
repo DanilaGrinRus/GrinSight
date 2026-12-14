@@ -1,0 +1,211 @@
+import { Theme, Lamps } from "theme.slint";
+import { ConnectionCheck } from "connection.slint";
+import { Btn, Muted, Icons, Icon } from "parts.slint";
+
+export struct PeerRow {
+    address: string, volume: string, down: string, up: string, delay: string,
+    total-down: string, total-up: string, can-replace: bool,
+    height-label: string, age: string, role: string, state: string,
+}
+
+component PeerThreshold inherits HorizontalLayout {
+    in property <string> label;
+    in-out property <int> value;
+    in property <int> step;
+    in property <int> ceiling;
+    spacing: 6px;
+    Muted { text: root.label; vertical-alignment: center; horizontal-stretch: 1; }
+    Btn { wrap-label: true; text: "−"; size: S; enabled: root.value > root.step;
+        clicked => { root.value = max(root.step,root.value - root.step); } }
+    Text { text: root.value; color: Theme.text; min-width: 46px; horizontal-alignment: center; vertical-alignment: center; }
+    Btn { wrap-label: true; text: "+"; size: S; enabled: root.value < root.ceiling;
+        clicked => { root.value = min(root.ceiling,root.value + root.step); } }
+}
+
+component PeerTap inherits Rectangle {
+    in property <string> label;
+    callback tapped();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.tapped(); }
+    background: touch.has-hover || focus.has-focus ? Theme.soft : transparent;
+    focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.tapped(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { focus.focus(); root.tapped(); } }
+}
+
+component PeerHeading inherits PeerTap {
+    in property <int> column;
+    in property <int> sort;
+    private property <bool> picked: mod(root.sort, 6) == root.column;
+    height: 44px;
+    Text {
+        text: root.label + (root.picked ? ((root.sort >= 6) == (root.column == 0) ? "  ↓" : "  ↑") : "  ↕");
+        color: root.picked ? Theme.text : Theme.muted;
+        font-size: 14px; vertical-alignment: center; overflow: elide;
+    }
+}
+
+component PeerValue inherits Text {
+    color: Theme.text; font-weight: 600; font-size: 14px;
+    vertical-alignment: center; min-width: 0px; overflow: elide;
+}
+
+export component BearPeers inherits VerticalLayout {
+    in property <[PeerRow]> rows;
+    in property <bool> hidden-addresses: true;
+    in property <bool> busy;
+    in property <string> status;
+    in-out property <int> min-rate;
+    in-out property <int> max-delay;
+    in-out property <int> sort-key;
+    callback refresh(bool, bool);
+    property <bool> configuring;
+    spacing: 8px;
+
+    private property <bool> wide: root.width >= 800px;
+    private property <length> rate-width: root.width * 0.16;
+    private property <length> delay-width: root.width * 0.13;
+    private property <length> state-width: root.width * 0.20;
+    private property <string> selected;
+    private property <bool> can-replace: root.rows.length > 0 && root.rows[0].can-replace;
+    private property <[string]> labels: [@tr("Peer"), @tr("Download"), @tr("Upload"), @tr("Response"), @tr("Height"), @tr("Uptime")];
+    private property <int> column: mod(root.sort-key, 6);
+    function sort-by(index: int) {
+        root.sort-key = root.sort-key == index ? index + 6 : index;
+        root.refresh(false, !root.hidden-addresses);
+    }
+    init => { root.refresh(false, !root.hidden-addresses); }
+    changed hidden-addresses => { root.selected = ""; root.refresh(false, !root.hidden-addresses); }
+    poll := Timer { running: true; interval: 3s; triggered => { root.refresh(false, !root.hidden-addresses); } }
+    GridLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            row: 0; col: 0; colspan: root.wide ? 1 : 2;
+            spacing: 10px;
+            Text { text: @tr("Grin peers"); color: Theme.text; font-size: 19px; font-weight: 600; vertical-alignment: center; wrap: word-wrap; }
+            Muted { text: root.rows.length; color: Theme.text; vertical-alignment: center; }
+            if !ConnectionCheck.pending && (ConnectionCheck.uses-tor || ConnectionCheck.direct-active): Text {
+                text: ConnectionCheck.sync-over-tor && !ConnectionCheck.direct-active ? "Tor" : @tr("Direct");
+                color: ConnectionCheck.sync-over-tor && !ConnectionCheck.direct-active ? #baa4f5 : #63d3cb;
+                vertical-alignment: center; font-size: 13px;
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Btn {
+            row: root.wide ? 0 : 1; col: root.wide ? 1 : 0; size: S;
+            text: @tr("Thresholds"); leading-icon: Icons.settings;
+            wrap-label: true; kind: root.configuring ? tonal : outline;
+            clicked => { root.configuring = !root.configuring; }
+        }
+        Btn {
+            row: root.wide ? 0 : 1; col: root.wide ? 2 : 1;
+            text: @tr("Replace slow peers"); leading-icon: Icons.retry;
+            wrap-label: true; size: S; enabled: root.can-replace && !root.busy;
+            clicked => { root.refresh(true, !root.hidden-addresses); }
+        }
+    }
+    if root.configuring: VerticalLayout {
+        spacing: 6px;
+        PeerThreshold { label: @tr("Minimum KiB/s"); value <=> root.min-rate; step: 8; ceiling: 4096; }
+        PeerThreshold { label: @tr("Maximum ms"); value <=> root.max-delay; step: 50; ceiling: 10000; }
+        Muted { text: @tr("The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."); }
+        Muted { text: @tr("Keep connected until a replacement is ready."); }
+    }
+    if !root.wide || root.configuring || root.column >= 4: HorizontalLayout {
+        spacing: 6px;
+        Btn { size: S; horizontal-stretch: 1; wrap-label: true;
+            text: @tr("Sort") + " · " + root.labels[root.column];
+            clicked => { root.sort-by(mod(root.column + 1, 6)); }
+        }
+        Btn { size: S; text: (root.sort-key >= 6) == (root.column == 0) ? "↓" : "↑"; clicked => { root.sort-by(root.column); } }
+    }
+    if root.status != "": Muted { text: root.status; }
+    if root.rows.length == 0 && root.status == "": Muted { text: root.busy ? @tr("Checking peers…") : @tr("No connected peers."); }
+
+    if root.rows.length > 0: Rectangle {
+        border-radius: 14px; border-color: Theme.line; border-width: 1px; background: Theme.card;
+        VerticalLayout {
+            padding: 1px;
+            if root.wide: Rectangle {
+                background: Theme.line; border-radius: 12px; height: 44px;
+                Rectangle { y: parent.height / 2; height: parent.height / 2; background: Theme.line; }
+                HorizontalLayout {
+                    padding-left: 16px; padding-right: 16px; spacing: 6px;
+                    PeerHeading { label: @tr("Peer"); column: 0; sort: root.sort-key; horizontal-stretch: 1; tapped => { root.sort-by(0); } }
+                    PeerHeading { label: @tr("Download"); column: 1; sort: root.sort-key; width: root.rate-width; tapped => { root.sort-by(1); } }
+                    PeerHeading { label: @tr("Upload"); column: 2; sort: root.sort-key; width: root.rate-width; tapped => { root.sort-by(2); } }
+                    PeerHeading { label: @tr("Response"); column: 3; sort: root.sort-key; width: root.delay-width; tapped => { root.sort-by(3); } }
+                    Text { text: @tr("State"); color: Theme.muted; font-size: 14px; vertical-alignment: center; width: root.state-width; overflow: elide; }
+                    Rectangle { width: 16px; }
+                }
+            }
+            for item[i] in root.rows: VerticalLayout {
+                if i > 0: Rectangle { height: 1px; background: Theme.line; }
+                line := PeerTap {
+                    private property <bool> expanded: root.selected != "" && item.address == root.selected;
+                    private property <string> name: root.hidden-addresses && !item.address.starts-with("#") ? "#" + (i + 1) : item.address;
+                    private property <string> state: item.state == "sampling" ? @tr("Observing") :
+                        item.state == "rate" ? @tr("Low download speed") : item.state == "delay" ? @tr("Slow response") :
+                        item.state == "active" ? @tr("Downloading") : @tr("Standing by");
+                    private property <color> tone: item.state == "delay" || item.state == "rate" ? Theme.warn : item.state == "sampling" ? Theme.muted : Theme.state-ok;
+                    private property <string> rates: "↓ " + item.down + "    ↑ " + item.up + " " + @tr("KiB/s") + "   ·   " + item.delay;
+                    label: self.name + "  " + self.rates + "  " + self.state;
+                    tapped => { root.selected = line.expanded ? "" : item.address; }
+                    VerticalLayout {
+                        padding-left: 16px; padding-right: 16px; padding-top: 14px; padding-bottom: 14px; spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                horizontal-stretch: 1; spacing: 10px; min-width: 0px;
+                                if root.width >= 940px: VerticalLayout { alignment: center;
+                                    Icon { size: 20px; tint: Theme.muted; sign: "M 3 4 H 21 V 10 H 3 Z M 3 14 H 21 V 20 H 3 Z M 6 7 H 8 M 6 17 H 8"; }
+                                }
+                                VerticalLayout {
+                                    spacing: 4px; min-width: 0px; horizontal-stretch: 1;
+                                    PeerValue { text: line.name; font-family: "DejaVu Sans Mono"; }
+                                    Muted { text: item.role == "bulk" ? @tr("Data only") : item.role == "headers" ? @tr("Headers") : item.role == "sync" ? @tr("Sync") : @tr("Chain tip"); }
+                                }
+                            }
+                            if root.wide: PeerValue { width: root.rate-width; text: item.down + " " + @tr("KiB/s"); }
+                            if root.wide: PeerValue { width: root.rate-width; text: item.up + " " + @tr("KiB/s"); }
+                            if root.wide: PeerValue { width: root.delay-width; text: item.delay; }
+                            Muted { width: root.wide ? root.state-width : root.width * 0.36; text: "●  " + line.state; vertical-alignment: center; color: line.tone; }
+                            VerticalLayout { alignment: center;
+                                Icon { size: 16px; tint: Theme.muted; sign: line.expanded ? "M 6 9 L 12 15 L 18 9" : Icons.chevron; }
+                            }
+                        }
+                        if !root.wide: Muted { text: line.rates; color: Theme.text; }
+                        if line.expanded && !root.hidden-addresses: Muted { text: item.address; wrap: char-wrap; }
+                        if line.expanded: Muted { text: @tr("Height") + " " + item.height-label + "   ·   " + @tr("Uptime") + " " + item.age + "   ·   " + item.volume; }
+                    }
+                }
+            }
+        }
+    }
+    if root.rows.length > 0 && root.rows[0].total-down != "": Muted {
+        text: @tr("Total") + "    ↓  " + @tr("Download") + "  " + root.rows[0].total-down + " " + @tr("KiB/s")
+            + "      ↑  " + @tr("Upload") + "  " + root.rows[0].total-up + " " + @tr("KiB/s");
+    }
+    property <bool> other;
+    callback open-service(int);
+    Rectangle { height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        alignment: start;
+        Btn { text: @tr("Other connections"); kind: text; size: S; leading-icon: Icons.relay;
+            link-arrow: !root.other; clicked => { root.other = !root.other; } }
+    }
+    if root.other: VerticalLayout {
+        spacing: 6px;
+        for service[index] in ["Tor", "Nostr"]: HorizontalLayout {
+            spacing: 10px;
+            Btn { size: S; min-width: 100px; text: service; leading-icon: index == 0 ? Icons.shield : Icons.relay;
+                clicked => { root.open-service(index + 1); } }
+            Muted { text: index == 0 ? Lamps.tor : Lamps.nostr; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+        }
+    }
+}

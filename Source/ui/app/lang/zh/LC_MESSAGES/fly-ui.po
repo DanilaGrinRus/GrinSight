@@ -972,6 +972,7 @@ msgstr "什么都没有改变。"
 msgid "Nothing went wrong since the wallet was opened."
 msgstr "钱包打开后未发生故障。"
 
+#. runtime
 msgid "Off"
 msgstr "关"
 
@@ -7656,15 +7657,6 @@ msgstr "钱包应如何联网？"
 msgid "Everything through Tor"
 msgstr "全部通过 Tor"
 
-msgid "recommended"
-msgstr "推荐"
-
-msgid "Everything directly"
-msgstr "全部直连"
-
-msgid "faster; nodes see your IP"
-msgstr "更快；节点能看到你的 IP"
-
 msgid "Choose by service"
 msgstr "按服务选择"
 
@@ -8440,14 +8432,8 @@ msgstr "成员和名称"
 msgid "Save and tell the members"
 msgstr "保存并通知成员"
 
-msgid "not in this build"
-msgstr "此版本中没有"
-
 msgid "Leave the group"
 msgstr "退出群组"
-
-msgid "I2P: being made"
-msgstr "I2P：开发中"
 
 msgid "Leave"
 msgstr "退出"
@@ -8743,6 +8729,7 @@ msgstr "检查状态"
 msgid "Permission needed"
 msgstr "需要授权"
 
+#. runtime
 msgid "Unavailable"
 msgstr "不可用"
 
@@ -8797,9 +8784,6 @@ msgstr "排队中"
 msgid "Request a chat"
 msgstr "请求聊天"
 
-msgid "Share my Grin address"
-msgstr "分享我的 Grin 地址"
-
 msgid "This card has no invitation. The recipient must allow requests from anyone."
 msgstr "此名片不含邀请。收件人必须允许任何人发出请求。"
 
@@ -8811,9 +8795,6 @@ msgstr "解除屏蔽"
 
 msgid "Who can request a chat?"
 msgstr "谁可以请求聊天？"
-
-msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
-msgstr "将发送您的姓名和 Nostr 公钥。对方接受后即可聊天。"
 
 msgid "Anyone with the invitation can request a chat. Compare the six words in person or by phone."
 msgstr "任何持有邀请的人都可以请求聊天。请当面或通过电话核对六个词。"
@@ -8893,3 +8874,439 @@ msgstr "请允许直接获取网桥或先连接 Tor。"
 
 msgid "GlauxMail connects directly. Contacts with an invitation can see your IP."
 msgstr "GlauxMail 使用直连。收到邀请的联系人能看到您的 IP 地址。"
+
+msgid "Address payments only"
+msgstr "仅地址付款"
+
+msgid "Direct sync and Nostr"
+msgstr "同步和 Nostr 直连"
+
+msgid "Custom"
+msgstr "自定义"
+
+msgid "Reset to default"
+msgstr "恢复默认设置"
+
+msgid "Restore your custom routes?"
+msgstr "恢复自定义路由？"
+
+msgid "Turn on Tor to select a routing profile."
+msgstr "请启用 Tor 以选择路由配置。"
+
+msgid "If Tor stops, services wait for it. GlauxMail is paused."
+msgstr "Tor 中断时，各服务会等待 Tor 恢复。GlauxMail 已暂停。"
+
+msgid "Apply"
+msgstr "应用"
+
+msgid "Chain tip"
+msgstr "链顶"
+
+msgid "Checking peers…"
+msgstr "正在检查节点…"
+
+msgid "Data only"
+msgstr "仅数据"
+
+msgid "Download"
+msgstr "接收"
+
+msgid "Downloading"
+msgstr "下载中"
+
+msgid "Headers"
+msgstr "区块头"
+
+msgid "Height"
+msgstr "高度"
+
+msgid "Keep connected until a replacement is ready."
+msgstr "找到可用的替代节点之前保持连接。"
+
+msgid "Low download speed"
+msgstr "接收缓慢"
+
+msgid "Maximum ms"
+msgstr "最大延迟（毫秒）"
+
+msgid "Minimum KiB/s"
+msgstr "最低速度（KiB/s）"
+
+msgid "No connected peers."
+msgstr "未连接节点。"
+
+msgid "Observing"
+msgstr "测量中"
+
+msgid "Peer"
+msgstr "节点"
+
+msgid "Replace slow peers"
+msgstr "替换慢节点"
+
+msgid "Response"
+msgstr "响应"
+
+msgid "Slow response"
+msgstr "响应缓慢"
+
+msgid "Sort"
+msgstr "排序"
+
+msgid "Standing by"
+msgstr "待命"
+
+msgid "Sync"
+msgstr "同步"
+
+msgid "The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."
+msgstr "仅在过去一分钟持续下载时评估速度。响应时间为发送 ping 后收到工作量报告的时间中位数。"
+
+msgid "Thresholds"
+msgstr "阈值"
+
+msgid "Upload"
+msgstr "上传"
+
+msgid "Uptime"
+msgstr "连接时长"
+
+#. runtime
+msgid "Looking for replacements ·"
+msgstr "正在查找替代节点 ·"
+
+#. runtime
+msgid "No persistently slow peers."
+msgstr "没有持续缓慢的节点。"
+
+#. runtime
+msgid "Peer information is unavailable."
+msgstr "无法获取节点信息。"
+
+#. runtime
+msgid "Peers replaced ·"
+msgstr "已替换节点 ·"
+
+msgid "Map"
+msgstr "连接图"
+
+msgid "Routes"
+msgstr "路由"
+
+msgid "No events"
+msgstr "暂无事件"
+
+msgid "Show addresses"
+msgstr "显示地址"
+
+msgid "Hide addresses"
+msgstr "隐藏地址"
+
+#. runtime
+msgid "In progress"
+msgstr "进行中"
+
+#. runtime
+msgid "Address payments"
+msgstr "地址支付"
+
+#. runtime
+msgid "Ready"
+msgstr "就绪"
+
+msgid "Add or edit bridges"
+msgstr "添加或编辑网桥"
+
+msgid "Address hidden"
+msgstr "地址已隐藏"
+
+msgid "Answered"
+msgstr "已响应"
+
+msgid "Built-in bridges"
+msgstr "内置网桥"
+
+msgid "Defaults"
+msgstr "默认"
+
+msgid "Make first"
+msgstr "设为首选"
+
+msgid "No bridge"
+msgstr "无网桥"
+
+msgid "No reply"
+msgstr "无响应"
+
+msgid "Not checked"
+msgstr "未检查"
+
+msgid "Selecting one bridge restricts the check to it. To keep the whole list, leave the choice to Tor."
+msgstr "选择一个网桥后只检查该网桥。如需保留完整列表，请让 Tor 选择。"
+
+msgid "Tor chooses from the built-in bridges. Select one to use it exclusively."
+msgstr "Tor 会从内置网桥中选择。选择一个即可仅使用该网桥。"
+
+msgid "Up to five relays per role. Number 1 has priority."
+msgstr "每种用途最多五个中继，优先使用第一个。"
+
+msgid "Use only this bridge"
+msgstr "仅使用此网桥"
+
+msgid "ms"
+msgstr "毫秒"
+
+#. runtime
+msgid " · Tor selects the bridge"
+msgstr " · Tor 选择网桥"
+
+#. runtime
+msgid " · stability check {} s"
+msgstr " · 稳定性检查 {} 秒"
+
+#. runtime
+msgid "Active relays saved. Could not save the disabled list."
+msgstr "已保存启用的中继，无法保存禁用列表。"
+
+#. runtime
+msgid "Assign each enabled relay a role. Keep at least one relay per role."
+msgstr "为每个启用的中继指定用途，每种用途至少保留一个中继。"
+
+#. runtime
+msgid "Checking WSS directly…"
+msgstr "正在直接检查 WSS…"
+
+#. runtime
+msgid "Checking WSS over Tor…"
+msgstr "正在通过 Tor 检查 WSS…"
+
+#. runtime
+msgid "Enter a unique wss:// address."
+msgstr "请输入不重复的 wss:// 地址。"
+
+#. runtime
+msgid "Relay check failed."
+msgstr "中继检查失败。"
+
+#. runtime
+msgid "Remove a relay before adding another."
+msgstr "请先移除一个中继。"
+
+#. runtime
+msgid "Up to five relays per role."
+msgstr "每种用途最多五个中继。"
+
+#. runtime
+msgid "WSS handshake time"
+msgstr "WSS 握手时间"
+
+#. runtime
+msgid "Wait for Nostr to connect."
+msgstr "请等待 Nostr 连接。"
+
+msgid "Try this bridge first, then the full list if it fails."
+msgstr "先尝试此网桥，失败后尝试完整列表。"
+
+#. runtime
+msgid "Check the bridge line."
+msgstr "请检查网桥行。"
+
+#. runtime
+msgid "Grin via Tor · {} ms"
+msgstr "Grin 通过 Tor · {} 毫秒"
+
+#. runtime
+msgid "No Grin node replied."
+msgstr "没有 Grin 节点响应。"
+
+msgid "Check the selected route before continuing."
+msgstr "实际路由与所选路由不一致。请检查设置。"
+
+msgid "Exchange contacts"
+msgstr "交换联系方式"
+
+msgid "For two-way delivery, add each other. Check the public key with the person first. Your card is only shared when you choose to share it."
+msgstr "要互相接收消息，请互相添加为联系人。请先与对方核对公钥。只有你主动分享时，对方才会收到你的名片。"
+
+msgid "No new members to add."
+msgstr "没有可添加的新成员。"
+
+msgid "Activity settings"
+msgstr "动态设置"
+
+msgid "Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."
+msgstr "两种方式都会发送你的姓名和 Nostr 公钥。附上你的 Grin 地址，以便对方接受后核对短语。"
+
+msgid "Send with my Grin address"
+msgstr "附上我的 Grin 地址发送"
+
+msgid "Chat only, no address"
+msgstr "仅聊天，不附地址"
+
+msgid "Tor profile"
+msgstr "Tor 配置"
+
+msgid "All checks"
+msgstr "所有检查"
+
+msgid "Check relays"
+msgstr "检查中继"
+
+msgid "Connect to Tor"
+msgstr "连接到 Tor"
+
+msgid "All events"
+msgstr "全部事件"
+
+msgid "KiB/s"
+msgstr "KiB/秒"
+
+msgid "Automatically"
+msgstr "自动"
+
+msgid "Choose manually"
+msgstr "手动选择"
+
+msgid "Connect directly to Tor"
+msgstr "直接连接 Tor"
+
+msgid "Automatic selection"
+msgstr "自动选择"
+
+msgid "Export"
+msgstr "导出"
+
+msgid "Add relay"
+msgstr "添加中继"
+
+msgid "Advanced settings"
+msgstr "高级设置"
+
+msgid "Saved and new bridges"
+msgstr "已保存和新网桥"
+
+msgid "Grin peers"
+msgstr "Grin 节点"
+
+msgid "More events"
+msgstr "更多事件"
+
+msgid "Session logs"
+msgstr "会话日志"
+
+msgid "Check Tor"
+msgstr "检查 Tor"
+
+msgid "Payments via relay"
+msgstr "支付"
+
+msgid "Chats"
+msgstr "聊天"
+
+msgid "These settings apply to services using Tor."
+msgstr "设置适用于使用 Tor 的服务。"
+
+msgid "Other connections"
+msgstr "其他连接"
+
+msgid "Hide personal data"
+msgstr "隐藏个人信息"
+
+msgid "Show personal data"
+msgstr "显示个人信息"
+
+msgid "Personal data hidden"
+msgstr "已隐藏个人信息"
+
+msgid "The wallet stays unlocked. Other windows are covered too."
+msgstr "钱包保持解锁状态。其他窗口也已遮挡。"
+
+msgid "Verified"
+msgstr "已验证"
+
+msgid "Not verified"
+msgstr "未验证"
+
+msgid "Payment diagnostics"
+msgstr "付款诊断"
+
+msgid "Cancelled. Check the history before starting again."
+msgstr "已取消。重新操作前请检查历史记录。"
+
+msgid "Wait for the wallet to finish checking the chain."
+msgstr "请等待钱包完成链验证。"
+
+msgid "Recorded on chain. No further action needed."
+msgstr "已上链。无需其他操作。"
+
+msgid "Check the chain and confirm with the other party before repeating this payment."
+msgstr "重复付款前请核对链上记录并与对方确认。"
+
+msgid "Reply received. Review and sign it in the wallet."
+msgstr "已收到回复。请在钱包中检查并签名。"
+
+msgid "Reply received. Keep the wallet unlocked for signing."
+msgstr "已收到回复。请保持钱包解锁以签名。"
+
+msgid "Check Tor, then retry the same payment or share its Slatepack."
+msgstr "检查 Tor 后重发同一笔付款或分享其 Slatepack。"
+
+msgid "Delivery acknowledged. Waiting for the recipient to reply."
+msgstr "已确认送达。正在等待收款方回复。"
+
+msgid "Waiting for delivery confirmation. Check the connection."
+msgstr "正在等待送达确认。请检查连接。"
+
+msgid "Waiting for a reply. For manual payments, exchange Slatepacks with the recipient."
+msgstr "等待回复。手动付款时请与收款人交换 Slatepack。"
+
+msgid "Make sure the invoice issuer has your signed reply."
+msgstr "请确认账单发起人收到您的签名回复。"
+
+msgid "A node accepted the transaction. Wait for inclusion in a block."
+msgstr "节点已接受交易。请等待打包入块。"
+
+msgid "No broadcast receipt yet. Check connectivity before taking further action."
+msgstr "尚无广播回执。请检查连接。"
+
+msgid "In a block. Wait for the wallet to confirm receipt."
+msgstr "已入块。请等待钱包确认收款。"
+
+msgid "Tracking stopped. A later payment may still appear during sync."
+msgstr "已停止等待。后续付款可能在同步时出现。"
+
+msgid "Check the invoice reply and keep the wallet unlocked until completion."
+msgstr "请检查账单回复并保持钱包解锁直至完成。"
+
+msgid "Reply saved. For a manual payment, return that reply to the sender."
+msgstr "回复已保存。手动付款时请转交给付款人。"
+
+msgid "No block yet. Check with the sender if the payment is delayed."
+msgstr "尚未入块。如有延迟请与付款人确认。"
+
+msgid "Output found on chain. No matching payment record in this wallet."
+msgstr "链上发现输出。本钱包中无对应付款记录。"
+
+msgid "Total spent in this block. Check the wallet that made the payment for details."
+msgstr "此区块花费的总额。详情请查看付款钱包。"
+
+msgid "Service ready"
+msgstr "服务已就绪"
+
+msgid "Feed loaded"
+msgstr "信息流已加载"
+
+msgid "Markets loaded"
+msgstr "市场已加载"
+
+msgid "UDP ready"
+msgstr "UDP 已就绪"
+
+msgid "Configured"
+msgstr "已配置"
+
+msgid "Answered earlier"
+msgstr "此前已响应"
+
+msgid "Aurora"
+msgstr "极光"

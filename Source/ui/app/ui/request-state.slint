@@ -21,6 +21,16 @@ export global ChatRequests {
     in-out property <string> card-code;
     in-out property <string> card-id;
     in-out property <bool> include-invite;
+    // One automatic attempt per visible card. Going to Backup and back is
+    // the same card. A status refresh must never undo an explicit opt-out.
+    in-out property <bool> attempted;
+    in-out property <int> card-generation;
+    callback prepare-card();
+    public function close-card() {
+        root.attempted = false;
+        root.card-generation += 1;
+        root.reset-card();
+    }
     in-out property <int> remaining: 1;
     in-out property <int> limit: 1;
     in-out property <string> used: "0";

@@ -1,7 +1,12 @@
+import { PrivacyView } from "privacy.slint";
+import { BearJournal, ModuleHealth } from "bear-center.slint";
+export { BearJournal, ModuleHealth }
 import { ScrollView } from "std-widgets.slint";
+import { PeerRow } from "bear-peers.slint";
+export { PeerRow }
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
-import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
+import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentDiagnostics, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
@@ -36,7 +41,9 @@ import "../fonts/Inter-SemiBold.otf";
 import "../fonts/DejaVuSansMono.ttf";
 import "../fonts/DejaVuSansMono-Bold.ttf";
 
-export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
+export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
+import { BearTransport, BearRelay } from "bear-transport.slint";
+export { BearTransport, BearRelay }
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps }
 export { ContactPayment, GoblinRow }
@@ -109,6 +116,18 @@ export component App inherits Window {
     in-out property <bool> storage-checking;
     callback check-storage();
     changed page => {
+        if root.page == 0 {
+            BearJournal.history = [];
+            BearJournal.rows = [];
+            BearJournal.text = "";
+            BearJournal.filter = 0;
+            ConnectionCheck.center-open = false;
+        }
+        if root.page != 1 {
+            root.peer-rows = [];
+            root.peer-status = "";
+            root.peer-busy = false;
+        }
         root.sheet-back = 0;
         OpCancel.error = "";
         root.op-detail = -1;
@@ -335,7 +354,7 @@ export component App inherits Window {
     private property <int> sheet-was;
     private property <int> sheet-back;
     changed sheet => {
-        if root.sheet-was == 23 || root.sheet-was == 27 { ChatRequests.reset-card(); }
+        if root.sheet-was == 23 || root.sheet-was == 27 { ChatRequests.close-card(); }
         if root.sheet != 0 && root.sheet-was != 0 && root.sheet != root.sheet-was {
             // 0.5.3B: the text of a payment (2), its signing (3) and an incoming
             // payment (5) are the next step of a payment, put there by the wallet,
@@ -375,10 +394,10 @@ export component App inherits Window {
     // O63: on a wide window a chosen contact's conversation stays on the main screen
     out property <bool> chat-inline: root.width >= 760px;
     // 0.5.1G: with the modules in a window of their own the thread is read there
-    out property <bool> board-thread-visible: root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && !Marketplace.apart-open
+    out property <bool> board-thread-visible: !root.private-screen && !ConnectionCheck.center-open && root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && !Marketplace.apart-open
         && Marketplace.thread-listing != "" && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
         && Marketplace.consent == 0 && !WalletGuideData.open && !Help.open && !root.secret-covered;
-    out property <bool> chat-pane-visible: root.sheet == 0 && !root.secret-covered && !Wallets.renaming
+    out property <bool> chat-pane-visible: !root.private-screen && root.sheet == 0 && !root.secret-covered && !Wallets.renaming
         && !Help.open && !ReleaseNews.menu-open && !ConnectionCheck.open && !Settings.choose-language
         && !root.storage-check-open && root.menu-for < 0 && root.remove-asking < 0 && root.clear-asking < 0
         && (root.page == 4 || (root.page == 1 && root.chat-inline
@@ -542,6 +561,13 @@ export component App inherits Window {
     in property <bool> own-point-source;
     callback make-point();
     in property <bool> checkpoint-files-available;
+    in-out property <[PeerRow]> peer-rows;
+    in-out property <bool> peer-busy;
+    in-out property <string> peer-status;
+    in-out property <int> peer-min-rate: 32;
+    in-out property <int> peer-max-delay: 350;
+    in-out property <int> peer-sort-key: 0;
+    callback peer-refresh(bool, bool);
     in property <string> retired-point-path;
     in property <bool> retired-point-busy;
     in property <string> retired-point-error;
@@ -592,6 +618,13 @@ export component App inherits Window {
     // 0.5.2: the window with everything incoming
     in-out property <bool> incoming-open;
     callback leave();
+    out property <bool> private-screen;
+    callback cover-windows(bool);
+    public function cover(hidden: bool) {
+        root.private-screen = hidden;
+        back-scope.focus();
+        root.cover-windows(hidden);
+    }
     // O66: lock, start the wallet's processes anew, ask for the password again
     callback restart-wallet();
 
@@ -647,6 +680,7 @@ export component App inherits Window {
         root.sheet = n;
     }
     function back-pressed() -> bool {
+        if root.private-screen { return true; }
         if Help.open { Help.open = false; return true; }
         if root.incoming-open { root.incoming-open = false; return true; }
         if root.page == 1 && WalletGuideData.open { WalletGuideData.open = false; return true; }
@@ -725,19 +759,31 @@ export component App inherits Window {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         capture-key-pressed(event) => {
+            if root.private-screen {
+                if event.text == "\u{09}" || event.text == "\n" || event.text == " " { return reject; }
+                return accept;
+            }
+            if !Device.phone && (root.page == 1 || root.page == 4 || root.page == 5)
+                && event.modifiers.control && event.modifiers.shift && !event.modifiers.alt
+                && (event.text == "H" || event.text == "h" || event.text == "Р" || event.text == "р" || event.text == "\u{08}") {
+                root.cover(true);
+                return accept;
+            }
             if event.text == Key.Back {
                 return root.back-pressed() ? accept : reject;
             }
             // Desktop keys: Ctrl+S send, Ctrl+R receive, Esc closes what is open.
             if !Device.phone && root.page == 1 {
                 if event.text == Key.Escape {
-                    if Help.open || WalletGuideData.open || root.sheet != 0 || Marketplace.modules-open || root.incoming-open
+                    if Help.open || WalletGuideData.open || ConnectionCheck.center-open || root.sheet != 0 || Marketplace.modules-open || root.incoming-open
                         || root.menu-for >= 0 || root.remove-asking >= 0 || root.clear-asking >= 0 {
                         return root.back-pressed() ? accept : reject;
                     }
                     if Commands.open { Commands.open = false; return accept; }
                     return reject;
                 }
+                // Keep editing shortcuts inside the foreground network panel.
+                if ConnectionCheck.center-open { return reject; }
                 if event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt
                     && root.sheet == 0 && !Help.open && Theme.flow
                     && (event.text == "k" || event.text == "K" || event.text == "\u{0b}" || event.text == "л" || event.text == "Л"
@@ -762,8 +808,9 @@ export component App inherits Window {
         }
         // 0.5.2A «Лента»: a sign typed while nothing else is written starts the line
         key-pressed(event) => {
+            if root.private-screen { return accept; }
             if !Device.phone && root.page == 1 && root.sheet == 0 && Theme.flow && !Help.open && !WalletGuideData.open
-                && !Marketplace.modules-open && !Welcome.open && !root.incoming-open
+                && !Marketplace.modules-open && !ConnectionCheck.center-open && !Welcome.open && !root.incoming-open
                 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && Commands.printable(event.text) {
                 Commands.text += event.text;
                 Commands.selected = 0;
@@ -775,6 +822,7 @@ export component App inherits Window {
     // Android: keep clear of the status bar, the camera cut-out and the
     // gesture bar; on the desktop the insets are zero.
     Rectangle {
+        visible: !root.private-screen;
         x: root.safe-area-insets.left;
         y: root.safe-area-insets.top;
         width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
@@ -845,6 +893,14 @@ export component App inherits Window {
             back => { root.back-to-login(); }
         }
         if root.page == 1: Dashboard {
+            privacy => { root.cover(true); }
+            peer-rows <=> root.peer-rows;
+            peer-busy <=> root.peer-busy;
+            peer-status <=> root.peer-status;
+            peer-min-rate <=> root.peer-min-rate;
+            peer-max-delay <=> root.peer-max-delay;
+            peer-sort-key <=> root.peer-sort-key;
+            peer-refresh(replace,reveal) => { root.peer-refresh(replace,reveal); }
             retired-point-path: root.retired-point-path;
             retired-point-busy: root.retired-point-busy;
             retired-point-error: root.retired-point-error;
@@ -1025,12 +1081,14 @@ export component App inherits Window {
             Rectangle { height: 1px; background: Theme.line; }
             OpFact { label: @tr("Who"); value: op-details.line.who; }
             if op-details.line.contact != "" && op-details.line.contact != op-details.line.who: OpFact { label: @tr("Contact"); value: op-details.line.contact; }
-            OpFact { label: @tr("State"); value: op-details.line.sub; }
+            OpFact { label: @tr("State"); value: op-details.line.sub; prose: true; }
             if op-details.line.retry-pending || op-details.line.retry-note != "": Muted {
                 text: op-details.line.retry-pending ? @tr("Sending…") : op-details.line.retry-note;
                 color: Theme.warn;
             }
             OpFact { label: @tr("Block"); value: op-details.line.block; }
+            if root.history-stale: Muted { text: @tr("Payment history could not be refreshed."); color: Theme.warn; wrap: word-wrap; }
+            if !root.history-stale && op-details.line.phase != PaymentPhase.none: PaymentDiagnostics { phase: op-details.line.phase; }
             technical-toggle := Btn {
                 size: S;
                 kind: op-details.technical ? tonal : text;
@@ -1536,6 +1594,9 @@ export component App inherits Window {
             close => { root.sheet = 0; }
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 15: SyncSheet {
+            coin-tools: root.page == 1;
+            manage => { ConnectionCheck.back-to-center = false; root.sheet-error = ""; root.sheet = 13; }
+            scan => { ConnectionCheck.back-to-center = false; root.sheet-error = ""; root.sheet = 22; }
             wallet-status: root.verified-chip;
             verified: root.verified-good;
             rows: root.sync-rows;
@@ -1666,7 +1727,15 @@ export component App inherits Window {
         // 0.5.3 (D4): a new wallet over the open one
         if root.page == 1 && NewWallet.open: NewWalletSheet {}
         // 0.5.3 (N3): group conversations
-        if (root.page == 1 || root.page == 4 || root.page == 5) && Groups.open && !NewWallet.open: GroupsSheet {}
+        if (root.page == 1 || root.page == 4 || root.page == 5) && Groups.open && !NewWallet.open && (root.sheet == 0 || root.sheet == 14): GroupsSheet {
+            can-share: root.page == 1 && root.identity-made && !root.sheet-busy;
+            show-card => {
+                if root.page == 1 && root.identity-made && !root.sheet-busy {
+                    root.sheet-error = "";
+                    root.sheet = 23;
+                }
+            }
+        }
         if (root.page == 1 || root.page == 4 || root.page == 5) && ChatRequests.open && !NewWallet.open: ChatRequestsSheet {
             wallet-name: root.wallet-name;
             alias: root.contact-edit-name;
@@ -2038,6 +2107,16 @@ export component App inherits Window {
             }
         }
     }
+    if root.private-screen: PrivacyView {
+        x: root.safe-area-insets.left;
+        y: root.safe-area-insets.top;
+        width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
+        height: root.height - root.safe-area-insets.top - root.safe-area-insets.bottom;
+        active: root.page == 1 || root.page == 4 || root.page == 5;
+        verified: root.verified-good && Lamps.chain-verified;
+        reveal => { root.cover(false); }
+        lock => { root.leave(); }
+    }
     }
     // O74: the clipboard, through fields nobody sees
     words-out := TextInput { width: 0px; height: 0px; visible: false; }
@@ -2057,7 +2136,7 @@ export component App inherits Window {
         running: root.switching != "" && root.page == 0 && !root.busy;
         triggered => { root.switching = ""; }
     }
-    if root.switching != "" && root.page == 0: Rectangle {
+    if !root.private-screen && root.switching != "" && root.page == 0: Rectangle {
         x: 0px;
         y: 0px;
         width: root.width;

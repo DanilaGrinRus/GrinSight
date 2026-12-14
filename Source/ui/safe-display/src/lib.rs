@@ -318,7 +318,15 @@ pub fn address(input: &str) -> Result<Address, AddressError> {
 /// The address of a wallet key (32 bytes of an ed25519 public key), as
 /// Slatepack writes it: bech32 with `grin` or `tgrin` (О7).
 pub fn address_of_key(key: &[u8; 32], testnet: bool) -> String {
-    let hrp = if testnet { TEST_ADDRESS_PREFIX } else { ADDRESS_PREFIX };
+    encode_key(key, if testnet { TEST_ADDRESS_PREFIX } else { ADDRESS_PREFIX })
+}
+
+/// NIP-19 uses the same Bech32 encoding, with its own prefix.
+pub fn npub_of_key(key: &[u8; 32]) -> String {
+    encode_key(key, "npub")
+}
+
+fn encode_key(key: &[u8; 32], hrp: &str) -> String {
     // Eight-bit bytes to five-bit groups, the last one padded with zeros.
     let mut data = Vec::with_capacity(52);
     let mut acc: u32 = 0;

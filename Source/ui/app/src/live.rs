@@ -35,6 +35,7 @@ pub(crate) fn selected_release_route() -> Option<bool> { release_recipe().map(|(
 mod glaux;
 mod marketplace;
 mod modules_apart;
+mod payment_diagnostics;
 pub(crate) use marketplace::wire_composer_helpers;
 mod other_coins;
 mod card_ui;
@@ -43,6 +44,7 @@ mod contact_phrase;
 #[cfg(target_os = "android")]
 mod payment_notice;
 pub(crate) mod checkpoint;
+mod peers;
 mod previous_chain;
 mod storage_access;
 #[cfg(not(target_os = "android"))]
@@ -544,8 +546,10 @@ fn same_history_record(a: &OpLine, b: &OpLine) -> bool {
         a.operation_id == b.operation_id
     } else if !a.slate_id.is_empty() {
         a.slate_id == b.slate_id
+    } else if !a.output_commit.is_empty() {
+        a.output_commit == b.output_commit
     } else {
-        !a.output_commit.is_empty() && a.output_commit == b.output_commit
+        !a.external_spend_key.is_empty() && a.external_spend_key == b.external_spend_key
     }
 }
 
@@ -1089,6 +1093,17 @@ fn send_state(state: &str, invoice: bool, locked: bool) -> (&'static str, i32) {
 fn outgoing_words(row: &SendRow) -> (&'static str, i32) {
     if row.state == "prepared" && row.session_expired {
         return (tr("Signing session ended. Check this payment before starting a new Slatepack.", "Сеанс подписи завершён. Проверьте платёж перед новым обменом Slatepack."), 2);
+    }
+    if row.state == "prepared" && !row.locked {
+        if row.manual_reply {
+            return (tr("waiting for your signature", "ждёт вашей подписи"), 2);
+        }
+        if row.held {
+            return (tr("We sign the reply", "Подпишем ответ сами"), 2);
+        }
+    }
+    if row.state == "finalized" && !row.invoice && row.broadcast_accepted {
+        return (tr("Signed · in the network", "Подписано · в сети"), 2);
     }
     send_state(&row.state, row.invoice, row.locked)
 }

@@ -17,9 +17,9 @@ export global Onboarding {
     // 0 the language, 1 the greeting, 2 the cards, 3 the choices
     in-out property <int> step;
     in-out property <int> card;
-    // 0 private, 1 direct, 2 mixed. Sending transactions and receiving
+    // 0 all Tor, 1 legacy direct, 2 custom, 3 address payments. Sending transactions and receiving
     // at an onion address use Tor whenever the Tor service is selected.
-    out property <int> default-mode: Device.phone ? 2 : 0;
+    out property <int> default-mode: 3;
     in-out property <int> mode: root.default-mode;
     in-out property <bool> nostr-tor: true;
     in-out property <bool> chain-tor: false;
@@ -47,7 +47,7 @@ export global Onboarding {
     // interface, and the name on the contact card
     in-out property <bool> interface-due;
     out property <bool> direct: root.mode == 1;
-    out property <bool> chain: !root.direct && (root.mode == 0 || root.chain-tor);
+    out property <bool> chain: root.mode == 0 || (root.mode == 2 && root.chain-tor);
 }
 
 component ServiceRoute inherits HorizontalLayout {
@@ -445,15 +445,15 @@ export component OnboardingWindow inherits Rectangle {
                         Heading { text: @tr("How should the wallet go online?"); font-size: 20px; wrap: word-wrap; }
                         if root.wide: HorizontalLayout {
                             spacing: 8px;
-                            Pick { title: @tr("Everything through Tor"); sub: Device.phone ? @tr("nodes and relays don't see your IP address") : @tr("recommended"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
-                            Pick { title: @tr("Everything directly"); sub: @tr("faster; nodes see your IP"); chosen: Onboarding.mode == 1; clicked => { Onboarding.mode = 1; } }
-                            Pick { title: @tr("Choose by service"); sub: Device.phone ? @tr("recommended") : @tr("each on its own"); chosen: Onboarding.mode == 2; clicked => { Onboarding.mode = 2; } }
+                            Pick { title: @tr("Everything through Tor"); sub: @tr("nodes and relays don't see your IP address"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
+                            Pick { title: @tr("Address payments only"); sub: @tr("Direct sync and Nostr"); chosen: Onboarding.mode == 3; clicked => { Onboarding.mode = 3; } }
+                            Pick { title: @tr("Choose by service"); sub: @tr("each on its own"); chosen: Onboarding.mode == 2; clicked => { Onboarding.mode = 2; } }
                         }
                         if !root.wide: VerticalLayout {
                             spacing: 8px;
-                            Pick { title: @tr("Everything through Tor"); sub: Device.phone ? @tr("nodes and relays don't see your IP address") : @tr("recommended"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
-                            Pick { title: @tr("Everything directly"); sub: @tr("faster; nodes see your IP"); chosen: Onboarding.mode == 1; clicked => { Onboarding.mode = 1; } }
-                            Pick { title: @tr("Choose by service"); sub: Device.phone ? @tr("recommended") : @tr("each on its own"); chosen: Onboarding.mode == 2; clicked => { Onboarding.mode = 2; } }
+                            Pick { title: @tr("Everything through Tor"); sub: @tr("nodes and relays don't see your IP address"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
+                            Pick { title: @tr("Address payments only"); sub: @tr("Direct sync and Nostr"); chosen: Onboarding.mode == 3; clicked => { Onboarding.mode = 3; } }
+                            Pick { title: @tr("Choose by service"); sub: @tr("each on its own"); chosen: Onboarding.mode == 2; clicked => { Onboarding.mode = 2; } }
                         }
                         if Onboarding.mode == 2: Rectangle {
                             border-radius: Theme.corner(14px);
@@ -470,7 +470,8 @@ export component OnboardingWindow inherits Rectangle {
                                 Text { text: @tr("The board and the exchange are turned on after you log in."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
                             }
                         }
-                        if Onboarding.direct || (Onboarding.mode == 2 && (!Onboarding.chain || !Onboarding.nostr-tor)): Text {
+                        if Onboarding.mode == 3: Text { text: @tr("Transaction broadcast and address payments use Tor."); color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+                        if Onboarding.direct || Onboarding.mode == 3 || (Onboarding.mode == 2 && (!Onboarding.chain || !Onboarding.nostr-tor)): Text {
                             text: @tr("Direct connections reveal your IP to the selected nodes or relays.");
                             font-size: 13px; color: Theme.warn; wrap: word-wrap;
                         }

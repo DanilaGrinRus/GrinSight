@@ -56,6 +56,8 @@ export global ConnectionCheck {
     in-out property <bool> sync-over-tor;
     in property <bool> uses-tor;
     callback set-sync-over-tor(bool);
+    in property <int> route-profile;
+    callback set-route-profile(int);
     in property <bool> nostr-direct;
     callback set-nostr-direct(bool);
     in-out property <bool> allow-bridge-download;

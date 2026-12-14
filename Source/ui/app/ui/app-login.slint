@@ -1,6 +1,7 @@
 // Login: relays and their route, storage, choosing a wallet, the network, output scan.
 // Moved out of app.slint unchanged (0.5.3).
 
+import { Switch } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
@@ -122,23 +123,15 @@ export component Toggle inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.toggled(!root.on); } }
     accessible-label: root.label;
-    Rectangle {
+    Switch {
         width: parent.width;
         height: 26px;
         y: (parent.height - self.height) / 2;
-        border-radius: Theme.corner(13px);
+        on: root.on;
+        inset: 3px;
         border-width: focus.has-focus ? 2px : 0px;
         border-color: root.on ? Theme.on-accent : Theme.accent;
         background: root.on ? Theme.accent : Theme.line;
-        Rectangle {
-            width: 20px;
-            height: 20px;
-            border-radius: Theme.corner(10px);
-            x: root.on ? parent.width - self.width - 3px : 3px;
-            y: 3px;
-            background: root.on ? Theme.on-accent : Theme.text;
-            animate x { duration: 120ms; }
-        }
     }
     callback toggled(bool);
     focus := FocusScope {

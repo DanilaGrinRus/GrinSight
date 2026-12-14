@@ -158,6 +158,7 @@ pub(super) fn forget(app: &App) {
     ui.set_busy(false);
     ui.set_failed(false);
     forget_card(app);
+    ui.invoke_close_card();
     apply(app, Value::Null);
 }
 
@@ -226,7 +227,59 @@ fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
     );
 }
 
+// Only an explicitly displayed own card is eligible. Keep the latch
+// across polls, an exhausted quota and a failed issue (a reply may be lost).
+fn start_default(app: &App) -> Option<(i32, SharedString)> {
+    let ui = app.global::<ChatRequests>();
+    let epoch = ui.get_epoch();
+    if app.get_page() != 1 || !matches!(app.get_sheet(), 23 | 27)
+        || !app.get_identity_made() || app.get_phrase().is_empty()
+        || ui.get_attempted() || ui.get_busy() || ui.get_open()
+        || ui.get_mode() != "card" || !ui.get_ready() || !token(&epoch)
+        || !ui.get_card_id().is_empty()
+    {
+        return None;
+    }
+    ui.set_attempted(true);
+    ui.set_include_invite(true);
+    if ui.get_cards_full() { return None; }
+    ui.set_busy(true);
+    Some((ui.get_card_generation(), epoch))
+}
+
+fn finish_default(app: &App, generation: i32, epoch: &str, status: &Value) {
+    let ui = app.global::<ChatRequests>();
+    ui.set_busy(false);
+    if generation != ui.get_card_generation() || app.get_page() != 1
+        || !matches!(app.get_sheet(), 23 | 27) || !ui.get_include_invite()
+        || ui.get_epoch().as_str() != epoch || string(status, "epoch") != epoch
+        || string(status, "mode") != "card" || status["ready"] != true
+    {
+        return;
+    }
+    let issued = &status["issued"];
+    let id = string(issued, "id");
+    let code = string(issued, "code");
+    if token(id) && token(code) && code != epoch && list(status, "cards")
+        .any(|c| string(c, "id") == id && quota(c) == (1, 0, 1))
+    {
+        ui.set_card_code(code.into());
+        ui.set_card_id(id.into());
+        apply(app, status.clone());
+    }
+}
+
 pub(super) fn wire(app: &App) {
+    let weak = app.as_weak();
+    app.global::<ChatRequests>().on_prepare_card(move || {
+        let (Some(app), Some(client)) = (weak.upgrade(), client()) else { return };
+        let Some((generation, epoch)) = start_default(&app) else { return };
+        let params = json!({"action":"issue", "limit":1, "epoch":epoch.as_str()});
+        spawn(&app, move || client.call("host.chat_requests", params, QUICK), move |app, result| {
+            finish_default(app, generation, &epoch, &result.unwrap_or(Value::Null));
+            refresh(app);
+        });
+    });
     let ui = app.global::<ChatRequests>();
     let weak = app.as_weak();
     ui.on_dismiss(move || {
@@ -392,6 +445,36 @@ mod tests {
         let mut saved = json!({"mode":"card","epoch":CODE,"ready":true,
             "issued":{"id":id,"code":private},
             "cards":[{"id":id,"used":0,"limit":1,"remaining":1}]});
+        assert!(start_default(&app).is_none()); // manual editor is open
+        ui.invoke_dismiss();
+        assert!(start_default(&app).is_none()); // no message key
+        app.set_identity_made(true);
+        app.set_phrase(OTHER.into());
+        let (generation, epoch) = start_default(&app).ok_or("new invitation")?;
+        assert!(ui.get_busy() && ui.get_include_invite());
+        assert!(start_default(&app).is_none());
+        finish_default(&app, generation, &epoch, &saved);
+        assert_eq!(ui.get_card_code(), private);
+        assert_eq!((ui.get_limit(), ui.get_remaining()), (1, 1));
+        ui.set_include_invite(false);
+        apply(&app, saved.clone());
+        assert!(!ui.get_include_invite() && start_default(&app).is_none());
+        ui.invoke_close_card();
+        let (generation, epoch) = start_default(&app).ok_or("second card")?;
+        ui.invoke_close_card();
+        finish_default(&app, generation, &epoch, &saved);
+        assert!(ui.get_card_code().is_empty() && !ui.get_include_invite());
+        app.set_sheet(27);
+        let (generation, epoch) = start_default(&app).ok_or("My")?;
+        finish_default(&app, generation, &epoch, &Value::Null);
+        assert!(start_default(&app).is_none() && ui.get_card_code().is_empty());
+        ui.invoke_close_card();
+        ui.set_cards_full(true);
+        assert!(start_default(&app).is_none() && !ui.get_busy());
+        ui.invoke_close_card();
+        ui.set_cards_full(false);
+        app.set_sheet(23);
+        ui.invoke_edit_limit();
         assert!(select_card(&app, &saved));
         apply(&app, saved.clone());
         ui.invoke_dismiss();

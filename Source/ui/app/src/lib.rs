@@ -356,6 +356,7 @@ fn tint_word(tint: ui::Tint) -> &'static str {
         ui::Tint::Honey | ui::Tint::Vivid => "honey",
         ui::Tint::Mono => "mono",
         ui::Tint::Emerald => "emerald",
+        ui::Tint::Aurora => "aurora",
     }
 }
 
@@ -393,7 +394,7 @@ type UiPreferences = std::collections::BTreeMap<&'static str, String>;
 
 const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
-    "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
+    "gather", "requisites", "problems", "tor_blocked", "inactive_relays", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
@@ -414,7 +415,7 @@ fn first_start_word(app: &App) -> Option<String> {
         return None;
     }
     let bit = |on: bool| if on { '1' } else { '0' };
-    let mut word = onboarding.get_mode().clamp(0, 2).to_string();
+    let mut word = onboarding.get_mode().clamp(0, 3).to_string();
     for on in [onboarding.get_nostr_tor(), onboarding.get_chain_tor(), onboarding.get_bridges(),
         onboarding.get_nostr(), onboarding.get_publish(), onboarding.get_sync_now(),
         onboarding.get_pending(), onboarding.get_key_due(), onboarding.get_ways_due(),
@@ -439,7 +440,7 @@ fn read_first_start(app: &App, word: &str) {
     };
     let chars: Vec<char> = word.chars().collect();
     // ten signs before 0.5.3B, twelve since
-    if !matches!(chars.len(), 10 | 12 | 16) || !matches!(chars[0], '0'..='2') || chars[1..].iter().any(|c| !matches!(c, '0' | '1')) {
+    if !matches!(chars.len(), 10 | 12 | 16) || !matches!(chars[0], '0'..='2') && !(chars.len() == 16 && chars[0] == '3') || chars[1..].iter().any(|c| !matches!(c, '0' | '1')) {
         return;
     }
     let on = |i: usize| chars[i] == '1';
@@ -470,7 +471,7 @@ fn read_first_start(app: &App, word: &str) {
 }
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
-    text.lines().take(32).filter_map(|line| {
+    text.lines().take(UI_FIELDS.len()).filter_map(|line| {
         let (key, value) = line.trim().split_once('=')?;
         let key = UI_FIELDS.iter().copied().find(|known| *known == key)?;
         Some((key, value.to_owned()))
@@ -545,6 +546,7 @@ pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
                 "honey" | "vivid" => Some(ui::Tint::Honey),
                 "mono" => Some(ui::Tint::Mono),
                 "emerald" => Some(ui::Tint::Emerald),
+                "aurora" => Some(ui::Tint::Aurora),
                 _ => None,
             }.map(|tint| app.global::<Theme>().set_tint(tint)).is_some(),
             ("interface", word) => {
@@ -870,7 +872,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut flow = cfg!(any(target_os = "windows", target_os = "linux"));
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
-        for line in text.lines().take(32) {
+        for line in text.lines().take(UI_FIELDS.len()) {
             match line.trim() {
                 word if word.starts_with("lang=") => language = word.strip_prefix("lang=").and_then(language::known),
                 "gather=on" => set_gather(true),
@@ -916,6 +918,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "tint=honey" | "tint=vivid" => tint = Some(ui::Tint::Honey),
                 "tint=mono" => tint = Some(ui::Tint::Mono),
                 "tint=emerald" => tint = Some(ui::Tint::Emerald),
+                "tint=aurora" => tint = Some(ui::Tint::Aurora),
                 _ => {}
             }
         }
@@ -923,12 +926,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     app.global::<Theme>().set_name(ThemeName::Instrument);
     // An explicit choice overrides the desktop default. Android keeps its own layout.
     app.global::<Theme>().set_flow(flow && !cfg!(target_os = "android"));
-    if let Some(chosen) = look_tint.or(tint) {
-        app.global::<Theme>().set_tint(chosen);
-    } else if flow {
-        // 0.5.3B: «Лента» with no colour chosen yet starts in «Мёд» (was «Яркая»)
-        app.global::<Theme>().set_tint(ui::Tint::Honey);
-    }
+    // The initial palette is independent of the selected layout and platform.
+    app.global::<Theme>().set_tint(look_tint.or(tint).unwrap_or(ui::Tint::Honey));
     // 0.4.9C: screenshots are allowed on a phone unless the owner switched
     // them off; a mark left by an earlier run does not decide it. The pages
     // of the password and of the words stay closed either way.
@@ -988,7 +987,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.3B";
+pub const APP_VERSION: &str = "0.5.4";
 
 /// 0.5.3: a number like "4 143 734" is not broken at the end of a line:
 /// the spaces between its groups of digits do not break.
@@ -1036,13 +1035,11 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     let (tone, words, hint) = sync::nostr_lamp(facts);
     // A working relay and the route must come from the same host status.
     // In particular, an omitted proxy address does not mean Tor.
-    let route = match (tone, facts.socks_chat, facts.direct_chat, facts.tor_off) {
-        (1, true, false, _) => "socks5",
-        (1, false, true, _) => "direct",
-        (1, false, false, false) => "tor",
-        _ => "",
-    };
-    lamps.set_nostr_route(route.into());
+    let route = facts.configured_nostr_route();
+    lamps.set_nostr_configured(route.into());
+    lamps.set_nostr_route(if tone == 1 { route } else { "" }.into());
+    lamps.set_chain_running(facts.answered && facts.chain.configured && facts.chain.phase == "ready");
+    lamps.set_chain_verified(facts.verified_sync());
     lamps.set_nostr_tone(tone);
     lamps.set_nostr(words.into());
     lamps.set_nostr_hint(hint.into());
@@ -1053,6 +1050,7 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     let address = sync::address_line(facts);
     app.set_addr_line(address.0.into());
     app.set_addr_good(address.1);
+    event_log::observe_network(app, facts);
     let mut words = sync::chain_words(facts);
     words.extend(sync::address_words(facts));
     app.set_sync_words(model(words.into_iter().map(SharedString::from).collect()));

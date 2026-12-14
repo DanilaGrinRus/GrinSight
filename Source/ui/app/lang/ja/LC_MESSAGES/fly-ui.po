@@ -972,6 +972,7 @@ msgstr "何も変更されていません。"
 msgid "Nothing went wrong since the wallet was opened."
 msgstr "ウォレットを開いてから問題は発生していません。"
 
+#. runtime
 msgid "Off"
 msgstr "オフ"
 
@@ -7656,15 +7657,6 @@ msgstr "ウォレットのネット接続方法は？"
 msgid "Everything through Tor"
 msgstr "すべて Tor 経由"
 
-msgid "recommended"
-msgstr "おすすめ"
-
-msgid "Everything directly"
-msgstr "すべて直接"
-
-msgid "faster; nodes see your IP"
-msgstr "速いが、ノードに IP が見える"
-
 msgid "Choose by service"
 msgstr "サービスごとに選ぶ"
 
@@ -8440,14 +8432,8 @@ msgstr "メンバーと名前"
 msgid "Save and tell the members"
 msgstr "保存してメンバーに知らせる"
 
-msgid "not in this build"
-msgstr "このビルドにはありません"
-
 msgid "Leave the group"
 msgstr "グループを抜ける"
-
-msgid "I2P: being made"
-msgstr "I2P：開発中"
 
 msgid "Leave"
 msgstr "抜ける"
@@ -8743,6 +8729,7 @@ msgstr "状態を確認"
 msgid "Permission needed"
 msgstr "同意が必要"
 
+#. runtime
 msgid "Unavailable"
 msgstr "利用不可"
 
@@ -8797,9 +8784,6 @@ msgstr "送信待ち"
 msgid "Request a chat"
 msgstr "チャットをリクエスト"
 
-msgid "Share my Grin address"
-msgstr "自分の Grin アドレスを共有"
-
 msgid "This card has no invitation. The recipient must allow requests from anyone."
 msgstr "このカードには招待がありません。相手が全員からのリクエストを許可している必要があります。"
 
@@ -8811,9 +8795,6 @@ msgstr "ブロック解除"
 
 msgid "Who can request a chat?"
 msgstr "誰がチャットをリクエストできますか？"
-
-msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
-msgstr "名前と Nostr 公開鍵を送信します。承認されるとチャットが始まります。"
 
 msgid "Anyone with the invitation can request a chat. Compare the six words in person or by phone."
 msgstr "招待を持つ人は誰でもチャットをリクエストできます。対面または電話で6つの単語を照合してください。"
@@ -8893,3 +8874,439 @@ msgstr "ブリッジの直接取得を許可するか、先に Tor に接続し�
 
 msgid "GlauxMail connects directly. Contacts with an invitation can see your IP."
 msgstr "GlauxMail は直接接続します。招待した連絡先には IP が伝わります。"
+
+msgid "Address payments only"
+msgstr "アドレス宛ての支払いのみ"
+
+msgid "Direct sync and Nostr"
+msgstr "同期と Nostr は直接接続"
+
+msgid "Custom"
+msgstr "カスタム"
+
+msgid "Reset to default"
+msgstr "既定値に戻す"
+
+msgid "Restore your custom routes?"
+msgstr "カスタム経路を復元しますか？"
+
+msgid "Turn on Tor to select a routing profile."
+msgstr "経路プロファイルを選ぶには Tor をオンにしてください。"
+
+msgid "If Tor stops, services wait for it. GlauxMail is paused."
+msgstr "Tor が停止すると、各サービスは復旧を待ちます。GlauxMail は一時停止中です。"
+
+msgid "Apply"
+msgstr "適用"
+
+msgid "Chain tip"
+msgstr "チェーン先端"
+
+msgid "Checking peers…"
+msgstr "ピアを確認中…"
+
+msgid "Data only"
+msgstr "データのみ"
+
+msgid "Download"
+msgstr "受信"
+
+msgid "Downloading"
+msgstr "ダウンロード中"
+
+msgid "Headers"
+msgstr "ヘッダー"
+
+msgid "Height"
+msgstr "高さ"
+
+msgid "Keep connected until a replacement is ready."
+msgstr "代わりのピアが見つかるまで接続を維持します。"
+
+msgid "Low download speed"
+msgstr "受信速度が低下"
+
+msgid "Maximum ms"
+msgstr "最大応答時間（ms）"
+
+msgid "Minimum KiB/s"
+msgstr "最低速度（KiB/秒）"
+
+msgid "No connected peers."
+msgstr "接続中のピアはありません。"
+
+msgid "Observing"
+msgstr "測定中"
+
+msgid "Peer"
+msgstr "ピア"
+
+msgid "Replace slow peers"
+msgstr "遅いピアを交代"
+
+msgid "Response"
+msgstr "応答"
+
+msgid "Slow response"
+msgstr "応答が遅い"
+
+msgid "Sort"
+msgstr "並べ替え"
+
+msgid "Standing by"
+msgstr "待機中"
+
+msgid "Sync"
+msgstr "同期"
+
+msgid "The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."
+msgstr "直近1分間で継続したダウンロードのみ速度を評価します。応答は ping から作業量の報告までの時間の中央値です。"
+
+msgid "Thresholds"
+msgstr "しきい値"
+
+msgid "Upload"
+msgstr "送信"
+
+msgid "Uptime"
+msgstr "接続時間"
+
+#. runtime
+msgid "Looking for replacements ·"
+msgstr "代替ピアを検索中 ·"
+
+#. runtime
+msgid "No persistently slow peers."
+msgstr "常に遅いピアはありません。"
+
+#. runtime
+msgid "Peer information is unavailable."
+msgstr "ピア情報を取得できません。"
+
+#. runtime
+msgid "Peers replaced ·"
+msgstr "交代したピア ·"
+
+msgid "Map"
+msgstr "接続図"
+
+msgid "Routes"
+msgstr "経路"
+
+msgid "No events"
+msgstr "イベントなし"
+
+msgid "Show addresses"
+msgstr "アドレスを表示"
+
+msgid "Hide addresses"
+msgstr "アドレスを非表示"
+
+#. runtime
+msgid "In progress"
+msgstr "処理中"
+
+#. runtime
+msgid "Address payments"
+msgstr "アドレス決済"
+
+#. runtime
+msgid "Ready"
+msgstr "準備完了"
+
+msgid "Add or edit bridges"
+msgstr "ブリッジを追加・編集"
+
+msgid "Address hidden"
+msgstr "アドレス非表示"
+
+msgid "Answered"
+msgstr "応答あり"
+
+msgid "Built-in bridges"
+msgstr "内蔵ブリッジ"
+
+msgid "Defaults"
+msgstr "既定値"
+
+msgid "Make first"
+msgstr "優先する"
+
+msgid "No bridge"
+msgstr "ブリッジなし"
+
+msgid "No reply"
+msgstr "応答なし"
+
+msgid "Not checked"
+msgstr "未確認"
+
+msgid "Selecting one bridge restricts the check to it. To keep the whole list, leave the choice to Tor."
+msgstr "1 つを選ぶとそのブリッジのみを確認します。リスト全体を残すには Tor に任せてください。"
+
+msgid "Tor chooses from the built-in bridges. Select one to use it exclusively."
+msgstr "Tor が内蔵ブリッジから選択します。1 つだけを使うには指定してください。"
+
+msgid "Up to five relays per role. Number 1 has priority."
+msgstr "役割ごとに最大 5 件です。1 番が優先されます。"
+
+msgid "Use only this bridge"
+msgstr "このブリッジのみ"
+
+msgid "ms"
+msgstr "ミリ秒"
+
+#. runtime
+msgid " · Tor selects the bridge"
+msgstr " · Tor がブリッジを選択"
+
+#. runtime
+msgid " · stability check {} s"
+msgstr " · 安定性確認 {} 秒"
+
+#. runtime
+msgid "Active relays saved. Could not save the disabled list."
+msgstr "有効なリレーを保存しました。無効なリストは保存できませんでした。"
+
+#. runtime
+msgid "Assign each enabled relay a role. Keep at least one relay per role."
+msgstr "有効な各リレーに役割を指定し、各役割に少なくとも 1 件を残してください。"
+
+#. runtime
+msgid "Checking WSS directly…"
+msgstr "WSS を直接確認中…"
+
+#. runtime
+msgid "Checking WSS over Tor…"
+msgstr "Tor 経由で WSS を確認中…"
+
+#. runtime
+msgid "Enter a unique wss:// address."
+msgstr "重複しない wss:// アドレスを入力してください。"
+
+#. runtime
+msgid "Relay check failed."
+msgstr "リレーの確認に失敗しました。"
+
+#. runtime
+msgid "Remove a relay before adding another."
+msgstr "先にリレーを 1 件削除してください。"
+
+#. runtime
+msgid "Up to five relays per role."
+msgstr "各役割でリレーは最大 5 件です。"
+
+#. runtime
+msgid "WSS handshake time"
+msgstr "WSS 接続時間"
+
+#. runtime
+msgid "Wait for Nostr to connect."
+msgstr "Nostr の接続をお待ちください。"
+
+msgid "Try this bridge first, then the full list if it fails."
+msgstr "最初にこのブリッジを試し、失敗時は全リストを使用します。"
+
+#. runtime
+msgid "Check the bridge line."
+msgstr "ブリッジの行を確認してください。"
+
+#. runtime
+msgid "Grin via Tor · {} ms"
+msgstr "Tor 経由の Grin · {} ミリ秒"
+
+#. runtime
+msgid "No Grin node replied."
+msgstr "Grin ノードから応答がありません。"
+
+msgid "Check the selected route before continuing."
+msgstr "実際の経路が選択した経路と異なります。設定を確認してください。"
+
+msgid "Exchange contacts"
+msgstr "連絡先を交換"
+
+msgid "For two-way delivery, add each other. Check the public key with the person first. Your card is only shared when you choose to share it."
+msgstr "メッセージを相互に受信するには、お互いを連絡先に追加します。まず相手と公開鍵を照合してください。自分の名刺は共有を選んだときだけ相手に届きます。"
+
+msgid "No new members to add."
+msgstr "追加できる新しいメンバーはいません。"
+
+msgid "Activity settings"
+msgstr "アクティビティ設定"
+
+msgid "Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."
+msgstr "どちらも名前と Nostr 公開鍵を送信します。承認後にフレーズを照合するには Grin アドレスを含めてください。"
+
+msgid "Send with my Grin address"
+msgstr "Grin アドレスを添えて送信"
+
+msgid "Chat only, no address"
+msgstr "チャットのみ、アドレスなし"
+
+msgid "Tor profile"
+msgstr "Tor プロファイル"
+
+msgid "All checks"
+msgstr "すべてのチェック"
+
+msgid "Check relays"
+msgstr "リレーを確認"
+
+msgid "Connect to Tor"
+msgstr "Tor に接続"
+
+msgid "All events"
+msgstr "すべてのイベント"
+
+msgid "KiB/s"
+msgstr "KiB/秒"
+
+msgid "Automatically"
+msgstr "自動"
+
+msgid "Choose manually"
+msgstr "手動で選択"
+
+msgid "Connect directly to Tor"
+msgstr "Tor に直接接続"
+
+msgid "Automatic selection"
+msgstr "自動選択"
+
+msgid "Export"
+msgstr "エクスポート"
+
+msgid "Add relay"
+msgstr "リレーを追加"
+
+msgid "Advanced settings"
+msgstr "詳細設定"
+
+msgid "Saved and new bridges"
+msgstr "保存済みと新規のブリッジ"
+
+msgid "Grin peers"
+msgstr "Grin ピア"
+
+msgid "More events"
+msgstr "さらに表示"
+
+msgid "Session logs"
+msgstr "セッションログ"
+
+msgid "Check Tor"
+msgstr "Tor を確認"
+
+msgid "Payments via relay"
+msgstr "支払い"
+
+msgid "Chats"
+msgstr "チャット"
+
+msgid "These settings apply to services using Tor."
+msgstr "Tor を使用するサービスに適用されます。"
+
+msgid "Other connections"
+msgstr "その他の接続"
+
+msgid "Hide personal data"
+msgstr "個人情報を隠す"
+
+msgid "Show personal data"
+msgstr "個人情報を表示"
+
+msgid "Personal data hidden"
+msgstr "個人情報は非表示です"
+
+msgid "The wallet stays unlocked. Other windows are covered too."
+msgstr "ウォレットはロックされません。他のウィンドウも隠れます。"
+
+msgid "Verified"
+msgstr "確認済み"
+
+msgid "Not verified"
+msgstr "未確認"
+
+msgid "Payment diagnostics"
+msgstr "支払い診断"
+
+msgid "Cancelled. Check the history before starting again."
+msgstr "取消済み。再開前に履歴を確認してください。"
+
+msgid "Wait for the wallet to finish checking the chain."
+msgstr "チェーンの検証が終わるまでお待ちください。"
+
+msgid "Recorded on chain. No further action needed."
+msgstr "チェーンに記録済み。操作は不要です。"
+
+msgid "Check the chain and confirm with the other party before repeating this payment."
+msgstr "再送前にチェーンを調べ、相手に確認してください。"
+
+msgid "Reply received. Review and sign it in the wallet."
+msgstr "返信を受信。ウォレットで確認し署名してください。"
+
+msgid "Reply received. Keep the wallet unlocked for signing."
+msgstr "返信を受信。署名までロックしないでください。"
+
+msgid "Check Tor, then retry the same payment or share its Slatepack."
+msgstr "Tor を確認し、同じ支払いを再送するか Slatepack を共有してください。"
+
+msgid "Delivery acknowledged. Waiting for the recipient to reply."
+msgstr "配送を確認しました。受取人の返信を待っています。"
+
+msgid "Waiting for delivery confirmation. Check the connection."
+msgstr "配送の確認を待っています。接続を確認してください。"
+
+msgid "Waiting for a reply. For manual payments, exchange Slatepacks with the recipient."
+msgstr "返信待ち。手動送金は相手と Slatepack を交換してください。"
+
+msgid "Make sure the invoice issuer has your signed reply."
+msgstr "請求者が署名済みの返信を受け取ったか確認してください。"
+
+msgid "A node accepted the transaction. Wait for inclusion in a block."
+msgstr "ノードが受理。ブロックへの収録をお待ちください。"
+
+msgid "No broadcast receipt yet. Check connectivity before taking further action."
+msgstr "送信確認待ち。接続を確認してください。"
+
+msgid "In a block. Wait for the wallet to confirm receipt."
+msgstr "ブロックに収録済み。受取確認をお待ちください。"
+
+msgid "Tracking stopped. A later payment may still appear during sync."
+msgstr "待機を終了。後の支払いは同期時に表示される場合があります。"
+
+msgid "Check the invoice reply and keep the wallet unlocked until completion."
+msgstr "請求の返信を確認し、完了までロックしないでください。"
+
+msgid "Reply saved. For a manual payment, return that reply to the sender."
+msgstr "返信を保存。手動送金なら送金者に渡してください。"
+
+msgid "No block yet. Check with the sender if the payment is delayed."
+msgstr "ブロック待ち。遅れる場合は送金者に確認してください。"
+
+msgid "Output found on chain. No matching payment record in this wallet."
+msgstr "チェーンに出力を確認。対応する支払い記録はありません。"
+
+msgid "Total spent in this block. Check the wallet that made the payment for details."
+msgstr "このブロックでの支出合計。詳細は支払いに使ったウォレットで確認してください。"
+
+msgid "Service ready"
+msgstr "サービス準備完了"
+
+msgid "Feed loaded"
+msgstr "フィード取得済み"
+
+msgid "Markets loaded"
+msgstr "市場データ取得済み"
+
+msgid "UDP ready"
+msgstr "UDP 準備完了"
+
+msgid "Configured"
+msgstr "設定済み"
+
+msgid "Answered earlier"
+msgstr "以前に応答あり"
+
+msgid "Aurora"
+msgstr "オーロラ"

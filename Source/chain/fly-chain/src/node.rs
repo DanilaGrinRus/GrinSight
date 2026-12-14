@@ -48,6 +48,7 @@ mod rolling;
 mod zerorisk;
 // 0.5.3: the methods of `Node`, by what they do; each file holds one `impl Node`.
 mod peers;
+mod peer_panel;
 mod handle;
 mod archive;
 mod blocks;
@@ -436,6 +437,7 @@ impl Names {
 
 struct Link {
     bulk_only: bool,
+    meter: peer_panel::Meter,
     discovery_ticket: Arc<AtomicBool>,
     addresses_after: Option<Instant>,
     last_bulk: Option<Instant>,
@@ -532,6 +534,7 @@ enum CachedArchive {
 const STAGED_ARCHIVE: &str = "staged-archive-v1";
 
 struct Node {
+    peer_swap: peer_panel::Swap,
     opened_headers: fly_chain_headers::chain::Opened,
     gpu_point: zerorisk::GpuPoint,
     phases: phases::Phases,
@@ -831,6 +834,9 @@ fn wait_start_event(inbox: &Receiver<Event>, settings: &mut Settings, view: &Sha
         Ok(Event::Point { reply, .. }) => {
             let _ = reply.try_send(Err(waiting_reason.into()));
         }
+        Ok(Event::PeerPanel { reply, .. }) => {
+            let _ = reply.try_send(Err(crate::feed::POINT_BUSY.into()));
+        }
         Ok(Event::CheckpointControl { request, reply }) => {
             let current = view.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             let result = checkpoints::pending_status(&request, &current);
@@ -1066,6 +1072,7 @@ fn run_generation(
             Some((format!("the saved wallet cursor history cannot be read ({})", error.kind()), Instant::now()))),
     };
     let mut node = Node {
+        peer_swap: Default::default(),
         opened_headers: opened,
         gpu_point,
         phases: phases::Phases::new(phase_start),

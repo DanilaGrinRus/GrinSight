@@ -4,10 +4,11 @@
 // Each kind of notice has its journal; nothing here blocks the wallet.
 import { ChatRequests } from "request-state.slint";
 import { Theme, Settings } from "theme.slint";
-import { Btn, BtnKind, BtnSize, Icon, Icons, CountBadge } from "parts.slint";
+import { IconBtn, Btn, BtnKind, BtnSize, Icon, Icons, CountBadge } from "parts.slint";
 import { Switch, RowSigns } from "setting-rows.slint";
 import { FlowSigns } from "flow.slint";
 import { Marketplace } from "marketplace.slint";
+import { ModuleHealth } from "bear-center.slint";
 import { Sheet } from "flows.slint";
 import { Waiting } from "app-types.slint";
 
@@ -50,6 +51,8 @@ component ModuleTile inherits Rectangle {
     in property <bool> available;
     in property <bool> active;
     in property <bool> ready;
+    in property <bool> loaded;
+    in property <string> detail;
     in property <bool> starting;
     in property <bool> permission;
     in property <bool> trouble;
@@ -57,16 +60,16 @@ component ModuleTile inherits Rectangle {
     callback clicked();
     private property <bool> good: root.available && root.active && root.ready && !root.trouble && !root.permission;
     private property <color> ink: !root.available || !root.active ? Theme.muted
-        : root.good ? Theme.state-ok : root.starting && !root.permission ? Theme.state-busy : Theme.warn;
+        : root.good ? (root.loaded ? Theme.state-ok : Theme.muted) : root.starting && !root.permission ? Theme.state-busy : Theme.warn;
     private property <string> status: !root.available ? @tr("Unavailable")
         : !root.active ? @tr("Off") : root.permission ? @tr("Permission needed")
         : root.starting ? @tr("Connecting…") : root.trouble ? @tr("Check status")
         : !root.good ? @tr("No connection")
         : root.route == "direct" ? @tr("Direct") : root.route == "tor" ? @tr("via Tor") : @tr("Ready to use");
-    height: 56px;
+    height: 68px;
     horizontal-stretch: 1;
     preferred-width: 1px;
-    background: area.pressed ? Theme.soft : area.has-hover && root.available ? root.ink.with-alpha(0.09) : Theme.bg;
+    background: area.pressed ? Theme.soft : area.has-hover && root.available ? root.ink.with-alpha(0.12) : Theme.card;
     border-width: 1px;
     border-radius: Theme.corner(12px);
     border-color: area.has-hover && root.available ? root.ink : Theme.line;
@@ -82,7 +85,7 @@ component ModuleTile inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Rectangle {
-                width: root.width < 145px ? 22px : 28px;
+                width: root.width < 145px ? 24px : 32px;
                 height: self.width;
                 border-radius: Theme.corner(9px);
                 background: root.ink.with-alpha(0.14);
@@ -94,8 +97,15 @@ component ModuleTile inherits Rectangle {
             min-width: 0px;
             horizontal-stretch: 1;
             spacing: 3px;
-            Text { text: root.label; font-size: 12px; font-weight: 600; color: Theme.text; overflow: elide; }
-            Text { text: root.status; font-size: 11px; color: root.ink; overflow: elide; }
+            Text { text: root.label; font-size: 13px; font-weight: 600; color: Theme.text; overflow: elide; }
+            HorizontalLayout {
+                spacing: 5px;
+                VerticalLayout { alignment: center; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.ink; } }
+                Text { text: root.good ? root.detail : root.status; font-size: 12px; color: root.ink; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+            }
+            if root.good && (root.route == "tor" || root.route == "direct"): Text {
+                text: root.status; color: Theme.muted; font-size: 11px; overflow: elide;
+            }
         }
     }
     area := TouchArea { enabled: root.available; mouse-cursor: pointer; clicked => { root.clicked(); } }
@@ -180,55 +190,34 @@ export component ActivityBlock inherits Rectangle {
     in property <bool> auto-known;
     callback act-first();
     callback set-auto(bool);
+    private property <bool> expanded;
     private property <string> phase: Marketplace.publish-state;
     private property <bool> failed: root.phase == "refused" || root.phase == "unknown";
     private property <bool> compact: root.width < 340px;
     vertical-stretch: 0;
-    border-radius: Theme.corner(16px);
-    background: Theme.card;
-    border-width: 1px;
-    border-color: Theme.line;
     VerticalLayout {
-        padding: root.compact ? 10px : 12px;
         spacing: 8px;
+        Rectangle { height: 1px; background: Theme.line; }
         HorizontalLayout {
-            spacing: 8px;
-            Text { text: @tr("Activity"); color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            spacing: 6px;
+            Text { text: @tr("Activity"); color: Theme.text; font-size: 16px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
             notice-history := Btn {
                 size: S;
                 kind: text;
+                leading-icon: Icons.file-text;
                 text: root.compact ? @tr("Notifications") : @tr("Notification history");
                 elide-label: true;
                 min-width: 0px;
+                link-arrow: false;
                 accessible-label: @tr("Notification history");
                 clicked => { Activity.open = 4; }
             }
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            activity-board := ModuleTile {
-                sign: RowSigns.board;
-                label: root.compact ? @tr("Board") : @tr("Classifieds");
-                available: Marketplace.board-available;
-                active: Marketplace.board-enabled;
-                ready: Marketplace.board-phase == "ready";
-                starting: Marketplace.board-phase == "starting";
-                permission: Marketplace.board-phase == "consent";
-                trouble: Marketplace.board-error != "" || Marketplace.feed-state == "unavailable" || Marketplace.board-reason != "";
-                route: Marketplace.board-route;
-                clicked => { Marketplace.open-service(1); }
-            }
-            activity-exchange := ModuleTile {
-                sign: FlowSigns.exchange;
-                label: @tr("Exchange service");
-                available: Marketplace.exchange-available;
-                active: Marketplace.exchange-enabled;
-                ready: Marketplace.exchange-ready;
-                starting: Marketplace.exchange-phase == "starting";
-                permission: Marketplace.exchange-reason == "exchange_direct_consent";
-                trouble: Marketplace.exchange-reason != "" || Marketplace.exchange-error == "unavailable";
-                route: Marketplace.exchange-route;
-                clicked => { Marketplace.open-service(2); }
+            activity-options := IconBtn {
+                width: 34px;
+                sign: Icons.settings;
+                says: @tr("Activity settings");
+                ink: root.expanded ? Theme.accent : Theme.muted;
+                clicked => { root.expanded = !root.expanded; }
             }
         }
         // Keep progress and retries separate from the board's connection state.
@@ -294,18 +283,48 @@ export component ActivityBlock inherits Rectangle {
                 if root.first-action != "": VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; text: root.first-action; clicked => { root.act-first(); } } }
             }
         }
-        Rectangle { height: 1px; background: Theme.line; }
-        // 4: the switches
         HorizontalLayout {
             spacing: 8px;
+            activity-board := ModuleTile {
+                sign: RowSigns.board;
+                label: root.compact ? @tr("Board") : @tr("Classifieds");
+                available: Marketplace.board-available;
+                active: Marketplace.board-enabled;
+                ready: Marketplace.board-phase == "ready";
+                starting: Marketplace.board-phase == "starting";
+                permission: Marketplace.board-phase == "consent";
+                trouble: ModuleHealth.board-trouble;
+                loaded: ModuleHealth.board-read;
+                detail: ModuleHealth.board;
+                route: Marketplace.board-route;
+                clicked => { Marketplace.open-service(1); }
+            }
+            activity-exchange := ModuleTile {
+                sign: FlowSigns.exchange;
+                label: @tr("Exchange service");
+                available: Marketplace.exchange-available;
+                active: Marketplace.exchange-enabled;
+                ready: Marketplace.exchange-ready;
+                starting: Marketplace.exchange-phase == "starting";
+                permission: Marketplace.exchange-reason == "exchange_direct_consent";
+                trouble: ModuleHealth.exchange-trouble;
+                loaded: ModuleHealth.exchange-read;
+                detail: ModuleHealth.exchange;
+                route: Marketplace.exchange-route;
+                clicked => { Marketplace.open-service(2); }
+            }
+        }
+        if root.expanded: VerticalLayout {
+            spacing: 2px;
+            Rectangle { height: 1px; background: Theme.line; }
             SwitchCell { sign: RowSigns.receive; label: @tr("Auto-receive"); on: root.auto-on; enabled: root.auto-known; toggled(v) => { root.set-auto(v); } }
             SwitchCell { sign: RowSigns.compare; label: @tr("Compare new contacts"); on: Settings.compare-new; toggled(v) => { Settings.compare-new = v; Settings.save(); } }
-        }
-        SwitchCell {
-            sign: Settings.notices-muted ? RowSigns.mic-off : RowSigns.mic;
-            label: Settings.notices-muted ? @tr("Notices are off: they are kept in the journals, no counters") : @tr("Notices are on");
-            on: !Settings.notices-muted;
-            toggled(v) => { Settings.notices-muted = !v; Settings.save(); }
+            SwitchCell {
+                sign: Settings.notices-muted ? RowSigns.mic-off : RowSigns.mic;
+                label: Settings.notices-muted ? @tr("Notices are off: they are kept in the journals, no counters") : @tr("Notices are on");
+                on: !Settings.notices-muted;
+                toggled(v) => { Settings.notices-muted = !v; Settings.save(); }
+            }
         }
     }
 }

@@ -434,6 +434,26 @@ fn phase_words(part: &Part) -> (String, i32) {
 }
 
 impl Facts {
+    /// A local chain process can be ready long before the wallet reaches a confirmed tip.
+    pub(crate) fn verified_sync(&self) -> bool {
+        self.answered && self.status_answered && self.chain.configured && self.chain.phase == "ready"
+            && self.state.as_deref() == Some("at_tip") && self.confirmed_time.is_some()
+            && self.selected_height.is_some() && self.wallet_height == self.selected_height
+    }
+
+    /// Configuration only. Never use this as proof of delivery or consent.
+    pub(crate) fn configured_nostr_route(&self) -> &'static str {
+        if !self.answered || !self.transport.configured || self.nostr_off {
+            return "";
+        }
+        match (self.socks_chat, self.direct_chat, self.tor_off) {
+            (true, false, _) => "socks5",
+            (false, true, _) => "direct",
+            (false, false, false) => "tor",
+            _ => "",
+        }
+    }
+
     pub(crate) fn payment_hindered(&self) -> bool {
         !self.transport.problem.is_empty() && self.problem_channel != "chat"
     }
@@ -1638,6 +1658,38 @@ mod tests {
             search: Some(Search { state: "done".into(), next: None, pieces: 310, found: 3, gone: 1 }),
             ..Facts::default()
         }
+    }
+
+    #[test]
+    fn verified_sync_requires_matching_current_wallet_and_host_reports() {
+        let mut facts = at_tip();
+        assert!(facts.verified_sync());
+        facts.wallet_height = Some(4_120_280);
+        assert!(!facts.verified_sync());
+        facts.wallet_height = facts.selected_height;
+        facts.status_answered = false;
+        assert!(!facts.verified_sync());
+        facts.status_answered = true;
+        facts.answered = false;
+        assert!(!facts.verified_sync());
+        facts.answered = true;
+        facts.confirmed_time = None;
+        assert!(!facts.verified_sync());
+    }
+
+    #[test]
+    fn configured_nostr_does_not_prove_delivery() {
+        let mut facts = at_tip();
+        facts.direct_chat = true;
+        facts.transport.phase = "starting".into();
+        assert_eq!(facts.configured_nostr_route(), "direct");
+        assert_ne!(nostr_lamp(&facts).0, 1);
+        facts.socks_chat = true;
+        assert_eq!(facts.configured_nostr_route(), "");
+        facts.direct_chat = false;
+        assert_eq!(facts.configured_nostr_route(), "socks5");
+        facts.answered = false;
+        assert_eq!(facts.configured_nostr_route(), "");
     }
 
     fn value(rows: &[Row], label: &str) -> Row {

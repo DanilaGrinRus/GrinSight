@@ -972,6 +972,7 @@ msgstr "Es wurde nichts geändert."
 msgid "Nothing went wrong since the wallet was opened."
 msgstr "Seit dem Öffnen der Wallet ist kein Problem aufgetreten."
 
+#. runtime
 msgid "Off"
 msgstr "Aus"
 
@@ -7656,15 +7657,6 @@ msgstr "Wie soll die Wallet online gehen?"
 msgid "Everything through Tor"
 msgstr "Alles über Tor"
 
-msgid "recommended"
-msgstr "empfohlen"
-
-msgid "Everything directly"
-msgstr "Alles direkt"
-
-msgid "faster; nodes see your IP"
-msgstr "schneller; Nodes sehen deine IP"
-
 msgid "Choose by service"
 msgstr "Je nach Dienst"
 
@@ -8440,14 +8432,8 @@ msgstr "Mitglieder und Name"
 msgid "Save and tell the members"
 msgstr "Speichern und den Mitgliedern mitteilen"
 
-msgid "not in this build"
-msgstr "nicht in diesem Build"
-
 msgid "Leave the group"
 msgstr "Gruppe verlassen"
-
-msgid "I2P: being made"
-msgstr "I2P: in Arbeit"
 
 msgid "Leave"
 msgstr "Verlassen"
@@ -8743,6 +8729,7 @@ msgstr "Status prüfen"
 msgid "Permission needed"
 msgstr "Zustimmung nötig"
 
+#. runtime
 msgid "Unavailable"
 msgstr "Nicht verfügbar"
 
@@ -8797,9 +8784,6 @@ msgstr "In Warteschlange"
 msgid "Request a chat"
 msgstr "Chat anfragen"
 
-msgid "Share my Grin address"
-msgstr "Meine Grin-Adresse teilen"
-
 msgid "This card has no invitation. The recipient must allow requests from anyone."
 msgstr "Diese Karte hat keine Einladung. Der Empfänger muss Anfragen von allen erlauben."
 
@@ -8811,9 +8795,6 @@ msgstr "Entsperren"
 
 msgid "Who can request a chat?"
 msgstr "Wer darf einen Chat anfragen?"
-
-msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
-msgstr "Ihr Name und Ihr Nostr-Schlüssel werden übermittelt. Der Chat beginnt nach der Annahme."
 
 msgid "Anyone with the invitation can request a chat. Compare the six words in person or by phone."
 msgstr "Jeder mit der Einladung kann einen Chat anfragen. Vergleichen Sie die sechs Wörter persönlich oder am Telefon."
@@ -8893,3 +8874,439 @@ msgstr "Direkten Brückenabruf erlauben oder zuerst Tor verbinden."
 
 msgid "GlauxMail connects directly. Contacts with an invitation can see your IP."
 msgstr "GlauxMail verbindet direkt. Kontakte mit Einladung sehen Ihre IP."
+
+msgid "Address payments only"
+msgstr "Nur Adresszahlungen"
+
+msgid "Direct sync and Nostr"
+msgstr "Synchronisierung und Nostr direkt"
+
+msgid "Custom"
+msgstr "Eigene"
+
+msgid "Reset to default"
+msgstr "Auf Standard zurücksetzen"
+
+msgid "Restore your custom routes?"
+msgstr "Eigene Verbindungen wiederherstellen?"
+
+msgid "Turn on Tor to select a routing profile."
+msgstr "Aktivieren Sie Tor, um ein Verbindungsprofil auszuwählen."
+
+msgid "If Tor stops, services wait for it. GlauxMail is paused."
+msgstr "Bei Ausfall von Tor warten die Dienste auf die Wiederverbindung. GlauxMail ist pausiert."
+
+msgid "Apply"
+msgstr "Anwenden"
+
+msgid "Chain tip"
+msgstr "Kettenspitze"
+
+msgid "Checking peers…"
+msgstr "Knoten werden geprüft…"
+
+msgid "Data only"
+msgstr "Nur Daten"
+
+msgid "Download"
+msgstr "Empfang"
+
+msgid "Downloading"
+msgstr "Empfang läuft"
+
+msgid "Headers"
+msgstr "Blockköpfe"
+
+msgid "Height"
+msgstr "Höhe"
+
+msgid "Keep connected until a replacement is ready."
+msgstr "Die Verbindung bleibt bis zum Ersatz bestehen."
+
+msgid "Low download speed"
+msgstr "Langsamer Empfang"
+
+msgid "Maximum ms"
+msgstr "Antwort bis (ms)"
+
+msgid "Minimum KiB/s"
+msgstr "Mindestens KiB/s"
+
+msgid "No connected peers."
+msgstr "Keine Knoten verbunden."
+
+msgid "Observing"
+msgstr "Messung läuft"
+
+msgid "Peer"
+msgstr "Knoten"
+
+msgid "Replace slow peers"
+msgstr "Langsame ersetzen"
+
+msgid "Response"
+msgstr "Antwortzeit"
+
+msgid "Slow response"
+msgstr "Späte Antwort"
+
+msgid "Sort"
+msgstr "Sortierung"
+
+msgid "Standing by"
+msgstr "Bereit"
+
+msgid "Sync"
+msgstr "Abgleich"
+
+msgid "The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."
+msgstr "In der letzten Minute zählt die Geschwindigkeit nur bei anhaltendem Download. Die Antwortzeit ist der Median bis zur Arbeitsmeldung nach einem Ping."
+
+msgid "Thresholds"
+msgstr "Grenzwerte"
+
+msgid "Upload"
+msgstr "Versand"
+
+msgid "Uptime"
+msgstr "Dauer"
+
+#. runtime
+msgid "Looking for replacements ·"
+msgstr "Ersatzsuche ·"
+
+#. runtime
+msgid "No persistently slow peers."
+msgstr "Keine dauerhaft langsamen Knoten."
+
+#. runtime
+msgid "Peer information is unavailable."
+msgstr "Keine Knotendaten verfügbar."
+
+#. runtime
+msgid "Peers replaced ·"
+msgstr "Knoten ersetzt ·"
+
+msgid "Map"
+msgstr "Übersicht"
+
+msgid "Routes"
+msgstr "Routen"
+
+msgid "No events"
+msgstr "Keine Ereignisse"
+
+msgid "Show addresses"
+msgstr "Adressen zeigen"
+
+msgid "Hide addresses"
+msgstr "Adressen verbergen"
+
+#. runtime
+msgid "In progress"
+msgstr "Läuft"
+
+#. runtime
+msgid "Address payments"
+msgstr "Adresszahlungen"
+
+#. runtime
+msgid "Ready"
+msgstr "Bereit"
+
+msgid "Add or edit bridges"
+msgstr "Brücken hinzufügen oder bearbeiten"
+
+msgid "Address hidden"
+msgstr "Adresse verborgen"
+
+msgid "Answered"
+msgstr "Geantwortet"
+
+msgid "Built-in bridges"
+msgstr "Integrierte Brücken"
+
+msgid "Defaults"
+msgstr "Standard"
+
+msgid "Make first"
+msgstr "Priorisieren"
+
+msgid "No bridge"
+msgstr "Ohne Brücke"
+
+msgid "No reply"
+msgstr "Keine Antwort"
+
+msgid "Not checked"
+msgstr "Ungeprüft"
+
+msgid "Selecting one bridge restricts the check to it. To keep the whole list, leave the choice to Tor."
+msgstr "Die Auswahl einer Brücke begrenzt die Prüfung auf diese. Für die ganze Liste überlassen Sie Tor die Wahl."
+
+msgid "Tor chooses from the built-in bridges. Select one to use it exclusively."
+msgstr "Tor wählt eine integrierte Brücke. Wählen Sie eine zur ausschließlichen Nutzung."
+
+msgid "Up to five relays per role. Number 1 has priority."
+msgstr "Bis zu fünf Relays je Rolle. Nummer 1 hat Vorrang."
+
+msgid "Use only this bridge"
+msgstr "Nur diese Brücke"
+
+msgid "ms"
+msgstr "ms"
+
+#. runtime
+msgid " · Tor selects the bridge"
+msgstr " · Tor wählt die Brücke"
+
+#. runtime
+msgid " · stability check {} s"
+msgstr " · Stabilitätsprüfung {} s"
+
+#. runtime
+msgid "Active relays saved. Could not save the disabled list."
+msgstr "Aktive Relays gespeichert. Inaktive konnten nicht gespeichert werden."
+
+#. runtime
+msgid "Assign each enabled relay a role. Keep at least one relay per role."
+msgstr "Weisen Sie jedem aktiven Relay eine Rolle zu. Jede Rolle benötigt mindestens ein Relay."
+
+#. runtime
+msgid "Checking WSS directly…"
+msgstr "WSS wird direkt geprüft…"
+
+#. runtime
+msgid "Checking WSS over Tor…"
+msgstr "WSS wird über Tor geprüft…"
+
+#. runtime
+msgid "Enter a unique wss:// address."
+msgstr "Geben Sie eine eindeutige wss://-Adresse ein."
+
+#. runtime
+msgid "Relay check failed."
+msgstr "Relay-Prüfung fehlgeschlagen."
+
+#. runtime
+msgid "Remove a relay before adding another."
+msgstr "Entfernen Sie zuerst ein Relay."
+
+#. runtime
+msgid "Up to five relays per role."
+msgstr "Höchstens fünf Relays je Rolle."
+
+#. runtime
+msgid "WSS handshake time"
+msgstr "Dauer des WSS-Verbindungsaufbaus"
+
+#. runtime
+msgid "Wait for Nostr to connect."
+msgstr "Warten Sie auf die Nostr-Verbindung."
+
+msgid "Try this bridge first, then the full list if it fails."
+msgstr "Zuerst diese Brücke, bei Ausfall die ganze Liste."
+
+#. runtime
+msgid "Check the bridge line."
+msgstr "Prüfen Sie die Brückenzeile."
+
+#. runtime
+msgid "Grin via Tor · {} ms"
+msgstr "Grin über Tor · {} ms"
+
+#. runtime
+msgid "No Grin node replied."
+msgstr "Kein Grin-Knoten hat geantwortet."
+
+msgid "Check the selected route before continuing."
+msgstr "Die aktuelle Route weicht von der Auswahl ab. Prüfen Sie die Einstellungen."
+
+msgid "Exchange contacts"
+msgstr "Kontakte austauschen"
+
+msgid "For two-way delivery, add each other. Check the public key with the person first. Your card is only shared when you choose to share it."
+msgstr "Fügt euch gegenseitig als Kontakte hinzu, damit Nachrichten in beiden Richtungen ankommen. Gleiche zuerst den öffentlichen Schlüssel mit der Person ab. Du entscheidest, wem du deine Kontaktkarte zeigst."
+
+msgid "No new members to add."
+msgstr "Keine neuen Mitglieder zum Hinzufügen."
+
+msgid "Activity settings"
+msgstr "Aktivitätseinstellungen"
+
+msgid "Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."
+msgstr "Beide Optionen senden deinen Namen und Nostr-Schlüssel. Sende deine Grin-Adresse mit, um nach der Annahme die Phrase zu vergleichen."
+
+msgid "Send with my Grin address"
+msgstr "Mit Grin-Adresse senden"
+
+msgid "Chat only, no address"
+msgstr "Nur Chat, ohne Adresse"
+
+msgid "Tor profile"
+msgstr "Tor-Profil"
+
+msgid "All checks"
+msgstr "Alle Prüfungen"
+
+msgid "Check relays"
+msgstr "Relays prüfen"
+
+msgid "Connect to Tor"
+msgstr "Mit Tor verbinden"
+
+msgid "All events"
+msgstr "Alle Ereignisse"
+
+msgid "KiB/s"
+msgstr "KiB/s"
+
+msgid "Automatically"
+msgstr "Automatisch"
+
+msgid "Choose manually"
+msgstr "Manuell auswählen"
+
+msgid "Connect directly to Tor"
+msgstr "Direkt mit Tor verbinden"
+
+msgid "Automatic selection"
+msgstr "Automatische Auswahl"
+
+msgid "Export"
+msgstr "Exportieren"
+
+msgid "Add relay"
+msgstr "Relay hinzufügen"
+
+msgid "Advanced settings"
+msgstr "Erweiterte Einstellungen"
+
+msgid "Saved and new bridges"
+msgstr "Gespeicherte und neue Brücken"
+
+msgid "Grin peers"
+msgstr "Grin-Peers"
+
+msgid "More events"
+msgstr "Weitere Ereignisse"
+
+msgid "Session logs"
+msgstr "Sitzungsprotokoll"
+
+msgid "Check Tor"
+msgstr "Tor prüfen"
+
+msgid "Payments via relay"
+msgstr "Zahlungen"
+
+msgid "Chats"
+msgstr "Chats"
+
+msgid "These settings apply to services using Tor."
+msgstr "Diese Einstellungen gelten für Dienste über Tor."
+
+msgid "Other connections"
+msgstr "Weitere Verbindungen"
+
+msgid "Hide personal data"
+msgstr "Persönliche Daten ausblenden"
+
+msgid "Show personal data"
+msgstr "Persönliche Daten anzeigen"
+
+msgid "Personal data hidden"
+msgstr "Persönliche Daten ausgeblendet"
+
+msgid "The wallet stays unlocked. Other windows are covered too."
+msgstr "Die Wallet bleibt entsperrt. Die anderen Fenster sind ebenfalls abgedeckt."
+
+msgid "Verified"
+msgstr "Geprüft"
+
+msgid "Not verified"
+msgstr "Nicht geprüft"
+
+msgid "Payment diagnostics"
+msgstr "Zahlungsdiagnose"
+
+msgid "Cancelled. Check the history before starting again."
+msgstr "Abgebrochen. Vor dem Neustart Verlauf prüfen."
+
+msgid "Wait for the wallet to finish checking the chain."
+msgstr "Warten Sie, bis die Kette geprüft ist."
+
+msgid "Recorded on chain. No further action needed."
+msgstr "In der Blockchain erfasst. Kein Handlungsbedarf."
+
+msgid "Check the chain and confirm with the other party before repeating this payment."
+msgstr "Vor einer Wiederholung in der Kette und bei der Gegenpartei nachfragen."
+
+msgid "Reply received. Review and sign it in the wallet."
+msgstr "Antwort erhalten. Prüfen und in der Wallet signieren."
+
+msgid "Reply received. Keep the wallet unlocked for signing."
+msgstr "Antwort erhalten. Wallet bis zur Signatur entsperrt lassen."
+
+msgid "Check Tor, then retry the same payment or share its Slatepack."
+msgstr "Tor prüfen. Dieselbe Zahlung erneut senden oder Slatepack teilen."
+
+msgid "Delivery acknowledged. Waiting for the recipient to reply."
+msgstr "Zustellung bestätigt. Warten auf die Antwort des Empfängers."
+
+msgid "Waiting for delivery confirmation. Check the connection."
+msgstr "Warten auf die Zustellbestätigung. Prüfen Sie die Verbindung."
+
+msgid "Waiting for a reply. For manual payments, exchange Slatepacks with the recipient."
+msgstr "Warten auf Antwort. Bei manueller Zahlung Slatepacks austauschen."
+
+msgid "Make sure the invoice issuer has your signed reply."
+msgstr "Prüfen Sie, ob der Rechnungssteller Ihre signierte Antwort hat."
+
+msgid "A node accepted the transaction. Wait for inclusion in a block."
+msgstr "Ein Knoten hat die Transaktion angenommen. Auf Block warten."
+
+msgid "No broadcast receipt yet. Check connectivity before taking further action."
+msgstr "Noch keine Sendebestätigung. Verbindung prüfen."
+
+msgid "In a block. Wait for the wallet to confirm receipt."
+msgstr "Im Block. Eingangsbestätigung abwarten."
+
+msgid "Tracking stopped. A later payment may still appear during sync."
+msgstr "Warten beendet. Eine spätere Zahlung kann beim Abgleich erscheinen."
+
+msgid "Check the invoice reply and keep the wallet unlocked until completion."
+msgstr "Antwort auf Rechnung prüfen. Wallet bis zum Abschluss entsperrt lassen."
+
+msgid "Reply saved. For a manual payment, return that reply to the sender."
+msgstr "Antwort gespeichert. Bei manueller Zahlung an den Absender zurückgeben."
+
+msgid "No block yet. Check with the sender if the payment is delayed."
+msgstr "Noch kein Block. Bei Verzögerung beim Absender nachfragen."
+
+msgid "Output found on chain. No matching payment record in this wallet."
+msgstr "Ausgang in der Kette gefunden. Kein passender Zahlungseintrag."
+
+msgid "Total spent in this block. Check the wallet that made the payment for details."
+msgstr "Summe der Ausgaben im Block. Details in der sendenden Wallet prüfen."
+
+msgid "Service ready"
+msgstr "Dienst bereit"
+
+msgid "Feed loaded"
+msgstr "Feed geladen"
+
+msgid "Markets loaded"
+msgstr "Märkte geladen"
+
+msgid "UDP ready"
+msgstr "UDP bereit"
+
+msgid "Configured"
+msgstr "Eingerichtet"
+
+msgid "Answered earlier"
+msgstr "Antwort bei letzter Prüfung"
+
+msgid "Aurora"
+msgstr "Polarlicht"

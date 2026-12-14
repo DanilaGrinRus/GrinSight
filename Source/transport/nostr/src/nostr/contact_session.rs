@@ -11,6 +11,16 @@ use super::{protocol, tor_transport, verified_unwrap::unwrap_from_contact};
 
 pub mod invitations;
 
+/// For the explicit direct route only. No signer, subscription or relay redirects.
+pub async fn measure_direct_wss(url: &Url, budget: Duration) -> bool {
+    let Ok((host, port)) = tor_transport::destination(url, budget) else { return false };
+    if host.trim_end_matches('.').ends_with(".onion") || host.trim_end_matches('.') == "localhost" { return false; }
+    tokio::time::timeout(budget, async {
+        let stream = tokio::net::TcpStream::connect((host, port)).await.ok()?;
+        tokio_tungstenite::client_async_tls_with_config(url.as_str(), stream, None, None).await.ok()
+    }).await.is_ok_and(|v| v.is_some())
+}
+
 const MAX_WAIT: Duration = Duration::from_secs(120);
 const DELIVERY_TTL_SECS: u64 = 15 * 60;
 /// Longest delivery window a message may ask for: a week.

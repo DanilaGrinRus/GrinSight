@@ -292,8 +292,9 @@ impl Glaux {
     }
 
     fn allowed_with(&self, beside: bool) -> bool {
-        self.connection.as_ref().and_then(|connection| connection.way())
-            .is_none_or(|way| way == crate::connection::Way::Direct || (way.uses_tor() && beside))
+        self.connection.as_ref().and_then(|connection| connection.route()).is_none_or(|route| {
+            route.way == crate::connection::Way::Direct || (route.way.uses_tor() && !route.all_tor() && beside)
+        })
     }
 
     fn refresh_offline_inbox(&mut self) {
@@ -1119,6 +1120,10 @@ mod invitation_tests {
         assert!(!a.may_connect());
         gate.replace_route(Route::tor(Way::Tor, String::new(), 2, None).checked()?);
         assert!(a.may_connect());
+        let custom = gate.route().checked()?;
+        gate.replace_route(custom.select_profile(crate::connection::RouteProfile::AllTor, 3, 10).checked()?);
+        assert!(!a.may_connect());
+        gate.replace_route(custom);
         a.configure(false, "", "")?;
         assert!(!a.may_connect());
         assert!(a.configure_listener(true, "bad", "", Some(true)).is_err());

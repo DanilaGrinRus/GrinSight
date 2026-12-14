@@ -408,13 +408,13 @@ impl Service {
         if route.way == Way::Pending {
             return None;
         }
-        if self.direct_only.allowed() {
+        if !route.all_tor() && self.direct_only.allowed() {
             return Some(Path::Direct);
         }
-        if route.way.uses_tor() {
+        if route.modules_direct() {
+            self.direct_grant.allowed().then_some(Path::Direct)
+        } else if route.way.uses_tor() {
             Some(Path::Tor(route.bridges))
-        } else if route.way == Way::Direct && self.direct_grant.allowed() {
-            Some(Path::Direct)
         } else {
             None
         }
@@ -452,7 +452,7 @@ impl Service {
     }
 
     fn direct_consent_missing(&self) -> bool {
-        !self.direct_grant.allowed() && !self.direct_only.allowed() && self.tor.way() == Some(Way::Direct)
+        !self.direct_grant.allowed() && !self.direct_only.allowed() && self.tor.route().is_some_and(|route| route.modules_direct())
     }
 
     fn connection(&mut self) {
@@ -1570,6 +1570,10 @@ mod status_tests {
             assert!(service.route().is_none());
             places.tor.replace_route(Route::tor(Way::Tor, String::new(), 3, None).checked()?);
             assert!(service.route() == Some(Path::Direct));
+            let custom = places.tor.route().checked()?;
+            places.tor.replace_route(custom.select_profile(crate::connection::RouteProfile::AllTor, 4, 10).checked()?);
+            assert!(matches!(service.route(), Some(Path::Tor(_))));
+            places.tor.replace_route(custom);
             service.active_route = Some(Path::Direct);
             service.configure(&json!({"enabled":true, "confirmed":true, (stop):false}))
                 .map_err(|e| e.kind)?;

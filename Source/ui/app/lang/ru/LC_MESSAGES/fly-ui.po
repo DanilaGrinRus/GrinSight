@@ -3942,15 +3942,6 @@ msgstr "Как кошельку выходить в сеть?"
 msgid "Everything through Tor"
 msgstr "Всё через Tor"
 
-msgid "recommended"
-msgstr "рекомендую"
-
-msgid "Everything directly"
-msgstr "Всё напрямую"
-
-msgid "faster; nodes see your IP"
-msgstr "быстрее; ноды видят твой IP"
-
 msgid "Choose by service"
 msgstr "Выбрать по службам"
 
@@ -4507,7 +4498,7 @@ msgid "Relays"
 msgstr "Релеи"
 
 msgid "Network center"
-msgstr "Центр сети"
+msgstr "Центр связи"
 
 msgid "How the wallet goes online"
 msgstr "Как кошелёк выходит в сеть"
@@ -4569,14 +4560,8 @@ msgstr "Участники и название"
 msgid "Save and tell the members"
 msgstr "Сохранить и сообщить участникам"
 
-msgid "not in this build"
-msgstr "нет в этой сборке"
-
 msgid "Leave the group"
 msgstr "Покинуть группу"
-
-msgid "I2P: being made"
-msgstr "I2P: в работе"
 
 msgid "Leave"
 msgstr "Покинуть"
@@ -4743,12 +4728,6 @@ msgstr "Заблокированные"
 msgid "No incoming requests"
 msgstr "Нет входящих запросов"
 
-msgid "Your name and Nostr key will be sent. Chat starts after acceptance."
-msgstr "Будут отправлены ваше имя и ключ Nostr. Общение начнётся после принятия запроса."
-
-msgid "Share my Grin address"
-msgstr "Передать мой адрес Grin"
-
 msgid "Message (up to 200 characters)"
 msgstr "Сообщение (до 200 символов)"
 
@@ -4847,3 +4826,360 @@ msgstr "Отправка транзакций в сеть и платежи по
 
 msgid "GlauxMail connects directly. Contacts with an invitation can see your IP."
 msgstr "GlauxMail соединяет кошельки напрямую. Контакты с приглашением видят ваш IP."
+
+msgid "Address payments only"
+msgstr "Только платежи по адресу"
+
+msgid "Direct sync and Nostr"
+msgstr "Синхронизация и Nostr напрямую"
+
+msgid "Custom"
+msgstr "Свой"
+
+msgid "Reset to default"
+msgstr "Сбросить по умолчанию"
+
+msgid "Restore your custom routes?"
+msgstr "Восстановить свои маршруты?"
+
+msgid "Turn on Tor to select a routing profile."
+msgstr "Включите Tor, чтобы выбрать профиль маршрутизации."
+
+msgid "If Tor stops, services wait for it. GlauxMail is paused."
+msgstr "При сбое службы ждут восстановления Tor. GlauxMail приостановлен."
+
+msgid "Apply"
+msgstr "Применить"
+
+msgid "Chain tip"
+msgstr "Вершина цепи"
+
+msgid "Checking peers…"
+msgstr "Проверяем узлы…"
+
+msgid "Data only"
+msgstr "Только данные"
+
+msgid "Download"
+msgstr "Приём"
+
+msgid "Downloading"
+msgstr "Загружаем"
+
+msgid "Headers"
+msgstr "Заголовки"
+
+msgid "Height"
+msgstr "Высота"
+
+msgid "Keep connected until a replacement is ready."
+msgstr "Сохраним соединение, пока не найдём замену."
+
+msgid "Low download speed"
+msgstr "Медленный приём"
+
+msgid "Maximum ms"
+msgstr "Отклик до, мс"
+
+msgid "Minimum KiB/s"
+msgstr "Приём от, КиБ/с"
+
+msgid "No connected peers."
+msgstr "Нет подключённых узлов."
+
+msgid "Observing"
+msgstr "Идёт замер"
+
+msgid "Peer"
+msgstr "Узел"
+
+msgid "Replace slow peers"
+msgstr "Сбросить медленных"
+
+msgid "Response"
+msgstr "Отклик"
+
+msgid "Slow response"
+msgstr "Долгий отклик"
+
+msgid "Sort"
+msgstr "Порядок"
+
+msgid "Standing by"
+msgstr "На связи"
+
+msgid "Sync"
+msgstr "Синхронизация"
+
+msgid "The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."
+msgstr "За последнюю минуту учитываем скорость только при длительной загрузке. Отклик — медианное время до сообщения о работе цепи после пинга."
+
+msgid "Thresholds"
+msgstr "Пороги"
+
+msgid "Upload"
+msgstr "Отдача"
+
+msgid "Uptime"
+msgstr "Время связи"
+
+msgid "Nodes"
+msgstr "Узлы"
+
+msgid "Map"
+msgstr "Схема"
+
+msgid "Routes"
+msgstr "Маршруты"
+
+msgid "No events"
+msgstr "Событий пока нет"
+
+msgid "Show addresses"
+msgstr "Показать адреса"
+
+msgid "Hide addresses"
+msgstr "Скрыть адреса"
+
+msgid "Add or edit bridges"
+msgstr "Добавить или изменить мосты"
+
+msgid "Address hidden"
+msgstr "Адрес скрыт"
+
+msgid "Answered"
+msgstr "Ответил"
+
+msgid "Built-in bridges"
+msgstr "Встроенные мосты"
+
+msgid "Defaults"
+msgstr "Стандартные"
+
+msgid "Make first"
+msgstr "Сделать первым"
+
+msgid "No bridge"
+msgstr "Без моста"
+
+msgid "No reply"
+msgstr "Нет ответа"
+
+msgid "Not checked"
+msgstr "Не проверен"
+
+msgid "Selecting one bridge restricts the check to it. To keep the whole list, leave the choice to Tor."
+msgstr "При выборе одного моста проверяется и сохраняется только он. Чтобы оставить весь список, доверьте выбор Tor."
+
+msgid "Tor chooses from the built-in bridges. Select one to use it exclusively."
+msgstr "Tor выбирает один из встроенных мостов. Можно указать единственный мост вручную."
+
+msgid "Up to five relays per role. Number 1 has priority."
+msgstr "До пяти релеев для каждой роли. Первым используется № 1."
+
+msgid "Use only this bridge"
+msgstr "Только этот мост"
+
+msgid "ms"
+msgstr "мс"
+
+msgid "Ready"
+msgstr "Готово"
+
+msgid "Try this bridge first, then the full list if it fails."
+msgstr "Сначала этот мост, при сбое — весь список."
+
+msgid "Check the selected route before continuing."
+msgstr "Фактический маршрут отличается от выбранного. Проверьте настройки."
+
+msgid "Address payments"
+msgstr "Платежи по адресу"
+
+msgid "Exchange contacts"
+msgstr "Обменяться контактами"
+
+msgid "For two-way delivery, add each other. Check the public key with the person first. Your card is only shared when you choose to share it."
+msgstr "Чтобы получать сообщения друг друга, добавьте друг друга в контакты. Сначала сверьте открытый ключ с собеседником. Вы сами решаете, кому показать свою визитку."
+
+msgid "No new members to add."
+msgstr "Все участники уже в контактах."
+
+msgid "Activity settings"
+msgstr "Настройки активности"
+
+msgid "Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."
+msgstr "В обоих случаях собеседник получит ваше имя и ключ Nostr. Для сверки фразы после принятия запроса добавьте свой адрес Grin."
+
+msgid "Send with my Grin address"
+msgstr "Отправить с адресом Grin"
+
+msgid "Chat only, no address"
+msgstr "Только чат, без адреса"
+
+msgid "Tor profile"
+msgstr "Профиль Tor"
+
+msgid "All checks"
+msgstr "Все проверки"
+
+msgid "Check relays"
+msgstr "Проверить релеи"
+
+msgid "Connect to Tor"
+msgstr "Как подключаться к Tor"
+
+msgid "All events"
+msgstr "Все события"
+
+msgid "KiB/s"
+msgstr "КиБ/с"
+
+msgid "Automatically"
+msgstr "Автоматически"
+
+msgid "Choose manually"
+msgstr "Выбрать вручную"
+
+msgid "Connect directly to Tor"
+msgstr "Прямой вход в сеть Tor"
+
+msgid "Automatic selection"
+msgstr "Автоматический подбор"
+
+msgid "Export"
+msgstr "Экспорт"
+
+msgid "Add relay"
+msgstr "Добавить релей"
+
+msgid "Advanced settings"
+msgstr "Дополнительные настройки"
+
+msgid "Saved and new bridges"
+msgstr "Сохранённые и новые мосты"
+
+msgid "Grin peers"
+msgstr "Список пиров Grin"
+
+msgid "More events"
+msgstr "Ещё события"
+
+msgid "Session logs"
+msgstr "Логи сеанса"
+
+msgid "Check Tor"
+msgstr "Проверить Tor"
+
+msgid "Payments via relay"
+msgstr "Платежи"
+
+msgid "Chats"
+msgstr "Чаты"
+
+msgid "These settings apply to services using Tor."
+msgstr "Настройки действуют на службы, для которых выбран Tor."
+
+msgid "Other connections"
+msgstr "Другие подключения"
+
+msgid "Hide personal data"
+msgstr "Скрыть личные данные"
+
+msgid "Show personal data"
+msgstr "Показать личные данные"
+
+msgid "Personal data hidden"
+msgstr "Личные данные скрыты"
+
+msgid "The wallet stays unlocked. Other windows are covered too."
+msgstr "Кошелёк остаётся открытым. Данные скрыты и в других окнах GrinSight."
+
+msgid "Verified"
+msgstr "Проверено"
+
+msgid "Not verified"
+msgstr "Не проверено"
+
+msgid "Payment diagnostics"
+msgstr "Диагностика платежа"
+
+msgid "Cancelled. Check the history before starting again."
+msgstr "Отменено. Перед новой операцией проверьте историю."
+
+msgid "Wait for the wallet to finish checking the chain."
+msgstr "Дождитесь, пока кошелёк закончит проверку цепи."
+
+msgid "Recorded on chain. No further action needed."
+msgstr "Операция в цепи. Больше ничего делать не нужно."
+
+msgid "Check the chain and confirm with the other party before repeating this payment."
+msgstr "Перед повтором проверьте платёж в цепи и уточните результат у второй стороны."
+
+msgid "Reply received. Review and sign it in the wallet."
+msgstr "Ответ получен. Проверьте его и подпишите в кошельке."
+
+msgid "Reply received. Keep the wallet unlocked for signing."
+msgstr "Ответ получен. До подписания оставьте кошелёк разблокированным."
+
+msgid "Check Tor, then retry the same payment or share its Slatepack."
+msgstr "Проверьте Tor. Повторите отправку этой же операции или передайте её Slatepack."
+
+msgid "Delivery acknowledged. Waiting for the recipient to reply."
+msgstr "Доставка подтверждена. Ждём ответа получателя."
+
+msgid "Waiting for delivery confirmation. Check the connection."
+msgstr "Ждём подтверждения доставки. Проверьте подключение."
+
+msgid "Waiting for a reply. For manual payments, exchange Slatepacks with the recipient."
+msgstr "Ждём ответ. При ручном переводе обменяйтесь Slatepack с получателем."
+
+msgid "Make sure the invoice issuer has your signed reply."
+msgstr "Убедитесь, что автор счёта получил ваш подписанный ответ."
+
+msgid "A node accepted the transaction. Wait for inclusion in a block."
+msgstr "Узел принял транзакцию. Ждём включения в блок."
+
+msgid "No broadcast receipt yet. Check connectivity before taking further action."
+msgstr "Подтверждения отправки в сеть пока нет. Проверьте связь."
+
+msgid "In a block. Wait for the wallet to confirm receipt."
+msgstr "Платёж в блоке. Дождитесь подтверждения зачисления."
+
+msgid "Tracking stopped. A later payment may still appear during sync."
+msgstr "Ожидание прекращено. Если платёж придёт позже, он может появиться при синхронизации."
+
+msgid "Check the invoice reply and keep the wallet unlocked until completion."
+msgstr "Проверьте ответ на счёт. Оставьте кошелёк разблокированным до завершения."
+
+msgid "Reply saved. For a manual payment, return that reply to the sender."
+msgstr "Ответ сохранён. При ручном переводе передайте его отправителю."
+
+msgid "No block yet. Check with the sender if the payment is delayed."
+msgstr "Блок пока не найден. Если перевод задерживается, уточните статус у отправителя."
+
+msgid "Output found on chain. No matching payment record in this wallet."
+msgstr "Выход найден в цепи. В кошельке нет соответствующей записи о платеже."
+
+msgid "Total spent in this block. Check the wallet that made the payment for details."
+msgstr "Это сумма потраченных выходов в блоке. Подробности ищите в кошельке, с которого платили."
+
+msgid "Service ready"
+msgstr "Служба готова"
+
+msgid "Feed loaded"
+msgstr "Лента загружена"
+
+msgid "Markets loaded"
+msgstr "Рынки загружены"
+
+msgid "UDP ready"
+msgstr "UDP готов"
+
+msgid "Configured"
+msgstr "Настроено"
+
+msgid "Answered earlier"
+msgstr "Отвечал ранее"
+
+msgid "Aurora"
+msgstr "Сияние"

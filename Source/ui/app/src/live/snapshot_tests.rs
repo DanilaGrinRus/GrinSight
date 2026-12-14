@@ -330,6 +330,41 @@ fn new_messages_are_counted_from_what_was_seen() {
 }
 
 #[test]
+fn external_spend_details_follow_the_same_block_across_history_polls() -> Result<(), Box<dyn std::error::Error>> {
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    app.set_page(1);
+    let poll = |spent_elsewhere| apply_view::apply_with_history_cutoff(&app, View {
+        history_loaded: true,
+        history_tip: Some(120),
+        spent_elsewhere,
+        ..Default::default()
+    }, 0);
+    let spend: (u64, u64, u64) = (105, 1_230_000_000, 1);
+    let other = (spend.0 + 1, spend.1, spend.2);
+    poll(vec![spend]);
+    app.set_op_detail(0);
+    poll(vec![spend]);
+    assert_eq!(app.get_op_detail(), 0);
+    poll(vec![spend, other]);
+    assert_eq!(app.get_op_detail(), 1);
+    apply_view::apply_with_history_cutoff(&app, View::default(), 0);
+    assert_eq!(app.get_op_detail(), 1, "temporary history failure uses the cached row");
+    poll(vec![other]);
+    assert_eq!(app.get_op_detail(), -1, "same amount in another block is not this row");
+    for revised in [(spend.0, spend.1 + 1, spend.2), (spend.0, spend.1, spend.2 + 1)] {
+        poll(vec![spend]);
+        app.set_op_detail(0);
+        poll(vec![revised]);
+        assert_eq!(app.get_op_detail(), -1, "the block total has changed");
+    }
+    Ok(())
+}
+
+#[test]
 fn wallet_switch_forgets_notices_and_pending_publication() -> Result<(), Box<dyn std::error::Error>> {
     let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
         slint::platform::software_renderer::RepaintBufferType::NewBuffer,
@@ -593,8 +628,9 @@ fn embedded_chat_shows_confirmed_payment_on_the_same_refresh() -> Result<(), Box
         });
         let lines = app.get_chat_lines();
         let mut payments = lines.iter().filter(|line| line.kind == 1);
-        assert!(payments.next().is_some_and(|line| line.mine && !line.warn && line.text.contains("0.5")));
+        // Received at t=1, before the send, even though it confirmed later.
         assert!(payments.next().is_some_and(|line| !line.mine && !line.warn && line.text.contains("0.25")));
+        assert!(payments.next().is_some_and(|line| line.mine && !line.warn && line.text.contains("0.5")));
         assert!(payments.next().is_none(), "refreshing again must not duplicate either payment");
     }
     Ok(())
@@ -636,7 +672,7 @@ fn payments_and_days_stand_among_the_messages() {
     let pays = all.get("k").cloned().unwrap_or_default();
     assert_eq!(pays.iter().map(|p| p.incoming).collect::<Vec<_>>(), [false, true, true], "the one let go is not shown");
     let in_block = pays.get(1).cloned().unwrap_or_default();
-    assert_eq!((in_block.at, in_block.warn), (now - 5 * 60, false), "its block gives its time");
+    assert_eq!((in_block.at, in_block.warn), (now - 5_000, false), "confirmation preserves the time we answered");
     assert!(in_block.text.contains("1.25"), "{}", in_block.text);
     let auto = pays.get(2).cloned().unwrap_or_default();
     assert_eq!((auto.at, auto.warn, auto.state.as_str()), (now - 30, false, tr("accepted automatically", "принят автоматически")));
@@ -644,7 +680,44 @@ fn payments_and_days_stand_among_the_messages() {
     assert!(!all.contains_key(""));
     let view = chat_view(&lines, &pays, now, false);
     let sides: Vec<(i32, bool)> = view.iter().filter(|l| l.kind == 1).map(|l| (l.kind, l.mine)).collect();
-    assert_eq!(sides, [(1, true), (1, false), (1, false)], "sent is mine, received is theirs");
+    assert_eq!(sides, [(1, false), (1, true), (1, false)], "sent is mine, received is theirs");
+}
+
+#[test]
+fn payment_status_changes_do_not_reorder_the_open_conversation() {
+    let now = 1_800_000_000;
+    let sent = |op: &str| SendRow {
+        op: op.into(), to: Some("contact".into()), state: "prepared".into(),
+        made: Some(100), amount: 500_000_000, ..Default::default()
+    };
+    let received = [ReceivedRow {
+        slate_id: "a".into(), from: "contact".into(), value: 500_000_000, at: now - 15, auto: false,
+    }];
+    let lines: Vec<Said> = vec![
+        (false, now - 10, "before".into(), String::new()),
+        (true, now + 10, "after".into(), String::new()),
+    ];
+    let mut old = plaques(&[sent("a"), sent("b")], Some(100), now);
+    received_plaques(&mut old, &received, &[], Some(100), 10, false, now);
+    keep_chat_positions(&mut old, &Default::default());
+    let mut confirmed = sent("a");
+    confirmed.kernel_height = Some(101);
+    confirmed.state = "confirmed".into();
+    let mut next = plaques(&[sent("b"), confirmed], Some(104), now + 30);
+    let incoming = [IncomingRow { slate_id: "a".into(), kernel_height: Some(103), ..Default::default() }];
+    received_plaques(&mut next, &received, &incoming, Some(104), 10, false, now + 30);
+    keep_chat_positions(&mut next, &old);
+    let previous = old.get("contact").cloned().unwrap_or_default();
+    let current = next.get("contact").cloned().unwrap_or_default();
+    assert_eq!(current.iter().map(|p| (p.id.as_str(), p.at, p.warn)).collect::<Vec<_>>(),
+        [("a", now - 15, false), ("a", now, false), ("b", now, true)]);
+    let order = |payments: &[Plaque], clock| chat_view(&lines, payments, clock, false).into_iter()
+        .map(|l| (l.kind, l.mine, l.text, l.when)).collect::<Vec<_>>();
+    assert_eq!(order(&previous, now), order(&current, now + 30));
+    let mut rollback = plaques(&[sent("a"), sent("b")], None, now + 90);
+    received_plaques(&mut rollback, &received, &[], None, 10, true, now + 90);
+    keep_chat_positions(&mut rollback, &next);
+    assert_eq!(rollback, old);
 }
 
 /// Completed and pending replacements from older wallets remain readable in history.

@@ -1834,6 +1834,8 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
         app.global::<crate::ui::Gauge>().set_shown(true);
         screen.paint(width);
+        screen.window.set_size(PhysicalSize::new(width.into(), if width == 360 { 850 } else { 900 }));
+        screen.paint(width);
         // the main screen has no connection card, and no bridges button of its own
         assert!(element(&app, "Dashboard::network-overview").is_err());
         assert!(button(&app, "Tor bridges").is_err());
@@ -1847,15 +1849,184 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         button(&app, way)?.invoke_accessible_default_action();
         screen.paint(width);
         element(&app, "Dashboard::connection-window")?;
-        let selected = Rc::new(Cell::new(false));
-        let observed = selected.clone();
-        app.on_open_tor(move || observed.set(true));
-        button(&app, "Tor bridges")?.invoke_accessible_default_action();
-        assert!(selected.get());
-        button(&app, "Nostr relays")?;
+        crate::set_language(&app, "ru");
+        crate::event_log::wire(&app);
+        let facts = crate::sync::Facts::default();
+        let journal = app.global::<crate::ui::BearJournal>();
+        app.set_sync_stages(crate::model(vec![crate::ui::SyncRow {
+            label: "Grin".into(), value: "private.example".into(), tone: 2,
+        }]));
+        crate::event_log::observe_network(&app, &facts);
+        let original = journal.get_text();
+        crate::event_log::observe_network(&app, &facts);
+        assert_eq!(journal.get_text(), original);
+        journal.invoke_select(1);
+        let export = crate::export::prepare("network", &journal.get_text()).ok_or("no journal")?;
+        assert_eq!(export.name, "grinsight-network.txt");
+        let safe = std::str::from_utf8(&export.bytes)?;
+        assert!(safe.contains("Grin") && safe.contains("UTC"));
+        assert!(!safe.contains("private.example") && !safe.contains(ADDRESS));
+        journal.invoke_select(2);
+        assert!(!journal.get_text().contains("Grin"));
+        journal.invoke_select(3);
+        assert!(journal.get_text().contains("Grin"));
+        journal.invoke_select(0);
+        app.set_sync_stages(crate::model(Vec::new()));
+        crate::set_language(&app, "en");
+        let check = app.global::<crate::ui::ConnectionCheck>();
+        check.set_available(true);
+        check.set_uses_tor(true);
+        check.set_route_profile(2);
+        check.set_nostr_direct(true);
+        let lamps = app.global::<crate::ui::Lamps>();
+        lamps.set_tor("Tor".into());
+        lamps.set_tor_tone(1);
+        lamps.set_nostr_configured("direct".into());
+        lamps.set_nostr_route("direct".into());
+        lamps.set_chain_running(true);
+        lamps.set_chain_verified(true);
+        lamps.set_nostr("3 / 3".into());
+        lamps.set_nostr_tone(1);
+        app.set_addr_tone(1);
+        app.set_network("Testnet".into());
+        app.set_verified_good(true);
+        app.set_verified("4 146 809".into());
+        app.set_sync_stages(crate::model(["Заголовки", "Состояние", "Блоки", "Вершина", "Кошелёк"]
+            .into_iter().map(|label| crate::ui::SyncRow { label: label.into(), value: "OK".into(), tone: 1 }).collect()));
+        app.global::<crate::ui::Theme>().set_tint(crate::ui::Tint::Honey);
+        let market = app.global::<crate::ui::Marketplace>();
+        market.set_board_available(true);
+        market.set_board_enabled(true);
+        market.set_board_phase("ready".into());
+        market.set_board_route("direct".into());
+        market.set_feed_state("ready".into());
+        market.set_exchange_available(true);
+        market.set_exchange_enabled(true);
+        market.set_exchange_ready(true);
+        market.set_exchange_route("direct".into());
+        if width == 1280 {
+            screen.window.set_size(PhysicalSize::new(width.into(), 620));
+        }
+        screen.paint(width);
+        let settings = element(&app, if width == 360 { "Sections::compact-setup" } else { "CenterHeader::wide-setup" })?;
+        let header_y = settings.absolute_position().y;
+        assert!(header_y >= 0. && header_y < 180.);
+        let footer = button(&app, "All checks")?;
+        assert!(footer.absolute_position().y + footer.size().height <= if width == 1280 { 620. } else { 850. } + 1.);
+        if width == 1280 {
+            let map = element(&app, "Dashboard::center-map")?;
+            assert!(map.absolute_position().y + map.size().height <= footer.absolute_position().y);
+        }
+        button(&app, "Show addresses")?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "Hide addresses")?.invoke_accessible_default_action();
+        screen.paint(width);
+        footer.invoke_accessible_default_action();
+        screen.paint(width);
+        assert!(element(&app, "Dashboard::center-map").is_err());
+        button(&app, "Back")?.invoke_accessible_default_action();
+        screen.paint(width);
+        element(&app, "Dashboard::center-map")?;
+        let change = Rc::new(Cell::new(None));
+        let report = change.clone();
+        check.on_set_route_profile(move |id| report.set(Some(id)));
+        button(&app, "Sync · Direct")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(change.get(), None);
+        button(&app, "Cancel")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(change.get(), None);
+        check.set_managed(true);
+        let editor = app.global::<crate::ui::BearTransport>();
+        editor.set_mode(4);
+        editor.set_helper(true);
+        editor.on_bridge_list(|mode, _| crate::model(if mode == 4 {
+            vec!["192.0.2.18:443".into(), "198.51.100.16:443".into()]
+        } else { vec![] }));
+        editor.set_relays(crate::model(["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"]
+            .into_iter().zip(1..).map(|(url, rank)| crate::ui::BearRelay {
+                url: url.into(), enabled: true, pay: rank, chat: rank, state: 1, ms: 91 - rank * 11,
+            }).collect()));
+        app.set_peer_rows(crate::model(["192.0.2.17:3414", "198.51.100.42:3414", "203.0.113.8:3414", "192.0.2.64:3414"]
+            .into_iter().zip(["headers", "sync", "bulk", "sync"]).map(|(addr, role)| crate::ui::PeerRow {
+                address: addr.into(), role: role.into(), down: "168".into(), up: "23".into(), delay: "41 ms".into(),
+                total_down: "672".into(), total_up: "92".into(), state: "active".into(), ..Default::default()
+            }).collect()));
+        button(&app, "Show addresses")?.invoke_accessible_default_action();
+        screen.paint(width);
+        for (tab, label) in ["Map", "Tor bridges", "Nostr relays", "Nodes", "Logs"].iter().enumerate() {
+            button(&app, label)?.invoke_accessible_default_action();
+            screen.paint(width);
+            assert_eq!(settings.absolute_position().y, header_y);
+            if let Some(dir) = std::env::var_os("GRIN_CENTER_IMAGES") {
+                crate::set_language(&app, "ru");
+                screen.paint(width);
+                crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(format!("center-{width}-{tab}.bmp")))?;
+                if tab == 0 {
+                    let theme = app.global::<crate::ui::Theme>();
+                    let previous = theme.get_tint();
+                    for (tint, name, _) in PALETTES {
+                        theme.set_tint(tint);
+                        screen.paint(width);
+                        let file = format!("{name}-center-{width}.bmp");
+                        crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(file))?;
+                    }
+                    theme.set_tint(previous);
+                }
+                crate::set_language(&app, "en");
+                screen.paint(width);
+            }
+        }
+        button(&app, "Back")?.invoke_accessible_default_action();
+        screen.paint(width);
         button(&app, "Close")?.invoke_accessible_default_action();
         screen.paint(width);
         assert!(element(&app, "Dashboard::connection-window").is_err());
+        if width == 1280 {
+            app.global::<crate::ui::Theme>().set_flow(true);
+            app.set_tor_on(false);
+            let power = Rc::new(Cell::new(None));
+            let observed = power.clone();
+            app.on_switch_tor(move |on| observed.set(Some(on)));
+            screen.paint(width);
+            element(&app, "Dashboard::flow-tor")?.invoke_accessible_default_action();
+            screen.paint(width);
+            button(&app, "Automatically")?.invoke_accessible_default_action();
+            screen.paint(width);
+            assert_eq!(power.take(), Some(true));
+            element(&app, "Dashboard::flow-tor")?.invoke_accessible_default_action();
+            screen.paint(width);
+            button(&app, "Choose manually")?.invoke_accessible_default_action();
+            screen.paint(width);
+            if let Some(dir) = std::env::var_os("GRIN_CENTER_IMAGES") {
+                crate::set_language(&app, "ru");
+                screen.paint(width);
+                crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("tor-menu.bmp"))?;
+                crate::set_language(&app, "en");
+                screen.paint(width);
+            }
+            button(&app, "Snowflake")?.invoke_accessible_default_action();
+            screen.paint(width);
+            assert_eq!(power.get(), None);
+            assert_eq!(editor.get_mode(), 2);
+            screen.paint(width);
+            assert!(check.get_center_open() && check.get_managed());
+            if let Some(dir) = std::env::var_os("GRIN_CENTER_IMAGES") {
+                crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("tor-method.bmp"))?;
+            }
+            let submit = element(&app, "BearBridges::check-method")?;
+            assert_eq!(submit.accessible_label().as_deref(), Some("Check Tor"));
+            assert!(submit.absolute_position().y + submit.size().height <= 621.);
+            let chosen = Rc::new(Cell::new(None));
+            let captured = chosen.clone();
+            editor.on_apply_bridges(move |mode, _| captured.set(Some(mode)));
+            submit.invoke_accessible_default_action();
+            assert_eq!(chosen.get(), Some(2));
+            check.set_center_open(false);
+        }
+        app.set_page(0);
+        screen.paint(width);
+        assert!(journal.get_text().is_empty());
         app.hide()?;
     }
     Ok(())
@@ -1892,6 +2063,50 @@ fn instrument_send_keeps_the_route_in_one_row_and_frames_the_fee() -> Result<(),
         button(&app, "Choose the outputs to pay with")?.invoke_accessible_default_action();
         screen.paint(width);
         button(&app, "Let the wallet choose the outputs")?;
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn flow_receive_switches_methods_and_opens_a_contact_request() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::flow_receive_switches_methods_and_opens_a_contact_request")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [1280u16, 360] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "ru");
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+        app.global::<crate::ui::Theme>().set_flow(true);
+        app.global::<crate::ui::Theme>().set_tint(crate::ui::Tint::Honey);
+        app.set_contact_names(crate::model(vec!["Анна".into(), "Макс".into(), "Саша".into()]));
+        app.global::<crate::ui::InvoiceFor>().set_name("".into());
+        screen.window.set_size(PhysicalSize::new(u32::from(width), 780));
+        app.set_sheet(4);
+        screen.paint(width);
+        for (method, action, shot) in [
+            ("Мой адрес", "QR-код в файл", "address"),
+            ("Запросить GRIN", "Выставить счёт", "request"),
+            ("Текст платежа", "Прочитать текст платежа", "text"),
+        ] {
+            button(&app, method)?.invoke_accessible_default_action();
+            screen.paint(width);
+            let visible = button(&app, action)?;
+            assert!(visible.absolute_position().x + visible.size().width <= f32::from(width) + 1.);
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(format!("receive-{width}-{shot}.bmp")))?;
+            }
+        }
+        app.set_sheet(0);
+        screen.paint(width);
+        app.global::<crate::ui::InvoiceFor>().set_name("Анна".into());
+        app.set_sheet(4);
+        screen.paint(width);
+        button(&app, "Slatepack")?;
+        button(&app, "Вручную")?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "Выставить счёт")?;
         app.hide()?;
     }
     Ok(())
@@ -2435,6 +2650,249 @@ fn a_closed_step_of_a_payment_does_not_bring_the_form_back() -> Result<(), Box<d
     app.set_sheet(0);
     screen.paint(width);
     assert_eq!(app.get_sheet(), 0);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn center_owns_keyboard_until_escape() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::center_owns_keyboard_until_escape")? {
+        return Ok(());
+    }
+    use slint::platform::{Key, WindowEvent};
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    let theme = app.global::<crate::ui::Theme>();
+    theme.set_name(crate::ui::ThemeName::Instrument);
+    theme.set_flow(true);
+    let center = app.global::<crate::ui::ConnectionCheck>();
+    let commands = app.global::<crate::ui::Commands>();
+    center.set_center_open(true);
+    screen.paint(1280);
+    let focus = commands.get_focus_ask();
+    let press = |text: slint::SharedString| {
+        app.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        app.window().dispatch_event(WindowEvent::KeyReleased { text });
+    };
+    press("z".into());
+    app.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Control.into() });
+    for key in ["f", "k", "s", "r"] { press(key.into()); }
+    app.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Control.into() });
+    screen.paint(1280);
+    assert!(commands.get_text().is_empty());
+    assert_eq!(commands.get_focus_ask(), focus);
+    assert_eq!(app.get_sheet(), 0);
+    assert!(center.get_center_open());
+    press(Key::Escape.into());
+    for _ in 0..4 {
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(25));
+        screen.paint(1280);
+    }
+    assert!(!center.get_center_open());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::privacy_keeps_the_wallet_open_and_paints_no_personal_data")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [1280u16, 360] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "ru");
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+        app.global::<crate::ui::Theme>().set_flow(true);
+        app.global::<crate::ui::Theme>().set_tint(crate::ui::Tint::Honey);
+        app.set_balance("15.12345678".into());
+        app.set_verified_chip("ПРОВЕРЕНО".into());
+        app.set_verified_good(true);
+        screen.window.set_size(PhysicalSize::new(u32::from(width), 780));
+        let lamps = app.global::<crate::ui::Lamps>();
+        lamps.set_chain_verified(true);
+        lamps.set_tor("подключается".into());
+        lamps.set_tor_tone(3);
+        lamps.set_nostr("работает".into());
+        lamps.set_nostr_tone(1);
+        screen.paint(width);
+        if width == 360 {
+            for label in ["Детали синхронизации", "Найти монеты", "Скрыть личные данные"] {
+                let action = button(&app, label)?;
+                assert!(action.size().width >= 44. && action.absolute_position().x + action.size().width <= 360.);
+            }
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("privacy-entry.bmp"))?;
+            }
+        }
+        button(&app, "Скрыть личные данные")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert!(app.get_private_screen() && !app.get_chat_pane_visible() && !app.get_board_thread_visible());
+        assert_eq!(app.get_page(), 1);
+        let paint = || {
+            let mut frame = vec![PremultipliedRgbaColor::default(); usize::from(width) * usize::from(HEIGHT)];
+            screen.window.request_redraw();
+            screen.window.draw_if_needed(|renderer| { renderer.render(&mut frame, usize::from(width)); });
+            frame.into_iter().map(|p| [p.red, p.green, p.blue, p.alpha]).collect::<Vec<_>>()
+        };
+        let covered = paint();
+        app.set_balance("0.123".into());
+        app.set_address_full("changed".into());
+        app.set_sheet(4);
+        screen.paint(width);
+        assert!(covered == paint(), "covered frame changed at {width}");
+        if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+            crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(format!("privacy-{width}.bmp")))?;
+        }
+        button(&app, "Показать личные данные")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert!(!app.get_private_screen() && app.get_sheet() == 4);
+        assert_eq!(app.get_balance().as_str(), "0.123");
+        if width > 360 {
+            use slint::platform::{Key, WindowEvent};
+            for text in [Key::Control.into(), Key::Shift.into(), slint::SharedString::from("H")] {
+                app.window().dispatch_event(WindowEvent::KeyPressed { text });
+            }
+            for text in [slint::SharedString::from("H"), Key::Shift.into(), Key::Control.into()] {
+                app.window().dispatch_event(WindowEvent::KeyReleased { text });
+            }
+            screen.paint(width);
+            assert!(app.get_private_screen(), "hide while receiving");
+            app.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Escape.into() });
+            app.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Escape.into() });
+            app.set_page(0);
+            screen.paint(width);
+            assert!(app.get_private_screen(), "lock and Escape must not expose the wallet");
+        }
+        app.hide()?;
+    }
+    Ok(())
+}
+
+pub(crate) const PALETTES: [(crate::ui::Tint, &str, &str); 5] = [
+    (crate::ui::Tint::Honey, "honey", "Мёд"),
+    (crate::ui::Tint::Mono, "mono", "Ч/Б"),
+    (crate::ui::Tint::Cyan, "cyan", "Бирюза"),
+    (crate::ui::Tint::Emerald, "emerald", "Изумруд"),
+    (crate::ui::Tint::Aurora, "aurora", "Сияние"),
+];
+
+#[test]
+fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::aurora_is_selectable_and_reversible")? {
+        return Ok(());
+    }
+    use crate::ui::{Theme, ThemeName, Tint};
+    let screen = Screen::new()?;
+    for width in [1280u16, 360] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "ru");
+        let theme = app.global::<Theme>();
+        theme.set_name(ThemeName::Instrument);
+        theme.set_flow(true);
+        theme.set_tint(Tint::Honey);
+        app.set_balance("7.50".into());
+        app.set_wallet_name("Демо".into());
+        app.set_network("TESTNET".into());
+        screen.window.set_size(PhysicalSize::new(u32::from(width), if width == 360 { 780 } else { 900 }));
+        app.set_sheet(16);
+        screen.paint(width);
+        let capture = |colour: &str, name: &str| -> Result<(), String> {
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                let file = format!("{colour}-{name}-{width}.bmp");
+                crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(file))?;
+            }
+            Ok(())
+        };
+        let statuses = || (theme.get_state_ok(), theme.get_state_busy(), theme.get_state_alert(), theme.get_warn());
+        let common = statuses();
+        for (tint, name, label) in PALETTES {
+            let tile = button(&app, label)?;
+            assert!(tile.size().width >= 44. && tile.absolute_position().x + tile.size().width <= f32::from(width));
+            tile.invoke_accessible_default_action();
+            screen.paint(width);
+            assert_eq!(theme.get_tint(), tint);
+            assert_eq!(statuses(), common);
+            capture(name, "settings")?;
+        }
+        button(&app, "Мёд")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(theme.get_tint(), Tint::Honey);
+        theme.set_flow(false);
+        theme.set_tint(Tint::Emerald);
+        screen.paint(width);
+        button(&app, "Цвет · Изумруд")?.invoke_accessible_default_action();
+        assert_eq!(theme.get_tint(), Tint::Aurora);
+        for (tint, name, _) in PALETTES {
+            theme.set_tint(tint);
+            app.set_sheet(0);
+            screen.paint(width);
+            capture(name, "classic")?;
+            app.set_sheet(4);
+            screen.paint(width);
+            capture(name, "receive")?;
+        }
+
+        // The compact dashboard keeps every digit and the unit on screen.
+        app.set_sheet(0);
+        crate::fill_sample(&app);
+        app.set_wallet_name("Демо".into());
+        app.set_network("TESTNET".into());
+        theme.set_name(ThemeName::Instrument);
+        theme.set_flow(false);
+        for amount in ["7.539730479", "123456789.123456789"] {
+            app.set_balance(amount.into());
+            screen.paint(width);
+            let digits = element(&app, "BalanceAmount::digits")?;
+            let unit = element(&app, "BalanceAmount::unit")?;
+            assert!(digits.size().width > 0.);
+            assert!(digits.absolute_position().x + digits.size().width <= unit.absolute_position().x);
+            assert!(unit.absolute_position().x + unit.size().width <= f32::from(width) - 12.);
+        }
+        app.set_balance("24.137".into());
+        use slint::Model;
+        app.set_all_ops(crate::model(app.get_ops().iter().map(|op| crate::ui::OpLine {
+            // Pending credits and debits share the same warning colour.
+            incoming: op.amount.starts_with('+'), who: op.who, sub: op.sub, amount: op.amount,
+            tone: op.tone, ..Default::default()
+        }).collect()));
+        for (tint, name, _) in PALETTES {
+            theme.set_tint(tint);
+            screen.paint(width);
+            capture(name, "instrument")?;
+        }
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn raised_button_keeps_its_target_and_opens_receive_on_release() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::raised_button_keeps_its_target_and_opens_receive_on_release")? {
+        return Ok(());
+    }
+    use crate::ui::{Theme, ThemeName, Tint};
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    let theme = app.global::<Theme>();
+    theme.set_name(ThemeName::Instrument);
+    theme.set_flow(true);
+    theme.set_tint(Tint::Aurora);
+    screen.window.set_size(PhysicalSize::new(1280, 900));
+    screen.paint(1280);
+    let receive = element(&app, "Dashboard::flow-receive")?;
+    let (origin, size) = (receive.absolute_position(), receive.size());
+    let position = slint::LogicalPosition::new(origin.x + size.width / 2., origin.y + size.height / 2.);
+    app.window().dispatch_event(WindowEvent::PointerMoved { position });
+    app.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
+    screen.paint(1280);
+    assert_eq!(receive.absolute_position(), origin);
+    assert_eq!(receive.size(), size);
+    assert_eq!(app.get_sheet(), 0);
+    app.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+    screen.paint(1280);
+    assert_eq!(app.get_sheet(), 4);
     app.hide()?;
     Ok(())
 }

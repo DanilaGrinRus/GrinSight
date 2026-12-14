@@ -22,9 +22,18 @@ import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSh
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
 import { FoldHeading, ProblemsCard, Toggle, RelayRoute, RelayOptions, StartPanel, StartTabs, OptionRow, StorageWarning, StorageAccessSheet, LoginNetworkMode, LoginNetworkDescription, WalletRow, WalletChooser, WalletSwitchSheet, Login, OutputScanSheet } from "app-login.slint";
-import { ChainGauge, StatusCell, LampRow, StatusStrip, PriceNote, PaymentDelivery, MoneyCell, PhoneStatus, PhoneTop, PhoneBalance, PhoneNavItem, PhoneNav, PhoneRow, PhoneTile, PhoneWays, PhoneMore, FindCoinsLink } from "app-status.slint";
+import { ChainGauge, StatusCell, LampRow, StatusStrip, PriceNote, PaymentDelivery, MoneyCell, PhoneStatus, PhoneTop, BalanceSurface, BalanceAmount, PhoneBalance, PhoneNavItem, PhoneNav, PhoneRow, PhoneTile, PhoneWays, PhoneMore, FindCoinsLink } from "app-status.slint";
 
-export component BalanceCard inherits Card {
+component SectionGlyph inherits Rectangle {
+    in property <string> sign;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: Theme.soft;
+    Icon { sign: root.sign; size: 18px; tint: Theme.accent; }
+}
+
+export component BalanceCard inherits BalanceSurface {
     in property <string> balance;
     in property <string> balance-note;
     in property <string> incoming;
@@ -86,13 +95,13 @@ export component BalanceCard inherits Card {
         }
         // 0.5.2B-ref: on a computer the scale is in the status row above
         if root.narrow && Gauge.shown: ChainGauge { clicked => { root.connection(); } }
-        Muted { text: @tr("Available"); font-weight: 600; }
         HorizontalLayout {
-            spacing: 10px;
             alignment: start;
-            Text { text: root.balance; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: root.narrow ? 36px : 48px; font-weight: 700; vertical-alignment: bottom; }
-            VerticalLayout { alignment: end; padding-bottom: root.narrow ? 3px : 4px; GrinSign { size: root.narrow ? 38px : 50px; } }
+            spacing: 6px;
+            Icon { sign: FlowSigns.wallet; size: 18px; tint: Theme.muted; }
+            Muted { text: @tr("Available"); font-weight: 600; vertical-alignment: center; }
         }
+        BalanceAmount { amount: root.balance; maximum: root.narrow ? 36px : 48px; }
         // Прибор: the parts as cells between two thin lines
         if root.cells: VerticalLayout {
             spacing: 6px;
@@ -231,6 +240,9 @@ export component WaitCard inherits Card {
 
 export component RequisitesCard inherits Card {
     in property <bool> public-only;
+    // The phone already provides a surface and insets around the details.
+    background: root.public-only ? transparent : Theme.card;
+    border-width: root.public-only ? 0px : 1px;
     in property <[string]> address-groups;
     in property <string> address-full;
     in property <string> phrase;
@@ -260,18 +272,18 @@ export component RequisitesCard inherits Card {
     property <bool> collapsed: !root.public-only && Settings.requisites-collapsed;
     property <bool> contact-route: Settings.contact-route(root.tor-on, root.nostr-on);
     property <bool> non-tor-route: (Settings.direct-chat || Settings.chat-proxy != "") && root.contact-route;
-    // 0.4.9A Прибор on a computer: the auto-receive switch stands by its word
+    // On a computer the two network statuses share a full row.
     property <bool> auto-beside: Theme.instrument && !root.narrow;
     VerticalLayout {
         // Прибор: a card made taller to end with its column keeps its rows at the top
         alignment: Theme.instrument ? LayoutAlignment.start : LayoutAlignment.stretch;
-        padding: root.narrow ? 14px : 12px;
+        padding: root.public-only ? 0px : root.narrow ? 14px : 12px;
         spacing: root.narrow ? 6px : 4px;
         if !root.public-only: HorizontalLayout {
             spacing: 6px;
             requisites-heading := FoldHeading {
                 title: @tr("My details");
-                title-size: 18px;
+                title-size: 16px;
                 title-weight: 700;
                 collapsed: root.collapsed;
                 horizontal-stretch: 1;
@@ -470,30 +482,34 @@ export component RequisitesCard inherits Card {
                 horizontal-stretch: root.auto-beside ? 0 : 1;
                 max-width: root.auto-beside ? 170px : 10000px;
                 Text { text: @tr("Auto-receive"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
-                // 0.5.2: beside the switch the explanation has its own line below,
-                // so that the word's column stays narrow and the lamps keep their room
                 if !root.auto-beside && !root.collapsed && root.auto-receive != "": Muted { text: root.auto-receive; font-size: 13px; }
             }
-            // Прибор: the switch right by its word, the lamps at the right
-            if root.auto-beside: VerticalLayout {
-                alignment: center;
-                width: 44px;
-                if root.auto-known: Toggle { on: root.auto-on; label: @tr("Auto-receive"); toggled(v) => { root.set-auto(v); } }
-            }
             if root.auto-beside: Rectangle { horizontal-stretch: 1; }
-            // Прибор: the two lamps of the bottom strip, as they were there
-            if Theme.instrument && !root.narrow: VerticalLayout {
-                alignment: center;
-                HorizontalLayout {
-                    spacing: 2px;
-                    requisites-tor := StatusCell { height: 26px; label: "Tor · " + Lamps.tor; says: Lamps.tor-hint; tone: Lamps.tor-tone; clicked => { root.connection(); } }
-                    requisites-nostr := StatusCell { height: 26px; label: "Nostr · " + Lamps.nostr; says: Lamps.nostr-hint; tone: Lamps.nostr-tone; clicked => { root.connection(); } }
-                }
-            }
-            if !root.auto-beside: VerticalLayout {
+            VerticalLayout {
                 alignment: center;
                 width: 44px;
                 if root.auto-known: Toggle { on: root.auto-on; label: @tr("Auto-receive"); toggled(v) => { root.set-auto(v); } }
+            }
+        }
+        if !root.public-only && root.auto-beside: HorizontalLayout {
+            spacing: 4px;
+            requisites-tor := StatusCell {
+                flexible: true;
+                horizontal-stretch: 1;
+                height: 28px;
+                label: Lamps.tor == "" ? "Tor" : "Tor · " + Lamps.tor;
+                says: Lamps.tor-hint;
+                tone: Lamps.tor == "" ? 0 : Lamps.tor-tone;
+                clicked => { root.connection(); }
+            }
+            requisites-nostr := StatusCell {
+                flexible: true;
+                horizontal-stretch: 1;
+                height: 28px;
+                label: Lamps.nostr == "" ? "Nostr" : "Nostr · " + Lamps.nostr;
+                says: Lamps.nostr-hint;
+                tone: Lamps.nostr == "" ? 0 : Lamps.nostr-tone;
+                clicked => { root.connection(); }
             }
         }
         if !root.public-only && root.auto-beside && !root.collapsed && root.auto-receive != "": Muted { text: root.auto-receive; font-size: 13px; wrap: word-wrap; }
@@ -615,12 +631,12 @@ export component RecentContacts inherits Card {
         HorizontalLayout {
             vertical-stretch: 0;
             spacing: 6px;
-            Heading { text: @tr("Contacts"); font-size: 18px; font-weight: 700; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+            Heading { text: @tr("Your contacts"); font-size: 16px; font-weight: 700; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
             // 0.5.3B: signs, not words: they fit beside the heading
-            if root.inline-list: IconBtn { sign: FlowSigns.people; says: @tr("Address book"); clicked => { root.open(14); } }
-            IconBtn { sign: FlowSigns.groups; says: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } }
-            IconBtn { sign: Icons.contact-card; says: @tr("My contact card"); clicked => { root.open(23); } }
-            IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
+            if root.inline-list: IconBtn { width: 32px; sign: FlowSigns.people; says: @tr("Address book"); clicked => { root.open(14); } }
+            IconBtn { width: 32px; sign: FlowSigns.groups; says: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } }
+            IconBtn { width: 32px; sign: Icons.contact-card; says: @tr("My contact card"); clicked => { root.open(23); } }
+            IconBtn { width: 32px; sign: Icons.plus; ink: Theme.accent; says: @tr("Add a contact"); clicked => { root.open(6); } }
         }
         if root.contacts.length == 0: Muted { text: @tr("No contacts yet."); font-size: 14px; vertical-stretch: 0; }
         // As many recent contacts as the card has room for.
@@ -732,6 +748,8 @@ export component ConversationCard inherits Card {
     callback ask-remove(int);
     callback ask-clear(int);
     callback apart(int);
+    private property <string> inline-draft;
+    changed chat-key => { root.inline-draft = ""; }
     callback edit(int);
     callback compare(int);
     callback peer-check-dismiss(int);
@@ -746,7 +764,9 @@ export component ConversationCard inherits Card {
     // not a big empty card beside the people it asks to choose from
     in property <bool> compact-empty;
     private property <bool> quiet: root.compact-empty && !root.selected && root.contacts.length > 0;
-    min-height: root.quiet ? 0px : 390px;
+    // The empty dashboard panel has no composer. Leave the address book
+    // visible above the status strip even with recent payments in the list.
+    min-height: root.quiet ? 0px : Theme.instrument && !Theme.flow && !root.selected ? 300px : 390px;
     background: root.quiet ? transparent : Theme.card;
     border-width: root.quiet ? 0px : 1px;
     clip: true;
@@ -754,9 +774,11 @@ export component ConversationCard inherits Card {
         spacing: 4px;
         if root.tab-room > 0px: Rectangle { height: root.tab-room; }
         if root.titled: HorizontalLayout {
-            padding-left: 18px;
+            padding-left: 14px;
             padding-top: 12px;
-            Heading { text: @tr("Conversation"); font-size: 16px; }
+            spacing: 8px;
+            SectionGlyph { sign: FlowSigns.groups; }
+            Heading { text: @tr("Conversation"); font-size: 16px; vertical-alignment: center; }
         }
         if root.apart-note != "": Text {
             text: root.apart-note; color: Theme.warn; font-size: 14px; wrap: word-wrap;
@@ -814,9 +836,9 @@ export component ConversationCard inherits Card {
         if root.selected: Rectangle {
             min-height: 58px;
             HorizontalLayout {
-                padding-left: 18px;
-                padding-right: 14px;
-                spacing: 10px;
+                padding-left: root.compact-empty ? 12px : 18px;
+                padding-right: root.compact-empty ? 10px : 14px;
+                spacing: root.compact-empty ? 7px : 10px;
                 VerticalLayout { alignment: center; Avatar { letter: root.current.initial; side: 40px; } }
                 VerticalLayout {
                     alignment: center;
@@ -832,8 +854,8 @@ export component ConversationCard inherits Card {
                     if root.current.phrase == 0 || root.current.phrase >= 4 || (root.current.checked && root.current.phrase == 2)
                         || root.chat-note != "": ContactState { c: root.current; note: root.chat-note; }
                 }
-                VerticalLayout { alignment: center; horizontal-stretch: 0; Btn { kind: tonal; size: S; text: @tr("Send GRIN"); leading-icon: Icons.outgoing-payment; clicked => { root.pay(root.picked); } } }
-                VerticalLayout {
+                if !root.compact-empty: VerticalLayout { alignment: center; horizontal-stretch: 0; Btn { kind: tonal; size: S; text: @tr("Send GRIN"); leading-icon: Icons.outgoing-payment; clicked => { root.pay(root.picked); } } }
+                if !root.compact-empty: VerticalLayout {
                     alignment: center;
                     if root.width >= 960px: Btn { size: S; text: @tr("Ask for GRIN"); leading-icon: Icons.ask; clicked => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); } }
                     if root.width < 960px: IconBtn { sign: Icons.ask; says: @tr("Ask for GRIN"); clicked => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); } }
@@ -850,7 +872,19 @@ export component ConversationCard inherits Card {
                 }
                 if root.width >= 640px: VerticalLayout { alignment: center; IconBtn { sign: Icons.edit; says: @tr("Change the contact's details"); clicked => { root.edit(root.picked); } } }
                 if root.width >= 640px: VerticalLayout { alignment: center; IconBtn { sign: Icons.trash; says: @tr("Delete the contact"); danger: true; clicked => { root.ask-remove(root.picked); } } }
-                VerticalLayout { alignment: center; IconBtn { sign: Icons.window; says: @tr("Open the conversation in a window of its own"); clicked => { root.apart(root.picked); } } }
+                VerticalLayout {
+                    alignment: center;
+                    IconBtn {
+                        sign: Icons.window;
+                        says: @tr("Open the conversation in a window of its own");
+                        enabled: !root.chat-busy;
+                        clicked => {
+                            ChatRead.moving-draft = root.inline-draft;
+                            root.apart(root.picked);
+                            ChatRead.moving-draft = "";
+                        }
+                    }
+                }
                 VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); clicked => { menu.show(); } } }
             }
             menu := PopupWindow {
@@ -874,6 +908,15 @@ export component ConversationCard inherits Card {
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.ask-remove(root.picked); } }
                     }
                 }
+            }
+        }
+        if root.selected && root.compact-empty: HorizontalLayout {
+            padding-left: 12px; padding-right: 12px; padding-bottom: 6px; spacing: 8px;
+            Btn { size: S; kind: tonal; leading-icon: Icons.outgoing-payment; text: @tr("Send GRIN"); wrap-label: true; elide-label: true;
+                clicked => { root.pay(root.picked); }
+            }
+            Btn { size: S; leading-icon: Icons.ask; text: @tr("Ask for GRIN"); wrap-label: true; elide-label: true;
+                clicked => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); }
             }
         }
         if root.selected: ContactConfirmOffer {
@@ -904,6 +947,7 @@ export component ConversationCard inherits Card {
                 min-width: 0px;
                 flat: true;
                 draft-key: root.chat-key;
+                draft <=> root.inline-draft;
                 name: root.chat-name;
                 lines: root.chat-lines;
                 busy: root.chat-busy;
@@ -1732,7 +1776,7 @@ export component OpsLineRow inherits VerticalLayout {
                     spacing: 6px;
                     Text { text: root.line.who; color: Theme.text; font-size: 14px; font-weight: 650; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
                     if root.line.show: IconBtn { sign: Icons.copy; says: @tr("Show the Slatepack text"); clicked => { root.show(root.index); } }
-                    Text { text: root.line.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; color: root.line.cancelled ? Theme.muted : root.line.tone == 1 ? Theme.accent : root.line.tone == 2 ? Theme.warn : Theme.text; vertical-alignment: center; }
+                    Text { text: root.line.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; color: root.line.cancelled ? Theme.muted : root.line.tone == 1 ? Theme.state-ok : root.line.tone == 2 ? Theme.warn : Theme.text; vertical-alignment: center; }
                 }
                 Text { text: root.line.sub; color: root.line.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; }
             }
@@ -1746,9 +1790,10 @@ export component OpsLineRow inherits VerticalLayout {
 export component OpFact inherits VerticalLayout {
     in property <string> label;
     in property <string> value;
+    in property <bool> prose;
     spacing: 2px;
     Muted { text: root.label; font-size: 12px; }
-    Text { text: root.value; color: Theme.text; font-size: 14px; min-width: 0px; wrap: char-wrap; }
+    Text { text: root.value; color: Theme.text; font-size: 14px; min-width: 0px; wrap: root.prose ? word-wrap : char-wrap; }
 }
 
 // 0.5.2: the first steps of a new wallet; each line ticks itself off and
@@ -1872,6 +1917,7 @@ export component IncomingBox inherits Card {
         HorizontalLayout {
             spacing: 8px;
             min-height: 28px;
+            SectionGlyph { sign: "M 5 16 L 6 13 L 6 10 A 6 6 0 0 1 18 10 L 18 13 L 20 17 L 4 17 Z M 10 20 Q 12 22 14 20 M 12 3 L 12 4"; }
             VerticalLayout { alignment: center; horizontal-stretch: 1; Heading { text: @tr("Notifications"); font-size: 16px; } }
             if root.waiting.length > 0: VerticalLayout { alignment: center; Chip { text: root.waiting.length; fg: #141000; fill: Theme.warn; height: 22px; } }
             if root.total > 3: incoming-all := Btn { size: S; kind: text; text: @tr("All ({})", root.total); clicked => { root.all(); } }
@@ -1975,6 +2021,7 @@ export component OpsCard inherits Card {
         spacing: 5px;
         HorizontalLayout {
             spacing: 6px;
+            if root.width >= 320px: VerticalLayout { alignment: center; SectionGlyph { sign: Icons.file-text; } }
             Heading { text: @tr("Payments"); font-size: 16px; font-weight: 700; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
             if root.filters: HorizontalLayout {
                 spacing: 3px;
@@ -1992,15 +2039,15 @@ export component OpsCard inherits Card {
                 clicked => { root.all(); }
             }
         }
-        if !root.filters && root.ops.length == 0: Muted { text: @tr("No payments yet"); height: 28px; }
+        if root.ops.length == 0 && (!root.filters || root.lines.length == 0): Muted { text: @tr("No payments yet"); height: 28px; vertical-alignment: center; }
         if root.ops.length == 0 && root.lines.length == 0: HorizontalLayout {
             alignment: start;
-            first-payment := Btn { kind: text; size: S; text: @tr("Receive your first payment"); clicked => { root.receive(); } }
+            first-payment := Btn { kind: tonal; leading-icon: Icons.incoming-payment; size: S; text: @tr("Receive your first payment"); clicked => { root.receive(); } }
         }
         // Прибор: the chosen kind in the same small space, scrolled; a line opens its details
         if root.filters: VerticalLayout {
             spacing: 0px;
-            if list.preferred-height < 1px: Muted {
+            if list.preferred-height < 1px && (root.lines.length > 0 || root.ops.length > 0): Muted {
                 text: root.lines.length == 0 ? @tr("No payments yet") : @tr("No such payments");
                 height: 28px;
             }
@@ -2050,7 +2097,7 @@ export component OpsCard inherits Card {
                             spacing: 6px;
                             Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 650; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
                             if op.show: preview-slatepack := IconBtn { sign: Icons.copy; says: @tr("Show the Slatepack text"); clicked => { root.show(i); } }
-                            Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; vertical-alignment: center; }
+                            Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; vertical-alignment: center; }
                         }
                         Text { text: op.sub; color: op.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; accessible-role: text; accessible-label: op.sub; }
                     }

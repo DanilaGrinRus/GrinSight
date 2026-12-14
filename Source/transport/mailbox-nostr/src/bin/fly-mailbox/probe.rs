@@ -105,6 +105,45 @@ fn configuration(scratch: &Path, bridge_file: &Path, seconds: &OsStr, input: imp
     Some((read_text(bridges, MAX_BRIDGE_INPUT)?, relays, timeout))
 }
 
+/// An explicit measurement never switches routes. Return only bit numbers
+/// and WSS handshake times, keeping automatic-check receipts unchanged.
+pub(super) fn measure(scratch: &Path, bridge_file: &Path, seconds: &OsStr, direct: bool) -> ExitCode {
+    let Some((bridges, urls, timeout)) = configuration(scratch, bridge_file, seconds, std::io::stdin().lock()) else {
+        return ExitCode::from(2);
+    };
+    if direct && !bridges.is_empty() { return ExitCode::from(2); }
+    let Ok(runtime) = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() else {
+        return ExitCode::from(2);
+    };
+    runtime.block_on(async {
+        let tor = if direct { None } else {
+            let Ok(client) = fly_tor::SharedTor::bootstrap_through(scratch, timeout, &bridges).await else {
+                return ExitCode::from(1);
+            };
+            Some(client)
+        };
+        let mut tasks = tokio::task::JoinSet::new();
+        for (bit, url) in urls {
+            let client = tor.clone();
+            tasks.spawn(async move {
+                let started = std::time::Instant::now();
+                let budget = Duration::from_secs(25);
+                let ok = match client {
+                    Some(client) => tor_transport::probe_relay(&client, &url, budget).await,
+                    None => fly_nostr::nostr::contact_session::measure_direct_wss(&url, budget).await,
+                };
+                (bit, if ok { started.elapsed().as_millis().max(1) } else { 0 })
+            });
+        }
+        while let Some(result) = tasks.join_next().await {
+            if let Ok((bit, ms)) = result {
+                if writeln!(std::io::stdout().lock(), "{bit} {ms}").is_err() { return ExitCode::from(1); }
+            }
+        }
+        ExitCode::SUCCESS
+    })
+}
+
 pub(super) fn run(scratch: &Path, bridge_file: &Path, seconds: &OsStr, all: bool) -> ExitCode {
     let Some((bridges, relays, timeout)) = configuration(scratch, bridge_file, seconds, std::io::stdin().lock()) else {
         return ExitCode::from(2);
