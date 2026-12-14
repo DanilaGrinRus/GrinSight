@@ -15,5 +15,7 @@ General Public License, version 3**; the license text is inside every package.
 | Arti (Tor in Rust) | Tor for transactions and delivery | MIT OR Apache-2.0 |
 | rust-nostr (`nostr-sdk`, `nostr-relay-pool`, patched copies) | delivery over Nostr | MIT |
 | CRoaring, LMDB (`lmdb-master-sys`, patched build script), SQLite | bitmaps and storage inside third-party crates | Apache-2.0 / OpenLDAP Public License / public domain |
-| Inter, DejaVu Sans Mono | fonts of the window | SIL OFL 1.1 / Bitstream Vera license |
+| [Onest](https://github.com/google/fonts/tree/main/ofl/onest) | Onest GrinSight, static weights with tabular digits | SIL OFL 1.1 |
+| Inter, DejaVu Sans Mono | fallback symbols | SIL OFL 1.1 / Bitstream Vera license |
+| Wallet CJK | Chinese, Japanese and Korean text | SIL OFL 1.1 |
 | Other Rust crates (versions: the `Cargo.lock` files in the source) | | their own licenses |

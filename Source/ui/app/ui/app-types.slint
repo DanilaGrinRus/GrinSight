@@ -15,7 +15,7 @@ import { Welcome, WelcomeSheet } from "welcome.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 
 export struct ProfileSearchRow {
@@ -95,6 +95,7 @@ export struct LogRow {
     source: string,
     text: string,
     count: int,
+    peers: string,
 }
 
 export struct ProblemReportRow {

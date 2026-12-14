@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
@@ -38,6 +42,13 @@ final class FileExports {
     private final File files;
     private FileObserver observer;
     private byte[] pending;
+    private boolean writing;
+
+    // The activity can be resumed before its window is on top (e.g. after
+    // a permission dialog). Do not launch a picker behind another window.
+    void focused() {
+        if (observer != null && !writing && pending == null && Files.exists(slot(ASK))) ask(observer);
+    }
 
     FileExports(Activity activity) {
         this.activity = activity;
@@ -58,7 +69,7 @@ final class FileExports {
         };
         observer.startWatching();
         // a request left while the activity was away
-        if (Files.exists(slot(ASK)) && pending == null) ask(observer);
+        focused();
     }
 
     void pause() {
@@ -67,12 +78,14 @@ final class FileExports {
     }
 
     private void ask(FileObserver sender) {
-        if (observer != sender || pending != null || activity.isFinishing() || activity.isDestroyed()) return;
+        if (observer != sender || pending != null || writing || activity.isFinishing()
+                || activity.isDestroyed() || !activity.hasWindowFocus()) return;
         List<String> lines;
         try {
             if (Files.size(slot(ASK)) > 512) { finish("failed"); return; }
             lines = Files.readAllLines(slot(ASK), StandardCharsets.UTF_8);
         } catch (IOException gone) {
+            if (Files.exists(slot(ASK))) finish("failed");
             return;
         } finally {
             discard(ASK);
@@ -80,6 +93,23 @@ final class FileExports {
         if (lines.size() != 2 || !lines.get(0).matches("[a-z0-9-]{1,40}\\.(txt|png)")
                 || !lines.get(1).matches("text/plain|image/png")) {
             finish("failed");
+            return;
+        }
+        if (LogDownload.applies(Build.VERSION.SDK_INT, lines.get(0), lines.get(1))) {
+            // Only a user-requested diagnostic export goes to Downloads.
+            // Cards, books and QR pictures always use the system picker.
+            final byte[] log;
+            try { log = snapshot(); }
+            catch (IOException | SecurityException failed) { finish("failed"); return; }
+            writing = true;
+            new Thread(() -> {
+                String result = writeLog(log);
+                activity.runOnUiThread(() -> {
+                    writing = false;
+                    finish(result);
+                    focused();
+                });
+            }, "network-log-export").start();
             return;
         }
         Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -93,21 +123,52 @@ final class FileExports {
         ResolveInfo picker = pickers.get(0);
         create.setComponent(new ComponentName(picker.activityInfo.packageName, picker.activityInfo.name));
         try {
-            try (java.io.InputStream source = Files.newInputStream(slot(CONTENT));
-                 java.io.ByteArrayOutputStream snapshot = new java.io.ByteArrayOutputStream()) {
-                byte[] chunk = new byte[8192];
-                int count;
-                while ((count = source.read(chunk)) != -1) {
-                    if (snapshot.size() + count > MAX_BYTES) { finish("failed"); return; }
-                    snapshot.write(chunk, 0, count);
-                }
-                pending = snapshot.toByteArray();
-            }
+            pending = snapshot();
             activity.startActivityForResult(create, REQUEST);
         } catch (ActivityNotFoundException | SecurityException | IOException unavailable) {
             pending = null;
             finish("failed");
         }
+    }
+
+    private byte[] snapshot() throws IOException {
+        try (java.io.InputStream source = Files.newInputStream(slot(CONTENT));
+             java.io.ByteArrayOutputStream snapshot = new java.io.ByteArrayOutputStream()) {
+            byte[] chunk = new byte[8192];
+            int count;
+            while ((count = source.read(chunk)) != -1) {
+                if (snapshot.size() + count > MAX_BYTES) throw new IOException("oversize export");
+                snapshot.write(chunk, 0, count);
+            }
+            if (snapshot.size() == 0) throw new IOException("empty export");
+            return snapshot.toByteArray();
+        }
+    }
+
+    @android.annotation.TargetApi(29)
+    private String writeLog(byte[] bytes) {
+        ContentResolver resolver = activity.getContentResolver();
+        String name = "grinsight-network-" + System.currentTimeMillis() + ".txt";
+        boolean saved = LogDownload.save(new LogDownload.Store<Uri>() {
+            public Uri create() {
+                ContentValues row = new ContentValues();
+                row.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                row.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+                row.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                row.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                return resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, row);
+            }
+            public OutputStream open(Uri target) throws IOException {
+                return resolver.openOutputStream(target, "w");
+            }
+            public boolean publish(Uri target) {
+                ContentValues row = new ContentValues();
+                row.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                return resolver.update(target, row, null, null) == 1;
+            }
+            public void discard(Uri target) { resolver.delete(target, null, null); }
+        }, bytes);
+        return saved ? name : "failed";
     }
 
     void result(int code, Intent data) {

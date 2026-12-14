@@ -59,12 +59,19 @@ impl Route {
         }))
     }
 
+    pub(crate) fn connect_onion(&self, host: &str, port: u16) -> io::Result<TcpStream> {
+        let Self::Tor(route) = self else { return Err(io::ErrorKind::PermissionDenied.into()) };
+        let name = fly_chain_tor::onion_name(host).ok_or(io::ErrorKind::InvalidInput)?;
+        route.stream(&name, port, Duration::from_secs(45), None)
+    }
+
     pub(crate) fn connect(&self, to: &SocketAddr, within: Duration) -> io::Result<TcpStream> {
         self.connect_cancellable(to, within, None)
     }
 
     pub(crate) fn connect_cancellable(&self, to: &SocketAddr, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<TcpStream> {
         if cancelled.is_some_and(|check| check()) { return Err(io::ErrorKind::Interrupted.into()); }
+        if to.ip().is_unspecified() { return Err(io::ErrorKind::InvalidInput.into()); }
         match self {
             Self::Native => connect(to, within),
             #[cfg(feature = "test-net")]
@@ -83,6 +90,7 @@ impl Route {
     }
 
     pub(crate) fn lookup_within(&self, text: &str, default_port: Option<u16>, _within: Duration) -> Vec<SocketAddr> {
+        if is_onion(text) { return Vec::new(); }
         if let Self::Native = self {
             return lookup(text, default_port);
         }
@@ -97,6 +105,16 @@ impl Route {
             Self::Native => Vec::new(),
             #[cfg(feature = "test-net")]
             Self::Loopback if host.eq_ignore_ascii_case("localhost") => vec![std::net::Ipv4Addr::LOCALHOST.into()],
+            #[cfg(feature = "test-net")]
+            Self::Loopback if host == format!("xt-cache-{port}.invalid") => {
+                // Simulate losing DNS across wallet restarts with the same seed list.
+                // No system resolver or network outside loopback is involved.
+                use std::collections::BTreeSet;
+                use std::sync::OnceLock;
+                static RESOLVED: OnceLock<Mutex<BTreeSet<u16>>> = OnceLock::new();
+                let first = RESOLVED.get_or_init(Mutex::default).lock().is_ok_and(|mut ports| ports.insert(port));
+                if first { vec![std::net::Ipv4Addr::LOCALHOST.into()] } else { Vec::new() }
+            }
             #[cfg(feature = "test-net")]
             Self::Loopback => Vec::new(),
             Self::Tor(route) => route.resolve(host, _within, None).unwrap_or_default(),
@@ -188,7 +206,10 @@ impl TorRoute {
         let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
         let tor = self.client(deadline, cancelled)?;
         let result = tor.stream_cancellable(host, port, remaining(deadline)?, cancelled);
-        self.record_result(&tor, result.as_ref().err().copied());
+        // A missing optional service is not evidence that the Tor route failed.
+        if !is_onion(host) {
+            self.record_result(&tor, result.as_ref().err().copied());
+        }
         result.map_err(io::Error::other)
     }
 
@@ -265,6 +286,7 @@ pub fn connect(to: &SocketAddr, within: Duration) -> io::Result<TcpStream> {
 /// port gets `default_port`. Nothing if there are none.
 pub fn lookup(text: &str, default_port: Option<u16>) -> Vec<SocketAddr> {
     use std::net::ToSocketAddrs;
+    if is_onion(text) { return Vec::new(); }
     let found = match (text.to_socket_addrs(), default_port) {
         (Ok(addrs), _) => addrs.collect(),
         (Err(_), Some(port)) => (text, port).to_socket_addrs().map(Iterator::collect).unwrap_or_default(),
@@ -276,7 +298,12 @@ pub fn lookup(text: &str, default_port: Option<u16>) -> Vec<SocketAddr> {
 }
 
 
-/// `host:port` taken apart; a text without a usable port gets `default_port`.
+/// Never send onion names to a DNS resolver.
+pub(crate) fn is_onion(text: &str) -> bool {
+    let host = text.split(':').next().unwrap_or("").trim().trim_end_matches('.');
+    host.to_ascii_lowercase().ends_with(".onion")
+}
+
 fn split(text: &str, default_port: Option<u16>) -> (&str, Option<u16>) {
     match text.rsplit_once(':') {
         Some((host, port)) if !host.is_empty() && !host.contains(':') => match port.parse::<u16>() {

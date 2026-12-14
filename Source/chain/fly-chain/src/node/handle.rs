@@ -57,6 +57,11 @@ impl Node {
                             c.wait = RETRY_FIRST;
                         }
                         fly_debug_log::dlog!(Chain, Info, "node {addr} connected: height {height}, pibd {pibd}, bulk only {bulk_only}");
+                        self.last_failure = None;
+                        self.last_failed_addr = None;
+                        if self.onion(addr).is_none() {
+                            self.book.connected(addr, bulk_only, now);
+                        }
                         self.links.push(Link {
                             bulk_only, discovery_ticket: ticket, addresses_after: None, last_bulk: None,
                             addr,
@@ -78,7 +83,9 @@ impl Node {
                     }
                     Err(why) => {
                         fly_debug_log::dlog!(Chain, Debug, "node {addr} not connected: {why}");
+                        self.book.failed(addr);
                         self.last_failure = Some(why);
+                        self.last_failed_addr = Some(addr);
                         if let Some(c) = self.candidate(addr) {
                             c.state = Try::Idle;
                             c.next_try = later(now, c.wait);
@@ -89,6 +96,11 @@ impl Node {
             }
             Event::Advertised { from, ticket, addrs } => self.advertised(from, &ticket, addrs),
             Event::HistoricalRun { locator, avoid, bytes, rows, reply } => self.request_history(locator, avoid, bytes, rows, reply),
+            Event::DataReply { from } => {
+                if let Some(link) = self.links.iter_mut().find(|l| l.addr == from && l.bulk_only) {
+                    link.meter.reply(Instant::now());
+                }
+            }
             Event::Seen { from, work, height } => {
                 if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
                     link.meter.reply(Instant::now());

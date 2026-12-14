@@ -4636,9 +4636,6 @@ msgstr "Nouveau code 2FA"
 msgid "Funds already deposited remain at OrkoSwap."
 msgstr "Les fonds déjà déposés restent chez OrkoSwap."
 
-msgid "I have read this"
-msgstr "J’ai lu ces informations"
-
 msgid "Invitation validity"
 msgstr "Validité de l’invitation"
 
@@ -4727,9 +4724,6 @@ msgstr "Ordre en cours"
 #. runtime
 msgid "Order outcome is unknown"
 msgstr "Résultat de l’ordre inconnu"
-
-msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
-msgstr "OrkoSwap est un service distinct. Il utilise Tor et détient les fonds pendant l’échange."
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap connaît votre compte, votre e-mail, les montants et la sortie sur la chaîne. Si vous retirez vers une adresse grin1, OrkoSwap connaît aussi cette adresse."
@@ -4860,9 +4854,6 @@ msgstr "Les réponses restent dans la conversation de l’annonce quand les aler
 #. runtime
 msgid "Waiting for the exchange operator"
 msgstr "En attente de l’opérateur de la plateforme"
-
-msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
-msgstr "Nous ne savons pas et ne pouvons pas savoir qui utilisera ce service ni dans quelle juridiction. Le respect des lois sur les échanges dans votre pays relève de votre responsabilité."
 
 msgid "We don't check listings or people."
 msgstr "Nous ne vérifions ni les annonces ni les personnes."
@@ -5628,9 +5619,6 @@ msgstr "En attente de l’expiration de l’offre non signée"
 
 msgid "The order was not sent."
 msgstr "L’ordre n’a pas été envoyé."
-
-msgid "The wallet works without Tor now, so the exchange asks for this separately."
-msgstr "Le portefeuille fonctionne actuellement sans Tor ; la plateforme le demande donc séparément."
 
 msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
 msgstr "Le portefeuille fonctionne sans Tor. Il faut une autorisation distincte pour la plateforme."
@@ -6843,15 +6831,6 @@ msgstr "Annuler la demande"
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "Le code 2FA a expiré pendant l’attente. Saisissez-en un nouveau."
 
-msgid "Direct connection to the exchange"
-msgstr "Connexion directe à la plateforme"
-
-msgid "Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."
-msgstr "Seule la plateforme sera jointe directement, sans Tor. Le portefeuille lui-même reste inchangé."
-
-msgid "You can go back to Tor at any time from the same place."
-msgstr "Vous pouvez revenir à Tor à tout moment au même endroit."
-
 msgid "Reach the exchange via Tor again"
 msgstr "Rejoindre de nouveau la plateforme via Tor"
 
@@ -7339,12 +7318,6 @@ msgstr "Interface"
 
 msgid "Stream"
 msgstr "Flux"
-
-msgid "Stable"
-msgstr "Stable"
-
-msgid "In active testing"
-msgstr "En test actif"
 
 #. runtime
 msgid "Under way"
@@ -8104,12 +8077,6 @@ msgstr "Personne ne vérifie qui se cache derrière un nom : comparez les mots d
 
 msgid "It changes at once; you can change it later in Settings, Appearance."
 msgstr "Elle change aussitôt ; vous pourrez la modifier plus tard dans Réglages, Apparence."
-
-msgid "I have read this, enable"
-msgstr "J’ai lu, activer"
-
-msgid "I have read this, allow"
-msgstr "J’ai lu, autoriser"
 
 msgid "Create my contact"
 msgstr "Créer mon contact"
@@ -8887,9 +8854,6 @@ msgstr "Personnalisé"
 msgid "Reset to default"
 msgstr "Rétablir le profil par défaut"
 
-msgid "Restore your custom routes?"
-msgstr "Rétablir vos itinéraires personnalisés ?"
-
 msgid "Turn on Tor to select a routing profile."
 msgstr "Activez Tor pour choisir un profil de routage."
 
@@ -9104,8 +9068,8 @@ msgstr "Durée de connexion WSS"
 msgid "Wait for Nostr to connect."
 msgstr "Attendez la connexion à Nostr."
 
-msgid "Try this bridge first, then the full list if it fails."
-msgstr "Essayer ce pont en premier, puis toute la liste en cas d’échec."
+msgid "Check this bridge first, then verify the full list."
+msgstr "Tester ce pont en premier, puis vérifier toute la liste."
 
 #. runtime
 msgid "Check the bridge line."
@@ -9310,3 +9274,72 @@ msgstr "A déjà répondu"
 
 msgid "Aurora"
 msgstr "Aurore"
+
+msgid "Grin P2P nodes only. Up to 8 addresses for this session. Applying replaces the list."
+msgstr "Uniquement des nœuds P2P Grin. Jusqu’à 8 adresses pour cette session. Appliquer remplace la liste."
+
+msgid "Local transaction stages. Forwarding by other nodes cannot be verified."
+msgstr "Étapes locales de l’envoi. Le transfert par les autres nœuds ne peut pas être vérifié."
+
+#. runtime
+msgid "Check the Tor route and v3 addresses."
+msgstr "Vérifiez la route Tor et les adresses v3."
+
+#. runtime
+msgid "Connected {} of {} known peers"
+msgstr "{} pairs connectés sur {} connus"
+
+#. runtime
+msgid "Connection timed out"
+msgstr "Délai de connexion dépassé"
+
+#. runtime
+msgid "Connection refused"
+msgstr "Connexion refusée"
+
+#. runtime
+msgid "Network unreachable"
+msgstr "Réseau inaccessible"
+
+#. runtime
+msgid "Transport error"
+msgstr "Erreur de transport"
+
+#. runtime
+msgid "Grin handshake failed"
+msgstr "Échec de la négociation Grin"
+
+msgid "Include Grin peer addresses in the file"
+msgstr "Inclure les adresses des pairs Grin dans le fichier"
+
+msgid "Show balance"
+msgstr "Afficher le solde"
+
+msgid "Hide balance"
+msgstr "Masquer le solde"
+
+msgid "Show password"
+msgstr "Afficher le mot de passe"
+
+msgid "Hide password"
+msgstr "Masquer le mot de passe"
+
+#. runtime
+msgid "Draft only. Check Tor to apply."
+msgstr "Brouillon. Sélectionnez « Vérifier Tor » pour appliquer."
+
+#. runtime
+msgid "Priority bridge"
+msgstr "Pont prioritaire"
+
+#. runtime
+msgid "Check timed out."
+msgstr "Délai de vérification dépassé."
+
+#. runtime
+msgid "No WebTunnel bridges. Paste a bridge or allow a download."
+msgstr "Aucun pont WebTunnel. Collez un pont ou autorisez le téléchargement."
+
+#. runtime
+msgid "Could not confirm the saved route. Check the active settings."
+msgstr "Enregistrement du trajet non confirmé. Vérifiez les paramètres actifs."

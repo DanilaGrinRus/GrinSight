@@ -395,6 +395,13 @@ impl Outbox {
         self.sent.iter().any(|sent| sent.mined.is_none())
     }
 
+    /// Local delivery phases only. No IDs, destinations or inferred relay hops.
+    pub(crate) fn propagation(&self) -> (usize, usize) {
+        let active = self.sent.iter().filter(|tx| tx.mined.is_none() && !tx.seen);
+        let stem = active.clone().filter(|tx| matches!(tx.stage, Stage::Stem { .. })).count();
+        (stem, active.count() - stem)
+    }
+
     /// Whether any transaction is kept track of at all.
     pub fn is_empty(&self) -> bool {
         self.sent.is_empty()
@@ -663,6 +670,29 @@ impl Outbox {
 #[allow(clippy::unwrap_used, clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_phases_exclude_confirmed_and_seen_transactions() {
+        let now = Instant::now();
+        let mut out = Outbox::new(false);
+        out.sent.push(Sent {
+            tx: Transaction::empty(), excesses: vec![], stage: Stage::Stem { at: now },
+            route: Route::Tor { busy: false, failed: None, tries: 1 },
+            seen: false, mined: None, direct: false, deferred_direct: false,
+        });
+        assert_eq!(out.propagation(), (1, 0));
+        out.set_delivery_ready(false);
+        assert!(out.tend(now + STEM_FOR, &[]).is_empty());
+        assert_eq!(out.propagation(), (1, 0));
+        out.set_delivery_ready(true);
+        assert_eq!(out.tend(now + STEM_FOR, &[]).len(), 1);
+        assert_eq!(out.propagation(), (0, 1));
+        out.sent[0].seen = true;
+        assert_eq!(out.propagation(), (0, 0));
+        out.sent[0].seen = false;
+        out.sent[0].mined = Some(1);
+        assert_eq!(out.propagation(), (0, 0));
+    }
 
     /// The trail of blocks looked at: the newest is where to go on from;
     /// when the chain turns, everything that is not on it any more is

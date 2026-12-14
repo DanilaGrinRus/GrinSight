@@ -66,13 +66,27 @@ component ModuleTile inherits Rectangle {
         : root.starting ? @tr("Connecting…") : root.trouble ? @tr("Check status")
         : !root.good ? @tr("No connection")
         : root.route == "direct" ? @tr("Direct") : root.route == "tor" ? @tr("via Tor") : @tr("Ready to use");
-    height: 68px;
+    // Module colours identify the action. The dot and status describe connectivity.
+    private property <color> accent: !root.available || !root.active ? Theme.muted
+        : Theme.aurora ? (root.sign == Icons.swap ? #c3acff : #62e2d5) : Theme.accent;
+    private property <bool> raised: root.available && (area.has-hover || focus.has-focus);
+    height: 72px;
     horizontal-stretch: 1;
     preferred-width: 1px;
-    background: area.pressed ? Theme.soft : area.has-hover && root.available ? root.ink.with-alpha(0.12) : Theme.card;
     border-width: 1px;
-    border-radius: Theme.corner(12px);
-    border-color: area.has-hover && root.available ? root.ink : Theme.line;
+    border-radius: Theme.corner(13px);
+    border-color: root.raised ? root.accent.with-alpha(0.78) : root.accent.mix(Theme.line, 0.20);
+    background: @linear-gradient(112deg,
+        root.accent.mix(Theme.card, area.pressed ? 0.18 : root.raised ? 0.13 : 0.07),
+        Theme.card 84%);
+    animate border-color { duration: 130ms; }
+    focus := FocusScope {
+        enabled: root.available;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
     accessible-role: button;
     accessible-label: root.label + " · " + root.status;
     accessible-enabled: root.available;
@@ -85,11 +99,17 @@ component ModuleTile inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Rectangle {
-                width: root.width < 145px ? 24px : 32px;
+                width: root.width < 155px ? 26px : 34px;
                 height: self.width;
-                border-radius: Theme.corner(9px);
-                background: root.ink.with-alpha(0.14);
-                Icon { sign: root.sign; size: 16px; tint: root.ink; x: (parent.width - self.width)/2; y: (parent.height - self.height)/2; }
+                border-radius: Theme.corner(10px);
+                border-width: 1px;
+                border-color: root.accent.with-alpha(0.21);
+                background: @linear-gradient(150deg, root.accent.with-alpha(0.23), root.accent.with-alpha(0.055));
+                Icon {
+                    sign: root.sign; size: root.width < 155px ? 17px : 21px;
+                    tint: root.accent; stroke-width: 1.8px;
+                    x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
+                }
             }
         }
         VerticalLayout {

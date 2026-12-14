@@ -4636,9 +4636,6 @@ msgstr "新しい 2FA コード"
 msgid "Funds already deposited remain at OrkoSwap."
 msgstr "入金済みの資金は OrkoSwap に残ります。"
 
-msgid "I have read this"
-msgstr "内容を確認しました"
-
 msgid "Invitation validity"
 msgstr "招待の有効期間"
 
@@ -4727,9 +4724,6 @@ msgstr "注文を処理中"
 #. runtime
 msgid "Order outcome is unknown"
 msgstr "注文結果は不明"
-
-msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
-msgstr "OrkoSwap は別個のサービスです。Tor を利用し、取引中の資金を保管します。"
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap はアカウント、メール、金額、チェーン上の出力を把握します。grin1 アドレスへの出金では、そのアドレスも取得します。"
@@ -4860,9 +4854,6 @@ msgstr "通知を無効にしても、返信は掲載のやり取りに残りま
 #. runtime
 msgid "Waiting for the exchange operator"
 msgstr "取引所の運営担当者を待っています"
-
-msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
-msgstr "誰がどの法域で利用するかは把握できません。お住まいの国の取引所や交換に関する法令を守る責任は利用者にあります。"
 
 msgid "We don't check listings or people."
 msgstr "掲載や利用者を確認していません。"
@@ -5628,9 +5619,6 @@ msgstr "未署名の提案の期限切れを待っています"
 
 msgid "The order was not sent."
 msgstr "注文は送信されませんでした。"
-
-msgid "The wallet works without Tor now, so the exchange asks for this separately."
-msgstr "ウォレットは現在 Tor なしで動作しているため、取引所については別途確認します。"
 
 msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
 msgstr "ウォレットは Tor なしで動作しています。取引所も同様に接続するには別途許可が必要です。"
@@ -6843,15 +6831,6 @@ msgstr "リクエストを取り消す"
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "待機中に 2FA コードの有効期限が切れました。新しいコードを入力してください。"
 
-msgid "Direct connection to the exchange"
-msgstr "取引所への直接接続"
-
-msgid "Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."
-msgstr "Tor を使わずに直接接続するのは取引所だけです。ウォレット自体はそのままです。"
-
-msgid "You can go back to Tor at any time from the same place."
-msgstr "同じ場所からいつでも Tor に戻せます。"
-
 msgid "Reach the exchange via Tor again"
 msgstr "再び Tor 経由で取引所に接続する"
 
@@ -7339,12 +7318,6 @@ msgstr "インターフェース"
 
 msgid "Stream"
 msgstr "ストリーム"
-
-msgid "Stable"
-msgstr "安定版"
-
-msgid "In active testing"
-msgstr "テスト中"
 
 #. runtime
 msgid "Under way"
@@ -8104,12 +8077,6 @@ msgstr "名前の裏に誰がいるかは誰も確認しません。支払う前
 
 msgid "It changes at once; you can change it later in Settings, Appearance."
 msgstr "すぐに切り替わります。後から設定の「外観」で変更できます。"
-
-msgid "I have read this, enable"
-msgstr "読みました、オンにする"
-
-msgid "I have read this, allow"
-msgstr "読みました、許可する"
 
 msgid "Create my contact"
 msgstr "自分の連絡先を作る"
@@ -8887,9 +8854,6 @@ msgstr "カスタム"
 msgid "Reset to default"
 msgstr "既定値に戻す"
 
-msgid "Restore your custom routes?"
-msgstr "カスタム経路を復元しますか？"
-
 msgid "Turn on Tor to select a routing profile."
 msgstr "経路プロファイルを選ぶには Tor をオンにしてください。"
 
@@ -9104,8 +9068,8 @@ msgstr "WSS 接続時間"
 msgid "Wait for Nostr to connect."
 msgstr "Nostr の接続をお待ちください。"
 
-msgid "Try this bridge first, then the full list if it fails."
-msgstr "最初にこのブリッジを試し、失敗時は全リストを使用します。"
+msgid "Check this bridge first, then verify the full list."
+msgstr "まずこのブリッジを確認し、次にリスト全体を検証します。"
 
 #. runtime
 msgid "Check the bridge line."
@@ -9310,3 +9274,72 @@ msgstr "以前に応答あり"
 
 msgid "Aurora"
 msgstr "オーロラ"
+
+msgid "Grin P2P nodes only. Up to 8 addresses for this session. Applying replaces the list."
+msgstr "Grin P2P ノード専用。このセッションで最大8件のアドレスを指定できます。適用するとリストが置き換わります。"
+
+msgid "Local transaction stages. Forwarding by other nodes cannot be verified."
+msgstr "この端末での送信段階です。他のノードによる転送は確認できません。"
+
+#. runtime
+msgid "Check the Tor route and v3 addresses."
+msgstr "Tor 経路と v3 アドレスを確認してください。"
+
+#. runtime
+msgid "Connected {} of {} known peers"
+msgstr "接続済み {} 件、既知のピア {} 件"
+
+#. runtime
+msgid "Connection timed out"
+msgstr "接続がタイムアウトしました"
+
+#. runtime
+msgid "Connection refused"
+msgstr "接続が拒否されました"
+
+#. runtime
+msgid "Network unreachable"
+msgstr "ネットワークに接続できません"
+
+#. runtime
+msgid "Transport error"
+msgstr "通信エラー"
+
+#. runtime
+msgid "Grin handshake failed"
+msgstr "Grin ハンドシェイクに失敗しました"
+
+msgid "Include Grin peer addresses in the file"
+msgstr "ファイルに Grin ピアのアドレスを含める"
+
+msgid "Show balance"
+msgstr "残高を表示"
+
+msgid "Hide balance"
+msgstr "残高を隠す"
+
+msgid "Show password"
+msgstr "パスワードを表示"
+
+msgid "Hide password"
+msgstr "パスワードを隠す"
+
+#. runtime
+msgid "Draft only. Check Tor to apply."
+msgstr "下書きです。「Tor を確認」で適用します。"
+
+#. runtime
+msgid "Priority bridge"
+msgstr "優先ブリッジ"
+
+#. runtime
+msgid "Check timed out."
+msgstr "確認がタイムアウトしました。"
+
+#. runtime
+msgid "No WebTunnel bridges. Paste a bridge or allow a download."
+msgstr "WebTunnel ブリッジがありません。貼り付けるかダウンロードを許可してください。"
+
+#. runtime
+msgid "Could not confirm the saved route. Check the active settings."
+msgstr "経路の保存を確認できませんでした。現在の設定を確認してください。"

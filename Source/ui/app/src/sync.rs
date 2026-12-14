@@ -216,10 +216,81 @@ fn statements(problem: &str) -> Vec<&str> {
     out
 }
 
+// Accept only canonical socket endpoints or the v3 names used by the chain
+// worker. A raw reason, URL, relay, credential or arbitrary label is not a peer.
+fn peer_endpoint(value: &serde_json::Value) -> Option<String> {
+    let text = value.as_str()?;
+    if text.len() > 68 { return None; }
+    if let Ok(addr) = text.parse::<std::net::SocketAddr>() {
+        return (addr.port() != 0 && !addr.ip().is_unspecified()).then(|| addr.to_string());
+    }
+    let (name, port) = text.split_once(':')?;
+    let host = name.strip_suffix(".onion")?;
+    let port = port.parse::<u16>().ok()?;
+    (port != 0 && host.len() == 56 && host.bytes().all(|c| c.is_ascii_lowercase() || (b'2'..=b'7').contains(&c)))
+        .then(|| format!("{name}:{port}"))
+}
+
+#[test]
+fn accepts_only_p2p_endpoints_for_export() {
+    let onion = format!("{}.onion:3414", "a".repeat(56));
+    assert_eq!(peer_endpoint(&serde_json::json!(onion)), Some(onion));
+    for bad in ["localhost:3414", "token@example.invalid", "1.1.1.1:0", "0.0.0.0:3414", "wss://private.example", "abc.onion:3414"] {
+        assert!(peer_endpoint(&serde_json::json!(bad)).is_none());
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PeerDiscovery {
+    pub connected: u64,
+    pub known: u64,
+    pub pending: u64,
+    pub resolving: bool,
+    pub tor: bool,
+    pub last_failure: Option<PeerFailure>,
+    pub addresses: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PeerFailure { Dns, Timeout, Refused, Unreachable, Handshake, Transport }
+
+impl PeerDiscovery {
+    pub(crate) fn read(data: &serde_json::Value) -> Option<Self> {
+        let counter = |key: &str| data.get(key)?.as_u64().filter(|n| *n <= u16::MAX as u64);
+        let connected = counter("connected")?;
+        let known = counter("known")?;
+        let pending = counter("pending")?;
+        if connected > known || pending > known { return None; }
+        let resolving = data.get("resolving")?;
+        let addresses = if connected > 0 {
+            data.get("addresses").and_then(serde_json::Value::as_array).into_iter().flatten()
+                .take(connected.min(64) as usize).filter_map(peer_endpoint).collect()
+        } else {
+            data.get("failed_address").and_then(peer_endpoint).into_iter().collect()
+        };
+        Some(Self {
+            connected, known, pending, addresses,
+            resolving: resolving.as_bool().or_else(|| resolving.as_u64().map(|n| n > 0))?,
+            tor: data.get("tor")?.as_bool()?,
+            last_failure: match data.get("last_failure").and_then(serde_json::Value::as_str) {
+                Some("dns") => Some(PeerFailure::Dns),
+                Some("timeout") => Some(PeerFailure::Timeout),
+                Some("refused") => Some(PeerFailure::Refused),
+                Some("unreachable") => Some(PeerFailure::Unreachable),
+                Some("handshake") => Some(PeerFailure::Handshake),
+                Some("transport") => Some(PeerFailure::Transport),
+                _ => None,
+            },
+        })
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Facts {
     pub sync_phases: Option<String>,
     pub sync_steps: Option<Steps>,
+    /// Current connections, never the historical peak from sync_phases.
+    pub peer_discovery: Option<PeerDiscovery>,
     pub genesis: GenesisDetails,
     pub maturity: MaturityDetails,
     /// `host.status` answered at all.
@@ -687,7 +758,7 @@ fn leading_number(text: &str) -> Option<u64> {
 
 /// Why the tip is not confirmed, in the user's language. A statement that
 /// is not one of the known ones comes back as `None`.
-fn tip_why_words(said: &str) -> Option<(String, i32)> {
+fn known_tip_words(said: &str) -> Option<(String, i32)> {
     let known: [(&str, &str, i32); 14] = [
         ("not at the tip yet", "ещё не у вершины", 3),
         ("asking public nodes about the tip", "спрашиваю публичные ноды", 3),
@@ -717,6 +788,20 @@ fn tip_why_words(said: &str) -> Option<(String, i32)> {
             }
         }
     }
+    None
+}
+
+// Export only translated, known reasons and validated numbers. In particular,
+// the verbatim fallback below belongs exclusively to the local detail view.
+pub(crate) fn tip_log_reason(f: &Facts) -> Option<String> {
+    if f.chain.phase != "ready" || f.selected_height.is_some() { return None; }
+    let why = said(&f.chain.problem).tip_why?;
+    if !compatible_tip_reason(f, &why) { return None; }
+    known_tip_words(&why).map(|(text, _)| text)
+}
+
+fn tip_why_words(said: &str) -> Option<(String, i32)> {
+    if let Some(reason) = known_tip_words(said) { return Some(reason); }
     // Unrecognized diagnostics may carry an operator name.
     let about_the_tip = said.starts_with("public node ") || said.starts_with("public nodes did not confirm the tip") || said.ends_with(": no tip is confirmed");
     about_the_tip.then(|| (said.to_string(), 2))
@@ -803,7 +888,9 @@ pub(crate) fn stages(f: &Facts) -> Vec<Row> {
     }
     out.extend(f.genesis.space_row());
     let said = if working { said(&f.chain.problem) } else { Said::default() };
-    if let Some(nodes) = &said.nodes {
+    // host.status was gathered before the chain snapshot. A fresh live peer
+    // supersedes the earlier "no node" warning, but never confirms the tip.
+    if let Some(nodes) = said.nodes.as_ref().filter(|_| !f.peer_discovery.as_ref().is_some_and(|p| p.connected > 0)) {
         let words = if nodes.starts_with("no node address is known") {
             tr("no node address is known: the names of the network's nodes did not resolve", "адреса нод неизвестны: имена нод сети не нашлись").to_string()
         } else if nodes.starts_with("no node is connected yet") {

@@ -59,6 +59,12 @@ public class FlyActivity extends NativeActivity {
     }
 
     @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && exports != null) exports.focused();
+    }
+
+    @Override
     protected void onPause() {
         screens.pause();
         contactCards.pause();

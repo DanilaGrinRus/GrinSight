@@ -55,6 +55,11 @@ pub enum Event {
         /// A bounded standard reply, or no suitable source before the deadline.
         reply: SyncSender<Option<(SocketAddr, Vec<core::BlockHeader>)>>,
     },
+    /// A data supplier replied to a ping. Never use its work or height as evidence.
+    DataReply {
+        /// Peer whose ping was answered.
+        from: SocketAddr,
+    },
     /// What a peer says about its own chain.
     Seen {
         /// The peer.
@@ -529,7 +534,10 @@ impl NetAdapter for Adapter {
     }
     fn peer_difficulty(&self, addr: PeerAddr, work: Difficulty, height: u64) {
         self.hear();
-        if self.bulk_only { return; }
+        if self.bulk_only {
+            self.tell(Event::DataReply { from: addr.0 });
+            return;
+        }
         self.tell(Event::Seen {
             from: addr.0,
             work: work.to_num(),

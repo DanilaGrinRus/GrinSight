@@ -5,7 +5,7 @@
 import { PrivacyNotice } from "privacy.slint";
 import { Theme, Device, Settings } from "theme.slint";
 import { Btn, Card, Segment, Muted } from "parts.slint";
-import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, GlauxOfferConfirmation, ModuleConsent } from "marketplace.slint";
+import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, GlauxOfferConfirmation } from "marketplace.slint";
 import { ExchangePanel } from "exchange.slint";
 
 export component ModulesWindow inherits Rectangle {
@@ -26,7 +26,7 @@ export component ModulesWindow inherits Rectangle {
     function choose(view: int) {
         Marketplace.modules-view = view;
         if view == 1 {
-            if Marketplace.board-enabled { Marketplace.reload-board(); } else { Marketplace.consent = 1; }
+            if Marketplace.board-enabled { Marketplace.reload-board(); }
         }
     }
     // 0.5.2: in a window of its own only the board, in a column of a readable
@@ -148,7 +148,7 @@ export component ModulesApart inherits Window {
     background: Theme.bg;
     // a thread counts as read here only when nothing covers it
     out property <bool> board-thread-visible: !root.private-screen && !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.thread-listing != ""
-        && !Marketplace.glaux-confirm && Marketplace.pending-action == "" && Marketplace.consent == 0;
+        && !Marketplace.glaux-confirm && Marketplace.pending-action == "";
     FocusScope {
         visible: !root.private-screen;
         enabled: !root.private-screen;
@@ -163,13 +163,6 @@ export component ModulesApart inherits Window {
         }
         if !Marketplace.apart-exchange && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
         if !Marketplace.apart-exchange && Marketplace.pending-action != "": BoardActionConfirmation {}
-        // 0.5.2: the board's consents (1, 3) here; the exchange and its consents
-        // (2, 4) are in the main window
-        if !Marketplace.apart-exchange && (Marketplace.consent == 1 || Marketplace.consent == 3): ModuleConsent {}
-        // 0.5.3 «Лента»: the exchange opened into this window asks here too, in
-        // front of it, and not behind it in the main window
-        if Marketplace.apart-exchange
-            && (Marketplace.consent == 2 || Marketplace.consent == 4 || Marketplace.consent == 5): ModuleConsent {}
     }
     if root.private-screen: PrivacyNotice {}
 }

@@ -153,7 +153,7 @@ export component GroupsSheet inherits Sheet {
             VerticalLayout {
                 padding: 10px;
                 spacing: 8px;
-                Text { text: key; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 13px; wrap: char-wrap; }
+                Text { text: key; color: Theme.text; font-size: 13px; wrap: char-wrap; }
                 Btn { size: BtnSize.S; text: @tr("Add a contact"); enabled: !Groups.busy; clicked => { Groups.add-member(key); } }
             }
         }

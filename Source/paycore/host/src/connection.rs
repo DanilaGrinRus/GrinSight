@@ -69,6 +69,15 @@ pub(crate) enum RouteProfile {
     Address = 2,
 }
 
+// Individual edits must not restore dormant direct grants on other services.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Services {
+    board: RouteProfile,
+    exchange: RouteProfile,
+    glaux_paused: bool,
+}
+
 impl RouteProfile {
     fn is_custom(&self) -> bool { *self == Self::Custom }
 
@@ -111,6 +120,8 @@ pub(crate) struct Route {
     pub(crate) route_profile: RouteProfile,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     custom: Option<CustomRoutes>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    services: Option<Services>,
 }
 
 fn is_false(value: &bool) -> bool { !value }
@@ -177,7 +188,7 @@ impl Default for Route {
         Self {
             version: VERSION, way: Way::Pending, bridges: String::new(), checked: None, direct_consent: None,
             revision: 0, migration: None, asked: false, declined_automatic: false, verified_relays: None,
-            sync_over_tor: false, nostr_direct_at: None, route_profile: RouteProfile::Custom, custom: None,
+            sync_over_tor: false, nostr_direct_at: None, route_profile: RouteProfile::Custom, custom: None, services: None,
         }
     }
 }
@@ -203,16 +214,49 @@ impl Route {
             "declined_automatic": self.declined_automatic,
             "sync_over_tor": self.sync_over_tor,
             "route_profile": self.route_profile as u8,
+            "board_wants_direct": self.board_direct(),
+            "exchange_wants_direct": self.exchange_direct(),
+            "board_forced_tor": self.board_forced_tor(),
+            "exchange_forced_tor": self.exchange_forced_tor(),
+            "glaux_paused": self.glaux_paused(),
             "nostr_direct": self.nostr_direct_at.is_some(),
         })
     }
 
-    pub(crate) fn all_tor(&self) -> bool {
-        self.route_profile == RouteProfile::AllTor
+    fn services(&self) -> Services {
+        match self.route_profile {
+            RouteProfile::Custom => self.services.unwrap_or_default(),
+            preset => Services { board: preset, exchange: preset, glaux_paused: preset == RouteProfile::AllTor },
+        }
     }
 
-    pub(crate) fn modules_direct(&self) -> bool {
-        self.way == Way::Direct || (self.way.uses_tor() && self.route_profile == RouteProfile::Address)
+    pub(crate) fn glaux_paused(&self) -> bool { self.way.uses_tor() && self.services().glaux_paused }
+    pub(crate) fn board_forced_tor(&self) -> bool { self.way.uses_tor() && self.services().board == RouteProfile::AllTor }
+    pub(crate) fn exchange_forced_tor(&self) -> bool { self.way.uses_tor() && self.services().exchange == RouteProfile::AllTor }
+
+    pub(crate) fn board_direct(&self) -> bool {
+        self.way == Way::Direct || (self.way.uses_tor() && self.services().board == RouteProfile::Address)
+    }
+
+    pub(crate) fn exchange_direct(&self) -> bool {
+        self.way == Way::Direct || (self.way.uses_tor() && self.services().exchange == RouteProfile::Address)
+    }
+
+    pub(crate) fn individual(mut self, revision: u64) -> Self {
+        if self.route_profile != RouteProfile::Custom {
+            self.services = Some(self.services());
+            self.route_profile = RouteProfile::Custom;
+        }
+        self.revision = revision;
+        self
+    }
+
+    pub(crate) fn with_module_route(self, revision: u64, board: bool, direct: bool) -> Self {
+        let mut next = self.individual(revision);
+        let services = next.services.get_or_insert_with(Services::default);
+        let mode = if direct { RouteProfile::Address } else { RouteProfile::AllTor };
+        if board { services.board = mode; } else { services.exchange = mode; }
+        next
     }
 
     fn current_routes(&self) -> CustomRoutes {
@@ -221,6 +265,7 @@ impl Route {
 
     // Bridge changes and failed checks must not erase a saved custom choice.
     pub(crate) fn inherit_profile(&mut self, previous: &Self) {
+        self.services = previous.services;
         self.custom = previous.custom.clone();
         if !self.way.uses_tor() && previous.way.uses_tor() && previous.route_profile == RouteProfile::Custom {
             self.custom = Some(previous.current_routes());
@@ -552,6 +597,35 @@ mod tests {
     }
 
     #[test]
+    fn individual_edits_keep_other_routes_after_restart() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join(FILE);
+        let tor = Route::tor(Way::Tor, String::new(), 1, None).ok_or_else(|| io::Error::other("tor"))?;
+        for profile in [RouteProfile::Address, RouteProfile::AllTor] {
+            let preset = tor.select_profile(profile, 2, 8).ok_or_else(|| io::Error::other("preset"))?;
+            let direct = profile == RouteProfile::Address;
+            let sync = preset.clone().individual(3).with_sync_over_tor(3, direct);
+            assert_eq!(sync.nostr_direct(), direct);
+            assert_eq!(sync.board_direct(), direct);
+            assert_eq!(sync.exchange_direct(), direct);
+            assert_eq!(sync.glaux_paused(), !direct);
+            let edited = preset.clone().with_module_route(4, true, !direct);
+            save(&path, &edited)?;
+            let saved = load(&path);
+            assert_eq!(saved, edited);
+            assert_eq!(saved.route_profile, RouteProfile::Custom);
+            assert_eq!(saved.board_forced_tor(), direct);
+            assert_eq!(saved.board_direct(), !direct);
+            assert_eq!(saved.exchange_direct(), direct);
+            assert_eq!(saved.exchange_forced_tor(), !direct);
+            assert_eq!(saved.nostr_direct(), direct);
+            assert_eq!(saved.chain_sync_over_tor(), !direct);
+            assert_eq!(saved.glaux_paused(), !direct);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn route_profiles_keep_custom_across_reset_restart_and_bridge_refresh() -> io::Result<()> {
         let directory = tempfile::tempdir()?;
         let path = directory.path().join(FILE);
@@ -560,11 +634,11 @@ mod tests {
         assert_eq!(custom.route_profile, RouteProfile::Custom);
         let address = custom.select_profile(RouteProfile::Address, 2, 10)
             .ok_or_else(|| io::Error::other("missing address"))?;
-        assert!(address.modules_direct() && address.nostr_direct() && !address.chain_sync_over_tor());
+        assert!(address.board_direct() && address.nostr_direct() && !address.chain_sync_over_tor());
         assert!(address.way.uses_tor());
         let private = address.select_profile(RouteProfile::AllTor, 3, 11)
             .ok_or_else(|| io::Error::other("missing all tor"))?;
-        assert!(!private.modules_direct() && !private.nostr_direct() && private.chain_sync_over_tor());
+        assert!(!private.board_direct() && !private.nostr_direct() && private.chain_sync_over_tor());
         let reset = private.select_profile(RouteProfile::Address, 4, 12)
             .ok_or_else(|| io::Error::other("missing reset"))?;
         save(&path, &reset)?;
@@ -576,7 +650,7 @@ mod tests {
         assert_eq!(refreshed.route_profile, RouteProfile::Address);
         let restored = refreshed.select_profile(RouteProfile::Custom, 5, 13)
             .ok_or_else(|| io::Error::other("missing custom"))?;
-        assert!(!restored.chain_sync_over_tor() && !restored.nostr_direct() && !restored.modules_direct());
+        assert!(!restored.chain_sync_over_tor() && !restored.nostr_direct() && !restored.board_direct());
         assert!(Route::pending(6).select_profile(RouteProfile::Address, 7, 14).is_none());
         assert!(RouteProfile::from_id(3).is_none());
         assert!(!Route { nostr_direct_at: Some(1), ..private }.valid());

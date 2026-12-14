@@ -40,8 +40,9 @@ export struct OpLine {
     who: string,
     sub: string,
     amount: string,
-    // 0.5.2B-ref: the amount padded to nine places, for a column of points
-    feed-amount: string,
+    // In the feed the separator belongs to the fraction column.
+    feed-whole: string,
+    feed-fraction: string,
     tone: int,
     // the payment's text can be shown again
     show: bool,
@@ -959,7 +960,7 @@ export component OpsPage inherits Rectangle {
                 border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.line;
                 VerticalLayout { padding: 14px; spacing: 6px;
                     Muted { text: @tr("Received in 30 days"); font-size: 12px; }
-                    Text { text: root.came; color: Theme.accent; font-family: "DejaVu Sans Mono"; font-size: 20px; font-weight: 700; overflow: elide; }
+                    Text { text: root.came; color: Theme.accent; font-size: 20px; font-weight: 700; overflow: elide; }
                 }
             }
             Rectangle {
@@ -967,7 +968,7 @@ export component OpsPage inherits Rectangle {
                 border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.line;
                 VerticalLayout { padding: 14px; spacing: 6px;
                     Muted { text: @tr("Sent in 30 days"); font-size: 12px; }
-                    Text { text: root.went; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 20px; font-weight: 700; overflow: elide; }
+                    Text { text: root.went; color: Theme.text; font-size: 20px; font-weight: 700; overflow: elide; }
                 }
             }
             Rectangle {
@@ -1087,8 +1088,8 @@ export component OpsPage inherits Rectangle {
                                             Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
                                         }
                                         Text { text: op.retry-pending ? @tr("Sending…") : op.retry-note != "" ? op.retry-note : op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; min-width: 80px; preferred-width: 80px; vertical-alignment: center; }
-                                        Text { text: op.block; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
-                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; width: 140px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; }
+                                        Text { text: op.block; color: Theme.muted; font-size: 12px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
+                                        Text { text: op.amount; font-size: 14px; font-weight: 700; width: 140px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; }
                                         Rectangle { width: 86px; }
                                     }
                                 }
@@ -1117,7 +1118,7 @@ export component OpsPage inherits Rectangle {
                                         spacing: 8px;
                                         OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; }
                                         Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; }
+                                        Text { text: op.amount; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; }
                                     }
                                     Text { text: op.retry-pending ? @tr("Sending…") : op.retry-note != "" ? op.retry-note : op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; min-width: 0px; }
                                     if op.tor-failed || op.show: HorizontalLayout {
@@ -1161,7 +1162,6 @@ export component PathLine inherits Rectangle {
         path-label := Text {
             text: root.path;
             color: Theme.text;
-            font-family: "DejaVu Sans Mono";
             font-size: 12px;
             wrap: char-wrap;
             min-width: 0px;
@@ -1256,15 +1256,15 @@ export component SecuritySheet inherits Sheet {
     }
     if root.panel == SecurityPanel.password: VerticalLayout {
         spacing: 6px;
-        Field { label: @tr("Current password"); secret: true; text <=> root.old; input-height: 42px; }
+        Field { label: @tr("Current password"); password-field: true; text <=> root.old; input-height: 42px; }
         GridLayout {
             spacing: 8px;
-            new-password := Field { row: 0; col: 0; label: @tr("New password"); secret: true; text <=> root.new1; input-height: 42px; }
+            new-password := Field { row: 0; col: 0; label: @tr("New password"); password-field: true; text <=> root.new1; input-height: 42px; }
             repeat-password := Field {
                 row: root.stack-fields ? 1 : 0;
                 col: root.stack-fields ? 0 : 1;
                 label: @tr("Once more");
-                secret: true;
+                password-field: true;
                 text <=> root.new2;
                 input-height: 42px;
             }
@@ -1320,7 +1320,7 @@ export component SecuritySheet inherits Sheet {
     if root.panel == SecurityPanel.words: VerticalLayout {
         spacing: 6px;
         Muted { text: @tr("Make sure nobody sees the screen. Whoever knows the words controls the money."); }
-        Field { label: @tr("Password"); secret: true; text <=> root.pw; input-height: 42px; }
+        Field { label: @tr("Password"); password-field: true; text <=> root.pw; input-height: 42px; }
         Btn {
             kind: primary;
             busy: root.busy;
@@ -1373,7 +1373,7 @@ export component SecuritySheet inherits Sheet {
             wrap: word-wrap;
         }
         WalletCheckBox { text: @tr("My 24 words are written down and I can find them"); checked <=> root.words-kept; }
-        Field { label: @tr("Password"); secret: true; text <=> root.del-pw; input-height: 42px; }
+        Field { label: @tr("Password"); password-field: true; text <=> root.del-pw; input-height: 42px; }
         delete-button := Btn {
             danger-filled: true;
             kind: danger;
@@ -1408,7 +1408,7 @@ export component MessageKeySheet inherits Sheet {
     title: @tr("Message key");
     row-spacing: 8px;
     Muted { text: @tr("Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."); }
-    if root.has-key: Field { label: @tr("Password"); secret: true; text <=> root.key-pw; input-height: 42px; }
+    if root.has-key: Field { label: @tr("Password"); password-field: true; text <=> root.key-pw; input-height: 42px; }
     if root.has-key: Btn {
         busy: root.busy;
         text: @tr("Show the message key");
@@ -1422,7 +1422,7 @@ export component MessageKeySheet inherits Sheet {
     Heading { text: @tr("Bring a key from another wallet"); font-size: 15px; }
     Muted { text: @tr("The key of this wallet is replaced by the one you bring. Contacts see you under it, and the check code has to be compared with each of them again. Do not keep using it in the other wallet."); }
     Field { label: @tr("Message key of the other wallet (nsec1…)"); secret: true; text <=> root.key-in; input-height: 42px; }
-    Field { label: @tr("Password of this wallet"); secret: true; text <=> root.key-in-pw; input-height: 42px; }
+    Field { label: @tr("Password of this wallet"); password-field: true; text <=> root.key-in-pw; input-height: 42px; }
     Btn {
         busy: root.busy;
         text: @tr("Use this key");
@@ -1456,7 +1456,7 @@ export component WordsSheet inherits Sheet {
             row: floor(i / root.cols);
             spacing: 6px;
             Text { text: (i + 1) + "."; color: Theme.muted; font-size: 13px; width: 26px; horizontal-alignment: right; }
-            Text { text: w; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; font-weight: 700; }
+            Text { text: w; color: Theme.text; font-size: 15px; font-weight: 700; }
         }
     }
     HorizontalLayout {
@@ -1482,7 +1482,6 @@ export component KeySheet inherits Sheet {
     Text {
         text: root.key;
         color: Theme.text;
-        font-family: "DejaVu Sans Mono";
         font-size: 15px;
         font-weight: 700;
         wrap: char-wrap;
@@ -1579,11 +1578,12 @@ export component TorSheet inherits Sheet {
             Btn {
                 size: S;
                 leading-icon: Icons.incoming-payment;
-                text: @tr("Get WebTunnel");
-                busy: ConnectionCheck.webtunnel-busy;
-                busy-text: @tr("Get WebTunnel");
-                enabled: ConnectionCheck.managed && !ConnectionCheck.busy;
-                clicked => { ConnectionCheck.fetch-webtunnel(); }
+                text: ConnectionCheck.webtunnel-busy ? @tr("Stop") : @tr("Get WebTunnel");
+                enabled: ConnectionCheck.webtunnel-busy || (ConnectionCheck.managed && !ConnectionCheck.busy);
+                clicked => {
+                    if ConnectionCheck.webtunnel-busy { ConnectionCheck.stop-download(); }
+                    else { ConnectionCheck.fetch-webtunnel(); }
+                }
             }
         }
         WalletCheckBox {

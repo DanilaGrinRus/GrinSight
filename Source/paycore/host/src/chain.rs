@@ -21,6 +21,8 @@ use std::time::{Duration, Instant};
 const START_TIMEOUT_SECS: u32 = 180;
 /// Longest wait for the answer to one call.
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+/// Release the temporary reader if the window running the Tor check disappears.
+const TEMPORARY_SYNC_LEASE: Duration = Duration::from_secs(120);
 /// Confirmations asked for while the chain layer cannot name its own number.
 const DEFAULT_K_CONF: u64 = 10;
 
@@ -148,11 +150,24 @@ impl TorSet {
         // The UI can disappear while Android keeps the service alive.
         let mut end = self.temporary_sync.lock().unwrap_or_else(|e| e.into_inner());
         let was_allowed = end.is_some();
-        *end = allow.then(|| std::time::Instant::now() + std::time::Duration::from_secs(120));
+        *end = allow.then(|| Instant::now() + TEMPORARY_SYNC_LEASE);
         if was_allowed != allow {
             self.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
+    }
+
+    /// Only an explicit heartbeat from the running check may extend a live
+    /// lease. A status poll, a late heartbeat or a new window cannot grant it.
+    /// Keep the same lock order as install_route and leave both worker turns alone.
+    pub(crate) fn renew_temporary_sync(&self) -> bool {
+        let Ok(route) = self.route.lock() else { return false };
+        if !route.as_ref().is_some_and(|r| r.way == Way::Pending) { return false; }
+        let Ok(mut end) = self.temporary_sync.lock() else { return false };
+        let now = Instant::now();
+        if !end.is_some_and(|deadline| deadline > now) { return false; }
+        *end = Some(now + TEMPORARY_SYNC_LEASE);
+        true
     }
 
     fn payments_allowed(&self) -> bool {
@@ -497,6 +512,20 @@ impl Drop for HostChain {
     }
 }
 
+/// The peer panel also accepts edits and replacement requests. During a Tor
+/// check only forward the two known report formats, including the wallet
+/// cursor supplied by the bridge. Future control fields must opt in.
+fn temporary_sync_report(request: &str) -> bool {
+    use serde_json::Value;
+    let Ok(Value::Object(fields)) = serde_json::from_str(request) else { return false };
+    match fields.get("action").and_then(Value::as_str) {
+        Some("status") => fields.keys().all(|k| matches!(k.as_str(), "action" | "wallet_ready_at" | "peer_addresses")),
+        Some("peers") => fields.get("replace") == Some(&Value::Bool(false))
+            && fields.keys().all(|k| matches!(k.as_str(), "action" | "replace" | "reveal" | "min_kib" | "max_ms")),
+        _ => false,
+    }
+}
+
 impl ChainFeed for HostChain {
     fn suspend_network(&mut self) {
         self.down("the network connection is changing".into());
@@ -583,9 +612,13 @@ impl ChainFeed for HostChain {
         }
     }
     fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
-        if !self.launcher.tor_off.payments_allowed() && request != r#"{"action":"old_search_committed"}"# {
+        if !self.launcher.tor_off.payments_allowed()
+            && request != r#"{"action":"old_search_committed"}"#
+            && !temporary_sync_report(request)
+        {
             return Err(NO_CHAIN_NOW.into());
         }
+        // live() rechecks the temporary deadline and drops an expired reader.
         self.live().ok_or_else(|| NO_CHAIN_NOW.to_string())?.checkpoint_control(request)
     }
     fn schedule_genesis(&mut self) -> Result<(), String> {
@@ -821,6 +854,9 @@ mod tests {
 
     struct Fixed;
     impl ChainFeed for Fixed {
+        fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
+            Ok(request.to_string())
+        }
         fn status(&mut self) -> Option<Status> {
             Some(Status { level: Level::Behind, tip: None, selected: None, confirmed_time: None, k_conf: 12, rangeproofs_authenticated: false, provisional: true })
         }
@@ -909,6 +945,80 @@ mod tests {
         let mut changed = mixed;
         changed.bridges = "different bridge".into();
         assert!(!gate.keeps_chain(&changed));
+        Ok(())
+    }
+
+    #[test]
+    fn temporary_sync_heartbeat_never_grants_or_restarts_a_reader() -> TestResult {
+        let gate = TorSet::managed(Route::pending_answered(3));
+        assert!(!gate.renew_temporary_sync());
+        gate.set_temporary_sync(true);
+        let turns = (gate.chain_turn(), bridges_turn(&gate));
+        let prior = Instant::now() + Duration::from_secs(30);
+        *gate.temporary_sync.lock().checked()? = Some(prior);
+        assert!(gate.temporary_sync());
+        assert_eq!(*gate.temporary_sync.lock().checked()?, Some(prior));
+        assert!(gate.renew_temporary_sync());
+        assert!((*gate.temporary_sync.lock().checked()?).is_some_and(|end| end > prior));
+        assert_eq!((gate.chain_turn(), bridges_turn(&gate)), turns);
+        assert!(gate.sync_allowed());
+        assert!(!gate.payments_allowed() && !gate.onion_allowed());
+        *gate.temporary_sync.lock().checked()? = Some(Instant::now());
+        assert!(!gate.renew_temporary_sync());
+        assert!(!gate.sync_allowed());
+        gate.set_temporary_sync(false);
+        assert!(!gate.renew_temporary_sync());
+        gate.replace_route(Route::tor(Way::Tor, String::new(), 4, None).checked()?);
+        assert!(!gate.renew_temporary_sync());
+        Ok(())
+    }
+
+    #[test]
+    fn temporary_sync_allows_reports_but_not_peer_or_checkpoint_changes() -> TestResult {
+        fn fixed(config: &Config, timeout: Duration) -> Result<Starting, String> {
+            serve_inside(config, timeout, |_| Ok(Fixed), || {})
+        }
+        let root = tempfile::tempdir().checked()?;
+        let route = TorSet::managed(Route::pending_answered(0));
+        let mut launcher = inside(3);
+        launcher.inside = Some(fixed);
+        launcher.data_dir = root.path().to_string_lossy().to_string();
+        launcher.tor_off = route.clone();
+        let mut link = Link::start(launcher, SharedChainReport::default());
+        let reports = [
+            r#"{"action":"status","wallet_ready_at":null}"#,
+            r#"{"action":"status","wallet_ready_at":[3,[]],"peer_addresses":true}"#,
+            r#"{"action":"peers","replace":false,"reveal":true,"min_kib":32,"max_ms":350}"#,
+        ];
+        for report in reports {
+            assert_eq!(link.checkpoint_control(report), Err(NO_CHAIN_NOW.into()));
+        }
+        route.set_temporary_sync(true);
+        assert!(until(|| Ok(link.status().is_some()))?);
+        let deadline = *route.temporary_sync.lock().checked()?;
+        for report in reports {
+            assert_eq!(link.checkpoint_control(report), Ok(report.to_string()));
+        }
+        for denied in [
+            r#"{"action":"peers","replace":true,"min_kib":32,"max_ms":350}"#,
+            r#"{"action":"peers","replace":false,"onions":""}"#,
+            r#"{"action":"peers","replace":false,"onions":null}"#,
+            r#"{"action":"peers","replace":"false"}"#,
+            r#"{"action":"peers"}"#,
+            r#"{"action":"status","replace":true}"#,
+            r#"{"action":"export"}"#,
+            r#"{"action":"retry_genesis_transfer"}"#,
+            r#"{"action":"apply"}"#,
+            r#"{"action":"old_search_committed","extra":true}"#,
+            "invalid",
+        ] {
+            assert_eq!(link.checkpoint_control(denied), Err(NO_CHAIN_NOW.into()), "{denied}");
+        }
+        assert_eq!(*route.temporary_sync.lock().checked()?, deadline);
+        *route.temporary_sync.lock().checked()? = Some(Instant::now());
+        for report in reports {
+            assert_eq!(link.checkpoint_control(report), Err(NO_CHAIN_NOW.into()));
+        }
         Ok(())
     }
 

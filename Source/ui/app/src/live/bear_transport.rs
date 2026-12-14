@@ -143,6 +143,7 @@ pub(super) fn invalidate_measurements(app: &App) {
     clear_wss(app);
     let view = app.global::<BearTransport>();
     view.set_measuring(false);
+    view.set_measured(-1);
     view.set_testing(-1);
     view.set_timing(Default::default());
 }
@@ -153,6 +154,33 @@ pub(super) fn clear(app: &App) {
     view.set_active(Default::default());
     view.set_relays(Default::default());
     view.set_priority(-1);
+    view.set_only(-1);
+    view.set_selected_input(Default::default());
+    view.set_notice(Default::default());
+}
+
+// Selecting a line does not discard the other bridges in the editor.
+fn selected_recipe(mode: i32, own: &str, only: i32) -> Option<(Mode, String)> {
+    let kind = Mode::of(mode)?;
+    if only < 0 { return Some((kind, own.to_owned())); }
+    let list = lines(mode, own);
+    let selected = list.get(usize::try_from(only).ok()?)?;
+    Some((if kind == Mode::WebTunnel { kind } else { Mode::Own }, selected.clone()))
+}
+
+fn remember_draft(app: &App) -> bool {
+    let view = app.global::<BearTransport>();
+    let Some(mode) = Mode::of(view.get_mode()) else { return false };
+    let own = view.get_own();
+    if matches!(mode, Mode::Own | Mode::WebTunnel) && !own.trim().is_empty() {
+        if let Err(e) = tor::file_text(mode, &own) {
+            view.set_notice(super::super::own_error_words(e).into());
+            return false;
+        }
+    }
+    STATE.with(|s| s.borrow_mut().center_draft = Some((mode, own.to_string(), view.get_only())));
+    view.set_notice(tr("Draft only. Check Tor to apply.", "Это черновик. Чтобы применить его, нажмите «Проверить Tor».").into());
+    true
 }
 
 pub(super) fn wire(app: &App) {
@@ -161,8 +189,14 @@ pub(super) fn wire(app: &App) {
     view.on_load_bridges(move || {
         let Some(app) = weak.upgrade() else { return };
         let view = app.global::<BearTransport>();
-        let (mode, mut own) = bridge_editor_choice();
+        let draft = STATE.with(|s| s.borrow().center_draft.clone());
+        let (mode, mut own, only) = draft.unwrap_or_else(|| {
+            let (mode, own) = bridge_editor_choice();
+            (mode, own, -1)
+        });
         prepare_bridges(&app, mode, &mut own);
+        view.set_selected_input(own.clone().into());
+        view.set_only(only);
         view.set_priority(-1);
         view.set_timing(Default::default());
         view.set_mode(mode.index());
@@ -186,6 +220,27 @@ pub(super) fn wire(app: &App) {
         view.set_active(active.into());
     });
     let weak = app.as_weak();
+    view.on_choose_bridge(move |index| {
+        let Some(app) = weak.upgrade() else { return };
+        let view = app.global::<BearTransport>();
+        if view.get_testing() >= 0 || app.global::<ConnectionCheck>().get_busy() { return; }
+        let mode = view.get_mode();
+        let own = view.get_own();
+        let list = lines(mode, &own);
+        if !usize::try_from(index).is_ok_and(|i| i < list.len()) { return; }
+        let only = if view.get_only() == index || list.len() == 1 { -1 } else { index };
+        view.set_priority(-1);
+        view.set_selected_input(own);
+        view.set_only(only);
+        remember_draft(&app);
+    });
+    let weak = app.as_weak();
+    view.on_finish_edit(move || weak.upgrade().is_some_and(|app| remember_draft(&app)));
+    let weak = app.as_weak();
+    view.on_cancel_bridge(move || {
+        if let Some(app) = weak.upgrade() { stop_measurement(&app); }
+    });
+    let weak = app.as_weak();
     view.on_measure_bridge(move |mode, own, i| {
         if let Some(app) = weak.upgrade() { measure_bridge(&app, mode, &own, i); }
     });
@@ -203,8 +258,17 @@ pub(super) fn wire(app: &App) {
     view.on_apply_bridges(move |mode, own| {
         let Some(app) = weak.upgrade() else { return };
         app.set_sheet_error(Default::default());
-        app.invoke_save_tor(mode, own);
-        app.global::<BearTransport>().set_priority(-1);
+        let view = app.global::<BearTransport>();
+        if view.get_testing() >= 0 || app.global::<ConnectionCheck>().get_busy() { return; }
+        if view.get_only() >= 0 && (view.get_selected_input() != own || view.get_mode() != mode) {
+            view.set_notice(tr("Check the bridge line.", "Проверьте строку моста.").into());
+            return;
+        }
+        let Some((method, text)) = selected_recipe(mode, &own, view.get_only()) else {
+            view.set_notice(tr("Check the bridge line.", "Проверьте строку моста.").into());
+            return;
+        };
+        app.invoke_save_tor(method.index(), text.into());
         let error = app.get_sheet_error();
         app.global::<BearTransport>().set_notice(if error.is_empty() { app.get_security_note() } else { error });
     });
@@ -269,7 +333,7 @@ pub(super) fn wire(app: &App) {
 
 pub(super) fn preferred(app: &App, mode: Mode, own: &str) -> Option<(Mode, Arc<str>)> {
     let view = app.global::<BearTransport>();
-    if !app.global::<ConnectionCheck>().get_center_open() || view.get_mode() != mode.index() || own != view.get_own().as_str() { return None; }
+    if view.get_only() >= 0 || !app.global::<ConnectionCheck>().get_center_open() || view.get_mode() != mode.index() || own != view.get_own().as_str() { return None; }
     let index = usize::try_from(view.get_priority()).ok()?;
     let list = lines(mode.index(), own);
     if list.len() < 2 { return None; }
@@ -278,11 +342,20 @@ pub(super) fn preferred(app: &App, mode: Mode, own: &str) -> Option<(Mode, Arc<s
     Some((one, recipe.into()))
 }
 
+pub(super) fn stop_measurement(app: &App) {
+    STATE.with(|s| s.borrow_mut().bridge_timer = None);
+    let view = app.global::<BearTransport>();
+    view.set_testing(-1);
+    view.set_timing(Default::default());
+}
+
 fn measure_bridge(app: &App, mode: i32, own: &str, index: i32) {
     let view = app.global::<BearTransport>();
     if view.get_testing() >= 0 || app.global::<ConnectionCheck>().get_busy() { return; }
     let Some(line) = usize::try_from(index).ok().and_then(|i| lines(mode, own).get(i).cloned()) else { return };
     let one = if mode == Mode::WebTunnel.index() { Mode::WebTunnel } else { Mode::Own };
+    view.set_measured(index);
+    let failed = tr("The connection check could not start.", "Не удалось запустить проверку подключения.");
     let Ok(recipe) = tor::file_text(one, &line) else {
         view.set_timing(tr("Check the bridge line.", "Проверьте строку моста.").into());
         return;
@@ -291,39 +364,45 @@ fn measure_bridge(app: &App, mode: i32, own: &str, index: i32) {
         let state = state.borrow();
         if !state.unlocked || state.check.is_some() { return None; }
         Targets::from_status(app, state.status.as_ref()?)
-    }) else { return };
+    }) else { view.set_timing(failed.into()); return };
     // Time a real Grin handshake through this bridge only, without changing the wallet route.
     targets.nostr = false;
-    let cancelled = lookup_token();
+    let seconds = budget(if tor::uses_snowflake(&recipe) { Mode::Snowflake } else { one });
+    let timer = BridgeTimer::new(Duration::from_secs(seconds).saturating_add(RECEIPT_GRACE));
+    let deadline = timer.began + timer.limit;
+    let cancelled = timer.cancelled.clone();
+    STATE.with(|s| s.borrow_mut().bridge_timer = Some(timer));
     let weak = app.as_weak();
     view.set_testing(index);
-    view.set_timing(Default::default());
+    tick_bridges(app, Instant::now());
     if std::thread::Builder::new().name("one-bridge".into()).spawn(move || {
         let start = Instant::now();
         let ready = (|| {
-            let state = tempfile::Builder::new().prefix("bridge-check-").tempdir_in(&targets.scratch).ok()?;
+            let state = tempfile::Builder::new().prefix("bridge-check-").tempdir_in(&targets.scratch).map_err(|_| ProbeStart)?;
             let file = state.path().join(tor::FILE);
-            std::fs::write(&file, recipe.as_bytes()).ok()?;
-            if cancelled.load(Ordering::Acquire) { return None; }
-            let seconds = budget(if tor::uses_snowflake(&recipe) { Mode::Snowflake } else { one });
-            let result = targets.probe(state.path(), state.path(), &file, start.checked_add(Duration::from_secs(seconds).saturating_add(RECEIPT_GRACE))?,
-                seconds, &cancelled, &AtomicBool::new(false)).ok()?;
-            Some(result.node)
+            std::fs::write(&file, recipe.as_bytes()).map_err(|_| ProbeStart)?;
+            if cancelled.load(Ordering::Acquire) { return Err(ProbeStart); }
+            targets.probe(state.path(), state.path(), &file, deadline, seconds, &cancelled, &AtomicBool::new(false))
+                .map(|result| result.node)
         })();
         let elapsed = start.elapsed().as_millis();
         let _ = weak.upgrade_in_event_loop(move |app| {
             if cancelled.load(Ordering::Acquire) { return; }
+            stop_measurement(&app);
             let view = app.global::<BearTransport>();
-            view.set_testing(-1);
             if view.get_mode() != mode || lines(mode, &view.get_own()).get(usize::try_from(index).unwrap_or(usize::MAX)) != Some(&line) { return; }
-            let message = if ready == Some(true) {
-                fill(tr("Grin via Tor · {} ms", "Grin через Tor · {} мс"), &[&elapsed.to_string()])
-            } else { tr("No Grin node replied.", "Ни один узел Grin не ответил.").to_owned() };
-            view.set_timing(format!("#{} · {message}", index.saturating_add(1)).into());
+            let message = match ready {
+                Ok(true) => fill(tr("Grin via Tor · {} ms", "Grin через Tor · {} мс"), &[&elapsed.to_string()]),
+                Ok(false) => tr("No Grin node replied.", "Ни один узел Grin не ответил.").to_owned(),
+                Err(BridgeProgramFailed) => tr("The Tor bridge program could not start on this device.",
+                    "Не удалось запустить программу мостов Tor на этом устройстве.").to_owned(),
+                Err(_) => tr("The connection check could not start.", "Не удалось запустить проверку подключения.").to_owned(),
+            };
+            view.set_timing(message.into());
         });
     }).is_err() {
-        view.set_testing(-1);
-        view.set_timing(tr("No Grin node replied.", "Ни один узел Grin не ответил.").into());
+        stop_measurement(app);
+        view.set_timing(failed.into());
     }
 }
 

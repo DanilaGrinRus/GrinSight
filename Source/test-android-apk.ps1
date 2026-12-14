@@ -2,14 +2,24 @@
 # APK (the published one) through the image's translation of arm64 code.
 param([Parameter(Mandatory)][string]$Apk, [Parameter(Mandatory)][string]$Evidence,
       [string]$Sdk='C:\DHW\.toolchain\android-sdk', [string]$VersionName, [int]$VersionCode,
-      [ValidateSet('x86_64','arm64-v8a')][string]$ExpectedAbi='x86_64')
+      [ValidateSet('x86_64','arm64-v8a')][string]$ExpectedAbi='x86_64',
+      [switch]$LocalXT, [string]$XTPeerLab)
+if ($XTPeerLab -and (!$LocalXT -or $ExpectedAbi -ne 'x86_64')) {
+    throw 'The optional local peer lab requires the XT x86_64 emulator.'
+}
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
-if (!$VersionName -or !$VersionCode) {
+$appId = 'org.grinsight.fly'
+if ($LocalXT) {
+    $appId = 'org.grinsight.fly.xt'
+    $VersionName = 'XT'
+    $VersionCode = 1
+} elseif (!$VersionName -or !$VersionCode) {
     $packageVersion = Get-GrinSightPackageVersion
     if (!$VersionName) { $VersionName = $packageVersion.display }
     if (!$VersionCode) { $VersionCode = $packageVersion.android }
 }
+$appPattern = [regex]::Escape($appId)
 $apkPath = (Resolve-Path -LiteralPath $Apk).Path
 $out = (Get-Item -LiteralPath $Evidence).FullName
 $testRoot = [IO.Path]::GetTempPath()
@@ -72,7 +82,7 @@ function WalletHostPid([string]$serviceId) {
 }
 function Assert-WalletWindowSecure {
     $windows = (Adb @('shell','dumpsys','window','windows')) -join "`n"
-    $wallet = [regex]::Match($windows, '(?ms)^\s*Window #\d+ Window\{[^}\n]*org\.grinsight\.fly/[^}\n]*\}:\s*\n(.*?)(?=^\s*Window #\d+ Window\{|\z)')
+    $wallet = [regex]::Match($windows, '(?ms)^\s*Window #\d+ Window\{[^}\n]*' + $appPattern + '/[^}\n]*\}:\s*\n(.*?)(?=^\s*Window #\d+ Window\{|\z)')
     if (!$wallet.Success) { throw 'Unable to inspect the wallet activity window.' }
     $flags = [regex]::Match($wallet.Groups[1].Value, '(?m)^\s*fl=([^\r\n]+)')
     if (!$flags.Success) { throw 'Wallet window flags unavailable.' }
@@ -107,20 +117,20 @@ try {
     if (!$installer.WaitForExit(300000)) { $installer.Kill(); throw 'APK installation timed out.' }
     if ($installer.ExitCode -ne 0 -or (Get-Content "$out\adb-install.log" -Raw) -notmatch 'Success') { throw 'APK installation failed.' }
     Write-Output 'PASS Android isolated APK installation'
-    $meta = Adb @('shell','dumpsys','package','org.grinsight.fly')
+    $meta = Adb @('shell','dumpsys','package',$appId)
     if (!($meta -match ('primaryCpuAbi=' + [regex]::Escape($ExpectedAbi) + '$'))) { throw "Android did not select the expected ABI: $ExpectedAbi" }
     Write-Output "PASS selected ABI $ExpectedAbi"
     if (!($meta -match ('versionName=' + [regex]::Escape($VersionName) + '$')) -or !($meta -match "versionCode=$VersionCode\b")) { throw 'Wrong installed application version.' }
     if ([int](Adb @('shell','getprop','ro.build.version.sdk')) -ge 33) {
-        $null = Adb @('shell','pm','grant','org.grinsight.fly','android.permission.POST_NOTIFICATIONS')
+        $null = Adb @('shell','pm','grant',$appId,'android.permission.POST_NOTIFICATIONS')
     }
     foreach ($attempt in 1,2,3) {
-        $launch = Adb @('shell','am','start','-W','-n','org.grinsight.fly/.FlyActivity')
+        $launch = Adb @('shell','am','start','-W','-n',"$appId/org.grinsight.fly.FlyActivity")
         $launch | Set-Content -LiteralPath "$out\launch-$attempt.txt"
-        if (!($launch -match '^Activity: org\.grinsight\.fly/')) { throw 'Wallet did not open in the foreground.' }
+        if (!($launch -match "^Activity: $appPattern/")) { throw 'Wallet did not open in the foreground.' }
         Start-Sleep -Seconds 7
-        if (!(Adb @('shell','pidof','org.grinsight.fly'))) { throw 'Activity did not stay running.' }
-        $servicePid = (Adb @('shell','pidof','org.grinsight.fly:core')).Trim()
+        if (!(Adb @('shell','pidof',$appId))) { throw 'Activity did not stay running.' }
+        $servicePid = (Adb @('shell','pidof',($appId + ':core'))).Trim()
         if (!$servicePid) { throw 'Wallet service did not stay running.' }
         $hostPid = WalletHostPid $servicePid
         Assert-WalletWindowSecure
@@ -130,7 +140,7 @@ try {
         if ($attempt -eq 1) {
             $firstService = $servicePid
             $firstHost = $hostPid
-            $windowPid = (Adb @('shell','pidof','org.grinsight.fly')).Trim()
+            $windowPid = (Adb @('shell','pidof',$appId)).Trim()
             if (!$ours -or $windowPid -notmatch '^[1-9]\d*$' -or $windowPid -eq $servicePid) { throw 'Unexpected test window PID.' }
             # Only the two processes of this empty, disposable AVD. The Java service stays up.
             $null = Adb @('shell','input','keyevent','KEYCODE_HOME')
@@ -141,8 +151,26 @@ try {
         if ($attempt -eq 2) {
             if ($servicePid -ne $firstService -or $hostPid -eq $firstHost) { throw 'A new native host must start under the original service.' }
             Write-Output 'PASS exited child replaced on reattachment with the same Android service; secure activity window'
-            $null = Adb @('shell','am','force-stop','org.grinsight.fly')
+            $null = Adb @('shell','am','force-stop',$appId)
         }
+    }
+    if ($XTPeerLab) {
+        # This is a separate loopback test binary, never an APK component.
+        if (!$ours -or (Probe @('emu','avd','name')) -notcontains $name) { throw 'Test emulator lost.' }
+        $lab = Get-Item -LiteralPath $XTPeerLab
+        if ($lab.Name -cnotmatch '^peer_mobile-[a-f0-9]{16}$' -or $lab.PSIsContainer -or
+            ($lab.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected XT lab executable.' }
+        $dest = '/data/local/tmp/gs-peer-d7bab63'
+        $null = Adb @('shell','am','force-stop',$appId)
+        $null = Adb @('shell','mkdir','-p',"$dest/tmp")
+        $null = Adb @('push',$lab.FullName,"$dest/peer_mobile")
+        $digest = (Get-FileHash -LiteralPath $lab.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        if (!((Adb @('shell','sha256sum',"$dest/peer_mobile")) -match "^$digest ")) { throw 'XT peer lab digest mismatch.' }
+        $null = Adb @('shell','chmod','700',"$dest/peer_mobile")
+        $res = Adb @('shell',"cd $dest && TMPDIR=$dest/tmp ./peer_mobile --include-ignored --test-threads=1 --nocapture")
+        $res | Set-Content -Encoding UTF8 -LiteralPath "$out/peer-tests.txt"
+        if (!($res -match '^test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored;')) { throw 'Incomplete peer lab run.' }
+        $res
     }
 } catch {
     if ($ours) {

@@ -12,6 +12,65 @@ fn button(app: &App, name: &str) -> crate::checked::TestResult<ElementHandle> {
 }
 
 #[test]
+fn the_login_eye_is_temporary_and_keeps_password_input_private() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("login_layout_tests::the_login_eye_is_temporary_and_keeps_password_input_private")? {
+        return Ok(());
+    }
+    use i_slint_backend_testing::testing_backend::mock_elapsed_time;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_has_profile(true);
+    let entered = std::rc::Rc::new(std::cell::Cell::new(false));
+    let observed = entered.clone();
+    app.on_enter(move |value| observed.set(value == "probe-1"));
+    app.show()?;
+    window.set_size(PhysicalSize::new(360, 760));
+    let paint = || {
+        slint::platform::update_timers_and_animations();
+        let mut frame = vec![PremultipliedRgbaColor::default(); 360 * 760];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 360); });
+    };
+    mock_elapsed_time(0);
+    paint();
+    let field = ElementHandle::find_by_accessible_label(&app, "Password")
+        .find(|item| item.accessible_role() == Some(AccessibleRole::TextInput))
+        .ok_or_else(|| TestFailure::new("expected password input"))?;
+    let reveal = || -> crate::checked::TestResult {
+        button(&app, "Show password")?.invoke_accessible_default_action();
+        paint();
+        button(&app, "Hide password")?;
+        assert!(field.accessible_value().unwrap_or_default().is_empty());
+        assert!(ElementHandle::find_by_accessible_label(&app, "probe-1").next().is_none());
+        Ok(())
+    };
+    field.set_accessible_value("probe-1");
+    paint();
+    reveal()?;
+    button(&app, "Hide password")?.invoke_accessible_default_action();
+    paint();
+    reveal()?;
+    mock_elapsed_time(8100);
+    paint();
+    reveal()?;
+    field.set_accessible_value("");
+    paint();
+    assert!(button(&app, "Hide password").is_err());
+    field.set_accessible_value("probe-1");
+    paint();
+    reveal()?;
+    button(&app, "Unlock")?.invoke_accessible_default_action();
+    paint();
+    assert!(entered.get());
+    assert!(button(&app, "Hide password").is_err());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn a_failed_settings_save_in_login_can_be_retried() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("login_layout_tests::a_failed_settings_save_in_login_can_be_retried")? {
         return Ok(());
@@ -163,7 +222,7 @@ fn restore_offers_a_per_form_short_password_choice_on_a_narrow_window() -> Resul
 }
 
 #[test]
-fn five_logo_taps_reveal_the_bear_den_without_unlocking() -> Result<(), Box<dyn std::error::Error>> {
+fn triple_tap_flips_the_mark_both_ways_without_unlocking() -> Result<(), Box<dyn std::error::Error>> {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
     let app = App::new()?;
@@ -178,12 +237,16 @@ fn five_logo_taps_reveal_the_bear_den_without_unlocking() -> Result<(), Box<dyn 
             .next()
             .is_some()
     };
-    for _ in 0..4 {
+    let mark = app.global::<crate::ui::BearMark>();
+    assert!(!mark.get_classic());
+    for _ in 0..2 {
         logo.invoke_accessible_default_action();
+        assert!(!mark.get_classic());
         assert!(!revealed());
     }
     logo.invoke_accessible_default_action();
     assert!(revealed());
+    assert!(mark.get_classic());
     assert_eq!(app.get_page(), 0);
     button(&app, "Unlock")?;
 
@@ -191,6 +254,15 @@ fn five_logo_taps_reveal_the_bear_den_without_unlocking() -> Result<(), Box<dyn 
     i_slint_backend_testing::testing_backend::mock_elapsed_time(4100);
     assert!(!revealed());
     assert!(ElementHandle::find_by_accessible_label(&app, "Bear crafts").next().is_some());
+    assert!(mark.get_classic());
+    logo.invoke_accessible_default_action();
+    i_slint_backend_testing::testing_backend::mock_elapsed_time(0);
+    i_slint_backend_testing::testing_backend::mock_elapsed_time(1600);
+    for _ in 0..2 { logo.invoke_accessible_default_action(); }
+    assert!(mark.get_classic());
+    logo.invoke_accessible_default_action();
+    assert!(!mark.get_classic());
+    assert_eq!(app.get_page(), 0);
     app.hide()?;
     Ok(())
 }

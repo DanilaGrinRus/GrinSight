@@ -781,7 +781,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let status;
                 let request = if request.get("action").and_then(Value::as_str) == Some("status") {
                     let finished = self.core.old_search().is_none_or(|search| search.next.is_none());
-                    status = json!({"action":"status","wallet_ready_at":self.core.tip().filter(|_| finished)});
+                    let mut report = json!({"action":"status","wallet_ready_at":self.core.tip().filter(|_| finished)});
+                    if request.get("peer_addresses") == Some(&Value::Bool(true)) {
+                        report["peer_addresses"] = Value::Bool(true);
+                    }
+                    status = report;
                     &status
                 } else { request };
                 let feed = self.feed.as_mut().ok_or_else(no_chain)?;

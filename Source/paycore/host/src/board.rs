@@ -484,9 +484,9 @@ impl Service {
         let route = self.tor.route()?;
         let route = match route.way {
             Way::Pending => return None,
-            _ if self.saved.enabled && !route.all_tor() && self.direct_only.allowed() => Route::Direct,
-            _ if self.saved.enabled && route.modules_direct() && self.direct_grant.allowed() => Route::Direct,
-            _ if self.saved.enabled && route.modules_direct() => return None,
+            _ if self.saved.enabled && !route.board_forced_tor() && self.direct_only.allowed() => Route::Direct,
+            _ if self.saved.enabled && route.board_direct() && self.direct_grant.allowed() => Route::Direct,
+            _ if self.saved.enabled && route.board_direct() => return None,
             way if way.uses_tor() => Route::Tor { bridges: route.bridges },
             _ => return None,
         };
@@ -593,7 +593,7 @@ impl Service {
 
     fn status(&mut self) -> Value {
         self.advance_connection();
-        let effective_way = self.tor.route().map_or(Way::Pending, |route| if route.modules_direct() { Way::Direct } else { route.way });
+        let effective_way = self.tor.route().map_or(Way::Pending, |route| if route.board_direct() { Way::Direct } else { route.way });
         let (phase, reason) = match (&self.process, self.saved.enabled) {
             (_, false) if self.damaged => ("unavailable", "board_storage"),
             (_, false) => ("off", ""),

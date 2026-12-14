@@ -206,6 +206,84 @@ fn route_profiles_restore_after_restart_and_preserve_independent_exceptions() ->
 }
 
 #[test]
+fn individual_route_actions_are_scoped_revision_checked_and_persistent() -> TestResult {
+    let tmp = Temp::new("individual-routes")?;
+    let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
+    let password = "local-individual-route-fixture";
+    host.ok("host.profile.create", json!({"network":"test","password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let tor = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":"","checked":true}))?;
+    let private = host.ok("host.connection", json!({"action":"route_profile","route_profile":1,
+        "confirmed":true,"expected_revision":tor.get_or_null("revision")}))?;
+    let rev = private.get_or_null("revision");
+    let mut choice = json!({"action":"board_route","enabled":true,"expected_revision":rev});
+    assert!(host.call("host.connection", choice.clone())?.is_err());
+    choice["confirmed"] = json!(true);
+    let board = host.ok("host.connection", choice.clone())?;
+    assert!(host.call("host.connection", choice)?.is_err());
+    assert_eq!(board.get_or_null("route_profile"), 0);
+    assert_eq!(board.get_or_null("board_wants_direct"), true);
+    assert_eq!(board.get_or_null("exchange_forced_tor"), true);
+    assert_eq!(board.get_or_null("glaux_paused"), true);
+    assert_eq!(board.get_or_null("sync_over_tor"), true);
+    assert_eq!(board.get_or_null("nostr_direct"), false);
+    let address = host.ok("host.connection", json!({"action":"route_profile","route_profile":2,
+        "confirmed":true,"expected_revision":board.get_or_null("revision")}))?;
+    let sync = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":true,
+        "confirmed":true,"expected_revision":address.get_or_null("revision")}))?;
+    assert_eq!(sync.get_or_null("nostr_direct"), true);
+    assert_eq!(sync.get_or_null("exchange_wants_direct"), true);
+    host.ok("host.connection", json!({"action":"exchange_route","enabled":false,
+        "confirmed":true,"expected_revision":sync.get_or_null("revision")}))?;
+    drop(host);
+    let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let state = host.ok("host.connection", json!({"action":"status"}))?;
+    assert_eq!(state.get_or_null("exchange_forced_tor"), true);
+    assert_eq!(state.get_or_null("board_wants_direct"), true);
+    assert_eq!(state.get_or_null("nostr_direct"), true);
+    assert_eq!(state.get_or_null("sync_over_tor"), true);
+    Ok(())
+}
+
+#[test]
+#[ignore = "uses the real clock to cross the 120-second temporary sync deadline"]
+fn direct_reader_advances_past_the_original_deadline_during_tor_setup() -> TestResult {
+    let tmp = Temp::new("long-temporary-direct-sync")?;
+    let mut chain = Chain::new(&tmp.0)?;
+    let mut args = Command::new(HOST);
+    args.arg("--profile").arg(tmp.0.join("p")).arg("--guard-dir").arg(tmp.0.join("p-guard"))
+        .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?);
+    let mut host = Proc::spawn(args)?;
+    let password = "isolated long synchronization fixture";
+    host.ok("host.profile.create", json!({"network":"test", "password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let grant = host.ok("host.connection", json!({
+        "action":"checking", "temporary_sync":true, "consent":true, "sync_over_tor":false
+    }))?;
+    wait_for("initial direct read", || Ok(host.tip()? == Chain::ANCHOR))?;
+    let processes = chain.processes()?;
+    assert_eq!(processes.len(), 1);
+    let start = std::time::Instant::now();
+    for (fill, seconds) in [(2, 30), (3, 60), (4, 90), (5, 125)] {
+        std::thread::sleep(std::time::Duration::from_secs(seconds).saturating_sub(start.elapsed()));
+        let renewed = host.ok("host.connection", json!({
+            "action":"renew_temporary_sync","expected_revision":grant.get_or_null("revision")
+        }))?;
+        assert_eq!(renewed.get_or_null("way"), "pending");
+        let next = chain.mine(fill, BlockFacts::default())?;
+        wait_for("new block during pending setup", || Ok(host.tip()? == next))?;
+        assert_eq!(chain.processes()?, processes);
+        assert_eq!(host.status()?.pointer("/transport/starts"), Some(&json!(0)));
+        eprintln!("elapsed={}s height={next} chain_unchanged=true", start.elapsed().as_secs());
+    }
+    host.ok("host.lock", json!({}))?;
+    wait_for("lock stops the reader", || Ok(chain.processes()?.is_empty()))?;
+    assert_eq!(host.end()?.0, 0);
+    Ok(())
+}
+
+#[test]
 fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> TestResult {
     let tmp = Temp::new("temporary-direct-sync")?;
     let chain = Chain::new(&tmp.0)?;
@@ -245,6 +323,8 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     assert_eq!(checking.get_or_null("asked"), true);
     assert_eq!(checking.get_or_null("way"), "pending");
     assert_eq!(checking.get_or_null("temporary_sync"), false);
+    let renew = |state: &Value| json!({"action":"renew_temporary_sync","expected_revision":state.get_or_null("revision")});
+    assert_eq!(host.kind("host.connection", renew(&checking))?, "connection_changed");
     assert_eq!(host.status()?.get_or_null("chain").get_or_null("starts"), 0);
     assert_eq!(host.status()?.get_or_null("transport").get_or_null("starts"), 0);
     assert!(chain.processes()?.is_empty());
@@ -254,6 +334,20 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     assert_eq!(temporary.get_or_null("temporary_sync"), true);
     assert!(temporary.get_or_null("direct_consent").is_null());
     wait_for("chain only on temporary direct sync", || Ok(host.tip()? == Chain::ANCHOR))?;
+    let processes = chain.processes()?;
+    assert_eq!(processes.len(), 1);
+    let pending_on_disk = std::fs::read(&route_path).checked()?;
+    assert_eq!(host.kind("host.connection", json!({"action":"renew_temporary_sync"}))?, "invalid_params");
+    assert_eq!(host.kind("host.connection", renew(&checking))?, "connection_changed");
+    for _ in 0..2 {
+        let renewed = host.ok("host.connection", renew(&temporary))?;
+        assert_eq!(renewed.get_or_null("revision"), temporary.get_or_null("revision"));
+        assert_eq!(renewed.get_or_null("way"), "pending");
+        assert_eq!(renewed.get_or_null("temporary_sync"), true);
+        assert_eq!(host.tip()?, Chain::ANCHOR);
+        assert_eq!(chain.processes()?, processes);
+        assert_eq!(std::fs::read(&route_path).checked()?, pending_on_disk);
+    }
     let chain_data = only_dir(&tmp.0.join("p"), "chain-")?;
     let told = std::fs::read_to_string(chain_data.join("told")).checked()?;
     assert!(told.ends_with("\ndirect_post=0\n") && !told.contains("tor_off")
@@ -271,6 +365,8 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     let revoked = host.ok("host.connection", json!({"action":"stop_temporary_sync"}))?;
     assert_eq!(revoked.get_or_null("temporary_sync"), false);
     assert_eq!(revoked.get_or_null("asked"), true);
+    assert_eq!(host.kind("host.connection", renew(&revoked))?, "connection_changed");
+    assert_eq!(host.kind("host.connection", renew(&temporary))?, "connection_changed");
     assert_eq!(host.chain_phase()?, "down");
     wait_for("temporarily started chain stopped", || Ok(chain.processes()?.is_empty()))?;
     host.ok("host.connection", grant.clone())?;
@@ -279,6 +375,7 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     assert_eq!(active.len(), 1);
     let selected = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
     assert_eq!(selected.get_or_null("temporary_sync"), false);
+    assert_eq!(host.kind("host.connection", renew(&selected))?, "connection_changed");
     assert_eq!(host.chain_phase()?, "ready");
     assert_eq!(host.tip()?, Chain::ANCHOR);
     assert_eq!(chain.processes()?, active, "direct feed survives promotion to mixed mode");
@@ -305,6 +402,7 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     let temporary = host.ok("host.connection", grant)?;
     wait_for("temporary direct chain restarts on a new approval", || Ok(host.chain_phase()? == "ready"))?;
     host.ok("host.lock", json!({}))?;
+    assert_eq!(host.kind("host.connection", renew(&temporary))?, "locked");
     host.ok("host.unlock", json!({"password":password}))?;
     let status = host.status()?;
     assert_eq!(status.get_or_null("connection").get_or_null("asked"), true);

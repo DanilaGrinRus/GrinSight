@@ -8,16 +8,60 @@ import { RowSigns } from "setting-rows.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, BtnKind, BtnSize, Segmented, Segment, ToggleChip, FilterChips, FilterChip, ContactPeerHint } from "parts.slint";
 
+// Keep the editor in password mode even while previewing. In particular,
+// platform copy/cut shortcuts and the phone IME must never see a plain field.
+component PasswordEye inherits Rectangle {
+    in property <bool> revealed;
+    in property <bool> enabled;
+    callback toggle();
+    callback conceal();
+    accessible-role: button;
+    accessible-label: root.revealed ? @tr("Hide password") : @tr("Show password");
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.toggle(); } }
+    border-radius: Theme.corner(9px);
+    background: root.enabled && (touch.has-hover || keyboard.has-focus) ? Theme.soft : transparent;
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        size: 19px;
+        sign: root.revealed ? Icons.eye : Icons.eye-off;
+        tint: root.revealed || keyboard.has-focus ? Theme.accent : Theme.muted;
+    }
+    keyboard := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.toggle(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggle(); }
+    }
+    Timer {
+        interval: 8s;
+        running: root.revealed;
+        triggered => { root.conceal(); }
+    }
+}
+
 // One line of input with a label and a hint.
 export component Field inherits VerticalLayout {
     in property <string> label;
     in property <string> help;
     in property <string> hint;
-    in property <bool> secret: false;
-    in property <bool> mono: false;
+    // OTPs and private keys use secret alone and never get a reveal button.
+    in property <bool> password-field: false;
+    in property <bool> secret: root.password-field;
+    in property <brush> input-fill: Theme.bg;
+    private property <bool> peek;
+    private property <bool> revealed: root.password-field && root.peek && root.enabled && ti.has-focus && root.text != "";
+    private property <length> eye-width: root.password-field ? 44px : 0px;
     // Wallet words, addresses and keys: the phone's keyboard is asked not to
     // suggest, correct or capitalise, so that it does not learn them.
-    in property <bool> plain: root.mono;
+    in property <bool> plain: false;
     in property <bool> read-only: false;
     in property <bool> enabled: true;
     in property <length> input-height: 46px;
@@ -45,13 +89,13 @@ export component Field inherits VerticalLayout {
         border-radius: Theme.corner(10px);
         border-width: 1px;
         border-color: ti.has-focus ? Theme.accent : Theme.line;
-        background: Theme.bg;
+        background: root.input-fill;
         clip: true;
         // A text longer than the field moves under it so that the cursor
         // stays in sight; without that the end of a long line is typed blind.
         view := Rectangle {
             x: 12px;
-            width: parent.width - 24px - (root.with-paste ? paste.width + 6px : 0px) - (root.suffix == "" ? 0px : unit.preferred-width + 6px);
+            width: max(0px, parent.width - 24px - root.eye-width - (root.with-paste ? paste.width + 6px : 0px) - (root.suffix == "" ? 0px : unit.preferred-width + 6px));
             height: parent.height;
             clip: true;
             ti := TextInput {
@@ -70,15 +114,18 @@ export component Field inherits VerticalLayout {
                 enabled: root.enabled;
                 read-only: root.read-only;
                 input-type: root.secret ? InputType.password : InputType.text;
-                input-method-hints: root.plain
+                input-method-hints: root.plain || root.secret
                     ? { capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false }
                     : { capitalization: CapitalizationMode.sentences, auto-correct: true, auto-complete: true };
                 color: Theme.text;
                 font-size: root.input-font-size;
-                font-family: root.mono ? "DejaVu Sans Mono" : "Inter";
                 text <=> root.text;
                 accessible-label: root.input-label;
-                accepted => { root.accepted(); }
+                accessible-value: root.secret ? "" : self.text;
+                changed text => { root.peek = false; }
+                changed enabled => { root.peek = false; }
+                changed has-focus => { if !self.has-focus { root.peek = false; } }
+                accepted => { root.peek = false; root.accepted(); }
                 edited => {
                     let filtered = root.filter-edit(self.text);
                     if filtered != self.text {
@@ -98,12 +145,41 @@ export component Field inherits VerticalLayout {
                     reject
                 }
             }
+            if root.revealed: Rectangle {
+                background: root.input-fill;
+                Text {
+                    accessible-role: none;
+                    accessible-label: "";
+                    text: root.text;
+                    x: min(0px, parent.width - self.width);
+                    width: max(parent.width, self.preferred-width);
+                    height: parent.height;
+                    vertical-alignment: center;
+                    color: Theme.text;
+                    font-size: root.input-font-size;
+                    font-family: ti.font-family;
+                }
+                TouchArea { clicked => { root.peek = false; } }
+            }
+        }
+        if root.password-field: PasswordEye {
+            x: parent.width - self.width - 2px;
+            y: 2px;
+            width: root.eye-width;
+            height: parent.height - 4px;
+            enabled: root.enabled && root.text != "";
+            revealed: root.revealed;
+            toggle => {
+                if !ti.has-focus { ti.focus(); }
+                root.peek = !root.peek;
+            }
+            conceal => { root.peek = false; }
         }
         paste := Btn {
             size: S;
             enabled: root.enabled;
             visible: root.with-paste;
-            x: parent.width - self.width - 6px;
+            x: parent.width - self.width - 6px - root.eye-width;
             y: (parent.height - self.height) / 2;
             width: root.with-paste ? self.preferred-width : 0px;
             height: self.min-height;
@@ -303,7 +379,6 @@ export component TextBox inherits VerticalLayout {
             // Slatepack text and the 24 words: nothing for the keyboard to suggest or learn
             input-method-hints: { capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false };
             color: Theme.text;
-            font-family: root.prose ? Settings.font-family : "DejaVu Sans Mono";
             font-size: root.prose ? 14px : 12px;
             // Ctrl+V and its kin under a Cyrillic layout: the key gives «м», not "v"
             key-pressed(event) => {
@@ -383,7 +458,6 @@ export component AddressLine inherits Rectangle {
                         ? root.groups[0] + root.groups[1] + "…" + root.groups[root.groups.length - 1]
                         : root.full != "" ? root.full : root.groups.length > 0 ? root.groups[0] : "—";
                     color: Theme.text;
-                    font-family: "DejaVu Sans Mono";
                     font-size: 13px;
                     min-width: 0px;
                     overflow: elide;
@@ -421,7 +495,6 @@ export component AddressLine inherits Rectangle {
                     col: mod(i, root.per-row);
                     row: floor(i / root.per-row);
                     text: g;
-                    font-family: "DejaVu Sans Mono";
                     font-size: root.compact-controls ? 13px : 12px;
                     color: i < 2 || i >= root.groups.length - 2 ? Theme.text : Theme.muted;
                     font-weight: i < 2 || i >= root.groups.length - 2 ? 700 : 400;
@@ -697,15 +770,15 @@ export component SignSheet inherits Sheet {
         spacing: 8px;
         Row {
             Muted { text: @tr("The recipient gets"); }
-            Text { text: root.amount + " GRIN"; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; font-weight: 700; horizontal-alignment: right; }
+            Text { text: root.amount + " GRIN"; color: Theme.text; font-size: 15px; font-weight: 700; horizontal-alignment: right; }
         }
         Row {
             Muted { text: @tr("Network fee"); }
-            Text { text: root.fee + " GRIN"; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; horizontal-alignment: right; }
+            Text { text: root.fee + " GRIN"; color: Theme.text; font-size: 15px; horizontal-alignment: right; }
         }
         Row {
             Text { text: @tr("Total to be spent"); color: Theme.text; font-size: 15px; font-weight: 600; }
-            Text { text: root.total + " GRIN"; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 20px; font-weight: 700; horizontal-alignment: right; }
+            Text { text: root.total + " GRIN"; color: Theme.text; font-size: 20px; font-weight: 700; horizontal-alignment: right; }
         }
     }
     Rectangle { height: 1px; background: Theme.line; }
@@ -916,11 +989,11 @@ export component CreatePage inherits Rectangle {
             }
             if step == 0: VerticalLayout {
                 spacing: 14px;
-                first := Field { label: @tr("Password"); hint: @tr("Choose a password"); secret: true; text <=> root.pw1; accepted => { second.focus-it(); } }
+                first := Field { label: @tr("Password"); hint: @tr("Choose a password"); password-field: true; text <=> root.pw1; accepted => { second.focus-it(); } }
                 second := Field {
                     label: @tr("Once more");
                     hint: @tr("Repeat the password");
-                    secret: true;
+                    password-field: true;
                     text <=> root.pw2;
                     accepted => { root.make(root.pw1, root.pw2, root.allow-short-password); }
                 }
@@ -964,7 +1037,7 @@ export component CreatePage inherits Rectangle {
                         row: floor(i / root.cols);
                         spacing: 6px;
                         Text { text: (i + 1) + "."; color: Theme.muted; font-size: 13px; width: 26px; horizontal-alignment: right; }
-                        Text { text: w; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; font-weight: 700; }
+                        Text { text: w; color: Theme.text; font-size: 15px; font-weight: 700; }
                     }
                 }
                 // 0.5.2A «Лента»: the words stay covered until the owner asks for them
@@ -1013,9 +1086,9 @@ export component CreatePage inherits Rectangle {
             if step == 1: Btn { enabled: root.written; kind: primary; size: L; text: @tr("Next"); clicked => { if (root.written) { root.check("", "", ""); } } }
 
             if step == 2: Muted { text: @tr("Type the words with these numbers — this shows the copy is right."); horizontal-alignment: center; }
-            if step == 2 && root.ask.length == 3 && !Device.phone: Field { label: @tr("Word No. ") + root.ask[0]; hint: @tr("word"); mono: true; text <=> root.a1; }
-            if step == 2 && root.ask.length == 3 && !Device.phone: Field { label: @tr("Word No. ") + root.ask[1]; hint: @tr("word"); mono: true; text <=> root.a2; }
-            if step == 2 && root.ask.length == 3 && !Device.phone: Field { label: @tr("Word No. ") + root.ask[2]; hint: @tr("word"); mono: true; text <=> root.a3; accepted => { root.check(root.a1, root.a2, root.a3); } }
+            if step == 2 && root.ask.length == 3 && !Device.phone: Field { label: @tr("Word No. ") + root.ask[0]; hint: @tr("word"); plain: true; text <=> root.a1; }
+            if step == 2 && root.ask.length == 3 && !Device.phone: Field { label: @tr("Word No. ") + root.ask[1]; hint: @tr("word"); plain: true; text <=> root.a2; }
+            if step == 2 && root.ask.length == 3 && !Device.phone: Field { label: @tr("Word No. ") + root.ask[2]; hint: @tr("word"); plain: true; text <=> root.a3; accepted => { root.check(root.a1, root.a2, root.a3); } }
             // the phone: the wallet's own keys, so that the phone's keyboard never sees a word
             if step == 2 && root.ask.length == 3 && Device.phone: WordSlot { label: @tr("Word No. ") + root.ask[0]; hint: @tr("word"); text: root.a1; active: root.word-at == 0; chosen => { root.word-at = 0; } }
             if step == 2 && root.ask.length == 3 && Device.phone: WordSlot { label: @tr("Word No. ") + root.ask[1]; hint: @tr("word"); text: root.a2; active: root.word-at == 1; chosen => { root.word-at = 1; } }
@@ -1078,7 +1151,6 @@ component WordCell inherits HorizontalLayout {
             text: root.word;
             color: Theme.text;
             font-size: 14px;
-            font-family: "DejaVu Sans Mono";
             input-method-hints: { capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false };
             accessible-label: @tr("Word No. ") + (root.index + 1);
             edited => {
@@ -1243,7 +1315,7 @@ export component RestorePage inherits Rectangle {
                         row: floor(i / 3);
                         spacing: 4px;
                         Text { text: (i + 1) + "."; color: Theme.muted; font-size: 12px; width: 22px; horizontal-alignment: right; vertical-alignment: center; }
-                        Text { text: word; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 13px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                        Text { text: word; color: Theme.text; font-size: 13px; font-weight: 700; vertical-alignment: center; overflow: elide; }
                     }
                 }
             }
@@ -1253,8 +1325,8 @@ export component RestorePage inherits Rectangle {
                 if root.entered.length >= root.count: Btn { size: S; enabled: !root.busy; text: @tr("Erase the last word"); clicked => { root.words = Words.fewer(root.words); } }
                 Btn { size: S; enabled: !root.busy; text: @tr("Type or paste with the phone's keyboard"); clicked => { root.typing = ""; root.own-keys = false; } }
             }
-            r1 := Field { label: @tr("New password"); hint: Device.phone ? @tr("Password for this phone") : @tr("Password for this computer"); secret: true; text <=> root.pw1; accepted => { r2.focus-it(); } }
-            r2 := Field { label: @tr("Once more"); hint: @tr("Repeat the password"); secret: true; text <=> root.pw2; }
+            r1 := Field { label: @tr("New password"); hint: Device.phone ? @tr("Password for this phone") : @tr("Password for this computer"); password-field: true; text <=> root.pw1; accepted => { r2.focus-it(); } }
+            r2 := Field { label: @tr("Once more"); hint: @tr("Repeat the password"); password-field: true; text <=> root.pw2; }
             Explained { small: true; title: @tr("Which characters a password may have"); words: @tr("Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."); }
             ShortPasswordChoice {
                 password: root.pw1;
@@ -1662,12 +1734,12 @@ export component SendSheet inherits Sheet {
         label: @tr("Recipient's address");
         // Прибор: the explanation behind the «?» of the field
         help: Theme.instrument ? @tr("The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies.") : "";
-        hint: @tr("grin1… — the wallet there must be open"); mono: true; read-only: root.busy; text <=> root.address;
+        hint: @tr("grin1… — the wallet there must be open"); plain: true; read-only: root.busy; text <=> root.address;
     }
     if root.on1 && (root.to == -1) && !root.listing: Field {
         label: @tr("Recipient's address (optional)");
         help: Theme.instrument ? @tr("You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there.") : "";
-        hint: @tr("grin1… — for a payment proof"); mono: true; read-only: root.busy; text <=> root.address;
+        hint: @tr("grin1… — for a payment proof"); plain: true; read-only: root.busy; text <=> root.address;
     }
     if root.on1 && (!Theme.instrument && root.to == -2): Muted { text: @tr("The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."); }
     // 0.5.3: to an exchange account on Gate: the MEMO is the decimals of the amount
@@ -1699,7 +1771,7 @@ export component SendSheet inherits Sheet {
             memo-field := Field {
                 label: @tr("Your MEMO on Gate");
                 hint: "722413";
-                mono: true;
+                plain: true;
                 read-only: root.busy;
                 text <=> root.memo;
                 filter-edit(value) => {
@@ -1723,7 +1795,7 @@ export component SendSheet inherits Sheet {
     if root.on2: send-amount-field := Field {
         label: root.includes-fee ? @tr("Amount including fee, GRIN") : @tr("Amount, GRIN");
         hint: @tr("for example 1.5");
-        mono: true;
+        plain: true;
         // 0.5.3B «Лента»: large, not half the window
         input-height: Theme.flow ? 56px : Theme.instrument ? 58px : 46px;
         input-font-size: Theme.flow ? 30px : Theme.instrument ? 28px : 15px;
@@ -1756,7 +1828,7 @@ export component SendSheet inherits Sheet {
             suffix: "%";
             width: 78px;
             input-height: Device.phone ? 44px : 36px;
-            mono: true;
+            plain: true;
             enabled: root.can-use-share;
             text <=> root.share;
             filter-edit(value) => {
@@ -1946,7 +2018,7 @@ export component SendSheet inherits Sheet {
                 padding-right: 10px;
                 spacing: 10px;
                 Text { text: o.picked ? "✓" : ""; color: Theme.accent; font-size: 14px; width: 14px; vertical-alignment: center; }
-                Text { text: o.amount; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                Text { text: o.amount; color: Theme.text; font-size: 13px; font-weight: 700; vertical-alignment: center; }
                 Muted { text: (o.kept ? @tr("marked “not to be spent”") + " · " : "") + (o.state != "" ? o.state : @tr("block ") + o.block); font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
             }
             TouchArea { enabled: !root.busy; clicked => { if (o.free) { root.pick(i); } } }
@@ -1983,7 +2055,7 @@ export component SendSheet inherits Sheet {
                     alignment: center;
                     horizontal-stretch: 1;
                     min-width: 0px;
-                    Text { text: root.whom; color: Theme.text; font-size: 17px; font-weight: 700; overflow: elide; font-family: root.to == -2 ? "DejaVu Sans Mono" : Settings.font-family; }
+                    Text { text: root.whom; color: Theme.text; font-size: 17px; font-weight: 700; overflow: elide; }
                     Muted {
                         text: root.contact-chosen ? PaymentContactRoute.label(root.contact-glaux)
                             : root.to == -2 ? @tr("over Tor, straight to that wallet") : @tr("you pass the text on yourself");
@@ -1999,7 +2071,7 @@ export component SendSheet inherits Sheet {
                 HorizontalLayout {
                     alignment: center;
                     spacing: 8px;
-                    Text { text: root.quote-adjusted != "" ? root.quote-adjusted : root.amount; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 40px; font-weight: 600; vertical-alignment: bottom; }
+                    Text { text: root.quote-adjusted != "" ? root.quote-adjusted : root.amount; color: Theme.text; font-size: 40px; font-weight: 600; vertical-alignment: bottom; }
                     Text { text: "GRIN"; color: Theme.muted; font-size: 18px; vertical-alignment: bottom; }
                 }
             }
@@ -2192,7 +2264,7 @@ export component OutputsSheet inherits Sheet {
             VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 1;
-                output-amount := Text { text: o.amount; color: o.kept || o.held ? Theme.muted : Theme.text; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; }
+                output-amount := Text { text: o.amount; color: o.kept || o.held ? Theme.muted : Theme.text; font-size: 14px; font-weight: 700; }
                 Muted { text: (o.state != "" ? o.state + " · " : "") + @tr("block ") + o.block + (o.key != "" ? " · " + @tr("key {}", o.key) : ""); font-size: 12px; wrap: word-wrap; }
                 if o.account == 2: Text { text: @tr("only in GrinSight"); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
             }
@@ -2456,7 +2528,7 @@ export component ReceiveSheet inherits Sheet {
         }
         Field {
             hint: Theme.flow ? @tr("amount, GRIN") : @tr("amount to ask for, GRIN");
-            mono: true; text <=> root.asked; enabled: !root.busy;
+            plain: true; text <=> root.asked; enabled: !root.busy;
             input-height: 52px; input-font-size: 21px;
         }
         Muted {
@@ -2508,13 +2580,13 @@ export component IncomingSheet inherits Sheet {
         HorizontalLayout {
             alignment: start;
             spacing: 8px;
-            Text { text: root.amount; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 40px; font-weight: 700; vertical-alignment: bottom; }
-            Text { text: "GRIN"; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 16px; vertical-alignment: bottom; }
+            Text { text: root.amount; color: Theme.text; font-size: 40px; font-weight: 700; vertical-alignment: bottom; }
+            Text { text: "GRIN"; color: Theme.muted; font-size: 16px; vertical-alignment: bottom; }
         }
     }
     if !Theme.instrument: HorizontalLayout {
         Muted { text: @tr("You receive"); vertical-alignment: center; horizontal-stretch: 1; }
-        Text { text: root.amount + " GRIN"; color: Theme.accent; font-family: "DejaVu Sans Mono"; font-size: 22px; font-weight: 700; }
+        Text { text: root.amount + " GRIN"; color: Theme.accent; font-size: 22px; font-weight: 700; }
     }
     Muted { text: @tr("The sender pays the network fee."); font-size: 12px; }
     Muted { text: @tr("From"); font-size: 12px; font-weight: 600; }
@@ -2560,15 +2632,15 @@ export component InvoiceSheet inherits Sheet {
         spacing: 8px;
         Row {
             Muted { text: @tr("The invoice asks for"); }
-            Text { text: root.amount + " GRIN"; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; font-weight: 700; horizontal-alignment: right; }
+            Text { text: root.amount + " GRIN"; color: Theme.text; font-size: 15px; font-weight: 700; horizontal-alignment: right; }
         }
         Row {
             Muted { text: @tr("Network fee"); }
-            Text { text: root.fee + " GRIN"; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; horizontal-alignment: right; }
+            Text { text: root.fee + " GRIN"; color: Theme.text; font-size: 15px; horizontal-alignment: right; }
         }
         Row {
             Text { text: @tr("Total to be spent"); color: Theme.text; font-size: 15px; font-weight: 600; }
-            Text { text: root.total + " GRIN"; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 20px; font-weight: 700; horizontal-alignment: right; }
+            Text { text: root.total + " GRIN"; color: Theme.text; font-size: 20px; font-weight: 700; horizontal-alignment: right; }
         }
     }
     Rectangle { height: 1px; background: Theme.line; }
@@ -2715,7 +2787,7 @@ export component ContactSheet inherits Sheet {
     if root.editing && !root.check-only: Muted { text: @tr("The name and the wallet address can be changed. The message key cannot: with another key it is another contact — add that one and delete this."); }
     if root.check-only: Heading { text: root.name; font-size: 16px; wrap: word-wrap; }
     if root.duplicate == "" && !root.check-only: Field { label: @tr("Name"); hint: @tr("what you call them"); text <=> root.name; }
-    if !root.editing && root.duplicate == "": Field { label: @tr("Message key"); hint: "npub1…"; mono: true; with-paste: true; text <=> root.npub; }
+    if !root.editing && root.duplicate == "": Field { label: @tr("Message key"); hint: "npub1…"; plain: true; with-paste: true; text <=> root.npub; }
     grin-address-field := Field {
         // comparing: the field is in the way unless the address is still to be saved
         private property <bool> wanted: root.duplicate == "" && !(root.check-only && root.can-compare);
@@ -2724,7 +2796,7 @@ export component ContactSheet inherits Sheet {
         max-height: self.wanted ? 1000px : 0px;
         label: @tr("Wallet address (optional)");
         hint: "grin1…";
-        mono: true;
+        plain: true;
         with-paste: true;
         text <=> root.address;
     }
@@ -2740,7 +2812,6 @@ export component ContactSheet inherits Sheet {
             Text {
                 text: root.stored-key == "" ? @tr("Missing") : root.stored-key;
                 color: root.stored-key == "" ? Theme.warn : Theme.text;
-                font-family: "DejaVu Sans Mono";
                 font-size: 13px;
                 wrap: word-wrap;
             }
@@ -2748,7 +2819,6 @@ export component ContactSheet inherits Sheet {
             Text {
                 text: root.stored-address == "" ? @tr("Missing") : root.stored-address;
                 color: root.stored-address == "" ? Theme.warn : Theme.text;
-                font-family: "DejaVu Sans Mono";
                 font-size: 13px;
                 wrap: word-wrap;
             }
@@ -2817,7 +2887,7 @@ export component ContactSheet inherits Sheet {
                 compare => { if !root.busy { root.show-code(); } }
                 dismiss => { root.peer-check-dismiss(); }
             }
-            if root.can-compare && root.code != "": Text { text: root.code; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; font-weight: 700; wrap: word-wrap; }
+            if root.can-compare && root.code != "": Text { text: root.code; color: Theme.text; font-size: 15px; font-weight: 700; wrap: word-wrap; }
             if root.code == "" || !root.can-compare: Btn {
                 size: S;
                 text: @tr("Show the check code");
@@ -2865,9 +2935,9 @@ export component ContactSheet inherits Sheet {
     if root.can-update-address: VerticalLayout {
         spacing: 6px;
         Muted { text: @tr("Current address"); }
-        Text { text: root.previous-address == "" ? @tr("Missing") : root.previous-address; color: Theme.text; wrap: word-wrap; font-family: "DejaVu Sans Mono"; font-size: 13px; }
+        Text { text: root.previous-address == "" ? @tr("Missing") : root.previous-address; color: Theme.text; wrap: word-wrap; font-size: 13px; }
         Muted { text: @tr("New address"); }
-        Text { text: root.address; color: Theme.text; wrap: word-wrap; font-family: "DejaVu Sans Mono"; font-size: 13px; }
+        Text { text: root.address; color: Theme.text; wrap: word-wrap; font-size: 13px; }
         if root.confirming-update: Muted { text: @tr("Updating the address clears the contact’s check mark."); color: Theme.warn; }
         Btn {
             kind: root.confirming-update ? primary : outline;

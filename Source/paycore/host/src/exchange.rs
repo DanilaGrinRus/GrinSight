@@ -408,10 +408,10 @@ impl Service {
         if route.way == Way::Pending {
             return None;
         }
-        if !route.all_tor() && self.direct_only.allowed() {
+        if !route.exchange_forced_tor() && self.direct_only.allowed() {
             return Some(Path::Direct);
         }
-        if route.modules_direct() {
+        if route.exchange_direct() {
             self.direct_grant.allowed().then_some(Path::Direct)
         } else if route.way.uses_tor() {
             Some(Path::Tor(route.bridges))
@@ -452,7 +452,7 @@ impl Service {
     }
 
     fn direct_consent_missing(&self) -> bool {
-        !self.direct_grant.allowed() && !self.direct_only.allowed() && self.tor.route().is_some_and(|route| route.modules_direct())
+        !self.direct_grant.allowed() && !self.direct_only.allowed() && self.tor.route().is_some_and(|route| route.exchange_direct())
     }
 
     fn connection(&mut self) {

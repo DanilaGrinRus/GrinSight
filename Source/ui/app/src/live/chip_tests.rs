@@ -108,24 +108,24 @@ fn the_sign_to_show_a_text_stands_only_where_there_is_one() {
 #[test]
 fn the_incoming_amount_uses_the_larger_chip_size() {
     let app = crate::APP_SLINT;
-    assert!(app.contains("Chip { text: root.incoming; text-size: 15px; }"));
+    assert!(app.contains("Chip { text: Money.display(root.incoming); text-size: 15px; }"));
     assert!(include_str!("../../ui/parts.slint").contains("in property <length> text-size: 13px;"));
 }
 
 /// The phone's keyboard is asked not to suggest or learn what is typed
 /// into the fields for wallet words: the three words checked after
-/// creation (monospaced fields are plain) and the 24 words of a restore.
+/// creation (plain input without suggestions) and the 24 words of a restore.
 /// 0.5.3: deleting a wallet asks for no words, only that they are kept.
 #[test]
 fn fields_for_wallet_words_ask_the_keyboard_not_to_learn_them() {
     let flows = include_str!("../../ui/flows.slint");
     let quiet = "{ capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false }";
-    assert!(flows.contains("in property <bool> plain: root.mono;"));
-    assert!(flows.contains(&format!("input-method-hints: root.plain\n                    ? {quiet}")));
+    assert!(flows.contains("in property <bool> plain: false;"));
+    assert!(flows.contains(&format!("input-method-hints: root.plain || root.secret\n                    ? {quiet}")));
     assert!(flows.contains(&format!("input-method-hints: {quiet};")), "the box for the 24 words");
     let asked: Vec<&str> = flows.lines().filter(|line| line.contains("@tr(\"Word No. \")") && line.contains("Field {")).collect();
     assert_eq!(asked.len(), 3);
-    assert!(asked.iter().all(|line| line.contains("mono: true") && line.contains("&& !Device.phone:")), "{asked:?}");
+    assert!(asked.iter().all(|line| line.contains("plain: true") && line.contains("&& !Device.phone:")), "{asked:?}");
     let pages = include_str!("../../ui/pages.slint");
     assert!(!pages.contains("@tr(\"Word number \")"), "no word is typed to delete a wallet");
     assert!(pages.contains("WalletCheckBox { text: @tr(\"My 24 words are written down and I can find them\"); checked <=> root.words-kept; }"));

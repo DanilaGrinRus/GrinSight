@@ -355,3 +355,185 @@ fn network_return() -> TestResult {
     assert!(reached);
     Ok(())
 }
+
+#[test]
+fn connected_peer_panel_masks_endpoints_and_enforces_route() -> TestResult {
+    use serde_json::{json, Value};
+    let mut chain = TestChain::new();
+    chain.mine(40, 60);
+    let net = Net::Automated;
+    let dir = Temp::new("peer-panel")?;
+    std::fs::write(dir.0.join(fly_chain::TEST_START_FILE), chain.record(14)).checked()?;
+    let peer = Node::start(&chain.headers)?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let (view, events, worker) = fly_chain::start_wallet(
+        net, net.genesis_hash(), dir.0.clone(), vec![peer.addr.to_string()],
+        fly_chain::Sending::default(), None, stop.clone(),
+    ).checked()?;
+    let check = || -> TestResult {
+        assert!(until(12000, || view.lock().is_ok_and(|v| v.peers == 1)));
+        let panel = |data| -> TestResult<Result<String, String>> {
+            let (reply, rx) = std::sync::mpsc::sync_channel(1);
+            let wait = Duration::from_secs(5);
+            events.send(fly_chain::adapter::Event::PeerPanel {
+                data, deadline: Instant::now() + wait, reply,
+            }).map_err(|_| "queue closed").checked()?;
+            rx.recv_timeout(wait).checked()
+        };
+        let mut req = json!({"min_kib":32, "max_ms":350, "replace":false});
+        let raw = panel(req.clone())?.checked()?;
+        assert!(!raw.contains("127.0.0.1"));
+        let masked: Value = serde_json::from_str(&raw).checked()?;
+        assert_eq!(masked["rows"][0]["address"], "#1");
+        assert_eq!(masked["tor"], false);
+        let summary = &masked["peer_discovery"];
+        assert_eq!(summary["connected"], 1);
+        assert_eq!(summary["tor"], false);
+        assert!(summary["known"].as_u64().unwrap_or_default() >= 1);
+        assert!(summary["last_failure"].is_null());
+        assert_eq!(summary.as_object().map(|fields| fields.len()), Some(6));
+        assert_eq!(masked["stem"], 0);
+        assert_eq!(masked["fluff"], 0);
+        req["reveal"] = json!(true);
+        let shown: Value = serde_json::from_str(&panel(req.clone())?.checked()?).checked()?;
+        assert_eq!(shown["rows"][0]["address"], peer.addr.to_string());
+        assert_eq!(shown["peer_discovery"]["addresses"], json!([peer.addr.to_string()]));
+        assert_eq!(shown["rows"][0]["data_only"], false);
+        for reveal in [false, true] {
+            let (reply, rx) = std::sync::mpsc::sync_channel(1);
+            let request = json!({"action":"status","peer_addresses":reveal}).to_string();
+            events.send(fly_chain::adapter::Event::CheckpointControl { request, reply })
+                .map_err(|_| "queue closed").checked()?;
+            let response = rx.recv_timeout(Duration::from_secs(5)).checked()?.checked()?;
+            let status: Value = serde_json::from_str(&response).checked()?;
+            let discovery = &status["peer_discovery"];
+            assert_eq!(discovery["connected"], 1);
+            if reveal {
+                assert_eq!(discovery["addresses"], json!([peer.addr.to_string()]));
+            } else {
+                assert!(discovery.get("addresses").is_none());
+                assert!(!response.contains("127.0.0.1"));
+            }
+        }
+        req["onions"] = json!("invalid.onion");
+        assert!(panel(req)?.is_err());
+        Ok(())
+    };
+    let result = check();
+    stop.store(true, Relaxed);
+    worker.join().checked()?;
+    result
+}
+
+fn wait_for_panel(
+    events: &std::sync::mpsc::SyncSender<fly_chain::adapter::Event>,
+    ready: impl Fn(&serde_json::Value) -> bool,
+) -> TestResult<serde_json::Value> {
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        let (reply, rx) = std::sync::mpsc::sync_channel(1);
+        let wait = Duration::from_secs(5);
+        let data = serde_json::json!({"min_kib":32,"max_ms":350,"replace":false,"reveal":true});
+        events.send(fly_chain::adapter::Event::PeerPanel {
+            data, deadline: Instant::now() + wait, reply,
+        }).map_err(|_| "queue closed").checked()?;
+        let raw = rx.recv_timeout(wait).checked()?.checked()?;
+        let panel = serde_json::from_str(&raw).checked()?;
+        if ready(&panel) {
+            return Ok(panel);
+        }
+        if Instant::now() >= end {
+            return Err(format!("peer discovery timed out: {}", panel["peer_discovery"]).into());
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[test]
+fn xt_verified_peer_reconnects_without_dns_only_in_its_own_profile() -> TestResult {
+    let net = Net::Automated;
+    let mut chain = TestChain::new();
+    chain.mine(40, 60);
+    let original = Temp::new("xt-restart")?;
+    let fresh = Temp::new("xt-no-cache")?;
+    for dir in [&original, &fresh] {
+        std::fs::write(dir.0.join(fly_chain::TEST_START_FILE), chain.record(14)).checked()?;
+    }
+    let peer = Node::start(&chain.headers)?;
+    // Loopback resolves this exact name once. A fresh profile must see the
+    // failed lookup, then the original profile must reconnect despite it.
+    let port = peer.addr.port();
+    let seed = format!("xt-cache-{port}.invalid:{port}");
+    for (dir, expect_connection) in [(&original, true), (&fresh, false), (&original, true)] {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (view, events, worker) = fly_chain::start_wallet(
+            net, net.genesis_hash(), dir.0.clone(), vec![seed.clone()],
+            fly_chain::Sending::default(), None, stop.clone(),
+        ).checked()?;
+        let result = wait_for_panel(&events, |panel| {
+            let summary = &panel["peer_discovery"];
+            if expect_connection {
+                summary["connected"] == 1 && view.lock().is_ok_and(|v| {
+                    v.height == chain.tip().height && v.hash == fly_chain_headers::hash_bytes(chain.tip())
+                })
+            } else {
+                summary["last_failure"] == "dns"
+            }
+        });
+        stop.store(true, Relaxed);
+        worker.join().checked()?;
+        let panel = result?;
+        if expect_connection {
+            assert_eq!(panel["rows"][0]["address"], peer.addr.to_string());
+            assert_eq!(panel["rows"][0]["data_only"], false);
+        } else {
+            assert_eq!(panel["peer_discovery"]["known"], 0);
+            assert_eq!(panel["peer_discovery"]["connected"], 0);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn xt_idle_wallet_learns_a_referral_without_granting_a_header_vote() -> TestResult {
+    let net = Net::Automated;
+    let chain = Source::thin(40);
+    chain.compact();
+    let source = Arc::new(RwLock::new(chain));
+    let headers = source.read().checked()?.headers();
+    let dir = Temp::new("xt-idle")?;
+    std::fs::write(dir.0.join(fly_chain::TEST_START_FILE), TestChain::from_headers(headers).record(14)).checked()?;
+    let named = Node::with_state(&source)?;
+    let referral = Node::bulk_with_claim(&source, u64::MAX)?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let (view, events, worker) = fly_chain::start_wallet(
+        net, net.genesis_hash(), dir.0.clone(), vec![named.addr.to_string()],
+        fly_chain::Sending::default(), None, stop.clone(),
+    ).checked()?;
+    let check = || -> TestResult {
+        // Never advertise during initial sync. Only a background request
+        // after the last block can possibly learn this second address.
+        if !until(30000, || view.lock().is_ok_and(|v| {
+            v.caught_up && v.blocks.as_ref().is_some_and(|b| b.height == 40)
+        })) {
+            return Err("wallet did not reach the verified tip".into());
+        }
+        let initial = named.served.discovery_requests.load(Relaxed);
+        named.served.referrals.lock().checked()?.push(grin_p2p::PeerAddr(referral.addr));
+        let panel = wait_for_panel(&events, |p| p["peer_discovery"]["known"] == 2)?;
+        assert!(named.served.discovery_requests.load(Relaxed) > initial);
+        for row in panel["rows"].as_array().checked()? {
+            if row["address"] == referral.addr.to_string() {
+                assert_eq!(row["data_only"], true);
+            }
+        }
+        assert!(view.lock().checked()?.caught_up);
+        assert_eq!(referral.requests(), 0);
+        assert_eq!(referral.served.discovery_requests.load(Relaxed), 0);
+        Ok(())
+    };
+    let result = check();
+    stop.store(true, Relaxed);
+    worker.join().checked()?;
+    result
+}

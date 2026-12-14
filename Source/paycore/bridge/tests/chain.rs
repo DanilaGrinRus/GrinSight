@@ -626,11 +626,20 @@ fn sync_milestone_requires_the_journal_to_finish_old_output_recovery() -> TestRe
         rpc(w, "paycore.chain.checkpoint_control", json!({"request":{"action":"status","wallet_ready_at":"forged"}}))?.checked()?;
         let state = w.chain.borrow();
         let forwarded: Value = serde_json::from_str(state.cleanup_requests.last().checked()?).checked()?;
+        assert!(forwarded.get("peer_addresses").is_none());
         Ok(forwarded.get("wallet_ready_at").checked()?.clone())
     };
     assert_eq!(incomplete(&mut w)?, json!(true));
     assert!(rpc(&mut w, "paycore.chain.checkpoint_control", json!({"request":{"action":"old_search_committed"}}))?.is_err());
     assert_eq!(observed_cursor(&mut w)?, Value::Null);
+    rpc(&mut w, "paycore.chain.checkpoint_control", json!({"request":{
+        "action":"status","peer_addresses":true,"wallet_ready_at":"forged","unexpected":"ignored"
+    }}))?.checked()?;
+    {
+        let state = w.chain.borrow();
+        let forwarded: Value = serde_json::from_str(state.cleanup_requests.last().checked()?).checked()?;
+        assert_eq!(forwarded, json!({"action":"status","peer_addresses":true,"wallet_ready_at":null}));
+    }
     w.chain.borrow_mut().old_coming = None;
     sync(&mut w)?;
     assert_eq!(incomplete(&mut w)?, json!(false));

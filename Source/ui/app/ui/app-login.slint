@@ -4,7 +4,7 @@
 import { Switch } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
+import { Card, Btn, Chip, Heading, Muted, FlipLogo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView, WalletCheckBox } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -16,7 +16,7 @@ import { Welcome, WelcomeSheet } from "welcome.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
@@ -101,7 +101,7 @@ export component ProblemsCard inherits Card {
                 accessible-label: p.what;
             }
             Muted { text: p.when; font-size: 12px; }
-            if p.detail != "": Text { text: p.detail; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; wrap: char-wrap; }
+            if p.detail != "": Text { text: p.detail; color: Theme.muted; font-size: 12px; wrap: char-wrap; }
             Muted { text: p.help; font-size: 12px; }
             if p.restart: HorizontalLayout { alignment: start; Btn { size: S; text: @tr("Restart the wallet"); clicked => { root.restart(); } } }
             if p.retry-connection: HorizontalLayout { alignment: start; Btn { size: S; text: @tr("Check again"); clicked => { root.retry-connection(); } } }
@@ -565,7 +565,7 @@ export component WalletSwitchSheet inherits Sheet {
     Muted { text: @tr("The open wallet locks first. Then this one opens with its password."); wrap: word-wrap; }
     Field {
         label: @tr("Password");
-        secret: true;
+        password-field: true;
         text <=> root.password;
         input-height: 42px;
         accepted => { if root.password != "" && !root.busy { root.go(root.password); root.password = ""; } }
@@ -618,19 +618,7 @@ export component Login inherits Rectangle {
     animate sweep { duration: 2600ms; easing: ease-in-out; }
     init => { sweep = 1.25; Wallets.refresh(); }
 
-    private property <int> logo-taps: 0;
     private property <bool> bear-awake: false;
-
-    function tap-logo() {
-        if (!root.busy && !root.bear-awake) {
-            root.logo-taps += 1;
-            if (root.logo-taps == 5) {
-                root.logo-taps = 0;
-                root.bear-awake = true;
-            }
-        }
-    }
-
     Timer {
         interval: 4s;
         running: root.bear-awake;
@@ -690,38 +678,11 @@ export component Login inherits Rectangle {
             if ReleaseNews.version != "": ReleaseFlag { enabled: !root.busy; }
             if !root.options-open || root.height >= 650px: HorizontalLayout {
                 alignment: center;
-                Rectangle {
-                    width: 64px;
+                FlipLogo {
+                    width: 72px;
                     height: 72px;
-                    border-radius: Theme.corner(12px);
-                    border-width: logo-focus.has-focus ? 1px : 0px;
-                    border-color: Theme.accent;
-                    accessible-role: button;
-                    accessible-label: "GrinSight";
-                    accessible-enabled: !root.busy;
-                    accessible-action-default => { root.tap-logo(); }
-                    Logo {
-                        width: parent.width;
-                        height: parent.height;
-                        y: root.bear-awake ? -5px : 0px;
-                        animate y { duration: 180ms; easing: ease-out; }
-                        accessible-role: none;
-                    }
-                    logo-focus := FocusScope {
-                        enabled: !root.busy;
-                        key-pressed(event) => {
-                            if (event.text == " " || event.text == "\n") {
-                                root.tap-logo();
-                                return accept;
-                            }
-                            reject
-                        }
-                    }
-                    TouchArea {
-                        enabled: !root.busy;
-                        mouse-cursor: pointer;
-                        clicked => { logo-focus.focus(); root.tap-logo(); }
-                    }
+                    enabled: !root.busy;
+                    flipped => { root.bear-awake = true; }
                 }
             }
             HorizontalLayout {
@@ -784,56 +745,15 @@ export component Login inherits Rectangle {
                 enabled: !root.busy && !root.profile-search-busy;
                 clicked => { root.clear-login(); root.select-profile(-1); }
             }
-            if root.live && root.has-profile && !root.profile-unavailable: Rectangle {
-                height: 50px;
-                border-radius: Theme.corner(12px);
-                border-width: 1px;
-                border-color: pw.has-focus ? Theme.accent : Theme.line;
-                background: Theme.card;
-                // a long password moves under the field so that its end stays in sight
-                Rectangle {
-                    x: 16px;
-                    width: parent.width - 32px;
-                    height: parent.height;
-                    clip: true;
-                    pw := TextInput {
-                        property <length> shift;
-                        x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.shift));
-                        width: max(parent.width - self.text-cursor-width, self.preferred-width);
-                        height: parent.height;
-                        vertical-alignment: center;
-                        cursor-position-changed(position) => {
-                            if position.x + self.shift < 0px {
-                                self.shift = -position.x;
-                            } else if position.x + self.shift > parent.width - self.text-cursor-width {
-                                self.shift = parent.width - position.x - self.text-cursor-width;
-                            }
-                        }
-                        enabled: !root.busy;
-                        input-type: InputType.password;
-                        color: Theme.text;
-                        font-size: 16px;
-                        text <=> root.password;
-                        accessible-label: @tr("Password");
-                        accepted => { root.submit(); }
-                        // Ctrl+V and its kin under a Cyrillic layout: the key gives «м», not "v"
-                        key-pressed(event) => {
-                            if (event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt) {
-                                if (event.text == "м" || event.text == "М" || event.text == "\u{16}") { self.paste(); return accept; }
-                                if (event.text == "ф" || event.text == "Ф" || event.text == "\u{1}") { self.select-all(); return accept; }
-                            }
-                            reject
-                        }
-                    }
-                }
-                if root.password == "": Text {
-                    x: 16px;
-                    height: parent.height;
-                    vertical-alignment: center;
-                    text: @tr("Password");
-                    color: Theme.muted;
-                    font-size: 16px;
-                }
+            if root.live && root.has-profile && !root.profile-unavailable: Field {
+                password-field: true;
+                hint: @tr("Password");
+                input-height: 50px;
+                input-fill: Theme.card;
+                input-font-size: 16px;
+                enabled: !root.busy;
+                text <=> root.password;
+                accepted => { root.submit(); }
             }
             if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
             if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError { enabled: !root.busy; }

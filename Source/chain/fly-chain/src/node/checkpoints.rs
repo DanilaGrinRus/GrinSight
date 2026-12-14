@@ -271,6 +271,7 @@ impl Node {
                 }
                 let mut status = self.export_status()?;
                 if let Some(obj) = status.as_object_mut() {
+                    obj.insert("peer_discovery".into(), self.peer_discovery(data.get("peer_addresses") == Some(&json!(true))));
                     obj.insert("sync_phases".into(), self.phases.report());
                     obj.insert("sync_stages".into(), self.stages.report());
                     obj.insert("archive_storage_error".into(), json!(self.archive_storage_error));

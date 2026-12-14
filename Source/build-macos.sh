@@ -125,7 +125,7 @@ PLIST
 [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist") == "$bundle_version" ]]
 [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") == "$numeric_version" ]]
 cp "$ROOT/dist-files/LICENSE-GPL-3.0.txt" "$APP/Contents/Resources/"
-for font in Inter DejaVu WalletCJK; do
+for font in Onest Inter DejaVu WalletCJK; do
   cp "$ROOT/ui/app/fonts/LICENSE-$font.txt" "$APP/Contents/Resources/"
 done
 

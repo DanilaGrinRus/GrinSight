@@ -327,7 +327,12 @@ fn set_language(app: &App, code: &str) {
     let code = language::known(code).unwrap_or("en");
     language::set(code);
     app.global::<Settings>().set_language(code.into());
-    app.global::<Settings>().set_font_license(include_str!("../fonts/LICENSE-WalletCJK.txt").into());
+    app.global::<Settings>().set_font_license(concat!(
+        "Onest GrinSight\n", include_str!("../fonts/LICENSE-Onest.txt"),
+        "\nWallet CJK\n", include_str!("../fonts/LICENSE-WalletCJK.txt"),
+        "\nInter\n", include_str!("../fonts/LICENSE-Inter.txt"),
+        "\nDejaVu Sans Mono\n", include_str!("../fonts/LICENSE-DejaVu.txt"),
+    ).into());
     let _ = slint::select_bundled_translation(if code == "en" { "" } else { code });
 }
 
@@ -591,7 +596,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
         // starts once on Прибор and may pick an old theme again
         ("look", theme_word(app.global::<Theme>().get_name()).into()),
         ("tint", tint_word(app.global::<Theme>().get_tint()).into()),
-        // 0.5.2B: Прибор, the stable interface, or Лента, in active testing
+        // The two wallet layouts: Прибор and Лента.
         ("interface", if app.global::<Theme>().get_flow() { "flow" } else { "instrument" }.into()),
         ("delivery", if settings.get_by_hand() { "hand" } else { "tor" }.into()),
         ("auto-finalize-contacts", if settings.get_auto_finalize_contacts() { "on" } else { "off" }.into()),
@@ -987,7 +992,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.4";
+pub const APP_VERSION: &str = "0.5.4A";
 
 /// 0.5.3: a number like "4 143 734" is not broken at the end of a line:
 /// the spaces between its groups of digits do not break.
@@ -1146,6 +1151,7 @@ fn show_problem_report(app: &App, journal: &sync::Journal) {
 fn sample_facts() -> sync::Facts {
     let part = |phase: &str| sync::Part { configured: true, phase: phase.into(), starts: 1, ..sync::Part::default() };
     sync::Facts {
+        peer_discovery: None,
         sync_phases: None,
         sync_steps: None,
         genesis: Default::default(),
@@ -1235,10 +1241,12 @@ fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
 }
 
 pub(crate) fn fill_common(app: &App) {
-    app.set_app_version(format!("v{APP_VERSION}").into());
+    let xt = cfg!(target_os = "android") && option_env!("GRINSIGHT_XT_SOCKET").is_some();
+    let display_version = if xt { "XT" } else { APP_VERSION };
+    app.set_app_version(if xt { "XT".into() } else { format!("v{APP_VERSION}").into() });
     // a QR code is drawn the same way on every screen, the sample ones too
     live::wire_qr(app);
-    app.set_version(fill(tr("GrinSight {} · a wallet for people", "GrinSight {} · кошелёк для людей"), &[APP_VERSION]).into());
+    app.set_version(fill(tr("GrinSight {} · a wallet for people", "GrinSight {} · кошелёк для людей"), &[display_version]).into());
     app.set_start_point(tr("Default: the release starting point. Choose verification from the first block in Details after unlocking.", "По умолчанию используется точка из выпуска. После входа в разделе «Подробнее» можно выбрать проверку от первого блока.").into());
     app.set_own_nodes(tr("None · up to 4, they get transactions first", "Не заданы · до 4, получат транзакции первыми").into());
 }
@@ -1638,7 +1646,6 @@ fn run_window(args: &Args) {
         std::process::exit(1);
     };
     app.global::<Device>().set_phone(cfg!(target_os = "android"));
-    app.global::<Device>().set_windows_font(cfg!(windows));
     // 0.5.2A: on the desktop too, so the keys of the line always reach it
     let _back_focus = Some(keep_back_focus(&app));
     crate::sync::set_layout_notice(args.layout_notice);

@@ -524,13 +524,30 @@ fn found_words(row: &FoundRow, tip: Option<u64>, k_conf: u64, catching_up: bool)
     }
 }
 
-/// 0.5.2B-ref: an amount padded after its last digit to nine places, so
-/// that in a monospaced column the points stand one under another. Nothing
-/// is rounded: the spaces only take the place of digits that are not there.
-fn aligned_amount(text: &str) -> String {
-    let places = text.find('.').map_or(usize::MAX, |at| text.len().saturating_sub(at.saturating_add(1)));
-    let pad = if places == usize::MAX { 10 } else { 9usize.saturating_sub(places) };
-    format!("{text}{}", " ".repeat(pad))
+impl OpLine {
+    /// The feed anchors the decimal separator to a fixed column. Split the
+    /// display string only. Copy, accessibility and payment details keep it whole.
+    pub(super) fn with_feed_amount(mut self, value: SharedString) -> Self {
+        if let Some(at) = value.find(['.', ',']) {
+            let (whole, fraction) = value.split_at(at);
+            self.feed_whole = whole.into();
+            self.feed_fraction = fraction.into();
+        } else {
+            self.feed_whole = value.clone();
+            self.feed_fraction = SharedString::new();
+        }
+        self.amount = value;
+        self
+    }
+}
+
+#[test]
+fn feed_split_preserves_the_original_payment_amount() {
+    for text in ["−1", "+0.01", "1,23456789", "0.000000001", "—"] {
+        let line = OpLine::default().with_feed_amount(text.into());
+        assert_eq!(line.amount.as_str(), text);
+        assert_eq!(format!("{}{}", line.feed_whole, line.feed_fraction), text);
+    }
 }
 
 /// Whether the owner hid an operation in this window (O50): one that
@@ -2474,6 +2491,12 @@ impl Live {
                 card_ui::poll_android(&app);
                 #[cfg(target_os = "android")]
                 if let Some(word) = crate::export_android::take() {
+                    if word.starts_with("grinsight-network-") {
+                        let files = app.global::<crate::ui::Files>();
+                        files.set_export_kind("network".into());
+                        files.set_export_note(format!("{} · Download/{}", tr("Saved", "Сохранено"), word).into());
+                        return;
+                    }
                     let note = match word.as_str() {
                         "saved" => tr("Saved", "Сохранено"),
                         "failed" => tr("The file could not be written", "Файл не удалось записать"),

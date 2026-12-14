@@ -44,7 +44,7 @@ import org.json.JSONObject;
  * Keeps the wallet process (libfly_paycore_host.so) running in its own
  * Android process (":core"), so an open wallet keeps receiving payments and
  * messages while the window is closed. The window talks to it over the
- * abstract local socket "org.grinsight.fly.core"; only this app's own
+ * abstract local socket "<applicationId>.core"; only this app's own
  * processes are let through (the caller's uid is checked on every
  * connection). Lines go through unchanged, except service requests such as
  * restarting the host and tracking contact payment notifications.
@@ -81,7 +81,6 @@ public class CoreService extends Service {
         }
     };
 
-    private static final String SOCKET = "org.grinsight.fly.core";
     private static final String CHANNEL = "core";
     private static final String PAYMENT_CHANNEL = "contact-payments";
     // 0.5.0: a reply about a listing; one notice, replaced by the next
@@ -142,7 +141,7 @@ public class CoreService extends Service {
         genesisPoll.scheduleWithFixedDelay(this::pollContactPayment, 1, 2, TimeUnit.SECONDS);
         LocalServerSocket listener;
         try {
-            listener = new LocalServerSocket(SOCKET);
+            listener = new LocalServerSocket(getPackageName() + ".core");
         } catch (IOException unavailable) {
             return;
         }

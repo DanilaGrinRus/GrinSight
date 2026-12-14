@@ -85,6 +85,19 @@ fn probe_route(targets: &Targets, route: &str) -> Result<Probe, Box<dyn Error>> 
 }
 
 #[test]
+fn missing_helper_and_no_download_permission_finish_without_waiting_for_tor() -> Result<(), Box<dyn Error>> {
+    let scratch = tempfile::tempdir()?;
+    let mut targets = targets(scratch.path())?;
+    targets.chain = scratch.path().join("unavailable");
+    let probe = probe_route(&targets, "stable")?;
+    assert_eq!(probe.reply.recv_timeout(Duration::from_secs(5))?, Err(ProbeStart));
+    let attempt = Attempt { mode: Mode::WebTunnel, seconds: 180 };
+    let empty = start_probe_with(targets, attempt, Arc::from(""), true)?;
+    assert_eq!(empty.reply.recv_timeout(Duration::from_secs(5))?, Err(ProbeError::Download));
+    Ok(())
+}
+
+#[test]
 fn unusable_bridge_program_reports_an_error_before_confirmation() -> Result<(), Box<dyn Error>> {
     let scratch = tempfile::tempdir()?;
     let probe = probe_route(&targets(scratch.path())?, "unsupported")?;

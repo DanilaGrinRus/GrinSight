@@ -206,6 +206,12 @@ export global Gauge {
 // 0.4.9A: the parts of the money under the large amount, as numbers in
 // cells. `known` is false while the balance is unavailable.
 export global Money {
+    // Presentation only. Preserve the choice when the dashboard changes layout
+    // or the wallet refreshes. Payment forms always get the original strings.
+    in-out property <bool> concealed;
+    public pure function display(value: string) -> string {
+        return root.concealed && value != "" ? "••••••" : value;
+    }
     in-out property <bool> known: false;
     in-out property <string> reserved;
     in-out property <string> maturing;
@@ -260,7 +266,6 @@ export global Session {
 // elsewhere. Set once at start.
 export global Device {
     in-out property <bool> phone: false;
-    in property <bool> windows-font;
 }
 
 // The user's choices that outlive the window: the language (English unless
@@ -354,7 +359,8 @@ export global Help {
 export global Settings {
     in-out property <string> language: "en";
     in-out property <string> font-license;
-    out property <string> font-family: language == "ja" || language == "ko" || language == "zh" ? "Wallet CJK" : Device.windows-font ? "Segoe UI" : "Inter";
+    out property <string> primary-font: "Onest GrinSight";
+    out property <string> font-family: language == "ja" || language == "ko" || language == "zh" ? "Wallet CJK" : root.primary-font;
     in-out property <bool> choose-language: false;
     public function select-language(code: string) {
         root.language = code;

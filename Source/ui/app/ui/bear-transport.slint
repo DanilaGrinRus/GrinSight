@@ -11,6 +11,12 @@ export global BearTransport {
     callback load-bridges();
     callback measure-bridge(int, string, int);
     in-out property <int> priority: -1;
+    in-out property <int> only: -1;
+    in property <string> selected-input;
+    callback choose-bridge(int);
+    callback finish-edit() -> bool;
+    callback cancel-bridge();
+    in-out property <int> measured: -1;
     in property <int> testing: -1;
     in property <string> timing;
     callback apply-bridges(int, string);
@@ -96,6 +102,8 @@ export component TorMenu inherits Sheet {
             enabled: !ConnectionCheck.busy && !ConnectionCheck.webtunnel-busy;
             clicked => { root.automatic(); }
         }
+        if ConnectionCheck.webtunnel-busy: Muted { text: ConnectionCheck.webtunnel-note; wrap: word-wrap; }
+        if ConnectionCheck.webtunnel-busy: Btn { size: S; text: @tr("Stop"); clicked => { ConnectionCheck.stop-download(); } }
         manual-connect := Btn {
             text: @tr("Choose manually");
             leading-icon: root.expanded ? "M 5 16 L 12 9 L 19 16" : "M 5 9 L 12 16 L 19 9";
@@ -149,12 +157,14 @@ export component BearBridges inherits VerticalLayout {
     private property <int> mode: BearTransport.mode;
     private property <bool> writable: root.mode == 3 || root.mode == 4;
     spacing: 8px;
-    init => { BearTransport.load-bridges(); root.use-request(); }
     function pick(next: int) {
         if root.mode == next { return; }
+        if BearTransport.testing >= 0 { BearTransport.cancel-bridge(); }
+        BearTransport.measured = -1;
         if root.mode == 3 { root.custom = BearTransport.own; }
         if root.mode == 4 { root.tunnel = BearTransport.own; }
         BearTransport.priority = -1;
+        BearTransport.only = -1;
         BearTransport.mode = next;
         BearTransport.own = next == 3 ? root.custom : next == 4 ? root.tunnel : "";
         if next == 4 && BearTransport.own == "" { BearTransport.own = ConnectionCheck.saved-webtunnel(""); }
@@ -169,7 +179,14 @@ export component BearBridges inherits VerticalLayout {
     private property <bool> wide: root.width >= 820px;
     private property <bool> more;
     private property <string> draft: BearTransport.own;
-    changed draft => { BearTransport.priority = -1; }
+    init => { BearTransport.load-bridges(); root.use-request(); }
+    changed draft => {
+        if BearTransport.testing >= 0 { BearTransport.cancel-bridge(); }
+        BearTransport.measured = -1;
+        BearTransport.priority = -1;
+        if BearTransport.own != BearTransport.selected-input { BearTransport.only = -1; }
+        BearTransport.notice = "";
+    }
     private property <[string]> lines: BearTransport.bridge-list(root.mode, BearTransport.own);
     function use-request() {
         if root.requested >= 0 {
@@ -205,7 +222,12 @@ export component BearBridges inherits VerticalLayout {
                     row: root.wide ? 0 : 1; col: root.wide ? 1 : 0; size: S; kind: text; link-arrow: false; wrap-label: true; elide-label: true;
                     leading-icon: root.edit && !root.masked ? Icons.tick : Icons.plus;
                     text: root.edit && !root.masked ? @tr("Done") : @tr("Add or edit bridges");
-                    clicked => { if root.masked { root.reveal(); root.edit = true; } else { root.edit = !root.edit; } }
+                    enabled: BearTransport.testing < 0 && !ConnectionCheck.busy;
+                    clicked => {
+                        if root.masked { root.reveal(); root.edit = true; }
+                        else if !root.edit { root.edit = true; }
+                        else if BearTransport.finish-edit() { root.edit = false; }
+                    }
                 }
             }
             if root.writable && root.edit && !root.masked: TextBox { label: @tr("My bridges"); hint: root.mode == 4 ? "webtunnel … url=https://…" : "obfs4 … cert=…"; text <=> BearTransport.own; box-height: 90px; }
@@ -218,34 +240,60 @@ export component BearBridges inherits VerticalLayout {
                         if i > 0: Rectangle { height: 1px; background: Theme.line; }
                         GridLayout {
                             spacing: 6px; padding-top: 8px;
-                            HorizontalLayout {
-                                row: 0; col: 0; spacing: 8px; horizontal-stretch: 1;
-                                VerticalLayout { alignment: center; Icon { sign: BearTransport.priority == i ? Icons.tick : Icons.bridge; tint: #bc9aff; } }
-                                Text { text: root.masked ? "#" + (i + 1) + "  ••••" : line; font-family: "DejaVu Sans Mono"; font-weight: 600; font-size: 13px; color: Theme.text; min-width: 0px; wrap: char-wrap; horizontal-stretch: 1; vertical-alignment: center; }
-                            }
-                            if root.lines.length > 1: HorizontalLayout {
-                                row: root.wide ? 0 : 1; col: root.wide ? 1 : 0; alignment: start;
-                                Btn { wrap-label: true; elide-label: true; link-arrow: false; size: S; kind: text; text: @tr("Use only this bridge"); enabled: BearTransport.testing < 0;
-                                    clicked => {
-                                        BearTransport.own = BearTransport.edit-bridge(root.mode, BearTransport.own, i, false);
-                                        if !root.writable { BearTransport.mode = 3; }
-                                        BearTransport.notice = "";
+                            choose-line := Rectangle {
+                                row: 0; col: 0; horizontal-stretch: 1;
+                                private property <bool> selected: root.lines.length == 1 || BearTransport.only == i;
+                                private property <bool> available: BearTransport.testing < 0 && !ConnectionCheck.busy;
+                                min-height: max(42px, bridge-label.preferred-height + 8px);
+                                accessible-role: checkbox;
+                                accessible-checkable: true;
+                                accessible-checked: self.selected;
+                                accessible-enabled: self.available;
+                                accessible-label: @tr("Use only this bridge") + " #" + (i + 1);
+                                accessible-action-default => { if self.available { BearTransport.choose-bridge(i); } }
+                                border-radius: 8px;
+                                background: self.selected || choose-touch.has-hover || choose-focus.has-focus ? Theme.soft : transparent;
+                                Rectangle {
+                                    x: 6px; y: (parent.height - self.height)/2; width: 20px; height: 20px;
+                                    border-width: 1.5px; border-radius: 5px;
+                                    border-color: choose-line.selected ? Theme.accent : Theme.muted;
+                                    background: choose-line.selected ? Theme.accent : transparent;
+                                    if choose-line.selected: Icon { x: 2px; y: 2px; size: 16px; sign: Icons.tick; tint: Theme.on-accent; }
+                                }
+                                bridge-label := Text {
+                                    x: 34px; width: max(0px, parent.width - 40px); height: parent.height;
+                                    text: root.masked ? "#" + (i + 1) + "  ••••" : line;
+                                    font-weight: 600; font-size: 13px; color: Theme.text; wrap: char-wrap; vertical-alignment: center;
+                                }
+                                choose-focus := FocusScope {
+                                    enabled: choose-line.available;
+                                    key-pressed(event) => {
+                                        if event.text == Key.Return || event.text == " " { BearTransport.choose-bridge(i); return accept; }
+                                        return reject;
                                     }
+                                }
+                                choose-touch := TouchArea {
+                                    enabled: choose-line.available; mouse-cursor: pointer;
+                                    clicked => { BearTransport.choose-bridge(i); }
                                 }
                             }
                             HorizontalLayout {
-                                row: root.wide ? 0 : 2; col: root.wide ? 2 : 0; spacing: 6px; alignment: end;
-                                Btn { text: @tr("Check"); size: S; busy: BearTransport.testing == i;
+                                row: root.wide ? 0 : 1; col: root.wide ? 1 : 0; spacing: 6px; alignment: end;
+                                if BearTransport.testing == i: Btn { size: S; text: @tr("Stop"); clicked => { BearTransport.cancel-bridge(); } }
+                                if BearTransport.testing != i: Btn { text: @tr("Check"); size: S;
                                     enabled: BearTransport.testing < 0 && !ConnectionCheck.busy && BearTransport.helper;
                                     clicked => { BearTransport.measure-bridge(root.mode, BearTransport.own, i); } }
-                                if ConnectionCheck.managed: IconBtn {
+                                if ConnectionCheck.managed && root.lines.length > 1: IconBtn {
                                     says: @tr("Make first"); sign: ServiceSigns.star; ink: BearTransport.priority == i ? Theme.accent : Theme.muted;
                                     enabled: BearTransport.testing < 0 && !ConnectionCheck.busy;
-                                    clicked => { BearTransport.priority = BearTransport.priority == i ? -1 : i; }
+                                    clicked => { BearTransport.only = -1; BearTransport.priority = BearTransport.priority == i ? -1 : i; BearTransport.finish-edit(); }
                                 }
                                 if root.writable: IconBtn { says: @tr("Delete"); sign: Icons.trash; enabled: !root.masked && BearTransport.testing < 0;
                                     clicked => { BearTransport.own = BearTransport.edit-bridge(root.mode, BearTransport.own, i, true); } }
                             }
+                        }
+                        if BearTransport.measured == i && BearTransport.timing != "": Muted {
+                            text: BearTransport.timing; wrap: word-wrap;
                         }
                     }
                 }
@@ -254,7 +302,8 @@ export component BearBridges inherits VerticalLayout {
                 spacing: 6px;
                 GridLayout {
                     spacing: 6px;
-                    Btn { row: 0; col: 0; wrap-label: true; size: S; leading-icon: Icons.ask; text: @tr("Get WebTunnel"); busy: ConnectionCheck.webtunnel-busy;
+                    if ConnectionCheck.webtunnel-busy: Btn { row: 0; col: 0; size: S; text: @tr("Stop"); clicked => { ConnectionCheck.stop-download(); } }
+                    if !ConnectionCheck.webtunnel-busy: Btn { row: 0; col: 0; wrap-label: true; size: S; leading-icon: Icons.ask; text: @tr("Get WebTunnel");
                         enabled: ConnectionCheck.managed && !ConnectionCheck.busy;
                         clicked => { ConnectionCheck.fetch-webtunnel(); } }
                     if root.wide: Rectangle { row: 0; col: 2; horizontal-stretch: 1; }
@@ -267,9 +316,8 @@ export component BearBridges inherits VerticalLayout {
                 : root.mode == 4 ? @tr("Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project.")
                 : root.mode == 3 ? @tr("One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot.")
                 : @tr("Tor chooses from the built-in bridges. Select one to use it exclusively."); wrap: word-wrap; }
-            if root.writable && root.lines.length > 1: Muted { text: @tr("Selecting one bridge restricts the check to it. To keep the whole list, leave the choice to Tor."); wrap: word-wrap; }
-            if BearTransport.timing != "": Muted { text: BearTransport.timing; wrap: word-wrap; }
-            if BearTransport.priority >= 0: Muted { text: @tr("Try this bridge first, then the full list if it fails.") + "  ·  " + (BearTransport.priority + 1); wrap: word-wrap; }
+            if root.lines.length > 1: Muted { text: @tr("Selecting one bridge restricts the check to it. To keep the whole list, leave the choice to Tor."); wrap: word-wrap; }
+            if BearTransport.priority >= 0: Muted { text: @tr("Check this bridge first, then verify the full list.") + "  ·  " + (BearTransport.priority + 1); wrap: word-wrap; }
         }
     }
     if root.mode != 0 && !BearTransport.helper: Muted { color: Theme.warn; text: @tr("The Tor bridge helper (lyrebird) is missing from this build."); }
@@ -294,7 +342,7 @@ export component BearBridges inherits VerticalLayout {
         Btn { size: S; kind: text; text: @tr("Map"); clicked => { root.map(); } }
         check-method := Btn { wrap-label: true; leading-icon: Icons.retry;
             kind: primary; text: ConnectionCheck.managed ? @tr("Check Tor") : @tr("Save");
-            enabled: BearTransport.testing < 0 && !ConnectionCheck.busy && !ConnectionCheck.webtunnel-busy && (root.mode == 0 || BearTransport.helper);
+            enabled: BearTransport.testing < 0 && !ConnectionCheck.busy && (root.mode != 4 || root.lines.length > 0 || !ConnectionCheck.webtunnel-busy) && (root.mode == 0 || BearTransport.helper);
             clicked => { BearTransport.apply-bridges(root.mode, BearTransport.own); }
         }
     }
@@ -344,13 +392,16 @@ export component BearRelays inherits VerticalLayout {
     private property <bool> adding;
     private property <bool> choice;
     private property <bool> confirm;
-    private property <bool> ask-direct;
     private property <bool> wide: root.width >= 870px;
     private property <bool> direct: ConnectionCheck.nostr-direct || ConnectionCheck.direct-active;
     private property <bool> busy: ConnectionCheck.busy || BearTransport.measuring;
     HorizontalLayout {
         spacing: 10px;
         SectionLabel { text: @tr("Nostr relays"); font-size: 18px; }
+        if root.masked: IconBtn {
+            says: @tr("Show addresses"); sign: "M 2 12 Q 12 -3 22 12 Q 12 27 2 12 Z M 9 12 A 3 3 0 1 1 15 12 A 3 3 0 1 1 9 12";
+            clicked => { root.reveal(); }
+        }
         if root.wide && root.on: Muted { text: Lamps.nostr-tone == 1 ? @tr("Service ready") : Lamps.nostr; vertical-alignment: center; color: Lamps.nostr-tone == 1 ? Theme.state-ok : Theme.muted; }
         Rectangle { horizontal-stretch: 1; }
         ServiceToggle { name: "Nostr"; on: root.on; enabled: !root.busy && !root.dirty;
@@ -370,10 +421,11 @@ export component BearRelays inherits VerticalLayout {
         spacing: 8px;
         if ConnectionCheck.managed: Btn {
             row: 0; col: 0; size: S; enabled: !root.busy && !root.dirty;
-            text: (root.direct ? @tr("Direct") : "Tor") + "  ⌄";
+            text: root.direct ? @tr("Direct") : "Tor";
+            leading-icon: root.choice ? "M 6 15 L 12 9 L 18 15" : "M 6 9 L 12 15 L 18 9";
             foreground: root.direct ? #62dcd4 : #c4a4ff;
             background: self.foreground.with-alpha(0.08); border-color: self.foreground.with-alpha(0.32);
-            clicked => { root.choice = !root.choice; root.ask-direct = false; }
+            clicked => { root.choice = !root.choice; }
         }
         Btn { row: 0; col: 1; size: S; kind: text; leading-icon: Icons.person; text: @tr("Groups"); clicked => { root.groups(); } }
         if root.wide: Rectangle { row: 0; col: 2; horizontal-stretch: 1; }
@@ -386,21 +438,15 @@ export component BearRelays inherits VerticalLayout {
     }
     if root.choice && ConnectionCheck.managed: VerticalLayout {
         spacing: 6px;
-        if ConnectionCheck.route-profile != 0 || !ConnectionCheck.uses-tor: Btn {
+        if !ConnectionCheck.uses-tor: Btn {
             text: @tr("Tor profile") + "  ·  " + @tr("Map"); size: S; clicked => { root.route(); }
         }
-        if ConnectionCheck.route-profile == 0 && ConnectionCheck.uses-tor: HorizontalLayout {
+        if ConnectionCheck.uses-tor: HorizontalLayout {
             spacing: 8px;
             Btn { size: S; text: "Tor"; enabled: root.direct && !root.busy && !root.dirty;
                 clicked => { root.choice = false; ConnectionCheck.set-nostr-direct(false); } }
             Btn { size: S; text: @tr("Directly"); enabled: !root.direct && !root.busy && !root.dirty;
-                clicked => { root.ask-direct = true; } }
-        }
-        if root.ask-direct && ConnectionCheck.route-profile == 0 && ConnectionCheck.uses-tor: VerticalLayout {
-            spacing: 6px;
-            Muted { color: Theme.warn; text: @tr("Direct connections show your IP to the relay."); wrap: word-wrap; }
-            Btn { size: S; text: @tr("Apply"); enabled: !root.busy && !root.dirty;
-                clicked => { root.choice = false; root.ask-direct = false; ConnectionCheck.set-nostr-direct(true); } }
+                clicked => { root.choice = false; ConnectionCheck.set-nostr-direct(true); } }
         }
     }
     if root.adding && !root.masked: HorizontalLayout {
@@ -441,7 +487,7 @@ export component BearRelays inherits VerticalLayout {
                     VerticalLayout {
                         row: 0; col: root.wide ? 1 : 0; colspan: root.wide ? 1 : 3;
                         alignment: center; spacing: 4px; horizontal-stretch: 1;
-                        Text { text: root.masked ? "wss://••••   #" + (i + 1) : relay.url; font-family: "DejaVu Sans Mono"; font-size: 14px;
+                        Text { text: root.masked ? "wss://••••   #" + (i + 1) : relay.url; font-size: 14px;
                             font-weight: 600; min-width: 0px; wrap: char-wrap; color: relay.enabled ? Theme.text : Theme.muted; }
                         Muted { font-size: 12px; text: !relay.enabled ? @tr("Off") : (relay.pay > 0 ? @tr("Payments via relay") + " · " + relay.pay : "") +
                             (relay.pay > 0 && relay.chat > 0 ? "    " : "") + (relay.chat > 0 ? @tr("Chats") + " · " + relay.chat : ""); wrap: word-wrap; }

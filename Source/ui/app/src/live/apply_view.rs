@@ -467,15 +467,12 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
                 day: day.clone(),
                 who: op.who.clone(),
                 sub: op.sub.clone(),
-                amount: op.amount.clone(),
-                // 0.5.2B-ref: the points of the amounts in one column
-                feed_amount: aligned_amount(&op.amount).into(),
                 tone: op.tone,
                 cancelled: op.cancelled,
                 cancel: reference.cancels(),
                 show: reference.shows(),
                 ..line
-            })
+            }.with_feed_amount(op.amount.clone()))
             .collect();
         // 0.5.3B: the journal's tiles: the last 30 days in and out, what is under way
         let (mut came, mut went, mut under_way) = (0u64, 0u64, 0i32);

@@ -607,7 +607,7 @@ component LiveWay inherits Rectangle {
             VerticalLayout { alignment: start; padding-top: 5px; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.ready ? Theme.state-ok : Theme.warn; } }
             Text { text: root.state; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
         }
-        if root.detail != "": Text { text: root.detail; color: Theme.muted; font-size: 12px; font-family: "DejaVu Sans Mono"; overflow: elide; }
+        if root.detail != "": Text { text: root.detail; color: Theme.muted; font-size: 12px; overflow: elide; }
         HorizontalLayout {
             spacing: 8px;
             alignment: start;

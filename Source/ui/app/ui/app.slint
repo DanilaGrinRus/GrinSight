@@ -1,11 +1,11 @@
 import { PrivacyView } from "privacy.slint";
 import { BearJournal, ModuleHealth } from "bear-center.slint";
-export { BearJournal, ModuleHealth }
+export { BearJournal, ModuleHealth, BearMark }
 import { ScrollView } from "std-widgets.slint";
-import { PeerRow } from "bear-peers.slint";
-export { PeerRow }
+import { PeerRow, PeerTools } from "bear-peers.slint";
+export { PeerRow, PeerTools }
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
+import { Card, Btn, Chip, Heading, Muted, Logo, BearMark, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentDiagnostics, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -25,7 +25,7 @@ import { RenameWalletSheet } from "wallet-name.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
@@ -35,11 +35,14 @@ import { BalanceCard, WaitCard, RequisitesCard, Avatar, ContactsCard, ContactSta
 import { Dashboard } from "app-dashboard.slint";
 import { AddressBookWindow, GoblinRow } from "address-book.slint";
 
-import "../fonts/Inter-Regular.otf";
+import "../fonts/Onest-Regular.ttf";
+import "../fonts/Onest-Medium.ttf";
+import "../fonts/Onest-SemiBold.ttf";
+import "../fonts/Onest-Bold.ttf";
+// Fallback for East Asian scripts and symbols missing from Onest.
 import "../fonts/WalletCJK.otf";
-import "../fonts/Inter-SemiBold.otf";
+import "../fonts/Inter-Regular.otf";
 import "../fonts/DejaVuSansMono.ttf";
-import "../fonts/DejaVuSansMono-Bold.ttf";
 
 export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
 import { BearTransport, BearRelay } from "bear-transport.slint";
@@ -71,7 +74,7 @@ export component App inherits Window {
         if Marketplace.modules-open && Marketplace.apart-capable && root.apart-view { Marketplace.open-apart(); }
     }
     title: "GrinSight";
-    icon: @image-url("../images/icon.png");
+    icon: BearMark.current;
     preferred-width: 1280px;
     preferred-height: 960px;
     min-width: root.page == 0 ? 340px : 360px;
@@ -120,11 +123,16 @@ export component App inherits Window {
             BearJournal.history = [];
             BearJournal.rows = [];
             BearJournal.text = "";
+            BearJournal.export-text = "";
             BearJournal.filter = 0;
             ConnectionCheck.center-open = false;
         }
         if root.page != 1 {
             root.peer-rows = [];
+            PeerTools.route = "";
+            PeerTools.phase = "";
+            PeerTools.summary = "";
+            PeerTools.error = "";
             root.peer-status = "";
             root.peer-busy = false;
         }
@@ -396,14 +404,14 @@ export component App inherits Window {
     // 0.5.1G: with the modules in a window of their own the thread is read there
     out property <bool> board-thread-visible: !root.private-screen && !ConnectionCheck.center-open && root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && !Marketplace.apart-open
         && Marketplace.thread-listing != "" && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
-        && Marketplace.consent == 0 && !WalletGuideData.open && !Help.open && !root.secret-covered;
+        && !WalletGuideData.open && !Help.open && !root.secret-covered;
     out property <bool> chat-pane-visible: !root.private-screen && root.sheet == 0 && !root.secret-covered && !Wallets.renaming
         && !Help.open && !ReleaseNews.menu-open && !ConnectionCheck.open && !Settings.choose-language
         && !root.storage-check-open && root.menu-for < 0 && root.remove-asking < 0 && root.clear-asking < 0
         && (root.page == 4 || (root.page == 1 && root.chat-inline
             && Activity.open < 0 && !ConnectionCheck.center-open && Commands.switch-ask <= 0 && !NewWallet.open
             && (Theme.instrument ? Marketplace.right == 0 : (!Marketplace.board-available || Marketplace.tab == 0))
-            && !WalletGuideData.open && !Marketplace.modules-open && Marketplace.consent == 0
+            && !WalletGuideData.open && !Marketplace.modules-open
             && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
             && !(Marketplace.exchange-enabled && Marketplace.exchange-open)
             && !(Marketplace.board-enabled && (Marketplace.compose || Marketplace.detail-id != "" || Marketplace.thread-listing != ""))));
@@ -963,6 +971,7 @@ export component App inherits Window {
             identity-made: root.identity-made;
             auto-on: root.auto-on; auto-known: root.auto-known;
             chat(i) => { root.open-chat(i); }
+            close-chat => { root.chat-closed(); }
             chat-name: root.chat-name;
             chat-note: root.chat-note;
             chat-lines: root.chat-lines;
@@ -1074,7 +1083,7 @@ export component App inherits Window {
                 VerticalLayout {
                     spacing: 2px;
                     horizontal-stretch: 1;
-                    Text { text: op-details.line.amount + " GRIN"; color: op-details.line.cancelled ? Theme.muted : Theme.text; font-family: "DejaVu Sans Mono"; font-size: 24px; font-weight: 700; }
+                    Text { text: op-details.line.amount + " GRIN"; color: op-details.line.cancelled ? Theme.muted : Theme.text; font-size: 24px; font-weight: 700; }
                     Muted { text: op-details.line.incoming ? @tr("Incoming") : @tr("Outgoing"); font-size: 13px; }
                 }
             }
@@ -1954,21 +1963,22 @@ export component App inherits Window {
             reading: root.board-thread-visible;
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
-        if root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && Marketplace.consent == 0 && !Theme.flow: PeopleOffer {}
+        if root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && !Theme.flow: PeopleOffer {}
         // 0.5.2A «Лента»: the first window leads through Tor, Nostr, the board and the exchange
         // 0.5.3: the three ways to pay on the new wallet, once, before the first window
+        // Keep these overlays inside the parent's system-bar and keyboard insets.
         // 0.5.3B: first the interface and the card name, on a computer
         if root.page == 1 && root.sheet == 0 && Onboarding.interface-due && !ConnectionCheck.open: InterfaceSheet {
             x: 0px;
             y: 0px;
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
         }
-        if root.page == 1 && root.sheet == 0 && Onboarding.ways-due && !Onboarding.interface-due && !Marketplace.compose && Marketplace.consent == 0 && !ConnectionCheck.open: WaysSheet {
+        if root.page == 1 && root.sheet == 0 && Onboarding.ways-due && !Onboarding.interface-due && !Marketplace.compose && !ConnectionCheck.open: WaysSheet {
             x: 0px;
             y: 0px;
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
             address: root.address-full;
             has-key: root.identity-made;
             contacts: root.contacts.length;
@@ -1976,12 +1986,11 @@ export component App inherits Window {
             open(n) => { root.quick-sheet(n); }
             make-key => { root.make-identity(); }
         }
-        if root.page == 1 && root.sheet == 0 && Welcome.open && !Onboarding.open && !Onboarding.ways-due && !Onboarding.interface-due && !Marketplace.compose && Marketplace.consent == 0 && !ConnectionCheck.open: WelcomeSheet {
-            // the whole window: the card is centred on it, not on a part of it
+        if root.page == 1 && root.sheet == 0 && Welcome.open && !Onboarding.open && !Onboarding.ways-due && !Onboarding.interface-due && !Marketplace.compose && !ConnectionCheck.open: WelcomeSheet {
             x: 0px;
             y: 0px;
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
             has-key: root.identity-made;
             tor-on: root.tor-on;
             nostr-on: root.nostr-on;
@@ -1999,22 +2008,19 @@ export component App inherits Window {
         if root.page == 1 && Onboarding.open && Onboarding.tour: OnboardingWindow {
             x: 0px;
             y: 0px;
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
             finish => { Onboarding.open = false; Onboarding.tour = false; Welcome.step = 0; Welcome.open = true; }
             leave => { Onboarding.open = false; Onboarding.tour = false; }
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
-        if root.page == 1 && Marketplace.consent != 0 && (Marketplace.consent == 6 || !Marketplace.apart-open
-            || ((Marketplace.consent == 2 || Marketplace.consent == 4 || Marketplace.consent == 5)
-                && !(Theme.flow && Marketplace.modules-view == 2 && Marketplace.exchange-available))): ModuleConsent {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             nostr-available: root.nostr-on;
             // 0.5.1: a topic of Help takes the owner to its place
             show(n) => {
                 if n == -1 { Marketplace.modules-open = true; }
                 else if n == -2 {
-                    if !Marketplace.exchange-enabled { Marketplace.consent = 2; }
+                    if !Marketplace.exchange-enabled { Marketplace.open-service(2); }
                     else if Device.phone { Marketplace.exchange(); }
                     else { Marketplace.modules-view = 2; Marketplace.modules-open = true; }
                 }

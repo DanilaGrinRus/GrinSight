@@ -4636,9 +4636,6 @@ msgstr "Neuer 2FA-Code"
 msgid "Funds already deposited remain at OrkoSwap."
 msgstr "Bereits eingezahltes Guthaben bleibt bei OrkoSwap."
 
-msgid "I have read this"
-msgstr "Ich habe dies gelesen"
-
 msgid "Invitation validity"
 msgstr "Gültigkeit der Einladung"
 
@@ -4727,9 +4724,6 @@ msgstr "Auftrag wird ausgeführt"
 #. runtime
 msgid "Order outcome is unknown"
 msgstr "Auftragsausgang unbekannt"
-
-msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
-msgstr "OrkoSwap ist ein separater Dienst. Er nutzt Tor und verwahrt das Guthaben während des Handels."
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap erfährt Ihr Konto, Ihre E-Mail-Adresse, die Beträge und den On-Chain-Output. Bei einer Auszahlung an grin1 erfährt die Börse auch diese Adresse."
@@ -4860,9 +4854,6 @@ msgstr "Bei ausgeschalteten Hinweisen bleiben Antworten in der Unterhaltung zur 
 #. runtime
 msgid "Waiting for the exchange operator"
 msgstr "Warten auf den Börsenbetreiber"
-
-msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
-msgstr "Wir wissen nicht und können nicht wissen, wer dies wo nutzt. Für die Einhaltung der Börsen- und Handelsgesetze Ihres Landes sind Sie selbst verantwortlich."
 
 msgid "We don't check listings or people."
 msgstr "Wir prüfen weder Anzeigen noch Personen."
@@ -5628,9 +5619,6 @@ msgstr "Warten auf den Ablauf des unsignierten Angebots"
 
 msgid "The order was not sent."
 msgstr "Die Order wurde nicht gesendet."
-
-msgid "The wallet works without Tor now, so the exchange asks for this separately."
-msgstr "Das Wallet arbeitet derzeit ohne Tor, daher fragt die Börse gesondert danach."
 
 msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
 msgstr "Das Wallet arbeitet ohne Tor. Für die Börse ist dafür eine gesonderte Erlaubnis nötig."
@@ -6843,15 +6831,6 @@ msgstr "Anfrage abbrechen"
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "Der 2FA-Code ist beim Warten abgelaufen. Geben Sie einen neuen ein."
 
-msgid "Direct connection to the exchange"
-msgstr "Direkte Verbindung zur Börse"
-
-msgid "Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."
-msgstr "Nur die Börse wird direkt, ohne Tor, erreicht. Die Wallet selbst bleibt, wie sie ist."
-
-msgid "You can go back to Tor at any time from the same place."
-msgstr "Sie können jederzeit an derselben Stelle zu Tor zurückkehren."
-
 msgid "Reach the exchange via Tor again"
 msgstr "Die Börse wieder über Tor erreichen"
 
@@ -7339,12 +7318,6 @@ msgstr "Oberfläche"
 
 msgid "Stream"
 msgstr "Stream"
-
-msgid "Stable"
-msgstr "Stabil"
-
-msgid "In active testing"
-msgstr "In aktiver Erprobung"
 
 #. runtime
 msgid "Under way"
@@ -8104,12 +8077,6 @@ msgstr "Niemand prüft, wer hinter einem Namen steht: Vergleichen Sie vor dem Be
 
 msgid "It changes at once; you can change it later in Settings, Appearance."
 msgstr "Er wechselt sofort; später ändern Sie ihn unter Einstellungen, Darstellung."
-
-msgid "I have read this, enable"
-msgstr "Gelesen, einschalten"
-
-msgid "I have read this, allow"
-msgstr "Gelesen, erlauben"
 
 msgid "Create my contact"
 msgstr "Meinen Kontakt anlegen"
@@ -8887,9 +8854,6 @@ msgstr "Eigene"
 msgid "Reset to default"
 msgstr "Auf Standard zurücksetzen"
 
-msgid "Restore your custom routes?"
-msgstr "Eigene Verbindungen wiederherstellen?"
-
 msgid "Turn on Tor to select a routing profile."
 msgstr "Aktivieren Sie Tor, um ein Verbindungsprofil auszuwählen."
 
@@ -9104,8 +9068,8 @@ msgstr "Dauer des WSS-Verbindungsaufbaus"
 msgid "Wait for Nostr to connect."
 msgstr "Warten Sie auf die Nostr-Verbindung."
 
-msgid "Try this bridge first, then the full list if it fails."
-msgstr "Zuerst diese Brücke, bei Ausfall die ganze Liste."
+msgid "Check this bridge first, then verify the full list."
+msgstr "Zuerst diese Brücke prüfen, dann die gesamte Liste."
 
 #. runtime
 msgid "Check the bridge line."
@@ -9310,3 +9274,72 @@ msgstr "Antwort bei letzter Prüfung"
 
 msgid "Aurora"
 msgstr "Polarlicht"
+
+msgid "Grin P2P nodes only. Up to 8 addresses for this session. Applying replaces the list."
+msgstr "Nur Grin-P2P-Knoten. Bis zu 8 Adressen für diese Sitzung. Anwenden ersetzt die Liste."
+
+msgid "Local transaction stages. Forwarding by other nodes cannot be verified."
+msgstr "Lokale Sendephasen. Die Weiterleitung durch andere Knoten lässt sich nicht prüfen."
+
+#. runtime
+msgid "Check the Tor route and v3 addresses."
+msgstr "Tor-Route und v3-Adressen prüfen."
+
+#. runtime
+msgid "Connected {} of {} known peers"
+msgstr "{} von {} bekannten Peers verbunden"
+
+#. runtime
+msgid "Connection timed out"
+msgstr "Zeitüberschreitung beim Verbinden"
+
+#. runtime
+msgid "Connection refused"
+msgstr "Verbindung abgelehnt"
+
+#. runtime
+msgid "Network unreachable"
+msgstr "Netzwerk nicht erreichbar"
+
+#. runtime
+msgid "Transport error"
+msgstr "Transportfehler"
+
+#. runtime
+msgid "Grin handshake failed"
+msgstr "Grin-Handshake fehlgeschlagen"
+
+msgid "Include Grin peer addresses in the file"
+msgstr "Grin-Peer-Adressen in die Datei aufnehmen"
+
+msgid "Show balance"
+msgstr "Guthaben anzeigen"
+
+msgid "Hide balance"
+msgstr "Guthaben ausblenden"
+
+msgid "Show password"
+msgstr "Passwort anzeigen"
+
+msgid "Hide password"
+msgstr "Passwort ausblenden"
+
+#. runtime
+msgid "Draft only. Check Tor to apply."
+msgstr "Entwurf. Zum Anwenden „Tor prüfen“ auswählen."
+
+#. runtime
+msgid "Priority bridge"
+msgstr "Bevorzugte Brücke"
+
+#. runtime
+msgid "Check timed out."
+msgstr "Zeitüberschreitung bei der Prüfung."
+
+#. runtime
+msgid "No WebTunnel bridges. Paste a bridge or allow a download."
+msgstr "Keine WebTunnel-Brücken. Eine Brücke einfügen oder den Download erlauben."
+
+#. runtime
+msgid "Could not confirm the saved route. Check the active settings."
+msgstr "Speichern der Route nicht bestätigt. Aktive Einstellungen prüfen."

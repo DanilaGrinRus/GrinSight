@@ -153,7 +153,7 @@ export component ContactCardFace inherits Rectangle {
                                 horizontal-stretch: 1;
                                 min-width: 0px;
                                 Text { text: root.copied-part == 1 ? @tr("Public Nostr key") + " · " + @tr("Copied") : @tr("Public Nostr key"); color: root.copied-part == 1 ? Theme.state-ok : Theme.muted; font-size: 11px; font-weight: 600; }
-                                Text { text: root.key; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; accessible-label: root.key; }
+                                Text { text: root.key; color: Theme.text; font-size: 12px; overflow: elide; accessible-label: root.key; }
                             }
                             VerticalLayout { alignment: center; IconBtn {
                                 sign: root.copied-part == 1 ? Icons.tick : Icons.copy;
@@ -168,7 +168,7 @@ export component ContactCardFace inherits Rectangle {
                                 horizontal-stretch: 1;
                                 min-width: 0px;
                                 Text { text: root.copied-part == 2 ? @tr("Grin address") + " · " + @tr("Copied") : @tr("Grin address"); color: root.copied-part == 2 ? Theme.state-ok : Theme.muted; font-size: 11px; font-weight: 600; }
-                                Text { text: root.address; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; accessible-label: root.address; }
+                                Text { text: root.address; color: Theme.text; font-size: 12px; overflow: elide; accessible-label: root.address; }
                             }
                             VerticalLayout { alignment: center; IconBtn {
                                 sign: root.copied-part == 2 ? Icons.tick : Icons.copy;

@@ -1084,6 +1084,15 @@ impl Host {
         {
             return Err(fail(-32049, "connection_changed", "the connection was changed before applying this result"));
         }
+        if action == "renew_temporary_sync" {
+            if p.expected_revision.is_none() {
+                return Err(bad_params("renewing temporary sync requires the current revision"));
+            }
+            if !self.places.tor.renew_temporary_sync() {
+                return Err(fail(-32049, "connection_changed", "temporary sync is no longer active"));
+            }
+            return Ok(self.connection_status());
+        }
         let revision = self.connection_revision.checked_add(1).ok_or_else(|| bad_params("connection revision exhausted"))?;
         if action == "stop_temporary_sync" {
             if self.places.tor.temporary_sync() {
@@ -1140,9 +1149,16 @@ impl Host {
             Some(false) => None,
             None => current.nostr_direct_at,
         };
-        if matches!(action, "nostr_route" | "sync_over_tor") && current.route_profile != connection::RouteProfile::Custom {
-            return Err(bad_params("select custom routing before editing individual routes"));
+        let explicit = current.way.uses_tor() && p.expected_revision.is_some() && p.confirmed == Some(true);
+        if matches!(action, "board_route" | "exchange_route") {
+            let direct = p.enabled.filter(|_| explicit).ok_or_else(|| bad_params("choose a current module route"))?;
+            let next = current.with_module_route(revision, action == "board_route", direct);
+            return self.install_connection(next, revision, false);
         }
+        let current = if matches!(action, "nostr_route" | "sync_over_tor") && current.route_profile != connection::RouteProfile::Custom {
+            if !explicit { return Err(bad_params("select custom routing before editing individual routes")); }
+            current.individual(revision)
+        } else { current };
         if action == "nostr_route" {
             if !current.way.uses_tor() || p.nostr_direct.is_none() || p.expected_revision.is_none() {
                 return Err(bad_params("choose a Tor route before setting a Nostr exception"));

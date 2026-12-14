@@ -8,13 +8,21 @@
 # The programs are packed as lib*.so: the app's native library folder is the
 # one place Android lets an app start programs from.
 # Run: powershell -File Source\build-android.ps1
+# Local peer prototype: -LocalXT -PackageOnly [-WithX86_64]. Both APKs share
+# a one-use test certificate. A later XT build requires a fresh test install.
 # -WorkRoot (or GRINSIGHT_ANDROID_WORK) is the folder with android-link-stub,
 # probe-debug.keystore, the Android targets and out; C:\DHW\ui-probe by default.
 param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX86_64, [switch]$UnsignedCandidate,
       [string]$SigningPasswordFile,
       [string]$SkiaCacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE,
       [string]$OutputDirectory,
-      [string]$WorkRoot = $(if ($env:GRINSIGHT_ANDROID_WORK) { $env:GRINSIGHT_ANDROID_WORK } else { 'C:\DHW\ui-probe' }))
+      [string]$WorkRoot = $(if ($env:GRINSIGHT_ANDROID_WORK) { $env:GRINSIGHT_ANDROID_WORK } else { 'C:\DHW\ui-probe' }),
+      [switch]$LocalXT)
+if ($LocalXT -and (!$PackageOnly -or $CoreOnly -or $NoBuild -or $SigningPasswordFile -or $UnsignedCandidate -or
+    $env:GRINSIGHT_RELEASE_SOURCE_TREE -or $env:GRINSIGHT_ANDROID_STORE_PASS -or $env:GRINSIGHT_ANDROID_KEY_PASS)) {
+    throw 'Use -LocalXT -PackageOnly for a complete local build without release settings or credentials.'
+}
+if ((Test-Path Env:GRINSIGHT_XT_SOCKET) -or (Test-Path Env:GRINSIGHT_XT_TEMP_PASS)) { throw 'Reserved XT build environment is already set.' }
 if ($UnsignedCandidate -and (!$PackageOnly -or $SigningPasswordFile -or $CoreOnly -or $NoBuild)) {
     throw 'Use -UnsignedCandidate with -PackageOnly for a complete unsigned build.'
 }
@@ -24,8 +32,13 @@ $inheritedKeyPass = $env:GRINSIGHT_ANDROID_KEY_PASS
 $skiaVariables = 'SKIA_BINARIES_URL', 'FORCE_SKIA_BINARIES_DOWNLOAD', 'FORCE_SKIA_BUILD',
                  'SKIA_SOURCE_DIR', 'SKIA_LIBRARY_SEARCH_PATH', 'SKIA_DEBUG', 'DOCS_RS'
 $inheritedSkia = @{}
+$xtKey = $null
 foreach ($name in $skiaVariables) { $inheritedSkia[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 try {
+if ($LocalXT) {
+    $xtPackage = 'org.grinsight.fly.xt'
+    $env:GRINSIGHT_XT_SOCKET = "$xtPackage.core"
+}
 $env:GRINSIGHT_ANDROID_STORE_PASS = $null
 $env:GRINSIGHT_ANDROID_KEY_PASS = $null
 $ErrorActionPreference = 'Continue'
@@ -98,6 +111,15 @@ Say "NDK $ndk"
 
 $coreTarget = Join-Path $root 'target-android-core'
 $uiTarget = Join-Path $root 'target-android-ui'
+# Both variants reuse the large Cargo cache, but the UI binds a different
+# service socket. Mark it before building XT, even if compilation stops.
+foreach ($t in $targets) {
+    $marker = Join-Path $root ('android-ui-variant-' + $t.abi + '.txt')
+    if ($LocalXT) { [IO.File]::WriteAllText($marker, 'XT') }
+    if ($NoBuild -and !$CoreOnly -and (Test-Path -LiteralPath $marker) -and [IO.File]::ReadAllText($marker) -cne 'standard') {
+        throw "Rebuild the standard Android UI after XT for $($t.abi). Omit -NoBuild."
+    }
+}
 $withExchange = $env:GRINSIGHT_WITH_EXCHANGE -eq '1'
 if ($env:GRINSIGHT_WITH_EXCHANGE -and $env:GRINSIGHT_WITH_EXCHANGE -notin '0','1') { throw 'GRINSIGHT_WITH_EXCHANGE must be 0 or 1.' }
 $hostFeatures = @()
@@ -139,6 +161,8 @@ if (-not $NoBuild) {
         Pop-Location
         Say "ui $triple build exit=$code seconds=$([int]((Get-Date) - $started).TotalSeconds)"
         if ($code -ne 0) { Select-String -Path $part -Pattern 'error' | Select-Object -First 15 | ForEach-Object { Say ("   " + $_.Line) }; exit 1 }
+        $marker = Join-Path $root ('android-ui-variant-' + $t.abi + '.txt')
+        if (!$LocalXT -and (Test-Path -LiteralPath $marker)) { [IO.File]::WriteAllText($marker, 'standard') }
     }
 }
 
@@ -196,11 +220,16 @@ $c = Tool (Join-Path $bt36 'd8.bat') (@('--release', '--min-api', "$api", '--lib
 if ($c -ne 0) { Say "d8 failed"; exit 1 }
 $manifest = Join-Path $out 'AndroidManifest.xml'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
-$packageVersion = Get-GrinSightPackageVersion
-$version = $packageVersion.display
-$versionCode = $packageVersion.android
+if ($LocalXT) {
+    $version = 'XT'
+    $versionCode = 1
+} else {
+    $packageVersion = Get-GrinSightPackageVersion
+    $version = $packageVersion.display
+    $versionCode = $packageVersion.android
+}
 Say "version: $version (code $versionCode)"
-@'
+$manifestText = @'
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.grinsight.fly"
@@ -263,7 +292,25 @@ Say "version: $version (code $versionCode)"
         </activity>
     </application>
 </manifest>
-'@.Replace('@CODE@', "$versionCode").Replace('@NAME@', $version) | Out-File -FilePath $manifest -Encoding utf8
+'@.Replace('@CODE@', "$versionCode").Replace('@NAME@', $version)
+if ($LocalXT) {
+    # The Java/JNI namespace stays fixed. Keep production contact links out
+    # of Android's chooser for the prototype.
+    $xtManifest = [xml]$manifestText
+    $androidNs = 'http://schemas.android.com/apk/res/android'
+    $xtManifest.DocumentElement.SetAttribute('package', $xtPackage)
+    $app = $xtManifest.SelectSingleNode('/manifest/application')
+    [void]$app.SetAttribute('label', $androidNs, 'GrinSight XT')
+    foreach ($component in $app.SelectNodes('activity|service')) {
+        $class = $component.GetAttribute('name', $androidNs)
+        if ($class.StartsWith('.')) { [void]$component.SetAttribute('name', $androidNs, "org.grinsight.fly$class") }
+    }
+    foreach ($filter in @($app.SelectNodes('activity/intent-filter[data]'))) {
+        [void]$filter.ParentNode.RemoveChild($filter)
+    }
+    $manifestText = $xtManifest.OuterXml
+}
+$manifestText | Out-File -FilePath $manifest -Encoding utf8
 if ((Get-Content -LiteralPath $manifest -Raw) -match 'REQUEST_INSTALL_PACKAGES|INSTALL_PACKAGES|UpdateInstallResult') {
     Say "manifest must not request package installs"; exit 1
 }
@@ -278,11 +325,10 @@ $noticeZip = [System.IO.Compression.ZipFile]::Open($base, 'Update')
 try {
     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, (Join-Path $dex 'classes.dex'), 'classes.dex')
     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, "$core\dist-files\LICENSE-GPL-3.0.txt", 'assets/licenses/LICENSE-GPL-3.0.txt')
-    foreach ($font in 'Inter','DejaVu','WalletCJK') {
+    foreach ($font in 'Onest','Inter','DejaVu','WalletCJK') {
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, "$core\ui\app\fonts\LICENSE-$font.txt", "assets/licenses/LICENSE-$font.txt")
     }
 } finally { $noticeZip.Dispose() }
-$ks = Join-Path $root 'probe-debug.keystore'
 function Assert-ApkLyrebird([string]$unsigned, [string[]]$abis, [object[]]$libraries) {
     $archive = [IO.Compression.ZipFile]::OpenRead($unsigned)
     try {
@@ -300,6 +346,8 @@ function Assert-ApkLyrebird([string]$unsigned, [string[]]$abis, [object[]]$libra
     } finally { $archive.Dispose() }
 }
 function Sign-ReleaseApk([string]$unsigned, [string]$signedPath, [string[]]$abis) {
+    if ($LocalXT) { throw 'XT cannot use release signing.' }
+    $ks = Join-Path $root 'probe-debug.keystore'
     if (-not (Test-Path -LiteralPath $ks -PathType Leaf)) { throw 'Missing existing signing key; a replacement cannot update the prior APK.' }
     Assert-ApkLyrebird $unsigned $abis $libs
     $signer = Join-Path $bt 'apksigner.bat'
@@ -336,6 +384,14 @@ function Sign-ReleaseApk([string]$unsigned, [string]$signedPath, [string[]]$abis
         throw 'Android signing certificate differs from the published 0.4.6 APK.'
     }
 }
+if ($LocalXT) {
+    $xtKey = Join-Path ([IO.Path]::GetTempPath()) ('grinsight-xt-' + [Guid]::NewGuid().ToString('N') + '.p12')
+    $env:GRINSIGHT_XT_TEMP_PASS = [Guid]::NewGuid().ToString('N')
+    $c = Tool 'keytool.exe' @('-genkeypair','-keystore',$xtKey,'-storetype','PKCS12','-alias','xt',
+        '-storepass:env','GRINSIGHT_XT_TEMP_PASS','-keypass:env','GRINSIGHT_XT_TEMP_PASS',
+        '-keyalg','RSA','-keysize','2048','-validity','3650','-dname','CN=GrinSight XT Local','-noprompt')
+    if ($c -ne 0) { throw 'XT test certificate generation failed.' }
+}
 $releaseApks = @{}
 foreach ($t in $targets) {
     $abi = $t.abi
@@ -357,6 +413,22 @@ foreach ($t in $targets) {
         $apk = Join-Path $out "GrinSight-$version-android-$label-UNSIGNED.apk"
         Assert-ApkLyrebird $aligned @($abi) $libs
         [IO.File]::Copy($aligned, $apk, $false)
+    } elseif ($LocalXT) {
+        Assert-ApkLyrebird $aligned @($abi) $libs
+        $badging = & (Join-Path $bt 'aapt2.exe') dump badging $aligned
+        if ($LASTEXITCODE -ne 0 -or !($badging -cmatch "^package: name='org\.grinsight\.fly\.xt' versionCode='1' versionName='XT'") -or
+            !($badging -cmatch "^application-label:'GrinSight XT'") -or
+            !($badging -cmatch "^launchable-activity: name='org\.grinsight\.fly\.FlyActivity'")) {
+            throw 'Unexpected XT package, label, version or launcher.'
+        }
+        $signer = Join-Path $bt 'apksigner.bat'
+        $c = Tool $signer @('sign','--ks',$xtKey,'--ks-key-alias','xt','--ks-pass','env:GRINSIGHT_XT_TEMP_PASS',
+            '--key-pass','env:GRINSIGHT_XT_TEMP_PASS','--out',$apk,$aligned)
+        if ($c -ne 0) { throw 'XT test signing failed.' }
+        $certificate = & $signer verify --print-certs $apk
+        if ($LASTEXITCODE -ne 0 -or $certificate -cnotcontains 'Signer #1 certificate DN: CN=GrinSight XT Local') {
+            throw 'XT test signature verification failed.'
+        }
     } else {
         Sign-ReleaseApk $aligned $apk @($abi)
     }
@@ -365,7 +437,7 @@ foreach ($t in $targets) {
         $expected = @($selected | ForEach-Object { "lib/$abi/$($_.name)" })
         $actual = @($packed.Entries | Where-Object { $_.FullName.StartsWith('lib/') } | ForEach-Object FullName)
         if (Compare-Object -CaseSensitive $expected $actual) { throw "Unexpected native programs in the $abi APK." }
-        foreach ($notice in 'GPL-3.0','Inter','DejaVu','WalletCJK') {
+        foreach ($notice in 'GPL-3.0','Onest','Inter','DejaVu','WalletCJK') {
             $entry = $packed.GetEntry("assets/licenses/LICENSE-$notice.txt")
             if (!$entry -or !$entry.Length) { throw "Missing license for the $abi APK: $notice" }
         }
@@ -399,6 +471,13 @@ if (!$UnsignedCandidate) {
     & "$core\tools-release\write-sums.ps1" -ReleaseDirectory $destination -AssetName $releaseNames
 }
 } finally {
+    if ($LocalXT) {
+        Remove-Item -LiteralPath 'env:GRINSIGHT_XT_SOCKET','env:GRINSIGHT_XT_TEMP_PASS' -ErrorAction SilentlyContinue
+        if ($xtKey -and (Test-Path -LiteralPath $xtKey -PathType Leaf)) {
+            $keyFile = Get-Item -LiteralPath $xtKey -ErrorAction Stop
+            if (!($keyFile.Attributes -band [IO.FileAttributes]::ReparsePoint)) { [IO.File]::Delete($xtKey) }
+        }
+    }
     $env:GRINSIGHT_ANDROID_STORE_PASS = $inheritedStorePass
     $env:GRINSIGHT_ANDROID_KEY_PASS = $inheritedKeyPass
     foreach ($name in $skiaVariables) {

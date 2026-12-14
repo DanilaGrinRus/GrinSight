@@ -36,7 +36,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+mod book;
 mod bulk_discovery;
+mod onion_peers;
 #[cfg(any(target_os = "android", test))]
 mod network_return;
 mod historical_runs;
@@ -348,6 +350,7 @@ enum Try {
 }
 
 struct Candidate {
+    onion: Option<String>,
     bulk_only: bool,
     addr: SocketAddr,
     state: Try,
@@ -361,7 +364,7 @@ struct Candidate {
 
 impl Candidate {
     fn new(addr: SocketAddr, bulk_only: bool, now: Instant) -> Self {
-        Self { addr, bulk_only, state: Try::Idle, next_try: now, next_fork_probe: now, wait: RETRY_FIRST, dropped: false, last_named: now, dialing_since: None }
+        Self { onion: None, addr, bulk_only, state: Try::Idle, next_try: now, next_fork_probe: now, wait: RETRY_FIRST, dropped: false, last_named: now, dialing_since: None }
     }
 }
 
@@ -371,6 +374,9 @@ struct Names {
     names: Vec<String>,
     port: Option<u16>,
     origin: Arc<()>,
+    // A DNS round may be superseded without invalidating live peer sessions.
+    dns_origin: Arc<()>,
+    refresh_due: bool,
     pending: usize,
     retry_at: Instant,
     delay: Duration,
@@ -378,18 +384,25 @@ struct Names {
 
 impl Names {
     fn new(names: Vec<String>, port: Option<u16>, now: Instant) -> Self {
-        Self { names, port, origin: Arc::new(()), pending: 0, retry_at: now, delay: RETRY_FIRST }
+        let origin = Arc::new(());
+        Self {
+            names, port, dns_origin: origin.clone(), origin, refresh_due: true,
+            pending: 0, retry_at: now, delay: RETRY_FIRST,
+        }
     }
 
     fn lookup_if_needed(&mut self, now: Instant, connected: bool, start: impl FnOnce(Vec<String>, Option<u16>, Arc<()>) -> bool) {
-        if connected {
+        // Even a full cache needs one fresh lookup on each network.
+        if connected && !self.refresh_due {
             self.delay = RETRY_FIRST;
             return;
         }
         if self.pending != 0 || self.names.is_empty() || now < self.retry_at {
             return;
         }
-        if start(self.names.clone(), self.port, self.origin.clone()) {
+        self.dns_origin = Arc::new(());
+        if start(self.names.clone(), self.port, self.dns_origin.clone()) {
+            self.refresh_due = false;
             self.pending = self.names.len();
         } else {
             self.back_off(now);
@@ -397,10 +410,11 @@ impl Names {
     }
 
     fn answered(&mut self, origin: &Arc<()>, addrs: Vec<SocketAddr>, candidates: &mut Vec<Candidate>, now: Instant) {
-        if !Arc::ptr_eq(&self.origin, origin) {
+        if !Arc::ptr_eq(&self.dns_origin, origin) {
             return;
         }
         for addr in addrs {
+            if addr.ip().is_unspecified() { continue; }
             if let Some(known) = candidates.iter_mut().find(|c| c.addr == addr) {
                 // A DNS result cannot override a rejection, or promote an
                 // established or pending data-only connection.
@@ -534,6 +548,8 @@ enum CachedArchive {
 const STAGED_ARCHIVE: &str = "staged-archive-v1";
 
 struct Node {
+    // One reference per live dial worker, even if its list entry was removed.
+    onion_dials: Arc<()>,
     peer_swap: peer_panel::Swap,
     opened_headers: fly_chain_headers::chain::Opened,
     gpu_point: zerorisk::GpuPoint,
@@ -571,6 +587,8 @@ struct Node {
     handshake: Arc<Handshake>,
     tip: Arc<OurTip>,
     candidates: Vec<Candidate>,
+    book: book::Book,
+    idle_discovery_at: Instant,
     links: Vec<Link>,
     asked: Vec<Pending>,
     transfer_run: Option<historical_runs::TransferRun>,
@@ -582,6 +600,7 @@ struct Node {
     #[cfg(target_os = "android")]
     network: network_return::NetworkReturn,
     last_failure: Option<String>,
+    last_failed_addr: Option<SocketAddr>,
     remark: Option<(String, Instant)>,
     held: bool,
     file_trouble: bool,
@@ -807,7 +826,8 @@ pub fn run(
     inbox: Receiver<Event>,
 ) {
     let configured = settings.peers.clone();
-    let mut retired = Vec::new();
+    // Owner-configured onion peers can supply data, never votes.
+    let mut retired = onion_peers::initial(&configured, settings.net, settings.route.is_tor());
     while !stop.load(Ordering::Relaxed) {
         let Some((peer, exclusions)) = run_generation(settings.clone(), view.clone(), stop.clone(), events.clone(), &inbox, retired) else {
             return;
@@ -925,7 +945,7 @@ fn run_generation(
     let handoff = if settings.point.autonomous() {
         let dir = settings.data_dir.clone();
         let peers = settings.peers.clone();
-        let excluded = retired.iter().map(|c| c.addr).collect();
+        let excluded = retired.iter().filter(|c| c.onion.is_none()).map(|c| c.addr).collect();
         let route = settings.route.clone();
         let (worker_view, cancel) = (view.clone(), stop.clone());
         let (result, completed) = std::sync::mpsc::sync_channel(1);
@@ -1032,6 +1052,9 @@ fn run_generation(
     let (names, default_port) = seed_names(net, &settings.peers);
     let handshake = Arc::new(crate::handshake(genesis));
     let tor_off = Arc::new(AtomicBool::new(settings.tor_off));
+    let book = book::Book::open(&cache, net, settings.route.is_tor(), &names, Instant::now());
+    let mut retired = retired;
+    book.warm(&mut retired, Instant::now());
     let discovery = Names::new(names, default_port, Instant::now());
     let sender = {
         let tips = crate::accept::Setup::for_posting(net, &settings.data_dir);
@@ -1072,6 +1095,7 @@ fn run_generation(
             Some((format!("the saved wallet cursor history cannot be read ({})", error.kind()), Instant::now()))),
     };
     let mut node = Node {
+        onion_dials: Arc::new(()),
         peer_swap: Default::default(),
         opened_headers: opened,
         gpu_point,
@@ -1097,6 +1121,8 @@ fn run_generation(
         handshake,
         tip,
         candidates: retired,
+        book,
+        idle_discovery_at: later(Instant::now(), Duration::from_secs(3)),
         links: Vec::new(),
         asked: Vec::with_capacity(2),
         transfer_run: None,
@@ -1108,6 +1134,7 @@ fn run_generation(
         #[cfg(target_os = "android")]
         network: network_return::NetworkReturn::new(Instant::now()),
         last_failure: None,
+        last_failed_addr: None,
         remark: cursor_note,
         held: false,
         file_trouble: false,
@@ -1164,6 +1191,7 @@ fn run_generation(
     node.tend_blocks(now);
     node.publish(&view);
     node.discover(Instant::now());
+    node.connect_available(Instant::now());
     let mut last_round = now;
     let mut last_service = Instant::now();
     let mut rotation_retry: Option<(Instant, Duration)> = None;
@@ -1240,7 +1268,14 @@ fn run_generation(
                 }
                 return match challenge {
                     Ok(()) => {
-                        node.candidates.retain(|c| c.dropped);
+                        node.candidates.retain_mut(|c| {
+                            if c.onion.is_some() {
+                                c.dialing_since = None;
+                                c.state = Try::Idle;
+                                return true;
+                            }
+                            c.dropped
+                        });
                         Some((from, std::mem::take(&mut node.candidates)))
                     },
                     Err(e) => {
@@ -1379,7 +1414,6 @@ mod tests {
         let now = Instant::now();
         let names = vec!["seed-a.example".to_owned(), "seed-b.example".to_owned()];
         let mut discovery = Names::new(names.clone(), Some(3414), now);
-        let origin = discovery.origin.clone();
         let mut candidates = Vec::new();
         let addr = "127.0.0.1:3414".parse().unwrap();
         discovery.lookup_if_needed(now, false, |batch, port, _| {
@@ -1389,6 +1423,7 @@ mod tests {
         });
         // Neither name resolved. Even if the resolver runs slowly, it
         // finishes the first batch before another is allowed to start.
+        let origin = discovery.dns_origin.clone();
         discovery.answered(&origin, Vec::new(), &mut candidates, now);
         let later = now + RETRY_MAX;
         discovery.lookup_if_needed(later, false, |_, _, _| unreachable!());
@@ -1403,7 +1438,10 @@ mod tests {
         assert_eq!(discovery.pending, 2);
         discovery.answered(&Arc::new(()), vec![addr], &mut candidates, retry);
         assert!(candidates.is_empty(), "discard a late lookup from a previous chain generation");
+        discovery.answered(&origin, vec![addr], &mut candidates, retry);
+        assert!(candidates.is_empty(), "discard a late lookup from a previous round");
         assert_eq!(discovery.pending, 2);
+        let origin = discovery.dns_origin.clone();
         discovery.answered(&origin, vec![addr], &mut candidates, retry);
         discovery.answered(&origin, vec![addr], &mut candidates, retry);
         assert!(matches!(candidates.as_slice(), [c] if c.addr == addr && c.state == Try::Idle && c.next_try == retry));

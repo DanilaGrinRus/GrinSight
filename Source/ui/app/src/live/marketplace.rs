@@ -1539,7 +1539,6 @@ pub(super) fn clear(app: &App) {
     m.invoke_close_thread();
     m.set_glaux_ready(false);
     m.set_glaux_available(false);
-    m.set_consent(0);
     m.set_exchange_error("".into());
     m.set_exchange_requesting(false);
     m.set_login_open(false);
@@ -1636,14 +1635,24 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
     );
 }
 
+// Only the button explicitly labelled Direct grants access in the same write.
+// A stale detached window cannot grant Direct after the profile has changed.
+fn module_enable(enabled: bool, direct_button: bool, wants_direct: bool) -> Value {
+    let mut params = json!({ "enabled": enabled, "confirmed": enabled });
+    if enabled && direct_button && wants_direct {
+        params["direct_allowed"] = json!(true);
+    }
+    params
+}
+
 fn configure(app: &App, which: &str, enabled: bool) {
     let m = app.global::<Marketplace>();
     match which {
-        "board" if m.get_board_available() => {
+        "board" | "board-enable-direct" if m.get_board_available() => {
             board_call(
                 app,
                 "host.board.configure",
-                json!({ "enabled": enabled, "confirmed": enabled }),
+                module_enable(enabled, which == "board-enable-direct", m.get_board_enable_direct()),
                 false,
             );
         }
@@ -1659,11 +1668,11 @@ fn configure(app: &App, which: &str, enabled: bool) {
                 false,
             );
         }
-        "exchange" if m.get_exchange_available() => {
+        "exchange" | "exchange-enable-direct" if m.get_exchange_available() => {
             exchange_call(
                 app,
                 "host.exchange.configure",
-                json!({ "enabled": enabled, "confirmed": enabled }),
+                module_enable(enabled, which == "exchange-enable-direct", m.get_exchange_enable_direct()),
                 !enabled,
             );
         }
@@ -2597,6 +2606,17 @@ pub(super) fn wire(app: &App) {
 mod tests {
     use super::*;
     use crate::checked::{Checked, TestResult};
+
+    #[test]
+    fn direct_grant_requires_both_the_explicit_button_and_the_current_route() {
+        let ordinary = json!({"enabled":true, "confirmed":true});
+        assert_eq!(module_enable(true, false, false), ordinary);
+        assert_eq!(module_enable(true, true, false), ordinary);
+        assert_eq!(module_enable(true, false, true), ordinary);
+        assert_eq!(module_enable(true, true, true),
+                   json!({"enabled":true, "confirmed":true, "direct_allowed":true}));
+        assert_eq!(module_enable(false, true, true), json!({"enabled":false, "confirmed":false}));
+    }
 
     #[test]
     fn reply_receipt_is_specific_to_the_submitted_draft_and_conversation() {

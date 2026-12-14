@@ -250,6 +250,55 @@ fn the_new_wallet_shows_the_three_ways_once_with_its_own_state() -> Result<(), B
 }
 
 #[test]
+fn ways_footer_stays_above_phone_navigation() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("onboarding_tests::ways_footer_stays_above_phone_navigation")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.global::<crate::ui::Device>().set_phone(true);
+    app.show()?;
+    let onboarding = app.global::<Onboarding>();
+    onboarding.set_answered(true);
+    onboarding.set_ways_due(true);
+    app.set_page(1);
+    app.set_sheet(0);
+
+    // Exercise the same inset setter as the Android adapter, including a
+    // switch from three-button to gesture navigation while the sheet is open.
+    let inner = slint::private_unstable_api::re_exports::WindowInner::from_pub(app.window());
+    let mut edges = Default::default();
+    inner.set_window_item_safe_area(edges);
+    for (width, height, top, bottom, right) in [
+        (360u32, 800u32, 28., 48., 0.),
+        (360, 800, 28., 20., 0.),
+        (800, 360, 24., 0., 48.),
+    ] {
+        window.set_size(PhysicalSize::new(width, height));
+        edges.top = top;
+        edges.bottom = bottom;
+        edges.right = right;
+        inner.set_window_item_safe_area(edges);
+        let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, width as usize); });
+        let done = ElementHandle::find_by_accessible_label(&app, "Got it")
+            .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button)))
+            .ok_or("missing ways footer")?;
+        let pos = done.absolute_position();
+        let size = done.size();
+        assert!(size.height > 0. && pos.y >= top && pos.y + size.height <= height as f32 - bottom);
+        assert!(size.width > 0. && pos.x >= 0. && pos.x + size.width <= width as f32 - right);
+    }
+    press(&app, "Got it")?;
+    assert!(!onboarding.get_ways_due());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn the_name_in_the_header_renames_the_wallet() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_name_in_the_header_renames_the_wallet")? {
         return Ok(());
@@ -565,17 +614,22 @@ fn setup_separates_network_choices_and_waits_for_consent() -> Result<(), Box<dyn
     market.set_board_enabled(true);
     market.set_exchange_available(true);
     market.set_exchange_enabled(true);
+    let modules = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let recorded = modules.clone();
+    check.on_set_module_route(move |id, direct| recorded.borrow_mut().push((id, direct)));
+    check.set_route_profile(1);
     welcome.set_step(3);
     paint();
+    assert!(modules.borrow().is_empty());
     press(&app, "Classifieds · Tor")?;
-    assert_eq!(market.get_consent(), 6);
-    paint();
-    assert!(shown(&app, "I have read this, allow"));
-    market.set_consent(0);
+    assert_eq!(modules.borrow().as_slice(), &[(5, true)]);
+    check.set_route_profile(2);
+    check.set_exchange_wants_direct(true);
     paint();
     press(&app, "OrkoSwap · Tor")?;
-    assert_eq!(market.get_consent(), 5);
-    market.set_consent(0);
+    assert_eq!(modules.borrow().as_slice(), &[(5, true), (2, false)]);
+    check.set_route_profile(0);
+    check.set_exchange_wants_direct(false);
     if let Some(path) = std::env::var_os("GRINSIGHT_ROUTES_SHOT") {
         let dir = std::path::PathBuf::from(path);
         crate::set_language(&app, "ru");

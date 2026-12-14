@@ -3,22 +3,28 @@
 
 use super::*;
 
+#[path = "parallel_dns.rs"]
+mod parallel_dns;
+
 impl Node {
     pub(super) fn discover(&mut self, now: Instant) {
         let events = &self.events;
         let route = &self.route;
-        let named_connected = self.control_links().next().is_some();
+        let goal = self.discovery.names.iter()
+            .filter(|name| !crate::net::is_onion(name)).take(TARGET_PEERS).count();
+        if goal == 0 { return; }
+        let named_connected = self.control_links().take(goal).count() >= goal;
         self.discovery.lookup_if_needed(now, named_connected, |names, port, origin| {
             let events = events.clone();
             let route = route.clone();
-            thread::Builder::new().name("fly-chain-names".into()).spawn(move || {
-                for text in names {
-                    let addrs = route.lookup(&text, port);
-                    if events.send(Event::Resolved { origin: origin.clone(), addrs }).is_err() {
-                        return;
-                    }
-                }
-            }).is_ok()
+            let round = Arc::downgrade(&origin);
+            parallel_dns::start(names, move |text| {
+                if round.strong_count() == 0 { return false; }
+                // Use the same route for every seed, including retries.
+                let addrs = route.lookup(text, port);
+                let Some(origin) = round.upgrade() else { return false };
+                events.send(Event::Resolved { origin, addrs }).is_ok()
+            })
         });
     }
 

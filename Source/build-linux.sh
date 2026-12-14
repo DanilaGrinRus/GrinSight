@@ -194,7 +194,7 @@ Terminal=false
 Categories=Office;Finance;
 DESK
 cp "$SRC/dist-files/LICENSE-GPL-3.0.txt" "$TREE/usr/share/licenses/$PACKAGE/LICENSE-GPL-3.0.txt"
-for font in Inter DejaVu WalletCJK; do
+for font in Onest Inter DejaVu WalletCJK; do
   install -m644 "$SRC/ui/app/fonts/LICENSE-$font.txt" "$TREE/usr/share/licenses/$PACKAGE/"
 done
 printf 'GrinSight\nThe interface is distributed under the GNU General Public License,\nversion 3 only. The text is in /usr/share/licenses/%s/.\n' "$PACKAGE" > "$TREE/usr/share/doc/$PACKAGE/copyright"

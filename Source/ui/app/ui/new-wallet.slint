@@ -47,8 +47,8 @@ export component NewWalletSheet inherits Sheet {
         spacing: 10px;
         Muted { text: @tr("The wallet you have open stays open while the new one is made."); wrap: word-wrap; }
         Field { label: @tr("Name (optional)"); text <=> root.name; }
-        Field { label: @tr("Password"); secret: true; text <=> root.first; }
-        Field { label: @tr("The password again"); secret: true; text <=> root.second; accepted => { if !NewWallet.busy { NewWallet.make(root.name, root.first, root.second, root.count, root.short-ok); } } }
+        Field { label: @tr("Password"); password-field: true; text <=> root.first; }
+        Field { label: @tr("The password again"); password-field: true; text <=> root.second; accepted => { if !NewWallet.busy { NewWallet.make(root.name, root.first, root.second, root.count, root.short-ok); } } }
         // 0.5.3B: as on the page of a new wallet
         ShortPasswordChoice { password: root.first; enabled: !NewWallet.busy; checked <=> root.short-ok; }
         WordCountChoice { count <=> root.count; enabled: !NewWallet.busy; }
@@ -77,7 +77,7 @@ export component NewWalletSheet inherits Sheet {
                 row: floor(i / root.cols);
                 spacing: 6px;
                 Text { text: (i + 1) + "."; color: Theme.muted; font-size: 13px; width: 26px; horizontal-alignment: right; }
-                Text { text: w; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; font-weight: 700; }
+                Text { text: w; color: Theme.text; font-size: 15px; font-weight: 700; }
             }
         }
         HorizontalLayout {

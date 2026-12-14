@@ -1,6 +1,7 @@
 // The cards of the main window: balance, waiting, requisites, contacts, conversation, GlauxMail, link, operations, incoming.
 // Moved out of app.slint unchanged (0.5.3).
 
+import { BalanceEye } from "privacy.slint";
 import { ChatRequests } from "request-state.slint";
 import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -17,7 +18,7 @@ import { Welcome, WelcomeSheet } from "welcome.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill, FlowSigns } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
@@ -71,7 +72,7 @@ export component BalanceCard inherits BalanceSurface {
                 padding-bottom: 2px;
                 VerticalLayout { alignment: center; WalletStatusChip { text: root.verified-chip; verified: root.verified-good; } }
                 // 0.5.3: the time of this opening runs on to the first «Verified»
-                if Gauge.clock != "": Text { text: Gauge.clock; color: root.verified-good ? Theme.muted : Theme.warn; font-family: "DejaVu Sans Mono"; font-size: 12px; vertical-alignment: center; wrap: no-wrap; horizontal-stretch: 0; }
+                if Gauge.clock != "": Text { text: Gauge.clock; color: root.verified-good ? Theme.muted : Theme.warn; font-size: 12px; vertical-alignment: center; wrap: no-wrap; horizontal-stretch: 0; }
                 // 0.5.2: one line whatever it says: a status of another length no
                 // longer makes the card taller or shorter and the window jump.
                 // 0.5.2B-ref: while the chain is checked the scale stands here, in
@@ -85,7 +86,7 @@ export component BalanceCard inherits BalanceSurface {
                 HorizontalLayout {
                     spacing: 10px;
                     VerticalLayout { alignment: center; WalletStatusChip { text: root.verified-chip; verified: root.verified-good; } }
-                    if Gauge.clock != "": Text { text: Gauge.clock; color: root.verified-good ? Theme.muted : Theme.warn; font-family: "DejaVu Sans Mono"; font-size: 12px; vertical-alignment: center; wrap: no-wrap; }
+                    if Gauge.clock != "": Text { text: Gauge.clock; color: root.verified-good ? Theme.muted : Theme.warn; font-size: 12px; vertical-alignment: center; wrap: no-wrap; }
                     Rectangle { horizontal-stretch: 1; }
                     Text { text: @tr("Details") + " ›"; color: Theme.muted; font-size: 13px; vertical-alignment: center; }
                 }
@@ -100,18 +101,19 @@ export component BalanceCard inherits BalanceSurface {
             spacing: 6px;
             Icon { sign: FlowSigns.wallet; size: 18px; tint: Theme.muted; }
             Muted { text: @tr("Available"); font-weight: 600; vertical-alignment: center; }
+            BalanceEye { width: 30px; }
         }
-        BalanceAmount { amount: root.balance; maximum: root.narrow ? 36px : 48px; }
+        BalanceAmount { amount: Money.display(root.balance); maximum: root.narrow ? 36px : 48px; }
         // Прибор: the parts as cells between two thin lines
         if root.cells: VerticalLayout {
             spacing: 6px;
             Rectangle { height: 1px; background: Theme.line; }
             HorizontalLayout {
                 spacing: 12px;
-                MoneyCell { label: @tr("in reserve"); value: Money.reserved; ink: Money.has-reserved ? Theme.warn : Theme.muted; }
-                MoneyCell { label: @tr("maturing"); value: Money.maturing; ink: Money.has-maturing ? Theme.text : Theme.muted; }
-                if Money.has-kept: MoneyCell { label: @tr("not to be spent"); value: Money.kept; }
-                MoneyCell { label: @tr("in all"); value: Money.total; }
+                MoneyCell { label: @tr("in reserve"); value: Money.display(Money.reserved); ink: Money.has-reserved ? Theme.warn : Theme.muted; }
+                MoneyCell { label: @tr("maturing"); value: Money.display(Money.maturing); ink: Money.has-maturing ? Theme.text : Theme.muted; }
+                if Money.has-kept: MoneyCell { label: @tr("not to be spent"); value: Money.display(Money.kept); }
+                MoneyCell { label: @tr("in all"); value: Money.display(Money.total); }
                 VerticalLayout { alignment: center; Btn { kind: text; size: S; text: @tr("Manage coins"); horizontal-stretch: 0; clicked => { root.open(13); } } }
                 // 0.5.2: beside Manage coins, not on a line of its own
                 if !root.narrow: FindCoinsLink { clicked => { root.open(22); } }
@@ -121,11 +123,11 @@ export component BalanceCard inherits BalanceSurface {
             // that comes and goes here moved everything under the card
             if root.narrow && Money.searching: Muted { text: @tr("The search for your money is still running: the amount can grow."); font-size: 13px; wrap: word-wrap; color: Theme.warn; }
         }
-        if root.narrow && !root.cells: Muted { text: root.balance-note; font-size: 14px; wrap: word-wrap; }
+        if root.narrow && !root.cells: Muted { text: Money.display(root.balance-note); font-size: 14px; wrap: word-wrap; }
         if !root.cells || root.narrow: HorizontalLayout {
             alignment: end;
             spacing: 4px;
-            if !root.cells && !root.narrow: Muted { text: root.balance-note; font-size: 14px; wrap: no-wrap; vertical-alignment: center; overflow: elide; min-width: 0px; horizontal-stretch: 1; }
+            if !root.cells && !root.narrow: Muted { text: Money.display(root.balance-note); font-size: 14px; wrap: no-wrap; vertical-alignment: center; overflow: elide; min-width: 0px; horizontal-stretch: 1; }
             if !root.cells: Btn { kind: text; size: S; text: @tr("Manage coins"); horizontal-stretch: 0; clicked => { root.open(13); } }
             // 0.5.2: Sync details moved to My details, under Auto-receive
             FindCoinsLink { arrow: !root.narrow; clicked => { root.open(22); } }
@@ -135,7 +137,7 @@ export component BalanceCard inherits BalanceSurface {
             min-height: 28px;
             max-height: 28px;
             alignment: start;
-            if root.incoming != "": Chip { text: root.incoming; text-size: 15px; }
+            if root.incoming != "": Chip { text: Money.display(root.incoming); text-size: 15px; }
         }
         if Device.phone && root.incoming != "": HorizontalLayout {
             spacing: 8px;
@@ -144,7 +146,7 @@ export component BalanceCard inherits BalanceSurface {
                 padding-top: 5px;
                 Rectangle { width: 8px; height: 8px; border-radius: Theme.corner(4px); background: Theme.warn; }
             }
-            Text { text: root.incoming; color: Theme.warn; font-size: 14px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
+            Text { text: Money.display(root.incoming); color: Theme.warn; font-size: 14px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
         }
         if !Device.phone: HorizontalLayout {
             spacing: 10px;
@@ -340,7 +342,6 @@ export component RequisitesCard inherits Card {
                 if root.collapsed || !root.identity-made: message-key-preview := Text {
                     text: root.phrase != "" ? root.phrase : "—";
                     color: Theme.text;
-                    font-family: "DejaVu Sans Mono";
                     font-size: 13px;
                     min-width: 0px;
                     overflow: elide;
@@ -369,7 +370,6 @@ export component RequisitesCard inherits Card {
         if !root.collapsed && root.identity-made: message-key := Text {
             text: root.phrase;
             color: Theme.text;
-            font-family: "DejaVu Sans Mono";
             font-size: 13px;
             min-width: 0px;
             wrap: char-wrap;
@@ -749,7 +749,19 @@ export component ConversationCard inherits Card {
     callback ask-clear(int);
     callback apart(int);
     private property <string> inline-draft;
-    changed chat-key => { root.inline-draft = ""; }
+    in property <bool> choosing-contact;
+    callback collapse();
+    // A folded draft belongs to its contact, never to the next list slot.
+    private property <string> folded-key;
+    private property <string> folded-draft;
+    changed chat-key => { if root.chat-key == "" { root.inline-draft = ""; } }
+    function fold-chat() {
+        if !root.chat-busy {
+            root.folded-key = root.chat-key;
+            root.folded-draft = root.inline-draft;
+            root.collapse();
+        }
+    }
     callback edit(int);
     callback compare(int);
     callback peer-check-dismiss(int);
@@ -840,19 +852,51 @@ export component ConversationCard inherits Card {
                 padding-right: root.compact-empty ? 10px : 14px;
                 spacing: root.compact-empty ? 7px : 10px;
                 VerticalLayout { alignment: center; Avatar { letter: root.current.initial; side: 40px; } }
-                VerticalLayout {
-                    alignment: center;
+                Rectangle {
                     horizontal-stretch: 1;
-                    spacing: 2px;
-                    Text {
-                        text: root.current.checked && !root.current.mismatch && root.current.phrase != 3 ? root.chat-name + " ✓" : root.chat-name;
-                        color: Theme.text;
-                        font-size: 16px;
-                        font-weight: 700;
-                        overflow: elide;
+                    min-width: 0px;
+                    HorizontalLayout {
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                text: root.current.checked && !root.current.mismatch && root.current.phrase != 3 ? root.chat-name + " ✓" : root.chat-name;
+                                color: Theme.text;
+                                font-size: 16px;
+                                font-weight: 700;
+                                overflow: elide;
+                            }
+                            if root.current.phrase == 0 || root.current.phrase >= 4 || (root.current.checked && root.current.phrase == 2)
+                                || root.chat-note != "": ContactState { c: root.current; note: root.chat-note; }
+                        }
+                        if root.compact-empty: VerticalLayout {
+                            alignment: center;
+                            Icon { sign: "M 5 15 L 12 8 L 19 15"; size: 14px; tint: Theme.muted; }
+                        }
                     }
-                    if root.current.phrase == 0 || root.current.phrase >= 4 || (root.current.checked && root.current.phrase == 2)
-                        || root.chat-note != "": ContactState { c: root.current; note: root.chat-note; }
+                    if root.compact-empty: fold-chat-name := Rectangle {
+                        border-radius: Theme.corner(8px);
+                        background: hit.has-hover || focus.has-focus ? Theme.accent.with-alpha(0.08) : transparent;
+                        accessible-role: button;
+                        accessible-label: @tr("Collapse {}", root.chat-name);
+                        accessible-action-default => { root.fold-chat(); }
+                        focus := FocusScope {
+                            enabled: !root.chat-busy;
+                            key-pressed(event) => {
+                                if event.text == " " || event.text == "\n" {
+                                    root.fold-chat();
+                                    return accept;
+                                }
+                                return reject;
+                            }
+                        }
+                        hit := TouchArea {
+                            enabled: !root.chat-busy;
+                            mouse-cursor: pointer;
+                            clicked => { root.fold-chat(); }
+                        }
+                    }
                 }
                 if !root.compact-empty: VerticalLayout { alignment: center; horizontal-stretch: 0; Btn { kind: tonal; size: S; text: @tr("Send GRIN"); leading-icon: Icons.outgoing-payment; clicked => { root.pay(root.picked); } } }
                 if !root.compact-empty: VerticalLayout {
@@ -948,6 +992,14 @@ export component ConversationCard inherits Card {
                 flat: true;
                 draft-key: root.chat-key;
                 draft <=> root.inline-draft;
+                can-read: !root.choosing-contact;
+                init => {
+                    if root.folded-key != "" && root.folded-key == root.chat-key {
+                        self.take-draft(root.folded-draft);
+                    }
+                    root.folded-key = "";
+                    root.folded-draft = "";
+                }
                 name: root.chat-name;
                 lines: root.chat-lines;
                 busy: root.chat-busy;
@@ -1323,11 +1375,11 @@ export component ContactsSheet inherits Sheet {
         // 0.5.3 (D3): the profile to another device: the message key, sealed
         Choice { text: @tr("With my message key: to move the profile to another device"); chosen: root.book-key; clicked => { root.book-key = !root.book-key; if root.book-key { root.book-self = true; } } }
         if root.book-key: Text { text: @tr("The file then holds the key to your messages. A password of the file is needed; keep the file as you keep the words."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-        if root.book-key: Field { label: @tr("Wallet password"); secret: true; text <=> root.book-wallet-password; input-height: 42px; }
+        if root.book-key: Field { label: @tr("Wallet password"); password-field: true; text <=> root.book-wallet-password; input-height: 42px; }
         Field {
             label: @tr("Password of the file (optional)");
             help: @tr("Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s.");
-            secret: true;
+            password-field: true;
             text <=> root.book-password;
             input-height: 42px;
         }
@@ -1351,12 +1403,12 @@ export component ContactsSheet inherits Sheet {
         TextBox { label: @tr("Text of the book"); with-files: true; text <=> root.book-text; box-height: 110px; }
         Choice { text: @tr("Restore settings from this file"); chosen: root.take-settings; clicked => { root.take-settings = !root.take-settings; } }
         if root.take-settings: Muted { text: @tr("Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."); font-size: 12px; }
-        Field { label: @tr("Password of the file, if it has one"); secret: true; text <=> root.book-password; input-height: 42px; }
+        Field { label: @tr("Password of the file, if it has one"); password-field: true; text <=> root.book-password; input-height: 42px; }
         // 0.5.3 (D3): a sealed book may carry a message key; it is put into this wallet only for its password
         Field {
             label: @tr("Wallet password, to take a message key from the book");
             help: @tr("Only if the book was saved with the message key. The key from the book takes the place of this wallet's key: contacts compare the check code again.");
-            secret: true;
+            password-field: true;
             text <=> root.book-wallet-password;
             input-height: 42px;
         }
@@ -1776,7 +1828,7 @@ export component OpsLineRow inherits VerticalLayout {
                     spacing: 6px;
                     Text { text: root.line.who; color: Theme.text; font-size: 14px; font-weight: 650; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
                     if root.line.show: IconBtn { sign: Icons.copy; says: @tr("Show the Slatepack text"); clicked => { root.show(root.index); } }
-                    Text { text: root.line.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; color: root.line.cancelled ? Theme.muted : root.line.tone == 1 ? Theme.state-ok : root.line.tone == 2 ? Theme.warn : Theme.text; vertical-alignment: center; }
+                    Text { text: root.line.amount; font-size: 14px; font-weight: 700; color: root.line.cancelled ? Theme.muted : root.line.tone == 1 ? Theme.state-ok : root.line.tone == 2 ? Theme.warn : Theme.text; vertical-alignment: center; }
                 }
                 Text { text: root.line.sub; color: root.line.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; }
             }
@@ -2097,7 +2149,7 @@ export component OpsCard inherits Card {
                             spacing: 6px;
                             Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 650; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
                             if op.show: preview-slatepack := IconBtn { sign: Icons.copy; says: @tr("Show the Slatepack text"); clicked => { root.show(i); } }
-                            Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; vertical-alignment: center; }
+                            Text { text: op.amount; font-size: 14px; font-weight: 700; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; vertical-alignment: center; }
                         }
                         Text { text: op.sub; color: op.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; accessible-role: text; accessible-label: op.sub; }
                     }

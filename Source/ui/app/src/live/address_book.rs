@@ -428,7 +428,6 @@ fn sync_look(app: &App, book: &AddressBookWindow) {
     ours.set_tint(theme.get_tint());
     ours.set_flow(theme.get_flow());
     book.global::<Settings>().set_language(app.global::<Settings>().get_language());
-    book.global::<crate::ui::Device>().set_windows_font(app.global::<crate::ui::Device>().get_windows_font());
 }
 
 #[derive(Clone, Copy, PartialEq)]

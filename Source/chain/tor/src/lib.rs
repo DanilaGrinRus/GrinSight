@@ -174,6 +174,14 @@ pub fn destination(host: &str, port: u16) -> Result<String, TorError> {
     }
 }
 
+/// A bare, checksummed v3 hidden-service identity, never a URL or a subdomain.
+pub fn onion_name(host: &str) -> Option<String> {
+    if host.len() != 62 || !host.is_ascii() { return None; }
+    let name = host.to_ascii_lowercase();
+    name.parse::<tor_hscrypto::pk::HsId>().ok()?;
+    Some(name)
+}
+
 /// Whether an address is one a node on the internet can have.
 pub fn public(ip: IpAddr) -> bool {
     match ip {

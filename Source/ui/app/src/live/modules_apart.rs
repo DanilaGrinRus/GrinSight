@@ -8,7 +8,7 @@
 //! winning; every action of the window is passed to the main window's
 //! handler after the two have met, so the handler reads what the owner just
 //! did. Locking the wallet closes the window like the conversations.
-use crate::ui::{App, Device, Marketplace, ModulesApart, Settings, Theme};
+use crate::ui::{App, ConnectionCheck, Device, Marketplace, ModulesApart, Settings, Theme};
 use crate::ui::{BoardMessage, BookLevel, ExchangeLine, ExchangeQuote, Listing, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
@@ -25,6 +25,7 @@ struct Last {
     board_route: SharedString,
     board_reason: SharedString,
     direct_allowed: bool,
+    board_direct_only: bool,
     board_requesting: bool,
     board_worker_busy: bool,
     board_error: SharedString,
@@ -61,7 +62,6 @@ struct Last {
     glaux_ready: bool,
     glaux_available: bool,
     glaux_confirm: bool,
-    consent: i32,
     exchange_available: bool,
     exchange_enabled: bool,
     exchange_ready: bool,
@@ -180,6 +180,7 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, board_route, get_board_route, set_board_route);
     meet!(m, a, last, board_reason, get_board_reason, set_board_reason);
     meet!(m, a, last, direct_allowed, get_direct_allowed, set_direct_allowed);
+    meet!(m, a, last, board_direct_only, get_board_direct_only, set_board_direct_only);
     meet!(m, a, last, board_requesting, get_board_requesting, set_board_requesting);
     meet!(m, a, last, board_worker_busy, get_board_worker_busy, set_board_worker_busy);
     meet!(m, a, last, board_error, get_board_error, set_board_error);
@@ -216,7 +217,6 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, glaux_ready, get_glaux_ready, set_glaux_ready);
     meet!(m, a, last, glaux_available, get_glaux_available, set_glaux_available);
     meet!(m, a, last, glaux_confirm, get_glaux_confirm, set_glaux_confirm);
-    meet!(m, a, last, consent, get_consent, set_consent);
     meet!(m, a, last, exchange_available, get_exchange_available, set_exchange_available);
     meet!(m, a, last, exchange_enabled, get_exchange_enabled, set_exchange_enabled);
     meet!(m, a, last, exchange_ready, get_exchange_ready, set_exchange_ready);
@@ -305,6 +305,16 @@ fn sync() {
         let m = app.global::<Marketplace>();
         let a = open.window.global::<Marketplace>();
         meet(&m, &a, &mut open.last);
+        // Route choices come from the main window only. The label and the
+        // corresponding enable action must agree even after a profile switch.
+        let source = app.global::<ConnectionCheck>();
+        let target = open.window.global::<ConnectionCheck>();
+        target.set_pending(source.get_pending());
+        target.set_uses_tor(source.get_uses_tor());
+        target.set_board_forced_tor(source.get_board_forced_tor());
+        target.set_exchange_forced_tor(source.get_exchange_forced_tor());
+        target.set_board_wants_direct(source.get_board_wants_direct());
+        target.set_exchange_wants_direct(source.get_exchange_wants_direct());
         // the look and the language follow the main window
         let theme = app.global::<Theme>();
         let ours = open.window.global::<Theme>();
@@ -315,8 +325,6 @@ fn sync() {
         if open.window.global::<Settings>().get_language() != language {
             open.window.global::<Settings>().set_language(language);
         }
-        let device = app.global::<Device>();
-        open.window.global::<Device>().set_windows_font(device.get_windows_font());
     });
 }
 
@@ -404,6 +412,13 @@ fn forward(window: &ModulesApart) {
     a.on_open_apart(move || {
         sync();
         if let Some(app) = main_app() { app.global::<Marketplace>().invoke_open_apart(); }
+        sync();
+    });
+    window.global::<ConnectionCheck>().on_set_module_route(move |module, direct| {
+        sync();
+        if let Some(app) = main_app() {
+            app.global::<ConnectionCheck>().invoke_set_module_route(module, direct);
+        }
         sync();
     });
     a.on_configure(move |p0, p1| {
@@ -1090,7 +1105,20 @@ mod tests {
         let window = apart().ok_or("off exchange")?;
         let a = window.global::<Marketplace>();
         assert!(a.get_apart_exchange() && !a.get_exchange_enabled());
-        assert_eq!(a.get_consent(), 0);
+        assert!(!a.get_exchange_open());
+        let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let recorded = calls.clone();
+        m.on_configure(move |name, enabled| recorded.borrow_mut().push((name.to_string(), enabled)));
+        app.global::<ConnectionCheck>().set_exchange_wants_direct(true);
+        sync();
+        assert!(a.get_exchange_enable_direct());
+        assert!(!a.get_board_enable_direct());
+        assert!(calls.borrow().is_empty());
+        a.invoke_set_exchange(true);
+        assert_eq!(calls.borrow().as_slice(), &[("exchange-enable-direct".to_owned(), true)]);
+        app.global::<ConnectionCheck>().set_pending(true);
+        sync();
+        assert!(!a.get_exchange_enable_direct());
         close_all();
         Ok(())
     }
@@ -1134,13 +1162,12 @@ mod tests {
             ("sign in", (|a: &Marketplace<'_>| a.set_login_open(true)) as fn(&Marketplace<'_>)),
             ("how it works", |a| { a.set_login_open(false); a.set_explain_open(true); }),
             ("terminal", |a| { a.set_explain_open(false); a.set_exchange_open(true); }),
-            ("consent", |a| { a.set_exchange_open(false); a.set_consent(1); }),
         ] {
             eprintln!("sheet {what}");
             set(&a);
             frames(8);
         }
-        a.set_consent(0);
+        a.set_exchange_open(false);
         a.set_modules_open(false);
         frames(5);
         assert!(apart().is_none() && !m.get_apart_open());

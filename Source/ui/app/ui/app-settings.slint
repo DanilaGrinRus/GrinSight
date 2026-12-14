@@ -14,7 +14,7 @@ import { Welcome, WelcomeSheet } from "welcome.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns, Switch } from "setting-rows.slint";
@@ -124,7 +124,7 @@ export component SyncSheet inherits Sheet {
     }
     if root.raw: VerticalLayout {
         spacing: 6px;
-        for w in root.words: Text { text: w; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 13px; wrap: word-wrap; }
+        for w in root.words: Text { text: w; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
     }
 }
 
@@ -159,7 +159,7 @@ export component SettingsAction inherits HorizontalLayout {
 export component LanguageButton inherits Segment {
     in property <string> code;
     selected: Settings.language == code;
-    font-family: code == "ja" || code == "zh" || code == "ko" ? "Wallet CJK" : "Inter";
+    font-family: code == "ja" || code == "zh" || code == "ko" ? "Wallet CJK" : Settings.primary-font;
     clicked => { Settings.select-language(code); }
 }
 
@@ -339,28 +339,27 @@ export component SettingsSheet inherits Sheet {
             // ── Appearance
             if root.category == SettingsCategory.appearance: VerticalLayout {
                 spacing: 16px;
-                // 0.5.2B: two interfaces in one program; the Classic one is the stable one
+                // Both layouts use the same wallet and settings.
                 if !Device.phone: RowGroup {
                     caption: @tr("Interface");
                     HorizontalLayout {
                         padding: 8px;
                         spacing: 8px;
                         for f[i] in [false, true]: Rectangle {
-                            height: 64px;
+                            height: 44px;
                             horizontal-stretch: 1;
                             border-radius: Theme.corner(12px);
                             background: Theme.flow == f ? Theme.soft : Theme.bg;
                             border-width: 1px;
                             border-color: Theme.flow == f ? Theme.accent.with-alpha(0.7) : Theme.line;
                             accessible-role: button;
-                            accessible-label: i == 0 ? @tr("Classic") + " · " + @tr("Stable") : @tr("Adaptive") + " · " + @tr("In active testing");
+                            accessible-label: i == 0 ? @tr("Classic") : @tr("Adaptive");
                             accessible-checked: Theme.flow == f;
                             accessible-action-default => { Theme.flow = f; Settings.save(); }
                             VerticalLayout {
                                 alignment: center;
                                 spacing: 3px;
                                 Text { text: i == 0 ? @tr("Classic") : @tr("Adaptive"); color: Theme.text; font-size: 14px; font-weight: 700; horizontal-alignment: center; }
-                                Text { text: i == 0 ? @tr("Stable") : @tr("In active testing"); color: i == 0 ? Theme.muted : Theme.warn; font-size: 12px; horizontal-alignment: center; }
                             }
                             TouchArea { mouse-cursor: pointer; clicked => { Theme.flow = f; Settings.save(); } }
                         }

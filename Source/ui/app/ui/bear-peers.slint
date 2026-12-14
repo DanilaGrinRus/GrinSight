@@ -1,6 +1,14 @@
 import { Theme, Lamps } from "theme.slint";
-import { ConnectionCheck } from "connection.slint";
+import { TextBox } from "flows.slint";
 import { Btn, Muted, Icons, Icon } from "parts.slint";
+
+export global PeerTools {
+    in-out property <string> route;
+    in-out property <string> phase;
+    in-out property <string> summary;
+    in-out property <string> error;
+    callback apply(string);
+}
 
 export struct PeerRow {
     address: string, volume: string, down: string, up: string, delay: string,
@@ -59,11 +67,25 @@ export component BearPeers inherits VerticalLayout {
     in property <[PeerRow]> rows;
     in property <bool> hidden-addresses: true;
     in property <bool> busy;
+    // Background polls share the request slot. A tap during a poll is
+    // coalesced and handled once the refreshed measurements arrive.
+    private property <bool> replace-queued;
+    changed busy => {
+        if !root.busy && root.replace-queued {
+            root.replace-queued = false;
+            if root.can-replace { root.refresh(true, !root.hidden-addresses); }
+        }
+    }
     in property <string> status;
     in-out property <int> min-rate;
     in-out property <int> max-delay;
     in-out property <int> sort-key;
     callback refresh(bool, bool);
+    callback toggle-mask();
+    private property <bool> editing;
+    private property <string> targets;
+    private property <bool> show-editor: PeerTools.route == "Tor" && !root.hidden-addresses && root.editing;
+    changed show-editor => { if !root.show-editor { root.targets = ""; root.editing = false; } }
     property <bool> configuring;
     spacing: 8px;
 
@@ -89,9 +111,9 @@ export component BearPeers inherits VerticalLayout {
             spacing: 10px;
             Text { text: @tr("Grin peers"); color: Theme.text; font-size: 19px; font-weight: 600; vertical-alignment: center; wrap: word-wrap; }
             Muted { text: root.rows.length; color: Theme.text; vertical-alignment: center; }
-            if !ConnectionCheck.pending && (ConnectionCheck.uses-tor || ConnectionCheck.direct-active): Text {
-                text: ConnectionCheck.sync-over-tor && !ConnectionCheck.direct-active ? "Tor" : @tr("Direct");
-                color: ConnectionCheck.sync-over-tor && !ConnectionCheck.direct-active ? #baa4f5 : #63d3cb;
+            if PeerTools.route != "": Text {
+                text: PeerTools.route == "Tor" ? "Tor" : @tr("Direct");
+                color: PeerTools.route == "Tor" ? #baa4f5 : #63d3cb;
                 vertical-alignment: center; font-size: 13px;
             }
             Rectangle { horizontal-stretch: 1; }
@@ -105,9 +127,38 @@ export component BearPeers inherits VerticalLayout {
         Btn {
             row: root.wide ? 0 : 1; col: root.wide ? 2 : 1;
             text: @tr("Replace slow peers"); leading-icon: Icons.retry;
-            wrap-label: true; size: S; enabled: root.can-replace && !root.busy;
-            clicked => { root.refresh(true, !root.hidden-addresses); }
+            wrap-label: true; size: S; enabled: root.can-replace;
+            clicked => {
+                if root.busy { root.replace-queued = true; }
+                else { root.refresh(true, !root.hidden-addresses); }
+            }
         }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        Btn { size: S; wrap-label: true; text: root.hidden-addresses ? @tr("Show addresses") : @tr("Hide addresses");
+            clicked => { root.toggle-mask(); } }
+        if PeerTools.route == "Tor" && root.hidden-addresses: Muted {
+            text: PeerTools.summary; vertical-alignment: center;
+        }
+        if PeerTools.route == "Tor" && !root.hidden-addresses: Btn {
+            size: S; wrap-label: true; text: PeerTools.summary; kind: root.editing ? tonal : outline;
+            clicked => { root.editing = !root.editing; }
+        }
+        if root.wide: Rectangle { horizontal-stretch: 1; }
+    }
+    if root.show-editor: VerticalLayout {
+        spacing: 6px;
+        TextBox { label: @tr("Grin P2P nodes only. Up to 8 addresses for this session. Applying replaces the list.");
+            hint: "….onion[:port]"; box-height: 86px; text <=> root.targets; }
+        HorizontalLayout {
+            spacing: 8px;
+            Btn { text: @tr("Apply"); size: S; kind: tonal; enabled: !root.busy && root.targets != "";
+                clicked => { PeerTools.apply(root.targets); } }
+            Btn { text: @tr("Clear"); size: S; enabled: !root.busy;
+                clicked => { root.targets = ""; PeerTools.apply(""); } }
+        }
+        if PeerTools.error != "": Muted { color: Theme.warn; text: PeerTools.error; }
     }
     if root.configuring: VerticalLayout {
         spacing: 6px;
@@ -125,7 +176,7 @@ export component BearPeers inherits VerticalLayout {
         Btn { size: S; text: (root.sort-key >= 6) == (root.column == 0) ? "↓" : "↑"; clicked => { root.sort-by(root.column); } }
     }
     if root.status != "": Muted { text: root.status; }
-    if root.rows.length == 0 && root.status == "": Muted { text: root.busy ? @tr("Checking peers…") : @tr("No connected peers."); }
+    if root.rows.length == 0 && root.status == "": Muted { text: root.busy && PeerTools.route == "" ? @tr("Checking peers…") : @tr("No connected peers."); }
 
     if root.rows.length > 0: Rectangle {
         border-radius: 14px; border-color: Theme.line; border-width: 1px; background: Theme.card;
@@ -167,7 +218,7 @@ export component BearPeers inherits VerticalLayout {
                                 }
                                 VerticalLayout {
                                     spacing: 4px; min-width: 0px; horizontal-stretch: 1;
-                                    PeerValue { text: line.name; font-family: "DejaVu Sans Mono"; }
+                                    PeerValue { text: line.name; }
                                     Muted { text: item.role == "bulk" ? @tr("Data only") : item.role == "headers" ? @tr("Headers") : item.role == "sync" ? @tr("Sync") : @tr("Chain tip"); }
                                 }
                             }
@@ -190,6 +241,11 @@ export component BearPeers inherits VerticalLayout {
     if root.rows.length > 0 && root.rows[0].total-down != "": Muted {
         text: @tr("Total") + "    ↓  " + @tr("Download") + "  " + root.rows[0].total-down + " " + @tr("KiB/s")
             + "      ↑  " + @tr("Upload") + "  " + root.rows[0].total-up + " " + @tr("KiB/s");
+    }
+    if PeerTools.phase != "": VerticalLayout {
+        spacing: 4px;
+        Muted { text: PeerTools.phase; color: Theme.text; }
+        Muted { text: @tr("Local transaction stages. Forwarding by other nodes cannot be verified."); }
     }
     property <bool> other;
     callback open-service(int);

@@ -4636,9 +4636,6 @@ msgstr "新的 2FA 验证码"
 msgid "Funds already deposited remain at OrkoSwap."
 msgstr "已充值的资金仍由 OrkoSwap 保管。"
 
-msgid "I have read this"
-msgstr "我已阅读"
-
 msgid "Invitation validity"
 msgstr "邀请有效期"
 
@@ -4727,9 +4724,6 @@ msgstr "委托正在执行"
 #. runtime
 msgid "Order outcome is unknown"
 msgstr "委托结果未知"
-
-msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
-msgstr "OrkoSwap 是独立服务，通过 Tor 连接，并在交易期间保管资金。"
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap 会获知您的账户、邮箱、金额及链上输出。若提现到 grin1 地址，也会获知该地址。"
@@ -4860,9 +4854,6 @@ msgstr "关闭通知后，回复仍会保留在此公告的对话中。"
 #. runtime
 msgid "Waiting for the exchange operator"
 msgstr "等待交易所运营方处理"
-
-msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
-msgstr "我们无法知道使用者的身份及其所在司法管辖区。遵守您所在国家的交易和兑换法律是您的责任。"
 
 msgid "We don't check listings or people."
 msgstr "我们不核验公告或发布者。"
@@ -5628,9 +5619,6 @@ msgstr "等待未签名的报价到期"
 
 msgid "The order was not sent."
 msgstr "委托未发送。"
-
-msgid "The wallet works without Tor now, so the exchange asks for this separately."
-msgstr "钱包目前不经 Tor 工作，因此交易所需单独征得同意。"
 
 msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
 msgstr "钱包不经 Tor 工作。交易所以同样方式连接需要单独许可。"
@@ -6843,15 +6831,6 @@ msgstr "取消请求"
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "等待期间 2FA 验证码已过期，请输入新的验证码。"
 
-msgid "Direct connection to the exchange"
-msgstr "直接连接交易所"
-
-msgid "Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."
-msgstr "只有交易所会不经 Tor 直接连接，钱包本身保持不变。"
-
-msgid "You can go back to Tor at any time from the same place."
-msgstr "您可以随时在同一位置切回 Tor。"
-
 msgid "Reach the exchange via Tor again"
 msgstr "重新通过 Tor 连接交易所"
 
@@ -7339,12 +7318,6 @@ msgstr "界面"
 
 msgid "Stream"
 msgstr "信息流"
-
-msgid "Stable"
-msgstr "稳定版"
-
-msgid "In active testing"
-msgstr "测试中"
 
 #. runtime
 msgid "Under way"
@@ -8104,12 +8077,6 @@ msgstr "没有人核实名字背后是谁：付款前请核对校验词。"
 
 msgid "It changes at once; you can change it later in Settings, Appearance."
 msgstr "立即切换；之后可在设置的“外观”中更改。"
-
-msgid "I have read this, enable"
-msgstr "已阅读，开启"
-
-msgid "I have read this, allow"
-msgstr "已阅读，允许"
 
 msgid "Create my contact"
 msgstr "创建我的联系人"
@@ -8887,9 +8854,6 @@ msgstr "自定义"
 msgid "Reset to default"
 msgstr "恢复默认设置"
 
-msgid "Restore your custom routes?"
-msgstr "恢复自定义路由？"
-
 msgid "Turn on Tor to select a routing profile."
 msgstr "请启用 Tor 以选择路由配置。"
 
@@ -9104,8 +9068,8 @@ msgstr "WSS 握手时间"
 msgid "Wait for Nostr to connect."
 msgstr "请等待 Nostr 连接。"
 
-msgid "Try this bridge first, then the full list if it fails."
-msgstr "先尝试此网桥，失败后尝试完整列表。"
+msgid "Check this bridge first, then verify the full list."
+msgstr "先检查此网桥，然后验证整个列表。"
 
 #. runtime
 msgid "Check the bridge line."
@@ -9310,3 +9274,72 @@ msgstr "此前已响应"
 
 msgid "Aurora"
 msgstr "极光"
+
+msgid "Grin P2P nodes only. Up to 8 addresses for this session. Applying replaces the list."
+msgstr "仅限 Grin P2P 节点。本次会话最多 8 个地址。应用后将替换列表。"
+
+msgid "Local transaction stages. Forwarding by other nodes cannot be verified."
+msgstr "本机发送阶段。无法验证其他节点是否转发。"
+
+#. runtime
+msgid "Check the Tor route and v3 addresses."
+msgstr "请检查 Tor 路由和 v3 地址。"
+
+#. runtime
+msgid "Connected {} of {} known peers"
+msgstr "已连接 {} 个节点，共 {} 个已知节点"
+
+#. runtime
+msgid "Connection timed out"
+msgstr "连接超时"
+
+#. runtime
+msgid "Connection refused"
+msgstr "连接被拒绝"
+
+#. runtime
+msgid "Network unreachable"
+msgstr "网络不可达"
+
+#. runtime
+msgid "Transport error"
+msgstr "传输错误"
+
+#. runtime
+msgid "Grin handshake failed"
+msgstr "Grin 握手失败"
+
+msgid "Include Grin peer addresses in the file"
+msgstr "在文件中包含 Grin 节点地址"
+
+msgid "Show balance"
+msgstr "显示余额"
+
+msgid "Hide balance"
+msgstr "隐藏余额"
+
+msgid "Show password"
+msgstr "显示密码"
+
+msgid "Hide password"
+msgstr "隐藏密码"
+
+#. runtime
+msgid "Draft only. Check Tor to apply."
+msgstr "仅为草稿。点击“检查 Tor”以应用。"
+
+#. runtime
+msgid "Priority bridge"
+msgstr "优先网桥"
+
+#. runtime
+msgid "Check timed out."
+msgstr "检查超时。"
+
+#. runtime
+msgid "No WebTunnel bridges. Paste a bridge or allow a download."
+msgstr "没有 WebTunnel 网桥。请粘贴网桥或允许下载。"
+
+#. runtime
+msgid "Could not confirm the saved route. Check the active settings."
+msgstr "无法确认路由已保存。请检查当前设置。"

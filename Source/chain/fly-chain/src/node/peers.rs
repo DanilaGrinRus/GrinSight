@@ -22,7 +22,8 @@ impl Node {
             .map_or(0, |q| q.outstanding(addr));
         let state = self.fetch.as_ref().map_or(0, |f| f.outstanding(addr))
             .saturating_add(self.rolling.as_ref().map_or(0, |rolling| rolling.outstanding(addr)));
-        let discovery = usize::from(link.discovery_ticket.load(Ordering::Acquire));
+        let discovery = usize::from(link.discovery_ticket.load(Ordering::Acquire)
+            && link.addresses_after.is_some_and(|end| Instant::now() < end));
         let headers = usize::from(self.requested_headers(addr)
             || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr)));
         bodies.saturating_add(state).saturating_add(self.old.outstanding(addr))
@@ -53,7 +54,11 @@ impl Node {
         }
         if let Some(at) = self.links.iter().position(|l| l.addr == addr) {
             let link = self.links.swap_remove(at);
+            self.book.observe(&link, Instant::now());
             link.peer.stop(why);
+        }
+        if for_good {
+            self.book.reject(addr);
         }
         self.asked.retain(|request| request.addr != addr);
         if let Some(fetch) = &mut self.fetch {
@@ -330,7 +335,7 @@ impl Node {
     }
 
     pub(super) fn connect(&mut self, addr: SocketAddr) {
-        let Some(bulk_only) = self.candidate(addr).map(|c| c.bulk_only) else { return };
+        let Some((bulk_only, onion)) = self.candidate(addr).map(|c| (c.bulk_only, c.onion.clone())) else { return };
         fly_debug_log::dlog!(Chain, Debug, "connecting to {addr}{}", if bulk_only { " (bulk only)" } else { "" });
         let ticket = Arc::new(AtomicBool::new(false));
         let local_fixture = cfg!(feature = "test-net") && self.chain.net() == Net::Automated;
@@ -340,9 +345,23 @@ impl Node {
         let route = self.route.clone();
         let origin = self.discovery.origin.clone();
         let work = self.our_work().max(1);
+        let slot = onion.as_ref().map(|_| self.onion_dials.clone());
         let spawned = thread::Builder::new().name("fly-chain-connect".into()).spawn(move || {
-            let peer = route.connect(&addr, CONNECT_TIMEOUT)
-                .map_err(|_| "no connection".to_string())
+            let _slot = slot;
+            let stream = match onion {
+                Some(host) => route.connect_onion(&host, addr.port()),
+                None => route.connect(&addr, CONNECT_TIMEOUT),
+            };
+            let peer = stream
+                .map_err(|err| {
+                    use std::io::ErrorKind::*;
+                    match err.kind() {
+                        TimedOut | WouldBlock => "no answer in time",
+                        ConnectionRefused => "connection refused",
+                        NetworkUnreachable | HostUnreachable => "network unreachable",
+                        _ => "no connection",
+                    }.to_string()
+                })
                 .and_then(|conn| {
                     // this process listens nowhere; it says so
                     let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));

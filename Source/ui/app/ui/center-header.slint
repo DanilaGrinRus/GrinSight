@@ -122,7 +122,7 @@ export component CenterHeader inherits Rectangle {
             }
             Tool {
                 says: root.masked ? @tr("Show addresses") : @tr("Hide addresses");
-                sign: root.masked ? "M 2 12 C 7 3 17 3 22 12 C 17 21 7 21 2 12 Z M 15 12 A 3 3 0 1 1 9 12 A 3 3 0 1 1 15 12" : Icons.eye-off;
+                sign: root.masked ? Icons.eye-off : Icons.eye;
                 clicked => { root.toggle-mask(); }
             }
             Tool { sign: Icons.help-sign; says: @tr("How the wallet goes online"); clicked => { root.help(); } }

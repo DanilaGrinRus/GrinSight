@@ -293,7 +293,7 @@ impl Glaux {
 
     fn allowed_with(&self, beside: bool) -> bool {
         self.connection.as_ref().and_then(|connection| connection.route()).is_none_or(|route| {
-            route.way == crate::connection::Way::Direct || (route.way.uses_tor() && !route.all_tor() && beside)
+            route.way == crate::connection::Way::Direct || (route.way.uses_tor() && !route.glaux_paused() && beside)
         })
     }
 

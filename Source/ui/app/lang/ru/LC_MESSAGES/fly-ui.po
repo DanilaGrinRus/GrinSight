@@ -1941,9 +1941,6 @@ msgstr "Новый код 2FA"
 msgid "Funds already deposited remain at OrkoSwap."
 msgstr "Деньги, уже внесённые на биржу, остаются у OrkoSwap."
 
-msgid "I have read this"
-msgstr "Я прочитал"
-
 msgid "Invitation validity"
 msgstr "Срок приглашения"
 
@@ -2009,9 +2006,6 @@ msgstr "Сохранённых объявлений пока нет."
 
 msgid "Offer a direct GlauxMail channel"
 msgstr "Предложить прямой канал GlauxMail"
-
-msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
-msgstr "OrkoSwap — отдельная служба. Подключается через Tor и держит средства на время сделки."
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap узнаёт счёт, почту, суммы и выход в цепи. При выводе на grin1 биржа узнаёт и этот адрес."
@@ -2117,9 +2111,6 @@ msgstr "Выключить прямую работу доски"
 
 msgid "Turning notifications off keeps replies in this listing’s conversation."
 msgstr "При выключенных уведомлениях отклики остаются в переписке объявления."
-
-msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
-msgstr "Мы не знаем и не можем знать, кто и в какой юрисдикции этим пользуется. Законы о бирже и обмене в вашей стране вы проверяете сами."
 
 msgid "We don't check listings or people."
 msgstr "Объявления и людей мы не проверяем."
@@ -2729,9 +2720,6 @@ msgstr "Ждём истечения предложения без подписи
 
 msgid "The order was not sent."
 msgstr "Заявка не отправлена."
-
-msgid "The wallet works without Tor now, so the exchange asks for this separately."
-msgstr "Кошелёк сейчас работает без Tor, поэтому биржа спрашивает об этом отдельно."
 
 msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
 msgstr "Кошелёк работает без Tor. Чтобы и биржа работала так же, нужно отдельное разрешение."
@@ -3441,15 +3429,6 @@ msgstr "Отменить запрос"
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "Пока запрос ждал, код 2FA устарел. Введите новый."
 
-msgid "Direct connection to the exchange"
-msgstr "Прямое подключение к бирже"
-
-msgid "Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."
-msgstr "Напрямую, без Tor, будет подключаться только биржа. Сам кошелёк работает как прежде."
-
-msgid "You can go back to Tor at any time from the same place."
-msgstr "Вернуться на Tor можно в любой момент там же."
-
 msgid "Reach the exchange via Tor again"
 msgstr "Снова подключаться к бирже через Tor"
 
@@ -3704,12 +3683,6 @@ msgstr "Интерфейс"
 
 msgid "Stream"
 msgstr "Лента"
-
-msgid "Stable"
-msgstr "Стабильный"
-
-msgid "In active testing"
-msgstr "В активном тестировании"
 
 msgid "The open wallet locks first. Then this one opens with its password."
 msgstr "Сначала запирается открытый кошелёк. Затем этот открывается своим паролем."
@@ -4244,12 +4217,6 @@ msgstr "Никто не проверяет, кто стоит за именем:
 
 msgid "It changes at once; you can change it later in Settings, Appearance."
 msgstr "Меняется сразу; потом его можно сменить в настройках, «Внешний вид»."
-
-msgid "I have read this, enable"
-msgstr "Прочитал, включить"
-
-msgid "I have read this, allow"
-msgstr "Прочитал, разрешить"
 
 msgid "Create my contact"
 msgstr "Создать мой контакт"
@@ -4839,9 +4806,6 @@ msgstr "Свой"
 msgid "Reset to default"
 msgstr "Сбросить по умолчанию"
 
-msgid "Restore your custom routes?"
-msgstr "Восстановить свои маршруты?"
-
 msgid "Turn on Tor to select a routing profile."
 msgstr "Включите Tor, чтобы выбрать профиль маршрутизации."
 
@@ -4986,8 +4950,8 @@ msgstr "мс"
 msgid "Ready"
 msgstr "Готово"
 
-msgid "Try this bridge first, then the full list if it fails."
-msgstr "Сначала этот мост, при сбое — весь список."
+msgid "Check this bridge first, then verify the full list."
+msgstr "Сначала проверить этот мост, затем весь список."
 
 msgid "Check the selected route before continuing."
 msgstr "Фактический маршрут отличается от выбранного. Проверьте настройки."
@@ -5183,3 +5147,24 @@ msgstr "Отвечал ранее"
 
 msgid "Aurora"
 msgstr "Сияние"
+
+msgid "Grin P2P nodes only. Up to 8 addresses for this session. Applying replaces the list."
+msgstr "Только P2P-узлы Grin. До 8 адресов на этот сеанс. При применении список заменяется."
+
+msgid "Local transaction stages. Forwarding by other nodes cannot be verified."
+msgstr "Этапы отправки на этом устройстве. Проверить дальнейшую передачу другими узлами нельзя."
+
+msgid "Include Grin peer addresses in the file"
+msgstr "Включить адреса пиров Grin в файл"
+
+msgid "Show balance"
+msgstr "Показать баланс"
+
+msgid "Hide balance"
+msgstr "Скрыть баланс"
+
+msgid "Show password"
+msgstr "Показать пароль"
+
+msgid "Hide password"
+msgstr "Скрыть пароль"

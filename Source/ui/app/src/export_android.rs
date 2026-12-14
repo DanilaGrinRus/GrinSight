@@ -20,13 +20,21 @@ pub(crate) fn init(path: PathBuf) {
 pub(crate) fn request(export: &crate::export::Export) -> bool {
     PRIVATE_FILES.with(|dir| {
         let Some(dir) = dir.get() else { return false };
-        let _ = fs::remove_file(dir.join("export-result"));
+        // A pending picker or Downloads write owns the only payload slot.
+        if ["export-result", "export-content", "export-request"]
+            .iter().any(|name| dir.join(name).try_exists().unwrap_or(true)) {
+            return false;
+        }
         let staged = |name: &str, bytes: &[u8]| -> bool {
             let Ok(mut file) = tempfile::NamedTempFile::new_in(dir) else { return false };
             file.write_all(bytes).is_ok() && file.persist(dir.join(name)).is_ok()
         };
-        staged("export-content", &export.bytes)
-            && staged("export-request", format!("{}\n{}\n", export.name, export.mime).as_bytes())
+        if !staged("export-content", &export.bytes) { return false; }
+        if !staged("export-request", format!("{}\n{}\n", export.name, export.mime).as_bytes()) {
+            let _ = fs::remove_file(dir.join("export-content"));
+            return false;
+        }
+        true
     })
 }
 
@@ -39,7 +47,11 @@ pub(crate) fn take() -> Option<String> {
         let file = fs::File::open(&taken);
         let _ = fs::remove_file(&taken);
         let mut word = String::new();
-        file.ok()?.take(16).read_to_string(&mut word).ok()?;
+        file.ok()?.take(64).read_to_string(&mut word).ok()?;
+        if word.strip_prefix("grinsight-network-").and_then(|s| s.strip_suffix(".txt"))
+            .is_some_and(|digits| (1..=19).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit())) {
+            return Some(word);
+        }
         matches!(word.as_str(), "saved" | "cancelled" | "failed").then_some(word)
     })
 }

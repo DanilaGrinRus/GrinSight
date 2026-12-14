@@ -1,4 +1,5 @@
 import { Theme, Device, Find, Settings } from "theme.slint";
+import { ConnectionCheck } from "connection-state.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Ask, Btn, BtnKind, Card, Icon, Choice, CountBadge, FilterChip, FilterChips, Icons, IconBtn, Segment, Segmented, ToggleChip } from "parts.slint";
 import { Field, Sheet, TextBox } from "flows.slint";
@@ -201,8 +202,7 @@ export global Marketplace {
     out property <bool> board-shown: (root.modules-open && !root.apart-capable && root.modules-shown == 1)
         || (root.apart-open && !root.apart-exchange) || root.right == 1;
 
-    // The rail and Activity open the same panel. The panel owns the enable
-    // prompt, including when a service is installed but currently off.
+    // Navigation alone never turns on a service or changes its route.
     public function open-service(view: int) {
         root.modules-view = view;
         if view == 1 { root.people = false; root.tab = 1; }
@@ -235,8 +235,6 @@ export global Marketplace {
     in-out property <bool> glaux-ready;
     in-out property <bool> glaux-available;
     in-out property <bool> glaux-confirm;
-    // 1 is board, 2 is exchange, 3 is independent direct consent.
-    in-out property <int> consent;
     in-out property <bool> exchange-available;
     in-out property <bool> exchange-enabled;
     in-out property <bool> exchange-ready;
@@ -348,6 +346,17 @@ export global Marketplace {
     in-out property <[ExchangeLine]> exchange-review;
 
     callback configure(string, bool);
+    // Bind the advertised route to this click, including in the detached window.
+    out property <bool> board-enable-direct: !ConnectionCheck.pending && ConnectionCheck.board-wants-direct;
+    out property <bool> exchange-enable-direct: !ConnectionCheck.pending && ConnectionCheck.exchange-wants-direct;
+    out property <bool> board-direct-selected: ConnectionCheck.board-wants-direct || (!ConnectionCheck.board-forced-tor && root.board-direct-only);
+    out property <bool> exchange-direct-selected: ConnectionCheck.exchange-wants-direct || (!ConnectionCheck.exchange-forced-tor && root.exchange-direct-only);
+    public function set-board(on: bool) {
+        root.configure(on && root.board-enable-direct ? "board-enable-direct" : "board", on);
+    }
+    public function set-exchange(on: bool) {
+        root.configure(on && root.exchange-enable-direct ? "exchange-enable-direct" : "exchange", on);
+    }
     callback reload-board();
     // 0.5.3: read the listings from the relays now, not at the next poll
     callback ask-relays();
@@ -417,10 +426,7 @@ export global Marketplace {
     public function pick(tab: int) {
         if tab == 1 && root.people && root.others { root.reset-scope(false); }
         root.tab = tab;
-        if tab != 0 && root.board-available {
-            if !root.board-enabled { root.consent = 1; }
-            else { root.reload-board(); }
-        }
+        if tab != 0 && root.board-available && root.board-enabled { root.reload-board(); }
     }
 
     public pure function has(view: int) -> bool {
@@ -548,24 +554,18 @@ export component ModuleSettings inherits VerticalLayout {
     Rectangle { height: 1px; background: Theme.line; }
     MarketHeading { text: @tr("Modules"); }
     if Marketplace.board-available: ModuleSwitch {
-        title: @tr("Classifieds");
+        title: @tr("Classifieds") + (!Marketplace.board-enabled && Marketplace.board-enable-direct ? " · Direct" : "");
         help: @tr("Listings and replies use their own keys. You decide when to share your contact details.");
         on: Marketplace.board-enabled;
         enabled: !Marketplace.board-busy;
-        switch => {
-            if Marketplace.board-enabled { Marketplace.configure("board", false); }
-            else { Marketplace.consent = 1; }
-        }
+        switch => { Marketplace.set-board(!Marketplace.board-enabled); }
     }
     if Marketplace.exchange-available: ModuleSwitch {
-        title: @tr("Exchange via an exchange service");
-        help: @tr("OrkoSwap is a separate service. It uses Tor and holds funds during the deal.");
+        title: @tr("Exchange via an exchange service") + (!Marketplace.exchange-enabled && Marketplace.exchange-enable-direct ? " · Direct" : "");
+        help: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap.");
         on: Marketplace.exchange-enabled;
         enabled: !Marketplace.exchange-busy;
-        switch => {
-            if Marketplace.exchange-enabled { Marketplace.configure("exchange", false); }
-            else { Marketplace.consent = 2; }
-        }
+        switch => { Marketplace.set-exchange(!Marketplace.exchange-enabled); }
     }
     if Marketplace.board-error != "" && Marketplace.tab == 0: MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
     if Marketplace.exchange-error != "" && !Marketplace.exchange-open: MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
@@ -1255,10 +1255,11 @@ export component BoardPanel inherits Card {
                             alignment: start;
                             padding-top: 4px;
                             Btn {
-                                text: @tr("Enable classifieds");
+                                wrap-label: true;
+                                text: @tr("Enable classifieds") + (Marketplace.board-enable-direct ? " · Direct" : "");
                                 kind: BtnKind.primary;
                                 enabled: !Marketplace.board-busy;
-                                clicked => { Marketplace.consent = 1; }
+                                clicked => { Marketplace.set-board(true); }
                             }
                         }
                     }
@@ -1278,13 +1279,17 @@ export component BoardPanel inherits Card {
             MarketText { row: 0; col: 0; text: @tr("Without Tor, the relay sees your device's address."); color: Theme.warn; horizontal-stretch: 1; vertical-alignment: center; }
             Btn {
                 row: Device.phone ? 1 : 0; col: Device.phone ? 0 : 1;
-                text: Marketplace.direct-allowed ? @tr("Turn off direct classifieds") : @tr("Allow direct classifieds");
+                text: !Marketplace.direct-allowed ? @tr("Allow direct classifieds")
+                    : ConnectionCheck.uses-tor ? @tr("Back to Tor") : @tr("Turn off direct classifieds");
                 size: S;
                 horizontal-stretch: 0;
                 enabled: !Marketplace.board-busy;
                 clicked => {
-                    if Marketplace.direct-allowed { Marketplace.configure("direct", false); }
-                    else { Marketplace.consent = 3; }
+                    if ConnectionCheck.uses-tor && Marketplace.direct-allowed {
+                        ConnectionCheck.set-module-route(5, false);
+                    } else {
+                        Marketplace.configure("direct", !Marketplace.direct-allowed);
+                    }
                 }
             }
         }
@@ -1346,56 +1351,6 @@ export component BoardPanel inherits Card {
             mine-in-scroll := BoardMine { x: 0px; y: 0px; width: mine-scroll.visible-width; height: self.preferred-height; }
         }
         if Marketplace.board-enabled && root.personal && !root.scrolls: BoardMine { }
-    }
-}
-
-export component ModuleConsent inherits Sheet {
-    private property <int> which: Marketplace.consent;
-    title: root.which == 1 ? @tr("Enable classifieds")
-        : root.which == 2 ? @tr("Enable exchange via OrkoSwap")
-        : root.which == 4 ? @tr("Reach the exchange without Tor")
-        : root.which == 5 ? @tr("Direct connection to the exchange") : @tr("Allow direct classifieds");
-    close => { Marketplace.consent = 0; }
-    if root.which == 1: VerticalLayout {
-        spacing: 8px;
-        MarketText { text: @tr("We don't check listings or people."); }
-        MarketText { text: @tr("The board holds no money and takes no part in the deal."); }
-        MarketText { text: @tr("Without Tor, the relay sees your device's address."); color: Theme.warn; }
-    }
-    if root.which == 2: VerticalLayout {
-        spacing: 8px;
-        MarketText { text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap."); }
-        MarketText { text: @tr("We have not confirmed an independent audit of OrkoSwap."); }
-        MarketText { text: @tr("We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."); color: Theme.warn; }
-    }
-    if root.which == 3 || root.which == 6: MarketText {
-        text: @tr("Without Tor, the relay will see your device's address next to the listing and its replies.");
-        color: Theme.warn;
-    }
-    if root.which == 6: MarketText {
-        text: @tr("The board connects directly. Nostr contact backups wait for Tor.");
-        color: Theme.warn;
-    }
-    if root.which == 4: VerticalLayout {
-        spacing: 8px;
-        MarketText { text: @tr("The wallet works without Tor now, so the exchange asks for this separately."); }
-        MarketText { text: @tr("Without Tor, OrkoSwap and your internet provider see your device's address."); color: Theme.warn; }
-    }
-    if root.which == 5: VerticalLayout {
-        spacing: 8px;
-        MarketText { text: @tr("Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."); }
-        MarketText { text: @tr("Without Tor, OrkoSwap and your internet provider see your device's address."); color: Theme.warn; }
-        MarketText { text: @tr("You can go back to Tor at any time from the same place."); color: Theme.muted; }
-    }
-    // 0.5.3B: one press: read, and turned on or allowed
-    Btn {
-        text: root.which == 1 || root.which == 2 ? @tr("I have read this, enable") : @tr("I have read this, allow");
-        kind: BtnKind.primary;
-        clicked => {
-            Marketplace.configure(root.which == 1 ? "board" : root.which == 2 ? "exchange" : root.which == 4 ? "exchange-direct"
-                : root.which == 5 ? "exchange-direct-only" : root.which == 6 ? "board-direct-only" : "direct", true);
-            Marketplace.consent = 0;
-        }
     }
 }
 
@@ -1517,7 +1472,7 @@ export component BoardCompose inherits Sheet {
                     hint: "0";
                     input-label: @tr("Price in GRIN");
                     suffix: "GRIN";
-                    mono: true;
+                    plain: true;
                     input-height: 42px;
                     text <=> root.price;
                     horizontal-stretch: 1;
@@ -1784,7 +1739,7 @@ export component PeopleOffer inherits Sheet {
                     Marketplace.compose-kind = "people";
                     Marketplace.compose = true;
                 } else {
-                    // the board is off: its consent first, then the address book
+                    // Opening the panel does not enable the board or publish a listing.
                     Marketplace.pick(1);
                 }
             }

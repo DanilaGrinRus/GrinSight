@@ -1,5 +1,5 @@
 //! User-requested peer review. Measurements belong to a single connection,
-//! never to an IP across reconnections. No new route or source of addresses.
+//! never to an IP across reconnections. Optional onion peers are scoped to this chain process.
 use super::*;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 const WINDOW: Duration = Duration::from_secs(60);
 
 pub(super) struct Meter {
-    since: Instant,
+    pub(super) since: Instant,
     pub(super) ping: Option<Instant>,
     responses: VecDeque<(Instant, u64)>,
     active: VecDeque<Instant>,
@@ -50,7 +50,7 @@ impl Meter {
         }
     }
 
-    fn delay(&self) -> Option<u64> {
+    pub(super) fn delay(&self) -> Option<u64> {
         let mut values: Vec<_> = self.responses.iter().map(|r| r.1).collect();
         values.sort_unstable();
         values.get(values.len().saturating_sub(1) / 2).copied()
@@ -87,6 +87,7 @@ struct Limits {
 #[derive(Default)]
 pub(super) struct Swap {
     waiting: VecDeque<(SocketAddr, Instant)>,
+    expires: Option<Instant>,
     pending: Option<(SocketAddr, Instant, SocketAddr)>,
     limits: Limits,
     requested: usize,
@@ -94,7 +95,7 @@ pub(super) struct Swap {
 }
 
 impl Link {
-    fn rates(&self, now: Instant) -> (u64, u64, u64, u64, u64) {
+    pub(super) fn rates(&self, now: Instant) -> (u64, u64, u64, u64, u64) {
         let secs = now
             .saturating_duration_since(self.meter.since)
             .as_secs()
@@ -106,7 +107,55 @@ impl Link {
     }
 }
 
+// Keep addresses, bridge details and raw OS messages out of exported diagnostics.
+fn failure_code(reason: &str) -> &'static str {
+    match reason {
+        "no answer in time" => "timeout",
+        "connection refused" | "the node refuses this address" => "refused",
+        "network unreachable" => "unreachable",
+        "no connection" => "transport",
+        _ => "handshake",
+    }
+}
+
 impl Node {
+    fn peer_address(&self, addr: SocketAddr) -> String {
+        match self.onion(addr) {
+            Some(name) => format!("{name}:{}", addr.port()),
+            None => addr.to_string(),
+        }
+    }
+
+    pub(super) fn peer_discovery(&self, reveal: bool) -> Value {
+        let connected = self.links.iter().filter(|l| l.peer.is_connected()).count();
+        let candidates = self.candidates.iter().filter(|c| !c.dropped);
+        let pending = candidates.clone().filter(|c| c.state == Try::Pending).count();
+        let known = candidates.count().max(connected + pending);
+        let last_failure = if connected > 0 {
+            None
+        } else if known == 0 && self.discovery.pending == 0 && !self.discovery.names.is_empty()
+            && self.discovery.retry_at > Instant::now()
+        {
+            Some("dns")
+        } else {
+            self.last_failure.as_deref().map(failure_code)
+        };
+        let mut summary = json!({"connected":connected,"known":known,"pending":pending,
+            "resolving":self.discovery.pending,"tor":self.route.is_tor(),"last_failure":last_failure});
+        if reveal {
+            let mut addresses: Vec<_> = self.links.iter().filter(|l| l.peer.is_connected())
+                .map(|l| self.peer_address(l.addr)).take(64).collect();
+            addresses.sort_unstable();
+            summary["addresses"] = json!(addresses);
+            if last_failure.is_some_and(|reason| reason != "dns") {
+                if let Some(addr) = self.last_failed_addr {
+                    summary["failed_address"] = json!(self.peer_address(addr));
+                }
+            }
+        }
+        summary
+    }
+
     fn downloading(&self, addr: SocketAddr) -> bool {
         if self.file_trouble
             || self.chain.switch_pending()
@@ -140,6 +189,10 @@ impl Node {
             let active = self.downloading(self.links[i].addr);
             self.links[i].meter.observe(now, active);
         }
+        if self.peer_swap.expires.is_some_and(|end| now >= end) {
+            self.peer_swap.waiting.clear();
+            if self.peer_swap.pending.is_none() { return; }
+        }
         if let Some((_, _, addr)) = self.peer_swap.pending {
             if self
                 .candidates
@@ -148,7 +201,11 @@ impl Node {
             {
                 return;
             }
-            self.peer_swap.pending = None;
+            if let Some((old, since, _)) = self.peer_swap.pending.take() {
+                if !self.peer_swap.expires.is_some_and(|end| now >= end) {
+                    self.peer_swap.waiting.push_back((old, since));
+                }
+            }
         }
         let Some((old, since)) = self.peer_swap.waiting.pop_front() else {
             return;
@@ -169,10 +226,11 @@ impl Node {
                 c.state == Try::Idle
                     && !c.dropped
                     && c.next_try <= now
-                    && c.bulk_only == link.bulk_only
+                    && c.onion.is_none() && c.bulk_only == link.bulk_only
             })
             .map(|c| c.addr)
         else {
+            self.peer_swap.waiting.push_back((old, since));
             return;
         };
         self.peer_swap.pending = Some((old, since, addr));
@@ -198,6 +256,7 @@ impl Node {
             return None;
         }
         self.peer_swap.pending = None;
+        if self.peer_swap.expires.is_some_and(|end| now >= end) { return None; }
         let link = self
             .links
             .iter()
@@ -238,6 +297,12 @@ impl Node {
         let replace = data["replace"].as_bool().ok_or("missing peer action")?;
         let reveal = data["reveal"].as_bool().unwrap_or(false);
         let now = Instant::now();
+        let editing = data.get("onions");
+        if let Some(input) = editing {
+            if replace { return Err("invalid combination of peer actions".into()); }
+            if Instant::now() >= deadline { return Err(crate::feed::POINT_BUSY.into()); }
+            self.configure_onions(input.as_str().ok_or("invalid list")?, now)?;
+        }
         let mut waiting = VecDeque::new();
         let mut rows = Vec::new();
         for (index, link) in self.links.iter().enumerate() {
@@ -247,7 +312,7 @@ impl Node {
             let (down, up, received, sent, seconds) = link.rates(now);
             let active = self.downloading(link.addr);
             let state = link.meter.reason(now, active, down, limits);
-            if matches!(state, "rate" | "delay") {
+            if self.onion(link.addr).is_none() && matches!(state, "rate" | "delay") {
                 waiting.push_back((link.addr, link.meter.since));
             }
             let role = if link.bulk_only {
@@ -259,27 +324,42 @@ impl Node {
             } else {
                 "control"
             };
-            rows.push(json!({"address":if reveal {link.addr.to_string()} else {format!("#{}",index+1)},
+            let onion = self.onion(link.addr);
+            let address = if !reveal {
+                format!("#{}", index + 1)
+            } else {
+                self.peer_address(link.addr)
+            };
+            rows.push(json!({"address":address, "onion":onion.is_some(), "pibd":link.pibd,
+                "tor":self.route.is_tor(),"data_only":link.bulk_only,
                 "received":received,"sent":sent,"window":seconds,
                 "down":down,"up":up,"delay":link.meter.delay(),"height":link.height,
                 "age":now.saturating_duration_since(link.meter.since).as_secs(),"role":role,"state":state}));
         }
         // Recheck immediately before committing. The owner might have been
         // replaying blocks longer than the local wallet was willing to wait.
-        if Instant::now() >= deadline {
+        if editing.is_none() && Instant::now() >= deadline {
             return Err(crate::feed::POINT_BUSY.into());
         }
+        let (stem, fluff) = self.outbox.propagation();
+        let onions = self.candidates.iter().filter(|c| c.onion.is_some());
+        let configured = onions.clone().count();
+        let rejected = onions.clone().filter(|c| c.dropped).count();
+        let discovery = self.peer_discovery(reveal);
+        let connected = rows.iter().filter(|row| row["onion"] == true).count();
         let swap = &mut self.peer_swap;
         if replace && swap.waiting.is_empty() && swap.pending.is_none() {
             *swap = Swap {
                 requested: waiting.len(),
+                expires: Some(later(now, Duration::from_secs(60))),
                 waiting,
                 limits,
                 ..Default::default()
             };
         }
         Ok(
-            json!({"rows":rows,"requested":swap.requested,"done":swap.done,
+            json!({"rows":rows,"peer_discovery":discovery,"tor":self.route.is_tor(),"stem":stem,"fluff":fluff,
+            "onions":configured,"onion_live":connected,"onion_rejected":rejected,"requested":swap.requested,"done":swap.done,
             "pending":swap.waiting.len()+usize::from(swap.pending.is_some())})
             .to_string(),
         )
@@ -288,6 +368,17 @@ impl Node {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn peer_errors_use_a_closed_vocabulary() {
+        for (reason, code) in [
+            ("no answer in time", "timeout"), ("connection refused", "refused"),
+            ("network unreachable", "unreachable"), ("no connection", "transport"),
+            ("the handshake failed", "handshake"), ("unexpected text", "handshake"),
+        ] {
+            assert_eq!(super::failure_code(reason), code);
+        }
+    }
+
     use super::*;
 
     const LIMITS: Limits = Limits {
