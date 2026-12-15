@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.5.4 · Центр связи и диагностика
+
+Центр связи показывает маршруты, мосты, реле и пиры. В деталях платежа виден текущий этап. Обновлены режим конфиденциальности и главный экран.
+
+The connection centre shows routes, bridges, relays and peers. Payment details show the current stage. The privacy controls and home screen have been updated.
+
+[v0.5.4](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.4) · [75489f5](https://github.com/DanilaGrinRus/GrinSight/commit/75489f5854833a4bb6ec534c3d01382d82bb1fc2) · [v0.5.3B → v0.5.4 · 2 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.3B...v0.5.4) · [Подробности / Notes](Documents/RELEASE-0.5.4.md)
+
 ## 0.5.3B · Приглашения и сетевые маршруты
 
 Визитки поддерживают приглашения с отдельными лимитами. Для служб доступны разные маршруты. На Android ускорили загрузку блоков при медленных пирах.
