@@ -223,6 +223,15 @@ fn segments_that_do_not_fit_the_header_are_refused() -> TestResult {
     let mut c = Collector::new(archive.clone());
     assert_eq!(c.add_bitmap(bitmap.clone(), Hash::from_vec(&[5; 32])).err(), Some(Refused::Invalid));
     assert_eq!(c.wanted(), Wanted::Bitmap(bitmap_id));
+    // The complete bitmap needs no extra path. A proof belonging to
+    // another PMMR cannot be silently ignored, even with a valid root.
+    let (id, hp, hashes, lp, chunks, own) = bitmap.clone().parts();
+    let other = out(0)?.proof().clone();
+    assert!(other.size() > own.size());
+    let mismatched = Segment::from_parts(id, hp, hashes, lp, chunks, other);
+    assert_eq!(c.add_bitmap(mismatched, output_root).err(), Some(Refused::Invalid));
+    assert_eq!(c.wanted(), Wanted::Bitmap(bitmap_id));
+    c.add_bitmap(bitmap.clone(), output_root).checked()?;
     // the right segments for another header: the one before the archive header
     let earlier = source.chain.get_header_by_height(archive.height - 1).checked()?;
     let mut c = Collector::new(earlier);
@@ -358,13 +367,12 @@ fn segments_that_do_not_fit_the_header_are_refused() -> TestResult {
             assert_eq!(refused, read, "the leaf at {}", leaf_pos.get(i).checked()?);
         }
     }
-    // an entry among the leaves at a place where no leaf can be: one more
-    // piece the check does not read
+    // Non-leaf positions must fail before the segment reaches assembly.
     assert_eq!(leaf_pos.get(..3).checked()?, &[0, 1, 3]);
     let (mut more_pos, mut more) = (leaf_pos.clone(), leaves.clone());
     more_pos.insert(2, 2);
     more.insert(2, *leaves.first().checked()?);
-    assert!(!trial(Segment::from_parts(id, hash_pos.clone(), hashes.clone(), more_pos, more, proof.clone()))?);
+    assert!(trial(Segment::from_parts(id, hash_pos.clone(), hashes.clone(), more_pos, more, proof.clone()))?);
     // tails of the wrong MMR size or with a changed leaf
     let mut c2 = Collector::new(archive.clone());
     while !matches!(c2.wanted(), Wanted::RangeproofTail(_)) {
@@ -751,8 +759,7 @@ fn a_bitmap_of_several_segments_is_checked_segment_by_segment() -> TestResult {
     // the second segment with another story about the output root
     assert_eq!(c.add_bitmap(cut(1)?, Hash::from_vec(&[6; 32])).err(), Some(Refused::Invalid));
     assert_eq!((c.wanted(), c.progress().1), (wanted(1), 1));
-    // the second segment with chunks after the last one there is: the
-    // check does not read them, and they are not taken
+    // Refusal of an oversized second segment must not advance the collector.
     let (id, hash_pos, hashes, mut leaf_pos, mut chunks, proof) = cut(1)?.parts();
     assert_eq!(chunks.len(), 200);
     for extra in 0..3 {
@@ -760,7 +767,9 @@ fn a_bitmap_of_several_segments_is_checked_segment_by_segment() -> TestResult {
         chunks.push(chunks.get(5).checked()?.clone());
     }
     let longer: Segment<BitmapChunk> = Segment::from_parts(id, hash_pos, hashes, leaf_pos, chunks, proof);
-    assert_eq!(c.add_bitmap(longer, output_root).err(), None);
+    assert_eq!(c.add_bitmap(longer, output_root).err(), Some(Refused::Invalid));
+    assert_eq!((c.wanted(), c.progress().1), (wanted(1), 1));
+    c.add_bitmap(cut(1)?, output_root).checked()?;
     assert_eq!(c.wanted(), Wanted::Output(SegmentIdentifier { height: 11, idx: 0 }));
     assert!(c.finish().is_none());
 
