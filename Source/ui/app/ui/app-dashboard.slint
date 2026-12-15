@@ -9,6 +9,7 @@ import { TorMenu, BearBridges, BearRelays } from "bear-transport.slint";
 import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
 import { BearPeers, PeerRow } from "bear-peers.slint";
+import { GszkrPanel } from "gszkr.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, FlipLogo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
@@ -39,9 +40,11 @@ export component Dashboard inherits Rectangle {
     in-out property <bool> link-open <=> ConnectionCheck.center-open;
     private property <bool> tor-menu;
     private property <int> requested-method: -1;
-    // The connection centre keeps a manual mask for this unlocked dashboard.
-    private property <bool> masked: false;
+    private property <bool> masked <=> ConnectionCheck.masked;
+    // Revealing bridges or the map never opts into revealing Grin peers.
+    private property <bool> peers-masked: true;
     private property <int> tab;
+    changed tab => { if root.tab != 3 { root.peers-masked = true; } }
     private property <int> stack;
     private property <bool> checks;
     private property <bool> route-warning: ConnectionCheck.uses-tor && (
@@ -52,13 +55,16 @@ export component Dashboard inherits Rectangle {
         || (ConnectionCheck.route-profile == 1 && Lamps.nostr-route == "socks5"));
     changed link-open => {
         if !root.link-open {
+            root.peers-masked = true;
+            if Files.export-kind == "network" { Files.clear-export(); }
             if !ConnectionCheck.back-to-center { root.tab = 0; root.stack = 0; root.checks = false; }
         }
     }
     function navigate(index: int) {
         root.checks = false;
         if index != root.tab {
-            root.stack = mod(root.stack, 279936) * 6 + root.tab + 1;
+            // Six tabs plus the empty sentinel. Keep the latest eight visits.
+            root.stack = mod(root.stack, 823543) * 7 + root.tab + 1;
             root.tab = index;
         }
     }
@@ -568,12 +574,12 @@ export component Dashboard inherits Rectangle {
                             }
                             for action[i] in [
                                 { sign: FlowSigns.people, name: @tr("Address book") },
-                                { sign: FlowSigns.groups, name: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups") },
+                                { sign: FlowSigns.groups, name: Groups.label },
                                 { sign: Icons.key, name: @tr("My address, key and backup") }
                             ]: IconBtn {
                                 sign: action.sign; glyph-size: i == 0 ? 22px : 18px; says: action.name;
                                 width: 34px; border-width: 0px;
-                                ink: self.hover ? Theme.accent : Theme.muted;
+                                ink: self.hover || (i == 1 && Groups.unread > 0) ? Theme.accent : Theme.muted;
                                 background: self.hover ? Theme.soft : transparent;
                                 clicked => {
                                     if i == 1 { Groups.view = 0; Groups.open = true; }
@@ -1297,14 +1303,17 @@ export component Dashboard inherits Rectangle {
         : root.verified-good && !root.center-ready ? @tr("Checking…") : root.sync-readiness;
     if root.link-open: connection-window := CenterFrame {
         tab: root.tab;
-        masked: root.masked;
+        masked: root.tab == 3 ? root.peers-masked : root.masked;
         ready: root.center-ready;
         readiness: root.center-status;
         stages: root.sync-stages;
         checks: root.checks;
         details => { root.checks = !root.checks; }
         navigate(i) => { root.checks = false; root.navigate(i); }
-        toggle-mask => { root.masked = !root.masked; }
+        toggle-mask => {
+            if root.tab == 3 { root.peers-masked = !root.peers-masked; }
+            else { root.masked = !root.masked; }
+        }
         setup => { root.link-open = false; Welcome.step = 0; Welcome.open = true; }
         help-title: @tr("How the wallet goes online");
         help-text: "Tor · " + @tr("Transaction broadcast and address payments use Tor.")
@@ -1314,7 +1323,7 @@ export component Dashboard inherits Rectangle {
         go-back => {
             if root.checks { root.checks = false; }
             else if root.stack == 0 { root.link-open = false; }
-            else { root.tab = mod(root.stack, 6) - 1; root.stack = floor(root.stack / 6); }
+            else { root.tab = mod(root.stack, 7) - 1; root.stack = floor(root.stack / 7); }
         }
         close => { root.link-open = false; }
         if root.tab == 1: BearBridges {
@@ -1333,8 +1342,8 @@ export component Dashboard inherits Rectangle {
         }
         if root.tab == 3: BearPeers {
             open-service(index) => { root.navigate(index); }
-            rows: root.peer-rows; hidden-addresses: root.masked;
-            toggle-mask => { root.masked = !root.masked; }
+            rows: root.peer-rows; hidden-addresses: root.peers-masked;
+            toggle-mask => { root.peers-masked = !root.peers-masked; }
             min-rate <=> root.peer-min-rate; max-delay <=> root.peer-max-delay;
             sort-key <=> root.peer-sort-key; busy: root.peer-busy; status: root.peer-status;
             refresh(replace, reveal) => { root.peer-refresh(replace, reveal); }
@@ -1342,6 +1351,7 @@ export component Dashboard inherits Rectangle {
         if root.tab == 4: BearLog {
             details => { ConnectionCheck.back-to-center = true; root.link-open = false; root.open(15); }
         }
+        if root.tab == 5: GszkrPanel { }
         if root.tab == 0: VerticalLayout {
             spacing: 8px;
             if !root.checks: VerticalLayout {

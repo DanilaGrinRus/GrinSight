@@ -1363,12 +1363,14 @@ global PaymentContactRoute {
             "Nostr · " + (Settings.chat-proxy != "" ? "SOCKS5" : Settings.direct-chat ? @tr("Direct connection") : "Tor");
     }
 
-    public pure function reason(glaux: bool, signed-invitation: bool, nostr-on: bool, nostr-route: bool) -> string {
+    public pure function reason(index: int, glaux: bool, signed-invitation: bool, nostr-on: bool, nostr-route: bool) -> string {
         if (glaux) {
             if (!signed-invitation) {
                 return @tr("Ask your contact for a new signed GlauxMail invitation (glaux2).");
             }
-            return Glaux.enabled ? "" : @tr("GlauxMail is turned off.");
+            if (!Glaux.enabled) { return @tr("GlauxMail is turned off."); }
+            return index >= 0 && index < Glaux.blocked.length && Glaux.blocked[index]
+                ? @tr("No shared GlauxMail route is ready. Check the invitation and the connection.") : "";
         }
         if (!nostr-on) {
             return @tr("Nostr is turned off.");
@@ -1437,7 +1439,7 @@ component SendContactPicker inherits VerticalLayout {
                                 private property <bool> glaux: i < root.glaux-contacts.length && root.glaux-contacts[i];
                                 private property <bool> signed: i < root.needs-signed-invite.length && !root.needs-signed-invite[i];
                                 private property <string> name-and-route: contact + " · " + PaymentContactRoute.label(self.glaux);
-                                unavailable: PaymentContactRoute.reason(self.glaux, self.signed, root.nostr-on, root.contact-delivery);
+                                unavailable: PaymentContactRoute.reason(i, self.glaux, self.signed, root.nostr-on, root.contact-delivery);
                                 selectable: self.unavailable == "";
                                 text: self.name-and-route + (self.selectable ? "" : "\n" + self.unavailable);
                                 accessible-label: self.name-and-route;
@@ -1474,7 +1476,7 @@ export component SendSheet inherits Sheet {
     private property <bool> contact-glaux: root.contact-chosen && root.to < root.glaux-contacts.length && root.glaux-contacts[root.to];
     private property <bool> contact-has-invite: root.contact-chosen && root.to < root.needs-signed-invite.length && !root.needs-signed-invite[root.to];
     private property <string> contact-reason: root.contact-chosen
-        ? PaymentContactRoute.reason(root.contact-glaux, root.contact-has-invite, root.nostr-on, root.contact-delivery) : "";
+        ? PaymentContactRoute.reason(root.to, root.contact-glaux, root.contact-has-invite, root.nostr-on, root.contact-delivery) : "";
     private property <bool> selected-delivery: root.contact-chosen && !root.by-hand && root.contact-reason == "";
     private property <bool> sign-automatically: Settings.auto-finalize-contacts;
     private property <bool> other-delivery: false;

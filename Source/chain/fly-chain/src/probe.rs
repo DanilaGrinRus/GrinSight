@@ -291,6 +291,8 @@ pub struct Session {
     work: Difficulty,
     pub(crate) remote_work: u64,
     remote_height: Option<u64>,
+    pub(crate) work_changed: bool,
+    pub(crate) reply_budget: u64,
     height: u64,
     last_sent: Option<Instant>,
     handshake_bytes: (u64, u64),
@@ -310,7 +312,14 @@ impl Session {
 
     pub(crate) fn connect_within(route: &crate::net::Route, addr: SocketAddr, genesis: [u8; 32], work: u64, height: u64, within: Duration) -> Result<Session, String> {
         let began = Instant::now();
-        let mut conn = route.connect(&addr, within).map_err(|e| format!("no connection ({})", e.kind()))?;
+        let conn = route.connect(&addr, within).map_err(|e| format!("no connection ({})", e.kind()))?;
+        Self::handshake_on(conn, addr, genesis, work, height, began, route.is_tor())
+    }
+
+    // The survey keeps a cancellation handle to the routed socket before
+    // entering the vendor handshake, whose per-read timeout alone is not
+    // a deadline for an entire exchange.
+    pub(crate) fn handshake_on(mut conn: TcpStream, addr: SocketAddr, genesis: [u8; 32], work: u64, height: u64, began: Instant, via_tor: bool) -> Result<Session, String> {
         let genesis = Hash::from_vec(&genesis);
         let handshake = crate::handshake(genesis);
         let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
@@ -342,7 +351,7 @@ impl Session {
             total_difficulty: work,
             sender_addr: nowhere,
             receiver_addr: info.addr,
-            user_agent: handshake.agent_for(route.is_tor()),
+            user_agent: handshake.agent_for(via_tor),
         }, version).unwrap_or(0);
         let received = frame_size(&Shake {
             version: info.version,
@@ -355,6 +364,8 @@ impl Session {
             conn,
             remote_work,
             remote_height: None,
+            work_changed: false,
+            reply_budget: MAX_OTHER_MESSAGE,
             version: info.version,
             capabilities: info.capabilities,
             user_agent: display_agent(&info.user_agent),
@@ -536,7 +547,7 @@ impl Session {
         } else {
             None
         };
-        let mut remaining = MAX_OTHER_MESSAGE;
+        let mut remaining = self.reply_budget;
         loop {
             let mut stream = ReplyStream {
                 socket: &self.conn,
@@ -571,6 +582,9 @@ impl Session {
                     .ok_or("unsolicited message budget exhausted")?;
             }
             if header.msg_type == answer {
+                if header.msg_len > self.reply_budget && answer == Type::Headers {
+                    return Err("header reply exceeds the session budget".to_string());
+                }
                 let read: R = msg::read_body(&header, &mut stream, self.version).map_err(|_| "the answer could not be read".to_string())?;
                 let took = began.elapsed();
                 if until.is_some() && took >= wait {
@@ -583,6 +597,7 @@ impl Session {
                 Type::Ping => {
                     let ping: Ping = msg::read_body(&header, &mut stream, self.version)
                         .map_err(|_| "the connection ended".to_string())?;
+                    self.work_changed |= self.remote_work != ping.total_difficulty.to_num();
                     self.remote_height = Some(ping.height);
                     let pong = Pong {
                         total_difficulty: self.work,
@@ -593,6 +608,7 @@ impl Session {
                 Type::Pong => {
                     let pong: Pong = msg::read_body(&header, &mut stream, self.version)
                         .map_err(|_| "the connection ended".to_string())?;
+                    self.work_changed |= self.remote_work != pong.total_difficulty.to_num();
                     self.remote_height = Some(pong.height);
                 }
                 _ if header.msg_len <= MAX_OTHER_MESSAGE => {

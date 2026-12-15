@@ -235,6 +235,30 @@ def run(host_path, board_path):
                 author.call("host.board.status")["unseen"] == 0, "consumed notification returned")
         print(f"PASS reply: {relay.received[outer_id]} writes, one signed envelope, one outgoing, "
               "one incoming, unseen 1 -> 0 after reading, still 0 after process restart", flush=True)
+        # The host must distinguish a newly saved contact from a second
+        # introduction. Only the first receipt schedules a comparison.
+        key = reader.call("paycore.identity.get")["public"]
+        require(not author.call("paycore.contacts.list")["contacts"], "unexpected existing contact")
+        seen_cards = set()
+        for label, expected in [("First alias", True), ("Second alias", False)]:
+            reader.call("host.board.contact_card", {"id": identity, "name": label, "direct_confirmed": True})
+
+            def next_card():
+                return next((m for m in messages(author) if m["incoming"] and
+                             m["kind"] == "contact_card" and m["id"] not in seen_cards), None)
+
+            card = until("private contact card", next_card)
+            seen_cards.add(card["id"])
+            result = author.call("host.board.accept_card",
+                                 {"id": identity, "thread": thread, "message_id": card["id"]})
+            require(result.get("added") is expected and result.get("key") == key,
+                    "wrong new-contact receipt")
+            contact, = author.call("paycore.contacts.list")["contacts"]
+            require(contact["name"] == "First alias" and contact["address"], "lost or changed card")
+            until("private card acknowledged", lambda: state(reader) == "accepted")
+            if expected:
+                author = restart("author")
+        print("PASS private cards: new once, repeat after restart preserves original details", flush=True)
         for label, path in [("host", exe), ("fly-board", staged_board)]:
             print(f"{label} SHA-256 {hashlib.sha256(path.read_bytes()).hexdigest()}")
 

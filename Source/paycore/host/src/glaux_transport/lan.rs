@@ -98,6 +98,7 @@ pub(super) fn read(
     let message = signed_part(heard, ip, port, time);
     let signature = Signature::from_bytes(signature);
     contacts.iter().find_map(|(key, contact)| {
+        if contact.endpoint.is_none() { return None; }
         let known: &VerifyingKey = &contact.verify;
         (tag(key, time).as_ref() == Some(heard) && known.verify_strict(&message, &signature).is_ok())
             .then_some((*key, SocketAddr::from((ip, port))))
@@ -152,7 +153,8 @@ mod tests {
         let peer = GlauxPeer {
             key: who.key(),
             recipient: who.recipient(),
-            endpoint: SocketAddr::from(([203, 0, 113, 5], 4000)),
+            endpoint: Some(SocketAddr::from(([203, 0, 113, 5], 4000))),
+            i2p: None,
             also: Vec::new(),
             signal: None,
         };
@@ -172,6 +174,12 @@ mod tests {
             read(&call, from, &alice_knows_bob, now.saturating_add(20)),
             Some((bob.key(), SocketAddr::from((ip, 41_000))))
         );
+        // A new I2P-only invitation must not learn a route from an old beacon.
+        let mut private = alice_knows_bob;
+        let contact = private.get_mut(&bob.key()).checked()?;
+        contact.endpoint = None;
+        contact.i2p = Some(format!("{}.b32.i2p", "a".repeat(52)));
+        assert_eq!(read(&call, from, &private, now), None);
         // Someone who does not know Bob learns nothing.
         assert_eq!(read(&call, from, &known(&alice, &carol)?, now), None);
         // The key is not in the call.

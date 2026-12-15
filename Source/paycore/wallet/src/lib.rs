@@ -383,8 +383,8 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     /// Arm frames written by this session whose sole context has not been used.
     deferred_arms: BTreeMap<OpId, Sealed>,
     invoice_contexts: BTreeMap<SlateId, slates::SigningContext>,
-    /// Incoming messages committed during this opening, including messages trimmed from the history.
-    received_in_session: BTreeMap<[u8; 32], u64>,
+    /// Per-contact private counter and retained group arrivals for this opening.
+    received_in_session: BTreeMap<[u8; 32], messages::Arrivals>,
     timing: Timing,
     /// K196: how many of its smallest outputs a payment takes along on
     /// the owner's standing word; 0: none. In memory only.

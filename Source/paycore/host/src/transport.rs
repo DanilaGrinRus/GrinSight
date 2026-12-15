@@ -421,6 +421,12 @@ impl Mailbox for HostMailbox {
     fn owns_incoming(&mut self, incoming: &[u8; 32]) -> Result<bool, String> {
         self.live().ok_or_else(|| "the transport is not ready".to_string())?.owns_incoming(incoming)
     }
+    fn incoming_info(&mut self, incoming: &[u8; 32]) -> Result<(bool, Option<u64>), String> {
+        self.live().ok_or("the transport is not ready")?.incoming_info(incoming)
+    }
+    fn decline_incoming(&mut self, incoming: &[u8; 32]) -> Result<(), String> {
+        self.live().ok_or("the transport is not ready")?.decline_incoming(incoming)
+    }
 
     fn resend_reply(&mut self, incoming: &[u8; 32]) -> Option<Published> {
         if self.chat_only() { return Some(Published::Busy); }
@@ -444,6 +450,9 @@ impl Mailbox for HostMailbox {
         if let Some(mailbox) = self.live() {
             mailbox.done(incoming);
         }
+    }
+    fn finish_incoming(&mut self, incoming: &[u8; 32]) -> Result<(), String> {
+        self.live().ok_or("the transport is not ready")?.finish_incoming(incoming)
     }
     fn problem(&mut self) -> Option<String> {
         self.live()?.problem()
@@ -500,6 +509,7 @@ mod tests {
         assert!(mailbox.next_incoming().is_none());
         assert_eq!(mailbox.resend_reply(&[7; 32]), Some(Published::Busy));
         assert_eq!(mailbox.reply(&[7; 32], "text"), Published::Busy);
+        assert!(mailbox.finish_incoming(&[7; 32]).is_err());
         mailbox.done(&[7; 32]);
         // not started again before its pause is over
         assert_eq!(seen(&report)?.starts, 0);

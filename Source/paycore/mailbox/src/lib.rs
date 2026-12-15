@@ -136,6 +136,15 @@ pub trait Mailbox {
     fn owns_incoming(&mut self, _id: &[u8; 32]) -> Result<bool, String> {
         Ok(false)
     }
+    /// Read-only local evidence: durable response present and request expiry, if known.
+    /// An unavailable lookup must not be treated as proof of a queued response.
+    fn incoming_info(&mut self, _id: &[u8; 32]) -> Result<(bool, Option<u64>), String> {
+        Err("Incoming message status unavailable".into())
+    }
+    /// Explicit user refusal, distinct from normal end-of-processing acknowledgments.
+    fn decline_incoming(&mut self, id: &[u8; 32]) -> Result<(), String> {
+        self.finish_incoming(id)
+    }
     /// If a reply to this incoming message is already stored, publish the
     /// stored bytes again and say what happened; `None` if there is none.
     fn resend_reply(&mut self, incoming: &[u8; 32]) -> Option<Published>;

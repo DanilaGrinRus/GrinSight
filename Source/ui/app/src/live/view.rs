@@ -66,6 +66,7 @@ pub(super) struct ConversationSummary {
     pub(super) count: u64,
     pub(super) last_at: u64,
     pub(super) received: Option<u64>,
+    pub(super) revision: Option<String>,
 }
 
 impl ConversationSummary {
@@ -75,6 +76,7 @@ impl ConversationSummary {
             count: value.get("count")?.as_u64()?,
             last_at: value.get("last_at")?.as_u64()?,
             received: value.get("received_in_session").and_then(Value::as_u64),
+            revision: text(value, "revision"),
         })
     }
 }
@@ -208,11 +210,12 @@ pub(super) fn gather_from(
             _ => None,
         };
     }
-    view.summaries = call("paycore.messages.summary", json!({})).ok().and_then(|sum| {
-        sum.get("conversations")?.as_array()?.iter().map(ConversationSummary::read).collect()
-    });
-    if let Some(summaries) = view.summaries.clone() {
-        view.groups = Some(super::groups::gather_from(&summaries, &mut call));
+    if let Ok(sum) = call("paycore.messages.summary", json!({})) {
+        view.summaries = sum.get("conversations").and_then(Value::as_array)
+            .and_then(|rows| rows.iter().map(ConversationSummary::read).collect());
+        if let Some(summaries) = &view.summaries {
+            view.groups = Some(super::groups::gather_from(summaries, &sum["group_choices"], &mut call));
+        }
     }
     if let Some(key) = chat {
         if let Ok(list) = call("paycore.messages.list", json!({ "key": key })) {
@@ -301,7 +304,10 @@ pub(super) fn gather_from(
     if let Ok(id) = call("paycore.identity.get", json!({})) {
         view.npub = text(&id, "npub");
     }
+    let mut cursor = None;
+    let mut chain_cursor = None;
     if let Ok(c) = call("paycore.wallet.chain_status", json!({})) {
+        cursor = c.get("verified_cursor").cloned();
         view.signing_wait = SigningWait::read(&c);
         // The wallet serializes one RPC with its sync rounds. A second
         // balance request can cross a block, a rollback or a reservation.
@@ -335,6 +341,7 @@ pub(super) fn gather_from(
             view.sync.genesis = crate::sync::GenesisDetails::read(&status);
             view.sync.maturity = crate::sync::MaturityDetails::read(&status);
             view.sync.checkpoint = checkpoint::Summary::read(&status);
+            chain_cursor = status.get("verified_cursor").cloned();
         }
     }
     if let Ok(s) = call("paycore.search.status", json!({})) {
@@ -475,6 +482,9 @@ pub(super) fn gather_from(
                 Some(kind) if kind.as_str() == Some("glaux") => true,
                 _ => continue,
             };
+            let Some(glaux_route) = super::glaux::Route::read(contact.get("glaux_route").filter(|_| glaux)) else {
+                continue;
+            };
             let raw_name = text(contact, "name").unwrap_or_default();
             view.contacts.push(ContactRec {
                 key: text(contact, "key").unwrap_or_default(),
@@ -482,6 +492,7 @@ pub(super) fn gather_from(
                 shown: foreign_line(&raw_name, NAME_CHARS).text,
                 raw_name,
                 glaux,
+                glaux_route,
                 needs_signed_invite: glaux && contact.get("needs_signed_invite").and_then(Value::as_bool) != Some(false),
                 address: view_address(text(contact, "address").as_deref().and_then(hex32), view.testnet),
                 checked: contact.get("checked").and_then(Value::as_bool) == Some(true),
@@ -489,7 +500,58 @@ pub(super) fn gather_from(
             });
         }
     }
+    // The first, nonblocking read can show local history, never a current
+    // selection without the matching chain reply. Legacy pairs lack both fields.
+    let coherent = match (cursor, chain_cursor) {
+        (None, None) => true,
+        (Some(wallet), Some(chain)) if wallet == chain => {
+            serde_json::from_value::<(u64, [u8; 32])>(wallet)
+                .is_ok_and(|(height, _)| Some(height) == view.sync.selected_height
+                    && Some(height) == view.sync.wallet_height)
+        }
+        _ => false,
+    };
+    if !coherent || !view.sync.checkpoint.kernels_cover(view.sync.selected_height) {
+        if view.sync.state.as_deref() == Some("at_tip") {
+            view.sync.state = Some("behind".into());
+        }
+        if view.signing_wait == SigningWait::Ready {
+            view.signing_wait = SigningWait::CatchUp;
+        }
+        view.standard_ready = false;
+    }
     view
+}
+
+#[test]
+fn checkpoint_same_height_reorg_does_not_authorize_a_deferred_signature() {
+    let wallet = json!((42, [7u8; 32]));
+    let read = |opening, other: Value, pending: bool| {
+        gather_from(None, Some(false), opening, |method, _| Ok(match method {
+            "paycore.wallet.chain_status" => json!({
+                "state":"at_tip", "tip_height":42, "selected_height":42, "confirmed_time":1,
+                "signing_wait":null, "verified_cursor":wallet,
+                "balance":{"spendable":"7","reserved":"5","immature":"0","incomplete":false}
+            }),
+            "paycore.chain.checkpoint_control" => json!({
+                "verified_cursor":other, "ranges":{"required":pending,"ready":false}
+            }),
+            _ => Value::Null,
+        }))
+    };
+    for view in [
+        read(true, wallet.clone(), false),
+        read(false, json!((42, [8u8; 32])), false),
+        read(false, Value::Null, false),
+        read(false, wallet.clone(), true),
+    ] {
+        assert_eq!(view.sync.state.as_deref(), Some("behind"));
+        assert!(view.signing_wait == SigningWait::CatchUp);
+        assert_eq!(view.balance, Some((7, 5, 0, false)));
+    }
+    let valid = read(false, wallet.clone(), false);
+    assert!(valid.signing_wait == SigningWait::Ready);
+    assert_eq!(valid.sync.state.as_deref(), Some("at_tip"));
 }
 
 #[cfg(feature = "layout-audit")]
@@ -516,6 +578,8 @@ pub(crate) fn refresh_balance_fixture(app: &App, available: bool) {
     apply(app, View {
         balance: available.then_some((123_000_000_000, 0, 0, false)),
         sync: crate::sync::Facts {
+            answered: true,
+            chain: crate::sync::Part { configured: true, phase: "ready".into(), ..Default::default() },
             state: Some("at_tip".into()), wallet_height: Some(10), selected_height: Some(10),
             confirmed_time: Some(1_800_000_000), status_answered: true, ..Default::default()
         },

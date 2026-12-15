@@ -21,12 +21,11 @@ component HeaderAction inherits Btn {
     foreground: root.selected ? Theme.text : root.hovered || root.focused ? Theme.accent : Theme.muted;
 }
 
-// All five pages have the same controls, even when the header wraps.
+// The six tabs fit two rows on a phone. Setup remains in the fixed header.
 component Sections inherits Rectangle {
     in property <int> tab;
     in property <bool> compact;
     callback navigate(int);
-    callback setup();
     background: Theme.text.with-alpha(0.055);
     border-radius: 12px;
     min-width: 0px;
@@ -38,28 +37,19 @@ component Sections inherits Rectangle {
             { title: @tr("Tor bridges"), sign: Icons.shield },
             { title: @tr("Nostr relays"), sign: Icons.relay },
             { title: @tr("Nodes"), sign: "M 3 4 H 21 V 10 H 3 Z M 3 14 H 21 V 20 H 3 Z M 6 7 H 7 M 6 17 H 7" },
-            { title: @tr("Logs"), sign: Icons.file-text }
+            { title: @tr("Logs"), sign: Icons.file-text },
+            { title: "GSZKR", sign: "M 12 2 L 22 7 L 12 12 L 2 7 Z M 2 12 L 12 17 L 22 12 M 2 17 L 12 22 L 22 17" }
         ]: HeaderAction {
             row: root.compact ? floor(i / 3) : 0;
             col: root.compact ? mod(i, 3) : i;
             horizontal-stretch: 1;
-            inset: root.compact ? 3px : 10px;
+            inset: root.compact ? 3px : 6px;
             text: item.title;
-            leading-icon: root.compact && root.width < 510px ? "" : item.sign;
+            leading-icon: root.width < 680px ? "" : item.sign;
             wrap-label: root.compact;
             selected: root.tab == i;
             foreground: self.selected ? Theme.accent : self.hovered ? Theme.text : Theme.muted;
             clicked => { root.navigate(i); }
-        }
-        if root.compact: compact-setup := HeaderAction {
-            row: 1; col: 2;
-            horizontal-stretch: 1;
-            inset: 3px;
-            text: @tr("Setup");
-            accessible-label: @tr("Setup step by step");
-            leading-icon: root.width < 510px ? "" : GuideSigns.setup;
-            foreground: Theme.accent;
-            clicked => { root.setup(); }
         }
     }
 }
@@ -120,12 +110,17 @@ export component CenterHeader inherits Rectangle {
                 width: min(600px, root.width * 0.435);
                 navigate(i) => { root.navigate(i); }
             }
-            Tool {
+            if root.tab != 5: Tool {
                 says: root.masked ? @tr("Show addresses") : @tr("Hide addresses");
                 sign: root.masked ? Icons.eye-off : Icons.eye;
                 clicked => { root.toggle-mask(); }
             }
             Tool { sign: Icons.help-sign; says: @tr("How the wallet goes online"); clicked => { root.help(); } }
+            if root.compact: compact-setup := Tool {
+                sign: GuideSigns.setup;
+                says: @tr("Setup step by step");
+                clicked => { root.setup(); }
+            }
             if !root.compact: wide-setup := HeaderAction {
                 text: @tr("Setup step by step");
                 leading-icon: GuideSigns.setup;
@@ -138,7 +133,6 @@ export component CenterHeader inherits Rectangle {
             tab: root.tab;
             compact: root.compact;
             navigate(i) => { root.navigate(i); }
-            setup => { root.setup(); }
         }
     }
     Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.line; }

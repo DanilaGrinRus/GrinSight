@@ -6,14 +6,30 @@ use crate::ui::{
     OrderDraft, OwnTradeRow, Settings,
 };
 use crate::{fill, model, tr};
-use fly_paycore_board_pipe::{listing_body_limit, location_tag, place_suggestions, valid_listing_tag};
+use fly_paycore_board_pipe::{listing_body_limit, location_tag, place_suggestions, reply_fits,
+    valid_listing_tag, MAX_REPLY_BYTES, MAX_REPLY_CHARS};
 use fly_safe_display::{amount, foreign_line, foreign_text, parse_amount};
 use slint::{Model, SharedString};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
+mod exchange_view;
 mod view;
+
+use exchange_view::{listing_quote, market_name, safe_asset, safe_decimal, show_exchange, show_market, utc_time};
+#[cfg(test)]
+use exchange_view::{fresh_book, quote};
+
+// A manual refresh needs both reads, even when a balance read is in flight.
+// The host executes at most one request at a time.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Refresh {
+    #[default]
+    Idle,
+    Snapshot,
+    Book,
+}
 
 #[derive(Default)]
 struct State {
@@ -31,6 +47,7 @@ struct State {
     publication_id: String,
     last_publish: Option<Value>,
     exchange_loaded_at: u64,
+    refresh: Refresh,
     exchange_snapshot_at: u64,
     markets: Vec<String>,
     market_details: BTreeMap<String, Value>,
@@ -42,6 +59,8 @@ struct State {
     balances_asked_at: u64,
     /// 0.5.2B: when the state of the copy of the book was last asked.
     backup_at: u64,
+    // A manual action can supersede an in-flight periodic status read.
+    backup_request: u64,
 }
 
 thread_local! {
@@ -140,6 +159,10 @@ fn listing(value: &Value) -> Option<Listing> {
         search: search.into(),
         own: flag(value, "own"),
         archived: flag(value, "archived"),
+        publication_pending: flag(value, "publication_pending"),
+        publication_working: flag(value, "publication_working"),
+        retryable_publication: flag(value, "retryable_publication"),
+        expired: flag(value, "expired"),
         sold: flag(value, "sold"),
         notifications: flag(value, "notifications"),
         external: flag(value, "others"),
@@ -172,6 +195,7 @@ fn status_code(error: &CallError) -> &'static str {
         CallError::Rpc { name, .. } if name == "board_private_reference" => {
             "board_private_reference"
         }
+        CallError::Rpc { name, .. } if name == "board_reply_length" => "board_reply_length",
         CallError::Rpc { name, .. } if name == "board_listings_full" => "board_listings_full",
         CallError::Rpc { name, .. } if name == "board_favorites_full" => "board_favorites_full",
         CallError::Rpc { name, .. } if name == "board_busy" || name == "exchange_busy" => "busy",
@@ -401,6 +425,11 @@ fn check_own_contact(app: &App) {
                     if published_contact(&items) {
                         m.set_own_contact("yes".into());
                         m.set_personal(model(items));
+                    } else if items.iter().any(|row| row.category == "people" && !row.archived) {
+                        // Resume the existing card in My listings, keeping its identity.
+                        m.set_own_contact("".into());
+                        m.set_personal(model(items));
+                        m.invoke_pick(2);
                     } else {
                         m.set_own_contact("no".into());
                         if m.get_board_phase() == "ready" && !m.get_board_busy() {
@@ -441,7 +470,7 @@ pub(super) fn book_people(app: &App, ask: bool) {
                 let _ = c.call("host.board.feed", json!({"others": false, "view": "people", "offset": 0, "refresh": true}), QUICK);
             }
             let mut people: Vec<Listing> = feed_pages(&c, false, "mine", "my_listings", 120)?
-                .into_iter().filter(|row| row.category == "people").collect();
+                .into_iter().filter(confirmed_contact).collect();
             people.extend(feed_pages(&c, false, "people", "listings", 500)?
                 .into_iter().filter(|row| row.category == "people"));
             Ok(people)
@@ -459,8 +488,13 @@ pub(super) fn book_people(app: &App, ask: bool) {
     );
 }
 
+fn confirmed_contact(row: &Listing) -> bool {
+    row.category == "people" && !row.archived && !row.sold && !row.expired
+        && !row.publication_pending && !row.publication_working
+}
+
 fn published_contact(items: &[Listing]) -> bool {
-    items.iter().any(|row| row.category == "people" && !row.archived && !row.sold)
+    items.iter().any(confirmed_contact)
 }
 
 fn load_feed(app: &App) {
@@ -568,31 +602,61 @@ fn backup_note(state: &str, saved_at: u64, found_at: u64) -> String {
     }
 }
 
-fn show_backup(app: &App, value: &Value) {
+fn reset_backup(app: &App, failed: bool) {
     let m = app.global::<Marketplace>();
-    m.set_backup_available(true);
-    m.set_backup_on(flag(value, "enabled"));
+    m.set_backup_available(false);
+    m.set_backup_on(false);
+    m.set_backup_note("".into());
+    m.set_backup_found(0);
+    m.set_backup_failed(failed);
+}
+
+fn show_backup(app: &App, value: &Value) {
+    let (Some(enabled), Some(state), Some(found)) = (
+        value.get("enabled").and_then(Value::as_bool),
+        value.get("state").and_then(Value::as_str),
+        value.get("found").and_then(Value::as_u64).and_then(|n| i32::try_from(n).ok()),
+    ) else {
+        reset_backup(app, true);
+        return;
+    };
+    let m = app.global::<Marketplace>();
+    m.set_backup_failed(false);
+    m.set_backup_on(enabled);
     let at = |name: &str| value.get(name).and_then(Value::as_u64).unwrap_or(0);
-    m.set_backup_note(backup_note(field(value, "state"), at("saved_at"), at("found_at")).into());
-    m.set_backup_found(i32::try_from(at("found")).unwrap_or(0));
+    m.set_backup_note(backup_note(state, at("saved_at"), at("found_at")).into());
+    m.set_backup_found(found);
+    m.set_backup_available(true);
 }
 
 /// 0.5.2B: an action on the copy, or only its state.
 fn backup_call(app: &App, action: &str, confirmed: bool) {
-    let Some(c) = client() else { return };
-    let params = json!({ "action": action, "confirmed": confirmed });
     let changes = action != "status";
+    if !matches!(app.get_page(), 1 | 4 | 5) || (changes && !app.global::<Marketplace>().get_backup_available()) {
+        return;
+    }
+    let request = STATE.with_borrow_mut(|state| {
+        state.backup_at = unix_now();
+        state.backup_request = state.backup_request.wrapping_add(1);
+        state.backup_request
+    });
+    if changes || !app.global::<Marketplace>().get_backup_available() {
+        reset_backup(app, false);
+    }
+    let Some(c) = client() else { reset_backup(app, true); return };
+    let params = json!({ "action": action, "confirmed": confirmed });
     spawn(
         app,
         move || c.call("host.board.backup", params, QUICK),
-        move |app, reply| match reply {
-            Ok(value) => {
-                show_backup(app, &value);
-                if changes {
-                    super::refresh(app);
+        move |app, reply| {
+            if STATE.with_borrow(|state| state.backup_request != request) { return; }
+            match reply {
+                Ok(value) => {
+                    show_backup(app, &value);
+                    if changes { super::refresh(app); }
                 }
+                Err(_) => reset_backup(app, true),
             }
-            Err(_) => app.global::<Marketplace>().set_backup_available(false),
         },
     );
 }
@@ -626,10 +690,16 @@ fn display_message(entry: &Value, testnet: bool) -> Option<BoardMessage> {
             let details = [card.address.as_deref().unwrap_or_default(), &card.key].join("\n");
             (format!("{name}\n{details}"), flag(entry, "reviewed"))
         }
-        "glaux_offer" if super::glaux::signed_invite(raw) => (
-            foreign_line(field(entry, "name"), 80).text,
-            flag(entry, "reviewed"),
-        ),
+        "glaux_offer" if super::glaux::signed_invite(raw) => {
+            let mut shown = foreign_line(field(entry, "name"), 80).text;
+            if raw.starts_with("glaux5:") {
+                let (i2p, ip) = super::glaux::glaux5_destinations(raw)?;
+                if !shown.is_empty() { shown.push('\n'); }
+                shown.push_str(&format!("I2P · {i2p}"));
+                if let Some(ip) = ip { shown.push_str(&format!("\nIP · {ip}")); }
+            }
+            (shown, flag(entry, "reviewed"))
+        }
         _ => return None,
     };
     Some(BoardMessage {
@@ -646,6 +716,23 @@ fn display_message(entry: &Value, testnet: bool) -> Option<BoardMessage> {
         kind: kind.into(),
         reviewed,
     })
+}
+
+// The reply target, rows and paging cursor always belong to one conversation.
+// Clear them together, even if loading its first page subsequently fails.
+fn select_thread(app: &App, id: &str) {
+    let m = app.global::<Marketplace>();
+    if !stable_id(id) || m.get_thread_id() == id {
+        return;
+    }
+    m.set_pending_action("".into());
+    m.set_pending_id("".into());
+    m.set_glaux_confirm(false);
+    m.set_messages(model(Vec::new()));
+    m.set_thread_has_older(false);
+    STATE.with_borrow_mut(|state| state.thread_before = None);
+    m.set_thread_id(id.into());
+    show_reply(app);
 }
 
 fn load_thread(app: &App, before: Option<u64>) {
@@ -682,12 +769,15 @@ fn load_thread(app: &App, before: Option<u64>) {
                 return;
             }
             let Ok(reply) = result else { return };
+            m.set_waiting_count(reply["waiting"].as_i64().unwrap_or_default().clamp(0,64) as i32);
+            m.set_waiting_full(reply["overflow"] == true);
+            m.set_next_request(field(&reply, "next_request").into());
             let threads = reply
                 .get("threads")
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
-                .take(64)
+                .take(114)
                 .filter_map(|item| {
                     let id = field(item, "id");
                     stable_id(id).then_some((id, item))
@@ -723,12 +813,7 @@ fn load_thread(app: &App, before: Option<u64>) {
                 id => threads.iter().find(|(key, _)| *key == id),
             };
             if let Some((id, item)) = chosen {
-                if m.get_thread_id() != *id {
-                    m.set_pending_action("".into());
-                    m.set_pending_id("".into());
-                    m.set_thread_id((*id).into());
-                    show_reply(app);
-                }
+                select_thread(app, id);
                 let page: Vec<BoardMessage> = item
                     .get("messages")
                     .and_then(Value::as_array)
@@ -810,649 +895,14 @@ fn row_shown(app: &App, listing: &str, thread: &str, id: &str) {
     });
 }
 
-fn safe_decimal(value: &str) -> Option<&str> {
-    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
-    if value.len() > 32
-        || whole.is_empty()
-        || (value.contains('.') && fraction.is_empty())
-        || !whole.bytes().all(|byte| byte.is_ascii_digit())
-        || !fraction.bytes().all(|byte| byte.is_ascii_digit())
-    {
-        return None;
-    }
-    Some(value)
-}
-
-fn safe_asset(value: &str) -> Option<&str> {
-    (!value.is_empty()
-        && value.len() <= 12
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit()))
-    .then_some(value)
-}
-
-fn market_name(value: &str) -> Option<&str> {
-    let (base, quote) = value.split_once('-')?;
-    safe_asset(base)?;
-    safe_asset(quote)?;
-    (base == "GRIN" && quote != "GRIN").then_some(value)
-}
-
-fn utc_time(seconds: u64) -> String {
-    let hours = seconds
-        .checked_div(3600)
-        .unwrap_or(0)
-        .checked_rem(24)
-        .unwrap_or(0);
-    let minutes = seconds
-        .checked_div(60)
-        .unwrap_or(0)
-        .checked_rem(60)
-        .unwrap_or(0);
-    format!("{hours:02}:{minutes:02} UTC")
-}
-
-fn quote(value: &Value, detail: Option<&Value>, now: u64) -> Option<ExchangeQuote> {
-    let market = market_name(field(value, "name"))?;
-    let base = safe_asset(field(value, "base"))?;
-    let asset = safe_asset(field(value, "quote"))?;
-    if base != "GRIN" || format!("{base}-{asset}") != market {
-        return None;
-    }
-    let detail = detail.unwrap_or(&Value::Null);
-    let traded_at = detail
-        .get("traded_at")
-        .and_then(Value::as_u64)
-        .filter(|time| *time != 0 && *time <= now && now.saturating_sub(*time) <= 86_400);
-    let checked_at = detail
-        .get("checked_at")
-        .and_then(Value::as_u64)
-        .filter(|time| *time != 0 && *time <= now && now.saturating_sub(*time) <= 86_400);
-    let (words, rate, at, stale) = match (field(detail, "status"), traded_at, checked_at) {
-        ("recent", Some(time), Some(_)) => {
-            let price = safe_decimal(field(detail, "price"))?;
-            let clock = utc_time(time);
-            (
-                format!("≈ {price} {asset} · OrkoSwap · {clock}"),
-                price,
-                clock,
-                now.saturating_sub(time) > 900,
-            )
-        }
-        ("no_recent_trades", _, Some(time)) => {
-            let clock = utc_time(time);
-            let words = tr("No trades in the last 24 hours", "Сделок за сутки не было");
-            (format!("{words} · OrkoSwap · {clock}"), "", clock, true)
-        }
-        _ => (
-            tr("Exchange quote unavailable", "Котировка биржи недоступна").to_owned(),
-            "",
-            String::new(),
-            true,
-        ),
-    };
-    let shown = |key| view::price_text(field(value, key), asset).unwrap_or_default();
-    Some(ExchangeQuote {
-        market: market.into(),
-        asset: asset.into(),
-        message: words.into(),
-        stale,
-        rate: rate.into(),
-        at: at.into(),
-        last: shown("last_price").into(),
-        bid: shown("best_bid").into(),
-        ask: shown("best_ask").into(),
-        checked: checked_at.map(utc_time).unwrap_or_default().into(),
-    })
-}
-
-/// Fills the tables of the market the owner is looking at: the chosen one,
-/// or the first listed while nothing is chosen.
-fn show_market(app: &App) {
-    let m = app.global::<Marketplace>();
-    let wanted = m.get_market_name();
-    let quotes = m.get_quotes();
-    let chosen = quotes
-        .iter()
-        .find(|quote| quote.market == wanted)
-        .or_else(|| quotes.iter().next());
-    let Some(quote) = chosen else {
-        m.set_chosen(ExchangeQuote::default());
-        m.set_book_known(false);
-        m.set_book_asks(model(Vec::new()));
-        m.set_book_bids(model(Vec::new()));
-        m.set_book_buy_share(0);
-        m.set_tape(model(Vec::new()));
-        m.set_tape_line("".into());
-        m.set_funds_base("".into());
-        m.set_funds_quote("".into());
-        return;
-    };
-    if quote.market != wanted {
-        m.set_market_name(quote.market.clone());
-    }
-    let now = unix_now();
-    let (book, tape) = STATE.with_borrow(|state| {
-        let detail = state.market_details.get(quote.market.as_str());
-        (
-            detail.and_then(|detail| view::book(detail, &quote.asset)),
-            detail.map(|detail| view::tape(detail, &quote.asset, now)),
-        )
-    });
-    m.set_book_known(book.is_some());
-    let (asks, bids, share) = book.map_or((Vec::new(), Vec::new(), 0), |book| {
-        (book.asks, book.bids, book.buy_share)
-    });
-    m.set_book_asks(model(asks));
-    m.set_book_bids(model(bids));
-    m.set_book_buy_share(share);
-    let (rows, line) = tape.map_or((Vec::new(), String::new()), |tape| (tape.rows, tape.line));
-    m.set_tape(model(rows));
-    m.set_tape_line(line.into());
-    // What an order may spend: the free part when the exchange names it,
-    // otherwise the whole balance.
-    let held = |asset: &str| {
-        STATE
-            .with_borrow(|state| state.free.get(asset).cloned())
-            .map(SharedString::from)
-            .or_else(|| {
-                m.get_exchange_balances()
-                    .iter()
-                    .find(|line| line.asset == asset)
-                    .map(|line| line.value)
-            })
-            .unwrap_or_default()
-    };
-    m.set_funds_base(held("GRIN"));
-    m.set_funds_quote(held(&quote.asset));
-    m.set_chosen(quote);
-}
-
-fn listing_quote(price: &str, quote: &ExchangeQuote) -> Option<String> {
-    let rate = safe_decimal(&quote.rate)?;
-    let (whole, fraction) = rate.split_once('.').unwrap_or((rate, ""));
-    let coefficient = format!("{whole}{fraction}").parse::<u128>().ok()?;
-    let listing = u128::from(parse_amount(&price.replace('\u{202f}', "")).ok()?);
-    let product = listing.checked_mul(coefficient)?;
-    let places = fraction.len().saturating_add(9);
-    let digits = format!("{product:0width$}", width = places.saturating_add(1));
-    let (whole, fraction) = digits.split_at_checked(digits.len().saturating_sub(places))?;
-    let shown = fraction.get(..fraction.len().min(8))?.trim_end_matches('0');
-    let sum = if shown.is_empty() {
-        whole.to_owned()
-    } else {
-        format!("{whole}.{shown}")
-    };
-    Some(format!("≈ {sum} {} · OrkoSwap · {}", quote.asset, quote.at))
-}
-
-fn exchange_operation(value: &Value) -> &'static str {
-    let step = field(value, "stage");
-    let kind = field(value, "kind");
-    if matches!(kind, "deposit" | "withdrawal") {
-        return match (kind, step) {
-            ("deposit", "review") => tr("Review deposit", "Проверьте ввод средств"),
-            ("withdrawal", "review") => tr("Review withdrawal", "Проверьте вывод средств"),
-            ("deposit", "starting") => tr("Deposit in progress", "Идёт ввод средств"),
-            ("withdrawal", "starting") => tr("Withdrawal in progress", "Идёт вывод средств"),
-            (_, "awaiting_chain") => {
-                tr("Waiting for the verified chain", "Ожидаем проверенную цепь")
-            }
-            (_, "submitted") => tr(
-                "Submitted, awaiting confirmation",
-                "Передано, ожидаем подтверждения",
-            ),
-            (_, "unknown") => tr("Transfer outcome is unknown", "Исход перевода неизвестен"),
-            (_, "confirmed") => tr("Transfer confirmed by the wallet", "Перевод подтверждён кошельком"),
-            (_, "cancelled") => tr("Transfer cancelled", "Перевод отменён"),
-            (_, "offered") => tr("Waiting for the unsigned offer to expire", "Ждём истечения предложения без подписи"),
-            _ => "",
-        };
-    }
-    match (step, field(value, "state")) {
-        (_, "outcome_unknown") => tr("Order outcome is unknown", "Исход заявки неизвестен"),
-        ("deposit", _) => tr("Deposit in progress", "Идёт ввод средств"),
-        ("order", "partial") => tr("Partially filled order", "Заявка исполнена частично"),
-        ("order", _) => tr("Order in progress", "Идёт исполнение заявки"),
-        ("execution", _) => tr("Executing exchange", "Идёт обмен"),
-        ("withdrawal", "manual") => tr(
-            "Waiting for the exchange operator",
-            "Ожидаем оператора биржи",
-        ),
-        ("withdrawal", _) => tr("Withdrawal in progress", "Идёт вывод средств"),
-        _ => "",
-    }
-}
-
-fn exchange_review(value: &Value) -> Option<Vec<ExchangeLine>> {
-    if field(value, "stage") != "review" {
-        return None;
-    }
-    let amount = safe_decimal(field(value, "amount"))?;
-    let fee = safe_decimal(field(value, "fee"))?;
-    let row = |label: &str, number: &str| ExchangeLine {
-        asset: label.into(),
-        value: format!("{number} GRIN").into(),
-        stale: false,
-    };
-    let mut rows = vec![
-        row(tr("Amount", "Сумма"), amount),
-        row(tr("Fee", "Комиссия"), fee),
-    ];
-    match field(value, "kind") {
-        "deposit" => {
-            let debit = safe_decimal(field(value, "debit"))?;
-            rows.push(row(tr("Total debit", "Всего к списанию"), debit));
-        }
-        "withdrawal" => {
-            let receive = safe_decimal(field(value, "receive"))?;
-            let expires = value.get("expires_at").and_then(Value::as_u64)?;
-            if expires <= unix_now() {
-                return None;
-            }
-            rows.push(row(tr("You get", "Получаете"), receive));
-            rows.push(ExchangeLine {
-                asset: tr("Expires", "Истекает").into(),
-                value: utc_time(expires).into(),
-                stale: false,
-            });
-        }
-        _ => return None,
-    }
-    Some(rows)
-}
-
-fn show_exchange(app: &App, value: &Value) {
-    let m = app.global::<Marketplace>();
-    let available = flag(value, "available");
-    let enabled = available && flag(value, "enabled");
-    let ready = enabled && field(value, "phase") == "ready";
-    let signed_in = ready && flag(value, "signed_in");
-    m.set_exchange_available(available);
-    m.set_exchange_enabled(enabled);
-    m.set_exchange_ready(ready);
-    m.set_exchange_worker_busy(enabled && flag(value, "busy"));
-    m.set_exchange_phase(
-        match field(value, "phase") {
-            "ready" if ready => "ready",
-            "starting" if enabled => "starting",
-            "unavailable" if enabled => "unavailable",
-            _ => "off",
-        }
-        .into(),
-    );
-    m.set_exchange_reason(
-        match field(value, "reason") {
-            "exchange_storage" => "exchange_storage",
-            "exchange_transport" => "exchange_transport",
-            "exchange_direct_consent" if enabled => "exchange_direct_consent",
-            _ => "",
-        }
-        .into(),
-    );
-    m.set_exchange_route(
-        match field(value, "route") {
-            "tor" if enabled => "tor",
-            "direct" if enabled => "direct",
-            _ => "offline",
-        }
-        .into(),
-    );
-    m.set_signed_in(signed_in);
-    m.set_exchange_direct_only(enabled && flag(value, "direct_only"));
-    m.set_remembered_exchange_login(enabled && flag(value, "remembered"));
-    m.set_exchange_logout_status(
-        match field(value, "logout") {
-            phase @ ("pending" | "confirmed" | "unconfirmed" | "forgotten") if enabled => phase,
-            _ => "",
-        }.into(),
-    );
-    let actions = value.get("actions").unwrap_or(&Value::Null);
-    let operation = value.get("operation").unwrap_or(&Value::Null);
-    let review = if enabled && signed_in {
-        exchange_review(operation)
-    } else {
-        None
-    };
-    let reviewed = review.is_some();
-    m.set_can_snapshot(ready && flag(actions, "snapshot"));
-    m.set_can_market(ready && flag(actions, "market"));
-    m.set_can_login(ready && flag(actions, "login"));
-    m.set_can_deposit(signed_in && flag(actions, "deposit"));
-    m.set_can_confirm_deposit(
-        reviewed && field(operation, "kind") == "deposit" && flag(actions, "confirm_deposit"),
-    );
-    m.set_can_cancel_deposit(signed_in && flag(actions, "cancel_deposit"));
-    m.set_can_withdraw(signed_in && flag(actions, "withdraw"));
-    // 0.5.2: the buttons that open a deposit or a withdrawal stay on the
-    // screen; they follow what does not change from one second to the next
-    let funding = value.get("funding").unwrap_or(&Value::Null);
-    m.set_deposit_open(signed_in && flag(funding, "deposit"));
-    m.set_withdraw_open(signed_in && flag(funding, "withdraw"));
-    m.set_funding_reason(
-        match field(funding, "reason") {
-            reason @ ("operation" | "offline" | "test_network" | "no_snapshot" | "closed" | "deposit_closed"
-            | "withdrawal_closed") if signed_in => reason,
-            _ => "",
-        }
-        .into(),
-    );
-    m.set_can_order(signed_in && flag(actions, "order"));
-    m.set_can_orders(signed_in && flag(actions, "orders"));
-    m.set_can_trade(signed_in && flag(actions, "trade"));
-    show_trading(app, value, signed_in);
-    m.set_can_confirm_order(signed_in && flag(actions, "confirm_order"));
-    m.set_can_confirm_withdraw(
-        reviewed && field(operation, "kind") == "withdrawal" && flag(actions, "confirm_withdraw"),
-    );
-    m.set_can_cancel_withdraw(signed_in && flag(actions, "cancel_withdraw"));
-    m.set_minimum_deposit(
-        safe_decimal(field(value, "minimum_deposit"))
-            .unwrap_or_default()
-            .into(),
-    );
-    m.set_withdraw_fee(
-        safe_decimal(field(value, "withdraw_fee"))
-            .unwrap_or_default()
-            .into(),
-    );
-    let fee_change = value.get("withdraw_fee_change").filter(|_| enabled);
-    let expected = fee_change.and_then(|change| safe_decimal(field(change, "expected")));
-    let offered = fee_change.and_then(|change| safe_decimal(field(change, "offered")));
-    m.set_withdraw_fee_expected(expected.unwrap_or_default().into());
-    m.set_withdraw_fee_offered(offered.unwrap_or_default().into());
-    m.set_withdraw_fee_cancelled(fee_change.is_some_and(|change| flag(change, "cancelled")));
-    m.set_order_review(
-        safe_decimal(field(value, "receive_minimum"))
-            .unwrap_or_default()
-            .into(),
-    );
-    m.set_exchange_review(model(review.unwrap_or_default()));
-    m.set_can_recheck_funding(enabled && matches!(field(operation, "stage"), "unknown" | "offered"));
-    m.set_exchange_operation(
-        if enabled {
-            exchange_operation(operation)
-        } else {
-            ""
-        }
-        .into(),
-    );
-    let direction = match field(operation, "kind") {
-        "deposit" if enabled => "deposit",
-        "withdrawal" if enabled => "withdrawal",
-        _ => "",
-    };
-    let stage = field(operation, "stage");
-    let order_active = enabled && matches!(stage, "order" | "execution");
-    m.set_exchange_direction(direction.into());
-    m.set_exchange_amount(
-        if direction.is_empty() { "" } else { safe_decimal(field(operation, "amount")).unwrap_or_default() }.into(),
-    );
-    m.set_exchange_progress(match direction {
-        "deposit" => 1,
-        "withdrawal" => 3,
-        _ if order_active => 2,
-        _ => 0,
-    });
-    m.set_exchange_deposit_confirmed(order_active);
-    m.set_exchange_funds_held(order_active || (direction == "withdrawal" && reviewed));
-    let retry = value
-        .get("retry_after_secs")
-        .and_then(Value::as_u64)
-        .filter(|seconds| *seconds > 0);
-    m.set_exchange_retry(retry.map(super::span_words).unwrap_or_default().into());
-    if let Some(message) = value
-        .get("problem")
-        .and_then(Value::as_str)
-        .filter(|message| !message.is_empty())
-    {
-        m.set_exchange_error(safe_exchange_error(message).into());
-    }
-    if !enabled {
-        m.set_exchange_open(false);
-        STATE.with_borrow_mut(|state| {
-            state.market_details.clear();
-            state.markets.clear();
-            state.exchange_snapshot_at = 0;
-        });
-    }
-    STATE.with_borrow_mut(|state| {
-        // the funds no order holds; the key read above says only whether the exchange can be used
-        state.free = value
-            .get("free")
-            .and_then(Value::as_object)
-            .filter(|_| signed_in)
-            .into_iter()
-            .flatten()
-            .take(30)
-            .filter_map(|(asset, amount)| {
-                Some((
-                    safe_asset(asset)?.to_owned(),
-                    safe_decimal(amount.as_str()?)?.to_owned(),
-                ))
-            })
-            .collect();
-    });
-    let snapshot = value.get("snapshot").unwrap_or(value);
-    let checked_at = snapshot
-        .get("checked_at")
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
-    let now = unix_now();
-    let quotes = STATE.with_borrow_mut(|state| {
-        if !enabled {
-            return Vec::new();
-        }
-        if let Some(detail) = value.get("market") {
-            if let Some(name) = market_name(field(detail, "market")) {
-                if state.market_details.len() < 30 || state.market_details.contains_key(name) {
-                    state.market_details.insert(name.to_owned(), detail.clone());
-                }
-            }
-        }
-        let quotes = snapshot
-            .get("markets")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .take(30)
-            .filter_map(|row| quote(row, state.market_details.get(field(row, "name")), now))
-            .collect::<Vec<_>>();
-        state.exchange_snapshot_at = checked_at;
-        state.markets = quotes
-            .iter()
-            .map(|quote| quote.market.to_string())
-            .collect();
-        quotes
-    });
-    let statuses = snapshot
-        .get("assets")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .take(30)
-        .filter_map(|(key, data)| exchange_asset_status(key, data))
-        .collect::<Vec<_>>();
-    let balances = value
-        .get("balances")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .take(30)
-        .filter_map(|(key, data)| {
-            Some(ExchangeLine {
-                asset: safe_asset(key)?.into(),
-                value: safe_decimal(data.as_str()?)?.into(),
-                stale: false,
-            })
-        })
-        .collect::<Vec<_>>();
-    // 0.5.1: the tile on the main page: the last price, in USDT where the exchange has it
-    let tile = quotes.iter().filter(|quote| !quote.last.is_empty())
-        .min_by_key(|quote| u8::from(quote.asset.as_str() != "USDT"))
-        .map(|quote| format!("{} {}", quote.last, quote.asset))
-        .unwrap_or_default();
-    m.set_price_line(if enabled { tile.into() } else { SharedString::new() });
-    m.set_quotes(model(if enabled { quotes } else { Vec::new() }));
-    m.set_exchange_status(model(if enabled { statuses } else { Vec::new() }));
-    let held: Vec<ExchangeLine> = balances
-        .iter()
-        .filter(|line| line.value.chars().any(|c| c.is_ascii_digit() && c != '0'))
-        .cloned()
-        .collect();
-    m.set_exchange_held(model(if signed_in { held } else { Vec::new() }));
-    m.set_exchange_balances(model(if signed_in { balances } else { Vec::new() }));
-    show_market(app);
-    // 0.5.2: a request that waited for the exchange goes now, if it can
-    send_pending_funding(app);
-}
-
-fn pair(value: &str) -> Option<(&str, &str)> {
-    let (base, quote) = value.split_once('-')?;
-    Some((safe_asset(base)?, safe_asset(quote)?))
-}
-
-fn buying(value: &Value) -> Option<bool> {
-    match field(value, "side") {
-        "buy" => Some(true),
-        "sell" => Some(false),
-        _ => None,
-    }
-}
-
-/// The owner's order under review, how the last one ended, the open orders
-/// and the latest trades, as the host passed them.
-fn show_trading(app: &App, value: &Value, signed_in: bool) {
-    let m = app.global::<Marketplace>();
-    let draft = value.get("order").filter(|_| signed_in).and_then(|order| {
-        let (_, quote) = pair(field(order, "market"))?;
-        let needs = order.get("needs")?;
-        Some(OrderDraft {
-            market: field(order, "market").replace('-', " / ").into(),
-            buy: buying(order)?,
-            price: safe_decimal(field(order, "price"))?.into(),
-            qty: safe_decimal(field(order, "qty"))?.into(),
-            total: safe_decimal(field(order, "total"))?.into(),
-            asset: quote.into(),
-            needs: format!(
-                "{} {}",
-                safe_decimal(field(needs, "amount"))?,
-                safe_asset(field(needs, "asset"))?
-            )
-            .into(),
-        })
-    });
-    m.set_has_draft(draft.is_some());
-    m.set_order_draft_id(value.pointer("/order/draft_id").and_then(Value::as_str).unwrap_or_default().into());
-    m.set_draft(draft.unwrap_or_default());
-    let placed = value.get("placed").filter(|_| signed_in);
-    let text = |key| {
-        placed
-            .and_then(|placed| safe_decimal(field(placed, key)))
-            .unwrap_or_default()
-    };
-    m.set_placed_state(
-        match placed.map(|placed| field(placed, "state")) {
-            Some("placed") => "placed",
-            Some("unknown") => "unknown",
-            Some("absent") => "absent",
-            Some("rejected") => "rejected",
-            Some("failed") => "failed",
-            _ => "",
-        }
-        .into(),
-    );
-    m.set_placed_filled(text("filled").into());
-    m.set_placed_resting(text("resting").into());
-    let listed = value
-        .get("orders")
-        .filter(|_| signed_in)
-        .and_then(|orders| orders.get("list"))
-        .and_then(Value::as_array);
-    m.set_orders_known(listed.is_some());
-    let orders = listed
-        .into_iter()
-        .flatten()
-        .take(200)
-        .filter_map(|order| {
-            let id = field(order, "id");
-            let market = field(order, "market");
-            let (_, quote) = pair(market)?;
-            if id.is_empty() || id.len() > 64 || !id.bytes().all(|byte| byte.is_ascii_alphanumeric())
-            {
-                return None;
-            }
-            Some(OpenOrderRow {
-                id: id.into(),
-                market: market.replace('-', " / ").into(),
-                buy: buying(order)?,
-                price: view::price_text(field(order, "price"), quote)?.into(),
-                left: safe_decimal(field(order, "qty_remaining"))?.into(),
-            })
-        })
-        .collect::<Vec<_>>();
-    m.set_orders(model(orders));
-    let trades = value
-        .get("own_trades")
-        .filter(|_| signed_in)
-        .and_then(Value::as_array);
-    m.set_own_trades_known(trades.is_some());
-    let now = unix_now();
-    let rows = trades
-        .into_iter()
-        .flatten()
-        .take(200)
-        .filter_map(|trade| {
-            let market = field(trade, "market");
-            let (_, quote) = pair(market)?;
-            Some(OwnTradeRow {
-                time: view::when(trade.get("time").and_then(Value::as_u64)?, now).into(),
-                market: market.replace('-', " / ").into(),
-                buy: buying(trade)?,
-                price: view::price_text(field(trade, "price"), quote)?.into(),
-                qty: safe_decimal(field(trade, "qty"))?.into(),
-            })
-        })
-        .collect::<Vec<_>>();
-    m.set_own_trades(model(rows));
-}
-
-fn exchange_asset_status(asset: &str, value: &Value) -> Option<ExchangeLine> {
-    let asset = safe_asset(asset)?;
-    let deposit = match field(value, "deposit") {
-        "open" | "ok" => tr("Deposits open", "Ввод открыт"),
-        "closed" | "disabled" => tr("Deposits closed", "Ввод закрыт"),
-        _ => tr("Deposit status unknown", "Статус ввода неизвестен"),
-    };
-    let withdrawal = match field(value, "withdrawal") {
-        "open" | "ok" => tr("Withdrawals open", "Вывод открыт"),
-        "closed" | "disabled" => tr("Withdrawals closed", "Вывод закрыт"),
-        _ => tr("Withdrawal status unknown", "Статус вывода неизвестен"),
-    };
-    let reserves = match field(value, "reserves") {
-        "covered" => tr(
-            "Reserves covered, according to OrkoSwap",
-            "Резервы покрыты, по данным OrkoSwap",
-        ),
-        "shortfall" | "not_covered" => tr(
-            "Reserves short, according to OrkoSwap",
-            "Резервов недостаточно, по данным OrkoSwap",
-        ),
-        _ => tr("Reserve status unknown", "Состояние резервов неизвестно"),
-    };
-    Some(ExchangeLine {
-        asset: asset.into(),
-        value: format!("{deposit} · {withdrawal} · {reserves}").into(),
-        stale: false,
-    })
-}
-
 pub(super) fn tick(app: &App) {
     let Some(c) = client() else { return };
-    if !matches!(app.get_page(), 1 | 4 | 5) || STATE.with_borrow(|state| state.status_pending) {
-        return;
+    if !matches!(app.get_page(), 1 | 4 | 5) { return; }
+    // The contact book must not wait on board or exchange availability.
+    if unix_now().saturating_sub(STATE.with_borrow(|state| state.backup_at)) >= 60 {
+        backup_call(app, "status", false);
     }
+    if STATE.with_borrow(|state| state.status_pending) { return; }
     STATE.with_borrow_mut(|state| state.status_pending = true);
     spawn(
         app,
@@ -1464,25 +914,26 @@ pub(super) fn tick(app: &App) {
         |app, (board, exchange)| {
             STATE.with_borrow_mut(|state| state.status_pending = false);
             show_board_status(app, board);
-            // 0.5.2B: the copy of the book, once a minute: its state, and its turn to be written
-            let now = unix_now();
-            if now.saturating_sub(STATE.with_borrow(|state| state.backup_at)) >= 60 {
-                STATE.with_borrow_mut(|state| state.backup_at = now);
-                backup_call(app, "status", false);
-            }
             let m = app.global::<Marketplace>();
             match exchange {
                 Ok(exchange) => show_exchange(app, &exchange),
                 Err(CallError::Rpc { code: -32601, .. }) => show_exchange(app, &Value::Null),
                 Err(_) => {
-                    m.set_exchange_ready(false);
-                    m.set_exchange_worker_busy(false);
-                    m.set_signed_in(false);
+                    // No status means no current book, draft or authenticated balance.
+                    // Keep the window open so the next successful read can restore it.
+                    show_exchange(app, &json!({
+                        "available":m.get_exchange_available(), "enabled":m.get_exchange_enabled(),
+                        "phase":"unavailable", "reason":"exchange_transport"
+                    }));
                 }
             }
             let g = app.global::<Glaux>();
             m.set_glaux_available(g.get_available());
-            m.set_glaux_ready(g.get_enabled() && !g.get_advertise().is_empty());
+            if m.get_glaux_route() != g.get_route() || m.get_glaux_format() != g.get_invite_format() { m.set_glaux_confirm(false); }
+            m.set_glaux_format(g.get_invite_format());
+            m.set_glaux_route(g.get_route());
+            m.set_glaux_ready(g.get_can_invite() && !app.global::<crate::ui::ConnectionCheck>().get_glaux_paused()
+                && !app.global::<crate::ui::ConnectionCheck>().get_pending());
             let feed_age =
                 unix_now().saturating_sub(STATE.with_borrow(|state| state.feed_loaded_at));
             // A detached board stays visible while the main window changes pages.
@@ -1499,7 +950,8 @@ pub(super) fn tick(app: &App) {
             // 0.5.1: the price tile of the main page wants the snapshot too, once a minute
             if m.get_exchange_ready()
                 && (foreground || exchange_shown(&m) || app.get_page() == 1)
-                && unix_now().saturating_sub(last) >= if foreground { 6 } else { 10 }
+                && (STATE.with_borrow(|state| state.refresh != Refresh::Idle)
+                    || unix_now().saturating_sub(last) >= if foreground { 6 } else { 10 })
             {
                 refresh_exchange(app, false);
             }
@@ -1509,6 +961,7 @@ pub(super) fn tick(app: &App) {
 
 pub(super) fn clear(app: &App) {
     STATE.with_borrow_mut(|state| *state = State::default());
+    reset_backup(app, false);
     let m = app.global::<Marketplace>();
     m.set_board_available(false);
     m.set_board_enabled(false);
@@ -1538,6 +991,8 @@ pub(super) fn clear(app: &App) {
     m.set_pending_action("".into());
     m.invoke_close_thread();
     m.set_glaux_ready(false);
+    m.set_glaux_route("".into());
+    m.set_glaux_format("".into());
     m.set_glaux_available(false);
     m.set_exchange_error("".into());
     m.set_exchange_requesting(false);
@@ -1548,6 +1003,8 @@ pub(super) fn clear(app: &App) {
 fn board_call(app: &App, method: &'static str, params: Value, publication: bool) {
     let Some(c) = client() else { return };
     let m = app.global::<Marketplace>();
+    let admission = field(&params, "id").to_owned();
+    let previous_thread = m.get_thread_id();
     let cancel = method == "host.board.cancel";
     if m.get_board_requesting()
         || (!cancel && (m.get_board_busy() || m.get_publish_state() == "working"))
@@ -1566,7 +1023,12 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
             m.set_publish_kind(field(&params, "category").into());
             m.set_retry_text(format!("{}\n{}", field(&params, "title"), field(&params, "text")).into());
         } else {
-            m.set_publish_kind(if method == "host.board.extend" { "extend" } else { "withdraw" }.into());
+            m.set_publish_kind(match method {
+                "host.board.extend" => "extend",
+                "host.board.retry" => "retry",
+                _ => "withdraw",
+            }.into());
+            m.set_own_contact("".into());
             m.set_retry_text("".into());
         }
         m.set_publish_state("working".into());
@@ -1584,6 +1046,22 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
             m.set_board_requesting(false);
             match reply {
                 Ok(reply) => {
+                    if method == "host.board.admit_thread" {
+                        if m.get_thread_listing() == admission
+                            && m.get_thread_id() == previous_thread
+                            && m.get_thread_draft().is_empty()
+                        {
+                            select_thread(app, field(&reply, "admitted"));
+                            load_thread(app, None);
+                        }
+                        return;
+                    }
+                    if method == "host.board.accept_card" {
+                        if reply["added"] == true {
+                            super::contact_phrase::after_add(app, field(&reply, "key").to_owned());
+                        }
+                        super::refresh(app);
+                    }
                     let activity = reply.get("activity").unwrap_or(&reply);
                     let state = activity_state(activity);
                     if let Some((owner, text)) = draft {
@@ -1726,13 +1204,13 @@ fn board_action(app: &App, action: &str, id: &str, confirmed: bool) {
             json!({ "id": id, "enabled": confirmed }),
             false,
         ),
-        "extend" | "withdraw"
+        "extend" | "withdraw" | "retry"
             if m.get_board_phase() == "ready" && direct_confirmation(&m, confirmed) =>
         {
-            let method = if action == "extend" {
-                "host.board.extend"
-            } else {
-                "host.board.withdraw"
+            let method = match action {
+                "extend" => "host.board.extend",
+                "retry" => "host.board.retry",
+                _ => "host.board.withdraw",
             };
             (
                 method,
@@ -1751,6 +1229,28 @@ fn direct_confirmation(m: &Marketplace<'_>, confirmed: bool) -> bool {
         "direct" => confirmed && m.get_direct_allowed(),
         _ => false,
     }
+}
+
+fn retry_params(mut params: Value, route: &str, allowed: bool, confirmed: bool) -> Option<Value> {
+    if !matches!((route, confirmed), ("tor", false) | ("direct", true)) || (confirmed && !allowed) {
+        return None;
+    }
+    params.as_object_mut()?.insert("direct_confirmed".into(), json!(confirmed));
+    Some(params)
+}
+
+fn retry_publication(app: &App, confirmed: bool) {
+    let m = app.global::<Marketplace>();
+    if !m.get_board_enabled() || m.get_board_phase() != "ready"
+        || !matches!(m.get_publish_state().as_str(), "refused" | "unknown") {
+        return;
+    }
+    let Some(previous) = STATE.with_borrow(|s| s.last_publish.clone()) else { return };
+    let Some(params) = retry_params(previous, &m.get_board_route(), m.get_direct_allowed(), confirmed) else {
+        m.set_board_error("direct_consent".into());
+        return;
+    };
+    board_call(app, "host.board.publish", params, true);
 }
 
 struct Draft<'a> {
@@ -1794,6 +1294,11 @@ pub(crate) fn wire_composer_helpers(app: &App) {
         tag_values(&tags).filter(|tag| *tag != entry.as_str()).collect::<Vec<_>>().join(",").into()
     });
     m.on_char_count(|text| i32::try_from(text.chars().count()).unwrap_or(i32::MAX));
+    m.on_reply_fits(|text| !text.trim().is_empty() && reply_fits(text.trim()));
+    m.on_reply_size(|text| {
+        let text = text.trim();
+        format!("{}/{MAX_REPLY_CHARS} · {}/{MAX_REPLY_BYTES} B", text.chars().count(), text.len()).into()
+    });
     m.on_body_limit(|locale| i32::try_from(listing_body_limit(&locale)).unwrap_or_default());
 }
 
@@ -1858,17 +1363,17 @@ fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
         params.insert("direct_confirmed".into(), confirmed.into());
     }
     let method = match action {
-        "reply"
-            if m.get_board_phase() == "ready"
-                && !thread.is_empty()
-                && !value.trim().is_empty()
-                && value.chars().count() <= 2000 =>
-        {
+        "reply" if m.get_board_phase() == "ready" && !thread.is_empty() && !value.trim().is_empty() => {
+            if !reply_fits(value.trim()) {
+                m.set_board_error("board_reply_length".into());
+                return;
+            }
             params.insert("text".into(), value.trim().into());
             "host.board.reply"
         }
-        "contact_card" if m.get_board_phase() == "ready" && !thread.is_empty() => {
-            params.insert("name".into(), crate::card_name(&app).as_str().into());
+        "contact_card" if m.get_board_phase() == "ready" && !thread.is_empty()
+            && crate::card_name_kept(value).is_some_and(|name| name == crate::card_name(app).as_str()) => {
+            params.insert("name".into(), value.trim().into());
             "host.board.contact_card"
         }
         "glaux_offer"
@@ -1877,8 +1382,13 @@ fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
                 && m.get_glaux_confirm()
                 && m.get_glaux_ready() =>
         {
-            params.insert("ip_confirmed".into(), true.into());
+            params.insert("expected_route".into(), m.get_glaux_route().to_string().into());
+            params.insert("ip_confirmed".into(), (m.get_glaux_route() != "i2p").into());
             "host.board.glaux_offer"
+        }
+        "admit_thread" if stable_id(value) && m.get_next_request() == value && m.get_thread_draft().is_empty() => {
+            params.insert("message_id".into(), value.into());
+            "host.board.admit_thread"
         }
         "accept_card" | "accept_glaux" | "decline" if !thread.is_empty() && stable_id(value) => {
             params.insert("message_id".into(), value.into());
@@ -1893,28 +1403,78 @@ fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
     board_call(app, method, Value::Object(params), false);
 }
 
+impl State {
+    fn next_refresh(&mut self, chosen: &str, now: u64, foreground: bool) -> Refresh {
+        // The transport throttles these two endpoints separately.
+        let interval = if foreground { 5 } else { 10 };
+        if self.refresh == Refresh::Snapshot {
+            self.refresh = Refresh::Book;
+            if self.markets.is_empty() || now.saturating_sub(self.exchange_snapshot_at) >= interval {
+                self.exchange_loaded_at = now;
+                return Refresh::Snapshot;
+            }
+        }
+        if self.refresh == Refresh::Book {
+            self.refresh = Refresh::Idle;
+            if self.markets.iter().any(|market| market == chosen)
+                && !self.market_details.get(chosen)
+                    .and_then(|market| market.get("checked_at")).and_then(Value::as_u64)
+                    .is_some_and(|at| at <= now && now - at < interval)
+            {
+                self.exchange_loaded_at = now;
+                return Refresh::Book;
+            }
+        }
+        Refresh::Idle
+    }
+}
+
 fn refresh_exchange(app: &App, manual: bool) {
     let m = app.global::<Marketplace>();
     let foreground = m.get_exchange_open();
-    if !m.get_exchange_enabled() || !m.get_exchange_ready() || m.get_exchange_busy() {
+    if !m.get_exchange_enabled() {
+        return;
+    }
+    if manual {
+        STATE.with_borrow_mut(|state| {
+            if state.refresh == Refresh::Idle {
+                state.refresh = Refresh::Snapshot;
+            }
+        });
+    }
+    if !m.get_exchange_ready() || m.get_exchange_busy() || !m.get_exchange_retry().is_empty() {
         return;
     }
     let now = unix_now();
     // 0.5.1: with no exchange on screen only the price tile is fed: the
     // snapshot, once a minute, and nothing else
     if !foreground && !exchange_shown(&m) {
-        let due = STATE.with_borrow(|state| now.saturating_sub(state.exchange_snapshot_at) >= 60 || state.markets.is_empty());
+        let due = STATE.with_borrow_mut(|state| {
+            state.refresh = Refresh::Idle;
+            now.saturating_sub(state.exchange_snapshot_at) >= 60 || state.markets.is_empty()
+        });
         if due && m.get_can_snapshot() {
             STATE.with_borrow_mut(|state| state.exchange_loaded_at = now);
             exchange_call(app, "host.exchange.snapshot", json!({ "foreground": false }), false);
         }
         return;
     }
+    let chosen = m.get_market_name();
+    let requested = STATE.with_borrow_mut(|state| state.next_refresh(&chosen, now, foreground));
+    if requested != Refresh::Idle {
+        match requested {
+            Refresh::Snapshot if m.get_can_snapshot() => {
+                exchange_call(app, "host.exchange.snapshot", json!({ "foreground": foreground }), false);
+            }
+            Refresh::Book if m.get_can_market() => {
+                exchange_call(app, "host.exchange.market", json!({ "market": chosen.as_str(), "foreground": foreground }), false);
+            }
+            _ => {}
+        }
+        return;
+    }
     let next = STATE.with_borrow(|state| {
-        if manual
-            || now.saturating_sub(state.exchange_snapshot_at) >= 60
-            || state.markets.is_empty()
-        {
+        if now.saturating_sub(state.exchange_snapshot_at) >= 60 || state.markets.is_empty() {
             return m.get_can_snapshot().then_some((
                 "host.exchange.snapshot",
                 json!({ "foreground": foreground }),
@@ -1924,7 +1484,6 @@ fn refresh_exchange(app: &App, manual: bool) {
             return None;
         }
         // The market on screen is refreshed before the others.
-        let chosen = m.get_market_name();
         let first = state.markets.iter().filter(|name| name.as_str() == chosen.as_str());
         let candidate = first.chain(state.markets.iter()).find(|name| {
             let checked_at = state
@@ -2141,26 +1700,37 @@ fn send_pending_funding(app: &App) {
     }
 }
 
+const FULL_SHARE: u64 = 100 * fly_safe_display::NANO;
+
+fn funding_all(typed: &str) -> bool {
+    parse_amount(typed) == Ok(FULL_SHARE)
+}
+
 /// 0.5.2: the amount for a share of what can be moved: the wallet's
 /// spendable GRIN for a deposit, the exchange's free GRIN for a withdrawal.
 fn funding_share(app: &App, kind: i32, typed: &str) -> SharedString {
-    const FULL: u64 = 100 * fly_safe_display::NANO;
     let share = match parse_amount(typed) {
         Ok(share) => share,
         Err(fly_safe_display::AmountError::Zero) => 0,
         Err(_) => return SharedString::new(),
     };
-    if share > FULL {
+    if share > FULL_SHARE {
         return SharedString::new();
     }
     let available = if kind == 1 {
-        parse_amount(&app.get_balance()).unwrap_or_default()
+        Some(app.get_balance().to_string())
     } else {
-        STATE.with_borrow(|state| state.free.get("GRIN").and_then(|v| parse_amount(v).ok())).unwrap_or_default()
+        STATE.with_borrow(|state| state.free.get("GRIN").cloned())
+    };
+    let Some(available) = available else { return SharedString::new() };
+    let available = match parse_amount(&available) {
+        Ok(value) => value,
+        Err(fly_safe_display::AmountError::Zero) => 0,
+        Err(_) => return SharedString::new(),
     };
     let value = u128::from(available)
         .checked_mul(u128::from(share))
-        .and_then(|p| p.checked_div(u128::from(FULL)))
+        .and_then(|p| p.checked_div(u128::from(FULL_SHARE)))
         .and_then(|v| u64::try_from(v).ok())
         .unwrap_or_default();
     if value == 0 { "0".into() } else { amount(value).into() }
@@ -2171,6 +1741,12 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
     if action == "funding_pending_cancel" {
         STATE.with_borrow_mut(|state| state.pending_funding = None);
         m.set_funding_pending(SharedString::new());
+        return;
+    }
+    if matches!(action, "deposit_confirm" | "withdraw_confirm" | "deposit_cancel" | "withdraw_cancel")
+        && (a.is_empty() || a != m.get_funding_draft_id().as_str())
+    {
+        m.set_exchange_error("invalid".into());
         return;
     }
     if keep_funding(app, action, a, b, c) {
@@ -2198,10 +1774,10 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
             )
         }
         "deposit_confirm" if m.get_can_confirm_deposit() => {
-            ("host.exchange.deposit_confirm", json!({}))
+            ("host.exchange.deposit_confirm", json!({"draft_id":a}))
         }
         "deposit_cancel" if m.get_can_cancel_deposit() => {
-            ("host.exchange.deposit_cancel", json!({}))
+            ("host.exchange.deposit_cancel", json!({"draft_id":a}))
         }
         "withdraw_prepare" if m.get_can_withdraw() => {
             let Ok(parsed) = parse_amount(a) else {
@@ -2230,14 +1806,15 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
             );
             return;
         }
-        "order_prepare" if m.get_can_trade() => {
+        "order_prepare" if m.get_can_trade() && m.get_can_order() => {
             let Some((market, side)) = a.split_once(':') else {
                 return;
             };
             let Some((base, quote)) = market.split_once('-') else {
                 return;
             };
-            if safe_asset(base).is_none()
+            if market != m.get_market_name().as_str()
+                || safe_asset(base).is_none()
                 || safe_asset(quote).is_none()
                 || !matches!(side, "sell" | "buy")
                 || safe_decimal(b).is_none()
@@ -2266,10 +1843,10 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
         }
         "own_trades" if m.get_can_orders() => ("host.exchange.own_trades", json!({})),
         "withdraw_confirm" if m.get_can_confirm_withdraw() => {
-            ("host.exchange.withdraw_confirm", json!({}))
+            ("host.exchange.withdraw_confirm", json!({"draft_id":a}))
         }
         "withdraw_cancel" if m.get_can_cancel_withdraw() => {
-            ("host.exchange.withdraw_cancel", json!({}))
+            ("host.exchange.withdraw_cancel", json!({"draft_id":a}))
         }
         _ => {
             m.set_exchange_error("invalid".into());
@@ -2422,19 +1999,11 @@ pub(super) fn wire(app: &App) {
     });
     let weak = app.as_weak();
     m.on_publish_again(move || {
-        let Some(app) = weak.upgrade() else { return };
-        let m = app.global::<Marketplace>();
-        if !m.get_board_enabled() || m.get_board_phase() != "ready" || !matches!(m.get_publish_state().as_str(), "refused" | "unknown") {
-            return;
-        }
-        if let Some(params) = STATE.with_borrow(|s| s.last_publish.clone()) {
-            // Never turn a retry of a Tor publication into permission to use direct transport.
-            if !direct_confirmation(&m, flag(&params, "direct_confirmed")) {
-                m.set_board_error("direct_consent".into());
-                return;
-            }
-            board_call(&app, "host.board.publish", params, true);
-        }
+        if let Some(app) = weak.upgrade() { retry_publication(&app, false); }
+    });
+    let weak = app.as_weak();
+    m.on_publish_again_direct(move || {
+        if let Some(app) = weak.upgrade() { retry_publication(&app, true); }
     });
     let weak = app.as_weak();
     m.on_backup(move |action, confirmed| {
@@ -2477,15 +2046,7 @@ pub(super) fn wire(app: &App) {
             return;
         };
         if let Some(id) = STATE.with_borrow(|state| state.thread_ids.get(index).cloned()) {
-            let m = app.global::<Marketplace>();
-            m.set_pending_action("".into());
-            m.set_pending_id("".into());
-            m.set_glaux_confirm(false);
-            m.set_thread_id(id.into());
-            show_reply(&app);
-            m.set_messages(model(Vec::new()));
-            m.set_thread_has_older(false);
-            STATE.with_borrow_mut(|state| state.thread_before = None);
+            select_thread(&app, &id);
             load_thread(&app, None);
         }
     });
@@ -2522,14 +2083,23 @@ pub(super) fn wire(app: &App) {
     m.on_glaux_settings(move || {
         let Some(app) = weak.upgrade() else { return };
         super::glaux::open(&app, None);
-        app.global::<Glaux>().set_feedback(
-            tr(
-                "Enable the listener and enter an invitation address first.",
-                "Сначала включите приёмник и укажите адрес приглашений.",
-            )
-            .into(),
-        );
+        let mail = app.global::<Glaux>();
+        if mail.get_route() == "direct" {
+            mail.set_feedback(
+                tr(
+                    "Enable the listener and enter an invitation address first.",
+                    "Сначала включите приёмник и укажите адрес приглашений.",
+                )
+                .into(),
+            );
+        }
     });
+    wire_exchange(app);
+}
+
+fn wire_exchange(app: &App) {
+    let m = app.global::<Marketplace>();
+    m.on_funding_all(|value| funding_all(&value));
     let weak_share = app.as_weak();
     m.on_funding_share(move |kind, typed| {
         weak_share.upgrade().map(|app| funding_share(&app, kind, &typed)).unwrap_or_default()
@@ -2547,6 +2117,7 @@ pub(super) fn wire(app: &App) {
         if !m.get_exchange_open()
             || !m.get_exchange_ready()
             || !m.get_can_market()
+            || !m.get_exchange_retry().is_empty()
             || market_name(&market).is_none()
         {
             return;
@@ -2603,162 +2174,4 @@ pub(super) fn wire(app: &App) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::checked::{Checked, TestResult};
-
-    #[test]
-    fn direct_grant_requires_both_the_explicit_button_and_the_current_route() {
-        let ordinary = json!({"enabled":true, "confirmed":true});
-        assert_eq!(module_enable(true, false, false), ordinary);
-        assert_eq!(module_enable(true, true, false), ordinary);
-        assert_eq!(module_enable(true, false, true), ordinary);
-        assert_eq!(module_enable(true, true, true),
-                   json!({"enabled":true, "confirmed":true, "direct_allowed":true}));
-        assert_eq!(module_enable(false, true, true), json!({"enabled":false, "confirmed":false}));
-    }
-
-    #[test]
-    fn reply_receipt_is_specific_to_the_submitted_draft_and_conversation() {
-        let a = ("listing".to_owned(), "alice".to_owned());
-        let b = ("listing".to_owned(), "bob".to_owned());
-        let mut s = State::default();
-        s.drafts.insert(a.clone(), "first".into());
-        s.drafts.insert(b.clone(), "other".into());
-        let sending = || SentDraft { owner:a.clone(), text:"first".into(), ticket:"receipt".into() };
-        s.sent_draft = Some(sending());
-        assert!(!s.finish_draft("stale", "accepted"));
-        assert!(!s.finish_draft("receipt", "refused"));
-        assert_eq!(s.drafts.len(), 2);
-        s.sent_draft = Some(sending());
-        s.drafts.insert(a.clone(), "edited".into());
-        assert!(!s.finish_draft("receipt", "accepted"));
-        s.drafts.insert(a.clone(), "first".into());
-        s.sent_draft = Some(sending());
-        assert!(s.finish_draft("receipt", "accepted"));
-        assert!(!s.drafts.contains_key(&a));
-        assert_eq!(s.drafts.get(&b).map(String::as_str), Some("other"));
-    }
-
-    /// The exchange is offered when the wallet process says it can be used:
-    /// a yes or a no. The funds no order holds come under a key of their own.
-    #[test]
-    fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
-        let app = App::new()?;
-        let m = app.global::<Marketplace>();
-        show_exchange(&app, &json!({"available":true,"enabled":true,"phase":"ready","signed_in":true,"free":{"GRIN":"4"}}));
-        assert!(m.get_exchange_available() && m.get_signed_in());
-        assert_eq!(STATE.with_borrow(|s| s.free.get("GRIN").cloned()).as_deref(), Some("4"));
-        show_exchange(&app, &json!({"available":true}));
-        assert!(m.get_exchange_available() && !m.get_signed_in());
-        assert!(STATE.with_borrow(|s| s.free.is_empty()));
-        show_exchange(&app, &json!({"available":{"GRIN":"4"},"enabled":true}));
-        assert!(!m.get_exchange_available() && !m.get_exchange_enabled());
-        Ok(())
-    }
-
-    #[test]
-    fn drafts_are_bounded_and_use_the_canonical_category_and_amount() -> TestResult {
-        let draft = Draft {
-            title: " Test listing ",
-            text: "Description",
-            category: "trade",
-            price: "12345.67",
-            place: "Town",
-            tags: "camera, optics",
-            notifications: false,
-        };
-        let params = draft_params(&draft, "en", true).checked()?;
-        assert_eq!(field(&params, "title"), "Test listing");
-        assert_eq!(field(&params, "category"), "swap");
-        assert_eq!(field(&params, "price"), "12345.67");
-        assert!(flag(&params, "direct_confirmed"));
-        assert_eq!(params.get("notifications").and_then(Value::as_bool), Some(false));
-        let draft = Draft {
-            tags: "1,2,3,4,5,6",
-            ..draft
-        };
-        assert!(draft_params(&draft, "en", true).is_none());
-        Ok(())
-    }
-
-    #[test]
-    fn a_contact_for_the_address_book_is_a_listing_without_a_price() -> TestResult {
-        let draft = Draft {
-            title: "Anna",
-            text: "Sells honey, answers in the evening",
-            category: "people",
-            price: "",
-            place: "",
-            tags: "",
-            notifications: true,
-        };
-        let params = draft_params(&draft, "en", false).checked()?;
-        assert_eq!(field(&params, "category"), "people");
-        assert!(params.get("price").is_some_and(Value::is_null));
-        Ok(())
-    }
-
-    #[test]
-    fn board_delivery_is_shown_only_when_confirmed_by_the_relay() -> TestResult {
-        let id = "ab".repeat(32);
-        for (incoming, state, label) in [
-            (false, "accepted", "Relay accepted the message"),
-            (false, "unknown", "Relay acknowledgement is missing"),
-            (false, "", "Relay acknowledgement is missing"),
-            (false, "refused", "Relay refused the reply"),
-            (true, "accepted", ""),
-        ] {
-            let row = display_message(&json!({"id":id,"kind":"text","text":"test","incoming":incoming,"delivery":state}), true).checked()?;
-            assert_eq!(row.delivery, label);
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn ordinary_text_never_becomes_a_private_accept_action() -> TestResult {
-        let id = "ab".repeat(32);
-        let link = "grinsight:contact?not-a-valid-card";
-        let ordinary = display_message(
-            &json!({"id": id, "kind":"text", "text":link, "incoming":true}),
-            true,
-        )
-        .checked()?;
-        assert_eq!(ordinary.kind, "text");
-        assert!(display_message(
-            &json!({"id": id, "kind":"contact_card", "text":link, "incoming":true}),
-            true
-        )
-        .is_none());
-        assert!(display_message(
-            &json!({"id": id, "kind":"glaux_offer", "text":link, "incoming":true}),
-            true
-        )
-        .is_none());
-        Ok(())
-    }
-
-    #[test]
-    fn recent_trade_requires_time_and_does_not_change_the_listing_amount() -> TestResult {
-        let summary =
-            json!({"name":"GRIN-USDT", "base":"GRIN", "quote":"USDT", "last_price":"100"});
-        let now = 100_000;
-        let missing = quote(&summary, None, now).checked()?;
-        assert!(missing.rate.is_empty());
-        assert!(missing.stale);
-        let detail = json!({"market":"GRIN-USDT", "checked_at": now, "traded_at": 99_099, "status":"recent", "price":"0.0025"});
-        let recent = quote(&summary, Some(&detail), now).checked()?;
-        assert!(recent.stale);
-        assert!(listing_quote("2.00", &recent)
-            .checked()?
-            .starts_with("≈ 0.005 USDT · OrkoSwap"));
-        let absent = json!({"market":"GRIN-USDT", "checked_at": now, "status":"no_recent_trades"});
-        let absent = quote(&summary, Some(&absent), now).checked()?;
-        assert!(absent.rate.is_empty());
-        assert!(listing_quote("2.00", &absent).is_none());
-        Ok(())
-    }
-}
+mod tests;

@@ -69,6 +69,16 @@ pub(crate) enum RouteProfile {
     Address = 2,
 }
 
+// Direct temporarily replaces the Tor profile. Keep its Nostr approval at the
+// original timestamp. Chain and custom service choices stay on Route, and
+// board, exchange and GlauxMail permissions stay in the modules' own stores.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+struct TorReturn {
+    profile: RouteProfile,
+    nostr_direct_at: Option<u64>,
+}
+
 // Individual edits must not restore dormant direct grants on other services.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -80,6 +90,14 @@ struct Services {
 
 impl RouteProfile {
     fn is_custom(&self) -> bool { *self == Self::Custom }
+
+    fn matches(self, sync_over_tor: bool, nostr_direct_at: Option<u64>) -> bool {
+        match self {
+            Self::Custom => true,
+            Self::AllTor => sync_over_tor && nostr_direct_at.is_none(),
+            Self::Address => !sync_over_tor && nostr_direct_at.is_some(),
+        }
+    }
 
     pub(crate) fn from_id(id: u8) -> Option<Self> {
         match id {
@@ -122,6 +140,8 @@ pub(crate) struct Route {
     custom: Option<CustomRoutes>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     services: Option<Services>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tor_return: Option<TorReturn>,
 }
 
 fn is_false(value: &bool) -> bool { !value }
@@ -189,6 +209,7 @@ impl Default for Route {
             version: VERSION, way: Way::Pending, bridges: String::new(), checked: None, direct_consent: None,
             revision: 0, migration: None, asked: false, declined_automatic: false, verified_relays: None,
             sync_over_tor: false, nostr_direct_at: None, route_profile: RouteProfile::Custom, custom: None, services: None,
+            tor_return: None,
         }
     }
 }
@@ -259,29 +280,44 @@ impl Route {
         next
     }
 
+    /// An individual edit of another service preserves the pause inherited from
+    /// AllTor. Only an explicit, separate choice can resume mail in Custom.
+    pub(crate) fn resume_glaux(mut self, revision: u64) -> Option<Self> {
+        if self.route_profile != RouteProfile::Custom || !self.glaux_paused() {
+            return None;
+        }
+        self.services.as_mut()?.glaux_paused = false;
+        self.revision = revision;
+        self.valid().then_some(self)
+    }
+
     fn current_routes(&self) -> CustomRoutes {
         CustomRoutes { sync_over_tor: self.sync_over_tor, nostr_direct: self.nostr_direct_at.is_some() }
     }
 
     // Bridge changes and failed checks must not erase a saved custom choice.
     pub(crate) fn inherit_profile(&mut self, previous: &Self) {
+        self.sync_over_tor = previous.sync_over_tor;
         self.services = previous.services;
         self.custom = previous.custom.clone();
-        if !self.way.uses_tor() && previous.way.uses_tor() && previous.route_profile == RouteProfile::Custom {
+        let saved = previous.tor_return.unwrap_or(TorReturn {
+            profile: previous.route_profile,
+            nostr_direct_at: previous.nostr_direct_at,
+        });
+        if self.way == Way::Direct {
+            // A first-time Direct user has no previous Tor exceptions. Keep
+            // the old file shape unless there really is a choice to restore.
+            self.tor_return = (!saved.profile.is_custom() || saved.nostr_direct_at.is_some()).then_some(saved);
+        } else if self.way.uses_tor() || self.asked {
+            self.route_profile = saved.profile;
+            self.nostr_direct_at = saved.nostr_direct_at;
+        } else if previous.way.uses_tor() && previous.route_profile == RouteProfile::Custom {
             self.custom = Some(previous.current_routes());
-        }
-        if self.way.uses_tor() || (self.way == Way::Pending && self.asked) {
-            self.route_profile = previous.route_profile;
-            if !self.profile_matches() { self.route_profile = RouteProfile::Custom; }
         }
     }
 
     pub(crate) fn profile_matches(&self) -> bool {
-        match self.route_profile {
-            RouteProfile::Custom => true,
-            RouteProfile::AllTor => self.sync_over_tor && self.nostr_direct_at.is_none(),
-            RouteProfile::Address => !self.sync_over_tor && self.nostr_direct_at.is_some(),
-        }
+        self.route_profile.matches(self.sync_over_tor, self.nostr_direct_at)
     }
 
     pub(crate) fn select_profile(&self, profile: RouteProfile, revision: u64, now: u64) -> Option<Self> {
@@ -342,6 +378,8 @@ impl Route {
 
     fn valid(&self) -> bool {
         if !self.profile_matches() || self.nostr_direct_at.is_some_and(|at| at == 0 || self.way == Way::Direct || (self.way == Way::Pending && !self.asked))
+            || self.tor_return.is_some_and(|saved| self.way != Way::Direct || !self.route_profile.is_custom()
+                || saved.nostr_direct_at == Some(0) || !saved.profile.matches(self.sync_over_tor, saved.nostr_direct_at))
             || self.version != VERSION || self.bridges.len() > crate::tor_bridges::MAX_FILE
             || self.bridges.contains('\0')
             || self.checked.as_ref().is_some_and(|check| check.at == 0 || !matches!(check.network.as_str(), "main" | "test"))
@@ -593,6 +631,72 @@ mod tests {
         std::fs::write(&path, r#"{"version":1,"way":"tor","bridges":"","checked":null,"direct_consent":null,"revision":3,"migration":"unreadable_bridges"}"#)?;
         assert_eq!(load(&path).way, Way::Pending);
         assert_eq!(load(&path).revision, 3);
+        Ok(())
+    }
+
+    #[test]
+    fn direct_round_trip_keeps_tor_policy_and_original_nostr_consent() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join(FILE);
+        let mut custom = Route::tor(Way::Tor, String::new(), 1, None)
+            .ok_or_else(|| io::Error::other("tor"))?.with_module_route(2, true, true);
+        custom.nostr_direct_at = Some(17);
+        for profile in [RouteProfile::Custom, RouteProfile::Address, RouteProfile::AllTor] {
+            let before = custom.select_profile(profile, 3, 23).ok_or_else(|| io::Error::other("profile"))?;
+            let mut saved = before.clone();
+            for rev in [4, 5] {
+                let mut direct = Route::direct(rev, 49, false).ok_or_else(|| io::Error::other("direct"))?;
+                direct.inherit_profile(&saved);
+                assert!(direct.nostr_direct_at.is_none() && !direct.chain_sync_over_tor());
+                save(&path, &direct)?;
+                saved = load(&path);
+                assert_eq!(saved, direct);
+            }
+            let mut tor = Route::tor(Way::Tor, String::new(), 6, None).ok_or_else(|| io::Error::other("tor"))?;
+            tor.inherit_profile(&saved);
+            save(&path, &tor)?;
+            assert_eq!(load(&path), Route { revision: 6, ..before });
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_tor_return_cannot_restore_direct_exceptions() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join(FILE);
+        let direct = Route::direct(2, 123, false).ok_or_else(|| io::Error::other("direct"))?;
+        let tor = Route::tor(Way::Tor, String::new(), 3, None).ok_or_else(|| io::Error::other("tor"))?;
+        for (route, profile, nostr_direct_at) in [
+            (direct.clone(), RouteProfile::Custom, Some(0)),
+            (direct.clone(), RouteProfile::Address, None),
+            (direct, RouteProfile::AllTor, Some(99)),
+            (tor, RouteProfile::Custom, Some(99)),
+        ] {
+            let invalid = Route { tor_return: Some(TorReturn { profile, nostr_direct_at }), ..route };
+            std::fs::write(&path, serde_json::to_vec(&invalid)?)?;
+            assert_eq!(load(&path), Route::default());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn only_an_explicit_custom_choice_resumes_mail_after_an_individual_edit() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join(FILE);
+        let tor = Route::tor(Way::Tor, String::new(), 1, None).ok_or_else(|| io::Error::other("tor"))?;
+        let all = tor.select_profile(RouteProfile::AllTor, 2, 8).ok_or_else(|| io::Error::other("all"))?;
+        assert!(all.clone().resume_glaux(3).is_none());
+        assert!(Route::pending(3).resume_glaux(4).is_none());
+        let custom = all.with_module_route(3, true, true);
+        assert!(custom.glaux_paused());
+        save(&path, &custom)?;
+        let resumed = load(&path).resume_glaux(4).ok_or_else(|| io::Error::other("resume"))?;
+        assert_eq!(resumed.route_profile, RouteProfile::Custom);
+        assert!(resumed.board_direct() && resumed.exchange_forced_tor());
+        assert!(resumed.sync_over_tor && !resumed.nostr_direct());
+        save(&path, &resumed)?;
+        assert!(!load(&path).glaux_paused());
+        assert!(resumed.resume_glaux(5).is_none());
         Ok(())
     }
 

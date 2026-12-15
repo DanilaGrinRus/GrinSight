@@ -16,6 +16,8 @@ export global ChatRequests {
     in-out property <bool> busy;
     in-out property <bool> failed;
     in-out property <bool> ready;
+    in-out property <bool> quota-unavailable;
+    pure callback valid-sender(string) -> bool;
     in-out property <string> mode;
     in-out property <string> epoch;
     in-out property <string> card-code;
@@ -51,7 +53,7 @@ export global ChatRequests {
     pure callback valid-limit(string) -> bool;
     callback save-limit(string, bool);
     public function edit-limit() {
-        if root.ready && root.mode == "card" && root.epoch != "" && !root.busy && !root.open {
+        if !root.quota-unavailable && root.ready && root.mode == "card" && root.epoch != "" && !root.busy && !root.open {
             root.failed = false;
             root.edit-epoch = root.epoch;
             root.open = true;

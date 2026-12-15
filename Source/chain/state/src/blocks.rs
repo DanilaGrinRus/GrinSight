@@ -14,6 +14,7 @@
 //! block arrived and cannot have changed without the roots changing.
 //! If a coinbase spend lacks its maturity header, opening fails without
 //! shortening the file.
+mod audit;
 use crate::advance::{Applied, Check, Live, Maturity, Rejected};
 use crate::archive::State;
 use grin_core::core::hash::{Hash, Hashed, HashWriter};
@@ -94,6 +95,12 @@ fn record_digest(bytes: &[u8]) -> io::Result<Hash> {
 
 /// The state and the file of the blocks that led to it.
 pub struct Blocks {
+    // Only already verified candidate heights (pending and two local slots).
+    // Never load these maps from disk as evidence. Replay rebuilds each map
+    // from the archive and blocks, even beyond the bounded undo horizon.
+    range_heights: [Option<u64>; 3],
+    range_maps: Vec<(BlockHeader, crate::Bitmap)>,
+    audit: Option<audit::Audit>,
     file: File,
     live: Live,
     /// Positions and digests rebuilt from verified records after every open.
@@ -178,6 +185,30 @@ impl Blocks {
         over: bool,
         verified: impl Fn(u64) -> io::Result<Option<BlockHeader>>,
     ) -> Result<(Blocks, Reopened), BlocksError> {
+        Self::open_checking(dir, state, over, verified, None)
+    }
+
+    /// Rebuild the global sums from the authenticated archive when requested.
+    /// No saved result is imported, even if this generation has been opened before.
+    pub fn open_checking(
+        dir: &Path,
+        state: impl FnOnce() -> Result<State, BlocksError>,
+        over: bool,
+        verified: impl Fn(u64) -> io::Result<Option<BlockHeader>>,
+        workers: Option<usize>,
+    ) -> Result<(Blocks, Reopened), BlocksError> {
+        Self::open_with_ranges(dir, state, over, verified, workers, [None; 3])
+    }
+
+    /// Same validations as open_checking, retaining at most three boundary maps.
+    pub fn open_with_ranges(
+        dir: &Path,
+        state: impl FnOnce() -> Result<State, BlocksError>,
+        over: bool,
+        verified: impl Fn(u64) -> io::Result<Option<BlockHeader>>,
+        workers: Option<usize>,
+        range_heights: [Option<u64>; 3],
+    ) -> Result<(Blocks, Reopened), BlocksError> {
         std::fs::create_dir_all(dir).map_err(BlocksError::Io)?;
         let mut file = OpenOptions::new()
             .read(true)
@@ -207,12 +238,16 @@ impl Blocks {
             }
         };
         let mut blocks = Blocks {
+            range_heights,
+            range_maps: Vec::new(),
+            audit: workers.map(|n|audit::Audit::start(&state,n)),
             file,
             base: state.header.clone(),
             live: Live::new(state).ok_or(BlocksError::State)?,
             records: Vec::new(),
             unsynced: 0,
         };
+        blocks.capture_range();
         if fresh {
             blocks.file.set_len(0).map_err(BlocksError::Io)?;
             blocks.file.seek(SeekFrom::Start(0)).map_err(BlocksError::Io)?;
@@ -234,6 +269,18 @@ impl Blocks {
     /// Length of the file up to the last whole block.
     fn len(&self) -> u64 {
         self.records.last().map(|record| record.end).unwrap_or(START_LEN)
+    }
+
+    fn capture_range(&mut self) {
+        let h = self.live.header();
+        if self.range_heights.contains(&Some(h.height)) {
+            self.range_maps.push((h.clone(), self.live.bitmap().clone()));
+        }
+    }
+
+    /// A captured map is specific to this generation and the entire header.
+    pub fn range_bitmap(&self, header: &BlockHeader) -> Option<&crate::Bitmap> {
+        self.range_maps.iter().find(|(h, _)| h == header).map(|(_, map)| map)
     }
 
     fn replay(&mut self, verified: impl Fn(u64) -> io::Result<Option<BlockHeader>>) -> Result<(), BlocksError> {
@@ -260,11 +307,12 @@ impl Blocks {
             // The block was checked when it arrived. Check the current
             // state and roots again before exposing this record.
             let maturity = Maturity::try_at(next, &verified).map_err(BlocksError::Io)?;
-            match self.live.apply(&block, &header, Check::Kept, maturity) {
+            match self.live.apply(&block, &header, Check::Arrived, maturity) {
                 Ok(_) => {}
                 Err(Rejected::MaturityUnknown) => return Err(BlocksError::MaturityUnknown(next)),
                 Err(_) => return Ok(()),
             }
+            self.capture_range();
             self.live.forget_before(UNDO_KEPT);
             self.records.push(Record {
                 end: self.len().saturating_add(4).saturating_add(u64::from(length)),
@@ -332,7 +380,7 @@ impl Blocks {
             let block = other.read(next).map_err(AddError::Io)?.ok_or(AddError::Rejected(Rejected::NotNext))?;
             let header = verified(next).map_err(AddError::Io)?.ok_or(AddError::Rejected(Rejected::NotNext))?;
             let maturity = Maturity::try_at(next, &verified).map_err(AddError::Io)?;
-            self.add_under(&block, &header, Check::Kept, maturity)?;
+            self.add_under(&block, &header, Check::Arrived, maturity)?;
         }
         Ok(self.live.header() == other.live.header())
     }
@@ -366,6 +414,7 @@ impl Blocks {
         let applied = self.live.apply(block, verified, check, maturity).map_err(AddError::Rejected)?;
         match self.write(block, File::sync_data) {
             Ok(()) => {
+                self.capture_range();
                 self.live.forget_before(UNDO_KEPT);
                 Ok(applied)
             }
@@ -408,6 +457,9 @@ impl Blocks {
         self.sync_with(File::sync_data)
     }
 
+    /// The last journal update has passed the regular batched disk barrier.
+    pub fn durable(&self) -> bool { self.unsynced == 0 }
+
     fn sync_with(&mut self, sync_data: impl FnOnce(&File) -> io::Result<()>) -> io::Result<()> {
         if self.unsynced == 0 {
             return Ok(());
@@ -436,6 +488,8 @@ impl Blocks {
         let target = self.records.iter().rev().nth(1).map_or(START_LEN, |record| record.end);
         self.file.set_len(target)?;
         self.live.undo();
+        self.range_maps.retain(|(h, _)| h.height <= self.live.header().height);
+        if let Some(audit) = &mut self.audit { audit.rewind(); }
         self.records.pop();
         self.unsynced = self.unsynced.max(1);
         self.sync_with(sync_data)?;
@@ -450,6 +504,40 @@ mod write_tests {
     use crate::mmr::Builder;
     use crate::testkit::Temp;
     use grin_chain::txhashset::BitmapAccumulator;
+
+    #[test]
+    fn range_map_survives_undo_eviction_and_rebuild_but_not_rewind() -> Result<(), String> {
+        let source = crate::testkit::Source::thin(40);
+        let dir = Temp::new("blocks-range-map");
+        let header = |height: u64| source.blocks.get(usize::try_from(height).ok()?).map(|b| b.header.clone());
+        let open = || Blocks::open_with_ranges(
+            &dir.0, || Ok(source.collect()), false, |h| Ok(header(h)),
+            None, [Some(20), Some(21), Some(21)],
+        ).map_err(|e| format!("{e:?}"));
+        let first = header(21).ok_or("missing block")?;
+        let (mut blocks, _) = open()?;
+        for height in 21..=23 {
+            let block = source.blocks.get(height).ok_or("body")?;
+            blocks.add(block, &block.header, Maturity::at(block.header.height, header))
+                .map_err(|e| format!("{e:?}"))?;
+        }
+        blocks.sync().map_err(|e| e.to_string())?;
+        let expected = blocks.live.bitmap_at(21).ok_or("missing bitmap")?;
+        blocks.live.forget_before(1);
+        assert!(blocks.live.bitmap_at(21).is_none());
+        assert_eq!(blocks.range_maps.len(), 2);
+        assert_eq!(blocks.range_bitmap(&first), Some(&expected));
+        drop(blocks);
+        let (mut replay, status) = open()?;
+        assert_eq!(status.kept, 3);
+        assert_eq!(replay.range_bitmap(&first), Some(&expected));
+        for _ in 0..3 {
+            assert!(replay.back().map_err(|e| e.to_string())?);
+        }
+        assert!(replay.range_bitmap(&first).is_none());
+        assert_eq!(replay.range_maps.len(), 1);
+        Ok(())
+    }
 
     #[test]
     fn rewind_keeps_a_failed_truncation_pending_until_it_is_durable() -> Result<(), String> {

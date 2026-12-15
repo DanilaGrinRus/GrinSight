@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs, UdpSocket};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -35,6 +35,9 @@ const BEAT: Duration = Duration::from_millis(250);
 pub(crate) const MAX_SESSIONS: usize = 4;
 const STUN_COOKIE: [u8; 4] = [0x21, 0x12, 0xa4, 0x42];
 const STUN_WAIT: Duration = Duration::from_millis(1500);
+const STUN_BUDGET: Duration = Duration::from_secs(12);
+const DNS_BUDGET: Duration = Duration::from_secs(2);
+const DNS_POLL: Duration = Duration::from_millis(50);
 /// Public STUN servers used when the owner names none.
 pub(crate) const DEFAULT_STUN: [&str; 3] =
     ["stun.cloudflare.com:3478", "stun.l.google.com:19302", "stun1.l.google.com:19302"];
@@ -69,10 +72,67 @@ fn timed_out() -> io::Error {
     io::Error::new(io::ErrorKind::TimedOut, "GlauxMail punched path timed out")
 }
 
+// The OS lookup itself cannot be cancelled. A late result owns neither
+// the hub nor a socket, and at most two lookups may survive a mode change.
+static RESOLVING: AtomicUsize = AtomicUsize::new(0);
+struct LookupPermit;
+
+impl LookupPermit {
+    fn acquire() -> Option<Self> {
+        let mut n = RESOLVING.load(Ordering::Acquire);
+        while n < 2 {
+            match RESOLVING.compare_exchange_weak(n, n + 1, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => return Some(Self),
+                Err(current) => n = current,
+            }
+        }
+        None
+    }
+}
+
+impl Drop for LookupPermit {
+    fn drop(&mut self) {
+        RESOLVING.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+fn resolve_stun(
+    name: &str, closing: &Arc<AtomicBool>, deadline: Instant,
+    resolve: impl FnOnce(String) -> Option<SocketAddr> + Send + 'static,
+) -> Option<SocketAddr> {
+    if closing.load(Ordering::Acquire) || Instant::now() >= deadline {
+        return None;
+    }
+    if let Ok(address) = name.parse::<SocketAddr>() {
+        return address.is_ipv4().then_some(address);
+    }
+    let permit = LookupPermit::acquire()?;
+    let deadline = deadline.min(Instant::now().checked_add(DNS_BUDGET)?);
+    let name = name.to_owned();
+    let stop = closing.clone();
+    let (tx, rx) = mpsc::sync_channel(1);
+    thread::Builder::new().name("glauxmail-stun-dns".into()).spawn(move || {
+        let _permit = permit;
+        if !stop.load(Ordering::Acquire) && Instant::now() < deadline {
+            let _ = tx.send(resolve(name));
+        }
+    }).ok()?;
+    while !closing.load(Ordering::Acquire) {
+        let left = deadline.checked_duration_since(Instant::now())?;
+        match rx.recv_timeout(left.min(DNS_POLL)) {
+            Ok(address) if !closing.load(Ordering::Acquire) => return address,
+            Err(RecvTimeoutError::Timeout) => {}
+            _ => return None,
+        }
+    }
+    None
+}
+
 impl Hub {
     pub(crate) fn open(port: u16) -> io::Result<Self> {
         let socket = Arc::new(UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))?);
         socket.set_read_timeout(Some(Duration::from_millis(200)))?;
+        socket.set_write_timeout(Some(Duration::from_millis(200)))?;
         let table = Arc::new(Mutex::new(Table::default()));
         let closing = Arc::new(AtomicBool::new(false));
         let (reader, routes, stop) = (Arc::clone(&socket), Arc::clone(&table), Arc::clone(&closing));
@@ -135,16 +195,16 @@ impl Hub {
 
     /// This wallet's outside UDP address, as the first answering server sees it.
     pub(crate) fn outside(&self, servers: &[String]) -> Option<SocketAddr> {
-        servers.iter().find_map(|server| {
-            if self.closing.load(Ordering::Acquire) {
-                return None;
-            }
-            let address = server.to_socket_addrs().ok()?.find(SocketAddr::is_ipv4)?;
-            self.ask_stun(address)
+        let deadline = Instant::now().checked_add(STUN_BUDGET)?;
+        servers.iter().take(3).find_map(|server| {
+            let address = resolve_stun(server, &self.closing, deadline, |name| {
+                name.to_socket_addrs().ok()?.find(SocketAddr::is_ipv4)
+            })?;
+            self.ask_stun(address, deadline)
         })
     }
 
-    fn ask_stun(&self, server: SocketAddr) -> Option<SocketAddr> {
+    fn ask_stun(&self, server: SocketAddr, deadline: Instant) -> Option<SocketAddr> {
         let mut transaction = [0u8; 12];
         getrandom::getrandom(&mut transaction).ok()?;
         let (answer, answers) = mpsc::channel();
@@ -161,12 +221,16 @@ impl Hub {
         let mut found = None;
         for _ in 0..2 {
             let sent = self.table.lock().is_ok_and(|table| {
-                table.stun.contains_key(&transaction) && self.socket.send_to(&request, server).is_ok()
+                table.stun.contains_key(&transaction)
+                    && !self.closing.load(Ordering::Acquire)
+                    && Instant::now() < deadline
+                    && self.socket.send_to(&request, server).is_ok()
             });
             if !sent {
                 break;
             }
-            if let Ok(address) = answers.recv_timeout(STUN_WAIT) {
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else { break };
+            if let Ok(address) = answers.recv_timeout(left.min(STUN_WAIT)) {
                 found = Some(address);
                 break;
             }
@@ -347,11 +411,24 @@ impl Session {
 
     /// Probe until the other side's probe comes in, which opens both NATs.
     pub(crate) fn punch(&mut self, deadline: Instant) -> io::Result<()> {
+        self.punch_current(deadline, &AtomicBool::new(false))
+    }
+
+    pub(crate) fn punch_current(&mut self, deadline: Instant, revoked: &AtomicBool) -> io::Result<()> {
+        let send_probe = |path: &Self| -> io::Result<()> {
+            let peer = path.peer.ok_or_else(bad)?;
+            let table = path.table.lock().map_err(|_| bad())?;
+            if !table.sessions.contains_key(&path.id) || revoked.load(Ordering::Acquire) {
+                return Err(io::ErrorKind::ConnectionAborted.into());
+            }
+            path.socket.send_to(&packet(&path.id, PROBE, 0, 0, 0, &[]), peer)?;
+            Ok(())
+        };
         while !self.heard() {
             if Instant::now() >= deadline {
                 return Err(timed_out());
             }
-            self.put(&packet(&self.id, PROBE, 0, 0, 0, &[]));
+            send_probe(self)?;
             match self.packets.recv_timeout(BEAT) {
                 Ok(bytes) => self.take(&bytes),
                 Err(RecvTimeoutError::Timeout) => {}
@@ -359,8 +436,7 @@ impl Session {
             }
         }
         // One more probe so the other side hears this one too.
-        self.put(&packet(&self.id, PROBE, 0, 0, 0, &[]));
-        Ok(())
+        send_probe(self)
     }
 
     /// Send a whole message; repeats of lost pieces go out while waiting.
@@ -521,6 +597,54 @@ mod tests {
         };
         let (pa, pb) = (at(&a)?, at(&b)?);
         Ok((a, b, pa, pb))
+    }
+
+    #[test]
+    fn a_blocked_resolver_cannot_hold_the_hub_or_start_another_request() -> TestResult {
+        let hub = Hub::open(0).checked()?;
+        let stop = hub.closing.clone();
+        let (entered, started) = mpsc::sync_channel(1);
+        let (release, wait) = mpsc::sync_channel(1);
+        let (done, finished) = mpsc::sync_channel(1);
+        let end = Instant::now().checked_add(Duration::from_secs(5)).checked()?;
+        let worker = thread::spawn(move || {
+            let value = resolve_stun("lookup.invalid:3478", &stop, end, move |_| {
+                let _ = entered.send(());
+                let _ = wait.recv_timeout(Duration::from_secs(4));
+                Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 3478)))
+            });
+            let _ = done.send(value);
+        });
+        started.recv_timeout(Duration::from_secs(1)).checked()?;
+        hub.close_sessions();
+        assert!(finished.recv_timeout(Duration::from_secs(1)).checked()?.is_none());
+        release.send(()).checked()?;
+        worker.join().map_err(|_| "resolver waiter")?;
+        let (tx, rx) = mpsc::channel();
+        assert!(resolve_stun("next.invalid:3478", &hub.closing, end, move |_| {
+            let _ = tx.send(());
+            None
+        }).is_none());
+        assert!(rx.try_recv().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_revoked_path_stops_probing() -> TestResult {
+        let hub = Hub::open(0).checked()?;
+        let remote = UdpSocket::bind("127.0.0.1:0").checked()?;
+        remote.set_read_timeout(Some(Duration::from_secs(2))).checked()?;
+        let mut session = hub.admit([5; 16], Some(remote.local_addr().checked()?)).checked()?;
+        let revoked = Arc::new(AtomicBool::new(false));
+        let signal = revoked.clone();
+        let end = Instant::now().checked_add(Duration::from_secs(3)).checked()?;
+        let worker = thread::spawn(move || session.punch_current(end, &signal));
+        remote.recv_from(&mut [0; 64]).checked()?;
+        revoked.store(true, Ordering::Release);
+        assert!(matches!(worker.join().map_err(|_| "probe worker")?, Err(e) if e.kind() == io::ErrorKind::ConnectionAborted));
+        remote.set_nonblocking(true).checked()?;
+        assert!(remote.recv_from(&mut [0; 64]).is_err());
+        Ok(())
     }
 
     #[test]

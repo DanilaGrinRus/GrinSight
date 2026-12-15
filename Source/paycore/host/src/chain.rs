@@ -145,7 +145,9 @@ impl TorSet {
         self.temporary_sync.lock().ok().and_then(|end| *end).is_some_and(|end| end > std::time::Instant::now())
     }
 
-    pub(crate) fn set_temporary_sync(&self, allow: bool) {
+    /// Return whether a lease was installed or removed, including a stale
+    /// deadline whose chain worker may still be running.
+    pub(crate) fn set_temporary_sync(&self, allow: bool) -> bool {
         let allow = allow && self.way() == Some(Way::Pending);
         // The UI can disappear while Android keeps the service alive.
         let mut end = self.temporary_sync.lock().unwrap_or_else(|e| e.into_inner());
@@ -155,6 +157,7 @@ impl TorSet {
             self.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
+        was_allowed != allow
     }
 
     /// Only an explicit heartbeat from the running check may extend a live
@@ -612,6 +615,21 @@ impl ChainFeed for HostChain {
         }
     }
     fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
+        if serde_json::from_str::<serde_json::Value>(request)
+            .is_ok_and(|v| v.get("action").and_then(serde_json::Value::as_str) == Some("tx_observation"))
+        {
+            // This optional report must never start or reconnect a worker,
+            // apply a Tor change or consult a worker from the previous route.
+            let route = &self.launcher.tor_off;
+            if route.payments_allowed() && route.chain_turn() == self.turn
+                && (route.way().is_some() || tor_is_off(route) == self.told_off)
+            {
+                if let Stage::Ready(chain) = &mut self.stage {
+                    return chain.checkpoint_control(request);
+                }
+            }
+            return Err(NO_CHAIN_NOW.into());
+        }
         if !self.launcher.tor_off.payments_allowed()
             && request != r#"{"action":"old_search_committed"}"#
             && !temporary_sync_report(request)
@@ -753,9 +771,17 @@ fn payment_state(status: &Status) -> ChainState {
 }
 
 impl ChainView for Link {
+    fn draft_allowed(&self) -> bool {
+        // A missing quorum can delay signing while a checked local wallet
+        // still prepares a manual draft. No such allowance for unverified history.
+        self.now().is_some_and(|status| !status.provisional
+            && matches!(status.level, Level::AtTip | Level::Behind))
+    }
     fn unattended_receive_allowed(&self) -> bool {
         if !self.payments_allowed() { return false; }
-        match self.now().map(|s| s.level) {
+        let status = self.now();
+        if status.as_ref().is_some_and(|s| s.provisional) { return false; }
+        match status.map(|s| s.level) {
             Some(Level::WaypointConflict) => return false,
             Some(Level::AtTip | Level::Behind) => return true,
             Some(Level::Unknown) | None => {}
@@ -974,6 +1000,30 @@ mod tests {
     }
 
     #[test]
+    fn tx_observation_never_restarts_a_worker_or_changes_routes() -> TestResult {
+        let root = tempfile::tempdir().checked()?;
+        let mut launcher = inside(3);
+        launcher.inside = Some(|config, timeout| serve_inside(config, timeout, |_| Ok(Fixed), || {}));
+        launcher.data_dir = root.path().to_string_lossy().to_string();
+        launcher.retry = Duration::ZERO;
+        let report = SharedChainReport::default();
+        let mut link = Link::start(launcher, report.clone());
+        let request = serde_json::json!({"action":"tx_observation","kernel":"09".repeat(33)}).to_string();
+        assert!(until(|| Ok(link.status().is_some()))?);
+        assert_eq!(link.checkpoint_control(&request), Ok(request.clone()));
+        let starts = report.lock().checked()?.starts;
+        let mut worker = link.0.borrow_mut();
+        let turn = worker.turn;
+        worker.turn = turn.wrapping_add(1);
+        assert_eq!(worker.checkpoint_control(&request), Err(NO_CHAIN_NOW.into()));
+        worker.turn = turn;
+        worker.stage = Stage::Down(Instant::now());
+        assert_eq!(worker.checkpoint_control(&request), Err(NO_CHAIN_NOW.into()));
+        assert_eq!(report.lock().checked()?.starts, starts);
+        Ok(())
+    }
+
+    #[test]
     fn temporary_sync_allows_reports_but_not_peer_or_checkpoint_changes() -> TestResult {
         fn fixed(config: &Config, timeout: Duration) -> Result<Starting, String> {
             serve_inside(config, timeout, |_| Ok(Fixed), || {})
@@ -1000,6 +1050,7 @@ mod tests {
             assert_eq!(link.checkpoint_control(report), Ok(report.to_string()));
         }
         for denied in [
+            r#"{"action":"tx_observation","kernel":"09"}"#,
             r#"{"action":"peers","replace":true,"min_kib":32,"max_ms":350}"#,
             r#"{"action":"peers","replace":false,"onions":""}"#,
             r#"{"action":"peers","replace":false,"onions":null}"#,

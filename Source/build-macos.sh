@@ -47,13 +47,20 @@ export RUSTUP_TOOLCHAIN=$TOOLCHAIN
 # lock files.
 disabled_cfgs=()
 restore_configs() {
+  ((${#disabled_cfgs[@]})) || return 0
   for cfg in "${disabled_cfgs[@]}"; do mv "$cfg.offline-set-missing" "$cfg"; done
 }
 trap restore_configs EXIT
-for cfg in .cargo/config.toml ui/.cargo/config.toml transport/*/.cargo/config.toml; do
+for cfg in .cargo/config.toml ui/.cargo/config.toml transport/*/.cargo/config.toml transport/.cargo/config.toml; do
   [ -f "$cfg" ] || continue
-  dir=$(sed -n 's/^directory *= *"\(.*\)"/\1/p' "$cfg" | head -1)
-  base=$(dirname "$(dirname "$cfg")")
+  # Transport children enable offline mode but inherit their directory.
+  # Inspect all children before moving the shared file.
+  source_cfg=$cfg
+  if [[ "$cfg" == transport/*/.cargo/config.toml ]] && grep -q '^replace-with *= *"nostr-vendored-sources"' "$cfg"; then
+    source_cfg=transport/.cargo/config.toml
+  fi
+  dir=$(sed -n 's/^directory *= *"\(.*\)"/\1/p' "$source_cfg" | head -1)
+  base=$(dirname "$(dirname "$source_cfg")")
   if [ -n "$dir" ] && [ ! -d "$base/$dir" ]; then
     [ ! -e "$cfg.offline-set-missing" ] || { say "leftover backup at $cfg.offline-set-missing"; exit 1; }
     say "no $base/$dir: $cfg set aside for this build"

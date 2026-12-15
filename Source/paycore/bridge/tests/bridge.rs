@@ -406,6 +406,16 @@ fn priced_prepare_refuses_a_stale_fee_before_holding_any_more_outputs() -> TestR
 
 #[test]
 fn a_signed_payment_without_change_gets_a_current_historical_confirmation() -> TestResult {
+    check_archive_publication(false, false)
+}
+
+#[test]
+fn reanchor_waits_for_the_archive_before_publishing_or_changing_route() -> TestResult {
+    check_archive_publication(true, false)?;
+    check_archive_publication(true, true)
+}
+
+fn check_archive_publication(reanchor: bool, unspent: bool) -> TestResult {
     use fly_paycore_bridge::chain_port::{
         kernel::{Action, Answer, Cursor, Leaf, Query, AUTOMATIC_BYTES},
         ChainFeed, OldOutputs, Posted, Status, Step, Tip, Unknown,
@@ -413,6 +423,9 @@ fn a_signed_payment_without_change_gets_a_current_historical_confirmation() -> T
 
     struct KernelFeed {
         tip: Tip,
+        reanchor: bool,
+        unavailable_once: bool,
+        live: Vec<fly_paycore_bridge::chain_port::OutputFact>,
         excess: [u8; 33],
         queries: Rc<RefCell<Vec<Query>>>,
         pending: Option<Query>,
@@ -421,13 +434,15 @@ fn a_signed_payment_without_change_gets_a_current_historical_confirmation() -> T
     impl ChainFeed for KernelFeed {
         fn status(&mut self) -> Option<Status> { None }
         fn next(&mut self, at: Option<Tip>) -> Result<Step, Unknown> {
-            Ok(if at == Some(self.tip) { Step::Nothing } else { Step::ReanchorExtending(self.tip) })
+            Ok(if at == Some(self.tip) { Step::Nothing } else if self.reanchor {
+                Step::Reanchor(self.tip)
+            } else { Step::ReanchorExtending(self.tip) })
         }
         fn post(&mut self, _: &[u8]) -> Posted { Posted::Unknown }
         fn old_outputs(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
-            if piece != 0 { return Err(Unknown) }
+            if piece != 0 || std::mem::take(&mut self.unavailable_once) { return Err(Unknown) }
             Ok(OldOutputs {
-                outputs: Vec::new(), bare: false, at: self.tip, before: self.tip.height,
+                outputs: self.live.clone(), bare: false, at: self.tip, before: self.tip.height,
                 next: None, pieces: 1,
             })
         }
@@ -456,7 +471,7 @@ fn a_signed_payment_without_change_gets_a_current_historical_confirmation() -> T
         }
     }
 
-    let (mut a, mut b, _) = pair()?;
+    let (mut a, mut b, mut chain) = pair()?;
     let input_value = 5u64.saturating_mul(GRIN);
     let input = fee_fixture_input(&mut a, input_value)?;
     let amount = input_value.checked_sub(grin_core::libtx::tx_fee(1, 1, 1)).checked()?;
@@ -466,16 +481,54 @@ fn a_signed_payment_without_change_gets_a_current_historical_confirmation() -> T
     let s2 = rpc(&mut b, "paycore.receive.draft", json!({"slate": p.get("slate")}))?.checked()?;
     let finalized = rpc(&mut a, "paycore.send.finalize", json!({"op": op_field, "slate": s2.get("slate")}))?.checked()?;
     let tx = unhex(finalized.get("tx").and_then(Value::as_str).checked()?)?;
+    if reanchor {
+        chain.mine(&tx, &mut [&mut a, &mut b])?;
+        assert!(a.b.core().send_kernel_height(&op).is_some());
+    }
+    let signed = tx.clone();
     let tx: Transaction = ser::deserialize(&mut tx.as_slice(), ser::ProtocolVersion::local(), ser::DeserializationMode::default()).checked()?;
     assert_eq!(tx.outputs().len(), 1, "the sender must have no change");
 
     let tip = Tip { height: 40, hash: [0x40; 32] };
     let queries = Rc::new(RefCell::new(Vec::new()));
+    let mut live = Vec::new();
+    if unspent {
+        let k = kc(1)?;
+        let key = KeyPath::Legacy { account: 0, index: 0 }.to_identifier();
+        let switch = SwitchCommitmentType::Regular;
+        let commit = k.commit(input_value, &key, switch).checked()?;
+        let proof = proof::create(&k, &ProofBuilder::new(&k), input_value, &key, switch, commit, None).checked()?;
+        live.push(fly_paycore_bridge::chain_port::OutputFact {
+            commit: commit.0, proof: proof.proof.get(..proof.plen).checked()?.to_vec(), pos: 1, coinbase: false,
+        });
+    }
     a.b.set_chain_feed(Box::new(KernelFeed {
+        reanchor, unavailable_once: reanchor, live,
         tip, excess: a.b.core().send_result(&op).checked()?.excess, queries: queries.clone(), pending: None,
     }));
     *a.selected.borrow_mut() = Some((tip.height, tip.hash));
+    let assert_blocked = |wallet: &mut Wallet| -> TestResult {
+        rpc(wallet, "paycore.send.pump", json!({}))?.checked()?;
+        assert!(rpc(wallet, "paycore.send.broadcast", json!({"op": op_field, "direct": true}))?.is_err());
+        assert!(!wallet.b.core().send_direct(&op));
+        assert!(wallet.posted.borrow().is_empty());
+        Ok(())
+    };
+    if reanchor {
+        rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
+        assert!(a.b.core().old_search_running());
+        assert_eq!(a.b.core().send_kernel_height(&op), None);
+        assert_blocked(&mut a)?;
+    }
     let yielded = rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
+    assert!(!a.b.core().old_search_running());
+    if unspent {
+        rpc(&mut a, "paycore.send.pump", json!({}))?.checked()?;
+        assert_eq!(*a.posted.borrow(), vec![signed.clone()]);
+        rpc(&mut a, "paycore.send.broadcast", json!({"op": op_field}))?.checked()?;
+        assert_eq!(*a.posted.borrow(), vec![signed; 2]);
+        return Ok(());
+    }
     assert_eq!(yielded.get("more").and_then(Value::as_bool), Some(true));
     assert!(queries.borrow().is_empty());
     rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
@@ -486,6 +539,7 @@ fn a_signed_payment_without_change_gets_a_current_historical_confirmation() -> T
     assert_eq!(row.get("kernel_history_bytes").and_then(Value::as_u64), Some(AUTOMATIC_BYTES.saturating_add(1)));
     rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
     assert_eq!(queries.borrow().len(), 1, "awaits explicit consent");
+    assert_blocked(&mut a)?;
     rpc(&mut a, "paycore.history.download_kernel", json!({"op": op_field, "bytes": AUTOMATIC_BYTES.saturating_add(1)}))?.checked()?;
     rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
     rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
@@ -495,8 +549,7 @@ fn a_signed_payment_without_change_gets_a_current_historical_confirmation() -> T
     assert_eq!(status.get("kernel_height").and_then(Value::as_u64), Some(17));
     assert_eq!(status.get("kernel_from_history").and_then(Value::as_bool), Some(true));
     assert_eq!(a.b.core().send_kernel_height(&op), None, "journal keeps its existing format");
-    rpc(&mut a, "paycore.send.pump", json!({}))?.checked()?;
-    assert!(a.posted.borrow().is_empty());
+    assert_blocked(&mut a)?;
 
     *a.selected.borrow_mut() = Some((tip.height, [0x41; 32]));
     let status = rpc(&mut a, "paycore.send.status", json!({"op": op_field}))?.checked()?;
@@ -1294,6 +1347,24 @@ fn a_signed_send_cannot_be_recalled_or_replaced_while_unconfirmed() -> TestResul
     Ok(())
 }
 
+#[test]
+fn collecting_without_a_receive_slot_cancels_only_the_unsigned_self_payment() -> TestResult {
+    let (mut a, _b, _chain) = pair()?;
+    for _ in 0..fly_paycore_wallet::MAX_OPEN_DRAFTS {
+        rpc(&mut a, "paycore.invoice.issue", json!({"amount": GRIN}))?.checked()?;
+    }
+    let quote = rpc(&mut a, "paycore.outputs.collect", json!({"plan": true}))?.checked()?;
+    let signatures = a.b.core().signatures_made();
+    let err = rpc(&mut a, "paycore.outputs.collect", json!({"quote": quote}))?.checked_error()?;
+    assert_eq!(kind(&err)?, "collect_cancelled");
+    assert_eq!(a.b.core().signatures_made(), signatures);
+    assert_eq!(rpc(&mut a, "paycore.balance", json!({}))?.checked()?.get("reserved"), Some(&json!("0")));
+    assert!(a.posted.borrow().is_empty());
+    let again = rpc(&mut a, "paycore.outputs.collect", json!({"plan": true}))?.checked()?;
+    assert_eq!(again, quote);
+    Ok(())
+}
+
 /// K196: whatever fails while outputs are being collected, they are not
 /// left held by something the owner cannot see: either nothing holds them,
 /// or the history has the payment, to be finished or cancelled like any
@@ -1384,6 +1455,10 @@ fn finished_transactions_are_handed_to_the_chain_layer() -> TestResult {
     assert_eq!(pump(&mut a)?, json!([]));
     assert!(a.posted.borrow().is_empty());
 
+    // A stale manual window cannot bypass the pump's catch-up gate.
+    assert_eq!(kind(&rpc(&mut a, "paycore.send.broadcast", json!({"op":op1, "direct":true}))?.checked_error()?)?, "refused");
+    assert!(a.posted.borrow().is_empty());
+
     // at the tip: handed over, and the outcome reported and written
     *tip.borrow_mut() = true;
     rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
@@ -1434,6 +1509,8 @@ fn finished_transactions_are_handed_to_the_chain_layer() -> TestResult {
     // in the chain: no more
     chain.mine(&tx1, &mut [&mut a, &mut b])?;
     a.posted.borrow_mut().clear();
+    assert_eq!(kind(&rpc(&mut a, "paycore.send.broadcast", json!({"op":op1}))?.checked_error()?)?, "refused");
+    assert!(a.posted.borrow().is_empty());
     for _ in 0..3 {
         pump(&mut a)?;
     }

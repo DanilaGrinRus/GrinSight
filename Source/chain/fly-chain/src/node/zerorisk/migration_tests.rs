@@ -1,0 +1,309 @@
+//! Offline profile migrations. Real proofs, isolated stores, no wallet data.
+use super::*;
+use std::io::{Read, Seek, SeekFrom, Write};
+
+const FIRST: &[u8] = include_bytes!("../GrinSight-Mainnet-4134220.gsz");
+const NOW: u64 = 2_000_000_000;
+
+#[test]
+fn user_choice_survives_one_shot_import_and_restart() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let input = dir.path().join(INPUT);
+    fs::write(&input, FIRST)?;
+    for _ in 0..2 {
+        let imported = GpuPoint::open(dir.path(), Net::Main, NOW);
+        assert_eq!(
+            imported.anchor().unwrap().base_point().tip().height,
+            4_134_220
+        );
+        assert!(!imported.pair_required());
+        assert!(imported.pair().is_none());
+        if input.exists() {
+            fs::remove_file(&input)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn old_release_waits_for_an_authenticated_intersection() -> io::Result<()> {
+    for m3 in [FIRST, OLD_M3] {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().join(STORE);
+        Store::open(&root)?.install_at(m3, NOW)?;
+        let point = GpuPoint::open(dir.path(), Net::Main, NOW);
+        assert!(point.pair_required());
+        assert!(point.pair().is_none());
+        let old = point.anchor().unwrap();
+        assert!(migrate(dir.path(), old, NOW, |_| true).is_err());
+        assert!(!root.join(PAIRED).exists());
+        assert_eq!(fs::read(root.join("point-a.gspoint"))?, m3);
+        assert_eq!(fs::read(root.join("point-b.gspoint"))?, m3);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_mandatory_pair_never_falls_back_to_an_unpaired_bank() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join(STORE);
+    let open = || GpuPoint::open(dir.path(), Net::Main, NOW);
+    assert!(open().pair().is_some());
+    let legacy = tempfile::tempdir()?;
+    Store::open(legacy.path())?.install_at(FIRST, NOW)?;
+    for name in ["point-a.gspoint", "anchor-a.log"] {
+        fs::copy(legacy.path().join(name), root.join(name))?;
+    }
+    assert!(open().pair().is_some());
+    fs::write(root.join("point-b.gspoint"), b"corrupt")?;
+    assert!(matches!(open(), GpuPoint::Blocked(_)));
+    assert!(dir.path().join(REQUIRED).join(PAIRED).is_dir());
+    Ok(())
+}
+
+fn fixture(name: &str) -> io::Result<fs::File> {
+    let path = std::env::var_os(name).ok_or_else(|| io::Error::other(format!("missing {name}")))?;
+    fs::File::open(path)
+}
+
+// Accept u16-length-prefixed headers from the proof stand or a concatenated
+// sequence of raw Mainnet headers. The production verifier checks every byte.
+fn append_public_frames(
+    journal: &mut fs::File,
+    mut raw: &[u8],
+    mut height: u64,
+    last: u64,
+    selected_cache: bool,
+) -> io::Result<()> {
+    while height <= last {
+        if raw.len() < 249 {
+            return Err(io::Error::other(format!("missing fixture header {height}")));
+        }
+        let framed = raw[..2] != [0, 5];
+        let width = if framed {
+            let w = u16::from_be_bytes(raw[..2].try_into().unwrap()) as usize;
+            raw = &raw[2..];
+            w
+        } else {
+            247 + (42 * usize::from(raw[246])).div_ceil(8)
+        };
+        if !(247..=fly_chain_headers::MAX_HEADER_LEN).contains(&width)
+            || raw.len() < width
+            || raw[2..10] != height.to_be_bytes()
+        {
+            return Err(io::Error::other(format!("bad fixture frame for {height}")));
+        }
+        let width_bytes = if selected_cache {
+            (width as u16).to_le_bytes()
+        } else {
+            (width as u16).to_be_bytes()
+        };
+        journal.write_all(&width_bytes)?;
+        journal.write_all(&raw[..width])?;
+        raw = &raw[width..];
+        height += 1;
+    }
+    journal.sync_all()
+}
+
+fn profile_with_prefix(dir: &Path) -> io::Result<()> {
+    // Read only the final window of the historical prefix, not 4M blocks.
+    let mut prefix = fixture("GRINSIGHT_M3_PREFIX")?;
+    prefix.seek(SeekFrom::Start(
+        prefix.metadata()?.len().saturating_sub(16 << 20),
+    ))?;
+    let mut window = Vec::new();
+    prefix.take(16 << 20).read_to_end(&mut window)?;
+    let first = 4_134_221_u64;
+    let offset = window
+        .windows(10)
+        .position(|frame| frame[..2] == [0, 5] && frame[2..] == first.to_be_bytes())
+        .and_then(|index| index.checked_sub(2))
+        .ok_or_else(|| io::Error::other("prefix lacks first continuation"))?;
+    let root = dir.join(STORE);
+    Store::open(&root)?.install_at(FIRST, NOW)?;
+    let mut journal = fs::OpenOptions::new()
+        .append(true)
+        .open(root.join("anchor-a.log"))?;
+    append_public_frames(&mut journal, &window[offset..], first, 4_144_219, false)
+}
+
+#[test]
+#[ignore = "requires GRINSIGHT_M3_PREFIX with historical public Mainnet headers"]
+fn old_receipts_with_public_prefix() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    profile_with_prefix(dir.path())?;
+    let old = Store::open(&dir.path().join(STORE))?.into_anchor(NOW)?;
+    assert_eq!(old.base_point().tip().height, 4_134_220);
+    assert_eq!(old.point().tip().height, 4_144_219);
+    let fresh = tempfile::tempdir()?;
+    let mut store = Store::open(fresh.path())?;
+    let next = store.stage_pair(OLD_M3, Some(&old), NOW, |_| true)?;
+    let pair = VerifiedPair::bind(next.base_point(), OLD_M5, NOW)?;
+    assert_eq!(old.point().tip(), pair.header());
+    assert_eq!(
+        next.verified_header_at(4_144_219)?.as_ref(),
+        Some(pair.header())
+    );
+    assert!(next.verified_header_at(4_144_218)?.is_none());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires GRINSIGHT_M3_PREFIX + GRINSIGHT_M3_TAIL covering 4144220..4149869"]
+fn public_headers_upgrade_replay_and_restart() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join(STORE);
+    profile_with_prefix(dir.path())?;
+    let mut tail = Vec::new();
+    fixture("GRINSIGHT_M3_TAIL")?
+        .take(16 << 20)
+        .read_to_end(&mut tail)?;
+    let path = root.join("anchor-a.log");
+    let mut journal = fs::OpenOptions::new().append(true).open(&path)?;
+    append_public_frames(&mut journal, &tail, 4_144_220, HEIGHT + 1, false)?;
+    drop(journal);
+    let original = fs::read(&path)?;
+    let mut seen = 0;
+    let interrupted = GpuPoint::load(dir.path(), Net::Main, NOW, &mut true, |height| {
+        if height == HEIGHT + 1 {
+            seen += 1;
+        }
+        seen < 2
+    });
+    assert!(matches!(interrupted, Err(err) if err.kind() == io::ErrorKind::ConnectionAborted));
+    assert_eq!(fs::read(&path)?, original);
+    assert!(!root.join(PAIRED).exists());
+    let mut tip = None;
+    for index in 0..2 {
+        let point = GpuPoint::open(dir.path(), Net::Main, NOW);
+        let anchor = point
+            .anchor()
+            .ok_or_else(|| io::Error::other("upgrade did not reopen"))?;
+        let pair = point.pair().unwrap();
+        assert_eq!(pair.header().height, HEIGHT);
+        assert_eq!(
+            anchor.verified_header_at(HEIGHT)?.as_ref(),
+            Some(pair.header())
+        );
+        assert_eq!(anchor.point().tip().height, HEIGHT + 1);
+        assert_eq!(
+            anchor.verified_header_at(HEIGHT + 1)?.as_ref(),
+            Some(anchor.point().tip())
+        );
+        assert_eq!(
+            tip.get_or_insert_with(|| anchor.point().tip().clone()),
+            anchor.point().tip()
+        );
+        if index == 0 {
+            // A changed timestamp leaves the Grin PoW hash unchanged. The
+            // journal lookup must authenticate the full frame nonetheless.
+            let journal = root.join(PAIRED).join("anchor-a.log");
+            let mut bytes = fs::read(&journal)?;
+            let field = 8 + 64 + 2 + 2 + 8;
+            bytes[field] ^= 1;
+            fs::write(&journal, &bytes)?;
+            assert!(anchor.verified_header_at(HEIGHT + 1).is_err());
+            bytes[field] ^= 1;
+            fs::write(&journal, &bytes)?;
+        }
+        drop(point);
+        fs::write(root.join(PAIRED).join("point-a.gspoint"), b"damaged")?;
+    }
+    fs::write(root.join(PAIRED).join("point-b.gspoint"), b"damaged")?;
+    assert!(matches!(
+        GpuPoint::open(dir.path(), Net::Main, NOW),
+        GpuPoint::Blocked(_)
+    ));
+    assert_eq!(fs::read(&path)?, original);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires GRINSIGHT_M3_TAIL covering 4144220..4149869"]
+fn public_headers_upgrade_during_sync_reuses_only_the_verified_selection() -> io::Result<()> {
+    use super::super::gpu_archive;
+    use fly_chain_headers::chain::FILE_NAME;
+
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join(STORE);
+    Store::open(&root)?.install_at(OLD_M3, NOW)?;
+    let mut gpu = GpuPoint::open(dir.path(), Net::Main, NOW);
+    assert!(gpu.pair_required() && gpu.pair().is_none());
+    let old = gpu.anchor().unwrap();
+    let record = old.verified_start_record().unwrap();
+    let hash: String = old
+        .base_point()
+        .endpoint()
+        .header_hash()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let selected = root.join(format!("selected-{hash}"));
+    let open_chain = || {
+        HeaderChain::open(&selected, Net::Main, &record)
+            .map_err(|e| io::Error::other(format!("open: {e:?}")))
+    };
+    drop(open_chain()?);
+    let mut tail = Vec::new();
+    fixture("GRINSIGHT_M3_TAIL")?
+        .take(16 << 20)
+        .read_to_end(&mut tail)?;
+    let file = selected.join(FILE_NAME);
+    let mut headers = fs::OpenOptions::new().append(true).open(&file)?;
+    append_public_frames(&mut headers, &tail, 4_144_220, HEIGHT + 1, true)?;
+    drop(headers);
+    let (chain, opened) = open_chain()?;
+    assert_eq!(opened.cut_bytes, 0);
+    assert_eq!(chain.tip().height, HEIGHT + 1);
+    for _ in 0..100 {
+        gpu.advance(&chain, NOW);
+        if gpu.ready_for(&chain) {
+            break;
+        }
+    }
+    assert!(gpu.ready_for(&chain), "{}", gpu.report(&chain));
+    assert_eq!(gpu.pair().unwrap().header().height, HEIGHT);
+    drop(chain);
+    drop(gpu);
+
+    let point = GpuPoint::open(dir.path(), Net::Main, NOW);
+    let select = || {
+        let mut settings = super::tests::offline_settings(dir.path());
+        settings.record = fly_chain_headers::baked_point(Net::Main)
+            .unwrap()
+            .record
+            .to_vec();
+        gpu_archive::startup(&mut settings, &point)
+    };
+    assert_eq!(select()?, selected);
+    // Matching folder name alone must never select a foreign or damaged file.
+    let mut damaged = fs::read(&file)?;
+    damaged[24] ^= 1;
+    fs::write(&file, &damaged)?;
+    assert_ne!(select()?, selected);
+    assert_eq!(fs::read(&file)?, damaged);
+    Ok(())
+}
+
+#[test]
+fn rejected_recovery_input_cannot_hide_a_working_pair() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path();
+    let open = || GpuPoint::open(path, Net::Main, NOW);
+    assert!(open().pair().is_some());
+    let input = path.join(INPUT);
+    fs::write(&input, FIRST)?;
+    assert!(open().pair().is_some());
+    fs::File::create(&input)?.set_len(64 << 20)?;
+    assert!(open().pair().is_some());
+    for bank in ["point-a.gspoint", "point-b.gspoint"] {
+        let slot = path.join(STORE).join(bank);
+        assert_eq!(fs::read(&slot)?, RELEASE_RECEIPT);
+        fs::write(slot, b"broken")?;
+    }
+    assert!(matches!(open(), GpuPoint::Blocked(_)));
+    fs::write(input, RELEASE_RECEIPT)?;
+    assert!(open().pair().is_some());
+    Ok(())
+}

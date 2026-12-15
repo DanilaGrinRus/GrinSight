@@ -8,6 +8,7 @@
 //! which the system does in its own time, so a caller that cannot wait
 //! asks on a thread of its own.
 
+pub mod clock;
 use crate::http::{self, Bad};
 use crate::said::{self, NotSaid, Said};
 use crate::source::Source;
@@ -95,11 +96,17 @@ impl Asker {
     /// Asks `source` what its tip is and waits no longer than `within`
     /// once the address of the name is known.
     pub fn ask(&self, source: &Source, within: Duration) -> Result<Answer, Failure> {
-        if self.connector.is_some() {
-            self.ask_at(source, &[], within)
-        } else {
-            self.ask_at(source, &addresses(source), within)
-        }
+        self.ask_at(source, &self.local_addresses(source), within)
+    }
+
+    /// Uses the same name resolution policy as the background tip survey.
+    pub fn ask_header(&self, source: &Source, height: u64, within: Duration) -> Result<Said, Failure> {
+        self.ask_header_at(source, &self.local_addresses(source), height, within)
+    }
+
+    fn local_addresses(&self, source: &Source) -> Vec<SocketAddr> {
+        // A routed connector owns name resolution, even on timeout or refusal.
+        if self.connector.is_some() { Vec::new() } else { addresses(source) }
     }
 
     /// Asks `source` at the given addresses of its name, in their order,
@@ -148,6 +155,12 @@ impl Asker {
         Ok(self.exchange(source, addresses, within, body)?.response.body)
     }
 
+    /// Run the release check after connection and TLS negotiation, before the first HTTP byte.
+    pub fn call_guarded(&self, source: &Source, body: &str, within: Duration,
+        permit: impl FnOnce() -> bool) -> Result<Vec<u8>, Failure> {
+        Ok(self.exchange_guarded(source, &[], within, body, permit)?.response.body)
+    }
+
     fn secure_stream(&self, host: &str, addresses: &[SocketAddr], deadline: Instant)
         -> Result<(StreamOwned<ClientConnection, TcpStream>, SocketAddr), Failure> {
         let name = ServerName::try_from(host.to_owned()).map_err(|_| Failure::Name)?;
@@ -179,6 +192,11 @@ impl Asker {
         within: Duration,
         body: &str,
     ) -> Result<Heard, Failure> {
+        self.exchange_guarded(source, addresses, within, body, || true)
+    }
+
+    fn exchange_guarded(&self, source:&Source, addresses:&[SocketAddr], within:Duration,
+        body:&str, permit:impl FnOnce()->bool) -> Result<Heard, Failure> {
         let deadline = Instant::now().checked_add(within).ok_or(Failure::Late)?;
         let (mut tls, peer) = if let Some(connect) = &self.connector {
             let name = ServerName::try_from(source.host.clone()).map_err(|_| Failure::Name)?;
@@ -189,6 +207,7 @@ impl Asker {
         } else {
             self.secure_stream(&source.host, addresses, deadline)?
         };
+        if !permit() { return Err(Failure::Connect); }
         let request = http::request(&source.host, source.port, &source.path, AGENT, body);
         limit(&tls.sock, deadline)?;
         let sent = Instant::now();
@@ -275,6 +294,11 @@ fn not_said(e: NotSaid) -> Failure {
 /// IPv6 route that leads nowhere is the commoner trouble. Nothing if the
 /// name has no address. The system takes its own time over this.
 pub fn addresses(source: &Source) -> Vec<SocketAddr> {
+    #[cfg(test)]
+    if source.host == "survey-route.invalid" {
+        resolver_test::LOOKUPS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        return Vec::new();
+    }
     let found = (source.host.as_str(), source.port)
         .to_socket_addrs()
         .map(Iterator::collect)
@@ -373,5 +397,42 @@ mod tests {
         assert_eq!(share(minute, 1), minute);
         assert_eq!(share(minute, 0), minute);
         assert_eq!(share(Duration::ZERO, 3), Duration::ZERO);
+    }
+}
+
+#[cfg(test)]
+mod resolver_test {
+    use super::*;
+    use crate::{generation::Generation, point::{ask_all, Asked}, survey::Survey};
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+
+    pub(super) static LOOKUPS: AtomicUsize = AtomicUsize::new(0);
+
+    #[test]
+    fn routed_survey_and_checkpoint_never_resolve_locally() -> Result<(), Failure> {
+        let sources = vec![Source::listed("fixture", None, "survey-route.invalid")];
+        let tip = Said { height: 1, hash: [0; 32], total_difficulty: 1 };
+        let asked = Asked { height: 1, hash: tip.hash, work: 1 };
+        let wait = Duration::from_secs(2);
+        let run = |asker: &Asker| {
+            let generation = Generation::open(1, tip, sources.clone(), Instant::now(), wait, 1);
+            let mut survey = Survey::start(asker, generation, Vec::new(), Duration::ZERO);
+            while survey.step(wait) {}
+            let _ = ask_all(asker, &sources, asked, wait);
+        };
+        run(&Asker::new()?);
+        assert_eq!(LOOKUPS.swap(0, SeqCst), 2);
+        for kind in [io::ErrorKind::ConnectionRefused, io::ErrorKind::TimedOut] {
+            let calls = Arc::new(AtomicUsize::new(0));
+            let counter = calls.clone();
+            run(&Asker::new()?.with_connector(move |source, _| {
+                assert_eq!(source.host, "survey-route.invalid");
+                counter.fetch_add(1, SeqCst);
+                Err(kind.into())
+            }));
+            assert_eq!(calls.load(SeqCst), 2);
+            assert_eq!(LOOKUPS.load(SeqCst), 0);
+        }
+        Ok(())
     }
 }

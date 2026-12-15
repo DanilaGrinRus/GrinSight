@@ -3,7 +3,27 @@
 
 use super::*;
 
+// A reorg can trigger a restart from genesis with the challenger inserted
+// into the seed list. A fallback link may only extend the selected chain.
+fn recovery_extends(height: u64, hash: [u8; 32], first: &BlockHeader) -> bool {
+    height.checked_add(1) == Some(first.height) && first.prev_hash.as_bytes() == hash
+}
+
 impl Node {
+    pub(super) fn survey_candidates(&self, now: Instant, wanted: usize) -> Vec<SocketAddr> {
+        self.book.survey(&self.candidates, &self.route, now, wanted)
+    }
+
+    /// Only a requested response on an active data-only connection from a
+    /// formerly named source can supply fallback headers. No tip or posting role.
+    pub(super) fn recovery_headers(&self, from: SocketAddr) -> bool {
+        self.control_links().next().is_none()
+            && self.asked.iter().any(|r| r.addr == from && !r.superseded
+                && r.verdict(Instant::now()) == Verdict::Wait)
+            && self.book.recovery_source(from, unix_now())
+            && self.links.iter().any(|l| l.addr == from && l.bulk_only && l.peer.is_connected())
+    }
+
     pub(super) fn control_links(&self) -> impl Iterator<Item = &Link> {
         self.links.iter().filter(|link| !link.bulk_only)
     }
@@ -24,11 +44,18 @@ impl Node {
             .saturating_add(self.rolling.as_ref().map_or(0, |rolling| rolling.outstanding(addr)));
         let discovery = usize::from(link.discovery_ticket.load(Ordering::Acquire)
             && link.addresses_after.is_some_and(|end| Instant::now() < end));
-        let headers = usize::from(self.requested_headers(addr)
+        let headers = usize::from(self.peer_survey.busy(addr) || self.requested_headers(addr)
             || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr)));
         bodies.saturating_add(state).saturating_add(self.old.outstanding(addr))
             .saturating_add(self.history_kernels.outstanding(addr))
             .saturating_add(discovery).saturating_add(headers)
+    }
+
+    pub(super) fn note_header_request(&mut self, addr: SocketAddr) {
+        if let Some(link) = self.links.iter_mut().find(|link| link.addr == addr) {
+            link.survey_lane.request();
+            link.last_bulk = Some(Instant::now());
+        }
     }
 
     pub(super) fn note_bulk_request(&mut self, addr: SocketAddr) {
@@ -49,6 +76,7 @@ impl Node {
     pub(super) fn leave(&mut self, addr: SocketAddr, for_good: bool, why: &str) {
         fly_debug_log::dlog!(Chain, Info, "node {addr} left{}: {why}", if for_good { " for good" } else { "" });
         self.history_link_lost(addr);
+        self.peer_survey.disconnected(addr);
         if self.fork_probe.as_ref().is_some_and(|(peer, _)| *peer == addr) {
             self.fork_probe = None;
         }
@@ -91,7 +119,7 @@ impl Node {
     }
 
     pub(super) fn ask(&mut self, addr: SocketAddr) {
-        if self.requested_headers(addr) || !headers_due(&self.asked, Instant::now())
+        if self.peer_survey.busy(addr) || self.requested_headers(addr) || !headers_due(&self.asked, Instant::now())
             || !self.bulk_available(addr, Instant::now())
             || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr))
         {
@@ -118,7 +146,7 @@ impl Node {
         match sent {
             Some(true) => {
                 let now = Instant::now();
-                self.note_bulk_request(addr);
+                self.note_header_request(addr);
                 let backup = self.asked.iter().any(|p| !p.superseded);
                 for request in &mut self.asked {
                     request.hedged = true;
@@ -188,8 +216,21 @@ impl Node {
     }
 
     pub(super) fn take(&mut self, from: SocketAddr, headers: &[BlockHeader]) {
-        if !self.control_links().any(|l| l.addr == from) {
-            return;
+        // A request may time out while validating or writing the batch. Its
+        // expiry must never promote a recovery source to a control peer.
+        let is_control = self.control_links().any(|l| l.addr == from);
+        if !is_control {
+            if !self.recovery_headers(from) || self.chain.switch_pending() {
+                return;
+            }
+            // Match offer_before_switch's handling of an overlapping prefix.
+            let tip = self.chain.tip();
+            let first = headers.iter().take(MAX_BATCH).find(|h|
+                self.chain.hash_at(h.height) != Some(fly_chain_headers::hash_bytes(h)));
+            if first.is_some_and(|h| !recovery_extends(tip.height, tip.hash, h)) {
+                self.close_request(from);
+                return;
+            }
         }
         let previous_work = self.our_work();
         let follow = self.follow.as_ref();
@@ -227,6 +268,7 @@ impl Node {
         }
         let mut probe_progress = false;
         if self.point.autonomous()
+            && is_control
             && matches!(offered.outcome, Outcome::TooDeep { .. } | Outcome::Detached)
             && self.requested_headers(from)
         {
@@ -258,6 +300,20 @@ impl Node {
         // a branch that only waits has not made the chain longer or heavier
         let selected_progress = matches!(offered.outcome, Outcome::Extended { .. } | Outcome::Switched { .. });
         if selected_progress {
+            // Score only the first verified advance for this request. Neither
+            // announced work nor speculative forks are positive samples.
+            if let Some(request) = self.asked.iter().find(|r| r.addr == from && !r.progress && !r.superseded) {
+                if request.hedged && self.asked.iter().any(|r| r.addr != from && !r.superseded && r.at < request.at) {
+                    self.peer_swap.recovered("headers", "stalled");
+                }
+                if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
+                    let now = Instant::now();
+                    let bytes = headers.iter().map(crate::schedule::payload_bytes).sum();
+                    link.meter.headers.record(now, crate::schedule::quality::Outcome::Valid {
+                        delay: now.saturating_duration_since(request.at), bytes,
+                    });
+                }
+            }
             self.fork_probe = None;
             if self.requested_headers(from) {
                 for request in &mut self.asked {
@@ -375,5 +431,23 @@ impl Node {
             c.dialing_since = spawned.is_ok().then(Instant::now);
             c.state = if spawned.is_ok() { Try::Pending } else { Try::Idle };
         }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recovery_only_extends_the_current_tip_and_cannot_start_a_branch_challenge() {
+        Net::Automated.enter();
+        let hash = [5u8; 32];
+        let first = BlockHeader { height: 41, prev_hash: Hash::from_vec(&hash), ..Default::default() };
+        assert!(recovery_extends(40, hash, &first));
+        assert!(!recovery_extends(40, [6; 32], &first));
+        assert!(!recovery_extends(41, hash, &first));
+        assert!(!recovery_extends(39, hash, &first));
+        assert!(!recovery_extends(u64::MAX, hash, &first));
     }
 }

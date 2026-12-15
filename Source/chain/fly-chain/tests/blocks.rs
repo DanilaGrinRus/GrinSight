@@ -389,8 +389,19 @@ fn more_nodes_are_asked_while_there_is_much_to_fetch() -> TestResult {
     let run = apply(&t, &addrs(&nodes), 60)?;
     assert_eq!(run.code, 0, "{}", run.out);
     assert_eq!(number(&run, "blocks:", "kept")?, 20);
+    // The fixture retains even closed sessions. A tip survey may open one
+    // short session for this loopback group, outside the download pool.
+    let counts = run.out.lines().filter(|line| line.contains(" nodes_at="))
+        .flat_map(str::split_whitespace)
+        .filter_map(|field| field.strip_prefix("peers="))
+        .map(str::parse::<usize>)
+        .collect::<Result<Vec<_>, _>>().checked()?;
+    assert_eq!(counts.iter().max(), Some(&3), "{}", run.out);
+    assert_eq!(counts.last(), Some(&3), "{}", run.out);
     let now = connected(&nodes)?;
-    assert_eq!(now.iter().sum::<usize>(), 6 + 3, "three nodes are enough when nothing is fetched: {now:?}");
+    let probes = nodes.iter().map(Node::requests).sum::<usize>();
+    assert!(probes <= 1, "repeated header requests with a local tip: {probes}");
+    assert_eq!(now.iter().sum::<usize>(), 6 + 3 + probes, "unexpected handshake: {now:?}");
     Ok(())
 }
 
@@ -422,6 +433,33 @@ fn a_silent_node_holds_nothing_up() -> TestResult {
 
 /// An unmodified Grin peer serves the entire header chain (no authored
 /// starting point or provider), state segments and every block after A.
+// The CLI exits at the tip and may cancel a still-running export. Only a
+// verified pair and a durable receipt allow retirement of the old journal.
+fn reopen_until_transferred(t: &Temp, node: &Node) -> TestResult {
+    let prefix = t.0.join("autonomous-prefix-v1");
+    let index = prefix.join("autonomous-index-v1.bin");
+    let snapshot = prefix.join("autonomous-verifier-v1.bin");
+    let config = Config {
+        network: Net::Automated.tag(),
+        genesis: Net::Automated.genesis_hash(),
+        data_dir: t.0.to_str().checked()?.to_string(),
+        peers: vec![node.addr.to_string()],
+        start_timeout_secs: 30,
+        direct_post: false,
+        tor_off: true,
+        tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
+    };
+    let mut restarted = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
+    wait_for("restarted wallet reaches the checked tip", || Ok(restarted.status().is_some_and(|s|
+        s.level == Level::AtTip && s.tip.is_some_and(|tip| tip.height == 40))))?;
+    wait_for("durable background transfer and index retirement", || {
+        let status = fly_chain::genesis_transfer_status(Net::Automated, &t.0).checked()?;
+        Ok(status.get("state").and_then(serde_json::Value::as_str) == Some("ready")
+            && !index.exists() && !snapshot.exists() && !t.0.join("autonomous-headers-v1.bin").exists())
+    })?;
+    Ok(())
+}
+
 #[test]
 fn autonomous_genesis_pibd_and_restart_on_an_ordinary_node() -> TestResult {
     let source = chain_of_40();
@@ -435,11 +473,12 @@ fn autonomous_genesis_pibd_and_restart_on_an_ordinary_node() -> TestResult {
     let manifest = t.0.join("autonomous-compact-v1.bin");
     assert!(manifest.is_file());
     assert!(!history.exists(), "the full journal must have been retired");
-    // Simulate interruption after publication and before retiring an old WAL.
+    // Establish the published pair before simulating a crash during cleanup.
+    reopen_until_transferred(&t, &node)?;
+    assert_eq!(std::fs::read_dir(t.0.join("history-exports")).checked()?.count(), 1);
     std::fs::write(&history, b"stale intermediate journal").checked()?;
     let before = node.requests();
-    let again = apply(&t, &[node.addr], 180)?;
-    assert_eq!(again.code, 0, "{}", again.out);
+    reopen_until_transferred(&t, &node)?;
     assert!(!history.exists());
     assert_eq!(node.requests(), before, "no history downloaded again");
     let raw = t.0.join("autonomous-live").join(fly_chain_headers::chain::FILE_NAME);
@@ -1013,24 +1052,7 @@ fn autonomous_genesis_export_failure_retains_replay_until_a_verified_retry() -> 
     std::fs::remove_file(&exports).checked()?;
     // Keep the wallet process open until the independent background
     // transfer finishes. The CLI's steady-tip exit can cancel that worker.
-    let config = Config {
-        network: Net::Automated.tag(),
-        genesis: Net::Automated.genesis_hash(),
-        data_dir: t.0.to_str().checked()?.to_string(),
-        peers: vec![node.addr.to_string()],
-        start_timeout_secs: 30,
-        direct_post: false,
-        tor_off: true,
-        tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
-    };
-    let mut restarted = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
-    wait_for("restarted wallet reaches the checked tip", || Ok(restarted.status().is_some_and(|s|
-        s.level == Level::AtTip && s.tip.is_some_and(|tip| tip.height == 40))))?;
-    wait_for("durable background transfer and index retirement", || {
-        let status = fly_chain::genesis_transfer_status(Net::Automated, &t.0).checked()?;
-        Ok(status.get("state").and_then(serde_json::Value::as_str) == Some("ready")
-            && !index.exists() && !snapshot.exists())
-    })?;
+    reopen_until_transferred(&t, &node)?;
     assert!(!index.exists());
     assert!(!snapshot.exists());
     assert!(t.0.join("autonomous-compact-v1.bin").is_file());

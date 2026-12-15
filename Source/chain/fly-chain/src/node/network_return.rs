@@ -3,6 +3,7 @@
 use super::{Candidate, Names, Try, RETRY_FIRST};
 use std::sync::Arc;
 use std::time::Instant;
+use std::net::SocketAddr;
 #[cfg(target_os = "android")]
 use std::time::{Duration, SystemTime};
 
@@ -16,6 +17,46 @@ fn stamp() -> Option<SystemTime> {
 pub(super) struct NetworkReturn {
     seen: Option<SystemTime>,
     check_after: Instant,
+    pub(super) probe: Probe,
+}
+
+/// Probe one other named peer after an interface change. Do not clear
+/// sessions on the marker alone, since most changes leave TCP working.
+#[derive(Default)]
+pub(super) struct Probe {
+    after: Option<(Instant, u64)>,
+    dialing: Option<(SocketAddr, u64)>,
+}
+
+impl Probe {
+    #[cfg(target_os = "android")]
+    pub(super) fn due(&self, now: Instant) -> bool {
+        self.after.is_some_and(|(after, _)| now >= after) && self.dialing.is_none()
+    }
+
+    pub(super) fn arm(&mut self, now: Instant, heard: u64) {
+        self.after = Some((super::later(now, RETRY_FIRST), heard));
+    }
+
+    pub(super) fn start(&mut self, now: Instant, last_reply: Option<u64>, candidate: Option<SocketAddr>) -> Option<SocketAddr> {
+        let (after, marker) = self.after?;
+        if last_reply.is_none_or(|stamp| stamp > marker) || now >= super::later(after, super::REQUEST_TIMEOUT) {
+            self.after = None;
+            return None;
+        }
+        if now < after || self.dialing.is_some() { return None; }
+        let addr = candidate?;
+        self.after = None;
+        self.dialing = Some((addr, marker));
+        Some(addr)
+    }
+
+    pub(super) fn finish(&mut self, addr: SocketAddr) -> Option<u64> {
+        let (expected, marker) = self.dialing?;
+        if expected != addr { return None; }
+        self.dialing = None;
+        Some(marker)
+    }
 }
 
 #[cfg(target_os = "android")]
@@ -24,6 +65,7 @@ impl NetworkReturn {
         Self {
             seen: stamp(),
             check_after: now,
+            probe: Probe::default(),
         }
     }
 
@@ -59,6 +101,25 @@ pub(super) fn retry(names: &mut Names, pool: &mut [Candidate], now: Instant) {
         peer.next_try = now;
         peer.wait = RETRY_FIRST;
     }
+}
+
+#[cfg(test)]
+#[test]
+fn replacement_requires_silence_and_only_one_new_handshake() {
+    let mut probe = Probe::default();
+    let now = Instant::now();
+    let due = now + RETRY_FIRST;
+    let addr = SocketAddr::from(([127, 0, 0, 1], 3414));
+    probe.arm(now, 42);
+    assert!(probe.start(now, Some(42), Some(addr)).is_none());
+    assert!(probe.start(due, Some(43), Some(addr)).is_none());
+    assert!(probe.start(due, Some(42), Some(addr)).is_none());
+    probe.arm(now, 43);
+    assert!(probe.start(due, Some(43), None).is_none());
+    assert_eq!(probe.start(due, Some(43), Some(addr)), Some(addr));
+    assert!(probe.start(due, Some(43), Some(addr)).is_none());
+    assert_eq!(probe.finish(addr), Some(43));
+    assert!(probe.finish(addr).is_none());
 }
 
 #[cfg(test)]

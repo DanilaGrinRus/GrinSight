@@ -72,3 +72,9 @@ rspolib = "0.1.2"
 i-slint-renderer-software = { path = "../patched/i-slint-renderer-software" }
 
 [workspace]
+
+# Slint generates a large Rust module. Keep line numbers for test failures
+# without emitting full debug types for the UI. Other crates and release
+# builds keep their normal settings.
+[profile.test.package.fly-ui]
+debug = "line-tables-only"

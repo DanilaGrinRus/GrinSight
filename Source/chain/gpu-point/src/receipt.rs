@@ -13,7 +13,7 @@ pub(super) const MAX_RECEIPT_BYTES: usize = 2 * 1024 * 1024;
 
 // From the HF1 launch kit. These values are pinned in the CPU verifier and
 // never supplied by the file, the endpoint server or a local configuration.
-const RECURSIVE_IMAGE: [u8; 32] = [
+pub(super) const RECURSIVE_IMAGE: [u8; 32] = [
     0x8a, 0x6b, 0x79, 0x79, 0xc2, 0xd2, 0x6e, 0x89, 0x1a, 0x41, 0xc7, 0xfe, 0xd2, 0x54, 0xe5, 0x78,
     0x5f, 0x64, 0x21, 0xe2, 0x1c, 0x40, 0x64, 0x96, 0x26, 0x6e, 0x7b, 0x4e, 0x7c, 0x27, 0x7c, 0xf7,
 ];
@@ -88,6 +88,20 @@ fn check_journal(journal: &[u8]) -> Result<VerifiedEndpoint, VerifyError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fake_receipt_is_never_accepted_as_a_recursive_proof() {
+        use risc0_zkvm::{FakeReceipt, ReceiptClaim};
+        let mut journal = [0; JOURNAL_LEN];
+        journal[..JOURNAL_MAGIC.len()].copy_from_slice(JOURNAL_MAGIC);
+        journal[JOURNAL_MAGIC.len()..GENESIS_OFFSET].copy_from_slice(&RECURSIVE_IMAGE);
+        journal[GENESIS_OFFSET..ENDPOINT_OFFSET].copy_from_slice(&MAINNET_GENESIS);
+        journal[ENDPOINT_OFFSET..].copy_from_slice(&HF1_ENDPOINT);
+        let claim = ReceiptClaim::ok(RECURSIVE_IMAGE, journal.to_vec());
+        let fake = Receipt::new(InnerReceipt::Fake(FakeReceipt::new(claim)), journal.to_vec());
+        let proof = bincode::DefaultOptions::new().with_fixint_encoding().serialize(&fake).unwrap();
+        assert_eq!(verify(&journal, &proof), Err(VerifyError::ReceiptKind));
+    }
 
     #[test]
     fn the_image_and_entire_genesis_are_pinned() {

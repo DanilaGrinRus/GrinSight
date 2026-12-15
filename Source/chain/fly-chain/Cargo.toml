@@ -6,11 +6,13 @@ publish = false
 description = "The chain process of GrinSight: connects to Grin nodes, verifies the header chain from a built-in starting point, collects the state at the nodes' archive header and answers the wallet process over a pipe"
 
 [dependencies]
+getrandom = "0.2"
 fly-debug-log = { path = "../../debug-log" }
 fly-chain-headers = { path = "../headers" }
 fly-chain-state = { path = "../state" }
 fly-chain-tips = { path = "../tips" }
 serde_json = "1"
+sha2 = "0.10"
 fly-paycore-chain-pipe = { path = "../../paycore/chain-pipe" }
 fly-paycore-chain-port = { path = "../../paycore/chain-port" }
 grin_core = { path = "../../vendor/grin/core" }
@@ -21,6 +23,8 @@ chrono = "0.4"
 tempfile = "3.27"
 fly-chain-tor = { path = "../tor" }
 fly-chain-gpu-point = { path = "../gpu-point" }
+grin-rangeproof-verify = { path = "../range-verify" }
+grin-kernel-verify = { path = "../kernel-verify" }
 fly-update = { path = "../../update" }
 
 [target.'cfg(windows)'.dependencies]
@@ -31,6 +35,8 @@ sysinfo = { version = "0.38.4", default-features = false, features = ["disk"] }
 rustix = { version = "1.1.6", features = ["fs", "time"] }
 
 [features]
+# Isolated acceptance runs only. Suppresses both built-in and user Grin APIs.
+lab-no-grin-api = []
 # 0.5.2: the sampled proof of history (GSHP1, 8.3 MB) is no longer part of a
 # product build. The wallet's tip is gated by the ZeroRisk receipt; the start
 # from genesis is split by points/main.hints. From 0.4.6 to 0.5.1 the proof
@@ -51,7 +57,6 @@ grin_keychain = { path = "../../vendor/grin/keychain" }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 fly-chain-headers = { path = "../headers", features = ["testkit"] }
 fly-chain-state = { path = "../state", features = ["testkit"] }
-getrandom = "0.2"
 serde_json = "1"
 fly-update = { path = "../../update", features = ["testkit"] }
 

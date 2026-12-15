@@ -1,6 +1,7 @@
 //! A local recursive receipt authenticates headers. The node continues to use its
 //! ordinary peers, archive, block bodies and public tip selection.
 use fly_chain_headers::{chain::HeaderChain, Net};
+use gpu_point::{anchor::Anchor, store::Store};
 use serde_json::{json, Value};
 use std::{fs, io, path::Path};
 
@@ -9,13 +10,33 @@ const STORE: &str = "gpu-point";
 // Kept outside the two generations so losing the store cannot silently
 // downgrade an enrolled profile to the ordinary bootstrap.
 const REQUIRED: &str = "zerorisk-required-v1";
-const RELEASE_RECEIPT: &[u8] = include_bytes!("GrinSight-Mainnet-4134220.gsz");
+pub(crate) const RELEASE_RECEIPT: &[u8] = include_bytes!("GrinSight-Mainnet-4149868.gsz");
+pub(crate) const RELEASE_KERNELS: &[u8] = include_bytes!("GrinSight-Mainnet-4149868.gskpoint");
+
+mod pair;
+pub(super) use pair::RELEASE_HASH;
+pub(crate) use pair::VerifiedPair;
+#[cfg(test)]
+pub(crate) use pair::{OLD_M3, OLD_M5};
+#[cfg(test)]
+mod migration_tests;
+
+const PAIRED: &str = "paired-4149868";
+const USER_M3: &str = "imported-m3";
+pub(super) const HEIGHT: u64 = 4_149_868;
+
+pub(super) enum Companion {
+    Standalone,
+    Upgrading(std::path::PathBuf),
+    Bound(Box<VerifiedPair>),
+}
 
 pub(super) enum GpuPoint {
     Absent,
     Blocked(String),
     Active {
-        anchor: Box<gpu_point::anchor::Anchor<'static>>,
+        anchor: Box<Anchor<'static>>,
+        companion: Companion,
         phase: &'static str,
         error: Option<io::Error>,
     },
@@ -29,20 +50,130 @@ fn exists(path: &Path) -> io::Result<bool> {
     }
 }
 
-/// Publish both verified generations together. An interrupted first start leaves
-/// either no visible store or a complete one. Existing generations are reopened
-/// by the ordinary path, even if one is damaged or a newer anchor has been saved.
-fn install_release_store(dir: &Path, storage: &Path, now: u64) -> io::Result<()> {
+/// A directory marker is intentionally kept outside the two receipt banks.
+/// Neither a missing store nor a fallback to old unpaired bytes drops the gate.
+fn enroll(marker: &Path) -> io::Result<()> {
+    if !exists(marker)? {
+        fs::create_dir(marker)?;
+    }
+    Store::check_directory(marker)?;
+    fly_chain_headers::chain::sync_directory(
+        marker
+            .parent()
+            .ok_or_else(|| io::Error::other("missing marker parent"))?,
+    )
+}
+
+/// Prepare both banks off to the side. The only publication is one directory
+/// rename after the M3, M5 and both fresh journals are durable.
+fn install_release_store(
+    dir: &Path,
+    storage: &Path,
+    prior: Option<&Anchor<'_>>,
+    now: u64,
+    progress: impl FnMut(u64) -> bool,
+) -> io::Result<()> {
     fs::create_dir_all(dir)?;
-    let stage = tempfile::Builder::new().prefix(".zerorisk-install-").tempdir_in(dir)?;
-    gpu_point::store::Store::open(stage.path())?.install_at(RELEASE_RECEIPT, now)?;
+    let stage = tempfile::Builder::new()
+        .prefix(".zerorisk-install-")
+        .tempdir_in(dir)?;
+    {
+        let mut store = Store::open(stage.path())?;
+        let staged = store.stage_pair(RELEASE_RECEIPT, prior, now, progress)?;
+        VerifiedPair::bind(staged.base_point(), RELEASE_KERNELS, now)?;
+    }
     fly_chain_headers::chain::sync_directory(stage.path())?;
     match fs::rename(stage.path(), storage) {
         Ok(()) => fly_chain_headers::chain::sync_directory(dir),
-        // Another process can finish the same first launch while we verify.
-        Err(_) if exists(storage)? => Ok(()),
+        // A concurrent clean install still has to pass normal reopening.
+        Err(_) if prior.is_none() && exists(storage)? => Ok(()),
         Err(error) => Err(error),
     }
+}
+
+/// A cheap rejection before staging. The staged M3 must independently
+/// prove every field of this header before the new generation is published.
+fn reaches_release(old: &Anchor<'_>) -> io::Result<bool> {
+    Ok(old
+        .verified_header_at(HEIGHT)?
+        .is_some_and(|header| fly_chain_headers::hash_bytes(&header) == pair::RELEASE_HASH))
+}
+
+fn migrate(
+    dir: &Path,
+    old: &Anchor<'_>,
+    now: u64,
+    mut progress: impl FnMut(u64) -> bool,
+) -> io::Result<(Anchor<'static>, VerifiedPair)> {
+    let root = dir.join(STORE);
+    Store::check_directory(&root)?;
+    let storage = root.join(PAIRED);
+    if !exists(&storage)? {
+        install_release_store(&root, &storage, Some(old), now, &mut progress)?;
+    }
+    let anchor = Store::open(&storage)?.resume_pair(None, RELEASE_RECEIPT, now, progress)?;
+    if anchor.point().tip() != old.point().tip() {
+        return Err(io::Error::other(
+            "ZeroRisk migration did not preserve the verified tip",
+        ));
+    }
+    let pair = VerifiedPair::bind(anchor.base_point(), RELEASE_KERNELS, now)?;
+    enroll(&dir.join(REQUIRED).join(PAIRED))?;
+    Ok((anchor, pair))
+}
+
+impl Companion {
+    fn upgrade(&mut self, anchor: &mut Anchor<'static>, now: u64) -> io::Result<()> {
+        if let Self::Upgrading(dir) = self {
+            if reaches_release(anchor)? {
+                let (replacement, verified) = migrate(dir, anchor, now, |_| true)?;
+                *anchor = replacement;
+                *self = Self::Bound(Box::new(verified));
+            }
+        }
+        Ok(())
+    }
+
+    fn advance(
+        &mut self,
+        anchor: &mut Anchor<'static>,
+        selected: &HeaderChain,
+        now: u64,
+    ) -> io::Result<gpu_point::anchor::Progress> {
+        // Retry a publication error at the same tip, before the previous
+        // journal can move beyond a staged suffix.
+        if !selected.switch_pending() {
+            self.upgrade(anchor, now)?;
+        }
+        let progress = anchor.maintain_selected(selected, now)?;
+        if !selected.switch_pending() && anchor.point().tip().height >= HEIGHT {
+            self.upgrade(anchor, now)?;
+            if matches!(self, Self::Upgrading(_)) {
+                // Different branch at H. Keep the old journal and allow
+                // normal header selection to find a common ancestor.
+                return Ok(gpu_point::anchor::Progress::NeedsRebase);
+            }
+        }
+        Ok(progress)
+    }
+}
+
+/// Only inspect the old banks when migration preserved an actual selection.
+pub(super) fn previous_bases(root: &Path) -> io::Result<Vec<gpu_point::resume::VerifiedPoint>> {
+    Store::check_directory(root)?;
+    if !exists(&root.join(PAIRED))?
+        || !fs::read_dir(root)?.flatten().any(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with("selected-"))
+        })
+    {
+        return Ok(Vec::new());
+    }
+    let mut bases = Store::open(root)?.verified_bases()?;
+    bases.retain(pair::legacy);
+    Ok(bases)
 }
 
 fn error_kind(why: &io::Error) -> Option<&'static str> {
@@ -74,6 +205,39 @@ impl GpuPoint {
             Self::Active { anchor, .. } => Some(anchor),
             _ => None,
         }
+    }
+
+    pub(super) fn pair(&self) -> Option<&VerifiedPair> {
+        match self {
+            Self::Active {
+                companion: Companion::Bound(pair),
+                ..
+            } => Some(pair),
+            _ => None,
+        }
+    }
+
+    pub(super) fn incompatible_release(&self, selected: &HeaderChain) -> bool {
+        matches!(self, Self::Active { companion: Companion::Upgrading(_), .. })
+            && !selected.switch_pending()
+            && selected.hash_at(HEIGHT).is_some_and(|hash| hash != pair::RELEASE_HASH)
+    }
+
+    /// Explicit local imports never become publishable by coincidence.
+    pub(super) fn public_basis(&self, dir: &Path) -> bool {
+        self.pair().is_some()
+            && matches!(exists(&dir.join(INPUT)), Ok(false))
+            && matches!(exists(&dir.join(REQUIRED).join(USER_M3)), Ok(false))
+    }
+
+    pub(super) fn pair_required(&self) -> bool {
+        matches!(
+            self,
+            Self::Active {
+                companion: Companion::Bound(_) | Companion::Upgrading(_),
+                ..
+            }
+        )
     }
 
     #[cfg(test)]
@@ -109,7 +273,13 @@ impl GpuPoint {
         }
     }
 
-    fn load(dir: &Path, net: Net, now: u64, allow_release: &mut bool, progress: impl FnMut(u64) -> bool) -> io::Result<Self> {
+    fn load(
+        dir: &Path,
+        net: Net,
+        now: u64,
+        allow_release: &mut bool,
+        mut progress: impl FnMut(u64) -> bool,
+    ) -> io::Result<Self> {
         let input = dir.join(INPUT);
         let storage = dir.join(STORE);
         let supplied = exists(&input)?;
@@ -117,11 +287,13 @@ impl GpuPoint {
         let enrolled = exists(&required)?;
         if !supplied && !exists(&storage)? {
             if enrolled {
-                return Err(io::Error::new(io::ErrorKind::NotFound,
-                    "the verified ZeroRisk store is missing; restore the point file"));
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "the verified ZeroRisk store is missing; restore the point file",
+                ));
             }
             if net == Net::Main && *allow_release {
-                install_release_store(dir, &storage, now)?;
+                install_release_store(dir, &storage, None, now, &mut progress)?;
             } else {
                 return Ok(Self::Absent);
             }
@@ -130,19 +302,61 @@ impl GpuPoint {
         if net != Net::Main {
             return Err(io::Error::other("ZeroRisk points require Grin Mainnet"));
         }
-        {
-            let store = gpu_point::store::Store::open(&storage)?;
-            let anchor = Box::new(store.resume_observed(supplied.then_some(input.as_path()), now, progress)?);
-            if !enrolled {
-                fs::create_dir(&required)?;
-                fly_chain_headers::chain::sync_directory(dir)?;
-            }
-            Ok(Self::Active {
-                anchor,
-                phase: "checking",
-                error: None,
-            })
+        Net::Main.enter();
+        if enrolled {
+            Store::check_directory(&required)?;
         }
+        if exists(&storage)? {
+            Store::check_directory(&storage)?;
+        }
+        let migrated = storage.join(PAIRED);
+        let paired = required.join(PAIRED);
+        let imported = required.join(USER_M3);
+        let switched = exists(&migrated)?;
+        let mandatory = switched || exists(&paired)?;
+        let store = Store::open(if switched { &migrated } else { &storage })?;
+        let source = supplied.then_some(input.as_path());
+        let mut anchor = if mandatory {
+            store.resume_pair(source, RELEASE_RECEIPT, now, &mut progress)?
+        } else {
+            store.resume_observed(source, now, &mut progress)?
+        };
+        if !enrolled {
+            enroll(&required)?;
+        }
+        // Even a byte-identical explicit import is not a publication grant.
+        // Record its provenance before the one-shot input can be removed.
+        if supplied && !exists(&imported)? {
+            enroll(&imported)?;
+        }
+        let companion = if pair::release(anchor.base_point()) {
+            let verified = VerifiedPair::bind(anchor.base_point(), RELEASE_KERNELS, now)?;
+            if !exists(&paired)? {
+                enroll(&paired)?;
+            }
+            Companion::Bound(Box::new(verified))
+        } else if mandatory {
+            return Err(io::Error::other(
+                "required ZeroRisk pair missing; restore the matching receipt",
+            ));
+        } else if supplied || exists(&imported)? || !pair::legacy(anchor.base_point()) {
+            // Do not reinterpret a user's explicit .gspoint as a built-in
+            // installation after the one-shot import file goes away.
+            Companion::Standalone
+        } else if reaches_release(&anchor)? {
+            let (replacement, verified) = migrate(dir, &anchor, now, progress)?;
+            anchor = replacement;
+            Companion::Bound(Box::new(verified))
+        } else {
+            // Wait for the normal header path to prove the overlap.
+            Companion::Upgrading(dir.to_owned())
+        };
+        Ok(Self::Active {
+            anchor: Box::new(anchor),
+            companion,
+            phase: "checking",
+            error: None,
+        })
     }
 
     pub(super) fn advance(&mut self, selected: &HeaderChain, now: u64) {
@@ -150,10 +364,12 @@ impl GpuPoint {
             anchor,
             phase,
             error,
+            companion,
         } = self
         {
             use gpu_point::anchor::Progress;
-            match anchor.maintain_selected(selected, now) {
+            let advancement = companion.advance(anchor, selected, now);
+            match advancement {
                 Ok(progress) => {
                     *phase = match progress {
                         Progress::Current => "current",
@@ -195,7 +411,15 @@ impl GpuPoint {
                 anchor,
                 phase,
                 error,
+                companion,
             } => json!({
+                "proof_kind": match companion {
+                    Companion::Bound(_) => "m3_m5",
+                    Companion::Upgrading(_) => "awaiting_pair_overlap",
+                    Companion::Standalone => "m3_only",
+                },
+                "pair_required": self.pair_required(),
+                "pair_height": self.pair().map(|p| p.header().height),
                 "state": if *phase == "current" && !self.ready_for(selected) { "checking" } else { phase },
                 "proof_height": anchor.point().endpoint().height(),
                 "anchor_height": anchor.point().tip().height,
@@ -223,10 +447,10 @@ impl GpuPoint {
                 phase,
                 ..
             } if *phase == "awaiting_overlap" => Some(format!(
-                "ZeroRisk anchor at block {} needs common verified headers with the selected chain (blocks {} to {}). Load a verified point on this chain with overlapping headers.",
+                "ZeroRisk anchor at block {} needs common verified headers with the selected chain (blocks {} to {}).",
                 anchor.point().tip().height, selected.start().height(), selected.tip().height
             )),
-            Self::Active { anchor, phase, error } => Some(format!(
+            Self::Active { anchor, phase, error, .. } => Some(format!(
                 "ZeroRisk anchor at block {}, selected tip {}: {}",
                 anchor.point().tip().height,
                 selected.tip().height,
@@ -364,7 +588,7 @@ mod tests {
         use gpu_point::resume::{PointError, VerifiedPoint};
         Net::Main.enter();
         let point = VerifiedPoint::open(RELEASE_RECEIPT).map_err(|e| e.to_string())?;
-        assert_eq!(point.tip().height, 4_134_220);
+        assert_eq!(point.tip().height, 4_149_868);
         let length = usize::try_from(u32::from_be_bytes(RELEASE_RECEIPT.get(8..12).ok_or("short")?.try_into()?))?;
         // the point: tag (8), length (4), the receipt (tag 8, journal, proof), the context
         let journal_hash = 12 + 8 + 8 + 32 + 112 + 8 + 4;
@@ -383,13 +607,28 @@ mod tests {
     }
 
     #[test]
+    fn explicit_release_import_never_becomes_a_public_source() -> Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        fs::write(root.join(INPUT), RELEASE_RECEIPT)?;
+        let open = || GpuPoint::open(root, Net::Main, 2_000_000_000);
+        let point = open();
+        assert!(point.pair().is_some() && !point.public_basis(root));
+        drop(point);
+        fs::remove_file(root.join(INPUT))?;
+        let reopened = open();
+        assert!(reopened.pair().is_some() && !reopened.public_basis(root));
+        Ok(())
+    }
+
+    #[test]
     fn release_receipt_bootstraps_both_generations_only_once() -> Result<(), Box<dyn Error>> {
         let directory = tempfile::tempdir()?;
         let profile = directory.path().join("chain");
         let now = 2_000_000_000;
         let open = || GpuPoint::open(&profile, Net::Main, now);
         let height = |point: GpuPoint| point.anchor().map(|anchor| anchor.point().tip().height);
-        assert_eq!(height(open()), Some(4_134_220));
+        assert_eq!(height(open()), Some(4_149_868));
         assert!(profile.join(REQUIRED).is_dir());
         assert!(!profile.join(INPUT).exists());
         let primary = profile.join(STORE).join("point-a.gspoint");
@@ -401,7 +640,7 @@ mod tests {
         assert_eq!(opened.anchor().map(|anchor| anchor.stored_point().ok()), Some(Some(RELEASE_RECEIPT.to_vec())));
         drop(opened);
         fs::write(&primary, b"damaged")?;
-        assert_eq!(height(open()), Some(4_134_220));
+        assert_eq!(height(open()), Some(4_149_868));
         assert_eq!(fs::read(&primary)?, b"damaged");
         fs::write(&reserve, b"damaged")?;
         assert!(matches!(open(), GpuPoint::Blocked(_)));
@@ -451,7 +690,7 @@ mod tests {
         Ok(())
     }
 
-    fn offline_settings(directory: &Path) -> super::super::Settings {
+    pub(super) fn offline_settings(directory: &Path) -> super::super::Settings {
         use crate::{accept, net, node};
         node::Settings {
             net: Net::Main,

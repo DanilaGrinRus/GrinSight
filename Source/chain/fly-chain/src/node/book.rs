@@ -12,6 +12,9 @@ use std::time::{Duration, Instant};
 const LIMIT: usize = 128; // each of the two routes
 const MAX_BYTES: u64 = 64 * 1024;
 const DAY: u64 = 86400;
+// Previously handshaken peers can be retried as data sources only. A
+// recommendation never grants a header role and never renews this horizon.
+const RECOVERY: u64 = 90 * DAY;
 const SAMPLE: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, Default)]
@@ -29,7 +32,13 @@ impl Entry {
     fn fresh(self, now: u64) -> bool {
         self.seen > 0
             && self.seen <= now
-            && now - self.seen < if self.data_only { DAY } else { 7 * DAY }
+            && now.saturating_sub(self.seen) < if self.data_only { DAY } else { 7 * DAY }
+    }
+
+    fn retained(self, now: u64, automatic: bool) -> bool {
+        self.fresh(now)
+            || (automatic && self.successes != 0 && self.seen != 0 && self.seen <= now
+                && now.saturating_sub(self.seen) < RECOVERY)
     }
 
     fn score(self) -> i64 {
@@ -38,10 +47,12 @@ impl Entry {
         let latency = if self.delay == 0 {
             0
         } else {
-            40 - (self.delay / 25).min(40)
+            40u64.saturating_sub(self.delay / 25)
         };
-        (throughput + uptime + latency + u64::from(self.successes.min(5)) * 12) as i64
-            - i64::from(self.failures.min(8)) * 40
+        let positive = throughput.saturating_add(uptime).saturating_add(latency)
+            .saturating_add(u64::from(self.successes.min(5)).saturating_mul(12));
+        i64::try_from(positive).unwrap_or(i64::MAX)
+            .saturating_sub(i64::from(self.failures.min(8)).saturating_mul(40))
     }
 
     fn read(row: &Value) -> Option<(SocketAddr, Self)> {
@@ -64,8 +75,11 @@ impl Entry {
 
 pub(super) struct Book {
     file: PathBuf,
-    scope: Vec<u8>,
+    scope: Option<Vec<u8>>,
     local: bool,
+    automatic: bool,
+    tor: bool,
+    explicit: HashSet<SocketAddr>,
     entries: HashMap<SocketAddr, Entry>,
     dirty: bool,
     sample: Instant,
@@ -74,7 +88,7 @@ pub(super) struct Book {
 
 // Keep different network prefixes in the first wave. Loopback fixtures and
 // deployments with only one subnet can still fill all remaining slots.
-fn prefix(ip: IpAddr) -> IpAddr {
+pub(super) fn prefix(ip: IpAddr) -> IpAddr {
     match ip {
         IpAddr::V4(v) => IpAddr::V4((u32::from(v) & (u32::MAX << 8)).into()),
         IpAddr::V6(v) => IpAddr::V6((u128::from(v) & (u128::MAX << 80)).into()),
@@ -82,15 +96,27 @@ fn prefix(ip: IpAddr) -> IpAddr {
 }
 
 impl Book {
+    #[cfg(test)]
     pub(super) fn open(dir: &Path, net: Net, tor: bool, names: &[String], now: Instant) -> Self {
+        Self::open_scope(dir, net, tor, names, true, now)
+    }
+
+    pub(super) fn open_scope(
+        dir: &Path, net: Net, tor: bool, names: &[String], automatic: bool, now: Instant,
+    ) -> Self {
         let route = if tor { "tor" } else { "direct" };
         let mut book = Self {
             file: dir.join(format!("peers-v1-{}-{route}.json", net.tag())),
             scope: serde_json::to_vec(&(net.tag(), tor, names))
-                .unwrap()
-                .hash()
-                .to_vec(),
+                .ok().map(|bytes| bytes.hash().to_vec()),
             local: cfg!(feature = "test-net") && net == Net::Automated,
+            automatic,
+            tor,
+            explicit: if !automatic && !tor {
+                names.iter().filter_map(|name| name.parse::<SocketAddr>().ok()).collect()
+            } else {
+                HashSet::new()
+            },
             entries: HashMap::new(),
             dirty: false,
             sample: later(now, SAMPLE),
@@ -115,16 +141,18 @@ impl Book {
             return None;
         }
         let data: Value = serde_json::from_slice(&bytes).ok()?;
-        let rows = data["rows"].as_array()?;
+        let rows = data.get("rows")?.as_array()?;
         if rows.len() > LIMIT
-            || data["scope"] != json!(self.scope)
-            || data["hash"] != json!(serde_json::to_vec(rows).ok()?.hash().to_vec())
+            || data.get("scope")? != &json!(self.scope.as_ref()?)
+            || data.get("hash")? != &json!(serde_json::to_vec(rows).ok()?.hash().to_vec())
         {
             return None;
         }
         for row in rows {
             if let Some((addr, e)) = Entry::read(row) {
-                if crate::bulk_peers::permitted(addr, self.local) && e.fresh(now) {
+                if crate::bulk_peers::permitted(addr, self.local)
+                    && (!e.data_only || self.automatic)
+                    && e.retained(now, self.automatic) {
                     self.entries.insert(addr, e);
                 }
             }
@@ -133,20 +161,148 @@ impl Book {
         Some(())
     }
 
+    pub(super) fn automatic(&self) -> bool {
+        self.automatic
+    }
+
+    pub(super) fn permitted(&self, addr: SocketAddr, route: &crate::net::Route) -> bool {
+        self.tor == route.is_tor()
+            && (!self.local || addr.ip().is_loopback())
+            && crate::bulk_peers::permitted(addr, self.local)
+            && route.allowed(addr.ip())
+    }
+
+    pub(super) fn filter_resolved(
+        &self, addrs: Vec<SocketAddr>, route: &crate::net::Route,
+    ) -> Vec<SocketAddr> {
+        addrs.into_iter().filter(|&a| {
+            // Only a numeric socket explicitly supplied by this user may
+            // target their own private node. Never grant that exception to
+            // DNS names, Tor, the persisted book, surveys or advertisements.
+            self.permitted(a, route) || (matches!(route, crate::net::Route::Native)
+                && self.explicit.contains(&a) && a.port() != 0
+                && match a.ip() {
+                    IpAddr::V4(ip) => ip.is_private() || ip.is_loopback(),
+                    IpAddr::V6(ip) => ip.is_unique_local() || ip.is_loopback(),
+                })
+        }).collect()
+    }
+
+    pub(super) fn recovery_source(&self, addr: SocketAddr, now: u64) -> bool {
+        self.automatic && self.entries.get(&addr).is_some_and(|e| {
+            !e.data_only && !e.fresh(now) && e.retained(now, self.automatic)
+        })
+    }
+
     pub(super) fn warm(&self, pool: &mut Vec<Candidate>, now: Instant) {
-        let mut saved: Vec<_> = self.entries.iter().collect();
-        saved.sort_by_key(|(addr, e)| std::cmp::Reverse((e.score(), e.seen, **addr)));
+        let wall = unix_now();
+        let mut saved: Vec<_> = self.entries.iter()
+            .filter(|(_, e)| e.retained(wall, self.automatic) && (!e.data_only || self.automatic))
+            .collect();
+        saved.sort_by_key(|(addr, e)| std::cmp::Reverse((!e.data_only, e.fresh(wall), e.score(), e.seen, **addr)));
         // No advertisements can fill the control pool. Keep room for fresh DNS.
         for (&addr, e) in saved {
             if pool.iter().any(|c| c.addr == addr) {
                 continue;
             }
-            if e.data_only {
+            if e.data_only || !e.fresh(wall) {
                 super::bulk_discovery::remember(pool, addr, now);
             } else if pool.iter().filter(|c| !c.bulk_only).count() < super::MAX_CANDIDATES / 2 {
-                pool.push(Candidate::new(addr, false, now));
+                let mut candidate = Candidate::new(addr, false, now);
+                candidate.named_unix = e.seen;
+                pool.push(candidate);
             }
         }
+    }
+
+    /// Read-only observations use the current pool plus eligible overflow
+    /// addresses. Decisions, in-flight dials and retry deadlines stay untouched.
+    pub(super) fn survey(
+        &self, pool: &[Candidate], route: &crate::net::Route, now: Instant, wanted: usize,
+    ) -> Vec<SocketAddr> {
+        let wall = unix_now();
+        let mut ranked = Vec::new();
+        let mut seen = HashSet::new();
+        let mut busy = HashSet::new();
+        for c in pool {
+            seen.insert(c.addr);
+            if c.onion.is_some() || c.dropped || c.state != Try::Idle || c.next_try > now {
+                if !self.local {
+                    busy.insert(c.addr.ip());
+                }
+                continue;
+            }
+            if (self.automatic || !c.bulk_only) && self.permitted(c.addr, route) {
+                let entry = self.entries.get(&c.addr);
+                if c.bulk_only && entry.is_none_or(|e| !e.retained(wall, self.automatic)) {
+                    continue;
+                }
+                ranked.push((c.addr, c.bulk_only, entry.map_or(0, |e| e.score())));
+            }
+        }
+        if self.automatic {
+            for (&addr, e) in &self.entries {
+                if !seen.contains(&addr) && e.failures == 0 && e.retained(wall, true) && self.permitted(addr, route) {
+                    ranked.push((addr, e.data_only || !e.fresh(wall), e.score()));
+                }
+            }
+        }
+        // An alternate port of an occupied IP must not consume the first
+        // named slot when interleaving overflow referrals.
+        ranked.retain(|(addr, _, _)| !busy.contains(&addr.ip()));
+        ranked.sort_by_key(|&(addr, _, score)| (std::cmp::Reverse(score), addr));
+        let mut primary = ranked.iter().filter(|r| !r.1);
+        let mut extra = ranked.iter().filter(|r| r.1);
+        let mut prefixes = HashSet::new();
+        let mut result = Vec::new();
+        let mut other = Vec::new();
+        // Interleave the two populations rather than letting a source of
+        // recommendations fill the survey or letting seeds starve discovery.
+        for _ in 0..ranked.len() {
+            for &(addr, _, _) in primary.next().into_iter().chain(extra.next()) {
+                if !self.local && !busy.insert(addr.ip()) {
+                    continue;
+                }
+                if prefixes.insert(prefix(addr.ip())) {
+                    result.push(addr);
+                } else {
+                    other.push(addr);
+                }
+            }
+        }
+        result.extend(other);
+        result.truncate(wanted.min(super::MAX_CANDIDATES));
+        result
+    }
+
+    /// Keep at least one of the ordinary connection slots free for new DNS
+    /// answers. Recovery sockets must use an adapter with bulk_only set.
+    pub(super) fn recovery_dials(
+        &self, pool: &[Candidate], route: &crate::net::Route, now: Instant,
+    ) -> Vec<SocketAddr> {
+        let wall = unix_now();
+        let mut busy = 0usize;
+        let mut eligible = Vec::new();
+        let mut used = HashSet::new();
+        for c in pool.iter().filter(|c| c.onion.is_none()) {
+            if c.state != Try::Idle {
+                busy = busy.saturating_add(1);
+                used.insert(prefix(c.addr.ip()));
+            } else if !c.bulk_only && !c.dropped && c.next_try <= now {
+                // Let a fresh seed try first, even after a failed DNS round.
+                return Vec::new();
+            } else if c.bulk_only && !c.dropped && c.next_try <= now
+                && now.saturating_duration_since(c.last_named) >= super::BACKUP_AFTER
+                && self.permitted(c.addr, route) && self.recovery_source(c.addr, wall)
+            {
+                let score = self.entries.get(&c.addr).map_or(0, |e| e.score());
+                eligible.push((score, c.addr));
+            }
+        }
+        let slots = super::TARGET_PEERS.saturating_sub(1).saturating_sub(busy);
+        eligible.sort_by_key(|&(score, addr)| (std::cmp::Reverse(score), addr));
+        eligible.into_iter().map(|(_, addr)| addr)
+            .filter(|addr| used.insert(prefix(addr.ip()))).take(slots).collect()
     }
 
     pub(super) fn select(
@@ -182,7 +338,7 @@ impl Book {
                 rest.push(addr);
             }
         }
-        first.extend(rest.into_iter().take(wanted - first.len()));
+        first.extend(rest.into_iter().take(wanted.saturating_sub(first.len())));
         first
     }
 
@@ -208,7 +364,7 @@ impl Book {
     }
 
     pub(super) fn referred(&mut self, addr: SocketAddr) {
-        if !self.entries.contains_key(&addr) {
+        if self.automatic && !self.entries.contains_key(&addr) {
             self.insert(
                 addr,
                 Entry {
@@ -220,10 +376,21 @@ impl Book {
         }
     }
 
-    pub(super) fn connected(&mut self, addr: SocketAddr, data_only: bool, now: Instant) {
+    pub(super) fn named(&mut self, addr: SocketAddr) {
+        if let Some(e) = self.entries.get_mut(&addr).filter(|entry| !entry.data_only) {
+            e.seen = unix_now();
+            self.dirty = true;
+        }
+    }
+
+    pub(super) fn connected(&mut self, addr: SocketAddr, data_only: bool, named_unix: u64, now: Instant) {
         let mut e = self.entries.get(&addr).copied().unwrap_or_default();
-        e.seen = unix_now();
-        e.data_only = data_only;
+        // A recovery session is still data-only. Keep its original DNS
+        // timestamp so no sequence of reconnects can renew its authority.
+        if !data_only || e.data_only || e.successes == 0 {
+            e.seen = if data_only { unix_now() } else { named_unix };
+            e.data_only = data_only;
+        }
         e.successes = e.successes.saturating_add(1);
         e.failures = e.failures.saturating_sub(1);
         self.insert(addr, e);
@@ -251,7 +418,7 @@ impl Book {
             if let Some(delay) = link.meter.delay() {
                 e.delay = delay;
             }
-            e.seen = unix_now();
+            if e.data_only { e.seen = unix_now(); }
             self.dirty = true;
         }
     }
@@ -274,11 +441,12 @@ impl Book {
     }
 
     fn save(&mut self) -> std::io::Result<()> {
+        let scope = self.scope.as_ref().ok_or_else(|| std::io::Error::other("missing peer cache scope"))?;
         if !self.dirty {
             return Ok(());
         }
         let now = unix_now();
-        self.entries.retain(|_, e| e.fresh(now));
+        self.entries.retain(|_, e| e.retained(now, self.automatic));
         let rows: Vec<_> = self
             .entries
             .iter()
@@ -296,9 +464,9 @@ impl Book {
             })
             .collect();
         let hash = serde_json::to_vec(&rows)?.hash().to_vec();
-        let mut tmp = tempfile::NamedTempFile::new_in(self.file.parent().unwrap())?;
+        let mut tmp = tempfile::NamedTempFile::new_in(self.file.parent().ok_or_else(|| std::io::Error::other("missing peer cache directory"))?)?;
         tmp.write_all(&serde_json::to_vec(
-            &json!({"scope":self.scope,"rows":rows,"hash":hash}),
+            &json!({"scope":scope,"rows":rows,"hash":hash}),
         )?)?;
         tmp.persist(&self.file)?;
         self.dirty = false;
@@ -326,7 +494,7 @@ mod tests {
         let now = Instant::now();
         let open = |tor| Book::open(dir.path(), Net::Test, tor, &[], now);
         let mut a = open(false);
-        a.connected(peer(1), false, now);
+        a.connected(peer(1), false, unix_now(), now);
         a.referred(peer(2));
         a.referred(peer(1));
         a.referred("192.168.1.1:123".parse().unwrap());
@@ -371,11 +539,27 @@ mod tests {
     }
 
     #[test]
+    fn cached_handshake_does_not_renew_the_dns_lifetime() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let mut book = Book::open(dir.path(), Net::Test, false, &[], now);
+        let original = unix_now() - 6 * DAY;
+        book.connected(peer(1), false, original, now);
+        let mut pool = Vec::new();
+        book.warm(&mut pool, now);
+        assert_eq!(pool[0].named_unix, original);
+        book.connected(peer(1), false, pool[0].named_unix, now);
+        assert!(!book.entries[&peer(1)].fresh(original + 7 * DAY));
+        book.named(peer(1));
+        assert!(book.entries[&peer(1)].fresh(original + 7 * DAY));
+    }
+
+    #[test]
     fn recommendations_cannot_evict_named_peers_or_revive_exclusions() {
         let dir = tempfile::tempdir().unwrap();
         let now = Instant::now();
         let mut book = Book::open(dir.path(), Net::Test, false, &[], now);
-        book.connected(peer(1), false, now);
+        book.connected(peer(1), false, unix_now(), now);
         for n in 2..300 {
             book.referred(peer(n));
         }
@@ -391,6 +575,106 @@ mod tests {
     }
 
     #[test]
+    fn recovery_after_dns_loss_is_bounded_data_only_and_cannot_renew_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let route = crate::net::Route::Native;
+        let stamp = unix_now();
+        let old = stamp - 30 * DAY;
+        let a = peer(3414);
+        let b = "8.8.8.9:3414".parse().unwrap();
+        let c = "9.9.9.9:3414".parse().unwrap();
+        let d = "1.1.1.1:3414".parse().unwrap();
+        let e = "1.0.0.1:3414".parse().unwrap();
+        let open = |tor, auto| Book::open_scope(dir.path(), Net::Main, tor, &[], auto, now);
+        {
+            let mut book = open(false, true);
+            for addr in [a, b, c] {
+                book.connected(addr, false, old, now);
+            }
+            book.connected(d, false, stamp - RECOVERY, now);
+            book.insert(e, Entry { data_only: true, seen: old, successes: 1, ..Default::default() });
+            book.insert(peer(7), Entry { data_only: true, seen: old, ..Default::default() });
+            book.save().unwrap();
+        }
+        let mut book = open(false, true);
+        assert_eq!(book.entries.len(), 4);
+        assert!(open(true, true).entries.is_empty());
+        let mut pool = Vec::new();
+        book.warm(&mut pool, now);
+        assert_eq!(pool.len(), 4);
+        assert!(pool.iter().all(|c| c.bulk_only));
+        assert!(book.select(&pool, now, false, 3).is_empty());
+        assert!(book.recovery_dials(&pool, &route, now).is_empty());
+        let after = now + super::super::BACKUP_AFTER;
+        assert_eq!(book.recovery_dials(&pool, &route, after), vec![a, c]);
+        assert!(!book.recovery_source(e, stamp));
+        book.connected(a, true, stamp, now);
+        assert_eq!(book.entries[&a].seen, old);
+        assert!(!book.recovery_source(a, old + RECOVERY));
+        let fresh = Candidate::new("1.1.1.2:3414".parse().unwrap(), false, now);
+        pool.push(fresh);
+        assert!(book.recovery_dials(&pool, &route, after).is_empty());
+        let mut manual = open(false, false);
+        assert!(manual.entries.is_empty());
+        manual.referred(e);
+        assert!(manual.entries.is_empty());
+        assert_eq!(manual.survey(&pool, &route, after, 64), ["1.1.1.2:3414".parse::<SocketAddr>().unwrap()]);
+    }
+
+    #[test]
+    fn manual_private_socket_exception_is_exact_and_never_available_to_survey() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let route = crate::net::Route::Native;
+        let lan = "192.168.1.61:3414".parse::<SocketAddr>().unwrap();
+        let other = "192.168.1.61:3415".parse().unwrap();
+        let names = [lan.to_string(), "home.example:3414".to_owned()];
+        let open = |tor, auto| Book::open_scope(dir.path(), Net::Main, tor, &names, auto, now);
+        let mut manual = open(false, false);
+        assert_eq!(manual.filter_resolved(vec![lan, other], &route), [lan]);
+        assert!(open(false, true).filter_resolved(vec![lan], &route).is_empty());
+        assert!(open(true, false).filter_resolved(vec![lan], &route).is_empty());
+        assert!(Book::open_scope(dir.path(), Net::Main, false, &names[1..], false, now)
+            .filter_resolved(vec![lan], &route).is_empty());
+        manual.connected(lan, false, unix_now(), now);
+        assert!(manual.entries.is_empty());
+        assert!(manual.survey(&[Candidate::new(lan, false, now)], &route, now, 64).is_empty());
+    }
+
+    #[test]
+    fn survey_interleaves_distinct_networks_and_honours_exclusions_backoff_and_route() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let mut book = Book::open(dir.path(), Net::Main, false, &[], now);
+        let route = crate::net::Route::Native;
+        let a = peer(3414);
+        let b = "8.8.8.9:3414".parse().unwrap();
+        let c = "9.9.9.9:3414".parse().unwrap();
+        let d = "1.1.1.1:3414".parse().unwrap();
+        let e = "1.0.0.1:3414".parse().unwrap();
+        let lan = "10.0.0.1:3414".parse().unwrap();
+        assert_eq!(book.filter_resolved(vec![lan, a], &route), [a]);
+        for addr in [c, d, e] { book.referred(addr); }
+        let mut pool = vec![
+            Candidate::new(a, false, now),
+            Candidate::new(peer(3415), false, now),
+            Candidate::new(b, false, now),
+            Candidate::new(lan, false, now),
+            Candidate::new(d, true, now),
+            Candidate::new(e, true, now),
+        ];
+        pool[4].dropped = true;
+        pool[5].next_try = now + SAMPLE;
+        assert_eq!(book.survey(&pool, &route, now, 64), [a, c, b]);
+        assert_eq!(book.survey(&pool, &route, now, 2), [a, c]);
+        pool[0].state = Try::Pending;
+        assert_eq!(book.survey(&pool, &route, now, 64), [b, c]);
+        pool[2].state = Try::Connected;
+        assert_eq!(book.survey(&pool, &route, now, 64), [c]);
+    }
+
+    #[test]
     fn rank_uses_quality_and_prefix_without_starving_one_subnet() {
         let dir = tempfile::tempdir().unwrap();
         let now = Instant::now();
@@ -401,7 +685,7 @@ mod tests {
             Candidate::new(peer(2), false, now),
             Candidate::new(other, false, now),
         ];
-        book.connected(peer(1), false, now);
+        book.connected(peer(1), false, unix_now(), now);
         book.insert(
             peer(2),
             Entry {

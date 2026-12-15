@@ -51,6 +51,14 @@ pub(super) struct Rolling {
 }
 
 impl Rolling {
+    pub(super) fn renew_deadlines(&mut self, now: Instant) {
+        self.fetch.renew_deadlines(now);
+    }
+
+    pub(super) fn take_recovery(&mut self) -> Option<&'static str> {
+        self.fetch.take_recovery()
+    }
+
     pub(super) fn storage_wait(&self) -> bool {
         self.fetch.file_trouble()
     }
@@ -112,6 +120,7 @@ impl Node {
     /// reads blocks below `base`.
     fn may_move_to(&self, base: u64) -> bool {
         self.wallet_at.is_none_or(|at| at >= base) && self.trail.at().is_none_or(|tip| tip.height >= base)
+            && self.ranges.may_roll(&self.chain, self.follow.as_ref(), base)
     }
 
     fn drop_rolling(&mut self, now: Instant) {
@@ -327,6 +336,7 @@ impl Node {
                 store.finish().ok_or(BlocksError::State)
             },
             &self.chain,
+            self.ranges.heights(),
         );
         match opened {
             Ok(follow) => rolling.follow = Some(follow),
@@ -357,17 +367,41 @@ impl Node {
         if self.follow.as_ref().is_some_and(|follow| self.links.iter().any(|link| follow.queue.outstanding(link.addr) > 0)) {
             return;
         }
+        if self.gpu_point.pair_required() {
+            let (Some(old), Some(pair)) = (self.follow.as_ref(), self.active_boundary()) else { return };
+            let Some(verified) = old.live().tally() else { return };
+            let Some(origin_k) = pair.raw_excess() else { return };
+            let origin = pair.header();
+            let basis = if base > origin.height {
+                let Some(at) = old.live().tally_at(base) else { self.drop_rolling(now); return };
+                fly_chain_state::tally::Basis::new(origin, origin_k, at.header(), at.raw().1)
+            } else {
+                fly_chain_state::tally::Basis::new(origin, origin_k, origin, origin_k)
+            };
+            let Ok(basis) = basis else { self.drop_rolling(now); return };
+            let Some(next) = self.rolling.as_mut().and_then(|roll| roll.follow.as_mut()) else { return };
+            if !next.check_sums(&basis) {
+                if next.sum_error.is_some() { self.drop_rolling(now); }
+                return;
+            }
+            if !next.live().tally().is_some_and(|v| v.header()==verified.header() && v.raw()==verified.raw()) {
+                self.drop_rolling(now);
+                return;
+            }
+        }
         let Some(Rolling { fetch, follow: Some(mut follow) }) = self.rolling.take() else { return };
         follow.sync();
         let dir = fetch.directory().to_owned();
-        if follow.file_trouble() || self.settled_in(&dir, fetch.header()).is_err() {
+        if !follow.durable() || self.settled_in(&dir, fetch.header()).is_err() {
             self.archive_storage_error = true;
             self.roll_retry = Some(later(now, RETRY));
             return;
         }
         self.archive_storage_error = false;
+        follow.sum_settled = true;
         follow.queue = BodyQueue::with_events(&dir, self.chain.net(), self.events.clone());
         // the old files are let go of here, before they are removed
+        self.invalidate_published_basis();
         self.follow = Some(follow);
         self.fetch = Some(fetch);
         self.prefetched = None;
@@ -375,6 +409,6 @@ impl Node {
         self.blocks_note = None;
         self.again_from = None;
         self.roll_retry = None;
-        self.retire_superseded(&dir);
+        if !self.gpu_point.pair_required() { self.retire_superseded(&dir); }
     }
 }

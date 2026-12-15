@@ -4,6 +4,7 @@ mod compact;
 mod export;
 mod index;
 mod migration;
+pub(crate) mod overlap;
 pub(crate) mod metrics;
 pub(crate) mod owned;
 mod package;
@@ -1156,7 +1157,7 @@ mod tests {
     use fly_chain_state::testkit::Temp;
     use std::sync::{Arc, Mutex};
 
-    fn installed(root: &Path, headers: &[BlockHeader], anchor_at: usize) -> TestResult<(History, HeaderChain)> {
+    pub(super) fn installed(root: &Path, headers: &[BlockHeader], anchor_at: usize) -> TestResult<(History, HeaderChain)> {
         let net = Net::Automated;
         let mut replay = Replay::new(net).checked()?;
         for h in headers.get(1..=anchor_at).checked()? {

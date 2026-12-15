@@ -411,6 +411,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             s1: built.s1.clone(),
             legacy_context: (),
             session_expired: false,
+            ended_unsigned: false,
             inputs: picked.inputs.iter().map(|i| i.commit.clone()).collect(),
             change: built.change,
             amount,

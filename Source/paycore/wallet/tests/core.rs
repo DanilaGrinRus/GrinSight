@@ -600,6 +600,76 @@ fn active_send_and_invoice_serialize_no_signer_and_legacy_context_is_ignored() -
 }
 
 #[test]
+fn proven_unsigned_survives_explicit_release_and_checkpoint_on_both_key_paths() -> TestResult {
+    for standard in [false, true] {
+        let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
+        if standard {
+            core.standard_keys_from(100).checked()?;
+        }
+        let op = core.send_prepare(GRIN, 0, None, false).checked()?.op;
+        assert!(!core.send_proven_unsigned(&op));
+        drop(core);
+        let (mut core, _) = open(&sim, 1)?;
+        assert!(core.send_proven_unsigned(&op));
+        assert!(core.send_cancel(&op).is_err());
+        assert!(core.balance().reserved > 0);
+        core.send_release_locked(&op).checked()?;
+        assert_eq!(core.send_status(&op), Some(SendStatus::Released));
+        assert!(core.send_proven_unsigned(&op));
+        core.checkpoint(None).checked()?;
+        drop(core);
+        let (core, _) = open(&sim, 1)?;
+        assert!(core.send_proven_unsigned(&op));
+        assert_eq!(core.balance().reserved, 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn proven_unsigned_is_revoked_by_recovery_before_release() -> TestResult {
+    let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
+    let op = core.send_prepare(GRIN, 0, None, false).checked()?.op;
+    drop(core);
+    let (mut core, _) = open(&sim, 1)?;
+    assert!(core.send_proven_unsigned(&op));
+    let before_release = sim.disk_image();
+    core.send_release_locked(&op).checked()?;
+    drop(core);
+    sim.restore_disk(&before_release);
+    let (mut core, report) = open(&sim, 1)?;
+    assert!(report.recovered);
+    assert!(!core.send_proven_unsigned(&op));
+    core.send_release_locked(&op).checked()?;
+    assert_eq!(core.send_status(&op), Some(SendStatus::Released));
+    assert!(!core.send_proven_unsigned(&op));
+    Ok(())
+}
+
+#[test]
+fn proven_unsigned_cannot_be_inferred_from_a_legacy_expired_session_snapshot() -> TestResult {
+    use fly_paycore_store::Store;
+    let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
+    let op = core.send_prepare(GRIN, 0, None, false).checked()?.op;
+    drop(core);
+    let (mut core, _) = open(&sim, 1)?;
+    core.checkpoint(None).checked()?;
+    drop(core);
+    let mut disk = Store::open(sim.dir(), sim.guard(), &root(), id()).checked()?;
+    let mut snapshot: serde_json::Value = serde_json::from_slice(disk.snapshot.as_ref().checked()?).checked()?;
+    let sends = snapshot.get_mut("sends").checked()?.as_object_mut().checked()?;
+    let record = sends.values_mut().next().checked()?.as_object_mut().checked()?;
+    assert_eq!(record.remove("ended_unsigned"), Some(serde_json::Value::Bool(true)));
+    disk.store.checkpoint(&serde_json::to_vec(&snapshot).checked()?).checked()?;
+    drop(disk);
+    let (mut core, _) = open(&sim, 1)?;
+    assert!(core.send_session_expired(&op));
+    assert!(!core.send_proven_unsigned(&op));
+    core.send_release_locked(&op).checked()?;
+    assert!(!core.send_proven_unsigned(&op));
+    Ok(())
+}
+
+#[test]
 fn cancel_releases_inputs_and_blocks_signing() -> TestResult {
     let Setup {
         sim: _s,
@@ -852,6 +922,7 @@ fn rollback_locks_prepared_operations() -> TestResult {
     assert!(report.recovered);
     // The operation is still in the journal, but must never sign again.
     assert_eq!(core.send_status(&p.op), Some(SendStatus::Prepared));
+    assert!(!core.send_proven_unsigned(&p.op));
     for s2 in [&a, &b] {
         assert!(matches!(
             core.send_finalize(&p.op, s2),
@@ -914,6 +985,7 @@ fn rollback_locks_prepared_operations() -> TestResult {
     let reserved = core.balance().reserved;
     core.send_release_locked(&p.op).checked()?;
     assert_eq!(core.send_status(&p.op), Some(SendStatus::Released));
+    assert!(!core.send_proven_unsigned(&p.op));
     assert!(core.balance().reserved < reserved);
     assert!(!core.send_locked(&p.op));
     assert_eq!(core.signatures_made(), 1, "only the new payment was signed here");
@@ -3279,11 +3351,14 @@ fn reply_is_matched_by_slate_and_contact() -> TestResult {
         Err(CoreError::Refused(_))
     ));
 
-    // an operation prepared by hand is found whoever hands the reply over
+    // A mailbox cannot claim a manual S1. Explicit review/import still works.
     let m = core.send_prepare(GRIN / 2, 0, None, false).checked()?;
     let mut fourth = lw(7, chain.height)?;
     let s2m = lw_s2(&mut fourth, &m.s1)?;
-    assert_eq!(core.send_find_for_reply(&s2m, &[0x55; 32]), Ok(m.op));
+    assert!(matches!(core.send_find_for_reply(&s2m, &[0x55; 32]), Err(CoreError::Refused(_))));
+    assert!(core.send_held(&m.op).is_none());
+    core.send_hold_reply(&m.op, &s2m).checked()?;
+    assert_eq!(core.send_held(&m.op), Some(s2m));
     Ok(())
 }
 
@@ -3948,6 +4023,65 @@ fn glaux_messages_and_delivery_do_not_require_a_nostr_identity() -> TestResult {
 }
 
 #[test]
+fn group_choice_survives_clear_trim_restart_and_identity_change() -> TestResult {
+    net();
+    let sim = Sim::new();
+    let mut wallet = create(&sim, 1)?;
+    let local = [7u8; 32];
+    let a = wallet.identity_import(&local, false).checked()?;
+    let b = create(&Sim::new(), 2)?.identity_create(false).checked()?;
+    let c = create(&Sim::new(), 3)?.identity_create(false).checked()?;
+    wallet.contact_set(b, "B", None).checked()?;
+    wallet.contact_set(c, "C", None).checked()?;
+    let hex = |key: &[u8; 32]| key.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let group = "ab".repeat(16);
+    let wire = |id: &str, kind: &str, keys: &[[u8; 32]]| format!("grinsight-group 1 {}", serde_json::json!({
+        "g":group, "i":id.repeat(16), "n":"Friends", "m":keys.iter().map(hex).collect::<Vec<_>>(), "k":kind, "t":"Hi"
+    }));
+    let first = wire("01", "", &[a, b, c]);
+    let changed = wire("02", "changed", &[a, b]);
+    for (peer, id, text) in [(b, 201, &first), (c, 202, &first), (b, 203, &changed)] {
+        let event = wallet.send_with_group_choice(peer, text, 1, true, &mut |s| Sealing::new(id).seal(s.as_bytes())).checked()?;
+        let rev = wallet.conversation_revision(&peer);
+        wallet.message_note(&event, true).checked()?;
+        assert_ne!(wallet.conversation_revision(&peer), rev);
+    }
+    assert!(wallet.message_received(b, [204; 32], &first, 2).checked()?);
+    assert!(wallet.group_arrival(&b, &[204; 32]));
+    assert_eq!(wallet.received_in_session(&b), 0);
+    for id in 0..100u8 {
+        wallet.message_received(b, [id; 32], "private", 3).checked()?;
+    }
+    assert_eq!(wallet.received_in_session(&b), 100);
+    assert!(wallet.messages(&b).iter().all(|m| m.text == "private"));
+    let saved = wallet.group_choices();
+    assert_eq!(saved[&group]["members"].as_array().checked()?.len(), 2);
+    wallet.conversation_clear(b).checked()?;
+    drop(wallet);
+    let (mut wallet, _) = open(&sim, 1)?;
+    assert_eq!(wallet.group_choices(), saved);
+    wallet.checkpoint(None).checked()?;
+    drop(wallet);
+    let (mut wallet, _) = open(&sim, 1)?;
+    assert_eq!(wallet.group_choices(), saved);
+    let mut seal = Sealing::new(205);
+    assert!(wallet.message_send(c, &first, 4, &mut |s| seal.seal(s.as_bytes())).is_err());
+    assert_eq!(seal.calls, 0);
+    wallet.identity_create(true).checked()?;
+    assert_eq!(wallet.group_choices(), serde_json::json!({}));
+    wallet.identity_import(&local, true).checked()?;
+    assert_eq!(wallet.group_choices(), saved);
+    let left = wire("03", "left", &[a, b]);
+    wallet.send_with_group_choice(b, &left, 5, true, &mut |s| seal.seal(s.as_bytes())).checked()?;
+    wallet.conversation_clear(b).checked()?;
+    drop(wallet);
+    let (wallet, _) = open(&sim, 1)?;
+    assert_eq!(wallet.group_choices()[&group]["left"], true);
+    assert_eq!(wallet.group_choices()[&group]["told"], serde_json::json!([hex(&b)]));
+    Ok(())
+}
+
+#[test]
 fn incoming_badge_count_survives_history_trimming() -> TestResult {
     const MAX: usize = fly_paycore_wallet::MAX_MESSAGES_PER_CONTACT;
     net();
@@ -4532,5 +4666,35 @@ fn an_invoice_whose_key_appears_on_chain_is_cancelled() -> TestResult {
     drop(core);
     let (core, _) = open(&sim, 1)?;
     assert!(core.incoming_key_reused(&reused) && !core.incoming_key_reused(&paid));
+    Ok(())
+}
+
+#[test]
+fn group_retry_keeps_only_missing_copies_after_restart() -> TestResult {
+    net();
+    let sim = Sim::new();
+    let mut wallet = create(&sim, 1)?;
+    let local = [7u8; 32];
+    let a = wallet.identity_import(&local, false).checked()?;
+    let b = create(&Sim::new(), 2)?.identity_create(false).checked()?;
+    let c = create(&Sim::new(), 3)?.identity_create(false).checked()?;
+    wallet.contact_set(b, "B", None).checked()?;
+    wallet.contact_set(c, "C", None).checked()?;
+    let hex = |key: &[u8; 32]| key.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let group = "ab".repeat(16);
+    let wire = |id: &str, kind: &str, keys: &[[u8; 32]]| format!("grinsight-group 1 {}", serde_json::json!({
+        "g":group, "i":id.repeat(16), "n":"Friends", "m":keys.iter().map(hex).collect::<Vec<_>>(), "k":kind, "t":"Hi"
+    }));
+    let first = wire("01", "", &[a, b, c]);
+    let targets = vec![hex(&b), hex(&c)];
+    let sent = wallet.send_group_copy(b, &first, 1, true, targets.clone(), &mut |s| Sealing::new(201).seal(s.as_bytes())).checked()?;
+    drop(wallet);
+    let (mut wallet, _) = open(&sim, 1)?;
+    assert_eq!(wallet.group_choices()[&group]["pending"]["remaining"], serde_json::json!([hex(&c)]));
+    assert_eq!(wallet.send_group_copy(b, &first, 2, false, targets, &mut |_| Err("must not seal twice".into())).checked()?, sent);
+    wallet.send_group_copy(c, &first, 3, false, vec![hex(&c)], &mut |s| Sealing::new(202).seal(s.as_bytes())).checked()?;
+    assert!(wallet.group_choices()[&group]["pending"].is_null());
+    assert_eq!(wallet.messages(&b).len(), 1);
+    assert_eq!(wallet.messages(&c).len(), 1);
     Ok(())
 }

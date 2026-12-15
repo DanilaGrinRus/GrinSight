@@ -78,11 +78,17 @@ pub fn deficit(start_height: u64, start_time_s: u64, tip_height: u64, now_ms: (u
 /// the 1440 before them. `work` is the total work of consecutive blocks,
 /// the tip last; nothing can be said from fewer than 2881 of them.
 pub fn drop(work: &[u64]) -> Option<Sign> {
+    drop_by(work.len(), |i| work.get(i).copied())
+}
+
+/// Same test for a non-contiguous, oldest-first history. Only the three
+/// window boundaries are needed, irrespective of the size of the chain.
+pub fn drop_by(len: usize, at: impl Fn(usize) -> Option<u64>) -> Option<Sign> {
     let span = DROP_WINDOW.checked_mul(2)?.checked_add(1)?;
-    let recent = work.get(work.len().checked_sub(span)?..)?;
-    let first = *recent.first()?;
-    let middle = *recent.get(DROP_WINDOW)?;
-    let last = *recent.last()?;
+    let start = len.checked_sub(span)?;
+    let first = at(start)?;
+    let middle = at(start.checked_add(DROP_WINDOW)?)?;
+    let last = at(len.checked_sub(1)?)?;
     // On a verified chain the work only grows; anything else fires.
     let (Some(old), Some(new)) = (middle.checked_sub(first), last.checked_sub(middle)) else {
         return Some(Sign::Fired);
@@ -95,13 +101,19 @@ pub fn drop(work: &[u64]) -> Option<Sign> {
 /// are the times of consecutive blocks, the tip last; nothing can be said
 /// if they do not reach an hour back and are too few to clear the sign.
 pub fn slow_hour(times: &[u64], now_ms: (u64, u64)) -> Option<Sign> {
+    slow_hour_from(times.iter().copied(), now_ms)
+}
+
+/// Read the newest entries first and stop once enough recent blocks are
+/// known. Never assume timestamps are sorted when deciding a shortfall.
+pub fn slow_hour_from(mut times: impl DoubleEndedIterator<Item = u64>, now_ms: (u64, u64)) -> Option<Sign> {
     let now_s = now_ms.1.div_ceil(1000);
-    let within = |time: &&u64| time.saturating_add(3600) > now_s;
-    if times.iter().filter(within).count() >= HOUR_MIN {
+    let within = |time: &u64| time.saturating_add(3600) > now_s;
+    let oldest = times.next()?;
+    if std::iter::once(oldest).chain(times).rev().filter(within).take(HOUR_MIN).count() == HOUR_MIN {
         return Some(Sign::Clear);
     }
-    let reaches_back = times.first().is_some_and(|oldest| !within(&oldest));
-    reaches_back.then_some(Sign::Fired)
+    (!within(&oldest)).then_some(Sign::Fired)
 }
 
 /// The nodes the program is connected to are in fewer than three
@@ -226,6 +238,40 @@ mod tests {
             all.push(total);
         }
         all
+    }
+
+    #[test]
+    fn signs_match_full_scan_without_copying_the_whole_history() {
+        use std::cell::Cell;
+        let totals = work(1000, 599);
+        let reads = Cell::new(0);
+        let result = drop_by(totals.len(), |i| {
+            reads.set(reads.get() + 1);
+            totals.get(i).copied()
+        });
+        assert_eq!(result, Some(Sign::Fired));
+        assert_eq!(reads.get(), 3);
+        let now = 100_000;
+        for recent in [0, 1, HOUR_MIN - 1, HOUR_MIN, HOUR_MIN + 1, totals.len()] {
+            let mut times = vec![now - 3600; totals.len()];
+            for time in times.iter_mut().rev().take(recent) {
+                *time = now;
+            }
+            times.swap(0, totals.len() / 2);
+            reads.set(0);
+            let measured = slow_hour_from(times.iter().copied().inspect(|_| {
+                reads.set(reads.get() + 1);
+            }), at(now));
+            let expected = if times.iter().filter(|&&t| t + 3600 > now).count() >= HOUR_MIN {
+                Some(Sign::Clear)
+            } else {
+                Some(Sign::Fired)
+            };
+            assert_eq!(measured, expected);
+            if recent >= HOUR_MIN {
+                assert!(reads.get() <= HOUR_MIN + 1);
+            }
+        }
     }
 
     #[test]

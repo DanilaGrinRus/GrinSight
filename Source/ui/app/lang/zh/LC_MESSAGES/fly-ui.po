@@ -2406,12 +2406,12 @@ msgid "confirmations"
 msgstr "次确认"
 
 #. runtime
-msgid "confirmed by public nodes"
-msgstr "由公共节点确认"
+msgid "verified against the network"
+msgstr "已与网络核对"
 
 #. runtime
-msgid "confirmed by public nodes, {}"
-msgstr "已由公共节点确认，{}"
+msgid "network time verified, {}"
+msgstr "网络时间已核验，{}"
 
 #. runtime
 msgid "confirmed, with a caveat: a claim of more work went unsettled not long ago"
@@ -2816,8 +2816,8 @@ msgid "waiting for a signature"
 msgstr "等待签名"
 
 #. runtime
-msgid "waiting for public nodes to confirm the tip"
-msgstr "正在等待公共节点确认链尖"
+msgid "checking the chain tip"
+msgstr "正在核对链顶"
 
 #. runtime
 msgid "waiting for the chain"
@@ -3179,9 +3179,6 @@ msgstr "无法打开浏览器。请复制链接。"
 msgid "GitHub: release {}"
 msgstr "GitHub：版本 {}"
 
-msgid "GlauxMail: send directly to contacts with a GlauxMail invitation."
-msgstr "GlauxMail：直接向拥有 GlauxMail 邀请的联系人发送。"
-
 msgid "Hide until the next version"
 msgstr "隐藏至下一个版本"
 
@@ -3346,8 +3343,8 @@ msgid "Preparing the transfer file."
 msgstr "正在准备转移文件。"
 
 #. runtime
-msgid "Waiting for a tip confirmed by public nodes and verified time."
-msgstr "正在等待公共节点确认链尖并验证时间。"
+msgid "Waiting for chain tip and time verification."
+msgstr "正在等待核验链顶和时间。"
 
 #. runtime
 msgid "This network has no built-in history proof for export."
@@ -4446,10 +4443,6 @@ msgid "Tor is available again via {}. Back to Tor?"
 msgstr "可以通过 {} 使用 Tor。返回 Tor 吗？"
 
 #. runtime
-msgid "Tor via {} · node and Nostr relay checked"
-msgstr "Tor 通过 {} · 节点和 Nostr 中继已检查"
-
-#. runtime
 msgid "Tor via {} · node checked"
 msgstr "Tor 通过 {} · 节点已检查"
 
@@ -4522,6 +4515,7 @@ msgstr "请检查金额和必填信息。"
 msgid "Check the listing title, price and tags."
 msgstr "请检查公告标题、价格和标签。"
 
+#. runtime
 msgid "Classifieds"
 msgstr "分类公告"
 
@@ -4548,9 +4542,6 @@ msgstr "正在连接…"
 
 msgid "Contact card"
 msgstr "联系人名片"
-
-msgid "Contact offers a direct channel"
-msgstr "联系人提议建立直连通道"
 
 msgid "Create invitation"
 msgstr "创建邀请"
@@ -4713,9 +4704,6 @@ msgstr "暂无已保存的公告。"
 #. runtime
 msgid "No trades in the last 24 hours"
 msgstr "过去 24 小时无成交"
-
-msgid "Offer a direct GlauxMail channel"
-msgstr "提议建立 GlauxMail 直连通道"
 
 #. runtime
 msgid "Order in progress"
@@ -5789,9 +5777,6 @@ msgstr "公告有新消息"
 msgid "Board and exchange"
 msgstr "公告板和交易所"
 
-msgid "A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."
-msgstr "两个钱包之间的直接连接，不经过 Tor 或中继：联系人会看到你的 IP 地址。钱包会自行找到联系人能连上的地址，并在路由器允许时打开端口。两个钱包都必须已解锁并在线；锁定钱包会关闭接收。"
-
 msgid "Looking for an address your contact can reach…"
 msgstr "正在寻找联系人能连上的地址…"
 
@@ -6127,8 +6112,8 @@ msgid "Sync details"
 msgstr "同步详情"
 
 #. runtime
-msgid "Block {} confirmed by public nodes"
-msgstr "公共节点已确认区块 {}"
+msgid "Block {} verified"
+msgstr "区块 {} 已核验"
 
 #. runtime
 msgid "synced in {}"
@@ -6169,9 +6154,6 @@ msgstr "主屏幕上的“付款送达”决定方式。Tor 会自动把付款�
 
 msgid "What is GlauxMail?"
 msgstr "什么是 GlauxMail？"
-
-msgid "Delivery straight between two GrinSight wallets, without relays. The two sides exchange an invitation once; after that payments and messages go to the other wallet directly. The wallet tries to open a port on your router by itself; when it cannot, it can still reach the other side through a punched path."
-msgstr "在两个 GrinSight 钱包之间直接传送，不经过中继。双方交换一次邀请后，付款和消息就直接发往对方钱包。钱包会尝试自动在路由器上开放端口；无法开放时，仍可通过打洞路径连到对方。"
 
 msgid "Contacts and chat"
 msgstr "联系人与聊天"
@@ -6620,9 +6602,6 @@ msgstr "简单介绍一下自己"
 msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
 msgstr "消息密钥已就绪。您可以在公告板的通讯录里放上名字和几句自我介绍，方便别人给您写信。密钥和钱包地址不会公开：联系人卡片由您自己在私密回复中发送。"
 
-msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
-msgstr "更简单：打开与联系人的对话并选择“直连通道”，钱包会自行交换邀请。这里是手动完成同样的事，分三步。"
-
 msgid "1 · Reception"
 msgstr "1 · 接收"
 
@@ -6632,32 +6611,14 @@ msgstr "2 · 我的邀请"
 msgid "3 · Contact’s invitation"
 msgstr "3 · 对方的邀请"
 
-msgid "Turn on reception: your wallet starts answering at an address of this computer."
-msgstr "开启接收：钱包将开始在这台电脑的地址上应答。"
-
 msgid "Next: my invitation"
 msgstr "下一步：我的邀请"
-
-msgid "Make an invitation and pass it to the contact any way you like. It holds the address of your computer."
-msgstr "创建邀请并用任意方式交给联系人。邀请中包含您电脑的地址。"
 
 msgid "Reception is off: turn it on in step 1 first."
 msgstr "接收已关闭：请先在第 1 步开启。"
 
 msgid "Next: contact’s invitation"
 msgstr "下一步：对方的邀请"
-
-msgid "Paste the invitation your contact sent you, check it and save. After that you can write and pay each other directly."
-msgstr "粘贴联系人发来的邀请，检查并保存。之后双方就可以直接通信和付款。"
-
-msgid "Direct channel"
-msgstr "直连通道"
-
-msgid "Direct channel…"
-msgstr "直连通道…"
-
-msgid "The wallet will send “{}” a GlauxMail invitation as a message of this conversation. When the contact accepts it and sends theirs back, you can write and pay each other directly, without Tor and relays."
-msgstr "钱包将在此对话中以消息形式向“{}”发送 GlauxMail 邀请。对方接受并回发自己的邀请后，双方即可直接通信和付款，无需 Tor 和中继。"
 
 msgid "The contact will see the address of your computer"
 msgstr "联系人将看到您电脑的地址"
@@ -6667,9 +6628,6 @@ msgstr "GlauxMail 接收已关闭。请先开启：邀请中包含钱包应答�
 
 msgid "GlauxMail settings"
 msgstr "GlauxMail 设置"
-
-msgid "“{}” offers a direct GlauxMail channel: messages and payments go between your two wallets, without Tor and relays."
-msgstr "“{}”提议建立 GlauxMail 直连通道：消息和付款在双方钱包之间直接往来，无需 Tor 和中继。"
 
 msgid "Checking the invitation…"
 msgstr "正在检查邀请…"
@@ -6683,17 +6641,8 @@ msgstr "它将保存为单独的联系人“{}”。"
 msgid "Send my invitation back: the contact will see the address of my computer"
 msgstr "回发我的邀请：联系人将看到我电脑的地址"
 
-msgid "Your GlauxMail reception is off, so your invitation is not sent back. The channel works when both wallets listen: turn reception on in GlauxMail and choose “Direct channel” in this conversation."
-msgstr "您的 GlauxMail 接收已关闭，因此不会回发您的邀请。双方钱包都在接收时通道才能工作：请在 GlauxMail 中开启接收，并在此对话中选择“直连通道”。"
-
-msgid "You offered a direct GlauxMail channel"
-msgstr "您已提议建立 GlauxMail 直连通道"
-
 msgid "When the contact accepts it and sends an invitation back, it appears here."
 msgstr "对方接受并回发邀请后，会显示在这里。"
-
-msgid "Without Tor and relays: your two wallets connect to each other."
-msgstr "无需 Tor 和中继：双方钱包直接相连。"
 
 msgid "Open this conversation in the main window to answer."
 msgstr "要回应，请在主窗口中打开此对话。"
@@ -7737,8 +7686,8 @@ msgid "Blocks up to the tip"
 msgstr "区块到最新高度"
 
 #. runtime
-msgid "Tip confirmed by public nodes"
-msgstr "最新高度已由公共节点确认"
+msgid "Chain tip verified"
+msgstr "链顶已核验"
 
 #. runtime
 msgid "Wallet at the tip"
@@ -8920,6 +8869,7 @@ msgstr "排序"
 msgid "Standing by"
 msgstr "待命"
 
+#. runtime
 msgid "Sync"
 msgstr "同步"
 
@@ -9107,6 +9057,7 @@ msgstr "附上我的 Grin 地址发送"
 msgid "Chat only, no address"
 msgstr "仅聊天，不附地址"
 
+#. runtime
 msgid "Tor profile"
 msgstr "Tor 配置"
 
@@ -9185,9 +9136,11 @@ msgstr "已隐藏个人信息"
 msgid "The wallet stays unlocked. Other windows are covered too."
 msgstr "钱包保持解锁状态。其他窗口也已遮挡。"
 
+#. runtime
 msgid "Verified"
 msgstr "已验证"
 
+#. runtime
 msgid "Not verified"
 msgstr "未验证"
 
@@ -9343,3 +9296,548 @@ msgstr "没有 WebTunnel 网桥。请粘贴网桥或允许下载。"
 #. runtime
 msgid "Could not confirm the saved route. Check the active settings."
 msgstr "无法确认路由已保存。请检查当前设置。"
+
+msgid "Enter a name of up to 64 bytes in UTF-8."
+msgstr "请输入 UTF-8 编码下不超过 64 字节的名称。"
+
+msgid "Checking invitation limit…"
+msgstr "正在检查邀请次数限制…"
+
+#. runtime
+msgid "Choose and save the recipients before writing."
+msgstr "发送前请先选择并保存收件人。"
+
+#. runtime
+msgid "expired: {} of {}"
+msgstr "已过期：{}/{}"
+
+#. runtime
+msgid "Publication unconfirmed"
+msgstr "发布未确认"
+
+msgid "Expired"
+msgstr "已过期"
+
+msgid "Reply is too long. Shorten the text."
+msgstr "回复过长，请缩短文字。"
+
+msgid "The relay will see your device's address."
+msgstr "中继将看到你的设备地址。"
+
+msgid "Send again via Direct"
+msgstr "通过直连重新发送"
+
+msgid "An expired invitation will be replaced with a new one."
+msgstr "已过期的邀请将替换为新邀请。"
+
+msgid "Unread in groups: {}"
+msgstr "群组未读：{}"
+
+#. runtime
+msgid "Contact publication unconfirmed"
+msgstr "联系人发布未确认"
+
+#. runtime
+msgid "Decline was not confirmed. Check the request and retry."
+msgstr "拒绝未确认。请检查请求并重试。"
+
+#. runtime
+msgid "Check payment history and reserved outputs before trying again."
+msgstr "重试前请检查付款记录和预留的输出。"
+
+#. runtime
+msgid "The reply window has expired. Delivery was not confirmed."
+msgstr "回复期限已过。送达未确认。"
+
+#. runtime
+msgid "Check the contact's Grin address and network before sending."
+msgstr "发送前请检查联系人的 Grin 地址和网络。"
+
+#. runtime
+msgid "local stages"
+msgstr "本地阶段"
+
+#. runtime
+msgid "Reply delivery and queuing are unconfirmed. Retry to send the same saved reply."
+msgstr "送达和加入队列均未确认。请重新发送已保存的同一回复。"
+
+#. runtime
+msgid "The collection was cancelled before signing. The outputs are available again."
+msgstr "合并已在签名前取消。输出可再次使用。"
+
+#. runtime
+msgid "The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender."
+msgstr "回复已保存，送达未确认。钱包可以重试，您也可以将同一回复转交给发送方。"
+
+#. runtime
+msgid "This request is no longer waiting for approval."
+msgstr "此请求已不再等待批准。"
+
+msgid "Contact offers GlauxMail"
+msgstr "联系人邀请你使用 GlauxMail"
+
+msgid "Direct fallback can reveal your IP. Invitations can include your IP even when I2P is ready."
+msgstr "直接连接可能暴露你的 IP。即使 I2P 可用，邀请中也可能包含你的 IP。"
+
+msgid "Direct only"
+msgstr "仅直接连接"
+
+msgid "GlauxMail is paused while Everything through Tor is selected."
+msgstr "在「全部通过 Tor」模式下，GlauxMail 已暂停。"
+
+msgid "GlauxMail: exchange invitations to connect over I2P or directly."
+msgstr "交换 GlauxMail 邀请即可通过 I2P 或直接连接。"
+
+msgid "I2P only"
+msgstr "仅 I2P"
+
+msgid "I2P, then direct"
+msgstr "优先 I2P，失败时直连"
+
+msgid "Both wallets need I2P. They will never connect to each other directly by IP."
+msgstr "双方钱包都需要使用 I2P，彼此不会通过 IP 直接连接。"
+
+msgid "No shared GlauxMail route is ready. Check the invitation and the connection."
+msgstr "没有双方都可用的 GlauxMail 连接方式。请检查邀请和网络连接。"
+
+msgid "Offer GlauxMail"
+msgstr "邀请使用 GlauxMail"
+
+msgid "Paste the invitation, check both the address and the code, then save the contact."
+msgstr "粘贴邀请，核对地址和验证码，然后保存联系人。"
+
+msgid "Send a GlauxMail invitation to “{}” in this chat?"
+msgstr "在此聊天中向「{}」发送 GlauxMail 邀请吗？"
+
+msgid "When enabled, the built-in router connects to I2P without Tor. The first connection may take a while."
+msgstr "启用后，内置路由器将连接到 I2P 网络，不经过 Tor。首次连接可能需要一些时间。"
+
+msgid "The wallet may open a port on your router. Both wallets must be online and unlocked."
+msgstr "钱包可能在路由器上打开端口。双方钱包都必须在线且已解锁。"
+
+msgid "You offered GlauxMail"
+msgstr "你已邀请对方使用 GlauxMail"
+
+msgid "Your GlauxMail invitation is not ready. You can send it later from this chat."
+msgstr "你的 GlauxMail 邀请尚未就绪。稍后可以在此聊天中发送。"
+
+msgid "“{}” sent you a GlauxMail invitation."
+msgstr "「{}」向你发送了 GlauxMail 邀请。"
+
+msgid "The built-in router could not connect to I2P. Check your internet connection."
+msgstr "内置路由器无法连接到 I2P。请检查互联网连接。"
+
+msgid "Allow GlauxMail outside Tor"
+msgstr "允许 GlauxMail 在 Tor 之外连接"
+
+msgid "Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."
+msgstr "无法读取或保存本地 I2P 密钥。请检查文件访问权限，然后关闭并重新开启接收。请勿删除密钥。"
+
+msgid "GlauxMail is paused in Custom. Resuming allows connections outside Tor."
+msgstr "在自定义模式下，GlauxMail 已暂停。恢复后允许在 Tor 之外连接。"
+
+msgid "I2P outside Tor"
+msgstr "I2P 不经过 Tor"
+
+msgid "IP only"
+msgstr "仅 IP"
+
+msgid "Reception is enabled but inactive."
+msgstr "已启用接收，但当前未运行。"
+
+msgid "The built-in I2P router reported a protocol error."
+msgstr "内置 I2P 路由器报告了协议错误。"
+
+msgid "Save M3 and M5 as two files"
+msgstr "将 M3 和 M5 分别保存为两个文件"
+
+msgid "Save M3 only (headers)"
+msgstr "仅保存 M3（区块头）"
+
+#. runtime
+msgid "Archive"
+msgstr "归档"
+
+#. runtime
+msgid "Check access to the proof files"
+msgstr "请检查证明文件的访问权限"
+
+#. runtime
+msgid "Checked kernels"
+msgstr "已验证的内核数"
+
+#. runtime
+msgid "Checking archive segments"
+msgstr "正在验证归档分段"
+
+#. runtime
+msgid "Checking headers"
+msgstr "正在验证区块头"
+
+#. runtime
+msgid "Checking kernels"
+msgstr "正在验证内核"
+
+#. runtime
+msgid "Excess sum through"
+msgstr "Excess 总和计算至区块"
+
+#. runtime
+msgid "Kernel verification failed"
+msgstr "内核验证失败"
+
+#. runtime
+msgid "Kernels checked through"
+msgstr "内核验证至区块"
+
+#. runtime
+msgid "M3 only · headers"
+msgstr "仅 M3 · 区块头"
+
+#. runtime
+msgid "Network tip"
+msgstr "网络最新区块"
+
+#. runtime
+msgid "Only M3 was saved. M5 was not saved."
+msgstr "仅保存了 M3，未保存 M5。"
+
+#. runtime
+msgid "Proof through block"
+msgstr "证明覆盖至区块"
+
+#. runtime
+msgid "Restore the proof pair"
+msgstr "请恢复配对的证明"
+
+#. runtime
+msgid "The proof is for another chain"
+msgstr "证明属于另一条链"
+
+#. runtime
+msgid "The proof pair is unverified"
+msgstr "证明对尚未验证"
+
+#. runtime
+msgid "Waiting for blocks"
+msgstr "正在等待区块"
+
+#. runtime
+msgid "Waiting for headers"
+msgstr "正在等待区块头"
+
+#. runtime
+msgid "Waiting for kernel data"
+msgstr "正在等待内核数据"
+
+#. runtime
+msgid "Waiting for the archive"
+msgstr "正在等待归档"
+
+#. runtime
+msgid "B"
+msgstr "字节"
+
+#. runtime
+msgid "Candidate height"
+msgstr "候选高度"
+
+#. runtime
+msgid "Check the device clock before continuing."
+msgstr "继续前请检查设备时间。"
+
+#. runtime
+msgid "Check the route, addresses and ports."
+msgstr "请检查路由、地址和端口。"
+
+#. runtime
+msgid "Checkpoint pair applied"
+msgstr "已应用检查点对"
+
+#. runtime
+msgid "Checkpoint service unavailable. Ordinary sync can continue."
+msgstr "检查点服务不可用。可继续常规同步。"
+
+#. runtime
+msgid "Could not confirm that transfers stopped. Try again."
+msgstr "无法确认传输已停止。请重试。"
+
+#. runtime
+msgid "Could not save the pair. Check available storage."
+msgstr "无法保存证明对。请检查可用空间。"
+
+#. runtime
+msgid "Enter up to 8 public IP or v3 onion addresses with ports 1024–65535."
+msgstr "最多可输入 8 个公网 IP 或 onion v3 地址，端口范围为 1024–65535。"
+
+#. runtime
+msgid "File checksum mismatch."
+msgstr "文件校验和不匹配。"
+
+#. runtime
+msgid "Header proof M3 failed verification."
+msgstr "区块头证明 M3 验证失败。"
+
+#. runtime
+msgid "Keeping the checkpoint you imported."
+msgstr "保留您导入的检查点。"
+
+#. runtime
+msgid "Kernel proof M5 failed verification."
+msgstr "内核证明 M5 验证失败。"
+
+#. runtime
+msgid "Link to the selected chain verified"
+msgstr "已验证与所选链的关联"
+
+#. runtime
+msgid "Local"
+msgstr "本地"
+
+#. runtime
+msgid "Looking for checkpoints"
+msgstr "正在查找检查点"
+
+#. runtime
+msgid "M3 and M5 refer to different boundaries."
+msgstr "M3 和 M5 指向不同的区块。"
+
+#. runtime
+msgid "Malformed or unsupported service response."
+msgstr "服务响应格式错误或不受支持。"
+
+#. runtime
+msgid "No active transfer"
+msgstr "当前无传输"
+
+#. runtime
+msgid "No compatible sources available."
+msgstr "没有可用的兼容来源。"
+
+#. runtime
+msgid "Pair received. Checking proofs…"
+msgstr "已收到证明对。正在验证…"
+
+#. runtime
+msgid "Proofs verified. Checking the selected chain…"
+msgstr "证明已验证。正在检查所选链…"
+
+#. runtime
+msgid "Received from a peer"
+msgstr "从节点接收"
+
+#. runtime
+msgid "Select a specific local IP and a port from 1024 to 65535."
+msgstr "请选择具体的本地 IP 和 1024 至 65535 之间的端口。"
+
+#. runtime
+msgid "Status unavailable"
+msgstr "状态不可用"
+
+#. runtime
+msgid "The candidate does not improve the current checkpoint."
+msgstr "候选检查点不优于当前检查点。"
+
+#. runtime
+msgid "The pair conflicts with the selected chain."
+msgstr "该证明对与所选链冲突。"
+
+#. runtime
+msgid "The pair failed verification."
+msgstr "证明对验证失败。"
+
+#. runtime
+msgid "The proofs contradict the catalogue."
+msgstr "证明与目录不符。"
+
+#. runtime
+msgid "The service is busy. Try again in a few seconds."
+msgstr "服务繁忙。请稍后重试。"
+
+#. runtime
+msgid "The source serves a different network."
+msgstr "来源属于其他网络。"
+
+#. runtime
+msgid "Transfer interrupted. Check the connection."
+msgstr "传输中断。请检查连接。"
+
+#. runtime
+msgid "Unsupported proof program."
+msgstr "不支持此证明程序。"
+
+#. runtime
+msgid "Wallet ready for payments"
+msgstr "钱包可用于支付"
+
+msgid "Paused by profile"
+msgstr "已由配置暂停"
+
+msgid "Switch Nostr on to check relays."
+msgstr "开启 Nostr 以检查中继。"
+
+msgid "Send my card"
+msgstr "发送我的名片"
+
+msgid "Use the former shared name «{}» for this wallet"
+msgstr "将之前的共用名称“{}”用于此钱包"
+
+#. runtime
+msgid "Settings applied in memory. Saving could not be verified. Try saving again."
+msgstr "设置已在内存中生效，无法确认是否已保存。请重新保存。"
+
+#. runtime
+msgid "checking the tip with Grin peers"
+msgstr "正在与 Grin 节点核对链顶"
+
+#. runtime
+msgid "the peer survey disagrees with the local tip"
+msgstr "节点回复与本地链顶不一致"
+
+#. runtime
+msgid "\nSharing headers and kernels only"
+msgstr "\n仅共享区块头和内核"
+
+#. runtime
+msgid "\nSharing headers, kernels and M6"
+msgstr "\n正在共享区块头、内核和 M6"
+
+#. runtime
+msgid "Active M6"
+msgstr "当前使用的 M6"
+
+#. runtime
+msgid "Checking UTXO and kernel sums"
+msgstr "正在核对 UTXO 和内核总和"
+
+#. runtime
+msgid "Checking kernel history"
+msgstr "正在验证内核历史记录"
+
+#. runtime
+msgid "Could not download M6. Check the connection."
+msgstr "无法下载 M6。请检查网络连接。"
+
+#. runtime
+msgid "Could not save M6. Check available storage."
+msgstr "无法保存 M6。请检查剩余存储空间。"
+
+#. runtime
+msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
+msgstr "最多输入 8 个来源，格式为 IP:port 或 dns:host:port（1024–65535）。"
+
+#. runtime
+msgid "Global sums"
+msgstr "全局总和"
+
+#. runtime
+msgid "Incomplete"
+msgstr "未完成"
+
+#. runtime
+msgid "Kernel excess carried to"
+msgstr "内核总和已累计至区块"
+
+#. runtime
+msgid "Last recorded at block {} · reserved {} · maturing {}"
+msgstr "上次记录于区块 {} · 已预留 {} · 待成熟 {}"
+
+#. runtime
+msgid "Live proofs checked on device"
+msgstr "已在本机验证未花费输出的证明"
+
+#. runtime
+msgid "Local sharing stopped"
+msgstr "本地共享已停止"
+
+#. runtime
+msgid "M6 could not be applied"
+msgstr "无法应用 M6"
+
+#. runtime
+msgid "M6 could not be applied. Retry after sync."
+msgstr "无法应用 M6。请在同步完成后重试。"
+
+#. runtime
+msgid "M6 does not match the selected chain."
+msgstr "M6 与所选链不匹配。"
+
+#. runtime
+msgid "M6 does not match this chain"
+msgstr "M6 与此链不匹配"
+
+#. runtime
+msgid "M6 failed verification."
+msgstr "M6 验证失败。"
+
+#. runtime
+msgid "M6 predates the archive. A continuous history is required."
+msgstr "M6 早于存档。需要连续的历史记录。"
+
+#. runtime
+msgid "M6 predates the archive. Try a newer checkpoint."
+msgstr "M6 早于存档。请尝试较新的检查点。"
+
+#. runtime
+msgid "M6 receipt at block"
+msgstr "M6 回执所在区块"
+
+#. runtime
+msgid "M6 request timed out."
+msgstr "M6 请求超时。"
+
+#. runtime
+msgid "M6 status unavailable."
+msgstr "无法获取 M6 状态。"
+
+#. runtime
+msgid "M6 verified and saved"
+msgstr "M6 已验证并保存"
+
+#. runtime
+msgid "Native kernel checks"
+msgstr "本机内核验证"
+
+#. runtime
+msgid "No private IPv4 address or free local port. Check your network."
+msgstr "没有可用的私有 IPv4 地址或本地端口。请检查网络。"
+
+#. runtime
+msgid "No source supplied M6 for this pair."
+msgstr "没有来源为该组合提供 M6。"
+
+#. runtime
+msgid "Not requested"
+msgstr "未请求"
+
+#. runtime
+msgid "Rechecking sums before applying M6…"
+msgstr "正在应用 M6 前重新核对总和…"
+
+#. runtime
+msgid "Restore the range verification policy"
+msgstr "恢复范围验证设置"
+
+#. runtime
+msgid "Sharing verified checkpoints locally"
+msgstr "正在本地共享已验证的检查点"
+
+#. runtime
+msgid "Sum check stopped. State does not match the header"
+msgstr "总和核对已停止。状态与区块头不符"
+
+#. runtime
+msgid "The output bitmap at the M6 height is unavailable."
+msgstr "无法获取 M6 高度的输出位图。"
+
+#. runtime
+msgid "This checkpoint predates the available sums. Try a newer checkpoint."
+msgstr "此检查点早于可用的总和记录。请尝试较新的检查点。"
+
+#. runtime
+msgid "Verified at block"
+msgstr "已验证至区块"
+
+#. runtime
+msgid "Waiting for range proofs"
+msgstr "正在等待范围证明"

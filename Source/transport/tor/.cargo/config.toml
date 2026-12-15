@@ -1,10 +1,6 @@
-# Dependencies come from the vendored set inside core-v0.2
-# (transport\vendor-sets, copied from C:\DHW\GrinSight\FlyClient\.tools); nothing is downloaded.
+# Resolve the vendor directory once in transport/.cargo/config.toml.
 [source.crates-io]
-replace-with = "fly-tor-vendored"
-
-[source.fly-tor-vendored]
-directory = "../vendor-sets/nostr-tor"
+replace-with = "nostr-vendored-sources"
 
 [net]
 offline = true

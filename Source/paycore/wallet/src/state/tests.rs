@@ -80,6 +80,7 @@ fn send(op: u8, late: bool, inputs: Vec<Vec<u8>>, amount: u64, fee: u64) -> Send
         s1: Vec::new(),
         legacy_context: (),
         session_expired: false,
+        ended_unsigned: false,
         inputs,
         change: None,
         amount,

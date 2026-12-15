@@ -1,6 +1,9 @@
-//! Targeted kernel history. Only an explicitly requested interval is fetched.
+//! Targeted kernel history and the independent bootstrap from M5 to the archive.
 //! Every returned leaf comes from an unpruned segment proved at a checked archive.
-use super::{archive_height, Node};
+mod gap;
+#[cfg(test)]
+pub(in crate::node) use gap::{verified_public_archive, verified_public_sums};
+use super::{archive_height, native_history, Node};
 use crate::{old::ASKED_WITHIN, schedule::Schedule};
 use fly_chain_headers::{chain::HeaderChain, hash_bytes};
 use fly_paycore_chain_port::{
@@ -9,6 +12,7 @@ use fly_paycore_chain_port::{
     },
     Tip, Unknown,
 };
+use gap::Gap;
 use grin_chain::pibd_params::KERNEL_SEGMENT_HEIGHT;
 use grin_core::{
     core::{hash::Hash, pmmr, BlockHeader, Segment, SegmentIdentifier, TxKernel},
@@ -89,9 +93,13 @@ impl Interval {
 // Unlike output segments, kernel segments are append-only and have no
 // pruned pieces. Requiring all leaves avoids interpreting an empty proved
 // subtree as absence of a payment's kernel.
-fn valid_segment(segment: &Segment<TxKernel>, header: &BlockHeader) -> bool {
+pub(super) fn valid_segment(segment: &Segment<TxKernel>, header: &BlockHeader) -> bool {
     let identifier = segment.id();
-    if identifier.height != KERNEL_SEGMENT_HEIGHT {
+    if identifier.height != KERNEL_SEGMENT_HEIGHT
+        || segment.hash_iter().next().is_some()
+        || header.kernel_mmr_size > fly_chain_state::mmr::MAX_SIZE
+        || pmmr::peak_map_height(header.kernel_mmr_size).1 != 0
+    {
         return false;
     }
     let capacity = u64::try_from(LEAVES_PER_SEGMENT).unwrap_or(2_048);
@@ -111,9 +119,21 @@ fn valid_segment(segment: &Segment<TxKernel>, header: &BlockHeader) -> bool {
     {
         return false;
     }
-    segment
-        .validate(header.kernel_mmr_size, None, header.kernel_root)
-        .is_ok()
+    // Grin's verifier consumes enough hashes to reconstruct the root, but
+    // it does not reject extra proof hashes. An unpruned segment needs
+    // exactly its siblings, one bag of right peaks, and all left peaks.
+    let size = header.kernel_mmr_size;
+    let (first, last) = segment.segment_pos_range(size);
+    let family = pmmr::family_branch(last, size);
+    let peak = family.last().map_or(last, |(parent, _)| *parent);
+    let peaks = pmmr::peaks(size);
+    let right = usize::from(peaks.iter().any(|pos| *pos > peak));
+    let left = peaks.iter().filter(|pos| **pos < first).count();
+    family.len().checked_add(right).and_then(|n| n.checked_add(left)) == Some(segment.proof().size())
+        && std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            segment.validate(size, None, header.kernel_root).is_ok()
+        }))
+        .unwrap_or(false)
 }
 
 fn position_height(chain: &HeaderChain, archive: &BlockHeader, pos: u64) -> Option<(u64, bool)> {
@@ -144,16 +164,76 @@ struct Wanted {
     at: Instant,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct GapStatus {
+    pub(super) height: u64,
+    pub(super) kernels: u64,
+    pub(super) ready: bool,
+    pub(super) blocked: bool,
+    pub(super) reason: &'static str,
+}
+
 pub(super) struct HistoryKernels {
-    root: PathBuf,
-    wanted: Option<Wanted>,
-    schedule: Schedule<u64>,
+    payments: Requests,
+    gap: Option<Gap>,
+    pub(super) native: native_history::Native,
+    pub(super) native_requests: Requests,
 }
 
 impl HistoryKernels {
     pub(super) fn new(root: &Path) -> Self {
         Self {
-            root: root.join("kernel-history-v1"),
+            payments: Requests::new(root.join("kernel-history-v1")),
+            gap: None,
+            native: native_history::Native::new(root),
+            native_requests: Requests::new(native_history::cache(root).join("segments")),
+        }
+    }
+
+    pub(super) fn active(&self, now: Instant) -> bool {
+        self.payments.active(now)
+            || self.native_requests.active(now)
+            || self
+                .gap
+                .as_ref()
+                .is_some_and(|gap| gap.requests.active(now))
+    }
+
+    pub(super) fn outstanding(&self, addr: SocketAddr) -> usize {
+        self.native_requests.schedule.out_to(addr)
+            .saturating_add(self.payments.schedule.out_to(addr))
+            .saturating_add(self.gap.as_ref().map_or(0, |gap| gap.requests.schedule.out_to(addr)))
+    }
+
+    pub(super) fn renew_deadlines(&mut self, now: Instant) {
+        self.payments.schedule.restart_waits(now);
+        self.native_requests.schedule.restart_waits(now);
+        if let Some(gap) = &mut self.gap {
+            gap.requests.schedule.restart_waits(now);
+        }
+    }
+
+    pub(super) fn forget(&mut self, addr: SocketAddr) {
+        self.payments.schedule.forget(addr);
+        self.native_requests.schedule.forget(addr);
+        if let Some(gap) = &mut self.gap {
+            gap.requests.schedule.forget(addr);
+        }
+    }
+}
+
+/// Independently scoped to one caller. Bootstrap requests cannot displace
+/// the cursor or consent budget used to look up an older payment.
+pub(super) struct Requests {
+    root: PathBuf,
+    wanted: Option<Wanted>,
+    schedule: Schedule<u64>,
+}
+
+impl Requests {
+    pub(super) fn new(root: PathBuf) -> Self {
+        Self {
+            root,
             wanted: None,
             schedule: Schedule::new(),
         }
@@ -167,7 +247,7 @@ impl HistoryKernels {
             .join(format!("{index}.kernel"))
     }
 
-    fn read(&self, archive: &BlockHeader, index: u64) -> Option<Segment<TxKernel>> {
+    pub(super) fn read(&self, archive: &BlockHeader, index: u64) -> Option<Segment<TxKernel>> {
         let mut bytes = Vec::new();
         fs::File::open(self.path(archive, index))
             .ok()?
@@ -203,12 +283,28 @@ impl HistoryKernels {
         let directory = path
             .parent()
             .ok_or_else(|| io::Error::other("kernel cache directory is missing"))?;
-        fs::create_dir_all(directory)?;
-        let mut tmp = tempfile::NamedTempFile::new_in(directory)?;
-        tmp.write_all(&bytes)?;
-        tmp.as_file().sync_all()?;
-        tmp.persist(path)?;
-        Ok(())
+        // Only record the failing operation, never the profile path or a hash.
+        let failed = |stage: &str, err: &io::Error| {
+            fly_debug_log::dlog!(Chain, Warn, "kernel cache {stage}: path_bytes={} os={:?} kind={:?}",
+                path.as_os_str().len(), err.raw_os_error(), err.kind());
+            #[cfg(test)]
+            eprintln!("kernel cache {stage}: path_bytes={} os={:?}", path.as_os_str().len(), err.raw_os_error());
+        };
+        fs::create_dir_all(directory).inspect_err(|e| failed("mkdir", e))?;
+        // tempfile persists via Win32 directly. Use the same extended-length
+        // directory for both names, including when only the temp name is long.
+        // No on-disk format change: both complete header hashes remain in use.
+        #[cfg(windows)]
+        let extended = fs::canonicalize(directory).inspect_err(|e| failed("resolve", e))?;
+        #[cfg(windows)]
+        let path = extended.join(path.file_name().ok_or_else(|| io::Error::other("missing kernel filename"))?);
+        #[cfg(windows)]
+        let directory = extended.as_path();
+        let mut tmp = tempfile::NamedTempFile::new_in(directory).inspect_err(|e| failed("create", e))?;
+        tmp.write_all(&bytes).inspect_err(|e| failed("write", e))?;
+        tmp.as_file().sync_all().inspect_err(|e| failed("sync", e))?;
+        tmp.persist(&path).inspect_err(|e| failed("persist", &e.error))?;
+        fly_chain_headers::chain::sync_directory(directory).inspect_err(|e| failed("sync_dir", e))
     }
 
     fn read_on_branch(
@@ -256,7 +352,7 @@ impl HistoryKernels {
             })
     }
 
-    fn ask(&mut self, archive: &BlockHeader, index: u64, last: u64, now: Instant) {
+    pub(super) fn ask(&mut self, archive: &BlockHeader, index: u64, last: u64, now: Instant) {
         if self
             .wanted
             .as_ref()
@@ -308,24 +404,29 @@ impl HistoryKernels {
         };
         let hash = Hash::from_vec(&tip(&wanted.archive).hash);
         self.schedule
-            .plan(now, &wanted.indices, peers)
+            .plan_with_backup(now, &wanted.indices, peers)
             .into_iter()
             .map(|(addr, index)| (addr, hash, id(index)))
             .collect()
     }
 
-    pub(super) fn active(&self, now: Instant) -> bool {
+    fn active(&self, now: Instant) -> bool {
         self.wanted.as_ref().is_some_and(|w| {
             !w.indices.is_empty() && now.saturating_duration_since(w.at) <= ASKED_WITHIN
         })
     }
 
-    pub(super) fn outstanding(&self, addr: SocketAddr) -> usize {
-        self.schedule.out_to(addr)
+    fn awaits(&self, addr: SocketAddr, block: Hash, index: u64) -> bool {
+        self.wanted.as_ref().is_some_and(|w| {
+            block.as_bytes() == tip(&w.archive).hash
+                && w.indices.contains(&index)
+                && self.schedule.asked(addr, index)
+        })
     }
 
-    pub(super) fn forget(&mut self, addr: SocketAddr) {
-        self.schedule.forget(addr);
+    pub(super) fn cancel(&mut self) {
+        self.wanted = None;
+        self.schedule.withdraw(|_| true);
     }
 
     fn invalidate_unverified(&mut self, chain: &HeaderChain) {
@@ -344,18 +445,24 @@ impl HistoryKernels {
             return Arrival::Ignored;
         };
         let index = segment.id().idx;
-        if hash.as_bytes() != tip(&wanted.archive).hash
-            || !wanted.indices.contains(&index)
-            || !self.schedule.answered(from, index)
-        {
+        if hash.as_bytes() != tip(&wanted.archive).hash {
             return Arrival::Ignored;
         }
+        if !wanted.indices.contains(&index) {
+            self.schedule.consume_duplicate(from, index);
+            return Arrival::Ignored;
+        }
+        let Some(sent) = self.schedule.take_reply(from, index) else {
+            return Arrival::Ignored;
+        };
         if !valid_segment(&segment, &wanted.archive) {
+            self.schedule.invalid(from, index, Instant::now());
             return Arrival::Invalid;
         }
         if self.store(&wanted.archive, &segment).is_err() {
             return Arrival::Storage;
         }
+        self.schedule.verified(from, index, sent, crate::schedule::payload_bytes(&segment), Instant::now());
         if let Some(wanted) = &mut self.wanted {
             wanted.indices.retain(|n| *n != index);
         }
@@ -377,7 +484,8 @@ impl Node {
         now: Instant,
     ) -> Result<Answer, Unknown> {
         let follow = self.follow.as_ref().ok_or(Unknown)?;
-        if !self.gpu_basis_ready() || self.waypoint.conflict()
+        if !self.gpu_basis_ready()
+            || self.waypoint.conflict()
             || !follow.on_chain(&self.chain)
             || tip(follow.header()) != query.at
         {
@@ -434,13 +542,19 @@ impl Node {
         if !interval.valid_index(index) {
             return Ok(Answer::Restart);
         }
-        let checked = self.history_kernels.read_on_branch(
-            &self.chain,
-            &archive,
-            index,
-            follow.base(),
-            interval.before,
-        );
+        let checked = self
+            .history_kernels
+            .payments
+            .read_on_branch(&self.chain, &archive, index, follow.base(), interval.before)
+            .or_else(|| self.history_kernels.native_requests.read_on_branch(
+                &self.chain, &archive, index, follow.base(), interval.before,
+            ))
+            .or_else(|| {
+                let gap = self.history_kernels.gap.as_ref()?;
+                // Reuse a bootstrap proof only under the exact checked
+                // archive selected by this query, including a newer Aʹ.
+                gap.requests.read(&archive, index)
+            });
         match query.action {
             Action::Read { allowed_bytes, .. } => {
                 if let Some(segment) = checked {
@@ -464,7 +578,7 @@ impl Node {
                 if archive.height != server_height {
                     return Ok(Answer::Restart);
                 }
-                Ok(self.history_kernels.prepare_missing(
+                Ok(self.history_kernels.payments.prepare_missing(
                     &archive,
                     index,
                     &interval,
@@ -484,8 +598,17 @@ impl Node {
     }
 
     pub(super) fn tend_kernel_history(&mut self, now: Instant) {
-        self.history_kernels.invalidate_unverified(&self.chain);
-        for addr in self.history_kernels.schedule.expire(now) {
+        self.tend_m5_gap(now);
+        self.tend_native_history(now);
+        self.history_kernels
+            .payments
+            .invalidate_unverified(&self.chain);
+        let mut expired = self.history_kernels.payments.schedule.expire(now);
+        expired.extend(self.history_kernels.native_requests.schedule.expire(now));
+        if let Some(gap) = &mut self.history_kernels.gap {
+            expired.extend(gap.requests.schedule.expire(now));
+        }
+        for addr in expired {
             self.leave(addr, false, "no answer to requests for kernel history");
         }
         let peers = self
@@ -494,7 +617,13 @@ impl Node {
             .filter(|link| link.pibd && self.bulk_available(link.addr, now))
             .map(|link| link.addr)
             .collect::<Vec<_>>();
-        for (addr, block, id) in self.history_kernels.plan(now, &peers) {
+        let plan = match &mut self.history_kernels.gap {
+            Some(gap) if !gap.status().ready => gap.requests.plan(now, &peers),
+            _ if self.history_kernels.native_requests.active(now) =>
+                self.history_kernels.native_requests.plan(now, &peers),
+            _ => self.history_kernels.payments.plan(now, &peers),
+        };
+        for (addr, block, id) in plan {
             let Some(link) = self.links.iter().find(|l| l.addr == addr) else {
                 continue;
             };
@@ -512,8 +641,39 @@ impl Node {
         hash: Hash,
         segment: Segment<TxKernel>,
     ) {
-        self.history_kernels.invalidate_unverified(&self.chain);
-        match self.history_kernels.arrived(from, hash, segment) {
+        self.history_kernels
+            .payments
+            .invalidate_unverified(&self.chain);
+        let outcome = if let Some(gap) = self
+            .history_kernels
+            .gap
+            .as_mut()
+            .filter(|gap| gap.requests.awaits(from, hash, segment.id().idx))
+        {
+            let outcome = gap.requests.arrived(from, hash, segment);
+            if matches!(outcome, Arrival::Storage) {
+                gap.pause_for_disk(Instant::now());
+            }
+            outcome
+        } else if self.history_kernels.native_requests.awaits(from, hash, segment.id().idx) {
+            let bytes = crate::schedule::payload_bytes(&segment);
+            let outcome = self.history_kernels.native_requests.arrived(from, hash, segment);
+            let failed = matches!(outcome, Arrival::Storage);
+            self.history_kernels.native.received(bytes, failed);
+            if failed {
+                self.history_kernels.native_requests.cancel();
+            }
+            outcome
+        } else {
+            self.history_kernels.payments.arrived(from, hash, segment)
+        };
+        let rescued = self.history_kernels.payments.schedule.take_recovery()
+            .or_else(|| self.history_kernels.native_requests.schedule.take_recovery())
+            .or_else(|| self.history_kernels.gap.as_mut()?.requests.schedule.take_recovery());
+        if let Some(reason) = rescued {
+            self.peer_swap.recovered("m5", reason);
+        }
+        match outcome {
             Arrival::Invalid => {
                 self.remark = Some((
                     "a node sent kernel history that does not fit the verified header; it was left"
@@ -546,7 +706,7 @@ mod tests {
     fn historical_kernel_never_requests_outside_the_range_or_without_consent() -> TestResult {
         fly_chain_headers::Net::Automated.enter();
         let dir = tempfile::tempdir().checked()?;
-        let mut history = HistoryKernels::new(dir.path());
+        let mut history = Requests::new(dir.path().to_owned());
         let header = BlockHeader::default();
         let peers = [
             "127.0.0.1:1".parse().checked()?,

@@ -226,9 +226,12 @@ impl GlauxIdentity {
 }
 
 pub(super) struct Contact {
+    pub revoked: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub signal: Option<[u8; 32]>,
     pub verify: VerifyingKey,
     pub encrypt: x25519::Recipient,
-    pub endpoint: SocketAddr,
+    pub endpoint: Option<SocketAddr>,
+    pub i2p: Option<String>,
     /// More signed addresses of the same contact, tried after the first.
     pub also: Vec<SocketAddr>,
 }

@@ -536,7 +536,7 @@ fn groups_are_listed_made_and_read_in_their_window() -> Result<(), Box<dyn std::
             window.request_redraw();
             window.draw_if_needed(|renderer| { renderer.render(&mut frame, width as usize); });
         };
-        groups.set_list(std::rc::Rc::new(slint::VecModel::from(vec![crate::ui::GroupRow { name: "Friends".into(), members: "Ann, Bob".into(), when: "today".into() }])).into());
+        groups.set_list(std::rc::Rc::new(slint::VecModel::from(vec![crate::ui::GroupRow { unread: 0, name: "Friends".into(), members: "Ann, Bob".into(), when: "today".into() }])).into());
         groups.set_view(0);
         groups.set_open(true);
         paint();
@@ -553,8 +553,8 @@ fn groups_are_listed_made_and_read_in_their_window() -> Result<(), Box<dyn std::
         paint();
         assert!(shown(&app, "Create and send"));
         groups.set_lines(std::rc::Rc::new(slint::VecModel::from(vec![
-            crate::ui::GroupLine { mine: false, notice: false, from: "Ann".into(), text: "hello all".into(), when: "10:00".into(), state: "".into() },
-            crate::ui::GroupLine { mine: true, notice: false, from: "".into(), text: "hi".into(), when: "10:01".into(), state: "sent".into() },
+            crate::ui::GroupLine { token: "".into(), mine: false, notice: false, from: "Ann".into(), text: "hello all".into(), when: "10:00".into(), state: "".into() },
+            crate::ui::GroupLine { token: "".into(), mine: true, notice: false, from: "".into(), text: "hi".into(), when: "10:01".into(), state: "sent".into() },
         ])).into());
         groups.set_title("Friends".into());
         groups.set_view(2);
@@ -599,6 +599,19 @@ fn setup_separates_network_choices_and_waits_for_consent() -> Result<(), Box<dyn
     check.set_sync_over_tor(true);
     welcome.set_open(true);
     welcome.set_step(0);
+    let mail = app.global::<crate::ui::Glaux>();
+    mail.set_route("i2p".into());
+    mail.set_enabled(true);
+    paint();
+    assert!(shown(&app, "By service · I2P outside Tor"));
+    check.set_route_profile(1);
+    check.set_glaux_paused(true);
+    paint();
+    assert!(!shown(&app, "By service · I2P outside Tor"));
+    assert!(shown(&app, "through Tor"));
+    mail.set_enabled(false);
+    check.set_route_profile(0);
+    check.set_glaux_paused(false);
     paint();
     press(&app, "Nostr via Tor")?;
     paint();

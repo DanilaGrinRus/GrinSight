@@ -7,7 +7,11 @@ impl Node {
     /// The blocks applied reach the tip of the verified header chain, and
     /// no connected node claims more work than that chain has.
     pub(super) fn at_tip(&self) -> bool {
-        self.gpu_basis_ready() && !self.file_trouble && !self.chain.switch_pending() && self.recovery.is_none() && self.maturity_failure.is_none()
+        self.gpu_basis_ready() && self.tip_state_current()
+    }
+
+    pub(super) fn tip_state_current(&self) -> bool {
+        !self.file_trouble && !self.chain.switch_pending() && self.recovery.is_none() && self.maturity_failure.is_none()
             && !self.waypoint.conflict() && self.caught_up()
             && self.follow.as_ref().is_some_and(|follow| {
                 follow.header().height == self.chain.tip().height && follow.on_chain(&self.chain)
@@ -48,6 +52,9 @@ impl Node {
                     if let Some(state) = fetch.take_state() {
                         return Ok(state);
                     }
+                    if let Some(state) = super::compact_transfer::cached(&dir, &header) {
+                        return Ok(state);
+                    }
                     // A disk error after handing over the state consumed it.
                     // Re-verify the local archive only once the blocks file is locked.
                     let (store, _) = Store::open(&dir, header.clone()).map_err(|e| match e {
@@ -58,8 +65,10 @@ impl Node {
                     store.finish().ok_or(BlocksError::State)
                 },
                 &self.chain,
+                self.ranges.heights(),
             );
-            let settled = if opened.is_ok() { self.settled_in(&dir, &header) } else { Ok(()) };
+            let defer = self.gpu_point.pair_required();
+            let settled = if opened.is_ok() && !defer { self.settled_in(&dir, &header) } else { Ok(()) };
             if opened.is_err() || settled.is_err() {
                 let wait = self
                     .blocks_retry
@@ -81,7 +90,7 @@ impl Node {
                     }
                     self.follow = Some(follow);
                     self.blocks_note = None;
-                    self.retire_superseded(&dir);
+                    if !defer { self.retire_superseded(&dir); }
                 }
                 Err(BlocksError::NotOurs) => {
                     self.blocks_note =
@@ -131,7 +140,12 @@ impl Node {
             }
         }
         let queue = self.follow.as_mut().map(|follow| &mut follow.queue).or(self.prefetched.as_mut());
-        let expired = queue.map(|q| q.expire_on(now, &self.chain)).unwrap_or_default();
+        let expired = queue.map(|q| {
+            if let Some(reason) = q.take_recovery() {
+                self.peer_swap.recovered("blocks", reason);
+            }
+            q.expire_on(now, &self.chain)
+        }).unwrap_or_default();
         for addr in expired {
             self.leave(addr, false, "no answer to requests for blocks");
         }

@@ -58,6 +58,8 @@ use std::time::{Duration, Instant};
 /// Transactions kept track of at a time. When there is no room, one that
 /// is in a block makes way; if none is, a new transaction is not taken.
 pub const MAX_SENT: usize = 16;
+
+mod observation;
 /// How long a stem transaction is given to come back from the network
 /// before it is announced to every node: what a node gives its own.
 pub const STEM_FOR: Duration = Duration::from_secs(if cfg!(feature = "test-net") { 3 } else { 180 });
@@ -216,6 +218,7 @@ enum Route {
 }
 
 struct Sent {
+    observation: observation::Window,
     excesses: Vec<[u8; 33]>,
     tx: Transaction,
     stage: Stage,
@@ -323,6 +326,7 @@ pub enum Do {
 /// The transactions this program has sent and what it knows of each.
 #[derive(Default)]
 pub struct Outbox {
+    salt: std::collections::hash_map::RandomState,
     sent: Vec<Sent>,
     turn: usize,
     paused: bool,
@@ -337,6 +341,11 @@ pub struct Outbox {
 }
 
 impl Outbox {
+    pub(crate) fn permitted_now(&self, key:&[[u8;33]], live:&Live) -> bool {
+        !self.paused && self.sent.iter().any(|item| item.excesses == key
+            && item.mined.is_none() && fits(&item.tx, live).is_ok())
+    }
+
     /// The owner of the chain refreshes this before each delivery decision.
     /// Results from attempts already in flight and route choices still apply.
     pub fn set_delivery_ready(&mut self, ready: bool) {
@@ -399,7 +408,7 @@ impl Outbox {
     pub(crate) fn propagation(&self) -> (usize, usize) {
         let active = self.sent.iter().filter(|tx| tx.mined.is_none() && !tx.seen);
         let stem = active.clone().filter(|tx| matches!(tx.stage, Stage::Stem { .. })).count();
-        (stem, active.count() - stem)
+        (stem, active.count().saturating_sub(stem))
     }
 
     /// Whether any transaction is kept track of at all.
@@ -478,6 +487,7 @@ impl Outbox {
             self.sent.remove(oldest);
         }
         let mut sent = Sent {
+            observation: Default::default(),
             excesses: known,
             tx,
             stage: Stage::Stem { at: now },
@@ -530,6 +540,7 @@ impl Outbox {
         };
         match result {
             Ok(()) => {
+                sent.observation.sent(now);
                 sent.deferred_direct = false;
                 self.trouble = None;
                 sent.route = Route::Tor {
@@ -565,12 +576,20 @@ impl Outbox {
     /// a stem: it holds it. True if one of the transactions kept track of
     /// is in it - alone, or joined with others on its way.
     pub fn heard(&mut self, kernels: &[Hash]) -> bool {
+        self.observe(kernels, None, Instant::now())
+    }
+
+    pub(crate) fn observe(&mut self, kernels: &[Hash], source: Option<u64>, received: Instant) -> bool {
         let mut any = false;
         for sent in &mut self.sent {
-            if !sent.seen && sent.mined.is_none() && sent.tx.kernels().iter().all(|kernel| kernels.contains(&kernel.hash())) {
-                sent.seen = true;
-                any = true;
+            if sent.mined.is_some() || !sent.observation.current(received)
+                || !sent.tx.kernels().iter().all(|kernel| kernels.contains(&kernel.hash())) {
+                continue;
             }
+            // Every match must be complete within this single verified transaction.
+            any |= !sent.seen;
+            sent.seen = true;
+            sent.observation.add(source, received, crate::node::clock_ms() / 60_000);
         }
         any
     }
@@ -593,6 +612,7 @@ impl Outbox {
                 sent.mined = None;
                 // Inclusion consumed the old pool observation. Await fresh evidence.
                 sent.seen = false;
+                sent.observation.reset(Instant::now());
             }
         }
     }
@@ -676,6 +696,7 @@ mod tests {
         let now = Instant::now();
         let mut out = Outbox::new(false);
         out.sent.push(Sent {
+            observation: Default::default(),
             tx: Transaction::empty(), excesses: vec![], stage: Stage::Stem { at: now },
             route: Route::Tor { busy: false, failed: None, tries: 1 },
             seen: false, mined: None, direct: false, deferred_direct: false,

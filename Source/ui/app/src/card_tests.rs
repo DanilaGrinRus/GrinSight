@@ -1927,7 +1927,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             screen.window.set_size(PhysicalSize::new(width.into(), 620));
         }
         screen.paint(width);
-        let settings = element(&app, if width == 360 { "Sections::compact-setup" } else { "CenterHeader::wide-setup" })?;
+        let settings = element(&app, if width == 360 { "CenterHeader::compact-setup" } else { "CenterHeader::wide-setup" })?;
         let header_y = settings.absolute_position().y;
         assert!(header_y >= 0. && header_y < 180.);
         let footer = button(&app, "All checks")?;
@@ -1989,6 +1989,17 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         tools.set_route("Tor".into());
         tools.set_phase("Dandelion++  ·  Stem 1  →  Fluff 0".into());
         tools.set_summary(".onion  1/2".into());
+        let work = |ru| {
+            let (task, last) = sync::peer_work(&serde_json::json!({
+                "work":"pibd","eligible":3,"recovery":"pibd","reason":"stalled"
+            }), ru);
+            tools.set_work(task.into());
+            tools.set_recovery(last.into());
+        };
+        work(false);
+        let revealed = Rc::new(Cell::new(None));
+        let first = revealed.clone();
+        app.on_peer_refresh(move |_, reveal| first.set(Some(reveal)));
         app.set_peer_rows(crate::model(["192.0.2.17:3414", "198.51.100.42:3414", "203.0.113.8:3414", "192.0.2.64:3414"]
             .into_iter().zip(["headers", "sync", "bulk", "sync"]).map(|(addr, role)| crate::ui::PeerRow {
                 address: addr.into(), role: role.into(), down: "168".into(), up: "23".into(), delay: "41 ms".into(),
@@ -2024,6 +2035,13 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
                 screen.paint(width);
             }
             if tab == 3 {
+                assert_eq!(revealed.get(), Some(false));
+                assert!(button(&app, ".onion  1/2").is_err());
+                assert!(ElementHandle::find_by_accessible_label(&app, "Downloading PIBD segments · 3 eligible sources").next().is_some());
+                assert!(ElementHandle::find_by_accessible_label(&app, "Response delayed. PIBD segment received from another peer.").next().is_some());
+                button(&app, "Show addresses")?.invoke_accessible_default_action();
+                screen.paint(width);
+                assert_eq!(revealed.get(), Some(true));
                 let swaps = Rc::new(Cell::new(0usize));
                 let count = swaps.clone();
                 app.on_peer_refresh(move |replace, _| { if replace { count.set(count.get() + 1); } });
@@ -2046,11 +2064,13 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
                 button(&app, "Hide addresses")?.invoke_accessible_default_action();
                 screen.paint(width);
                 assert!(button(&app, ".onion  1/2").is_err());
-                button(&app, "Show addresses")?.invoke_accessible_default_action();
-                screen.paint(width);
+                if let Some(dir) = std::env::var_os("GRIN_CENTER_IMAGES") {
+                    crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(format!("center-{width}-3-en.bmp")))?;
+                }
             }
             if let Some(dir) = std::env::var_os("GRIN_CENTER_IMAGES") {
                 crate::set_language(&app, "ru");
+                work(true);
                 screen.paint(width);
                 crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(format!("center-{width}-{tab}.bmp")))?;
                 if tab == 0 {
@@ -2065,11 +2085,18 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
                     theme.set_tint(previous);
                 }
                 crate::set_language(&app, "en");
+                work(false);
+                screen.paint(width);
+            }
+            if tab == 3 {
+                button(&app, "Show addresses")?.invoke_accessible_default_action();
                 screen.paint(width);
             }
         }
         button(&app, "Back")?.invoke_accessible_default_action();
         screen.paint(width);
+        button(&app, "Show addresses")?;
+        assert!(button(&app, ".onion  1/2").is_err(), "returning to Nodes hides peer addresses again");
         button(&app, "Close")?.invoke_accessible_default_action();
         screen.paint(width);
         assert!(element(&app, "Dashboard::connection-window").is_err());
@@ -2303,6 +2330,16 @@ fn instrument_receive_shows_one_of_three_at_a_time() -> Result<(), Box<dyn std::
         button(&app, "Slatepack")?.invoke_accessible_default_action();
         screen.paint(width);
         button(&app, "Make an invoice")?;
+        // A phone opens a conversation on page 4, away from the dashboard.
+        app.set_sheet(0);
+        app.set_page(4);
+        app.set_chat_name("Anna".into());
+        app.global::<crate::ui::InvoiceFor>().set_by_chat(true);
+        screen.paint(width);
+        button(&app, "Ask for GRIN")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(app.get_sheet(), 4);
+        button(&app, "Send the request")?;
         app.hide()?;
     }
     Ok(())
@@ -3026,13 +3063,7 @@ fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box
     Ok(())
 }
 
-pub(crate) const PALETTES: [(crate::ui::Tint, &str, &str); 5] = [
-    (crate::ui::Tint::Honey, "honey", "Мёд"),
-    (crate::ui::Tint::Mono, "mono", "Ч/Б"),
-    (crate::ui::Tint::Cyan, "cyan", "Бирюза"),
-    (crate::ui::Tint::Emerald, "emerald", "Изумруд"),
-    (crate::ui::Tint::Aurora, "aurora", "Сияние"),
-];
+pub(crate) use crate::language::PALETTES;
 
 #[test]
 fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error>> {

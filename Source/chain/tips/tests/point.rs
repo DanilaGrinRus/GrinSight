@@ -81,7 +81,8 @@ fn a_list_is_asked_and_counted() -> TestResult {
     assert!(started.elapsed() < Duration::from_millis(3400), "{:?}", started.elapsed());
     assert_eq!((*voices.get(..2).checked()?), [Voice::Same, Voice::Same]);
     assert_eq!((*voices.get(2).checked()?), Voice::Silent(Failure::Late));
-    assert!(matches!((*voices.get(3).checked()?), Voice::Silent(Failure::Broken | Failure::Secure | Failure::Connect)), "{:?}", (*voices.get(3).checked()?));
+    let broken = voices.get(3).checked()?;
+    assert!(matches!(broken, Voice::Silent(Failure::Broken | Failure::Secure | Failure::Connect)), "{broken:?}");
     assert_eq!(judge(&sources, &voices), Verdict::Confirmed { by: vec![0, 1] });
     Ok(())
 }

@@ -844,6 +844,8 @@ fn segments_inside_one_pruned_subtree_are_kept_whole() -> TestResult {
     assert!(matches!(store.wanted(), Wanted::RangeproofTail(_)));
     drop(store);
 
+    let counts = fly_chain_state::archive::take_retained_counts;
+    let _ = counts();
     // the same from a node that has pruned nothing
     let dir = Temp::new("unpruned");
     let (mut store, _) = Store::open(&dir.0, header.clone()).checked()?;
@@ -852,7 +854,11 @@ fn segments_inside_one_pruned_subtree_are_kept_whole() -> TestResult {
         store.add_output(full(idx)?).checked()?;
     }
     drop(store);
+    let (same, reduced) = counts();
+    assert_eq!(same + reduced, 5);
+    assert!(reduced > 0);
     let (_, opened) = Store::open(&dir.0, header).checked()?;
     assert_eq!(opened, Opened { kept: 6, cut_bytes: 0 });
+    assert_eq!(counts(), (5, 0));
     Ok(())
 }

@@ -9,7 +9,7 @@ use crate::path::{classify, KeyPath};
 use grin_core::consensus::{
     HARD_FORK_INTERVAL, TESTING_HARD_FORK_INTERVAL, TESTNET_FIRST_HARD_FORK, WEEK_HEIGHT,
 };
-use grin_core::libtx::proof::{self, LegacyProofBuilder, ProofBuilder};
+use grin_core::libtx::proof::{self, LegacyProofBuilder, ProofBuild, ProofBuilder};
 use grin_keychain::{Identifier, Keychain, SwitchCommitmentType};
 use grin_util::secp::pedersen::{Commitment, RangeProof};
 
@@ -47,10 +47,9 @@ pub struct Found {
 #[derive(Debug, PartialEq, Eq)]
 pub struct ScanError;
 
-/// Try to rewind `proof` with the wallet seed. `Ok(None)` means the output is
-/// not this wallet's. Outputs with a switch commitment type other than the
-/// regular one are not produced by any supported wallet and are treated as
-/// not ours.
+/// Try to rewind `proof` with the wallet seed. `Ok(None)` means neither
+/// enabled nonce opened it. An unsupported message after a successful
+/// rewind leaves the search incomplete.
 pub fn rewind<K: Keychain>(
     keychain: &K,
     commit: Commitment,
@@ -97,49 +96,63 @@ impl<'a, K: Keychain> OutputRewinder<'a, K> {
         commit: Commitment,
         proof: RangeProof,
     ) -> Result<Option<Found>, ScanError> {
-        let secp = self.keychain.secp();
-        let modern =
-            || proof::rewind(secp, &self.modern, commit, None, proof).map_err(|_| ScanError);
+        if proof.plen != grin_util::secp::constants::SINGLE_BULLET_PROOF_SIZE {
+            return Err(ScanError);
+        }
+        let modern = || self.try_builder(&self.modern, commit, proof);
         let legacy = || match &self.legacy {
-            Some(builder) => {
-                proof::rewind(secp, builder, commit, None, proof).map_err(|_| ScanError)
-            }
+            Some(builder) => self.try_builder(builder, commit, proof),
             None => Ok(None),
         };
-        let info = if self.legacy_first {
+        if self.legacy_first {
             match legacy()? {
-                Some(v) => Some(v),
-                None => modern()?,
+                Some(v) => Ok(Some(v)),
+                None => modern(),
             }
         } else {
             match modern()? {
-                Some(v) => Some(v),
-                None => legacy()?,
+                Some(v) => Ok(Some(v)),
+                None => legacy(),
             }
-        };
-        self.found(commit, info)
+        }
     }
 
-    fn found(
+    // Grin's convenience rewind returns None both on a nonce miss and
+    // when check_output rejects an opened message. Keep the distinction
+    // without replacing its format-specific decoders or key derivation.
+    fn try_builder<B: ProofBuild>(
         &self,
+        builder: &B,
         commit: Commitment,
-        info: Option<(u64, Identifier, SwitchCommitmentType)>,
+        proof: RangeProof,
     ) -> Result<Option<Found>, ScanError> {
-        let (amount, key_id, switch) = match info {
-            Some(i) => i,
-            None => return Ok(None),
-        };
-        if switch != SwitchCommitmentType::Regular {
+        let secp = self.keychain.secp();
+        let nonce = builder.rewind_nonce(secp, &commit).map_err(|_| ScanError)?;
+        let Ok(info) = secp.rewind_bullet_proof(commit, nonce, None, proof) else {
             return Ok(None);
+        };
+        // Byte 3 is zero for v1 and the depth for modern messages.
+        // Reject overflow before the upstream decoder clamps it to four.
+        if info.message.as_bytes().get(3).is_none_or(|d| *d > 4) {
+            return Err(ScanError);
         }
-        // The proof authenticates the message, but make sure the commitment
-        // really is the one this path and amount produce.
+        let amount = info.value;
+        let (key_id, switch) = builder
+            .check_output(secp, &commit, amount, info.message)
+            .map_err(|_| ScanError)?
+            .ok_or(ScanError)?;
+        if switch != SwitchCommitmentType::Regular {
+            return Err(ScanError);
+        }
+        // Rewind is not a range check. Verify each recognized proof in
+        // addition to the chain layer's independent coverage guarantees.
+        proof::verify(secp, commit, proof, None).map_err(|_| ScanError)?;
         let expect = self
             .keychain
             .commit(amount, &key_id, switch)
             .map_err(|_| ScanError)?;
         if expect != commit {
-            return Ok(None);
+            return Err(ScanError);
         }
         let path = classify(&key_id);
         Ok(Some(Found {

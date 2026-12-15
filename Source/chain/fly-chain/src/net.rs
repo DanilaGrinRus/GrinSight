@@ -59,6 +59,13 @@ impl Route {
         }))
     }
 
+    /// Dedicated GSZKR destination, on the selected Tor route only.
+    pub(crate) fn point_onion(&self, host: &str, port: u16, within: Duration, stop: &dyn Fn() -> bool) -> io::Result<TcpStream> {
+        let Self::Tor(route) = self else { return Err(io::ErrorKind::PermissionDenied.into()) };
+        let name = fly_chain_tor::onion_name(host).ok_or(io::ErrorKind::InvalidInput)?;
+        route.stream(&name, port, within, Some(stop))
+    }
+
     pub(crate) fn connect_onion(&self, host: &str, port: u16) -> io::Result<TcpStream> {
         let Self::Tor(route) = self else { return Err(io::ErrorKind::PermissionDenied.into()) };
         let name = fly_chain_tor::onion_name(host).ok_or(io::ErrorKind::InvalidInput)?;

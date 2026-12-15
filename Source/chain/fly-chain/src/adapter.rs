@@ -28,6 +28,8 @@ use std::sync::{Arc, Mutex};
 pub enum Event {
     /// Headers from a peer: an answer to a request, or an announcement.
     Headers {
+        /// Ticket of the physical connection that provided the data.
+        ticket: Option<Arc<AtomicBool>>,
         /// Who sent them.
         from: SocketAddr,
         /// The headers, as the network code parsed them.
@@ -62,6 +64,8 @@ pub enum Event {
     },
     /// What a peer says about its own chain.
     Seen {
+        /// Ignore announcements from a previous connection at the same address.
+        ticket: Option<Arc<AtomicBool>>,
         /// The peer.
         from: SocketAddr,
         /// Total work it claims.
@@ -93,6 +97,8 @@ pub enum Event {
     },
     /// A segment of the state from a peer.
     Segment {
+        /// Ticket of the physical connection that provided the data.
+        ticket: Option<Arc<AtomicBool>>,
         /// Who sent it.
         from: SocketAddr,
         /// The header it says the state is at.
@@ -102,6 +108,8 @@ pub enum Event {
     },
     /// A block from a peer.
     Block {
+        /// Ticket of the physical connection that provided the data.
+        ticket: Option<Arc<AtomicBool>>,
         /// Who sent it.
         from: SocketAddr,
         /// The block.
@@ -180,6 +188,10 @@ pub enum Event {
     Heard {
         /// Full hashes of the watched kernels in the checked transaction.
         kernels: Vec<Hash>,
+        /// Dial target and generation of the exact link that delivered the copy.
+        source: Option<(SocketAddr, Arc<AtomicBool>)>,
+        /// Captured before verification, so a reorg can discard old evidence.
+        received: std::time::Instant,
     },
     /// A peer requests a previously announced transaction. The chain owner
     /// checks the current basis and route before releasing it.
@@ -188,6 +200,15 @@ pub enum Event {
         kernel: Hash,
         /// The transaction if still available for direct delivery.
         reply: SyncSender<Option<core::Transaction>>,
+    },
+    /// Recheck a pending transaction on the chain owner's thread after a slow dial.
+    AuthorizePost {
+        /// Worker generation that requested the check.
+        origin: Arc<()>,
+        /// Transaction kernel identifiers.
+        key: Vec<[u8;33]>,
+        /// A closed or late answer is a refusal.
+        reply: SyncSender<bool>,
     },
     /// A try at sending a transaction through Tor ended.
     Sent {
@@ -252,6 +273,7 @@ pub fn count_down(counter: &AtomicUsize) {
 pub struct Adapter {
     net: Net,
     bulk_only: bool,
+    passive_budget: Arc<Mutex<std::collections::VecDeque<std::time::Instant>>>,
     connection: Option<(SocketAddr, Arc<AtomicBool>, bool)>,
     events: SyncSender<Event>,
     tip: Arc<OurTip>,
@@ -276,6 +298,8 @@ pub struct Watch {
     /// seen in a block: a transaction from a node that has one of them is
     /// passed on, every other transaction of the network is dropped.
     pub kernels: Vec<([u8; 33], Hash)>,
+    /// Still observed after first receipt, never announced on this account.
+    pub passive: Vec<([u8; 33], Hash)>,
     /// The transactions this program has announced itself, by the hash of
     /// each kernel: a node that was told of one may ask for it.
     pub announced: Vec<(Hash, core::Transaction)>,
@@ -286,7 +310,7 @@ impl Adapter {
     /// `waiting` counts the segments in the queue: whoever takes one out
     /// counts it down.
     pub fn new(net: Net, events: SyncSender<Event>, tip: Arc<OurTip>, waiting: Arc<AtomicUsize>, watch: Arc<Mutex<Watch>>) -> Adapter {
-        Adapter { net, events, tip, waiting, watch, connection: None, bulk_only: false, heard: Arc::new(AtomicU64::new(0)) }
+        Adapter { passive_budget: Default::default(), net, events, tip, waiting, watch, connection: None, bulk_only: false, heard: Arc::new(AtomicU64::new(0)) }
     }
     fn count_payload<T: grin_core::ser::Writeable>(&self, value: &T, version: grin_core::ser::ProtocolVersion) {
         if self.tip.sync_samples_done.load(Ordering::Relaxed) {
@@ -308,7 +332,7 @@ impl Adapter {
     }
     pub(crate) fn connection(&self, addr: SocketAddr, ticket: Arc<AtomicBool>, bulk_only: bool, local_fixture: bool) -> Adapter {
         let heard = Arc::new(AtomicU64::new(heard_clock()));
-        Adapter { connection: Some((addr,ticket,local_fixture)), bulk_only, heard, ..self.clone() }
+        Adapter { passive_budget: Default::default(), connection: Some((addr,ticket,local_fixture)), bulk_only, heard, ..self.clone() }
     }
     /// Pass a segment on, unless too many are waiting already: then it is
     /// dropped, and asked for again when its time is up.
@@ -316,7 +340,7 @@ impl Adapter {
         if !count_up(&self.waiting, MAX_WAITING_SEGMENTS) {
             return;
         }
-        let event = Event::Segment {
+        let event = Event::Segment { ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
             from: peer.addr.0,
             block,
             piece,
@@ -357,25 +381,37 @@ impl ChainAdapter for Adapter {
             return Ok(true);
         }
         let Ok(watch) = self.watch.lock() else { return Ok(true) };
-        if watch.kernels.is_empty() {
+        if watch.kernels.is_empty() && watch.passive.is_empty() {
             return Ok(true);
         }
+        let received = std::time::Instant::now();
         let kernels: Vec<Hash> = tx.kernels().iter().filter_map(|kernel| {
             // Compare the cheap public commitment first, then bind the complete signed kernel.
-            if !watch.kernels.iter().any(|(excess, _)| *excess == kernel.excess.0) {
+            if !watch.kernels.iter().chain(&watch.passive).any(|(excess, _)| *excess == kernel.excess.0) {
                 return None;
             }
             let hash = kernel.hash();
-            watch.kernels.iter().any(|(_, expected)| *expected == hash).then_some(hash)
+            watch.kernels.iter().chain(&watch.passive).any(|(_, expected)| *expected == hash).then_some(hash)
         }).collect();
+        let passive = !watch.kernels.iter().any(|(_, hash)| kernels.contains(hash));
         drop(watch);
         if !kernels.is_empty() {
+            // Bound extra validation work per connection without delaying the first receipt.
+            if passive {
+                let Ok(mut budget) = self.passive_budget.lock() else { return Ok(true) };
+                while budget.front().is_some_and(|t| received.saturating_duration_since(*t).as_secs() >= 1) {
+                    budget.pop_front();
+                }
+                if budget.len() >= 16 { return Ok(true); }
+                budget.push_back(received);
+            }
             self.net.enter();
             // P2P decoding does only lightweight structure checks. Aggregation is
             // allowed, but the received transaction must still verify in its own right.
             tx.validate(core::transaction::Weighting::AsTransaction)
                 .map_err(|_| chain::Error::Other("invalid transaction observation".to_string()))?;
-            self.tell(Event::Heard { kernels });
+            let source = self.connection.as_ref().map(|(addr, id, _)| (*addr, id.clone()));
+            self.tell(Event::Heard { kernels, source, received });
         }
         Ok(true)
     }
@@ -400,10 +436,10 @@ impl ChainAdapter for Adapter {
         // its header first, as news about the chain; then the block itself,
         // unless too much is waiting already
         if !self.bulk_only {
-            self.tell(Event::Headers { from: peer.addr.0, headers: vec![block.header.clone()] });
+            self.tell(Event::Headers { ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)), from: peer.addr.0, headers: vec![block.header.clone()] });
         }
         if count_up(&self.waiting, MAX_WAITING_SEGMENTS) {
-            let event = Event::Block {
+            let event = Event::Block { ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
                 from: peer.addr.0,
                 block: Box::new(block),
             };
@@ -417,7 +453,7 @@ impl ChainAdapter for Adapter {
         self.hear();
         self.count_payload(&block, peer.version);
         if self.bulk_only { return Ok(true); }
-        self.tell(Event::Headers {
+        self.tell(Event::Headers { ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
             from: peer.addr.0,
             headers: vec![block.header],
         });
@@ -427,7 +463,7 @@ impl ChainAdapter for Adapter {
         self.hear();
         self.count_payload(&header, peer.version);
         if self.bulk_only { return Ok(true); }
-        self.tell(Event::Headers {
+        self.tell(Event::Headers { ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
             from: peer.addr.0,
             headers: vec![header],
         });
@@ -539,6 +575,7 @@ impl NetAdapter for Adapter {
             return;
         }
         self.tell(Event::Seen {
+            ticket: self.connection.as_ref().map(|c| c.1.clone()),
             from: addr.0,
             work: work.to_num(),
             height,

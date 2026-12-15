@@ -917,6 +917,7 @@ version = "0.1.0"
 dependencies = [
  "bech32 0.7.3",
  "byteorder",
+ "chacha20 0.9.1",
  "ed25519-dalek",
  "fly-debug-log",
  "fly-paycore-keys",

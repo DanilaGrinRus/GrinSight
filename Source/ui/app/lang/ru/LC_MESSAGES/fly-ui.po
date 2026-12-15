@@ -1113,9 +1113,6 @@ msgstr "Не удалось открыть браузер. Скопируйте 
 msgid "GitHub: release {}"
 msgstr "GitHub: выпуск {}"
 
-msgid "GlauxMail: send directly to contacts with a GlauxMail invitation."
-msgstr "GlauxMail: отправляйте напрямую контактам с приглашением GlauxMail."
-
 msgid "Hide until the next version"
 msgstr "Скрыть до следующей версии"
 
@@ -1884,9 +1881,6 @@ msgstr "Подключаемся…"
 msgid "Contact card"
 msgstr "Визитка"
 
-msgid "Contact offers a direct channel"
-msgstr "Собеседник предлагает прямой канал"
-
 msgid "Create invitation"
 msgstr "Создать приглашение"
 
@@ -2003,9 +1997,6 @@ msgstr "Объявлений пока нет."
 
 msgid "No saved listings yet."
 msgstr "Сохранённых объявлений пока нет."
-
-msgid "Offer a direct GlauxMail channel"
-msgstr "Предложить прямой канал GlauxMail"
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap узнаёт счёт, почту, суммы и выход в цепи. При выводе на grin1 биржа узнаёт и этот адрес."
@@ -2844,9 +2835,6 @@ msgstr "Новое сообщение по объявлению"
 msgid "Board and exchange"
 msgstr "Доска и биржа"
 
-msgid "A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."
-msgstr "Прямое соединение двух кошельков без Tor и ретрансляторов: контакт видит ваш IP-адрес. Кошелёк сам находит адрес, по которому до вас дозвонится контакт, и открывает порт на роутере, если тот это разрешает. Оба кошелька должны быть разблокированы и в сети; блокировка кошелька закрывает приём."
-
 msgid "Looking for an address your contact can reach…"
 msgstr "Ищу адрес, по которому до вас дозвонится контакт…"
 
@@ -3005,9 +2993,6 @@ msgstr "Способ задаёт «Доставка платежей» на г�
 
 msgid "What is GlauxMail?"
 msgstr "Что такое GlauxMail?"
-
-msgid "Delivery straight between two GrinSight wallets, without relays. The two sides exchange an invitation once; after that payments and messages go to the other wallet directly. The wallet tries to open a port on your router by itself; when it cannot, it can still reach the other side through a punched path."
-msgstr "Доставка напрямую между двумя кошельками GrinSight, без релеев. Стороны один раз обмениваются приглашением; после этого платежи и сообщения идут в другой кошелёк напрямую. Кошелёк сам пробует открыть порт на роутере; если не получается, он всё равно может достучаться до другой стороны через пробитый путь."
 
 msgid "Contacts and chat"
 msgstr "Контакты и чат"
@@ -3264,9 +3249,6 @@ msgstr "Несколько слов о себе"
 msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
 msgstr "Ключ сообщений готов. Можно поместить имя и несколько слов о себе в адресную книгу доски, чтобы вам могли написать. Ключ и адрес кошелька не публикуются: карточку контакта вы отправляете сами, в личном ответе."
 
-msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
-msgstr "Проще: откройте переписку с контактом и выберите «Прямой канал» — кошельки сами обменяются приглашениями. Здесь то же делается вручную, в три шага."
-
 msgid "1 · Reception"
 msgstr "1 · Приём"
 
@@ -3276,32 +3258,14 @@ msgstr "2 · Моё приглашение"
 msgid "3 · Contact’s invitation"
 msgstr "3 · Приглашение контакта"
 
-msgid "Turn on reception: your wallet starts answering at an address of this computer."
-msgstr "Включите приём: кошелёк начнёт отвечать по адресу этого компьютера."
-
 msgid "Next: my invitation"
 msgstr "Дальше: моё приглашение"
-
-msgid "Make an invitation and pass it to the contact any way you like. It holds the address of your computer."
-msgstr "Создайте приглашение и передайте его контакту любым способом. В нём указан адрес вашего компьютера."
 
 msgid "Reception is off: turn it on in step 1 first."
 msgstr "Приём выключен: сначала включите его на шаге 1."
 
 msgid "Next: contact’s invitation"
 msgstr "Дальше: приглашение контакта"
-
-msgid "Paste the invitation your contact sent you, check it and save. After that you can write and pay each other directly."
-msgstr "Вставьте приглашение, которое прислал контакт, проверьте его и сохраните. После этого можно писать и платить друг другу напрямую."
-
-msgid "Direct channel"
-msgstr "Прямой канал"
-
-msgid "Direct channel…"
-msgstr "Прямой канал…"
-
-msgid "The wallet will send “{}” a GlauxMail invitation as a message of this conversation. When the contact accepts it and sends theirs back, you can write and pay each other directly, without Tor and relays."
-msgstr "Кошелёк отправит «{}» приглашение GlauxMail сообщением в этой переписке. Когда контакт примет его и пришлёт своё в ответ, вы сможете писать и платить друг другу напрямую, без Tor и релеев."
 
 msgid "The contact will see the address of your computer"
 msgstr "Контакт увидит адрес вашего компьютера"
@@ -3315,9 +3279,6 @@ msgstr "Приём GlauxMail выключен. Сначала включите �
 msgid "GlauxMail settings"
 msgstr "Настройки GlauxMail"
 
-msgid "“{}” offers a direct GlauxMail channel: messages and payments go between your two wallets, without Tor and relays."
-msgstr "«{}» предлагает прямой канал GlauxMail: сообщения и платежи идут между вашими кошельками, без Tor и релеев."
-
 msgid "Checking the invitation…"
 msgstr "Проверяем приглашение…"
 
@@ -3330,17 +3291,8 @@ msgstr "Он сохранится отдельным контактом «{}»."
 msgid "Send my invitation back: the contact will see the address of my computer"
 msgstr "Отправить в ответ моё приглашение: контакт увидит адрес моего компьютера"
 
-msgid "Your GlauxMail reception is off, so your invitation is not sent back. The channel works when both wallets listen: turn reception on in GlauxMail and choose “Direct channel” in this conversation."
-msgstr "Приём GlauxMail у вас выключен, поэтому ваше приглашение в ответ не отправится. Канал работает, когда слушают оба кошелька: включите приём в GlauxMail и выберите «Прямой канал» в этой переписке."
-
-msgid "You offered a direct GlauxMail channel"
-msgstr "Вы предложили прямой канал GlauxMail"
-
 msgid "When the contact accepts it and sends an invitation back, it appears here."
 msgstr "Когда контакт примет его и пришлёт приглашение в ответ, оно появится здесь."
-
-msgid "Without Tor and relays: your two wallets connect to each other."
-msgstr "Без Tor и релеев: ваши кошельки соединяются друг с другом."
 
 msgid "Open this conversation in the main window to answer."
 msgstr "Чтобы ответить, откройте эту переписку в главном окне."
@@ -5168,3 +5120,124 @@ msgstr "Показать пароль"
 
 msgid "Hide password"
 msgstr "Скрыть пароль"
+
+msgid "Enter a name of up to 64 bytes in UTF-8."
+msgstr "Введите имя длиной до 64 байт в UTF-8."
+
+msgid "Checking invitation limit…"
+msgstr "Проверяем лимит приглашения…"
+
+#. runtime
+msgid "Publication unconfirmed"
+msgstr "Публикация не подтверждена"
+
+msgid "Expired"
+msgstr "Срок истёк"
+
+msgid "Reply is too long. Shorten the text."
+msgstr "Слишком длинный отклик. Сократите текст."
+
+msgid "The relay will see your device's address."
+msgstr "Релей увидит адрес вашего устройства."
+
+msgid "Send again via Direct"
+msgstr "Повторить напрямую"
+
+msgid "An expired invitation will be replaced with a new one."
+msgstr "Вместо просроченного приглашения будет создано новое."
+
+msgid "Unread in groups: {}"
+msgstr "Непрочитанных в группах: {}"
+
+msgid "Contact offers GlauxMail"
+msgstr "Контакт предлагает GlauxMail"
+
+msgid "Direct fallback can reveal your IP. Invitations can include your IP even when I2P is ready."
+msgstr "При прямом подключении контакт увидит ваш IP. Он может попасть в приглашение, даже если I2P работает."
+
+msgid "Direct only"
+msgstr "Только напрямую"
+
+msgid "GlauxMail is paused while Everything through Tor is selected."
+msgstr "В режиме «Всё через Tor» работа GlauxMail приостановлена."
+
+msgid "GlauxMail: exchange invitations to connect over I2P or directly."
+msgstr "Обменяйтесь приглашениями GlauxMail, чтобы связаться через I2P или напрямую."
+
+msgid "I2P only"
+msgstr "Только I2P"
+
+msgid "I2P, then direct"
+msgstr "Сначала I2P, затем напрямую"
+
+msgid "Both wallets need I2P. They will never connect to each other directly by IP."
+msgstr "Обоим кошелькам нужен I2P. Они не будут подключаться друг к другу напрямую по IP."
+
+msgid "No shared GlauxMail route is ready. Check the invitation and the connection."
+msgstr "Нет доступного для обоих кошельков канала GlauxMail. Проверьте приглашение и подключение."
+
+msgid "Offer GlauxMail"
+msgstr "Предложить GlauxMail"
+
+msgid "Paste the invitation, check both the address and the code, then save the contact."
+msgstr "Вставьте приглашение, сверьте адрес и код, затем сохраните контакт."
+
+msgid "Send a GlauxMail invitation to “{}” in this chat?"
+msgstr "Отправить приглашение GlauxMail контакту «{}» в этом чате?"
+
+msgid "When enabled, the built-in router connects to I2P without Tor. The first connection may take a while."
+msgstr "При включении встроенный маршрутизатор подключается к сети I2P без Tor. Первое подключение может занять некоторое время."
+
+msgid "The wallet may open a port on your router. Both wallets must be online and unlocked."
+msgstr "Кошелёк может открыть порт на роутере. Для связи оба кошелька должны быть в сети и разблокированы."
+
+msgid "You offered GlauxMail"
+msgstr "Вы предложили GlauxMail"
+
+msgid "Your GlauxMail invitation is not ready. You can send it later from this chat."
+msgstr "Ваше приглашение GlauxMail пока не готово. Позже его можно отправить в этом чате."
+
+msgid "“{}” sent you a GlauxMail invitation."
+msgstr "Вам пришло приглашение GlauxMail от «{}»."
+
+msgid "The built-in router could not connect to I2P. Check your internet connection."
+msgstr "Встроенному маршрутизатору не удалось подключиться к I2P. Проверьте соединение с интернетом."
+
+msgid "Allow GlauxMail outside Tor"
+msgstr "Разрешить GlauxMail вне Tor"
+
+msgid "Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."
+msgstr "Не удалось прочитать или сохранить локальный ключ I2P. Проверьте доступ к файлу, затем выключите и снова включите приём. Не удаляйте ключ."
+
+msgid "GlauxMail is paused in Custom. Resuming allows connections outside Tor."
+msgstr "В профиле «Свой» GlauxMail на паузе. Если снять паузу, GlauxMail сможет подключаться вне Tor."
+
+msgid "I2P outside Tor"
+msgstr "I2P вне Tor"
+
+msgid "IP only"
+msgstr "Только IP"
+
+msgid "Reception is enabled but inactive."
+msgstr "Приём включён в настройках, сейчас не работает."
+
+msgid "The built-in I2P router reported a protocol error."
+msgstr "Встроенный маршрутизатор I2P сообщил об ошибке протокола."
+
+msgid "Save M3 and M5 as two files"
+msgstr "Сохранить M3 и M5 в два файла"
+
+msgid "Save M3 only (headers)"
+msgstr "Сохранить только M3 (заголовки)"
+
+msgid "Paused by profile"
+msgstr "Приостановлен профилем"
+
+msgid "Switch Nostr on to check relays."
+msgstr "Включите Nostr для проверки релеев."
+
+msgid "Send my card"
+msgstr "Отправить мою визитку"
+
+msgid "Use the former shared name «{}» for this wallet"
+msgstr "Взять прежнее общее имя «{}» для этого кошелька"

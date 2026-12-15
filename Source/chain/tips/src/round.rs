@@ -27,8 +27,7 @@ impl Round {
             let tell = tell.clone();
             let asker = asker.clone();
             thread::spawn(move || {
-                let addresses = crate::ask::addresses(&source);
-                let _ = tell.send((index, asker.ask_at(&source, &addresses, limit)));
+                let _ = tell.send((index, asker.ask(&source, limit)));
             });
         }
         Round {

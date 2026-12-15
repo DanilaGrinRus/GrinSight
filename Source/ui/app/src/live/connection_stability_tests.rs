@@ -73,7 +73,7 @@ fn targets(scratch: &Path) -> io::Result<Targets> {
     Ok(Targets {
         chain: helper.clone(), transport: Some(helper), scratch: scratch.to_path_buf(),
         network: "test", relays: vec!["wss://first.invalid".into(), "wss://second.invalid".into(), "wss://third.invalid".into()],
-        peers: "192.0.2.1:13414".into(), nostr: true, webtunnel_route: None, allow_bridge_download: false,
+        peers: "192.0.2.1:13414".into(), nostr: true, quick_relays: false, webtunnel_route: None, allow_bridge_download: false,
     })
 }
 

@@ -1,11 +1,10 @@
-# GrinSight v0.2: build and test the payment core and the chain process on Windows.
-# Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-windows-tests.ps1
+# GrinSight: offline tests for the wallet, chain and user interface on Windows.
 # Writes one log in the Source folder. Changes nothing outside this Source folder; temporary files go to target\test-tmp
 # (one probe file is created and removed in the shell's own TEMP).
 $ErrorActionPreference = 'Continue'
 # the script lives in Source\scripts\live: the root is Source, two folders up
 $root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
-$stamp = Get-Date -Format 'yyyyMMdd-HHmm'
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $log = Join-Path $root "windows-tests-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'
 $env:RUST_BACKTRACE = '0'
@@ -40,92 +39,62 @@ Say "mined test chains are kept in '$env:FLY_STATE_TEST_CHAINS'"
 Say ("rustc: " + (cmd /c "rustc -V 2>&1"))
 Say ("cargo: " + (cmd /c "cargo -V 2>&1"))
 $summary = @()
-# crates whose tests start stand-in processes need a feature: "stub" is a stand-in transport or chain process,
-# "test-chain" is the host with a stand-in chain and a stand-in transport
-$features = @{ 'mailbox-pipe' = '--features stub'; 'chain-pipe' = '--features stub'; 'bridge' = '--features stub'; 'onion-pipe' = '--features stub'; 'host' = '--features test-chain' }
-foreach ($crate in 'store', 'keys', 'mailbox', 'pipe-link', 'mailbox-pipe', 'chain-port', 'chain-pipe', 'onion-pipe', 'guard-os', 'wallet', 'bridge', 'host') {
-    $dir = Join-Path $root "paycore\$crate"
-    Say "=== $crate ==="
-    Push-Location $dir
+$anyFailed = $false
+
+# Run all suites for diagnostics; an earlier failure survives later passes.
+function Invoke-GrinSightSuite([string]$crate, [string]$extra = '') {
+    $label = "$crate $extra".Trim()
+    Say "=== $label ==="
     $started = Get-Date
-    $extra = $features[$crate]
-    cmd /c "cargo test --no-fail-fast $extra 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
-    $code = $LASTEXITCODE
-    Pop-Location
+    $code = 1
+    Push-Location -LiteralPath (Join-Path $root $crate) -ErrorAction Stop
+    try {
+        cmd /c "cargo test --locked --offline --no-fail-fast $extra 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
+        $code = $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+    if ($code -ne 0) { $script:anyFailed = $true }
     $secs = [int]((Get-Date) - $started).TotalSeconds
     Say "exit=$code seconds=$secs"
-    $summary += "$crate exit=$code seconds=$secs"
+    $script:summary += "$label exit=$code seconds=$secs"
 }
-# 0.5.3: the debug log, which the parts above and below write to
-Say "=== debug-log ==="
-Push-Location (Join-Path $root 'debug-log')
-$started = Get-Date
-cmd /c "cargo test --no-fail-fast 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
-$code = $LASTEXITCODE
-Pop-Location
-$secs = [int]((Get-Date) - $started).TotalSeconds
-Say "exit=$code seconds=$secs"
-$summary += "debug-log exit=$code seconds=$secs"
-# the chain process: the header chain from a starting point ("testkit" mines short test chains); the state
-# collected from segments ("testkit" there mines a real chain with the Grin node's code: about two minutes,
-# more the first time, when the elliptic curve code is built optimized); the program against nodes made of the
-# Grin network code ("test-net"); then the product build; the public nodes' crate; Tor (only its checks: the live
-# test is run-live-tor-send-test.ps1)
-foreach ($run in @(@('headers', '--features testkit'), @('state', '--features testkit'), @('fly-chain', '--features test-net'), @('fly-chain', '--features test-net,header-proofs-probe'), @('fly-chain', ''), @('tips', ''), @('tor', ''))) {
-    $crate = $run[0]; $extra = $run[1]
-    $dir = Join-Path $root "chain\$crate"
-    Say "=== chain/$crate $extra ==="
-    Push-Location $dir
-    $started = Get-Date
-    cmd /c "cargo test --no-fail-fast $extra 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
-    $code = $LASTEXITCODE
-    Pop-Location
-    $secs = [int]((Get-Date) - $started).TotalSeconds
-    Say "exit=$code seconds=$secs"
-    $summary += "chain/$crate $extra exit=$code seconds=$secs"
+
+$features = @{
+    'mailbox-pipe' = '--features stub'
+    'chain-pipe' = '--features stub'
+    'onion-pipe' = '--features stub'
+    'bridge' = '--features stub'
+    'host' = '--features test-chain'
 }
+foreach ($crate in 'store', 'keys', 'mailbox', 'pipe-link', 'mailbox-pipe', 'chain-port', 'chain-pipe', 'onion-pipe', 'guard-os', 'board-pipe', 'exchange-pipe', 'i2p', 'wallet', 'bridge', 'host') {
+    Invoke-GrinSightSuite "paycore/$crate" $features[$crate]
+}
+Invoke-GrinSightSuite 'debug-log'
+Invoke-GrinSightSuite 'update'
+foreach ($crate in 'headers', 'state') {
+    Invoke-GrinSightSuite "chain/$crate" '--features testkit'
+}
+foreach ($crate in 'gpu-point', 'history-verify', 'kernel-verify', 'range-verify', 'tips', 'tor') {
+    Invoke-GrinSightSuite "chain/$crate"
+}
+Invoke-GrinSightSuite 'chain/fly-chain' '--features test-net'
+# The default feature set compiles an empty checkpoint_package test binary.
+Invoke-GrinSightSuite 'chain/fly-chain' '--features test-net,history-proof --test checkpoint_package'
+Invoke-GrinSightSuite 'chain/fly-chain' '--features test-net,header-proofs-probe'
+Invoke-GrinSightSuite 'chain/fly-chain'
 Say "=== fly-chain release without header-proofs-probe ==="
-Push-Location (Join-Path $root 'chain\fly-chain')
+Push-Location (Join-Path $root 'chain\fly-chain') -ErrorAction Stop
 $probeOutput = @(cmd /c "cargo run --release --locked --offline --quiet --bin fly-chain -- proofs 2>&1")
 $probeCode = $LASTEXITCODE
 Pop-Location
 $probeOutput | Out-File -FilePath $log -Append -Encoding utf8
 $probeOff = $probeCode -eq 2 -and ($probeOutput -match '--features header-proofs-probe').Count -eq 1
 $summary += "chain/fly-chain proofs exit=$probeCode expected=2 deferred=$probeOff"
-# Tor for payments to and from the wallet's address (only its checks: the live test is run-live-onion-test.ps1)
-Say "=== onion ==="
-Push-Location (Join-Path $root 'onion')
-$started = Get-Date
-cmd /c "cargo test --no-fail-fast 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
-$code = $LASTEXITCODE
-Pop-Location
-$secs = [int]((Get-Date) - $started).TotalSeconds
-Say "exit=$code seconds=$secs"
-$summary += "onion exit=$code seconds=$secs"
-# Tor bridges: the lines the user chose, checked and put into Tor's configuration
-Say "=== tor-bridges ==="
-Push-Location (Join-Path $root 'tor-bridges')
-$started = Get-Date
-cmd /c "cargo test --no-fail-fast 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
-$code = $LASTEXITCODE
-Pop-Location
-$secs = [int]((Get-Date) - $started).TotalSeconds
-Say "exit=$code seconds=$secs"
-$summary += "tor-bridges exit=$code seconds=$secs"
-# The interface: display rules (no dependencies), the window's link to the
-# wallet process, the window's own tests (offline set ui\vendor-crates)
-foreach ($run in @(@('safe-display', ''), @('host-link', ''), @('app', '--lib'))) {
-    $crate = $run[0]; $extra = $run[1]
-    Say "=== ui/$crate $extra ==="
-    Push-Location (Join-Path $root "ui\$crate")
-    $started = Get-Date
-    cmd /c "cargo test --no-fail-fast $extra 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
-    $code = $LASTEXITCODE
-    Pop-Location
-    $secs = [int]((Get-Date) - $started).TotalSeconds
-    Say "exit=$code seconds=$secs"
-    $summary += "ui/$crate $extra exit=$code seconds=$secs"
+foreach ($crate in 'onion', 'tor-bridges', 'ui/safe-display', 'ui/host-link') {
+    Invoke-GrinSightSuite $crate
 }
+Invoke-GrinSightSuite 'ui/app' '--lib'
 $results = Select-String -Path $log -Pattern '^test result:' | Where-Object { $_.Line -notmatch ' 0 passed; 0 failed' } | ForEach-Object { $_.Line }
 $failed = Select-String -Path $log -Pattern '^test .* FAILED$' | ForEach-Object { $_.Line }
 $errors = Select-String -Path $log -Pattern '^error' | Select-Object -First 20 | ForEach-Object { $_.Line }
@@ -137,4 +106,4 @@ $errors | ForEach-Object { Say $_ }
 Say "finished $(Get-Date -Format s)"
 Write-Host ""
 Write-Host "Log: $log"
-if (-not $probeOff) { exit 1 }
+if ($anyFailed -or -not $probeOff) { exit 1 }

@@ -52,6 +52,7 @@ enum Mode {
 
 struct Relay {
     mode: Mode,
+    fail_finish_once: bool,
     /// id -> (from, to, text), in order of first arrival
     stored: Vec<Stored>,
     publishes: u32,
@@ -61,6 +62,7 @@ impl Relay {
     fn new() -> Rc<RefCell<Relay>> {
         Rc::new(RefCell::new(Relay {
             mode: Mode::Up,
+            fail_finish_once: false,
             stored: vec![],
             publishes: 0,
             next_id: 0,
@@ -96,6 +98,7 @@ struct PostState {
     done: BTreeSet<[u8; 32]>,
     round: BTreeSet<[u8; 32]>,
     replies: BTreeMap<[u8; 32], Envelope>,
+    reply_store_full: bool,
     seals: u32,
 }
 #[derive(Clone)]
@@ -187,6 +190,9 @@ impl Mailbox for Post {
             }
         }
     }
+    fn incoming_info(&mut self, id: &[u8; 32]) -> Result<(bool, Option<u64>), String> {
+        Ok((self.0.borrow().replies.contains_key(id), None))
+    }
     fn resend_reply(&mut self, incoming: &[u8; 32]) -> Option<Published> {
         let stored = self.0.borrow().replies.get(incoming).cloned()?;
         Some(self.publish(&stored))
@@ -195,6 +201,7 @@ impl Mailbox for Post {
         if let Some(p) = self.resend_reply(incoming) {
             return p;
         }
+        if self.0.borrow().reply_store_full { return Published::Full; }
         let to = {
             let s = self.0.borrow();
             let relay = s.relay.borrow();
@@ -210,6 +217,13 @@ impl Mailbox for Post {
     }
     fn done(&mut self, incoming: &[u8; 32]) {
         self.0.borrow_mut().done.insert(*incoming);
+    }
+    fn finish_incoming(&mut self, incoming: &[u8; 32]) -> Result<(), String> {
+        if std::mem::take(&mut self.0.borrow().relay.borrow_mut().fail_finish_once) {
+            return Err("local completion not confirmed".into());
+        }
+        self.done(incoming);
+        Ok(())
     }
 }
 
@@ -346,6 +360,7 @@ impl Wallet {
             seed,
             sim,
             post: Post(Rc::new(RefCell::new(PostState {
+                reply_store_full: false,
                 me: contact(seed)?,
                 relay: relay.clone(),
                 done: BTreeSet::new(),
@@ -842,8 +857,10 @@ fn a_queued_contact_payment_also_passed_as_text_can_only_credit_one_output() -> 
     // accepted S1 but only delivered it after the text exchange finished.
     relay.borrow_mut().mode = Mode::Up;
     relay.borrow_mut().inject(contact(1)?, contact(2)?, stored.get("slate").and_then(Value::as_str).checked()?)?;
-    assert_eq!(b.kinds()?, vec!["payment_answered"]);
-    assert_eq!(a.kinds()?, vec!["dropped"]);
+    // The existing draft belongs to a manual exchange. Receiving the same
+    // request via a relay is not permission to create a second response.
+    assert_eq!(b.kinds()?, vec!["needs_approval"]);
+    assert!(a.kinds()?.is_empty());
     assert_eq!(a.signatures()?, 1);
     let tx = unhex(manual.get("tx").and_then(Value::as_str).checked()?)?;
     chain.mine(&tx, &mut [&mut a, &mut b])?;
@@ -1409,6 +1426,35 @@ fn floods_and_garbage_are_bounded() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn replayed_signed_reply_never_prompts_for_a_second_signature() -> TestResult {
+    let World { relay, mut a, mut b, mut chain } = world(true)?;
+    let prepared = prepare(&mut a, 2, GRIN)?;
+    let op = prepared.get("op").checked()?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(b.kinds()?, vec!["payment_answered"]);
+    let reply = relay.borrow().stored.last().checked()?.3.clone();
+    assert_eq!(a.kinds()?, vec!["reply_held"]);
+    let signed = a.rpc("paycore.send.finalize_held", json!({"op": op}))?.checked()?;
+    let tx = unhex(signed.get("tx").and_then(Value::as_str).checked()?)?;
+    assert_eq!(a.signatures()?, 1);
+    for expected in ["finalized", "confirmed"] {
+        if expected == "confirmed" {
+            chain.mine(&tx, &mut [&mut a, &mut b])?;
+            a.restart()?;
+        }
+        let before = (a.signatures()?, a.b()?.core().journal_tail(), a.b()?.core().balance());
+        relay.borrow_mut().inject(contact(2)?, contact(1)?, &reply)?;
+        assert_eq!(a.kinds()?, vec!["dropped"]);
+        assert!(a.kinds()?.is_empty());
+        let current = status(&mut a, op)?;
+        assert_eq!(current.get("state").and_then(Value::as_str), Some(expected));
+        assert_eq!(current.get("reply_held"), Some(&json!(false)));
+        assert_eq!((a.signatures()?, a.b()?.core().journal_tail(), a.b()?.core().balance()), before);
+    }
+    Ok(())
+}
+
 /// A reply counts only from the contact the payment went to, only once, and
 /// only while the payment is open.
 #[test]
@@ -1527,6 +1573,71 @@ fn default_auto_receive_storage_failure_is_visible_and_rate_limited() -> TestRes
     Ok(())
 }
 
+#[test]
+fn a_manual_draft_survives_queue_failure_restart_and_auto_receive() -> TestResult {
+    let World { relay, mut a, mut b, mut chain } = world(false)?;
+    let p = prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let event = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let id = event.pointer("/events/0/id").checked()?;
+    let s1 = event.pointer("/events/0/slate").and_then(Value::as_str).checked()?;
+    let draft = b.rpc("paycore.receive.draft", json!({"slate":s1}))?.checked()?;
+    let reply = json!({"id":id,"slate":draft.get("slate").checked()?});
+    b.post.0.borrow_mut().reply_store_full = true;
+    let failed = b.rpc("paycore.delivery.reply", reply.clone())?.checked()?;
+    assert_eq!(failed.get("stored"), Some(&json!(false)));
+    b.post.0.borrow_mut().reply_store_full = false;
+    b.restart()?;
+    b.rpc("paycore.receive.set_auto", json!({"on":true}))?.checked()?;
+    let mut changed: Value = serde_json::from_str(s1).checked()?;
+    changed.as_object_mut().checked()?.insert("amt".into(), json!("1000000001"));
+    relay.borrow_mut().inject(contact(3)?, contact(2)?, &changed.to_string())?;
+    assert_eq!(b.kinds()?, vec!["needs_approval", "dropped"]);
+    assert_eq!(b.kinds()?, vec!["needs_approval"]);
+    assert!(b.post.0.borrow().replies.is_empty());
+    assert!(b.rpc("paycore.delivery.reply", json!({"id":id,"slate":s1}))?.is_err());
+    assert_eq!(b.rpc("paycore.receive.draft", json!({"slate":s1}))?.checked()?, draft);
+    relay.borrow_mut().mode = Mode::Down;
+    let queued = b.rpc("paycore.delivery.reply", reply)?.checked()?;
+    assert_eq!(queued.get("stored"), Some(&json!(true)));
+    assert_eq!(queued.get("sent"), Some(&json!(false)));
+    b.restart()?;
+    relay.borrow_mut().mode = Mode::Up;
+    let receipt = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!(receipt.pointer("/events/0/kind"), Some(&json!("payment_answered")));
+    assert_eq!(receipt.pointer("/events/0/auto"), Some(&json!(false)));
+    assert_eq!(relay.borrow().stored.last().checked()?.3, draft.get("slate").and_then(Value::as_str).checked()?);
+    assert_eq!(b.post.0.borrow().seals, 1);
+    assert_eq!(a.kinds()?, vec!["reply_held"]);
+    let fin = a.rpc("paycore.send.finalize_held", json!({"op": p.get("op")}))?.checked()?;
+    chain.mine(&unhex(fin.get("tx").and_then(Value::as_str).checked()?)?, &mut [&mut a, &mut b])?;
+    assert_eq!(b.b()?.core().balance().spendable, GRIN);
+    Ok(())
+}
+
+#[test]
+fn a_manual_receipt_retries_only_the_failed_local_completion() -> TestResult {
+    let World { relay, mut a, mut b, .. } = world(false)?;
+    a.b()?.set_slatepack(true);
+    b.b()?.set_slatepack(true);
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let event = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let s1 = event.pointer("/events/0/slate").checked()?;
+    let draft = b.rpc("paycore.receive.draft", json!({"slate": s1}))?.checked()?;
+    let reply = json!({"id":event.pointer("/events/0/id"), "slate":draft.get("slate")});
+    relay.borrow_mut().fail_finish_once = true;
+    let failed = b.rpc("paycore.delivery.reply", reply.clone())?.checked_error()?;
+    assert_eq!(failed.pointer("/data/kind"), Some(&json!("incoming_unavailable")));
+    let attempts = relay.borrow().publishes;
+    let done = b.rpc("paycore.delivery.reply", reply)?.checked()?;
+    assert_eq!(done.get("sent"), Some(&json!(true)));
+    assert_eq!(relay.borrow().publishes, attempts);
+    assert!(b.kinds()?.is_empty());
+    assert_eq!(a.kinds()?, vec!["reply_held"]);
+    Ok(())
+}
+
 /// With unattended receive off, an incoming payment waits for the user and
 /// the approved reply goes back through the mailbox.
 #[test]
@@ -1557,11 +1668,19 @@ fn an_incoming_payment_can_wait_for_approval() -> TestResult {
     let s2 = b
         .rpc("paycore.receive.draft", json!({"slate": (*(*(*ev.get("events").checked()?).get(0).checked()?).get("slate").checked()?)}))?
         .checked()?;
+    b.post.0.borrow_mut().reply_store_full = true;
+    let failed = b.rpc("paycore.delivery.reply", json!({"id": id, "slate": s2.get("slate").checked()?}))?.checked()?;
+    assert_eq!(failed.get("sent"), Some(&json!(false)));
+    assert_eq!(failed.get("stored"), Some(&json!(false)));
+    assert_eq!(b.kinds()?, vec!["needs_approval"]);
+    b.post.0.borrow_mut().reply_store_full = false;
     relay.borrow_mut().mode = Mode::Down;
     let sent = b
         .rpc("paycore.delivery.reply", json!({"id": id, "slate": (*s2.get("slate").checked()?)}))?
         .checked()?;
     assert_eq!((*sent.get("sent").checked()?), false);
+    assert_eq!(sent.get("stored"), Some(&json!(true)));
+    assert_eq!(sent.get("expired"), Some(&json!(false)));
     relay.borrow_mut().mode = Mode::Up;
     let sent = b
         .rpc("paycore.delivery.reply", json!({"id": id, "slate": (*s2.get("slate").checked()?)}))?
@@ -1717,6 +1836,7 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
         let post = Post(Rc::new(RefCell::new(PostState {
             me: [0; 32],
             relay: post_relay.clone(),
+            reply_store_full: false,
             done: BTreeSet::new(),
             round: BTreeSet::new(),
             replies: BTreeMap::new(),
@@ -1774,6 +1894,7 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
         "transport": "nostr",
         "needs_signed_invite": false,
         "name": "Robert",
+        "glaux_route": null,
         "address": null,
         "phrase": "unavailable",
         "checked": false
@@ -2316,7 +2437,7 @@ fn waiting_messages_outlive_the_rotation() -> TestResult {
     let a = &mut w.a;
     let bob = contact(2)?;
     let before = a.rpc("paycore.messages.send", json!({"key": hex(&bob), "text": "pending"}))?.checked()?;
-    let id = (*a.b()?.core().message_pending().get(0).checked()?);
+    let id = *a.b()?.core().message_pending().get(0).checked()?;
     let envelope = a.b()?.core().message_envelope(&id).checked()?.bytes;
     for n in 0..100u8 {
         a.b()?.core_mut().message_received(bob, [n; 32], "fixture", u64::from(n)).checked()?;
@@ -2341,6 +2462,31 @@ fn waiting_messages_outlive_the_rotation() -> TestResult {
     let shown = (*w.a.rpc("paycore.messages.list", json!({"key": hex(&bob)}))?.checked()?.get("messages").checked()?).clone();
     assert_eq!(shown.as_array().checked()?.len(), 100);
     assert_ne!((*(*shown.get(0).checked()?).get("text").checked()?), "pending");
+    Ok(())
+}
+
+#[test]
+fn busy_chat_queue_does_not_starve_the_next_batch() -> TestResult {
+    let World { relay, mut a, .. } = world(false)?;
+    let bob = hex(&contact(2)?);
+    let mut ids = BTreeSet::new();
+    for n in 0..=fly_paycore_bridge::MAX_PUMP {
+        let msg = a.rpc("paycore.messages.send", json!({"key": bob, "text": format!("pending {n}")}))?.checked()?;
+        ids.insert(msg.get("id").and_then(Value::as_str).checked()?.to_owned());
+    }
+    relay.borrow_mut().mode = Mode::Busy;
+    // Each poll can stop early at its time budget, but attempts must advance.
+    for _ in 0..=fly_paycore_bridge::MAX_PUMP {
+        let round = a.rpc("paycore.delivery.pump", json!({"now": true}))?.checked()?;
+        for item in round.get("published").and_then(Value::as_array).checked()? {
+            if let Some(id) = item.get("message").and_then(Value::as_str) {
+                ids.remove(id);
+            }
+        }
+        if ids.is_empty() { break; }
+    }
+    assert!(ids.is_empty(), "some messages were never offered");
+    assert_eq!(a.b()?.core().message_pending().len(), fly_paycore_bridge::MAX_PUMP + 1);
     Ok(())
 }
 

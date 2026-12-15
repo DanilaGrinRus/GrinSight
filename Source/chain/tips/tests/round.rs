@@ -76,6 +76,30 @@ fn run(survey: &mut Survey) {
 const WITHIN: Duration = Duration::from_secs(20);
 
 #[test]
+fn routed_survey_uses_connector_for_the_whole_tls_quorum() -> TestResult {
+    use std::net::{SocketAddr, TcpStream};
+    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+
+    let servers = (0..5).map(|_| serve("localhost", our(TIP)?)).collect::<TestResult<Vec<_>>>()?;
+    let ports: Vec<u16> = servers.iter().map(|server| server.at.port()).collect();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let routed = asker()?.with_connector(move |source, within| {
+        assert_eq!(source.host, "localhost");
+        let at = SocketAddr::from(([127, 0, 0, 1], source.port));
+        count.fetch_add(1, Ordering::SeqCst);
+        Ok((TcpStream::connect_timeout(&at, within)?, at))
+    });
+    let generation = Generation::open(1, ours(TIP)?, sources(&ports)?, Instant::now(), WITHIN, 3);
+    let mut survey = Survey::start(&routed, generation, recent()?, GRACE);
+    run(&mut survey);
+    assert_eq!(calls.load(Ordering::SeqCst), servers.len());
+    assert!(survey.failures().is_empty());
+    assert_eq!(survey.generation().verdict(), Verdict::Confirmed { by: (0, 1) });
+    Ok(())
+}
+
+#[test]
 fn five_sources_and_a_quorum() -> TestResult {
     let servers = [our(TIP)?, our(TIP)?, our(TIP - 1)?, our(TIP)?, our(TIP)?].into_iter().map(|then| serve("localhost", then)).collect::<TestResult<Vec<_>>>()?;
     let ports: Vec<u16> = servers.iter().map(|s| s.at.port()).collect();

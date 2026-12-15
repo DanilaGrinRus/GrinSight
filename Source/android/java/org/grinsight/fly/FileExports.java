@@ -1,11 +1,11 @@
 package org.grinsight.fly;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.content.Intent;
@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -32,7 +33,9 @@ import java.util.List;
  * front, and the result is left for the window as one word.
  */
 final class FileExports {
-    static final int REQUEST = 4711;
+    private static final String PICKER = "org.grinsight.fly.export.picker";
+    private static final String DOWNLOAD = "org.grinsight.fly.export.download";
+    private static final String NEXT = "org.grinsight.fly.export.next";
     private static final String CONTENT = "export-content";
     private static final String ASK = "export-request";
     private static final String RESULT = "export-result";
@@ -42,7 +45,13 @@ final class FileExports {
     private final File files;
     private FileObserver observer;
     private byte[] pending;
-    private boolean writing;
+    private int request;
+    // One private slot per app. Only the main looper changes its owner.
+    // A Downloads worker survives recreation; a picker's snapshot does not.
+    private static int nextRequest = 4711;
+    private static int activePicker;
+    private static boolean writing;
+    private static boolean initialized;
 
     // The activity can be resumed before its window is on top (e.g. after
     // a permission dialog). Do not launch a picker behind another window.
@@ -55,10 +64,47 @@ final class FileExports {
         files = activity.getFilesDir();
     }
 
-    void start() {
-        discard(ASK);
-        discard(CONTENT);
-        discard(RESULT);
+    void save(Bundle state) {
+        // Never put the bytes, a URI or the file name in saved instance state.
+        state.putInt(NEXT, nextRequest);
+        if (pending != null && request == activePicker) state.putInt(PICKER, request);
+        if (writing) state.putBoolean(DOWNLOAD, true);
+    }
+
+    void start(Bundle state) {
+        boolean firstWindow = !initialized;
+        initialized = true;
+        if (state != null) nextRequest = Math.max(nextRequest, state.getInt(NEXT));
+        if (writing) return;
+        if (state == null) {
+            if (activePicker != 0) return;
+            discard(ASK);
+            discard(CONTENT);
+            discard(RESULT);
+            return;
+        }
+        // In this process destroy() or the worker has already reported a
+        // completed operation. An old Bundle must not claim a new payload
+        // between Rust writing CONTENT and publishing ASK.
+        if (!firstWindow && activePicker == 0) return;
+        int lost = state.getInt(PICKER);
+        if (activePicker != 0 && activePicker != lost) return;
+        if (lost == 0 && !state.getBoolean(DOWNLOAD)) return;
+        activePicker = 0;
+        // A result already delivered, or a queued request, belongs to the UI.
+        if (!Files.exists(slot(ASK)) && !Files.exists(slot(RESULT)) && Files.exists(slot(CONTENT))) {
+            finish("failed");
+        }
+    }
+
+    void destroy() {
+        if (pending == null) return;
+        Arrays.fill(pending, (byte) 0);
+        pending = null;
+        if (request == activePicker) {
+            activePicker = 0;
+            finish("failed");
+        }
     }
 
     void resume() {
@@ -78,38 +124,41 @@ final class FileExports {
     }
 
     private void ask(FileObserver sender) {
-        if (observer != sender || pending != null || writing || activity.isFinishing()
+        if (observer != sender || activePicker != 0 || writing || activity.isFinishing()
                 || activity.isDestroyed() || !activity.hasWindowFocus()) return;
         List<String> lines;
         try {
-            if (Files.size(slot(ASK)) > 512) { finish("failed"); return; }
+            if (Files.size(slot(ASK)) > 512) throw new IOException("oversize request");
             lines = Files.readAllLines(slot(ASK), StandardCharsets.UTF_8);
+            Files.delete(slot(ASK));
         } catch (IOException gone) {
-            if (Files.exists(slot(ASK))) finish("failed");
+            if (Files.exists(slot(ASK))) {
+                discard(ASK);
+                finish("failed");
+            }
             return;
-        } finally {
-            discard(ASK);
         }
-        if (lines.size() != 2 || !lines.get(0).matches("[a-z0-9-]{1,40}\\.(txt|png)")
-                || !lines.get(1).matches("text/plain|image/png")) {
+        boolean receipt = lines.size() == 2
+                && lines.get(0).matches("GrinSight-(Mainnet|Testnet)-[1-9][0-9]{0,19}\\.(gsz|gskpoint)")
+                && lines.get(1).equals("application/octet-stream");
+        if (!receipt && (lines.size() != 2 || !lines.get(0).matches("[a-z0-9-]{1,40}\\.(txt|png)")
+                || !lines.get(1).matches("text/plain|image/png"))) {
             finish("failed");
             return;
         }
-        if (LogDownload.applies(Build.VERSION.SDK_INT, lines.get(0), lines.get(1))) {
-            // Only a user-requested diagnostic export goes to Downloads.
+        if ((receipt && Build.VERSION.SDK_INT >= 29)
+                || LogDownload.applies(Build.VERSION.SDK_INT, lines.get(0), lines.get(1))) {
+            // Only a requested diagnostic or a public receipt goes to Downloads.
             // Cards, books and QR pictures always use the system picker.
-            final byte[] log;
-            try { log = snapshot(); }
+            final byte[] payload;
+            try { payload = snapshot(); }
             catch (IOException | SecurityException failed) { finish("failed"); return; }
-            writing = true;
-            new Thread(() -> {
-                String result = writeLog(log);
-                activity.runOnUiThread(() -> {
-                    writing = false;
-                    finish(result);
-                    focused();
-                });
-            }, "network-log-export").start();
+            writeAsync(payload, () -> {
+                String name = receipt ? lines.get(0) : "grinsight-network-" + System.currentTimeMillis() + ".txt";
+                String folder = Environment.DIRECTORY_DOWNLOADS + (receipt ? "/GrinSight" : "");
+                boolean saved = writeDownload(payload, name, lines.get(1), folder);
+                return saved ? (receipt ? "downloaded" : name) : "failed";
+            });
             return;
         }
         Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -124,8 +173,11 @@ final class FileExports {
         create.setComponent(new ComponentName(picker.activityInfo.packageName, picker.activityInfo.name));
         try {
             pending = snapshot();
-            activity.startActivityForResult(create, REQUEST);
-        } catch (ActivityNotFoundException | SecurityException | IOException unavailable) {
+            request = activePicker = nextRequest++;
+            activity.startActivityForResult(create, request);
+        } catch (IOException | RuntimeException unavailable) {
+            activePicker = 0;
+            if (pending != null) Arrays.fill(pending, (byte) 0);
             pending = null;
             finish("failed");
         }
@@ -146,15 +198,14 @@ final class FileExports {
     }
 
     @android.annotation.TargetApi(29)
-    private String writeLog(byte[] bytes) {
+    private boolean writeDownload(byte[] bytes, String name, String type, String folder) {
         ContentResolver resolver = activity.getContentResolver();
-        String name = "grinsight-network-" + System.currentTimeMillis() + ".txt";
-        boolean saved = LogDownload.save(new LogDownload.Store<Uri>() {
+        return LogDownload.save(new LogDownload.Store<Uri>() {
             public Uri create() {
                 ContentValues row = new ContentValues();
                 row.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-                row.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
-                row.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                row.put(MediaStore.MediaColumns.MIME_TYPE, type);
+                row.put(MediaStore.MediaColumns.RELATIVE_PATH, folder);
                 row.put(MediaStore.MediaColumns.IS_PENDING, 1);
                 return resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, row);
             }
@@ -168,23 +219,45 @@ final class FileExports {
             }
             public void discard(Uri target) { resolver.delete(target, null, null); }
         }, bytes);
-        return saved ? name : "failed";
     }
 
-    void result(int code, Intent data) {
+    void result(int id, int code, Intent data) {
+        if (id != request || id != activePicker || pending == null) return;
+        activePicker = 0;
         byte[] bytes = pending;
         pending = null;
-        if (bytes == null) return;
         Uri place = code == Activity.RESULT_OK && data != null ? data.getData() : null;
-        if (place == null) { finish("cancelled"); return; }
-        try {
-            if (!mayWrite(data, place)) { finish("failed"); return; }
+        if (place == null) {
+            Arrays.fill(bytes, (byte) 0);
+            finish("cancelled");
+            return;
+        }
+        writeAsync(bytes, () -> {
+            if (!mayWrite(data, place)) return "failed";
             try (OutputStream out = activity.getContentResolver().openOutputStream(place, "wt")) {
-                if (out == null) { finish("failed"); return; }
+                if (out == null) return "failed";
                 out.write(bytes);
             }
-            finish("saved");
-        } catch (IOException | SecurityException | IllegalArgumentException failed) {
+            return "saved";
+        });
+    }
+
+    // A document provider can wait for a remote disk even on close. Keep the
+    // private slot owned until the write and close have both completed.
+    private void writeAsync(byte[] bytes, ExportWriter.Operation operation) {
+        writing = true;
+        try {
+            new Thread(() -> {
+                String result = ExportWriter.complete(bytes, operation);
+                activity.runOnUiThread(() -> {
+                    writing = false;
+                    finish(result);
+                    focused();
+                });
+            }, "grinsight-file-export").start();
+        } catch (RuntimeException unavailable) {
+            Arrays.fill(bytes, (byte) 0);
+            writing = false;
             finish("failed");
         }
     }
@@ -201,18 +274,13 @@ final class FileExports {
     }
 
     private void finish(String word) {
-        discard(CONTENT);
-        Path staged = null;
+        // Keep the slot occupied until the result is visible. Rust tests
+        // CONTENT before RESULT, in the same order as this atomic handoff.
         try {
-            staged = Files.createTempFile(files.toPath(), "export-", ".tmp");
-            Files.write(staged, word.getBytes(StandardCharsets.US_ASCII));
-            Files.move(staged, slot(RESULT), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            Files.write(slot(CONTENT), word.getBytes(StandardCharsets.US_ASCII));
+            Files.move(slot(CONTENT), slot(RESULT), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException ignored) {
-            // the window then says nothing; the file was not written either way
-        } finally {
-            if (staged != null) {
-                try { Files.deleteIfExists(staged); } catch (IOException ignored) {}
-            }
+            discard(CONTENT);
         }
     }
 

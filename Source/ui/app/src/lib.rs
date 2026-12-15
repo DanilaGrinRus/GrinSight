@@ -44,6 +44,7 @@ mod files;
 mod mobile_visibility;
 mod screen_guard;
 mod wallets;
+mod profile_settings;
 mod words;
 mod commands;
 #[cfg(test)]
@@ -538,10 +539,22 @@ pub(crate) fn backup_settings(app: &App) -> Vec<String> {
         .map(|(name, value)| format!("{name}={value}")).filter(|line| backup_setting_ok(line)).collect()
 }
 
-/// 0.5.3B: the settings of a backup put in place and kept; how many were taken.
+// Import must explicitly replace the chosen values even when this window
+// already shows them. Other fields can have been changed by another window.
+thread_local! {
+    static IMPORT_FIELDS: std::cell::RefCell<std::collections::BTreeSet<String>> = const {
+        std::cell::RefCell::new(std::collections::BTreeSet::new())
+    };
+}
+
+fn importing_personal() -> bool {
+    IMPORT_FIELDS.with_borrow(|keys| keys.contains("card-name") || keys.contains("card-name-ask"))
+}
+
+/// Count distinct fields only after a successful write and readback.
 pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
     let settings = app.global::<Settings>();
-    let mut taken = 0usize;
+    let mut applied = std::collections::BTreeSet::new();
     for line in lines {
         let Some((name, value)) = line.split_once('=').filter(|_| backup_setting_ok(line)) else { continue };
         let done = match (name, value) {
@@ -554,8 +567,9 @@ pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
                 "aurora" => Some(ui::Tint::Aurora),
                 _ => None,
             }.map(|tint| app.global::<Theme>().set_tint(tint)).is_some(),
+            ("interface", "flow") if cfg!(target_os = "android") => false,
             ("interface", word) => {
-                app.global::<Theme>().set_flow(word == "flow" && !cfg!(target_os = "android"));
+                app.global::<Theme>().set_flow(word == "flow");
                 true
             }
             ("delivery", word) => { settings.set_by_hand(word == "hand"); true }
@@ -569,10 +583,14 @@ pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
             ("card-name-ask", word) => { settings.set_card_name_no_ask(word == "off"); true }
             _ => false,
         };
-        if done { taken = taken.saturating_add(1); }
+        if done { applied.insert(name.to_owned()); }
     }
-    if taken > 0 { let _ = settings.invoke_save(); }
-    taken
+    let count = applied.len();
+    if count == 0 { return 0; }
+    IMPORT_FIELDS.with_borrow_mut(|keys| *keys = applied);
+    let saved = settings.invoke_save();
+    IMPORT_FIELDS.with_borrow_mut(|keys| keys.clear());
+    if saved { count } else { 0 }
 }
 
 #[test]
@@ -604,15 +622,15 @@ fn ui_preferences(app: &App) -> UiPreferences {
     ]);
     if confirmations() != 0 { values.insert("received", confirmations().to_string()); }
     if history_hidden() != 0 { values.insert("history-hidden", history_hidden().to_string()); }
-    if gather() { values.insert("gather", "on".into()); }
-    if settings.get_problems_collapsed() { values.insert("problems", "collapsed".into()); }
-    if settings.get_other_coins_enabled() { values.insert("other-coins", "on".into()); }
+    values.insert("gather", if gather() { "on" } else { "off" }.into());
+    values.insert("problems", if settings.get_problems_collapsed() { "collapsed" } else { "expanded" }.into());
+    values.insert("other-coins", if settings.get_other_coins_enabled() { "on" } else { "off" }.into());
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
     if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
     if !settings.get_compare_new() { values.insert("compare-new", "off".into()); }
     if settings.get_notices_muted() { values.insert("notices", "off".into()); }
     if let Some(chosen) = card_name_kept(settings.get_card_name().as_str()) { values.insert("card-name", chosen.into()); }
-    if settings.get_card_name_no_ask() { values.insert("card-name-ask", "off".into()); }
+    values.insert("card-name-ask", if settings.get_card_name_no_ask() { "off" } else { "on" }.into());
     if let Some(word) = first_start_word(app) { values.insert("first-start", word); }
     if let Some(word) = screenshots_word(settings.get_screenshots_allowed(), cfg!(target_os = "android")) {
         values.insert("screenshots", word.into());
@@ -638,7 +656,8 @@ fn merge_ui_preferences(path: &Path, before: &UiPreferences, desired: &UiPrefere
     let _lock = lock_ui_preferences(path)?;
     let mut latest = read_ui_preferences(path)?;
     for &key in UI_FIELDS {
-        if before.get(key) != desired.get(key) {
+        if before.get(key) != desired.get(key)
+            || (desired.contains_key(key) && IMPORT_FIELDS.with_borrow(|keys| keys.contains(key))) {
             if let Some(value) = desired.get(key) {
                 latest.insert(key, value.clone());
             } else {
@@ -646,7 +665,26 @@ fn merge_ui_preferences(path: &Path, before: &UiPreferences, desired: &UiPrefere
             }
         }
     }
-    sync_settings_directory(&replace_ui_preferences(path, latest)?)
+    // Convert legacy palettes without overriding a newer choice on disk.
+    if desired.contains_key("look") {
+        let palette = match latest.get("look").map(String::as_str) {
+            Some("ice") => Some("cyan"),
+            Some("mono") => Some("mono"),
+            Some("emerald") => Some("emerald"),
+            Some("honey") => Some("honey"),
+            _ => None,
+        };
+        if let Some(palette) = palette {
+            latest.entry("tint").or_insert_with(|| palette.into());
+            latest.insert("look", "instrument".into());
+        }
+        latest.remove("history-hidden");
+    }
+    sync_settings_directory(&replace_ui_preferences(path, latest.clone())?)?;
+    if read_ui_preferences(path)? != latest {
+        return Err(std::io::Error::other("settings readback mismatch"));
+    }
+    Ok(())
 }
 
 /// 0.5.3 (D1): only a name a card can carry is kept in the settings file.
@@ -886,11 +924,6 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                         set_confirmations(count);
                     }
                 }
-                word if word.starts_with("history-hidden=") => {
-                    if let Some(through) = word.strip_prefix("history-hidden=").and_then(|n| n.parse::<u64>().ok()) {
-                        set_history_hidden(through);
-                    }
-                }
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
                 "compare-new=off" => app.global::<Settings>().set_compare_new(false),
@@ -898,12 +931,6 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
                 "welcome=done" => app.global::<Settings>().set_welcome_done(true),
-                word if word.starts_with("card-name=") => {
-                    if let Some(chosen) = card_name_kept(&word["card-name=".len()..]) {
-                        app.global::<Settings>().set_card_name(chosen.into());
-                    }
-                }
-                "card-name-ask=off" => app.global::<Settings>().set_card_name_no_ask(true),
                 "interface=flow" => flow = true,
                 "interface=instrument" => flow = false,
                 word if word.starts_with("first-start=") => {
@@ -932,7 +959,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     // An explicit choice overrides the desktop default. Android keeps its own layout.
     app.global::<Theme>().set_flow(flow && !cfg!(target_os = "android"));
     // The initial palette is independent of the selected layout and platform.
-    app.global::<Theme>().set_tint(look_tint.or(tint).unwrap_or(ui::Tint::Honey));
+    app.global::<Theme>().set_tint(tint.or(look_tint).unwrap_or(ui::Tint::Honey));
     // 0.4.9C: screenshots are allowed on a phone unless the owner switched
     // them off; a mark left by an earlier run does not decide it. The pages
     // of the password and of the words stay closed either way.
@@ -953,7 +980,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     network_policy.publish();
     set_language(app, language.unwrap_or("en"));
     app.global::<Settings>().set_choose_language(language.is_none());
-    let mut initial = ui_preferences(app);
+    profile_settings::clear(Some(app));
+    let mut initial = profile_settings::shared(ui_preferences(app));
     if language.is_none() { initial.remove("lang"); }
     let saved = std::cell::RefCell::new(initial);
     // 0.5.3B: a contact card is never nameless: «#0000123» until the owner
@@ -962,6 +990,16 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     if card_name_kept(app.global::<Settings>().get_card_name().as_str()).is_none() {
         app.global::<Settings>().set_card_name(random_card_name().into());
     }
+    let weak = app.as_weak();
+    let previous_path = path.clone();
+    settings.on_adopt_previous_name(move || {
+        let Some(app) = weak.upgrade() else { return };
+        if let Some(path) = previous_path.as_deref() {
+            if profile_settings::adopt(&app, path).is_err() {
+                app.global::<Settings>().set_save_failed(true);
+            }
+        }
+    });
     let weak = app.as_weak();
     app.global::<Settings>().on_retry_save(move || {
         if let Some(app) = weak.upgrade() { app.global::<Settings>().invoke_save(); }
@@ -978,10 +1016,17 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
         if !en.is_empty() && !app.get_login_note().is_empty() {
             app.set_login_note(tr(en, ru).into());
         }
-        let Some(path) = &path else { return true };
-        let desired = ui_preferences(&app);
-        let written = merge_ui_preferences(path, &saved.borrow(), &desired).is_ok();
-        if written { *saved.borrow_mut() = desired; }
+        let Some(path) = &path else {
+            let importing = IMPORT_FIELDS.with_borrow(|fields| !fields.is_empty());
+            if importing { app.global::<Settings>().set_save_failed(true); }
+            return !importing;
+        };
+        let values = ui_preferences(&app);
+        let personal_ok = profile_settings::save(&values).is_ok();
+        let desired = profile_settings::shared(values);
+        let shared_ok = merge_ui_preferences(path, &saved.borrow(), &desired).is_ok();
+        if shared_ok { *saved.borrow_mut() = desired; }
+        let written = personal_ok && shared_ok;
         app.global::<Settings>().set_save_failed(!written);
         written
     });

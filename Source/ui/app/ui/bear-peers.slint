@@ -5,6 +5,9 @@ import { Btn, Muted, Icons, Icon } from "parts.slint";
 export global PeerTools {
     in-out property <string> route;
     in-out property <string> phase;
+    in-out property <string> work;
+    in-out property <string> survey;
+    in-out property <string> recovery;
     in-out property <string> summary;
     in-out property <string> error;
     callback apply(string);
@@ -134,6 +137,9 @@ export component BearPeers inherits VerticalLayout {
             }
         }
     }
+    if PeerTools.work != "": Muted { text: PeerTools.work; color: Theme.text; font-weight: 600; font-size: 14px; }
+    if PeerTools.survey != "": Muted { text: PeerTools.survey; }
+    if PeerTools.recovery != "": Muted { text: PeerTools.recovery; }
     HorizontalLayout {
         spacing: 6px;
         Btn { size: S; wrap-label: true; text: root.hidden-addresses ? @tr("Show addresses") : @tr("Hide addresses");

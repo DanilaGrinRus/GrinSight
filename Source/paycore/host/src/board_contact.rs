@@ -125,12 +125,12 @@ pub(super) fn accept_card(
                 "edit the existing contact to change its address",
             ));
         }
-        return Ok(json!({"accepted":true,"key":key}));
+        return Ok(json!({"accepted":true,"key":key,"added":false}));
     }
-    through_bridge(
+    let result = through_bridge(
         bridge,
-        "paycore.contacts.set",
+        "paycore.contacts.add",
         json!({"key":key,"address":address,"name":name}),
     )?;
-    Ok(json!({"accepted":true,"key":key}))
+    Ok(json!({"accepted":true,"key":key,"added":result["added"] == true}))
 }

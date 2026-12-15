@@ -412,7 +412,7 @@ component OrderForm inherits Rectangle {
         spacing: 8px;
         MarketHeading { text: (root.buy ? @tr("Buy {}", "GRIN") : @tr("Sell {}", "GRIN")); color: root.side; }
         if Marketplace.signed-in: MarketText {
-            text: @tr("Available") + ": " + (root.funds == "" ? "0" : root.funds) + " " + (root.buy ? root.asset : "GRIN");
+            text: @tr("Available") + ": " + (root.funds == "" ? "—" : root.funds) + " " + (root.buy ? root.asset : "GRIN");
             color: Theme.muted;
             font-size: 12px;
         }
@@ -434,7 +434,7 @@ component OrderForm inherits Rectangle {
         Btn {
             text: (root.buy ? @tr("Buy {}", "GRIN") : @tr("Sell {}", "GRIN"));
             kind: BtnKind.primary;
-            enabled: Marketplace.can-trade && !Marketplace.has-draft && root.price != "" && root.quantity != "";
+            enabled: Marketplace.can-order && Marketplace.can-trade && !Marketplace.has-draft && root.price != "" && root.quantity != "";
             background: !self.enabled ? Theme.disabled-bg : self.hovered ? root.side.brighter(0.08) : root.side;
             foreground: !self.enabled ? Theme.disabled-fg : root.buy ? #05140D : #2A0808;
             clicked => {
@@ -690,11 +690,11 @@ component FundingSteps inherits VerticalLayout {
     function take-share(kind: int, value: string) {
         let got = value == "" ? "" : Marketplace.funding-share(kind, value);
         root.share-valid = value == "" || got != "";
-        if got != "" && kind == 1 {
+        if kind == 1 {
             root.deposit = got;
-            root.deposit-all = value == "100";
+            root.deposit-all = got != "" && Marketplace.funding-all(value);
         }
-        if got != "" && kind == 2 {
+        if kind == 2 {
             root.withdrawal = got;
         }
     }
@@ -715,7 +715,7 @@ component FundingSteps inherits VerticalLayout {
         if !root.waiting: Btn {
             text: @tr("Deposit to OrkoSwap");
             kind: BtnKind.primary;
-            enabled: root.deposit != "" && Marketplace.funding-reason != "test_network";
+            enabled: root.share-valid && root.deposit != "" && root.deposit != "0" && Marketplace.funding-reason != "test_network";
             clicked => { Marketplace.exchange-action("deposit_prepare", root.deposit, root.deposit-all ? "all" : "", ""); }
         }
     }
@@ -734,7 +734,7 @@ component FundingSteps inherits VerticalLayout {
         if !root.waiting: Btn {
             text: @tr("Withdraw from OrkoSwap");
             kind: BtnKind.primary;
-            enabled: root.withdrawal != "" && root.withdrawal-code != "" && Marketplace.funding-reason != "test_network";
+            enabled: root.share-valid && root.withdrawal != "" && root.withdrawal != "0" && root.withdrawal-code != "" && Marketplace.funding-reason != "test_network";
             clicked => {
                 Marketplace.exchange-action("withdraw_prepare", root.withdrawal, "", root.withdrawal-code);
                 root.withdrawal-code = "";
@@ -781,12 +781,12 @@ component FundingSteps inherits VerticalLayout {
             text: @tr("Confirm deposit");
             kind: BtnKind.primary;
             enabled: !Marketplace.exchange-busy;
-            clicked => { Marketplace.exchange-action("deposit_confirm", "", "", ""); }
+            clicked => { Marketplace.exchange-action("deposit_confirm", Marketplace.funding-draft-id, "", ""); }
         }
         if Marketplace.can-cancel-deposit: Btn {
             text: @tr("Cancel deposit");
             enabled: !Marketplace.exchange-busy;
-            clicked => { Marketplace.exchange-action("deposit_cancel", "", "", ""); }
+            clicked => { Marketplace.exchange-action("deposit_cancel", Marketplace.funding-draft-id, "", ""); }
         }
     }
     if Marketplace.withdraw-fee-expected != "" && Marketplace.withdraw-fee-offered != "": Card {
@@ -807,12 +807,12 @@ component FundingSteps inherits VerticalLayout {
             text: @tr("Confirm withdrawal");
             kind: BtnKind.primary;
             enabled: !Marketplace.exchange-busy;
-            clicked => { Marketplace.exchange-action("withdraw_confirm", "", "", ""); }
+            clicked => { Marketplace.exchange-action("withdraw_confirm", Marketplace.funding-draft-id, "", ""); }
         }
         if Marketplace.can-cancel-withdraw: Btn {
             text: @tr("Cancel withdrawal");
             enabled: !Marketplace.exchange-busy;
-            clicked => { Marketplace.exchange-action("withdraw_cancel", "", "", ""); }
+            clicked => { Marketplace.exchange-action("withdraw_cancel", Marketplace.funding-draft-id, "", ""); }
         }
     }
     for status in Marketplace.exchange-status: MarketText {
@@ -1250,7 +1250,7 @@ export component ExchangePanel inherits Card {
         if Marketplace.exchange-enabled: VerticalLayout {
             spacing: 3px;
             FundsRow { label: @tr("In the wallet"); value: root.wallet + " GRIN"; quiet: true; }
-            if Marketplace.signed-in && Marketplace.exchange-held.length == 0: FundsRow { label: @tr("At the exchange"); value: "0"; quiet: true; }
+            if Marketplace.signed-in && Marketplace.exchange-held.length == 0: FundsRow { label: @tr("At the exchange"); value: Marketplace.exchange-balances.length == 0 ? "—" : "0"; quiet: true; }
             for balance in Marketplace.exchange-held: FundsRow { label: @tr("At the exchange") + ", " + balance.asset; value: balance.value; quiet: true; }
         }
         MarketText { text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap."); color: Theme.warn; font-size: 12px; }
@@ -1280,6 +1280,13 @@ export component ExchangeSheet inherits Sheet {
     private property <string> sell-price;
     private property <string> sell-quantity;
     private property <ExchangeQuote> quote: Marketplace.chosen;
+    private property <string> pair: root.quote.market;
+    changed pair => {
+        root.buy-price = "";
+        root.buy-quantity = "";
+        root.sell-price = "";
+        root.sell-quantity = "";
+    }
     function take(price: string) {
         root.buy-price = price;
         root.sell-price = price;
@@ -1337,8 +1344,10 @@ export component ExchangeSheet inherits Sheet {
             Stat { label: @tr("Buying at"); value: root.quote.bid; ink: Deal.buy; }
             Stat { label: @tr("Selling at"); value: root.quote.ask; ink: Deal.sell; }
         }
+        if root.quote.checked != "": MarketText { text: @tr("Updated {}", root.quote.checked); color: Theme.muted; font-size: 12px; }
         Lamp {}
     }
+    if ConnectionCheck.failed("exchange_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
     if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
     if Marketplace.exchange-retry != "": MarketText { text: @tr("Next possible request") + ": " + Marketplace.exchange-retry; color: Theme.warn; }
     if Marketplace.exchange-reason == "exchange_direct_consent": DirectAsk {}

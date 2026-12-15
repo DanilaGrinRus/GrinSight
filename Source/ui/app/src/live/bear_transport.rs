@@ -447,6 +447,7 @@ fn measure(app: &App) {
     let view = app.global::<BearTransport>();
     if view.get_measuring() { return; }
     clear_wss(app);
+    if !app.get_nostr_on() { return; }
     let current = STATE.with(|state| {
         let state = state.borrow();
         state.status.clone().filter(|s| state.unlocked && state.check.is_none()

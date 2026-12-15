@@ -251,7 +251,14 @@ impl Node {
     }
 
     pub(super) fn gpu_basis_ready(&self) -> bool {
+        self.basis_before_range() && self.ranges.ready(&self.chain, self.follow.as_ref())
+    }
+
+    /// Only used for binding a verified M6 and composing the full gate.
+    pub(super) fn basis_before_range(&self) -> bool {
         self.gpu_point.ready_for(&self.chain) && self.gpu_archive_bound()
+            && (self.chain.net() != Net::Main || self.native_status().ready)
+            && (!self.gpu_point.pair_required() || self.kernel_status().covers(self.chain.tip().height))
     }
 
     pub(super) fn refresh_post_gate(&mut self) -> bool {

@@ -244,6 +244,8 @@ pub(super) fn wire_wallets(app: &App, notes: Notes) {
 pub(super) fn wire_options(app: &App, notes: Notes) {
     checkpoint::wire(app);
     super::peers::wire(app);
+    super::tx_observation::wire(app);
+    super::gszkr::wire(app);
     previous_chain::wire(app);
     wire_relay_route(app);
     let weak = app.as_weak();
@@ -472,7 +474,7 @@ pub(super) fn show_backup(app: &App, words: Zeroizing<String>, password: Zeroizi
 }
 
 pub(super) enum LoginOutcome {
-    Unlocked(Option<connection::HostStatus>),
+    Unlocked(Option<Value>),
     ChainOptionsBlocked,
     ShowBackup(Zeroizing<String>, Zeroizing<String>),
 }
@@ -488,7 +490,8 @@ pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bo
             Err(e) => Err(e),
         };
     }
-    let opened = enter_after_lock(retry_lock,
+    // A suspended host may still own the previous session. Redo cannot resume it.
+    let opened = enter_after_lock(retry_lock || redo,
         || client.call("host.lock", json!({}), SLOW).map(|_| ()),
         || {
             // Notes left in the reader by the previous opening cannot start a new check.
@@ -500,8 +503,7 @@ pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bo
             client.call_secret("host.unlock", json!({"setup_pending":redo}), "password", &password, SLOW)
         });
     match opened {
-        Ok(_) => { Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok()
-            .and_then(|receipt| receipt.get("connection").and_then(connection::HostStatus::read)))) }
+        Ok(_) => Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok())),
         Err(CallError::Rpc { name, .. }) if name == "backup_pending" => resume()
             .map(|answer| LoginOutcome::ShowBackup(take_mnemonic(answer), password)),
         Err(e) => Err(e),

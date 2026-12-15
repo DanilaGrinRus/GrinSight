@@ -36,6 +36,10 @@ export global ConnectionCheck {
     in property <bool> no-ask;
     in property <ConnectionStage> stage;
     in property <string> error;
+    in property <string> error-target;
+    public pure function failed(target: string) -> bool {
+        return root.error != "" && root.error-target == target;
+    }
     in property <string> attempt;
     in property <string> elapsed;
     in property <string> result;
@@ -64,6 +68,7 @@ export global ConnectionCheck {
     in-out property <bool> board-forced-tor;
     in-out property <bool> exchange-forced-tor;
     in-out property <bool> glaux-paused;
+    callback resume-glaux();
     callback set-module-route(int, bool);
     in property <bool> nostr-direct;
     callback set-nostr-direct(bool);
@@ -85,5 +90,7 @@ export global ConnectionCheck {
     callback saved-webtunnel(string) -> string;
     // 0.5.3B: the network center is open, and a window opened from it leads back
     in-out property <bool> center-open;
+    // Survives Dashboard recreation for fullscreen chats, until lock.
+    in-out property <bool> masked;
     in-out property <bool> back-to-center;
 }

@@ -275,22 +275,28 @@ fn handshakes() -> TestResult {
             stop.clone(),
         )
         .checked()?;
-        let mut open = vec![];
-        let reached = until(24000, || {
-            for socket in &blackholes {
+        let mut open = std::collections::BTreeMap::new();
+        let mut verified = None;
+        let reached = until(8000, || {
+            // A healthy local peer can finish before all the other
+            // non-blocking listeners have had their first accept().
+            for (index, socket) in blackholes.iter().enumerate() {
                 if let Ok((s, _)) = socket.accept() {
-                    open.push(s);
+                    open.entry(index).or_insert(s);
                 }
             }
-            view.lock().is_ok_and(|v| {
+            if view.lock().is_ok_and(|v| {
                 v.height == chain.tip().height
                     && v.hash == fly_chain_headers::hash_bytes(chain.tip())
-            })
+            }) {
+                verified.get_or_insert_with(|| start.elapsed());
+            }
+            verified.is_some() && open.len() == n
         });
         println!(
             "DIAL silent={n} open={} elapsed_ms={} reached={reached}",
             open.len(),
-            start.elapsed().as_millis()
+            verified.unwrap_or_else(|| start.elapsed()).as_millis()
         );
         stop.store(true, Relaxed);
         worker.join().checked()?;
@@ -391,7 +397,11 @@ fn connected_peer_panel_masks_endpoints_and_enforces_route() -> TestResult {
         assert_eq!(summary["tor"], false);
         assert!(summary["known"].as_u64().unwrap_or_default() >= 1);
         assert!(summary["last_failure"].is_null());
-        assert_eq!(summary.as_object().map(|fields| fields.len()), Some(6));
+        assert_eq!(summary.as_object().map(|fields| fields.len()), Some(7));
+        let survey = summary["survey"].as_object().checked()?;
+        assert!(survey.contains_key("phase") && survey.contains_key("api_exact"));
+        assert!(survey.values().all(|v| v.is_null() || v.is_number() || v.is_boolean()
+            || v == &survey["phase"]));
         assert_eq!(masked["stem"], 0);
         assert_eq!(masked["fluff"], 0);
         req["reveal"] = json!(true);
@@ -536,4 +546,106 @@ fn xt_idle_wallet_learns_a_referral_without_granting_a_header_vote() -> TestResu
     stop.store(true, Relaxed);
     worker.join().checked()?;
     result
+}
+
+#[test]
+fn ordinary_peer_survey_without_api_is_advisory() -> TestResult {
+    let net = Net::Automated;
+    let chain = Source::thin(40);
+    chain.compact();
+    let source = Arc::new(RwLock::new(chain));
+    let headers = source.read().checked()?.headers();
+    let dir = Temp::new("survey-no-api")?;
+    std::fs::write(dir.0.join(fly_chain::TEST_START_FILE), TestChain::from_headers(headers).record(14)).checked()?;
+    // Leave idle candidates even when all twelve block-download slots are retained.
+    let peers = (0..14).map(|_| Node::with_state(&source)).collect::<TestResult<Vec<_>>>()?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let (view, events, worker) = fly_chain::start_wallet(
+        net, net.genesis_hash(), dir.0.clone(), peers.iter().map(|n| n.addr.to_string()).collect(),
+        fly_chain::Sending::default(), None, stop.clone(),
+    ).checked()?;
+    let check = || -> TestResult {
+        let panel = wait_for_panel(&events, |p| {
+            let step = &p["peer_discovery"]["survey"];
+            step["height"] == 40 && step["attempted"].as_u64().is_some_and(|n| n > 0)
+                && step["running"] == false
+        })?;
+        let status = &panel["peer_discovery"]["survey"];
+        assert_eq!(status["api_selected"], false);
+        assert_eq!(status["peers"], 1, "{status}");
+        assert_eq!(status["groups"], 0, "loopback nodes cannot vote");
+        assert_eq!(status["phase"], "insufficient");
+        assert_eq!(status["neither"], 1);
+        assert_eq!(status["both"], 0);
+        assert!(status["agrees"].is_null());
+        assert_eq!(view.lock().checked()?.selection(), (false, None));
+        Ok(())
+    };
+    let result = check();
+    stop.store(true, Relaxed);
+    worker.join().checked()?;
+    result
+}
+
+#[test]
+fn recovery_headers_after_thirty_days_without_dns_do_not_restore_a_vote() -> TestResult {
+    use grin_core::core::hash::Hashed;
+    use serde_json::{json, Value};
+    let net = Net::Automated;
+    let chain = Source::thin(40);
+    chain.compact();
+    let source = Arc::new(RwLock::new(chain));
+    let headers = source.read().checked()?.headers();
+    let dir = Temp::new("recovery-30d")?;
+    let start = TestChain::from_headers(headers.clone()).record(14);
+    std::fs::write(dir.0.join(fly_chain::TEST_START_FILE), start).checked()?;
+    let named = Node::with_state(&source)?;
+    named.set(headers.get(..15).checked()?)?;
+    let port = named.addr.port();
+    let seed = format!("xt-cache-{port}.invalid:{port}");
+    let cache = dir.0.join(format!("peers-v1-{}-direct.json", net.tag()));
+
+    // The loopback resolver answers this synthetic name only once. The
+    // second run must obtain new headers from a downgraded, data-only peer.
+    let run = |target: u64| -> TestResult {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (view, events, worker) = fly_chain::start_wallet(
+            net, net.genesis_hash(), dir.0.clone(), vec![seed.clone()],
+            fly_chain::Sending::default(), None, stop.clone(),
+        ).checked()?;
+        let panel = wait_for_panel(&events, |panel| {
+            panel["peer_discovery"]["connected"] == 1
+                && view.lock().is_ok_and(|v| v.height == target)
+        });
+        stop.store(true, Relaxed);
+        worker.join().checked()?;
+        let panel = panel?;
+        assert_eq!(panel["rows"][0]["address"], named.addr.to_string());
+        assert_eq!(panel["rows"][0]["data_only"], target == 40);
+        if target == 40 {
+            let v = view.lock().checked()?;
+            assert_eq!(v.hash, fly_chain_headers::hash_bytes(headers.last().checked()?));
+            assert!(!v.caught_up);
+            assert_eq!(v.selection(), (false, None));
+        }
+        Ok(())
+    };
+    run(14)?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .checked()?.as_secs().saturating_sub(30 * 86400);
+    let read = || -> TestResult<Value> {
+        Ok(serde_json::from_slice(&std::fs::read(&cache).checked()?).checked()?)
+    };
+    let mut book = read()?;
+    assert_eq!(book["rows"][0][0], named.addr.to_string());
+    assert_eq!(book["rows"][0][2], false);
+    book["rows"][0][1] = json!(stamp);
+    book["hash"] = json!(serde_json::to_vec(&book["rows"]).checked()?.hash().to_vec());
+    std::fs::write(&cache, serde_json::to_vec(&book).checked()?).checked()?;
+    let before = named.requests();
+    named.set(&headers)?;
+    run(40)?;
+    assert!(named.requests() > before);
+    assert_eq!(read()?["rows"][0][1], stamp);
+    Ok(())
 }

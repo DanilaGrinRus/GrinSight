@@ -108,6 +108,8 @@ fn card_request_replays_once_after_recipient_restart_then_opens_chat() -> TestRe
     let accept = json!({"action":"accept","id":request["id"]});
     let accepted = b.ok("host.chat_requests", accept.clone())?;
     assert_eq!(accepted["incoming"], json!([]));
+    assert_eq!(accepted["added_key"], alice["public"]);
+    assert!(inbox(&mut b)?.get("added_key").is_none());
     assert!(b.call("host.chat_requests", accept)?.is_err());
     wait_for("the sender to receive the approval", || {
         Ok(inbox(&mut a)?["outgoing"][0]["state"] == "accepted")

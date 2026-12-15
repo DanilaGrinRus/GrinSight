@@ -18,7 +18,7 @@ export struct ChatLine {
     warn: bool,
     // O75: 0 a message, 1 a payment to the contact (`text` says it, `state`
     // where it is), 2 the day the lines below it are of
-    // 0.5.2: 3 an invitation to a direct GlauxMail channel (`text` is the invitation)
+    // 0.5.2: 3 an invitation to GlauxMail (`text` is the invitation)
     // 0.5.2B: 4 a request for GRIN still open, 5 one paid, declined or
     // cancelled (`text` says it, `state` where it is, `link` is the request)
     kind: int,
@@ -48,6 +48,8 @@ export struct OpLine {
     show: bool,
     // the block it is in, in digits; a dash while it is in none
     block: string,
+    // Exact, verified outgoing inclusion. Never derived from relay observations.
+    block-progress: string,
     incoming: bool,
     // the contact it went to, when the wallet knows one
     contact: string,
@@ -77,6 +79,8 @@ export struct OpLine {
 
 export component PaymentDiagnostics inherits Rectangle {
     in property <PaymentPhase> phase;
+    in property <string> detail;
+    in property <string> hint;
     private property <bool> attention: root.phase == PaymentPhase.review || root.phase == PaymentPhase.tor-failed;
     private property <color> ink: root.attention ? Theme.warn : root.phase == PaymentPhase.recorded ? Theme.state-ok : Theme.state-busy;
     background: root.ink.with-alpha(0.055);
@@ -92,6 +96,7 @@ export component PaymentDiagnostics inherits Rectangle {
             font-size: 14px;
             wrap: word-wrap;
             text:
+                root.detail != "" ? root.detail :
                 root.phase == PaymentPhase.cancelled ? @tr("Cancelled. Check the history before starting again.") :
                 root.phase == PaymentPhase.syncing ? @tr("Wait for the wallet to finish checking the chain.") :
                 root.phase == PaymentPhase.recorded ? @tr("Recorded on chain. No further action needed.") :
@@ -114,6 +119,7 @@ export component PaymentDiagnostics inherits Rectangle {
                 root.phase == PaymentPhase.external ? @tr("Total spent in this block. Check the wallet that made the payment for details.") :
                 "";
         }
+        if root.hint != "": Muted { text: root.hint; font-size: 13px; wrap: word-wrap; }
     }
 }
 
@@ -328,10 +334,10 @@ export component ChatBox inherits VerticalLayout {
                             padding-left: 12px;
                             padding-right: 12px;
                             spacing: 6px;
-                            Text { text: l.mine ? @tr("You offered a direct GlauxMail channel") : @tr("Contact offers a direct channel"); color: Theme.text; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                            Text { text: l.mine ? @tr("You offered GlauxMail") : @tr("Contact offers GlauxMail"); color: Theme.text; font-size: 13px; font-weight: 600; wrap: word-wrap; }
                             Text {
                                 text: l.mine ? @tr("When the contact accepts it and sends an invitation back, it appears here.")
-                                    : Glaux.available ? @tr("Without Tor and relays: your two wallets connect to each other.")
+                                    : Glaux.available ? @tr("GlauxMail: exchange invitations to connect over I2P or directly.")
                                     : @tr("Open this conversation in the main window to answer.");
                                 color: Theme.muted;
                                 font-size: 12px;
@@ -657,7 +663,7 @@ export component ChatPage inherits Rectangle {
                     }
                 }
                 if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); clicked => { root.ask(); } } }
-                if !root.apart && Glaux.available && root.width >= 1080px: VerticalLayout { alignment: center; Btn { text: @tr("Direct channel"); clicked => { Glaux.channel-open(); } } }
+                if !root.apart && Glaux.available && root.width >= 1080px: VerticalLayout { alignment: center; Btn { text: "GlauxMail"; clicked => { Glaux.channel-open(); } } }
                 if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } } }
                 if !root.apart: VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); clicked => { menu.show(); } } }
                 if !root.apart: VerticalLayout {
@@ -680,7 +686,7 @@ export component ChatPage inherits Rectangle {
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
                         if root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(); menu.close(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(); } }
-                        if Glaux.available: MenuItem { sign: Icons.relay; text: @tr("Direct channel…"); clicked => { Glaux.channel-open(); menu.close(); } }
+                        if Glaux.available: MenuItem { sign: Icons.relay; text: "GlauxMail…"; clicked => { Glaux.channel-open(); menu.close(); } }
                         Rectangle { height: 1px; background: Theme.line; }
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.remove(); } }
                     }
@@ -1605,6 +1611,7 @@ export component TorSheet inherits Sheet {
         checked <=> ConnectionCheck.sync-over-tor;
         toggled(on) => { ConnectionCheck.set-sync-over-tor(on); }
     }
+    if ConnectionCheck.failed("sync"): Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
     Btn { kind: primary; size: L; enabled: root.mode != 4 || !ConnectionCheck.webtunnel-busy || root.own != ""; text: ConnectionCheck.managed ? @tr("Check the connection") : @tr("Save"); clicked => { root.save(root.mode, root.own); } }

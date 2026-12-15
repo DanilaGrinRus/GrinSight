@@ -109,6 +109,13 @@ fn show(app: &App, log: &Log) {
     app.set_problem_log_text(text(log).into());
 }
 
+/// Drop both the source buffers and the rows already handed to the window.
+pub(crate) fn clear_session(app: &App) {
+    LOG.with_borrow_mut(|log| *log = Log::default());
+    show(app, &Log::default());
+    app.global::<crate::ui::BearJournal>().invoke_clear_session();
+}
+
 /// Notes an error of the window and shows the log.
 pub(crate) fn note(app: &App, source: &str, text: &str) {
     LOG.with_borrow_mut(|log| {
@@ -238,7 +245,7 @@ pub(crate) fn wss(app: &App, passed: usize, tested: usize) {
 pub(crate) fn observe_network(app: &App, facts: &crate::sync::Facts) {
     use crate::tr;
     use crate::ui::{Lamps, ModuleHealth};
-    if app.get_page() != 1 { return; }
+    if !matches!(app.get_page(), 1 | 4 | 5) { return; }
     let lamps = app.global::<Lamps>();
     let mut batch = NetworkBatch::new(app);
     batch.push("Tor", if facts.tor_off { -1 } else { lamps.get_tor_tone() }, 2, "");
@@ -271,7 +278,9 @@ pub(crate) fn observe_network(app: &App, facts: &crate::sync::Facts) {
     let mail = app.global::<crate::ui::Glaux>();
     if mail.get_known() {
         let state = if !mail.get_enabled() || app.global::<crate::ui::ConnectionCheck>().get_glaux_paused() { -1 }
-            else if !mail.get_problem().is_empty() { 2 }
+            else if mail.get_route() != "direct" && mail.get_i2p_ready() { 1 }
+            else if mail.get_route() == "i2p" && mail.get_i2p_state() == "starting" { 3 }
+            else if mail.get_route() == "i2p" || !mail.get_problem().is_empty() { 2 }
             else if !mail.get_advertise().is_empty() || mail.get_punch() == "ready" { 1 } else { 3 };
         batch.push("GlauxMail", state, 2, "");
     }
@@ -399,6 +408,20 @@ mod tests {
         facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
         observe_network(&app, &facts);
         assert_eq!(latest("Nodes"), "Ready · Connected 1 of 4 known peers · Direct");
+        let node_rows = || journal.get_history().iter().filter(|row| row.source.as_str() == "Nodes").count();
+        for page in [4, 5] {
+            let before = node_rows();
+            app.set_page(page);
+            for connected in [0, 1] {
+                peers["connected"] = serde_json::json!(connected);
+                facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
+                observe_network(&app, &facts);
+                observe_network(&app, &facts);
+            }
+            app.set_page(1);
+            observe_network(&app, &facts);
+            assert_eq!(node_rows(), before.saturating_add(2));
+        }
         let count = journal.get_history().row_count();
         peers["connected"] = serde_json::json!(2);
         facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
@@ -444,6 +467,11 @@ mod tests {
         network_view(&app, 1);
         assert!(!journal.get_text().contains("private.example"));
         app.set_page(0);
+        let before = node_rows();
+        peers["connected"] = serde_json::json!(1);
+        facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
+        observe_network(&app, &facts);
+        assert_eq!(node_rows(), before);
         wss(&app, 2, 2);
         assert_ne!(latest("Nostr · WSS"), "Ready · 2/2");
         Ok(())

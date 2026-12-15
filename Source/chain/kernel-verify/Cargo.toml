@@ -1,0 +1,24 @@
+[package]
+name = "grin-kernel-verify"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Standalone verifier of the experimental kernel receipt (second receipt next to grin-rfcs#96)"
+publish = false
+
+[lib]
+name = "grin_kernel_verify"
+
+[dependencies]
+bincode = "=1.3.3"
+blake2 = { version = "=0.10.6", default-features = false }
+risc0-zkvm = { version = "=3.1.0", default-features = false, features = ["std", "disable-dev-mode"] }
+
+[[bin]]
+name = "grin-kernel-verify"
+path = "src/bin/grin-kernel-verify.rs"
+
+[target.'cfg(windows)'.dependencies]
+risc0-zkvm-platform = { version = "=2.2.3", default-features = false, features = ["export-syscalls"] }
+
+[workspace]

@@ -60,6 +60,8 @@ struct Last {
     messages: ModelRc<BoardMessage>,
     thread_has_older: bool,
     glaux_ready: bool,
+    glaux_route: SharedString,
+    glaux_format: SharedString,
     glaux_available: bool,
     glaux_confirm: bool,
     exchange_available: bool,
@@ -126,6 +128,7 @@ struct Last {
     withdraw_open: bool,
     funding_reason: SharedString,
     funding_form: i32,
+    funding_pending: SharedString,
     can_order: bool,
     minimum_deposit: SharedString,
     withdraw_fee: SharedString,
@@ -215,6 +218,8 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, messages, get_messages, set_messages);
     meet!(m, a, last, thread_has_older, get_thread_has_older, set_thread_has_older);
     meet!(m, a, last, glaux_ready, get_glaux_ready, set_glaux_ready);
+    meet!(m, a, last, glaux_route, get_glaux_route, set_glaux_route);
+    meet!(m, a, last, glaux_format, get_glaux_format, set_glaux_format);
     meet!(m, a, last, glaux_available, get_glaux_available, set_glaux_available);
     meet!(m, a, last, glaux_confirm, get_glaux_confirm, set_glaux_confirm);
     meet!(m, a, last, exchange_available, get_exchange_available, set_exchange_available);
@@ -281,6 +286,9 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, withdraw_open, get_withdraw_open, set_withdraw_open);
     meet!(m, a, last, funding_reason, get_funding_reason, set_funding_reason);
     meet!(m, a, last, funding_form, get_funding_form, set_funding_form);
+    meet!(m, a, last, funding_pending, get_funding_pending, set_funding_pending);
+    // The funding review and its identifier originate in the host.
+    a.set_funding_draft_id(m.get_funding_draft_id());
     meet!(m, a, last, can_order, get_can_order, set_can_order);
     meet!(m, a, last, minimum_deposit, get_minimum_deposit, set_minimum_deposit);
     meet!(m, a, last, withdraw_fee, get_withdraw_fee, set_withdraw_fee);
@@ -311,6 +319,8 @@ fn sync() {
         let target = open.window.global::<ConnectionCheck>();
         target.set_pending(source.get_pending());
         target.set_uses_tor(source.get_uses_tor());
+        target.set_error_target(source.get_error_target());
+        target.set_error(source.get_error());
         target.set_board_forced_tor(source.get_board_forced_tor());
         target.set_exchange_forced_tor(source.get_exchange_forced_tor());
         target.set_board_wants_direct(source.get_board_wants_direct());
@@ -321,6 +331,10 @@ fn sync() {
         if ours.get_name() != theme.get_name() { ours.set_name(theme.get_name()); }
         if ours.get_tint() != theme.get_tint() { ours.set_tint(theme.get_tint()); }
         if ours.get_flow() != theme.get_flow() { ours.set_flow(theme.get_flow()); }
+        let name = app.global::<Settings>().get_card_name();
+        if open.window.global::<Settings>().get_card_name() != name {
+            open.window.global::<Settings>().set_card_name(name);
+        }
         let language = app.global::<Settings>().get_language();
         if open.window.global::<Settings>().get_language() != language {
             open.window.global::<Settings>().set_language(language);
@@ -462,6 +476,12 @@ fn forward(window: &ModulesApart) {
     a.on_char_count(move |p0| {
         main_app().map_or(0, |app| app.global::<Marketplace>().invoke_char_count(p0))
     });
+    a.on_reply_fits(move |text| {
+        main_app().is_some_and(|app| app.global::<Marketplace>().invoke_reply_fits(text))
+    });
+    a.on_reply_size(move |text| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_reply_size(text))
+    });
     a.on_body_limit(move |p0| {
         main_app().map_or(0, |app| app.global::<Marketplace>().invoke_body_limit(p0))
     });
@@ -522,6 +542,12 @@ fn forward(window: &ModulesApart) {
         sync();
         if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_pick(p0); }
         sync();
+    });
+    a.on_funding_share(move |kind, value| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_funding_share(kind, value))
+    });
+    a.on_funding_all(move |value| {
+        main_app().is_some_and(|app| app.global::<Marketplace>().invoke_funding_all(value))
     });
     a.on_order_total(move |p0, p1, p2| {
         main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_order_total(p0, p1, p2))
@@ -667,6 +693,7 @@ mod tests {
         app.set_page(1);
         app.set_live(true);
         app.set_network("TESTNET".into());
+        super::super::chat_requests::wire(&app);
         let ui = app.global::<ChatRequests>();
         ui.set_mode("card".into());
         ui.set_ready(true);
@@ -777,6 +804,170 @@ mod tests {
         toggle("Исходящие")?.invoke_accessible_default_action();
         frames(2);
         assert!(!has("Ничего не найдено") && has("Аня +2.00"));
+        app.hide()?;
+        Ok(())
+    }
+
+    #[test]
+    fn gszkr_session_panel() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::gszkr_session_panel")? {
+            return Ok(());
+        }
+        use crate::ui::Gszkr;
+        use i_slint_backend_testing::ElementHandle;
+        use serde_json::json;
+        use std::cell::Cell;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        for (lang, phone) in [("ru", false), ("en", false), ("ru", true), ("en", true)] {
+            let app = App::new()?;
+            crate::set_language(&app, lang);
+            app.global::<Theme>().set_flow(true);
+            app.global::<Device>().set_phone(phone);
+            app.set_page(1);
+            app.set_live(true);
+            app.set_verified_good(true);
+            app.show()?;
+            app.window().set_size(slint::PhysicalSize::new(if phone { 360 } else { 1280 }, 850));
+            let center = app.global::<ConnectionCheck>();
+            center.set_available(true);
+            center.set_center_open(true);
+            let ui = app.global::<Gszkr>();
+            let weak = app.as_weak();
+            ui.on_refresh(move || {
+                if let Some(app) = weak.upgrade() {
+                    crate::live::gszkr::render(&app, &json!({
+                        "mode":"receive","tor":false,"main":true,"serving":false,"can_share":true,
+                        "height":4149868,"hash":"b17e".repeat(16),"source":"peer","phase":"linked",
+                        "candidate":4150200,"archive":4149000,"tip":4155123,"ready":false,
+                        "sent":512,"received":1115244,"checked":1797201600
+                    }), 1);
+                    app.global::<Gszkr>().set_can_retry(true);
+                }
+            });
+            let changes = Rc::new(Cell::new(None));
+            let change = changes.clone();
+            ui.on_configure(move |mode, _, _| change.set(Some(mode)));
+            frames(3);
+            press(&app, "GSZKR")?;
+            frames(3);
+            assert_eq!(changes.get(), None, "opening a tab only reads the worker");
+            assert_eq!(ui.get_can_share(), !phone);
+            let ru = lang == "ru";
+            let words = if ru { "Связь с выбранной цепью подтверждена" } else { "Link to the selected chain verified" };
+            assert!(ElementHandle::find_by_accessible_label(&app, words).next().is_some());
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                let main = MADE.with_borrow(|made| made.last().cloned()).ok_or("main window")?;
+                let width = if phone { 360 } else { 1280 };
+                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("gszkr-{width}-{lang}.bmp")))?;
+            }
+            let share = if ru { "Получать и раздавать" } else { "Receive and share" };
+            if phone {
+                assert!(press(&app, share).is_err());
+            } else {
+                press(&app, share)?;
+                frames(2);
+                assert_eq!(changes.get(), None, "a draft cannot start a server");
+                crate::live::gszkr::render(&app, &json!({
+                    "tor":true,"main":true,"can_share":true,"phase":"idle","serving":false
+                }), 1);
+                frames(2);
+                assert!(!ui.get_can_share() && press(&app, share).is_err());
+            }
+            let lan = if ru { "Включить раздачу в локальной сети" } else { "Enable local network sharing" };
+            assert!(press(&app, lan).is_err());
+            crate::live::gszkr::render(&app, &json!({
+                "mode":"local","tor":false,"main":true,"serving":false,"can_lan":true,"phase":"idle"
+            }), 0);
+            ui.set_reset(ui.get_reset().wrapping_add(1));
+            frames(2);
+            assert_eq!(changes.get(), None);
+            press(&app, lan)?;
+            assert_eq!(changes.get(), Some(3));
+            ui.set_changing(true);
+            frames(2);
+            press(&app, if ru { "Отключить обмен" } else { "Stop transfers" })?;
+            assert_eq!(changes.get(), Some(0));
+            app.hide()?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn tx_observation_card() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::tx_observation_card")? {
+            return Ok(());
+        }
+        use crate::live::{apply_view::apply_with_history_cutoff, tx_observation, SendRow, View};
+        use i_slint_backend_testing::ElementHandle;
+        use serde_json::json;
+        use std::cell::Cell;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        app.global::<Theme>().set_flow(true);
+        app.set_page(1);
+        app.set_live(true);
+        app.show()?;
+        app.window().set_size(slint::PhysicalSize::new(1280, 850));
+        let poll = |state: &str| apply_with_history_cutoff(&app, View {
+            history_loaded: true, history_at_tip: Some(true), history_tip: Some(4_150_123), k_conf: 10,
+            sends: vec![SendRow {
+                op: "demo".into(), amount: 1_000_000_000, fee: 23_000_000, state: state.into(),
+                signed: state != "prepared", broadcast_accepted: state == "finalized",
+                kernel_height: (state == "confirmed").then_some(4_150_123),
+                kernel_excess: Some("09".repeat(33)), ..Default::default()
+            }], ..Default::default()
+        }, 0);
+        let requests = Rc::new(Cell::new(0u32));
+        let counter = requests.clone();
+        let weak = app.as_weak();
+        app.on_refresh_observation(move || {
+            let Some(app) = weak.upgrade() else { return };
+            assert_eq!(app.get_observation_kernel().as_str(), "09".repeat(33));
+            counter.set(counter.get().saturating_add(1));
+            tx_observation::show(&app, &json!({"phase":"observing","count":3,"saturated":false,
+                "first_minute":730,"last_minute":732}));
+        });
+        let shot = |name: &str| -> Result<(), Box<dyn std::error::Error>> {
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
+                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("payment-{name}.bmp")))?;
+            }
+            Ok(())
+        };
+        for (language, peers, block) in [
+            ("ru", "Транзакцию прислали 3 пира", "В блоке 4 150 123 · 1 из 10 подтверждений"),
+            ("en", "Transaction received from 3 peers", "In block 4,150,123 · 1 of 10 confirmations"),
+        ] {
+            crate::set_language(&app, language);
+            let before = requests.get();
+            poll("finalized");
+            frames(2);
+            assert_eq!(requests.get(), before, "card closed");
+            poll("prepared");
+            app.set_op_detail(0);
+            frames(3);
+            assert_eq!(requests.get(), before, "unsigned preparation");
+            poll("finalized");
+            frames(3);
+            assert!(requests.get() > before);
+            assert!(ElementHandle::find_by_accessible_label(&app, peers).next().is_some());
+            shot(&format!("peers-{language}"))?;
+            let at_block = requests.get();
+            poll("confirmed");
+            frames(3);
+            assert_eq!(requests.get(), at_block);
+            assert!(app.get_observation_message().is_empty());
+            assert!(ElementHandle::find_by_accessible_label(&app, block).next().is_some());
+            shot(&format!("block-{language}"))?;
+            poll("finalized");
+            frames(3);
+            assert!(requests.get() > at_block, "rollback restarts observation");
+            app.set_op_detail(-1);
+            frames(2);
+            assert!(app.get_observation_kernel().is_empty());
+            assert!(app.get_observation_message().is_empty());
+            assert!(app.get_observation_hint().is_empty());
+        }
         app.hide()?;
         Ok(())
     }

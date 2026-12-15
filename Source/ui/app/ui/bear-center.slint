@@ -12,6 +12,14 @@ export global BearJournal {
     in-out property <string> export-text;
     in-out property <bool> include-peers: true;
     in-out property <int> filter;
+    public function clear-session() {
+        root.history = [];
+        root.rows = [];
+        root.text = "";
+        root.export-text = "";
+        root.filter = 0;
+        root.include-peers = true;
+    }
     callback select(int);
 }
 
@@ -247,8 +255,10 @@ export component BearMap inherits Rectangle {
     private property <color> aqua: #48d6c6;
     private property <int> highlight: -1;
     private property <bool> mail-on: Glaux.available && Glaux.enabled && !ConnectionCheck.pending && !ConnectionCheck.glaux-paused;
-    private property <bool> mail-ready: mail-on && Glaux.known && Glaux.problem == "" && Glaux.punch == "ready";
-    private property <string> mail-status: !Glaux.available || !Glaux.known ? @tr("Unavailable") : !mail-on ? @tr("Off")
+    private property <bool> mail-ready: mail-on && Glaux.known && (Glaux.i2p-ready || (Glaux.route != "i2p" && Glaux.problem == "" && Glaux.punch == "ready"));
+    private property <string> mail-status: ConnectionCheck.glaux-paused ? @tr("Paused by profile")
+        : !Glaux.available || !Glaux.known ? @tr("Unavailable") : !mail-on ? (Glaux.configured-enabled ? @tr("Reception is enabled but inactive.") : @tr("Off"))
+        : Glaux.route == "i2p" ? Glaux.i2p-status : Glaux.route == "auto" ? "I2P · " + Glaux.i2p-status + (Glaux.advertise != "" ? " + IP" : "")
         : Glaux.problem != "" ? @tr("Check status") : mail-ready ? @tr("UDP ready")
         : Glaux.reach == "searching" ? @tr("Connecting…") : Glaux.reach == "local" ? @tr("Only your local network")
         : Glaux.reach == "none" ? @tr("No connection") : @tr("Configured");
@@ -292,7 +302,7 @@ export component BearMap inherits Rectangle {
         { title: "Nostr · " + @tr("Groups"), route: root.chat-route, sign: "M 4 14 V 5 H 16 V 14 H 9 L 5 18 V 14 Z M 16 9 H 21 V 21 L 17 18 H 11 V 14", status: ConnectionCheck.pending ? @tr("Not checked") : Lamps.nostr-tone == 1 ? @tr("Service ready") : Lamps.nostr, good: !ConnectionCheck.pending && Lamps.nostr-route != "" && Lamps.nostr-tone == 1, trouble: Lamps.nostr-tone == 2, busy: Lamps.nostr-tone == 3 },
         { title: "OrkoSwap", route: Marketplace.exchange-enabled ? Marketplace.exchange-route : "", sign: "M 4 8 H 20 L 16 4 M 20 16 H 4 L 8 20", status: ModuleHealth.exchange, good: ModuleHealth.exchange-read, trouble: Marketplace.exchange-enabled && ModuleHealth.exchange-trouble, busy: Marketplace.exchange-phase == "starting" },
         { title: @tr("Sync"), route: root.sync-route, sign: "M 12 2 L 21 7 V 17 L 12 22 L 3 17 V 7 Z M 3 7 L 12 12 L 21 7 M 12 12 V 22 M 8 4 L 17 9", status: root.sync-status, good: root.sync-ready, trouble: !ConnectionCheck.chain-pending && !Lamps.chain-running, busy: !ConnectionCheck.chain-pending && Lamps.chain-running && !root.sync-ready },
-        { title: "GlauxMail", route: !root.mail-on ? "" : Glaux.reach == "local" && Glaux.punch != "ready" ? "lan" : "direct", sign: Icons.send, status: root.mail-status, good: root.mail-ready, trouble: root.mail-on && (Glaux.problem != "" || Glaux.reach == "none"), busy: Glaux.reach == "searching" },
+        { title: "GlauxMail", route: !root.mail-on ? "" : Glaux.route == "i2p" ? "i2p" : Glaux.route == "auto" ? "mixed" : Glaux.reach == "local" && Glaux.punch != "ready" ? "lan" : "direct", sign: Icons.send, status: root.mail-status, good: root.mail-ready, trouble: root.mail-on && !root.mail-ready && (Glaux.problem != "" || Glaux.reach == "none" || Glaux.i2p-failed), busy: root.mail-on && !root.mail-ready && (Glaux.reach == "searching" || Glaux.i2p-state == "starting") },
         { title: @tr("Board"), route: Marketplace.board-enabled ? Marketplace.board-route : "", sign: Icons.file-text, status: ModuleHealth.board, good: ModuleHealth.board-read, trouble: Marketplace.board-enabled && ModuleHealth.board-trouble, busy: Marketplace.board-phase == "starting" }
     ]: Rectangle {
         x: 0px; y: 0px; width: root.width;
@@ -319,7 +329,7 @@ export component BearMap inherits Rectangle {
             property <bool> changeable: (i == 1 || i == 3 || (i == 2 && Marketplace.exchange-enabled) || (i == 5 && Marketplace.board-enabled))
                 && ConnectionCheck.uses-tor && !ConnectionCheck.pending && !ConnectionCheck.busy
                 && (i != 2 || !Marketplace.exchange-busy) && (i != 5 || !Marketplace.board-busy);
-            property <string> route-label: item.route == "tor" ? "Tor" : item.route == "direct" ? "Direct" : item.route == "lan" ? "LAN" : item.route == "socks5" ? "SOCKS5" : "—";
+            property <string> route-label: item.route == "i2p" ? "I2P" : item.route == "mixed" ? "I2P + IP" : item.route == "tor" ? "Tor" : item.route == "direct" ? "Direct" : item.route == "lan" ? "LAN" : item.route == "socks5" ? "SOCKS5" : "—";
             tap := TouchArea { mouse-cursor: pointer; clicked => { root.highlight = row.via-tor ? 0 : item.route == "direct" || item.route == "lan" ? 1 : -1; root.inspect(i); } }
             HorizontalLayout {
                 padding-left: root.small ? 7px : 14px; padding-right: root.small ? 6px : 12px; spacing: root.small ? 4px : 12px;

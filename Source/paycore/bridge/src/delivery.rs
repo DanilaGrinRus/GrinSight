@@ -3,8 +3,104 @@
 
 use super::*;
 
+pub(super) struct Approval {
+    pub id: [u8; 32],
+    pub fingerprint: [u8; 32],
+    pub relay_accepted: bool,
+}
+
+// Allow one final frame budget for an in-flight Glaux receipt, even when
+// the receipt worker never finishes. No new frame is authorised in this state.
+const RECEIPT_GRACE: Duration = Duration::from_secs(45);
+
+pub(super) struct PublishWait {
+    due: Instant,
+    refusal_delay: Option<Duration>,
+    pub(super) draining_since: Option<Instant>,
+}
+
+impl PublishWait {
+    fn new(at: Instant) -> Self {
+        Self { due: at, refusal_delay: None, draining_since: None }
+    }
+
+    fn publish(
+        &mut self,
+        mailboxes: &mut mailbox_route::Mailboxes,
+        envelope: &Envelope,
+        chat: bool,
+        confirmed: Option<u64>,
+        at: Instant,
+        (first, longest): (Duration, Duration),
+    ) -> Published {
+        let outcome = if self.draining_since.is_some() || confirmed.is_some_and(|t| t >= envelope.expires_at) {
+            if !envelope.bytes.starts_with(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC) {
+                return Published::Expired;
+            }
+            // A receipt verified before expiry can be waiting for the next poll.
+            // Losing the confirmed clock or forcing a pump must not reopen a send.
+            let since = *self.draining_since.get_or_insert(at);
+            match mailboxes.glaux.as_mut().and_then(|m| m.poll_receipt(&envelope.event_id)) {
+                Some(Published::Accepted) => Published::Accepted,
+                Some(Published::Busy) if at.saturating_duration_since(since) < RECEIPT_GRACE => Published::Busy,
+                _ => Published::Expired,
+            }
+        } else if chat {
+            mailboxes.publish_chat(envelope)
+        } else {
+            mailboxes.publish(envelope)
+        };
+        let pause = match outcome {
+            Published::Accepted | Published::Expired => return outcome,
+            Published::Unknown => {
+                let delay = self.refusal_delay.map_or(first, |last| last.saturating_mul(2).min(longest));
+                self.refusal_delay = Some(delay);
+                delay
+            }
+            // Poll a running worker promptly without forgetting earlier failures.
+            Published::Busy | Published::Full => first,
+        };
+        self.due = at.checked_add(pause).unwrap_or(at);
+        outcome
+    }
+}
+
+fn retain_pending<K: Ord, V>(scheduled: &mut BTreeMap<K, V>, pending: &[K]) {
+    if scheduled.is_empty() { return; }
+    if pending.len() <= 8 {
+        scheduled.retain(|id, _| pending.contains(id));
+    } else {
+        let active: BTreeSet<_> = pending.iter().collect();
+        scheduled.retain(|id, _| active.contains(id));
+    }
+}
+
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
-    /// Where the search for old outputs stands.
+    /// A current header alone does not settle inputs after a gap in the chain.
+    pub(crate) fn require_publication_tip(&self) -> Result<(), CoreError> {
+        if (self.feed.is_some() && !self.at_tip) || self.core.old_search_running() {
+            return Err(CoreError::Refused("waiting for the wallet to catch up"));
+        }
+        self.require_signing_tip()
+    }
+
+    /// Both publication paths must also wait for any applicable kernel proof.
+    pub(crate) fn publication_candidates<'a>(
+        core: &'a Core<D, G, K>,
+        history: &historical_kernel::History,
+    ) -> BTreeMap<[u8; 16], &'a [u8]> {
+        let mut waiting = core.pending_transactions();
+        waiting.retain(|op, _| history.evidence(op).is_none());
+        if !waiting.is_empty() {
+            for (op, _, _) in core.historical_kernel_candidates() {
+                if !history.ruled_out(&op) {
+                    waiting.remove(&op);
+                }
+            }
+        }
+        waiting
+    }
+
     /// Hand one finished transaction that is not in the chain yet to the
     /// chain layer: the one that was handed over longest ago, if that was
     /// [`BROADCAST_EVERY`] ago or more. One at a time, because the answer
@@ -25,35 +121,23 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if !self.at_tip {
             return nothing();
         }
-        let waiting: Vec<[u8; 16]> = self
-            .core
-            .sends()
-            .into_iter()
-            .filter(|(_, status, _, _)| *status == SendStatus::Finalized)
-            .map(|(op, _, _, _)| op)
-            .filter(|op| self.kernel_history.evidence(op).is_none())
-            // K197: what the owner is taking back is not handed over again
-            // while the payment that takes it back is under way
-            .filter(|op| self.core.send_replaced_by(op).is_none())
-            .collect();
-        // Invoices this wallet issued and completed: the transaction is
-        // here and nowhere else - the payer signed first and never had it.
-        let invoices = self.core.invoices_to_broadcast();
-        self.posted.retain(|op, _| waiting.contains(op));
-        self.posted_invoices.retain(|slate, _| invoices.iter().any(|(id, _)| id == slate));
+        let waiting = Self::publication_candidates(&self.core, &self.kernel_history);
+        let invoices = self.core.pending_invoice_transactions();
+        self.posted.retain(|op, _| waiting.contains_key(op));
+        self.posted_invoices.retain(|slate, _| invoices.contains_key(slate));
         let now = Instant::now();
         let ready = |last: Option<&(Instant, Broadcast)>| last.is_none_or(|(at, _)| now.saturating_duration_since(*at) >= self.broadcast_every);
         // one transaction a call: the one handed over longest ago, of
         // either kind; one never handed over comes first
         let due_send = waiting
-            .iter()
+            .keys()
             .filter(|op| ready(self.posted.get(*op)))
             .min_by_key(|op| self.posted.get(*op).map(|(at, _)| *at))
             .copied();
         let due_invoice = invoices
             .iter()
-            .filter(|(slate, _)| ready(self.posted_invoices.get(slate)))
-            .min_by_key(|(slate, _)| self.posted_invoices.get(slate).map(|(at, _)| *at));
+            .filter(|(slate, _)| ready(self.posted_invoices.get(*slate)))
+            .min_by_key(|(slate, _)| self.posted_invoices.get(*slate).map(|(at, _)| *at));
         let last_send = due_send.map(|op| self.posted.get(&op).map(|(at, _)| *at));
         let last_invoice = due_invoice.map(|(slate, _)| self.posted_invoices.get(slate).map(|(at, _)| *at));
         let invoice_first = match (last_send, last_invoice) {
@@ -61,6 +145,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             (None, Some(_)) => true,
             (Some(send), Some(invoice)) => invoice < send,
         };
+        if (due_send.is_some() || due_invoice.is_some()) && self.require_publication_tip().is_err() {
+            return nothing();
+        }
         if invoice_first {
             let Some((slate, tx)) = due_invoice else {
                 return nothing();
@@ -78,16 +165,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let Some(op) = due_send else {
             return nothing();
         };
-        let fin = self.core.send_result(&op).ok_or(CoreError::NotFound)?;
+        let tx = waiting.get(&op).ok_or(CoreError::NotFound)?;
         let before = self.posted.get(&op).map(|(_, outcome)| *outcome);
-        if fin.tx.is_empty() {
-            // a paid invoice: the payee has the transaction, not this wallet
-            self.posted.insert(op, (now, Broadcast::Unknown));
-            return nothing();
-        }
         // K198: where the owner agreed to the direct way for this payment,
         // it is said to the chain layer every time - that layer forgets
-        let outcome = if self.core.send_direct(&op) { self.ports.broadcaster.post_tx_direct(&fin.tx) } else { self.ports.broadcaster.post_tx(&fin.tx) };
+        let outcome = if self.core.send_direct(&op) { self.ports.broadcaster.post_tx_direct(tx) } else { self.ports.broadcaster.post_tx(tx) };
         self.posted.insert(op, (now, outcome));
         if before == Some(outcome) {
             return nothing();
@@ -129,7 +211,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             match ready {
                 Some(false) => continue,
                 Some(true) => {
-                    if let Ok(Some(item)) = self.publish_eligible_operation(&op, Some(&event), Instant::now()) {
+                    if let Ok(Some(item)) = self.publish_eligible_operation(&op, Some(&event), self.ports.clock.monotonic_now()) {
                         events.push(item);
                     }
                     if let Some(m) = self.mailboxes.glaux.as_mut() { m.discard_ready_dial(&event); }
@@ -142,44 +224,39 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(crate) fn publish_eligible_operation(&mut self, op: &[u8;16], expected_glaux: Option<&[u8;32]>, at: Instant) -> Result<Option<Value>, Fail> {
-        let (first, longest) = self.publish_retry;
         let Some(envelope) = self.core.delivery_envelope(op) else {
             return Ok(None);
         };
         if expected_glaux.is_some_and(|id| *id != envelope.event_id || !envelope.bytes.starts_with(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC)) {
             return Ok(None);
         }
-        let note = if self.ports.clock.confirmed_time().is_some_and(|t| t >= envelope.expires_at) {
-            DeliveryNote::Expired
-        } else {
-            match self.mailboxes.publish(&envelope) {
-                Published::Accepted => DeliveryNote::RelayAccepted,
-                Published::Unknown => DeliveryNote::RelayUnknown,
-                Published::Busy => DeliveryNote::QueueBusy,
-                Published::Full => DeliveryNote::QueueFull,
-                Published::Expired => DeliveryNote::Expired,
-            }
+        let wait = self.publish_wait.entry(*op).or_insert_with(|| PublishWait::new(at));
+        let outcome = wait.publish(
+            &mut self.mailboxes, &envelope, false, self.ports.clock.confirmed_time(), at, self.publish_retry,
+        );
+        let note = match outcome {
+            Published::Accepted => DeliveryNote::RelayAccepted,
+            Published::Unknown => DeliveryNote::RelayUnknown,
+            Published::Busy => DeliveryNote::QueueBusy,
+            Published::Full => DeliveryNote::QueueFull,
+            Published::Expired => DeliveryNote::Expired,
         };
         if self.mailboxes.glaux.as_ref().and_then(|m| m.payment_dial(&envelope.event_id)).is_some() {
             self.glaux_dials.insert(*op, envelope.event_id);
         } else {
             self.glaux_dials.remove(op);
         }
-        let pause = match note {
-            DeliveryNote::RelayAccepted | DeliveryNote::Expired => None,
-            // the relay was asked and did not accept: longer each time
-            DeliveryNote::RelayUnknown => Some(match self.publish_wait.get(op) {
-                Some((_, last)) => last.saturating_mul(2).min(longest),
-                None => first,
-            }),
-            // the transport did not get as far as a relay: soon again
-            DeliveryNote::QueueBusy | DeliveryNote::QueueFull => Some(first),
-        };
-        match pause.and_then(|p| at.checked_add(p).map(|until| (until, p))) {
-            Some(wait) => self.publish_wait.insert(*op, wait),
-            None => self.publish_wait.remove(op),
-        };
-        self.core.delivery_note(op, note)?;
+        if matches!(outcome, Published::Accepted | Published::Expired) {
+            self.publish_wait.remove(op);
+        }
+        // A Glaux retry always starts with Busy. Polling it is not a change
+        // of delivery status and should not append two journal entries per failure.
+        let polling_retry = outcome == Published::Busy
+            && envelope.bytes.starts_with(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC)
+            && self.core.delivery_status(op) == Some(DeliveryStatus::WaitingRelay);
+        if !polling_retry {
+            self.core.delivery_note(op, note)?;
+        }
         Ok(Some(json!({"op": hex(op), "delivery": self.core.delivery_status(op).map(delivery_name)})))
     }
 
@@ -195,51 +272,49 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             glaux.note_confirmed_time(time);
         }
         let pending = self.core.delivery_pending();
-        let at = Instant::now();
-        self.publish_wait.retain(|op, _| pending.contains(op));
+        let started = Instant::now();
+        let at = self.ports.clock.monotonic_now();
+        retain_pending(&mut self.publish_wait, &pending);
         let due: Vec<_> = pending
             .iter()
-            .filter(|op| now || self.publish_wait.get(*op).is_none_or(|(until, _)| at >= *until))
+            .filter(|op| now || self.publish_wait.get(*op).is_none_or(|wait| at >= wait.due))
             .copied()
             .collect();
         let turn = due.len().min(MAX_PUMP);
         let start = self.pump_cursor.checked_rem(due.len()).unwrap_or(0);
         let mut out = Vec::new();
         for op in due.iter().cycle().skip(start).take(turn) {
-            if at.elapsed() >= DELIVERY_SLICE { break; }
+            if started.elapsed() >= DELIVERY_SLICE { break; }
             if let Some(item) = self.publish_eligible_operation(op, None, at)? { out.push(item); }
         }
         self.pump_cursor = start.wrapping_add(out.len());
-        let mailbox = &mut self.mailboxes;
-        let (first, longest) = self.publish_retry;
         let mut sent = Vec::new();
-        let messages = self.core.message_pending();
-        self.message_wait.retain(|id, _| messages.contains(id));
+        let mut messages = self.core.message_pending();
+        retain_pending(&mut self.message_wait, &messages);
+        // The first contact alone can have more than MAX_PUMP queued. Rotate
+        // after an unsettled attempt so a busy route cannot block all others.
+        if let Some(last) = self.last_message_attempt {
+            if let Some(index) = messages.iter().position(|id| *id == last) {
+                messages.rotate_left(index.saturating_add(1));
+            }
+        }
         let due: Vec<[u8; 32]> = messages
             .iter()
-            .filter(|id| now || self.message_wait.get(*id).is_none_or(|(until, _)| at >= *until))
+            .filter(|id| now || self.message_wait.get(*id).is_none_or(|wait| at >= wait.due))
             .take(MAX_PUMP)
             .copied()
             .collect();
         for id in &due {
-            if !sent.is_empty() && at.elapsed() >= DELIVERY_SLICE { break; }
+            if !sent.is_empty() && started.elapsed() >= DELIVERY_SLICE { break; }
             let Some(envelope) = self.core.message_envelope(id) else {
                 continue;
             };
-            let expired = confirmed.is_some_and(|t| t >= envelope.expires_at);
-            let outcome = if expired { Published::Expired } else { mailbox.publish_chat(&envelope) };
-            let pause = match outcome {
-                Published::Accepted | Published::Expired => None,
-                Published::Unknown => Some(match self.message_wait.get(id) {
-                    Some((_, last)) => last.saturating_mul(2).min(longest),
-                    None => first,
-                }),
-                Published::Busy | Published::Full => Some(first),
-            };
-            match pause.and_then(|p| at.checked_add(p).map(|until| (until, p))) {
-                Some(wait) => self.message_wait.insert(*id, wait),
-                None => self.message_wait.remove(id),
-            };
+            let wait = self.message_wait.entry(*id).or_insert_with(|| PublishWait::new(at));
+            let outcome = wait.publish(&mut self.mailboxes, &envelope, true, confirmed, at, self.publish_retry);
+            self.last_message_attempt = Some(*id);
+            if matches!(outcome, Published::Accepted | Published::Expired) {
+                self.message_wait.remove(id);
+            }
             // only what settles the message is written; retries are not
             match outcome {
                 Published::Accepted => self.core.message_note(id, true)?,
@@ -260,7 +335,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .saturating_sub(out.len())
             .saturating_add(messages.len().saturating_sub(sent.len()));
         out.extend(sent);
-        if at.elapsed() < DELIVERY_SLICE {
+        if started.elapsed() < DELIVERY_SLICE {
             if let Some(event) = self.publish_contact_phrase(Instant::now(), now) {
                 out.push(event);
             }
@@ -352,8 +427,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 break;
             };
             let (kind, ack, extra) = self.handle_incoming(&msg, &mut per_sender)?;
-            if ack {
+            if ack && kind == "payment_answered" {
+                if self.finish_payment(&msg.id).is_err() {
+                    events.push(json!({"kind": "reply_pending", "from": hex(&msg.from),
+                        "id": hex(&msg.id), "stored": true}));
+                    continue;
+                }
+            } else if ack {
                 self.mailboxes.done(&msg.id);
+                self.approvals.retain(|item| item.id != msg.id);
             }
             let mut event = Map::new();
             event.insert("kind".into(), kind.into());
@@ -365,6 +447,18 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             events.push(Value::Object(event));
         }
         Ok(json!({ "events": events }))
+    }
+
+    /// A failed local completion does not undo the relay's receipt. Retry
+    /// only the local step for this approval while the session is open.
+    pub(super) fn finish_payment(&mut self, id: &[u8; 32]) -> Result<(), Fail> {
+        if let Some(item) = self.approvals.iter_mut().find(|item| item.id == *id) {
+            item.relay_accepted = true;
+        }
+        self.mailboxes.finish_incoming(id)
+            .map_err(|reason| fail(-32035, "incoming_unavailable", &reason))?;
+        self.approvals.retain(|item| item.id != *id);
+        Ok(())
     }
 
     /// Decide what one incoming message is and act on it. Returns the kind
@@ -447,6 +541,18 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     Err(CoreError::Conflict) => return dropped("another reply was already chosen"),
                     Err(e) => return Err(e.into()),
                 };
+                // The lookup also matches an exact replay of the chosen S2.
+                // A relay can redeliver it after restart or confirmation. Ack
+                // it without announcing a new signature or a request to sign.
+                match self.core.send_status(&op) {
+                    Some(SendStatus::Finalized | SendStatus::Confirmed | SendStatus::Contested | SendStatus::Dead) => {
+                        return dropped("reply already processed");
+                    }
+                    Some(SendStatus::Unknown) if !self.core.send_waiting_for_chain(&op) => {
+                        return Ok(("unknown_outcome", true, vec![("op", hex(&op).into())]));
+                    }
+                    _ => {}
+                }
                 match self.core.send_hold_reply(&op, &slate) {
                     Ok(()) => {}
                     Err(CoreError::BadSlate(_)) => {
@@ -476,7 +582,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             SlateStage::S1 => {
                 let glaux = self.mailboxes.is_current_glaux(&msg.id);
                 // 0.5.0: which payment the message carries, for whoever keeps a note of its sender
-                let about: Vec<(&'static str, Value)> = fly_paycore_wallet::slate_summary(&slate)
+                let mut about: Vec<(&'static str, Value)> = fly_paycore_wallet::slate_summary(&slate)
                     .map(|sum| vec![
                         ("slate_id", Value::String(hex(&sum.id))),
                         ("amount", Value::String(sum.amount.to_string())),
@@ -484,11 +590,30 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     .unwrap_or_default();
                 // Auto-receive controls creating a reply. An already signed and
                 // saved reply keeps its original envelope across mode changes.
-                let stored = self.mailboxes.resend_reply(&msg.id);
+                let (fingerprint, manual) = match self.core.delivery_request(&slate) {
+                    Ok(info) => info,
+                    Err(CoreError::Conflict) => return dropped("request does not match the saved draft"),
+                    Err(e) => return Err(e.into()),
+                };
+                let accepted = self.approvals.iter().any(|item| item.id == msg.id
+                    && item.fingerprint == fingerprint && item.relay_accepted);
+                let stored = if accepted { Some(Published::Accepted) } else { self.mailboxes.resend_reply(&msg.id) };
                 let outcome = match stored {
                     Some(o) => o,
-                    None if !auto_receive || !self.core.contact_allows_auto_receive(&msg.from) => {
+                    None if manual || !auto_receive || !self.core.contact_allows_auto_receive(&msg.from) => {
+                        // No durable association between a draft and a contact:
+                        // let the owner choose even if auto receive is now on.
+                        self.approvals.retain(|item| item.id != msg.id);
+                        if self.approvals.len() >= MAX_TRACKED_SENDERS {
+                            self.approvals.pop_front();
+                        }
+                        self.approvals.push_back(Approval { id: msg.id, fingerprint, relay_accepted: false });
                         let mut fields = vec![("slate", Value::String(msg.text.clone()))];
+                        if let Some(deadline) = self.mailboxes.for_reply(&msg.id).ok()
+                            .and_then(|m| m.incoming_info(&msg.id).ok()).and_then(|(_, deadline)| deadline)
+                        {
+                            fields.push(("expires_at", deadline.into()));
+                        }
                         fields.extend(about);
                         return Ok(("needs_approval", false, fields));
                     }
@@ -525,9 +650,16 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     }
                 };
                 match outcome {
-                    Published::Accepted => Ok(("payment_answered", true, about)),
+                    Published::Accepted => {
+                        about.push(("auto", (!manual).into()));
+                        Ok(("payment_answered", true, about))
+                    }
                     Published::Expired if glaux => Ok(("reply_window_expired", true, vec![])),
-                    _ => Ok(("reply_pending", false, vec![])),
+                    _ => {
+                        let saved = self.mailboxes.for_reply(&msg.id).ok()
+                            .and_then(|m| m.incoming_info(&msg.id).ok()).map(|(saved, _)| saved);
+                        Ok(("reply_pending", false, vec![("stored", saved.into())]))
+                    }
                 }
             }
             _ => dropped("unsupported message"),

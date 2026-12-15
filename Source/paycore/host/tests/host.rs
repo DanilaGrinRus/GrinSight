@@ -11,8 +11,17 @@ use checked::{Checked, CheckedError, TestFailure, TestResult};
 #[path = "host/profile_recovery.rs"]
 mod profile_recovery;
 
+#[path = "host/archive_handoff.rs"]
+mod archive_handoff;
+
 #[path = "host/receive_replay.rs"]
 mod receive_replay;
+
+#[path = "host/glaux_i2p.rs"]
+mod glaux_i2p;
+
+#[path = "host/tor_profiles.rs"]
+mod tor_profiles;
 
 #[path = "host/glaux_udp.rs"]
 mod glaux_udp;
@@ -191,7 +200,8 @@ fn route_profiles_restore_after_restart_and_preserve_independent_exceptions() ->
         assert_eq!(state.get_or_null("nostr_direct"), direct);
         assert_eq!(state.get_or_null("route_profile"), profile);
         if profile == 0 && !sync {
-            state = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":true,"expected_revision":state.get_or_null("revision")}))?;
+            state = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":true,
+                "confirmed":true,"expected_revision":state.get_or_null("revision")}))?;
         }
         drop(host);
         host = Proc::start(HOST, &tmp.0, "p", None)?;
@@ -227,6 +237,22 @@ fn individual_route_actions_are_scoped_revision_checked_and_persistent() -> Test
     assert_eq!(board.get_or_null("glaux_paused"), true);
     assert_eq!(board.get_or_null("sync_over_tor"), true);
     assert_eq!(board.get_or_null("nostr_direct"), false);
+    let at = board.get_or_null("revision");
+    for unconfirmed in [
+        json!({"action":"sync_over_tor","enabled":false,"expected_revision":at}),
+        json!({"action":"sync_over_tor","enabled":false,"confirmed":true}),
+        json!({"action":"sync_over_tor","enabled":true,"confirmed":false,"expected_revision":at}),
+        json!({"action":"sync_over_tor","confirmed":true,"expected_revision":at}),
+        json!({"action":"tor","way":"tor","bridges":"","sync_over_tor":false,"expected_revision":at}),
+        json!({"action":"tor","way":"tor","bridges":"","sync_over_tor":false,"confirmed":true}),
+    ] {
+        assert_eq!(host.kind("host.connection", unconfirmed)?, "invalid_params");
+    }
+    assert_eq!(host.kind("host.connection", json!({"action":"sync_over_tor","enabled":false,
+        "confirmed":true,"expected_revision":rev}))?, "connection_changed");
+    let unchanged = host.ok("host.connection", json!({}))?;
+    assert_eq!(unchanged.get_or_null("revision"), at);
+    assert_eq!(unchanged.get_or_null("sync_over_tor"), true);
     let address = host.ok("host.connection", json!({"action":"route_profile","route_profile":2,
         "confirmed":true,"expected_revision":board.get_or_null("revision")}))?;
     let sync = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":true,
@@ -381,7 +407,8 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     assert_eq!(chain.processes()?, active, "direct feed survives promotion to mixed mode");
     // 0.4.9A: on a Tor route the chain syncs directly unless the owner asks
     assert!(!std::fs::read_to_string(chain_data.join("told")).checked()?.contains("sync_over_tor"));
-    let synced = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":true}))?;
+    let synced = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":true,
+        "confirmed":true,"expected_revision":selected.get_or_null("revision")}))?;
     assert_eq!(synced.get_or_null("sync_over_tor"), true);
     assert_eq!(synced.get_or_null("way"), "tor");
     wait_for("chain restarts to sync through Tor", || {
@@ -391,7 +418,8 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     assert_ne!(chain.processes()?, active, "Tor-only sync requires a fresh process");
     let again = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
     assert_eq!(again.get_or_null("sync_over_tor"), true, "a new route keeps the owner's choice");
-    let direct_sync = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":false}))?;
+    let direct_sync = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":false,
+        "confirmed":true,"expected_revision":again.get_or_null("revision")}))?;
     assert_eq!(direct_sync.get_or_null("sync_over_tor"), false);
     wait_for("chain restarts to sync directly", || {
         Ok(std::fs::read_to_string(chain_data.join("told")).is_ok_and(|config|
@@ -1469,6 +1497,102 @@ fn host_keeps_sampled_exports_without_installing_them_as_a_starting_point() -> T
     assert!(!chain.path().join("imported-gshp1-v1").exists());
     assert!(!chain.path().join("waypoint-v1").exists());
     assert_eq!(wallet.end()?.0, 0);
+    Ok(())
+}
+
+#[test]
+fn suspend_revokes_only_the_temporary_reader_and_rejects_stale_approvals() -> TestResult {
+    let tmp = Temp::new("suspend-reader")?;
+    let chain = Chain::new(&tmp.0)?;
+    let mut args = Command::new(HOST_TEST);
+    args.arg("--managed-test-route").arg("--profile").arg(tmp.0.join("p"))
+        .arg("--guard-dir").arg(tmp.0.join("p-guard"))
+        .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?)
+        .arg("--transport").arg(STUB).arg("--relay").arg(tmp.relay()?);
+    let mut host = Proc::spawn(args)?;
+    let password = "local-suspend-reader-fixture";
+    host.ok("host.profile.create", json!({"network":"test","password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    host.ok("paycore.identity.create", json!({}))?;
+    let pending = host.ok("host.connection", json!({}))?;
+    assert_eq!(host.kind("host.connection", json!({"action":"sync_over_tor","enabled":false,
+        "confirmed":true,"expected_revision":pending.get_or_null("revision")}))?, "invalid_params");
+    let grant = host.ok("host.connection", json!({"action":"checking","temporary_sync":true,
+        "consent":true,"temporary_only":true,"sync_over_tor":true}))?;
+    wait_for("temporary reader attached", || Ok(host.chain_phase()? == "ready"))?;
+    assert_eq!(chain.processes()?.len(), 1);
+    let old = grant.get_or_null("revision");
+    let suspended = host.ok("host.window.suspend", json!({}))?;
+    let state = suspended.get_or_null("connection");
+    assert_eq!(state.get_or_null("temporary_sync"), false);
+    assert_ne!(state.get_or_null("revision"), old);
+    assert_eq!(state.get_or_null("way"), "pending");
+    assert_eq!(state.get_or_null("sync_over_tor"), true);
+    wait_for("temporary reader detached on suspend", || Ok(chain.processes()?.is_empty()))?;
+    assert_eq!(host.kind("host.connection", json!({"action":"renew_temporary_sync","expected_revision":old}))?, "locked");
+    assert_eq!(host.kind("host.unlock", json!({"password":"incorrect password"}))?, "wrong_password");
+    let twice = host.ok("host.window.suspend", json!({}))?;
+    assert_eq!(twice.get_or_null("connection").get_or_null("revision"), state.get_or_null("revision"));
+    assert_eq!(host.ok("host.unlock", json!({"password":password}))?.get_or_null("resumed"), true);
+    assert_eq!(host.kind("host.connection", json!({"action":"renew_temporary_sync","expected_revision":old}))?, "connection_changed");
+    assert_eq!(host.kind("host.connection", json!({"action":"checking","sync_over_tor":false,
+        "expected_revision":state.get_or_null("revision")}))?, "invalid_params");
+    assert_eq!(host.chain_phase()?, "down");
+    assert!(chain.processes()?.is_empty());
+    assert_eq!(host.status()?.get_or_null("transport").get_or_null("starts"), 0);
+    assert_eq!(host.ok("paycore.wallet.chain_status", json!({}))?.get_or_null("signing_wait"), "connection");
+
+    let permanent = host.ok("host.connection", json!({"action":"direct","consent":true}))?;
+    assert_eq!(host.kind("host.connection", json!({"action":"sync_over_tor","enabled":true,
+        "confirmed":true,"expected_revision":permanent.get_or_null("revision")}))?, "invalid_params");
+    wait_for("permanent reader attached", || Ok(host.chain_phase()? == "ready"))?;
+    let active = chain.processes()?;
+    assert_eq!(active.len(), 1);
+    let suspended = host.ok("host.window.suspend", json!({}))?;
+    assert_eq!(suspended.get_or_null("connection").get_or_null("revision"), permanent.get_or_null("revision"));
+    assert_eq!(host.ok("host.unlock", json!({"password":password}))?.get_or_null("resumed"), true);
+    assert_eq!(host.chain_phase()?, "ready");
+    assert_eq!(chain.processes()?, active);
+    Ok(())
+}
+
+#[test]
+fn suspended_android_window_requires_password_and_keeps_the_reserved_payment() -> TestResult {
+    let tmp = Temp::new("android-suspended")?;
+    let mut h = Proc::start(HOST_TEST, &tmp.0, "payer", None)?;
+    let unlock = json!({"password":"local suspended window fixture"});
+    h.ok("host.window.suspend", json!({}))?;
+    assert_eq!(h.status()?.get("profile"), Some(&json!("none")));
+    h.ok("host.profile.create", json!({
+        "network":"test", "password":unlock.get("password"),
+        "test":{"funds":[(5 * GRIN).to_string()]}
+    }))?;
+    h.ok("host.unlock", unlock.clone())?;
+    let intent = h.ok("paycore.send.intent", json!({}))?;
+    let op = intent.get("intent_id").and_then(Value::as_str).checked()?;
+    let amount = GRIN.to_string();
+    let quote = h.ok("paycore.send.quote", json!({"amount":amount}))?;
+    h.ok("paycore.send.prepare", json!({"intent_id":op, "amount":amount,
+        "expected_amount":quote.get("amount"), "expected_fee":quote.get("fee")}))?;
+    let reserved = h.ok("paycore.balance", json!({}))?.get("reserved").cloned().checked()?;
+    for _ in 0..2 {
+        h.ok("host.window.suspend", json!({}))?;
+        assert_eq!(h.status()?.get("profile"), Some(&json!("locked")));
+        assert_eq!(h.kind("host.unlock", json!({"password":"not the password"}))?, "wrong_password");
+        for method in ["paycore.balance", "paycore.send.intent", "paycore.send.prepare",
+            "paycore.send.broadcast", "paycore.delivery.pump", "paycore.send.pump", "paycore.delivery.reply",
+            "paycore.send.cancel", "paycore.send.status", "host.exchange.fund", "host.identity.export",
+            "other_coins.send", "host.profile.mnemonic", "paycore.chain.checkpoint_control"] {
+            assert_eq!(h.kind(method, json!({"op":op}))?, "locked", "{method}");
+        }
+    }
+    assert_eq!(h.ok("host.unlock", unlock.clone())?.get("resumed"), Some(&json!(true)));
+    assert_eq!(h.ok("paycore.balance", json!({}))?.get("reserved"), Some(&reserved));
+    h.ok("paycore.send.status", json!({"op":op}))?;
+    h.ok("host.window.suspend", json!({}))?;
+    h.ok("host.lock", json!({}))?;
+    assert!(h.ok("host.unlock", unlock)?.get("resumed").is_none());
+    assert_eq!(h.end()?.0, 0);
     Ok(())
 }
 
@@ -2629,7 +2753,9 @@ fn used_wallet_reserves_under_quorum_and_time_loss_reopen_and_reorg() -> TestRes
     chain.set("selected", None)?;
     chain.set("time", None)?;
     assert_eq!((*a.ok("paycore.send.status", op.clone())?.get_or_null("state")), "finalized");
-    assert_eq!((*a.ok("paycore.send.broadcast", op.clone())?.get_or_null("outcome")), "unknown");
+    // No selected tip: reject before publication or direct-route consent.
+    assert_eq!(a.kind("paycore.send.broadcast", op.clone())?, "refused");
+    assert_eq!(reserved(&mut a)?, funding.to_string());
     assert!(chain.posted()?.is_empty());
     assert_eq!(a.end()?.0, 0);
 
@@ -2662,6 +2788,7 @@ fn used_wallet_reserves_under_quorum_and_time_loss_reopen_and_reorg() -> TestRes
     })?;
     let on_fork = basis(&mut a)?;
     assert_eq!((*on_fork.get_or_null("state")), "behind");
+    assert_eq!(a.kind("paycore.send.broadcast", op.clone())?, "refused");
     assert_eq!((*(*on_fork.get_or_null("balance")).get_or_null("reserved")), funding.to_string());
     assert_eq!((*(*on_fork.get_or_null("balance")).get_or_null("spendable")), funding.to_string());
     chain.set("time", Some("1200"))?;
@@ -2902,11 +3029,12 @@ fn check_nostr_contact_payment(t: &Temp, mailbox: &str, relay: &str, socks: Opti
     std::fs::write(t.0.join("nostr-route.json"), preferences.to_string()).checked()?;
     let mut chain = Chain::new(&t.0)?;
     chain.old(0, 1, Vec::new())?;
+    let peer = chain.peer()?;
     let host = |name: &str| {
         let mut command = Command::new(HOST_TEST);
         command.arg("--profile").arg(t.0.join(name))
             .arg("--guard-dir").arg(t.0.join(format!("{name}-guard")))
-            .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?).arg("--chain-no-tor")
+            .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(&peer).arg("--chain-no-tor")
             .arg("--transport").arg(mailbox).arg("--relay").arg(relay);
         Proc::spawn(command)
     };
@@ -2926,7 +3054,8 @@ fn check_nostr_contact_payment(t: &Temp, mailbox: &str, relay: &str, socks: Opti
     let key_b = b.ok("paycore.identity.create", json!({}))?.get_or_null("public").clone();
     a.ok("paycore.contacts.set", json!({"key":key_b,"name":"b","address":address_b}))?;
     b.ok("paycore.contacts.set", json!({"key":key_a,"name":"a","address":address_a}))?;
-    b.ok("paycore.receive.set_auto", json!({"on":true}))?;
+    let manual = mailbox != STUB && std::env::var_os("GRINSIGHT_AUDIT_MANUAL").is_some();
+    b.ok("paycore.receive.set_auto", json!({"on":!manual}))?;
     wait_for("both transport processes", || Ok(a.phase()? == "ready" && b.phase()? == "ready"))?;
     assert_eq!((*(*a.status()?.get_or_null("transport")).get_or_null("payments_without_tor")), true);
     assert_eq!(a.status()?.pointer("/transport/socks_chat"), Some(&json!(socks.is_some())));
@@ -2938,6 +3067,33 @@ fn check_nostr_contact_payment(t: &Temp, mailbox: &str, relay: &str, socks: Opti
         "amount":GRIN.to_string(), "deliver_to":key_b, "proof_to":address_b, "auto_finalize":true
     }))?;
     let op = json!({"op":(*payment.get_or_null("op"))});
+    if manual {
+        let approval = |wallet: &Proc| -> TestResult<Value> {
+            let mut result = None;
+            wait_for("manual approval", || {
+                result = wallet.events.lock().checked()?.iter()
+                    .filter_map(|e| e.pointer("/params/event"))
+                    .find(|e| e.get_or_null("kind") == "needs_approval")
+                    .cloned();
+                Ok(result.is_some())
+            })?;
+            result.checked()
+        };
+        let first = approval(&b)?;
+        assert_eq!(first.get_or_null("amount"), &json!(GRIN.to_string()));
+        assert!(chain.posted()?.is_empty());
+        assert_eq!(b.end()?.0, 0);
+        b = host("b")?;
+        b.ok("host.unlock", json!({"password":"password of b"}))?;
+        let again = approval(&b)?;
+        assert_eq!(first.get_or_null("slate_id"), again.get_or_null("slate_id"));
+        let s2 = b.ok("paycore.receive.draft", json!({"slate":again.get_or_null("slate")}))?;
+        let reply = b.ok("paycore.delivery.reply", json!({
+            "id":again.get_or_null("id"), "slate":s2.get_or_null("slate")
+        }))?;
+        assert!(reply.get_or_null("sent") == true || reply.get_or_null("stored") == true);
+        println!("Manual approval after receiver restart, same payment");
+    }
     wait_for("encrypted reply held until there is a selected chain", || {
         Ok((*a.ok("paycore.send.status", op.clone())?.get_or_null("reply_held")) == true)
     })?;

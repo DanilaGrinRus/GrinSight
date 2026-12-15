@@ -15,7 +15,7 @@ impl Slot {
     fn take(active: &'static AtomicUsize) -> Option<Self> {
         active
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-                (n < TOTAL).then_some(n + 1)
+                (n < TOTAL).then(|| n.saturating_add(1))
             })
             .ok()
             .map(|_| Self(active))

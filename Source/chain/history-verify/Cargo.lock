@@ -954,7 +954,18 @@ dependencies = [
  "blake2-rfc",
  "fly-chain-gpu-point",
  "fly-chain-headers",
+ "grin-kernel-verify",
  "grin_core",
+ "risc0-zkvm",
+ "risc0-zkvm-platform",
+]
+
+[[package]]
+name = "grin-kernel-verify"
+version = "0.1.0"
+dependencies = [
+ "bincode",
+ "blake2",
  "risc0-zkvm",
  "risc0-zkvm-platform",
 ]

@@ -8,7 +8,7 @@ use fly_chain_headers::{
     chain::{sync_directory, HeaderChain, TipInfo},
     hash_bytes,
     rules::ahead_of,
-    write_header, Net, MAX_HEADER_LEN,
+    read_header, write_header, Net, MAX_HEADER_LEN,
 };
 use grin_core::{core::BlockHeader, global};
 use std::{
@@ -69,13 +69,30 @@ pub struct Anchor<'a> {
     base: VerifiedPoint,
     live: VerifiedPoint,
     verified_end: u64,
+    frames: Vec<Frame>,
     publication_pending: bool,
     rebase: Option<Rebase>,
     // A full scan found no overlap for these exact retained histories.
     missed_overlap: Option<([u8; 32], u64, [u8; 32])>,
 }
 
+// The Grin block hash alone does not authenticate the serialized fields.
+// Keep a full-frame digest with each offset, built only from verified records.
+struct Frame {
+    offset: u64,
+    digest: [u8; 32],
+}
+
+impl Frame {
+    fn new(offset: u64, raw: &[u8]) -> Self {
+        let mut digest = [0; 32];
+        digest.copy_from_slice(blake2::blake2b::blake2b(32, &[], raw).as_bytes());
+        Self { offset, digest }
+    }
+}
+
 struct Rebase {
+    frames: Vec<Frame>,
     target: TipInfo,
     retained_from: u64,
     staged: tempfile::NamedTempFile,
@@ -221,11 +238,13 @@ impl<'a> Anchor<'a> {
         let mut live = base.clone();
         let mut file = BufReader::new(file);
         let mut verified_end = PREFIX_LEN as u64;
+        let mut frames = Vec::new();
         let mut buffer = [0; MAX_HEADER_LEN];
         observe(&live)?;
         while let Some(width) = next_header(&mut file, &mut buffer)? {
             match live.append(&buffer[..width], now) {
                 Ok(()) => {
+                    frames.push(Frame::new(verified_end, &buffer[..width]));
                     verified_end += 2 + width as u64;
                     observe(&live)?;
                 }
@@ -252,6 +271,7 @@ impl<'a> Anchor<'a> {
             base,
             live,
             verified_end,
+            frames,
             publication_pending: false,
             rebase: None,
             missed_overlap: None,
@@ -262,10 +282,48 @@ impl<'a> Anchor<'a> {
         &self.live
     }
 
+    /// The unchanged M3 boundary, even after replay.
+    pub fn base_point(&self) -> &VerifiedPoint {
+        &self.base
+    }
+
+    /// Return a previously validated header without trusting later changes on disk.
+    /// Context headers before the proof boundary are never exposed.
+    pub fn verified_header_at(&self, height: u64) -> io::Result<Option<BlockHeader>> {
+        let base = self.base.tip();
+        if height == base.height {
+            return Ok(Some(base.clone()));
+        }
+        if height < base.height || height > self.live.tip().height {
+            return Ok(None);
+        }
+        let changed = || io::Error::new(io::ErrorKind::InvalidData, "GPU anchor frame changed");
+        let index = usize::try_from(height - base.height - 1).map_err(|_| changed())?;
+        let frame = self.frames.get(index).ok_or_else(changed)?;
+        let mut file = open_file(&self.path)?;
+        file.seek(SeekFrom::Start(frame.offset))?;
+        let mut buffer = [0; MAX_HEADER_LEN];
+        let width = next_header(&mut file, &mut buffer)?.ok_or_else(changed)?;
+        let raw = &buffer[..width];
+        if Frame::new(frame.offset, raw).digest != frame.digest {
+            return Err(changed());
+        }
+        Net::Main.enter();
+        let header = read_header(raw)
+            .filter(|h| h.height == height)
+            .ok_or_else(changed)?;
+        Ok(Some(header))
+    }
+
     /// Standard header-chain start reconstructed from the immutable receipt
     /// boundary, independent of how far the local anchor advanced since.
     pub fn verified_start_record(&self) -> Option<Vec<u8>> {
         self.base.checkpoint_record()
+    }
+
+    /// Start a temporary verifier from the locally replayed journal tip.
+    pub fn verified_tip_record(&self) -> Option<Vec<u8>> {
+        self.live.checkpoint_record()
     }
 
     /// The receipt this anchor rests on, byte for byte as the store keeps it.
@@ -333,6 +391,7 @@ impl<'a> Anchor<'a> {
         check_time(&self.live, now)?;
         let mut next = self.live.clone();
         let mut frames = Vec::new();
+        let mut entries = Vec::new();
         for (index, header) in headers.into_iter().enumerate() {
             if index == MAX_BATCH_HEADERS {
                 return Err(io::Error::new(
@@ -341,6 +400,7 @@ impl<'a> Anchor<'a> {
                 ));
             }
             next.append(header, now).map_err(bad_point)?;
+            entries.push(Frame::new(self.verified_end + frames.len() as u64, header));
             write_frame(&mut frames, header)?;
         }
         if frames.is_empty() {
@@ -352,6 +412,7 @@ impl<'a> Anchor<'a> {
             file.sync_data()?;
             return Err(error);
         }
+        self.frames.extend(entries);
         self.verified_end += frames.len() as u64;
         self.live = next;
         self.rebase = None;
@@ -450,6 +511,7 @@ impl<'a> Anchor<'a> {
                     return Err(io::Error::other("GPU anchor log changed while open"));
                 }
                 Rebase {
+                    frames: Vec::new(),
                     target,
                     retained_from,
                     staged: stage(&self.path, &self.base)?,
@@ -473,6 +535,7 @@ impl<'a> Anchor<'a> {
                         self.missed_overlap = Some(history);
                         return Ok(Progress::NeedsRebase);
                     };
+                    job.frames.truncate((common.tip().height - self.base.tip().height) as usize);
                     job.state = common;
                     job.staged.as_file().set_len(end)?;
                     job.staged.seek(SeekFrom::Start(end))?;
@@ -480,6 +543,7 @@ impl<'a> Anchor<'a> {
                 } else {
                     let width = next_header(&mut job.source, &mut buffer)?
                         .ok_or_else(|| io::Error::other("GPU anchor log changed while rebasing"))?;
+                    job.frames.push(Frame::new(job.position, &buffer[..width]));
                     job.position += 2 + width as u64;
                     if job.position > self.verified_end {
                         return Err(io::Error::other("GPU anchor log grew while rebasing"));
@@ -500,11 +564,12 @@ impl<'a> Anchor<'a> {
                 }
                 check_time(&job.state, now)?;
                 drop(job.source);
-                self.replace_log(job.staged, job.state)?;
+                self.replace_log(job.staged, job.state, job.frames)?;
                 return Ok(Progress::Advanced(job.target.height));
             }
             let header = selected_bytes(job.state.tip().height + 1)?;
             job.state.append(&header, now).map_err(bad_point)?;
+            job.frames.push(Frame::new(job.staged.stream_position()?, &header));
             write_frame(&mut job.staged, &header)?;
         }
         self.rebase = Some(job);
@@ -610,14 +675,16 @@ impl<'a> Anchor<'a> {
         let mut candidate = self.base.clone();
         check_time(&candidate, now)?;
         let mut staged = stage(&self.path, &self.base)?;
+        let mut frames = Vec::new();
         for header in headers {
             candidate.append(header, now).map_err(bad_point)?;
+            frames.push(Frame::new(staged.stream_position()?, header));
             write_frame(&mut staged, header)?;
         }
         if candidate.tip().total_difficulty() <= self.live.tip().total_difficulty() {
             return Ok(false);
         }
-        self.replace_log(staged, candidate)?;
+        self.replace_log(staged, candidate, frames)?;
         Ok(true)
     }
 
@@ -625,9 +692,11 @@ impl<'a> Anchor<'a> {
         &mut self,
         staged: tempfile::NamedTempFile,
         candidate: VerifiedPoint,
+        frames: Vec<Frame>,
     ) -> io::Result<()> {
         let length = staged.as_file().metadata()?.len();
         drop(publish(staged, &self.path)?);
+        self.frames = frames;
         self.verified_end = length;
         self.live = candidate;
         self.rebase = None;

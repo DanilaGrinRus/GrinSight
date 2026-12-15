@@ -6,6 +6,7 @@ publish = false
 description = "The wallet process: opens a profile by password, runs the payment core and starts the transport process; speaks JSON-RPC lines on standard input and output"
 
 [dependencies]
+fly-i2p = { path = "../i2p" }
 fly-debug-log = { path = "../../debug-log" }
 fly-paycore-mailbox = { path = "../mailbox" }
 fly-paycore-bridge = { path = "../bridge" }
@@ -49,7 +50,7 @@ release-package = []
 preview-public-board = ["release-package"]
 # Builds a second program with a stand-in chain and a stand-in transport for
 # the tests. Nothing of it is in the product program.
-test-chain = ["fly-paycore-bridge/stub", "dep:fly-paycore-keys"]
+test-chain = ["fly-i2p/diagnostics", "fly-paycore-bridge/stub", "dep:fly-paycore-keys"]
 
 [[bin]]
 name = "fly-paycore-host"
@@ -105,3 +106,11 @@ opt-level = 3
 opt-level = 3
 
 [workspace]
+
+# Keep real tunnel handshakes within their timeouts in development builds.
+[profile.dev.package.emissary-core]
+opt-level = 2
+[profile.dev.package."curve25519-dalek:5.0.0"]
+opt-level = 3
+[profile.dev.package."num-bigint:0.4.8"]
+opt-level = 3

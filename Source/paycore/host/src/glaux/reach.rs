@@ -22,6 +22,8 @@ const RECHECK: Duration = Duration::from_secs(15 * 60);
 const SSDP: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(239, 255, 255, 250), 1900);
 const SEARCH_WAIT: Duration = Duration::from_millis(2500);
 const HTTP_BUDGET: Duration = Duration::from_secs(4);
+const CLEANUP_BUDGET: Duration = Duration::from_secs(1);
+const IO_POLL: Duration = Duration::from_millis(100);
 const MAX_HTTP: u64 = 131_072;
 const NATPMP_PORT: u16 = 5351;
 const DESCRIPTION: &str = "GrinSight GlauxMail";
@@ -246,23 +248,29 @@ fn local_peer(ip: IpAddr) -> bool {
 
 fn open_port(local: Ipv4Addr, port: u16, old: Option<Opened>, stop: &AtomicBool) -> Option<(SocketAddrV4, Opened)> {
     // Renew the port already opened, the same way it was opened.
-    match old {
-        Some(Opened::Upnp { control, service, external, lease }) => {
-            if let Ok(found) = upnp_add(&control, &service, local, port, external, lease) {
-                return Some(found);
-            }
+    if let Some(old) = old {
+        let renewed = match &old {
+            Opened::Upnp { control, service, external, lease } =>
+                match upnp_add(control, service, local, port, *external, *lease, stop) {
+                    Ok(found) => return Some(found),
+                    // A confirmed mapping was already rolled back. A conflict
+                    // means the external port may now belong to someone else.
+                    Err(AddError::RolledBack) => return None,
+                    Err(AddError::Refused(code)) if code == "718" => return None,
+                    Err(_) => None,
+                },
+            Opened::NatPmp { gateway, external } =>
+                natpmp_map(*gateway, port, *external, stop),
+        };
+        if renewed.is_some() {
+            return renewed;
         }
-        Some(Opened::NatPmp { gateway, external }) => {
-            if let Some(found) = natpmp_map(gateway, port, external, LEASE) {
-                return Some(found);
-            }
-        }
-        None => {}
+        close(&old, port);
     }
     if stop.load(Ordering::Acquire) {
         return None;
     }
-    upnp(local, port, stop).or_else(|| (!stop.load(Ordering::Acquire)).then(|| natpmp(local, port)).flatten())
+    upnp(local, port, stop).or_else(|| natpmp_map(gateway(local)?, port, port, stop))
 }
 
 fn close(opened: &Opened, port: u16) {
@@ -271,10 +279,11 @@ fn close(opened: &Opened, port: u16) {
             let args = format!(
                 "<NewRemoteHost></NewRemoteHost><NewExternalPort>{external}</NewExternalPort><NewProtocol>TCP</NewProtocol>"
             );
-            let _ = soap(control, service, "DeletePortMapping", &args);
+            let _ = soap(control, service, "DeletePortMapping", &args, None);
         }
         Opened::NatPmp { gateway, .. } => {
-            let _ = natpmp_map(*gateway, port, 0, 0);
+            // Deletion is independent of the gateway's current public address.
+            let _ = natpmp_delete(*gateway, port);
         }
     }
 }
@@ -286,32 +295,32 @@ fn upnp(local: Ipv4Addr, port: u16, stop: &AtomicBool) -> Option<(SocketAddrV4, 
         if stop.load(Ordering::Acquire) {
             return None;
         }
-        let Some((control, service)) = gateway_service(&location, responder) else { continue };
-        if let Some(found) = upnp_open(&control, &service, local, port) {
+        let Some((control, service)) = gateway_service(&location, responder, stop) else { continue };
+        if let Some(found) = upnp_open(&control, &service, local, port, stop) {
             return Some(found);
         }
     }
     None
 }
 
-fn upnp_open(control: &str, service: &str, local: Ipv4Addr, port: u16) -> Option<(SocketAddrV4, Opened)> {
+fn upnp_open(control: &str, service: &str, local: Ipv4Addr, port: u16, stop: &AtomicBool) -> Option<(SocketAddrV4, Opened)> {
     // The same number outside first; another one if that is taken.
     let mut tries = vec![port];
     tries.extend(random_port());
     tries.extend(random_port());
     for external in tries {
-        match upnp_add(control, service, local, port, external, LEASE) {
+        if stop.load(Ordering::Acquire) {
+            return None;
+        }
+        let add = |lease| upnp_add(control, service, local, port, external, lease, stop);
+        let result = match add(LEASE) {
+            Err(AddError::Refused(code)) if code == ONLY_PERMANENT => add(0),
+            other => other,
+        };
+        match result {
             Ok(found) => return Some(found),
-            // 0.5.2B-ref: a mapping without an end is asked for only from a router
-            // that says it keeps no other kind. Before, any refusal was answered
-            // with a permanent request, which stays on the router if the wallet
-            // is killed before it can close the port.
-            Err(code) if code == ONLY_PERMANENT => {
-                if let Ok(found) = upnp_add(control, service, local, port, external, 0) {
-                    return Some(found);
-                }
-            }
-            Err(_) => {}
+            Err(AddError::Refused(code)) if code == "718" => continue,
+            Err(_) => return None,
         }
     }
     None
@@ -320,10 +329,15 @@ fn upnp_open(control: &str, service: &str, local: Ipv4Addr, port: u16) -> Option
 /// UPnP error 725, OnlyPermanentLeasesSupported.
 const ONLY_PERMANENT: &str = "725";
 
-/// Opens the port; the error is the router's UPnP error code, empty when it gave none.
+enum AddError {
+    Refused(String),
+    RolledBack,
+}
+
 fn upnp_add(
     control: &str, service: &str, local: Ipv4Addr, port: u16, external: u16, lease: u32,
-) -> Result<(SocketAddrV4, Opened), String> {
+    stop: &AtomicBool,
+) -> Result<(SocketAddrV4, Opened), AddError> {
     let args = format!(
         "<NewRemoteHost></NewRemoteHost><NewExternalPort>{external}</NewExternalPort>\
 <NewProtocol>TCP</NewProtocol><NewInternalPort>{port}</NewInternalPort>\
@@ -331,23 +345,34 @@ fn upnp_add(
 <NewPortMappingDescription>{DESCRIPTION}</NewPortMappingDescription>\
 <NewLeaseDuration>{lease}</NewLeaseDuration>"
     );
-    soap(control, service, "AddPortMapping", &args).map_err(|refused| refused.to_string())?;
-    let reply = soap(control, service, "GetExternalIPAddress", "").map_err(|_| String::new())?;
-    let ip: Ipv4Addr = element(&reply, "NewExternalIPAddress")
-        .and_then(|ip| ip.trim().parse().ok())
-        .ok_or_else(String::new)?;
+    soap(control, service, "AddPortMapping", &args, Some(stop))
+        .map_err(|refused| AddError::Refused(refused.to_string()))?;
+    // From this point we own the mapping, even if a later query is cancelled
+    // or the gateway cannot supply its public IP. Includes permanent leases.
     let opened = Opened::Upnp {
         control: control.to_owned(),
         service: service.to_owned(),
         external,
         lease,
     };
-    Ok((SocketAddrV4::new(ip, external), opened))
+    let ip = soap(control, service, "GetExternalIPAddress", "", Some(stop))
+        .ok()
+        .and_then(|reply| element(&reply, "NewExternalIPAddress")?.trim().parse().ok());
+    match ip {
+        Some(ip) if !stop.load(Ordering::Acquire) => Ok((SocketAddrV4::new(ip, external), opened)),
+        _ => {
+            close(&opened, port);
+            Err(AddError::RolledBack)
+        }
+    }
 }
 
 fn ssdp_search(local: Ipv4Addr, stop: &AtomicBool) -> Vec<(Ipv4Addr, String)> {
     let mut found = Vec::new();
     let Ok(socket) = UdpSocket::bind((local, 0)) else { return found };
+    if socket.set_write_timeout(Some(IO_POLL)).is_err() {
+        return found;
+    }
     let _ = socket.set_multicast_ttl_v4(2);
     for target in [
         "urn:schemas-upnp-org:device:InternetGatewayDevice:1",
@@ -356,6 +381,9 @@ fn ssdp_search(local: Ipv4Addr, stop: &AtomicBool) -> Vec<(Ipv4Addr, String)> {
         let search = format!(
             "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: {target}\r\n\r\n"
         );
+        if stop.load(Ordering::Acquire) {
+            return found;
+        }
         let _ = socket.send_to(search.as_bytes(), SSDP);
     }
     let Some(end) = Instant::now().checked_add(SEARCH_WAIT) else { return found };
@@ -394,12 +422,12 @@ fn ssdp_location(reply: &str) -> Option<String> {
 
 /// The router's control address and service name for port forwarding.
 /// The description must come from the host that answered the search.
-fn gateway_service(location: &str, responder: Ipv4Addr) -> Option<(String, String)> {
+fn gateway_service(location: &str, responder: Ipv4Addr, stop: &AtomicBool) -> Option<(String, String)> {
     let url = url::Url::parse(location).ok()?;
     if url.scheme() != "http" || url.host_str()?.parse::<Ipv4Addr>().ok()? != responder {
         return None;
     }
-    let (status, body) = http(&url, "GET", &[], "").ok()?;
+    let (status, body) = http(&url, "GET", &[], "", Some(stop), false).ok()?;
     if status != 200 {
         return None;
     }
@@ -446,7 +474,7 @@ fn element<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
     None
 }
 
-fn soap(control: &str, service: &str, action: &str, args: &str) -> io::Result<String> {
+fn soap(control: &str, service: &str, action: &str, args: &str, stop: Option<&AtomicBool>) -> io::Result<String> {
     let url = url::Url::parse(control).map_err(|_| bad())?;
     let body = format!(
         "<?xml version=\"1.0\"?>\r\n<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" \
@@ -459,6 +487,8 @@ s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body>\
         "POST",
         &[("Content-Type", "text/xml; charset=\"utf-8\""), ("SOAPAction", &action_header)],
         &body,
+        stop,
+        action == "AddPortMapping",
     )?;
     if status == 200 {
         Ok(reply)
@@ -467,16 +497,29 @@ s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body>\
     }
 }
 
-/// A plain HTTP/1.1 exchange with a router in the local network.
-fn http(url: &url::Url, method: &str, headers: &[(&str, &str)], body: &str) -> io::Result<(u16, String)> {
+fn remaining(end: Instant) -> io::Result<Duration> {
+    end.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())
+        .ok_or_else(|| io::ErrorKind::TimedOut.into())
+}
+
+/// One deadline covers connect, write and the entire reply. Only deletion is
+/// allowed without a cancellation token and has its own short budget.
+fn http(
+    url: &url::Url, method: &str, headers: &[(&str, &str)], body: &str,
+    stop: Option<&AtomicBool>, creating: bool,
+) -> io::Result<(u16, String)> {
+    let cancelled = || stop.is_some_and(|s| s.load(Ordering::Acquire));
+    if cancelled() {
+        return Err(io::ErrorKind::ConnectionAborted.into());
+    }
+    let budget = if stop.is_some() { HTTP_BUDGET } else { CLEANUP_BUDGET };
+    let end = Instant::now().checked_add(budget).ok_or_else(bad)?;
     let ip: Ipv4Addr = url.host_str().and_then(|h| h.parse().ok()).ok_or_else(bad)?;
     if !local_peer(IpAddr::V4(ip)) {
         return Err(bad());
     }
     let address = SocketAddr::from((ip, url.port().unwrap_or(80)));
-    let mut stream = TcpStream::connect_timeout(&address, HTTP_BUDGET)?;
-    stream.set_read_timeout(Some(HTTP_BUDGET))?;
-    stream.set_write_timeout(Some(HTTP_BUDGET))?;
+    let mut stream = TcpStream::connect_timeout(&address, remaining(end)?.min(CLEANUP_BUDGET))?;
     let mut path = url.path().to_owned();
     if let Some(query) = url.query() {
         path.push('?');
@@ -492,13 +535,52 @@ fn http(url: &url::Url, method: &str, headers: &[(&str, &str)], body: &str) -> i
     }
     request.push_str("\r\n");
     request.push_str(body);
-    stream.write_all(request.as_bytes())?;
-    let mut reply = Vec::new();
-    stream.take(MAX_HTTP.saturating_add(1)).read_to_end(&mut reply)?;
-    if u64::try_from(reply.len()).map_or(true, |size| size > MAX_HTTP) {
-        return Err(bad());
+    let mut pending = request.as_bytes();
+    while !pending.is_empty() {
+        if cancelled() {
+            return Err(io::ErrorKind::ConnectionAborted.into());
+        }
+        stream.set_write_timeout(Some(remaining(end)?.min(IO_POLL)))?;
+        let sent = stream.write(pending)?;
+        if sent == 0 {
+            return Err(io::ErrorKind::WriteZero.into());
+        }
+        pending = pending.get(sent..).ok_or_else(bad)?;
     }
-    parse_http(&reply)
+    // A submitted AddPortMapping may already have succeeded. Give its
+    // confirmation a short grace period so cancellation can undo the rule.
+    let mut end = end;
+    let mut reply = Vec::new();
+    let mut buffer = [0u8; 4096];
+    loop {
+        if cancelled() {
+            if !creating {
+                return Err(io::ErrorKind::ConnectionAborted.into());
+            }
+            end = end.min(Instant::now().checked_add(CLEANUP_BUDGET).ok_or_else(bad)?);
+        }
+        stream.set_read_timeout(Some(remaining(end)?.min(IO_POLL)))?;
+        match stream.read(&mut buffer) {
+            Ok(0) => return parse_http(&reply),
+            Ok(n) => {
+                let start = reply.len().saturating_sub(3);
+                reply.extend_from_slice(buffer.get(..n).ok_or_else(bad)?);
+                if u64::try_from(reply.len()).map_or(true, |size| size > MAX_HTTP) {
+                    return Err(bad());
+                }
+                // Successful add/delete actions have no output parameters.
+                if (creating || stop.is_none())
+                    && reply.get(start..).is_some_and(|b| b.windows(4).any(|w| w == b"\r\n\r\n"))
+                    && reply.split(|b| *b == b'\n').next()
+                        .is_some_and(|l| l.starts_with(b"HTTP/1.1 200 ") || l.starts_with(b"HTTP/1.0 200 "))
+                {
+                    return Ok((200, String::new()));
+                }
+            }
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 fn parse_http(reply: &[u8]) -> io::Result<(u16, String)> {
@@ -537,10 +619,6 @@ fn dechunk(mut body: &[u8]) -> Option<Vec<u8>> {
 
 // ---- NAT-PMP --------------------------------------------------------------
 
-fn natpmp(local: Ipv4Addr, port: u16) -> Option<(SocketAddrV4, Opened)> {
-    natpmp_map(gateway(local)?, port, port, LEASE)
-}
-
 /// The default gateway: from the routing table where it can be read, else the
 /// usual first address of the local network.
 fn gateway(local: Ipv4Addr) -> Option<Ipv4Addr> {
@@ -567,31 +645,51 @@ fn route_gateway(table: &str) -> Option<Ipv4Addr> {
     })
 }
 
-fn natpmp_map(gateway: Ipv4Addr, port: u16, external: u16, lease: u32) -> Option<(SocketAddrV4, Opened)> {
-    if !local_peer(IpAddr::V4(gateway)) {
+fn natpmp_map(gateway: Ipv4Addr, port: u16, external: u16, stop: &AtomicBool) -> Option<(SocketAddrV4, Opened)> {
+    if stop.load(Ordering::Acquire) || !local_peer(IpAddr::V4(gateway)) {
         return None;
     }
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
     socket.connect((gateway, NATPMP_PORT)).ok()?;
-    let ip = natpmp_ask(&socket, &[0, 0], 12).and_then(|r| natpmp_address(&r))?;
+    socket.set_write_timeout(Some(IO_POLL)).ok()?;
+    let ip = natpmp_ask(&socket, &[0, 0], 12, stop).and_then(|r| natpmp_address(&r))?;
     let mut request = vec![0, 2, 0, 0];
     request.extend_from_slice(&port.to_be_bytes());
     request.extend_from_slice(&external.to_be_bytes());
-    request.extend_from_slice(&lease.to_be_bytes());
-    let (given, _) = natpmp_ask(&socket, &request, 16).and_then(|r| natpmp_mapping(&r, port))?;
+    request.extend_from_slice(&LEASE.to_be_bytes());
+    let (given, _) = natpmp_ask(&socket, &request, 16, stop).and_then(|r| natpmp_mapping(&r, port))?;
     Some((SocketAddrV4::new(ip, given), Opened::NatPmp { gateway, external: given }))
 }
 
-fn natpmp_ask(socket: &UdpSocket, request: &[u8], size: usize) -> Option<Vec<u8>> {
+fn natpmp_delete(gateway: Ipv4Addr, port: u16) -> io::Result<()> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+    socket.set_write_timeout(Some(IO_POLL))?;
+    let [hi, lo] = port.to_be_bytes();
+    socket.send_to(&[0, 2, 0, 0, hi, lo, 0, 0, 0, 0, 0, 0], (gateway, NATPMP_PORT))?;
+    Ok(())
+}
+
+fn natpmp_ask(socket: &UdpSocket, request: &[u8], size: usize, stop: &AtomicBool) -> Option<Vec<u8>> {
     let mut wait = Duration::from_millis(250);
     for _ in 0..4 {
+        if stop.load(Ordering::Acquire) {
+            return None;
+        }
         socket.send(request).ok()?;
-        socket.set_read_timeout(Some(wait)).ok()?;
+        let end = Instant::now().checked_add(wait)?;
         let mut reply = vec![0u8; size];
-        if let Ok(got) = socket.recv(&mut reply) {
-            reply.truncate(got);
-            if reply.len() == size && reply.get(1) == Some(&request.get(1)?.checked_add(128)?) {
-                return Some(reply);
+        while let Ok(left) = remaining(end) {
+            if stop.load(Ordering::Acquire) && size == 12 {
+                return None;
+            }
+            socket.set_read_timeout(Some(left.min(IO_POLL))).ok()?;
+            match socket.recv(&mut reply) {
+                Ok(got) if got == size && reply.get(1) == Some(&request.get(1)?.checked_add(128)?) => return Some(reply),
+                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
+                _ => break,
+            }
+            if stop.load(Ordering::Acquire) {
+                return None;
             }
         }
         wait = wait.saturating_mul(2);
@@ -715,10 +813,10 @@ eth0\t00000000\t0101A8C0\t0003\n";
 
     #[test]
     fn the_router_is_asked_only_inside_the_local_network() {
-        assert!(gateway_service("http://8.8.8.8/desc.xml", Ipv4Addr::new(8, 8, 8, 8)).is_none());
-        assert!(gateway_service("https://192.168.1.1/desc.xml", Ipv4Addr::new(192, 168, 1, 1)).is_none());
+        assert!(gateway_service("http://8.8.8.8/desc.xml", Ipv4Addr::new(8, 8, 8, 8), &AtomicBool::new(false)).is_none());
+        assert!(gateway_service("https://192.168.1.1/desc.xml", Ipv4Addr::new(192, 168, 1, 1), &AtomicBool::new(false)).is_none());
         // The description must come from the host that answered.
-        assert!(gateway_service("http://192.168.1.9/desc.xml", Ipv4Addr::new(192, 168, 1, 1)).is_none());
+        assert!(gateway_service("http://192.168.1.9/desc.xml", Ipv4Addr::new(192, 168, 1, 1), &AtomicBool::new(false)).is_none());
     }
 
     fn reply_for(text: &str, taken: u16) -> (u16, String) {
@@ -757,14 +855,31 @@ eth0\t00000000\t0101A8C0\t0003\n";
     /// A pretend router on this computer: describes itself, opens a port and
     /// tells its outside address; one port number is "taken".
     fn fake_router(taken: u16) -> TestResult<(String, Arc<Mutex<Vec<String>>>)> {
+        fake_responder(move |text| reply_for(text, taken))
+    }
+
+    fn fake_responder(
+        respond: impl Fn(&str) -> (u16, String) + Send + 'static,
+    ) -> TestResult<(String, Arc<Mutex<Vec<String>>>)> {
         let listener = TcpListener::bind("127.0.0.1:0").checked()?;
+        listener.set_nonblocking(true).checked()?;
         let port = listener.local_addr().checked()?.port();
         let seen = Arc::new(Mutex::new(Vec::new()));
-        let log = Arc::clone(&seen);
+        let log = Arc::downgrade(&seen);
         thread::spawn(move || {
-            for mut stream in listener.incoming().map_while(Result::ok) {
+            while log.strong_count() > 0 {
+                let (mut stream, _) = match listener.accept() {
+                    Ok(pair) => pair,
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(5));
+                        continue;
+                    }
+                    Err(_) => return,
+                };
+                let Some(log) = log.upgrade() else { return };
+                let _ = stream.set_nonblocking(false);
                 let text = whole_request(&mut stream);
-                let (status, body) = reply_for(&text, taken);
+                let (status, body) = respond(&text);
                 if let Ok(mut log) = log.lock() {
                     log.push(text);
                 }
@@ -776,11 +891,67 @@ eth0\t00000000\t0101A8C0\t0003\n";
     }
 
     #[test]
+    fn failed_external_address_rolls_back_the_confirmed_permanent_mapping() -> TestResult {
+        for reply in [(500, String::new()), (200, "<bad/>".to_owned())] {
+            let (control, seen) = fake_responder(move |text| {
+                if text.contains("#GetExternalIPAddress") { reply.clone() } else { reply_for(text, 725) }
+            })?;
+            assert!(upnp_open(&control, "test", Ipv4Addr::LOCALHOST, 3418, &AtomicBool::new(false)).is_none());
+            let log = seen.lock().map_err(|_| "router log")?;
+            assert_eq!(log.len(), 4);
+            assert!(log.get(1).checked()?.contains("<NewLeaseDuration>0<"));
+            let delete = log.last().checked()?;
+            assert!(delete.contains("#DeletePortMapping"));
+            assert!(delete.contains("<NewExternalPort>3418<"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn cancellation_after_add_only_permits_cleanup() -> TestResult {
+        let stop = Arc::new(AtomicBool::new(false));
+        let cancel = stop.clone();
+        let (control, seen) = fake_responder(move |text| {
+            if text.contains("#AddPortMapping") {
+                cancel.store(true, Ordering::Release);
+            }
+            reply_for(text, 0)
+        })?;
+        assert!(upnp_open(&control, "test", Ipv4Addr::LOCALHOST, 3418, &stop).is_none());
+        assert!(upnp_open(&control, "test", Ipv4Addr::LOCALHOST, 3418, &stop).is_none());
+        let log = seen.lock().map_err(|_| "router log")?;
+        assert_eq!(log.len(), 2);
+        assert!(log.first().checked()?.contains("#AddPortMapping"));
+        assert!(log.last().checked()?.contains("#DeletePortMapping"));
+        Ok(())
+    }
+
+    #[test]
+    fn slowly_arriving_http_data_cannot_extend_the_cleanup_deadline() -> TestResult {
+        let listener = TcpListener::bind("127.0.0.1:0").checked()?;
+        let url = url::Url::parse(&format!("http://{}/ctl", listener.local_addr().checked()?)).checked()?;
+        let thread = thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else { return };
+            let _ = whole_request(&mut stream);
+            for _ in 0..60 {
+                if stream.write_all(b"x").is_err() { break; }
+                thread::sleep(Duration::from_millis(50));
+            }
+        });
+        let start = Instant::now();
+        let result = http(&url, "POST", &[], "", None, false);
+        assert!(matches!(result, Err(e) if e.kind() == io::ErrorKind::TimedOut));
+        assert!(start.elapsed() < Duration::from_secs(2));
+        thread.join().map_err(|_| "router thread")?;
+        Ok(())
+    }
+
+    #[test]
     fn a_router_opens_the_port_and_a_taken_number_is_replaced() -> TestResult {
         let (location, seen) = fake_router(3418)?;
-        let (control, service) = gateway_service(&location, Ipv4Addr::LOCALHOST).checked()?;
+        let (control, service) = gateway_service(&location, Ipv4Addr::LOCALHOST, &AtomicBool::new(false)).checked()?;
         assert!(control.ends_with("/ctl"));
-        let (external, opened) = upnp_open(&control, &service, Ipv4Addr::new(192, 168, 1, 20), 3418).checked()?;
+        let (external, opened) = upnp_open(&control, &service, Ipv4Addr::new(192, 168, 1, 20), 3418, &AtomicBool::new(false)).checked()?;
         assert_eq!(*external.ip(), Ipv4Addr::new(203, 0, 113, 7));
         assert_ne!(external.port(), 3418);
         assert!(matches!(opened, Opened::Upnp { lease: LEASE, .. }));
@@ -795,13 +966,13 @@ eth0\t00000000\t0101A8C0\t0003\n";
     fn a_permanent_mapping_is_asked_only_of_a_router_that_keeps_no_other() -> TestResult {
         // This router refuses every limited lease with error 725.
         let (location, seen) = fake_router(725)?;
-        let (control, service) = gateway_service(&location, Ipv4Addr::LOCALHOST).checked()?;
-        let (_, opened) = upnp_open(&control, &service, Ipv4Addr::new(192, 168, 1, 20), 3418).checked()?;
+        let (control, service) = gateway_service(&location, Ipv4Addr::LOCALHOST, &AtomicBool::new(false)).checked()?;
+        let (_, opened) = upnp_open(&control, &service, Ipv4Addr::new(192, 168, 1, 20), 3418, &AtomicBool::new(false)).checked()?;
         assert!(matches!(opened, Opened::Upnp { lease: 0, .. }));
         // The other router refuses a taken number with 718: no permanent request follows.
         let (location, seen_taken) = fake_router(3418)?;
-        let (control, service) = gateway_service(&location, Ipv4Addr::LOCALHOST).checked()?;
-        upnp_open(&control, &service, Ipv4Addr::new(192, 168, 1, 20), 3418).checked()?;
+        let (control, service) = gateway_service(&location, Ipv4Addr::LOCALHOST, &AtomicBool::new(false)).checked()?;
+        upnp_open(&control, &service, Ipv4Addr::new(192, 168, 1, 20), 3418, &AtomicBool::new(false)).checked()?;
         assert!(seen.lock().map_err(|_| "router log")?.iter().any(|r| r.contains("<NewLeaseDuration>0<")));
         assert!(!seen_taken.lock().map_err(|_| "router log")?.iter().any(|r| r.contains("<NewLeaseDuration>0<")));
         Ok(())

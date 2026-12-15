@@ -10,6 +10,21 @@ struct Preview {
     id: String,
 }
 
+// Bind the operation to the offer the owner saw, including when an old
+// worker only knows how to save a single receipt. The worker still
+// rechecks the active proof and branch immediately before publication.
+fn receipt_offer(status: &Value, height: u64, pair: bool) -> bool {
+    height != 0
+        && status.get("export_kind").and_then(Value::as_str) == Some("gspoint")
+        && status.get("height").and_then(Value::as_u64) == Some(height)
+        && status.pointer("/gpu_point/state").and_then(Value::as_str) == Some("current")
+        && status.pointer("/gpu_point/proof_height").and_then(Value::as_u64) == Some(height)
+        && (!pair || (status.pointer("/gpu_point/m5/phase").and_then(Value::as_str) == Some("ready")
+            && status.pointer("/gpu_point/m5/height").and_then(Value::as_u64) == Some(height)
+            && status.pointer("/gpu_point/m5/verified_height").and_then(Value::as_u64)
+                .is_some_and(|v| v >= height && Some(v) == status.pointer("/gpu_point/selected_height").and_then(Value::as_u64))))
+}
+
 fn hex_digest(text: &str) -> bool {
     text.len() == 64
         && text
@@ -207,6 +222,14 @@ impl Host {
         {
             return Err(bad_params("select a destination"));
         }
+        let pair = p.kernel_path.is_some();
+        if let Some(path) = &p.kernel_path {
+            if p.expected_height.is_none() || !path.is_absolute() || path == file
+                || path.file_name().is_none() || path.parent() != file.parent()
+            {
+                return Err(bad_params("choose two different files in the same directory"));
+            }
+        }
         let offered = self
             .checkpoint_live(json!({"action":"status"}))
             .map_err(|_| fail(-32033, "checkpoint_export_unavailable", ""))?;
@@ -216,14 +239,28 @@ impl Host {
         ) {
             return Err(fail(-32033, "checkpoint_export_unavailable", ""));
         }
+        let mut request = json!({"action":"export","file_path":file});
+        if let Some(height) = p.expected_height {
+            if !receipt_offer(&offered, height, pair) {
+                return Err(fail(-32033, "checkpoint_export_unavailable", ""));
+            }
+            request["expected_height"] = json!(height);
+            if let Some(kernel) = &p.kernel_path {
+                request["kernel_path"] = json!(kernel);
+            }
+        }
         let refused = || fail(-32033, "checkpoint_export_refused", "");
         let out = self
-            .checkpoint_live(json!({"action":"export","file_path":file}))
+            .checkpoint_live(request)
             .map_err(|_| refused())?;
         let kind = out
             .get("kind")
             .and_then(Value::as_str)
-            .filter(|k| matches!(*k, "sampled" | "extended" | "gspoint"))
+            .filter(|k| match (p.expected_height, pair) {
+                (Some(_), true) => *k == "gspair",
+                (Some(_), false) => *k == "gspoint",
+                (None, _) => matches!(*k, "sampled" | "extended" | "gspoint"),
+            })
             .ok_or_else(refused)?;
         let height = out
             .get("height")
@@ -234,16 +271,31 @@ impl Host {
             .and_then(Value::as_str)
             .filter(|hash| hex_digest(hash))
             .ok_or_else(refused)?;
+        if let Some(expected) = p.expected_height {
+            let published = |field: &str, path: &Path| {
+                out.get(field).and_then(Value::as_u64).is_some_and(|bytes| bytes != 0
+                    && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == bytes))
+            };
+            if height != expected || !published("bytes", file)
+                || p.kernel_path.as_ref().is_some_and(|path| !published("kernel_bytes", path))
+            {
+                return Err(refused());
+            }
+        }
         // 0.5.2: a ZeroRisk point is a receipt, not a sample: it has no count
         let samples = match kind {
-            "gspoint" => 0,
+            "gspoint" | "gspair" => 0,
             _ => out
                 .get("samples")
                 .and_then(Value::as_u64)
                 .filter(|n| *n > 0)
                 .ok_or_else(refused)?,
         };
-        Ok(json!({"exported":true,"height":height,"hash":hash,"samples":samples,"kind":kind}))
+        let mut result = json!({"exported":true,"height":height,"hash":hash,"samples":samples,"kind":kind});
+        if matches!(kind, "gspoint" | "gspair") {
+            result["m3_only"] = json!(kind == "gspoint");
+        }
+        Ok(result)
     }
 
     pub(super) fn decline_genesis_transfer(&self) -> Result<Value, HostFail> {
@@ -260,5 +312,26 @@ impl Host {
             return Err(refused());
         }
         Ok(json!({"declined":true}))
+    }
+}
+
+#[cfg(test)]
+mod receipt_tests {
+    use super::*;
+
+    #[test]
+    fn stale_or_legacy_offers_do_not_authorize_a_pair() {
+        let offer = json!({"export_kind":"gspoint", "height":100, "gpu_point":{
+            "state":"current", "proof_height":100, "selected_height":104, "m5":{"phase":"ready","height":100,"verified_height":104}}});
+        assert!(receipt_offer(&offer, 100, true));
+        assert!(!receipt_offer(&offer, 99, true));
+        let mut changed = offer.clone();
+        changed["gpu_point"]["m5"]["height"] = json!(101);
+        assert!(!receipt_offer(&changed, 100, true));
+        changed["gpu_point"]["m5"] = Value::Null;
+        assert!(receipt_offer(&changed, 100, false));
+        assert!(!receipt_offer(&changed, 100, true));
+        changed["gpu_point"]["state"] = json!("checking");
+        assert!(!receipt_offer(&changed, 100, false));
     }
 }

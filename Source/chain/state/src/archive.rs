@@ -221,6 +221,38 @@ struct Taken {
     leaves: Vec<usize>,
 }
 
+#[cfg(feature = "testkit")]
+std::thread_local! {
+    static RETAINED: std::cell::Cell<(u64,u64)> = const { std::cell::Cell::new((0,0)) };
+}
+
+/// Counts of reused and independently reverified segments on this test thread.
+#[cfg(feature = "testkit")]
+pub fn take_retained_counts() -> (u64,u64) {
+    RETAINED.with(|cell| cell.replace((0,0)))
+}
+
+impl Taken {
+    fn is_identity(&self, hashes: usize, leaves: usize) -> bool {
+        self.hashes.iter().copied().eq(0..hashes) && self.leaves.iter().copied().eq(0..leaves)
+    }
+}
+
+#[test]
+fn output_reuse_requires_both_exact_sequences() {
+    let mut t = Taken { hashes: vec![0, 1], leaves: vec![0, 1] };
+    assert!(t.is_identity(2, 2));
+    assert!(!t.is_identity(3, 2));
+    assert!(!t.is_identity(2, 3));
+    t.leaves.reverse();
+    assert!(!t.is_identity(2, 2));
+    t.leaves.reverse();
+    t.hashes[1] = 0;
+    assert!(!t.is_identity(2, 2));
+    assert!(Taken { hashes: vec![], leaves: vec![0] }.is_identity(0, 1));
+}
+
+
 /// Keep the items at the given ascending indexes.
 fn pick<X>(all: Vec<X>, which: &[usize]) -> Vec<X> {
     let mut which = which.iter().peekable();
@@ -675,10 +707,23 @@ impl Collector {
         }
         // what is kept must pass the check by itself, or the file would
         // not be taken back
-        let kept = slim(id, hash_pos, hashes, leaf_pos, leaves, proof, &taken);
-        if !self.verifies_output(&kept) {
-            return Err(Refused::Unreadable);
-        }
+        // feed checked pair lengths and strict position order. Reuse the
+        // original authenticated parts only for both identity selections.
+        let unchanged = taken.is_identity(hash_pos.len(), leaf_pos.len());
+        #[cfg(feature = "testkit")]
+        RETAINED.with(|cell| {
+            let (whole, slimmed) = cell.get();
+            cell.set((whole + u64::from(unchanged), slimmed + u64::from(!unchanged)));
+        });
+        let kept = if unchanged {
+            Segment::from_parts(id, hash_pos, hashes, leaf_pos, leaves, proof)
+        } else {
+            let kept = slim(id, hash_pos, hashes, leaf_pos, leaves, proof, &taken);
+            if !self.verifies_output(&kept) {
+                return Err(Refused::Unreadable);
+            }
+            kept
+        };
         self.outputs = outputs;
         self.unspent.extend(found);
         self.next_output = self.next_output.saturating_add(1);

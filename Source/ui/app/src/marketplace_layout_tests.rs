@@ -626,6 +626,21 @@ fn wide_terminal_shows_an_order_before_it_is_placed_and_cancels_one(
             "75.5".to_owned()
         )),
     );
+    // A pair switch must not let a price or quantity from BTC carry over to USDT.
+    m.set_chosen(ExchangeQuote {
+        market: "GRIN-USDT".into(),
+        asset: "USDT".into(),
+        ..ExchangeQuote::default()
+    });
+    slint::platform::update_timers_and_animations();
+    paint();
+    let sell = button(&app, "Sell GRIN")?;
+    assert_eq!(sell.accessible_enabled(), Some(false));
+    assert_eq!(fields("Limit price, USDT").get(1).ok_or("new price")?.accessible_value().as_deref(), Some(""));
+    assert_eq!(fields("Quantity, GRIN").get(1).ok_or("new quantity")?.accessible_value().as_deref(), Some(""));
+    sample_book(&m);
+    slint::platform::update_timers_and_animations();
+    paint();
     // nothing is placed until the owner has read the checked order
     assert!(button(&app, "Place the order").is_err());
     m.set_has_draft(true);

@@ -9,6 +9,7 @@ const WINDOW: Duration = Duration::from_secs(60);
 pub(super) struct Meter {
     pub(super) since: Instant,
     pub(super) ping: Option<Instant>,
+    pub(super) headers: crate::schedule::quality::Quality,
     responses: VecDeque<(Instant, u64)>,
     active: VecDeque<Instant>,
     sample: Instant,
@@ -19,6 +20,7 @@ impl Meter {
         Self {
             since: now,
             ping: None,
+            headers: Default::default(),
             responses: Default::default(),
             active: Default::default(),
             sample: now,
@@ -31,7 +33,7 @@ impl Meter {
         if let Some(sent) = self.ping.take() {
             let elapsed = now.saturating_duration_since(sent);
             if elapsed <= PING_EVERY {
-                self.responses.push_back((now, elapsed.as_millis() as u64));
+                self.responses.push_back((now, u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)));
             }
         }
     }
@@ -67,7 +69,7 @@ impl Meter {
         }
         // Require sustained demand, not just low traffic. Discovery, header
         // probes, quiet tip followers and local disk waits are not downloads.
-        if downloading && self.active.len() >= 40 && rate < limits.kib * 1024 {
+        if downloading && self.active.len() >= 40 && rate < limits.kib.saturating_mul(1024) {
             return "rate";
         }
         if downloading {
@@ -84,8 +86,16 @@ struct Limits {
     delay: u64,
 }
 
+impl Swap {
+    // Only a category and a cause, never an address or a payment.
+    pub(super) fn recovered(&mut self, work: &'static str, reason: &'static str) {
+        self.recovery = Some((work, reason));
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Swap {
+    recovery: Option<(&'static str, &'static str)>,
     waiting: VecDeque<(SocketAddr, Instant)>,
     expires: Option<Instant>,
     pending: Option<(SocketAddr, Instant, SocketAddr)>,
@@ -103,7 +113,7 @@ impl Link {
         let tracker = self.peer.tracker();
         let down = tracker.received_bytes.read().bytes_per_min();
         let up = tracker.sent_bytes.read().bytes_per_min();
-        (down / secs, up / secs, down, up, secs)
+        (down.checked_div(secs).unwrap_or_default(), up.checked_div(secs).unwrap_or_default(), down, up, secs)
     }
 }
 
@@ -130,7 +140,7 @@ impl Node {
         let connected = self.links.iter().filter(|l| l.peer.is_connected()).count();
         let candidates = self.candidates.iter().filter(|c| !c.dropped);
         let pending = candidates.clone().filter(|c| c.state == Try::Pending).count();
-        let known = candidates.count().max(connected + pending);
+        let known = candidates.count().max(connected.saturating_add(pending));
         let last_failure = if connected > 0 {
             None
         } else if known == 0 && self.discovery.pending == 0 && !self.discovery.names.is_empty()
@@ -141,15 +151,17 @@ impl Node {
             self.last_failure.as_deref().map(failure_code)
         };
         let mut summary = json!({"connected":connected,"known":known,"pending":pending,
-            "resolving":self.discovery.pending,"tor":self.route.is_tor(),"last_failure":last_failure});
+            "resolving":self.discovery.pending,"tor":self.route.is_tor(),"last_failure":last_failure,
+            "survey": self.peer_survey_status()});
         if reveal {
             let mut addresses: Vec<_> = self.links.iter().filter(|l| l.peer.is_connected())
                 .map(|l| self.peer_address(l.addr)).take(64).collect();
             addresses.sort_unstable();
-            summary["addresses"] = json!(addresses);
+            let Some(fields) = summary.as_object_mut() else { return summary };
+            fields.insert("addresses".into(), json!(addresses));
             if last_failure.is_some_and(|reason| reason != "dns") {
                 if let Some(addr) = self.last_failed_addr {
-                    summary["failed_address"] = json!(self.peer_address(addr));
+                    fields.insert("failed_address".into(), json!(self.peer_address(addr)));
                 }
             }
         }
@@ -186,8 +198,11 @@ impl Node {
 
     pub(super) fn observe_peers(&mut self, now: Instant) {
         for i in 0..self.links.len() {
-            let active = self.downloading(self.links[i].addr);
-            self.links[i].meter.observe(now, active);
+            let Some(link) = self.links.get(i) else { break };
+            let active = self.downloading(link.addr);
+            if let Some(link) = self.links.get_mut(i) {
+                link.meter.observe(now, active);
+            }
         }
         if self.peer_swap.expires.is_some_and(|end| now >= end) {
             self.peer_swap.waiting.clear();
@@ -267,7 +282,7 @@ impl Node {
             || work < self.our_work()
             || self.fork_probe.is_some()
             || self.transfer_run.is_some()
-            || !self.outbox.is_empty()
+            || self.outbox.waiting()
             || !self
                 .control_links()
                 .any(|l| l.addr != old && l.peer.is_connected())
@@ -326,7 +341,7 @@ impl Node {
             };
             let onion = self.onion(link.addr);
             let address = if !reveal {
-                format!("#{}", index + 1)
+                format!("#{}", index.saturating_add(1))
             } else {
                 self.peer_address(link.addr)
             };
@@ -347,9 +362,27 @@ impl Node {
         let rejected = onions.clone().filter(|c| c.dropped).count();
         let discovery = self.peer_discovery(reveal);
         let connected = rows.iter().filter(|row| row["onion"] == true).count();
+        let work = if self.history_kernels.active(now) {
+            "m5"
+        } else if self.fetch.as_ref().is_some_and(|f| !f.complete()) || self.rolling.is_some() || self.old.wanted(now) {
+            "pibd"
+        } else if self.follow.as_ref().is_some_and(|f| f.header().height < self.chain.tip().height) {
+            "blocks"
+        } else if self.asked.iter().any(|request| !request.superseded) {
+            "headers"
+        } else {
+            "idle"
+        };
+        let eligible = self.links.iter().filter(|l| l.peer.is_connected() && match work {
+            "idle" => false,
+            "headers" => !l.bulk_only && l.rest_until <= now && l.work > self.our_work()
+                && !self.transfer_run.as_ref().is_some_and(|r| r.uses(l.addr)),
+            _ => l.pibd,
+        }).count();
         let swap = &mut self.peer_swap;
         if replace && swap.waiting.is_empty() && swap.pending.is_none() {
             *swap = Swap {
+                recovery: swap.recovery,
                 requested: waiting.len(),
                 expires: Some(later(now, Duration::from_secs(60))),
                 waiting,
@@ -357,10 +390,11 @@ impl Node {
                 ..Default::default()
             };
         }
+        let (recovery, reason) = swap.recovery.unwrap_or(("none", "none"));
         Ok(
-            json!({"rows":rows,"peer_discovery":discovery,"tor":self.route.is_tor(),"stem":stem,"fluff":fluff,
+            json!({"work":work,"eligible":eligible,"recovery":recovery,"reason":reason,"rows":rows,"peer_discovery":discovery,"tor":self.route.is_tor(),"stem":stem,"fluff":fluff,
             "onions":configured,"onion_live":connected,"onion_rejected":rejected,"requested":swap.requested,"done":swap.done,
-            "pending":swap.waiting.len()+usize::from(swap.pending.is_some())})
+            "pending":swap.waiting.len().saturating_add(usize::from(swap.pending.is_some()))})
             .to_string(),
         )
     }

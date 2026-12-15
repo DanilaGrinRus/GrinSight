@@ -14,7 +14,7 @@ import { Welcome, WelcomeSheet } from "welcome.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { Marketplace, BackupStatus, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns, Switch } from "setting-rows.slint";
@@ -47,6 +47,9 @@ export component SyncSheet inherits Sheet {
     in property <bool> checkpoint-export-success;
     callback delete-previous-chain();
     callback export-previous-chain-checkpoint();
+    in property <bool> zerorisk-available;
+    in property <bool> zerorisk-pair;
+    callback export-zerorisk(bool);
     property <bool> confirm-delete: false;
     property <bool> raw: false;
     title: @tr("Details");
@@ -80,6 +83,19 @@ export component SyncSheet inherits Sheet {
             color: r.tone == 2 ? Theme.warn : r.tone == 1 ? Theme.text : Theme.muted;
             font-size: 14px;
             wrap: word-wrap;
+        }
+    }
+    if root.zerorisk-available: VerticalLayout {
+        spacing: 8px;
+        if root.zerorisk-pair: Btn {
+            text: @tr("Save M3 and M5 as two files");
+            wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
+            clicked => { root.export-zerorisk(true); }
+        }
+        Btn {
+            text: @tr("Save M3 only (headers)");
+            wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
+            clicked => { root.export-zerorisk(false); }
         }
     }
     if root.previous-chain != "": Rectangle { height: 1px; background: Theme.line; }
@@ -269,6 +285,11 @@ export component SettingsSheet inherits Sheet {
     property <string> book-text;
     property <bool> backup-asking;
     property <bool> backup-leaving;
+    property <bool> backup-ready: Marketplace.backup-available;
+    changed backup-ready => {
+        root.backup-asking = false;
+        root.backup-leaving = false;
+    }
     property <int> confirmation: 0;
     property <bool> available: root.file-action == 0 && !root.submitting && !root.search-submitting && root.confirmation == 0;
     in property <bool> show-payments;
@@ -504,7 +525,7 @@ export component SettingsSheet inherits Sheet {
                         clicked => { root.bridges(); }
                     }
                 }
-                if ConnectionCheck.available && ConnectionCheck.error != "": Text { text: ConnectionCheck.error; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+                if ConnectionCheck.available && ConnectionCheck.failed(""): Text { text: ConnectionCheck.error; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
                 RowGroup {
                     caption: "Nostr";
                     LinkRow {
@@ -628,7 +649,8 @@ export component SettingsSheet inherits Sheet {
                 if Files.export-kind == "book" && Files.export-note != "": Text { text: Files.export-note; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
                 if root.book-note != "": Text { text: root.book-note; color: root.book-good ? Theme.accent : Theme.warn; font-size: 13px; wrap: word-wrap; }
                 // 0.5.2B: a sealed copy of the cards on Nostr, which the words bring back
-                if Marketplace.backup-available: RowGroup {
+                if root.live && !root.backup-ready: BackupStatus { }
+                if root.backup-ready: RowGroup {
                     caption: @tr("A copy on Nostr");
                     SwitchRow {
                         sign: RowSigns.cloud;

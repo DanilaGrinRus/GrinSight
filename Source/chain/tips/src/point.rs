@@ -98,8 +98,7 @@ pub fn ask_all(asker: &Asker, sources: &[Source], asked: Asked, within: Duration
         let tell = tell.clone();
         let asker = asker.clone();
         thread::spawn(move || {
-            let addresses = crate::ask::addresses(&source);
-            let _ = tell.send((index, asker.ask_header_at(&source, &addresses, asked.height, within)));
+            let _ = tell.send((index, asker.ask_header(&source, asked.height, within)));
         });
     }
     drop(tell);

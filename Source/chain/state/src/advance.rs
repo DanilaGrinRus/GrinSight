@@ -15,9 +15,9 @@
 //! program's own file was checked then; whatever happened to the file
 //! since, the roots tell.
 //!
-//! What is not checked, because the state collected at the archive header
-//! does not hold it: that the outputs unspent at the archive header add up
-//! to the kernels before it. A coinbase spend requires a known maturity
+//! Global sums require the separate authenticated kernel boundary.
+//! Until that boundary is available the state is provisional.
+//! A coinbase spend requires a known maturity
 //! boundary from the verified headers.
 use crate::archive::State;
 use crate::chunks::Chunks;
@@ -60,6 +60,8 @@ pub enum Rejected {
     Duplicate,
     /// The contents do not give the roots the header commits to.
     Roots,
+    /// The raw global commitments no longer balance under this header.
+    Sums,
     /// A count or position beyond what this program handles.
     Range,
 }
@@ -111,6 +113,7 @@ pub struct Unspent {
 /// kept - it is megabytes, and there is a record like this for every block
 /// since the archive header; it is rebuilt from the bitmap instead.
 struct Undo {
+    audit: Option<crate::tally::Cursor>,
     header: BlockHeader,
     outputs: Builder,
     rangeproofs: Builder,
@@ -121,6 +124,7 @@ struct Undo {
 
 /// The state after some block, with the way back to the archive header.
 pub struct Live {
+    audit: Option<crate::tally::Cursor>,
     header: BlockHeader,
     /// The bitmap's accumulator, rehashed only where a block changes it.
     accumulator: Chunks,
@@ -172,6 +176,7 @@ impl Live {
             return None;
         }
         Some(Live {
+            audit: None,
             header: state.header,
             accumulator,
             bitmap,
@@ -181,6 +186,41 @@ impl Live {
             kernels: state.kernels,
             undo: VecDeque::new(),
         })
+    }
+
+    /// Global sums, only when verified for this exact header.
+    pub fn tally(&self) -> Option<&crate::tally::Verified> {
+        self.audit.as_ref()?.checked()
+    }
+
+    /// Source used to extend this snapshot. Includes a partial bridge to M5,
+    /// so this identity is for retry control only. Only tally() attests sums.
+    pub fn sum_basis(&self) -> Option<&crate::tally::Basis> {
+        self.audit.as_ref().map(|cursor| cursor.at().0)
+    }
+
+    /// Previously verified raw sums for a replacement archive on this branch.
+    pub fn tally_at(&self, height:u64) -> Option<&crate::tally::Verified>{
+        let depth=usize::try_from(self.header.height.checked_sub(height)?).ok()?;
+        if depth==0{return self.tally()}
+        let entry=self.undo.get(self.undo.len().checked_sub(depth)?)?;
+        let checked=entry.audit.as_ref()?.checked()?;
+        (checked.header()==&entry.header && entry.header.height==height).then_some(checked)
+    }
+
+    pub(crate) fn associate(&mut self, cursor:&crate::tally::Cursor)->Result<(),crate::tally::Failure>{
+        use crate::tally::Failure;
+        let h=cursor.at().1;
+        let depth=usize::try_from(self.header.height.checked_sub(h.height).ok_or(Failure::Branch)?).map_err(|_|Failure::Size)?;
+        if depth==0 {
+            if *h!=self.header{return Err(Failure::Branch)}
+            self.audit=Some(cursor.clone());
+        } else if let Some(index)=self.undo.len().checked_sub(depth) {
+            let item=self.undo.get_mut(index).ok_or(Failure::Size)?;
+            if *h!=item.header{return Err(Failure::Branch)}
+            item.audit=Some(cursor.clone());
+        }
+        Ok(())
     }
 
     /// The header the state is at.
@@ -340,6 +380,9 @@ impl Live {
             // chunks then costs time, never a valid block.
             accumulator = self.by_the_node(&touched, &bitmap, leaves).filter(fits).ok_or(Rejected::Roots)?;
         }
+        // The candidate does not replace the last snapshot on any failure.
+        let audit = self.audit.as_ref().map(|c| c.next(block)).transpose()
+            .map_err(|_| Rejected::Sums)?;
         // everything fits: the state moves
         let applied = Applied {
             spent: spent.len(),
@@ -352,6 +395,7 @@ impl Live {
             self.unspent.insert(*commitment, *unspent);
         }
         self.undo.push_back(Undo {
+            audit: std::mem::replace(&mut self.audit, audit),
             header: std::mem::replace(&mut self.header, verified.clone()),
             outputs: std::mem::replace(&mut self.outputs, outputs),
             rangeproofs: std::mem::replace(&mut self.rangeproofs, rangeproofs),
@@ -405,6 +449,7 @@ impl Live {
             }
             self.unspent.insert(commitment, unspent);
         }
+        self.audit = undo.audit;
         self.header = undo.header;
         self.outputs = undo.outputs;
         self.rangeproofs = undo.rangeproofs;

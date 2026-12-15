@@ -41,8 +41,13 @@ mod bulk_discovery;
 mod onion_peers;
 #[cfg(any(target_os = "android", test))]
 mod network_return;
+mod gszkr;
 mod historical_runs;
 mod kernel_history;
+mod native_history;
+mod range_history;
+mod compact_transfer;
+mod kernel_basis;
 mod checkpoints;
 mod gpu_archive;
 mod cursor_history;
@@ -51,10 +56,12 @@ mod zerorisk;
 // 0.5.3: the methods of `Node`, by what they do; each file holds one `impl Node`.
 mod peers;
 mod peer_panel;
+mod peer_survey;
 mod handle;
 mod archive;
 mod blocks;
 mod tend;
+mod parallel_dns;
 mod report;
 pub(crate) use checkpoints::WaypointState;
 
@@ -88,6 +95,7 @@ const SILENT_AFTER_TEST_NET: Duration = Duration::from_secs(25);
 const STOOD_STILL_MS: u64 = 5_000;
 const RETRY_FIRST: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(300);
+const DNS_ROUND: Duration = Duration::from_secs(30);
 const TICK: Duration = Duration::from_millis(200);
 const REQUEST_GAP: Duration = Duration::from_millis(260);
 
@@ -235,6 +243,9 @@ pub struct View {
     /// confirmed, public nodes named this tip or one it is built on, and
     /// nothing stands against it.
     pub(crate) selected: bool,
+    /// An API-backed decision has no peer deadline. A peer-backed snapshot
+    /// must expire even when the publisher stalls on disk I/O.
+    pub(crate) peer_deadline: Option<Instant>,
     /// The public survey generation used to evaluate this view.
     pub(crate) generation: u64,
     /// Evidence for the time, to be rechecked when a reader uses this view.
@@ -269,7 +280,8 @@ impl View {
     fn selection_at(&self, now: Instant, clock_ms: u64) -> (bool, Option<u64>) {
         let seconds = self.clock.and_then(|time| time.at(now, clock_ms))
             .and_then(|(low, _)| low.checked_div(1_000));
-        (self.selected && !self.waypoint.conflict() && seconds.is_some(), seconds)
+        let fresh = self.peer_deadline.is_none_or(|end| now < end);
+        (self.selected && fresh && !self.waypoint.conflict() && seconds.is_some(), seconds)
     }
 }
 
@@ -359,12 +371,15 @@ struct Candidate {
     wait: Duration,
     dropped: bool,
     last_named: Instant,
+    // Persist only the last DNS/configured-source observation, never a
+    // heartbeat from the cached address itself.
+    named_unix: u64,
     dialing_since: Option<Instant>,
 }
 
 impl Candidate {
     fn new(addr: SocketAddr, bulk_only: bool, now: Instant) -> Self {
-        Self { onion: None, addr, bulk_only, state: Try::Idle, next_try: now, next_fork_probe: now, wait: RETRY_FIRST, dropped: false, last_named: now, dialing_since: None }
+        Self { onion: None, addr, bulk_only, state: Try::Idle, next_try: now, next_fork_probe: now, wait: RETRY_FIRST, dropped: false, last_named: now, named_unix: unix_now(), dialing_since: None }
     }
 }
 
@@ -392,6 +407,12 @@ impl Names {
     }
 
     fn lookup_if_needed(&mut self, now: Instant, connected: bool, start: impl FnOnce(Vec<String>, Option<u16>, Arc<()>) -> bool) {
+        // Native resolution cannot be cancelled. Expire the generation,
+        // not its worker slots. A late answer must not fill the new pool.
+        if self.pending != 0 && now >= self.retry_at {
+            self.dns_origin = Arc::new(());
+            self.pending = 0;
+        }
         // Even a full cache needs one fresh lookup on each network.
         if connected && !self.refresh_due {
             self.delay = RETRY_FIRST;
@@ -404,6 +425,7 @@ impl Names {
         if start(self.names.clone(), self.port, self.dns_origin.clone()) {
             self.refresh_due = false;
             self.pending = self.names.len();
+            self.retry_at = later(now, DNS_ROUND);
         } else {
             self.back_off(now);
         }
@@ -420,6 +442,7 @@ impl Names {
                 // established or pending data-only connection.
                 if known.dropped { continue; }
                 known.last_named = now;
+                    known.named_unix = unix_now();
                 if !known.bulk_only || known.state != Try::Idle { continue; }
             }
             if candidates.iter().filter(|c| !c.bulk_only).count() >= MAX_CANDIDATES {
@@ -450,6 +473,7 @@ impl Names {
 }
 
 struct Link {
+    survey_lane: peer_survey::HeaderLane,
     bulk_only: bool,
     meter: peer_panel::Meter,
     discovery_ticket: Arc<AtomicBool>,
@@ -551,10 +575,14 @@ struct Node {
     // One reference per live dial worker, even if its list entry was removed.
     onion_dials: Arc<()>,
     peer_swap: peer_panel::Swap,
+    points: gszkr::Session,
     opened_headers: fly_chain_headers::chain::Opened,
     gpu_point: zerorisk::GpuPoint,
+    kernel_stage: kernel_basis::StageLog,
     phases: phases::Phases,
     stages: stages::Stages,
+    /// Same view read by the wallet status port, including between event batches.
+    published: SharedView,
     /// Optional transfer migration has its own progress writer.
     transfer_view: SharedView,
     /// Profile root, also used when a local genesis tail has its own cache.
@@ -592,9 +620,11 @@ struct Node {
     links: Vec<Link>,
     asked: Vec<Pending>,
     transfer_run: Option<historical_runs::TransferRun>,
+    overlap: historical_runs::Overlap,
     history_rates: crate::bootstrap::peers::Rates,
     retry_transfer: bool,
     discovery: Names,
+    peer_survey: peer_survey::Survey,
     bulk_discovery_at: Option<Instant>,
     extra_dial_after: Instant,
     #[cfg(target_os = "android")]
@@ -638,6 +668,8 @@ struct Node {
     rotation_note: Option<String>,
     /// The outputs older than the blocks, for a wallet that asks.
     old: Old,
+    ranges: range_history::Ranges,
+    compact: compact_transfer::Session,
     history_kernels: kernel_history::HistoryKernels,
     /// The block a wallet last named as the one it knew its outputs up
     /// to, with the number of leaves of the output MMR after it.
@@ -650,6 +682,7 @@ struct Node {
     waiting_segments: Arc<AtomicUsize>,
     /// Whether the tip is called selected, and the asking behind that.
     accept: Accept,
+    independent: crate::independent::Clock,
     /// The last headers of the verified chain, for the asking.
     history: History,
 }
@@ -829,7 +862,7 @@ pub fn run(
     // Owner-configured onion peers can supply data, never votes.
     let mut retired = onion_peers::initial(&configured, settings.net, settings.route.is_tor());
     while !stop.load(Ordering::Relaxed) {
-        let Some((peer, exclusions)) = run_generation(settings.clone(), view.clone(), stop.clone(), events.clone(), &inbox, retired) else {
+        let Some((peer, exclusions)) = run_generation(settings.clone(), view.clone(), stop.clone(), events.clone(), &inbox, retired, configured.is_empty()) else {
             return;
         };
         // Prefer the challenger but preserve names. A transient DNS outage
@@ -888,6 +921,7 @@ fn run_generation(
     events: SyncSender<Event>,
     inbox: &Receiver<Event>,
     retired: Vec<Candidate>,
+    automatic: bool,
 ) -> Option<(SocketAddr, Vec<Candidate>)> {
     let phase_start = Instant::now();
     let net = settings.net;
@@ -945,7 +979,7 @@ fn run_generation(
     let handoff = if settings.point.autonomous() {
         let dir = settings.data_dir.clone();
         let peers = settings.peers.clone();
-        let excluded = retired.iter().filter(|c| c.onion.is_none()).map(|c| c.addr).collect();
+        let excluded = retired.iter().filter(|c| c.onion.is_none()).map(|c| c.addr).collect::<std::collections::BTreeSet<_>>();
         let route = settings.route.clone();
         let (worker_view, cancel) = (view.clone(), stop.clone());
         let (result, completed) = std::sync::mpsc::sync_channel(1);
@@ -1052,7 +1086,11 @@ fn run_generation(
     let (names, default_port) = seed_names(net, &settings.peers);
     let handshake = Arc::new(crate::handshake(genesis));
     let tor_off = Arc::new(AtomicBool::new(settings.tor_off));
-    let book = book::Book::open(&cache, net, settings.route.is_tor(), &names, Instant::now());
+    let book = book::Book::open_scope(
+        &cache, net, settings.route.is_tor(), &names,
+        automatic || (cfg!(feature = "test-net") && net == Net::Automated),
+        Instant::now(),
+    );
     let mut retired = retired;
     book.warm(&mut retired, Instant::now());
     let discovery = Names::new(names, default_port, Instant::now());
@@ -1068,7 +1106,7 @@ fn run_generation(
                 dial: if settings.route.is_tor() {
                     crate::send::Dial::Routed(settings.route.clone())
                 } else {
-                    crate::send::Dial::of(settings.data_dir.clone(), settings.tor_bridges.clone(), false)
+                    crate::send::Dial::of(net, settings.data_dir.clone(), settings.tor_bridges.clone(), false)
                 },
                 off: tor_off.clone(),
                 sources,
@@ -1097,10 +1135,13 @@ fn run_generation(
     let mut node = Node {
         onion_dials: Arc::new(()),
         peer_swap: Default::default(),
+        points: gszkr::Session::new(&cache, net),
         opened_headers: opened,
         gpu_point,
+        kernel_stage: kernel_basis::StageLog::default(),
         phases: phases::Phases::new(phase_start),
         stages: stages::Stages::new(phase_start),
+        published: Arc::clone(&view),
         transfer_view,
         profile_root: settings.data_dir.clone(),
         retired_points: settings.retired_points,
@@ -1126,9 +1167,11 @@ fn run_generation(
         links: Vec::new(),
         asked: Vec::with_capacity(2),
         transfer_run: None,
+        overlap: historical_runs::Overlap::default(),
         history_rates: crate::bootstrap::peers::Rates::default(),
         retry_transfer: false,
         discovery,
+        peer_survey: peer_survey::Survey::default(),
         bulk_discovery_at: None,
         extra_dial_after: Instant::now(),
         #[cfg(target_os = "android")]
@@ -1163,6 +1206,8 @@ fn run_generation(
         blocks_retry: None,
         rotation_note: None,
         old: Old::for_profile(&cache),
+        ranges: range_history::Ranges::for_node(&cache, net),
+        compact: compact_transfer::Session::new(&cache),
         history_kernels: kernel_history::HistoryKernels::new(&cache),
         old_since: None,
         // with Tor switched off the direct way is the only one, and the user chose it
@@ -1174,6 +1219,7 @@ fn run_generation(
         watch,
         waiting_segments,
         events: events.clone(),
+        independent: crate::independent::Clock::default(),
         accept: Accept::open(settings.tips, &cache),
         history: History::default(),
     };
@@ -1181,7 +1227,7 @@ fn run_generation(
     node.stages.point_opened(Instant::now());
     node.gpu_point.advance(&node.chain, clock_ms() / 1000);
     node.refresh_waypoint();
-    node.publish(&view);
+    node.publish();
     // What earlier runs left - the state, the blocks - is taken up before
     // any node is looked for. Applying the blocks again can take a minute,
     // and this thread does nothing else meanwhile: a node connected during
@@ -1189,7 +1235,7 @@ fn run_generation(
     let now = Instant::now();
     node.tend_state(now);
     node.tend_blocks(now);
-    node.publish(&view);
+    node.publish();
     node.discover(Instant::now());
     node.connect_available(Instant::now());
     let mut last_round = now;
@@ -1209,7 +1255,7 @@ fn run_generation(
         }
         last_service = service_at;
         match received {
-            Ok(event) => node.handle(event, &view),
+            Ok(event) => node.handle(event),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
@@ -1219,9 +1265,12 @@ fn run_generation(
                 break;
             }
             let Ok(event) = inbox.try_recv() else { break };
-            node.handle(event, &view);
+            node.handle(event);
         }
-        node.tend_switch(Instant::now());
+        let retry_at = Instant::now();
+        if node.switch_retry.is_some() {
+            node.update_headers(|node| node.tend_switch(retry_at));
+        }
         let switched = node.switched_from.take();
         if std::mem::take(&mut node.retry_transfer) {
             if let Some(history) = autonomous.as_mut() {
@@ -1232,7 +1281,10 @@ fn run_generation(
             let challenge_source = if store.still_on(&node.chain) {
                 node.recovery
             } else {
-                let source = switched.or(node.recovery).or_else(|| node.links.first().map(|l| (l.addr, node.our_work())));
+                // This socket becomes an explicit seed in challenge_peers.
+                // A data-only link must never inherit that authority.
+                let source = switched.or(node.recovery)
+                    .or_else(|| node.control_links().next().map(|l| (l.addr, node.our_work())));
                 if source.is_none() {
                     *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
                         failed: Some("local checkpoint requires branch verification".into()),
@@ -1253,7 +1305,7 @@ fn run_generation(
                     challenge_retry = Some((later(now, delay), delay));
                     last_round = now;
                     node.file_trouble = true;
-                    node.publish(&view);
+                    node.publish();
                     continue;
                 }
                 *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
@@ -1289,6 +1341,7 @@ fn run_generation(
         last_round = Instant::now();
         node.keep_house(last_round);
         if let Some(store) = autonomous.as_mut().filter(|_| !node.chain.switch_pending()
+            && node.gpu_point.ready_for(&node.chain)
             && matches!(node.cached_archive, CachedArchive::Checked | CachedArchive::OtherBranch)
             && rotation_retry.is_none_or(|(next, _)| last_round >= next)) {
             let applied = node.follow.as_ref().map(|follow| follow.header().height)
@@ -1312,7 +1365,7 @@ fn run_generation(
                 }
             }
         }
-        node.publish(&view);
+        node.publish();
     }
     drop(node.sender.take());
     for link in &node.links {
@@ -1421,11 +1474,10 @@ mod tests {
             assert_eq!(port, Some(3414));
             true
         });
-        // Neither name resolved. Even if the resolver runs slowly, it
-        // finishes the first batch before another is allowed to start.
+        // A slow round is not duplicated while its budget remains.
         let origin = discovery.dns_origin.clone();
         discovery.answered(&origin, Vec::new(), &mut candidates, now);
-        let later = now + RETRY_MAX;
+        let later = now + DNS_ROUND - Duration::from_millis(1);
         discovery.lookup_if_needed(later, false, |_, _, _| unreachable!());
         discovery.answered(&origin, Vec::new(), &mut candidates, later);
         assert!(candidates.is_empty());
@@ -1449,6 +1501,45 @@ mod tests {
         // poll DNS again after the retry interval.
         discovery.lookup_if_needed(retry + RETRY_MAX, true, |_, _, _| unreachable!());
         assert_eq!(discovery.pending, 0);
+    }
+
+    #[test]
+    fn stalled_resolver_cannot_block_other_names_or_refresh_after_expiry() {
+        let now = Instant::now();
+        let mut names = Names::new(vec!["one".into(), "two".into()], Some(3414), now);
+        names.lookup_if_needed(now, false, |_, _, _| true);
+        let old = names.dns_origin.clone();
+        let mut candidates = Vec::new();
+        names.answered(&old, vec![], &mut candidates, now);
+        let deadline = now + DNS_ROUND;
+        names.lookup_if_needed(deadline, false, |_, _, _| true);
+        assert_eq!(names.pending, 2);
+        let addr = SocketAddr::from(([127, 0, 0, 1], 3414));
+        names.answered(&old, vec![addr], &mut candidates, deadline);
+        assert!(candidates.is_empty());
+        let current = names.dns_origin.clone();
+        names.answered(&current, vec![addr], &mut candidates, deadline);
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(names.pending, 1);
+    }
+
+    #[test]
+    fn stalled_publisher_cannot_extend_peer_evidence_with_a_valid_clock() {
+        use fly_chain_tips::time::Time;
+        let at = Instant::now();
+        let ms = 1_000_000;
+        let end = at + Duration::from_secs(90);
+        let mut view = View {
+            selected: true,
+            clock: Some(Time { low_ms: ms, high_ms: ms, at }),
+            peer_deadline: Some(end),
+            ..View::default()
+        };
+        assert!(view.selection_at(at, ms).0);
+        let (selected, time) = view.selection_at(end, ms + 90_000);
+        assert!(!selected && time.is_some());
+        view.peer_deadline = None;
+        assert!(view.selection_at(end, ms + 90_000).0);
     }
 
     #[test]

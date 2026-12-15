@@ -1,8 +1,10 @@
-//! Select or save one public checkpoint with a native Windows dialog. Keep the picker
-//! separate from the host request: a lock ends the UI session while a picker
-//! is open, just as it does while waiting for any other callback.
+//! ZeroRisk proof status and public exports. The older preserved-chain
+//! checkpoint still uses the Windows picker. Locking the wallet invalidates
+//! session-specific callbacks regardless of the export mechanism.
 use super::*;
 
+mod coverage;
+pub(super) mod receipts;
 mod summary;
 pub(crate) use summary::{show_status, Summary};
 use summary::Kind;
@@ -221,6 +223,7 @@ fn wire_retired_notice(app: &App) {
 
 pub(super) fn wire(app: &App) {
     wire_retired_notice(app);
+    receipts::wire(app);
     let weak = app.as_weak();
     app.on_remove_waypoint(move || {
         let Some(app) = weak.upgrade() else { return };

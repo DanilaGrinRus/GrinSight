@@ -2,6 +2,8 @@
 //! the layer says what comes next.
 #[path = "../../../test-support/checked.rs"]
 mod checked;
+#[path = "../../wallet/tests/support/v1_archive.rs"]
+mod v1_archive;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
 
 use fly_paycore_bridge::chain_port::{BlockFacts, ChainFeed, OldOutputs, OutputFact, Step, Tip, Unknown};
@@ -21,7 +23,7 @@ use std::time::Duration;
 
 const GRIN: u64 = 1_000_000_000;
 
-struct Net;
+struct Net(Option<Tip>);
 impl Broadcaster for Net {
     fn post_tx(&mut self, _tx: &[u8]) -> Broadcast {
         Broadcast::Unknown
@@ -33,6 +35,15 @@ impl Clock for Net {
     }
 }
 impl ChainView for Net {
+    fn payment_basis(&self) -> fly_paycore_bridge::ports::PaymentBasis {
+        fly_paycore_bridge::ports::PaymentBasis {
+            state: if self.0.is_some() { ChainState::AtTip } else { ChainState::Unknown },
+            selected: self.0.map(|t| (t.height, t.hash)),
+            confirmed_time: self.0.map(|_| 1_000),
+            k_conf: self.k_conf(),
+            signing_block: None,
+        }
+    }
     fn chain_state(&self) -> ChainState {
         ChainState::AtTip
     }
@@ -57,6 +68,8 @@ struct Mem {
     forced: Option<Step>,
     /// The old outputs that are unspent, four positions to a piece.
     old: Vec<OutputFact>,
+    /// The wire payload checked independently by the fly-chain producer test.
+    archive_frame: Option<Vec<u8>>,
     old_pieces: u64,
     old_dark: bool,
     cleanup_requests: Vec<String>,
@@ -138,6 +151,9 @@ impl ChainFeed for Shared {
     fn old_outputs(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
         let mut m = self.0.borrow_mut();
         m.old_asked.push(piece);
+        if let Some(bytes) = &m.archive_frame {
+            return fly_paycore_chain_pipe::wire::decode_old(bytes, piece, false).ok_or(Unknown);
+        }
         if m.old_dark || piece >= m.old_pieces || m.old_coming.is_some_and(|from| piece >= from) {
             return Err(Unknown);
         }
@@ -191,14 +207,17 @@ fn kc() -> TestResult<ExtKeychain> {
     Ok(ExtKeychain::from_seed(&[1; 32], true).checked()?)
 }
 fn wallet(with_feed: bool) -> TestResult<Wallet> {
+    wallet_at(with_feed, None)
+}
+fn wallet_at(with_feed: bool, tip: Option<Tip>) -> TestResult<Wallet> {
     global::set_local_chain_type(ChainTypes::AutomatedTesting);
     let sim = Sim::new();
     let id = Identity { network: 2, genesis: [7; 32], instance: [1; 16] };
     let core = Core::create(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id, kc()?, 0, 3).checked()?;
     let ports = Ports {
-        broadcaster: Box::new(Net),
-        clock: Box::new(Net),
-        chain: Box::new(Net),
+        broadcaster: Box::new(Net(None)),
+        clock: Box::new(Net(None)),
+        chain: Box::new(Net(tip)),
         codec: Box::new(JsonCodec),
         mailbox: None,
     };
@@ -447,6 +466,54 @@ fn a_starting_point_is_the_chain_layers_to_make() -> TestResult {
 fn search(w: &mut Wallet) -> TestResult<Value> {
     Ok(rpc(w, "paycore.search.status", json!({}))?.checked()?)
 }
+
+/// The producer checks this same byte sequence against the output of
+/// Old::ask. The real pipe decoder and Bridge consume it here.
+#[test]
+fn archive_handoff_decodes_fixed_v1_outputs_and_retries_a_cut_frame() -> TestResult {
+    use grin_core::core::transaction::{CommitWrapper, Transaction, Weighting};
+    use grin_core::ser;
+    use grin_util::ToHex;
+    let frame = v1_archive::frame();
+    let old = fly_paycore_chain_pipe::wire::decode_old(&frame, 0, false).checked()?;
+    let mut w = wallet_at(true, Some(old.at))?;
+    w.chain.borrow_mut().anchor = Some(old.at);
+    let mut cut = frame.clone();
+    cut.pop();
+    w.chain.borrow_mut().archive_frame = Some(cut);
+    rpc(&mut w, "paycore.search.start", json!({}))?.checked()?;
+    sync(&mut w)?;
+    assert_eq!(incomplete(&mut w)?, json!(true));
+    assert_eq!(search(&mut w)?.get("next"), Some(&json!(0)));
+    w.chain.borrow_mut().archive_frame = Some(frame);
+    sync(&mut w)?;
+    assert_eq!(w.chain.borrow().old_asked, vec![0, 0]);
+    assert_eq!(incomplete(&mut w)?, json!(false));
+    assert_eq!(spendable(&mut w)?, 12 * GRIN);
+    let balance = rpc(&mut w, "paycore.balance", json!({}))?.checked()?;
+    assert_eq!(balance.get("immature"), Some(&json!((60 * GRIN).to_string())));
+    assert_eq!(search(&mut w)?.get("found"), Some(&json!(3)));
+
+    // Pay ourselves using precisely the first v1 output. A pending manual
+    // rescan must stop the RPC before it consumes the quote or signs.
+    let legacy = old.outputs.first().checked()?.commit;
+    let quote = rpc(&mut w, "paycore.outputs.collect", json!({"inputs":[legacy.to_hex()], "plan":true}))?.checked()?;
+    let request = json!({"inputs":[legacy.to_hex()], "quote":quote});
+    rpc(&mut w, "paycore.search.start", json!({}))?.checked()?;
+    assert!(rpc(&mut w, "paycore.outputs.collect", request.clone())?.is_err());
+    assert_eq!(w.b.core().signatures_made(), 0);
+    sync(&mut w)?;
+    let done = rpc(&mut w, "paycore.outputs.collect", request)?.checked()?;
+    let bytes = grin_util::from_hex(done.get("tx").and_then(Value::as_str).checked()?).checked()?;
+    let tx: Transaction = ser::deserialize(&mut bytes.as_slice(), ser::ProtocolVersion::local(), ser::DeserializationMode::default()).checked()?;
+    tx.validate(Weighting::AsTransaction).checked()?;
+    let inputs: Vec<CommitWrapper> = tx.inputs().into();
+    assert_eq!(inputs.len(), 1);
+    assert_eq!(inputs.first().checked()?.commitment().0, legacy);
+    assert_eq!(w.b.core().balance().reserved, 7 * GRIN);
+    Ok(())
+}
+
 /// A chain whose wallet-to-be was paid before block 100: a 5 in the first
 /// piece and a 7 in the third, among outputs of others.
 fn with_old_outputs(w: &mut Wallet) -> TestResult {

@@ -18,10 +18,20 @@ pub(crate) fn init(path: PathBuf) {
 
 /// Leave the bytes, then the request: the activity reacts to the request.
 pub(crate) fn request(export: &crate::export::Export) -> bool {
+    request_bytes(export.name, export.mime, &export.bytes)
+}
+
+pub(crate) fn private_files() -> Option<PathBuf> {
+    PRIVATE_FILES.with(|dir| dir.get().cloned())
+}
+
+pub(crate) fn request_bytes(name: &str, mime: &str, bytes: &[u8]) -> bool {
     PRIVATE_FILES.with(|dir| {
         let Some(dir) = dir.get() else { return false };
         // A pending picker or Downloads write owns the only payload slot.
-        if ["export-result", "export-content", "export-request"]
+        // Java atomically renames content to result. Check in that order
+        // so a handoff in the middle of the checks cannot look idle.
+        if ["export-content", "export-request", "export-result"]
             .iter().any(|name| dir.join(name).try_exists().unwrap_or(true)) {
             return false;
         }
@@ -29,8 +39,8 @@ pub(crate) fn request(export: &crate::export::Export) -> bool {
             let Ok(mut file) = tempfile::NamedTempFile::new_in(dir) else { return false };
             file.write_all(bytes).is_ok() && file.persist(dir.join(name)).is_ok()
         };
-        if !staged("export-content", &export.bytes) { return false; }
-        if !staged("export-request", format!("{}\n{}\n", export.name, export.mime).as_bytes()) {
+        if !staged("export-content", bytes) { return false; }
+        if !staged("export-request", format!("{name}\n{mime}\n").as_bytes()) {
             let _ = fs::remove_file(dir.join("export-content"));
             return false;
         }
@@ -52,6 +62,6 @@ pub(crate) fn take() -> Option<String> {
             .is_some_and(|digits| (1..=19).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit())) {
             return Some(word);
         }
-        matches!(word.as_str(), "saved" | "cancelled" | "failed").then_some(word)
+        matches!(word.as_str(), "saved" | "downloaded" | "cancelled" | "failed").then_some(word)
     })
 }

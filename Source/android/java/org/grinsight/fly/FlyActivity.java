@@ -22,7 +22,7 @@ public class FlyActivity extends NativeActivity {
         contactCards = new ContactCardIntents(this);
         if (state == null) contactCards.start(getIntent());
         exports = new FileExports(this);
-        if (state == null) exports.start();
+        exports.start(state);
         // Install before NativeActivity can create a surface holding wallet words.
         // The window stays closed to screenshots unless the owner allowed them
         // and the window says nothing secret is shown (ScreenGuard).
@@ -74,13 +74,20 @@ public class FlyActivity extends NativeActivity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        exports.save(state);
+    }
+
+    @Override
     protected void onActivityResult(int request, int code, Intent data) {
         super.onActivityResult(request, code, data);
-        if (request == FileExports.REQUEST) exports.result(code, data);
+        exports.result(request, code, data);
     }
 
     @Override
     protected void onDestroy() {
+        exports.destroy();
         if (isFinishing()) contactCards.finish();
         super.onDestroy();
     }

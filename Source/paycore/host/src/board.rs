@@ -23,7 +23,12 @@ const MAX_ARCHIVE: usize = 100;
 const MAX_FAVORITES: usize = 100;
 const MAX_HIDDEN: usize = 1000;
 const MAX_MESSAGES: usize = 100;
+const MAX_RETIRED_REPLIES: usize = 4096;
 const MAX_THREADS: usize = 50;
+// Above the automatic limit each new thread needs the owner's consent.
+// Every queued sender has a reserved slot, even when all senders differ.
+const MAX_REQUESTS: usize = 64;
+const MAX_ADMITTED: usize = MAX_THREADS + MAX_REQUESTS;
 const MAX_STORE: usize = 16 * 1024 * 1024;
 const INBOX_POLL: Duration = Duration::from_secs(8);
 const FEED_POLL: Duration = Duration::from_secs(45);
@@ -46,6 +51,10 @@ struct Saved {
     own: BTreeMap<String, Own>,
     favorites: BTreeMap<String, Favorite>,
     hidden: BTreeSet<String>,
+    // The visible history already covers live IDs. Keep only IDs evicted
+    // during the relay replay window, in the same encrypted snapshot.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    retired_replies: BTreeMap<String, u64>,
     /// 0.5.2B: contacts taken from a person of the address book, by the key
     /// of the contact. Not written while empty: a file without it reads as before.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -154,9 +163,17 @@ struct Own {
     publication_token: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     publication_pending: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pending_change: Option<Edit>,
     archived: bool,
     notifications: bool,
     threads: BTreeMap<String, Vec<Chat>>,
+    // Pending replies are encrypted with the listing. Never evict an existing
+    // conversation or an unsent retry envelope to make room for a stranger.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    waiting: Vec<(String, Chat)>,
+    #[serde(default)]
+    overflow: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -193,10 +210,16 @@ fn unseen(messages: &[Chat]) -> usize {
 }
 
 impl Own {
+    fn retryable_publication(&self, time: u64) -> bool {
+        (self.publication_pending || self.view.event_id.is_empty())
+            && self.pending_change.is_none() && !self.archived && !self.view.sold
+            && self.published_at.saturating_add(fly_paycore_board_pipe::LISTING_SECS) > time
+    }
+
     /// Counted only where the owner wants to hear of replies.
     fn unseen(&self) -> usize {
         if !self.notifications { return 0; }
-        self.threads.values().map(|messages| unseen(messages)).sum()
+        self.threads.values().map(|messages| unseen(messages)).sum::<usize>().saturating_add(self.waiting.len())
     }
 }
 
@@ -267,6 +290,7 @@ pub(super) struct Service {
     relays: Vec<String>,
     file: Option<ModuleFile>,
     direct_grant: ModuleDirectGrant,
+    direct_address: ModuleDirectGrant,
     direct_only: ModuleDirectGrant,
     saved: Saved,
     damaged: bool,
@@ -300,7 +324,7 @@ pub(super) struct Service {
 // Require its signed event on the current board before automatic renewal.
 fn renewal_due(own: &BTreeMap<String, Own>, feed: &[Listing], time: u64) -> Option<String> {
     own.iter().find(|(_, entry)| entry.draft.category == fly_paycore_board_pipe::Category::People
-        && !entry.archived && !entry.publication_pending && !entry.view.event_id.is_empty()
+        && !entry.archived && !entry.publication_pending && entry.pending_change.is_none() && !entry.view.event_id.is_empty()
         && entry.view.expires_at > time && entry.view.expires_at - time < RENEW_AHEAD
         && feed.iter().any(|item| !item.others && item.id == entry.view.id
             && item.author == entry.view.author && item.event_id == entry.view.event_id
@@ -388,9 +412,30 @@ pub(super) fn tag_room(text: &str) -> String {
 }
 
 fn public_reference(raw: &str) -> bool {
-    let raw = raw.to_ascii_lowercase();
-    ["grin1", "npub1", "glaux2:", "glaux3:", "glaux4:", "grinsight:contact?", "nsec1"]
-        .into_iter().any(|text| raw.contains(text))
+    fly_paycore_board_pipe::has_wallet_reference(raw)
+}
+
+// Only for the host's own previously issued invitation in encrypted history.
+// A retry can contain a previously disclosed IP. Never reuse one after a
+// change of destination or a switch to I2P-only mode.
+fn same_glaux_destination(wire: &str, status: &Value) -> bool {
+    let Some((_, body)) = wire.split_once(':') else { return false };
+    let Ok(card) = serde_json::from_str::<Value>(body) else { return false };
+    let address = |key: &str| status.get(key).and_then(Value::as_str).filter(|v| !v.is_empty());
+    let ip = address("advertise");
+    let i2p = address("i2p");
+    (ip.is_some() || i2p.is_some())
+        && card.pointer("/invite/contact/endpoint").and_then(Value::as_str) == ip
+        && card.pointer("/invite/contact/i2p").and_then(Value::as_str) == i2p
+        && (status["route"] != "i2p" || (ip.is_none() && wire.starts_with("glaux5:")))
+}
+
+// The lifetime starts when the invitation was signed, before the relay send.
+fn live_board_invitation(text: &str, time: u64) -> bool {
+    text.strip_prefix("glaux3:").or_else(|| text.strip_prefix("glaux4:")).or_else(|| text.strip_prefix("glaux5:"))
+        .and_then(|body| serde_json::from_str::<Value>(body).ok())
+        .and_then(|card| card.pointer("/invite/expires").and_then(Value::as_u64))
+        .is_some_and(|expires| expires > time)
 }
 
 fn secret_key() -> Result<(Key, String), HostFail> {
@@ -447,6 +492,10 @@ impl Service {
             crate::session::guard_path(places, &secrets.instance),
             "board-direct", &secrets.root, b"GrinSight board direct grant v1",
         );
+        let direct_address = ModuleDirectGrant::new(
+            crate::session::guard_path(places, &secrets.instance),
+            "board-direct-address", &secrets.root, b"GrinSight board direct address grant v1",
+        );
         let direct_only = ModuleDirectGrant::new(
             crate::session::guard_path(places, &secrets.instance),
             "board-direct-only", &secrets.root, b"GrinSight board independent route v1",
@@ -460,7 +509,7 @@ impl Service {
         };
         Self {
             tor: places.tor.clone(), network: secrets.network, program: helper(), profile: places.profile.clone(),
-            relays: relays.into_iter().collect(), file, direct_grant, direct_only,
+            relays: relays.into_iter().collect(), file, direct_grant, direct_address, direct_only,
             saved: loaded.unwrap_or_default(), damaged, process: Process::Off, active_config: None,
             in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
             feed: [Vec::new(), Vec::new()], feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
@@ -479,13 +528,23 @@ impl Service {
         Ok(())
     }
 
+    // The existing grant for Tor-off never authorizes the mixed Address
+    // profile, including an individual route derived from that profile.
+    fn direct_allowed(&self, route: &crate::connection::Route) -> bool {
+        if route.way == Way::Pending || route.board_forced_tor() { return false; }
+        self.direct_only.allowed() || (route.board_direct() && if route.way == Way::Direct {
+            self.direct_grant.allowed()
+        } else {
+            self.direct_address.allowed()
+        })
+    }
+
     fn config(&self) -> Option<Config> {
         if self.damaged || !(self.saved.enabled || self.backup_wanted()) || self.program.is_none() { return None; }
         let route = self.tor.route()?;
         let route = match route.way {
             Way::Pending => return None,
-            _ if self.saved.enabled && !route.board_forced_tor() && self.direct_only.allowed() => Route::Direct,
-            _ if self.saved.enabled && route.board_direct() && self.direct_grant.allowed() => Route::Direct,
+            _ if self.saved.enabled && self.direct_allowed(&route) => Route::Direct,
             _ if self.saved.enabled && route.board_direct() => return None,
             way if way.uses_tor() => Route::Tor { bridges: route.bridges },
             _ => return None,
@@ -593,21 +652,24 @@ impl Service {
 
     fn status(&mut self) -> Value {
         self.advance_connection();
-        let effective_way = self.tor.route().map_or(Way::Pending, |route| if route.board_direct() { Way::Direct } else { route.way });
+        let (effective_way, allowed) = self.tor.route().map_or((Way::Pending, false), |route| {
+            let allowed = self.direct_allowed(&route);
+            (if route.board_direct() || allowed { Way::Direct } else { route.way }, allowed)
+        });
         let (phase, reason) = match (&self.process, self.saved.enabled) {
             (_, false) if self.damaged => ("unavailable", "board_storage"),
             (_, false) => ("off", ""),
             (Process::Ready(_), _) => ("ready", ""),
             (Process::Starting(_), _) => ("starting", ""),
             (Process::Failed(_), _) => ("unavailable", "board_transport"),
-            (Process::Off, _) if effective_way == Way::Direct && !self.direct_grant.allowed() && !self.direct_only.allowed() => ("consent", "board_direct_consent"),
+            (Process::Off, _) if effective_way == Way::Direct && !allowed => ("consent", "board_direct_consent"),
             (Process::Off, _) if effective_way == Way::Direct && board_identity::direct_relays().is_empty() =>
                 ("unavailable", "board_direct_relays"),
             (Process::Off, _) => ("unavailable", "board_route"),
         };
         json!({
             "available":self.program.is_some() && board_identity::identity().is_some() && !self.damaged,
-            "enabled": self.saved.enabled, "direct_allowed":self.direct_grant.allowed() || self.direct_only.allowed(),
+            "enabled": self.saved.enabled, "direct_allowed":allowed,
             "direct_only": self.direct_only.allowed(),
             "route": if effective_way == Way::Direct { "direct" } else { route_name(&self.active_config) },
             "phase":phase, "reason":reason, "activity":self.activity,
@@ -670,14 +732,20 @@ impl Service {
             }
             let regular = self.direct_grant.set(false);
             let separate = self.direct_only.set(false);
-            regular.and(separate).map_err(|_| module_error("board_storage"))?;
+            let address = self.direct_address.set(false);
+            regular.and(separate).and(address).map_err(|_| module_error("board_storage"))?;
         }
         self.store(saved)?;
         if !revoke && only == Some(true) {
             self.direct_only.set(true).map_err(|_| module_error("board_storage"))?;
         }
         if !revoke && direct == Some(true) {
-            self.direct_grant.set(true).map_err(|_| module_error("board_storage"))?;
+            let grant = if self.tor.route().is_some_and(|r| r.way.uses_tor() && r.board_direct()) {
+                &mut self.direct_address
+            } else {
+                &mut self.direct_grant
+            };
+            grant.set(true).map_err(|_| module_error("board_storage"))?;
         }
         Ok(self.status())
     }
@@ -715,6 +783,7 @@ impl Service {
                 Ok(json!({"listings":page, "next_offset":found.next().map(|_| offset.saturating_add(page.len()))}))
             }
             "mine" => {
+                let time = now();
                 let mut own: Vec<_> = self.saved.own.values().collect();
                 own.sort_by_key(|entry| std::cmp::Reverse(entry.view.created_at));
                 let mut found = own.into_iter().skip(offset);
@@ -723,6 +792,14 @@ impl Service {
                     let fields = view.as_object_mut()?;
                     fields.insert("own".into(), Value::Bool(true));
                     fields.insert("archived".into(), Value::Bool(entry.archived));
+                    let pending = entry.publication_pending || entry.pending_change.is_some() || entry.view.event_id.is_empty();
+                    let working = self.activity.as_ref().is_some_and(|a| a.id == entry.view.id
+                        && a.state == "working" && matches!(a.action, "publish" | "extend" | "withdraw"));
+                    fields.insert("publication_pending".into(), json!(pending));
+                    fields.insert("publication_working".into(), json!(working));
+                    fields.insert("retryable_publication".into(), json!(entry.retryable_publication(time)));
+                    fields.insert("expired".into(), json!(entry.view.expires_at <= time));
+                    if entry.pending_change == Some(Edit::Withdraw) { fields.insert("sold".into(), json!(true)); }
                     fields.insert("notifications".into(), Value::Bool(entry.notifications));
                     fields.insert("unseen".into(), Value::from(entry.unseen()));
                     Some(view)
@@ -770,14 +847,16 @@ impl Service {
         notifications: bool, direct_confirmed: bool) -> Result<Value, HostFail> {
         if let Some((id, entry)) = self.saved.own.iter().find(|(_, entry)| {
             if token.is_some() && entry.publication_token == token { return true; }
-            (entry.publication_pending || entry.view.event_id.is_empty()) && !entry.archived
-                && entry.view.expires_at > now() && entry.draft == draft && entry.locale == locale
+            entry.retryable_publication(now()) && entry.draft == draft && entry.locale == locale
         }) {
             if entry.draft != draft || entry.locale != locale { return Err(bad_params("publication_token")); }
+            if entry.pending_change.is_some() || entry.archived || entry.view.sold {
+                return Err(bad_params("publication_token"));
+            }
             if !entry.publication_pending && !entry.view.event_id.is_empty() {
                 return Ok(json!({"id":id,"activity":{"id":id,"action":"publish","state":"accepted"}}));
             }
-            return self.queue_edit("extend", id.clone(), direct_confirmed);
+            return self.queue_edit("retry", id.clone(), direct_confirmed);
         }
         if self.saved.own.values().filter(|entry| !entry.archived).count() >= MAX_ACTIVE {
             return Err(module_error("board_listings_full"));
@@ -795,7 +874,7 @@ impl Service {
         };
         let new = Own {
             draft:draft.clone(), view, key:key.clone(), locale:locale.clone(), published_at:created_at,
-            publication_token:token, publication_pending:true, archived:false, notifications, threads:BTreeMap::new(),
+            publication_token:token, publication_pending:true, pending_change:None, archived:false, notifications, threads:BTreeMap::new(), waiting:Vec::new(), overflow:false,
         };
         let mut saved = self.saved.clone();
         saved.own.insert(id.clone(), new);
@@ -815,14 +894,22 @@ impl Service {
     fn queue_edit(&mut self, method: &str, id: String, direct_confirmed: bool) -> Result<Value, HostFail> {
         let entry = self.saved.own.get(&id).filter(|entry| !entry.archived)
             .ok_or_else(|| bad_params("listing"))?;
-        let edit = if method == "extend" && (entry.view.event_id.is_empty() || entry.publication_pending) { Edit::Publish }
-            else if method == "extend" { Edit::Extend } else { Edit::Withdraw };
+        let (edit, action) = match method {
+            "retry" if entry.retryable_publication(now()) => (Edit::Publish, "publish"),
+            "extend" => (Edit::Extend, "extend"),
+            "withdraw" => (Edit::Withdraw, "withdraw"),
+            _ => return Err(bad_params("listing")),
+        };
         let request = Request::Publish {
             edit, key:entry.key.clone(), identifier:entry.view.identifier.clone(), draft:entry.draft.clone(),
             locale:entry.locale.clone(), published_at:Some(entry.published_at),
             previous_created_at:(edit != Edit::Publish).then_some(entry.view.created_at), direct_confirmed,
         };
-        let action = if method == "extend" { "extend" } else { "withdraw" };
+        if edit != Edit::Publish {
+            let mut saved = self.saved.clone();
+            saved.own.get_mut(&id).ok_or_else(|| bad_params("listing"))?.pending_change = Some(edit);
+            self.store(saved)?;
+        }
         Ok(self.queue(id.clone(), action, Job::Edit { id, edit }, request))
     }
 
@@ -859,7 +946,29 @@ impl Service {
             })).collect();
             json!({"id":key,"messages":page,"before":(start > 0).then_some(start),"has_older":start > 0})
         }).collect();
-        Ok(json!({"threads":threads,"selected":selected}))
+        let owner = self.saved.own.get(id);
+        Ok(json!({"threads":threads,"selected":selected,
+            "waiting":owner.map_or(0, |o| o.waiting.len()),
+            "overflow":owner.is_some_and(|o| o.overflow),
+            "next_request":owner.filter(|o| o.threads.len() < MAX_ADMITTED)
+                .and_then(|o| o.waiting.first()).map(|(_, m)| &m.id)}))
+    }
+
+    fn admit_thread(&mut self, params: &Value) -> Result<Value, HostFail> {
+        let id = text(params, "id")?;
+        let expected = text(params, "message_id")?;
+        let mut saved = self.saved.clone();
+        let own = saved.own.get_mut(id).ok_or_else(|| bad_params("listing"))?;
+        let sender = own.waiting.first().filter(|(_, m)| m.id == expected && own.threads.len() < MAX_ADMITTED)
+            .map(|(key, _)| key.clone()).ok_or_else(|| bad_params("request"))?;
+        let (selected, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut own.waiting)
+            .into_iter().partition(|(key, _)| key == &sender);
+        own.waiting = rest;
+        let mut log: Vec<_> = selected.into_iter().map(|(_, m)| m).collect();
+        log.sort_by_key(|m| m.created_at);
+        own.threads.insert(sender.clone(), log);
+        self.store(saved)?;
+        Ok(json!({"admitted":sender}))
     }
 
     /// 0.5.0: the conversation on screen: its incoming messages are seen.
@@ -918,20 +1027,31 @@ impl Service {
         if method != "reply" && !self.saved.own.contains_key(&id) && !self.saved.favorites.contains_key(&id) {
             return Err(bad_params("private thread"));
         }
-        if method == "glaux_offer" && !flag(params, "ip_confirmed") {
-            return Err(module_error("board_glaux_consent"));
-        }
         let (key, recipient, favorite) = self.peer_for(&id, thread)?;
         let ticket = hex(crate::random::<16>()?.as_ref());
         if method == "glaux_offer" {
-            if let Some(result) = self.retry_reply(&id, &recipient, MessageKind::GlauxOffer, None, &ticket, direct_confirmed) {
-                return Ok(result);
+            let status = through_bridge(bridge, "host.glaux.status", json!({}))?;
+            let expected = params.get("expected_route").and_then(Value::as_str);
+            if expected.is_some_and(|route| status["route"] != route)
+                || (expected != Some("i2p") && !flag(params, "ip_confirmed"))
+            {
+                return Err(module_error("board_glaux_consent"));
+            }
+            let previous = self.last_sent(&id, &recipient, MessageKind::GlauxOffer, None)
+                .filter(|m| same_glaux_destination(&m.text, &status)).map(|m| m.text.clone());
+            if let Some(wire) = previous {
+                if let Some(result) = self.retry_reply(&id, &recipient, MessageKind::GlauxOffer, Some(&wire), &ticket, direct_confirmed) {
+                    return Ok(result);
+                }
             }
         }
         let message = match method {
             "reply" => {
                 let body = tag_room(text(params, "text")?);
-                if body.len() > 3000 || body.trim().is_empty() || own_reference(bridge, &[&body])? {
+                if !fly_paycore_board_pipe::reply_fits(&body) || body.trim().is_empty() {
+                    return Err(module_error("board_reply_length"));
+                }
+                if own_reference(bridge, &[&body])? {
                     return Err(module_error("board_private_reference"));
                 }
                 Message { kind:MessageKind::Text, text:body }
@@ -960,12 +1080,20 @@ impl Service {
         Ok(self.queue(id.clone(), "reply", Job::PrepareReply { id, thread:recipient,message,ticket,direct_confirmed }, request))
     }
 
-    fn retry_reply(&mut self, id: &str, thread: &str, kind: MessageKind, text: Option<&str>, ticket: &str, direct_confirmed: bool) -> Option<Value> {
+    fn last_sent(&self, id: &str, thread: &str, kind: MessageKind, text: Option<&str>) -> Option<&Chat> {
         let messages = self.saved.own.get(id).and_then(|own| own.threads.get(thread))
             .or_else(|| self.saved.favorites.get(id).filter(|f| f.view.author == thread).map(|f| &f.messages))?;
-        let previous = messages.iter().rev().find(|m| !m.incoming && m.kind == kind && text.is_none_or(|t| t == m.text))?;
+        messages.iter().rev().find(|m| !m.incoming && m.kind == kind && text.is_none_or(|t| t == m.text))
+    }
+
+    fn retry_reply(&mut self, id: &str, thread: &str, kind: MessageKind, text: Option<&str>, ticket: &str, direct_confirmed: bool) -> Option<Value> {
+        let previous = self.last_sent(id, thread, kind, text)?;
         if previous.delivery != Some(Delivery::Unknown) { return None; }
-        if let Some(envelope) = previous.retry_envelope.clone().filter(|_| now().saturating_sub(previous.created_at) < fly_paycore_board_pipe::REPLY_WINDOW) {
+        let time = now();
+        // Only the user's explicit offer action (including IP confirmation)
+        // may issue a replacement. Never resend an expired invitation.
+        if kind == MessageKind::GlauxOffer && !live_board_invitation(&previous.text, time) { return None; }
+        if let Some(envelope) = previous.retry_envelope.clone().filter(|_| time.saturating_sub(previous.created_at) < fly_paycore_board_pipe::REPLY_WINDOW) {
             return Some(self.deliver(id.to_owned(), thread.to_owned(), previous.id.clone(), envelope, ticket.to_owned(), direct_confirmed));
         }
         // Older snapshots lack the signed envelope; an expired rumor would be ignored.
@@ -1019,7 +1147,7 @@ impl Service {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("GlauxMail");
             let preview = through_bridge(bridge, "host.glaux.preview", json!({"invite":message.text}))?;
             let endpoint = preview.get("endpoint").and_then(Value::as_str).ok_or_else(|| bad_params("offer"))?;
-            through_bridge(bridge, "host.glaux.add", json!({"invite":message.text,"name":name,"endpoint":endpoint}))
+            through_bridge(bridge, "host.glaux.add", json!({"invite":message.text,"name":name,"endpoint":endpoint,"direct_endpoint":preview.get("direct_endpoint")}))
         } else { Ok(json!({})) }?;
         message.reviewed = true;
         if person && kind == Some(MessageKind::ContactCard) {
@@ -1083,6 +1211,7 @@ impl Service {
             "configure" => self.configure(&params),
             "feed" if self.saved.enabled => self.feed(&params),
             "thread" if self.saved.enabled => self.thread(&params),
+            "admit_thread" if self.saved.enabled => self.admit_thread(&params),
             "seen" if self.saved.enabled => self.seen(&params),
             "publish" => self.publish(bridge, &params),
             "cancel" => {
@@ -1092,7 +1221,7 @@ impl Service {
                 }
                 Ok(self.status())
             }
-            "extend" | "withdraw" => self.edit(method, &params),
+            "extend" | "withdraw" | "retry" => self.edit(method, &params),
             "reply" | "contact_card" | "glaux_offer" => self.reply(bridge, method, &params),
             "accept_card" | "accept_glaux" | "done" if self.saved.enabled => self.review(bridge, method, &params),
             "hide" if self.saved.enabled => {
@@ -1214,7 +1343,8 @@ impl Service {
         }
         own.view = listing;
         let accepted = status == Delivery::Accepted && (edit != Edit::Withdraw || deletion == Some(Delivery::Accepted));
-        if edit == Edit::Publish { own.publication_pending = !accepted; }
+        own.publication_pending = !accepted;
+        own.pending_change = (!accepted && edit != Edit::Publish).then_some(edit);
         own.archived = edit == Edit::Withdraw && accepted;
         if own.archived {
             let mut archives: Vec<_> = saved.own.iter().filter(|(_, item)| item.archived)
@@ -1229,10 +1359,27 @@ impl Service {
     }
 
     fn append(&mut self, listing: &str, thread: &str, message: Chat) -> Result<bool, HostFail> {
+        let cutoff = now().saturating_sub(fly_paycore_board_pipe::REPLY_WINDOW);
+        if message.incoming && (message.created_at < cutoff || self.saved.retired_replies.contains_key(&message.id)) {
+            return Ok(false);
+        }
         let mut saved = self.saved.clone();
+        saved.retired_replies.retain(|_, stamp| *stamp >= cutoff);
         let (messages, notify) = if let Some(own) = saved.own.get_mut(listing) {
             if own.threads.len() >= MAX_THREADS && !own.threads.contains_key(thread) {
-                return if message.incoming { Ok(false) } else { Err(module_error("board_storage")) };
+                if !message.incoming { return Err(module_error("board_storage")); }
+                if own.waiting.iter().any(|(_, m)| m.id == message.id) { return Ok(false); }
+                let notify = own.notifications;
+                if own.waiting.len() < MAX_REQUESTS && own.threads.len().saturating_add(own.waiting.len()) < MAX_ADMITTED {
+                    own.waiting.push((thread.to_owned(), message));
+                } else if !own.overflow {
+                    // Durable saturation warning, distinct from a duplicate.
+                    own.overflow = true;
+                } else {
+                    return Ok(false);
+                }
+                self.store(saved)?;
+                return Ok(notify);
             }
             (own.threads.entry(thread.to_owned()).or_default(), own.notifications)
         } else {
@@ -1245,10 +1392,16 @@ impl Service {
         }
         if messages.len() >= MAX_MESSAGES {
             // A pending outgoing envelope is the only safe way to retry this send.
-            let cutoff = now().saturating_sub(fly_paycore_board_pipe::REPLY_WINDOW);
             let evict = messages.iter().position(|row| row.retry_envelope.is_none() || row.created_at <= cutoff)
                 .ok_or_else(|| module_error("board_storage"))?;
-            messages.remove(evict);
+            let retired = messages.remove(evict);
+            if retired.incoming && retired.created_at >= cutoff {
+                if saved.retired_replies.len() >= MAX_RETIRED_REPLIES {
+                    let oldest = saved.retired_replies.iter().min_by_key(|(_, at)| **at).map(|(id, _)| id.clone());
+                    if let Some(id) = oldest { saved.retired_replies.remove(&id); }
+                }
+                saved.retired_replies.insert(retired.id, retired.created_at);
+            }
         }
         let incoming = message.incoming;
         messages.push(message);

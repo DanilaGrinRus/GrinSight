@@ -7,18 +7,26 @@ const PAYMENT: &str = "GRINSIGHT-REQUEST-S1-1:";
 pub(super) fn is_request(s: &str) -> bool { s.starts_with(REQUEST) }
 pub(super) fn is_reply(s: &str) -> bool { s.starts_with(PAYMENT) }
 
+pub(super) fn clear_selection(app: &App) {
+    let selected = app.global::<crate::ui::InvoiceFor>();
+    selected.set_name(SharedString::new());
+    selected.set_contact_key(SharedString::new());
+    selected.set_address(SharedString::new());
+    selected.set_by_chat(false);
+}
+
 pub(super) fn for_contact(app: &App, key: &str) -> bool {
     let contact = with(|f| f.contacts.iter().find(|c| c.key == key).cloned());
+    let Some(contact) = contact else {
+        clear_selection(app);
+        return false;
+    };
     let selected = app.global::<crate::ui::InvoiceFor>();
     selected.set_contact_key(key.into());
-    selected.set_address(contact.as_ref().and_then(|c| c.address.clone()).unwrap_or_default().into());
-    selected.set_by_chat(contact.as_ref().is_some_and(|c| super::glaux::can_chat(app, c)));
-    if let Some(contact) = contact {
-        selected.set_name(contact.shown.into());
-        true
-    } else {
-        false
-    }
+    selected.set_address(contact.address.clone().unwrap_or_default().into());
+    selected.set_by_chat(super::glaux::can_chat(app, &contact));
+    selected.set_name(contact.shown.into());
+    true
 }
 
 pub(super) fn wire(app: &App) {
@@ -42,8 +50,12 @@ pub(super) fn wire(app: &App) {
         let selected = app.global::<crate::ui::InvoiceFor>();
         let key = selected.get_contact_key().to_string();
         let payer = selected.get_address().to_string();
-        // 0.5.2B: a contact one writes to is asked in the conversation
-        if !selected.get_name().is_empty() && by_chat(&app, &key) {
+        // Never turn "Create request" into a message sent immediately if
+        // chat becomes available while the amount is being entered.
+        if !selected.get_name().is_empty() && selected.get_by_chat() {
+            if !by_chat(&app, &key) {
+                return sheet_error(&app, tr("Contact delivery is unavailable. Choose manual Slatepack or review the contact's connection.", "Доставка этому контакту недоступна. Выберите ручной Slatepack или проверьте соединение с контактом."));
+            }
             match parse_amount(&typed) {
                 Ok(value) => ask_in_chat(&app, key, value),
                 Err(e) => sheet_error(&app, amount_error(e)),
@@ -296,7 +308,7 @@ pub(super) fn by_chat(app: &App, key: &str) -> bool {
 }
 
 fn send_line(app: &App, key: String, text: String, done: impl FnOnce(&App, Result<Value, CallError>) + Send + 'static) {
-    let Some(client) = client() else { return };
+    let Some(client) = client() else { return done(app, Err(CallError::Gone)) };
     spawn(app, move || client.call("paycore.messages.send", json!({ "key": key, "text": text }), QUICK), move |app, out| {
         note_command(app, crate::sync::Kind::MessageSend, &out);
         if out.is_ok() { refresh(app); }

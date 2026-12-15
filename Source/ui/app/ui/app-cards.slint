@@ -18,7 +18,7 @@ import { Welcome, WelcomeSheet } from "welcome.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill, FlowSigns } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { Marketplace, BackupStatus, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
@@ -311,7 +311,7 @@ export component RequisitesCard inherits Card {
                         + "\n\n" + @tr("Tor: a payment to a contact or to a grin1 address is delivered by itself.")
                         + "\n\n" + @tr("Contact payments use the selected Nostr route.")
                         + "\n\n" + @tr("By hand: every payment is a text you pass on yourself.")
-                        + "\n\n" + @tr("GlauxMail: send directly to contacts with a GlauxMail invitation.")
+                        + "\n\n" + @tr("GlauxMail: exchange invitations to connect over I2P or directly.")
                         + "\n\n" + @tr("Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval.");
                 }
             }
@@ -550,7 +550,7 @@ export component ContactsCard inherits Card {
             spacing: 8px;
             Heading { text: @tr("Your contacts"); font-size: 16px; vertical-alignment: center; horizontal-stretch: 1; }
             // 0.5.3 (N3): group conversations
-            VerticalLayout { alignment: center; Btn { size: S; kind: text; text: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } } }
+            VerticalLayout { alignment: center; Btn { size: S; kind: text; text: Groups.label; clicked => { Groups.view = 0; Groups.open = true; } } }
             IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
         }
         Btn {
@@ -634,7 +634,7 @@ export component RecentContacts inherits Card {
             Heading { text: @tr("Your contacts"); font-size: 16px; font-weight: 700; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
             // 0.5.3B: signs, not words: they fit beside the heading
             if root.inline-list: IconBtn { width: 32px; sign: FlowSigns.people; says: @tr("Address book"); clicked => { root.open(14); } }
-            IconBtn { width: 32px; sign: FlowSigns.groups; says: Groups.list.length > 0 ? @tr("Groups") + " · " + Groups.list.length : @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } }
+            IconBtn { width: 32px; sign: FlowSigns.groups; says: Groups.label; ink: Groups.unread > 0 ? Theme.accent : Theme.muted; clicked => { Groups.view = 0; Groups.open = true; } }
             IconBtn { width: 32px; sign: Icons.contact-card; says: @tr("My contact card"); clicked => { root.open(23); } }
             IconBtn { width: 32px; sign: Icons.plus; ink: Theme.accent; says: @tr("Add a contact"); clicked => { root.open(6); } }
         }
@@ -946,7 +946,7 @@ export component ConversationCard inherits Card {
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); } }
                         if root.current.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(root.picked); menu.close(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(root.picked); } }
-                        if Glaux.available: MenuItem { sign: Icons.relay; text: @tr("Direct channel…"); clicked => { Glaux.channel-open(); menu.close(); } }
+                        if Glaux.available: MenuItem { sign: Icons.relay; text: "GlauxMail…"; clicked => { Glaux.channel-open(); menu.close(); } }
                         Rectangle { height: 1px; background: Theme.line; }
                         MenuItem { sign: Icons.close; text: @tr("Clear the conversation…"); clicked => { root.ask-clear(root.picked); menu.close(); } }
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.ask-remove(root.picked); } }
@@ -1053,6 +1053,15 @@ export component ConversationCard inherits Card {
 // line to line.
 export component GlauxSheet inherits Sheet {
     title: "GlauxMail";
+    property <string> route: Glaux.route;
+    property <bool> direct: root.route != "i2p";
+    property <bool> can-resume: ConnectionCheck.glaux-paused && ConnectionCheck.uses-tor && !ConnectionCheck.pending && ConnectionCheck.route-profile == 0;
+    property <bool> visible-invite: Glaux.can-invite && !root.paused && !root.changed-route && Glaux.invite != "" && Glaux.invite-destinations != "";
+    property <bool> ip-only: root.direct && !root.paused && Glaux.enabled && Glaux.auto && !Glaux.i2p-ready;
+    property <bool> paused: ConnectionCheck.pending || ConnectionCheck.glaux-paused;
+    property <bool> needs-consent: root.direct && Glaux.tor-route && !Glaux.beside-tor;
+    property <bool> may-enable: !root.paused && !Glaux.busy && (!root.needs-consent || Glaux.allow-beside-tor);
+    property <bool> changed-route: root.route != Glaux.route;
     property <string> listen: Glaux.listen;
     property <string> advertised: Glaux.advertise;
     property <string> peer-name: Glaux.initial-name;
@@ -1065,15 +1074,23 @@ export component GlauxSheet inherits Sheet {
     property <int> added: Glaux.added;
     property <bool> reviewed: root.peer-invite == Glaux.reviewed-invite && Glaux.check-code != "" && Glaux.reviewed-endpoint != "";
     changed added => { root.peer-name = ""; root.peer-invite = ""; }
-    Muted { text: @tr("A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."); wrap: word-wrap; }
-    // 0.5.2: three steps instead of one long page
     property <int> step: 1;
-    init => { root.step = Glaux.enabled ? 2 : 1; }
-    Muted { text: @tr("Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."); wrap: word-wrap; }
+    init => { root.step = Glaux.can-invite && !root.paused ? 2 : 1; }
+    if root.paused: Muted {
+        text: ConnectionCheck.pending ? @tr("Offline") : root.can-resume
+            ? @tr("GlauxMail is paused in Custom. Resuming allows connections outside Tor.") + " · " + Glaux.route-label
+            : @tr("GlauxMail is paused while Everything through Tor is selected.");
+        color: Theme.warn; wrap: word-wrap;
+    }
+    if Glaux.enabled && !root.paused: Muted {
+        text: Glaux.route-label + (Glaux.route != "direct" ? " · I2P · " + Glaux.i2p-status : "");
+        color: Glaux.route != "direct" && !Glaux.i2p-ready ? Theme.warn : Theme.muted;
+        wrap: word-wrap;
+    }
     Segmented {
         Row {
             Segment { text: @tr("1 · Reception"); selected: root.step == 1; clicked => { root.step = 1; } }
-            Segment { text: Device.phone ? @tr("2 · Mine") : @tr("2 · My invitation"); selected: root.step == 2; clicked => { root.step = 2; } }
+            Segment { enabled: !Glaux.busy && (!Glaux.enabled || !root.changed-route); text: Device.phone ? @tr("2 · Mine") : @tr("2 · My invitation"); selected: root.step == 2; clicked => { root.step = 2; } }
             Segment { text: Device.phone ? @tr("3 · Contact’s") : @tr("3 · Contact’s invitation"); selected: root.step == 3; clicked => { root.step = 3; } }
         }
     }
@@ -1081,9 +1098,59 @@ export component GlauxSheet inherits Sheet {
     if Glaux.feedback != "": Text { text: Glaux.feedback; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.step == 1: VerticalLayout {
         spacing: 10px;
-        Muted { text: @tr("Turn on reception: your wallet starts answering at an address of this computer."); wrap: word-wrap; }
-        Text { text: !Glaux.known ? @tr("GlauxMail is unavailable") + " · " + @tr("Listener state unknown") : Glaux.enabled ? @tr("Listening") + (Glaux.auto ? "" : " · " + Glaux.listen) : @tr("Listener off"); color: !Glaux.known ? Theme.warn : Glaux.enabled ? Theme.state-ok : Theme.muted; wrap: word-wrap; }
-        if Glaux.enabled && Glaux.auto: Muted {
+        if Glaux.known && root.can-resume: VerticalLayout {
+            spacing: 6px;
+            if Glaux.configured-enabled && Glaux.route != "i2p": Muted {
+                text: @tr("GlauxMail connects directly. Contacts with an invitation can see your IP.");
+                color: Theme.warn; wrap: word-wrap;
+            }
+            Btn {
+                text: @tr("Allow GlauxMail outside Tor");
+                enabled: !ConnectionCheck.busy && !Glaux.busy;
+                clicked => { ConnectionCheck.resume-glaux(); }
+            }
+            if ConnectionCheck.failed("glaux"): Muted {
+                text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap;
+            }
+        }
+        if Glaux.known && !root.paused: VerticalLayout {
+            spacing: 4px;
+            for item in [
+                { id: "auto", title: @tr("I2P, then direct") },
+                { id: "i2p", title: @tr("I2P only") },
+                { id: "direct", title: @tr("Direct only") },
+            ]: Choice {
+                text: item.title; chosen: root.route == item.id; enabled: !Glaux.busy;
+                clicked => { root.route = item.id; Glaux.allow-beside-tor = false; }
+            }
+            if root.route != "direct": Muted {
+                text: Glaux.i2p-help;
+                accessible-role: text; accessible-label: self.text;
+                wrap: word-wrap;
+            }
+            if Glaux.route != "direct" && Glaux.configured-enabled && Glaux.i2p-failed: Muted {
+                text: Glaux.i2p-note; accessible-role: text; accessible-label: self.text; color: Theme.warn; wrap: word-wrap;
+            }
+            if root.route == "i2p": Muted { text: @tr("Both wallets need I2P. They will never connect to each other directly by IP."); wrap: word-wrap; }
+            if root.route == "auto": Muted { text: Glaux.auto-warning; color: Theme.warn; wrap: word-wrap; }
+            if root.direct: Muted {
+                text: @tr("The wallet may open a port on your router. Both wallets must be online and unlocked.");
+                wrap: word-wrap;
+            }
+            if root.route == "direct": Muted { text: @tr("GlauxMail connects directly. Contacts with an invitation can see your IP."); color: Theme.warn; wrap: word-wrap; }
+            if Glaux.i2p-ready && !root.paused: Muted { text: Glaux.i2p; wrap: char-wrap; }
+        }
+        if Glaux.known && Glaux.configured-enabled && !Glaux.enabled: Muted {
+            text: @tr("Reception is enabled but inactive."); color: Theme.warn; wrap: word-wrap;
+            accessible-role: text; accessible-label: self.text;
+        }
+        if !Glaux.known || (!Glaux.enabled && !Glaux.configured-enabled) || (Glaux.enabled && Glaux.route != "i2p" && !root.paused): Text { text: !Glaux.known ? @tr("GlauxMail is unavailable") + " · " + @tr("Listener state unknown") : Glaux.enabled ? @tr("Listening") + (Glaux.auto ? "" : " · " + Glaux.listen) : @tr("Listener off"); color: !Glaux.known ? Theme.warn : Glaux.enabled ? Theme.state-ok : Theme.muted; wrap: word-wrap; }
+        if root.direct && !root.paused && Glaux.enabled && Glaux.auto && Glaux.i2p-ready: Muted {
+            text: "IP · " + (Glaux.reach == "local" ? @tr("Only your local network") + " · " + Glaux.advertise
+                : Glaux.advertise != "" ? Glaux.advertise : Glaux.reach == "searching" ? @tr("Connecting…") : @tr("Unavailable"));
+            wrap: word-wrap;
+        }
+        if root.ip-only: Muted {
             text: Glaux.reach == "searching" ? @tr("Looking for an address your contact can reach…")
                 : Glaux.reach == "public" ? @tr("Your address is open to contacts") + ": " + Glaux.advertise
                 : Glaux.reach == "router" ? @tr("Your router opened a port") + ": " + Glaux.advertise
@@ -1093,13 +1160,13 @@ export component GlauxSheet inherits Sheet {
             color: (Glaux.reach == "public" || Glaux.reach == "router") ? Theme.state-ok : Glaux.reach == "searching" ? Theme.muted : Theme.warn;
             wrap: word-wrap;
         }
-        if Glaux.enabled && Glaux.auto && Glaux.also != "": Muted {
+        if root.ip-only && Glaux.also != "": Muted {
             text: @tr("Also in the invitation") + ": " + Glaux.also; wrap: word-wrap;
         }
-        if Glaux.enabled && Glaux.auto: Muted {
+        if root.ip-only: Muted {
             text: @tr("Contacts in the same local network are found by themselves."); wrap: word-wrap;
         }
-        if Glaux.enabled && Glaux.auto && Glaux.punch != "" && Glaux.punch != "off": Muted {
+        if root.ip-only && Glaux.punch != "" && Glaux.punch != "off": Muted {
             text: Glaux.punch == "ready" ? @tr("NAT punching is ready: when no address answers, the wallets agree over Nostr and connect directly over UDP") + " (" + Glaux.outside-udp + ")."
                 : Glaux.punch == "no_contacts" ? @tr("NAT punching is ready for contacts whose invitation was made by version 0.5.1 or later.")
                 : Glaux.punch == "no_signal" ? @tr("NAT punching waits for the Nostr connection.")
@@ -1108,7 +1175,7 @@ export component GlauxSheet inherits Sheet {
             color: Glaux.punch == "ready" || Glaux.punch == "no_contacts" ? Theme.muted : Theme.warn;
             wrap: word-wrap;
         }
-        if Glaux.enabled && Glaux.auto && Glaux.carrier-nat: Muted {
+        if root.ip-only && Glaux.carrier-nat: Muted {
             text: @tr("Your provider shares one outside address among many customers, so a port on your router does not help.");
             color: Theme.warn; wrap: word-wrap;
         }
@@ -1120,47 +1187,57 @@ export component GlauxSheet inherits Sheet {
         }
         if Glaux.problem != "" && Glaux.inbox-issue == "": Muted { text: Glaux.problem; color: Theme.warn; wrap: word-wrap; }
         // 0.5.2: through Tor the listener runs beside it only on the owner's word
-        if Glaux.known && !Glaux.enabled && ConnectionCheck.pending: Muted { text: @tr("Offline"); }
-        if Glaux.known && !Glaux.enabled && !ConnectionCheck.pending && Glaux.tor-route && !Glaux.beside-tor: VerticalLayout {
+        if Glaux.known && !root.paused && root.needs-consent: VerticalLayout {
             spacing: 6px;
-            Text {
-                text: @tr("GlauxMail connects directly. Contacts with an invitation can see your IP.");
-                color: Theme.warn;
-                font-size: 14px;
-                wrap: word-wrap;
-            }
             Choice {
                 text: @tr("I agree: contacts with my invitation see my IP address");
                 chosen: Glaux.allow-beside-tor;
                 clicked => { Glaux.allow-beside-tor = !Glaux.allow-beside-tor; }
             }
         }
-        if Glaux.known && !Glaux.enabled: Btn { kind: primary; size: L; text: @tr("Enable listener"); enabled: !ConnectionCheck.pending && !Glaux.busy && (!Glaux.tor-route || Glaux.beside-tor || Glaux.allow-beside-tor); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.by-hand ? root.listen : "", root.by-hand ? root.advertised : ""); } } }
-        if !Glaux.known || Glaux.enabled: Btn { text: @tr("Stop listener"); clicked => { if (!Glaux.busy) { Glaux.configure(false, Glaux.auto ? "" : Glaux.listen, Glaux.auto ? "" : Glaux.advertise); } } }
-        if Glaux.known: ToggleChip {
+        if Glaux.known && (!Glaux.enabled || root.changed-route) && (!root.paused || !Glaux.configured-enabled): Btn {
+            kind: primary; size: L;
+            text: Glaux.enabled ? @tr("Apply listener settings") : @tr("Enable listener");
+            enabled: root.may-enable;
+            clicked => { Glaux.configure(true, root.direct && root.by-hand ? root.listen : "", root.direct && root.by-hand ? root.advertised : "", root.route); }
+        }
+        if !Glaux.known || Glaux.enabled || Glaux.configured-enabled: Btn {
+            text: @tr("Stop listener"); enabled: !Glaux.busy && !ConnectionCheck.busy;
+            clicked => { Glaux.configure(false, Glaux.auto ? "" : Glaux.listen, Glaux.auto ? "" : Glaux.advertise, Glaux.route); }
+        }
+        if Glaux.known && !root.paused && root.direct: ToggleChip {
             text: @tr("Set the address by hand");
             selected: root.by-hand;
             min-width: 0px;
             clicked => {
                 root.by-hand = !root.by-hand;
                 // Back to finding the address itself while it runs.
-                if (!root.by-hand && Glaux.enabled && !Glaux.auto && !Glaux.busy) { Glaux.configure(true, "", ""); }
+                if (!root.by-hand && Glaux.enabled && !root.changed-route && !Glaux.auto && root.may-enable) { Glaux.configure(true, "", "", root.route); }
             }
         }
-        if root.by-hand: Field { label: @tr("Listen address (numeric IP:port)"); hint: "0.0.0.0:3418"; text <=> root.listen; }
-        if root.by-hand: Field { label: @tr("Invitation address (required for a wildcard listen address)"); hint: "203.0.113.5:3418"; text <=> root.advertised; }
-        if root.by-hand && Glaux.enabled: Btn { kind: primary; text: @tr("Apply listener settings"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.listen, root.advertised); } } }
-        if root.by-hand: Field { label: @tr("Your STUN servers, host:port, comma-separated (empty: public ones)"); hint: "stun.example.org:3478"; text <=> root.stun-servers; }
-        if root.by-hand: Btn { text: @tr("Save STUN servers"); clicked => { if (!Glaux.busy) { Glaux.save-stun(root.stun-servers); } } }
+        if !root.paused && root.direct && root.by-hand: Field { label: @tr("Listen address (numeric IP:port)"); hint: "0.0.0.0:3418"; text <=> root.listen; }
+        if !root.paused && root.direct && root.by-hand: Field { label: @tr("Invitation address (required for a wildcard listen address)"); hint: "203.0.113.5:3418"; text <=> root.advertised; }
+        if !root.paused && root.direct && root.by-hand && Glaux.enabled && !root.changed-route: Btn { kind: primary; text: @tr("Apply listener settings"); enabled: root.may-enable; clicked => { Glaux.configure(true, root.listen, root.advertised, root.route); } }
+        if !root.paused && root.direct && root.by-hand && !root.changed-route: Field { label: @tr("Your STUN servers, host:port, comma-separated (empty: public ones)"); hint: "stun.example.org:3478"; text <=> root.stun-servers; }
+        if !root.paused && root.direct && root.by-hand && !root.changed-route: Btn { text: @tr("Save STUN servers"); clicked => { if (!Glaux.busy) { Glaux.save-stun(root.stun-servers); } } }
         if Settings.by-hand && Glaux.enabled: Btn { text: @tr("Allow delivery to contacts"); clicked => { Settings.by-hand = false; Settings.save(); } }
-        if Glaux.enabled: Btn { kind: primary; text: @tr("Next: my invitation"); clicked => { root.step = 2; } }
+        if Glaux.enabled: Btn { kind: primary; enabled: !root.changed-route && !root.paused && !Glaux.busy; text: @tr("Next: my invitation"); clicked => { root.step = 2; } }
     }
     if root.step == 2: VerticalLayout {
         spacing: 10px;
-        Muted { text: @tr("Make an invitation and pass it to the contact any way you like. It holds the address of your computer."); wrap: word-wrap; }
+        Muted { text: @tr("GlauxMail: exchange invitations to connect over I2P or directly."); wrap: word-wrap; }
+        if Glaux.enabled && Glaux.route != "i2p": Muted {
+            text: Glaux.route == "auto" ? Glaux.auto-warning : @tr("GlauxMail connects directly. Contacts with an invitation can see your IP.");
+            color: Theme.warn; wrap: word-wrap;
+        }
+        if Glaux.enabled && !Glaux.can-invite && !root.paused: Muted {
+            text: Glaux.route != "direct" && !Glaux.i2p-ready ? Glaux.i2p-note : @tr("Looking for an address your contact can reach…");
+            wrap: word-wrap;
+        }
         if !Glaux.enabled: Muted { text: @tr("Reception is off: turn it on in step 1 first."); color: Theme.warn; wrap: word-wrap; }
         if Glaux.enabled: VerticalLayout {
             spacing: 6px;
+            if Glaux.can-invite && !root.paused: Muted { text: @tr("Create invitation") + " · " + Glaux.invite-format; wrap: word-wrap; }
             Muted { text: @tr("Invitation validity"); wrap: word-wrap; }
             Segmented {
                 Row {
@@ -1171,12 +1248,16 @@ export component GlauxSheet inherits Sheet {
             }
             Btn {
                 text: @tr("Create invitation");
-                enabled: !Glaux.busy;
+                enabled: Glaux.can-invite && !root.paused && !Glaux.busy && !root.changed-route;
                 clicked => { Glaux.issue(root.invite-days); }
             }
         }
-        if Glaux.invite != "": TextBox { label: @tr("Your invitation"); read-only: true; text: Glaux.invite; box-height: 58px; }
-        if Glaux.invite != "" && Glaux.invite-expiry != "": Muted { text: @tr("Expires") + ": " + Glaux.invite-expiry + " UTC"; wrap: word-wrap; }
+        if root.visible-invite: Muted {
+            text: @tr("Address in the signed invitation") + "\n" + Glaux.invite-destinations;
+            color: Theme.text; wrap: char-wrap; accessible-role: text; accessible-label: self.text;
+        }
+        if root.visible-invite: TextBox { label: @tr("Your invitation"); read-only: true; text: Glaux.invite; box-height: 58px; }
+        if root.visible-invite && Glaux.invite-expiry != "": Muted { text: @tr("Expires") + ": " + Glaux.invite-expiry + " UTC"; wrap: word-wrap; }
         Btn {
             text: @tr("My invitations");
             enabled: !Glaux.busy;
@@ -1194,15 +1275,15 @@ export component GlauxSheet inherits Sheet {
     }
     if root.step == 3: VerticalLayout {
         spacing: 10px;
-        Muted { text: @tr("Paste the invitation your contact sent you, check it and save. After that you can write and pay each other directly."); wrap: word-wrap; }
+        Muted { text: @tr("Paste the invitation, check both the address and the code, then save the contact."); wrap: word-wrap; }
         Field { label: @tr("Contact name"); text <=> root.peer-name; }
         TextBox { label: @tr("Contact invitation"); text <=> root.peer-invite; box-height: 58px; }
         Btn { text: @tr("Check invitation"); clicked => { if (!Glaux.busy) { Glaux.preview(root.peer-invite); } } }
         if root.reviewed && Glaux.previous-endpoint != "": Muted {
-            text: @tr("Saved contact address") + ": " + Glaux.previous-endpoint; wrap: word-wrap;
+            text: @tr("Saved contact address") + ": " + Glaux.previous-endpoint + (Glaux.previous-direct-endpoint == "" ? "" : "\nIP · " + Glaux.previous-direct-endpoint); wrap: char-wrap;
         }
         if root.reviewed: Muted {
-            text: @tr("Address in the signed invitation") + ": " + Glaux.reviewed-endpoint; wrap: word-wrap;
+            text: @tr("Address in the signed invitation") + ": " + Glaux.reviewed-endpoint + (Glaux.reviewed-direct-endpoint == "" ? "" : "\nIP · " + Glaux.reviewed-direct-endpoint); wrap: char-wrap;
         }
         if root.reviewed && Glaux.reviewed-without-expiry: Muted { text: @tr("No expiration"); wrap: word-wrap; }
         if root.reviewed: Muted {
@@ -1264,6 +1345,7 @@ export component ContactsSheet inherits Sheet {
         enabled: !root.working;
         clicked => { ChatRequests.show(false); }
     }
+    if !Marketplace.backup-available: BackupStatus { }
     if Marketplace.backup-available && Marketplace.backup-note != "": Muted { text: Marketplace.backup-note; wrap: word-wrap; }
     if Marketplace.backup-available && Marketplace.backup-found > 0: HorizontalLayout {
         spacing: 8px;

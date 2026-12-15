@@ -38,7 +38,7 @@ pub enum RunnerError {
 enum Job {
     Call(Zeroizing<String>, mpsc::Sender<String>),
     Nostr(Option<NostrFactory>, Option<NostrFactory>, Box<dyn FnOnce() -> bool + Send>, mpsc::Sender<bool>),
-    Network(bool, Box<dyn FnOnce() -> std::io::Result<()> + Send>, mpsc::Sender<std::io::Result<()>>),
+    Network(bool, bool, Box<dyn FnOnce() -> std::io::Result<()> + Send>, mpsc::Sender<std::io::Result<()>>),
     Stop,
 }
 
@@ -244,9 +244,9 @@ impl Runner {
                             let _ = answer.send(applied);
                             next_round = Instant::now();
                         }
-                        Ok(Job::Network(keep_chain, install, answer)) => {
+                        Ok(Job::Network(keep_chain, keep_glaux, install, answer)) => {
                             services.pause_network();
-                            let _ = answer.send(bridge.reconfigure_network(keep_chain, install));
+                            let _ = answer.send(bridge.reconfigure_network(keep_chain, keep_glaux, install));
                             next_round = Instant::now();
                         }
                         Ok(Job::Stop) | Err(RecvTimeoutError::Disconnected) => break,
@@ -352,7 +352,7 @@ impl Runner {
         &self,
         install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
     ) -> Result<std::io::Result<()>, RunnerError> {
-        self.apply_network(false, install)
+        self.apply_network(false, false, install)
     }
 
     /// Only for an unchanged chain configuration. A failed install must
@@ -361,16 +361,25 @@ impl Runner {
         &self,
         install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
     ) -> Result<std::io::Result<()>, RunnerError> {
-        self.apply_network(true, install)
+        self.apply_network(true, false, install)
+    }
+
+    /// Only retain an existing listener when its effective policy is unchanged.
+    pub fn reconfigure_with_same_glaux_policy(
+        &self, keep_chain: bool,
+        install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
+    ) -> Result<std::io::Result<()>, RunnerError> {
+        self.apply_network(keep_chain, true, install)
     }
 
     fn apply_network(
         &self,
         keep_chain: bool,
+        keep_glaux: bool,
         install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
     ) -> Result<std::io::Result<()>, RunnerError> {
         let (answer, reply) = mpsc::channel();
-        self.submit(Job::Network(keep_chain, Box::new(install), answer))?;
+        self.submit(Job::Network(keep_chain, keep_glaux, Box::new(install), answer))?;
         reply.recv().map_err(|_| RunnerError::Stopped)
     }
 

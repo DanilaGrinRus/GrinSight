@@ -77,7 +77,10 @@ def main():
     dynamic_keys = keys(DYNAMIC, (APP / "src").rglob("*.rs"))
     # 0.5.2: a message no source mentions any more is dead; --prune drops it
     text = sources_text()
-    unused = {key for lang in ("ru", *LANGUAGES) for key in entries(lang)[0] if not mentioned(key, text)}
+    # The same source literal occurs in up to six catalogues. Search the
+    # full source tree once per distinct key, including keys unique to ru.
+    catalogue_keys = {key for lang in ("ru", *LANGUAGES) for key in entries(lang)[0]}
+    unused = {key for key in catalogue_keys if not mentioned(key, text)}
     if unused and "--prune" in sys.argv:
         prune(unused)
         print(f"pruned {len(unused)} unused messages")

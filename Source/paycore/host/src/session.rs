@@ -262,6 +262,7 @@ pub(crate) fn forget(
     let _journal_lock = journal_lock(&journal)?;
     let guard = guard_path(places, instance).map_err(crate::profile_io)?;
     let mine = [
+        places.profile.join(ui_directory(instance)),
         onion_dir(&places.profile, instance),
         transport_dir(&places.profile, instance),
         glaux_dir(&places.profile, instance),
@@ -309,6 +310,11 @@ fn remove_wallet_dir(path: &Path) -> std::io::Result<()> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         result => result,
     }
+}
+
+/// Only the active wallet authorizes a namespace for local display preferences.
+pub(super) fn ui_directory(instance: &[u8; 16]) -> String {
+    format!("ui-{}", hex(instance))
 }
 
 fn transport_dir(profile: &Path, instance: &[u8; 16]) -> PathBuf {
@@ -602,6 +608,8 @@ pub(crate) fn open(
         let glaux = crate::glaux::Glaux::new(&secrets.root, secrets.network.tag(), core.receive_address().ok(), glaux_dir)
             .map_err(|_| other("GlauxMail keys could not be derived"))?
             .with_connection(places.tor.clone());
+        #[cfg(feature = "test-chain")]
+        let glaux = glaux.with_test_sam(setup.allow_automated);
         Some(glaux)
     } else {
         None

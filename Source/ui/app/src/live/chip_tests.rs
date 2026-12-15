@@ -309,7 +309,7 @@ fn a_busy_chain_layer_does_not_make_the_mark_flicker() {
 fn the_mark_under_the_buttons_says_verified_only_when_the_wallet_can_send() {
     let (chip, good, line) = chain_chip(Some(("at_tip", Some(4_120_636), Some(4_120_636))), true, false, false);
     assert_eq!((chip, good), ("VERIFIED", true));
-    assert!(line.contains("4120636") && line.contains("confirmed by public nodes"));
+    assert_eq!(line, "Block 4120636 verified");
     let (chip, good, line) = chain_chip(Some(("at_tip", Some(4_120_636), Some(4_120_636))), true, true, false);
     assert_eq!((chip, good), ("SEARCHING", false));
     assert!(line.contains("4120636") && line.contains("looking for earlier money"));

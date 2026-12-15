@@ -251,24 +251,41 @@ export component ActivityBlock inherits Rectangle {
                 Text {
                     text: root.phase == "working" ? @tr("Publishing: proof of work, then the relays. Over Tor it takes up to a minute.")
                         : root.phase == "accepted" ? Marketplace.accepted-text
+                        : root.phase == "unknown" && !Marketplace.edit-result ? @tr("Publication unconfirmed")
                         : Marketplace.edit-result ? @tr("Check My listings") : @tr("Not published");
                     color: root.failed ? Theme.warn : root.phase == "accepted" ? Theme.state-ok : Theme.muted;
                     font-size: 12px;
                     wrap: word-wrap;
+                }
+                if root.failed && !Marketplace.edit-result && Marketplace.board-route == "direct": Text {
+                    text: @tr("The relay will see your device's address.");
+                    color: Theme.warn;
+                    wrap: word-wrap;
+                    font-size: 12px;
+                }
+                if root.failed && !Marketplace.edit-result && Marketplace.board-route == "tor": Text {
+                    text: "Tor"; color: Theme.muted; font-size: 12px;
                 }
             }
             if root.phase == "working": VerticalLayout { alignment: center; Icon { sign: Icons.spinner; size: 16px; tint: Theme.accent; } }
             if root.failed && !Marketplace.edit-result: VerticalLayout { alignment: center;
                 draft := TextInput { visible: false; read-only: true; text: Marketplace.retry-text; }
                 Btn { size: BtnSize.S; text: @tr("Copy text"); clicked => { draft.select-all(); draft.copy(); draft.clear-selection(); } }
-                Btn {
+                if Marketplace.board-route != "direct": Btn {
                 size: BtnSize.S;
                 kind: BtnKind.tonal;
                 leading-icon: Icons.retry;
                 text: @tr("Send again");
                 enabled: !Marketplace.board-busy && Marketplace.board-phase == "ready";
                 clicked => { Marketplace.publish-again(); }
-            } }
+                }
+                if Marketplace.board-route == "direct": Btn {
+                    size: BtnSize.S; kind: BtnKind.tonal;
+                    text: @tr("Send again via Direct");
+                    enabled: !Marketplace.board-busy && Marketplace.board-phase == "ready" && Marketplace.direct-allowed;
+                    clicked => { Marketplace.publish-again-direct(); }
+                }
+            }
         }
         // Keep only unread categories here. Opening the chooser never marks anything seen.
         if ChatRequests.incoming.length > 0: Btn {

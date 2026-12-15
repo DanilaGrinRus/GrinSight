@@ -268,7 +268,7 @@ impl HostLaunch {
     pub(super) fn start(self, configuration: &crate::NetworkConfiguration) -> Result<(Host, Option<connection::HostStatus>), String> {
         let Self { program, args, notes, old } = self;
         #[cfg(target_os = "android")]
-        let host = restart_service_host(old, &program, &args, notes)?;
+        let host = restart_service_host(old, &program, &args, notes, configuration)?;
         #[cfg(not(target_os = "android"))]
         let host = {
             drop(old);
@@ -285,6 +285,7 @@ impl HostLaunch {
 #[cfg(target_os = "android")]
 pub(super) fn restart_service_host(
     old: Option<Host>, program: &Path, args: &[String], notes: Notes,
+    configuration: &crate::NetworkConfiguration,
 ) -> Result<Host, String> {
     if let Some(host) = old {
         match host.client().call("service.restart", json!({}), QUICK) {
@@ -294,6 +295,13 @@ pub(super) fn restart_service_host(
         }
     }
     let host = open_host(program, args, notes)?;
+    // A broken window socket does not imply a broken service. The attachment
+    // barrier suspends the old UI session before this status request.
+    let status = host.client().call("host.status", json!({}), QUICK).map_err(|e| e.to_string())?;
+    if status.get("profile").and_then(Value::as_str) == Some("locked")
+        && network_ack(&status, args, configuration) {
+        return Ok(host);
+    }
     host.client().call("service.restart", json!({}), QUICK).map_err(|e| e.to_string())?;
     Ok(host)
 }

@@ -449,6 +449,10 @@ export component BearRelays inherits VerticalLayout {
                 clicked => { root.choice = false; ConnectionCheck.set-nostr-direct(true); } }
         }
     }
+    if ConnectionCheck.failed("nostr"): Muted {
+        text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap;
+        accessible-role: text; accessible-label: self.text;
+    }
     if root.adding && !root.masked: HorizontalLayout {
         spacing: 8px;
         address := Field { hint: "wss://"; horizontal-stretch: 1; }
@@ -522,6 +526,10 @@ export component BearRelays inherits VerticalLayout {
         Btn { size: S; text: @tr("Defaults"); leading-icon: Icons.retry; enabled: !root.busy; clicked => { BearTransport.load-relays("", ""); root.dirty = true; } }
     }
     if Settings.relay-error != "": Muted { text: Settings.relay-error; color: Theme.warn; wrap: word-wrap; }
+    if !root.on: Muted {
+        text: @tr("Switch Nostr on to check relays."); wrap: word-wrap;
+        accessible-role: text; accessible-label: self.text;
+    }
     if !root.dirty && root.on && BearTransport.result != "": Muted { text: BearTransport.result; wrap: word-wrap; }
     Rectangle { height: 1px; background: Theme.line; }
     GridLayout {
@@ -530,7 +538,7 @@ export component BearRelays inherits VerticalLayout {
         if root.wide: Rectangle { row: 0; col: 1; horizontal-stretch: 1; }
         Btn { row: root.wide ? 0 : 1; col: root.wide ? 2 : 0; kind: text; size: S; text: @tr("Map"); clicked => { root.route(); } }
         Btn { row: root.wide ? 0 : 1; col: root.wide ? 3 : 1; text: @tr("Check relays"); leading-icon: Icons.retry; kind: root.dirty ? outline : primary;
-            wrap-label: true; elide-label: true; enabled: !root.dirty && !ConnectionCheck.busy; busy: BearTransport.measuring; clicked => { BearTransport.measure(); } }
+            wrap-label: true; elide-label: true; enabled: root.on && !root.dirty && !root.busy; busy: BearTransport.measuring; clicked => { BearTransport.measure(); } }
         if root.dirty: Btn { row: root.wide ? 0 : 2; col: root.wide ? 4 : 0; colspan: root.wide ? 1 : 2; text: @tr("Save"); kind: primary; enabled: root.baseline != "" && !root.busy;
             clicked => { if BearTransport.save-relays(root.baseline, root.channel, root.proxy, root.payments) { root.reload(); } } }
     }

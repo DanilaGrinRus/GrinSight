@@ -385,6 +385,20 @@ impl Saved {
         Ok(())
     }
 
+    /// A request can arrive between showing the warning and committing the change.
+    /// Reject stale confirmations without consuming any pending request or code.
+    fn set_mode(&mut self, mode: Mode, confirmed: &Value, now: u64) -> Result<(), HostFail> {
+        if mode == self.mode {
+            return Ok(());
+        }
+        let pending = self.items.iter().filter(|i| i.phase == Phase::Incoming);
+        let handles = confirmed.as_array().map(Vec::as_slice).unwrap_or_default();
+        if !pending.map(|i| Some(i.handle.as_str())).eq(handles.iter().map(Value::as_str)) {
+            return Err(bad_params("incoming_changed"));
+        }
+        self.change_mode(mode, now)
+    }
+
     fn change_mode(&mut self, mode: Mode, now: u64) -> Result<(), HostFail> {
         let rotating = mode == Mode::Card && self.mode == Mode::Card;
         self.mode = mode;
@@ -508,15 +522,16 @@ impl Service {
 
     // The approval intent is durable before touching the contact journal.
     // Adding an existing key is a no-op, including after a crash between writes.
-    fn finish(&mut self, bridge: &mut HostBridge) -> Result<(), HostFail> {
+    fn finish(&mut self, bridge: &mut HostBridge, requested: Option<&str>) -> Result<Option<String>, HostFail> {
         let s = self.state()?;
         if !s
             .items
             .iter()
             .any(|i| matches!(i.phase, Phase::Approving | Phase::Completing))
         {
-            return Ok(());
+            return Ok(None);
         }
+        let mut added = None;
         let mut draft = s.clone();
         let mut failed = false;
         let mut changed = false;
@@ -546,6 +561,9 @@ impl Service {
                 }
                 continue;
             }
+            if requested == Some(i.handle.as_str()) && response["result"]["added"] == true {
+                added = Some(hex::encode(i.peer));
+            }
             i.phase = if i.phase == Phase::Approving {
                 Phase::Receipt
             } else {
@@ -560,7 +578,7 @@ impl Service {
         if failed {
             return Err(bad_params("contact"));
         }
-        Ok(())
+        Ok(added)
     }
 
     pub fn call(
@@ -590,9 +608,7 @@ impl Service {
             "mode" => {
                 let mode =
                     serde_json::from_value(args["mode"].clone()).map_err(|_| bad_params("mode"))?;
-                if mode != d.mode {
-                    d.change_mode(mode, now)?
-                }
+                d.set_mode(mode, &args["confirmed_incoming"], now)?;
             }
             "rotate" if d.mode == Mode::Card => d.change_mode(Mode::Card, now)?,
             "unblock" => {
@@ -603,10 +619,15 @@ impl Service {
         }
         self.save(d)?;
         self.last = None;
-        if action == "accept" {
-            self.finish(bridge)?
-        }
+        let added = if action == "accept" {
+            self.finish(bridge, Some(field(&args, "id")))?
+        } else {
+            None
+        };
         let mut status = self.state()?.status()?;
+        if let Some(key) = added {
+            status["added_key"] = key.into();
+        }
         if let Some(card) = issued {
             status["issued"] = card;
         }
@@ -631,7 +652,7 @@ impl Service {
         if !self.refresh(bridge, now)? {
             return Ok(());
         }
-        let _ = self.finish(bridge);
+        let _ = self.finish(bridge, None);
         let s = self.state()?;
         let listen = s.mode != Mode::Off
             || s.items
@@ -684,7 +705,7 @@ impl Service {
         }
         if changed {
             self.save(d)?;
-            self.finish(bridge)?
+            self.finish(bridge, None)?;
         }
         Ok(())
     }

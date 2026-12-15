@@ -4,6 +4,7 @@ export { BearJournal, ModuleHealth, BearMark }
 import { ScrollView } from "std-widgets.slint";
 import { PeerRow, PeerTools } from "bear-peers.slint";
 export { PeerRow, PeerTools }
+export { Gszkr } from "gszkr.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, BearMark, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentDiagnostics, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
@@ -120,17 +121,17 @@ export component App inherits Window {
     callback check-storage();
     changed page => {
         if root.page == 0 {
-            BearJournal.history = [];
-            BearJournal.rows = [];
-            BearJournal.text = "";
-            BearJournal.export-text = "";
-            BearJournal.filter = 0;
+            BearJournal.clear-session();
+            Files.clear-export();
+            ConnectionCheck.masked = false;
             ConnectionCheck.center-open = false;
         }
         if root.page != 1 {
             root.peer-rows = [];
             PeerTools.route = "";
             PeerTools.phase = "";
+            PeerTools.work = "";
+            PeerTools.recovery = "";
             PeerTools.summary = "";
             PeerTools.error = "";
             root.peer-status = "";
@@ -293,6 +294,7 @@ export component App inherits Window {
     callback load-previous-chain();
     callback delete-previous-chain();
     callback export-previous-chain-checkpoint();
+    callback export-zerorisk(bool);
 
     // the conversation (page 4), all payments (page 5), password and words (sheets 7, 8)
     in property <bool> identity-made;
@@ -309,6 +311,25 @@ export component App inherits Window {
     in property <[OpLine]> all-ops;
     in-out property <int> op-detail: -1;
     changed op-detail => { OpCancel.error = ""; }
+    private property <bool> details-open: (root.page == 1 || root.page == 5) && (root.sheet == 0 || root.sheet == 21)
+        && root.op-detail >= 0 && root.op-detail < root.all-ops.length;
+    // Only signed, outgoing payments awaiting a block have a local report.
+    out property <string> observation-kernel: root.details-open && root.live && !root.history-stale
+        && !root.private-screen && !root.secret-covered && !ConnectionCheck.center-open
+        && !root.all-ops[root.op-detail].incoming && !root.all-ops[root.op-detail].cancelled
+        && (root.all-ops[root.op-detail].phase == PaymentPhase.broadcast || root.all-ops[root.op-detail].phase == PaymentPhase.accepted)
+        ? root.all-ops[root.op-detail].kernel-excess : "";
+    out property <int> observation-turn;
+    in-out property <string> observation-message;
+    in-out property <string> observation-hint;
+    callback refresh-observation();
+    changed observation-kernel => {
+        root.observation-turn += 1;
+        root.observation-message = "";
+        root.observation-hint = "";
+        if root.observation-kernel != "" { root.refresh-observation(); }
+    }
+    Timer { interval: 3s; running: root.observation-kernel != ""; triggered => { root.refresh-observation(); } }
     // 0.5.0: by the place in `all-ops` and in `ops`: the payment has a card of its own on the main screen
     in property <[bool]> op-carded;
     // the wallet's outputs, the owner's marks and the choice for a payment (O51)
@@ -583,6 +604,8 @@ export component App inherits Window {
     callback ack-retired-point();
     // 0 idle, 1 comparing, 2 exporting, 3 confirming
     in property <int> checkpoint-file-action;
+    in property <string> zerorisk-height;
+    in property <bool> zerorisk-pair;
     callback rescan-outputs();
     in property <bool> search-active;
     in property <float> search-progress: -1;
@@ -1070,7 +1093,7 @@ export component App inherits Window {
                 tor-failed: root.ops-tor-failed;
             }
         }
-        if (root.page == 1 || root.page == 5) && (root.sheet == 0 || root.sheet == 21) && root.op-detail >= 0 && root.op-detail < root.all-ops.length: op-details := Sheet {
+        if root.details-open: op-details := Sheet {
             property <OpLine> line: root.all-ops[root.op-detail];
             property <bool> technical: false;
             title: @tr("Payment details");
@@ -1095,9 +1118,13 @@ export component App inherits Window {
                 text: op-details.line.retry-pending ? @tr("Sending…") : op-details.line.retry-note;
                 color: Theme.warn;
             }
-            OpFact { label: @tr("Block"); value: op-details.line.block; }
+            if op-details.line.block-progress == "" || root.history-stale: OpFact { label: @tr("Block"); value: op-details.line.block; }
             if root.history-stale: Muted { text: @tr("Payment history could not be refreshed."); color: Theme.warn; wrap: word-wrap; }
-            if !root.history-stale && op-details.line.phase != PaymentPhase.none: PaymentDiagnostics { phase: op-details.line.phase; }
+            if !root.history-stale && op-details.line.phase != PaymentPhase.none: PaymentDiagnostics {
+                phase: op-details.line.phase;
+                detail: root.observation-kernel != "" ? root.observation-message : op-details.line.block-progress;
+                hint: root.observation-kernel != "" ? root.observation-hint : "";
+            }
             technical-toggle := Btn {
                 size: S;
                 kind: op-details.technical ? tonal : text;
@@ -1240,38 +1267,45 @@ export component App inherits Window {
             }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 0 && Glaux.channel-ask: Sheet {
-            title: @tr("Direct channel");
+            title: "GlauxMail";
             close => { Glaux.channel-ask = false; }
-            Muted { text: @tr("The wallet will send “{}” a GlauxMail invitation as a message of this conversation. When the contact accepts it and sends theirs back, you can write and pay each other directly, without Tor and relays.", Glaux.channel-name); wrap: word-wrap; }
-            if Glaux.enabled && Glaux.advertise != "": Text { text: @tr("The contact will see the address of your computer") + ": " + Glaux.advertise; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
-            if Glaux.enabled && Glaux.advertise == "": Muted { text: @tr("The wallet is still looking for an address your contact can reach. Try again in a few seconds."); wrap: word-wrap; }
+            Muted { text: @tr("Send a GlauxMail invitation to “{}” in this chat?", Glaux.channel-name); wrap: word-wrap; }
+            if Glaux.enabled: Muted { text: Glaux.route-label + (Glaux.can-invite ? " · " + Glaux.invite-format : ""); wrap: word-wrap; }
+            if Glaux.enabled && Glaux.route == "auto": Muted { text: Glaux.auto-warning; color: Theme.warn; wrap: word-wrap; }
+            if Glaux.i2p-ready: Muted { text: Glaux.i2p; wrap: char-wrap; }
+            if Glaux.enabled && Glaux.route != "i2p" && Glaux.advertise != "": Text { text: @tr("The contact will see the address of your computer") + ": " + Glaux.advertise; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+            if Glaux.enabled && !Glaux.can-invite: Muted { text: Glaux.route != "direct" ? Glaux.i2p-note : @tr("The wallet is still looking for an address your contact can reach. Try again in a few seconds."); wrap: word-wrap; }
             if !Glaux.enabled: Text { text: @tr("GlauxMail reception is off. Turn it on first: the invitation holds the address at which your wallet answers."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
             if Glaux.channel-note != "": Text { text: Glaux.channel-note; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                if Glaux.enabled: Btn { kind: primary; text: @tr("Send invitation"); enabled: Glaux.advertise != "" && !Glaux.busy; clicked => { Glaux.channel-send(); } }
-                if !Glaux.enabled: Btn { kind: primary; text: @tr("GlauxMail settings"); clicked => { Glaux.channel-ask = false; Glaux.open(); } }
+                if Glaux.enabled: Btn { kind: primary; text: @tr("Send invitation"); enabled: Glaux.can-invite && !ConnectionCheck.pending && !ConnectionCheck.glaux-paused && !Glaux.busy; clicked => { Glaux.channel-send(); } }
+                if !Glaux.can-invite: Btn { kind: primary; text: @tr("GlauxMail settings"); clicked => { Glaux.channel-ask = false; Glaux.open(); } }
                 Btn { text: @tr("Cancel"); clicked => { Glaux.channel-ask = false; } }
             }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 0 && Glaux.offer-invite != "": Sheet {
-            title: @tr("Direct channel");
+            title: "GlauxMail";
             close => { Glaux.offer-invite = ""; }
-            Muted { text: @tr("“{}” offers a direct GlauxMail channel: messages and payments go between your two wallets, without Tor and relays.", Glaux.offer-name); wrap: word-wrap; }
+            Muted { text: @tr("“{}” sent you a GlauxMail invitation.", Glaux.offer-name); wrap: word-wrap; }
             if Glaux.busy && Glaux.offer-endpoint == "": Muted { text: @tr("Checking the invitation…"); wrap: word-wrap; }
-            if Glaux.offer-endpoint != "": Muted { text: @tr("Address in the signed invitation") + ": " + Glaux.offer-endpoint; wrap: word-wrap; }
+            if Glaux.offer-endpoint != "": Muted { text: @tr("Address in the signed invitation") + ": " + Glaux.offer-endpoint + (Glaux.offer-direct-endpoint == "" ? "" : "\nIP · " + Glaux.offer-direct-endpoint); wrap: char-wrap; }
             if Glaux.offer-endpoint != "": Muted {
                 text: Glaux.offer-known ? @tr("This updates your GlauxMail contact “{}”.", Glaux.offer-save-name) : @tr("It will be saved as a separate contact “{}”.", Glaux.offer-save-name);
                 wrap: word-wrap;
             }
-            if Glaux.offer-endpoint != "" && Glaux.enabled && Glaux.advertise != "": Choice {
-                text: @tr("Send my invitation back: the contact will see the address of my computer") + " (" + Glaux.advertise + ")";
+            if Glaux.offer-endpoint != "" && Glaux.can-invite && Glaux.route == "auto": Muted {
+                text: Glaux.auto-warning; color: Theme.warn; wrap: word-wrap;
+            }
+            if Glaux.offer-endpoint != "" && Glaux.can-invite && !ConnectionCheck.pending && !ConnectionCheck.glaux-paused: Choice {
+                text: Glaux.route == "direct" ? @tr("Send my invitation back: the contact will see the address of my computer") + " (" + Glaux.advertise + ")"
+                    : @tr("Send invitation") + " · " + Glaux.invite-format;
                 chosen: Glaux.offer-reply;
                 clicked => { Glaux.offer-reply = !Glaux.offer-reply; }
             }
-            if Glaux.offer-endpoint != "" && !(Glaux.enabled && Glaux.advertise != ""): Muted {
-                text: @tr("Your GlauxMail reception is off, so your invitation is not sent back. The channel works when both wallets listen: turn reception on in GlauxMail and choose “Direct channel” in this conversation.");
+            if Glaux.offer-endpoint != "" && !Glaux.can-invite: Muted {
+                text: @tr("Your GlauxMail invitation is not ready. You can send it later from this chat.");
                 color: Theme.warn;
                 wrap: word-wrap;
             }
@@ -1279,7 +1313,7 @@ export component App inherits Window {
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                Btn { kind: primary; text: @tr("Accept"); enabled: Glaux.offer-endpoint != "" && !Glaux.busy; clicked => { Glaux.offer-accept(Glaux.offer-reply && Glaux.enabled && Glaux.advertise != ""); } }
+                Btn { kind: primary; text: @tr("Accept"); enabled: Glaux.offer-endpoint != "" && !Glaux.busy; clicked => { Glaux.offer-accept(Glaux.offer-reply && Glaux.can-invite); } }
                 Btn { text: @tr("Not now"); clicked => { Glaux.offer-invite = ""; } }
             }
         }
@@ -1468,7 +1502,7 @@ export component App inherits Window {
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
             reply(t) => { root.out-reply(t); }
         }
-        if root.page == 1 && root.sheet == 3: SignSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 3: SignSheet {
             amount: root.sign-amount;
             fee: root.sign-fee;
             total: root.sign-total;
@@ -1489,7 +1523,7 @@ export component App inherits Window {
             sign => { root.sign(); }
             cancel-payment => { root.cancel-payment(); }
         }
-        if root.page == 1 && root.sheet == 4: ReceiveSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 4: ReceiveSheet {
             groups: root.address-groups;
             full: root.address-full;
             busy: root.sheet-busy;
@@ -1502,7 +1536,7 @@ export component App inherits Window {
             read(t) => { root.receive-read(t); }
             invoice(a) => { root.invoice-make(a); }
         }
-        if root.page == 1 && root.sheet == 5: IncomingSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 5: IncomingSheet {
             amount: root.in-amount;
             from: root.in-from;
             from-note: root.in-from-note;
@@ -1513,7 +1547,7 @@ export component App inherits Window {
             accept => { root.incoming-accept(); }
             decline => { root.incoming-decline(); }
         }
-        if root.page == 1 && root.sheet == 10: InvoiceSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 10: InvoiceSheet {
             amount: root.inv-amount;
             fee: root.inv-fee;
             total: root.inv-total;
@@ -1619,6 +1653,9 @@ export component App inherits Window {
             checkpoint-export-success: root.checkpoint-export-success;
             delete-previous-chain => { root.delete-previous-chain(); }
             export-previous-chain-checkpoint => { root.export-previous-chain-checkpoint(); }
+            zerorisk-available: root.live && root.zerorisk-height != "";
+            zerorisk-pair: root.zerorisk-pair;
+            export-zerorisk(pair) => { root.export-zerorisk(pair); }
             // 0.5.3B: opened from the network center, it leads back there
             back-label: ConnectionCheck.back-to-center ? @tr("Network center") : "";
             go-back => { ConnectionCheck.back-to-center = false; root.sheet = 0; ConnectionCheck.center-open = true; }

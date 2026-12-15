@@ -252,6 +252,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             s1: Vec::new(),
             legacy_context: (),
             session_expired: false,
+            ended_unsigned: false,
             inputs: picked.inputs.iter().map(|i| i.commit.clone()).collect(),
             change: built.change,
             amount: parsed.amount,

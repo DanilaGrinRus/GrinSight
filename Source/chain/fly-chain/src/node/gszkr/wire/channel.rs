@@ -1,0 +1,311 @@
+//! Session-wide admission, replay suppression and bounded, cancellable I/O.
+use super::{invalid, Offer, FILE, POLL};
+use crate::schedule::quality::{Outcome, Quality};
+use std::{
+    collections::VecDeque,
+    io::{self, Read, Write},
+    net::TcpStream,
+    sync::{
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        Arc, Mutex,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+const UPLOAD_LIMIT: u64 = 64 * 1024 * 1024;
+const RATE: u64 = 1024 * 1024;
+const BURST: usize = 16 * 1024;
+const REMEMBER: Duration = Duration::from_secs(300);
+const MAX_RECENT: usize = 64;
+
+#[derive(Default)]
+struct Session {
+    received: AtomicU64,
+    sent: AtomicU64,
+    upload_budget_used: AtomicU64,
+    downloads: AtomicUsize,
+    uploads: AtomicUsize,
+    recent: Mutex<VecDeque<(Instant, Offer)>>,
+    // A separate, route-local and non-persistent history. Never feeds tip selection.
+    delivery: Mutex<VecDeque<(String, Quality)>>,
+}
+
+/// One shared instance for the chain process, including across route changes.
+#[derive(Default, Clone)]
+pub(in crate::node::gszkr) struct Traffic(Arc<Session>);
+
+pub(super) struct Slot<'a>(&'a AtomicUsize);
+
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Release);
+    }
+}
+
+fn acquire(count: &AtomicUsize, limit: usize) -> io::Result<Slot<'_>> {
+    let mut observed = count.load(Ordering::Acquire);
+    while observed < limit {
+        match count.compare_exchange_weak(
+            observed,
+            observed.saturating_add(1),
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => return Ok(Slot(count)),
+            Err(value) => observed = value,
+        }
+    }
+    Err(io::Error::new(io::ErrorKind::WouldBlock, "GSZKR busy"))
+}
+
+impl Traffic {
+    pub(in crate::node::gszkr) fn received(&self) -> u64 {
+        self.0.received.load(Ordering::Relaxed)
+    }
+
+    pub(in crate::node::gszkr) fn sent(&self) -> u64 {
+        self.0.sent.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn full(&self) -> bool {
+        self.0.upload_budget_used.load(Ordering::Relaxed) >= UPLOAD_LIMIT
+    }
+
+    // The upload slot is exclusive. If the complete next reply cannot fit,
+    // retire the remaining budget instead of advertising a truncated file.
+    fn allow_reply(&self, bytes: usize) -> io::Result<()> {
+        let required = u64::try_from(bytes).map_err(|_| invalid("GSZKR reply size"))?;
+        let used = self.0.upload_budget_used.load(Ordering::Relaxed);
+        if required > UPLOAD_LIMIT.saturating_sub(used) {
+            self.0
+                .upload_budget_used
+                .store(UPLOAD_LIMIT, Ordering::Relaxed);
+            return Err(io::Error::other("GSZKR upload quota reached"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn acquire_download(&self) -> io::Result<Slot<'_>> {
+        acquire(&self.0.downloads, 2)
+    }
+
+    pub(super) fn acquire_upload(&self) -> io::Result<Slot<'_>> {
+        acquire(&self.0.uploads, 1)
+    }
+
+    // Digest identity prevents an attacker changing height/work to force
+    // repeated expensive proof verification of the same two byte strings.
+    fn seen(&self, offer: &Offer, insert: bool) -> bool {
+        let mut recent = self.0.recent.lock().unwrap_or_else(|e| e.into_inner());
+        recent.retain(|(time, _)| time.elapsed() < REMEMBER);
+        if recent
+            .iter()
+            .any(|(_, old)| old.m3 == offer.m3 && old.m5 == offer.m5)
+        {
+            return true;
+        }
+        if insert {
+            if recent.len() >= MAX_RECENT {
+                recent.pop_front();
+            }
+            recent.push_back((Instant::now(), *offer));
+        }
+        false
+    }
+
+    pub(in crate::node::gszkr) fn record(&self, endpoint: &str, result: Outcome) {
+        let mut history = self.0.delivery.lock().unwrap_or_else(|e| e.into_inner());
+        let index = history.iter().position(|(name, _)| name == endpoint);
+        let mut row = index
+            .and_then(|i| history.remove(i))
+            .unwrap_or_else(|| (endpoint.to_owned(), Quality::default()));
+        row.1.record(Instant::now(), result);
+        if history.len() >= super::MAX_SOURCES {
+            history.pop_front();
+        }
+        history.push_back(row);
+    }
+
+    pub(super) fn prioritize(&self, sources: &mut [&String]) {
+        let history = self.0.delivery.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        sources.sort_by_key(|s| {
+            history
+                .iter()
+                .find(|(name, _)| name == *s)
+                .map(|(_, quality)| quality.rank(now))
+                .unwrap_or_default()
+        });
+    }
+
+    pub(super) fn recent(&self, offer: &Offer) -> bool {
+        self.seen(offer, false)
+    }
+
+    pub(super) fn remember(&self, offer: &Offer) -> bool {
+        !self.seen(offer, true)
+    }
+}
+
+fn timeout() -> io::Error {
+    io::Error::new(io::ErrorKind::TimedOut, "GSZKR deadline")
+}
+
+pub(super) fn deadline(span: Duration) -> io::Result<Instant> {
+    Instant::now().checked_add(span).ok_or_else(timeout)
+}
+
+pub(super) fn check(stop: &AtomicBool, end: Instant) -> io::Result<()> {
+    if stop.load(Ordering::Acquire) {
+        // read_exact retries Interrupted unconditionally.
+        return Err(io::Error::new(
+            io::ErrorKind::ConnectionAborted,
+            "GSZKR stopped",
+        ));
+    }
+    if Instant::now() >= end {
+        return Err(timeout());
+    }
+    Ok(())
+}
+
+pub(super) struct Channel<'a> {
+    pub(super) lan: Option<&'a crate::node::gszkr::server::Lan>,
+    socket: TcpStream,
+    stop: &'a AtomicBool,
+    traffic: &'a Traffic,
+    end: Instant,
+}
+
+impl<'a> Channel<'a> {
+    pub(super) fn new(
+        socket: TcpStream,
+        stop: &'a AtomicBool,
+        traffic: &'a Traffic,
+        end: Instant,
+    ) -> io::Result<Self> {
+        check(stop, end)?;
+        socket.set_nonblocking(true)?;
+        Ok(Self {
+            lan: None,
+            socket,
+            stop,
+            traffic,
+            end,
+        })
+    }
+
+    pub(super) fn eof(&mut self) -> io::Result<()> {
+        if self.read(&mut [0])? != 0 {
+            return Err(invalid("GSZKR trailing data"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn send(&mut self, request: &[u8]) -> io::Result<()> {
+        self.transmit(request, false)
+    }
+
+    pub(super) fn reply(&mut self, header: &[u8], body: &[u8]) -> io::Result<()> {
+        self.traffic
+            .allow_reply(header.len().saturating_add(body.len()))?;
+        self.end = deadline(FILE)?;
+        for chunk in header.chunks(BURST).chain(body.chunks(BURST)) {
+            self.transmit(chunk, true)?;
+        }
+        Ok(())
+    }
+
+    fn transmit(&mut self, mut bytes: &[u8], upload: bool) -> io::Result<()> {
+        while !bytes.is_empty() {
+            if self.lan.is_some_and(|lan| !lan.alive()) {
+                return Err(io::ErrorKind::ConnectionAborted.into());
+            }
+            check(self.stop, self.end)?;
+            match self.socket.write(bytes) {
+                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                Ok(n) => {
+                    bytes = bytes.get(n..).ok_or_else(|| invalid("GSZKR write size"))?;
+                    let count = u64::try_from(n).map_err(|_| invalid("GSZKR write count"))?;
+                    self.traffic.0.sent.fetch_add(count, Ordering::Relaxed);
+                    if upload {
+                        self.traffic
+                            .0
+                            .upload_budget_used
+                            .fetch_add(count, Ordering::Relaxed);
+                        // Pace every successful write, including partial replies
+                        // followed by a disconnect. At most one burst per sleep.
+                        let nanos = count.saturating_mul(1_000_000_000).saturating_div(RATE);
+                        thread::sleep(Duration::from_nanos(nanos));
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => thread::sleep(POLL),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => (),
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn session_quota_never_starts_a_truncated_reply() {
+    let traffic = Traffic::default();
+    traffic
+        .0
+        .upload_budget_used
+        .store(UPLOAD_LIMIT.saturating_sub(1024), Ordering::Relaxed);
+    assert!(traffic.allow_reply(1024).is_ok());
+    assert!(traffic.clone().allow_reply(1025).is_err());
+    assert!(traffic.full());
+    assert_eq!(traffic.sent(), 0);
+}
+
+impl Read for Channel<'_> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        loop {
+            if self.lan.is_some_and(|lan| !lan.alive()) {
+                return Err(io::ErrorKind::ConnectionAborted.into());
+            }
+            check(self.stop, self.end)?;
+            match self.socket.read(bytes) {
+                Ok(n) => {
+                    let count = u64::try_from(n).map_err(|_| invalid("GSZKR read count"))?;
+                    self.traffic.0.received.fetch_add(count, Ordering::Relaxed);
+                    return Ok(n);
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => thread::sleep(POLL),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => (),
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
+
+#[test]
+fn lan_expiry_interrupts_an_open_reply() -> io::Result<()> {
+    use crate::node::gszkr::server::Lan;
+    use std::net::TcpListener;
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let mut receiver = TcpStream::connect(listener.local_addr()?)?;
+    receiver.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let socket = listener.accept()?.0;
+    let lease = Lan::new("192.168.1.8:50000".parse().unwrap());
+    let halt = AtomicBool::new(false);
+    let traffic = Traffic::default();
+    thread::scope(|scope| -> io::Result<()> {
+        let worker = scope.spawn(|| {
+            let mut channel = Channel::new(socket, &halt, &traffic, deadline(FILE)?)?;
+            channel.lan = Some(&lease);
+            channel.reply(&[], &vec![1; 1024 * 1024])
+        });
+        receiver.read_exact(&mut [0; 1])?;
+        lease.expire();
+        let result = worker.join().unwrap();
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::ConnectionAborted);
+        assert!((1..1024 * 1024).contains(&traffic.sent()));
+        Ok(())
+    })
+}

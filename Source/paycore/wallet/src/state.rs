@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 // 0.5.3: the methods of `State`, by what they do; each file holds one `impl State`.
 mod query;
+pub(crate) mod groups;
 mod coins;
 mod apply;
 mod chain;
@@ -145,6 +146,10 @@ pub(crate) struct SendRec {
     pub legacy_context: (),
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub session_expired: bool,
+    /// An ordinary session end observed this send before Armed. Older
+    /// snapshots only recorded a lock, which can also survive a recovery.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ended_unsigned: bool,
     pub inputs: Vec<Vec<u8>>,
     /// Change output: key id, value, commitment.
     pub change: Option<(Vec<u8>, u64, Vec<u8>)>,
@@ -345,6 +350,11 @@ pub(crate) enum Event {
         to: Vec<u8>,
         at: u64,
         text: String,
+        /// Explicit local choice, never inferred from ordinary text on replay.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        group_choice: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_targets: Vec<String>,
         envelope: Vec<u8>,
         expires_at: u64,
     },
@@ -371,6 +381,8 @@ pub(crate) enum Event {
         out: bool,
         at: u64,
         text: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        local_exit: bool,
     },
     /// 0.5.2: the owner cleared the conversation with a contact here. The
     /// contact, its check mark and payments stay.
@@ -681,6 +693,8 @@ pub(crate) struct State {
     /// Text messages by contact key (hex), oldest first (K120–K122).
     #[serde(default)]
     pub conversations: Conversations,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_choices: BTreeMap<String, groups::Choice>,
 }
 
 /// One text message of a conversation.

@@ -461,7 +461,7 @@ impl MessageList {
             Some((out, m.get("at")?.as_u64()?, super::text(m, "text")?, super::text(m, "state").unwrap_or_default()))
         }).collect::<Option<Vec<_>>>()?;
         let received = list.get("received_in_session").and_then(Value::as_u64)
-            .filter(|_| lines.iter().any(|(out, ..)| !*out));
+            .filter(|_| lines.iter().any(|(out, _, words, _)| !*out && !super::groups::is_group(words)));
         Some(Self { lines, received })
     }
 }
@@ -500,6 +500,12 @@ mod tests {
         assert!(MessageList::read(&list).is_none());
         assert!(MessageList::read(&json!({})).is_none());
         assert_eq!(MessageList::read(&json!({"messages": [], "received_in_session": 7})).ok_or("empty list")?.received, None);
+        let group = super::super::groups::Wire {
+            group: "ab".repeat(16), name: "Friends".into(), members: vec!["01".repeat(32), "02".repeat(32)],
+            id: "ef".repeat(16), text: "group text".into(), kind: String::new(),
+        }.text().ok_or("group text")?;
+        let group_only = json!({"messages":[{"dir":"in","at":8,"text":group}],"received_in_session":7});
+        assert_eq!(MessageList::read(&group_only).ok_or("group only")?.received, None);
         Ok(())
     }
 
@@ -556,7 +562,7 @@ mod tests {
         use super::super::{ContactRec, contact_phrase};
         ["Alice","Bob"].into_iter().map(|name| ContactRec {
             key: name.into(), npub: String::new(), shown: name.into(), raw_name: name.into(),
-            glaux: false, needs_signed_invite: false, address: None, checked: false,
+            glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
             phrase: contact_phrase::Phrase::Unavailable,
         }).collect()
     }
@@ -675,7 +681,7 @@ mod tests {
             contacts_known: true,
             contacts: contacts(),
             summaries: Some(vec![ConversationSummary {
-                key: "Alice".into(), count: received, last_at: 123, received: Some(received),
+                key: "Alice".into(), count: received, last_at: 123, received: Some(received), revision: None,
             }]),
             ..Default::default()
         };

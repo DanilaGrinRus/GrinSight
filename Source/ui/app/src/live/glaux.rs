@@ -1,9 +1,9 @@
 use super::{client, foreign_line, json, refresh, say, spawn, tr, with, App, ComponentHandle, ContactRec, Value, NAME_CHARS, QUICK, SIGN};
-use crate::ui::{Glaux, Settings};
+use crate::ui::{ConnectionCheck, Glaux, Settings};
 use std::net::SocketAddr;
 
 pub(super) fn signed_invite(text: &str) -> bool {
-    (text.starts_with("glaux2:") || text.starts_with("glaux3:") || text.starts_with("glaux4:"))
+    (text.starts_with("glaux2:") || text.starts_with("glaux3:") || text.starts_with("glaux4:") || text.starts_with("glaux5:"))
         && text.len() > "glaux2:".len() && text.len() <= 1024
         && text.bytes().all(|b| b.is_ascii_graphic())
 }
@@ -21,18 +21,86 @@ fn invitation_params(invite: &str, expected_key: &str) -> Value {
     Value::Object(invitation_fields(invite, expected_key))
 }
 
-fn save_params(invite: &str, expected_key: &str, name: &str, endpoint: &str) -> Value {
+fn save_params(invite: &str, expected_key: &str, name: &str, endpoint: &str, direct: &str) -> Value {
     let mut params = invitation_fields(invite, expected_key);
     params.insert("name".into(), name.into());
     params.insert("endpoint".into(), endpoint.into());
+    if !direct.is_empty() {
+        params.insert("direct_endpoint".into(), direct.into());
+    }
     Value::Object(params)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Route {
+    #[default]
+    Direct,
+    I2p,
+    Auto,
+}
+
+impl Route {
+    pub(super) fn read(route: Option<&Value>) -> Option<Self> {
+        match route {
+            None => Some(Self::Direct), // legacy IP contacts and hosts
+            Some(value) => Self::parse(value.as_str()?),
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "direct" => Some(Self::Direct),
+            "i2p" => Some(Self::I2p),
+            "auto" => Some(Self::Auto),
+            _ => None,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::I2p => "i2p",
+            Self::Auto => "auto",
+        }
+    }
+
+    fn supports(self, peer: Self, ready: bool) -> bool {
+        (ready && self != Self::Direct && peer != Self::Direct)
+            || (self != Self::I2p && peer != Self::I2p)
+    }
+}
+
+fn is_b32(address: &str) -> bool {
+    address.strip_suffix(".b32.i2p").is_some_and(|label| {
+        label.len() == 52 && (label.ends_with('a') || label.ends_with('q'))
+            && label.bytes().all(|b| b.is_ascii_lowercase() || (b'2'..=b'7').contains(&b))
+    })
+}
+
+fn endpoint_pair<'a>(reply: &'a Value, primary: &str, extra: &str) -> Option<(Option<&'a str>, Option<&'a str>)> {
+    let endpoint = match reply.get(primary)? {
+        Value::Null => None,
+        v => Some(v.as_str()?),
+    };
+    let direct = match reply.get(extra) {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(v.as_str()?),
+    };
+    if !endpoint.is_some_and(is_b32) {
+        if direct.is_some() { return None; }
+        endpoint.map(str::parse::<SocketAddr>).transpose().ok()?;
+    }
+    direct.map(str::parse::<SocketAddr>).transpose().ok()?;
+    Some((endpoint, direct))
 }
 
 struct Review<'a> {
     key: &'a str,
     code: &'a str,
     endpoint: &'a str,
+    direct: Option<&'a str>,
     previous: Option<&'a str>,
+    previous_direct: Option<&'a str>,
     without_expiry: bool,
 }
 
@@ -47,23 +115,20 @@ impl<'a> Review<'a> {
         if code.is_empty() || code.len() > 256 || !code.bytes().all(|b| b.is_ascii_graphic() || b == b' ') {
             return None;
         }
-        let endpoint = reply.get("endpoint")?.as_str()?;
-        endpoint.parse::<SocketAddr>().ok()?;
-        let previous = match reply.get("previous_endpoint")? {
-            Value::Null => None,
-            value => {
-                let address = value.as_str()?;
-                address.parse::<SocketAddr>().ok()?;
-                Some(address)
-            }
-        };
+        let (endpoint, direct) = endpoint_pair(reply, "endpoint", "direct_endpoint")?;
+        let endpoint = endpoint?;
+        let (previous, previous_direct) = endpoint_pair(reply, "previous_endpoint", "previous_direct_endpoint")?;
         let without_expiry = reply.get("without_expiry").and_then(Value::as_bool).unwrap_or(false);
-        Some(Self { key, code, endpoint, previous, without_expiry })
+        Some(Self { key, code, endpoint, direct, previous, previous_direct, without_expiry })
     }
 }
 
 pub(super) struct Status {
+    route: Route,
+    i2p: String,
+    i2p_state: String,
     enabled: bool,
+    configured_enabled: bool,
     auto: bool,
     reach: String,
     carrier_nat: bool,
@@ -86,7 +151,14 @@ impl Status {
     pub(super) fn read(reply: Value) -> Option<Self> {
         let enabled = reply.get("enabled")?.as_bool()?;
         let listen = reply.get("listen").and_then(Value::as_str).unwrap_or_default();
-        if (enabled || !listen.is_empty()) && listen.parse::<SocketAddr>().is_err() {
+        let route = Route::read(reply.get("route"))?;
+        let i2p = reply.get("i2p").and_then(Value::as_str).unwrap_or_default();
+        let i2p_state = reply.get("i2p_state").and_then(Value::as_str).unwrap_or("off");
+        if (!i2p.is_empty() && !is_b32(i2p)) || (i2p_state == "ready" && i2p.is_empty())
+            || !matches!(i2p_state, "off" | "starting" | "ready" | "unavailable" | "error" | "key_error") {
+            return None;
+        }
+        if ((enabled && route != Route::I2p) || !listen.is_empty()) && listen.parse::<SocketAddr>().is_err() {
             return None;
         }
         let advertised = reply.get("advertise").and_then(Value::as_str).unwrap_or_default();
@@ -98,7 +170,9 @@ impl Status {
             return None;
         }
         Some(Self {
+            route, i2p: i2p.to_owned(), i2p_state: i2p_state.to_owned(),
             enabled,
+            configured_enabled: reply.get("configured_enabled").and_then(Value::as_bool).unwrap_or(enabled),
             auto: reply.get("auto").and_then(Value::as_bool) == Some(true),
             reach: reply.get("reach").and_then(Value::as_str)
                 .filter(|way| matches!(*way, "off" | "searching" | "public" | "router" | "ipv6" | "local" | "none"))
@@ -132,6 +206,15 @@ impl Status {
 pub(super) fn show(app: &App, status: Option<&Status>) {
     let g = app.global::<Glaux>();
     g.set_known(status.is_some());
+    let route = status.map_or("direct", |s| s.route.name());
+    if g.get_route() != route {
+        g.set_allow_beside_tor(false);
+        g.set_offer_reply(false);
+    }
+    g.set_route(route.into());
+    g.set_i2p(status.map_or("", |s| s.i2p.as_str()).into());
+    g.set_i2p_state(status.map_or("off", |s| s.i2p_state.as_str()).into());
+    g.set_configured_enabled(status.is_some_and(|s| s.configured_enabled));
     g.set_enabled(status.is_some_and(|s| s.enabled));
     g.set_auto(status.is_some_and(|s| s.auto));
     g.set_reach(status.map_or("", |s| s.reach.as_str()).into());
@@ -146,7 +229,8 @@ pub(super) fn show(app: &App, status: Option<&Status>) {
         g.set_listen(status.listen.as_str().into());
         g.set_advertise(status.advertise.as_str().into());
     }
-    let invite = status.map_or("", |s| s.invite.as_str());
+    let invite = status.filter(|s| s.enabled && !paused(app) && issued_for(&s.invite, route))
+        .map_or("", |s| s.invite.as_str());
     // The issue receipt contains the exact expiry. An older host may omit
     // it from status, so keep the receipt only while showing that same card.
     if let Some(expires) = status.and_then(|s| s.expires) {
@@ -154,6 +238,7 @@ pub(super) fn show(app: &App, status: Option<&Status>) {
     } else if invite != g.get_invite().as_str() {
         g.set_invite_expiry("".into());
     }
+    g.set_invite_destinations(card_destinations(invite).unwrap_or_default().into());
     g.set_invite(invite.into());
     g.set_problem(status.map_or("", |s| s.problem.as_str()).into());
     g.set_inbox_issue(status.map_or("", |s| s.inbox_issue.as_str()).into());
@@ -171,6 +256,7 @@ pub(super) fn clear(app: &App) {
     g.set_expected_key("".into());
     g.set_listen("".into());
     g.set_advertise("".into());
+    g.set_blocked(crate::model(Vec::new()));
     g.set_busy(false);
     g.set_invitations(crate::model(Vec::new()));
     g.set_invite_expiry("".into());
@@ -183,15 +269,22 @@ pub(super) fn clear(app: &App) {
 
 pub(super) fn can_deliver(app: &App, c: &ContactRec) -> bool {
     if c.glaux {
-        !c.needs_signed_invite && !app.global::<Settings>().get_by_hand() && app.global::<Glaux>().get_enabled()
+        can_chat(app, c) && !app.global::<Settings>().get_by_hand()
     } else {
         app.get_contact_delivery()
     }
 }
 
+fn paused(app: &App) -> bool {
+    let check = app.global::<ConnectionCheck>();
+    check.get_pending() || check.get_glaux_paused()
+}
+
 pub(super) fn can_chat(app: &App, c: &ContactRec) -> bool {
     if c.glaux {
-        !c.needs_signed_invite && app.global::<Glaux>().get_enabled()
+        let g = app.global::<Glaux>();
+        !c.needs_signed_invite && g.get_enabled() && !paused(app)
+            && Route::parse(&g.get_route()).is_some_and(|local| local.supports(c.glaux_route, g.get_i2p_ready()))
     } else {
         app.get_identity_made()
     }
@@ -200,6 +293,17 @@ pub(super) fn can_chat(app: &App, c: &ContactRec) -> bool {
 pub(super) fn renew_note() -> &'static str {
     tr("Edit this contact to replace its old GlauxMail invitation.",
        "Откройте «Изменить контакт» и замените старое приглашение GlauxMail.")
+}
+
+fn configure_route(route: &str, enabled: bool, listen: &str, advertise: &str) -> Option<Value> {
+    let selected = Route::parse(route)?;
+    let mut params = if selected == Route::I2p {
+        configure_params(enabled, "", "")?
+    } else {
+        configure_params(enabled, listen, advertise)?
+    };
+    params.as_object_mut()?.insert("route".into(), selected.name().into());
+    Some(params)
 }
 
 fn configure_params(enabled: bool, listen: &str, advertise: &str) -> Option<Value> {
@@ -314,6 +418,8 @@ fn clear_review(app: &App) {
     g.set_reviewed_key("".into());
     g.set_check_code("".into());
     g.set_reviewed_endpoint("".into());
+    g.set_reviewed_direct_endpoint("".into());
+    g.set_previous_direct_endpoint("".into());
     g.set_previous_endpoint("".into());
     g.set_reviewed_without_expiry(false);
 }
@@ -344,20 +450,22 @@ pub(super) fn wire(app: &App) {
     g.on_issue(move |days| {
         let Some(app) = weak.upgrade() else { return };
         let g = app.global::<Glaux>();
-        if !g.get_enabled() || g.get_busy() || app.get_sheet() != 18 || !matches!(days, 1 | 7 | 30) {
+        if paused(&app) || !g.get_can_invite() || g.get_busy() || app.get_sheet() != 18 || !matches!(days, 1 | 7 | 30) {
             return;
         }
         let Some(c) = client() else { return };
         g.set_busy(true);
         g.set_feedback("".into());
-        spawn(&app, move || c.call("host.glaux.issue", json!({ "days": days }), QUICK), |app, result| {
+        let route = g.get_route().to_string();
+        spawn(&app, move || c.call("host.glaux.issue", json!({ "days": days, "expected_route": route }), QUICK), |app, result| {
             let g = app.global::<Glaux>();
             g.set_busy(false);
             if app.get_sheet() != 18 { return; }
             match result {
                 Ok(reply) => {
                     if let (Some(card), Some(expires)) = (reply.get("invite").and_then(Value::as_str), reply.get("expires").and_then(Value::as_u64)) {
-                        if (card.starts_with("glaux3:") || card.starts_with("glaux4:")) && signed_invite(card) && expires > super::unix_now() {
+                        if !paused(app) && g.get_enabled() && issued_for(card, &g.get_route()) && expires > super::unix_now() {
+                            g.set_invite_destinations(card_destinations(card).unwrap_or_default().into());
                             g.set_invite(card.into());
                             g.set_invite_expiry(invitation_time(expires).into());
                             g.set_invitations(crate::model(Vec::new()));
@@ -416,16 +524,16 @@ pub(super) fn wire(app: &App) {
         );
     });
     let weak = app.as_weak();
-    g.on_configure(move |enabled, listen, advertised| {
+    g.on_configure(move |enabled, listen, advertised, route| {
         let Some(app) = weak.upgrade() else { return };
         let g = app.global::<Glaux>();
         if !g.get_available() || g.get_busy() || !matches!(app.get_page(), 1 | 4) || app.get_sheet() != 18 {
             return;
         }
-        if enabled && !g.get_known() {
+        if enabled && (!g.get_known() || paused(&app)) {
             return;
         }
-        let Some(mut params) = configure_params(enabled, &listen, &advertised) else {
+        let Some(mut params) = configure_route(&route, enabled, &listen, &advertised) else {
             g.set_feedback(
                 tr(
                     "Enter numeric IP:port addresses. A wildcard listener needs a reachable invitation address.",
@@ -436,7 +544,7 @@ pub(super) fn wire(app: &App) {
             return;
         };
         // 0.5.2: through Tor the listener runs only on the owner's word
-        if enabled && g.get_tor_route() && !g.get_beside_tor() {
+        if enabled && route != "i2p" && g.get_tor_route() && !g.get_beside_tor() {
             if !g.get_allow_beside_tor() {
                 return;
             }
@@ -454,8 +562,9 @@ pub(super) fn wire(app: &App) {
             |app, result| {
                 let g = app.global::<Glaux>();
                 g.set_busy(false);
-                if let Err(e) = result {
-                    g.set_feedback(error_message(&e).into());
+                match result {
+                    Ok(reply) => show(app, Status::read(reply).as_ref()),
+                    Err(e) => g.set_feedback(error_message(&e).into()),
                 }
                 refresh(app);
             },
@@ -526,6 +635,8 @@ pub(super) fn wire(app: &App) {
                             g.set_reviewed_key(review.key.into());
                             g.set_check_code(review.code.into());
                             g.set_reviewed_endpoint(review.endpoint.into());
+                            g.set_reviewed_direct_endpoint(review.direct.unwrap_or_default().into());
+                            g.set_previous_direct_endpoint(review.previous_direct.unwrap_or_default().into());
                             g.set_previous_endpoint(review.previous.unwrap_or_default().into());
                             g.set_reviewed_without_expiry(review.without_expiry);
                             return;
@@ -565,7 +676,7 @@ pub(super) fn wire(app: &App) {
             return;
         }
         let Some(c) = client() else { return };
-        let params = save_params(invite, &expected, name, &endpoint);
+        let params = save_params(invite, &expected, name, &endpoint, &g.get_reviewed_direct_endpoint());
         g.set_busy(true);
         g.set_feedback("".into());
         spawn(
@@ -603,6 +714,7 @@ fn clear_offer(app: &App) {
     g.set_offer_name("".into());
     g.set_offer_key("".into());
     g.set_offer_endpoint("".into());
+    g.set_offer_direct_endpoint("".into());
     g.set_offer_known(false);
     g.set_offer_save_name("".into());
     g.set_offer_reply(false);
@@ -618,11 +730,66 @@ fn direct_name(name: &str) -> String {
     out
 }
 
-/// A fresh invitation of the owner, as the wallet made and signed it.
-fn fresh_invite(c: &super::Client) -> Result<String, super::CallError> {
-    let reply = c.call("host.glaux.issue", json!({ "days": 7 }), QUICK)?;
+/// Parse only the destination fields needed for local display and route checks.
+/// An incoming board offer remains unverified until the host checks its signature.
+pub(super) fn glaux5_destinations(card: &str) -> Option<(String, Option<SocketAddr>)> {
+    if !signed_invite(card) { return None; }
+    let body = serde_json::from_str::<Value>(card.strip_prefix("glaux5:")?).ok()?;
+    let invite = body.get("invite")?;
+    let contact = invite.get("contact")?;
+    let i2p = contact.get("i2p")?.as_str()?;
+    if !is_b32(i2p) || invite.get("also").is_some() || invite.get("signal").is_some() {
+        return None;
+    }
+    let ip = match contact.get("endpoint") {
+        None => None,
+        Some(value) => {
+            let address = value.as_str()?.parse::<SocketAddr>().ok()?;
+            if address.port() == 0 || address.ip().is_unspecified() { return None; }
+            Some(address)
+        }
+    };
+    Some((i2p.to_owned(), ip))
+}
+
+// Display what was actually signed, independently of the current router state.
+// An Auto invitation issued before I2P starts can contain only IP addresses.
+fn card_destinations(card: &str) -> Option<String> {
+    if card.starts_with("glaux5:") {
+        let (b32, ip) = glaux5_destinations(card)?;
+        return Some(match ip {
+            Some(ip) => format!("I2P · {b32}\nIP · {ip}"),
+            None => format!("I2P · {b32}"),
+        });
+    }
+    let wire = card.strip_prefix("glaux3:").or_else(|| card.strip_prefix("glaux4:"))?;
+    let data = serde_json::from_str::<Value>(wire).ok()?;
+    let ip = data.pointer("/invite/contact/endpoint")?.as_str()?.parse::<SocketAddr>().ok()?;
+    let mut addresses = vec![ip.to_string()];
+    if let Some(extra) = data.pointer("/invite/also") {
+        for value in extra.as_array()? {
+            addresses.push(value.as_str()?.parse::<SocketAddr>().ok()?.to_string());
+        }
+    }
+    Some(format!("IP · {}", addresses.join(", ")))
+}
+
+// The host signs cards. Before displaying or sending its reply, also ensure
+// that a mixed card cannot leave a wallet which requested I2P only.
+fn issued_for(card: &str, route: &str) -> bool {
+    if card.starts_with("glaux5:") {
+        return glaux5_destinations(card).is_some_and(|(_, ip)| {
+            route == "auto" || (route == "i2p" && ip.is_none())
+        });
+    }
+    matches!(route, "direct" | "auto") && signed_invite(card)
+        && (card.starts_with("glaux3:") || card.starts_with("glaux4:"))
+}
+
+fn fresh_invite(c: &super::Client, route: &str) -> Result<String, super::CallError> {
+    let reply = c.call("host.glaux.issue", json!({ "days": 7, "expected_route": route }), QUICK)?;
     match reply.get("invite").and_then(Value::as_str) {
-        Some(card) if (card.starts_with("glaux3:") || card.starts_with("glaux4:")) && signed_invite(card) => Ok(card.to_owned()),
+        Some(card) if issued_for(card, route) => Ok(card.to_owned()),
         _ => Err(super::CallError::Gone),
     }
 }
@@ -652,7 +819,8 @@ fn wire_channel(app: &App) {
     g.on_channel_send(move || {
         let Some(app) = weak.upgrade() else { return };
         let g = app.global::<Glaux>();
-        if !g.get_enabled() || g.get_busy() || !g.get_channel_ask() { return; }
+        if paused(&app) || !g.get_can_invite() || g.get_busy() || !g.get_channel_ask() { return; }
+        let route = g.get_route().to_string();
         let Some(key) = with(|f| f.chat.clone()) else { return };
         let Some(c) = client() else { return };
         g.set_busy(true);
@@ -660,7 +828,7 @@ fn wire_channel(app: &App) {
         spawn(
             &app,
             move || {
-                let card = fresh_invite(&c)?;
+                let card = fresh_invite(&c, &route)?;
                 c.call("paycore.messages.send", json!({ "key": key, "text": card }), QUICK)
             },
             |app, result| {
@@ -693,7 +861,8 @@ fn wire_channel(app: &App) {
         clear_offer(&app);
         g.set_offer_invite(invite.as_str().into());
         g.set_offer_name(shown.as_str().into());
-        g.set_offer_reply(!answered);
+        // A reply may reveal an IP in direct and mixed modes. Ask the owner first.
+        g.set_offer_reply(!answered && g.get_route() == "i2p");
         g.set_busy(true);
         let asked = invite.clone();
         spawn(
@@ -718,6 +887,7 @@ fn wire_channel(app: &App) {
                         Some(review) => {
                             g.set_offer_key(review.key.into());
                             g.set_offer_endpoint(review.endpoint.into());
+                            g.set_offer_direct_endpoint(review.direct.unwrap_or_default().into());
                             g.set_offer_known(!expected.is_empty());
                             g.set_offer_save_name(foreign_line(&name, NAME_CHARS).text.into());
                         }
@@ -745,8 +915,9 @@ fn wire_channel(app: &App) {
             Some((chat, name))
         }) else { return };
         let Some(c) = client() else { return };
-        let reply = reply && g.get_enabled();
-        let params = save_params(&invite, if known { key.as_str() } else { "" }, &name, &endpoint);
+        let reply = reply && !paused(&app) && g.get_can_invite();
+        let route = g.get_route().to_string();
+        let params = save_params(&invite, if known { key.as_str() } else { "" }, &name, &endpoint, &g.get_offer_direct_endpoint());
         g.set_busy(true);
         g.set_offer_note("".into());
         spawn(
@@ -755,7 +926,7 @@ fn wire_channel(app: &App) {
                 // saved first: what failed after it is said apart
                 c.call("host.glaux.add", params, QUICK).map_err(|e| (false, e))?;
                 if reply {
-                    let card = fresh_invite(&c).map_err(|e| (true, e))?;
+                    let card = fresh_invite(&c, &route).map_err(|e| (true, e))?;
                     c.call("paycore.messages.send", json!({ "key": chat, "text": card }), QUICK).map_err(|e| (true, e))?;
                 }
                 Ok(())
@@ -770,6 +941,7 @@ fn wire_channel(app: &App) {
                     }
                     Err((true, e)) => {
                         g.set_offer_endpoint("".into());
+                        g.set_offer_direct_endpoint("".into());
                         g.set_offer_note(crate::fill(
                             tr("The contact is saved, but your invitation was not sent back: {}", "Контакт сохранён, но ваше приглашение в ответ не отправлено: {}"),
                             &[&error_message(&e)],
@@ -845,6 +1017,73 @@ mod tests {
     }
 
     #[test]
+    fn glaux5_reviews_and_saves_both_signed_endpoints() -> TestResult {
+        let key = "01".repeat(32);
+        let b32 = format!("{}.b32.i2p", "a".repeat(52));
+        let invite = format!("glaux5:{}", "z".repeat(1017));
+        assert!(signed_invite(&invite));
+        assert!(!signed_invite(&format!("{invite}x")));
+        assert!(!issued_for(&invite, "i2p"));
+        let strict = format!("glaux5:{}", json!({"invite":{"contact":{"i2p":b32}}}));
+        let mixed = format!("glaux5:{}", json!({"invite":{"contact":{"i2p":b32,"endpoint":"127.0.0.1:2000"}}}));
+        assert!(issued_for(&strict, "i2p") && issued_for(&strict, "auto"));
+        assert!(!issued_for(&strict, "direct"));
+        assert!(!issued_for(&mixed, "i2p") && issued_for(&mixed, "auto"));
+        assert!(!issued_for(&format!("glaux5:{}", json!({"invite":{"contact":{"i2p":"bad.b32.i2p"}}})), "i2p"));
+        assert!(!issued_for(&format!("glaux5:{}", json!({"invite":{"contact":{"i2p":b32},"also":["127.0.0.1:2000"]}})), "i2p"));
+        assert!(!issued_for("glaux4:legacy-ip", "i2p"));
+        assert!(issued_for("glaux4:legacy-ip", "auto"));
+        assert_eq!(card_destinations(&strict).checked()?, format!("I2P · {b32}"));
+        assert_eq!(card_destinations(&mixed).checked()?, format!("I2P · {b32}\nIP · 127.0.0.1:2000"));
+        let legacy = json!({"invite":{"contact":{"endpoint":"127.0.0.1:2000"}}});
+        let multiple = json!({"invite":{"contact":{"endpoint":"127.0.0.1:2000"},"also":["[::1]:2000"]}});
+        assert_eq!(card_destinations(&format!("glaux3:{legacy}")).checked()?, "IP · 127.0.0.1:2000");
+        assert_eq!(card_destinations(&format!("glaux4:{multiple}")).checked()?, "IP · 127.0.0.1:2000, [::1]:2000");
+        let mut response = json!({"key": key, "check_code":"abcd-0123", "endpoint":b32,
+            "previous_endpoint":b32, "previous_direct_endpoint":"[::1]:1000", "direct_endpoint":"127.0.0.1:2000"});
+        let review = Review::read(&response, &key).checked()?;
+        assert_eq!(review.previous_direct, Some("[::1]:1000"));
+        let save = save_params(&invite, &key, "Ada", review.endpoint, review.direct.checked()?);
+        assert_eq!(save.get("endpoint").and_then(Value::as_str), Some(b32.as_str()));
+        assert_eq!(save.get("direct_endpoint").and_then(Value::as_str), Some("127.0.0.1:2000"));
+        *response.get_mut("direct_endpoint").checked()? = "not-an-ip:1234".into();
+        assert!(Review::read(&response, &key).is_none());
+        *response.get_mut("direct_endpoint").checked()? = Value::Null;
+        assert!(Review::read(&response, &key).checked()?.direct.is_none());
+        for bad in ["host.b32.i2p".to_owned(), format!("{b32}:7656"), format!("{b32}.example"),
+                    format!("{}b.b32.i2p", "a".repeat(51))] {
+            *response.get_mut("endpoint").checked()? = bad.into();
+            assert!(Review::read(&response, &key).is_none());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn strict_i2p_discards_ip_settings_and_never_falls_back() -> TestResult {
+        let config = configure_route("i2p", true, "0.0.0.0:1234", "127.0.0.1:2345").checked()?;
+        assert_eq!(config, json!({"enabled":true,"route":"i2p","listen":"","advertise":""}));
+        assert!(configure_route("unknown", true, "", "").is_none());
+        assert!(configure_route("auto", true, "bad-ip", "127.0.0.1:2345").is_none());
+        let offline = Status::read(json!({"enabled":true,"route":"i2p","i2p_state":"unavailable"})).checked()?;
+        assert_eq!(offline.route, Route::I2p);
+        assert!(offline.configured_enabled);
+        let broken = Status::read(json!({"enabled":false,"configured_enabled":true,
+            "route":"i2p","i2p_state":"key_error"})).checked()?;
+        assert!(broken.configured_enabled && !broken.enabled);
+        assert!(Status::read(json!({"enabled":true,"route":"i2p","i2p_state":"ready","i2p":"localhost"})).is_none());
+        let old = Status::read(json!({"enabled":true,"listen":"127.0.0.1:2000"})).checked()?;
+        assert_eq!(old.route, Route::Direct);
+        for peer in [Route::I2p, Route::Direct, Route::Auto] {
+            assert!(!Route::I2p.supports(peer, false));
+            assert_eq!(Route::Auto.supports(peer, false), peer != Route::I2p);
+            assert_eq!(Route::Direct.supports(peer, true), peer != Route::I2p);
+            assert_eq!(Route::I2p.supports(peer, true), peer != Route::Direct);
+            assert!(Route::Auto.supports(peer, true));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn edit_pins_the_selected_identity_in_preview_and_save_and_uses_the_reviewed_address() -> TestResult {
         let key = "01".repeat(32);
         let other_key = "02".repeat(32);
@@ -854,11 +1093,11 @@ mod tests {
         let review = Review::read(&response, &key).checked()?;
         assert_eq!(review.previous, Some("[::1]:1000"));
         assert_eq!(invitation_params(invite, &key).get("expected_key").and_then(Value::as_str), Some(key.as_str()));
-        let save = save_params(invite, &key, "Ada", review.endpoint);
+        let save = save_params(invite, &key, "Ada", review.endpoint, "");
         assert_eq!(save, json!({"invite":invite,"expected_key":key,"name":"Ada","endpoint":"127.0.0.1:2000"}));
         assert!(Review::read(&response, &other_key).is_none());
         assert!(invitation_params(invite, "").get("expected_key").is_none());
-        assert!(save_params(invite, "", "Ada", review.endpoint).get("expected_key").is_none());
+        assert!(save_params(invite, "", "Ada", review.endpoint, "").get("expected_key").is_none());
         *response.get_mut("previous_endpoint").checked()? = Value::Null;
         assert!(Review::read(&response, "").checked()?.previous.is_none());
         *response.get_mut("endpoint").checked()? = "unparsed-host:2000".into();
@@ -891,6 +1130,7 @@ mod tests {
             checked: false, phrase: super::super::contact_phrase::Phrase::Idle,
             glaux,
             needs_signed_invite,
+            glaux_route: Default::default(),
         };
         let nostr = make(false, false);
         let glaux = make(true, false);
@@ -904,6 +1144,23 @@ mod tests {
         mailbox.set_enabled(true);
         assert!(can_deliver(&app, &glaux));
         assert!(!can_deliver(&app, &needs_invite));
+        let mut peer = make(true, false);
+        peer.glaux_route = Route::I2p;
+        mailbox.set_route("i2p".into());
+        mailbox.set_known(true);
+        mailbox.set_i2p_state("unavailable".into());
+        assert!(!can_deliver(&app, &glaux));
+        assert!(!can_deliver(&app, &peer));
+        assert!(!mailbox.get_can_invite());
+        mailbox.set_i2p(format!("{}.b32.i2p", "a".repeat(52)).into());
+        mailbox.set_i2p_state("ready".into());
+        assert!(mailbox.get_can_invite());
+        assert!(can_deliver(&app, &peer));
+        assert!(!can_deliver(&app, &glaux));
+        app.global::<ConnectionCheck>().set_glaux_paused(true);
+        assert!(!can_deliver(&app, &peer));
+        app.global::<ConnectionCheck>().set_glaux_paused(false);
+        mailbox.set_route("direct".into());
         app.set_nostr_on(false);
         assert!(!can_deliver(&app, &nostr));
         assert!(can_deliver(&app, &glaux));
@@ -989,6 +1246,7 @@ mod tests {
         assert_eq!(line.kind, 3);
         assert_eq!(line.text.as_str(), invite);
         assert_eq!(super::super::chat_line(false, 1, "glaux4: come over", "", 1, false).kind, 0);
+        assert_eq!(super::super::chat_line(false, 1, "glaux5:signed", "", 1, false).kind, 3);
         let name = direct_name(&"я".repeat(200));
         assert!(name.ends_with(" · GlauxMail"));
         assert_eq!(name.chars().count(), NAME_CHARS);

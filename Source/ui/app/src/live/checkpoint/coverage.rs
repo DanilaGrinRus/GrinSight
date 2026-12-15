@@ -1,0 +1,303 @@
+//! H (receipt), A (archive) and T (selected headers) can all differ.
+//! Never infer a checked kernel, excess sum or exportable pair from A or T.
+use super::*;
+use crate::sync::{spaced, Row};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Coverage {
+    current: bool,
+    bound: bool,
+    required: bool,
+    phase: String,
+    reason: String,
+    proof: Option<u64>,
+    pair: Option<u64>,
+    verified: Option<u64>,
+    kernels: Option<u64>,
+    archive: Option<u64>,
+    selected: Option<u64>,
+    excess: Option<u64>,
+    sum: Option<u64>,
+    carried: Option<u64>,
+    sum_valid: bool,
+    range_reason: String,
+    ranges_ok: bool,
+    range_receipt: Option<u64>,
+    range_native: Option<u64>,
+    native_required: bool,
+    native_ready: bool,
+    roots: Option<u64>,
+}
+
+impl Coverage {
+    pub(super) fn read(status: &Value) -> Option<Self> {
+        let missing = Value::Null;
+        let extra_policy = status["native_history"]["required"].as_bool() == Some(true)
+            || status["ranges"]["required"].as_bool() == Some(true);
+        let gpu = status
+            .get("gpu_point")
+            .or_else(|| extra_policy.then_some(&missing))?;
+        let kind = gpu.get("proof_kind").and_then(Value::as_str);
+        let mandatory = gpu.get("pair_required").and_then(Value::as_bool) == Some(true)
+            || matches!(kind, Some("m3_m5" | "awaiting_pair_overlap"));
+        let m5 = gpu
+            .get("m5")
+            .or_else(|| (mandatory || extra_policy).then_some(&missing))?;
+        let phase = m5.get("phase").and_then(Value::as_str).unwrap_or_default();
+        let required = mandatory || m5.get("required").and_then(Value::as_bool).unwrap_or(true);
+        let pair = m5.get("height").and_then(Value::as_u64);
+        if !required
+            && !extra_policy
+            && phase == "disabled"
+            && gpu.get("proof_height").and_then(Value::as_u64).is_none()
+        {
+            return None;
+        }
+        let hash = m5.get("sum_hash").and_then(Value::as_str);
+        let ranges = &status["ranges"];
+        let native = &status["native_history"];
+        Some(Self {
+            range_reason: ranges["reason"].as_str().unwrap_or_default().into(),
+            ranges_ok: ranges["required"].as_bool() != Some(true)
+                || ranges["ready"].as_bool() == Some(true),
+            range_receipt: ranges["receipt_height"].as_u64(),
+            range_native: ranges["native_height"].as_u64(),
+            native_required: native["required"].as_bool().unwrap_or(false),
+            native_ready: native["complete"].as_bool() == Some(true),
+            roots: native["roots_height"].as_u64(),
+            sum: m5.get("sum_height").and_then(Value::as_u64),
+            carried: m5.get("carried_excess_height").and_then(Value::as_u64),
+            sum_valid: m5.get("sum_status").and_then(Value::as_str) == Some("verified")
+                && hash.is_some_and(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
+                && hash == m5.get("selected_hash").and_then(Value::as_str),
+            current: gpu.get("state").and_then(Value::as_str) == Some("current"),
+            bound: matches!(kind, None | Some("m3_m5"))
+                && gpu
+                    .get("pair_height")
+                    .is_none_or(|height| height.as_u64() == pair)
+                && gpu
+                    .get("pair_required")
+                    .is_none_or(|flag| flag.as_bool() == Some(true))
+                && m5.get("required").and_then(Value::as_bool) == Some(true),
+            required,
+            phase: phase.into(),
+            reason: m5
+                .get("reason")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .into(),
+            proof: gpu.get("proof_height").and_then(Value::as_u64),
+            pair,
+            verified: m5.get("verified_height").and_then(Value::as_u64),
+            kernels: m5.get("kernels").and_then(Value::as_u64),
+            archive: m5.get("archive_height").and_then(Value::as_u64),
+            selected: gpu.get("selected_height").and_then(Value::as_u64),
+            excess: m5.get("excess_height").and_then(Value::as_u64),
+        })
+    }
+
+    pub(super) fn paired(&self) -> bool {
+        self.ranges_ok
+            && (!self.native_required || self.native_ready)
+            && self.current
+            && self.bound
+            && self.phase == "ready"
+            && self.proof.is_some()
+            && self.proof == self.pair
+            && self.verified.zip(self.pair).is_some_and(|(v, h)| v >= h)
+            && self.verified == self.selected
+            && self.sum_valid
+            && self.sum == self.selected
+            && self.carried == self.sum
+            && self.kernels.is_some_and(|count| count != 0)
+    }
+
+    pub(super) fn covers(&self, tip: Option<u64>) -> bool {
+        self.ranges_ok
+            && (!self.native_required || self.native_ready)
+            && (!self.required || (self.paired() && self.selected == tip))
+    }
+
+    fn state(&self) -> (&'static str, i32) {
+        if !self.ranges_ok {
+            let reason = match self.range_reason.as_str() {
+                "m6_before_archive" => tr(
+                    "M6 predates the archive. A continuous history is required.",
+                    "Точка M6 старше архива. Нужна непрерывная история.",
+                ),
+                "m6_bitmap" | "m6_branch" => tr(
+                    "M6 does not match this chain",
+                    "M6 не соответствует выбранной цепи",
+                ),
+                "range_policy" => tr(
+                    "Restore the range verification policy",
+                    "Восстановите настройки проверки диапазонов",
+                ),
+                _ => tr(
+                    "Waiting for range proofs",
+                    "Ждём проверку доказательств диапазона",
+                ),
+            };
+            return (reason, 0);
+        }
+        if self.native_required && !self.native_ready {
+            return (tr("Checking kernel history", "Проверяем историю ядер"), 0);
+        }
+        if self.paired() {
+            return (tr("Verified", "Проверено"), 1);
+        }
+        if !self.required && matches!(self.phase.as_str(), "legacy" | "disabled") {
+            return (tr("M3 only · headers", "Только M3 · заголовки"), 0);
+        }
+        let reason = match self.reason.as_str() {
+            "checking_sum" => tr(
+                "Checking UTXO and kernel sums",
+                "Сверяем суммы выходов и ядер",
+            ),
+            "sum_failed" => tr(
+                "Sum check stopped. State does not match the header",
+                "Сверка сумм остановлена. Состояние не совпало с заголовком",
+            ),
+            "m3_only" => tr("M3 only · headers", "Только M3 · заголовки"),
+            "waiting_headers" | "m5_headers" => tr("Waiting for headers", "Ждём заголовки"),
+            "incompatible_branch" | "m5_branch" => tr(
+                "The proof is for another chain",
+                "Доказательство относится к другой цепи",
+            ),
+            "waiting_archive" => tr("Waiting for the archive", "Ждём архив"),
+            "checking_segments" | "m5_segments" => {
+                tr("Checking archive segments", "Проверяем сегменты архива")
+            }
+            "waiting_blocks" => tr("Waiting for blocks", "Ждём блоки"),
+            "checking_headers" => tr("Checking headers", "Проверяем заголовки"),
+            "verifying_kernels" | "m5_replay" => tr("Checking kernels", "Проверяем ядра"),
+            "invalid_kernels" | "m5_size" | "m5_root" | "m5_signature" | "m5_segment" => {
+                tr("Kernel verification failed", "Ядра не прошли проверку")
+            }
+            "storage" | "m5_disk" => tr(
+                "Check access to the proof files",
+                "Проверьте доступ к файлам доказательств",
+            ),
+            "recovery" if self.phase == "blocked" => {
+                tr("Restore the proof pair", "Восстановите пару доказательств")
+            }
+            "recovery" => tr("Waiting for kernel data", "Ждём данные ядер"),
+            _ if self.phase == "checking" => tr("Checking kernels", "Проверяем ядра"),
+            _ if self.phase == "waiting" => tr("Waiting for kernel data", "Ждём данные ядер"),
+            _ => tr(
+                "The proof pair is unverified",
+                "Пара доказательств не проверена",
+            ),
+        };
+        (
+            reason,
+            if matches!(self.phase.as_str(), "waiting" | "checking") {
+                0
+            } else {
+                2
+            },
+        )
+    }
+
+    pub(super) fn rows(&self, rows: &mut Vec<Row>) {
+        let mut push = |label: &str, value: String, tone| {
+            rows.push(Row {
+                label: label.into(),
+                value,
+                tone,
+            })
+        };
+        let number = |n: Option<u64>| n.map(spaced).unwrap_or_else(|| "—".to_owned());
+        push(
+            tr("Proof through block", "Доказательство до блока"),
+            number(self.proof),
+            i32::from(self.current),
+        );
+        let (state, tone) = self.state();
+        let value = match self.pair.filter(|_| self.required || self.paired()) {
+            Some(height) => format!("{} · {state}", spaced(height)),
+            None => state.to_string(),
+        };
+        push("M5", value, tone);
+        if self.required || self.paired() {
+            push(
+                tr("Kernels checked through", "Ядра проверены до"),
+                number(self.verified),
+                tone,
+            );
+            push(
+                tr("Checked kernels", "Проверено ядер"),
+                number(self.kernels),
+                0,
+            );
+            if let Some(excess) = self
+                .excess
+                .filter(|height| self.verified.is_some_and(|v| *height <= v))
+            {
+                push(
+                    tr("Excess sum through", "Сумма excess до блока"),
+                    spaced(excess),
+                    0,
+                );
+            }
+        }
+        if self.required {
+            push(
+                tr("Kernel excess carried to", "Сумма ядер перенесена до блока"),
+                number(self.carried),
+                0,
+            );
+            push(
+                tr("Global sums", "Сверка сумм"),
+                if self.paired() {
+                    format!(
+                        "{} {}",
+                        tr("Verified at block", "Проверено на блоке"),
+                        number(self.sum)
+                    )
+                } else {
+                    state.to_owned()
+                },
+                tone,
+            );
+        }
+        if self.native_required || self.pair.is_some() {
+            push(
+                tr("Native kernel checks", "Проверка ядер на устройстве"),
+                if self.native_required {
+                    format!(
+                        "{} · {}",
+                        if self.native_ready {
+                            tr("Verified", "Проверено")
+                        } else {
+                            tr("Incomplete", "Не завершено")
+                        },
+                        number(self.roots)
+                    )
+                } else {
+                    tr("Not requested", "Не запрошена").to_owned()
+                },
+                i32::from(self.native_ready),
+            );
+        }
+        push(
+            tr("M6 receipt at block", "Квитанция M6 на блоке"),
+            self.range_receipt
+                .map(spaced)
+                .unwrap_or_else(|| tr("Not verified", "Не проверена").into()),
+            i32::from(self.range_receipt.is_some()),
+        );
+        if let Some(height) = self.range_native {
+            push(
+                tr(
+                    "Live proofs checked on device",
+                    "Живые выходы проверены на устройстве",
+                ),
+                spaced(height),
+                1,
+            );
+        }
+        push(tr("Archive", "Архив"), number(self.archive), 0);
+        push(tr("Network tip", "Вершина сети"), number(self.selected), 0);
+    }
+}

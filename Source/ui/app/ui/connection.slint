@@ -79,7 +79,7 @@ export component LoginConnectionQuestion inherits VerticalLayout {
             : @tr("Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes.");
         color: Theme.warn; wrap: word-wrap;
     }
-    if ConnectionCheck.error != "": Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
+    if ConnectionCheck.failed(""): Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
     if root.first: WaysToCheck {}
     if root.first: HorizontalLayout {
         spacing: 8px;
@@ -160,7 +160,7 @@ export component ConnectionSetupCard inherits Card {
         if ConnectionCheck.setup-stage == SetupStage.offline: Btn {
             size: S; text: @tr("Try again"); clicked => { ConnectionCheck.begin(); }
         }
-        if ConnectionCheck.error != "": Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
+        if ConnectionCheck.failed(""): Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
     }
 }
 
@@ -193,7 +193,7 @@ export component ConnectionCheckSheet inherits Sheet {
         else { ConnectionCheck.stop(); }
     }
 
-    if ConnectionCheck.error != "": Text {
+    if ConnectionCheck.failed(""): Text {
         text: ConnectionCheck.error;
         color: Theme.warn;
         wrap: word-wrap;

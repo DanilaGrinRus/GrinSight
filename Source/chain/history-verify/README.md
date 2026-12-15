@@ -86,3 +86,16 @@ The endpoint and everything used to continue validation were never affected. Sti
 - **Reproducible image ID.** It depends on publishing the header verification program (M2).
 - **Phone measurements.**
 - **Standalone context rules.** The `context` feature still reuses GrinSight's `headers` crate for the header rules. Making it standalone means extracting those rules into a crate of their own.
+
+## Offline M3 and M5 verification
+
+From this crate, with the vendored dependencies available, run
+
+```sh
+cargo run --locked --offline --example verify-pair -- ../fly-chain/src/node/GrinSight-Mainnet-4149868.gsz ../fly-chain/src/node/GrinSight-Mainnet-4149868.gskpoint
+```
+
+The example checks both receipts, reconstructs the kernel PMMR root from
+the supplied peaks and compares it to the M3 endpoint. M5 is experimental.
+The result covers the stated boundary only. Network tip selection, unspent
+outputs and the status of individual payments require separate checks.

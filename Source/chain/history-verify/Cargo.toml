@@ -23,11 +23,16 @@ fly-chain-headers = { path = "../headers", optional = true }
 grin_core = { path = "../../vendor/grin/core", optional = true }
 
 [dev-dependencies]
+grin-kernel-verify = { path = "../kernel-verify" }
 # only for the test that both verifiers name the same endpoint
 fly-chain-gpu-point = { path = "../gpu-point" }
 
 [target.'cfg(windows)'.dependencies]
 risc0-zkvm-platform = { version = "=2.2.3", default-features = false, features = ["export-syscalls"] }
+
+[[example]]
+name = "verify-pair"
+required-features = ["context"]
 
 [[bin]]
 name = "grin-history-verify"

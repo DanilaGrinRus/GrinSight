@@ -1,0 +1,238 @@
+//! Per-wallet display settings. Never use a slot number or a locked profile as an identity.
+use super::*;
+use std::cell::RefCell;
+use std::io::{self, ErrorKind};
+
+const PERSONAL: &[&str] = &["card-name", "card-name-ask", "history-hidden"];
+struct Active {
+    path: PathBuf,
+    previous: UiPreferences,
+}
+
+thread_local! {
+    // One live wallet per UI event loop. Detached windows never own this state.
+    static UNAVAILABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ACTIVE: RefCell<Option<Active>> = const { RefCell::new(None) };
+}
+
+pub(super) fn shared(mut values: UiPreferences) -> UiPreferences {
+    values.retain(|key, _| !PERSONAL.contains(key));
+    values
+}
+
+pub(super) fn clear(app: Option<&App>) {
+    ACTIVE.with_borrow_mut(|active| *active = None);
+    UNAVAILABLE.set(false);
+    set_history_hidden(0);
+    if let Some(app) = app {
+        let settings = app.global::<Settings>();
+        settings.set_card_name(SharedString::new());
+        settings.set_card_name_no_ask(false);
+        settings.set_previous_card_name(SharedString::new());
+    }
+}
+
+fn path(profile: &Path, receipt: &serde_json::Value) -> Option<PathBuf> {
+    if receipt["profile"] != "unlocked" || !std::fs::symlink_metadata(profile).ok()?.is_dir() {
+        return None;
+    }
+    let scope = receipt["ui_scope"].as_str()?;
+    let id = scope.strip_prefix("ui-")?;
+    if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let file = match receipt["network"].as_str()? {
+        "main" => "main.txt",
+        "test" => "test.txt",
+        _ => return None,
+    };
+    Some(profile.join(scope).join(file))
+}
+
+fn regular_or_absent(path: &Path, directory: bool) -> io::Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(m) if (directory && m.is_dir()) || (!directory && m.is_file()) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+        _ => Err(io::Error::from(ErrorKind::InvalidData)),
+    }
+}
+
+fn check(path: &Path) -> io::Result<()> {
+    let dir = settings_directory(path);
+    regular_or_absent(dir, true)?;
+    regular_or_absent(&dir.join("ui.lock"), false)?;
+    regular_or_absent(path, false)
+}
+
+pub(super) fn open(app: &App, profile: Option<&Path>, receipt: &serde_json::Value) {
+    clear(Some(app));
+    UNAVAILABLE.set(true);
+    let settings = app.global::<Settings>();
+    settings.set_card_name(random_card_name().into());
+    let Some(file) = profile.and_then(|p| path(p, receipt)) else {
+        settings.set_save_failed(true);
+        return;
+    };
+    let Ok(previous) = check(&file).and_then(|_| read_ui_preferences(&file)) else {
+        settings.set_save_failed(true);
+        return;
+    };
+    if let Some(name) = previous.get("card-name").and_then(|v| card_name_kept(v)) {
+        settings.set_card_name(name.into());
+    }
+    settings.set_card_name_no_ask(previous.get("card-name-ask").is_some_and(|v| v == "off"));
+    set_history_hidden(previous.get("history-hidden").and_then(|v| v.parse().ok()).unwrap_or(0));
+    UNAVAILABLE.set(false);
+    ACTIVE.with_borrow_mut(|active| *active = Some(Active { path: file, previous }));
+    if let Some(shared) = profile.and_then(Path::parent).map(|p| p.join("ui.txt")) {
+        if let Ok(old) = read_ui_preferences(&shared) {
+            if let Some(name) = old.get("card-name").and_then(|v| card_name_kept(v)) {
+                settings.set_previous_card_name(name.into());
+            }
+        }
+    }
+    // Persist the generated alias before the first card can be sent.
+    if save(&ui_preferences(app)).is_err() {
+        settings.set_save_failed(true);
+    }
+}
+
+pub(super) fn save(values: &UiPreferences) -> io::Result<()> {
+    ACTIVE.with_borrow_mut(|active| {
+        let Some(active) = active else {
+            return if UNAVAILABLE.get() || importing_personal() {
+                Err(io::Error::from(ErrorKind::NotConnected))
+            } else { Ok(()) };
+        };
+        let mut desired = values.clone();
+        desired.retain(|key, _| PERSONAL.contains(key));
+        if active.previous != desired || importing_personal() {
+            check(&active.path)?;
+            merge_ui_preferences(&active.path, &active.previous, &desired)?;
+            active.previous = desired;
+        }
+        Ok(())
+    })
+}
+
+pub(super) fn bound() -> bool {
+    ACTIVE.with_borrow(Option::is_some)
+}
+
+pub(super) fn adopt(app: &App, shared_path: &Path) -> io::Result<()> {
+    let settings = app.global::<Settings>();
+    let name = settings.get_previous_card_name();
+    if !bound() || card_name_kept(&name).is_none() { return Err(io::Error::from(ErrorKind::InvalidInput)); }
+    let _lock = lock_ui_preferences(shared_path)?;
+    let mut old = read_ui_preferences(shared_path)?;
+    if old.get("card-name").and_then(|v| card_name_kept(v)) != Some(name.as_str()) {
+        return Err(io::Error::from(ErrorKind::InvalidData));
+    }
+    let mut desired = ui_preferences(app);
+    desired.insert("card-name", name.to_string());
+    save(&desired)?;
+    settings.set_card_name(name);
+    old.remove("card-name");
+    old.remove("card-name-ask");
+    sync_settings_directory(&replace_ui_preferences(shared_path, old)?)?;
+    settings.set_previous_card_name(SharedString::new());
+    Ok(())
+}
+
+#[test]
+fn alias_history_and_backup_are_bound_to_the_open_wallet() -> Result<(), Box<dyn std::error::Error>> {
+    const CHILD: &str = "GRINSIGHT_UI_PROFILE_FIXTURE";
+    if std::env::var_os(CHILD).is_none() {
+        let run = std::process::Command::new(std::env::current_exe()?)
+            .args(["--exact", "profile_settings::alias_history_and_backup_are_bound_to_the_open_wallet", "--nocapture"])
+            .env(CHILD, "1").output()?;
+        assert!(run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+            "{}", String::from_utf8_lossy(&run.stderr));
+        return Ok(());
+    }
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let dir = tempfile::tempdir()?;
+    let ui = dir.path().join("ui.txt");
+    let first = dir.path().join("profile");
+    let second = dir.path().join("profile-2");
+    std::fs::create_dir(&first)?;
+    std::fs::create_dir(&second)?;
+    std::fs::write(&ui, "card-name=Earlier\ncard-name-ask=off\nhistory-hidden=550\n")?;
+    let app = App::new()?;
+    wire_settings(&app, Some(ui.clone()));
+    let settings = app.global::<Settings>();
+    let receipt = |network: &str, byte: &str| serde_json::json!({
+        "profile":"unlocked", "network":network, "ui_scope":format!("ui-{}",byte.repeat(32))
+    });
+    let a = receipt("test", "a");
+    let b = receipt("test", "b");
+    assert!(path(&first, &receipt("test", "/")).is_none());
+    assert!(path(&second, &receipt("unknown", "b")).is_none());
+    open(&app, Some(&first), &a);
+    assert_eq!(history_hidden(), 0);
+    assert_ne!(settings.get_card_name(), "Earlier");
+    assert!(!settings.get_card_name_no_ask());
+    assert_eq!(settings.get_previous_card_name(), "Earlier");
+    settings.invoke_adopt_previous_name();
+    assert_eq!(settings.get_card_name(), "Earlier");
+    assert!(!std::fs::read_to_string(&ui)?.contains("Earlier"));
+    settings.set_card_name_no_ask(true);
+    set_history_hidden(500);
+    assert!(settings.invoke_save());
+    clear(Some(&app));
+    assert_eq!(history_hidden(), 0);
+    assert!(settings.get_card_name().is_empty());
+    open(&app, Some(&second), &b);
+    assert_eq!(history_hidden(), 0);
+    assert!(!settings.get_card_name_no_ask());
+    assert!(settings.get_previous_card_name().is_empty());
+    let second_name = settings.get_card_name();
+    assert_ne!(second_name, "Earlier");
+    let toggles = |on: bool| {
+        set_gather(on);
+        settings.set_other_coins_enabled(on);
+        settings.set_problems_collapsed(on);
+        settings.set_card_name_no_ask(on);
+    };
+    for on in [false, true] {
+        toggles(on);
+        let backup = backup_settings(&app);
+        assert!(backup.iter().all(|line| !line.starts_with("history-hidden=")));
+        toggles(!on);
+        assert!(settings.invoke_save());
+        assert_eq!(restore_settings(&app, &backup), backup.len());
+        assert_eq!(gather(), on);
+        assert_eq!(settings.get_other_coins_enabled(), on);
+        assert_eq!(settings.get_problems_collapsed(), on);
+        assert_eq!(settings.get_card_name_no_ask(), on);
+    }
+    assert_eq!(restore_settings(&app, &["lang=ru".into()]), 1);
+    assert!(gather() && settings.get_other_coins_enabled() && settings.get_card_name_no_ask());
+    assert!(!std::fs::read_to_string(&ui)?.contains("card-name"));
+    open(&app, Some(&first), &receipt("main","a"));
+    assert_eq!(history_hidden(), 0);
+    assert_ne!(settings.get_card_name(), "Earlier");
+    open(&app, Some(&first), &a);
+    assert_eq!(history_hidden(), 500);
+    assert_eq!(settings.get_card_name(), "Earlier");
+    assert!(settings.get_card_name_no_ask());
+    open(&app, Some(&first), &receipt("test","c"));
+    assert_eq!(history_hidden(), 0);
+    assert_ne!(settings.get_card_name(), "Earlier");
+    clear(Some(&app));
+    let reopened = App::new()?;
+    wire_settings(&reopened, Some(ui.clone()));
+    open(&reopened, Some(&second), &b);
+    assert_eq!(reopened.global::<Settings>().get_card_name(), second_name);
+    assert!(reopened.global::<Settings>().get_card_name_no_ask());
+    assert_eq!(history_hidden(), 0);
+    std::fs::remove_file(&ui)?;
+    std::fs::create_dir(&ui)?;
+    assert_eq!(restore_settings(&reopened, &["gather=off".into()]), 0);
+    assert!(reopened.global::<Settings>().get_save_failed());
+    assert!(!gather());
+    Ok(())
+}

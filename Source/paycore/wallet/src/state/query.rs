@@ -26,6 +26,7 @@ impl State {
             contacts: BTreeMap::new(),
             old: None,
             conversations: Conversations::default(),
+            group_choices: BTreeMap::new(),
         }
     }
 
@@ -159,8 +160,11 @@ impl State {
         })
     }
 
-    pub(crate) fn clone_check(&self, ev: &Event) -> Result<(), CoreError> {
-        self.clone().apply(ev)
+    /// Validate on a private copy. Install it only after the journal commit succeeds.
+    pub(crate) fn staged(&self, ev: &Event) -> Result<Self, CoreError> {
+        let mut next = self.clone();
+        next.apply(ev)?;
+        Ok(next)
     }
 
     pub(super) fn in_flight(s: &SendRec) -> bool {
@@ -185,7 +189,11 @@ impl State {
 
     pub(crate) fn send_status(&self, op: &OpId) -> Option<SendStatus> {
         let s = self.sends.get(&hex(op))?;
-        Some(if s.cancelled && s.released {
+        Some(Self::status_for(s))
+    }
+
+    pub(crate) fn status_for(s: &SendRec) -> SendStatus {
+        if s.cancelled && s.released {
             SendStatus::Released
         } else if s.cancelled {
             SendStatus::Cancelled
@@ -201,7 +209,7 @@ impl State {
             SendStatus::Unknown
         } else {
             SendStatus::Prepared
-        })
+        }
     }
 
     pub(crate) fn any_contested(&self) -> bool {

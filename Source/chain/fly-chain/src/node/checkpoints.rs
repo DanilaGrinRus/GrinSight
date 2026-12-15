@@ -80,6 +80,68 @@ fn checkpoint_path<'a>(data: &'a Value, key: &str) -> Result<&'a Path, &'static 
         .ok_or("invalid checkpoint path")
 }
 
+/// Stage and sync both outputs before the final selection check. Publish M3
+/// last, so a reader watching for the .gsz cannot see it ahead of its M5.
+fn publish_receipts(
+    profile: &Path,
+    destination: &Path,
+    headers: &[u8],
+    companion: Option<(&Path, &[u8])>,
+    before_publish: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
+    let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "choose distinct files outside the wallet chain directory");
+    let folder = destination.parent().ok_or_else(invalid)?;
+    if folder.canonicalize()?.starts_with(profile.canonicalize()?)
+        || companion.is_some_and(|(p, _)| p == destination || p.parent() != Some(folder))
+    {
+        return Err(invalid());
+    }
+    let stage = |path: &Path, bytes: &[u8]| -> io::Result<tempfile::NamedTempFile> {
+        match path.symlink_metadata() {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+            Ok(_) => return Err(io::ErrorKind::AlreadyExists.into()),
+        }
+        let mut file = tempfile::NamedTempFile::new_in(folder)?;
+        io::Write::write_all(&mut file, bytes)?;
+        file.as_file().sync_all()?;
+        Ok(file)
+    };
+    let m3 = stage(destination, headers)?;
+    let m5 = companion.map(|(path, bytes)| stage(path, bytes).map(|file| (path, file))).transpose()?;
+    before_publish()?;
+    let published = match m5 {
+        Some((path, file)) => Some((path, file.persist_noclobber(path).map_err(|e| e.error)?)),
+        None => None,
+    };
+    if let Err(error) = m3.persist_noclobber(destination) {
+        // Never remove a different file substituted at this name.
+        if let Some((path, file)) = published {
+            rollback_companion(path, &file);
+        }
+        return Err(error.error);
+    }
+    fly_chain_headers::chain::sync_directory(folder)
+}
+
+fn rollback_companion(path: &Path, file: &std::fs::File) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let (Ok(a), Ok(b)) = (path.symlink_metadata(), file.metadata()) {
+            if (a.dev(), a.ino()) == (b.dev(), b.ino()) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        // No portable file identity on Windows. Preserve any result on
+        // collision rather than risk unlinking a user's replacement file.
+        let _ = (path, file);
+    }
+}
+
 fn comparison_files(data: &Value) -> Result<(&Path, Option<&Path>), &'static str> {
     let proof = data.get("proof_path")
         .filter(|value| !value.is_null())
@@ -136,34 +198,41 @@ impl Node {
         None
     }
 
-    /// 0.5.2: the active `.gspoint` goes out as it is kept. It verifies
-    /// itself where it is opened, so nothing of this chain is added to it.
     fn export_receipt(
         &self,
+        data: &Value,
         destination: &Path,
         before_publish: impl FnOnce() -> io::Result<()>,
     ) -> Result<Value, String> {
-        if let Some(anchor) = self.gpu_point.anchor() {
-            let write = || -> io::Result<Value> {
-                let folder = destination.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-                if folder.canonicalize()?.starts_with(self.profile_root.canonicalize()?) {
-                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "choose a destination outside the wallet chain directory"));
-                }
-                let bytes = anchor.stored_point()?;
-                let endpoint = anchor.point().endpoint();
-                let hash: String = endpoint.header_hash().iter().map(|b| format!("{b:02x}")).collect();
-                let mut staged = tempfile::NamedTempFile::new_in(folder)?;
-                io::Write::write_all(&mut staged, &bytes)?;
-                staged.as_file().sync_all()?;
-                before_publish()?;
-                staged.persist_noclobber(destination).map_err(|e| e.error)?;
-                fly_chain_headers::chain::sync_directory(folder)?;
-                Ok(json!({"kind":"gspoint","height":endpoint.height(),"hash":hash,"bytes":bytes.len()}))
-            };
-            return write().map_err(|e| e.to_string());
-        }
-        let _ = (destination, before_publish);
-        Err("no ZeroRisk point to export".into())
+        let anchor = self.gpu_point.anchor().ok_or("no ZeroRisk point to export")?;
+        let endpoint = anchor.base_point().endpoint();
+        let height = endpoint.height();
+        let bytes = anchor.stored_point().map_err(|e| e.to_string())?;
+        let companion = if data.get("kernel_path").is_some() {
+            let path = checkpoint_path(data, "kernel_path")?;
+            let pair = self.gpu_point.pair().ok_or("no verified M5 for this receipt")?;
+            let (headers, kernels) = pair.export_bytes();
+            if data.get("expected_height").and_then(Value::as_u64) != Some(height)
+                || pair.header() != anchor.base_point().tip()
+                || bytes != headers || !self.gpu_basis_ready() || !self.kernel_status().covers(self.chain.tip().height)
+            {
+                return Err("ZeroRisk pair changed or not ready".into());
+            }
+            Some((path, kernels))
+        } else {
+            if data.get("expected_height").is_some_and(|v| v.as_u64() != Some(height)) {
+                return Err("ZeroRisk receipt changed".into());
+            }
+            None
+        };
+        publish_receipts(&self.profile_root, destination, &bytes, companion, before_publish)
+            .map_err(|e| e.to_string())?;
+        let hash: String = endpoint.header_hash().iter().map(|b| format!("{b:02x}")).collect();
+        Ok(json!({
+            "kind": if companion.is_some() { "gspair" } else { "gspoint" },
+            "m3_only": companion.is_none(), "height": height, "hash": hash,
+            "bytes": bytes.len(), "kernel_bytes": companion.map(|(_, k)| k.len()),
+        }))
     }
 
     fn export_status(&self) -> Result<Value, String> {
@@ -259,6 +328,9 @@ impl Node {
     pub(super) fn checkpoint_control(&mut self, data: &Value) -> Result<String, String> {
         let net = self.chain.net();
         let result = match data.get("action").and_then(Value::as_str) {
+            Some("tx_observation") => return Ok(self.outbox.observation(
+                data.get("kernel").and_then(Value::as_str).unwrap_or_default(),
+                std::time::Instant::now()).to_string()),
             Some("status") => {
                 if self.phases.waiting_for_wallet() {
                     if let Some(cursor) = data.get("wallet_ready_at").filter(|v| !v.is_null()) {
@@ -271,6 +343,11 @@ impl Node {
                 }
                 let mut status = self.export_status()?;
                 if let Some(obj) = status.as_object_mut() {
+                    // The wallet RPC may have completed just before a same-height reorg.
+                    let wallet = self.current_view().wallet_status();
+                    let cursor = wallet.selected.filter(|_| !wallet.provisional)
+                        .map(|tip| (tip.height, tip.hash));
+                    obj.insert("verified_cursor".into(), json!(cursor));
                     obj.insert("peer_discovery".into(), self.peer_discovery(data.get("peer_addresses") == Some(&json!(true))));
                     obj.insert("sync_phases".into(), self.phases.report());
                     obj.insert("sync_stages".into(), self.stages.report());
@@ -282,8 +359,20 @@ impl Node {
                     if self.gpu_point.configured() {
                         if let Some(details) = gpu.as_object_mut() {
                             details.insert("archive_bound".into(), json!(self.gpu_archive_bound()));
+                            details.insert("m5".into(), self.sum_report());
                         }
                     }
+                    if self.chain.net() == fly_chain_headers::Net::Main {
+                        obj.insert("native_history".into(), self.native_status().report());
+                    }
+                    let ranges = self.ranges.status(&self.chain, self.follow.as_ref());
+                    obj.insert("ranges".into(), json!({
+                        "required":ranges.required,
+                        "receipt_height":ranges.receipt_height,
+                        "native_height":ranges.native_height,
+                        "ready":self.ranges.ready(&self.chain,self.follow.as_ref()),
+                        "reason":ranges.reason,
+                    }));
                     obj.insert("gpu_point".into(), gpu);
                     if let Some(sampled) = sampled_history_report(self.point, self.past) {
                         obj.insert("sampled_history".into(), sampled);
@@ -312,7 +401,13 @@ impl Node {
                 json!({"scheduled":true})
             }
             Some("export") => {
+                if !self.gpu_basis_ready() { return Err(crate::feed::POINT_UNSELECTED.into()); }
                 let destination = checkpoint_path(data, "file_path")?;
+                if (data.get("kernel_path").is_some() || data.get("expected_height").is_some())
+                    && (self.point.autonomous() || self.receipt_point().is_none())
+                {
+                    return Err("no ZeroRisk receipt selected".into());
+                }
                 if !self.point.autonomous()
                     && self.receipt_point().is_none()
                     && !bootstrap::extension_proof_available(net, &self.profile_root, self.point)
@@ -335,7 +430,7 @@ impl Node {
                     }
                 };
                 if !self.point.autonomous() && self.receipt_point().is_some() {
-                    return self.export_receipt(destination, before_publish).map(|v| v.to_string());
+                    return self.export_receipt(data, destination, before_publish).map(|v| v.to_string());
                 }
                 let published = if self.point.autonomous() {
                     bootstrap::pack_genesis_on(
@@ -451,6 +546,35 @@ fn sampled_history_report(point: crate::PointKind, history: Option<&str>) -> Opt
 #[cfg(test)]
 mod tests {
     use super::{pending_status, report_bootstrap, sampled_history_report, Tip, View, WaypointState};
+
+    #[test]
+    fn m5_export_is_consistent_and_does_not_overwrite() -> std::io::Result<()> {
+        use super::super::zerorisk::{RELEASE_KERNELS, RELEASE_RECEIPT};
+        use std::{fs, io};
+        let profile = tempfile::tempdir()?;
+        let output = tempfile::tempdir()?;
+        let h = output.path().join("point.gsz");
+        let k = output.path().join("point.gskpoint");
+        let export = |valid| super::publish_receipts(profile.path(), &h, RELEASE_RECEIPT,
+            Some((&k, RELEASE_KERNELS)), || if valid { Ok(()) } else { Err(io::Error::other("selection changed")) });
+        assert!(export(false).is_err());
+        assert_eq!(fs::read_dir(output.path())?.count(), 0);
+        fs::write(&k, b"existing")?;
+        assert!(export(true).is_err());
+        assert!(!h.exists());
+        assert_eq!(fs::read(&k)?, b"existing");
+        fs::remove_file(&k)?;
+        export(true)?;
+        assert!(export(true).is_err());
+        assert_eq!(fs::read(&h)?, RELEASE_RECEIPT);
+        assert_eq!(fs::read(&k)?, RELEASE_KERNELS);
+        assert!(super::publish_receipts(profile.path(), &profile.path().join("local.gsz"),
+            RELEASE_RECEIPT, None, || Ok(())).is_err());
+        let single = output.path().join("single.gsz");
+        super::publish_receipts(profile.path(), &single, RELEASE_RECEIPT, None, || Ok(()))?;
+        assert_eq!(fs::read(single)?, RELEASE_RECEIPT);
+        Ok(())
+    }
 
     #[test]
     fn only_a_verified_built_in_sample_reports_a_work_bound() {

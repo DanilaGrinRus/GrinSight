@@ -2406,12 +2406,12 @@ msgid "confirmations"
 msgstr "回の確認"
 
 #. runtime
-msgid "confirmed by public nodes"
-msgstr "公開ノードで確認されました"
+msgid "verified against the network"
+msgstr "ネットワークと照合済み"
 
 #. runtime
-msgid "confirmed by public nodes, {}"
-msgstr "公開ノードで確認済み、{}"
+msgid "network time verified, {}"
+msgstr "ネットワーク時刻を確認済み、{}"
 
 #. runtime
 msgid "confirmed, with a caveat: a claim of more work went unsettled not long ago"
@@ -2816,8 +2816,8 @@ msgid "waiting for a signature"
 msgstr "署名待ち"
 
 #. runtime
-msgid "waiting for public nodes to confirm the tip"
-msgstr "公開ノードによる先端の確認を待っています"
+msgid "checking the chain tip"
+msgstr "チェーンの先端を確認中"
 
 #. runtime
 msgid "waiting for the chain"
@@ -3179,9 +3179,6 @@ msgstr "ブラウザーを開けませんでした。リンクをコピーして
 msgid "GitHub: release {}"
 msgstr "GitHub：リリース {}"
 
-msgid "GlauxMail: send directly to contacts with a GlauxMail invitation."
-msgstr "GlauxMail：GlauxMail の招待がある連絡先に直接送信します。"
-
 msgid "Hide until the next version"
 msgstr "次のバージョンまで非表示"
 
@@ -3346,8 +3343,8 @@ msgid "Preparing the transfer file."
 msgstr "移行用ファイルを準備中です。"
 
 #. runtime
-msgid "Waiting for a tip confirmed by public nodes and verified time."
-msgstr "公開ノードによるチェーンの先端の確認と時刻の検証を待っています。"
+msgid "Waiting for chain tip and time verification."
+msgstr "チェーン先端と時刻の確認待ちです。"
 
 #. runtime
 msgid "This network has no built-in history proof for export."
@@ -4446,10 +4443,6 @@ msgid "Tor is available again via {}. Back to Tor?"
 msgstr "{} 経由で Tor が再び使えます。Tor に戻りますか？"
 
 #. runtime
-msgid "Tor via {} · node and Nostr relay checked"
-msgstr "Tor 経路 {} · ノードと Nostr リレー確認済み"
-
-#. runtime
 msgid "Tor via {} · node checked"
 msgstr "Tor 経路 {} · ノード確認済み"
 
@@ -4522,6 +4515,7 @@ msgstr "金額と必須項目を確認してください。"
 msgid "Check the listing title, price and tags."
 msgstr "掲載のタイトル、価格、タグを確認してください。"
 
+#. runtime
 msgid "Classifieds"
 msgstr "掲載一覧"
 
@@ -4548,9 +4542,6 @@ msgstr "接続中…"
 
 msgid "Contact card"
 msgstr "連絡先カード"
-
-msgid "Contact offers a direct channel"
-msgstr "連絡相手が直接通信を提案しています"
 
 msgid "Create invitation"
 msgstr "招待を作成"
@@ -4713,9 +4704,6 @@ msgstr "保存済みの掲載がありません。"
 #. runtime
 msgid "No trades in the last 24 hours"
 msgstr "過去24時間に取引はありません"
-
-msgid "Offer a direct GlauxMail channel"
-msgstr "GlauxMail の直接通信を提案"
 
 #. runtime
 msgid "Order in progress"
@@ -5789,9 +5777,6 @@ msgstr "掲示に新しいメッセージがあります"
 msgid "Board and exchange"
 msgstr "掲示板と取引所"
 
-msgid "A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."
-msgstr "Tor や中継を使わない、2 つのウォレットの直接接続です。相手にはあなたの IP アドレスが見えます。ウォレットは相手が接続できるアドレスを自動で探し、ルーターが許可すればポートを開きます。両方のウォレットがロック解除されオンラインである必要があります。ロックすると受信は閉じます。"
-
 msgid "Looking for an address your contact can reach…"
 msgstr "相手が接続できるアドレスを探しています…"
 
@@ -6127,8 +6112,8 @@ msgid "Sync details"
 msgstr "同期の詳細"
 
 #. runtime
-msgid "Block {} confirmed by public nodes"
-msgstr "ブロック {} を公開ノードが確認"
+msgid "Block {} verified"
+msgstr "ブロック {} を確認済み"
 
 #. runtime
 msgid "synced in {}"
@@ -6169,9 +6154,6 @@ msgstr "メイン画面の「支払いの配送」で方法を選びます。Tor
 
 msgid "What is GlauxMail?"
 msgstr "GlauxMail とは？"
-
-msgid "Delivery straight between two GrinSight wallets, without relays. The two sides exchange an invitation once; after that payments and messages go to the other wallet directly. The wallet tries to open a port on your router by itself; when it cannot, it can still reach the other side through a punched path."
-msgstr "リレーを使わず、2 つの GrinSight ウォレット間で直接届ける方法です。双方が一度招待を交換すると、その後の支払いとメッセージは相手のウォレットへ直接届きます。ウォレットはルーターのポートを自動で開こうとし、開けない場合でもホールパンチングで相手に届くことがあります。"
 
 msgid "Contacts and chat"
 msgstr "連絡先とチャット"
@@ -6620,9 +6602,6 @@ msgstr "自己紹介をひとこと"
 msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
 msgstr "メッセージ鍵の準備ができました。掲示板のアドレス帳に名前と自己紹介を載せると、他の人があなたに書き込めます。鍵とウォレットアドレスは公開されません。連絡先カードは非公開の返信で自分で送ります。"
 
-msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
-msgstr "もっと簡単な方法：連絡先との会話を開き「直接チャネル」を選ぶと、ウォレット同士が招待を自動で交換します。ここでは同じことを手動で、3つのステップで行います。"
-
 msgid "1 · Reception"
 msgstr "1 · 受信"
 
@@ -6632,32 +6611,14 @@ msgstr "2 · 自分の招待"
 msgid "3 · Contact’s invitation"
 msgstr "3 · 相手の招待"
 
-msgid "Turn on reception: your wallet starts answering at an address of this computer."
-msgstr "受信をオンにすると、ウォレットがこのコンピューターのアドレスで応答を始めます。"
-
 msgid "Next: my invitation"
 msgstr "次へ：自分の招待"
-
-msgid "Make an invitation and pass it to the contact any way you like. It holds the address of your computer."
-msgstr "招待を作成し、好きな方法で相手に渡してください。招待にはあなたのコンピューターのアドレスが含まれます。"
 
 msgid "Reception is off: turn it on in step 1 first."
 msgstr "受信がオフです。まずステップ1でオンにしてください。"
 
 msgid "Next: contact’s invitation"
 msgstr "次へ：相手の招待"
-
-msgid "Paste the invitation your contact sent you, check it and save. After that you can write and pay each other directly."
-msgstr "相手から届いた招待を貼り付け、確認して保存します。その後は直接メッセージや支払いをやり取りできます。"
-
-msgid "Direct channel"
-msgstr "直接チャネル"
-
-msgid "Direct channel…"
-msgstr "直接チャネル…"
-
-msgid "The wallet will send “{}” a GlauxMail invitation as a message of this conversation. When the contact accepts it and sends theirs back, you can write and pay each other directly, without Tor and relays."
-msgstr "ウォレットはこの会話のメッセージとして「{}」にGlauxMailの招待を送ります。相手が承認して自分の招待を返すと、Torやリレーなしで直接メッセージや支払いをやり取りできます。"
 
 msgid "The contact will see the address of your computer"
 msgstr "相手にあなたのコンピューターのアドレスが見えます"
@@ -6667,9 +6628,6 @@ msgstr "GlauxMailの受信がオフです。まずオンにしてください。
 
 msgid "GlauxMail settings"
 msgstr "GlauxMailの設定"
-
-msgid "“{}” offers a direct GlauxMail channel: messages and payments go between your two wallets, without Tor and relays."
-msgstr "「{}」がGlauxMailの直接チャネルを提案しています。メッセージと支払いはTorやリレーを介さず、2つのウォレット間で直接やり取りされます。"
 
 msgid "Checking the invitation…"
 msgstr "招待を確認中…"
@@ -6683,17 +6641,8 @@ msgstr "別の連絡先「{}」として保存されます。"
 msgid "Send my invitation back: the contact will see the address of my computer"
 msgstr "自分の招待を返信する：相手に自分のコンピューターのアドレスが見えます"
 
-msgid "Your GlauxMail reception is off, so your invitation is not sent back. The channel works when both wallets listen: turn reception on in GlauxMail and choose “Direct channel” in this conversation."
-msgstr "GlauxMailの受信がオフのため、あなたの招待は返信されません。チャネルは両方のウォレットが受信しているときに機能します。GlauxMailで受信をオンにし、この会話で「直接チャネル」を選んでください。"
-
-msgid "You offered a direct GlauxMail channel"
-msgstr "GlauxMailの直接チャネルを提案しました"
-
 msgid "When the contact accepts it and sends an invitation back, it appears here."
 msgstr "相手が承認して招待を返すと、ここに表示されます。"
-
-msgid "Without Tor and relays: your two wallets connect to each other."
-msgstr "Torやリレーなしで、2つのウォレットが直接つながります。"
 
 msgid "Open this conversation in the main window to answer."
 msgstr "返答するには、メインウィンドウでこの会話を開いてください。"
@@ -7737,8 +7686,8 @@ msgid "Blocks up to the tip"
 msgstr "最新ブロックまで"
 
 #. runtime
-msgid "Tip confirmed by public nodes"
-msgstr "公開ノードが最新ブロックを確認"
+msgid "Chain tip verified"
+msgstr "チェーンの先端を確認済み"
 
 #. runtime
 msgid "Wallet at the tip"
@@ -8920,6 +8869,7 @@ msgstr "並べ替え"
 msgid "Standing by"
 msgstr "待機中"
 
+#. runtime
 msgid "Sync"
 msgstr "同期"
 
@@ -9107,6 +9057,7 @@ msgstr "Grin アドレスを添えて送信"
 msgid "Chat only, no address"
 msgstr "チャットのみ、アドレスなし"
 
+#. runtime
 msgid "Tor profile"
 msgstr "Tor プロファイル"
 
@@ -9185,9 +9136,11 @@ msgstr "個人情報は非表示です"
 msgid "The wallet stays unlocked. Other windows are covered too."
 msgstr "ウォレットはロックされません。他のウィンドウも隠れます。"
 
+#. runtime
 msgid "Verified"
 msgstr "確認済み"
 
+#. runtime
 msgid "Not verified"
 msgstr "未確認"
 
@@ -9343,3 +9296,548 @@ msgstr "WebTunnel ブリッジがありません。貼り付けるかダウン�
 #. runtime
 msgid "Could not confirm the saved route. Check the active settings."
 msgstr "経路の保存を確認できませんでした。現在の設定を確認してください。"
+
+msgid "Enter a name of up to 64 bytes in UTF-8."
+msgstr "UTF-8 で64バイト以内の名前を入力してください。"
+
+msgid "Checking invitation limit…"
+msgstr "招待の上限を確認中…"
+
+#. runtime
+msgid "Choose and save the recipients before writing."
+msgstr "書き込む前に宛先を選択して保存してください。"
+
+#. runtime
+msgid "expired: {} of {}"
+msgstr "期限切れ：{} / {}"
+
+#. runtime
+msgid "Publication unconfirmed"
+msgstr "公開未確認"
+
+msgid "Expired"
+msgstr "期限切れ"
+
+msgid "Reply is too long. Shorten the text."
+msgstr "返信が長すぎます。短くしてください。"
+
+msgid "The relay will see your device's address."
+msgstr "リレーに端末のアドレスが伝わります。"
+
+msgid "Send again via Direct"
+msgstr "直接接続で再送"
+
+msgid "An expired invitation will be replaced with a new one."
+msgstr "期限切れの招待は新しい招待に置き換えられます。"
+
+msgid "Unread in groups: {}"
+msgstr "グループの未読：{}"
+
+#. runtime
+msgid "Contact publication unconfirmed"
+msgstr "連絡先の公開未確認"
+
+#. runtime
+msgid "Decline was not confirmed. Check the request and retry."
+msgstr "拒否は確認できませんでした。リクエストを確認して再試行してください。"
+
+#. runtime
+msgid "Check payment history and reserved outputs before trying again."
+msgstr "再試行する前に支払い履歴と予約済みの出力を確認してください。"
+
+#. runtime
+msgid "The reply window has expired. Delivery was not confirmed."
+msgstr "返信期限が切れました。配信は確認されていません。"
+
+#. runtime
+msgid "Check the contact's Grin address and network before sending."
+msgstr "送信前に相手の Grin アドレスとネットワークを確認してください。"
+
+#. runtime
+msgid "local stages"
+msgstr "ローカル処理"
+
+#. runtime
+msgid "Reply delivery and queuing are unconfirmed. Retry to send the same saved reply."
+msgstr "配信とキューへの登録は未確認です。保存済みの同じ返信を再送してください。"
+
+#. runtime
+msgid "The collection was cancelled before signing. The outputs are available again."
+msgstr "署名前に集約を取り消しました。出力を再び利用できます。"
+
+#. runtime
+msgid "The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender."
+msgstr "返信は保存済みです。配信は未確認です。ウォレットで再試行するか、同じ返信を送信者に渡してください。"
+
+#. runtime
+msgid "This request is no longer waiting for approval."
+msgstr "このリクエストは承認待ちではありません。"
+
+msgid "Contact offers GlauxMail"
+msgstr "連絡先から GlauxMail の招待"
+
+msgid "Direct fallback can reveal your IP. Invitations can include your IP even when I2P is ready."
+msgstr "直接接続に切り替わると IP アドレスが相手に分かる場合があります。I2P が利用可能でも、招待に IP アドレスが含まれることがあります。"
+
+msgid "Direct only"
+msgstr "直接接続のみ"
+
+msgid "GlauxMail is paused while Everything through Tor is selected."
+msgstr "「すべて Tor 経由」を選択している間は GlauxMail が一時停止します。"
+
+msgid "GlauxMail: exchange invitations to connect over I2P or directly."
+msgstr "GlauxMail の招待を交換すると、I2P 経由または直接接続できます。"
+
+msgid "I2P only"
+msgstr "I2P のみ"
+
+msgid "I2P, then direct"
+msgstr "I2P 優先、失敗時は直接接続"
+
+msgid "Both wallets need I2P. They will never connect to each other directly by IP."
+msgstr "両方のウォレットに I2P が必要です。ウォレット同士が IP アドレスで直接接続することはありません。"
+
+msgid "No shared GlauxMail route is ready. Check the invitation and the connection."
+msgstr "双方で利用できる GlauxMail の経路がありません。招待と接続を確認してください。"
+
+msgid "Offer GlauxMail"
+msgstr "GlauxMail に招待"
+
+msgid "Paste the invitation, check both the address and the code, then save the contact."
+msgstr "招待を貼り付け、アドレスとコードを照合してから連絡先を保存してください。"
+
+msgid "Send a GlauxMail invitation to “{}” in this chat?"
+msgstr "このチャットで「{}」に GlauxMail の招待を送りますか？"
+
+msgid "When enabled, the built-in router connects to I2P without Tor. The first connection may take a while."
+msgstr "有効にすると、内蔵ルーターが Tor を経由せずに I2P に接続します。初回の接続には時間がかかる場合があります。"
+
+msgid "The wallet may open a port on your router. Both wallets must be online and unlocked."
+msgstr "ルーターのポートを開く場合があります。両方のウォレットがオンラインでロック解除されている必要があります。"
+
+msgid "You offered GlauxMail"
+msgstr "GlauxMail に招待しました"
+
+msgid "Your GlauxMail invitation is not ready. You can send it later from this chat."
+msgstr "GlauxMail の招待はまだ準備できていません。後でこのチャットから送ることができます。"
+
+msgid "“{}” sent you a GlauxMail invitation."
+msgstr "「{}」から GlauxMail の招待が届きました。"
+
+msgid "The built-in router could not connect to I2P. Check your internet connection."
+msgstr "内蔵ルーターが I2P に接続できませんでした。インターネット接続を確認してください。"
+
+msgid "Allow GlauxMail outside Tor"
+msgstr "Tor を経由しない GlauxMail を許可"
+
+msgid "Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."
+msgstr "ローカルの I2P 鍵を読み込むか保存することができません。ファイルへのアクセス権を確認し、受信を一度オフにしてから再度オンにしてください。鍵は削除しないでください。"
+
+msgid "GlauxMail is paused in Custom. Resuming allows connections outside Tor."
+msgstr "カスタム設定で GlauxMail を一時停止しています。再開すると Tor を経由しない接続が許可されます。"
+
+msgid "I2P outside Tor"
+msgstr "Tor を経由しない I2P"
+
+msgid "IP only"
+msgstr "IP のみ"
+
+msgid "Reception is enabled but inactive."
+msgstr "受信設定はオンですが、現在は動作していません。"
+
+msgid "The built-in I2P router reported a protocol error."
+msgstr "内蔵 I2P ルーターでプロトコルエラーが発生しました。"
+
+msgid "Save M3 and M5 as two files"
+msgstr "M3 と M5 を別々のファイルに保存"
+
+msgid "Save M3 only (headers)"
+msgstr "M3 のみ保存（ヘッダー）"
+
+#. runtime
+msgid "Archive"
+msgstr "アーカイブ"
+
+#. runtime
+msgid "Check access to the proof files"
+msgstr "証明ファイルへのアクセス権を確認してください"
+
+#. runtime
+msgid "Checked kernels"
+msgstr "検証済みカーネル数"
+
+#. runtime
+msgid "Checking archive segments"
+msgstr "アーカイブのセグメントを検証中"
+
+#. runtime
+msgid "Checking headers"
+msgstr "ヘッダーを検証中"
+
+#. runtime
+msgid "Checking kernels"
+msgstr "カーネルを検証中"
+
+#. runtime
+msgid "Excess sum through"
+msgstr "Excess 合計の計算済みブロック"
+
+#. runtime
+msgid "Kernel verification failed"
+msgstr "カーネル検証失敗"
+
+#. runtime
+msgid "Kernels checked through"
+msgstr "カーネル検証済みブロック"
+
+#. runtime
+msgid "M3 only · headers"
+msgstr "M3 のみ · ヘッダー"
+
+#. runtime
+msgid "Network tip"
+msgstr "ネットワークの最新ブロック"
+
+#. runtime
+msgid "Only M3 was saved. M5 was not saved."
+msgstr "M3 のみ保存されました。M5 は保存されていません。"
+
+#. runtime
+msgid "Proof through block"
+msgstr "証明対象の最終ブロック"
+
+#. runtime
+msgid "Restore the proof pair"
+msgstr "証明のペアを復元してください"
+
+#. runtime
+msgid "The proof is for another chain"
+msgstr "別のチェーンの証明です"
+
+#. runtime
+msgid "The proof pair is unverified"
+msgstr "証明のペアは未検証です"
+
+#. runtime
+msgid "Waiting for blocks"
+msgstr "ブロックを待機中"
+
+#. runtime
+msgid "Waiting for headers"
+msgstr "ヘッダーを待機中"
+
+#. runtime
+msgid "Waiting for kernel data"
+msgstr "カーネルデータを待機中"
+
+#. runtime
+msgid "Waiting for the archive"
+msgstr "アーカイブを待機中"
+
+#. runtime
+msgid "B"
+msgstr "B"
+
+#. runtime
+msgid "Candidate height"
+msgstr "候補の高さ"
+
+#. runtime
+msgid "Check the device clock before continuing."
+msgstr "続行する前に端末の時刻を確認してください。"
+
+#. runtime
+msgid "Check the route, addresses and ports."
+msgstr "経路、アドレス、ポートを確認してください。"
+
+#. runtime
+msgid "Checkpoint pair applied"
+msgstr "チェックポイントのペアを適用済み"
+
+#. runtime
+msgid "Checkpoint service unavailable. Ordinary sync can continue."
+msgstr "チェックポイントサービスを利用できません。通常の同期は続行できます。"
+
+#. runtime
+msgid "Could not confirm that transfers stopped. Try again."
+msgstr "転送の停止を確認できません。もう一度お試しください。"
+
+#. runtime
+msgid "Could not save the pair. Check available storage."
+msgstr "ペアを保存できません。空き容量を確認してください。"
+
+#. runtime
+msgid "Enter up to 8 public IP or v3 onion addresses with ports 1024–65535."
+msgstr "公開 IP または onion v3 アドレスを最大 8 件、ポートは 1024～65535 で入力してください。"
+
+#. runtime
+msgid "File checksum mismatch."
+msgstr "ファイルのチェックサムが一致しません。"
+
+#. runtime
+msgid "Header proof M3 failed verification."
+msgstr "ヘッダー証明 M3 の検証に失敗しました。"
+
+#. runtime
+msgid "Keeping the checkpoint you imported."
+msgstr "インポートしたチェックポイントを保持します。"
+
+#. runtime
+msgid "Kernel proof M5 failed verification."
+msgstr "カーネル証明 M5 の検証に失敗しました。"
+
+#. runtime
+msgid "Link to the selected chain verified"
+msgstr "選択したチェーンとの対応を確認済み"
+
+#. runtime
+msgid "Local"
+msgstr "ローカル"
+
+#. runtime
+msgid "Looking for checkpoints"
+msgstr "チェックポイントを検索中"
+
+#. runtime
+msgid "M3 and M5 refer to different boundaries."
+msgstr "M3 と M5 が異なるブロックを参照しています。"
+
+#. runtime
+msgid "Malformed or unsupported service response."
+msgstr "サービスの応答が不正または未対応です。"
+
+#. runtime
+msgid "No active transfer"
+msgstr "転送なし"
+
+#. runtime
+msgid "No compatible sources available."
+msgstr "互換性のある取得先がありません。"
+
+#. runtime
+msgid "Pair received. Checking proofs…"
+msgstr "ペアを受信しました。証明を検証中…"
+
+#. runtime
+msgid "Proofs verified. Checking the selected chain…"
+msgstr "証明を検証しました。選択したチェーンを確認中…"
+
+#. runtime
+msgid "Received from a peer"
+msgstr "ピアから受信"
+
+#. runtime
+msgid "Select a specific local IP and a port from 1024 to 65535."
+msgstr "特定のローカル IP と 1024～65535 のポートを選択してください。"
+
+#. runtime
+msgid "Status unavailable"
+msgstr "状態を取得できません"
+
+#. runtime
+msgid "The candidate does not improve the current checkpoint."
+msgstr "候補は現在のチェックポイントより優れていません。"
+
+#. runtime
+msgid "The pair conflicts with the selected chain."
+msgstr "証明のペアが選択したチェーンと矛盾します。"
+
+#. runtime
+msgid "The pair failed verification."
+msgstr "証明のペアを検証できませんでした。"
+
+#. runtime
+msgid "The proofs contradict the catalogue."
+msgstr "証明がカタログと一致しません。"
+
+#. runtime
+msgid "The service is busy. Try again in a few seconds."
+msgstr "サービスが混み合っています。数秒後にお試しください。"
+
+#. runtime
+msgid "The source serves a different network."
+msgstr "取得先のネットワークが異なります。"
+
+#. runtime
+msgid "Transfer interrupted. Check the connection."
+msgstr "転送が中断されました。接続を確認してください。"
+
+#. runtime
+msgid "Unsupported proof program."
+msgstr "未対応の証明プログラムです。"
+
+#. runtime
+msgid "Wallet ready for payments"
+msgstr "ウォレットで支払い可能"
+
+msgid "Paused by profile"
+msgstr "プロファイルにより一時停止中"
+
+msgid "Switch Nostr on to check relays."
+msgstr "リレーの確認には Nostr を有効にしてください。"
+
+msgid "Send my card"
+msgstr "自分の名刺を送信"
+
+msgid "Use the former shared name «{}» for this wallet"
+msgstr "このウォレットに以前の共通名「{}」を使用"
+
+#. runtime
+msgid "Settings applied in memory. Saving could not be verified. Try saving again."
+msgstr "設定はメモリ内に反映されました。保存を確認できませんでした。もう一度保存してください。"
+
+#. runtime
+msgid "checking the tip with Grin peers"
+msgstr "Grin ピアと先端を照合中"
+
+#. runtime
+msgid "the peer survey disagrees with the local tip"
+msgstr "ピアの応答とローカルの先端が一致しません"
+
+#. runtime
+msgid "\nSharing headers and kernels only"
+msgstr "\nヘッダーとカーネルのみ共有中"
+
+#. runtime
+msgid "\nSharing headers, kernels and M6"
+msgstr "\nヘッダー、カーネル、M6 を共有中"
+
+#. runtime
+msgid "Active M6"
+msgstr "使用中の M6"
+
+#. runtime
+msgid "Checking UTXO and kernel sums"
+msgstr "UTXO とカーネルの合計を検証中"
+
+#. runtime
+msgid "Checking kernel history"
+msgstr "カーネル履歴を検証中"
+
+#. runtime
+msgid "Could not download M6. Check the connection."
+msgstr "M6 をダウンロードできません。接続を確認してください。"
+
+#. runtime
+msgid "Could not save M6. Check available storage."
+msgstr "M6 を保存できません。空き容量を確認してください。"
+
+#. runtime
+msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
+msgstr "IP:port または dns:host:port 形式で最大 8 件の接続先を入力してください（1024～65535）。"
+
+#. runtime
+msgid "Global sums"
+msgstr "全体の合計"
+
+#. runtime
+msgid "Incomplete"
+msgstr "未完了"
+
+#. runtime
+msgid "Kernel excess carried to"
+msgstr "カーネル合計の繰越先ブロック"
+
+#. runtime
+msgid "Last recorded at block {} · reserved {} · maturing {}"
+msgstr "最終記録ブロック {} · 予約済み {} · 成熟待ち {}"
+
+#. runtime
+msgid "Live proofs checked on device"
+msgstr "未使用出力の証明を端末で検証済み"
+
+#. runtime
+msgid "Local sharing stopped"
+msgstr "ローカル共有を停止しました"
+
+#. runtime
+msgid "M6 could not be applied"
+msgstr "M6 を適用できません"
+
+#. runtime
+msgid "M6 could not be applied. Retry after sync."
+msgstr "M6 を適用できません。同期後に再試行してください。"
+
+#. runtime
+msgid "M6 does not match the selected chain."
+msgstr "M6 は選択したチェーンと一致しません。"
+
+#. runtime
+msgid "M6 does not match this chain"
+msgstr "M6 はこのチェーンと一致しません"
+
+#. runtime
+msgid "M6 failed verification."
+msgstr "M6 の検証に失敗しました。"
+
+#. runtime
+msgid "M6 predates the archive. A continuous history is required."
+msgstr "M6 はアーカイブより古いため、連続した履歴が必要です。"
+
+#. runtime
+msgid "M6 predates the archive. Try a newer checkpoint."
+msgstr "M6 はアーカイブより古いため、新しいチェックポイントをお試しください。"
+
+#. runtime
+msgid "M6 receipt at block"
+msgstr "M6 検証レシートのブロック"
+
+#. runtime
+msgid "M6 request timed out."
+msgstr "M6 の要求がタイムアウトしました。"
+
+#. runtime
+msgid "M6 status unavailable."
+msgstr "M6 の状態を取得できません。"
+
+#. runtime
+msgid "M6 verified and saved"
+msgstr "M6 を検証して保存しました"
+
+#. runtime
+msgid "Native kernel checks"
+msgstr "端末でのカーネル検証"
+
+#. runtime
+msgid "No private IPv4 address or free local port. Check your network."
+msgstr "プライベート IPv4 アドレスまたは空きローカルポートがありません。ネットワークを確認してください。"
+
+#. runtime
+msgid "No source supplied M6 for this pair."
+msgstr "このペアの M6 を提供する取得先がありません。"
+
+#. runtime
+msgid "Not requested"
+msgstr "未要求"
+
+#. runtime
+msgid "Rechecking sums before applying M6…"
+msgstr "M6 の適用前に合計を再検証中…"
+
+#. runtime
+msgid "Restore the range verification policy"
+msgstr "範囲検証の設定を復元"
+
+#. runtime
+msgid "Sharing verified checkpoints locally"
+msgstr "検証済みのチェックポイントをローカル共有中"
+
+#. runtime
+msgid "Sum check stopped. State does not match the header"
+msgstr "合計の検証を停止しました。状態がヘッダーと一致しません"
+
+#. runtime
+msgid "The output bitmap at the M6 height is unavailable."
+msgstr "M6 の高さの出力ビットマップを取得できません。"
+
+#. runtime
+msgid "This checkpoint predates the available sums. Try a newer checkpoint."
+msgstr "このチェックポイントは利用可能な合計の記録より古いため、新しいチェックポイントをお試しください。"
+
+#. runtime
+msgid "Verified at block"
+msgstr "検証済みブロック"
+
+#. runtime
+msgid "Waiting for range proofs"
+msgstr "範囲証明を待機中"

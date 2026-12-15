@@ -1,0 +1,357 @@
+use super::*;
+use crate::checked::{Checked, TestResult};
+
+#[test]
+fn switching_board_conversation_clears_rows_and_restores_only_its_draft() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let m = app.global::<Marketplace>();
+    let listing = "aa".repeat(32);
+    let next = "bb".repeat(32);
+    m.set_thread_listing(listing.clone().into());
+    m.set_thread_id("cc".repeat(32).into());
+    m.set_messages(model(vec![BoardMessage::default()]));
+    m.set_thread_has_older(true);
+    m.set_glaux_confirm(true);
+    m.set_pending_action("reply".into());
+    STATE.with_borrow_mut(|s| {
+        s.thread_before = Some(40);
+        s.drafts.insert((listing, next.clone()), "new draft".into());
+    });
+    select_thread(&app, &next);
+    assert_eq!(m.get_messages().row_count(), 0);
+    assert_eq!(m.get_thread_draft().as_str(), "new draft");
+    assert!(!m.get_thread_has_older() && !m.get_glaux_confirm());
+    assert!(m.get_pending_action().is_empty());
+    assert_eq!(STATE.with_borrow(|s| s.thread_before), None);
+    m.set_messages(model(vec![BoardMessage::default()]));
+    select_thread(&app, &next);
+    assert_eq!(m.get_messages().row_count(), 1);
+    Ok(())
+}
+
+#[test]
+fn switching_wallets_clears_backup_logs_and_late_exports() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::live::{begin_export, end_session, finish_export, scoped_callback};
+    use crate::ui::{BearJournal, ConnectionCheck, Files};
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    app.set_page(1);
+    let backup = app.global::<Marketplace>();
+    let journal = app.global::<BearJournal>();
+    let files = app.global::<Files>();
+    let center = app.global::<ConnectionCheck>();
+    let old = json!({"enabled":true, "found":13, "state":"found", "found_at":42});
+    show_backup(&app, &old);
+    assert!(backup.get_backup_on() && backup.get_backup_available());
+    assert_eq!(backup.get_backup_found(), 13);
+    assert!(!backup.get_backup_note().is_empty());
+    crate::event_log::note(&app, "A", "old error");
+    crate::event_log::wss(&app, 1, 1);
+    assert!(app.get_problem_log_text().contains("old error"));
+    assert!(!journal.get_text().is_empty());
+    journal.set_filter(2);
+    journal.set_include_peers(false);
+    center.set_masked(true);
+    let request = begin_export(&app, "network".into());
+    let latest = begin_export(&app, "network".into());
+    finish_export(&app, latest, "latest".into());
+    finish_export(&app, request, "stale".into());
+    assert_eq!(files.get_export_note().as_str(), "latest");
+    files.invoke_clear_export();
+    finish_export(&app, latest, "closed".into());
+    assert!(files.get_export_note().is_empty());
+    let pending = begin_export(&app, "network".into());
+    finish_export(&app, pending, "saved".into());
+    let late = scoped_callback(move |app: &App| {
+        show_backup(app, &old);
+        finish_export(app, pending, "wrong session".into());
+    });
+
+    end_session(Some(&app));
+    app.set_page(0);
+    app.set_page(1);
+    late(&app);
+    assert!(!backup.get_backup_on() && !backup.get_backup_available() && !backup.get_backup_failed());
+    assert_eq!(backup.get_backup_found(), 0);
+    assert!(backup.get_backup_note().is_empty());
+    assert!(app.get_problem_log_text().is_empty() && app.get_problem_log_rows().row_count() == 0);
+    assert!(journal.get_history().row_count() == 0 && journal.get_rows().row_count() == 0);
+    assert!(journal.get_text().is_empty() && journal.get_export_text().is_empty());
+    assert!(journal.get_filter() == 0 && journal.get_include_peers());
+    assert!(!center.get_masked());
+    assert!(files.get_export_note().is_empty() && files.get_export_kind().is_empty());
+    crate::event_log::note(&app, "B", "new error");
+    assert_eq!(app.get_problem_log_rows().row_count(), 1);
+    assert!(!app.get_problem_log_text().contains("old error"));
+    backup_call(&app, "restore", false);
+    assert_eq!(STATE.with_borrow(|state| state.backup_request), 0);
+    backup_call(&app, "status", false); // no host
+    assert!(backup.get_backup_failed() && !backup.get_backup_available());
+    show_backup(&app, &json!({"enabled":false,"found":0,"state":"off"}));
+    assert!(!backup.get_backup_failed() && backup.get_backup_available() && !backup.get_backup_on());
+    Ok(())
+}
+
+#[test]
+fn a_retry_keeps_its_token_but_requires_the_current_route() {
+    let original = json!({"publication_token":"abc", "direct_confirmed":false});
+    assert!(retry_params(original.clone(), "direct", true, false).is_none());
+    assert!(retry_params(original.clone(), "direct", false, true).is_none());
+    assert!(retry_params(original.clone(), "offline", true, false).is_none());
+    let direct = json!({"publication_token":"abc", "direct_confirmed":true});
+    assert_eq!(retry_params(original.clone(), "direct", true, true), Some(direct.clone()));
+    assert!(retry_params(direct.clone(), "tor", true, true).is_none());
+    assert_eq!(retry_params(direct, "tor", false, false), Some(original));
+}
+
+#[test]
+fn only_a_confirmed_current_contact_counts_as_published() -> TestResult {
+    let mut raw = json!({"id":"a".repeat(64),"category":"people","title":"Test","own":true});
+    assert!(published_contact(&[listing(&raw).checked()?]));
+    for name in ["publication_pending", "publication_working", "expired", "sold", "archived"] {
+        raw.as_object_mut().checked()?.insert(name.into(), json!(true));
+        assert!(!published_contact(&[listing(&raw).checked()?]));
+        raw.as_object_mut().checked()?.remove(name);
+    }
+    Ok(())
+}
+
+#[test]
+fn direct_grant_requires_both_the_explicit_button_and_the_current_route() {
+    let ordinary = json!({"enabled":true, "confirmed":true});
+    assert_eq!(module_enable(true, false, false), ordinary);
+    assert_eq!(module_enable(true, true, false), ordinary);
+    assert_eq!(module_enable(true, false, true), ordinary);
+    assert_eq!(module_enable(true, true, true),
+               json!({"enabled":true, "confirmed":true, "direct_allowed":true}));
+    assert_eq!(module_enable(false, true, true), json!({"enabled":false, "confirmed":false}));
+}
+
+#[test]
+fn reply_receipt_is_specific_to_the_submitted_draft_and_conversation() {
+    let a = ("listing".to_owned(), "alice".to_owned());
+    let b = ("listing".to_owned(), "bob".to_owned());
+    let mut s = State::default();
+    s.drafts.insert(a.clone(), "first".into());
+    s.drafts.insert(b.clone(), "other".into());
+    let sending = || SentDraft { owner:a.clone(), text:"first".into(), ticket:"receipt".into() };
+    s.sent_draft = Some(sending());
+    assert!(!s.finish_draft("stale", "accepted"));
+    assert!(!s.finish_draft("receipt", "refused"));
+    assert_eq!(s.drafts.len(), 2);
+    s.sent_draft = Some(sending());
+    s.drafts.insert(a.clone(), "edited".into());
+    assert!(!s.finish_draft("receipt", "accepted"));
+    s.drafts.insert(a.clone(), "first".into());
+    s.sent_draft = Some(sending());
+    assert!(s.finish_draft("receipt", "accepted"));
+    assert!(!s.drafts.contains_key(&a));
+    assert_eq!(s.drafts.get(&b).map(String::as_str), Some("other"));
+}
+
+#[test]
+fn a_manual_refresh_reads_the_snapshot_then_the_book_once() {
+    let mut state = State {
+        markets: vec!["GRIN-BTC".to_owned()],
+        refresh: Refresh::Snapshot,
+        ..Default::default()
+    };
+    assert!(state.next_refresh("GRIN-BTC", 100, true) == Refresh::Snapshot);
+    assert!(state.next_refresh("GRIN-BTC", 101, true) == Refresh::Book);
+    assert!(state.next_refresh("GRIN-BTC", 102, true) == Refresh::Idle);
+    let detail = json!({"checked_at": 102});
+    assert!(fresh_book(&detail, 103));
+    assert!(!fresh_book(&detail, 101));
+    assert!(!fresh_book(&detail, 193));
+    assert!(!fresh_book(&json!({}), 103));
+    state.market_details.insert("GRIN-BTC".to_owned(), detail);
+    state.exchange_snapshot_at = 101;
+    state.refresh = Refresh::Snapshot;
+    assert!(state.next_refresh("GRIN-BTC", 103, true) == Refresh::Idle);
+}
+
+#[test]
+fn all_deposit_spellings_deduct_the_fee_from_the_amount() {
+    for typed in ["100", "100.0", "100,0", "100.000000000"] {
+        assert!(funding_all(typed));
+    }
+    for typed in ["", "99.999999999", "101", "100.000000001", "invalid"] {
+        assert!(!funding_all(typed));
+    }
+}
+
+/// The exchange is offered when the wallet process says it can be used:
+/// a yes or a no. The funds no order holds come under a key of their own.
+#[test]
+fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let m = app.global::<Marketplace>();
+    show_exchange(&app, &json!({"available":true,"enabled":true,"phase":"ready","signed_in":true,"free":{"GRIN":"4"}}));
+    assert!(m.get_exchange_available() && m.get_signed_in());
+    assert_eq!(STATE.with_borrow(|s| s.free.get("GRIN").cloned()).as_deref(), Some("4"));
+    assert_eq!(funding_share(&app, 2, "25"), amount(fly_safe_display::NANO));
+    assert!(funding_share(&app, 2, "101").is_empty());
+    let mut status = json!({
+        "available":true, "enabled":true, "phase":"ready", "signed_in":true,
+        "actions":{"confirm_deposit":true, "cancel_deposit":true},
+        "operation":{"kind":"deposit","stage":"review","amount":"2","fee":"0.02","debit":"2.02"},
+        "snapshot":{"markets":[{"name":"GRIN-BTC","base":"GRIN","quote":"BTC"}]},
+        "balances":{"GRIN":"4"}
+    });
+    status["problem"] = json!("rate_limited");
+    status["retry_after_secs"] = json!(9);
+    show_exchange(&app, &status);
+    assert_eq!(m.get_exchange_error(), "rate_limited");
+    status["problem"] = Value::Null;
+    status["retry_after_secs"] = Value::Null;
+    show_exchange(&app, &status);
+    assert!(m.get_exchange_error().is_empty() && m.get_exchange_retry().is_empty());
+    assert!(m.get_funds_base().is_empty(), "total balance is not spendable balance");
+    assert!(!m.get_can_confirm_deposit() && !m.get_can_cancel_deposit());
+    status["operation"]["draft_id"] = json!("current");
+    show_exchange(&app, &status);
+    assert!(m.get_can_confirm_deposit() && m.get_can_cancel_deposit());
+    assert_eq!(m.get_funding_draft_id(), "current");
+    exchange_action(&app, "deposit_confirm", "old", "", "");
+    assert_eq!(m.get_exchange_error(), "invalid");
+    for stage in ["starting","offered","submitted","awaiting_chain","unknown"] {
+        status["operation"] = json!({"kind":"withdrawal","stage":stage});
+        show_exchange(&app, &status);
+        assert!(m.get_can_recheck_funding() && m.get_funding_draft_id().is_empty());
+        assert!(!m.get_can_confirm_deposit() && !m.get_can_cancel_deposit());
+    }
+    show_exchange(&app, &json!({"available":true}));
+    assert!(m.get_exchange_available() && !m.get_signed_in());
+    assert!(STATE.with_borrow(|s| s.free.is_empty()));
+    show_exchange(&app, &json!({"available":{"GRIN":"4"},"enabled":true}));
+    assert!(!m.get_exchange_available() && !m.get_exchange_enabled());
+    Ok(())
+}
+
+#[test]
+fn drafts_are_bounded_and_use_the_canonical_category_and_amount() -> TestResult {
+    let draft = Draft {
+        title: " Test listing ",
+        text: "Description",
+        category: "trade",
+        price: "12345.67",
+        place: "Town",
+        tags: "camera, optics",
+        notifications: false,
+    };
+    let params = draft_params(&draft, "en", true).checked()?;
+    assert_eq!(field(&params, "title"), "Test listing");
+    assert_eq!(field(&params, "category"), "swap");
+    assert_eq!(field(&params, "price"), "12345.67");
+    assert!(flag(&params, "direct_confirmed"));
+    assert_eq!(params.get("notifications").and_then(Value::as_bool), Some(false));
+    let draft = Draft {
+        tags: "1,2,3,4,5,6",
+        ..draft
+    };
+    assert!(draft_params(&draft, "en", true).is_none());
+    Ok(())
+}
+
+#[test]
+fn a_contact_for_the_address_book_is_a_listing_without_a_price() -> TestResult {
+    let draft = Draft {
+        title: "Anna",
+        text: "Sells honey, answers in the evening",
+        category: "people",
+        price: "",
+        place: "",
+        tags: "",
+        notifications: true,
+    };
+    let params = draft_params(&draft, "en", false).checked()?;
+    assert_eq!(field(&params, "category"), "people");
+    assert!(params.get("price").is_some_and(Value::is_null));
+    Ok(())
+}
+
+#[test]
+fn board_delivery_is_shown_only_when_confirmed_by_the_relay() -> TestResult {
+    let id = "ab".repeat(32);
+    for (incoming, state, label) in [
+        (false, "accepted", "Relay accepted the message"),
+        (false, "unknown", "Relay acknowledgement is missing"),
+        (false, "", "Relay acknowledgement is missing"),
+        (false, "refused", "Relay refused the reply"),
+        (true, "accepted", ""),
+    ] {
+        let row = display_message(&json!({"id":id,"kind":"text","text":"test","incoming":incoming,"delivery":state}), true).checked()?;
+        assert_eq!(row.delivery, label);
+    }
+    Ok(())
+}
+
+#[test]
+fn board_glaux5_shows_i2p_and_optional_ip_before_acceptance_without_raw_json() -> TestResult {
+    let address = format!("{}.b32.i2p", "a".repeat(52));
+    let message = |contact: Value| {
+        let card = format!("glaux5:{}", json!({"invite":{"contact":contact},"signature":"must-stay-hidden"}));
+        display_message(&json!({"id":"ab".repeat(32),"kind":"glaux_offer","incoming":true,"name":"Ada","text":card}), true)
+    };
+    let strict = message(json!({"i2p":address})).checked()?;
+    assert!(strict.incoming && !strict.reviewed);
+    assert_eq!(strict.text.as_str(), format!("Ada\nI2P · {address}"));
+    let mixed = message(json!({"i2p":address,"endpoint":"[::1]:9000"})).checked()?;
+    assert!(mixed.incoming && !mixed.reviewed);
+    assert_eq!(mixed.text.as_str(), format!("Ada\nI2P · {address}\nIP · [::1]:9000"));
+    assert!(message(json!({"i2p":"invalid"})).is_none());
+    assert!(message(json!({"i2p":address,"endpoint":"host:9000"})).is_none());
+    Ok(())
+}
+
+#[test]
+fn ordinary_text_never_becomes_a_private_accept_action() -> TestResult {
+    let id = "ab".repeat(32);
+    let link = "grinsight:contact?not-a-valid-card";
+    let ordinary = display_message(
+        &json!({"id": id, "kind":"text", "text":link, "incoming":true}),
+        true,
+    )
+    .checked()?;
+    assert_eq!(ordinary.kind, "text");
+    assert!(display_message(
+        &json!({"id": id, "kind":"contact_card", "text":link, "incoming":true}),
+        true
+    )
+    .is_none());
+    assert!(display_message(
+        &json!({"id": id, "kind":"glaux_offer", "text":link, "incoming":true}),
+        true
+    )
+    .is_none());
+    Ok(())
+}
+
+#[test]
+fn recent_trade_requires_time_and_does_not_change_the_listing_amount() -> TestResult {
+    let summary =
+        json!({"name":"GRIN-USDT", "base":"GRIN", "quote":"USDT", "last_price":"100"});
+    let now = 100_000;
+    let missing = quote(&summary, None, now).checked()?;
+    assert!(missing.rate.is_empty());
+    assert!(missing.stale);
+    let detail = json!({"market":"GRIN-USDT", "checked_at": now, "traded_at": 99_099, "status":"recent", "price":"0.0025"});
+    let recent = quote(&summary, Some(&detail), now).checked()?;
+    assert!(recent.stale);
+    assert!(listing_quote("2.00", &recent)
+        .checked()?
+        .starts_with("≈ 0.005 USDT · OrkoSwap"));
+    let absent = json!({"market":"GRIN-USDT", "checked_at": now, "status":"no_recent_trades"});
+    let absent = quote(&summary, Some(&absent), now).checked()?;
+    assert!(absent.rate.is_empty());
+    assert!(listing_quote("2.00", &absent).is_none());
+    Ok(())
+}

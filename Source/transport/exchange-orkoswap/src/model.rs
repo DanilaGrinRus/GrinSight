@@ -129,10 +129,10 @@ fn side(entry: &Value) -> Option<Side> {
 /// The exchange writes an order number as a number or as text.
 fn order_number(entry: &Value) -> Option<String> {
     let decode = |value: &Value| -> Option<String> {
-    let number = value
-        .as_u64()
-        .map(|number| number.to_string())
-        .or_else(|| value.as_str().map(str::to_owned))?;
+        let number = value
+            .as_u64()
+            .map(|number| number.to_string())
+            .or_else(|| value.as_str().map(str::to_owned))?;
         order_id(&number).then_some(number)
     };
     let id = decode(entry.get("order_id").or_else(|| entry.get("id"))?)?;
@@ -142,20 +142,70 @@ fn order_number(entry: &Value) -> Option<String> {
     Some(id)
 }
 
-/// Seconds from the exchange's `time_ms`, or from a plain `time`.
+/// If both timestamps are present they must describe the same second.
 fn seconds(entry: &Value) -> Option<u64> {
-    entry
-        .get("time_ms")
-        .and_then(Value::as_u64)
-        .and_then(|time| time.checked_div(1_000))
-        .or_else(|| entry.get("time").and_then(Value::as_u64))
-        .filter(|time| *time > 0)
+    let time = match entry.get("time_ms") {
+        Some(ms) => ms.as_u64()?.checked_div(1_000)?,
+        None => entry.get("time")?.as_u64()?,
+    };
+    (time > 0 && entry.get("time").is_none_or(|t| t.as_u64() == Some(time))).then_some(time)
+}
+
+fn consistent_time(entry: &Value) -> bool {
+    (entry.get("time").is_none() && entry.get("time_ms").is_none()) || seconds(entry).is_some()
+}
+
+fn successful(answer: &Value) -> bool {
+    answer.is_object()
+        && answer.get("error").is_none_or(Value::is_null)
+        && !matches!(answer.get("status").and_then(Value::as_str),
+            Some("failed" | "failure" | "error" | "rejected"))
+        && ["success", "ok"].iter().all(|key| {
+            answer.get(*key).is_none_or(|flag| flag.as_bool() == Some(true))
+        })
+}
+
+/// A truncated page cannot prove a missing order even if marked complete.
+fn complete_page(answer: &Value) -> bool {
+    answer.get("complete").and_then(Value::as_bool) == Some(true)
+        && answer.get("has_more").is_none_or(|more| more.as_bool() == Some(false))
+        && ["next", "next_cursor"].iter().all(|key| answer.get(*key).is_none_or(Value::is_null))
+}
+
+fn trade_number(entry: &Value) -> Option<u64> {
+    let decode = |v: &Value| v.as_u64().or_else(|| v.as_str()?.parse::<u64>().ok());
+    let id = decode(entry.get("id").or_else(|| entry.get("trade_id"))?)?;
+    (id > 0 && entry.get("trade_id").is_none_or(|v| decode(v) == Some(id))).then_some(id)
+}
+
+/// DELETE may return an empty response or {}. If a receipt is supplied,
+/// a refusal or a different order number cannot acknowledge this cancellation.
+pub fn cancel_ack(reply: &Reply, expected_id: &str) -> Result<(), Failure> {
+    if reply.body.is_empty() {
+        return Ok(());
+    }
+    let answer: Value = parse(reply).map_err(|_| Failure::OutcomeUnknown)?;
+    if !successful(&answer)
+        || !answer.as_object().is_some_and(|obj| obj.is_empty()
+            || ["success", "ok", "status", "cancelled", "canceled"].iter().any(|k| obj.contains_key(*k)))
+        || ["cancelled", "canceled"].iter().any(|key| {
+            answer.get(*key).is_some_and(|flag| flag.as_bool() != Some(true))
+        })
+        || answer.get("status").is_some_and(|status| {
+            !matches!(status.as_str(), Some("ok" | "success" | "cancelled" | "canceled"))
+        })
+        || ((answer.get("id").is_some() || answer.get("order_id").is_some())
+            && order_number(&answer).as_deref() != Some(expected_id))
+    {
+        return Err(Failure::OutcomeUnknown);
+    }
+    Ok(())
 }
 
 /// A successful POST can already have moved funds even if its receipt is unreadable.
 pub fn order_reference(reply: &Reply, order: &LimitOrder) -> Option<String> {
     let answer: Value = parse(reply).ok()?;
-    (answer.get("error").is_none_or(Value::is_null) && text(&answer, &["market"])? == order.market
+    (successful(&answer) && consistent_time(&answer) && text(&answer, &["market"])? == order.market
         && side(&answer)? == order.side
         && number(&answer, &["price"])? == order.price
         && number(&answer, &["original_qty", "qty"])? == order.qty
@@ -170,7 +220,7 @@ pub fn placed(reply: &Reply, order: &LimitOrder) -> Result<Placed, Failure> {
         value.get("market").is_none_or(|m| m.as_str() == Some(&order.market))
             && (value.get("side").is_none() || side(value) == Some(order.side))
     };
-    if answer.get("error").is_some_and(|error| !error.is_null())
+    if !successful(&answer) || !consistent_time(&answer)
         || text(&answer, &["market"]) != Some(order.market.as_str()) || side(&answer) != Some(order.side)
         || ["qty", "original_qty"].iter().any(|k|
         answer.get(*k).is_some() && number(&answer, &[*k]) != Some(order.qty))
@@ -180,7 +230,16 @@ pub fn placed(reply: &Reply, order: &LimitOrder) -> Result<Placed, Failure> {
     }
     let trades = answer.get("trades").and_then(Value::as_array)
         .filter(|rows| rows.len() <= MAX_LIST).ok_or(Failure::OutcomeUnknown)?;
+    let mut ids = BTreeSet::new();
     let filled = trades.iter().try_fold(Amount::ZERO, |sum, trade| {
+        // Older responses can contain a single anonymous trade. Multiple
+        // executions need distinct identifiers to prove their total.
+        if (trades.len() > 1 || trade.get("id").is_some() || trade.get("trade_id").is_some())
+            && !ids.insert(trade_number(trade)?)
+        {
+            return None;
+        }
+        (successful(trade) && consistent_time(trade)).then_some(())?;
         let price = number(trade, &["price"])?;
         let within = match order.side { Side::Buy => price <= order.price, Side::Sell => price >= order.price };
         (agrees(trade) && price.is_positive() && within).then_some(())?;
@@ -197,6 +256,13 @@ pub fn placed(reply: &Reply, order: &LimitOrder) -> Result<Placed, Failure> {
 /// order must not silently go missing from it.
 pub fn open_orders(reply: &Reply) -> Result<Vec<OpenOrder>, Failure> {
     let answer: Value = parse(reply)?;
+    read_orders(&answer)
+}
+
+fn read_orders(answer: &Value) -> Result<Vec<OpenOrder>, Failure> {
+    if !successful(answer) {
+        return Err(Failure::InvalidResponse);
+    }
     let list = answer
         .get("orders")
         .and_then(Value::as_array)
@@ -205,14 +271,27 @@ pub fn open_orders(reply: &Reply) -> Result<Vec<OpenOrder>, Failure> {
     list.iter()
         .map(|entry| {
             let market = text(entry, &["market"]).filter(|market| simple_id(market))?;
+            (successful(entry) && consistent_time(entry)).then_some(())?;
+            let qty_remaining = number(entry, &["qty_remaining"]).filter(|left| left.is_positive())?;
+            // Some servers expose only qty. Never prefer a contradictory
+            // alias over original_qty when trying to find the sent intent.
+            let qty = match (entry.get("original_qty"), entry.get("qty")) {
+                (None, None) => None,
+                _ => {
+                    let original = number(entry, &["original_qty", "qty"])?;
+                    (original >= qty_remaining && ["original_qty", "qty"].iter().all(|key| {
+                        entry.get(*key).is_none() || number(entry, &[*key]) == Some(original)
+                    })).then_some(())?;
+                    Some(original)
+                }
+            };
             Some(OpenOrder {
                 id: order_number(entry)?,
                 market: market.to_owned(),
                 side: side(entry)?,
                 price: number(entry, &["price"]).filter(|price| price.is_positive())?,
-                qty_remaining: number(entry, &["qty_remaining"])
-                    .filter(|left| left.is_positive())?,
-                qty: number(entry, &["qty", "original_qty"]),
+                qty_remaining,
+                qty,
                 time: seconds(entry),
             })
         })
@@ -223,6 +302,9 @@ pub fn open_orders(reply: &Reply) -> Result<Vec<OpenOrder>, Failure> {
 /// The owner's latest trades, newest first.
 pub fn own_trades(reply: &Reply) -> Result<Vec<OwnTrade>, Failure> {
     let answer: Value = parse(reply)?;
+    if !successful(&answer) {
+        return Err(Failure::InvalidResponse);
+    }
     let list = answer
         .get("trades")
         .and_then(Value::as_array)
@@ -266,7 +348,7 @@ pub fn slatepack(text: &Secret) -> bool {
 pub fn recovery_orders(reply: &Reply, market: &str) -> Result<fly_paycore_exchange_pipe::OrderPage, Failure> {
     use fly_paycore_exchange_pipe::{CancelCandidate, OrderPage};
     let answer: Value = parse(reply)?;
-    let rows = open_orders(reply)?;
+    let rows = read_orders(&answer)?;
     let mut ids = BTreeSet::new();
     let mut orders = Vec::new();
     for row in rows.into_iter().filter(|row| row.market == market) {
@@ -276,13 +358,16 @@ pub fn recovery_orders(reply: &Reply, market: &str) -> Result<fly_paycore_exchan
         orders.push(CancelCandidate { id, market: row.market, side: row.side, price: row.price,
             original_qty, qty_remaining: row.qty_remaining });
     }
-    Ok(OrderPage { orders, complete: answer.get("complete").and_then(Value::as_bool) == Some(true),
+    Ok(OrderPage { orders, complete: complete_page(&answer),
         checked_at: answer.get("checked_at").and_then(Value::as_u64).unwrap_or(0) })
 }
 
 pub fn recovery_trades(reply: &Reply, market: &str) -> Result<fly_paycore_exchange_pipe::TradePage, Failure> {
     use fly_paycore_exchange_pipe::{Fill, TradePage};
     let answer: Value = parse(reply)?;
+    if !successful(&answer) {
+        return Err(Failure::InvalidResponse);
+    }
     let list = answer.get("trades").and_then(Value::as_array)
         .filter(|rows| rows.len() <= MAX_LIST).ok_or(Failure::InvalidResponse)?;
     let mut trades = Vec::new();
@@ -290,7 +375,8 @@ pub fn recovery_trades(reply: &Reply, market: &str) -> Result<fly_paycore_exchan
     for row in list {
         let name = text(row, &["market"]).filter(|s| simple_id(s)).ok_or(Failure::InvalidResponse)?;
         if name != market { continue; }
-        let fill = (|| Some(Fill { id: row.get("id")?.as_u64().or_else(|| row.get("id")?.as_str()?.parse().ok())?,
+        if !successful(row) { return Err(Failure::InvalidResponse); }
+        let fill = (|| Some(Fill { id: trade_number(row)?,
             market: name.into(), side: side(row)?, price: number(row, &["price"])?,
             qty: number(row, &["qty"])?, time: seconds(row)? }))().ok_or(Failure::InvalidResponse)?;
         if fill.id == 0 || !ids.insert(fill.id) || !fill.qty.is_positive() || !fill.price.is_positive() { return Err(Failure::InvalidResponse); }
@@ -298,7 +384,7 @@ pub fn recovery_trades(reply: &Reply, market: &str) -> Result<fly_paycore_exchan
     }
     let from = answer.get("from").and_then(Value::as_u64);
     let through = answer.get("through").and_then(Value::as_u64);
-    let complete = answer.get("complete").and_then(Value::as_bool) == Some(true)
+    let complete = complete_page(&answer)
         && from.zip(through).is_some_and(|(a, b)| a <= b && trades.iter().all(|fill| (a..=b).contains(&fill.time)));
     Ok(TradePage { trades, complete, from: from.unwrap_or(0), through: through.unwrap_or(0) })
 }
@@ -677,6 +763,9 @@ struct Trade {
 /// and must have accepted it before the list is shown.
 pub fn recent_trades(reply: &Reply) -> Result<Vec<PublicTrade>, Failure> {
     let Trades { mut trades, .. } = parse(reply)?;
+    if let Some(date) = reply.date {
+        trades.retain(|trade| trade.time <= date);
+    }
     trades.sort_by_key(|trade| std::cmp::Reverse((trade.time, trade.id)));
     Ok(trades
         .into_iter()
@@ -715,9 +804,14 @@ pub fn price(
         return Ok((PriceStatus::Unknown, None, None));
     };
     let cutoff = date.saturating_sub(SECONDS_IN_DAY);
-    let newest = trades.iter().max_by_key(|trade| (trade.time, trade.id));
-    if let Some(trade) = newest.filter(|trade| trade.time >= cutoff && trade.time <= date) {
+    let newest = trades.iter().filter(|trade| trade.time <= date)
+        .max_by_key(|trade| (trade.time, trade.id));
+    if let Some(trade) = newest.filter(|trade| trade.time >= cutoff) {
         return Ok((PriceStatus::Recent, Some(trade.time), Some(trade.price)));
+    }
+    // A trade newer than the response clock leaves coverage uncertain.
+    if trades.iter().any(|trade| trade.time > date) {
+        return Ok((PriceStatus::Unknown, None, None));
     }
     if complete_since.is_some_and(|time| time <= cutoff)
         || newest.is_some_and(|trade| trade.time < cutoff)

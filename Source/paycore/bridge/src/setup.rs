@@ -20,6 +20,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             auto_sign: false,
             auto_finalize: BTreeMap::new(),
             manual_finalize: BTreeSet::new(),
+            approvals: VecDeque::new(),
             min_auto_amount: 0,
             auto_reply_budget: AutoReplyBudget::default(),
             strikes: BTreeMap::new(),
@@ -28,6 +29,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             publish_wait: BTreeMap::new(),
             glaux_dials: BTreeMap::new(),
             message_wait: BTreeMap::new(),
+            last_message_attempt: None,
             phrases: contact_phrase::Phrases::default(),
             slatepack: false,
             auto_receive_default: false,
@@ -189,8 +191,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.mailboxes.drop_nostr();
         self.transport_error = None;
         // a new transport has not been asked anything yet
-        self.publish_wait.clear();
-        self.message_wait.clear();
+        self.publish_wait.retain(|_, wait| wait.draining_since.is_some());
+        self.message_wait.retain(|_, wait| wait.draining_since.is_some());
     }
 
     fn suspend_chain(&mut self) {
@@ -205,6 +207,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(crate) fn reconfigure_network(
         &mut self,
         keep_chain: bool,
+        keep_glaux: bool,
         install: impl FnOnce() -> std::io::Result<()>,
     ) -> std::io::Result<()> {
         if !keep_chain {
@@ -213,9 +216,14 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.stop_nostr();
         self.suspend_onion_network();
         if let Some(glaux) = self.mailboxes.glaux.as_mut() {
-            glaux.suspend_network();
+            if keep_glaux { glaux.pause_signalling(); } else { glaux.suspend_network(); }
         }
         let result = install();
+        if keep_glaux && result.is_err() {
+            if let Some(glaux) = self.mailboxes.glaux.as_mut() {
+                glaux.suspend_network();
+            }
+        }
         if result.is_ok() {
             // As on unlock, the mailbox must see the address starting Tor.
             self.resume_onion_network();
