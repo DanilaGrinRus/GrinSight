@@ -1,3 +1,15 @@
+# GrinSight 0.5.4
+
+[Compare versions and commits](../CHANGELOG.md) · [Release checks](RELEASE-0.5.4.md) · [Guide](HOW_IT_WORKS_EN.md)
+
+The Connection Centre shows routes, peers and relays. Payment details show progress. On desktop, Ctrl+Shift+H hides personal data. New wallets enable classifieds and the owner decides whether to publish. Both home layouts and the receive screen have been updated.
+
+# GrinSight 0.5.3B
+
+[Full release notes](RELEASE-0.5.3B.md)
+
+Contact cards can invite someone to chat. Each card has its own request limit. You can choose routes for individual services. The release includes the changes from the 0.5.3T test builds.
+
 # GrinSight 0.5.3A
 
 Group conversations of your contacts (text only); a new wallet made in a small window over the open one; WebTunnel bridges fetched by themselves through a CDN; "Check all" or ticks for the ways to reach Tor; wallets brought back from the archive of a clean installation; the name on the contact card asked once; the message key carried in a sealed address book; Alt signs on Windows; the fixes of a review of the onion service, Tor and the store.
@@ -22,7 +34,7 @@ The first public release after 0.5.2A, with everything prepared as 0.5.2B. New o
 
 ---
 
-# GrinSight 0.5.2B
+# GrinSight 0.5.2B · intermediate version included in 0.5.2C
 
 Two approaches in one program: the Instrument panel, stable and on by default, and the Feed, a compact, smart design in active testing. Requests for GRIN in the conversation, Notifications with a payment's steps, giving up an unsigned incoming payment. Keys never repeat after a restore or on a second device, and invoices issued during the search for earlier coins are checked again. Contacts on Nostr with #grinsight, renewal and a sealed copy of the contact book. The node names itself GrinSight over Tor.
 

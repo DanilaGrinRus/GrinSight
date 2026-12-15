@@ -1,6 +1,18 @@
 # Mathematical Explanation of GrinSight
 
-This text describes version 0.5.2. GrinSight builds a local copy of the part of the chain state it needs and verifies it against the commitments in block headers. Below: what is checked, in what order, and what is taken on trust.
+[Quick guide](HOW_IT_WORKS_EN.md) · [Documents](README.md) · [Русский](MATHEMATICS_RU.md)
+
+## What each check establishes in 0.5.4
+
+| Question | Evidence | Limit |
+| --- | --- | --- |
+| Where does the Mainnet history through block 4,134,220 come from? | A RISC Zero receipt binds the header verifier's result to the starting point. | You rely on the program and image ID selected for the release. The receipt contains no list of your coins. |
+| Which branch has more work? | The wallet checks the subsequent headers and compares accumulated work. | It also needs several operators to corroborate the tip and the time. |
+| Which outputs remain unspent? | The wallet checks archive data against roots in a header, then applies recent blocks. | Missing data can leave the check incomplete. |
+| Which outputs belong to me? | The wallet tries to rewind each relevant range proof locally and checks what it recovered. | Recognising an output does not validate every historical transaction. |
+| Did my payment reach a block? | The wallet looks for the transaction kernel in the selected chain and counts confirmations. | Signing or delivering a message alone cannot establish inclusion. |
+
+The formulas and assumptions below apply to the published 0.5.4 release.
 
 Let $H_h$ denote the block header at height $h$, and $S_h$ the state after block $h$: the unspent outputs, their range proofs and the kernels, each committed to by a root in $H_h$. $\operatorname{work}(H_h)$ is the work of a block, $W_h = \sum_{i \le h} \operatorname{work}(H_i)$ the total work, $r_h$ the header MMR root recorded in $H_h$.
 
@@ -55,13 +67,13 @@ Branches are compared by total work, not by height; a branch replaces the end of
 
 ## 4. Selecting the tip
 
-A chain of valid headers is not yet the chain everyone else is on. The peers a wallet sees are chosen by whoever stands between it and the network. So before a tip is *selected*, public nodes of different named operators answer over HTTPS, under their own names, what their tip is and what time their server has:
+A valid chain of headers can still be out of date. Network conditions affect which peers are reachable. The wallet therefore asks public nodes run by different operators for their tip and time over HTTPS and compares the replies with its local view.
 
 $$
 \operatorname{Selected}(H_n) = \operatorname{ValidChain}(H_s \ldots H_n) \;\wedge\; \operatorname{Confirmed}_{\text{operators}}(H_n) \;\wedge\; \operatorname{TimeConfirmed}.
 $$
 
-The operators sign nothing and are not trusted with the balance: they can fail to confirm a tip, but cannot invent one that passes section 3.
+Replies from operators can delay readiness. They cannot skip the local checks in section 3. The wallet calculates the balance on the device.
 
 ## 5. State at the archive point
 
@@ -71,7 +83,7 @@ $$
 \operatorname{Root}(\widehat{S}_a) = \operatorname{root}(H_a).
 $$
 
-A peer can neither add an output that is not under the root nor hide one that is.
+A peer can withhold data, forcing a retry. Under the hash function’s collision resistance assumption, a different set of outputs cannot pass the same root check.
 
 ## 6. From the archive point to the tip
 
@@ -91,9 +103,11 @@ $$
 W_n = \{o \in \widehat{S}_n \mid \operatorname{OwnedByWallet}(o)\}, \qquad \operatorname{Spendable}_n = \sum_{\substack{o \in W_n \\ \operatorname{EligibleToSpend}(o,n)}} \operatorname{value}(o).
 $$
 
-Outputs created earlier are found by the search for old money: it goes over segments of the range proof MMR (2,048 outputs each) and tries the wallet's keys on them. Only outputs that were in $\widehat{S}_a$ and are unspent have range proofs; a segment without any is known from the already verified state and is not requested. Which segments are requested follows from the public state, not from the wallet, so the requests do not show where your outputs are. Eligibility accounts for coinbase maturity, the number of confirmations and outputs reserved for prepared payments.
+To find older coins, the wallet reads segments of the range proof tree (MMR) covering 2,048 positions each and recognises its own outputs locally. It can skip segments with no unspent outputs. The public chain state determines which segments to request. Spendability depends on coinbase maturity, confirmations and reservations for pending payments.
 
 ## 8. Payment and confirmation
+
+The equation below describes the amounts in an ordinary transfer, including change. Nodes check cryptographic commitments while the amounts remain hidden.
 
 $$
 \sum \operatorname{inputs} = \sum \operatorname{outputs} + \operatorname{fee}.

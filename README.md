@@ -1,10 +1,12 @@
 <p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://danilagrinrus.github.io/GrinSight/en/">Website</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
 
+<p align="center"><img src="site/app-mark.png" width="96" height="96" alt="GrinSight"></p>
+
 # GrinSight 0.5.4
 
-[Download 0.5.4](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4) · [Release notes](Documents/RELEASE-0.5.4.md)
+[Download 0.5.4](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4) · [First steps](Documents/HOW_IT_WORKS_EN.md) · [What the wallet verifies](Documents/MATHEMATICS_EN.md) · [Changelog](CHANGELOG.md) · [All documents](Documents/README.md)
 
-A light Grin wallet that verifies the chain itself, on your device. It checks the headers and their proof of work, the history before its starting point (a zero-knowledge proof of the whole header history from the first block), the state your coins depend on, and every new block. Public nodes of different operators confirm the tip. No full node of your own, and no change to Grin's consensus.
+GrinSight finds your coins on your device. It gets data from Grin nodes, checks it against the chain and calculates your balance locally. A bundled proof of header history gives the wallet a starting point. It still needs the network to check recent blocks and find your coins. You can use it without running a full node.
 
 <p align="center">
   <img src="site/shot-flow-en.png" width="800" alt="GrinSight main window in feed mode, with sample data">
@@ -32,16 +34,16 @@ The packages carry no Microsoft or Apple certificate, so Windows warns about an 
 
 [Release notes](Documents/RELEASE-0.5.4.md) · [What came in 0.5.3B](Documents/RELEASE-0.5.3B.md) · [Earlier releases](Documents/RELEASE_NOTES_EN.md)
 
-## How to use it
+## Getting started
 
 1. **Choose how to connect.** Select a language and network settings on first launch. You can later change Tor bridges and routes for each service in the connection centre.
 2. **Create or restore** a wallet. Set a password for this device and write down the 24 words. Windows portable keeps the wallet in the `data` folder next to the file.
-3. **Wait for VERIFIED.** The first check takes longer; reopening is quick.
+3. **Wait for VERIFIED.** The first check usually takes longer than reopening the wallet.
 4. **Receive** at your `grin1` address over Tor, from contacts over Nostr, or by hand as a Slatepack.
 5. **Send** to a contact, an address or by hand. The amount, fee and recipient are shown before signing.
 6. **Verify a contact** with the six check words in the chat.
 
-## Tested, and not
+## Checks and limitations
 
 1,196 tests passed, including 484 interface tests. 46 tests were skipped. The packaged wallet passed 133 checks on Windows portable, Linux and macOS on Apple silicon.
 

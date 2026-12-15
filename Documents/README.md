@@ -1,28 +1,27 @@
-# Documents
+# GrinSight 0.5.4 · Документы / Documentation
 
-**Current (0.5.3A)**
+[Русский](../README.ru.md) · [English](../README.md) · [Скачать / Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4)
 
-| Document | What it is |
+| Я хочу… | I want to… |
 | --- | --- |
-| [HOW_IT_WORKS_EN.md](HOW_IT_WORKS_EN.md) · [RU](HOW_IT_WORKS_RU.md) | The programs of the wallet, the ZeroRisk start, keys, how to use it, where the wallet lives |
-| [MATHEMATICS_EN.md](MATHEMATICS_EN.md) · [RU](MATHEMATICS_RU.md) | What is checked, in what order, and what is taken on trust |
-| [RELEASE-0.5.3A.md](RELEASE-0.5.3A.md) | What is new in 0.5.3A, what was tested and what was not |
-| [RELEASE-0.5.3B.md](RELEASE-0.5.3B.md) | In preparation, not released: what the source of this branch has after 0.5.3A (test builds are named 0.5.3T) |
-| [RELEASE-0.5.3.md](RELEASE-0.5.3.md) | The same for 0.5.3 |
-| [RELEASE-0.5.2C.md](RELEASE-0.5.2C.md) · [0.5.2B](RELEASE-0.5.2B.md) · [0.5.2A](RELEASE-0.5.2A.md) · [0.5.2](RELEASE-0.5.2.md) | The same for the 0.5.2 releases |
-| [RELEASE-0.5.2-SECURITY.md](RELEASE-0.5.2-SECURITY.md) | Dependencies of the 0.5.2 programs against the RustSec database |
-| [RELEASE_NOTES_EN.md](RELEASE_NOTES_EN.md) · [RU](RELEASE_NOTES_RU.md) | A short line for every release, newest first |
-| [ADR-CONTACT-PHRASE.ru.md](ADR-CONTACT-PHRASE.ru.md) | How the six check words of a contact are made |
-| [ADR-SIGNING-SESSION.md](ADR-SIGNING-SESSION.md) | The one-time signing session: nonces, and what happens after an interruption |
-| [BOARD-KEY.ru.md](BOARD-KEY.ru.md) | The board's key and how it is made offline |
-| [OFFLINE-RELEASE-INPUTS.md](OFFLINE-RELEASE-INPUTS.md) | Checking the release inputs without the network |
-| [diagrams](diagrams) | The pictures used by these documents |
+| [Начать работу или восстановить кошелёк](HOW_IT_WORKS_RU.md) | [Start or restore a wallet](HOW_IT_WORKS_EN.md) |
+| [Понять, зачем нужны доказательства и сеть](MATHEMATICS_RU.md) | [Understand the proofs and network checks](MATHEMATICS_EN.md) |
+| [Сравнить исходники по версиям](../CHANGELOG.md) | [Compare the source between releases](../CHANGELOG.md) |
+| [Посмотреть изменения и испытания 0.5.4](RELEASE-0.5.4.md#русский) | [Read the 0.5.4 release checks](RELEASE-0.5.4.md) |
+| [Найти заметки к прошлым версиям](RELEASE_NOTES_RU.md) | [Browse previous release notes](RELEASE_NOTES_EN.md) |
 
-The specifications of the payment core and the interface are in [Source/docs](../Source/docs/README.md).
+## Подробности / More detail
+
+- [0.5.3B](RELEASE-0.5.3B.md) · [0.5.3A](RELEASE-0.5.3A.md) · [0.5.3](RELEASE-0.5.3.md)
+- [0.5.2C](RELEASE-0.5.2C.md) · [0.5.2B (промежуточная / intermediate)](RELEASE-0.5.2B.md) · [0.5.2A](RELEASE-0.5.2A.md) · [0.5.2](RELEASE-0.5.2.md) · [Проверка зависимостей 0.5.2 / Dependency report](RELEASE-0.5.2-SECURITY.md)
+- [Как сверять контакты / Contact verification](ADR-CONTACT-PHRASE.ru.md) · [Подпись платежей / Signing sessions](ADR-SIGNING-SESSION.md) · [Ключ доски / Board key](BOARD-KEY.ru.md)
+- [Исходный код / Source](../Source/README.md) · [Спецификации / Specifications](../Source/docs/README.md) · [Сборка офлайн / Offline release inputs](OFFLINE-RELEASE-INPUTS.md) · [Схемы / Diagrams](diagrams)
+
+Старые документы описывают поведение своей версии. С 0.5.1G в Mainnet используется квитанция RISC Zero для истории заголовков. Прежняя выборочная проверка описана в архиве.
+
+Older records describe the versions named in each file. Mainnet uses a RISC Zero receipt for header history from 0.5.1G onward. The archive describes the earlier sampling method.
 
 ## [archive](archive)
-
-Records of earlier releases. Each describes the release in its name as it was and is not updated. The sampled history proof (GSHP1) and the own starting point they describe are no longer in the program.
 
 | Documents | Release |
 | --- | --- |
