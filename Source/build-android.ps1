@@ -262,6 +262,7 @@ $manifestText = @'
     <application
         android:label="GrinSight"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:hasCode="true"
         android:extractNativeLibs="true"
         android:allowBackup="false">
