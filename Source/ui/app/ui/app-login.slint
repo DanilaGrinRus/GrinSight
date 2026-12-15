@@ -634,7 +634,7 @@ export component Login inherits Rectangle {
     }
 
     function submit() {
-        if (!root.busy) {
+        if (!root.busy && root.password != "" && root.has-profile && !root.profile-unavailable && !ConnectionCheck.asking) {
             root.error = "";
             root.enter(root.password);
             root.password = "";
@@ -768,6 +768,7 @@ export component Login inherits Rectangle {
                     : root.opening-loading ? @tr("Loading wallet data…")
                     : root.opening-elapsed != "" ? @tr("Checking the password…") + " · " + root.opening-elapsed : @tr("Unlocking…");
                 text: @tr("Unlock");
+                enabled: !root.busy && root.password != "";
                 clicked => { root.submit(); }
             }
             // 0.4.9A: a lock waits for the sync step in progress; said, so that it is not taken for a hang

@@ -614,6 +614,18 @@ impl State {
             .and_then(|s| s.revision);
     }
 
+    // After a lock the one-check grant is gone. Offer a new, explicit
+    // action only for the same saved direct route, never for a Tor route.
+    fn can_resume_direct_sync(&self) -> bool {
+        self.unlocked
+            && matches!(self.setup, Some(SetupStage::Offline | SetupStage::Failed))
+            && self.status.as_ref().is_some_and(|s| {
+                s.route == Route::Pending && s.asked && !s.sync_over_tor
+                    && !s.temporary_sync && s.revision.is_some()
+            })
+            && !self.retry_with_direct_sync()
+    }
+
     fn retry_with_direct_sync(&self) -> bool {
         self.unlocked && self.setup == Some(SetupStage::Failed) && self.retry_sync_revision.is_some()
             && self.status.as_ref().is_some_and(|s| s.route == Route::Pending && s.asked
@@ -2286,6 +2298,7 @@ pub(super) fn show(app: &App) {
             global.set_setup_stage(setup);
         }
         global.set_setup_interrupted(state.setup_interrupted);
+        global.set_can_resume_direct_sync(state.can_resume_direct_sync());
         if let Some((mode, answered, total)) = state.setup_result {
             global.set_setup_way(mode_name(mode).into());
             global.set_relay_answered(i32::try_from(answered).unwrap_or_default());
@@ -2408,6 +2421,15 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
     });
     let weak = app.as_weak();
     check.on_begin(move || { if let Some(app) = weak.upgrade() { begin(&app); } });
+    let weak = app.as_weak();
+    check.on_resume_direct_sync(move || {
+        let Some(app) = weak.upgrade() else { return };
+        if !app.global::<ConnectionCheck>().get_busy()
+            && STATE.with(|state| state.borrow().can_resume_direct_sync())
+        {
+            submit_decision(&app, Decision::Start(true));
+        }
+    });
     let weak = app.as_weak();
     check.on_saved_webtunnel(move |draft| {
         weak.upgrade().and_then(|app| show_webtunnel(&app)).map(slint::SharedString::from).unwrap_or(draft)

@@ -140,6 +140,21 @@ export component ConnectionSetupCard inherits Card {
         if ConnectionCheck.setup-stage == SetupStage.failed && !ConnectionCheck.setup-interrupted: Heading {
             text: ConnectionCheck.result != "" ? ConnectionCheck.result : @tr("The Tor connection check failed."); wrap: word-wrap;
         }
+        if ConnectionCheck.can-resume-direct-sync: VerticalLayout {
+            spacing: 6px;
+            Muted { text: @tr("Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."); wrap: word-wrap; }
+            Btn {
+                kind: primary;
+                enabled: !ConnectionCheck.busy && ConnectionCheck.try-any;
+                text: @tr("Sync directly and check Tor");
+                clicked => { ConnectionCheck.resume-direct-sync(); }
+            }
+        }
+        if ConnectionCheck.setup-stage == SetupStage.failed: Btn {
+            enabled: !ConnectionCheck.busy && ConnectionCheck.try-any;
+            text: ConnectionCheck.can-resume-direct-sync ? @tr("Check Tor first") : @tr("Check again");
+            clicked => { ConnectionCheck.begin(); }
+        }
         if ConnectionCheck.setup-stage == SetupStage.failed: FreshBridge {}
         if ConnectionCheck.setup-stage == SetupStage.failed: Muted {
             text: @tr("Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."); wrap: word-wrap;
@@ -156,9 +171,13 @@ export component ConnectionSetupCard inherits Card {
         if ConnectionCheck.setup-stage == SetupStage.direct-notice: Btn {
             size: S; text: @tr("Got it"); clicked => { ConnectionCheck.dismiss-notice(); }
         }
-        if ConnectionCheck.setup-stage == SetupStage.offline: Muted { text: @tr("No connection"); wrap: word-wrap; }
+        if ConnectionCheck.setup-stage == SetupStage.offline && !ConnectionCheck.can-resume-direct-sync: Muted {
+            text: @tr("No connection"); wrap: word-wrap;
+        }
         if ConnectionCheck.setup-stage == SetupStage.offline: Btn {
-            size: S; text: @tr("Try again"); clicked => { ConnectionCheck.begin(); }
+            size: S; enabled: !ConnectionCheck.busy && ConnectionCheck.try-any;
+            text: ConnectionCheck.can-resume-direct-sync ? @tr("Check Tor first") : @tr("Try again");
+            clicked => { ConnectionCheck.begin(); }
         }
         if ConnectionCheck.failed(""): Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
     }

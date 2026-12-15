@@ -9916,3 +9916,12 @@ msgstr "范围证明早于归档。需要连续的历史记录。"
 
 msgid "Saving will be available after the wallet verifies a checkpoint."
 msgstr "钱包验证检查点后即可保存。"
+
+msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
+msgstr "同步已暂停。如果现在恢复同步，Grin 节点将在检查 Tor 期间看到您的 IP 地址。"
+
+msgid "Sync directly and check Tor"
+msgstr "直接同步并检查 Tor"
+
+msgid "Check Tor first"
+msgstr "先检查 Tor"

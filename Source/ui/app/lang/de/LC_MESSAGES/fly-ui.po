@@ -9916,3 +9916,12 @@ msgstr "Der Bereichsnachweis ist älter als das Archiv. Ein lückenloser Verlauf
 
 msgid "Saving will be available after the wallet verifies a checkpoint."
 msgstr "Speichern ist möglich, sobald die Wallet einen Prüfpunkt verifiziert hat."
+
+msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
+msgstr "Die Synchronisierung ist pausiert. Wenn Sie jetzt fortfahren, sehen Grin-Knoten Ihre IP-Adresse während der Tor-Prüfung."
+
+msgid "Sync directly and check Tor"
+msgstr "Direkt synchronisieren und Tor prüfen"
+
+msgid "Check Tor first"
+msgstr "Zuerst Tor prüfen"

@@ -48,6 +48,8 @@ export global ConnectionCheck {
     in property <float> progress;
     in property <bool> skipping;
     callback begin();
+    in property <bool> can-resume-direct-sync;
+    callback resume-direct-sync();
     callback choose(bool, bool);
     callback skip();
     callback stop();

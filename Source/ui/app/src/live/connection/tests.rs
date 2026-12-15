@@ -890,3 +890,31 @@ fn a_saved_bridge_recipe_is_reused_as_checked_and_old_return_evidence_is_ignored
     assert!(!proof.matches_status(&status(4, "main")?, true));
     Ok(())
 }
+
+#[test]
+fn a_paused_direct_setup_requires_a_new_explicit_action_after_lock() -> TestResult {
+    let mut state = State {
+        unlocked: true,
+        setup: Some(SetupStage::Offline),
+        status: HostStatus::read(&json!({
+            "way":"pending","asked":true,"network":"test","nostr_enabled":false,
+            "temporary_sync":false,"sync_over_tor":false,"revision":5
+        })),
+        ..Default::default()
+    };
+    assert!(state.can_resume_direct_sync());
+    assert!(!state.retry_with_direct_sync());
+    state.setup = Some(SetupStage::Failed);
+    state.after_revocation(Some(4), true);
+    assert!(state.can_resume_direct_sync());
+    assert!(!state.retry_with_direct_sync());
+    state.unlocked = false;
+    assert!(!state.can_resume_direct_sync());
+    state.unlocked = true;
+    state.status.as_mut().checked()?.sync_over_tor = true;
+    assert!(!state.can_resume_direct_sync());
+    state.status.as_mut().checked()?.sync_over_tor = false;
+    state.status.as_mut().checked()?.revision = None;
+    assert!(!state.can_resume_direct_sync());
+    Ok(())
+}

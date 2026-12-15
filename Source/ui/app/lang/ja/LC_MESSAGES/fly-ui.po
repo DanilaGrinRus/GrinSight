@@ -9916,3 +9916,12 @@ msgstr "範囲証明がアーカイブより古いため、連続した履歴が
 
 msgid "Saving will be available after the wallet verifies a checkpoint."
 msgstr "ウォレットがポイントを検証すると保存できるようになります。"
+
+msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
+msgstr "同期は一時停止中です。今すぐ再開すると、Tor の確認中に Grin ノードに IP アドレスが表示されます。"
+
+msgid "Sync directly and check Tor"
+msgstr "直接同期しながら Tor を確認"
+
+msgid "Check Tor first"
+msgstr "先に Tor を確認"

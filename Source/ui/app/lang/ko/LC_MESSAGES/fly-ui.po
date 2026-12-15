@@ -9916,3 +9916,12 @@ msgstr "범위 증명이 보관본보다 오래되었습니다. 연속된 기록
 
 msgid "Saving will be available after the wallet verifies a checkpoint."
 msgstr "지갑에서 체크포인트를 검증한 후 저장할 수 있습니다."
+
+msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
+msgstr "동기화가 일시 중지되었습니다. 지금 재개하면 Tor 확인 중에 Grin 노드가 내 IP 주소를 볼 수 있습니다."
+
+msgid "Sync directly and check Tor"
+msgstr "직접 동기화하고 Tor 확인"
+
+msgid "Check Tor first"
+msgstr "먼저 Tor 확인"

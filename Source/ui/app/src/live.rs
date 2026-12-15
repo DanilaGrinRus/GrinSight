@@ -2526,7 +2526,7 @@ impl Live {
         let enter_notes = notes.clone();
         app.on_enter(move |password| {
             let Some(app) = weak.upgrade() else { return };
-            if app.get_busy() { return; }
+            if app.get_busy() || password.is_empty() { return; }
             let started = Instant::now();
             let (settings, retry, applied, retry_lock) = with(|f|
                 (f.network_settings.clone(), f.network_retry, f.applied_network.clone(), f.lock_unconfirmed));
