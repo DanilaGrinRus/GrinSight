@@ -28,7 +28,7 @@ fn receive_range(
             route: crate::net::Route::Native,
             sources: vec![addr.to_string()],
             minimum: boundary(pair),
-            range_base: Some(pair.clone()),
+            range_base: Some(Box::new(pair.clone())),
             have_range: false,
             traffic: traffic.clone(),
         });
@@ -75,7 +75,7 @@ fn optional_range_on_new_pair_and_legacy_peer() -> io::Result<()> {
                 route: crate::net::Route::Native,
                 sources: vec![addr.to_string()],
                 minimum: boundary(&prior),
-                range_base: Some(prior.clone()),
+                range_base: Some(Box::new(prior.clone())),
                 have_range: false,
                 traffic: wire::Traffic::default(),
             });

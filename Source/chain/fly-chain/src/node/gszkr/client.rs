@@ -215,7 +215,7 @@ pub(super) enum Source {
         sources: Vec<String>,
         route: Route,
         minimum: (u64, u64),
-        range_base: Option<VerifiedPair>,
+        range_base: Option<Box<VerifiedPair>>,
         have_range: bool,
         traffic: Traffic,
     },
@@ -288,7 +288,7 @@ impl Job {
                         }
                     };
                     let base_offer = range_base
-                        .as_ref()
+                        .as_deref()
                         .map(Offer::new)
                         .transpose()
                         .map_err(verification)?;
@@ -311,10 +311,10 @@ impl Job {
                         &traffic,
                     );
                     if found.is_err() && same && !have_range {
-                        if let Some(base) = range_base.as_ref() {
+                        if let Some(base) = range_base {
                             let range =
-                                wire::range(&sources, base, &mut dial, &halt, &traffic, end);
-                            return Ok(delivery(base.clone(), range));
+                                wire::range(&sources, &base, &mut dial, &halt, &traffic, end);
+                            return Ok(delivery(*base, range));
                         }
                     }
                     let (origin, candidate) = found.map_err(|e| match e.kind() {

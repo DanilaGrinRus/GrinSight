@@ -197,13 +197,13 @@ impl Pending {
             .try_reserve_exact(len.saturating_sub(self.bytes.len()))
             .map_err(|_| invalid())?;
         let mut scratch = vec![0u8; PART];
-        for digest in digests.chunks_exact(32).skip(next) {
+        for digest in digests.as_chunks::<32>().0.iter().skip(next) {
             let chunk = scratch
                 .get_mut(..PART.min(len.saturating_sub(self.bytes.len())))
                 .ok_or_else(invalid)?;
             read(&mut socket, chunk, stop, start)?;
             let digest_here: [u8; 32] = Sha256::digest(&*chunk).into();
-            if digest_here.as_slice() != digest {
+            if &digest_here != digest {
                 return Err(invalid());
             }
             // Commit only complete verified chunks. A failed final EOF

@@ -34,10 +34,7 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
 
 impl Route {
     pub(crate) fn is_tor(&self) -> bool {
-        match self {
-            Self::Tor(_) => true,
-            _ => false,
-        }
+        matches!(self, Self::Tor(_))
     }
 
     pub(crate) fn tor(directory: PathBuf, bridges: String, bootstrap_within: Duration) -> Self {

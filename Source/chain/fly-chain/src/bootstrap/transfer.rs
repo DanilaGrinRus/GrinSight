@@ -232,7 +232,7 @@ fn publish_retained(
         Ok(guard)
     };
     let guard = export::publish_indexed(net, &index, &initial, root,
-        |first, last| history.read(first, last, &cancelled), &cancelled, permit)?;
+        |first, last| history.read(first, last, &cancelled), cancelled, permit)?;
     Ok((point, guard))
 }
 

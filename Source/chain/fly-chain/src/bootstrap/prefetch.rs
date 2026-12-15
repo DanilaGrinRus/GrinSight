@@ -130,7 +130,7 @@ struct Permit {
 impl Quota {
     fn reserve(self: &Arc<Self>, bytes: u64) -> Option<Permit> {
         self.used
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
                 used.checked_add(bytes).filter(|&next| next <= self.limit)
             })
             .ok()?;

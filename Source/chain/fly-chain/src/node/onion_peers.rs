@@ -40,7 +40,7 @@ fn parse(raw: &str, default_port: u16, tor: bool) -> Result<Vec<(String, u16)>, 
 
 fn key(port: u16) -> Result<SocketAddr, &'static str> {
     let id = NEXT
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
         .map_err(|_| "peer slots exhausted")?;
     Ok(SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, port, 0, id).into())
 }

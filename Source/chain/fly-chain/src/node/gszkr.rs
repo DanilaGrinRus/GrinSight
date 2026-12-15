@@ -572,7 +572,7 @@ impl Node {
             return Some("import");
         };
         let minimum = boundary(pair);
-        let range_base = self.ranges.accepts_remote().then(|| pair.clone());
+        let range_base = self.ranges.accepts_remote().then(|| Box::new(pair.clone()));
         self.points.halt();
         self.points.mode = Some(if config.listen.is_some() {
             "share"
