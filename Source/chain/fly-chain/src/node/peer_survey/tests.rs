@@ -350,3 +350,41 @@ fn completed_rounds_count_once_and_discard_expired_or_replaced_work() {
     assert_eq!(status["phase"], "waiting");
     assert!(status["checked"].is_null());
 }
+
+#[test]
+fn older_locator_checks_work_without_voting_or_changing_the_durable_tip() -> Result<(), &'static str> {
+    use fly_chain_headers::testkit::TestChain;
+    use fly_chain_state::testkit::Temp;
+
+    let dir = Temp::new("survey-deep-fork");
+    let mut local = TestChain::new();
+    local.mine(46, 60);
+    let height = local.tip().height;
+    let ancestor = height.checked_sub(FALLBACK_HISTORY).ok_or("short fixture")?;
+    let fork_at = height.checked_sub(8).ok_or("short fork")?;
+    let mut fork = local.fork_at(fork_at);
+    fork.mine_salted(9, 60, 12);
+    let record = local.record(16);
+    let net = Net::Automated;
+    for restart in [false, true] {
+        let (mut chain, _) = HeaderChain::open(&dir.0, net, &record).map_err(|_| "open")?;
+        if !restart {
+            chain.offer(local.after(16), u64::MAX / 2).map_err(|_| "offer")?;
+        }
+        let target = Target { net, tip: local.tip().clone() };
+        let request = Request::from_chain(&chain, target).ok_or("request")?;
+        assert_eq!(request.locators().count(), 2);
+        assert_eq!(request.locators().nth(1), chain.hash_at(ancestor));
+        let work = chain.tip().total_work;
+        let compare = |headers: &[BlockHeader]| request.compare(headers, work, Some(height), false);
+        let alternate = fork.after(ancestor);
+        assert_eq!(compare(&request.tail), Answer::Match);
+        assert_eq!(compare(local.after(ancestor)), Answer::Unavailable);
+        assert_eq!(compare(fork.after(fork_at)), Answer::Unavailable);
+        assert_eq!(compare(alternate.get(..23).ok_or("behind")?), Answer::Behind);
+        assert_eq!(compare(alternate.get(..24).ok_or("conflict")?), Answer::Conflict);
+        assert_eq!(compare(alternate), Answer::Ahead);
+        assert_eq!(chain.tip().hash, hash_bytes(local.tip()));
+    }
+    Ok(())
+}
