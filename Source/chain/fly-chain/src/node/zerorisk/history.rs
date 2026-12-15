@@ -7,7 +7,6 @@ use fly_chain_headers::chain::sync_directory;
 use gpu_point::store::Store;
 use sha2::{Digest, Sha256};
 use std::{
-    fs::File,
     io::{self, Read, Write},
     path::{Path, PathBuf},
 };
@@ -28,19 +27,13 @@ fn invalid() -> io::Error {
 }
 
 fn read(file: &Path, limit: usize) -> io::Result<Vec<u8>> {
-    let meta = file.symlink_metadata()?;
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if meta.file_attributes() & 0x400 != 0 {
-            return Err(invalid());
-        }
-    }
+    let opened = fly_chain_state::files::read_regular(file)?;
+    let meta = opened.metadata()?;
     if !meta.is_file() || meta.len() == 0 || meta.len() > limit as u64 {
         return Err(invalid());
     }
     let mut buf = Vec::with_capacity(meta.len() as usize);
-    File::open(file)?
+    opened
         .take(limit as u64 + 1)
         .read_to_end(&mut buf)?;
     if buf.len() as u64 != meta.len() {
@@ -107,15 +100,26 @@ impl History {
         let required = root.join(REQUIRED);
         let policy = required.join(POLICY);
         let result = (|| -> io::Result<Self> {
-            if !exists(&policy)? && !exists(&dir.join(SELECTED))? && !exists(&dir.join(POLICY))? {
+            // REQUIRED alone also belongs to M3 + M5 profiles. A published
+            // M5.1 bank, however, must never be interpreted as a legacy pair.
+            let local_policy = dir.join(POLICY);
+            if !exists(&policy)? && !exists(&dir.join(SELECTED))? && !exists(&local_policy)? {
+                for bank in BANKS {
+                    if exists(&dir.join(bank))? {
+                        return Err(invalid());
+                    }
+                }
                 return Ok(Self::Legacy);
             }
             Store::check_directory(&required)?;
             let pair = restore(&dir, now)?;
-            if !exists(&policy)? {
-                enroll(&policy)?;
+            // Repair a missing marker only after the active pair verifies.
+            for marker in [&policy, &local_policy] {
+                if !exists(marker)? {
+                    enroll(marker)?;
+                }
+                Store::check_directory(marker)?;
             }
-            Store::check_directory(&policy)?;
             Ok(Self::Verified(Box::new(pair)))
         })();
         result.unwrap_or(Self::Damaged)
@@ -150,6 +154,9 @@ impl Prepared {
         expected: [String; 2],
         now: u64,
     ) -> io::Result<Self> {
+        if expected.iter().any(|s| s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit())) {
+            return Err(invalid());
+        }
         let a = read(headers, M3)?;
         let b = read(history, M51)?;
         if hashes(&a, &b) != expected {
@@ -222,7 +229,12 @@ impl Prepared {
         if exists(&required.join(POLICY))? {
             Store::check_directory(&required.join(POLICY))?;
         }
+        let local_policy = self.dir.join(POLICY);
+        if exists(&local_policy)? {
+            Store::check_directory(&local_policy)?;
+        }
         let pair = self.publish()?;
+        enroll(&local_policy)?;
         if !exists(&required.join(POLICY))? {
             enroll(&required.join(POLICY))?;
         }

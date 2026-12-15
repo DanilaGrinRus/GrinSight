@@ -42,6 +42,15 @@ fn m51_staged_cancel_failure_restart_repair_and_no_downgrade() -> io::Result<()>
         restored.pair().unwrap().export_history(),
         pair.export_history()
     );
+    let external = root.join(REQUIRED).join(POLICY);
+    fs::remove_dir(&external)?;
+    assert!(History::load(root, NOW).pair().is_some());
+    assert!(external.is_dir());
+    fs::remove_dir(&external)?;
+    fs::remove_dir(store.join(POLICY))?;
+    fs::remove_file(store.join(SELECTED))?;
+    assert!(matches!(History::load(root, NOW), History::Damaged));
+    prepare()?.commit(root)?;
     let path = store.join(BANKS[0]);
     let mut legacy = (RELEASE_RECEIPT.len() as u32).to_be_bytes().to_vec();
     legacy.extend(RELEASE_RECEIPT);

@@ -117,6 +117,18 @@ impl Node {
         let snapshot = Snapshot::capture(self).ok_or("M5.1 requires a local M3 + M5 basis")?;
         let headers = checkpoint_path(data, "file_path")?.to_owned();
         let history = checkpoint_path(data, "kernel_path")?.to_owned();
+        for path in [&headers, &history] {
+            if path.components().any(|part| part == std::path::Component::ParentDir) {
+                return Err("invalid history file path".into());
+            }
+            #[cfg(windows)]
+            if !matches!(path.components().next(), Some(std::path::Component::Prefix(p))
+                if matches!(p.kind(), std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)))
+                || path.components().any(|part| matches!(part, std::path::Component::Normal(s) if s.to_string_lossy().contains(':')))
+            {
+                return Err("choose a local history file".into());
+            }
+        }
         if !headers
             .extension()
             .is_some_and(|s| s.eq_ignore_ascii_case("gsz"))
