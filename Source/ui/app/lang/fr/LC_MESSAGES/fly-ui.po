@@ -9921,7 +9921,7 @@ msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during 
 msgstr "Synchronisation en pause. Si vous reprenez maintenant, les nœuds Grin verront votre adresse IP pendant la vérification de Tor."
 
 msgid "Sync directly and check Tor"
-msgstr "Synchroniser en direct et vérifier Tor"
+msgstr "Synchroniser en direct"
 
 msgid "Check Tor first"
 msgstr "Vérifier Tor d’abord"
