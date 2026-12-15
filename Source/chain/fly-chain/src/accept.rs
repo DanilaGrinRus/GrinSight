@@ -767,6 +767,9 @@ impl Accept {
                 }
             }
             Err(trouble) => {
+                // Withdraw selection immediately. A later consistent reserve
+                // round may restore time if the primary is still offline.
+                self.selected = None;
                 self.pending_time = None;
                 self.time = None;
                 self.time_trouble = Some(trouble);

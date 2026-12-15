@@ -104,7 +104,7 @@ impl Asker {
         self.ask_header_at(source, &self.local_addresses(source), height, within)
     }
 
-    fn local_addresses(&self, source: &Source) -> Vec<SocketAddr> {
+    pub(crate) fn local_addresses(&self, source: &Source) -> Vec<SocketAddr> {
         // A routed connector owns name resolution, even on timeout or refusal.
         if self.connector.is_some() { Vec::new() } else { addresses(source) }
     }

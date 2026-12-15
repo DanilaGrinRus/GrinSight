@@ -161,8 +161,13 @@ impl Route {
             }
             return Err(error);
         }
-        let address = self.lookup(&source.host, Some(source.port)).into_iter()
-            .find(|a| !matches!(self, Self::Native) || source.allows_direct(a.ip()))
+        let resolved = if matches!(self, Self::Native) {
+            // HTTPS sources have their own explicit owner policy.
+            fly_chain_tips::ask::addresses(source)
+        } else {
+            self.lookup(&source.host, Some(source.port))
+        };
+        let address = resolved.into_iter().next()
             .ok_or_else(|| io::Error::other("route found no address"))?;
         self.connect_cancellable(&address, remaining(deadline)?, cancelled).map(|stream| (stream, address))
     }
