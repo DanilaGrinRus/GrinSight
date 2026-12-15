@@ -187,6 +187,14 @@ final class FileExports {
         Intent create = new Intent(importing ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT);
         create.addCategory(Intent.CATEGORY_OPENABLE);
         if (importing) {
+            // Newly exported receipts usually do not appear under Recents.
+            // This is a starting location only. DocumentsUI grants access
+            // exclusively to files selected by the user.
+            if (useReceiptDownloads) {
+                create.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents",
+                        "primary:" + Environment.DIRECTORY_DOWNLOADS + "/GrinSight"));
+            }
             create.setType("*/*");
             create.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             create.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
