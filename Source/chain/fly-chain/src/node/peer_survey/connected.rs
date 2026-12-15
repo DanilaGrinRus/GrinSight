@@ -286,7 +286,10 @@ mod tests {
         s.announcement(addr, 998, 40);
         s.announcement(addr, 999, 41);
         assert!(s.reply(addr, &ticket, &headers, now));
-        assert_eq!(s.round.ok_or("round")?.phase(now), "conflict");
+        let round = s.round.ok_or("round")?;
+        assert_eq!((round.result.failed, round.result.conflicts), (1, 0));
+        assert_eq!(round.phase(now), "checking");
+        assert!(!round.pending.is_empty());
         Ok(())
     }
 

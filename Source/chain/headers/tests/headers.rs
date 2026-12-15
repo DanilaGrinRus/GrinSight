@@ -48,7 +48,9 @@ fn without_base(mut value: Value) -> Value {
 }
 
 fn point(name: &str) -> TestResult<Vec<u8>> {
-    std::fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("points").join(name)).checked()
+    // Cross-compiled tests run beside their public fixtures on the emulator.
+    let root = if cfg!(target_os = "android") { "." } else { env!("CARGO_MANIFEST_DIR") };
+    std::fs::read(PathBuf::from(root).join("points").join(name)).checked()
 }
 fn next_headers(name: &str) -> TestResult<Vec<BlockHeader>> {
     Net::Main.enter();
@@ -984,6 +986,11 @@ fn a_branch_wins_only_by_work() -> TestResult {
     // A later real header with a missing parent is not evidence of a fork.
     assert!(chain.fork_probe(deep.tip()).checked()?.is_none());
     let branch = deep.after(37);
+    let survey = chain.survey_base(37).checked()?;
+    assert_eq!(survey.verified_work(branch, FAR), Some(deep.tip().total_difficulty().to_num()));
+    assert_eq!(survey.verified_work(branch, 0), None);
+    assert_eq!(survey.verified_work(branch.get(1..).checked()?, FAR), None);
+    assert_eq!(chain.tip().hash, hash_bytes(main.tip()));
     let mut probe = chain.fork_probe(branch.get(0).checked()?).checked()?.checked()?;
     assert!(probe.extend(&chain, branch.get(..2).checked()?, FAR));
     assert!(!probe.heavier_than(&chain));
@@ -1314,7 +1321,7 @@ fn a_point_made_later_carries_the_proof_of_the_programs_point() -> TestResult {
     let raw = proof::write(&made, Net::Automated).checked()?;
     let record = main.record(60);
     let start = checkpoint::check(&record, Net::Automated).checked()?;
-    assert_eq!(start.track.target(), 60, "a point that names none follows itself");
+    assert_eq!(start.claimed_origin_height(), 60, "a point that names none follows itself");
     let as_itself = proof::check_for(&start, &raw);
     assert!(matches!(as_itself, History::Refused(Refused::Sample(..))), "{as_itself:?}");
 
@@ -1324,7 +1331,9 @@ fn a_point_made_later_carries_the_proof_of_the_programs_point() -> TestResult {
     assert_eq!(chain.tip().height, main.tip().height);
     let later = chain.record_at(120, 1).checked()?.checked()?;
     let second = checkpoint::check(&later, Net::Automated).checked()?;
-    assert_eq!(second.track.target(), 60);
+    assert_eq!(second.claimed_origin_height(), 60);
+    assert!(fly_chain_headers::proof::includes_tracked(&second, &start.anchor));
+    assert!(!fly_chain_headers::proof::includes_tracked(&second, &start.prev));
     assert_eq!(proof::check_for(&second, &raw), as_itself, "checked as the point itself");
 
     // a point made from a chain that began at the later point still carries it
@@ -1332,12 +1341,12 @@ fn a_point_made_later_carries_the_proof_of_the_programs_point() -> TestResult {
     let (mut on, _) = HeaderChain::open(&t2.0, Net::Automated, &later).checked()?;
     on.offer(main.after(120), FAR).checked()?;
     let third = checkpoint::check(&on.record_at(150, 1).checked()?.checked()?, Net::Automated).checked()?;
-    assert_eq!(third.track.target(), 60);
+    assert_eq!(third.claimed_origin_height(), 60);
     assert_eq!(proof::check_for(&third, &raw), as_itself);
 
     // the same header without the path is a point of its own
     let plain = checkpoint::check(&main.record(120), Net::Automated).checked()?;
-    assert_eq!(plain.track.target(), 120);
+    assert_eq!(plain.claimed_origin_height(), 120);
     assert_eq!(proof::check_for(&plain, &raw), History::Refused(Refused::Point));
     // a spoiled path, and a path that names another height, are not taken
     for k in 0..(*(*serde_json::from_slice::<Value>(&later).checked()?.get("base").checked()?).get("path").checked()?).as_array().checked()?.len() {

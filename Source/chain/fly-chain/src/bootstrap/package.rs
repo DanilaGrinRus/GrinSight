@@ -336,7 +336,7 @@ mod tests {
         let (mut previous, _) = HeaderChain::open(older.path(), net, &all.record(14)).checked()?;
         previous.offer(all.after(14), u64::MAX).checked()?;
         let nested = previous.record_at(20, 1).checked()?.checked()?;
-        assert_eq!(checkpoint::check(&nested, net).checked()?.track.target(), 14);
+        assert_eq!(checkpoint::check(&nested, net).checked()?.claimed_origin_height(), 14);
         let nested_dir = tempfile::tempdir().checked()?;
         fs::write(nested_dir.path().join(crate::TEST_START_FILE), &nested).checked()?;
         fs::write(nested_dir.path().join("start.history"), sample.history).checked()?;

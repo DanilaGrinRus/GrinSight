@@ -11,6 +11,7 @@ pub(super) fn request() -> Request {
             net: Net::Test,
             tip: tip.clone(),
         },
+        base: None,
         locator: [5; 32],
         tail: vec![tip],
     }
@@ -27,24 +28,24 @@ fn only_the_exact_verified_tail_and_work_match() {
     assert_eq!(hash_bytes(tip), hash_bytes(&changed));
     assert_eq!(
         req.compare(&[changed], 999, Some(41), false),
-        Answer::Conflict
+        Answer::Unavailable
     );
     assert_eq!(req.compare(&req.tail, 999, Some(41), false), Answer::Match);
     assert_eq!(
         req.compare(&req.tail, 999, Some(40), false),
-        Answer::Conflict
+        Answer::Unavailable
     );
     assert_eq!(
         req.compare(&req.tail, 999, Some(41), true),
-        Answer::Conflict
+        Answer::Unavailable
     );
-    assert_eq!(req.compare(&req.tail, 998, None, false), Answer::Conflict);
-    assert_eq!(req.compare(&req.tail, 1000, None, false), Answer::Ahead);
-    assert_eq!(req.compare(&[], 999, None, false), Answer::Conflict);
+    assert_eq!(req.compare(&req.tail, 998, None, false), Answer::Unavailable);
+    assert_eq!(req.compare(&req.tail, 1000, None, false), Answer::Unavailable);
+    assert_eq!(req.compare(&[], 999, None, false), Answer::Unavailable);
     assert_eq!(req.compare(&[], 998, Some(40), false), Answer::Behind);
     assert_eq!(
         req.compare(&[tip.clone(), tip.clone()], 999, None, false),
-        Answer::Ahead
+        Answer::Unavailable
     );
 }
 

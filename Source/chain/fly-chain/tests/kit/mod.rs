@@ -31,7 +31,11 @@ use std::time::{Duration, Instant};
 
 pub mod traffic;
 
+#[cfg(not(target_os = "android"))]
 pub const FLY: &str = env!("CARGO_BIN_EXE_fly-chain");
+// Installed beside the test runner, independent of the cross-compile host.
+#[cfg(target_os = "android")]
+pub const FLY: &str = "./fly-chain";
 
 pub struct Temp(pub PathBuf);
 impl Temp {

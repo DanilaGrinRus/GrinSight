@@ -648,7 +648,7 @@ fn the_wallet_is_given_a_point_made_from_the_chain_it_follows() -> TestResult {
     // K202: the point carries the path to the one the program began at
     let base = made.as_object_mut().checked()?.remove("base").checked()?;
     assert_eq!((*base.get("height").checked()?).as_u64(), Some(17));
-    assert_eq!(start.track.target(), 17);
+    assert_eq!(start.claimed_origin_height(), 17);
     assert_eq!(made, expected);
     // asking changed nothing: the program goes on from the point it had
     assert_eq!(std::fs::read(world.data.0.join(TEST_START_FILE)).checked()?, base_record);

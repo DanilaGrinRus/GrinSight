@@ -48,6 +48,7 @@ struct Request {
     target: Target,
     locator: [u8; 32],
     tail: Vec<BlockHeader>,
+    base: Option<fly_chain_headers::chain::SurveyBase>,
 }
 
 impl Request {
@@ -70,6 +71,7 @@ impl Request {
             target,
             locator,
             tail,
+            base: Some(chain.survey_base(base).ok()?),
         })
     }
 
@@ -82,30 +84,32 @@ impl Request {
     ) -> Answer {
         let tip = &self.target.tip;
         let total = tip.pow.total_difficulty.to_num();
-        // Equal PoW hashes alone do not commit to all Grin header fields.
-        if self
-            .tail
-            .iter()
-            .zip(headers)
-            .any(|(ours, theirs)| ours != theirs)
-        {
-            return Answer::Conflict;
+        // A vote requires the exact local tail and consistent metadata.
+        // Work announced in a handshake is only a hint. A different tail
+        // must independently pass the same checks as an ordinary extension.
+        if headers == self.tail {
+            return if !changed && work == total && height.is_none_or(|h| h == tip.height) {
+                Answer::Match
+            } else {
+                Answer::Unavailable
+            };
         }
-        if headers.len() > self.tail.len() || work > total || height.is_some_and(|h| h > tip.height)
-        {
-            return Answer::Ahead;
-        }
-        if headers.len() != self.tail.len() {
+        if self.tail.starts_with(headers) {
             return if work < total && height.is_none_or(|h| h < tip.height) {
                 Answer::Behind
             } else {
-                Answer::Conflict
+                Answer::Unavailable
             };
         }
-        if changed || work != total || height.is_some_and(|h| h != tip.height) {
-            return Answer::Conflict;
+        let Some(base) = self.base.as_ref() else {
+            return Answer::Unavailable;
+        };
+        match base.verified_work(headers, super::clock_ms() / 1000) {
+            Some(found) if found > total => Answer::Ahead,
+            Some(found) if found == total => Answer::Conflict,
+            Some(_) => Answer::Behind,
+            None => Answer::Unavailable,
         }
-        Answer::Match
     }
 }
 
@@ -448,7 +452,7 @@ impl Node {
         let Some(target) = self.survey_target() else {return Witness::Waiting};
         let Some(round) = self.peer_survey.round.as_ref() else {return Witness::Waiting};
         if round.request.target != target {return Witness::Waiting;}
-        if round.result.ahead != 0 || round.result.conflicts != 0 {
+        if round.phase(now) != "expired" && (round.result.ahead != 0 || round.result.conflicts != 0) {
             return Witness::Conflict;
         }
         match round.phase(now) {
