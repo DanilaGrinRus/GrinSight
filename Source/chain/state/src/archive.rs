@@ -750,7 +750,10 @@ impl Collector {
         #[cfg(feature = "testkit")]
         RETAINED.with(|cell| {
             let (whole, slimmed) = cell.get();
-            cell.set((whole + u64::from(unchanged), slimmed + u64::from(!unchanged)));
+            cell.set((
+                whole.saturating_add(u64::from(unchanged)),
+                slimmed.saturating_add(u64::from(!unchanged)),
+            ));
         });
         let kept = if unchanged {
             Segment::from_parts(id, hash_pos, hashes, leaf_pos, leaves, proof)

@@ -47,7 +47,7 @@ impl Reader {
         let mut n = [0];
         self.input.read_exact(&mut n)?;
         let mut bytes = [0; 255];
-        let src = &mut bytes[..usize::from(n[0])];
+        let src = bytes.get_mut(..usize::from(n[0])).ok_or_else(invalid)?;
         self.input.read_exact(src)?;
         let mut b = &src[..];
         let k = ser::deserialize(
@@ -76,7 +76,7 @@ impl Reader {
         let left = checked_count(a)?
             .checked_sub(prev.leaves)
             .ok_or(Stop::Invalid("m5_size"))?;
-        let count = left.min(BATCH as u64) as usize;
+        let count = usize::try_from(left.min(BATCH as u64)).map_err(|_| Stop::Invalid("m5_size"))?;
         while self.pending.len() < count {
             let k = self.kernel().map_err(|_| Stop::Invalid("m5_data"))?;
             self.pending.push(k);
@@ -166,7 +166,7 @@ mod writer {
                 tree.push_leaf(k).map_err(|_| invalid())?;
                 let raw = ser::ser_vec(k, ProtocolVersion::local()).map_err(|_| invalid())?;
                 let n = u8::try_from(raw.len()).map_err(|_| invalid())?;
-                bytes += 1 + u64::from(n);
+                bytes = bytes.checked_add(u64::from(n).saturating_add(1)).ok_or_else(invalid)?;
                 if bytes > LIMIT {
                     return Err(invalid());
                 }
@@ -185,11 +185,13 @@ mod writer {
                     while at < cut {
                         let index = at >> KERNEL_SEGMENT_HEIGHT;
                         let segment = req.read(&source, index).ok_or_else(invalid)?;
-                        let skip = (at - (index << KERNEL_SEGMENT_HEIGHT)) as usize;
+                        let offset = at.checked_sub(index << KERNEL_SEGMENT_HEIGHT).ok_or_else(invalid)?;
+                        let skip = usize::try_from(offset).map_err(|_| invalid())?;
+                        let count = usize::try_from(cut.saturating_sub(at)).map_err(|_| invalid())?;
                         let before = at;
-                        for (_, k) in segment.leaf_iter().skip(skip).take((cut - at) as usize) {
+                        for (_, k) in segment.leaf_iter().skip(skip).take(count) {
                             push(k)?;
-                            at += 1;
+                            at = at.checked_add(1).ok_or_else(invalid)?;
                         }
                         if before == at {
                             return Err(invalid());
@@ -203,7 +205,7 @@ mod writer {
             for k in snap
                 .appended()
                 .iter()
-                .skip(first.saturating_sub(cut) as usize)
+                .skip(usize::try_from(first.saturating_sub(cut)).map_err(|_| invalid())?)
             {
                 push(k)?;
             }

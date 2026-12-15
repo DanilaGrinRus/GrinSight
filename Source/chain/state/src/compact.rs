@@ -244,10 +244,15 @@ pub fn decode_stream(
         let mut order = Vec::new();
         order.try_reserve_exact(count).map_err(|_| invalid())?;
         order.extend(0..u32::try_from(count).map_err(|_| invalid())?);
-        let key = |i: u32| &unspent[i as usize].1.commit.0;
-        order.sort_unstable_by(|&a, &b| key(a).cmp(key(b)));
-        if order.windows(2).any(|pair| key(pair[0]) == key(pair[1])) {
-            return Err(invalid());
+        let key = |i: u32| unspent.get(i as usize).map(|(_, id)| &id.commit.0);
+        order.sort_unstable_by_key(|&i| key(i));
+        let mut previous = None;
+        for index in order {
+            let current = key(index).ok_or_else(invalid)?;
+            if previous == Some(current) {
+                return Err(invalid());
+            }
+            previous = Some(current);
         }
         if stop() {
             return Err(io::ErrorKind::Interrupted.into());

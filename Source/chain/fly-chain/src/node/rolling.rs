@@ -393,7 +393,7 @@ impl Node {
         new.rewind(&self.chain);
         let before = new.header().height;
         let carried = new.carry_from(old, &self.chain, CARRY_AT_ONCE);
-        rolling.transfer.carried += new.header().height.saturating_sub(before);
+        rolling.transfer.carried = rolling.transfer.carried.saturating_add(new.header().height.saturating_sub(before));
         match carried {
             Ok(true) => self.replace_with_rolled(now),
             Ok(false) => {}

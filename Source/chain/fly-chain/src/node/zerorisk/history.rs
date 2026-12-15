@@ -32,9 +32,9 @@ fn read(file: &Path, limit: usize) -> io::Result<Vec<u8>> {
     if !meta.is_file() || meta.len() == 0 || meta.len() > limit as u64 {
         return Err(invalid());
     }
-    let mut buf = Vec::with_capacity(meta.len() as usize);
+    let mut buf = Vec::with_capacity(usize::try_from(meta.len()).map_err(|_| invalid())?);
     opened
-        .take(limit as u64 + 1)
+        .take((limit as u64).saturating_add(1))
         .read_to_end(&mut buf)?;
     if buf.len() as u64 != meta.len() {
         return Err(invalid());
@@ -63,7 +63,7 @@ fn selection(dir: &Path) -> io::Result<Option<Vec<u8>>> {
 
 fn unpack(buf: &[u8]) -> io::Result<(&[u8], &[u8])> {
     let (size, files) = buf.split_at_checked(4).ok_or_else(invalid)?;
-    let n = u32::from_be_bytes(size.try_into().unwrap()) as usize;
+    let n = u32::from_be_bytes(size.try_into().map_err(|_| invalid())?) as usize;
     let (a, b) = files.split_at_checked(n).ok_or_else(invalid)?;
     if a.is_empty() || a.len() > M3 || b.is_empty() || b.len() > M51 {
         return Err(invalid());
@@ -71,15 +71,21 @@ fn unpack(buf: &[u8]) -> io::Result<(&[u8], &[u8])> {
     Ok((a, b))
 }
 
+fn selected_bank(marker: &[u8]) -> Option<(&'static str, &[u8; 32])> {
+    let (magic, rest) = marker.split_at_checked(MAGIC.len())?;
+    if magic != MAGIC {
+        return None;
+    }
+    let (&slot, digest) = rest.split_first()?;
+    Some((*BANKS.get(usize::from(slot))?, digest.try_into().ok()?))
+}
+
 fn restore(dir: &Path, now: u64) -> io::Result<VerifiedPair> {
     Store::check_directory(dir)?;
     let marker = selection(dir)?.ok_or_else(invalid)?;
-    if marker.len() != 41 || &marker[..8] != MAGIC {
-        return Err(invalid());
-    }
-    let name = BANKS.get(marker[8] as usize).ok_or_else(invalid)?;
+    let (name, digest) = selected_bank(&marker).ok_or_else(invalid)?;
     let bytes = read(&dir.join(name), 4 + M3 + M51)?;
-    if Sha256::digest(&bytes)[..] != marker[9..] {
+    if Sha256::digest(&bytes)[..] != digest[..] {
         return Err(invalid());
     }
     let (a, b) = unpack(&bytes)?;
@@ -192,16 +198,18 @@ impl Prepared {
     pub(in crate::node) fn replaces_exact_pair(&self) -> bool {
         self.old
             .as_deref()
-            .is_some_and(|m| m.len() == 41 && &m[..8] == MAGIC && m[8] <= 1 && m[9..] == self.seal)
+            .and_then(selected_bank)
+            .is_some_and(|(_, digest)| digest == &self.seal)
     }
 
     fn publish(self) -> io::Result<VerifiedPair> {
         Store::check_directory(&self.dir)?;
         let previous = self.old.as_deref().and_then(|m| m.get(8)).copied();
-        let slot = usize::from(previous == Some(0));
+        let slot = u8::from(previous == Some(0));
+        let name = BANKS.get(usize::from(slot)).ok_or_else(invalid)?;
         let mut marker = NamedTempFile::new_in(&self.dir)?;
         marker.write_all(MAGIC)?;
-        marker.write_all(&[slot as u8])?;
+        marker.write_all(&[slot])?;
         marker.write_all(&self.seal)?;
         marker.as_file().sync_all()?;
         if selection(&self.dir)? != self.old
@@ -210,7 +218,7 @@ impl Prepared {
             return Err(invalid());
         }
         self.bank
-            .persist(self.dir.join(BANKS[slot]))
+            .persist(self.dir.join(name))
             .map_err(|e| e.error)?;
         sync_directory(&self.dir)?;
         marker

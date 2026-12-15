@@ -211,7 +211,8 @@ impl Node {
             Some(fail) => format!("{fail:?}"),
             None => coverage.reason.to_string(),
         };
-        value["sum_status"] = json!(if !coverage.required {
+        let Some(fields) = value.as_object_mut() else { return value };
+        fields.insert("sum_status".into(), json!(if !coverage.required {
             "unavailable"
         } else if current {
             "verified"
@@ -219,19 +220,19 @@ impl Node {
             "blocked"
         } else {
             "waiting"
-        });
-        value["sum_reason"] = json!(reason);
+        }));
+        fields.insert("sum_reason".into(), json!(reason));
         if let Some(header) = follow.and_then(|f| f.failed_sum_header()) {
-            value["sum_refused_height"] = json!(header.height);
-            value["sum_refused_hash"] = json!(hex(header));
+            fields.insert("sum_refused_height".into(), json!(header.height));
+            fields.insert("sum_refused_hash".into(), json!(hex(header)));
         }
-        value["sum_height"] = json!(checked.map(|v| v.header().height));
-        value["sum_hash"] = json!(checked.map(|v| hex(v.header())));
-        value["selected_hash"] = json!(hex(self.chain.tip_header()));
-        value["generation"] = json!(follow.map(|f| f.generation()));
-        value["carried_excess_height"] = json!(checked
+        fields.insert("sum_height".into(), json!(checked.map(|v| v.header().height)));
+        fields.insert("sum_hash".into(), json!(checked.map(|v| hex(v.header()))));
+        fields.insert("selected_hash".into(), json!(hex(self.chain.tip_header())));
+        fields.insert("generation".into(), json!(follow.map(|f| f.generation())));
+        fields.insert("carried_excess_height".into(), json!(checked
             .map(|v| v.header().height)
-            .or_else(|| self.sum_basis().map(|b| b.first().height)));
+            .or_else(|| self.sum_basis().map(|b| b.first().height))));
         value
     }
 

@@ -51,26 +51,29 @@ impl Transfer {
     }
     pub(super) fn sent(&mut self, piece: Piece) {
         let k = key(piece);
-        let m = &mut self.meters[k.0];
-        m.sent += 1;
-        m.request_bytes += grin_p2p::msg::MsgHeader::LEN as u64 + 32 + 1 + 8;
+        let Some(m) = self.meters.get_mut(k.0) else { return };
+        m.sent = m.sent.saturating_add(1);
+        // Frame header, archive hash, segment height and segment index.
+        const REQUEST_BYTES: u64 = grin_p2p::msg::MsgHeader::LEN as u64 + 32 + 1 + 8;
+        m.request_bytes = m.request_bytes.saturating_add(REQUEST_BYTES);
         if !self.asked.insert(k) {
-            m.repeat += 1
+            m.repeat = m.repeat.saturating_add(1);
         }
     }
     pub(super) fn received(&mut self, piece: &Arrived) {
-        let m = &mut self.meters[key(piece.key()).0];
-        m.received += 1;
+        let Some(m) = self.meters.get_mut(key(piece.key()).0) else { return };
+        m.received = m.received.saturating_add(1);
         let body = match piece {
             Arrived::Bitmap { segment, .. } => {
                 // The peer sends a compressed bitmap, not the expanded chunks.
                 let compressed = grin_chain::txhashset::BitmapSegment::from(segment.clone());
-                64 + crate::schedule::payload_bytes(&compressed)
+                crate::schedule::payload_bytes(&compressed).saturating_add(64)
             }
-            Arrived::Output(_) => 64 + piece.payload_bytes(),
-            Arrived::Kernel(_) | Arrived::Rangeproof(_) => 32 + piece.payload_bytes(),
+            Arrived::Output(_) => piece.payload_bytes().saturating_add(64),
+            Arrived::Kernel(_) | Arrived::Rangeproof(_) => piece.payload_bytes().saturating_add(32),
         };
-        m.response_bytes += (grin_p2p::msg::MsgHeader::LEN + body) as u64;
+        let frame_len = grin_p2p::msg::MsgHeader::LEN.saturating_add(body);
+        m.response_bytes = m.response_bytes.saturating_add(frame_len as u64);
     }
     pub(super) fn tail(&mut self) {
         self.tail = Some(Instant::now())

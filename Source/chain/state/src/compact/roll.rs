@@ -247,7 +247,7 @@ impl Snapshot {
             } else {
                 *self
                     .ids
-                    .get(start.saturating_sub(base) as usize)
+                    .get(usize::try_from(start.saturating_sub(base)).map_err(|_| invalid())?)
                     .ok_or_else(invalid)?
             };
             if now {

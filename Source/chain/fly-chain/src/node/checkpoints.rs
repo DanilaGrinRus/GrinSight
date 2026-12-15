@@ -250,8 +250,9 @@ impl Node {
         });
         if let Some((_, kernels)) = companion.filter(|_| m51) {
             let [a,b] = super::zerorisk::history::hashes(&bytes, kernels);
-            result["m3_sha256"] = json!(a);
-            result["m51_sha256"] = json!(b);
+            let fields = result.as_object_mut().ok_or("invalid checkpoint report")?;
+            fields.insert("m3_sha256".into(), json!(a));
+            fields.insert("m51_sha256".into(), json!(b));
         }
         Ok(result)
     }

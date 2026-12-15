@@ -89,7 +89,8 @@ fn discover(sources: &[String], route: &Route, stop: Arc<AtomicBool>) -> Vec<Str
     if names.is_empty() || !matches!(route, Route::Native) {
         return expand(sources, |_| Vec::new());
     }
-    let until = Instant::now() + std::time::Duration::from_secs(5);
+    let start = Instant::now();
+    let until = start.checked_add(std::time::Duration::from_secs(5)).unwrap_or(start);
     let (send, results) = std::sync::mpsc::channel();
     let cancel = stop.clone();
     let count = names.len();
@@ -268,7 +269,7 @@ impl Job {
                     let mut conflict = false;
                     let begin = std::cell::Cell::new(Instant::now());
                     let mut previous = String::new();
-                    let end = Instant::now() + wire::ROUND;
+                    let end = begin.get().checked_add(wire::ROUND).unwrap_or(begin.get());
                     let sources = discover(&sources, &route, halt.clone());
                     let mut dial = |name: &str, within| {
                         if previous != name {

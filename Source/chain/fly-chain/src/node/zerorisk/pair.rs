@@ -199,6 +199,9 @@ impl VerifiedPair {
             size: h.kernel_mmr_size,
             kernels: h.kernel_root.as_bytes(),
         }).map_err(|e| invalid(format!("M5.1 {e}")))?;
+        if raw.get(inner.clone()).is_none_or(<[u8]>::is_empty) {
+            return Err(invalid("M5.1 embedded point"));
+        }
         let pair = Self {
             boundary: Boundary::from_point(h, point)?,
             files: Files::Received(m3.into(), raw.into()),
@@ -243,7 +246,13 @@ impl VerifiedPair {
     }
     pub(crate) fn export_bytes(&self) -> (&[u8], &[u8]) {
         let (headers, raw) = self.files();
-        (headers, self.inner.as_ref().map_or(raw, |range| &raw[range.clone()]))
+        // The range was checked against this immutable buffer in verify_history.
+        // Never substitute a complete history for an absent embedded point.
+        let kernels = match &self.inner {
+            Some(range) => raw.get(range.clone()).unwrap_or_default(),
+            None => raw,
+        };
+        (headers, kernels)
     }
 
     pub(crate) fn export_history(&self) -> Option<(&[u8], &[u8])> {

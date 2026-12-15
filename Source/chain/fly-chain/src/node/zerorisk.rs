@@ -15,9 +15,12 @@ pub(crate) static RELEASE_RECEIPT: &[u8] = include_bytes!("GrinSight-Mainnet-414
 pub(crate) static RELEASE_HISTORY: &[u8] = include_bytes!("GrinSight-Mainnet-4149868.gsk51");
 #[cfg(feature = "m51-acceptance")]
 pub(crate) static RELEASE_KERNELS: &[u8] = {
-    let b = RELEASE_HISTORY;
-    let n = u32::from_be_bytes([b[8], b[9], b[10], b[11]]) as usize;
-    b.split_at(12).1.split_at(n).0
+    // Reject a truncated built-in history at compile time.
+    let Some((size, payload)) = RELEASE_HISTORY.split_at(8).1.split_first_chunk::<4>() else {
+        unreachable!()
+    };
+    let n = u32::from_be_bytes(*size) as usize;
+    payload.split_at(n).0
 };
 #[cfg(not(feature = "m51-acceptance"))]
 pub(crate) static RELEASE_KERNELS: &[u8] = include_bytes!("GrinSight-Mainnet-4149868.gskpoint");

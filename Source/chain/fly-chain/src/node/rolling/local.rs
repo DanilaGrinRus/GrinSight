@@ -190,8 +190,8 @@ mod build {
                 "GS11 target={} bytes={bytes} write_ms={} read_ms={} open_ms={}",
                 height,
                 written.as_millis(),
-                (read - written).as_millis(),
-                (t.elapsed() - read).as_millis()
+                read.saturating_sub(written).as_millis(),
+                t.elapsed().saturating_sub(read).as_millis()
             );
             Ok(Product {
                 follow,

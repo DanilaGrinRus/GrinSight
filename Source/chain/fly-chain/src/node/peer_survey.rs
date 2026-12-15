@@ -525,16 +525,17 @@ impl Node {
         let selected = self.survey_selection(target.as_ref(), now);
         let api = selected.filter(|_| !self.accept.peer_selected);
         let mut status = self.peer_survey.status(target.as_ref(), api, now);
+        let Some(fields) = status.as_object_mut() else { return status };
         #[cfg(feature = "lab-no-grin-api")]
-        { status["lab_marker"] = json!("GS_LAB_NO_GRIN_API_V1"); }
-        status["api_enabled"] = json!(self.accept.api_enabled());
-        status["tip_source"] = json!(selected.map(|_| if self.accept.peer_selected { "p2p" } else { "api" }));
-        status["time_source"] = json!(self.accept.confirmed_time(now, super::clock_ms()).map(|_| self.accept.independent_source.unwrap_or("api")));
-        status["nts_attempted"] = json!(self.independent.attempted);
-        status["nts_ok"] = json!(self.independent.nts_count);
-        status["https_ok"] = json!(self.independent.web_count);
-        status["signs"] = json!(self.accept.signs_note());
-        status["api_exact"] = json!(api.is_some() && self.accept.selected_exactly());
+        { fields.insert("lab_marker".into(), json!("GS_LAB_NO_GRIN_API_V1")); }
+        fields.insert("api_enabled".into(), json!(self.accept.api_enabled()));
+        fields.insert("tip_source".into(), json!(selected.map(|_| if self.accept.peer_selected { "p2p" } else { "api" })));
+        fields.insert("time_source".into(), json!(self.accept.confirmed_time(now, super::clock_ms()).map(|_| self.accept.independent_source.unwrap_or("api"))));
+        fields.insert("nts_attempted".into(), json!(self.independent.attempted));
+        fields.insert("nts_ok".into(), json!(self.independent.nts_count));
+        fields.insert("https_ok".into(), json!(self.independent.web_count));
+        fields.insert("signs".into(), json!(self.accept.signs_note()));
+        fields.insert("api_exact".into(), json!(api.is_some() && self.accept.selected_exactly()));
         status
     }
 }

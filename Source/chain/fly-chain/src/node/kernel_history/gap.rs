@@ -96,8 +96,9 @@ impl Frontier {
             .take(limit)
             .map(|(_, kernel)| *kernel)
             .collect::<Vec<_>>();
-        if !segment.leaf_iter().skip(skip).take(batch.len()).enumerate().all(|(i,(pos,_))|
-            pos==pmmr::insertion_to_pmmr_index(self.leaves+i as u64)) {
+        if !segment.leaf_iter().skip(skip).take(batch.len()).enumerate().all(|(i, (pos, _))| {
+            self.leaves.checked_add(i as u64).is_some_and(|leaf| pos == pmmr::insertion_to_pmmr_index(leaf))
+        }) {
             return Err(Stop::Invalid("m5_segment"));
         }
         self.apply_batch(archive, &batch, header_at)
@@ -105,7 +106,8 @@ impl Frontier {
 
     fn apply_batch(&self, archive:&BlockHeader, batch:&[TxKernel],
         mut header_at:impl FnMut(u64)->io::Result<Option<BlockHeader>>) -> Result<Self,Stop> {
-        if batch.is_empty() || batch.len()>BATCH || self.leaves+batch.len() as u64 > checked_count(archive)? {
+        let end = self.leaves.checked_add(batch.len() as u64).ok_or(Stop::Invalid("m5_size"))?;
+        if batch.is_empty() || batch.len() > BATCH || end > checked_count(archive)? {
             return Err(Stop::Invalid("m5_segment"));
         }
         TxKernel::batch_sig_verify(batch).map_err(|_| Stop::Invalid("m5_signature"))?;
