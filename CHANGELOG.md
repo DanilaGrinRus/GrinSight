@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.5.3A · Группы и мосты Tor
+
+Добавили текстовые группы и получение мостов WebTunnel. Способы подключения к Tor можно проверять по выбору.
+
+Added group text chats and WebTunnel bridge retrieval. Choose which Tor connection methods to test.
+
+[v0.5.3A](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.3A) · [b4a8c66](https://github.com/DanilaGrinRus/GrinSight/commit/b4a8c668938cc738ca72ee3ba1216bb128734054) · [v0.5.3 → v0.5.3A · 21 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.3...v0.5.3A) · [Подробности / Notes](Documents/RELEASE-0.5.3A.md)
+
 ## 0.5.3 · Первый запуск и синхронизация
 
 При первом запуске можно выбрать язык и подключения. Виден ход проверки цепи и время до готовности. Профилям можно давать имена.
