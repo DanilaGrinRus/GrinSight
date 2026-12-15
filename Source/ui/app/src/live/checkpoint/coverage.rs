@@ -12,6 +12,9 @@ pub(super) struct Coverage {
     reason: String,
     proof: Option<u64>,
     pair: Option<u64>,
+    history: Option<u64>,
+    history_failed: bool,
+    history_required: bool,
     verified: Option<u64>,
     kernels: Option<u64>,
     archive: Option<u64>,
@@ -38,7 +41,13 @@ impl Coverage {
             .get("gpu_point")
             .or_else(|| extra_policy.then_some(&missing))?;
         let kind = gpu.get("proof_kind").and_then(Value::as_str);
-        let mandatory = gpu.get("pair_required").and_then(Value::as_bool) == Some(true)
+        let history_required = gpu["kernel_history_required"].as_bool() == Some(true);
+        let history_error = !gpu["kernel_history_error"].is_null();
+        let history_present = !gpu["kernel_history_height"].is_null();
+        let mandatory = history_required
+            || history_error
+            || history_present
+            || gpu.get("pair_required").and_then(Value::as_bool) == Some(true)
             || matches!(kind, Some("m3_m5" | "awaiting_pair_overlap"));
         let m5 = gpu
             .get("m5")
@@ -46,6 +55,24 @@ impl Coverage {
         let phase = m5.get("phase").and_then(Value::as_str).unwrap_or_default();
         let required = mandatory || m5.get("required").and_then(Value::as_bool).unwrap_or(true);
         let pair = m5.get("height").and_then(Value::as_u64);
+        // H belongs to the active pair. A newly selected pair can be newer
+        // than the original M3 from which header synchronisation started.
+        let history = gpu["kernel_history_height"].as_u64().filter(|height| {
+            *height > 0
+                && !history_error
+                && gpu["pair_height"].as_u64() == Some(*height)
+                && pair == Some(*height)
+                && m5["required"].as_bool() == Some(true)
+                && gpu["pair_required"].as_bool() == Some(true)
+                && gpu["proof_kind"].as_str() == Some("m3_m5")
+                && !matches!(
+                    gpu["state"].as_str(),
+                    None | Some("error" | "absent" | "awaiting_overlap")
+                )
+                && gpu["selected_height"]
+                    .as_u64()
+                    .is_none_or(|tip| tip >= *height)
+        });
         if !required
             && !extra_policy
             && phase == "disabled"
@@ -88,6 +115,9 @@ impl Coverage {
                 .into(),
             proof: gpu.get("proof_height").and_then(Value::as_u64),
             pair,
+            history,
+            history_failed: history_error || (history_present && history.is_none()),
+            history_required,
             verified: m5.get("verified_height").and_then(Value::as_u64),
             kernels: m5.get("kernels").and_then(Value::as_u64),
             archive: m5.get("archive_height").and_then(Value::as_u64),
@@ -98,18 +128,28 @@ impl Coverage {
 
     pub(super) fn paired(&self) -> bool {
         self.ranges_ok
+            && !self.history_failed
+            && (!self.history_required || self.history.is_some())
             && (!self.native_required || self.native_ready)
             && self.current
             && self.bound
             && self.phase == "ready"
             && self.proof.is_some()
-            && self.proof == self.pair
+            && (self.history.is_some() || self.proof == self.pair)
             && self.verified.zip(self.pair).is_some_and(|(v, h)| v >= h)
             && self.verified == self.selected
             && self.sum_valid
             && self.sum == self.selected
             && self.carried == self.sum
             && self.kernels.is_some_and(|count| count != 0)
+    }
+
+    pub(super) fn legacy_export(&self, height: u64) -> bool {
+        self.history.is_none() && self.paired() && self.pair == Some(height) && self.proof == Some(height)
+    }
+
+    pub(super) fn history_export(&self) -> Option<u64> {
+        self.history.filter(|_| self.paired())
     }
 
     pub(super) fn covers(&self, tip: Option<u64>) -> bool {
@@ -219,6 +259,46 @@ impl Coverage {
             None => state.to_string(),
         };
         push("M5", value, tone);
+        if let Some(height) = self.history {
+            push(
+                "M5.1",
+                fill(
+                    tr(
+                        "Kernel root history verified through block {}",
+                        "История корней ядер проверена до блока {}",
+                    ),
+                    &[&spaced(height)],
+                ),
+                1,
+            );
+            if let Some(tip) = self.selected.filter(|tip| *tip > height) {
+                let checked = self.verified.filter(|v| *v >= height && *v <= tip);
+                push(
+                    tr("Blocks after M5.1", "Блоки после M5.1"),
+                    format!(
+                        "{} / {}",
+                        number(checked.map(|v| v.saturating_sub(height))),
+                        spaced(tip.saturating_sub(height))
+                    ),
+                    i32::from(checked == Some(tip)),
+                );
+            }
+        } else if self.history_failed {
+            push(
+                "M5.1",
+                tr(
+                    "Kernel root history not verified. Import the matching .gsz and .gsk51 files again.",
+                    "История корней ядер не проверена. Загрузите заново файлы .gsz и .gsk51 одной точки.",
+                ).into(),
+                2,
+            );
+        } else if self.history_required {
+            push(
+                "M5.1",
+                tr("Checking kernel history", "Проверяем историю ядер").into(),
+                0,
+            );
+        }
         if self.required || self.paired() {
             push(
                 tr("Kernels checked through", "Ядра проверены до"),

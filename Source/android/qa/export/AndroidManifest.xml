@@ -2,6 +2,11 @@
     package="org.grinsight.fly.exportqa" android:versionCode="1" android:versionName="1">
     <queries>
         <intent>
+            <action android:name="android.intent.action.OPEN_DOCUMENT" />
+            <category android:name="android.intent.category.OPENABLE" />
+            <data android:mimeType="*/*" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.CREATE_DOCUMENT" />
             <category android:name="android.intent.category.OPENABLE" />
             <data android:mimeType="*/*" />

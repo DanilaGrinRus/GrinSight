@@ -977,6 +977,9 @@ fn begin_lock(app: Option<&App>) -> Option<(u32, OpenMode)> {
 }
 
 fn end_session(app: Option<&App>) {
+    if let Some(app) = app {
+        checkpoint::imports::interrupt(app);
+    }
     crate::profile_settings::clear(app);
     SESSION.with(|s| *s.borrow_mut() = Arc::new(()));
     address_book::close();
@@ -2634,7 +2637,10 @@ impl Live {
                 #[cfg(target_os = "android")]
                 card_ui::poll_android(&app);
                 #[cfg(target_os = "android")]
+                checkpoint::imports::android::resume(&app);
+                #[cfg(target_os = "android")]
                 if let Some(word) = crate::export_android::take() {
+                    if checkpoint::imports::android::picked(&word) { return; }
                     if checkpoint::receipts::picked(&app, &word) { return; }
                     let Some(request) = with(|flow| flow.android_export.take()) else { return };
                     if word.starts_with("grinsight-network-") {

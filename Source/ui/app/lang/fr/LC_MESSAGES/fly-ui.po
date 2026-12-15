@@ -9841,3 +9841,55 @@ msgstr "Vérifié au bloc"
 #. runtime
 msgid "Waiting for range proofs"
 msgstr "En attente des preuves de plage"
+
+msgid "Save M3 and M5.1 as two files"
+msgstr "Enregistrer M3 et M5.1 dans deux fichiers"
+
+msgid "Choose M3 and M5.1 files (.gsz and .gsk51)"
+msgstr "Choisir les fichiers M3 et M5.1 (.gsz et .gsk51)"
+
+msgid "Two files selected. After import this profile will require M5.1. An older pair alone will no longer work."
+msgstr "Deux fichiers sélectionnés. Après l’import, ce profil exigera M5.1. Une ancienne paire seule ne suffira plus."
+
+msgid "Verify and import M5.1"
+msgstr "Vérifier et importer M5.1"
+
+#. runtime
+msgid "Could not open the file picker."
+msgstr "Impossible d’ouvrir le sélecteur de fichiers."
+
+#. runtime
+msgid "Import cancelled."
+msgstr "Import annulé."
+
+#. runtime
+msgid "M5.1 imported at block {}. Check synchronisation separately."
+msgstr "M5.1 importée au bloc {}. Vérifiez la synchronisation séparément."
+
+#. runtime
+msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
+msgstr "Historique des racines des noyaux non vérifié. Réimportez les fichiers .gsz et .gsk51 correspondants."
+
+#. runtime
+msgid "Kernel root history verified through block {}"
+msgstr "Historique des racines des noyaux vérifié jusqu’au bloc {}"
+
+#. runtime
+msgid "Only M3 was saved. M5.1 was not saved."
+msgstr "Seule M3 a été enregistrée. M5.1 n’a pas été enregistrée."
+
+#. runtime
+msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
+msgstr "Choisissez deux fichiers lisibles du même point de contrôle, un .gsz et un .gsk51."
+
+#. runtime
+msgid "Blocks after M5.1"
+msgstr "Blocs après M5.1"
+
+#. runtime
+msgid "Select one .gsz and one .gsk51 file"
+msgstr "Sélectionnez un fichier .gsz et un fichier .gsk51"
+
+#. runtime
+msgid "M5.1 import not confirmed. Check the active checkpoint and free space before trying again."
+msgstr "Import M5.1 non confirmé. Vérifiez le point de contrôle actif et l’espace disponible avant de réessayer."

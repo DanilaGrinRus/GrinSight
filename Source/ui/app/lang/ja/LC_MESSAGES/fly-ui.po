@@ -9841,3 +9841,55 @@ msgstr "検証済みブロック"
 #. runtime
 msgid "Waiting for range proofs"
 msgstr "範囲証明を待機中"
+
+msgid "Save M3 and M5.1 as two files"
+msgstr "M3 と M5.1 を 2 ファイルに保存"
+
+msgid "Choose M3 and M5.1 files (.gsz and .gsk51)"
+msgstr "M3 と M5.1 のファイルを選択（.gsz と .gsk51）"
+
+msgid "Two files selected. After import this profile will require M5.1. An older pair alone will no longer work."
+msgstr "2 ファイルを選択しました。インポート後はこのプロファイルに M5.1 が必須となり、古いペアだけでは動作しません。"
+
+msgid "Verify and import M5.1"
+msgstr "M5.1 を検証してインポート"
+
+#. runtime
+msgid "Could not open the file picker."
+msgstr "ファイル選択画面を開けませんでした。"
+
+#. runtime
+msgid "Import cancelled."
+msgstr "インポートをキャンセルしました。"
+
+#. runtime
+msgid "M5.1 imported at block {}. Check synchronisation separately."
+msgstr "ブロック {} の M5.1 をインポートしました。同期状況は別途確認してください。"
+
+#. runtime
+msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
+msgstr "カーネルルートの履歴が未検証です。対応する .gsz と .gsk51 を再度インポートしてください。"
+
+#. runtime
+msgid "Kernel root history verified through block {}"
+msgstr "ブロック {} までのカーネルルートの履歴を検証済み"
+
+#. runtime
+msgid "Only M3 was saved. M5.1 was not saved."
+msgstr "M3 のみ保存されました。M5.1 は保存されていません。"
+
+#. runtime
+msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
+msgstr "同じチェックポイントの読み取り可能な .gsz と .gsk51 を 1 つずつ選択してください。"
+
+#. runtime
+msgid "Blocks after M5.1"
+msgstr "M5.1 以降のブロック"
+
+#. runtime
+msgid "Select one .gsz and one .gsk51 file"
+msgstr ".gsz と .gsk51 を 1 つずつ選択"
+
+#. runtime
+msgid "M5.1 import not confirmed. Check the active checkpoint and free space before trying again."
+msgstr "M5.1 のインポートを確認できませんでした。現在のチェックポイントと空き容量を確認してから再試行してください。"

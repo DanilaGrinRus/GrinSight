@@ -9841,3 +9841,55 @@ msgstr "Geprüft bei Block"
 #. runtime
 msgid "Waiting for range proofs"
 msgstr "Warten auf Bereichsnachweise"
+
+msgid "Save M3 and M5.1 as two files"
+msgstr "M3 und M5.1 in zwei Dateien speichern"
+
+msgid "Choose M3 and M5.1 files (.gsz and .gsk51)"
+msgstr "M3- und M5.1-Dateien wählen (.gsz und .gsk51)"
+
+msgid "Two files selected. After import this profile will require M5.1. An older pair alone will no longer work."
+msgstr "Zwei Dateien ausgewählt. Nach dem Import benötigt dieses Profil M5.1. Ein älteres Dateipaar allein reicht dann nicht mehr aus."
+
+msgid "Verify and import M5.1"
+msgstr "M5.1 prüfen und importieren"
+
+#. runtime
+msgid "Could not open the file picker."
+msgstr "Dateiauswahl konnte nicht geöffnet werden."
+
+#. runtime
+msgid "Import cancelled."
+msgstr "Import abgebrochen."
+
+#. runtime
+msgid "M5.1 imported at block {}. Check synchronisation separately."
+msgstr "M5.1 für Block {} importiert. Synchronisierung separat prüfen."
+
+#. runtime
+msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
+msgstr "Verlauf der Kernel-Wurzeln nicht verifiziert. Zusammengehörige .gsz- und .gsk51-Dateien erneut importieren."
+
+#. runtime
+msgid "Kernel root history verified through block {}"
+msgstr "Verlauf der Kernel-Wurzeln bis Block {} verifiziert"
+
+#. runtime
+msgid "Only M3 was saved. M5.1 was not saved."
+msgstr "Nur M3 wurde gespeichert. M5.1 wurde nicht gespeichert."
+
+#. runtime
+msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
+msgstr "Je eine lesbare .gsz- und .gsk51-Datei desselben Prüfpunkts auswählen."
+
+#. runtime
+msgid "Blocks after M5.1"
+msgstr "Blöcke nach M5.1"
+
+#. runtime
+msgid "Select one .gsz and one .gsk51 file"
+msgstr "Je eine .gsz- und .gsk51-Datei auswählen"
+
+#. runtime
+msgid "M5.1 import not confirmed. Check the active checkpoint and free space before trying again."
+msgstr "Import von M5.1 nicht bestätigt. Vor dem nächsten Versuch aktiven Prüfpunkt und freien Speicherplatz prüfen."

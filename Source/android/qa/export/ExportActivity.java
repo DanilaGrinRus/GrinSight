@@ -10,12 +10,14 @@ public final class ExportActivity extends Activity {
     volatile int request;
     volatile String picker;
     volatile Intent document;
+    volatile boolean selectingPair;
     volatile boolean hold;
     private FileExports exports;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        exports = new FileExports(this);
+        // Exercise the Android 8/9 two-step save flow even on API 29+.
+        exports = new FileExports(this, false);
         exports.start(saved);
     }
 
@@ -47,7 +49,10 @@ public final class ExportActivity extends Activity {
     }
 
     @Override public void startActivityForResult(Intent intent, int id) {
-        if (Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction())) {
+        if (Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction())
+                || Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction())) {
+            selectingPair = Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction())
+                    && intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false);
             picker = intent.getComponent().getPackageName();
             request = id;
             // Only for deterministic late callbacks while testing recreation.

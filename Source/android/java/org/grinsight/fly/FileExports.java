@@ -1,6 +1,7 @@
 package org.grinsight.fly;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
@@ -12,17 +13,21 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.FileObserver;
 import android.os.Process;
 import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.List;
 
@@ -40,11 +45,18 @@ final class FileExports {
     private static final String ASK = "export-request";
     private static final String RESULT = "export-result";
     private static final long MAX_BYTES = 2L * 1024 * 1024;
+    // Match the verifier's public container sizes. Do not raise the cap for
+    // cards, QR images, logs, or an unrecognised extension.
+    private static final long MAX_GSZ = 2_163_106L;
+    private static final long MAX_GSKPOINT = 2_099_471L;
+    private static final long MAX_GSK51 = 4_194_812L;
 
     private final Activity activity;
     private final File files;
+    private final boolean useReceiptDownloads;
     private FileObserver observer;
     private byte[] pending;
+    private Path importFolder;
     private int request;
     // One private slot per app. Only the main looper changes its owner.
     // A Downloads worker survives recreation; a picker's snapshot does not.
@@ -60,8 +72,14 @@ final class FileExports {
     }
 
     FileExports(Activity activity) {
+        this(activity, true);
+    }
+
+    // The older document-picker path can also run on newer Android releases.
+    FileExports(Activity activity, boolean preferDownloads) {
         this.activity = activity;
         files = activity.getFilesDir();
+        useReceiptDownloads = preferDownloads && Build.VERSION.SDK_INT >= 29;
     }
 
     void save(Bundle state) {
@@ -101,6 +119,7 @@ final class FileExports {
         if (pending == null) return;
         Arrays.fill(pending, (byte) 0);
         pending = null;
+        importFolder = null;
         if (request == activePicker) {
             activePicker = 0;
             finish("failed");
@@ -138,20 +157,24 @@ final class FileExports {
             }
             return;
         }
+        boolean importing = lines.size() == 2
+                && lines.get(0).matches("m51-[A-Za-z0-9]{12}")
+                && lines.get(1).equals("application/x-grinsight-m51");
         boolean receipt = lines.size() == 2
-                && lines.get(0).matches("GrinSight-(Mainnet|Testnet)-[1-9][0-9]{0,19}\\.(gsz|gskpoint)")
+                && lines.get(0).matches("GrinSight-(Mainnet|Testnet)-[1-9][0-9]{0,19}\\.(gsz|gskpoint|gsk51)")
                 && lines.get(1).equals("application/octet-stream");
-        if (!receipt && (lines.size() != 2 || !lines.get(0).matches("[a-z0-9-]{1,40}\\.(txt|png)")
+        if (!receipt && !importing && (lines.size() != 2 || !lines.get(0).matches("[a-z0-9-]{1,40}\\.(txt|png)")
                 || !lines.get(1).matches("text/plain|image/png"))) {
             finish("failed");
             return;
         }
-        if ((receipt && Build.VERSION.SDK_INT >= 29)
+        long limit = receipt ? receiptLimit(lines.get(0)) : MAX_BYTES;
+        if ((receipt && useReceiptDownloads)
                 || LogDownload.applies(Build.VERSION.SDK_INT, lines.get(0), lines.get(1))) {
             // Only a requested diagnostic or a public receipt goes to Downloads.
             // Cards, books and QR pictures always use the system picker.
             final byte[] payload;
-            try { payload = snapshot(); }
+            try { payload = snapshot(limit); }
             catch (IOException | SecurityException failed) { finish("failed"); return; }
             writeAsync(payload, () -> {
                 String name = receipt ? lines.get(0) : "grinsight-network-" + System.currentTimeMillis() + ".txt";
@@ -161,10 +184,16 @@ final class FileExports {
             });
             return;
         }
-        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        Intent create = new Intent(importing ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT);
         create.addCategory(Intent.CATEGORY_OPENABLE);
-        create.setType(lines.get(1));
-        create.putExtra(Intent.EXTRA_TITLE, lines.get(0));
+        if (importing) {
+            create.setType("*/*");
+            create.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            create.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } else {
+            create.setType(lines.get(1));
+            create.putExtra(Intent.EXTRA_TITLE, lines.get(0));
+        }
         PackageManager packages = activity.getPackageManager();
         List<ResolveInfo> pickers = packages.queryIntentActivities(
                 create, PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY);
@@ -172,28 +201,34 @@ final class FileExports {
         ResolveInfo picker = pickers.get(0);
         create.setComponent(new ComponentName(picker.activityInfo.packageName, picker.activityInfo.name));
         try {
-            pending = snapshot();
+            importFolder = importing ? slot(lines.get(0)) : null;
+            pending = importing ? new byte[0] : snapshot(limit);
             request = activePicker = nextRequest++;
             activity.startActivityForResult(create, request);
         } catch (IOException | RuntimeException unavailable) {
             activePicker = 0;
             if (pending != null) Arrays.fill(pending, (byte) 0);
             pending = null;
+            importFolder = null;
             finish("failed");
         }
     }
 
-    private byte[] snapshot() throws IOException {
-        try (java.io.InputStream source = Files.newInputStream(slot(CONTENT));
-             java.io.ByteArrayOutputStream snapshot = new java.io.ByteArrayOutputStream()) {
-            byte[] chunk = new byte[8192];
-            int count;
-            while ((count = source.read(chunk)) != -1) {
-                if (snapshot.size() + count > MAX_BYTES) throw new IOException("oversize export");
-                snapshot.write(chunk, 0, count);
-            }
-            if (snapshot.size() == 0) throw new IOException("empty export");
-            return snapshot.toByteArray();
+    private static long receiptLimit(String name) {
+        if (name.endsWith(".gsz")) return MAX_GSZ;
+        if (name.endsWith(".gskpoint")) return MAX_GSKPOINT;
+        if (name.endsWith(".gsk51")) return MAX_GSK51;
+        return 0;
+    }
+
+    private byte[] snapshot(long limit) throws IOException {
+        long size = Files.size(slot(CONTENT));
+        if (size <= 0 || size > limit) throw new IOException("invalid export size");
+        try (java.io.DataInputStream source = new java.io.DataInputStream(Files.newInputStream(slot(CONTENT)))) {
+            byte[] snapshot = new byte[(int) size];
+            source.readFully(snapshot);
+            if (source.read() != -1) throw new IOException("changed export size");
+            return snapshot;
         }
     }
 
@@ -226,6 +261,16 @@ final class FileExports {
         activePicker = 0;
         byte[] bytes = pending;
         pending = null;
+        if (importFolder != null) {
+            Path folder = importFolder;
+            importFolder = null;
+            if (code != Activity.RESULT_OK || data == null) {
+                finish("cancelled");
+            } else {
+                writeAsync(bytes, () -> readPair(folder, data));
+            }
+            return;
+        }
         Uri place = code == Activity.RESULT_OK && data != null ? data.getData() : null;
         if (place == null) {
             Arrays.fill(bytes, (byte) 0);
@@ -240,6 +285,50 @@ final class FileExports {
             }
             return "saved";
         });
+    }
+
+    // Only the two public documents explicitly selected by the user. Neither
+    // provider paths nor display names become destinations. The Rust owner
+    // drops the whole fresh directory on failure, cancellation or completion.
+    private String readPair(Path folder, Intent data) throws IOException {
+        ClipData clip = data.getClipData();
+        if (clip == null || clip.getItemCount() != 2
+                || !Files.isDirectory(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                || (data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) return "failed";
+        int kinds = 0;
+        ContentResolver resolver = activity.getContentResolver();
+        for (int i = 0; i < 2; i++) {
+            Uri uri = clip.getItemAt(i).getUri();
+            if (!mayAccess(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)) return "failed";
+            String extension;
+            try (Cursor cursor = resolver.query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (cursor == null || !cursor.moveToFirst()) return "failed";
+                String name = cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME));
+                if (name == null || name.length() > 512) return "failed";
+                name = name.toLowerCase(java.util.Locale.ROOT);
+                if (name.endsWith(".gsz")) extension = ".gsz";
+                else if (name.endsWith(".gsk51")) extension = ".gsk51";
+                else return "failed";
+            }
+            int kind = extension.equals(".gsz") ? 1 : 2;
+            if ((kinds & kind) != 0) return "failed";
+            kinds |= kind;
+            long remaining = receiptLimit(extension);
+            try (InputStream source = resolver.openInputStream(uri);
+                 OutputStream target = Files.newOutputStream(folder.resolve("point" + extension),
+                         StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW)) {
+                if (source == null) return "failed";
+                byte[] chunk = new byte[8192];
+                int count;
+                while ((count = source.read(chunk)) != -1) {
+                    if (count <= 0 || count > remaining) return "failed";
+                    target.write(chunk, 0, count);
+                    remaining -= count;
+                }
+                if (remaining == receiptLimit(extension)) return "failed";
+            }
+        }
+        return kinds == 3 ? "selected" : "failed";
     }
 
     // A document provider can wait for a remote disk even on close. Keep the
@@ -264,8 +353,11 @@ final class FileExports {
 
     private boolean mayWrite(Intent data, Uri place) {
         int grant = Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-        if (!ContentResolver.SCHEME_CONTENT.equals(place.getScheme()) || place.getAuthority() == null
-                || (data.getFlags() & grant) == 0
+        return (data.getFlags() & grant) != 0 && mayAccess(place, grant);
+    }
+
+    private boolean mayAccess(Uri place, int grant) {
+        if (place == null || !ContentResolver.SCHEME_CONTENT.equals(place.getScheme()) || place.getAuthority() == null
                 || activity.checkUriPermission(place, Process.myPid(), Process.myUid(), grant)
                         != PackageManager.PERMISSION_GRANTED) return false;
         ProviderInfo provider = activity.getPackageManager().resolveContentProvider(place.getAuthority(), 0);

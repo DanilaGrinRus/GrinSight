@@ -9841,3 +9841,55 @@ msgstr "已验证至区块"
 #. runtime
 msgid "Waiting for range proofs"
 msgstr "正在等待范围证明"
+
+msgid "Save M3 and M5.1 as two files"
+msgstr "将 M3 和 M5.1 保存为两个文件"
+
+msgid "Choose M3 and M5.1 files (.gsz and .gsk51)"
+msgstr "选择 M3 和 M5.1 文件（.gsz 和 .gsk51）"
+
+msgid "Two files selected. After import this profile will require M5.1. An older pair alone will no longer work."
+msgstr "已选择两个文件。导入后此配置将要求 M5.1，仅使用旧版文件对将无法运行。"
+
+msgid "Verify and import M5.1"
+msgstr "验证并导入 M5.1"
+
+#. runtime
+msgid "Could not open the file picker."
+msgstr "无法打开文件选择器。"
+
+#. runtime
+msgid "Import cancelled."
+msgstr "已取消导入。"
+
+#. runtime
+msgid "M5.1 imported at block {}. Check synchronisation separately."
+msgstr "已导入区块 {} 的 M5.1。请另行检查同步状态。"
+
+#. runtime
+msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
+msgstr "未验证内核根历史。请重新导入相匹配的 .gsz 和 .gsk51 文件。"
+
+#. runtime
+msgid "Kernel root history verified through block {}"
+msgstr "内核根历史已验证至区块 {}"
+
+#. runtime
+msgid "Only M3 was saved. M5.1 was not saved."
+msgstr "仅保存了 M3。未保存 M5.1。"
+
+#. runtime
+msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
+msgstr "请选择同一检查点中可读取的 .gsz 和 .gsk51 文件各一个。"
+
+#. runtime
+msgid "Blocks after M5.1"
+msgstr "M5.1 之后的区块"
+
+#. runtime
+msgid "Select one .gsz and one .gsk51 file"
+msgstr "请选择 .gsz 和 .gsk51 文件各一个"
+
+#. runtime
+msgid "M5.1 import not confirmed. Check the active checkpoint and free space before trying again."
+msgstr "M5.1 导入未确认。请检查当前检查点和可用空间后重试。"

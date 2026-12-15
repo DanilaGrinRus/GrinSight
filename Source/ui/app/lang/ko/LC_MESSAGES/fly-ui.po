@@ -9841,3 +9841,55 @@ msgstr "검증 완료 블록"
 #. runtime
 msgid "Waiting for range proofs"
 msgstr "범위 증명 대기 중"
+
+msgid "Save M3 and M5.1 as two files"
+msgstr "M3 및 M5.1을 두 파일로 저장"
+
+msgid "Choose M3 and M5.1 files (.gsz and .gsk51)"
+msgstr "M3 및 M5.1 파일 선택 (.gsz 및 .gsk51)"
+
+msgid "Two files selected. After import this profile will require M5.1. An older pair alone will no longer work."
+msgstr "파일 두 개를 선택했습니다. 가져온 후 이 프로필에는 M5.1이 필요하며 이전 파일 쌍만으로는 작동하지 않습니다."
+
+msgid "Verify and import M5.1"
+msgstr "M5.1 검증 및 가져오기"
+
+#. runtime
+msgid "Could not open the file picker."
+msgstr "파일 선택기를 열 수 없습니다."
+
+#. runtime
+msgid "Import cancelled."
+msgstr "가져오기가 취소되었습니다."
+
+#. runtime
+msgid "M5.1 imported at block {}. Check synchronisation separately."
+msgstr "블록 {}의 M5.1을 가져왔습니다. 동기화 상태는 별도로 확인하세요."
+
+#. runtime
+msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
+msgstr "커널 루트 기록이 검증되지 않았습니다. 일치하는 .gsz 및 .gsk51 파일을 다시 가져오세요."
+
+#. runtime
+msgid "Kernel root history verified through block {}"
+msgstr "블록 {}까지 커널 루트 기록 검증 완료"
+
+#. runtime
+msgid "Only M3 was saved. M5.1 was not saved."
+msgstr "M3만 저장되었습니다. M5.1은 저장되지 않았습니다."
+
+#. runtime
+msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
+msgstr "같은 체크포인트에서 읽을 수 있는 .gsz 및 .gsk51 파일을 하나씩 선택하세요."
+
+#. runtime
+msgid "Blocks after M5.1"
+msgstr "M5.1 이후 블록"
+
+#. runtime
+msgid "Select one .gsz and one .gsk51 file"
+msgstr ".gsz 및 .gsk51 파일을 하나씩 선택하세요"
+
+#. runtime
+msgid "M5.1 import not confirmed. Check the active checkpoint and free space before trying again."
+msgstr "M5.1 가져오기가 확인되지 않았습니다. 활성 체크포인트와 여유 공간을 확인한 후 다시 시도하세요."

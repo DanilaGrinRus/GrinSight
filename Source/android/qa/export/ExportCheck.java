@@ -3,6 +3,7 @@ package org.grinsight.fly;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.ClipData;
 import android.app.UiAutomation;
 import android.content.ContentResolver;
 import android.content.ContentUris;
@@ -77,11 +78,12 @@ public final class ExportCheck extends Instrumentation {
                 expect("cancelled");
                 stage = "repeat log exports";
                 for (int i = 0; i < 2; i++) log("diagnostic-" + i);
+                checkPair(restored);
                 runOnMainSync(restored::finish);
             } finally {
                 require(DocumentsContract.deleteDocument(resolver, target));
             }
-            report.putString("export_check", "PASS saved recreate stale cancel logs=2");
+            report.putString("export_check", "PASS saved recreate stale cancel logs=2 M51 two_saves second_cancel pick_pair duplicate wrong_count cancel");
             finish(Activity.RESULT_OK, report);
         } catch (Throwable failure) {
             report.putString("export_check", "FAIL " + stage + " " + failure.getClass().getSimpleName());
@@ -116,12 +118,98 @@ public final class ExportCheck extends Instrumentation {
     }
 
     private void submit(String name, String text) throws Exception {
+        submit(name, text, "text/plain");
+    }
+
+    private void submit(String name, String text, String mime) throws Exception {
         for (String slot : new String[]{"export-content", "export-request", "export-result"}) {
             require(!Files.exists(files.resolve(slot)));
         }
         Files.write(files.resolve("export-content"), text.getBytes(StandardCharsets.US_ASCII));
-        Path request = Files.write(files.resolve("request.tmp"), (name + "\ntext/plain\n").getBytes(StandardCharsets.US_ASCII));
+        Path request = Files.write(files.resolve("request.tmp"), (name + "\n" + mime + "\n").getBytes(StandardCharsets.US_ASCII));
         Files.move(request, files.resolve("export-request"), StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    private Uri saveReceipt(ExportActivity activity, String name, String contents, boolean cancel) throws Exception {
+        activity.hold = false;
+        activity.document = null;
+        int previous = activity.request;
+        submit(name, contents, "application/octet-stream");
+        waitFor(() -> activity.request != previous);
+        if (cancel) {
+            waitFor(() -> {
+                AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+                return root != null && activity.picker.contentEquals(String.valueOf(root.getPackageName()));
+            });
+            require(automation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK));
+            expect("cancelled");
+            require(activity.document == null);
+            return null;
+        }
+        waitFor(() -> clickSave(automation.getRootInActiveWindow(), activity.picker));
+        expect("saved");
+        require(activity.document != null && activity.document.getData() != null);
+        return activity.document.getData();
+    }
+
+    private void select(ExportActivity activity, String expected, Uri... documents) throws Exception {
+        // Reuse the actual grants from DocumentsUI. Intercept only the choice
+        // so that order, duplicates and cancellation are deterministic.
+        activity.hold = true;
+        int previous = activity.request;
+        Path folder = Files.createTempDirectory(files, "qa-");
+        String request = "m51-" + UUID.randomUUID().toString().substring(0, 8) + "pick";
+        Path staging = Files.move(folder, files.resolve(request));
+        try {
+            submit(request, "pick", "application/x-grinsight-m51");
+            waitFor(() -> activity.request != previous);
+            require(activity.selectingPair);
+            Intent result = new Intent().addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (documents.length > 0) {
+                ClipData clip = ClipData.newRawUri("qa", documents[0]);
+                for (int i = 1; i < documents.length; i++) clip.addItem(new ClipData.Item(documents[i]));
+                result.setClipData(clip);
+            }
+            runOnMainSync(() -> activity.onActivityResult(activity.request,
+                    documents.length == 0 ? Activity.RESULT_CANCELED : Activity.RESULT_OK, result));
+            expect(expected);
+            if ("selected".equals(expected)) {
+                require(read(request + "/point.gsz").equals("headers"));
+                require(read(request + "/point.gsk51").equals("history"));
+            }
+        } finally {
+            Files.deleteIfExists(staging.resolve("point.gsz"));
+            Files.deleteIfExists(staging.resolve("point.gsk51"));
+            Files.deleteIfExists(staging);
+        }
+    }
+
+    private void checkPair(ExportActivity activity) throws Exception {
+        String stem = "GrinSight-Mainnet-4" + System.currentTimeMillis();
+        stage = "M51 real first save";
+        Uri m3 = saveReceipt(activity, stem + ".gsz", "headers", false);
+        try {
+            stage = "M51 cancel second save";
+            saveReceipt(activity, stem + ".gsk51", "history", true);
+            verify(m3, "headers");
+            stage = "M51 repeat second save";
+            Uri m51 = saveReceipt(activity, stem + ".gsk51", "history", false);
+            try {
+                verify(m51, "history");
+                stage = "M51 cancelled selection";
+                select(activity, "cancelled");
+                stage = "M51 missing second file";
+                select(activity, "failed", m3);
+                stage = "M51 duplicate extension";
+                select(activity, "failed", m3, m3);
+                stage = "M51 reverse selection";
+                select(activity, "selected", m51, m3);
+            } finally {
+                require(DocumentsContract.deleteDocument(resolver, m51));
+            }
+        } finally {
+            require(DocumentsContract.deleteDocument(resolver, m3));
+        }
     }
 
     private int ask(ExportActivity activity, String name, String text) throws Exception {

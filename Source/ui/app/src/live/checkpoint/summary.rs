@@ -292,7 +292,12 @@ impl Summary {
     }
 
     fn can_export_pair(&self) -> bool {
-        self.receipt.is_some() && self.coverage.as_ref().is_some_and(coverage::Coverage::paired)
+        self.receipt.zip(self.coverage.as_ref()).is_some_and(|(height, info)| info.legacy_export(height))
+    }
+
+    fn history_export(&self) -> Option<u64> {
+        self.receipt?;
+        self.coverage.as_ref()?.history_export()
     }
 
     pub(crate) fn rows(&self) -> Vec<crate::sync::Row> {
@@ -359,6 +364,7 @@ impl Summary {
 pub(crate) fn show_status(app: &App, info: &Summary) {
     app.set_zerorisk_height(info.receipt.map(|height| height.to_string()).unwrap_or_default().into());
     app.set_zerorisk_pair(info.can_export_pair());
+    app.set_zerorisk_history(info.history_export().map(|h| h.to_string()).unwrap_or_default().into());
     app.set_checkpoint_has_waypoint(info.waypoint.is_some());
     app.set_checkpoint_can_decline(matches!(info.transfer.as_str(), "preparing" | "retry"));
     app.set_checkpoint_can_retry(info.transfer == "retry");
@@ -378,6 +384,97 @@ mod tests {
     use super::*;
 
     #[test]
+    fn m51_sheet_shows_verified_history_and_independent_sync_status_in_both_languages() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        const NAME: &str = "live::checkpoint::summary::tests::m51_sheet_shows_verified_history_and_independent_sync_status_in_both_languages";
+        // Slint and Rust locale are process-wide. Isolate this rendering
+        // test from readers of the default English language.
+        const CHILD: &str = "GRINSIGHT_M51_RENDER_TEST";
+        if std::env::var_os(CHILD).is_none() {
+            let run = std::process::Command::new(std::env::current_exe()?)
+                .args(["--exact", NAME, "--nocapture"]).env(CHILD, "1").output()?;
+            assert!(run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+                "{} {}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+            return Ok(());
+        }
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+        let app = App::new()?;
+        let status = json!({"height":4149868,"export_kind":"gspoint",
+            "gpu_point":{"state":"current","proof_height":4149868,"selected_height":4149869,
+                "proof_kind":"m3_m5","pair_required":true,"pair_height":4149868,
+                "kernel_history_required":true,"kernel_history_height":4149868,"kernel_history_error":null,
+                "m5":{"required":true,"height":4149868,"phase":"ready","verified_height":4149869,
+                    "kernels":6487075,"archive_height":4146480,"excess_height":4149868,
+                    "sum_height":4149869,"carried_excess_height":4149869,
+                    "sum_status":"verified","sum_hash":"a".repeat(64),"selected_hash":"a".repeat(64)}},
+            "ranges":{"required":true,"ready":true,"receipt_height":4149868}});
+        let summary = Summary::read(&status);
+        assert_eq!(summary.history_export(), Some(4149868));
+        assert!(!summary.can_export_pair());
+        app.set_live(true);
+        app.set_page(1);
+        app.set_zerorisk_import(true);
+        app.set_sheet(15);
+        app.show()?;
+        window.set_size(slint::PhysicalSize::new(870, 1040));
+        for lang in ["en","ru"] {
+            crate::set_language(&app, lang);
+            show_status(&app, &summary);
+            let rows = summary.rows();
+            let label = if lang == "ru" { "История корней ядер проверена до блока 4 149 868" }
+                else { "Kernel root history verified through block 4 149 868" };
+            assert!(rows.iter().any(|row| row.label == "M5.1" && row.value == label));
+            assert!(rows.iter().any(|row| row.value == "1 / 1"));
+            app.set_sync_rows(model(rows.into_iter().map(|row| crate::ui::SyncRow {
+                label: row.label.into(), value: row.value.into(), tone: row.tone,
+            }).collect()));
+            assert!(!app.get_verified_good());
+            if let Some(dir) = std::env::var_os("GRINSIGHT_M51_SHOTS") {
+                crate::snapshot::draw(&window, &Path::new(&dir).join(format!("m51-fixture-{lang}.bmp")))?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn m51_follows_the_active_pair_and_reports_the_tail_separately() {
+        let mut status = json!({"height":100,"export_kind":"gspoint",
+            "gpu_point":{"state":"current","proof_height":100,"selected_height":130,
+                "proof_kind":"m3_m5","pair_required":true,"pair_height":120,
+                "kernel_history_required":true,"kernel_history_height":120,"kernel_history_error":null,
+                "m5":{"required":true,"height":120,"phase":"checking","verified_height":123,
+                    "kernels":400,"sum_height":130,"carried_excess_height":130,
+                    "sum_status":"verified","sum_hash":"a".repeat(64),"selected_hash":"a".repeat(64)}}});
+        let partial = Summary::read(&status);
+        assert!(!partial.kernels_cover(Some(130)));
+        assert!(partial.history_export().is_none());
+        assert!(partial.rows().iter().any(|r| r.label == "M5.1" && r.value.ends_with("120")));
+        assert!(partial.rows().iter().any(|r| r.value == "3 / 10"));
+        status["gpu_point"]["m5"]["phase"] = json!("ready");
+        status["gpu_point"]["m5"]["verified_height"] = json!(130);
+        let ready = Summary::read(&status);
+        assert!(ready.kernels_cover(Some(130)));
+        assert_eq!(ready.history_export(), Some(120));
+        assert!(!ready.can_export_pair());
+        for (key,value) in [("kernel_history_height", Value::Null), ("kernel_history_height", json!(100)),
+            ("pair_height", json!(110)), ("kernel_history_error", json!("private diagnostic")),
+            ("proof_kind", json!("awaiting_pair_overlap"))] {
+            let mut bad = status.clone();
+            bad["gpu_point"][key] = value;
+            let model = Summary::read(&bad);
+            assert!(!model.kernels_cover(Some(130)));
+            assert!(model.history_export().is_none());
+            assert!(!model.rows().iter().any(|r| r.value.contains("private diagnostic")));
+        }
+        status["gpu_point"] = json!({"state":"error","kernel_history_required":true,
+            "kernel_history_height":null,"kernel_history_error":"history_required"});
+        let blocked = Summary::read(&status);
+        assert!(!blocked.kernels_cover(Some(130)));
+        assert!(blocked.rows().iter().any(|r| r.label == "M5.1" && r.value.contains(".gsk51")));
+    }
+
+    #[test]
     fn m5_displays_receipt_archive_tip_and_excess_independently() {
         let mut status = json!({"height":4149868, "created":null, "export_kind":"gspoint",
             "gpu_point":{"state":"current","proof_height":4149868,"selected_height":4149869,
@@ -387,6 +484,8 @@ mod tests {
                       "sum_hash":"a".repeat(64),"selected_hash":"a".repeat(64)}}});
         let model = Summary::read(&status);
         assert!(model.can_export_pair());
+        assert!(model.history_export().is_none());
+        assert!(!model.rows().iter().any(|r| r.label == "M5.1"));
         assert!(model.kernels_cover(Some(4149869)));
         let rows = model.rows();
         for (label, value) in [

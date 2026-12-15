@@ -4,16 +4,17 @@
 use super::*;
 
 mod coverage;
+pub(super) mod imports;
 pub(super) mod receipts;
 mod summary;
 pub(crate) use summary::{show_status, Summary};
 use summary::Kind;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Action { Export = 2 }
+enum Action { Import = 1, Export = 2 }
 
 #[cfg(windows)]
-fn pick(action: Action, suggested_name: &str) -> Result<Option<String>, ()> {
+fn pick_json(action: Action, suggested_name: &str) -> Result<Vec<u8>, ()> {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
     let system = std::env::var_os("SystemRoot").ok_or(())?;
@@ -23,15 +24,16 @@ fn pick(action: Action, suggested_name: &str) -> Result<Option<String>, ()> {
     let output = Command::new(shell)
         .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-Command",
             include_str!("pick-checkpoint.ps1")])
-        .env("GRINSIGHT_CHECKPOINT_ACTION", match action { Action::Export => "save" })
+        .env("GRINSIGHT_CHECKPOINT_ACTION", match action { Action::Export => "save", Action::Import => "pair" })
         .env("GRINSIGHT_POINT_FILENAME", suggested_name)
         .env("GRINSIGHT_POINT_TITLE", match action {
             Action::Export => tr("Save checkpoint to a new .gshp file", "Сохранить точку в новый файл .gshp"),
+            Action::Import => tr("Select one .gsz and one .gsk51 file", "Выберите один файл .gsz и один .gsk51"),
         })
         .creation_flags(0x08000000)
         .output().map_err(|_| ())?;
     if !output.status.success() { return Err(()); }
-    serde_json::from_slice(&output.stdout).map_err(|_| ())
+    Ok(output.stdout)
 }
 
 #[cfg(any(windows, test))]
@@ -121,6 +123,7 @@ fn finish_export(app: &App, result: ExportOutcome) {
 }
 
 pub(super) fn interrupt_export(app: &App) {
+    imports::interrupt(app);
     if app.get_checkpoint_file_action() == Action::Export as i32 {
         finish_export(app, ExportOutcome::Interrupted);
     }
@@ -224,6 +227,7 @@ fn wire_retired_notice(app: &App) {
 pub(super) fn wire(app: &App) {
     wire_retired_notice(app);
     receipts::wire(app);
+    imports::wire(app);
     let weak = app.as_weak();
     app.on_remove_waypoint(move || {
         let Some(app) = weak.upgrade() else { return };
@@ -282,7 +286,8 @@ pub(super) fn wire(app: &App) {
             app.set_checkpoint_file_action(Action::Export as i32);
             clear_export_result(&app);
             let name = with(|f| suggested_name(f.testnet, None));
-            spawn(&app, move || export_target(pick(Action::Export, &name)),
+            spawn(&app, move || export_target(pick_json(Action::Export, &name)
+                .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|_| ()))),
                 |app, path| export_picked(app, path, "host.export_preserved_checkpoint"));
         });
     }

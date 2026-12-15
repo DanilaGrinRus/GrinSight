@@ -3,11 +3,51 @@
 use super::*;
 use std::path::PathBuf;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Format {
+    Headers,
+    Kernels,
+    History,
+}
+
+impl Format {
+    fn kind(self) -> &'static str {
+        match self {
+            Self::Headers => "gspoint",
+            Self::Kernels => "gspair",
+            Self::History => "gspair51",
+        }
+    }
+
+    fn companion(self) -> Option<&'static str> {
+        match self {
+            Self::Headers => None,
+            Self::Kernels => Some("gskpoint"),
+            Self::History => Some("gsk51"),
+        }
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    fn partial(self) -> String {
+        match self {
+            Self::History => tr(
+                "Only M3 was saved. M5.1 was not saved.",
+                "Сохранена только M3. M5.1 сохранить не удалось.",
+            ),
+            _ => tr(
+                "Only M3 was saved. M5 was not saved.",
+                "Сохранена только M3. M5 сохранить не удалось.",
+            ),
+        }
+        .into()
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Selection {
     height: u64,
     testnet: bool,
-    pair: bool,
+    format: Format,
 }
 
 impl Selection {
@@ -21,25 +61,25 @@ impl Selection {
         let mut request = json!({
             "file_path":dir.join(format!("{stem}.gsz")),
             "expected_height":self.height,
+            "expected_kind":self.format.kind(),
         });
-        if self.pair {
-            request["kernel_path"] = json!(dir.join(format!("{stem}.gskpoint")));
+        if let Some(extension) = self.format.companion() {
+            request["kernel_path"] = json!(dir.join(format!("{stem}.{extension}")));
         }
         request
     }
 
     fn confirmed(self, reply: &Value) -> bool {
-        let kind = if self.pair { "gspair" } else { "gspoint" };
         reply.get("exported").and_then(Value::as_bool) == Some(true)
-            && reply.get("kind").and_then(Value::as_str) == Some(kind)
+            && reply.get("kind").and_then(Value::as_str) == Some(self.format.kind())
             && reply.get("height").and_then(Value::as_u64) == Some(self.height)
     }
 
     fn saved(self, app: &App, location: &str) {
-        let label = if self.pair {
-            "M3 + M5"
-        } else {
-            tr("M3 only · headers", "Только M3 · заголовки")
+        let label = match self.format {
+            Format::History => "M3 + M5.1",
+            Format::Kernels => "M3 + M5",
+            Format::Headers => tr("M3 only · headers", "Только M3 · заголовки"),
         };
         let note = fill(tr("Saved: {}", "Сохранено: {}"), &[location]);
         app.set_checkpoint_file_action(0);
@@ -95,47 +135,55 @@ fn publish(
             use std::io::Read;
             let path = dir.path().join(format!("{}.{ext}", selection.stem()));
             let mut bytes = Vec::new();
-            const MAX: u64 = 2 * 1024 * 1024;
+            let max = super::imports::max_bytes(ext).ok_or(ExportOutcome::Refused)?;
             let count = std::fs::File::open(path)
-                .and_then(|file| file.take(MAX + 1).read_to_end(&mut bytes))
+                .and_then(|file| file.take(max.saturating_add(1)).read_to_end(&mut bytes))
                 .map_err(|_| ExportOutcome::Refused)?;
-            if count == 0 || bytes.len() as u64 > MAX {
+            if count == 0 || bytes.len() as u64 > max {
                 return Err(ExportOutcome::Refused);
             }
             Ok(bytes)
         };
         Ok((
             read("gsz")?,
-            selection.pair.then(|| read("gskpoint")).transpose()?,
+            selection.format.companion().map(read).transpose()?,
         ))
     }
 }
 
 pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
-    app.on_export_zerorisk(move |pair| {
+    app.on_export_zerorisk(move |choice| {
         let Some(app) = weak.upgrade() else { return };
         if app.get_sheet() != 15
             || !matches!(app.get_page(), 1 | 4 | 5)
             || app.get_previous_chain_busy()
             || app.get_checkpoint_file_action() != 0
-            || (pair && !app.get_zerorisk_pair())
         {
             return;
         }
-        let Ok(height) = app.get_zerorisk_height().as_str().parse::<u64>() else {
+        let (format, raw) = match choice {
+            0 => (Format::Headers, app.get_zerorisk_height()),
+            1 if app.get_zerorisk_pair() => (Format::Kernels, app.get_zerorisk_height()),
+            2 if !app.get_testnet() => (Format::History, app.get_zerorisk_history()),
+            _ => return,
+        };
+        let Ok(height) = raw.as_str().parse::<u64>() else {
             return;
         };
         let Some(testnet) = with(|f| f.testnet) else {
             return finish_export(&app, ExportOutcome::NoCheckpoint);
         };
+        if height == 0 || (testnet && format == Format::History) {
+            return finish_export(&app, ExportOutcome::NoCheckpoint);
+        }
         let Some(host) = client() else {
             return finish_export(&app, ExportOutcome::HostUnavailable);
         };
         let selection = Selection {
             height,
             testnet,
-            pair,
+            format,
         };
         #[cfg(target_os = "android")]
         let root = crate::export_android::private_files();
@@ -200,7 +248,11 @@ pub(in crate::live) fn picked(app: &App, word: &str) -> bool {
     let selection = pending.selection;
     if matches!(word, "saved" | "downloaded") {
         if let Some(m5) = pending.next.take() {
-            if ask(selection, "gskpoint", &m5) {
+            if selection
+                .format
+                .companion()
+                .is_some_and(|ext| ask(selection, ext, &m5))
+            {
                 PENDING.with(|slot| *slot.borrow_mut() = Some(pending));
                 return true;
             }
@@ -215,7 +267,7 @@ pub(in crate::live) fn picked(app: &App, word: &str) -> bool {
             }
             return true;
         }
-    } else if !selection.pair || pending.next.is_some() {
+    } else if selection.format == Format::Headers || pending.next.is_some() {
         if current {
             finish_export(
                 app,
@@ -231,13 +283,7 @@ pub(in crate::live) fn picked(app: &App, word: &str) -> bool {
     if current {
         app.set_checkpoint_file_action(0);
         app.set_checkpoint_export_success(false);
-        app.set_checkpoint_export_result(
-            tr(
-                "Only M3 was saved. M5 was not saved.",
-                "Сохранена только M3. M5 сохранить не удалось.",
-            )
-            .into(),
-        );
+        app.set_checkpoint_export_result(selection.format.partial().into());
     }
     true
 }
@@ -251,10 +297,10 @@ mod tests {
         let pair = Selection {
             height: 4149868,
             testnet: false,
-            pair: true,
+            format: Format::Kernels,
         };
         let single = Selection {
-            pair: false,
+            format: Format::Headers,
             ..pair
         };
         let dir = Path::new("transfer");
@@ -277,5 +323,32 @@ mod tests {
         assert!(!single.confirmed(&reply));
         reply["height"] = json!(4134220);
         assert!(!pair.confirmed(&reply));
+    }
+
+    #[test]
+    fn m51_requires_both_files_in_one_snapshot_and_the_exact_reply_kind() {
+        let pair = Selection {
+            height: 4149868,
+            testnet: false,
+            format: Format::History,
+        };
+        let dir = Path::new("transfer");
+        let request = pair.request(dir);
+        assert_eq!(request["expected_kind"], "gspair51");
+        assert_eq!(request["expected_height"], 4149868);
+        assert_eq!(
+            request["file_path"],
+            json!(dir.join("GrinSight-Mainnet-4149868.gsz"))
+        );
+        assert_eq!(
+            request["kernel_path"],
+            json!(dir.join("GrinSight-Mainnet-4149868.gsk51"))
+        );
+        for kind in ["gspoint", "gspair", "gspair51"] {
+            let reply = json!({"exported":true,"height":4149868,"kind":kind});
+            assert_eq!(pair.confirmed(&reply), kind == "gspair51");
+        }
+        assert!(!pair.confirmed(&json!({"exported":true,"height":4149869,"kind":"gspair51"})));
+        assert!(pair.format.partial().contains("M5.1"));
     }
 }
