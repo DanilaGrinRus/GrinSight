@@ -242,6 +242,10 @@ impl Asker {
             }
         };
         let got = Instant::now();
+        // Timer granularity may allow a read to finish beyond the budget.
+        if got > deadline {
+            return Err(Failure::Late);
+        }
         if response.status != 200 {
             return Err(Failure::Status(response.status));
         }
@@ -341,10 +345,11 @@ fn left(deadline: Instant) -> Result<Duration, Failure> {
     Ok(left)
 }
 
-/// Lets the next read or write on `socket` take no longer than until
-/// `deadline`.
+/// Use the remaining budget for each blocking operation. Winsock accepts
+/// whole milliseconds, so round up only the socket wait. The original
+/// monotonic deadline still governs whether the answer can be used.
 fn limit(socket: &TcpStream, deadline: Instant) -> Result<(), Failure> {
-    let left = left(deadline)?;
+    let left = crate::deadline::socket_wait(left(deadline)?);
     socket
         .set_read_timeout(Some(left))
         .and_then(|()| socket.set_write_timeout(Some(left)))
