@@ -352,7 +352,7 @@ export component ActivityBlock inherits Rectangle {
             }
         }
         if root.expanded: VerticalLayout {
-            spacing: 2px;
+            spacing: 6px;
             Rectangle { height: 1px; background: Theme.line; }
             SwitchCell { sign: RowSigns.receive; label: @tr("Auto-receive"); on: root.auto-on; enabled: root.auto-known; toggled(v) => { root.set-auto(v); } }
             SwitchCell { sign: RowSigns.compare; label: @tr("Compare new contacts"); on: Settings.compare-new; toggled(v) => { Settings.compare-new = v; Settings.save(); } }

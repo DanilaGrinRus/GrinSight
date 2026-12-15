@@ -682,13 +682,14 @@ export component ChatPage inherits Rectangle {
                     border-color: Theme.line;
                     VerticalLayout {
                         padding: 6px;
-                        MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { root.pay(); } }
-                        MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
+                        spacing: 4px;
+                        MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { menu.close(); root.pay(); } }
+                        MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { menu.close(); root.ask(); } }
                         if root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(); menu.close(); } }
-                        MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(); } }
+                        MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { menu.close(); root.edit(); } }
                         if Glaux.available: MenuItem { sign: Icons.relay; text: "GlauxMail…"; clicked => { Glaux.channel-open(); menu.close(); } }
                         Rectangle { height: 1px; background: Theme.line; }
-                        MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.remove(); } }
+                        MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { menu.close(); root.remove(); } }
                     }
                 }
             }
@@ -1533,8 +1534,8 @@ export component TorSheet inherits Sheet {
     callback to-nostr();
     title: Theme.instrument && root.with-nostr ? @tr("Network: Tor and Nostr") : @tr("How Tor is reached");
     if Theme.instrument && root.with-nostr: NetworkTabs { tor: true; pick(tor) => { if !tor { root.to-nostr(); } } }
-    // 0.5.3B: the ways in one line, what the chosen one means under it;
-    // the long explanation behind the «?» by the cross
+    // Keep protocol names and the custom bridge button readable on phones.
+    private property <bool> split-ways: root.width < 500px;
     help-title: @tr("How Tor is reached");
     help-text: @tr("Where Tor is blocked it can be reached through bridges: relays that are not in the public list, with the traffic disguised. The choice holds for everything the wallet does through Tor: messages, payments to an address, sending transactions.")
         + "\n\n" + @tr("With bridges chosen the wallet reaches Tor through them only. If they do not answer, Tor does not connect; it is never reached directly instead.");
@@ -1553,11 +1554,26 @@ export component TorSheet inherits Sheet {
         if next == 4 && root.own == "" { root.own = ConnectionCheck.saved-webtunnel(""); }
     }
     tor-ways := Segmented {
-        Segment { row: 0; col: 0; text: @tr("Directly"); selected: root.mode == 0; clicked => { root.pick-mode(0); } }
-        Segment { row: 0; col: 1; text: "obfs4"; selected: root.mode == 1; clicked => { root.pick-mode(1); } }
-        Segment { row: 0; col: 2; text: "Snowflake"; selected: root.mode == 2; clicked => { root.pick-mode(2); } }
-        tunnel-mode := Segment { row: 0; col: 3; text: "WebTunnel"; selected: root.mode == 4; clicked => { root.pick-mode(4); } }
-        custom-mode := Segment { row: 0; col: 4; text: @tr("My own"); selected: root.mode == 3; clicked => { root.pick-mode(3); } }
+        Segment {
+            row: 0; col: 0; colspan: root.split-ways ? 2 : 1;
+            text: @tr("Directly"); wrap-label: true; selected: root.mode == 0; clicked => { root.pick-mode(0); }
+        }
+        Segment {
+            row: 0; col: root.split-ways ? 2 : 1; colspan: root.split-ways ? 2 : 1;
+            text: "obfs4"; selected: root.mode == 1; clicked => { root.pick-mode(1); }
+        }
+        Segment {
+            row: 0; col: root.split-ways ? 4 : 2; colspan: root.split-ways ? 2 : 1;
+            text: "Snowflake"; selected: root.mode == 2; clicked => { root.pick-mode(2); }
+        }
+        tunnel-mode := Segment {
+            row: root.split-ways ? 1 : 0; col: root.split-ways ? 0 : 3; colspan: root.split-ways ? 3 : 1;
+            text: "WebTunnel"; selected: root.mode == 4; clicked => { root.pick-mode(4); }
+        }
+        custom-mode := Segment {
+            row: root.split-ways ? 1 : 0; col: root.split-ways ? 3 : 4; colspan: root.split-ways ? 3 : 1;
+            text: @tr("My own"); wrap-label: true; selected: root.mode == 3; clicked => { root.pick-mode(3); }
+        }
     }
     Muted {
         font-size: 12px;

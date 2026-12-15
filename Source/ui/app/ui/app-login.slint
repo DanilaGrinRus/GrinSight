@@ -580,6 +580,7 @@ export component WalletSwitchSheet inherits Sheet {
 
 export component Login inherits Rectangle {
     in-out property <bool> options-open: false;
+    private property <bool> short-options: root.options-open && root.height < 560px;
     in-out property <bool> testnet: false;
     in property <string> start-point;
     in property <string> own-nodes;
@@ -695,7 +696,8 @@ export component Login inherits Rectangle {
                 running: !root.busy;
                 triggered => { root.sweep = root.sweep > 0.5 ? -0.25 : 1.25; }
             }
-            HorizontalLayout {
+            // Leave the first-run connection and node controls visible in short windows.
+            if !root.short-options: HorizontalLayout {
                 alignment: center;
                 Rectangle {
                     accessible-role: text;
@@ -714,7 +716,7 @@ export component Login inherits Rectangle {
                     }
                 }
             }
-            HorizontalLayout {
+            if !root.short-options: HorizontalLayout {
                 alignment: center;
                 Muted {
                     text: root.bear-awake ? @tr("You found the bear’s den!") : @tr("Bear crafts");
@@ -723,7 +725,7 @@ export component Login inherits Rectangle {
                     font-size: 14px;
                 }
             }
-            Rectangle { height: 8px; }
+            if !root.short-options: Rectangle { height: 8px; }
             if root.live && Wallets.available && Wallets.current-unavailable: Text {
                 text: Wallets.title(Wallets.current) + " · " + @tr("This profile is unavailable");
                 accessible-label: self.text;
@@ -814,7 +816,10 @@ export component Login inherits Rectangle {
                         title: @tr("Connection");
                         why: @tr("Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock.");
                         note: root.tor-way + (root.has-profile && root.live ? "" : " · " + (root.testnet ? "Testnet" : "Mainnet"));
-                        VerticalLayout { alignment: center; login-tor := Btn { enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Connection"); clicked => { root.setup(); } }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 8px;
+                            login-tor := Btn { enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Connection"); clicked => { root.setup(); } }
                             Btn { enabled: !root.busy; text: @tr("Tor bridges"); clicked => { root.tor(); } }
                         }
                     }

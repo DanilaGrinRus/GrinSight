@@ -1820,15 +1820,21 @@ export component SendSheet inherits Sheet {
             return next;
         }
     }
+    // Reserve touch targets for the percentage shortcuts, even with long translations.
+    private property <bool> tight-shares: root.width < 480px;
+    if root.on2 && !root.retrying && Theme.flow && root.tight-shares: Muted {
+        text: @tr("Available ") + root.spendable + " GRIN";
+        font-size: 12px;
+    }
     if root.on2 && (!root.retrying): HorizontalLayout {
         spacing: 6px;
         alignment: Theme.flow ? LayoutAlignment.stretch : LayoutAlignment.start;
         // 0.5.3B «Лента»: what is available, on the line of the shares
-        if Theme.flow: Muted { text: @tr("Available ") + root.spendable + " GRIN"; font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
+        if Theme.flow && !root.tight-shares: Muted { text: @tr("Available ") + root.spendable + " GRIN"; font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
         send-share-field := Field {
             input-label: @tr("Percentage of available funds");
             suffix: "%";
-            width: 78px;
+            width: root.width < 350px ? 70px : 78px;
             input-height: Device.phone ? 44px : 36px;
             plain: true;
             enabled: root.can-use-share;
@@ -1841,6 +1847,8 @@ export component SendSheet inherits Sheet {
             }
         }
         send-share-ten := Btn {
+            inset: root.tight-shares ? 4px : 10px;
+            min-width: max(46px, self.preferred-width);
             text: "10%";
             size: S;
             accessible-label: @tr("Use {}% of available funds", 10);
@@ -1848,6 +1856,8 @@ export component SendSheet inherits Sheet {
             clicked => { root.choose-share("10"); }
         }
         send-share-twenty-five := Btn {
+            inset: root.tight-shares ? 4px : 10px;
+            min-width: max(46px, self.preferred-width);
             text: "25%";
             size: S;
             accessible-label: @tr("Use {}% of available funds", 25);
@@ -1856,7 +1866,10 @@ export component SendSheet inherits Sheet {
         }
         send-all-funds := Btn {
             size: S;
-            leading-icon: Device.phone ? "" : Icons.outgoing-payment;
+            inset: root.tight-shares ? 4px : 10px;
+            min-width: 0px;
+            wrap-label: true;
+            leading-icon: Device.phone || root.tight-shares ? "" : Icons.outgoing-payment;
             text: @tr("Send all");
             enabled: root.can-use-share;
             clicked => { root.choose-share("100"); }

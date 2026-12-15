@@ -1,4 +1,4 @@
-import { Theme, Lamps } from "theme.slint";
+import { Theme, Lamps, Device } from "theme.slint";
 import { TextBox } from "flows.slint";
 import { Btn, Muted, Icons, Icon } from "parts.slint";
 
@@ -26,10 +26,10 @@ component PeerThreshold inherits HorizontalLayout {
     in property <int> ceiling;
     spacing: 6px;
     Muted { text: root.label; vertical-alignment: center; horizontal-stretch: 1; }
-    Btn { wrap-label: true; text: "−"; size: S; enabled: root.value > root.step;
+    Btn { min-width: Device.phone ? 44px : 36px; wrap-label: true; text: "−"; size: S; enabled: root.value > root.step;
         clicked => { root.value = max(root.step,root.value - root.step); } }
     Text { text: root.value; color: Theme.text; min-width: 46px; horizontal-alignment: center; vertical-alignment: center; }
-    Btn { wrap-label: true; text: "+"; size: S; enabled: root.value < root.ceiling;
+    Btn { min-width: Device.phone ? 44px : 36px; wrap-label: true; text: "+"; size: S; enabled: root.value < root.ceiling;
         clicked => { root.value = min(root.ceiling,root.value + root.step); } }
 }
 
@@ -123,7 +123,8 @@ export component BearPeers inherits VerticalLayout {
         }
         Btn {
             row: root.wide ? 0 : 1; col: root.wide ? 1 : 0; size: S;
-            text: @tr("Thresholds"); leading-icon: Icons.settings;
+            text: @tr("Thresholds"); leading-icon: root.width < 380px ? "" : Icons.settings;
+            inset: root.width < 380px ? 6px : 10px;
             wrap-label: true; kind: root.configuring ? tonal : outline;
             clicked => { root.configuring = !root.configuring; }
         }
@@ -179,7 +180,7 @@ export component BearPeers inherits VerticalLayout {
             text: @tr("Sort") + " · " + root.labels[root.column];
             clicked => { root.sort-by(mod(root.column + 1, 6)); }
         }
-        Btn { size: S; text: (root.sort-key >= 6) == (root.column == 0) ? "↓" : "↑"; clicked => { root.sort-by(root.column); } }
+        Btn { size: S; min-width: Device.phone ? 44px : 36px; text: (root.sort-key >= 6) == (root.column == 0) ? "↓" : "↑"; clicked => { root.sort-by(root.column); } }
     }
     if root.status != "": Muted { text: root.status; }
     if root.rows.length == 0 && root.status == "": Muted { text: root.busy && PeerTools.route == "" ? @tr("Checking peers…") : @tr("No connected peers."); }

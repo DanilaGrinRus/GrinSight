@@ -881,7 +881,7 @@ component FundsCard inherits Card {
             if !Marketplace.remembered-exchange-login: AccountLink {}
         }
         if Marketplace.signed-in || Marketplace.remembered-exchange-login: VerticalLayout {
-            spacing: 0px;
+            spacing: 8px;
             alignment: start;
             if Marketplace.signed-in: Btn {
                 text: @tr("Sign out of OrkoSwap");

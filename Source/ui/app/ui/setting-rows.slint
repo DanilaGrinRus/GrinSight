@@ -165,7 +165,8 @@ export component NavItem inherits Rectangle {
     in property <bool> selected;
     in property <bool> compact;
     callback clicked;
-    height: root.compact ? 40px : (root.state != "" ? 52px : 44px);
+    min-height: !root.compact && root.state != "" ? 52px : 44px;
+    vertical-stretch: 0;
     border-radius: Theme.corner(12px);
     background: root.selected ? Theme.accent.with-alpha(0.09) : area.has-hover ? Theme.soft : transparent;
     border-width: root.compact || root.selected ? 1px : 0px;
@@ -178,15 +179,23 @@ export component NavItem inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 10px;
+        padding-left: root.compact ? 6px : 12px;
+        padding-right: root.compact ? 6px : 10px;
         spacing: 10px;
-        VerticalLayout { alignment: center; Icon { sign: root.sign; size: 17px; tint: root.selected ? Theme.accent : Theme.muted; } }
+        if !root.compact: VerticalLayout { alignment: center; Icon { sign: root.sign; size: 17px; tint: root.selected ? Theme.accent : Theme.muted; } }
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
             min-width: 0px;
-            Text { text: root.label; color: root.selected ? Theme.accent : area.has-hover ? Theme.text : Theme.text.with-alpha(0.85); font-size: 13px; font-weight: root.selected ? 700 : 500; overflow: elide; }
+            Text {
+                text: root.label;
+                color: root.selected ? Theme.accent : area.has-hover ? Theme.text : Theme.text.with-alpha(0.85);
+                font-size: 13px;
+                font-weight: root.selected ? 700 : 500;
+                horizontal-alignment: root.compact ? center : left;
+                wrap: root.compact ? word-wrap : no-wrap;
+                overflow: elide;
+            }
             if root.state != "" && !root.compact: Text { text: root.state; color: Theme.muted; font-size: 11px; overflow: elide; }
         }
     }

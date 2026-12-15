@@ -1812,7 +1812,7 @@ export component App inherits Window {
                 sheet-items := VerticalLayout {
                     padding: 14px;
                     padding-bottom: 26px;
-                    spacing: 2px;
+                    spacing: 6px;
                     Text { text: root.contacts[root.menu-for].name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
                     Rectangle { height: 8px; }
                     MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { root.contact-pay(root.menu-for); root.menu-for = -1; } }

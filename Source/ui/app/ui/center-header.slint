@@ -30,7 +30,7 @@ component Sections inherits Rectangle {
     border-radius: 12px;
     min-width: 0px;
     GridLayout {
-        spacing: 2px;
+        spacing: root.compact ? 6px : 4px;
         padding: 3px;
         for item[i] in [
             { title: @tr("Map"), sign: "M 6 8 L 13 4 M 6 12 L 18 12 M 11 19 L 18 14 M 6 10 A 2 2 0 1 1 2 10 A 2 2 0 1 1 6 10 M 17 4 A 2 2 0 1 1 13 4 A 2 2 0 1 1 17 4 M 22 12 A 2 2 0 1 1 18 12 A 2 2 0 1 1 22 12 M 11 20 A 2 2 0 1 1 7 20 A 2 2 0 1 1 11 20" },
@@ -76,7 +76,7 @@ export component CenterHeader inherits Rectangle {
         padding-bottom: root.compact ? 6px : 10px;
         spacing: 5px;
         HorizontalLayout {
-            spacing: root.compact ? 2px : 6px;
+            spacing: 6px;
             height: 44px;
             if root.compact: Tool { sign: root.arrow; says: @tr("Back"); clicked => { root.back(); } }
             if !root.compact: HeaderAction {
@@ -99,7 +99,8 @@ export component CenterHeader inherits Rectangle {
                 text: @tr("Network center");
                 accessible-role: text;
                 accessible-label: self.text;
-                color: Theme.text; font-size: root.compact ? 16px : 19px; font-weight: 700;
+                color: Theme.text; font-size: root.width < 390px ? 14px : root.compact ? 16px : 19px; font-weight: 700;
+                wrap: root.compact ? word-wrap : no-wrap;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
                 min-width: 0px;
