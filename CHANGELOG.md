@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.5.1G · Проверка истории заголовков
+
+В Mainnet встроена точка на высоте 4 134 220. Кошелёк проверяет доказательство RISC Zero для истории заголовков до этой точки.
+
+Mainnet includes a starting point at height 4,134,220. The wallet verifies a RISC Zero receipt for the header history up to that point.
+
+[v0.5.1G](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.1G) · [3f0c040](https://github.com/DanilaGrinRus/GrinSight/commit/3f0c0405c27033d5a68e9734faba4141621b5f80) · [v0.5.1 → v0.5.1G · 12 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.1...v0.5.1G) · [Подробности / Notes](Documents/archive/RELEASE-0.5.1G.md)
+
 ## 0.5.1 · Автоприём и GlauxMail
 
 Включили автоприём по умолчанию и добавили прямое подключение GlauxMail. На телефоне приём может продолжаться со свёрнутым окном.
