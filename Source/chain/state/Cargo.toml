@@ -14,6 +14,9 @@ grin_keychain = { path = "../../vendor/grin/keychain", optional = true }
 chrono = { version = "0.4", optional = true }
 getrandom = { version = "0.2", optional = true }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [features]
 gs11 = []
 # A node with a mined chain, for this crate's tests and for the tests of the

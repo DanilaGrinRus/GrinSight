@@ -24,6 +24,7 @@
 )]
 
 pub mod advance;
+pub mod files;
 pub mod archive;
 pub mod blocks;
 pub mod chunks;

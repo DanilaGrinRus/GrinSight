@@ -31,7 +31,7 @@ use grin_core::core::hash::{Hash, Hashed};
 use grin_core::core::pmmr;
 use grin_core::core::{Block, BlockHeader, CommitWrapper, OutputFeatures};
 use grin_core::ser::{self, PMMRIndexHashable, ProtocolVersion};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// How much of a block is checked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,6 +122,21 @@ struct Undo {
     kernels: Builder,
     spent: Vec<([u8; 33], Unspent)>,
     created: Vec<([u8; 33], u64)>,
+}
+
+/// A checked candidate can be written before publishing it in memory.
+/// On write failure it is simply dropped, without a compensating undo.
+pub(crate) struct Prepared<'a> {
+    block: &'a Block,
+    verified: &'a BlockHeader,
+    audit: Option<crate::tally::Cursor>,
+    outputs: Builder,
+    rangeproofs: Builder,
+    kernels: Builder,
+    accumulator: Chunks,
+    bitmap: Bitmap,
+    spent: Vec<([u8; 33], Unspent)>,
+    created: Vec<([u8; 33], Unspent)>,
 }
 
 /// The state after some block, with the way back to the archive header.
@@ -315,6 +330,11 @@ impl Live {
     /// Apply the block that follows the state. `verified` is the header of
     /// that block from the verified header chain.
     pub fn apply(&mut self, block: &Block, verified: &BlockHeader, check: Check, maturity: Maturity) -> Result<Applied, Rejected> {
+        let candidate = self.prepare(block, verified, check, maturity)?;
+        Ok(self.commit(candidate))
+    }
+
+    pub(crate) fn prepare<'a>(&self, block: &'a Block, verified: &'a BlockHeader, check: Check, maturity: Maturity) -> Result<Prepared<'a>, Rejected> {
         if verified.prev_hash != self.header.hash() || self.header.height.checked_add(1) != Some(verified.height) {
             return Err(Rejected::NotNext);
         }
@@ -324,10 +344,17 @@ impl Live {
         // the inputs: every one an output that is unspent, none twice
         let inputs: Vec<CommitWrapper> = block.inputs().into();
         let mut spent: Vec<([u8; 33], Unspent)> = Vec::with_capacity(inputs.len());
+        // Keep consensus order in the vectors. Small batches are faster
+        // to scan than to allocate and populate a separate index for.
+        const LINEAR_LIMIT: usize = 16;
+        let mut inputs_seen = (inputs.len() > LINEAR_LIMIT).then(|| HashSet::with_capacity(inputs.len()));
         for input in &inputs {
             let commitment = input.commitment().0;
             let found = self.unspent.get(&commitment).ok_or(Rejected::Input)?;
-            if spent.iter().any(|(seen, _)| *seen == commitment) {
+            if inputs_seen.as_mut().map_or_else(
+                || spent.iter().any(|(seen, _)| *seen == commitment),
+                |seen| !seen.insert(commitment),
+            ) {
                 return Err(Rejected::Input);
             }
             if found.features == OutputFeatures::Coinbase {
@@ -352,6 +379,7 @@ impl Live {
             touched.push(u64::from(index));
         }
         let mut created: Vec<([u8; 33], Unspent)> = Vec::with_capacity(block.outputs().len());
+        let mut outputs_seen = (block.outputs().len() > LINEAR_LIMIT).then(|| HashSet::with_capacity(block.outputs().len()));
         for output in block.outputs() {
             let pos = outputs.push_leaf(&output.identifier()).map_err(|_| Rejected::Range)?;
             if rangeproofs.push_leaf(&output.proof()).map_err(|_| Rejected::Range)? != pos {
@@ -363,8 +391,14 @@ impl Live {
             let commitment = output.commitment().0;
             // an output with the commitment of one that is unspent - before
             // this block or made in it - cannot be
-            let taken = self.unspent.contains_key(&commitment) && !spent.iter().any(|(gone, _)| *gone == commitment);
-            if taken || created.iter().any(|(seen, _)| *seen == commitment) {
+            let taken = self.unspent.contains_key(&commitment) && !inputs_seen.as_ref().map_or_else(
+                || spent.iter().any(|(gone, _)| *gone == commitment),
+                |seen| seen.contains(&commitment),
+            );
+            if taken || outputs_seen.as_mut().map_or_else(
+                || created.iter().any(|(seen, _)| *seen == commitment),
+                |seen| !seen.insert(commitment),
+            ) {
                 return Err(Rejected::Duplicate);
             }
             created.push((
@@ -405,7 +439,13 @@ impl Live {
         // The candidate does not replace the last snapshot on any failure.
         let audit = self.audit.as_ref().map(|c| c.next(block)).transpose()
             .map_err(|_| Rejected::Sums)?;
-        // everything fits: the state moves
+        Ok(Prepared { block, verified, audit, outputs, rangeproofs, kernels, accumulator, bitmap, spent, created })
+    }
+
+    pub(crate) fn commit(&mut self, candidate: Prepared<'_>) -> Applied {
+        let Prepared { block, verified, audit, outputs, rangeproofs, kernels, accumulator, bitmap, spent, created } = candidate;
+        #[cfg(not(feature = "gs11"))]
+        let _ = block;
         let applied = Applied {
             spent: spent.len(),
             created: created.len(),
@@ -432,7 +472,7 @@ impl Live {
             // A preparation limit affects only the optional next roll.
             self.delta = None;
         }
-        Ok(applied)
+        applied
     }
 
     /// The accumulator after a change, made the way the node makes it: its
@@ -456,26 +496,72 @@ impl Live {
         self.accumulator = Chunks::default();
     }
 
-    /// Take the last block back. False if the state is at the archive
-    /// header: there is nothing before it.
+    #[cfg(all(test, feature = "testkit"))]
+    pub(crate) fn omit_created_for_test(&mut self) -> bool {
+        let Some((key, _)) = self.undo.back().and_then(|u| u.created.first()) else { return false };
+        self.unspent.remove(key).is_some()
+    }
+
+    /// Refuse an inconsistent inverse without changing either live or stored state.
     pub fn undo(&mut self) -> bool {
-        let Some(undo) = self.undo.pop_back() else {
-            return false;
+        self.undo_after(|| Ok(())).unwrap_or(false)
+    }
+
+    pub(crate) fn undo_after(&mut self, before: impl FnOnce() -> std::io::Result<()>) -> std::io::Result<bool> {
+        let Some(undo) = self.undo.back() else {
+            return Ok(false);
         };
-        let mut touched: Vec<u64> = Vec::new();
-        for (commitment, _) in &undo.created {
-            if let Some(index) = self.unspent.remove(commitment).and_then(|gone| leaf_index(gone.pos)) {
-                self.bitmap.remove(index);
-                touched.push(u64::from(index));
-            }
+        let invalid = || std::io::Error::new(std::io::ErrorKind::InvalidData, "inconsistent block undo");
+        if self.header.prev_hash != undo.header.hash()
+            || undo.header.height.checked_add(1) != Some(self.header.height)
+            || undo.outputs.size() != undo.header.output_mmr_size
+            || undo.rangeproofs.size() != undo.header.output_mmr_size
+            || undo.kernels.size() != undo.header.kernel_mmr_size
+            || undo.rangeproofs.root() != undo.header.range_proof_root
+            || undo.kernels.root() != undo.header.kernel_root
+        {
+            return Err(invalid());
         }
-        for (commitment, unspent) in undo.spent {
-            if let Some(index) = leaf_index(unspent.pos) {
-                self.bitmap.add(index);
-                touched.push(u64::from(index));
+        let mut bitmap = self.bitmap.clone();
+        let mut touched = Vec::with_capacity(undo.created.len().saturating_add(undo.spent.len()));
+        let mut removed = HashSet::with_capacity(undo.created.len());
+        for (commitment, pos) in &undo.created {
+            let index = leaf_index(*pos).ok_or_else(invalid)?;
+            if self.unspent.get(commitment).map(|u| u.pos) != Some(*pos)
+                || *pos < undo.outputs.size() || *pos >= self.outputs.size()
+                || !bitmap.contains(index) || !removed.insert(*commitment)
+            {
+                return Err(invalid());
             }
-            self.unspent.insert(commitment, unspent);
+            bitmap.remove(index);
+            touched.push(u64::from(index));
         }
+        for (commitment, unspent) in &undo.spent {
+            let index = leaf_index(unspent.pos).ok_or_else(invalid)?;
+            if unspent.pos >= undo.outputs.size() || bitmap.contains(index)
+                || (self.unspent.contains_key(commitment) && !removed.contains(commitment))
+            {
+                return Err(invalid());
+            }
+            bitmap.add(index);
+            touched.push(u64::from(index));
+        }
+        touched.sort_unstable();
+        touched.dedup();
+        let mut accumulator = self.accumulator.clone();
+        if !touched.is_empty() {
+            accumulator.apply(&touched, &bitmap, pmmr::n_leaves(undo.outputs.size())).ok_or_else(invalid)?;
+        }
+        if (undo.outputs.root(), accumulator.root()).hash_with_index(undo.outputs.size()) != undo.header.output_root {
+            return Err(invalid());
+        }
+        // Truncation can fail. Keep the old tip and the inverse in that case.
+        before()?;
+        let undo = self.undo.pop_back().ok_or_else(invalid)?;
+        for (commitment, _) in undo.created {
+            self.unspent.remove(&commitment);
+        }
+        self.unspent.extend(undo.spent);
         self.audit = undo.audit;
         self.header = undo.header;
         #[cfg(feature = "gs11")]
@@ -483,16 +569,9 @@ impl Live {
         self.outputs = undo.outputs;
         self.rangeproofs = undo.rangeproofs;
         self.kernels = undo.kernels;
-        // the accumulator, the chunks the block touched hashed again, for
-        // as many outputs as there were before it
-        touched.sort_unstable();
-        touched.dedup();
-        if !touched.is_empty() && self.accumulator.apply(&touched, &self.bitmap, pmmr::n_leaves(self.outputs.size())).is_none() {
-            // cannot be: the same was done going forward. If it is, the
-            // roots will not fit the next block, and nothing is applied.
-            self.accumulator = Chunks::default();
-        }
-        true
+        self.bitmap = bitmap;
+        self.accumulator = accumulator;
+        Ok(true)
     }
 
     /// Forget how to take back all but the last `keep` blocks.

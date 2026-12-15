@@ -17,7 +17,7 @@ use grin_core::core::{BlockHeader, OutputIdentifier, Segment, TxKernel};
 use grin_core::ser::{self, DeserializationMode, ProtocolVersion, Readable, Writeable};
 use grin_util::secp::pedersen::RangeProof;
 use std::collections::BTreeSet;
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -76,7 +76,7 @@ enum Pending {
     ResetBitmap,
     Restart(retry::Attempts),
     Sync,
-    Unencodable,
+    Unencodable(u64),
 }
 
 /// What was found in the file.
@@ -145,7 +145,7 @@ impl Store {
     /// Which header the file in `dir` holds the state of, if there is a
     /// state file there.
     pub fn peek(dir: &Path) -> io::Result<Option<(u64, Hash)>> {
-        let mut file = match File::open(dir.join(FILE_NAME)) {
+        let mut file = match crate::files::read_regular(&dir.join(FILE_NAME)) {
             Ok(file) => file,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e),
@@ -170,13 +170,7 @@ impl Store {
 
     fn open_inner(dir: &Path, header: BlockHeader, over: bool) -> Result<(Store, Opened), StoreError> {
         std::fs::create_dir_all(dir).map_err(StoreError::Io)?;
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(dir.join(FILE_NAME))
-            .map_err(StoreError::Io)?;
+        let mut file = crate::files::journal(dir, FILE_NAME).map_err(StoreError::Io)?;
         if file.try_lock().is_err() {
             return Err(StoreError::Busy);
         }
@@ -212,7 +206,8 @@ impl Store {
             store.file.set_len(0).map_err(StoreError::Io)?;
             store.file.seek(SeekFrom::Start(0)).map_err(StoreError::Io)?;
             store.file.write_all(&ours).map_err(StoreError::Io)?;
-            store.file.sync_data().map_err(StoreError::Io)?;
+            store.file.sync_all().map_err(StoreError::Io)?;
+            crate::files::sync_directory(dir).map_err(StoreError::Io)?;
         }
         let recovering = store.recover_restart().map_err(StoreError::Io)?;
         if fresh || recovering {
@@ -222,8 +217,11 @@ impl Store {
         let cut_bytes = total.saturating_sub(store.len);
         if cut_bytes > 0 {
             store.file.set_len(store.len).map_err(StoreError::Io)?;
+            store.file.sync_all().map_err(StoreError::Io)?;
+            crate::files::sync_directory(dir).map_err(StoreError::Io)?;
+        } else {
+            store.file.sync_data().map_err(StoreError::Io)?;
         }
-        store.file.sync_data().map_err(StoreError::Io)?;
         store.saved_segments = kept;
         store.file.seek(SeekFrom::Start(store.len)).map_err(StoreError::Io)?;
         Ok((store, Opened { kept, cut_bytes }))
@@ -301,7 +299,7 @@ impl Store {
     fn write(&mut self, kind: u8, prefix: &[u8], segment: io::Result<Vec<u8>>) -> io::Result<()> {
         // The collector already has this record. If encoding itself fails,
         // prevent later records from creating a gap in the file.
-        self.pending = Some(Pending::Unencodable);
+        self.pending = Some(Pending::Unencodable(self.len));
         let segment = segment?;
         let length = prefix.len().checked_add(segment.len()).and_then(|n| u32::try_from(n).ok()).filter(|n| *n <= MAX_RECORD);
         let Some(length) = length else {
@@ -343,7 +341,22 @@ impl Store {
                 self.sync_file()?;
             }
             Some(Pending::Sync) => self.sync_file()?,
-            Some(Pending::Unencodable) => return Err(io::Error::other("a segment could not be encoded")),
+            Some(Pending::Unencodable(end)) => {
+                // The collector advanced, but the record never reached disk.
+                // Rebuild from exactly the saved prefix and request it again.
+                let end = *end;
+                if self.file.metadata()?.len() != end {
+                    return Err(io::Error::other("archive length changed during retry"));
+                }
+                self.file.seek(SeekFrom::Start(START_LEN))?;
+                self.collector.restart();
+                self.len = START_LEN;
+                self.replay()?;
+                if self.len != end {
+                    return Err(io::Error::other("archive prefix failed verification"));
+                }
+                self.sync_file()?;
+            }
             None => {}
         }
         Ok(())
@@ -539,6 +552,26 @@ mod tests {
             .map_err(|error| io::Error::other(format!("{error:?}")))?;
         assert!(store.assembly_failures().is_empty());
         assert_eq!(opened.kept, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn encoding_failure_replays_the_saved_prefix_and_requests_the_missing_record() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = Temp::new("archive-encoding-retry");
+        let source = Source::thin(40);
+        let mut store = Store::open(&dir.0, source.archive().clone()).map_err(|e| io::Error::other(format!("{e:?}")))?.0;
+        source.serve_store(&mut store).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        let wanted = store.wanted();
+        let saved = store.file_len();
+        source.serve(&mut store.collector).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        assert_ne!(store.wanted(), wanted);
+        assert!(store.write(KIND_OUTPUT, &[], Err(io::Error::other("encoding"))).is_err());
+        store.sync()?;
+        assert_eq!((store.wanted(), store.file_len()), (wanted, saved));
+        while store.wanted() != Wanted::Nothing {
+            source.serve_store(&mut store).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        }
+        assert!(store.finish().is_some());
         Ok(())
     }
 

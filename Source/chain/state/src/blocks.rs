@@ -20,7 +20,7 @@ use crate::archive::State;
 use grin_core::core::hash::{Hash, Hashed, HashWriter};
 use grin_core::core::{Block, BlockHeader};
 use grin_core::ser::{self, DeserializationMode, ProtocolVersion, Writer};
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
@@ -210,13 +210,7 @@ impl Blocks {
         range_heights: [Option<u64>; 3],
     ) -> Result<(Blocks, Reopened), BlocksError> {
         std::fs::create_dir_all(dir).map_err(BlocksError::Io)?;
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(dir.join(FILE_NAME))
-            .map_err(BlocksError::Io)?;
+        let mut file = crate::files::journal(dir, FILE_NAME).map_err(BlocksError::Io)?;
         if file.try_lock().is_err() {
             return Err(BlocksError::Busy);
         }
@@ -255,7 +249,8 @@ impl Blocks {
             blocks.file.set_len(0).map_err(BlocksError::Io)?;
             blocks.file.seek(SeekFrom::Start(0)).map_err(BlocksError::Io)?;
             blocks.file.write_all(&ours).map_err(BlocksError::Io)?;
-            blocks.file.sync_data().map_err(BlocksError::Io)?;
+            blocks.file.sync_all().map_err(BlocksError::Io)?;
+            crate::files::sync_directory(dir).map_err(BlocksError::Io)?;
             return Ok((blocks, Reopened { kept: 0, cut_bytes: 0 }));
         }
         blocks.replay(verified)?;
@@ -263,7 +258,8 @@ impl Blocks {
         let cut_bytes = total.saturating_sub(len);
         if cut_bytes > 0 {
             blocks.file.set_len(len).map_err(BlocksError::Io)?;
-            blocks.file.sync_data().map_err(BlocksError::Io)?;
+            blocks.file.sync_all().map_err(BlocksError::Io)?;
+            crate::files::sync_directory(dir).map_err(BlocksError::Io)?;
         }
         let kept = u64::try_from(blocks.records.len()).unwrap_or(u64::MAX);
         Ok((blocks, Reopened { kept, cut_bytes }))
@@ -414,18 +410,12 @@ impl Blocks {
     }
 
     fn add_under(&mut self, block: &Block, verified: &BlockHeader, check: Check, maturity: Maturity) -> Result<Applied, AddError> {
-        let applied = self.live.apply(block, verified, check, maturity).map_err(AddError::Rejected)?;
-        match self.write(block, File::sync_data) {
-            Ok(()) => {
-                self.capture_range();
-                self.live.forget_before(UNDO_KEPT);
-                Ok(applied)
-            }
-            Err(e) => {
-                self.live.undo();
-                Err(AddError::Io(e))
-            }
-        }
+        let candidate = self.live.prepare(block, verified, check, maturity).map_err(AddError::Rejected)?;
+        self.write(block, File::sync_data).map_err(AddError::Io)?;
+        let applied = self.live.commit(candidate);
+        self.capture_range();
+        self.live.forget_before(UNDO_KEPT);
+        Ok(applied)
     }
 
     fn write(&mut self, block: &Block, sync_data: impl FnOnce(&File) -> io::Result<()>) -> io::Result<()> {
@@ -489,8 +479,9 @@ impl Blocks {
             return Ok(false);
         }
         let target = self.records.iter().rev().nth(1).map_or(START_LEN, |record| record.end);
-        self.file.set_len(target)?;
-        self.live.undo();
+        if !self.live.undo_after(|| self.file.set_len(target))? {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "missing block undo"));
+        }
         self.range_maps.retain(|(h, _)| h.height <= self.live.header().height);
         if let Some(audit) = &mut self.audit { audit.rewind(); }
         self.records.pop();
@@ -507,6 +498,31 @@ mod write_tests {
     use crate::mmr::Builder;
     use crate::testkit::Temp;
     use grin_chain::txhashset::BitmapAccumulator;
+
+    #[test]
+    fn inconsistent_undo_preserves_the_log_for_verified_replay() -> Result<(), String> {
+        let source = crate::testkit::Source::thin(40);
+        let dir = Temp::new("blocks-incomplete-inverse");
+        let header = |height: u64| source.blocks.get(usize::try_from(height).ok()?).map(|b| b.header.clone());
+        let open = || Blocks::open(&dir.0, source.collect(), false, header).map_err(|e| format!("{e:?}"));
+        let (mut blocks, _) = open()?;
+        let block = source.blocks.get(21).ok_or("body")?;
+        blocks.add(block, &block.header, Maturity::at(21, header)).map_err(|e| format!("{e:?}"))?;
+        blocks.sync().map_err(|e| e.to_string())?;
+        let roots = blocks.live().roots();
+        let len = blocks.len();
+        assert!(blocks.live.omit_created_for_test());
+        assert!(blocks.back().is_err());
+        assert_eq!(blocks.file.metadata().map_err(|e| e.to_string())?.len(), len);
+        assert_eq!(blocks.live().header().height, 21);
+        drop(blocks);
+        let (mut reopened, status) = open()?;
+        assert_eq!(status, Reopened { kept: 1, cut_bytes: 0 });
+        assert_eq!(reopened.live().roots(), roots);
+        assert!(reopened.back().map_err(|e| e.to_string())?);
+        assert_eq!(reopened.live().header().height, 20);
+        Ok(())
+    }
 
     #[test]
     fn range_map_survives_undo_eviction_and_rebuild_but_not_rewind() -> Result<(), String> {

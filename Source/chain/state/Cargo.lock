@@ -394,6 +394,7 @@ dependencies = [
  "grin_core",
  "grin_keychain",
  "grin_util",
+ "libc",
 ]
 
 [[package]]
