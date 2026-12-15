@@ -26,6 +26,8 @@ const MAX_PEERS: usize = if cfg!(any(target_os = "android", target_os = "ios")) 
 const PARALLEL: usize = 4;
 const POOL: usize = 64;
 const HISTORY: u64 = 4;
+// Leave room for newly mined headers in the first 32-header reply.
+const FALLBACK_HISTORY: u64 = 24;
 const RETRY: Duration = Duration::from_secs(30);
 const MIN_GAP: Duration = Duration::from_secs(10);
 const FRESH: Duration = Duration::from_secs(90);
@@ -47,6 +49,7 @@ impl Target {
 struct Request {
     target: Target,
     locator: [u8; 32],
+    fallback: Option<([u8; 32], fly_chain_headers::chain::SurveyBase)>,
     tail: Vec<BlockHeader>,
     base: Option<fly_chain_headers::chain::SurveyBase>,
 }
@@ -59,6 +62,10 @@ impl Request {
             return None;
         }
         let locator = chain.hash_at(base)?;
+        let older = height.saturating_sub(FALLBACK_HISTORY).max(chain.start().height());
+        let fallback = (older < base).then(|| {
+            Some((chain.hash_at(older)?, chain.survey_base(older).ok()?))
+        }).flatten();
         let mut tail = Vec::new();
         for h in base.checked_add(1)?..=height {
             let header = chain.header_at(h).ok()??;
@@ -70,9 +77,14 @@ impl Request {
         (tail.last()? == &target.tip).then_some(Self {
             target,
             locator,
+            fallback,
             tail,
             base: Some(chain.survey_base(base).ok()?),
         })
+    }
+
+    fn locators(&self) -> impl Iterator<Item = [u8; 32]> + '_ {
+        std::iter::once(self.locator).chain(self.fallback.iter().map(|(hash, _)| *hash))
     }
 
     fn compare(
@@ -101,10 +113,18 @@ impl Request {
                 Answer::Unavailable
             };
         }
-        let Some(base) = self.base.as_ref() else {
-            return Answer::Unavailable;
+        // The second locator may reveal a fork outside the short tail.
+        // Only the exact short reply above can cast a positive vote.
+        let parent = headers.first().map(|h| h.prev_hash.as_bytes());
+        let base = match &self.fallback {
+            Some((hash, older)) if parent.is_some_and(|prev| prev == hash) => older,
+            _ => match self.base.as_ref() {
+                Some(base) => base,
+                None => return Answer::Unavailable,
+            },
         };
         match base.verified_work(headers, super::clock_ms() / 1000) {
+            Some(found) if found == total && headers.last() == Some(tip) => Answer::Unavailable,
             Some(found) if found > total => Answer::Ahead,
             Some(found) if found == total => Answer::Conflict,
             Some(_) => Answer::Behind,

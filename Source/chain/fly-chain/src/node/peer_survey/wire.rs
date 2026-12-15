@@ -131,7 +131,7 @@ fn probe(route: Route, addr: SocketAddr, req: &Request, until: Instant, cancel: 
         return Answer::Unavailable;
     }
     let left = until.saturating_duration_since(Instant::now());
-    match peer.request_headers_within(&[req.locator], left) {
+    match peer.request_headers_within(&req.locators().collect::<Vec<_>>(), left) {
         Ok(Some(batch)) => req.compare(
             &batch.headers,
             peer.remote_work,

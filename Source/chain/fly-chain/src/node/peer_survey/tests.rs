@@ -12,6 +12,7 @@ pub(super) fn request() -> Request {
             tip: tip.clone(),
         },
         base: None,
+        fallback: None,
         locator: [5; 32],
         tail: vec![tip],
     }

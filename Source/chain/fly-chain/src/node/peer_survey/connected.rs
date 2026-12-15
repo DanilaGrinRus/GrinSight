@@ -205,7 +205,7 @@ impl Node {
                 .is_err()
                 || link
                     .peer
-                    .send_header_request(vec![Hash::from_vec(&round.request.locator)])
+                    .send_header_request(round.request.locators().map(|h| Hash::from_vec(&h)).collect())
                     .is_err()
             {
                 continue;

@@ -95,6 +95,7 @@ fn timed_public_rounds() -> Result<()> {
         let req = Request {
             target: target.clone(),
             base: None,
+            fallback: None,
             locator: hash_bytes(&tail[60]),
             tail: tail[61..].to_vec(),
         };

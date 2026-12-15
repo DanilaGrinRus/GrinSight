@@ -987,6 +987,15 @@ fn a_branch_wins_only_by_work() -> TestResult {
     assert!(chain.fork_probe(deep.tip()).checked()?.is_none());
     let branch = deep.after(37);
     let survey = chain.survey_base(37).checked()?;
+    // A new worker thread may previously have handled another network.
+    let earlier = chain.survey_base(20).checked()?;
+    let other = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            Net::Main.enter();
+            earlier.verified_work(deep.after(20), FAR)
+        }).join().ok()
+    });
+    assert_eq!(other.flatten(), Some(deep.tip().total_difficulty().to_num()));
     assert_eq!(survey.verified_work(branch, FAR), Some(deep.tip().total_difficulty().to_num()));
     assert_eq!(survey.verified_work(branch, 0), None);
     assert_eq!(survey.verified_work(branch.get(1..).checked()?, FAR), None);

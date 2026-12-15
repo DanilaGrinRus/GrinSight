@@ -194,7 +194,10 @@ impl State {
 
 /// Immutable verification context at a verified locator. A survey can
 /// validate a competing reply without writing it into the header chain.
-pub struct SurveyBase(State);
+pub struct SurveyBase {
+    state: State,
+    net: Net,
+}
 
 impl SurveyBase {
     /// Return only the work reached by a contiguous, consensus-valid reply.
@@ -203,7 +206,8 @@ impl SurveyBase {
         if headers.is_empty() || headers.len() > MAX_BATCH {
             return None;
         }
-        let mut state = self.0.clone();
+        self.net.enter();
+        let mut state = self.state.clone();
         for header in headers {
             if rules::ahead_of(header, now) {
                 return None;
@@ -845,7 +849,8 @@ impl HeaderChain {
     /// The state after the chain's header at `height`.
     /// Snapshot for one round, shared by the round's existing and temporary peers.
     pub fn survey_base(&self, height: u64) -> io::Result<SurveyBase> {
-        self.state_at(height).map(SurveyBase)
+        self.net.enter();
+        self.state_at(height).map(|state| SurveyBase { state, net: self.net })
     }
 
     fn state_at(&self, height: u64) -> io::Result<State> {
