@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.5.2C · Совместимость выходов и лента
+
+Новые выходы используют стандартный путь grin-wallet m/0/0/n. В ленте видны траты в других программах. Сюда вошли изменения промежуточной 0.5.2B, отдельного публичного тега для неё нет.
+
+New outputs use the standard grin-wallet path m/0/0/n. The feed shows spending from other apps. This includes the work on 0.5.2B, which has no separate public tag.
+
+[v0.5.2C](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.2C) · [d3acf08](https://github.com/DanilaGrinRus/GrinSight/commit/d3acf0865f0084218066b0a2b9c82962330d1c07) · [v0.5.2A → v0.5.2C · 45 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.2A...v0.5.2C) · [Подробности / Notes](Documents/RELEASE-0.5.2C.md)
+
 ## 0.5.2A · Прибор и входящие
 
 В главном окне появились отдельный блок входящих и четыре цветовые темы. Доска и обмен открываются отдельно от переписки.
