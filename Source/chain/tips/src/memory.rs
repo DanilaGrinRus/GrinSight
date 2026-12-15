@@ -360,6 +360,26 @@ mod tests {
     }
 
     #[test]
+    fn changed_report_after_expiry_does_not_rearm_on_restart() {
+        let dir = Dir::new();
+        let end = crate::claims::TTL_MS;
+        let mut memory = Memory::open(&dir.file()).unwrap();
+        memory.change_claims(|claims| {
+            claims.note("a.example", more(1), Some((0, 0)));
+            claims.tick((end, end));
+        }).unwrap();
+        drop(memory);
+        let mut again = Memory::open(&dir.file()).unwrap();
+        let stronger = Said { total_difficulty: u64::MAX, ..more(2) };
+        again.change_claims(|claims| {
+            claims.note("A.example", stronger, Some((end, end)));
+        }).unwrap();
+        let last = Memory::open(&dir.file()).unwrap();
+        assert!(!last.claims().blocks() && last.claims().caveat());
+        assert_eq!(last.claims().parts().0.first().map(|c| c.said), Some(stronger));
+    }
+
+    #[test]
     fn claims_outlive_the_program() {
         let dir = Dir::new();
         let mut memory = Memory::open(&dir.file()).unwrap();

@@ -37,7 +37,8 @@ pub struct Claim {
     /// first seen with the time confirmed; nothing until then.
     pub seen_ms: Option<u64>,
     /// The latest the confirmed time can have been when the claim
-    /// expired; nothing while it is open.
+    /// expired or the warning was renewed by a stronger report.
+    /// Nothing while it is open.
     pub expired_ms: Option<u64>,
 }
 
@@ -84,7 +85,16 @@ impl Claims {
             }
             return Noted::Known;
         }
-        if self.list.iter().any(|c| c.host.eq_ignore_ascii_case(host) && c.said == said) {
+        // A new tip from a source still under a caveat is evidence to
+        // follow up, not a second blocking period. Preserve the strongest
+        // target for settlement, and keep the warning for that observation.
+        if let Some(old) = self.list.iter_mut().find(|c| c.host.eq_ignore_ascii_case(host)) {
+            if said.total_difficulty > old.said.total_difficulty {
+                old.said = said;
+                if let (Some(expired), Some((_, high))) = (&mut old.expired_ms, now) {
+                    *expired = (*expired).max(high);
+                }
+            }
             return Noted::Known;
         }
         if self.list.len() >= MAX_CLAIMS {
@@ -186,6 +196,32 @@ mod tests {
         assert_eq!(claims.parts().0.first().map(|c| c.said), Some(next));
         claims.tick((T + TTL_MS, T + TTL_MS));
         assert!(!claims.blocks() && claims.caveat());
+    }
+
+    #[test]
+    fn only_a_distinct_source_or_a_fresh_period_can_block_again() {
+        let mut claims = Claims::default();
+        claims.note("a.example", more(1), Some((T, T)));
+        let expired = T + TTL_MS;
+        claims.tick((expired, expired));
+        let next = Said { total_difficulty: 1020, ..more(2) };
+        let renewed = expired + 1;
+        assert_eq!(claims.note("A.example", next, Some((renewed, renewed))), Noted::Known);
+        assert_eq!(claims.note("a.example", more(1), None), Noted::Known);
+        assert_eq!(claims.parts().0.len(), 1);
+        assert!(!claims.blocks() && claims.caveat());
+        assert_eq!(claims.settle(|said| *said == more(1)), 0);
+        let at = expired + CAVEAT_MS;
+        claims.tick((at, at));
+        assert!(!claims.blocks() && claims.caveat());
+        let mut independent = claims.clone();
+        assert_eq!(independent.note("b.example", next, None), Noted::New);
+        assert!(independent.blocks());
+        assert_eq!(independent.settle(|said| *said == next), 2);
+        claims.tick((at + 1, at + 1));
+        assert!(!claims.caveat());
+        assert_eq!(claims.note("a.example", next, None), Noted::New);
+        assert!(claims.blocks());
     }
 
     #[test]
