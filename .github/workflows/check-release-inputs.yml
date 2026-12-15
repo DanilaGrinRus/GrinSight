@@ -1,0 +1,59 @@
+name: Check release inputs
+on:
+  push:
+    branches: ['release/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-inputs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      RUSTUP_TOOLCHAIN: '1.99.1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check package versions, release receipts and Linux upgrade ordering
+        run: |
+          set -euo pipefail
+          if ! command -v rpm >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends rpm
+          fi
+          python3 Source/tools-audit/test-release-inputs.py
+          python3 Source/tools-audit/test-package-versions.py
+          {
+            echo "Commit \`$GITHUB_SHA\`"
+            echo "Source tree \`$(git rev-parse HEAD:Source)\`"
+            echo '~~~json'
+            awk -f Source/package-version.awk Source/ui/app/src/lib.rs
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Recreate the three locked Cargo directories on a fresh runner
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo --version
+          for dir in Source/vendor-crates Source/ui/vendor-crates Source/transport/vendor-sets/nostr-tor; do
+            test ! -e "$dir" && test ! -L "$dir" || exit 1
+          done
+          export CARGO_HOME="$(mktemp -d "$RUNNER_TEMP/cargo.XXXXXXXX")"
+          python3 Source/tools-audit/release-cargo-sources.py prepare
+      - name: Record independently computed fingerprint for release comparison
+        run: |
+          set -euo pipefail
+          digest=$(python3 Source/tools-audit/release-cargo-sources.py fingerprint)
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          changes=$(git status --porcelain=v1 --untracked-files=all -- Source)
+          test -z "$changes"
+          echo "Cargo vendor SHA-256 $digest"
+          echo "Cargo vendor SHA-256 \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
