@@ -309,3 +309,40 @@ fn non_default_account_large_gap_before_fork() {
         "Recovered and signed m/7/0/1000003 with no prior account or intermediate keys in journal."
     );
 }
+
+#[test]
+fn gs11_archive_moves_preserve_pre_fork_coins_across_interrupted_restores() {
+    main_rules();
+    let legacy = output(1, 317, 7 * G, 1, true, false);
+    let modern = output(1, 456, 2 * G, 4900, false, false);
+    let foreign = output(2, 317, 7 * G, 3, true, false);
+    let sim = Sim::new();
+    let mut w = wallet(&sim, false, 1);
+    // Only the wallet boundary is simulated. Both proof formats are real.
+    for (i, height) in [4_119_840, 4_129_920, 4_140_000, 4_147_920]
+        .into_iter()
+        .enumerate()
+    {
+        let at = (height, [i as u8 + 1; 32]);
+        w.old_search_start().unwrap();
+        w.chain_reanchor(at.0, at.1).unwrap();
+        let mut head = piece(at, 0, vec![legacy, foreign]);
+        let mut tail = piece(at, 1, vec![modern]);
+        head.before = height;
+        tail.before = height;
+        w.old_apply(&head).unwrap();
+        drop(w);
+        w = wallet(&sim, true, 1);
+        assert!(w.old_search_running());
+        assert_eq!(w.old_search().unwrap().next, Some(1));
+        assert!(w.old_apply(&head).is_err());
+        w.old_apply(&tail).unwrap();
+        assert!(!w.old_search_running());
+        drop(w);
+        w = wallet(&sim, true, 1);
+        assert_eq!(w.balance().spendable, 9 * G);
+        assert_eq!(w.unspent().len(), 2);
+        assert!(w.unspent().contains(&(legacy.0 .0, 7 * G)));
+        assert!(w.unspent().contains(&(modern.0 .0, 2 * G)));
+    }
+}

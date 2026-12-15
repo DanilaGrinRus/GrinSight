@@ -181,6 +181,8 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
         Blocks::open_checking(path, || Ok(state), false, |h| Ok(Some(header(h))), Some(4)).unwrap();
     finish_tally(&mut blocks, &early);
     stock_check(&blocks, ka);
+    #[cfg(feature = "gs11")]
+    let archive_totals = blocks.live().tally().unwrap().raw();
     assert_eq!(blocks.live().unspent_count(), 353346);
     let model = Basis::new(&a, ka, &a, ka).unwrap();
     finish_tally(&mut blocks, &model);
@@ -265,7 +267,20 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
     )
     .unwrap();
     assert!(reopened.live().tally().is_none());
+    #[cfg(feature = "gs11")]
+    assert!(reopened.live().sums_before_origin(&a, pair.header()).is_none());
     finish_tally(&mut reopened, &current);
+    #[cfg(feature = "gs11")]
+    {
+        // Independent forward sum from the older receipt at A versus
+        // subtracting the complete suffix from the newly verified receipt at H.
+        assert_eq!(reopened.live().sums_before_origin(&a, pair.header()), Some(archive_totals));
+        let mut other = a.clone();
+        other.prev_hash = pair.header().prev_hash;
+        assert!(reopened.live().sums_before_origin(&other, pair.header()).is_none());
+        assert!(reopened.live().sums_before_origin(&a, &a).is_none());
+        println!("GS11 verified both archive sums independently at {A} before origin {H}");
+    }
     assert_eq!(reopened.live().tally().unwrap().raw(), at_t);
     assert_eq!(reopened.live().header(), chain.tip_header());
     assert_eq!(reopened.live().roots(), roots);
@@ -661,6 +676,16 @@ fn m5_mainnet_commitments_reject_invalid_points_and_overflow() {
     assert!(Basis::new(h, k, &fork, k).is_err());
     let mut minus = k;
     minus.0[0] ^= 1;
+    // A complete 4096-point batch cancels. Its entries must not be dropped.
+    let mut many = [k, minus].repeat(2048);
+    many.extend([u, k]);
+    let total = tally::sum_outputs(&[u, k], 1).unwrap();
+    for workers in [1, 4] {
+        assert_eq!(tally::sum_outputs(&many, workers), Ok(total));
+    }
+    many[4094] = Commitment([0; 33]);
+    assert!(tally::sum_outputs(&many, 1).is_err());
+    assert!(tally::sum_outputs(&many, 4).is_err());
     // The first half cancels, but the complete sum is valid.
     assert_eq!(
         tally::sum_outputs(&[k, minus, u, k], 2),
