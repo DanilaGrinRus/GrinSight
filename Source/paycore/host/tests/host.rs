@@ -1410,6 +1410,7 @@ fn checkpoint_comparison_needs_an_open_profile_and_unambiguous_selection() -> Te
     assert_eq!(host.kind("host.install_waypoint", json!({}))?, "locked");
     assert_eq!(host.kind("host.make_own_point", json!({}))?, "locked");
     assert_eq!(host.kind("host.export_checkpoint", json!({}))?, "locked");
+    assert_eq!(host.kind("host.import_zerorisk", json!({}))?, "locked");
     host.ok("host.unlock", json!({"password":"test password"}))?;
     let file = t.0.join("chosen file");
     let proof = t.0.join("another file");
@@ -1428,6 +1429,15 @@ fn checkpoint_comparison_needs_an_open_profile_and_unambiguous_selection() -> Te
         assert_eq!(host.kind("host.install_waypoint",params)?, "invalid_params");
     }
     assert_eq!(host.kind("host.export_checkpoint",json!({"file_path":"relative"}))?, "invalid_params");
+    let m3 = t.0.join("header.gsz");
+    let m51 = t.0.join("history.gsk51");
+    std::fs::write(&m3, b"placeholder").checked()?;
+    std::fs::write(&m51, b"placeholder").checked()?;
+    let pair = json!({"file_path":m3,"kernel_path":m51,"expected_kind":"gspair51"});
+    assert_eq!(host.kind("host.import_zerorisk",pair.clone())?, "checkpoint_import_refused");
+    assert_eq!(host.kind("host.import_checkpoint",pair.clone())?, "checkpoint_start_import_disabled");
+    assert_eq!(host.kind("host.export_checkpoint",pair)?, "invalid_params");
+    assert_eq!(host.kind("host.import_zerorisk",json!({"file_path":m3}))?, "invalid_params");
     let profile = t.0.join("wallet");
     // Windows locks the open journal. Compare the full files between
     // otherwise identical closed sessions.

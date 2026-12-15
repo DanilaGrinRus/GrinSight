@@ -1625,6 +1625,7 @@ impl Host {
             "host.export_preserved_checkpoint" => self.export_preserved_checkpoint(&p),
             "host.preview_checkpoint" => self.preview_checkpoint(&p),
             "host.import_checkpoint" => Err(checkpoints::file_start_disabled()),
+            "host.import_zerorisk" => self.import_zerorisk(&p),
             "host.install_waypoint" => self.install_waypoint(&p),
             "host.make_own_point" => self.make_own_point(),
             "host.remove_waypoint" => self.checkpoint_live(json!({"action":"remove_waypoint"})),

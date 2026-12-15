@@ -10,6 +10,7 @@
 # Run: powershell -File Source\build-android.ps1
 # Local peer prototype: -LocalXT -PackageOnly [-WithX86_64]. Both APKs share
 # a one-use test certificate. A later XT build requires a fresh test install.
+# Add -M51Acceptance only to that local prototype to start with the M5.1 pair.
 # -WorkRoot (or GRINSIGHT_ANDROID_WORK) is the folder with android-link-stub,
 # probe-debug.keystore, the Android targets and out; C:\DHW\ui-probe by default.
 param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX86_64, [switch]$UnsignedCandidate,
@@ -17,7 +18,10 @@ param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX8
       [string]$SkiaCacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE,
       [string]$OutputDirectory,
       [string]$WorkRoot = $(if ($env:GRINSIGHT_ANDROID_WORK) { $env:GRINSIGHT_ANDROID_WORK } else { 'C:\DHW\ui-probe' }),
-      [switch]$LocalXT)
+      [switch]$LocalXT, [switch]$M51Acceptance)
+if ($M51Acceptance -and !$LocalXT) {
+    throw 'M5.1 acceptance is limited to a separate -LocalXT -PackageOnly build.'
+}
 if ($LocalXT -and (!$PackageOnly -or $CoreOnly -or $NoBuild -or $SigningPasswordFile -or $UnsignedCandidate -or
     $env:GRINSIGHT_RELEASE_SOURCE_TREE -or $env:GRINSIGHT_ANDROID_STORE_PASS -or $env:GRINSIGHT_ANDROID_KEY_PASS)) {
     throw 'Use -LocalXT -PackageOnly for a complete local build without release settings or credentials.'
@@ -127,9 +131,10 @@ if ($env:GRINSIGHT_RELEASE_SOURCE_TREE) { $hostFeatures += 'release-package' }
 if ($withExchange) { $hostFeatures += 'exchange-orkoswap' }
 $hostFlags = '--bin fly-paycore-host'
 if ($hostFeatures) { $hostFlags += ' --features ' + ($hostFeatures -join ',') }
+$chainFlags = if ($M51Acceptance) { '--features m51-acceptance' } else { '' }
 $coreJobs = @(
     @{name='host'; dir="$core\paycore\host"; flags=$hostFlags},
-    @{name='chain'; dir="$core\chain\fly-chain"; flags=''},
+    @{name='chain'; dir="$core\chain\fly-chain"; flags=$chainFlags},
     @{name='mailbox'; dir="$core\transport\mailbox-nostr"; flags='--bin fly-mailbox'},
     @{name='onion'; dir="$core\onion"; flags='--bin fly-onion'},
     @{name='board'; dir="$core\transport\board-nostr"; flags='--bin fly-board'}
@@ -245,6 +250,11 @@ $manifestText = @'
     <queries>
         <intent>
             <action android:name="android.intent.action.CREATE_DOCUMENT" />
+            <category android:name="android.intent.category.OPENABLE" />
+            <data android:mimeType="*/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.OPEN_DOCUMENT" />
             <category android:name="android.intent.category.OPENABLE" />
             <data android:mimeType="*/*" />
         </intent>
