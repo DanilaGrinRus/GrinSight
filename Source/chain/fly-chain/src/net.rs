@@ -298,32 +298,35 @@ pub fn lookup(text: &str, default_port: Option<u16>) -> Vec<SocketAddr> {
         (Err(_), None) => Vec::new(),
     };
     let mut found: Vec<SocketAddr> = found;
-    filter_seed_addresses(text, default_port, &mut found);
+    filter_peer_addresses(text, default_port, &mut found);
     found.truncate(MAX_FOUND);
     found
 }
 
 
-// Filter each DNS result, including during a bootstrap refresh or a
-// challenge that mixes built-in seeds with explicit peer addresses.
-fn filter_seed_addresses(text: &str, port: Option<u16>, found: &mut Vec<SocketAddr>) {
-    let host = split(text, port).0.trim_end_matches('.');
-    if crate::node::MAIN_SEEDS.iter().chain(crate::node::TEST_SEEDS)
-        .any(|name| name.eq_ignore_ascii_case(host))
-    {
-        found.retain(|addr| fly_chain_tor::public(addr.ip()));
-    }
+// Use a literal address for a home node. DNS discovery is public even
+// when a name came from a manual peer list.
+fn filter_peer_addresses(text: &str, port: Option<u16>, found: &mut Vec<SocketAddr>) {
+    let literal = text.parse::<SocketAddr>().map(|addr| addr.ip())
+        .or_else(|_| split(text, port).0.parse::<IpAddr>());
+    found.retain(|addr| match literal {
+        Ok(ip) => ip == addr.ip(),
+        Err(_) => fly_chain_tor::public(addr.ip()),
+    });
 }
 
 #[test]
-fn seed_filter_preserves_explicit_manual_nodes() {
+fn named_peers_and_seeds_are_public_but_literal_home_nodes_still_work() {
     let local = SocketAddr::from(([127, 0, 0, 1], 3414));
     let public = SocketAddr::from(([8, 8, 8, 8], 3414));
-    let mut addresses = vec![local, public];
-    filter_seed_addresses("manual.local", Some(3414), &mut addresses);
-    assert_eq!(addresses, [local, public]);
-    filter_seed_addresses("GRINCOIN.ORG.:3414", None, &mut addresses);
-    assert_eq!(addresses, [public]);
+    for name in ["manual.local", "GRINCOIN.ORG.:3414", "manual.example:3414"] {
+        let mut addresses = vec![local, public];
+        filter_peer_addresses(name, Some(3414), &mut addresses);
+        assert_eq!(addresses, [public]);
+    }
+    assert_eq!(lookup("127.0.0.1", Some(3414)), [local]);
+    assert_eq!(lookup("127.0.0.1:3414", None), [local]);
+    assert_eq!(lookup("[::1]:3414", None), [SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 3414))]);
 }
 
 /// Never send onion names to a DNS resolver.

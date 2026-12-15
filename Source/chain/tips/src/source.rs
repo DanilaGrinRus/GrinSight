@@ -26,12 +26,14 @@ pub struct Source {
     pub port: u16,
     /// The path of the API.
     pub path: String,
+    // Address policy is independent of the voting metadata.
+    own_node: bool,
 }
 
 impl Source {
     /// Only explicitly configured own nodes may use a local direct address.
     pub fn allows_direct(&self, ip: std::net::IpAddr) -> bool {
-        (self.group.is_empty() && self.asn.is_none()) || crate::nts::public(ip)
+        self.own_node || crate::nts::public(ip)
     }
 
     /// A source of the built-in list.
@@ -42,6 +44,7 @@ impl Source {
             host: host.to_string(),
             port: 443,
             path: FOREIGN.to_string(),
+            own_node: false,
         }
     }
 
@@ -85,6 +88,7 @@ impl Source {
             host: host.to_string(),
             port,
             path: path.to_string(),
+            own_node: true,
         })
     }
 
@@ -258,6 +262,11 @@ mod tests {
 fn address_policy_distinguishes_own_nodes_from_listed_operators() {
     let listed = Source::listed("operator", None, "public.example");
     let local = std::net::Ipv4Addr::LOCALHOST;
+    let clock = Source::listed("", None, "time.example");
+    assert!(!clock.allows_direct(local.into()));
+    assert!(!clock.allows_direct(std::net::Ipv6Addr::LOCALHOST.into()));
+    assert!(!clock.allows_direct(local.to_ipv6_mapped().into()));
+    assert!(clock.allows_direct(std::net::Ipv4Addr::new(8, 8, 4, 4).into()));
     assert!(!listed.allows_direct(local.into()));
     assert!(!listed.allows_direct(local.to_ipv6_mapped().into()));
     assert!(listed.allows_direct(std::net::Ipv4Addr::new(8, 8, 8, 8).into()));
