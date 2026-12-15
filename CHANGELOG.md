@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.5.2A · Прибор и входящие
+
+В главном окне появились отдельный блок входящих и четыре цветовые темы. Доска и обмен открываются отдельно от переписки.
+
+The dashboard gained an inbox and four colour schemes. The board and exchange open separately from the conversation.
+
+[v0.5.2A](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.2A) · [4ca1aa0](https://github.com/DanilaGrinRus/GrinSight/commit/4ca1aa03d0be21d8bf076497646504bf49248ece) · [v0.5.2 → v0.5.2A · 5 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.2...v0.5.2A) · [Подробности / Notes](Documents/RELEASE-0.5.2A.md)
+
 ## 0.5.2 · Проверка истории и обмен
 
 Убрали прежнюю выборочную проверку истории. Пополнение и вывод на OrkoSwap доступны из главного окна.
