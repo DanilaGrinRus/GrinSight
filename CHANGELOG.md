@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.5.3B · Приглашения и сетевые маршруты
+
+Визитки поддерживают приглашения с отдельными лимитами. Для служб доступны разные маршруты. На Android ускорили загрузку блоков при медленных пирах.
+
+Each contact card can carry an invitation with its own limit. Services can use separate routes. Android handles slow peers during catch-up.
+
+[v0.5.3B](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.3B) · [8b7df96](https://github.com/DanilaGrinRus/GrinSight/commit/8b7df9624d4c663c70b692ec8fde88a0471425d6) · [v0.5.3A → v0.5.3B · 69 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.3A...v0.5.3B) · [Подробности / Notes](Documents/RELEASE-0.5.3B.md)
+
 ## 0.5.3A · Группы и мосты Tor
 
 Добавили текстовые группы и получение мостов WebTunnel. Способы подключения к Tor можно проверять по выбору.
