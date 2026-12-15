@@ -1,7 +1,7 @@
 //! The two fixed receive addresses, independent of the Grin keychain.
 
 use crate::{answer, bad_params, fail, password, HostFail, Secret};
-use bip32::secp256k1::{elliptic_curve::sec1::ToEncodedPoint, SecretKey};
+use bip32::secp256k1::{elliptic_curve::sec1::ToSec1Point, SecretKey};
 use ed25519_dalek_bip32::{ChildIndex, ExtendedSigningKey, SigningKey};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -134,7 +134,7 @@ fn tron_leaf(seed: &[u8]) -> Result<SecretKey, HostFail> {
 }
 
 fn tron_address(leaf: &SecretKey) -> Option<String> {
-    let point = leaf.public_key().to_encoded_point(false);
+    let point = leaf.public_key().to_sec1_point(false);
     let coordinates = point.as_bytes().strip_prefix(&[4])?;
     tron_encode(coordinates)
 }

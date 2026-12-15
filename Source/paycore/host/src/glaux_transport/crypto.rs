@@ -74,7 +74,8 @@ impl GlauxIdentity {
         plain.extend_from_slice(body);
         let sig = self.signing.sign(&plain);
         plain.extend_from_slice(&sig.to_bytes());
-        let writer = age::Encryptor::with_recipients(vec![Box::new(peer.encrypt.clone())]);
+        let writer = age::Encryptor::with_recipients(vec![Box::new(peer.encrypt.clone())])
+            .ok_or_else(bad)?;
         let mut ciphertext = Vec::new();
         let mut stream = writer.wrap_output(&mut ciphertext).map_err(|_| bad())?;
         stream.write_all(&plain)?;

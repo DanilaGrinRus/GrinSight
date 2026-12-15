@@ -11,7 +11,7 @@ diagnostics = []
 [dependencies]
 # sha3 0.11-rc uses the pre-release KeccakP1600 API.
 keccak = "=0.2.0-rc.2"
-emissary-core = "=0.4.0"
+emissary-core = { path = "../../vendor/emissary-core-0.4.0-p256", version = "=0.4.0" }
 flate2 = "1"
 futures = "0.3"
 futures-rustls = { version = "=0.26.0", default-features = false, features = ["ring", "tls12"] }
