@@ -1,7 +1,7 @@
 //! Generation-local reconstruction. Only the verified archive and the journal
 //! records authenticated during this very open can supply the two operands.
 use super::Blocks;
-use crate::archive::State;
+use crate::advance::Live;
 use crate::tally::{self, Basis, Cursor, Failure};
 use grin_util::secp::pedersen::Commitment;
 use std::thread::{self, JoinHandle};
@@ -16,13 +16,9 @@ pub(super) struct Audit {
 }
 
 impl Audit {
-    pub(super) fn start(state: &State, workers: usize) -> Self {
+    pub(super) fn start(state: &Live, workers: usize) -> Self {
         // This worker receives no handles to the archive or the new generation.
-        let items = state
-            .unspent
-            .iter()
-            .map(|(_, o)| o.commit)
-            .collect::<Vec<_>>();
+        let items = state.commitments();
         let worker = thread::Builder::new()
             .name("archive-sum".into())
             .spawn(move || tally::sum_outputs(&items, workers))

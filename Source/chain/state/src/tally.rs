@@ -35,7 +35,21 @@ fn sum(plus: Vec<Commitment>, minus: Vec<Commitment>) -> Result<Commitment, Fail
         .map_err(|_| Failure::Point)
 }
 
-/// Sequential reference for one worker. Additional contexts share a single input slice.
+// secp materializes every input point. Bound its working set, including
+// the single-worker Android case. Infinity within a batch is not proof
+// that the full sum is invalid, so a failed batch always retries in full.
+fn batched(items: &[Commitment]) -> Result<Commitment, Failure> {
+    const BATCH: usize = 4096;
+    if items.len() <= BATCH {
+        return sum(items.to_vec(), Vec::new());
+    }
+    let parts = items.chunks(BATCH)
+        .map(|batch| sum(batch.to_vec(), Vec::new()))
+        .collect::<Result<Vec<_>, _>>()?;
+    sum(parts, Vec::new())
+}
+
+/// Sum every output, sharing a single input slice between workers.
 pub fn sum_outputs(items: &[Commitment], workers: usize) -> Result<Commitment, Failure> {
     let count = workers.clamp(1, 4).min(items.len());
     if count > 1 {
@@ -44,7 +58,7 @@ pub fn sum_outputs(items: &[Commitment], workers: usize) -> Result<Commitment, F
             for chunk in items.chunks(items.len().div_ceil(count)) {
                 jobs.push(
                     thread::Builder::new()
-                        .spawn_scoped(scope, move || sum(chunk.to_vec(), Vec::new())),
+                        .spawn_scoped(scope, move || batched(chunk)),
                 );
             }
             let mut ok = true;
@@ -61,6 +75,10 @@ pub fn sum_outputs(items: &[Commitment], workers: usize) -> Result<Commitment, F
         if let Some(result) = partial.and_then(|parts| sum(parts, Vec::new()).ok()) {
             return Ok(result);
         }
+    } else if items.len() <= 4096 {
+        return sum(items.to_vec(), Vec::new());
+    } else if let Ok(total) = batched(items) {
+        return Ok(total);
     }
     sum(items.to_vec(), Vec::new())
 }
@@ -265,6 +283,26 @@ impl Cursor {
             Self::Bridging(b, h, _) => (b, h),
         }
     }
+    // Never promote a Bridging cursor to Verified. Use its UTXO sum only
+    // for an extra comparison against the already authenticated M5 boundary.
+    #[cfg(feature = "gs11")]
+    pub(crate) fn before_origin(
+        &self,
+        origin: &Verified,
+        excesses: Vec<Commitment>,
+    ) -> Option<(Commitment, Commitment)> {
+        let Self::Bridging(basis, at, u) = self else { return None };
+        if basis != origin.basis() || &basis.0.origin != origin.header()
+            || basis.0.original != origin.raw().1 || at.height >= origin.header().height
+            || kernels(at).ok()?.checked_add(u64::try_from(excesses.len()).ok()?)? != origin.count
+        {
+            return None;
+        }
+        let k = sum(vec![origin.raw().1], excesses).ok()?;
+        compare_raw(at, *u, k).ok()?;
+        Some((*u, k))
+    }
+
     pub(crate) fn checked(&self) -> Option<&Verified> {
         if let Self::Checked(t) = self {
             Some(t)

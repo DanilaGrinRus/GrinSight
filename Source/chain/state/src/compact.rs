@@ -17,7 +17,6 @@ use grin_core::{
 };
 use grin_util::secp::{pedersen::Commitment, ContextFlag, Secp256k1};
 use std::{
-    collections::HashSet,
     io::{self, Read},
 };
 
@@ -200,8 +199,6 @@ pub fn decode_stream(
     }
     let mut unspent = Vec::new();
     unspent.try_reserve_exact(count).map_err(|_| invalid())?;
-    let mut seen = HashSet::new();
-    seen.try_reserve(count).map_err(|_| invalid())?;
     let secp = Secp256k1::with_caps(ContextFlag::Commit);
     let mut outputs = Builder::new();
     walk(&bitmap, header.output_mmr_size, |item| {
@@ -221,7 +218,6 @@ pub fn decode_stream(
                 let raw: [u8; 33] = reader.take()?;
                 let commit = Commitment(raw);
                 if !matches!(raw.first(), Some(8 | 9))
-                    || !seen.insert(raw)
                     || commit.to_pubkey(&secp).is_err()
                 {
                     return Err(invalid());
@@ -241,6 +237,21 @@ pub fn decode_stream(
         || outputs.size() != header.output_mmr_size
     {
         return Err(invalid());
+    }
+    // Four bytes per entry instead of a second table of 33-byte keys.
+    // Keep the original PMMR order, including feature flags.
+    {
+        let mut order = Vec::new();
+        order.try_reserve_exact(count).map_err(|_| invalid())?;
+        order.extend(0..u32::try_from(count).map_err(|_| invalid())?);
+        let key = |i: u32| &unspent[i as usize].1.commit.0;
+        order.sort_unstable_by(|&a, &b| key(a).cmp(key(b)));
+        if order.windows(2).any(|pair| key(pair[0]) == key(pair[1])) {
+            return Err(invalid());
+        }
+        if stop() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
     }
     let mut accumulator = BitmapAccumulator::new();
     accumulator

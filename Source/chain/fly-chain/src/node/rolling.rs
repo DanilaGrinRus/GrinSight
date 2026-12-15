@@ -434,7 +434,8 @@ impl Node {
             let (Some(old), Some(pair)) = (self.follow.as_ref(), self.active_boundary()) else { return };
             let Some(verified) = old.live().tally() else { return };
             let Some(origin_k) = pair.raw_excess() else { return };
-            let origin = pair.header();
+            let anchor = pair.header().clone();
+            let origin = &anchor;
             let compare_base = base >= origin.height;
             let basis = if base > origin.height {
                 let Some(at) = old.live().tally_at(base) else { self.drop_rolling(now); return };
@@ -443,6 +444,9 @@ impl Node {
                 fly_chain_state::tally::Basis::new(origin, origin_k, origin, origin_k)
             };
             let Ok(basis) = basis else { self.drop_rolling(now); return };
+            #[cfg(feature = "gs11")]
+            let local_base = self.rolling.as_ref().filter(|r| r.fetch.local_archive)
+                .map(|r| r.fetch.header().clone());
             let Some(next) = self.rolling.as_mut().and_then(|roll| roll.follow.as_mut()) else { return };
             if !next.check_sums(&basis) {
                 if next.sum_error.is_some() { self.drop_rolling(now); }
@@ -452,6 +456,17 @@ impl Node {
                 .is_some_and(|(a,b)| a.header() == b.header() && a.raw() == b.raw()) {
                 self.drop_rolling(now);
                 return;
+            }
+            #[cfg(feature = "gs11")]
+            if !compare_base && local_base.is_some() {
+                // A < H: the normal replay attests H and the tip. Additionally
+                // derive K(A) in each generation before retiring the source.
+                let equal = local_base.as_ref().is_some_and(|at| {
+                    old.live().sums_before_origin(at, origin)
+                        .zip(next.live().sums_before_origin(at, origin))
+                        .is_some_and(|(a, b)| a == b)
+                });
+                if !equal { self.drop_rolling(now); return; }
             }
             if !next.live().tally().is_some_and(|v| v.header()==verified.header() && v.raw()==verified.raw()) {
                 self.drop_rolling(now);

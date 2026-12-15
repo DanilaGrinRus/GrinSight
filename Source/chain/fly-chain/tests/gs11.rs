@@ -59,12 +59,7 @@ fn apply(l: &mut Live, b: &Block, c: &HeaderChain) -> io::Result<()> {
     Ok(())
 }
 fn verify(l: &Live, k: Commitment) -> io::Result<()> {
-    let v = l
-        .unspent_between(0, u64::MAX)
-        .into_iter()
-        .map(|(_, c, _)| Commitment(c))
-        .collect::<Vec<_>>();
-    let u = tally::sum_outputs(&v, 4).map_err(|_| bad())?;
+    let u = l.sum_outputs(4).map_err(|_| bad())?;
     tally::compare_raw(l.header(), u, k).map_err(|_| bad())
 }
 fn open(path: &Path, h: &grin_core::core::BlockHeader) -> io::Result<Live> {
@@ -193,6 +188,7 @@ fn gs11_public_three_intervals() -> io::Result<()> {
             assert!(compact::decode_stream(&h, File::open(&next)?, size, &|| true).is_err());
             assert!(compact::decode_stream(&h, io::empty(), size, &|| false).is_err());
         }
+        drop(frozen);
         let mut reader = File::open(&next)?;
         let mut sha = Sha256::new();
         io::copy(&mut reader, &mut sha)?;
@@ -207,7 +203,7 @@ fn gs11_public_three_intervals() -> io::Result<()> {
         assert_eq!(candidate.header(), live.header());
         assert_eq!(candidate.roots(), live.roots());
         assert_eq!(candidate.bitmap(), live.bitmap());
-        assert!(candidate.unspent_between(0, u64::MAX) == live.unspent_between(0, u64::MAX));
+        assert!(candidate.same_outputs(&live));
         verify(&candidate, k)?;
         let deep = fly_chain::node::archive_height(end) >= height;
         assert!(fly_chain::node::archive_height(height + 2879) < height);
@@ -221,7 +217,6 @@ fn gs11_public_three_intervals() -> io::Result<()> {
         } else {
             drop(candidate)
         }
-        drop(frozen);
         drop(tail);
         memory("after");
     }
@@ -303,7 +298,7 @@ fn gs11_branch_change_invalidates_frozen_candidate() -> io::Result<()> {
     let mut recovered = Live::new(verified).ok_or_else(bad)?;
     extend(&mut recovered, &source)?;
     assert_eq!(live.roots(), recovered.roots());
-    assert!(live.unspent_between(0, u64::MAX) == recovered.unspent_between(0, u64::MAX));
+    assert!(live.same_outputs(&recovered));
     live.forget_before(2);
     assert!(live.archive_snapshot(&winner).is_none());
     Ok(())

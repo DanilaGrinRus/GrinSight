@@ -237,13 +237,16 @@ impl Blocks {
                 Some((height, hash)) => return Err(BlocksError::Other(height, hash)),
             }
         };
+        // Release the sorted archive entries before allocating the sum worker's input.
+        let base = state.header.clone();
+        let live = Live::new(state).ok_or(BlocksError::State)?;
         let mut blocks = Blocks {
             range_heights,
             range_maps: Vec::new(),
-            audit: workers.map(|n|audit::Audit::start(&state,n)),
+            audit: workers.map(|n| audit::Audit::start(&live, n)),
             file,
-            base: state.header.clone(),
-            live: Live::new(state).ok_or(BlocksError::State)?,
+            base,
+            live,
             records: Vec::new(),
             unsynced: 0,
         };

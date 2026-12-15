@@ -5,7 +5,7 @@ use super::*;
 /// The name of the local socket the Android service listens on.
 #[cfg(target_os = "android")]
 pub const SERVICE_SOCKET: &str = match option_env!("GRINSIGHT_XT_SOCKET") {
-    Some(_) => "org.grinsight.fly.xt.core",
+    Some(package_socket) => package_socket,
     None => "org.grinsight.fly.core",
 };
 

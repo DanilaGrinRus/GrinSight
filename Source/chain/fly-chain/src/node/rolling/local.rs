@@ -142,6 +142,7 @@ mod build {
             let t = Instant::now();
             let snap = self.snapshot;
             let header = snap.header();
+            let height = header.height;
             let mut file = super::pending(&self.dest, "gs11-compact.pending")?;
             if let Some(name) = self.file {
                 let path = self.dir.join(name);
@@ -169,6 +170,7 @@ mod build {
             if stop() {
                 return Err(io::ErrorKind::Interrupted.into());
             }
+            drop(snap);
             // An interrupted carry is disposable only here, in an unpublished slot.
             // Recopy it through Follow::carry_from under the current header chain.
             let follow = Follow::open_by(
@@ -186,7 +188,7 @@ mod build {
                 Chain,
                 Info,
                 "GS11 target={} bytes={bytes} write_ms={} read_ms={} open_ms={}",
-                header.height,
+                height,
                 written.as_millis(),
                 (read - written).as_millis(),
                 (t.elapsed() - read).as_millis()
@@ -222,8 +224,7 @@ mod build {
                     return roll.transfer.start("no-kernel-basis");
                 };
                 if !self.gpu_point.pair_required()
-                    || old.live().tally_at(target.height).is_none()
-                    || target.height < pair.header().height
+                    || old.live().tally_at(target.height.max(pair.header().height)).is_none()
                 {
                     return roll.transfer.start("outside-verified-sums");
                 }
@@ -294,7 +295,7 @@ mod build {
             let valid =
                 self.follow
                     .as_ref()
-                    .is_some_and(|f| f.generation() == job.generation && f.live().sum_basis()==job.basis.as_ref())
+                    .is_some_and(|f| f.generation() == job.generation && f.live().sum_basis() == job.basis.as_ref())
                     && self.ranges.heights() == job.ranges
                     && self.fetch.as_ref().is_some_and(|f| {
                         f.header() == &job.base && !f.file_trouble() && !f.fault()

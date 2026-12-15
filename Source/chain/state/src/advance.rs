@@ -239,6 +239,22 @@ impl Live {
         self.undo.len()
     }
 
+    pub(crate) fn commitments(&self) -> Vec<grin_util::secp::pedersen::Commitment> {
+        self.unspent.keys().copied().map(grin_util::secp::pedersen::Commitment).collect()
+    }
+
+    /// Compare all identifiers, positions and features without two sorted copies.
+    #[cfg(feature = "gs11")]
+    pub fn same_outputs(&self, other: &Self) -> bool {
+        self.unspent == other.unspent
+    }
+
+    /// Independent check of the entire live map, without sorting by position.
+    #[cfg(feature = "gs11")]
+    pub fn sum_outputs(&self, workers: usize) -> Result<grin_util::secp::pedersen::Commitment, crate::tally::Failure> {
+        crate::tally::sum_outputs(&self.commitments(), workers)
+    }
+
     /// How many outputs are unspent.
     pub fn unspent_count(&self) -> usize {
         self.unspent.len()

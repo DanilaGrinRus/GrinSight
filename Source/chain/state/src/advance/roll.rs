@@ -62,6 +62,30 @@ impl Delta {
 }
 
 impl Live {
+    /// Extra full equation at a proposed archive preceding the M5 anchor.
+    /// Both ends and every intervening kernel belong to this live generation.
+    pub fn sums_before_origin(
+        &self,
+        at: &BlockHeader,
+        origin: &BlockHeader,
+    ) -> Option<(grin_util::secp::pedersen::Commitment, grin_util::secp::pedersen::Commitment)> {
+        let delta = self.delta.as_ref()?;
+        let verified = self.tally_at(origin.height)?;
+        if verified.header() != origin || at.height >= origin.height {
+            return None;
+        }
+        let depth = usize::try_from(self.header.height.checked_sub(at.height)?).ok()?;
+        let entry = self.undo.get(self.undo.len().checked_sub(depth)?)?;
+        let cursor = entry.audit.as_ref()?;
+        if &entry.header != at || cursor.at().1 != at {
+            return None;
+        }
+        let (_, first) = counts(&delta.base, at)?;
+        let (_, end) = counts(&delta.base, origin)?;
+        let tail = delta.kernels.get(first..end)?;
+        cursor.before_origin(verified, tail.iter().map(|kernel| kernel.excess).collect())
+    }
+
     /// Freeze only the target leaves, bitmap and peaks, never the complete live UTXO map.
     pub fn archive_snapshot(&self, target: &BlockHeader) -> Option<Snapshot> {
         let d = self.delta.as_ref()?;
