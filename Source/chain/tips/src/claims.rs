@@ -46,7 +46,7 @@ pub struct Claim {
 pub enum Noted {
     /// It is a new open claim.
     New,
-    /// The same source already has this claim open.
+    /// An existing observation already covers this source.
     Known,
     /// There is no room; everything is blocked until there is.
     Full,
@@ -73,8 +73,18 @@ impl Claims {
     /// Takes in that `host` named `said`, which is more than the program
     /// has verified. `now` is the confirmed time, if it is confirmed.
     pub fn note(&mut self, host: &str, said: Said, now: Option<(u64, u64)>) -> Noted {
-        let open = |claim: &Claim| claim.expired_ms.is_none() && claim.host == host && claim.said == said;
-        if self.list.iter().any(open) {
+        // One outstanding observation per source. A stronger report may
+        // replace the target, but must never restart the original timer.
+        if let Some(previous) = self.list.iter_mut().find(|claim| {
+            claim.expired_ms.is_none() && claim.host.eq_ignore_ascii_case(host)
+        }) {
+            if said.total_difficulty > previous.said.total_difficulty {
+                previous.said = said;
+                return Noted::New;
+            }
+            return Noted::Known;
+        }
+        if self.list.iter().any(|c| c.host.eq_ignore_ascii_case(host) && c.said == said) {
             return Noted::Known;
         }
         if self.list.len() >= MAX_CLAIMS {
@@ -167,24 +177,34 @@ mod tests {
     const T: u64 = 1_795_392_000_000;
 
     #[test]
+    fn stronger_observation_keeps_the_original_deadline() {
+        let mut claims = Claims::default();
+        claims.note("a.example", more(1), Some((T, T)));
+        let next = Said { total_difficulty: 1020, ..more(2) };
+        claims.note("A.example", next, Some((T + 1000, T + 1000)));
+        assert_eq!(claims.parts().0.len(), 1);
+        assert_eq!(claims.parts().0.first().map(|c| c.said), Some(next));
+        claims.tick((T + TTL_MS, T + TTL_MS));
+        assert!(!claims.blocks() && claims.caveat());
+    }
+
+    #[test]
     fn a_claim_blocks_until_its_block_is_held() {
         let mut claims = Claims::default();
         assert!(!claims.blocks() && !claims.caveat());
         assert_eq!(claims.note("a.example", more(1), Some((T, T + 500))), Noted::New);
         assert!(claims.blocks() && !claims.caveat());
-        // The same word from the same source is the same claim; from
-        // another source, or another block, it is another.
+        // Distinct sources count independently.
         assert_eq!(claims.note("a.example", more(1), Some((T, T + 500))), Noted::Known);
         assert_eq!(claims.note("b.example", more(1), Some((T, T + 500))), Noted::New);
-        assert_eq!(claims.note("a.example", more(2), Some((T, T + 500))), Noted::New);
-        assert_eq!(claims.parts().0.len(), 3);
+        assert_eq!(claims.note("a.example", more(2), Some((T, T + 500))), Noted::Known);
+        assert_eq!(claims.parts().0.len(), 2);
         // Holding another block settles nothing.
         assert_eq!(claims.settle(|said| *said == more(3)), 0);
         assert!(claims.blocks());
         // The block of two of them arrives.
         assert_eq!(claims.settle(|said| *said == more(1)), 2);
-        assert!(claims.blocks());
-        assert_eq!(claims.settle(|said| *said == more(2)), 1);
+        assert_eq!(claims.settle(|said| *said == more(2)), 0);
         assert!(!claims.blocks() && !claims.caveat());
     }
 
@@ -214,11 +234,10 @@ mod tests {
         claims.note("a.example", more(1), Some((T, T)));
         claims.tick((T + TTL_MS, T + TTL_MS));
         assert!(!claims.blocks() && claims.caveat());
-        // The source says it again: an open claim again, beside the caveat.
-        assert_eq!(claims.note("a.example", more(1), Some((T + TTL_MS, T + TTL_MS))), Noted::New);
-        assert!(claims.blocks() && claims.caveat());
-        // The block arrives after all: both are gone, caveat included.
-        assert_eq!(claims.settle(|said| *said == more(1)), 2);
+        // Repeating an expired observation cannot restart its deadline.
+        assert_eq!(claims.note("a.example", more(1), Some((T + TTL_MS, T + TTL_MS))), Noted::Known);
+        assert!(!claims.blocks() && claims.caveat());
+        assert_eq!(claims.settle(|said| *said == more(1)), 1);
         assert!(!claims.blocks() && !claims.caveat());
     }
 

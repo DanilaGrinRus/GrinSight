@@ -29,6 +29,11 @@ pub struct Source {
 }
 
 impl Source {
+    /// Only explicitly configured own nodes may use a local direct address.
+    pub fn allows_direct(&self, ip: std::net::IpAddr) -> bool {
+        (self.group.is_empty() && self.asn.is_none()) || crate::nts::public(ip)
+    }
+
     /// A source of the built-in list.
     pub fn listed(group: &str, asn: Option<u32>, host: &str) -> Source {
         Source {
@@ -247,4 +252,14 @@ mod tests {
         // No node of one network is in the list of the other.
         assert!(list.iter().all(|m| test.iter().all(|t| t.host != m.host)));
     }
+}
+
+#[test]
+fn address_policy_distinguishes_own_nodes_from_listed_operators() {
+    let listed = Source::listed("operator", None, "public.example");
+    let local = std::net::Ipv4Addr::LOCALHOST;
+    assert!(!listed.allows_direct(local.into()));
+    assert!(!listed.allows_direct(local.to_ipv6_mapped().into()));
+    assert!(listed.allows_direct(std::net::Ipv4Addr::new(8, 8, 8, 8).into()));
+    assert!(Source::own("https://mine.example").is_some_and(|s| s.allows_direct(local.into())));
 }

@@ -309,3 +309,11 @@ fn release_asset_authenticates_the_fixed_github_name_before_sending_any_request(
     assert!(server.asked.recv().checked()?.is_none());
     Ok(())
 }
+
+#[test]
+fn a_listed_api_only_accepts_public_direct_results() -> TestResult {
+    let local = std::net::SocketAddr::from(([127, 0, 0, 1], 443));
+    let listed = fly_chain_tips::Source::listed("listed", None, "listed.example");
+    assert!(matches!(asker()?.ask_at(&listed, &[local], SOON), Err(Failure::Name)));
+    Ok(())
+}

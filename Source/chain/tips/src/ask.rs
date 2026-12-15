@@ -205,7 +205,11 @@ impl Asker {
             })?;
             self.secure_on(name, connection, deadline)?
         } else {
-            self.secure_stream(&source.host, addresses, deadline)?
+            // Explicit addresses must pass the same policy as resolver results.
+            // Routed transports above own their endpoint and TLS name separately.
+            let allowed: Vec<_> = addresses.iter().copied()
+                .filter(|addr| source.allows_direct(addr.ip())).take(MAX_ADDRESSES).collect();
+            self.secure_stream(&source.host, &allowed, deadline)?
         };
         if !permit() { return Err(Failure::Connect); }
         let request = http::request(&source.host, source.port, &source.path, AGENT, body);
@@ -301,7 +305,7 @@ pub fn addresses(source: &Source) -> Vec<SocketAddr> {
     }
     let found = (source.host.as_str(), source.port)
         .to_socket_addrs()
-        .map(Iterator::collect)
+        .map(|addrs| addrs.filter(|addr| source.allows_direct(addr.ip())).collect())
         .unwrap_or_default();
     v4_first(found)
 }

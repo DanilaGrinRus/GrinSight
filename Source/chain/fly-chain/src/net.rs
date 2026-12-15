@@ -164,7 +164,8 @@ impl Route {
             }
             return Err(error);
         }
-        let address = self.lookup(&source.host, Some(source.port)).into_iter().next()
+        let address = self.lookup(&source.host, Some(source.port)).into_iter()
+            .find(|a| !matches!(self, Self::Native) || source.allows_direct(a.ip()))
             .ok_or_else(|| io::Error::other("route found no address"))?;
         self.connect_cancellable(&address, remaining(deadline)?, cancelled).map(|stream| (stream, address))
     }
@@ -300,10 +301,33 @@ pub fn lookup(text: &str, default_port: Option<u16>) -> Vec<SocketAddr> {
         (Err(_), None) => Vec::new(),
     };
     let mut found: Vec<SocketAddr> = found;
+    filter_seed_addresses(text, default_port, &mut found);
     found.truncate(MAX_FOUND);
     found
 }
 
+
+// Filter each DNS result, including during a bootstrap refresh or a
+// challenge that mixes built-in seeds with explicit peer addresses.
+fn filter_seed_addresses(text: &str, port: Option<u16>, found: &mut Vec<SocketAddr>) {
+    let host = split(text, port).0.trim_end_matches('.');
+    if crate::node::MAIN_SEEDS.iter().chain(crate::node::TEST_SEEDS)
+        .any(|name| name.eq_ignore_ascii_case(host))
+    {
+        found.retain(|addr| fly_chain_tor::public(addr.ip()));
+    }
+}
+
+#[test]
+fn seed_filter_preserves_explicit_manual_nodes() {
+    let local = SocketAddr::from(([127, 0, 0, 1], 3414));
+    let public = SocketAddr::from(([8, 8, 8, 8], 3414));
+    let mut addresses = vec![local, public];
+    filter_seed_addresses("manual.local", Some(3414), &mut addresses);
+    assert_eq!(addresses, [local, public]);
+    filter_seed_addresses("GRINCOIN.ORG.:3414", None, &mut addresses);
+    assert_eq!(addresses, [public]);
+}
 
 /// Never send onion names to a DNS resolver.
 pub(crate) fn is_onion(text: &str) -> bool {

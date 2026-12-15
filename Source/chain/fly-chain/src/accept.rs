@@ -180,6 +180,10 @@ impl Setup {
                 let asker = std::fs::read(data_dir.join(TEST_ROOTS_FILE))
                     .ok()
                     .and_then(|pem| Asker::trusting_pem(&pem));
+                // Point creation also uses this setup, outside the normal
+                // sync route. Its automated operators are loopback fixtures.
+                #[cfg(feature = "test-net")]
+                let asker = asker.map(|a| crate::net::Route::Loopback.asker(a));
                 Setup {
                     sources,
                     asker,
@@ -335,6 +339,7 @@ enum Why {
     NotAsked,
     CheckingPeers,
     Disputed,
+    FutureTip,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -579,9 +584,12 @@ impl Accept {
         let blocked = memory.claims().blocks();
         let matched = self.witness == Witness::Matched(tip.said);
         let veto = self.witness == Witness::Conflict || self.clock_conflict;
-        let peer_ok = matched && !fired && !busy && !veto && bounds.is_some_and(|(_, high)| {
-            tip.time.saturating_mul(1000) <= high.saturating_add(time::CLOCK_MAX_MS)
+        // Check a reloaded tip against verified time on both selection paths.
+        // A bad device clock must never truncate the stored header file.
+        let future = bounds.is_some_and(|(_, high)| {
+            tip.time.saturating_mul(1000) > high.saturating_add(time::CLOCK_MAX_MS)
         });
+        let peer_ok = matched && !fired && !busy && !veto && bounds.is_some();
         self.why = if !facts.caught_up {
             Some(Why::NotCaughtUp)
         } else if blocked {
@@ -592,6 +600,8 @@ impl Accept {
             }
         } else if bounds.is_none() && !busy {
             Some(Why::Time(self.time_trouble))
+        } else if future {
+            Some(Why::FutureTip)
         } else if veto {
             Some(Why::Disputed)
         } else if (believed || peer_ok) && bounds.is_some() {
@@ -696,8 +706,13 @@ impl Accept {
 
     /// Takes in news of an asking.
     pub fn took(&mut self, news: &Surveyed, facts: &Facts) {
-        // a claim of more is kept whichever asking it came from
-        if !news.claims.is_empty() {
+        // The generation already removed replies received after its deadline.
+        // Do not persist observations for a cancelled round or replaced tip.
+        let Some(round) = self.round.as_ref().filter(|round| round.id == news.id) else {
+            return;
+        };
+        let still = facts.history.tip().is_some_and(|tip| tip.said == round.tip);
+        if still && !news.claims.is_empty() {
             let bounds = self.time.and_then(|time| time.at(facts.now, facts.clock_ms));
             let kept = match &mut self.memory {
                 Ok(memory) => memory.change_claims(|claims| {
@@ -761,7 +776,6 @@ impl Accept {
         }
         // a quorum counts for the tip it was asked about, and only while
         // that is still the tip
-        let still = facts.history.tip().is_some_and(|tip| tip.said == round.tip);
         if matches!(news.verdict, Verdict::Confirmed { .. }) && still {
             round.confirmed = true;
             self.confirmed = Some(round.tip);
@@ -817,6 +831,7 @@ impl Accept {
             Why::NoQuorum(Verdict::Ahead) => "a public node names more work than is verified here".to_string(),
             Why::NoQuorum(_) => "the list of public nodes is too small to confirm a tip".to_string(),
             Why::CheckingPeers => "checking the tip with Grin peers".to_owned(),
+            Why::FutureTip => "the verified tip is ahead of confirmed time".to_owned(),
             Why::Disputed => "the peer survey disagrees with the local tip".to_owned(),
             Why::NotAsked => "public nodes have not been asked yet".to_string(),
         })

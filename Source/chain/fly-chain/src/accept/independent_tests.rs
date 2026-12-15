@@ -176,3 +176,19 @@ fn reserve_waits_for_failure_and_cannot_override_conflicting_time() -> std::io::
     assert!(b.tend(&f).is_some());
     Ok(())
 }
+
+#[test]
+fn a_stored_future_tip_waits_even_with_a_previous_quorum() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut a = Accept::open(no_api(), dir.path());
+    let now = Instant::now();
+    let mut h = history();
+    h.blocks.front_mut().unwrap().time += 600;
+    a.witness = Witness::Matched(TIP);
+    a.confirmed = Some(TIP);
+    assert!(a.observe_clock(&samples(now), "nts", now, UNIX * 1000));
+    a.tend(&facts(&h, now));
+    assert!(a.selected().is_none());
+    assert!(matches!(a.why, Some(Why::FutureTip)));
+    Ok(())
+}

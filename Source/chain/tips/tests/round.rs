@@ -13,7 +13,8 @@ use fly_chain_tips::generation::{Generation, Pace, Verdict};
 use fly_chain_tips::survey::{Survey, GRACE};
 use fly_chain_tips::time::{confirm, Unconfirmed};
 use fly_chain_tips::{Said, Source};
-use kit::{asker, gone, serve, serve_after, Then};
+use kit::{fixture_asker as asker, gone, serve, serve_after, Then};
+
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The program's chain in these tests: block `h` has the hash made of
@@ -279,8 +280,8 @@ fn answers_after_the_deadline() -> TestResult {
     };
     assert_eq!(survey.generation().verdict(), no_quorum);
     assert!(survey.generation().late());
-    // The late claim of more is not counted and not lost.
-    assert_eq!(survey.generation().claims().len(), 1);
+    // Late reports affect the next deadline only.
+    assert!(survey.generation().claims().is_empty());
     // Only the answers that were counted give a time.
     assert_eq!(survey.stamps().len(), 2);
     // Answers came, but late: the next generation is given longer.

@@ -192,7 +192,7 @@ fn left(until: Instant) -> N<Duration> {
         .ok_or("nts-time")
 }
 
-fn public(ip: IpAddr) -> bool {
+pub(crate) fn public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => {
             let [a, b, c, _] = v.octets();

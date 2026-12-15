@@ -53,7 +53,7 @@ enum Seen {
     /// It answered before the deadline.
     InTime(Class, Said),
     /// It answered at the deadline or after it.
-    Late(Class, Said),
+    Late,
     /// It gave no answer.
     Failed,
 }
@@ -169,8 +169,8 @@ impl Generation {
                 *slot = Some(Seen::InTime(class, said));
                 Recorded::Counted
             }
-            Some((class, said)) => {
-                *slot = Some(Seen::Late(class, said));
+            Some(_) => {
+                *slot = Some(Seen::Late);
                 Recorded::Late
             }
         }
@@ -184,17 +184,16 @@ impl Generation {
 
     /// Whether any answer came at the deadline or after it.
     pub fn late(&self) -> bool {
-        self.seen.iter().any(|seen| matches!(seen, Some(Seen::Late(..))))
+        self.seen.iter().any(|seen| matches!(seen, Some(Seen::Late)))
     }
 
-    /// Every claim of more than the program has verified, in time or
-    /// late, with the place of its source in the list.
+    /// Only timely claims can affect selection. Late replies adjust pacing.
     pub fn claims(&self) -> Vec<(usize, Said)> {
         self.seen
             .iter()
             .enumerate()
             .filter_map(|(index, seen)| match seen {
-                Some(Seen::InTime(Class::Ahead, said) | Seen::Late(Class::Ahead, said)) => {
+                Some(Seen::InTime(Class::Ahead, said)) => {
                     Some((index, *said))
                 }
                 _ => None,
@@ -239,7 +238,7 @@ impl Generation {
                         answered = answered.saturating_add(1);
                     }
                 }
-                Some(Seen::InTime(Class::Aside, _) | Seen::Late(..) | Seen::Failed) | None => {}
+                Some(Seen::InTime(Class::Aside, _) | Seen::Late | Seen::Failed) | None => {}
             }
         }
         let needed = (0..self.sources.len()).filter(|index| listed(*index)).count().div_ceil(2);
@@ -422,10 +421,11 @@ mod tests {
         assert_eq!(g.record(0, ahead(), now), Recorded::Ignored);
         assert_eq!(g.record(5, confirms(), now), Recorded::Ignored);
         assert_eq!(g.verdict(), no_quorum(1, 1));
-        // A late claim of more is not counted, but it is not lost.
+        // Late answers tune the deadline but cannot create a durable claim.
         assert_eq!(g.record(3, ahead(), at), Recorded::Late);
         assert_eq!(g.verdict(), no_quorum(1, 1));
-        assert_eq!(g.claims(), [(3, other(101, 1010))]);
+        assert!(g.claims().is_empty());
+        assert!(g.late());
         // A failure after the deadline is a failure, not a late answer.
         let (mut g, now) = open(five());
         assert_eq!(g.record(0, None, now + WITHIN), Recorded::Counted);
