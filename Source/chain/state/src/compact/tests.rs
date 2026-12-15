@@ -45,6 +45,15 @@ fn compact_exact_cover_multiple_peaks_pruned_siblings_and_bad_parts() -> io::Res
     };
     let encoded = export::encode(&state, &nodes, &|| false)?;
     let verified = decode(&header, &encoded, &|| false)?;
+    let streamed = decode_stream(&header, std::io::BufReader::with_capacity(1, encoded.as_slice()), encoded.len(), &|| false)?;
+    assert_eq!(verified.unspent, streamed.unspent);
+    assert_eq!(verified.outputs, streamed.outputs);
+    assert_eq!(verified.rangeproofs, streamed.rangeproofs);
+    assert_eq!(verified.kernels, streamed.kernels);
+    for length in [encoded.len() - 1, encoded.len() + 1, MAX_BYTES + 1] {
+        assert!(decode_stream(&header, encoded.as_slice(), length, &|| false).is_err());
+    }
+    assert!(decode_stream(&header, encoded.as_slice(), encoded.len(), &|| true).is_err());
     assert_eq!(verified.unspent, state.unspent);
     assert_eq!(verified.outputs, state.outputs);
     assert_eq!(verified.kernels, state.kernels);

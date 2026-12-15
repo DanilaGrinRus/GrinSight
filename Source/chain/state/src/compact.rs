@@ -16,7 +16,15 @@ use grin_core::{
     ser::PMMRIndexHashable,
 };
 use grin_util::secp::{pedersen::Commitment, ContextFlag, Secp256k1};
-use std::{collections::HashSet, io};
+use std::{
+    collections::HashSet,
+    io::{self, Read},
+};
+
+#[cfg(feature = "gs11")]
+mod roll;
+#[cfg(feature = "gs11")]
+pub use roll::Snapshot;
 
 mod export;
 pub use export::pack_archive;
@@ -56,17 +64,17 @@ fn prefix(header: &BlockHeader) -> Vec<u8> {
     result
 }
 
-struct Reader<'a>(&'a [u8]);
-impl<'a> Reader<'a> {
-    fn take(&mut self, len: usize) -> io::Result<&'a [u8]> {
-        let (head, rest) = self.0.split_at_checked(len).ok_or_else(invalid)?;
-        self.0 = rest;
-        Ok(head)
+struct Reader<R>(R);
+impl<R: Read> Reader<R> {
+    fn take<const N: usize>(&mut self) -> io::Result<[u8; N]> {
+        let mut bytes = [0; N];
+        self.0.read_exact(&mut bytes)?;
+        Ok(bytes)
     }
     fn peaks(&mut self, size: u64, root: Hash) -> io::Result<Builder> {
         let mut hashes = Vec::new();
         for _ in pmmr::peaks(size) {
-            hashes.push(Hash::from_vec(self.take(32)?));
+            hashes.push(Hash::from_vec(&self.take::<32>()?));
         }
         Builder::from_peaks(size, &hashes)
             .filter(|tree| tree.root() == root)
@@ -76,7 +84,8 @@ impl<'a> Reader<'a> {
         let mut bitmap = Bitmap::new();
         let mut index = 0u32;
         let mut live = 0u64;
-        for &byte in self.take(len)? {
+        for _ in 0..len {
+            let [byte] = self.take()?;
             for shift in 0..8 {
                 if byte & (0x80 >> shift) != 0 {
                     if u64::from(index) >= leaves || live >= MAX_LIVE {
@@ -153,20 +162,40 @@ fn walk(
 /// Never substitutes for proof verification, the sum check or the availability
 /// of headers needed for maturity. Cancellation discards the whole candidate.
 pub fn decode(header: &BlockHeader, bytes: &[u8], stop: &dyn Fn() -> bool) -> io::Result<State> {
+    decode_stream(header, bytes, bytes.len(), stop)
+}
+
+/// Decode from a bounded source. Both paths use the same canonical traversal.
+pub fn decode_stream(
+    header: &BlockHeader,
+    source: impl Read,
+    size: usize,
+    stop: &dyn Fn() -> bool,
+) -> io::Result<State> {
     let (leaves, len) = sizes(header)?;
-    if bytes.len() > MAX_BYTES || stop() {
+    if size > MAX_BYTES || stop() {
         return Err(invalid());
     }
     let mut reader = Reader(
-        bytes
-            .strip_prefix(prefix(header).as_slice())
-            .ok_or_else(invalid)?,
+        source.take(
+            u64::try_from(size)
+                .map_err(|_| invalid())?
+                .saturating_add(1),
+        ),
     );
+    if reader.take::<48>()?.as_slice() != prefix(header) {
+        return Err(invalid());
+    }
     let bitmap = reader.bitmap(leaves, len)?;
     let rangeproofs = reader.peaks(header.output_mmr_size, header.range_proof_root)?;
     let kernels = reader.peaks(header.kernel_mmr_size, header.kernel_root)?;
     let count = usize::try_from(bitmap.cardinality()).map_err(|_| invalid())?;
-    if reader.0.len() < count.saturating_mul(34) {
+    if size
+        < count
+            .saturating_mul(34)
+            .saturating_add(len)
+            .saturating_add(48)
+    {
         return Err(invalid());
     }
     let mut unspent = Vec::new();
@@ -181,15 +210,15 @@ pub fn decode(header: &BlockHeader, bytes: &[u8], stop: &dyn Fn() -> bool) -> io
         }
         match item {
             Item::Spent { top, .. } => outputs
-                .push_subtree(top, Hash::from_vec(reader.take(32)?))
+                .push_subtree(top, Hash::from_vec(&reader.take::<32>()?))
                 .map_err(|_| invalid())?,
             Item::Live(pos) => {
-                let features = match reader.take(1)? {
+                let features = match reader.take::<1>()? {
                     [0] => OutputFeatures::Plain,
                     [1] => OutputFeatures::Coinbase,
                     _ => return Err(invalid()),
                 };
-                let raw: [u8; 33] = reader.take(33)?.try_into().map_err(|_| invalid())?;
+                let raw: [u8; 33] = reader.take()?;
                 let commit = Commitment(raw);
                 if !matches!(raw.first(), Some(8 | 9))
                     || !seen.insert(raw)
@@ -206,7 +235,11 @@ pub fn decode(header: &BlockHeader, bytes: &[u8], stop: &dyn Fn() -> bool) -> io
         }
         Ok(())
     })?;
-    if !reader.0.is_empty() || unspent.len() != count || outputs.size() != header.output_mmr_size {
+    if reader.0.read(&mut [0])? != 0
+        || reader.0.limit() != 1
+        || unspent.len() != count
+        || outputs.size() != header.output_mmr_size
+    {
         return Err(invalid());
     }
     let mut accumulator = BitmapAccumulator::new();

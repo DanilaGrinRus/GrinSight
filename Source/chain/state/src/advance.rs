@@ -19,6 +19,8 @@
 //! Until that boundary is available the state is provisional.
 //! A coinbase spend requires a known maturity
 //! boundary from the verified headers.
+#[cfg(feature = "gs11")]
+mod roll;
 use crate::archive::State;
 use crate::chunks::Chunks;
 use crate::mmr::Builder;
@@ -124,6 +126,8 @@ struct Undo {
 
 /// The state after some block, with the way back to the archive header.
 pub struct Live {
+    #[cfg(feature = "gs11")]
+    delta: Option<roll::Delta>,
     audit: Option<crate::tally::Cursor>,
     header: BlockHeader,
     /// The bitmap's accumulator, rehashed only where a block changes it.
@@ -176,6 +180,8 @@ impl Live {
             return None;
         }
         Some(Live {
+            #[cfg(feature = "gs11")]
+            delta: Some(roll::Delta::new(&state.header)),
             audit: None,
             header: state.header,
             accumulator,
@@ -405,6 +411,11 @@ impl Live {
         });
         self.accumulator = accumulator;
         self.bitmap = bitmap;
+        #[cfg(feature = "gs11")]
+        if self.delta.as_mut().is_some_and(|d| !d.append(block)) {
+            // A preparation limit affects only the optional next roll.
+            self.delta = None;
+        }
         Ok(applied)
     }
 
@@ -451,6 +462,8 @@ impl Live {
         }
         self.audit = undo.audit;
         self.header = undo.header;
+        #[cfg(feature = "gs11")]
+        if let Some(delta) = &mut self.delta { delta.rewind(&self.header); }
         self.outputs = undo.outputs;
         self.rangeproofs = undo.rangeproofs;
         self.kernels = undo.kernels;

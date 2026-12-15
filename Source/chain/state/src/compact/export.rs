@@ -35,6 +35,23 @@ pub fn pack_archive(
     header: &BlockHeader,
     stop: &dyn Fn() -> bool,
 ) -> io::Result<Vec<u8>> {
+    let mut nodes = Vec::new();
+    let state = collect(dir, header, stop, |record| {
+        nodes.try_reserve(1).map_err(|_| invalid())?;
+        nodes.push(record);
+        Ok(())
+    })?;
+    encode(&state, &nodes, stop)
+}
+
+// Replay the original segments through the standard collector. The local
+// roller spools the ordered cover to a private file rather than a large Vec.
+pub(super) fn collect(
+    dir: &Path,
+    header: &BlockHeader,
+    stop: &dyn Fn() -> bool,
+    mut push: impl FnMut((u64, Hash)) -> io::Result<()>,
+) -> io::Result<State> {
     sizes(header)?;
     let path = dir.join(crate::store::FILE_NAME);
     let meta = std::fs::symlink_metadata(&path)?;
@@ -48,7 +65,8 @@ pub fn pack_archive(
         return Err(invalid());
     }
     let mut collector = Collector::new(header.clone());
-    let mut nodes = Vec::new();
+    let mut previous = None;
+    let mut count = 0usize;
     while collector.wanted() != Wanted::Nothing {
         if stop() {
             return Err(io::ErrorKind::Interrupted.into());
@@ -85,15 +103,16 @@ pub fn pack_archive(
                     .chain(taken.leaf_iter().map(|(p, id)| (p, id.hash_with_index(p))))
                     .collect();
                 part.sort_unstable_by_key(|(pos, _)| *pos);
-                if nodes.len().saturating_add(part.len()) > MAX_BYTES / 32 {
+                if count.saturating_add(part.len()) > MAX_BYTES / 32 {
                     return Err(invalid());
                 }
-                nodes.try_reserve(part.len()).map_err(|_| invalid())?;
                 for (pos, hash) in part {
                     // A subtree covering a whole segment can reappear at
                     // multiple segment boundaries.
-                    if nodes.last().is_none_or(|(last, _)| *last < pos) {
-                        nodes.push((pos, hash));
+                    if previous.is_none_or(|last| last < pos) {
+                        push((pos, hash))?;
+                        count = count.saturating_add(1);
+                        previous = Some(pos);
                     }
                 }
             }
@@ -109,21 +128,33 @@ pub fn pack_archive(
     if file.read(&mut [0])? != 0 {
         return Err(invalid());
     }
-    encode(&collector.finish().ok_or_else(invalid)?, &nodes, stop)
+    collector.finish().ok_or_else(invalid)
 }
 
-fn spent(top: u64, width: u64, nodes: &mut &[(u64, Hash)]) -> io::Result<Hash> {
-    let (&(pos, hash), rest) = nodes.split_first().ok_or_else(invalid)?;
+pub(super) fn spent(
+    top: u64,
+    width: u64,
+    nodes: &mut impl FnMut() -> io::Result<(u64, Hash)>,
+) -> io::Result<Hash> {
+    let first = nodes()?;
+    fold(top, width, first, nodes)
+}
+fn fold(
+    top: u64,
+    width: u64,
+    (pos, hash): (u64, Hash),
+    nodes: &mut impl FnMut() -> io::Result<(u64, Hash)>,
+) -> io::Result<Hash> {
     if pos == top {
-        *nodes = rest;
         return Ok(hash);
     }
     if pos > top || width <= 1 {
         return Err(invalid());
     }
-    let left = spent(
+    let left = fold(
         top.checked_sub(width).ok_or_else(invalid)?,
         width >> 1,
+        (pos, hash),
         nodes,
     )?;
     let right = spent(top.checked_sub(1).ok_or_else(invalid)?, width >> 1, nodes)?;
@@ -159,7 +190,11 @@ pub(super) fn encode(
         }
         match item {
             Item::Spent { top, width } => {
-                let hash = spent(top, width, &mut nodes)?;
+                let hash = spent(top, width, &mut || {
+                    let (v, rest) = nodes.split_first().ok_or_else(invalid)?;
+                    nodes = rest;
+                    Ok(*v)
+                })?;
                 result.extend_from_slice(hash.as_bytes());
             }
             Item::Live(pos) => {
