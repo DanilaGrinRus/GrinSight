@@ -17,6 +17,8 @@
 //! with `kernel_mmr_size` and `kernel_root` of a header you trust.
 #![forbid(unsafe_code)]
 
+pub mod history;
+
 use bincode::Options;
 use blake2::{digest::consts::U32, Blake2b, Digest};
 use risc0_zkvm::{InnerReceipt, Receipt};

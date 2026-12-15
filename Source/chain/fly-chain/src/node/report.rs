@@ -31,7 +31,11 @@ impl Node {
     pub(super) fn update_headers(&mut self, apply: impl FnOnce(&mut Self)) {
         let shared = Arc::clone(&self.published);
         let slot = guard_header_change(&shared, self.waypoint.tip().is_some());
+        let old_tip = self.chain.tip();
         apply(self);
+        if self.chain.switch_pending() || self.chain.tip() != old_tip {
+            self.invalidate_history_import();
+        }
         self.drop_noncanonical_archive();
         self.revoke_changed_generation();
         if let Some(mut slot) = slot {

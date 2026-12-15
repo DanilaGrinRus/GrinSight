@@ -128,3 +128,51 @@ fn point_maker_042_proves_m3_refuses_unpinned_m5() -> io::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn m51_exact_pair_and_legacy_wire() -> io::Result<()> {
+    let raw = crate::node::zerorisk::RELEASE_HISTORY;
+    let old = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, NOW)?;
+    assert!(old.export_history().is_none());
+    assert!(VerifiedPair::verify_candidate(RELEASE_RECEIPT, raw, NOW).is_err());
+    let pair = VerifiedPair::verify_history(RELEASE_RECEIPT, raw, NOW)?;
+    assert_eq!(pair.header(), old.header());
+    assert_eq!(pair.header().height, 4_149_868);
+    assert_eq!(pair.kernels(), 6_487_074);
+    assert_eq!(pair.raw_excess(), old.raw_excess());
+    assert_eq!(pair.peaks(), old.peaks());
+    assert_eq!(pair.export_bytes(), old.export_bytes());
+    assert_eq!(pair.export_history().unwrap(), (RELEASE_RECEIPT, raw));
+    assert!(VerifiedPair::verify_history(OLD_M3, raw, NOW).is_err());
+    assert!(VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_KERNELS, NOW).is_err());
+    assert!(VerifiedPair::verify_history(RELEASE_RECEIPT, raw, 0).is_err());
+    Ok(())
+}
+
+#[test]
+fn m51_rejects_bad_length_origin_journal_endpoint_peaks_and_seal() {
+    let raw = crate::node::zerorisk::RELEASE_HISTORY;
+    let j = 16 + RELEASE_KERNELS.len();
+    let r = j + 488 + 4;
+    let reject = |raw: &[u8]| VerifiedPair::verify_history(RELEASE_RECEIPT, raw, NOW).is_err();
+    for i in [
+        0, 6, 8, 12, 72, j-5, j-4, j, j+8, j+40,
+        j+264, j+272, j+304, j+312, j+344, j+376, j+408, j+416, j+424, j+456,
+        r-4, r, r+4, r+500, raw.len()-1,
+    ] {
+        let mut bad = raw.to_vec();
+        bad[i] ^= 0x80;
+        assert!(reject(&bad), "accepted change at {i}");
+    }
+    for n in [0, 8, 12, j, r, raw.len()-1] {
+        assert!(reject(&raw[..n]));
+    }
+    let mut bad = raw.to_vec();
+    bad.push(0);
+    assert!(reject(&bad));
+    let size = (bad.len() - r) as u32;
+    bad[r-4..r].copy_from_slice(&size.to_be_bytes());
+    assert!(reject(&bad));
+    bad.resize(grin_kernel_verify::history::LIMIT + 1, 0);
+    assert!(reject(&bad));
+}

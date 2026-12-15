@@ -72,7 +72,7 @@ impl WaypointState {
     }
 }
 
-fn checkpoint_path<'a>(data: &'a Value, key: &str) -> Result<&'a Path, &'static str> {
+pub(super) fn checkpoint_path<'a>(data: &'a Value, key: &str) -> Result<&'a Path, &'static str> {
     data.get(key)
         .and_then(Value::as_str)
         .map(Path::new)
@@ -204,35 +204,56 @@ impl Node {
         destination: &Path,
         before_publish: impl FnOnce() -> io::Result<()>,
     ) -> Result<Value, String> {
+        let m51 = data["expected_kind"] == "gspair51";
+        let destination_pair = data.get("kernel_path").is_some();
         let anchor = self.gpu_point.anchor().ok_or("no ZeroRisk point to export")?;
         let endpoint = anchor.base_point().endpoint();
-        let height = endpoint.height();
-        let bytes = anchor.stored_point().map_err(|e| e.to_string())?;
-        let companion = if data.get("kernel_path").is_some() {
+        let (bytes, companion, height, hash) = if destination_pair {
             let path = checkpoint_path(data, "kernel_path")?;
-            let pair = self.gpu_point.pair().ok_or("no verified M5 for this receipt")?;
-            let (headers, kernels) = pair.export_bytes();
+            let pair = self.active_boundary().ok_or("no active ZeroRisk pair")?;
+            let height = pair.header().height;
             if data.get("expected_height").and_then(Value::as_u64) != Some(height)
-                || pair.header() != anchor.base_point().tip()
-                || bytes != headers || !self.gpu_basis_ready() || !self.kernel_status().covers(self.chain.tip().height)
+                || !self.gpu_basis_ready() || !self.kernel_status().covers(self.chain.tip().height)
             {
                 return Err("ZeroRisk pair changed or not ready".into());
             }
-            Some((path, kernels))
+            let (headers, kernels) = if m51 {
+                if !path.extension().is_some_and(|s| s.eq_ignore_ascii_case("gsk51"))
+                    || !destination.extension().is_some_and(|s| s.eq_ignore_ascii_case("gsz")) {
+                    return Err("expected .gsz + .gsk51".into());
+                }
+                pair.export_history().ok_or("no verified M5.1 history")?
+            } else {
+                if pair.header() != anchor.base_point().tip()
+                    || anchor.stored_point().map_err(|e| e.to_string())? != pair.export_bytes().0
+                    || pair.export_history().is_some()
+                {
+                    return Err("legacy pair unavailable".into());
+                }
+                pair.export_bytes()
+            };
+            (headers.to_vec(), Some((path, kernels)), height, fly_chain_headers::hash_bytes(pair.header()))
         } else {
-            if data.get("expected_height").is_some_and(|v| v.as_u64() != Some(height)) {
+            let height = endpoint.height();
+            if m51 || data.get("expected_height").is_some_and(|v| v.as_u64() != Some(height)) {
                 return Err("ZeroRisk receipt changed".into());
             }
-            None
+            (anchor.stored_point().map_err(|e| e.to_string())?, None, height, endpoint.header_hash())
         };
         publish_receipts(&self.profile_root, destination, &bytes, companion, before_publish)
             .map_err(|e| e.to_string())?;
-        let hash: String = endpoint.header_hash().iter().map(|b| format!("{b:02x}")).collect();
-        Ok(json!({
-            "kind": if companion.is_some() { "gspair" } else { "gspoint" },
+        let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+        let mut result = json!({
+            "kind": if m51 { "gspair51" } else if companion.is_some() { "gspair" } else { "gspoint" },
             "m3_only": companion.is_none(), "height": height, "hash": hash,
             "bytes": bytes.len(), "kernel_bytes": companion.map(|(_, k)| k.len()),
-        }))
+        });
+        if let Some((_, kernels)) = companion.filter(|_| m51) {
+            let [a,b] = super::zerorisk::history::hashes(&bytes, kernels);
+            result["m3_sha256"] = json!(a);
+            result["m51_sha256"] = json!(b);
+        }
+        Ok(result)
     }
 
     fn export_status(&self) -> Result<Value, String> {
@@ -356,6 +377,7 @@ impl Node {
                         obj.insert("header_recovery".into(), report);
                     }
                     let mut gpu = self.gpu_point.report(&self.chain);
+                    self.history_report(&mut gpu);
                     if self.gpu_point.configured() {
                         if let Some(details) = gpu.as_object_mut() {
                             details.insert("archive_bound".into(), json!(self.gpu_archive_bound()));
@@ -546,6 +568,32 @@ fn sampled_history_report(point: crate::PointKind, history: Option<&str>) -> Opt
 #[cfg(test)]
 mod tests {
     use super::{pending_status, report_bootstrap, sampled_history_report, Tip, View, WaypointState};
+
+    #[test]
+    fn m51_export_cancel_and_reimport_exact_generation() -> std::io::Result<()> {
+        use super::super::zerorisk::{history::hashes, VerifiedPair, RELEASE_HISTORY, RELEASE_RECEIPT};
+        use std::{fs, io};
+        let root = tempfile::tempdir()?;
+        let output = tempfile::tempdir()?;
+        let h = output.path().join("pair.gsz");
+        let k = output.path().join("pair.gsk51");
+        let first = VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_HISTORY, 2_000_000_000)?;
+        let (a,b) = first.export_history().unwrap();
+        assert!(super::publish_receipts(root.path(), &h, a, Some((&k,b)), || {
+            Err(io::Error::other("selection changed"))
+        }).is_err());
+        assert_eq!(fs::read_dir(output.path())?.count(), 0);
+        super::publish_receipts(root.path(), &h, a, Some((&k,b)), || Ok(()))?;
+        let (m3, m51) = (fs::read(&h)?, fs::read(&k)?);
+        let digests = hashes(&m3, &m51);
+        assert_eq!(digests, hashes(RELEASE_RECEIPT, RELEASE_HISTORY));
+        let second = VerifiedPair::verify_history(&m3, &m51, 2_000_000_000)?;
+        assert_eq!(first.export_history(), second.export_history());
+        assert_eq!(first.header(),second.header());
+        assert_eq!(first.raw_excess(),second.raw_excess());
+        println!("M5.1 export H={} SHA-256 {} {}", second.header().height, digests[0],digests[1]);
+        Ok(())
+    }
 
     #[test]
     fn m5_export_is_consistent_and_does_not_overwrite() -> std::io::Result<()> {

@@ -9,6 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 mod client;
+pub(super) mod history;
 mod server;
 mod vault;
 mod wire;
@@ -19,6 +20,8 @@ fn now() -> u64 {
 
 #[derive(Default)]
 pub(super) struct Session {
+    history: super::zerorisk::history::History,
+    importing: Option<history::Import>,
     traffic: wire::Traffic,
     mode: Option<&'static str>,
     listen: Option<SocketAddr>,
@@ -48,7 +51,10 @@ fn boundary(pair: &VerifiedPair) -> (u64, u64) {
 impl Session {
     pub(super) fn new(dir: &Path, net: Net) -> Self {
         let mut session = Self::default();
-        if net == Net::Main && dir.join("gszkr-v1").try_exists().unwrap_or(true) {
+        if net == Net::Main {
+            session.history = super::zerorisk::history::History::load(dir, now());
+        }
+        if net == Net::Main && !session.history.required() && dir.join("gszkr-v1").try_exists().unwrap_or(true) {
             match client::Job::start(client::Source::Disk(dir.to_owned())) {
                 Ok(job) => session.job = Some(job),
                 Err(_) => session.phase = Some("storage"),
@@ -299,11 +305,8 @@ impl Node {
     }
     fn linked_header(&self, pair: &VerifiedPair) -> bool {
         let h = pair.header();
-        if h.height >= self.chain.start().height() {
-            self.chain.hash_at(h.height) == Some(hash_bytes(h))
-        } else {
-            matches!(self.m5_header(h.height),Ok(Some(selected)) if selected==*h)
-        }
+        !self.chain.switch_pending() && self.m5_header(h.height).ok().flatten()
+            .is_some_and(|selected| history::same_boundary(pair, &selected))
     }
     fn point_ready(&self) -> bool {
         self.at_tip() && self.selected_now()
@@ -320,6 +323,10 @@ impl Node {
     /// authenticates the new H before any M5 shortcut is considered.
     pub(super) fn active_boundary(&self) -> Option<&VerifiedPair> {
         let local = self.gpu_point.pair()?;
+        if self.points.history.required() {
+            let pair = self.points.history.pair()?;
+            return (history::compatible(local, pair) && self.linked_header(pair)).then_some(pair);
+        }
         self.points
             .active
             .as_ref()
@@ -369,6 +376,7 @@ impl Node {
     }
 
     pub(super) fn maintain_points(&mut self) {
+        self.finish_history_import();
         self.points.collect_storage();
         if self.points.job.is_none()
             && self.points.pending.is_none()
@@ -395,6 +403,11 @@ impl Node {
                 // boundary. Moving the boundary still needs external selection.
                 let attach = local && (same || self.selected_now());
                 let mut decision = self.candidate_link(pair, ready || attach);
+                // GSZKR v1 never supplies M5.1. Keep M6 processing, but do
+                // not allow an M5-only renewal to replace a required history.
+                if self.points.history.required() && decision == Decision::Linked {
+                    decision = Decision::Old;
+                }
                 if decision == Decision::Old && self.points.range.is_some() && !ready && !attach {
                     decision = Decision::Wait;
                 }

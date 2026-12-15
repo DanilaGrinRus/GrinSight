@@ -126,7 +126,14 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
         start.elapsed().as_millis()
     );
     let local_proof = Instant::now();
+    #[cfg(not(feature = "m51-acceptance"))]
     let embedded = VerifiedPair::open(RELEASE_RECEIPT, RELEASE_KERNELS, NOW).unwrap();
+    #[cfg(feature = "m51-acceptance")]
+    let embedded = VerifiedPair::verify_history(
+        RELEASE_RECEIPT, crate::node::zerorisk::RELEASE_HISTORY, NOW,
+    ).unwrap();
+    assert_eq!(embedded.export_bytes(), (RELEASE_RECEIPT, RELEASE_KERNELS));
+    assert_eq!(embedded.export_history().is_some(), cfg!(feature = "m51-acceptance"));
     println!("source proof ms={}", local_proof.elapsed().as_millis());
     let exchange = env::var_os("GRINSIGHT_GSZKR_REPLAY").is_some();
     let pair = if exchange {

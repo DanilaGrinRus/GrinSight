@@ -35,6 +35,8 @@ sysinfo = { version = "0.38.4", default-features = false, features = ["disk"] }
 rustix = { version = "1.1.6", features = ["fs", "time"] }
 
 [features]
+# Local acceptance only. Does not enroll existing profiles.
+m51-acceptance = []
 # Isolated acceptance runs only. Suppresses both built-in and user Grin APIs.
 lab-no-grin-api = []
 # 0.5.2: the sampled proof of history (GSHP1, 8.3 MB) is no longer part of a

@@ -64,6 +64,9 @@ enum Files {
 pub(crate) struct VerifiedPair {
     boundary: Boundary,
     files: Files,
+    // Present only after verification of the *outer* receipt. GSZKR keeps
+    // sending the original M5 slice, never the local M5.1 container.
+    inner: Option<std::ops::Range<usize>>,
 }
 
 #[derive(Clone)]
@@ -75,7 +78,7 @@ struct Boundary {
 }
 
 impl Boundary {
-    fn verify(base: &VerifiedPoint, m5: &[u8], now: u64) -> io::Result<Self> {
+    fn check_header(base: &VerifiedPoint, now: u64) -> io::Result<&BlockHeader> {
         Net::Main.enter();
         let header = base.tip();
         if header.height != base.endpoint().height()
@@ -90,7 +93,16 @@ impl Boundary {
                 "M3 boundary ahead of clock",
             ));
         }
+        Ok(header)
+    }
+
+    fn verify(base: &VerifiedPoint, m5: &[u8], now: u64) -> io::Result<Self> {
+        let header = Self::check_header(base, now)?;
         let point = grin_kernel_verify::open_point(m5).map_err(|e| invalid(format!("M5: {e}")))?;
+        Self::from_point(header, point)
+    }
+
+    fn from_point(header: &BlockHeader, point: grin_kernel_verify::KernelPoint) -> io::Result<Self> {
         let count = point.kernels.kernels();
         let size = mmr_size(count)?;
         if header.kernel_mmr_size != size || header.kernel_root.as_bytes() != point.kernels.root() {
@@ -142,6 +154,7 @@ impl VerifiedPair {
         });
         Ok(Self {
             boundary,
+            inner: None,
             files: files.ok_or_else(|| invalid("unrecognized ZeroRisk pair"))?,
         })
     }
@@ -161,8 +174,38 @@ impl VerifiedPair {
         let boundary = Boundary::verify(&base, m5, now)?;
         Ok(Self {
             boundary,
+            inner: None,
             files: Files::Received(m3.into(), m5.into()),
         })
+    }
+
+    pub(crate) fn verify_history(m3: &[u8], raw: &[u8], now: u64) -> io::Result<Self> {
+        use grin_kernel_verify::history::{self, Header};
+        if m3.is_empty() || m3.len() > gpu_point::resume::MAX_POINT_BYTES || raw.len() > history::LIMIT {
+            return Err(invalid("M5.1 invalid pair size"));
+        }
+        Net::Main.enter();
+        let base = VerifiedPoint::open(m3).map_err(|_| invalid("M5.1 invalid M3"))?;
+        let h = Boundary::check_header(&base, now)?;
+        let ep = base.endpoint();
+        let wire = fly_chain_headers::write_header(h).ok_or_else(|| invalid("M5.1 header"))?;
+        let (point, inner) = history::verify(raw, Header {
+            height: ep.height(),
+            hash: ep.header_hash(),
+            work: ep.total_work(),
+            root: ep.header_root(),
+            context: ep.context_commitment(),
+            wire: &wire,
+            size: h.kernel_mmr_size,
+            kernels: h.kernel_root.as_bytes(),
+        }).map_err(|e| invalid(format!("M5.1 {e}")))?;
+        let pair = Self {
+            boundary: Boundary::from_point(h, point)?,
+            files: Files::Received(m3.into(), raw.into()),
+            inner: Some(inner),
+        };
+        pair.raw_excess().ok_or_else(|| invalid("M5.1 excess"))?;
+        Ok(pair)
     }
 
     pub(crate) fn header(&self) -> &BlockHeader {
@@ -199,6 +242,15 @@ impl VerifiedPair {
             .expect("compressed secp256k1 public key")
     }
     pub(crate) fn export_bytes(&self) -> (&[u8], &[u8]) {
+        let (headers, raw) = self.files();
+        (headers, self.inner.as_ref().map_or(raw, |range| &raw[range.clone()]))
+    }
+
+    pub(crate) fn export_history(&self) -> Option<(&[u8], &[u8])> {
+        self.inner.as_ref().map(|_| self.files())
+    }
+
+    fn files(&self) -> (&[u8], &[u8]) {
         match &self.files {
             Files::Embedded(m3, m5) => (m3, m5),
             Files::Received(m3, m5) => (m3, m5),

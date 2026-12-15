@@ -225,6 +225,12 @@ impl Node {
                     let _ = reply.try_send(Err("invalid checkpoint request".into()));
                     return;
                 };
+                if data.get("action").and_then(serde_json::Value::as_str) == Some("import_zerorisk") {
+                    if let Err(error) = self.start_history_import(&data, &reply) {
+                        let _ = reply.try_send(Err(error));
+                    }
+                    return;
+                }
                 if data.get("action").and_then(serde_json::Value::as_str) == Some("preview_waypoint") {
                     if let Err(error) = self.start_waypoint_preview(&data, &reply) {
                         let _ = reply.try_send(Err(error));

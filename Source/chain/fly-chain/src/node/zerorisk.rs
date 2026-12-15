@@ -10,9 +10,19 @@ const STORE: &str = "gpu-point";
 // Kept outside the two generations so losing the store cannot silently
 // downgrade an enrolled profile to the ordinary bootstrap.
 const REQUIRED: &str = "zerorisk-required-v1";
-pub(crate) const RELEASE_RECEIPT: &[u8] = include_bytes!("GrinSight-Mainnet-4149868.gsz");
-pub(crate) const RELEASE_KERNELS: &[u8] = include_bytes!("GrinSight-Mainnet-4149868.gskpoint");
+pub(crate) static RELEASE_RECEIPT: &[u8] = include_bytes!("GrinSight-Mainnet-4149868.gsz");
+#[cfg(any(test, feature = "m51-acceptance"))]
+pub(crate) static RELEASE_HISTORY: &[u8] = include_bytes!("GrinSight-Mainnet-4149868.gsk51");
+#[cfg(feature = "m51-acceptance")]
+pub(crate) static RELEASE_KERNELS: &[u8] = {
+    let b = RELEASE_HISTORY;
+    let n = u32::from_be_bytes([b[8], b[9], b[10], b[11]]) as usize;
+    b.split_at(12).1.split_at(n).0
+};
+#[cfg(not(feature = "m51-acceptance"))]
+pub(crate) static RELEASE_KERNELS: &[u8] = include_bytes!("GrinSight-Mainnet-4149868.gskpoint");
 
+pub(super) mod history;
 mod pair;
 pub(super) use pair::RELEASE_HASH;
 pub(crate) use pair::VerifiedPair;
@@ -81,6 +91,10 @@ fn install_release_store(
         let mut store = Store::open(stage.path())?;
         let staged = store.stage_pair(RELEASE_RECEIPT, prior, now, progress)?;
         VerifiedPair::bind(staged.base_point(), RELEASE_KERNELS, now)?;
+    }
+    #[cfg(feature = "m51-acceptance")]
+    if prior.is_none() {
+        history::bootstrap(stage.path(), now)?;
     }
     fly_chain_headers::chain::sync_directory(stage.path())?;
     match fs::rename(stage.path(), storage) {
@@ -447,7 +461,7 @@ impl GpuPoint {
                 phase,
                 ..
             } if *phase == "awaiting_overlap" => Some(format!(
-                "ZeroRisk anchor at block {} needs common verified headers with the selected chain (blocks {} to {}).",
+                "ZeroRisk anchor at block {} needs common verified headers with the selected chain (blocks {} to {}). Load a verified point with overlapping headers or restore the matching journal.",
                 anchor.point().tip().height, selected.start().height(), selected.tip().height
             )),
             Self::Active { anchor, phase, error, .. } => Some(format!(
@@ -461,7 +475,7 @@ impl GpuPoint {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::{error::Error, fs};
 
@@ -690,7 +704,7 @@ mod tests {
         Ok(())
     }
 
-    pub(super) fn offline_settings(directory: &Path) -> super::super::Settings {
+    pub(in crate::node) fn offline_settings(directory: &Path) -> super::super::Settings {
         use crate::{accept, net, node};
         node::Settings {
             net: Net::Main,

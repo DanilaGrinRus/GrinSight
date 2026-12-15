@@ -862,7 +862,12 @@ pub fn run(
     // Owner-configured onion peers can supply data, never votes.
     let mut retired = onion_peers::initial(&configured, settings.net, settings.route.is_tor());
     while !stop.load(Ordering::Relaxed) {
-        let Some((peer, exclusions)) = run_generation(settings.clone(), view.clone(), stop.clone(), events.clone(), &inbox, retired, configured.is_empty()) else {
+        let Some((peer, exclusions)) = run_generation(
+            settings.clone(), view.clone(), stop.clone(), events.clone(), &inbox,
+            retired, configured.is_empty(),
+            #[cfg(test)]
+            None,
+        ) else {
             return;
         };
         // Prefer the challenger but preserve names. A transient DNS outage
@@ -922,6 +927,7 @@ fn run_generation(
     inbox: &Receiver<Event>,
     retired: Vec<Candidate>,
     automatic: bool,
+    #[cfg(test)] inspect: Option<&mut dyn FnMut(&mut Node)>,
 ) -> Option<(SocketAddr, Vec<Candidate>)> {
     let phase_start = Instant::now();
     let net = settings.net;
@@ -1236,6 +1242,12 @@ fn run_generation(
     node.tend_state(now);
     node.tend_blocks(now);
     node.publish();
+    #[cfg(test)]
+    if let Some(inspect) = inspect {
+        // Offline acceptance ends before peer discovery or outbound dials.
+        inspect(&mut node);
+        return None;
+    }
     node.discover(Instant::now());
     node.connect_available(Instant::now());
     let mut last_round = now;
