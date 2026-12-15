@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.5.2 · Проверка истории и обмен
+
+Убрали прежнюю выборочную проверку истории. Пополнение и вывод на OrkoSwap доступны из главного окна.
+
+Removed the previous sampling path for historical headers. OrkoSwap deposits and withdrawals are available from the home screen.
+
+[v0.5.2](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.2) · [e687089](https://github.com/DanilaGrinRus/GrinSight/commit/e687089c4c06d7f4f1d9c3c6d02fd14985beced3) · [v0.5.1G → v0.5.2 · 25 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.1G...v0.5.2) · [Подробности / Notes](Documents/RELEASE-0.5.2.md)
+
 ## 0.5.1G · Проверка истории заголовков
 
 В Mainnet встроена точка на высоте 4 134 220. Кошелёк проверяет доказательство RISC Zero для истории заголовков до этой точки.
