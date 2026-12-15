@@ -125,11 +125,21 @@ impl Follow {
         chain: &HeaderChain,
         range_heights: [Option<u64>; 3],
     ) -> Result<Follow, BlocksError> {
+        Self::open_by(dir, state, chain.net(), |height| chain.header_at(height), range_heights)
+    }
+
+    pub(crate) fn open_by(
+        dir: &Path,
+        state: impl FnOnce() -> Result<State, BlocksError>,
+        net: fly_chain_headers::Net,
+        verified: impl Fn(u64) -> std::io::Result<Option<BlockHeader>>,
+        range_heights: [Option<u64>; 3],
+    ) -> Result<Follow, BlocksError> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let workers = (chain.net() == fly_chain_headers::Net::Main).then(|| {
+        let workers = (net == fly_chain_headers::Net::Main).then(|| {
             std::thread::available_parallelism().map_or(1, |n| n.get().min(4))
         });
-        let (blocks, reopened) = Blocks::open_with_ranges(dir, state, true, |height| chain.header_at(height), workers, range_heights)?;
+        let (blocks, reopened) = Blocks::open_with_ranges(dir, state, true, verified, workers, range_heights)?;
         Ok(Follow {
             generation: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             sum_error: None,
@@ -137,7 +147,7 @@ impl Follow {
             failed_extension: None,
             sum_settled: false,
             blocks,
-            queue: BodyQueue::new(dir, chain.net()),
+            queue: BodyQueue::new(dir, net),
             reopened,
             rewind_failed: false,
             sync_failed: false,

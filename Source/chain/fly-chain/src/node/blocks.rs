@@ -52,6 +52,9 @@ impl Node {
                     if let Some(state) = fetch.take_state() {
                         return Ok(state);
                     }
+                    if fetch.local_archive {
+                        return super::rolling::read_local(&dir, &header).map(|(state, _)| state).map_err(BlocksError::Io);
+                    }
                     if let Some(state) = super::compact_transfer::cached(&dir, &header) {
                         return Ok(state);
                     }
@@ -67,6 +70,7 @@ impl Node {
                 &self.chain,
                 self.ranges.heights(),
             );
+            let keep_previous = fetch.local_archive;
             let defer = self.gpu_point.pair_required();
             let settled = if opened.is_ok() && !defer { self.settled_in(&dir, &header) } else { Ok(()) };
             if opened.is_err() || settled.is_err() {
@@ -90,7 +94,7 @@ impl Node {
                     }
                     self.follow = Some(follow);
                     self.blocks_note = None;
-                    if !defer { self.retire_superseded(&dir); }
+                    if !defer && !keep_previous { self.retire_superseded(&dir); }
                 }
                 Err(BlocksError::NotOurs) => {
                     self.blocks_note =

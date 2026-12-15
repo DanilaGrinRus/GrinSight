@@ -14,6 +14,10 @@ use grin_core::core::{
 };
 use std::{io, net::SocketAddr, path::Path, time::Instant};
 
+mod local;
+#[cfg(feature = "gs11")]
+pub(in crate::node) use local::Suffix;
+
 // Bound expensive crypto and header reads in the peer event loop.
 const BATCH: usize = 256;
 
@@ -74,7 +78,7 @@ impl Frontier {
         &self,
         archive: &BlockHeader,
         segment: &Segment<TxKernel>,
-        mut header_at: impl FnMut(u64) -> io::Result<Option<BlockHeader>>,
+        header_at: impl FnMut(u64) -> io::Result<Option<BlockHeader>>,
     ) -> Result<Self, Stop> {
         let idx = self.leaves >> KERNEL_SEGMENT_HEIGHT;
         let start = idx << KERNEL_SEGMENT_HEIGHT;
@@ -92,14 +96,24 @@ impl Frontier {
             .take(limit)
             .map(|(_, kernel)| *kernel)
             .collect::<Vec<_>>();
-        if batch.is_empty() {
+        if !segment.leaf_iter().skip(skip).take(batch.len()).enumerate().all(|(i,(pos,_))|
+            pos==pmmr::insertion_to_pmmr_index(self.leaves+i as u64)) {
             return Err(Stop::Invalid("m5_segment"));
         }
-        TxKernel::batch_sig_verify(&batch).map_err(|_| Stop::Invalid("m5_signature"))?;
+        self.apply_batch(archive, &batch, header_at)
+    }
+
+    fn apply_batch(&self, archive:&BlockHeader, batch:&[TxKernel],
+        mut header_at:impl FnMut(u64)->io::Result<Option<BlockHeader>>) -> Result<Self,Stop> {
+        if batch.is_empty() || batch.len()>BATCH || self.leaves+batch.len() as u64 > checked_count(archive)? {
+            return Err(Stop::Invalid("m5_segment"));
+        }
+        TxKernel::batch_sig_verify(batch).map_err(|_| Stop::Invalid("m5_signature"))?;
 
         let mut next = self.clone();
         let mut expected = None;
-        for (pos, kernel) in segment.leaf_iter().skip(skip).take(batch.len()) {
+        for kernel in batch {
+            let pos=pmmr::insertion_to_pmmr_index(next.leaves);
             if expected.is_none() {
                 let height = next
                     .boundary
@@ -172,6 +186,7 @@ pub(super) struct Gap {
     segment: Option<Segment<TxKernel>>,
     status: GapStatus,
     disk_pause: Option<Instant>,
+    local: Option<local::Reader>,
 }
 
 impl Gap {
@@ -200,6 +215,7 @@ impl Gap {
                 reason: "m5_headers",
             },
             disk_pause: None,
+            local: None,
         };
         let Some(excess) = excess else { gap.block("m5_excess"); return gap; };
         match Frontier::new(base, leaves, peaks, excess, archive) {
@@ -283,28 +299,42 @@ impl Gap {
             return self.block("m5_size");
         };
         let index = previous.leaves >> KERNEL_SEGMENT_HEIGHT;
-        if self.segment.is_none() {
-            self.segment = self.requests.read(&self.source, index);
-        }
-        let Some(segment) = &self.segment else {
-            if self.source.height < server_height {
-                self.requests.cancel();
-                match header_at(server_height) {
-                    Ok(Some(source)) if source.height == server_height => {
-                        self.use_newer_source(source)
+        let step = if let Some(local) = &mut self.local {
+            local.advance(previous, &self.archive, &mut header_at)
+        } else {
+            if self.segment.is_none() {
+                self.segment = self.requests.read(&self.source, index);
+            }
+            let Some(segment) = &self.segment else {
+                if self.source.height < server_height {
+                    self.requests.cancel();
+                    match header_at(server_height) {
+                        Ok(Some(source)) if source.height == server_height => {
+                            self.use_newer_source(source)
+                        }
+                        Ok(Some(_)) => self.block("m5_branch"),
+                        Ok(None) => self.status.reason = "m5_headers",
+                        Err(_) => self.pause_for_disk(now),
                     }
-                    Ok(Some(_)) => self.block("m5_branch"),
-                    Ok(None) => self.status.reason = "m5_headers",
-                    Err(_) => self.pause_for_disk(now),
+                    return;
                 }
+                let last = (pmmr::n_leaves(self.archive.kernel_mmr_size).saturating_sub(1)) >> KERNEL_SEGMENT_HEIGHT;
+                self.requests.ask(&self.source, index, last, now);
+                self.status.reason = "m5_segments";
+                return;
+            };
+            previous.advance(&self.archive, segment, header_at)
+        };
+        let next = match step {
+            Err(Stop::Invalid(why)) if self.local.is_some() => {
+                self.local = None;
+                self.frontier.clone_from(&self.initial);
+                self.status.height = self.base.height;
+                self.status.kernels = pmmr::n_leaves(self.base.kernel_mmr_size);
+                self.status.reason = "m5_segments";
+                fly_debug_log::dlog!(Chain,Info,"GS11 kernel cache rejected {why}, reverting to PIBD");
                 return;
             }
-            let last = (pmmr::n_leaves(self.archive.kernel_mmr_size).saturating_sub(1)) >> KERNEL_SEGMENT_HEIGHT;
-            self.requests.ask(&self.source, index, last, now);
-            self.status.reason = "m5_segments";
-            return;
-        };
-        let next = match previous.advance(&self.archive, segment, header_at) {
             Ok(next) => next,
             Err(Stop::Headers) => {
                 self.requests.cancel();
@@ -395,7 +425,14 @@ impl Node {
                 && (gap.status.ready || gap.source == gap.archive
                     || matches!(self.m5_header(gap.source.height), Ok(Some(selected)) if selected == gap.source))
         }).unwrap_or_else(|| {
-            Gap::new(&self.history_kernels.payments.root, pair.header(), pair.raw_excess(), pair.kernels(), pair.peaks(), archive)
+            let mut gap = Gap::new(&self.history_kernels.payments.root, pair.header(), pair.raw_excess(), pair.kernels(), pair.peaks(), archive);
+            if let Some(fetch) = self.fetch.as_ref().filter(|f|f.local_archive) {
+                gap.local = local::Reader::open(fetch.directory(),pair.header(),archive).ok();
+                if gap.local.is_none() {
+                    fly_debug_log::dlog!(Chain,Info,"GS11 missing kernel cache, reverting to PIBD");
+                }
+            }
+            gap
         });
         gap.tick(now, archive_height(self.chain.tip().height), |height| {
             self.m5_header(height)

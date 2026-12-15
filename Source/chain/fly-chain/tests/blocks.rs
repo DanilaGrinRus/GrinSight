@@ -515,7 +515,14 @@ fn genesis_rotation_waits_for_applied_bodies_on_the_same_branch() -> TestResult 
         let headers = source.read().checked()?.headers();
         node.set(&headers)?;
         node.announce()?;
-        wait_for("headers ahead of the applied bodies", || Ok(view.lock().checked()?.height == 80))?;
+        // The tip can be published before the checkpoint rotation is durable
+        // (for example while a local write is retried). Never allow the start
+        // to outrun the applied bodies, including those intermediate views.
+        wait_for("headers and rotation capped at the applied bodies", || {
+            let current = view.lock().checked()?;
+            assert!(current.start <= 37, "lost maturity context while bodies were paused");
+            Ok(current.height == 80 && current.start == 37)
+        })?;
         {
             let view = view.lock().checked()?;
             // The normal rotation target for tip 80 is 57, beyond the applied
@@ -709,7 +716,7 @@ fn the_state_is_collected_anew_when_the_archive_is_far_ahead() -> TestResult {
         assert_eq!((facts.height, facts.hash), (51, hash_bytes(headers.get(51).checked()?)));
         // and a wallet from below it is sent to the new archive header
         assert_eq!(feed.next(Some(old_anchor)), Ok(Step::ReanchorExtending(new_anchor)));
-        assert!(!root_state.exists() && !root_bodies.exists(), "the old files are removed once the new state is in use");
+        assert_eq!((root_state.exists(),root_bodies.exists()),(cfg!(feature="gs11"),cfg!(feature="gs11")));
         assert!(rolled.join("live-archive").is_file() && rolled.join(fly_chain_state::store::FILE_NAME).is_file());
         let status = feed.checkpoint_control(r#"{"action":"status"}"#).checked()?;
         assert_eq!(serde_json::from_str::<serde_json::Value>(&status).checked()?["archive_storage_error"], false);
@@ -730,11 +737,11 @@ fn the_state_is_collected_anew_when_the_archive_is_far_ahead() -> TestResult {
     std::fs::write(&root_bodies, old_bodies).checked()?;
     let alone = apply(&dir, &[], 5)?;
     assert_eq!((alone.code, number(&alone, "blocks:", "base")?, number(&alone, "blocks:", "kept")?), (1, 40, 23), "{}", alone.out);
-    assert!(!root_state.exists() && !root_bodies.exists());
+    assert_eq!((root_state.exists(),root_bodies.exists()),(cfg!(feature="gs11"),cfg!(feature="gs11")));
     let again = apply(&dir, &[node.addr], 60)?;
     assert_eq!(again.code, 0, "{}", again.out);
     assert_eq!((number(&again, "applied:", "height")?, number(&again, "applied:", "base")?), (63, 40));
-    assert!(!root_state.exists());
+    assert_eq!(root_state.exists(),cfg!(feature="gs11"));
     Ok(())
 }
 
@@ -744,7 +751,12 @@ fn two_automatic_archive_moves_reopen_the_same_tip_without_peers() -> TestResult
 
     // One real, already mined chain. Only the serving node's advertised
     // head changes. Each PIBD archive and each expected hash is from it.
-    let source = Arc::new(RwLock::new(Source::thin(60)));
+    // AutomatedTesting permits a rangeproof frame body of only 62,304
+    // bytes. After 20 use coinbase-only blocks so the third PIBD response
+    // still fits on the unmodified reference network.
+    let mut real = Source::thin(20);
+    real.grow(50);
+    let source = Arc::new(RwLock::new(real));
     let headers = source.read().checked()?.headers();
     let peer = Node::with_state(&source)?;
     let advance_peer = |height: usize| -> TestResult {
@@ -758,16 +770,25 @@ fn two_automatic_archive_moves_reopen_the_same_tip_without_peers() -> TestResult
     let net = Net::Automated;
     let stop = Arc::new(AtomicBool::new(false));
     let sending = fly_chain::Sending { roll_after: Some(10), ..Default::default() };
+    let (address,traffic)=kit::traffic::metered(peer.addr)?;
+    let started=std::time::Instant::now();
     let (view, _events, worker) = fly_chain::start(net, net.genesis_hash(), dir.0.clone(),
-        vec![peer.addr.to_string()], sending, stop.clone()).checked()?;
+        vec![address.to_string()], sending, stop.clone()).checked()?;
     let checked = (|| -> TestResult {
         let mut previous_segments = 0;
-        for (height, base, folder) in [(40, 20, ""), (50, 30, "rolled-archive-v1"), (60, 40, "staged-archive-v1")] {
+        for (height, base, folder) in [(40, 20, ""), (50, 30, "rolled-archive-v1"), (60, 40, "staged-archive-v1"), (70, 50, "rolled-archive-v1")] {
             if height > 40 { advance_peer(height)?; }
             let hash = hash_bytes(headers.get(base).checked()?);
             let tip = hash_bytes(headers.get(height).checked()?);
+            let mut last=std::time::Instant::now();
             wait_for("verified archive and replayed blocks", || {
                 let view = view.lock().checked()?;
+                if last.elapsed() >= Duration::from_secs(8) {
+                    println!("waiting_for={height} peers={} archive={:?} blocks={:?} traffic={:?}",
+                        view.peers, view.state.as_ref().map(|s|s.height),
+                        view.blocks.as_ref().map(|b|(b.base,b.height,b.at_tip)), *traffic.lock().checked()?);
+                    last=std::time::Instant::now();
+                }
                 Ok(view.state.as_ref().is_some_and(|s| s.complete && s.height == base as u64 && s.hash == hash)
                     && view.blocks.as_ref().is_some_and(|b| b.at_tip && b.base == base as u64
                         && b.height == height as u64 && b.hash == tip))
@@ -780,7 +801,20 @@ fn two_automatic_archive_moves_reopen_the_same_tip_without_peers() -> TestResult
                     format!("{base} {}\n", hex(&hash)));
             }
             let answered = peer.served.answered.load(Ordering::Relaxed);
-            assert!(answered > previous_segments, "each new archive requires fresh PIBD data");
+            let stats=*traffic.lock().checked()?;
+            println!("height={height} elapsed_ms={} cumulative_tx_rx={stats:?}",started.elapsed().as_millis());
+            assert_eq!(stats.repeated_blocks,0);
+            assert_eq!(stats.blocks[0].frames,height as u64-20);
+            assert_eq!(stats.blocks[1].frames,stats.blocks[0].frames);
+            if cfg!(feature="gs11") && height>40 {
+                assert_eq!(stats.segments[0].frames,previous_segments as u64);
+                assert_eq!(stats.segments[1].frames,previous_segments as u64);
+                assert_eq!(answered,previous_segments,"local move requested segments");
+                assert!(archive.join("gs11-compact-v1.bin").is_file());
+            } else {
+                assert!(answered > previous_segments, "PIBD expected");
+            }
+            println!("height={height} total_blocks={} total_segment_requests={}",peer.served.blocks_asked.load(Ordering::Relaxed),peer.served.asked.load(Ordering::Relaxed));
             println!("archive_base={base} archive_hash={} applied_tip={height} applied_hash={} pibd_segments={}",
                 hex(&hash), hex(&tip), answered - previous_segments);
             previous_segments = answered;
@@ -794,13 +828,114 @@ fn two_automatic_archive_moves_reopen_the_same_tip_without_peers() -> TestResult
 
     let reopened = apply(&dir, &[], 6)?;
     assert_eq!(reopened.code, 1, "offline startup should time out waiting for peers: {}", reopened.out);
-    assert_eq!(number(&reopened, "blocks:", "base")?, 40);
+    assert_eq!(number(&reopened, "blocks:", "base")?, 50);
     assert_eq!(number(&reopened, "blocks:", "kept")?, 20);
     let hash = reopened.field("state:", "hash")?;
-    assert_eq!(hash, hex(&hash_bytes(headers.get(40).checked()?)));
+    assert_eq!(hash, hex(&hash_bytes(headers.get(50).checked()?)));
     let tip = reopened.field("timeout:", "hash")?;
-    assert_eq!(tip, hex(&hash_bytes(headers.get(60).checked()?)));
-    println!("offline_restart_base=40 archive_hash={hash} recovered_blocks=20 header_tip=60 header_hash={tip}");
+    assert_eq!(tip, hex(&hash_bytes(headers.get(70).checked()?)));
+    if cfg!(feature="gs11") {
+        // Optionally run the ordinary reader built with GS-11 disabled.
+        if let Some(binary) = std::env::var_os("GS11_DISABLED_READER") {
+            let output = std::process::Command::new(binary)
+                .args(["blocks", "--network", "automated", "--data"]).arg(&dir.0)
+                .args(["--seconds", "5", "--steady", "6"]).output().checked()?;
+            let read = Run { code: output.status.code().unwrap_or(-1),
+                out: format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)) };
+            assert_eq!(number(&read,"blocks:","base")?,50,"{}",read.out);
+            assert_eq!(number(&read,"blocks:","kept")?,20);
+            println!("disabled_reader_base=50 kept=20");
+        }
+        let marker=dir.0.join("rolled-archive-v1/live-archive");
+        let published=std::fs::read(&marker).checked()?;
+        std::fs::write(&marker,b"incomplete").checked()?;
+        let before=apply(&dir,&[],5)?;
+        assert_eq!(number(&before,"blocks:","base")?,40);
+        assert_eq!(number(&before,"blocks:","kept")?,30);
+        println!("incomplete_marker_fallback_base=40 kept=30");
+        std::fs::write(&marker,published).checked()?;
+        // A bad newest generation cannot outrank the preceding verified slot.
+        let file=dir.0.join("rolled-archive-v1/gs11-compact-v1.bin");
+        let mut bytes=std::fs::read(&file).checked()?;
+        bytes.truncate(bytes.len()/2);
+        std::fs::write(&file,bytes).checked()?;
+        let backup=apply(&dir,&[],5)?;
+        assert_eq!(number(&backup,"blocks:","base")?,40,"{}",backup.out);
+        // The previous generation continued following through 70 while 50 was prepared.
+        assert_eq!(number(&backup,"blocks:","kept")?,30);
+        assert_eq!(backup.field("timeout:","hash")?,tip);
+        println!("corrupt_newest_fallback_base=40 kept=30 tip=70");
+    }
+    println!("offline_restart_base=50 archive_hash={hash} recovered_blocks=20 header_tip=70 header_hash={tip}");
+    Ok(())
+}
+
+
+#[cfg(feature="gs11")]
+#[test]
+fn gs11_missing_local_coverage_reverts_to_standard_segments() -> TestResult {
+    restart_then_move(true)
+}
+
+#[cfg(feature = "gs11")]
+#[test]
+fn gs11_mid_interval_restart_keeps_all_locally_checked_blocks() -> TestResult {
+    restart_then_move(false)
+}
+
+#[cfg(feature = "gs11")]
+fn restart_then_move(damage: bool) -> TestResult {
+    use std::sync::atomic::AtomicBool;
+    let source = Arc::new(RwLock::new(Source::thin(40)));
+    let peer = Node::with_state(&source)?;
+    let dir = data("gs11-mid-interval", &source)?;
+    let first = apply(&dir, &[peer.addr], 60)?;
+    assert_eq!(first.code, 0, "{}", first.out);
+    assert_eq!(number(&first, "blocks:", "base")?, 20);
+    let before = peer.served.answered.load(Ordering::Relaxed);
+    let before_bodies = peer.served.blocks_asked.load(Ordering::Relaxed);
+    {
+        let mut chain = source.write().checked()?;
+        chain.grow(5);
+        peer.set(&chain.headers())?;
+    }
+    let net = Net::Automated;
+    let stop = Arc::new(AtomicBool::new(false));
+    let sending = fly_chain::Sending { roll_after: Some(10), ..Default::default() };
+    let (view, _events, worker) = fly_chain::start(net, net.genesis_hash(), dir.0.clone(),
+        vec![peer.addr.to_string()], sending, stop.clone()).checked()?;
+    let checked = (|| -> TestResult {
+        let ready = |base,height| -> TestResult<bool> {
+            Ok(view.lock().checked()?.blocks.as_ref().is_some_and(|b| b.base==base && b.at_tip && b.height==height))
+        };
+        wait_for("verified archive after restart", || ready(20,45))?;
+        assert_eq!(peer.served.answered.load(Ordering::Relaxed), before);
+        if damage {
+            // Simulate losing the disk copy while a verified live state still exists.
+            std::fs::OpenOptions::new().write(true).open(dir.0.join("state.dat")).checked()?.set_len(48).checked()?;
+        }
+        let headers = {
+            let mut chain=source.write().checked()?;
+            chain.grow(5);
+            chain.headers()
+        };
+        peer.set(&headers)?;
+        peer.announce()?;
+        wait_for("verified replacement", || ready(30,50))?;
+        let after=peer.served.answered.load(Ordering::Relaxed);
+        assert_eq!(after > before, damage);
+        assert_eq!(peer.served.blocks_asked.load(Ordering::Relaxed) - before_bodies, 10);
+        assert_eq!(dir.0.join("rolled-archive-v1/gs11-compact-v1.bin").is_file(), !damage);
+        println!("coverage_missing={damage} fallback_pibd_segments={}",after-before);
+        Ok(())
+    })();
+    stop.store(true,Ordering::Relaxed);
+    worker.join().checked()?;
+    checked?;
+    drop(peer);
+    let again = apply(&dir,&[],5)?;
+    assert_eq!(number(&again,"blocks:","base")?,30);
+    assert_eq!(number(&again,"blocks:","kept")?,20);
     Ok(())
 }
 

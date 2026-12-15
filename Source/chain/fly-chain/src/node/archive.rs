@@ -159,7 +159,8 @@ impl Node {
                 retry_note = self.state_note.take();
                 continue;
             }
-            let Some(fetch) = &self.fetch else { continue };
+            let Some(fetch) = &mut self.fetch else { continue };
+            if marked { super::rolling::restore_local(fetch); }
             if fetch.complete() {
                 return Ok(result);
             }

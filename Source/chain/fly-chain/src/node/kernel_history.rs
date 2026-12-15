@@ -1,6 +1,6 @@
 //! Targeted kernel history and the independent bootstrap from M5 to the archive.
 //! Every returned leaf comes from an unpruned segment proved at a checked archive.
-mod gap;
+pub(super) mod gap;
 #[cfg(test)]
 pub(in crate::node) use gap::{verified_public_archive, verified_public_sums};
 use super::{archive_height, native_history, Node};

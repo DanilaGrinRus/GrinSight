@@ -1,17 +1,16 @@
-//! Collecting the state anew at a later archive header while the blocks
-//! are followed from an older one.
+//! Rotating a verified archive while following blocks from the older one.
 //!
 //! The file of blocks holds every block applied since the archive header
 //! the state was collected at, and all of them are applied again at each
 //! start. Left alone, both grow for as long as the data directory lives.
 //! So once the network's archive header is far enough ahead, the state is
-//! collected there as well: in a directory of its own, from the same nodes
-//! and with the same checks as the first time, while the wallet goes on
+//! prepared in an inactive slot from the local history when eligible, or
+//! collected by standard PIBD with the original checks, while the wallet goes on
 //! being served from the old one. The blocks above the new header are then
 //! taken over from the old file and applied to the new state, each under
 //! its verified header with its roots checked. Only when both states stand
 //! at one header does the new one take the old one's place; the old files
-//! are removed after that, and not before.
+//! are retained until slot reuse for local moves.
 //!
 //! A wallet that reads blocks below the new header keeps the old state in
 //! place until it has read past them.
@@ -28,6 +27,14 @@ use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+mod local;
+pub(super) use local::KERNELS;
+#[cfg(feature="gs11")]
+pub(super) use local::pending;
+pub(super) use local::{read_local, restore_local};
+mod transfer;
+
 
 /// Where a state collected anew goes when the one in use is not there.
 pub(super) const ROLLED_ARCHIVE: &str = "rolled-archive-v1";
@@ -48,9 +55,22 @@ const RETRY: Duration = Duration::from_secs(1800);
 pub(super) struct Rolling {
     fetch: Fetch,
     follow: Option<Follow>,
+    transfer: transfer::Transfer,
+    #[cfg(feature = "gs11")]
+    local: Option<local::Job>,
 }
 
 impl Rolling {
+    fn new(fetch: Fetch, base: u64, tip: u64) -> Self {
+        Self {
+            transfer: transfer::Transfer::new(base, fetch.header().height, tip),
+            fetch,
+            follow: None,
+            #[cfg(feature = "gs11")]
+            local: None,
+        }
+    }
+
     pub(super) fn renew_deadlines(&mut self, now: Instant) {
         self.fetch.renew_deadlines(now);
     }
@@ -81,6 +101,7 @@ impl Rolling {
     }
 
     pub(super) fn arrived(&mut self, from: SocketAddr, block: Hash, piece: Arrived) -> Took {
+        self.transfer.received(&piece);
         self.fetch.arrived(from, block, piece)
     }
 }
@@ -124,6 +145,7 @@ impl Node {
     }
 
     fn drop_rolling(&mut self, now: Instant) {
+        if let Some(r) = &self.rolling { r.transfer.finish("cancel"); }
         self.rolling = None;
         self.roll_retry = Some(later(now, RETRY));
     }
@@ -178,7 +200,7 @@ impl Node {
                 continue;
             }
             // the mark first: a directory half emptied is never taken for the one in use
-            for name in [LIVE_MARK, fly_chain_state::blocks::FILE_NAME, fly_chain_state::store::FILE_NAME] {
+            for name in [LIVE_MARK, fly_chain_state::blocks::FILE_NAME, fly_chain_state::store::FILE_NAME, local::FILE, local::KERNELS] {
                 let _ = std::fs::remove_file(dir.join(name));
             }
         }
@@ -197,6 +219,7 @@ impl Node {
             && self.follow.as_ref().is_some_and(|follow| follow.on_chain(&self.chain) && follow.base() < header.height);
         let newer = archive_height(self.chain.tip().height) > header.height;
         if !on_chain || !followed || (rolling.fault() && newer) {
+            fly_debug_log::dlog!(Chain, Info, "GS11 discarded on_chain={on_chain} followed={followed} newer={newer} fault={}", rolling.fault());
             self.drop_rolling(now);
             return;
         }
@@ -204,6 +227,9 @@ impl Node {
             rolling.fetch.retry_write(now);
             return;
         }
+        #[cfg(feature = "gs11")]
+        if self.poll_local(now) { return; }
+        let Some(rolling) = self.rolling.as_mut() else { return };
         if rolling.follow.is_some() {
             self.carry_rolling(now);
         } else if rolling.fetch.complete() {
@@ -228,7 +254,10 @@ impl Node {
         let saved = self.resume_archive.as_ref().filter(|(height, _, dir)|
             *height == archive && dir != fetch.directory());
         let due = archive >= follow.base().saturating_add(self.roll_after());
-        if saved.is_none() && !due {
+        // A header-only local staging slot is not a request to lower the threshold.
+        if !due && saved.is_none_or(|(_,_,dir)| {
+            std::fs::metadata(dir.join(fly_chain_state::store::FILE_NAME)).map_or(true, |m| m.len() <= 48)
+        }) {
             return;
         }
         // the blocks above the new header need the same maturity context as any others
@@ -236,6 +265,7 @@ impl Node {
             return;
         }
         let Ok(Some(header)) = self.chain.header_at(archive) else { return };
+        if fetch.file_trouble() || fetch.fault() || self.chain.switch_pending() { return; }
         let opened = match saved {
             Some((_, hash, dir)) if *hash == header.hash() => Fetch::open(dir, header, false),
             _ if due => Self::open_roll(&self.roll_dir(fetch.directory()), header),
@@ -245,7 +275,9 @@ impl Node {
             Ok(fetch) => {
                 self.resume_archive = None;
                 self.roll_retry = None;
-                self.rolling = Some(Rolling { fetch, follow: None });
+                let mut roll = Rolling::new(fetch, follow.base(), self.chain.tip().height);
+                self.prepare_roll(&mut roll);
+                self.rolling = Some(roll);
             }
             Err(_) => self.roll_retry = Some(later(now, RETRY)),
         }
@@ -271,6 +303,7 @@ impl Node {
         let archive = archive_height(self.chain.tip().height);
         if rolling.fetch.header().height < archive {
             let dir = rolling.fetch.directory().to_owned();
+            rolling.transfer.finish("target-advanced");
             // the file is let go of before it is opened anew
             self.rolling = None;
             let again = if self.may_move_to(archive) && self.chain.start().height() <= maturity_floor(archive) {
@@ -279,7 +312,12 @@ impl Node {
                 None
             };
             match again {
-                Some(fetch) => self.rolling = Some(Rolling { fetch, follow: None }),
+                Some(fetch) => {
+                    let base = self.follow.as_ref().map_or(0, Follow::base);
+                    let mut roll = Rolling::new(fetch, base, self.chain.tip().height);
+                    self.prepare_roll(&mut roll);
+                    self.rolling = Some(roll);
+                }
                 None => self.roll_retry = Some(later(now, RETRY)),
             }
             return;
@@ -309,6 +347,7 @@ impl Node {
             if sent.is_err() {
                 failed.push(addr);
             } else {
+                if let Some(roll) = self.rolling.as_mut() { roll.transfer.sent(piece); }
                 self.note_bulk_request(addr);
             }
         }
@@ -339,7 +378,10 @@ impl Node {
             self.ranges.heights(),
         );
         match opened {
-            Ok(follow) => rolling.follow = Some(follow),
+            Ok(follow) => {
+                rolling.transfer.tail();
+                rolling.follow = Some(follow);
+            }
             Err(_) => self.drop_rolling(now),
         }
     }
@@ -349,7 +391,10 @@ impl Node {
         let Some(new) = rolling.follow.as_mut() else { return };
         // blocks of a branch the chain has left are taken back here as well
         new.rewind(&self.chain);
-        match new.carry_from(old, &self.chain, CARRY_AT_ONCE) {
+        let before = new.header().height;
+        let carried = new.carry_from(old, &self.chain, CARRY_AT_ONCE);
+        rolling.transfer.carried += new.header().height.saturating_sub(before);
+        match carried {
             Ok(true) => self.replace_with_rolled(now),
             Ok(false) => {}
             Err(_) => self.drop_rolling(now),
@@ -367,11 +412,30 @@ impl Node {
         if self.follow.as_ref().is_some_and(|follow| self.links.iter().any(|link| follow.queue.outstanding(link.addr) > 0)) {
             return;
         }
+        let (Some(old), Some(roll)) = (self.follow.as_mut(), self.rolling.as_mut()) else { return };
+        let Some(next) = roll.follow.as_ref() else { return };
+        if !matches!(self.chain.header_at(base), Ok(Some(h)) if &h == roll.fetch.header())
+            || self.chain.start().height() > maturity_floor(base)
+            || archive_height(self.chain.tip().height) < base
+            || old.header() != next.header() || old.live().roots() != next.live().roots()
+            || old.live().unspent_count() != next.live().unspent_count()
+            || old.live().bitmap() != next.live().bitmap() {
+            self.drop_rolling(now);
+            return;
+        }
+        old.sync();
+        if !old.durable() {
+            fly_debug_log::dlog!(Chain, Info, "GS11 defer source-not-durable");
+            self.drop_rolling(now);
+            return;
+        }
+        roll.transfer.sums();
         if self.gpu_point.pair_required() {
             let (Some(old), Some(pair)) = (self.follow.as_ref(), self.active_boundary()) else { return };
             let Some(verified) = old.live().tally() else { return };
             let Some(origin_k) = pair.raw_excess() else { return };
             let origin = pair.header();
+            let compare_base = base >= origin.height;
             let basis = if base > origin.height {
                 let Some(at) = old.live().tally_at(base) else { self.drop_rolling(now); return };
                 fly_chain_state::tally::Basis::new(origin, origin_k, at.header(), at.raw().1)
@@ -384,19 +448,30 @@ impl Node {
                 if next.sum_error.is_some() { self.drop_rolling(now); }
                 return;
             }
+            if compare_base && !old.live().tally_at(base).zip(next.live().tally_at(base))
+                .is_some_and(|(a,b)| a.header() == b.header() && a.raw() == b.raw()) {
+                self.drop_rolling(now);
+                return;
+            }
             if !next.live().tally().is_some_and(|v| v.header()==verified.header() && v.raw()==verified.raw()) {
                 self.drop_rolling(now);
                 return;
             }
         }
-        let Some(Rolling { fetch, follow: Some(mut follow) }) = self.rolling.take() else { return };
+        // No event-loop yield from the final checks through publication.
+        let Some(mut roll) = self.rolling.take() else { return };
+        let Some(mut follow) = roll.follow.take() else { return };
         follow.sync();
-        let dir = fetch.directory().to_owned();
-        if !follow.durable() || self.settled_in(&dir, fetch.header()).is_err() {
+        let dir = roll.fetch.directory().to_owned();
+        if !follow.durable() || roll.publish_local().is_err() || self.settled_in(&dir, roll.fetch.header()).is_err() {
+            roll.transfer.finish("storage");
             self.archive_storage_error = true;
             self.roll_retry = Some(later(now, RETRY));
             return;
         }
+        roll.transfer.finish("commit");
+        let fetch = roll.fetch;
+        let keep_previous = fetch.local_archive;
         self.archive_storage_error = false;
         follow.sum_settled = true;
         follow.queue = BodyQueue::with_events(&dir, self.chain.net(), self.events.clone());
@@ -409,6 +484,6 @@ impl Node {
         self.blocks_note = None;
         self.again_from = None;
         self.roll_retry = None;
-        if !self.gpu_point.pair_required() { self.retire_superseded(&dir); }
+        if !keep_previous && !self.gpu_point.pair_required() { self.retire_superseded(&dir); }
     }
 }

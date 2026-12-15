@@ -93,7 +93,7 @@ pub enum Arrived {
 }
 
 impl Arrived {
-    fn payload_bytes(&self) -> usize {
+    pub(crate) fn payload_bytes(&self) -> usize {
         use crate::schedule::payload_bytes;
         match self {
             Self::Bitmap { segment, .. } => payload_bytes(segment),
@@ -103,7 +103,7 @@ impl Arrived {
         }
     }
 
-    fn key(&self) -> Piece {
+    pub(crate) fn key(&self) -> Piece {
         match self {
             Self::Bitmap { segment, .. } => Piece::Bitmap(segment.id()),
             Self::Output(segment) => Piece::Output(segment.id()),
@@ -177,6 +177,7 @@ fn large(piece: Piece) -> bool {
 
 /// The collection of the state at one archive header.
 pub struct Fetch {
+    pub(crate) local_archive: bool,
     dir: std::path::PathBuf,
     store: Option<Store>,
     state: Option<State>,
@@ -208,15 +209,23 @@ pub struct Fetch {
 impl Fetch {
 
     pub(crate) fn accept_compact(&mut self, state: State, bytes: u64) -> bool {
-        if self.complete() || self.file_trouble() || self.fault() || self.header != state.header || self.progress.1 != 0 {
+        if !self.adopt_compact(&state.header, state.unspent.len(), bytes) {
+            return false;
+        }
+        self.state = Some(state);
+        true
+    }
+
+    /// A local worker already owns the decoded state in its inactive Follow.
+    pub(crate) fn adopt_compact(&mut self, header: &BlockHeader, count: usize, bytes: u64) -> bool {
+        if self.complete() || self.file_trouble() || self.fault() || &self.header != header || self.progress.1 != 0 {
             return false;
         }
         self.schedule.withdraw(|_| true);
         self.hedged_head = None;
         self.store = None;
         self.progress.1 = self.progress.0;
-        self.unspent = Some(u64::try_from(state.unspent.len()).unwrap_or(u64::MAX));
-        self.state = Some(state);
+        self.unspent = Some(u64::try_from(count).unwrap_or(u64::MAX));
         self.file_len = self.file_len.saturating_add(bytes);
         self.last_gain = Instant::now();
         self.ahead.clear();
@@ -245,6 +254,7 @@ impl Fetch {
         let unreadable = unreadable_archive(dir, block).map_err(StoreError::Io)?;
         let fault = unreadable || store.assembly_failures().len() >= ARCHIVE_ATTEMPTS;
         let mut fetch = Fetch {
+            local_archive: false,
             dir: dir.to_owned(),
             progress: store.progress(),
             file_len: store.file_len(),

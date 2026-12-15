@@ -440,3 +440,48 @@ fn m5_batch_inside_block_preserves_pending_sum_until_root_matches() -> TestResul
     assert_eq!(end.closed, extend_kernel(raw, &vec![raw; 259]).checked()?);
     Ok(())
 }
+
+#[test]
+fn local_suffix_rechecks_every_signature_and_falls_back_on_truncation() -> TestResult {
+    use grin_core::ser::{self, ProtocolVersion};
+    let tmp = tempfile::tempdir().checked()?;
+    let file = tmp.path().join(crate::node::rolling::KERNELS);
+    for damaged in [false, true] {
+        let sample = Sample::new(&[2, 260, 2], damaged.then_some(261))?;
+        let mut gap = sample.gap(tmp.path(), 2)?;
+        let mut data = local::prefix(&gap.base, &gap.archive).to_vec();
+        for (_, k) in sample.segments.iter().flat_map(|s| s.leaf_iter()).skip(2) {
+            let bytes = ser::ser_vec(k, ProtocolVersion::local()).checked()?;
+            data.push(u8::try_from(bytes.len()).checked()?);
+            data.extend(bytes);
+        }
+        std::fs::write(&file, &data).checked()?;
+        gap.local = Some(local::Reader::open(tmp.path(), &gap.base, &gap.archive).checked()?);
+        gap.tick(Instant::now(), 102, |h| sample.at(h));
+        assert!(!gap.status.ready);
+        assert!(gap.requests.wanted.is_none());
+        gap.tick(Instant::now(), 102, |h| sample.at(h));
+        assert_eq!(gap.status.ready, !damaged);
+        assert!(gap.requests.wanted.is_none());
+        drop(gap);
+        if damaged { continue; }
+        for size in [data.len() - 1, data.len() + 1] {
+            let mut copy = data.clone();
+            copy.resize(size, 0);
+            std::fs::write(&file, &copy).checked()?;
+            // Isolate the fallback segment cache for each fault.
+            let cold = tempfile::tempdir().checked()?;
+            let mut gap = sample.gap(cold.path(), 2)?;
+            gap.local = Some(local::Reader::open(tmp.path(), &gap.base, &gap.archive).checked()?);
+            for _ in 0..2 { gap.tick(Instant::now(), 102, |h| sample.at(h)); }
+            assert!(!gap.status.ready && gap.local.is_none());
+            assert_eq!(gap.status.height, gap.base.height);
+            gap.tick(Instant::now(), 102, |h| sample.at(h));
+            assert!(gap.requests.wanted.is_some());
+            sample.store(&gap)?;
+            for _ in 0..2 { gap.tick(Instant::now(), 102, |h| sample.at(h)); }
+            assert!(gap.status.ready);
+        }
+    }
+    Ok(())
+}
