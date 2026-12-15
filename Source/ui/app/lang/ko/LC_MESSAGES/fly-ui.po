@@ -9448,12 +9448,6 @@ msgstr "수신 설정은 켜져 있지만 현재 작동하지 않습니다."
 msgid "The built-in I2P router reported a protocol error."
 msgstr "내장 I2P 라우터에서 프로토콜 오류가 발생했습니다."
 
-msgid "Save M3 and M5 as two files"
-msgstr "M3와 M5를 두 파일로 저장"
-
-msgid "Save M3 only (headers)"
-msgstr "M3만 저장(헤더)"
-
 #. runtime
 msgid "Archive"
 msgstr "아카이브"
@@ -9491,16 +9485,12 @@ msgid "Kernels checked through"
 msgstr "커널 검증 완료 블록"
 
 #. runtime
-msgid "M3 only · headers"
-msgstr "M3만 · 헤더"
+msgid "Block headers only"
+msgstr "블록 헤더만"
 
 #. runtime
 msgid "Network tip"
 msgstr "네트워크 최신 블록"
-
-#. runtime
-msgid "Only M3 was saved. M5 was not saved."
-msgstr "M3만 저장되었습니다. M5는 저장되지 않았습니다."
 
 #. runtime
 msgid "Proof through block"
@@ -9575,16 +9565,16 @@ msgid "File checksum mismatch."
 msgstr "파일 체크섬이 일치하지 않습니다."
 
 #. runtime
-msgid "Header proof M3 failed verification."
-msgstr "헤더 증명 M3 검증에 실패했습니다."
+msgid "Header proof failed verification."
+msgstr "헤더 증명 검증에 실패했습니다."
 
 #. runtime
 msgid "Keeping the checkpoint you imported."
 msgstr "가져온 체크포인트를 유지합니다."
 
 #. runtime
-msgid "Kernel proof M5 failed verification."
-msgstr "커널 증명 M5 검증에 실패했습니다."
+msgid "Kernel proof failed verification."
+msgstr "커널 증명 검증에 실패했습니다."
 
 #. runtime
 msgid "Link to the selected chain verified"
@@ -9599,8 +9589,8 @@ msgid "Looking for checkpoints"
 msgstr "체크포인트 검색 중"
 
 #. runtime
-msgid "M3 and M5 refer to different boundaries."
-msgstr "M3와 M5가 가리키는 블록이 다릅니다."
+msgid "Header and kernel proofs refer to different blocks."
+msgstr "헤더와 커널이 가리키는 블록이 다릅니다."
 
 #. runtime
 msgid "Malformed or unsupported service response."
@@ -9699,12 +9689,12 @@ msgid "\nSharing headers and kernels only"
 msgstr "\n헤더와 커널만 공유 중"
 
 #. runtime
-msgid "\nSharing headers, kernels and M6"
-msgstr "\n헤더, 커널 및 M6 공유 중"
+msgid "\nSharing headers, kernels and range proofs"
+msgstr "\n헤더, 커널 및 범위 증명 공유 중"
 
 #. runtime
-msgid "Active M6"
-msgstr "사용 중인 M6"
+msgid "Active range proof"
+msgstr "사용 중인 범위 증명"
 
 #. runtime
 msgid "Checking UTXO and kernel sums"
@@ -9715,12 +9705,12 @@ msgid "Checking kernel history"
 msgstr "커널 기록 확인 중"
 
 #. runtime
-msgid "Could not download M6. Check the connection."
-msgstr "M6를 다운로드할 수 없습니다. 연결을 확인하세요."
+msgid "Could not download the range proof. Check the connection."
+msgstr "범위 증명을 다운로드할 수 없습니다. 연결을 확인하세요."
 
 #. runtime
-msgid "Could not save M6. Check available storage."
-msgstr "M6를 저장할 수 없습니다. 저장 공간을 확인하세요."
+msgid "Could not save the range proof. Check available storage."
+msgstr "범위 증명을 저장할 수 없습니다. 저장 공간을 확인하세요."
 
 #. runtime
 msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
@@ -9751,48 +9741,36 @@ msgid "Local sharing stopped"
 msgstr "로컬 공유 중지됨"
 
 #. runtime
-msgid "M6 could not be applied"
-msgstr "M6 적용 실패"
+msgid "The range proof could not be applied"
+msgstr "범위 증명 적용 실패"
 
 #. runtime
-msgid "M6 could not be applied. Retry after sync."
-msgstr "M6를 적용할 수 없습니다. 동기화 후 다시 시도하세요."
+msgid "The range proof could not be applied. Retry after sync."
+msgstr "범위 증명을 적용할 수 없습니다. 동기화 후 다시 시도하세요."
 
 #. runtime
-msgid "M6 does not match the selected chain."
-msgstr "M6가 선택한 체인과 일치하지 않습니다."
+msgid "The range proof does not match the selected chain."
+msgstr "범위 증명이 선택한 체인과 일치하지 않습니다."
 
 #. runtime
-msgid "M6 does not match this chain"
-msgstr "M6가 이 체인과 일치하지 않음"
+msgid "Range proof failed verification."
+msgstr "범위 증명 검증에 실패했습니다."
 
 #. runtime
-msgid "M6 failed verification."
-msgstr "M6 검증에 실패했습니다."
+msgid "The range proof predates the archive. Try a newer checkpoint."
+msgstr "범위 증명이 아카이브보다 오래되었습니다. 더 최근의 체크포인트를 사용하세요."
 
 #. runtime
-msgid "M6 predates the archive. A continuous history is required."
-msgstr "M6가 아카이브보다 오래되었습니다. 연속된 기록이 필요합니다."
+msgid "Range proof request timed out."
+msgstr "범위 증명 요청 시간이 초과되었습니다."
 
 #. runtime
-msgid "M6 predates the archive. Try a newer checkpoint."
-msgstr "M6가 아카이브보다 오래되었습니다. 더 최근의 체크포인트를 사용하세요."
+msgid "Range proof status unavailable."
+msgstr "범위 증명 상태를 확인할 수 없습니다."
 
 #. runtime
-msgid "M6 receipt at block"
-msgstr "M6 영수증 블록"
-
-#. runtime
-msgid "M6 request timed out."
-msgstr "M6 요청 시간이 초과되었습니다."
-
-#. runtime
-msgid "M6 status unavailable."
-msgstr "M6 상태를 확인할 수 없습니다."
-
-#. runtime
-msgid "M6 verified and saved"
-msgstr "M6 검증 및 저장 완료"
+msgid "Range proof verified and saved"
+msgstr "범위 증명 검증 및 저장 완료"
 
 #. runtime
 msgid "Native kernel checks"
@@ -9803,16 +9781,16 @@ msgid "No private IPv4 address or free local port. Check your network."
 msgstr "사설 IPv4 주소 또는 빈 로컬 포트가 없습니다. 네트워크를 확인하세요."
 
 #. runtime
-msgid "No source supplied M6 for this pair."
-msgstr "이 쌍에 대해 M6를 제공한 소스가 없습니다."
+msgid "No source supplied a range proof for this pair."
+msgstr "이 쌍에 대해 범위 증명을 제공한 소스가 없습니다."
 
 #. runtime
 msgid "Not requested"
 msgstr "요청하지 않음"
 
 #. runtime
-msgid "Rechecking sums before applying M6…"
-msgstr "M6 적용 전 합계 재확인 중…"
+msgid "Rechecking sums before applying the range proof…"
+msgstr "범위 증명 적용 전 합계 재확인 중…"
 
 #. runtime
 msgid "Restore the range verification policy"
@@ -9827,8 +9805,8 @@ msgid "Sum check stopped. State does not match the header"
 msgstr "합계 확인이 중단되었습니다. 상태가 헤더와 일치하지 않습니다"
 
 #. runtime
-msgid "The output bitmap at the M6 height is unavailable."
-msgstr "M6 높이의 출력 비트맵을 사용할 수 없습니다."
+msgid "The output bitmap at the range proof height is unavailable."
+msgstr "범위 증명 높이의 출력 비트맵을 사용할 수 없습니다."
 
 #. runtime
 msgid "This checkpoint predates the available sums. Try a newer checkpoint."
@@ -9842,18 +9820,6 @@ msgstr "검증 완료 블록"
 msgid "Waiting for range proofs"
 msgstr "범위 증명 대기 중"
 
-msgid "Save M3 and M5.1 as two files"
-msgstr "M3 및 M5.1을 두 파일로 저장"
-
-msgid "Choose M3 and M5.1 files (.gsz and .gsk51)"
-msgstr "M3 및 M5.1 파일 선택 (.gsz 및 .gsk51)"
-
-msgid "Two files selected. After import this profile will require M5.1. An older pair alone will no longer work."
-msgstr "파일 두 개를 선택했습니다. 가져온 후 이 프로필에는 M5.1이 필요하며 이전 파일 쌍만으로는 작동하지 않습니다."
-
-msgid "Verify and import M5.1"
-msgstr "M5.1 검증 및 가져오기"
-
 #. runtime
 msgid "Could not open the file picker."
 msgstr "파일 선택기를 열 수 없습니다."
@@ -9861,10 +9827,6 @@ msgstr "파일 선택기를 열 수 없습니다."
 #. runtime
 msgid "Import cancelled."
 msgstr "가져오기가 취소되었습니다."
-
-#. runtime
-msgid "M5.1 imported at block {}. Check synchronisation separately."
-msgstr "블록 {}의 M5.1을 가져왔습니다. 동기화 상태는 별도로 확인하세요."
 
 #. runtime
 msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
@@ -9875,21 +9837,82 @@ msgid "Kernel root history verified through block {}"
 msgstr "블록 {}까지 커널 루트 기록 검증 완료"
 
 #. runtime
-msgid "Only M3 was saved. M5.1 was not saved."
-msgstr "M3만 저장되었습니다. M5.1은 저장되지 않았습니다."
-
-#. runtime
 msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
 msgstr "같은 체크포인트에서 읽을 수 있는 .gsz 및 .gsk51 파일을 하나씩 선택하세요."
-
-#. runtime
-msgid "Blocks after M5.1"
-msgstr "M5.1 이후 블록"
 
 #. runtime
 msgid "Select one .gsz and one .gsk51 file"
 msgstr ".gsz 및 .gsk51 파일을 하나씩 선택하세요"
 
+msgid "Proof checkpoints"
+msgstr "증명 체크포인트"
+
+msgid "Save all checkpoints"
+msgstr "모든 체크포인트 저장"
+
+msgid "Save selectively"
+msgstr "선택해서 저장"
+
+msgid "Save selected"
+msgstr "선택 항목 저장"
+
+msgid "Only verified public files are included. Each proof is a separate file."
+msgstr "검증된 공개 데이터만 포함됩니다. 각 증명은 별도 파일에 저장됩니다."
+
+msgid "Transaction kernel history"
+msgstr "거래 커널 기록"
+
 #. runtime
-msgid "M5.1 import not confirmed. Check the active checkpoint and free space before trying again."
-msgstr "M5.1 가져오기가 확인되지 않았습니다. 활성 체크포인트와 여유 공간을 확인한 후 다시 시도하세요."
+msgid "Transaction kernels"
+msgstr "거래 커널"
+
+#. runtime
+msgid "Range proofs"
+msgstr "범위 증명"
+
+msgid "To import a checkpoint, keep block headers and kernel history together."
+msgstr "체크포인트를 가져오려면 블록 헤더와 커널 기록이 모두 필요합니다."
+
+msgid "Choose block headers and kernel history"
+msgstr "블록 헤더 및 커널 기록 선택"
+
+msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
+msgstr "파일 두 개를 선택했습니다. 가져온 후에는 커널 기록이 필요하며 기록이 없는 이전 체크포인트는 사용할 수 없습니다."
+
+msgid "Verify and import checkpoint"
+msgstr "체크포인트 검증 및 가져오기"
+
+#. runtime
+msgid "Blocks after checkpoint"
+msgstr "체크포인트 이후 블록"
+
+#. runtime
+msgid "Kernel history"
+msgstr "커널 기록"
+
+#. runtime
+msgid "Kernel history import not confirmed. Check the active checkpoint and free space before trying again."
+msgstr "커널 기록 가져오기가 확인되지 않았습니다. 활성 체크포인트와 여유 공간을 확인하고 다시 시도하세요."
+
+#. runtime
+msgid "Kernel history imported at block {}. Check synchronisation separately."
+msgstr "블록 {}에서 커널 기록을 가져왔습니다. 동기화를 별도로 확인하세요."
+
+#. runtime
+msgid "Only {} of {} files were saved."
+msgstr "저장한 파일 {}개, 전체 {}개."
+
+#. runtime
+msgid "Range proof at block"
+msgstr "범위 증명 블록"
+
+#. runtime
+msgid "The range proof does not match this chain"
+msgstr "범위 증명이 이 체인과 일치하지 않습니다"
+
+#. runtime
+msgid "The range proof predates the archive. A continuous history is required."
+msgstr "범위 증명이 보관본보다 오래되었습니다. 연속된 기록이 필요합니다."
+
+msgid "Saving will be available after the wallet verifies a checkpoint."
+msgstr "지갑에서 체크포인트를 검증한 후 저장할 수 있습니다."

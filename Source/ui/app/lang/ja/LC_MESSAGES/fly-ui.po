@@ -9448,12 +9448,6 @@ msgstr "受信設定はオンですが、現在は動作していません。"
 msgid "The built-in I2P router reported a protocol error."
 msgstr "内蔵 I2P ルーターでプロトコルエラーが発生しました。"
 
-msgid "Save M3 and M5 as two files"
-msgstr "M3 と M5 を別々のファイルに保存"
-
-msgid "Save M3 only (headers)"
-msgstr "M3 のみ保存（ヘッダー）"
-
 #. runtime
 msgid "Archive"
 msgstr "アーカイブ"
@@ -9491,16 +9485,12 @@ msgid "Kernels checked through"
 msgstr "カーネル検証済みブロック"
 
 #. runtime
-msgid "M3 only · headers"
-msgstr "M3 のみ · ヘッダー"
+msgid "Block headers only"
+msgstr "ブロックヘッダーのみ"
 
 #. runtime
 msgid "Network tip"
 msgstr "ネットワークの最新ブロック"
-
-#. runtime
-msgid "Only M3 was saved. M5 was not saved."
-msgstr "M3 のみ保存されました。M5 は保存されていません。"
 
 #. runtime
 msgid "Proof through block"
@@ -9575,16 +9565,16 @@ msgid "File checksum mismatch."
 msgstr "ファイルのチェックサムが一致しません。"
 
 #. runtime
-msgid "Header proof M3 failed verification."
-msgstr "ヘッダー証明 M3 の検証に失敗しました。"
+msgid "Header proof failed verification."
+msgstr "ヘッダー証明の検証に失敗しました。"
 
 #. runtime
 msgid "Keeping the checkpoint you imported."
 msgstr "インポートしたチェックポイントを保持します。"
 
 #. runtime
-msgid "Kernel proof M5 failed verification."
-msgstr "カーネル証明 M5 の検証に失敗しました。"
+msgid "Kernel proof failed verification."
+msgstr "カーネル証明の検証に失敗しました。"
 
 #. runtime
 msgid "Link to the selected chain verified"
@@ -9599,8 +9589,8 @@ msgid "Looking for checkpoints"
 msgstr "チェックポイントを検索中"
 
 #. runtime
-msgid "M3 and M5 refer to different boundaries."
-msgstr "M3 と M5 が異なるブロックを参照しています。"
+msgid "Header and kernel proofs refer to different blocks."
+msgstr "ヘッダーとカーネル が異なるブロックを参照しています。"
 
 #. runtime
 msgid "Malformed or unsupported service response."
@@ -9699,12 +9689,12 @@ msgid "\nSharing headers and kernels only"
 msgstr "\nヘッダーとカーネルのみ共有中"
 
 #. runtime
-msgid "\nSharing headers, kernels and M6"
-msgstr "\nヘッダー、カーネル、M6 を共有中"
+msgid "\nSharing headers, kernels and range proofs"
+msgstr "\nヘッダー、カーネル、範囲証明を共有中"
 
 #. runtime
-msgid "Active M6"
-msgstr "使用中の M6"
+msgid "Active range proof"
+msgstr "使用中の範囲証明"
 
 #. runtime
 msgid "Checking UTXO and kernel sums"
@@ -9715,12 +9705,12 @@ msgid "Checking kernel history"
 msgstr "カーネル履歴を検証中"
 
 #. runtime
-msgid "Could not download M6. Check the connection."
-msgstr "M6 をダウンロードできません。接続を確認してください。"
+msgid "Could not download the range proof. Check the connection."
+msgstr "範囲証明をダウンロードできません。接続を確認してください。"
 
 #. runtime
-msgid "Could not save M6. Check available storage."
-msgstr "M6 を保存できません。空き容量を確認してください。"
+msgid "Could not save the range proof. Check available storage."
+msgstr "範囲証明を保存できません。空き容量を確認してください。"
 
 #. runtime
 msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
@@ -9751,48 +9741,36 @@ msgid "Local sharing stopped"
 msgstr "ローカル共有を停止しました"
 
 #. runtime
-msgid "M6 could not be applied"
-msgstr "M6 を適用できません"
+msgid "The range proof could not be applied"
+msgstr "範囲証明を適用できません"
 
 #. runtime
-msgid "M6 could not be applied. Retry after sync."
-msgstr "M6 を適用できません。同期後に再試行してください。"
+msgid "The range proof could not be applied. Retry after sync."
+msgstr "範囲証明を適用できません。同期後に再試行してください。"
 
 #. runtime
-msgid "M6 does not match the selected chain."
-msgstr "M6 は選択したチェーンと一致しません。"
+msgid "The range proof does not match the selected chain."
+msgstr "範囲証明は選択したチェーンと一致しません。"
 
 #. runtime
-msgid "M6 does not match this chain"
-msgstr "M6 はこのチェーンと一致しません"
+msgid "Range proof failed verification."
+msgstr "範囲証明の検証に失敗しました。"
 
 #. runtime
-msgid "M6 failed verification."
-msgstr "M6 の検証に失敗しました。"
+msgid "The range proof predates the archive. Try a newer checkpoint."
+msgstr "範囲証明はアーカイブより古いため、新しいチェックポイントをお試しください。"
 
 #. runtime
-msgid "M6 predates the archive. A continuous history is required."
-msgstr "M6 はアーカイブより古いため、連続した履歴が必要です。"
+msgid "Range proof request timed out."
+msgstr "範囲証明の要求がタイムアウトしました。"
 
 #. runtime
-msgid "M6 predates the archive. Try a newer checkpoint."
-msgstr "M6 はアーカイブより古いため、新しいチェックポイントをお試しください。"
+msgid "Range proof status unavailable."
+msgstr "範囲証明の状態を取得できません。"
 
 #. runtime
-msgid "M6 receipt at block"
-msgstr "M6 検証レシートのブロック"
-
-#. runtime
-msgid "M6 request timed out."
-msgstr "M6 の要求がタイムアウトしました。"
-
-#. runtime
-msgid "M6 status unavailable."
-msgstr "M6 の状態を取得できません。"
-
-#. runtime
-msgid "M6 verified and saved"
-msgstr "M6 を検証して保存しました"
+msgid "Range proof verified and saved"
+msgstr "範囲証明を検証して保存しました"
 
 #. runtime
 msgid "Native kernel checks"
@@ -9803,16 +9781,16 @@ msgid "No private IPv4 address or free local port. Check your network."
 msgstr "プライベート IPv4 アドレスまたは空きローカルポートがありません。ネットワークを確認してください。"
 
 #. runtime
-msgid "No source supplied M6 for this pair."
-msgstr "このペアの M6 を提供する取得先がありません。"
+msgid "No source supplied a range proof for this pair."
+msgstr "このペアの 範囲証明を提供する取得先がありません。"
 
 #. runtime
 msgid "Not requested"
 msgstr "未要求"
 
 #. runtime
-msgid "Rechecking sums before applying M6…"
-msgstr "M6 の適用前に合計を再検証中…"
+msgid "Rechecking sums before applying the range proof…"
+msgstr "範囲証明の適用前に合計を再検証中…"
 
 #. runtime
 msgid "Restore the range verification policy"
@@ -9827,8 +9805,8 @@ msgid "Sum check stopped. State does not match the header"
 msgstr "合計の検証を停止しました。状態がヘッダーと一致しません"
 
 #. runtime
-msgid "The output bitmap at the M6 height is unavailable."
-msgstr "M6 の高さの出力ビットマップを取得できません。"
+msgid "The output bitmap at the range proof height is unavailable."
+msgstr "範囲証明の高さの出力ビットマップを取得できません。"
 
 #. runtime
 msgid "This checkpoint predates the available sums. Try a newer checkpoint."
@@ -9842,18 +9820,6 @@ msgstr "検証済みブロック"
 msgid "Waiting for range proofs"
 msgstr "範囲証明を待機中"
 
-msgid "Save M3 and M5.1 as two files"
-msgstr "M3 と M5.1 を 2 ファイルに保存"
-
-msgid "Choose M3 and M5.1 files (.gsz and .gsk51)"
-msgstr "M3 と M5.1 のファイルを選択（.gsz と .gsk51）"
-
-msgid "Two files selected. After import this profile will require M5.1. An older pair alone will no longer work."
-msgstr "2 ファイルを選択しました。インポート後はこのプロファイルに M5.1 が必須となり、古いペアだけでは動作しません。"
-
-msgid "Verify and import M5.1"
-msgstr "M5.1 を検証してインポート"
-
 #. runtime
 msgid "Could not open the file picker."
 msgstr "ファイル選択画面を開けませんでした。"
@@ -9861,10 +9827,6 @@ msgstr "ファイル選択画面を開けませんでした。"
 #. runtime
 msgid "Import cancelled."
 msgstr "インポートをキャンセルしました。"
-
-#. runtime
-msgid "M5.1 imported at block {}. Check synchronisation separately."
-msgstr "ブロック {} の M5.1 をインポートしました。同期状況は別途確認してください。"
 
 #. runtime
 msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
@@ -9875,21 +9837,82 @@ msgid "Kernel root history verified through block {}"
 msgstr "ブロック {} までのカーネルルートの履歴を検証済み"
 
 #. runtime
-msgid "Only M3 was saved. M5.1 was not saved."
-msgstr "M3 のみ保存されました。M5.1 は保存されていません。"
-
-#. runtime
 msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
 msgstr "同じチェックポイントの読み取り可能な .gsz と .gsk51 を 1 つずつ選択してください。"
-
-#. runtime
-msgid "Blocks after M5.1"
-msgstr "M5.1 以降のブロック"
 
 #. runtime
 msgid "Select one .gsz and one .gsk51 file"
 msgstr ".gsz と .gsk51 を 1 つずつ選択"
 
+msgid "Proof checkpoints"
+msgstr "証明のチェックポイント"
+
+msgid "Save all checkpoints"
+msgstr "すべてのポイントを保存"
+
+msgid "Save selectively"
+msgstr "保存する項目を選択"
+
+msgid "Save selected"
+msgstr "選択項目を保存"
+
+msgid "Only verified public files are included. Each proof is a separate file."
+msgstr "検証済みの公開データのみを含みます。各証明は別々のファイルに保存されます。"
+
+msgid "Transaction kernel history"
+msgstr "取引カーネルの履歴"
+
 #. runtime
-msgid "M5.1 import not confirmed. Check the active checkpoint and free space before trying again."
-msgstr "M5.1 のインポートを確認できませんでした。現在のチェックポイントと空き容量を確認してから再試行してください。"
+msgid "Transaction kernels"
+msgstr "取引カーネル"
+
+#. runtime
+msgid "Range proofs"
+msgstr "範囲証明"
+
+msgid "To import a checkpoint, keep block headers and kernel history together."
+msgstr "読み込みにはブロックヘッダーとカーネル履歴の両方が必要です。"
+
+msgid "Choose block headers and kernel history"
+msgstr "ブロックヘッダーとカーネル履歴を選択"
+
+msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
+msgstr "2つのファイルを選択しました。読み込み後はカーネル履歴が必須になり、履歴のない古いポイントは使えなくなります。"
+
+msgid "Verify and import checkpoint"
+msgstr "ポイントを検証して読み込む"
+
+#. runtime
+msgid "Blocks after checkpoint"
+msgstr "ポイント以降のブロック"
+
+#. runtime
+msgid "Kernel history"
+msgstr "カーネル履歴"
+
+#. runtime
+msgid "Kernel history import not confirmed. Check the active checkpoint and free space before trying again."
+msgstr "カーネル履歴の読み込みを確認できません。使用中のポイントと空き容量を確認して再試行してください。"
+
+#. runtime
+msgid "Kernel history imported at block {}. Check synchronisation separately."
+msgstr "ブロック {} のカーネル履歴を読み込みました。同期状態は別途確認してください。"
+
+#. runtime
+msgid "Only {} of {} files were saved."
+msgstr "保存したファイル数は {} 件、合計 {} 件です。"
+
+#. runtime
+msgid "Range proof at block"
+msgstr "範囲証明のブロック"
+
+#. runtime
+msgid "The range proof does not match this chain"
+msgstr "範囲証明がこのチェーンと一致しません"
+
+#. runtime
+msgid "The range proof predates the archive. A continuous history is required."
+msgstr "範囲証明がアーカイブより古いため、連続した履歴が必要です。"
+
+msgid "Saving will be available after the wallet verifies a checkpoint."
+msgstr "ウォレットがポイントを検証すると保存できるようになります。"

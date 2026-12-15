@@ -4,6 +4,7 @@ import android.app.NativeActivity;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.FileObserver;
 import android.view.WindowManager;
 import java.lang.ref.WeakReference;
 
@@ -16,6 +17,7 @@ public class FlyActivity extends NativeActivity {
     private ContactCardIntents contactCards;
     private FileExports exports;
     private ScreenGuard screens;
+    private FileObserver fileEvents;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -53,9 +55,25 @@ public class FlyActivity extends NativeActivity {
     protected void onResume() {
         super.onResume();
         active = new WeakReference<>(this);
-        contactCards.resume();
-        exports.resume();
+        // A directory has one watch descriptor in the Android observer thread.
+        // Register it once. Ignore callbacks queued by a previous foreground run.
+        fileEvents = new FileObserver(getFilesDir().getAbsolutePath(),
+                FileObserver.MOVED_TO | FileObserver.CREATE | FileObserver.DELETE | FileObserver.MOVED_FROM) {
+            @Override public void onEvent(int event, String path) {
+                runOnUiThread(() -> {
+                    if (fileEvents != this) return;
+                    screens.changed(path);
+                    if ((event & FileObserver.MOVED_TO) != 0) {
+                        exports.moved(path);
+                        contactCards.moved(path);
+                    }
+                });
+            }
+        };
+        contactCards.resume(fileEvents);
+        fileEvents.startWatching();
         screens.resume();
+        exports.resume(fileEvents);
     }
 
     @Override
@@ -66,6 +84,9 @@ public class FlyActivity extends NativeActivity {
 
     @Override
     protected void onPause() {
+        FileObserver old = fileEvents;
+        fileEvents = null;
+        if (old != null) old.stopWatching();
         screens.pause();
         contactCards.pause();
         exports.pause();

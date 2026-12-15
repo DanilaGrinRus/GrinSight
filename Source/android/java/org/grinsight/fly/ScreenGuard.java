@@ -1,6 +1,5 @@
 package org.grinsight.fly;
 
-import android.os.FileObserver;
 import android.view.Choreographer;
 import android.view.WindowManager;
 import java.io.File;
@@ -29,7 +28,6 @@ final class ScreenGuard {
 
     private final FlyActivity activity;
     private final File files;
-    private FileObserver observer;
     /** Counts the looks at the mark: a word asked for by an older look is not written. */
     private int look;
 
@@ -54,21 +52,16 @@ final class ScreenGuard {
         apply();
     }
 
+    void changed(String path) {
+        if (MARK.equals(path)) apply();
+    }
+
     void resume() {
-        observer = new FileObserver(files.getAbsolutePath(),
-                FileObserver.MOVED_TO | FileObserver.CREATE | FileObserver.DELETE | FileObserver.MOVED_FROM) {
-            @Override public void onEvent(int event, String path) {
-                if (MARK.equals(path)) activity.runOnUiThread(() -> { if (observer == this) apply(); });
-            }
-        };
-        observer.startWatching();
         // what changed while nobody was watching
         apply();
     }
 
     void pause() {
-        if (observer != null) observer.stopWatching();
-        observer = null;
         look++;
         activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }

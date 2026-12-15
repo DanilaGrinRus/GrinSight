@@ -165,8 +165,8 @@ export component GszkrPanel inherits VerticalLayout {
                         hint: "IP:port"; plain: true; text <=> root.listen;
                     }
                     Muted {
-                        text: root.ru ? "Откроется входящий порт для раздачи проверенных публичных M3, M5 и доступной M6. Список источников можно оставить пустым."
-                            : "This opens a listening port for verified public M3, M5 and available M6 proofs. The source list can be empty.";
+                        text: root.ru ? "Откроется входящий порт для раздачи проверенных публичных доказательств заголовков, ядер и, если доступны, диапазонов. Список источников можно оставить пустым."
+                            : "This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty.";
                     }
                 }
                 HorizontalLayout {
@@ -202,7 +202,7 @@ export component GszkrPanel inherits VerticalLayout {
             Height { label: root.ru ? "Архив" : "Archive"; value: Gszkr.archive; }
             Height { label: root.ru ? "Вершина" : "Tip"; value: Gszkr.tip; }
         }
-        Muted { text: (root.ru ? "Активная пара M3 и M5 · " : "Active M3 and M5 pair · ") + Gszkr.source; }
+        Muted { text: (root.ru ? "Заголовки и ядра · " : "Active headers and kernels · ") + Gszkr.source; }
         if Gszkr.hash != "": Text {
             text: Gszkr.hash; color: Theme.text; font-size: 13px; wrap: char-wrap;
         }

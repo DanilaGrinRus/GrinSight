@@ -9448,12 +9448,6 @@ msgstr "已启用接收，但当前未运行。"
 msgid "The built-in I2P router reported a protocol error."
 msgstr "内置 I2P 路由器报告了协议错误。"
 
-msgid "Save M3 and M5 as two files"
-msgstr "将 M3 和 M5 分别保存为两个文件"
-
-msgid "Save M3 only (headers)"
-msgstr "仅保存 M3（区块头）"
-
 #. runtime
 msgid "Archive"
 msgstr "归档"
@@ -9491,16 +9485,12 @@ msgid "Kernels checked through"
 msgstr "内核验证至区块"
 
 #. runtime
-msgid "M3 only · headers"
-msgstr "仅 M3 · 区块头"
+msgid "Block headers only"
+msgstr "仅区块头"
 
 #. runtime
 msgid "Network tip"
 msgstr "网络最新区块"
-
-#. runtime
-msgid "Only M3 was saved. M5 was not saved."
-msgstr "仅保存了 M3，未保存 M5。"
 
 #. runtime
 msgid "Proof through block"
@@ -9575,16 +9565,16 @@ msgid "File checksum mismatch."
 msgstr "文件校验和不匹配。"
 
 #. runtime
-msgid "Header proof M3 failed verification."
-msgstr "区块头证明 M3 验证失败。"
+msgid "Header proof failed verification."
+msgstr "区块头证明验证失败。"
 
 #. runtime
 msgid "Keeping the checkpoint you imported."
 msgstr "保留您导入的检查点。"
 
 #. runtime
-msgid "Kernel proof M5 failed verification."
-msgstr "内核证明 M5 验证失败。"
+msgid "Kernel proof failed verification."
+msgstr "内核证明验证失败。"
 
 #. runtime
 msgid "Link to the selected chain verified"
@@ -9599,8 +9589,8 @@ msgid "Looking for checkpoints"
 msgstr "正在查找检查点"
 
 #. runtime
-msgid "M3 and M5 refer to different boundaries."
-msgstr "M3 和 M5 指向不同的区块。"
+msgid "Header and kernel proofs refer to different blocks."
+msgstr "区块头和内核指向不同的区块。"
 
 #. runtime
 msgid "Malformed or unsupported service response."
@@ -9699,12 +9689,12 @@ msgid "\nSharing headers and kernels only"
 msgstr "\n仅共享区块头和内核"
 
 #. runtime
-msgid "\nSharing headers, kernels and M6"
-msgstr "\n正在共享区块头、内核和 M6"
+msgid "\nSharing headers, kernels and range proofs"
+msgstr "\n正在共享区块头、内核和范围证明"
 
 #. runtime
-msgid "Active M6"
-msgstr "当前使用的 M6"
+msgid "Active range proof"
+msgstr "当前使用的范围证明"
 
 #. runtime
 msgid "Checking UTXO and kernel sums"
@@ -9715,12 +9705,12 @@ msgid "Checking kernel history"
 msgstr "正在验证内核历史记录"
 
 #. runtime
-msgid "Could not download M6. Check the connection."
-msgstr "无法下载 M6。请检查网络连接。"
+msgid "Could not download the range proof. Check the connection."
+msgstr "无法下载范围证明。请检查网络连接。"
 
 #. runtime
-msgid "Could not save M6. Check available storage."
-msgstr "无法保存 M6。请检查剩余存储空间。"
+msgid "Could not save the range proof. Check available storage."
+msgstr "无法保存范围证明。请检查剩余存储空间。"
 
 #. runtime
 msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
@@ -9751,48 +9741,36 @@ msgid "Local sharing stopped"
 msgstr "本地共享已停止"
 
 #. runtime
-msgid "M6 could not be applied"
-msgstr "无法应用 M6"
+msgid "The range proof could not be applied"
+msgstr "无法应用范围证明"
 
 #. runtime
-msgid "M6 could not be applied. Retry after sync."
-msgstr "无法应用 M6。请在同步完成后重试。"
+msgid "The range proof could not be applied. Retry after sync."
+msgstr "无法应用范围证明。请在同步完成后重试。"
 
 #. runtime
-msgid "M6 does not match the selected chain."
-msgstr "M6 与所选链不匹配。"
+msgid "The range proof does not match the selected chain."
+msgstr "范围证明与所选链不匹配。"
 
 #. runtime
-msgid "M6 does not match this chain"
-msgstr "M6 与此链不匹配"
+msgid "Range proof failed verification."
+msgstr "范围证明验证失败。"
 
 #. runtime
-msgid "M6 failed verification."
-msgstr "M6 验证失败。"
+msgid "The range proof predates the archive. Try a newer checkpoint."
+msgstr "范围证明早于存档。请尝试较新的检查点。"
 
 #. runtime
-msgid "M6 predates the archive. A continuous history is required."
-msgstr "M6 早于存档。需要连续的历史记录。"
+msgid "Range proof request timed out."
+msgstr "范围证明请求超时。"
 
 #. runtime
-msgid "M6 predates the archive. Try a newer checkpoint."
-msgstr "M6 早于存档。请尝试较新的检查点。"
+msgid "Range proof status unavailable."
+msgstr "无法获取范围证明 状态。"
 
 #. runtime
-msgid "M6 receipt at block"
-msgstr "M6 回执所在区块"
-
-#. runtime
-msgid "M6 request timed out."
-msgstr "M6 请求超时。"
-
-#. runtime
-msgid "M6 status unavailable."
-msgstr "无法获取 M6 状态。"
-
-#. runtime
-msgid "M6 verified and saved"
-msgstr "M6 已验证并保存"
+msgid "Range proof verified and saved"
+msgstr "范围证明已验证并保存"
 
 #. runtime
 msgid "Native kernel checks"
@@ -9803,16 +9781,16 @@ msgid "No private IPv4 address or free local port. Check your network."
 msgstr "没有可用的私有 IPv4 地址或本地端口。请检查网络。"
 
 #. runtime
-msgid "No source supplied M6 for this pair."
-msgstr "没有来源为该组合提供 M6。"
+msgid "No source supplied a range proof for this pair."
+msgstr "没有来源为该组合提供范围证明。"
 
 #. runtime
 msgid "Not requested"
 msgstr "未请求"
 
 #. runtime
-msgid "Rechecking sums before applying M6…"
-msgstr "正在应用 M6 前重新核对总和…"
+msgid "Rechecking sums before applying the range proof…"
+msgstr "正在应用范围证明 前重新核对总和…"
 
 #. runtime
 msgid "Restore the range verification policy"
@@ -9827,8 +9805,8 @@ msgid "Sum check stopped. State does not match the header"
 msgstr "总和核对已停止。状态与区块头不符"
 
 #. runtime
-msgid "The output bitmap at the M6 height is unavailable."
-msgstr "无法获取 M6 高度的输出位图。"
+msgid "The output bitmap at the range proof height is unavailable."
+msgstr "无法获取范围证明 高度的输出位图。"
 
 #. runtime
 msgid "This checkpoint predates the available sums. Try a newer checkpoint."
@@ -9842,18 +9820,6 @@ msgstr "已验证至区块"
 msgid "Waiting for range proofs"
 msgstr "正在等待范围证明"
 
-msgid "Save M3 and M5.1 as two files"
-msgstr "将 M3 和 M5.1 保存为两个文件"
-
-msgid "Choose M3 and M5.1 files (.gsz and .gsk51)"
-msgstr "选择 M3 和 M5.1 文件（.gsz 和 .gsk51）"
-
-msgid "Two files selected. After import this profile will require M5.1. An older pair alone will no longer work."
-msgstr "已选择两个文件。导入后此配置将要求 M5.1，仅使用旧版文件对将无法运行。"
-
-msgid "Verify and import M5.1"
-msgstr "验证并导入 M5.1"
-
 #. runtime
 msgid "Could not open the file picker."
 msgstr "无法打开文件选择器。"
@@ -9861,10 +9827,6 @@ msgstr "无法打开文件选择器。"
 #. runtime
 msgid "Import cancelled."
 msgstr "已取消导入。"
-
-#. runtime
-msgid "M5.1 imported at block {}. Check synchronisation separately."
-msgstr "已导入区块 {} 的 M5.1。请另行检查同步状态。"
 
 #. runtime
 msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
@@ -9875,21 +9837,82 @@ msgid "Kernel root history verified through block {}"
 msgstr "内核根历史已验证至区块 {}"
 
 #. runtime
-msgid "Only M3 was saved. M5.1 was not saved."
-msgstr "仅保存了 M3。未保存 M5.1。"
-
-#. runtime
 msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
 msgstr "请选择同一检查点中可读取的 .gsz 和 .gsk51 文件各一个。"
-
-#. runtime
-msgid "Blocks after M5.1"
-msgstr "M5.1 之后的区块"
 
 #. runtime
 msgid "Select one .gsz and one .gsk51 file"
 msgstr "请选择 .gsz 和 .gsk51 文件各一个"
 
+msgid "Proof checkpoints"
+msgstr "证明检查点"
+
+msgid "Save all checkpoints"
+msgstr "保存所有检查点"
+
+msgid "Save selectively"
+msgstr "选择要保存的内容"
+
+msgid "Save selected"
+msgstr "保存所选"
+
+msgid "Only verified public files are included. Each proof is a separate file."
+msgstr "只包含已验证的公开数据。每个证明单独保存为一个文件。"
+
+msgid "Transaction kernel history"
+msgstr "交易内核历史"
+
 #. runtime
-msgid "M5.1 import not confirmed. Check the active checkpoint and free space before trying again."
-msgstr "M5.1 导入未确认。请检查当前检查点和可用空间后重试。"
+msgid "Transaction kernels"
+msgstr "交易内核"
+
+#. runtime
+msgid "Range proofs"
+msgstr "范围证明"
+
+msgid "To import a checkpoint, keep block headers and kernel history together."
+msgstr "导入检查点需要同时提供区块头和内核历史。"
+
+msgid "Choose block headers and kernel history"
+msgstr "选择区块头与内核历史"
+
+msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
+msgstr "已选择两个文件。导入后钱包将需要内核历史，缺少该历史的旧检查点将不再可用。"
+
+msgid "Verify and import checkpoint"
+msgstr "验证并导入检查点"
+
+#. runtime
+msgid "Blocks after checkpoint"
+msgstr "检查点后的区块"
+
+#. runtime
+msgid "Kernel history"
+msgstr "内核历史"
+
+#. runtime
+msgid "Kernel history import not confirmed. Check the active checkpoint and free space before trying again."
+msgstr "内核历史导入未确认。请检查当前检查点和可用空间后重试。"
+
+#. runtime
+msgid "Kernel history imported at block {}. Check synchronisation separately."
+msgstr "已在区块 {} 导入内核历史。请另行检查同步状态。"
+
+#. runtime
+msgid "Only {} of {} files were saved."
+msgstr "已保存 {} 个文件，共 {} 个。"
+
+#. runtime
+msgid "Range proof at block"
+msgstr "范围证明所在区块"
+
+#. runtime
+msgid "The range proof does not match this chain"
+msgstr "范围证明与此链不匹配"
+
+#. runtime
+msgid "The range proof predates the archive. A continuous history is required."
+msgstr "范围证明早于归档。需要连续的历史记录。"
+
+msgid "Saving will be available after the wallet verifies a checkpoint."
+msgstr "钱包验证检查点后即可保存。"

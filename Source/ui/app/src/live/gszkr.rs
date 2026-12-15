@@ -149,17 +149,17 @@ fn phase(code: &str) -> (&'static str, bool) {
         ),
         "m6_waiting" => (
             tr(
-                "Rechecking sums before applying M6…",
-                "Повторно проверяем суммы перед применением M6…",
+                "Rechecking sums before applying the range proof…",
+                "Повторно проверяем суммы перед применением доказательства диапазонов…",
             ),
             false,
         ),
         "m6_applied" => (
-            tr("M6 verified and saved", "M6 проверена и сохранена"),
+            tr("Range proof verified and saved", "Доказательство диапазонов проверено и сохранено"),
             false,
         ),
         "m6_rejected" => (
-            tr("M6 could not be applied", "Не удалось применить M6"),
+            tr("The range proof could not be applied", "Не удалось применить доказательство диапазонов"),
             true,
         ),
         "idle" => (tr("No active transfer", "Обмен не идёт"), false),
@@ -237,22 +237,22 @@ fn phase(code: &str) -> (&'static str, bool) {
         ),
         "boundary" => (
             tr(
-                "M3 and M5 refer to different boundaries.",
-                "Границы M3 и M5 не совпадают.",
+                "Header and kernel proofs refer to different blocks.",
+                "Доказательства заголовков и ядер относятся к разным блокам.",
             ),
             true,
         ),
         "proof_m3" => (
             tr(
-                "Header proof M3 failed verification.",
-                "Не прошло проверку доказательство заголовков M3.",
+                "Header proof failed verification.",
+                "Не прошло проверку доказательство заголовков.",
             ),
             true,
         ),
         "proof_m5" => (
             tr(
-                "Kernel proof M5 failed verification.",
-                "Не прошло проверку доказательство ядер M5.",
+                "Kernel proof failed verification.",
+                "Не прошло проверку доказательство ядер.",
             ),
             true,
         ),
@@ -319,38 +319,38 @@ fn range_issue(reason: &str, detail: &str) -> Option<&'static str> {
     Some(match reason {
         "" => return None,
         "m6_missing" => tr(
-            "No source supplied M6 for this pair.",
-            "Источники не предоставили M6 для этой пары.",
+            "No source supplied a range proof for this pair.",
+            "Источники не предоставили доказательство диапазонов для этой пары.",
         ),
         "m6_network" => tr(
-            "Could not download M6. Check the connection.",
-            "Не удалось загрузить M6. Проверьте соединение.",
+            "Could not download the range proof. Check the connection.",
+            "Не удалось загрузить доказательство диапазонов. Проверьте соединение.",
         ),
-        "m6_timeout" => tr("M6 request timed out.", "Истекло время ожидания M6."),
+        "m6_timeout" => tr("Range proof request timed out.", "Истекло время ожидания доказательства диапазонов."),
         "m6_storage" => tr(
-            "Could not save M6. Check available storage.",
-            "Не удалось сохранить M6. Проверьте свободное место.",
+            "Could not save the range proof. Check available storage.",
+            "Не удалось сохранить доказательство диапазонов. Проверьте свободное место.",
         ),
         "m6_rejected" => match detail {
             "m6_branch" | "m6_header_roots" | "m6_bitmap" => tr(
-                "M6 does not match the selected chain.",
-                "M6 не соответствует выбранной цепи.",
+                "The range proof does not match the selected chain.",
+                "Доказательство диапазонов не соответствует выбранной цепи.",
             ),
             "m6_before_archive" => tr(
-                "M6 predates the archive. Try a newer checkpoint.",
-                "M6 старше архива. Запросите более свежую точку.",
+                "The range proof predates the archive. Try a newer checkpoint.",
+                "Доказательство диапазонов старше архива. Запросите более свежую точку.",
             ),
             "m6_bitmap_unavailable" => tr(
-                "The output bitmap at the M6 height is unavailable.",
-                "Нет карты выходов на высоте M6.",
+                "The output bitmap at the range proof height is unavailable.",
+                "Нет карты выходов на высоте доказательства диапазонов.",
             ),
             "m6_waiting_blocks" | "m6_headers" | "m6_unavailable" => tr(
-                "M6 could not be applied. Retry after sync.",
-                "Не удалось применить M6. Повторите запрос после синхронизации.",
+                "The range proof could not be applied. Retry after sync.",
+                "Не удалось применить доказательство диапазонов. Повторите запрос после синхронизации.",
             ),
-            _ => tr("M6 failed verification.", "M6 не прошла проверку."),
+            _ => tr("Range proof failed verification.", "Доказательство диапазонов не прошло проверку."),
         },
-        _ => tr("M6 status unavailable.", "Статус M6 недоступен."),
+        _ => tr("Range proof status unavailable.", "Статус доказательства диапазонов недоступен."),
     })
 }
 
@@ -401,13 +401,13 @@ pub(super) fn render(app: &App, data: &Value, mode: i32) {
     if let Some(n) = count("m6_height") {
         state.push_str(&format!(
             "\n{} · {}",
-            tr("Active M6", "Активная M6"),
+            tr("Active range proof", "Действующее доказательство диапазонов"),
             number(n)
         ));
     }
     if flag("serving") {
         state.push_str(if flag("sharing_m6") {
-            tr("\nSharing headers, kernels and M6", "\nРаздача заголовков, ядер и M6")
+            tr("\nSharing headers, kernels and range proofs", "\nРаздача заголовков, ядер и доказательств диапазонов")
         } else {
             tr("\nSharing headers and kernels only", "\nРаздача только заголовков и ядер")
         });

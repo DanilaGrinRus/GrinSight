@@ -8,6 +8,7 @@ pub(super) fn max_bytes(ext: &str) -> Option<u64> {
         "gsz" => Some(2_163_106),      // gpu_point::resume::MAX_POINT_BYTES
         "gskpoint" => Some(2_099_471), // kernel_verify::MAX_POINT_BYTES
         "gsk51" => Some(20 + 488 + 2 * 2_097_152),
+        "gsrpoint" => Some(16 + 8 + 328 + (2 << 20) + 160 + 3 * 64 * 32 + (16 << 20)),
         _ => None,
     }
 }
@@ -32,8 +33,8 @@ impl Failure {
             ),
             Self::Unavailable => tr("Wallet service is unavailable.", "Служба кошелька недоступна."),
             Self::Unconfirmed => tr(
-                "M5.1 import not confirmed. Check the active checkpoint and free space before trying again.",
-                "Импорт M5.1 не подтверждён. Перед повтором проверьте активную точку и свободное место.",
+                "Kernel history import not confirmed. Check the active checkpoint and free space before trying again.",
+                "Импорт истории ядер не подтверждён. Перед повтором проверьте активную точку и свободное место.",
             ),
         }
     }
@@ -166,8 +167,8 @@ fn finish(app: &App, result: Result<u64, Failure>) {
     let text = match result {
         Ok(height) => fill(
             tr(
-                "M5.1 imported at block {}. Check synchronisation separately.",
-                "M5.1 загружена на блоке {}. Проверьте ход синхронизации отдельно.",
+                "Kernel history imported at block {}. Check synchronisation separately.",
+                "История ядер загружена на блоке {}. Проверьте ход синхронизации отдельно.",
             ),
             &[&crate::sync::spaced(height)],
         ),

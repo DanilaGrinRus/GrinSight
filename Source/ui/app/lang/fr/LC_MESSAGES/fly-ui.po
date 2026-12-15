@@ -9448,12 +9448,6 @@ msgstr "La réception est activée mais actuellement inactive."
 msgid "The built-in I2P router reported a protocol error."
 msgstr "Le routeur I2P intégré a signalé une erreur de protocole."
 
-msgid "Save M3 and M5 as two files"
-msgstr "Enregistrer M3 et M5 dans deux fichiers"
-
-msgid "Save M3 only (headers)"
-msgstr "Enregistrer M3 uniquement (en-têtes)"
-
 #. runtime
 msgid "Archive"
 msgstr "Archive"
@@ -9491,16 +9485,12 @@ msgid "Kernels checked through"
 msgstr "Noyaux vérifiés jusqu’au bloc"
 
 #. runtime
-msgid "M3 only · headers"
-msgstr "M3 uniquement · en-têtes"
+msgid "Block headers only"
+msgstr "En-têtes de blocs uniquement"
 
 #. runtime
 msgid "Network tip"
 msgstr "Sommet du réseau"
-
-#. runtime
-msgid "Only M3 was saved. M5 was not saved."
-msgstr "Seul M3 a été enregistré. M5 n’a pas été enregistré."
 
 #. runtime
 msgid "Proof through block"
@@ -9575,16 +9565,16 @@ msgid "File checksum mismatch."
 msgstr "La somme de contrôle du fichier ne correspond pas."
 
 #. runtime
-msgid "Header proof M3 failed verification."
-msgstr "Échec de la vérification de la preuve d’en-tête M3."
+msgid "Header proof failed verification."
+msgstr "Échec de la vérification de la preuve d’en-tête."
 
 #. runtime
 msgid "Keeping the checkpoint you imported."
 msgstr "Votre point de contrôle importé est conservé."
 
 #. runtime
-msgid "Kernel proof M5 failed verification."
-msgstr "Échec de la vérification de la preuve de noyaux M5."
+msgid "Kernel proof failed verification."
+msgstr "Échec de la vérification de la preuve de noyaux."
 
 #. runtime
 msgid "Link to the selected chain verified"
@@ -9599,8 +9589,8 @@ msgid "Looking for checkpoints"
 msgstr "Recherche de points de contrôle"
 
 #. runtime
-msgid "M3 and M5 refer to different boundaries."
-msgstr "M3 et M5 se rapportent à des blocs différents."
+msgid "Header and kernel proofs refer to different blocks."
+msgstr "Les en-têtes et les noyaux se rapportent à des blocs différents."
 
 #. runtime
 msgid "Malformed or unsupported service response."
@@ -9699,12 +9689,12 @@ msgid "\nSharing headers and kernels only"
 msgstr "\nPartage des en-têtes et des noyaux uniquement"
 
 #. runtime
-msgid "\nSharing headers, kernels and M6"
-msgstr "\nPartage des en-têtes, des noyaux et de M6"
+msgid "\nSharing headers, kernels and range proofs"
+msgstr "\nPartage des en-têtes, des noyaux et de la preuve de plage"
 
 #. runtime
-msgid "Active M6"
-msgstr "M6 actif"
+msgid "Active range proof"
+msgstr "Preuve de plage active"
 
 #. runtime
 msgid "Checking UTXO and kernel sums"
@@ -9715,12 +9705,12 @@ msgid "Checking kernel history"
 msgstr "Vérification de l’historique des noyaux"
 
 #. runtime
-msgid "Could not download M6. Check the connection."
-msgstr "Téléchargement de M6 impossible. Vérifiez la connexion."
+msgid "Could not download the range proof. Check the connection."
+msgstr "Téléchargement de la preuve de plage impossible. Vérifiez la connexion."
 
 #. runtime
-msgid "Could not save M6. Check available storage."
-msgstr "Enregistrement de M6 impossible. Vérifiez l’espace disponible."
+msgid "Could not save the range proof. Check available storage."
+msgstr "Enregistrement de la preuve de plage impossible. Vérifiez l’espace disponible."
 
 #. runtime
 msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
@@ -9751,48 +9741,36 @@ msgid "Local sharing stopped"
 msgstr "Partage local arrêté"
 
 #. runtime
-msgid "M6 could not be applied"
-msgstr "Application de M6 impossible"
+msgid "The range proof could not be applied"
+msgstr "Application de la preuve de plage impossible"
 
 #. runtime
-msgid "M6 could not be applied. Retry after sync."
-msgstr "Application de M6 impossible. Réessayez après la synchronisation."
+msgid "The range proof could not be applied. Retry after sync."
+msgstr "Application de la preuve de plage impossible. Réessayez après la synchronisation."
 
 #. runtime
-msgid "M6 does not match the selected chain."
-msgstr "M6 ne correspond pas à la chaîne sélectionnée."
+msgid "The range proof does not match the selected chain."
+msgstr "La preuve de plage ne correspond pas à la chaîne sélectionnée."
 
 #. runtime
-msgid "M6 does not match this chain"
-msgstr "M6 ne correspond pas à cette chaîne"
+msgid "Range proof failed verification."
+msgstr "Échec de la vérification de la preuve de plage."
 
 #. runtime
-msgid "M6 failed verification."
-msgstr "Échec de la vérification de M6."
+msgid "The range proof predates the archive. Try a newer checkpoint."
+msgstr "La preuve de plage est antérieure à l’archive. Essayez un point de contrôle plus récent."
 
 #. runtime
-msgid "M6 predates the archive. A continuous history is required."
-msgstr "M6 est antérieur à l’archive. Un historique continu est nécessaire."
+msgid "Range proof request timed out."
+msgstr "Délai d’attente de la preuve de plage dépassé."
 
 #. runtime
-msgid "M6 predates the archive. Try a newer checkpoint."
-msgstr "M6 est antérieur à l’archive. Essayez un point de contrôle plus récent."
+msgid "Range proof status unavailable."
+msgstr "État de la preuve de plage indisponible."
 
 #. runtime
-msgid "M6 receipt at block"
-msgstr "Reçu M6 au bloc"
-
-#. runtime
-msgid "M6 request timed out."
-msgstr "Délai d’attente de M6 dépassé."
-
-#. runtime
-msgid "M6 status unavailable."
-msgstr "État de M6 indisponible."
-
-#. runtime
-msgid "M6 verified and saved"
-msgstr "M6 vérifié et enregistré"
+msgid "Range proof verified and saved"
+msgstr "Preuve de plage vérifiée et enregistrée"
 
 #. runtime
 msgid "Native kernel checks"
@@ -9803,16 +9781,16 @@ msgid "No private IPv4 address or free local port. Check your network."
 msgstr "Adresse IPv4 privée ou port local libre introuvable. Vérifiez le réseau."
 
 #. runtime
-msgid "No source supplied M6 for this pair."
-msgstr "Aucune source n’a fourni M6 pour cette paire."
+msgid "No source supplied a range proof for this pair."
+msgstr "Aucune source n’a fourni de preuve de plage pour cette paire."
 
 #. runtime
 msgid "Not requested"
 msgstr "Non demandé"
 
 #. runtime
-msgid "Rechecking sums before applying M6…"
-msgstr "Nouvelle vérification des sommes avant application de M6…"
+msgid "Rechecking sums before applying the range proof…"
+msgstr "Nouvelle vérification des sommes avant application de la preuve de plage…"
 
 #. runtime
 msgid "Restore the range verification policy"
@@ -9827,8 +9805,8 @@ msgid "Sum check stopped. State does not match the header"
 msgstr "Vérification des sommes interrompue. L’état ne correspond pas à l’en-tête"
 
 #. runtime
-msgid "The output bitmap at the M6 height is unavailable."
-msgstr "Bitmap des sorties indisponible à la hauteur de M6."
+msgid "The output bitmap at the range proof height is unavailable."
+msgstr "Bitmap des sorties indisponible à la hauteur de la preuve de plage."
 
 #. runtime
 msgid "This checkpoint predates the available sums. Try a newer checkpoint."
@@ -9842,18 +9820,6 @@ msgstr "Vérifié au bloc"
 msgid "Waiting for range proofs"
 msgstr "En attente des preuves de plage"
 
-msgid "Save M3 and M5.1 as two files"
-msgstr "Enregistrer M3 et M5.1 dans deux fichiers"
-
-msgid "Choose M3 and M5.1 files (.gsz and .gsk51)"
-msgstr "Choisir les fichiers M3 et M5.1 (.gsz et .gsk51)"
-
-msgid "Two files selected. After import this profile will require M5.1. An older pair alone will no longer work."
-msgstr "Deux fichiers sélectionnés. Après l’import, ce profil exigera M5.1. Une ancienne paire seule ne suffira plus."
-
-msgid "Verify and import M5.1"
-msgstr "Vérifier et importer M5.1"
-
 #. runtime
 msgid "Could not open the file picker."
 msgstr "Impossible d’ouvrir le sélecteur de fichiers."
@@ -9861,10 +9827,6 @@ msgstr "Impossible d’ouvrir le sélecteur de fichiers."
 #. runtime
 msgid "Import cancelled."
 msgstr "Import annulé."
-
-#. runtime
-msgid "M5.1 imported at block {}. Check synchronisation separately."
-msgstr "M5.1 importée au bloc {}. Vérifiez la synchronisation séparément."
 
 #. runtime
 msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
@@ -9875,21 +9837,82 @@ msgid "Kernel root history verified through block {}"
 msgstr "Historique des racines des noyaux vérifié jusqu’au bloc {}"
 
 #. runtime
-msgid "Only M3 was saved. M5.1 was not saved."
-msgstr "Seule M3 a été enregistrée. M5.1 n’a pas été enregistrée."
-
-#. runtime
 msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
 msgstr "Choisissez deux fichiers lisibles du même point de contrôle, un .gsz et un .gsk51."
-
-#. runtime
-msgid "Blocks after M5.1"
-msgstr "Blocs après M5.1"
 
 #. runtime
 msgid "Select one .gsz and one .gsk51 file"
 msgstr "Sélectionnez un fichier .gsz et un fichier .gsk51"
 
+msgid "Proof checkpoints"
+msgstr "Points de preuve"
+
+msgid "Save all checkpoints"
+msgstr "Enregistrer tous les points"
+
+msgid "Save selectively"
+msgstr "Choisir les preuves"
+
+msgid "Save selected"
+msgstr "Enregistrer la sélection"
+
+msgid "Only verified public files are included. Each proof is a separate file."
+msgstr "Seules les données publiques vérifiées sont incluses. Chaque preuve a son propre fichier."
+
+msgid "Transaction kernel history"
+msgstr "Historique des noyaux de transaction"
+
 #. runtime
-msgid "M5.1 import not confirmed. Check the active checkpoint and free space before trying again."
-msgstr "Import M5.1 non confirmé. Vérifiez le point de contrôle actif et l’espace disponible avant de réessayer."
+msgid "Transaction kernels"
+msgstr "Noyaux de transaction"
+
+#. runtime
+msgid "Range proofs"
+msgstr "Preuves de plage"
+
+msgid "To import a checkpoint, keep block headers and kernel history together."
+msgstr "Pour importer un point, conservez ensemble les en-têtes et l’historique des noyaux."
+
+msgid "Choose block headers and kernel history"
+msgstr "Choisir les en-têtes et l’historique des noyaux"
+
+msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
+msgstr "Deux fichiers sélectionnés. Après importation, ce portefeuille exigera l’historique des noyaux. Les anciens points sans historique ne fonctionneront plus."
+
+msgid "Verify and import checkpoint"
+msgstr "Vérifier et importer le point"
+
+#. runtime
+msgid "Blocks after checkpoint"
+msgstr "Blocs après le point"
+
+#. runtime
+msgid "Kernel history"
+msgstr "Historique des noyaux"
+
+#. runtime
+msgid "Kernel history import not confirmed. Check the active checkpoint and free space before trying again."
+msgstr "Importation de l’historique des noyaux non confirmée. Vérifiez le point actif et l’espace libre avant de réessayer."
+
+#. runtime
+msgid "Kernel history imported at block {}. Check synchronisation separately."
+msgstr "Historique des noyaux importé au bloc {}. Vérifiez la synchronisation séparément."
+
+#. runtime
+msgid "Only {} of {} files were saved."
+msgstr "Seulement {} fichiers enregistrés sur {}."
+
+#. runtime
+msgid "Range proof at block"
+msgstr "Preuve de plage au bloc"
+
+#. runtime
+msgid "The range proof does not match this chain"
+msgstr "La preuve de plage ne correspond pas à cette chaîne"
+
+#. runtime
+msgid "The range proof predates the archive. A continuous history is required."
+msgstr "La preuve de plage est antérieure à l’archive. Un historique continu est requis."
+
+msgid "Saving will be available after the wallet verifies a checkpoint."
+msgstr "L’enregistrement sera possible après la vérification du point par le portefeuille."

@@ -4,7 +4,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
-import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
+import { WalletCheckBox, NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
@@ -50,6 +50,17 @@ export component SyncSheet inherits Sheet {
     in property <bool> zerorisk-available;
     in property <bool> zerorisk-pair;
     in property <bool> zerorisk-history;
+    in property <bool> zerorisk-range;
+    private property <bool> can-save-proofs: root.zerorisk-available || root.zerorisk-history;
+    private property <bool> picking-proofs;
+    private property <bool> save-headers: true;
+    private property <bool> save-kernels: true;
+    private property <bool> save-range: true;
+    private property <bool> has-kernels: root.zerorisk-history || root.zerorisk-pair;
+    private property <int> all-proofs: 1 + (root.has-kernels ? 2 : 0) + (root.zerorisk-range ? 4 : 0);
+    private property <int> selected-proofs: (root.save-headers ? 1 : 0)
+        + (root.has-kernels && root.save-kernels ? 2 : 0)
+        + (root.zerorisk-range && root.save-range ? 4 : 0);
     in property <bool> zerorisk-import;
     in property <bool> zerorisk-selected;
     in property <bool> zerorisk-reading;
@@ -90,40 +101,68 @@ export component SyncSheet inherits Sheet {
             wrap: word-wrap;
         }
     }
-    if root.zerorisk-available || root.zerorisk-history: VerticalLayout {
+    if root.can-save-proofs || root.zerorisk-import: VerticalLayout {
         spacing: 8px;
-        if root.zerorisk-history: Btn {
-            text: @tr("Save M3 and M5.1 as two files");
-            wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-            clicked => { root.export-zerorisk(2); }
+        Rectangle { height: 1px; background: Theme.line; }
+        Text { text: @tr("Proof checkpoints"); color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+        Muted {
+            text: root.can-save-proofs ? @tr("Only verified public files are included. Each proof is a separate file.")
+                : @tr("Saving will be available after the wallet verifies a checkpoint.");
+            wrap: word-wrap;
         }
-        if root.zerorisk-pair: Btn {
-            text: @tr("Save M3 and M5 as two files");
-            wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-            clicked => { root.export-zerorisk(1); }
+        Btn {
+            kind: primary;
+            text: @tr("Save all checkpoints");
+            wrap-label: true; elide-label: true; enabled: root.can-save-proofs && !root.previous-chain-busy;
+            clicked => { root.export-zerorisk(root.all-proofs); }
         }
-        if root.zerorisk-available: Btn {
-            text: @tr("Save M3 only (headers)");
-            wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-            clicked => { root.export-zerorisk(0); }
+        ToggleChip {
+            text: @tr("Save selectively"); selected: root.picking-proofs;
+            wrap-label: true; elide-label: true; enabled: root.can-save-proofs && !root.previous-chain-busy;
+            clicked => { root.picking-proofs = !root.picking-proofs; }
+        }
+        if root.picking-proofs && root.can-save-proofs: VerticalLayout {
+            spacing: 4px;
+            WalletCheckBox {
+                text: @tr("Block headers"); checked <=> root.save-headers;
+                enabled: !root.previous-chain-busy;
+            }
+            if root.has-kernels: WalletCheckBox {
+                text: root.zerorisk-history ? @tr("Transaction kernel history") : @tr("Transaction kernels");
+                checked <=> root.save-kernels; enabled: !root.previous-chain-busy;
+            }
+            if root.zerorisk-range: WalletCheckBox {
+                text: @tr("Range proofs"); checked <=> root.save-range;
+                enabled: !root.previous-chain-busy;
+            }
+            if root.zerorisk-history: Muted {
+                text: @tr("To import a checkpoint, keep block headers and kernel history together.");
+                wrap: word-wrap;
+            }
+            Btn {
+                text: @tr("Save selected");
+                enabled: !root.previous-chain-busy && root.selected-proofs != 0;
+                wrap-label: true; elide-label: true;
+                clicked => { root.export-zerorisk(root.selected-proofs); }
+            }
         }
     }
     if root.zerorisk-import: VerticalLayout {
         spacing: 8px;
         if root.zerorisk-reading: Muted { text: @tr("Importing checkpoint…"); }
         if !root.zerorisk-reading && !root.zerorisk-selected: Btn {
-            text: @tr("Choose M3 and M5.1 files (.gsz and .gsk51)");
+            text: @tr("Choose block headers and kernel history");
             wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
             clicked => { root.import-zerorisk(false); }
         }
         if root.zerorisk-selected: VerticalLayout {
             spacing: 8px;
             Muted {
-                text: @tr("Two files selected. After import this profile will require M5.1. An older pair alone will no longer work.");
+                text: @tr("Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work.");
                 color: Theme.warn;
             }
             Btn {
-                text: @tr("Verify and import M5.1");
+                text: @tr("Verify and import checkpoint");
                 wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
                 clicked => { root.import-zerorisk(true); }
             }

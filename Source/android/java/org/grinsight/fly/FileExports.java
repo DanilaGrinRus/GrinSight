@@ -49,12 +49,14 @@ final class FileExports {
     // cards, QR images, logs, or an unrecognised extension.
     private static final long MAX_GSZ = 2_163_106L;
     private static final long MAX_GSKPOINT = 2_099_471L;
+    private static final long MAX_GSRPOINT = 16L + 8 + 328 + (2 << 20) + 160 + 3 * 64 * 32 + (16 << 20);
     private static final long MAX_GSK51 = 4_194_812L;
 
     private final Activity activity;
     private final File files;
     private final boolean useReceiptDownloads;
     private FileObserver observer;
+    private boolean ownsObserver;
     private byte[] pending;
     private Path importFolder;
     private int request;
@@ -126,7 +128,19 @@ final class FileExports {
         }
     }
 
+    void moved(String path) {
+        if (ASK.equals(path)) focused();
+    }
+
+    void resume(FileObserver shared) {
+        ownsObserver = false;
+        observer = shared;
+        focused();
+    }
+
+    // The standalone export test activity has no other directory consumers.
     void resume() {
+        ownsObserver = true;
         observer = new FileObserver(files.getAbsolutePath(), FileObserver.MOVED_TO) {
             @Override public void onEvent(int event, String path) {
                 if (ASK.equals(path)) activity.runOnUiThread(() -> ask(this));
@@ -138,7 +152,7 @@ final class FileExports {
     }
 
     void pause() {
-        if (observer != null) observer.stopWatching();
+        if (ownsObserver && observer != null) observer.stopWatching();
         observer = null;
     }
 
@@ -161,7 +175,7 @@ final class FileExports {
                 && lines.get(0).matches("m51-[A-Za-z0-9]{12}")
                 && lines.get(1).equals("application/x-grinsight-m51");
         boolean receipt = lines.size() == 2
-                && lines.get(0).matches("GrinSight-(Mainnet|Testnet)-[1-9][0-9]{0,19}\\.(gsz|gskpoint|gsk51)")
+                && lines.get(0).matches("GrinSight-(Mainnet|Testnet)-[1-9][0-9]{0,19}\\.(gsz|gskpoint|gsk51|gsrpoint)")
                 && lines.get(1).equals("application/octet-stream");
         if (!receipt && !importing && (lines.size() != 2 || !lines.get(0).matches("[a-z0-9-]{1,40}\\.(txt|png)")
                 || !lines.get(1).matches("text/plain|image/png"))) {
@@ -226,6 +240,7 @@ final class FileExports {
         if (name.endsWith(".gsz")) return MAX_GSZ;
         if (name.endsWith(".gskpoint")) return MAX_GSKPOINT;
         if (name.endsWith(".gsk51")) return MAX_GSK51;
+        if (name.endsWith(".gsrpoint")) return MAX_GSRPOINT;
         return 0;
     }
 

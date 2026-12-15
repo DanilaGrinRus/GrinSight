@@ -8,11 +8,11 @@ fn peer_work_distinguishes_current_download_from_the_last_recovery() {
     assert_eq!(peer_work(&report, false), ("Downloading blocks · 3 eligible sources".into(),
         "Response delayed. PIBD segment received from another peer.".into()));
     let report = serde_json::json!({"work":"m5","eligible":1,"recovery":"headers","reason":"timeout"});
-    assert_eq!(peer_work(&report, false).0, "Downloading M5 kernels · 1 eligible source");
+    assert_eq!(peer_work(&report, false).0, "Downloading transaction kernels · 1 eligible source");
     assert_eq!(peer_work(&report, true).1, "Пир не ответил вовремя. Заголовки получены от другого узла.");
     let report = serde_json::json!({"work":"idle","eligible":0,"recovery":"m5","reason":"invalid"});
     assert_eq!(peer_work(&report, true), ("Нет активных загрузок".into(),
-        "Ответ не прошёл проверку. Ядра M5 получены от другого узла.".into()));
+        "Ответ не прошёл проверку. Ядра транзакций получены от другого узла.".into()));
     for missing in [serde_json::json!({}), serde_json::json!({"work":"unknown.example","recovery":"unknown.example"})] {
         assert_eq!(peer_work(&missing, false), (String::new(), String::new()));
     }

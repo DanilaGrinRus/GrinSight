@@ -9448,12 +9448,6 @@ msgstr "Der Empfang ist eingeschaltet, aber derzeit inaktiv."
 msgid "The built-in I2P router reported a protocol error."
 msgstr "Der integrierte I2P-Router meldet einen Protokollfehler."
 
-msgid "Save M3 and M5 as two files"
-msgstr "M3 und M5 als zwei Dateien speichern"
-
-msgid "Save M3 only (headers)"
-msgstr "Nur M3 speichern (Header)"
-
 #. runtime
 msgid "Archive"
 msgstr "Archiv"
@@ -9491,16 +9485,12 @@ msgid "Kernels checked through"
 msgstr "Kernel geprüft bis Block"
 
 #. runtime
-msgid "M3 only · headers"
-msgstr "Nur M3 · Header"
+msgid "Block headers only"
+msgstr "Nur Blockheader"
 
 #. runtime
 msgid "Network tip"
 msgstr "Netzwerkspitze"
-
-#. runtime
-msgid "Only M3 was saved. M5 was not saved."
-msgstr "Nur M3 wurde gespeichert. M5 wurde nicht gespeichert."
 
 #. runtime
 msgid "Proof through block"
@@ -9575,16 +9565,16 @@ msgid "File checksum mismatch."
 msgstr "Prüfsumme der Datei stimmt nicht überein."
 
 #. runtime
-msgid "Header proof M3 failed verification."
-msgstr "Header-Nachweis M3 ungültig."
+msgid "Header proof failed verification."
+msgstr "Header-Nachweis ungültig."
 
 #. runtime
 msgid "Keeping the checkpoint you imported."
 msgstr "Der importierte Prüfpunkt bleibt erhalten."
 
 #. runtime
-msgid "Kernel proof M5 failed verification."
-msgstr "Kernel-Nachweis M5 ungültig."
+msgid "Kernel proof failed verification."
+msgstr "Kernel-Nachweis ungültig."
 
 #. runtime
 msgid "Link to the selected chain verified"
@@ -9599,8 +9589,8 @@ msgid "Looking for checkpoints"
 msgstr "Prüfpunkte werden gesucht"
 
 #. runtime
-msgid "M3 and M5 refer to different boundaries."
-msgstr "M3 und M5 beziehen sich auf unterschiedliche Blöcke."
+msgid "Header and kernel proofs refer to different blocks."
+msgstr "Header und Kernel beziehen sich auf unterschiedliche Blöcke."
 
 #. runtime
 msgid "Malformed or unsupported service response."
@@ -9699,12 +9689,12 @@ msgid "\nSharing headers and kernels only"
 msgstr "\nNur Blockköpfe und Kernel werden geteilt"
 
 #. runtime
-msgid "\nSharing headers, kernels and M6"
-msgstr "\nBlockköpfe, Kernel und M6 werden geteilt"
+msgid "\nSharing headers, kernels and range proofs"
+msgstr "\nBlockköpfe, Kernel und Bereichsnachweis werden geteilt"
 
 #. runtime
-msgid "Active M6"
-msgstr "Aktives M6"
+msgid "Active range proof"
+msgstr "Aktiver Bereichsnachweis"
 
 #. runtime
 msgid "Checking UTXO and kernel sums"
@@ -9715,12 +9705,12 @@ msgid "Checking kernel history"
 msgstr "Kernelverlauf wird geprüft"
 
 #. runtime
-msgid "Could not download M6. Check the connection."
-msgstr "M6 konnte nicht heruntergeladen werden. Verbindung prüfen."
+msgid "Could not download the range proof. Check the connection."
+msgstr "Bereichsnachweis konnte nicht heruntergeladen werden. Verbindung prüfen."
 
 #. runtime
-msgid "Could not save M6. Check available storage."
-msgstr "M6 konnte nicht gespeichert werden. Freien Speicherplatz prüfen."
+msgid "Could not save the range proof. Check available storage."
+msgstr "Bereichsnachweis konnte nicht gespeichert werden. Freien Speicherplatz prüfen."
 
 #. runtime
 msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
@@ -9751,48 +9741,36 @@ msgid "Local sharing stopped"
 msgstr "Lokale Freigabe beendet"
 
 #. runtime
-msgid "M6 could not be applied"
-msgstr "M6 konnte nicht angewendet werden"
+msgid "The range proof could not be applied"
+msgstr "Bereichsnachweis konnte nicht angewendet werden"
 
 #. runtime
-msgid "M6 could not be applied. Retry after sync."
-msgstr "M6 konnte nicht angewendet werden. Nach der Synchronisierung erneut versuchen."
+msgid "The range proof could not be applied. Retry after sync."
+msgstr "Bereichsnachweis konnte nicht angewendet werden. Nach der Synchronisierung erneut versuchen."
 
 #. runtime
-msgid "M6 does not match the selected chain."
-msgstr "M6 passt nicht zur gewählten Kette."
+msgid "The range proof does not match the selected chain."
+msgstr "Bereichsnachweis passt nicht zur gewählten Kette."
 
 #. runtime
-msgid "M6 does not match this chain"
-msgstr "M6 passt nicht zu dieser Kette"
+msgid "Range proof failed verification."
+msgstr "Bereichsnachweis-Prüfung fehlgeschlagen."
 
 #. runtime
-msgid "M6 failed verification."
-msgstr "M6-Prüfung fehlgeschlagen."
+msgid "The range proof predates the archive. Try a newer checkpoint."
+msgstr "Bereichsnachweis ist älter als das Archiv. Neueren Checkpoint versuchen."
 
 #. runtime
-msgid "M6 predates the archive. A continuous history is required."
-msgstr "M6 ist älter als das Archiv. Ein lückenloser Verlauf ist erforderlich."
+msgid "Range proof request timed out."
+msgstr "Zeitlimit für Bereichsnachweis-Anfrage überschritten."
 
 #. runtime
-msgid "M6 predates the archive. Try a newer checkpoint."
-msgstr "M6 ist älter als das Archiv. Neueren Checkpoint versuchen."
+msgid "Range proof status unavailable."
+msgstr "Bereichsnachweis-Status nicht verfügbar."
 
 #. runtime
-msgid "M6 receipt at block"
-msgstr "M6-Beleg bei Block"
-
-#. runtime
-msgid "M6 request timed out."
-msgstr "Zeitlimit für M6-Anfrage überschritten."
-
-#. runtime
-msgid "M6 status unavailable."
-msgstr "M6-Status nicht verfügbar."
-
-#. runtime
-msgid "M6 verified and saved"
-msgstr "M6 geprüft und gespeichert"
+msgid "Range proof verified and saved"
+msgstr "Bereichsnachweis geprüft und gespeichert"
 
 #. runtime
 msgid "Native kernel checks"
@@ -9803,16 +9781,16 @@ msgid "No private IPv4 address or free local port. Check your network."
 msgstr "Keine private IPv4-Adresse oder kein freier lokaler Port. Netzwerk prüfen."
 
 #. runtime
-msgid "No source supplied M6 for this pair."
-msgstr "Keine Quelle hat M6 für dieses Paar geliefert."
+msgid "No source supplied a range proof for this pair."
+msgstr "Keine Quelle hat Bereichsnachweis für dieses Paar geliefert."
 
 #. runtime
 msgid "Not requested"
 msgstr "Nicht angefordert"
 
 #. runtime
-msgid "Rechecking sums before applying M6…"
-msgstr "Summen werden vor Anwendung von M6 erneut geprüft…"
+msgid "Rechecking sums before applying the range proof…"
+msgstr "Summen werden vor Anwendung von Bereichsnachweis erneut geprüft…"
 
 #. runtime
 msgid "Restore the range verification policy"
@@ -9827,8 +9805,8 @@ msgid "Sum check stopped. State does not match the header"
 msgstr "Summenprüfung gestoppt. Zustand passt nicht zum Blockkopf"
 
 #. runtime
-msgid "The output bitmap at the M6 height is unavailable."
-msgstr "Ausgabe-Bitmap auf M6-Höhe nicht verfügbar."
+msgid "The output bitmap at the range proof height is unavailable."
+msgstr "Ausgabe-Bitmap auf Bereichsnachweis-Höhe nicht verfügbar."
 
 #. runtime
 msgid "This checkpoint predates the available sums. Try a newer checkpoint."
@@ -9842,18 +9820,6 @@ msgstr "Geprüft bei Block"
 msgid "Waiting for range proofs"
 msgstr "Warten auf Bereichsnachweise"
 
-msgid "Save M3 and M5.1 as two files"
-msgstr "M3 und M5.1 in zwei Dateien speichern"
-
-msgid "Choose M3 and M5.1 files (.gsz and .gsk51)"
-msgstr "M3- und M5.1-Dateien wählen (.gsz und .gsk51)"
-
-msgid "Two files selected. After import this profile will require M5.1. An older pair alone will no longer work."
-msgstr "Zwei Dateien ausgewählt. Nach dem Import benötigt dieses Profil M5.1. Ein älteres Dateipaar allein reicht dann nicht mehr aus."
-
-msgid "Verify and import M5.1"
-msgstr "M5.1 prüfen und importieren"
-
 #. runtime
 msgid "Could not open the file picker."
 msgstr "Dateiauswahl konnte nicht geöffnet werden."
@@ -9861,10 +9827,6 @@ msgstr "Dateiauswahl konnte nicht geöffnet werden."
 #. runtime
 msgid "Import cancelled."
 msgstr "Import abgebrochen."
-
-#. runtime
-msgid "M5.1 imported at block {}. Check synchronisation separately."
-msgstr "M5.1 für Block {} importiert. Synchronisierung separat prüfen."
 
 #. runtime
 msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
@@ -9875,21 +9837,82 @@ msgid "Kernel root history verified through block {}"
 msgstr "Verlauf der Kernel-Wurzeln bis Block {} verifiziert"
 
 #. runtime
-msgid "Only M3 was saved. M5.1 was not saved."
-msgstr "Nur M3 wurde gespeichert. M5.1 wurde nicht gespeichert."
-
-#. runtime
 msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
 msgstr "Je eine lesbare .gsz- und .gsk51-Datei desselben Prüfpunkts auswählen."
-
-#. runtime
-msgid "Blocks after M5.1"
-msgstr "Blöcke nach M5.1"
 
 #. runtime
 msgid "Select one .gsz and one .gsk51 file"
 msgstr "Je eine .gsz- und .gsk51-Datei auswählen"
 
+msgid "Proof checkpoints"
+msgstr "Prüfpunkte"
+
+msgid "Save all checkpoints"
+msgstr "Alle Prüfpunkte speichern"
+
+msgid "Save selectively"
+msgstr "Auswahl treffen"
+
+msgid "Save selected"
+msgstr "Auswahl speichern"
+
+msgid "Only verified public files are included. Each proof is a separate file."
+msgstr "Nur geprüfte öffentliche Daten. Für jeden Nachweis wird eine eigene Datei erstellt."
+
+msgid "Transaction kernel history"
+msgstr "Verlauf der Transaktionskerne"
+
 #. runtime
-msgid "M5.1 import not confirmed. Check the active checkpoint and free space before trying again."
-msgstr "Import von M5.1 nicht bestätigt. Vor dem nächsten Versuch aktiven Prüfpunkt und freien Speicherplatz prüfen."
+msgid "Transaction kernels"
+msgstr "Transaktionskerne"
+
+#. runtime
+msgid "Range proofs"
+msgstr "Bereichsnachweise"
+
+msgid "To import a checkpoint, keep block headers and kernel history together."
+msgstr "Zum Import werden Blockheader und Kernverlauf gemeinsam benötigt."
+
+msgid "Choose block headers and kernel history"
+msgstr "Blockheader und Kernverlauf wählen"
+
+msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
+msgstr "Zwei Dateien gewählt. Nach dem Import erfordert diese Wallet den Kernverlauf. Alte Prüfpunkte ohne ihn funktionieren dann nicht mehr."
+
+msgid "Verify and import checkpoint"
+msgstr "Prüfpunkt prüfen und importieren"
+
+#. runtime
+msgid "Blocks after checkpoint"
+msgstr "Blöcke nach dem Prüfpunkt"
+
+#. runtime
+msgid "Kernel history"
+msgstr "Kernverlauf"
+
+#. runtime
+msgid "Kernel history import not confirmed. Check the active checkpoint and free space before trying again."
+msgstr "Import des Kernverlaufs nicht bestätigt. Aktiven Prüfpunkt und freien Speicherplatz prüfen und erneut versuchen."
+
+#. runtime
+msgid "Kernel history imported at block {}. Check synchronisation separately."
+msgstr "Kernverlauf bei Block {} importiert. Synchronisierung getrennt prüfen."
+
+#. runtime
+msgid "Only {} of {} files were saved."
+msgstr "Nur {} von {} Dateien gespeichert."
+
+#. runtime
+msgid "Range proof at block"
+msgstr "Bereichsnachweis bei Block"
+
+#. runtime
+msgid "The range proof does not match this chain"
+msgstr "Der Bereichsnachweis passt nicht zu dieser Kette"
+
+#. runtime
+msgid "The range proof predates the archive. A continuous history is required."
+msgstr "Der Bereichsnachweis ist älter als das Archiv. Ein lückenloser Verlauf ist erforderlich."
+
+msgid "Saving will be available after the wallet verifies a checkpoint."
+msgstr "Speichern ist möglich, sobald die Wallet einen Prüfpunkt verifiziert hat."

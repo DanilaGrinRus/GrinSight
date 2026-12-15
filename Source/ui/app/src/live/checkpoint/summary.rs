@@ -364,6 +364,7 @@ impl Summary {
 pub(crate) fn show_status(app: &App, info: &Summary) {
     app.set_zerorisk_height(info.receipt.map(|height| height.to_string()).unwrap_or_default().into());
     app.set_zerorisk_pair(info.can_export_pair());
+    app.set_zerorisk_range(info.receipt.is_some() && info.coverage.as_ref().is_some_and(|c| c.range_export()));
     app.set_zerorisk_history(info.history_export().map(|h| h.to_string()).unwrap_or_default().into());
     app.set_checkpoint_has_waypoint(info.waypoint.is_some());
     app.set_checkpoint_can_decline(matches!(info.transfer.as_str(), "preparing" | "retry"));
@@ -424,7 +425,7 @@ mod tests {
             let rows = summary.rows();
             let label = if lang == "ru" { "История корней ядер проверена до блока 4 149 868" }
                 else { "Kernel root history verified through block 4 149 868" };
-            assert!(rows.iter().any(|row| row.label == "M5.1" && row.value == label));
+            assert!(rows.iter().any(|row| row.label == tr("Kernel history", "История ядер") && row.value == label));
             assert!(rows.iter().any(|row| row.value == "1 / 1"));
             app.set_sync_rows(model(rows.into_iter().map(|row| crate::ui::SyncRow {
                 label: row.label.into(), value: row.value.into(), tone: row.tone,
@@ -449,13 +450,19 @@ mod tests {
         let partial = Summary::read(&status);
         assert!(!partial.kernels_cover(Some(130)));
         assert!(partial.history_export().is_none());
-        assert!(partial.rows().iter().any(|r| r.label == "M5.1" && r.value.ends_with("120")));
+        assert!(partial.rows().iter().any(|r| r.label == tr("Kernel history", "История ядер") && r.value.ends_with("120")));
         assert!(partial.rows().iter().any(|r| r.value == "3 / 10"));
         status["gpu_point"]["m5"]["phase"] = json!("ready");
         status["gpu_point"]["m5"]["verified_height"] = json!(130);
         let ready = Summary::read(&status);
         assert!(ready.kernels_cover(Some(130)));
         assert_eq!(ready.history_export(), Some(120));
+        for (height, allowed) in [(None, false), (Some(100), false), (Some(120), true)] {
+            let mut offered = status.clone();
+            offered["ranges"] = json!({"required":true,"ready":true,"receipt_height":height});
+            let view = Summary::read(&offered);
+            assert_eq!(view.coverage.as_ref().unwrap().range_export(), allowed);
+        }
         assert!(!ready.can_export_pair());
         for (key,value) in [("kernel_history_height", Value::Null), ("kernel_history_height", json!(100)),
             ("pair_height", json!(110)), ("kernel_history_error", json!("private diagnostic")),
@@ -471,7 +478,7 @@ mod tests {
             "kernel_history_height":null,"kernel_history_error":"history_required"});
         let blocked = Summary::read(&status);
         assert!(!blocked.kernels_cover(Some(130)));
-        assert!(blocked.rows().iter().any(|r| r.label == "M5.1" && r.value.contains(".gsk51")));
+        assert!(blocked.rows().iter().any(|r| r.label == tr("Kernel history", "История ядер") && r.value.contains(".gsk51")));
     }
 
     #[test]
@@ -485,7 +492,7 @@ mod tests {
         let model = Summary::read(&status);
         assert!(model.can_export_pair());
         assert!(model.history_export().is_none());
-        assert!(!model.rows().iter().any(|r| r.label == "M5.1"));
+        assert!(!model.rows().iter().any(|r| r.label == tr("Kernel history", "История ядер")));
         assert!(model.kernels_cover(Some(4149869)));
         let rows = model.rows();
         for (label, value) in [
@@ -521,7 +528,7 @@ mod tests {
         assert_eq!(legacy.receipt, Some(4149868));
         assert!(!legacy.can_export_pair());
         assert!(legacy.kernels_cover(Some(4149869)));
-        assert!(legacy.rows().iter().any(|r| r.value.contains("M3 only")));
+        assert!(legacy.rows().iter().any(|r| r.value.contains("Block headers only")));
     }
 
     #[test]
@@ -567,7 +574,7 @@ mod tests {
             let model = Summary::read(&status);
             assert!(!model.can_export_pair());
             assert!(!model.kernels_cover(Some(104)));
-            assert!(model.rows().iter().any(|r| r.label == "M5" && r.value.contains(message)));
+            assert!(model.rows().iter().any(|r| r.label == tr("Transaction kernels", "Ядра транзакций") && r.value.contains(message)));
         }
     }
 

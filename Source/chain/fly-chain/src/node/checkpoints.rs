@@ -80,19 +80,22 @@ pub(super) fn checkpoint_path<'a>(data: &'a Value, key: &str) -> Result<&'a Path
         .ok_or("invalid checkpoint path")
 }
 
-/// Stage and sync both outputs before the final selection check. Publish M3
+/// Stage and sync all requested proofs before the final selection check. Publish M3
 /// last, so a reader watching for the .gsz cannot see it ahead of its M5.
 fn publish_receipts(
     profile: &Path,
     destination: &Path,
     headers: &[u8],
     companion: Option<(&Path, &[u8])>,
+    range: Option<(&Path, &[u8])>,
     before_publish: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<()> {
     let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "choose distinct files outside the wallet chain directory");
     let folder = destination.parent().ok_or_else(invalid)?;
     if folder.canonicalize()?.starts_with(profile.canonicalize()?)
-        || companion.is_some_and(|(p, _)| p == destination || p.parent() != Some(folder))
+        || [companion, range].into_iter().flatten()
+            .any(|(p, _)| p == destination || p.parent() != Some(folder))
+        || range.is_some_and(|(p, _)| companion.is_none_or(|(k, _)| k == p))
     {
         return Err(invalid());
     }
@@ -107,19 +110,22 @@ fn publish_receipts(
         file.as_file().sync_all()?;
         Ok(file)
     };
-    let m3 = stage(destination, headers)?;
-    let m5 = companion.map(|(path, bytes)| stage(path, bytes).map(|file| (path, file))).transpose()?;
+    let mut staged = Vec::with_capacity(3);
+    for (path, data) in [companion, range, Some((destination, headers))].into_iter().flatten() {
+        staged.push((path, stage(path, data)?));
+    }
     before_publish()?;
-    let published = match m5 {
-        Some((path, file)) => Some((path, file.persist_noclobber(path).map_err(|e| e.error)?)),
-        None => None,
-    };
-    if let Err(error) = m3.persist_noclobber(destination) {
-        // Never remove a different file substituted at this name.
-        if let Some((path, file)) = published {
-            rollback_companion(path, &file);
+    let mut published = Vec::with_capacity(staged.len());
+    for (path, file) in staged {
+        match file.persist_noclobber(path) {
+            Ok(file) => published.push((path, file)),
+            Err(error) => {
+                for (path, file) in published {
+                    rollback_companion(path, &file);
+                }
+                return Err(error.error);
+            }
         }
-        return Err(error.error);
     }
     fly_chain_headers::chain::sync_directory(folder)
 }
@@ -240,7 +246,22 @@ impl Node {
             }
             (anchor.stored_point().map_err(|e| e.to_string())?, None, height, endpoint.header_hash())
         };
-        publish_receipts(&self.profile_root, destination, &bytes, companion, before_publish)
+        // Never export a pending point, a native validation result or a receipt
+        // bound to another boundary, even if its numerical height matches.
+        let range = if data.get("range_path").is_some() {
+            let path = checkpoint_path(data, "range_path")?;
+            if companion.is_none() || !path.extension().is_some_and(|s| s.eq_ignore_ascii_case("gsrpoint")) {
+                return Err("expected a proof pair and a .gsrpoint".into());
+            }
+            let pair = self.active_boundary().ok_or("no active proof pair")?;
+            let follow = self.follow.as_ref().ok_or("no active state")?;
+            let proof = self.ranges.public_bytes(pair.header(), &self.chain, follow)
+                .ok_or("no matching verified range proof")?;
+            Some((path, proof))
+        } else {
+            None
+        };
+        publish_receipts(&self.profile_root, destination, &bytes, companion, range, before_publish)
             .map_err(|e| e.to_string())?;
         let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
         let mut result = json!({
@@ -248,6 +269,12 @@ impl Node {
             "m3_only": companion.is_none(), "height": height, "hash": hash,
             "bytes": bytes.len(), "kernel_bytes": companion.map(|(_, k)| k.len()),
         });
+        if let Some((_, proof)) = range {
+            use sha2::{Digest, Sha256};
+            let fields = result.as_object_mut().ok_or("invalid checkpoint report")?;
+            fields.insert("range_bytes".into(), json!(proof.len()));
+            fields.insert("range_sha256".into(), json!(format!("{:x}", Sha256::digest(proof))));
+        }
         if let Some((_, kernels)) = companion.filter(|_| m51) {
             let [a,b] = super::zerorisk::history::hashes(&bytes, kernels);
             let fields = result.as_object_mut().ok_or("invalid checkpoint report")?;
@@ -571,6 +598,32 @@ mod tests {
     use super::{pending_status, report_bootstrap, sampled_history_report, Tip, View, WaypointState};
 
     #[test]
+    fn stage_all_proofs_or_leave_existing_files_alone() -> std::io::Result<()> {
+        use std::{fs, io};
+        let root = tempfile::tempdir()?;
+        let dir = tempfile::tempdir()?;
+        let h = dir.path().join("proof.gsz");
+        let k = dir.path().join("proof.gsk51");
+        let r = dir.path().join("proof.gsrpoint");
+        let publish = |ready| super::publish_receipts(
+            root.path(), &h, b"headers", Some((&k, b"history")), Some((&r, b"ranges")),
+            || if ready { Ok(()) } else { Err(io::Error::other("boundary changed")) },
+        );
+        assert!(publish(false).is_err());
+        assert_eq!(fs::read_dir(dir.path())?.count(), 0);
+        fs::write(&r, b"existing")?;
+        assert!(publish(true).is_err());
+        assert_eq!(fs::read(&r)?, b"existing");
+        assert!(!h.exists() && !k.exists());
+        fs::remove_file(&r)?;
+        publish(true)?;
+        assert_eq!(fs::read(h)?, b"headers");
+        assert_eq!(fs::read(k)?, b"history");
+        assert_eq!(fs::read(r)?, b"ranges");
+        Ok(())
+    }
+
+    #[test]
     fn m51_export_cancel_and_reimport_exact_generation() -> std::io::Result<()> {
         use super::super::zerorisk::{history::hashes, VerifiedPair, RELEASE_HISTORY, RELEASE_RECEIPT};
         use std::{fs, io};
@@ -580,11 +633,11 @@ mod tests {
         let k = output.path().join("pair.gsk51");
         let first = VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_HISTORY, 2_000_000_000)?;
         let (a,b) = first.export_history().unwrap();
-        assert!(super::publish_receipts(root.path(), &h, a, Some((&k,b)), || {
+        assert!(super::publish_receipts(root.path(), &h, a, Some((&k,b)), None, || {
             Err(io::Error::other("selection changed"))
         }).is_err());
         assert_eq!(fs::read_dir(output.path())?.count(), 0);
-        super::publish_receipts(root.path(), &h, a, Some((&k,b)), || Ok(()))?;
+        super::publish_receipts(root.path(), &h, a, Some((&k,b)), None, || Ok(()))?;
         let (m3, m51) = (fs::read(&h)?, fs::read(&k)?);
         let digests = hashes(&m3, &m51);
         assert_eq!(digests, hashes(RELEASE_RECEIPT, RELEASE_HISTORY));
@@ -605,7 +658,7 @@ mod tests {
         let h = output.path().join("point.gsz");
         let k = output.path().join("point.gskpoint");
         let export = |valid| super::publish_receipts(profile.path(), &h, RELEASE_RECEIPT,
-            Some((&k, RELEASE_KERNELS)), || if valid { Ok(()) } else { Err(io::Error::other("selection changed")) });
+            Some((&k, RELEASE_KERNELS)), None, || if valid { Ok(()) } else { Err(io::Error::other("selection changed")) });
         assert!(export(false).is_err());
         assert_eq!(fs::read_dir(output.path())?.count(), 0);
         fs::write(&k, b"existing")?;
@@ -618,9 +671,9 @@ mod tests {
         assert_eq!(fs::read(&h)?, RELEASE_RECEIPT);
         assert_eq!(fs::read(&k)?, RELEASE_KERNELS);
         assert!(super::publish_receipts(profile.path(), &profile.path().join("local.gsz"),
-            RELEASE_RECEIPT, None, || Ok(())).is_err());
+            RELEASE_RECEIPT, None, None, || Ok(())).is_err());
         let single = output.path().join("single.gsz");
-        super::publish_receipts(profile.path(), &single, RELEASE_RECEIPT, None, || Ok(()))?;
+        super::publish_receipts(profile.path(), &single, RELEASE_RECEIPT, None, None, || Ok(()))?;
         assert_eq!(fs::read(single)?, RELEASE_RECEIPT);
         Ok(())
     }

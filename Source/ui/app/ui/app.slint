@@ -607,6 +607,7 @@ export component App inherits Window {
     in property <int> checkpoint-file-action;
     in property <string> zerorisk-height;
     in property <bool> zerorisk-pair;
+    in property <bool> zerorisk-range;
     in property <string> zerorisk-history;
     in property <bool> zerorisk-import;
     in property <bool> zerorisk-selected;
@@ -1659,6 +1660,7 @@ export component App inherits Window {
             export-previous-chain-checkpoint => { root.export-previous-chain-checkpoint(); }
             zerorisk-available: root.live && root.zerorisk-height != "";
             zerorisk-pair: root.zerorisk-pair;
+            zerorisk-range: root.live && root.zerorisk-range;
             zerorisk-history: root.live && !root.testnet && root.zerorisk-history != "";
             zerorisk-import: root.live && !root.testnet && root.page == 1 && root.zerorisk-import;
             zerorisk-selected: root.zerorisk-selected;

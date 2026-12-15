@@ -5224,12 +5224,6 @@ msgstr "Приём включён в настройках, сейчас не р�
 msgid "The built-in I2P router reported a protocol error."
 msgstr "Встроенный маршрутизатор I2P сообщил об ошибке протокола."
 
-msgid "Save M3 and M5 as two files"
-msgstr "Сохранить M3 и M5 в два файла"
-
-msgid "Save M3 only (headers)"
-msgstr "Сохранить только M3 (заголовки)"
-
 msgid "Paused by profile"
 msgstr "Приостановлен профилем"
 
@@ -5242,14 +5236,44 @@ msgstr "Отправить мою визитку"
 msgid "Use the former shared name «{}» for this wallet"
 msgstr "Взять прежнее общее имя «{}» для этого кошелька"
 
-msgid "Save M3 and M5.1 as two files"
-msgstr "Сохранить M3 и M5.1 в два файла"
+msgid "Proof checkpoints"
+msgstr "Точки доказательств"
 
-msgid "Choose M3 and M5.1 files (.gsz and .gsk51)"
-msgstr "Выбрать файлы M3 и M5.1 (.gsz и .gsk51)"
+msgid "Save all checkpoints"
+msgstr "Сохранить все точки"
 
-msgid "Two files selected. After import this profile will require M5.1. An older pair alone will no longer work."
-msgstr "Выбрано два файла. После импорта этому профилю понадобится M5.1. Одной старой пары будет недостаточно."
+msgid "Save selectively"
+msgstr "Сохранить выборочно"
 
-msgid "Verify and import M5.1"
-msgstr "Проверить и загрузить M5.1"
+msgid "Save selected"
+msgstr "Сохранить выбранное"
+
+msgid "Only verified public files are included. Each proof is a separate file."
+msgstr "Сохраняются только проверенные публичные данные. Для каждого доказательства создаётся отдельный файл."
+
+msgid "Block headers"
+msgstr "Заголовки блоков"
+
+msgid "Transaction kernel history"
+msgstr "История ядер транзакций"
+
+msgid "Transaction kernels"
+msgstr "Ядра транзакций"
+
+msgid "Range proofs"
+msgstr "Доказательства диапазонов"
+
+msgid "To import a checkpoint, keep block headers and kernel history together."
+msgstr "Для загрузки точки понадобятся оба файла — заголовки блоков и история ядер."
+
+msgid "Choose block headers and kernel history"
+msgstr "Выбрать заголовки блоков и историю ядер"
+
+msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
+msgstr "Выбрано два файла. После загрузки кошельку потребуется история ядер. Старые точки без неё больше не подойдут."
+
+msgid "Verify and import checkpoint"
+msgstr "Проверить и загрузить точку"
+
+msgid "Saving will be available after the wallet verifies a checkpoint."
+msgstr "Сохранение станет доступно, когда кошелёк проверит точку."

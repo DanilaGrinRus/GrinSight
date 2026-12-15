@@ -1,5 +1,5 @@
 //! Export one immutable snapshot, even if Android asks where to put its
-//! two public files separately. A partial export is never reported as a pair.
+//! public files separately. A partial export is never reported as a pair.
 use super::*;
 use std::path::PathBuf;
 
@@ -26,21 +26,21 @@ impl Format {
             Self::History => Some("gsk51"),
         }
     }
+}
 
-    #[cfg(any(target_os = "android", test))]
-    fn partial(self) -> String {
-        match self {
-            Self::History => tr(
-                "Only M3 was saved. M5.1 was not saved.",
-                "Сохранена только M3. M5.1 сохранить не удалось.",
-            ),
-            _ => tr(
-                "Only M3 was saved. M5 was not saved.",
-                "Сохранена только M3. M5 сохранить не удалось.",
-            ),
-        }
-        .into()
-    }
+const HEADERS: i32 = 1;
+const KERNELS: i32 = 2;
+const RANGES: i32 = 4;
+
+#[cfg(any(target_os = "android", test))]
+fn partial(saved: usize, total: usize) -> String {
+    fill(
+        tr(
+            "Only {} of {} files were saved.",
+            "Сохранено файлов — {} из {}.",
+        ),
+        &[&saved.to_string(), &total.to_string()],
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -48,9 +48,24 @@ struct Selection {
     height: u64,
     testnet: bool,
     format: Format,
+    files: i32,
 }
 
 impl Selection {
+    fn parts(self) -> impl Iterator<Item = (&'static str, bool)> {
+        // Always obtain a single verified snapshot. Only hand the selected
+        // public files out of staging, even for a kernel-only or range-only save.
+        [
+            Some(("gsz", self.files & HEADERS != 0)),
+            self.format
+                .companion()
+                .map(|ext| (ext, self.files & KERNELS != 0)),
+            (self.files & RANGES != 0).then_some(("gsrpoint", true)),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
     fn stem(self) -> String {
         let network = if self.testnet { "Testnet" } else { "Mainnet" };
         format!("GrinSight-{network}-{}", self.height)
@@ -66,21 +81,31 @@ impl Selection {
         if let Some(extension) = self.format.companion() {
             request["kernel_path"] = json!(dir.join(format!("{stem}.{extension}")));
         }
+        if self.files & RANGES != 0 {
+            request["range_path"] = json!(dir.join(format!("{stem}.gsrpoint")));
+        }
         request
     }
 
     fn confirmed(self, reply: &Value) -> bool {
         reply.get("exported").and_then(Value::as_bool) == Some(true)
             && reply.get("kind").and_then(Value::as_str) == Some(self.format.kind())
+            && (self.files & RANGES == 0 || reply["range_exported"].as_bool() == Some(true))
             && reply.get("height").and_then(Value::as_u64) == Some(self.height)
     }
 
     fn saved(self, app: &App, location: &str) {
-        let label = match self.format {
-            Format::History => "M3 + M5.1",
-            Format::Kernels => "M3 + M5",
-            Format::Headers => tr("M3 only · headers", "Только M3 · заголовки"),
-        };
+        let mut names = Vec::new();
+        if self.files & HEADERS != 0 {
+            names.push(tr("Block headers", "Заголовки блоков"));
+        }
+        if self.files & KERNELS != 0 {
+            names.push(tr("Transaction kernels", "Ядра транзакций"));
+        }
+        if self.files & RANGES != 0 {
+            names.push(tr("Range proofs", "Доказательства диапазонов"));
+        }
+        let label = names.join(" · ");
         let note = fill(tr("Saved: {}", "Сохранено: {}"), &[location]);
         app.set_checkpoint_file_action(0);
         app.set_checkpoint_export_success(true);
@@ -91,7 +116,7 @@ impl Selection {
 #[cfg(not(target_os = "android"))]
 type Publication = PathBuf;
 #[cfg(target_os = "android")]
-type Publication = (Vec<u8>, Option<Vec<u8>>);
+type Publication = std::collections::VecDeque<(&'static str, Vec<u8>)>;
 
 fn publish(
     host: &Client,
@@ -128,7 +153,21 @@ fn publish(
         return Err(ExportOutcome::Unknown);
     }
     #[cfg(not(target_os = "android"))]
-    return Ok(dir.keep());
+    {
+        for (ext, selected) in selection.parts() {
+            let file = dir.path().join(format!("{}.{ext}", selection.stem()));
+            if !file
+                .symlink_metadata()
+                .is_ok_and(|m| m.is_file() && m.len() != 0)
+            {
+                return Err(ExportOutcome::Refused);
+            }
+            if !selected {
+                std::fs::remove_file(file).map_err(|_| ExportOutcome::Refused)?;
+            }
+        }
+        Ok(dir.keep())
+    }
     #[cfg(target_os = "android")]
     {
         let read = |ext: &str| {
@@ -144,10 +183,11 @@ fn publish(
             }
             Ok(bytes)
         };
-        Ok((
-            read("gsz")?,
-            selection.format.companion().map(read).transpose()?,
-        ))
+        selection
+            .parts()
+            .filter(|(_, selected)| *selected)
+            .map(|(ext, _)| read(ext).map(|bytes| (ext, bytes)))
+            .collect()
     }
 }
 
@@ -162,11 +202,17 @@ pub(super) fn wire(app: &App) {
         {
             return;
         }
-        let (format, raw) = match choice {
-            0 => (Format::Headers, app.get_zerorisk_height()),
-            1 if app.get_zerorisk_pair() => (Format::Kernels, app.get_zerorisk_height()),
-            2 if !app.get_testnet() => (Format::History, app.get_zerorisk_history()),
-            _ => return,
+        if !(1..=7).contains(&choice) || (choice & RANGES != 0 && !app.get_zerorisk_range()) {
+            return;
+        }
+        let (format, raw) = if choice == HEADERS {
+            (Format::Headers, app.get_zerorisk_height())
+        } else if !app.get_testnet() && !app.get_zerorisk_history().is_empty() {
+            (Format::History, app.get_zerorisk_history())
+        } else if app.get_zerorisk_pair() {
+            (Format::Kernels, app.get_zerorisk_height())
+        } else {
+            return;
         };
         let Ok(height) = raw.as_str().parse::<u64>() else {
             return;
@@ -184,6 +230,7 @@ pub(super) fn wire(app: &App) {
             height,
             testnet,
             format,
+            files: choice,
         };
         #[cfg(target_os = "android")]
         let root = crate::export_android::private_files();
@@ -199,13 +246,18 @@ pub(super) fn wire(app: &App) {
                 #[cfg(not(target_os = "android"))]
                 Ok(folder) => selection.saved(app, &folder.to_string_lossy()),
                 #[cfg(target_os = "android")]
-                Ok((m3, next)) => {
-                    if ask(selection, "gsz", &m3) {
+                Ok(mut next) => {
+                    let total = next.len();
+                    if next
+                        .pop_front()
+                        .is_some_and(|(ext, bytes)| ask(selection, ext, &bytes))
+                    {
                         let session = SESSION.with(|slot| slot.borrow().clone());
                         PENDING.with(|slot| {
                             *slot.borrow_mut() = Some(Pending {
                                 selection,
                                 next,
+                                total,
                                 session,
                             })
                         });
@@ -218,13 +270,14 @@ pub(super) fn wire(app: &App) {
     });
 }
 
-// On Android 8/9 the system picker pauses and locks the wallet. Both public
+// On Android 8/9 the system picker pauses and locks the wallet. Public
 // receipts were authorized and read in the same call before that transition.
 // Carry only public bytes across it, never a host or an unlocked profile.
 #[cfg(target_os = "android")]
 struct Pending {
     selection: Selection,
-    next: Option<Vec<u8>>,
+    next: Publication,
+    total: usize,
     session: Arc<()>,
 }
 
@@ -246,29 +299,29 @@ pub(in crate::live) fn picked(app: &App, word: &str) -> bool {
     };
     let current = SESSION.with(|slot| Arc::ptr_eq(&pending.session, &slot.borrow()));
     let selection = pending.selection;
+    let mut saved = pending.total - pending.next.len() - 1;
     if matches!(word, "saved" | "downloaded") {
-        if let Some(m5) = pending.next.take() {
-            if selection
-                .format
-                .companion()
-                .is_some_and(|ext| ask(selection, ext, &m5))
-            {
+        saved += 1;
+        if let Some((ext, bytes)) = pending.next.pop_front() {
+            if ask(selection, ext, &bytes) {
                 PENDING.with(|slot| *slot.borrow_mut() = Some(pending));
                 return true;
             }
-        } else {
-            if current {
-                let location = if word == "downloaded" {
-                    format!("Download/GrinSight · {}", selection.stem())
-                } else {
-                    selection.stem()
-                };
-                selection.saved(app, &location);
-            }
-            return true;
         }
-    } else if selection.format == Format::Headers || pending.next.is_some() {
-        if current {
+    }
+    if current {
+        if saved == pending.total {
+            let location = if word == "downloaded" {
+                format!("Download/GrinSight · {}", selection.stem())
+            } else {
+                selection.stem()
+            };
+            selection.saved(app, &location);
+        } else if saved != 0 {
+            app.set_checkpoint_file_action(0);
+            app.set_checkpoint_export_success(false);
+            app.set_checkpoint_export_result(partial(saved, pending.total).into());
+        } else {
             finish_export(
                 app,
                 if word == "cancelled" {
@@ -278,12 +331,6 @@ pub(in crate::live) fn picked(app: &App, word: &str) -> bool {
                 },
             );
         }
-        return true;
-    }
-    if current {
-        app.set_checkpoint_file_action(0);
-        app.set_checkpoint_export_success(false);
-        app.set_checkpoint_export_result(selection.format.partial().into());
     }
     true
 }
@@ -298,9 +345,11 @@ mod tests {
             height: 4149868,
             testnet: false,
             format: Format::Kernels,
+            files: HEADERS | KERNELS,
         };
         let single = Selection {
             format: Format::Headers,
+            files: HEADERS,
             ..pair
         };
         let dir = Path::new("transfer");
@@ -331,6 +380,7 @@ mod tests {
             height: 4149868,
             testnet: false,
             format: Format::History,
+            files: HEADERS | KERNELS,
         };
         let dir = Path::new("transfer");
         let request = pair.request(dir);
@@ -349,6 +399,19 @@ mod tests {
             assert_eq!(pair.confirmed(&reply), kind == "gspair51");
         }
         assert!(!pair.confirmed(&json!({"exported":true,"height":4149869,"kind":"gspair51"})));
-        assert!(pair.format.partial().contains("M5.1"));
+        assert!(partial(1, 2).contains('2'));
+        for files in 1..=7 {
+            let chosen = Selection { files, ..pair };
+            let request = chosen.request(dir);
+            assert_eq!(request.get("range_path").is_some(), files & RANGES != 0);
+            let saved: Vec<_> = chosen.parts().filter(|x| x.1).map(|x| x.0).collect();
+            assert_eq!(saved.contains(&"gsz"), files & HEADERS != 0);
+            assert_eq!(saved.contains(&"gsk51"), files & KERNELS != 0);
+            assert_eq!(saved.contains(&"gsrpoint"), files & RANGES != 0);
+            let mut reply = json!({"exported":true,"height":4149868,"kind":"gspair51"});
+            assert_eq!(chosen.confirmed(&reply), files & RANGES == 0);
+            reply["range_exported"] = json!(true);
+            assert!(chosen.confirmed(&reply));
+        }
     }
 }

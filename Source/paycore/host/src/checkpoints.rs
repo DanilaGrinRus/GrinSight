@@ -12,6 +12,8 @@ struct Preview {
 
 // Transport limits only. The chain worker parses and checks the actual
 // receipts and is the only authority on which pair can be installed.
+// grin_rangeproof_verify::MAX_POINT_BYTES (container + body + bitmap)
+const MAX_RANGE: u64 = 16 + 8 + 328 + (2 << 20) + 160 + 3 * 64 * 32 + (16 << 20);
 const MAX_M3: u64 = 2_163_106; // gpu_point::resume::MAX_POINT_BYTES
 const MAX_M51: u64 = 20 + 488 + 2 * (2 << 20);
 
@@ -37,7 +39,14 @@ impl Receipt {
 
     fn requested(p: &HostParams, file: &Path) -> Result<Option<Self>, HostFail> {
         let invalid = || bad_params("select a matching receipt type, height and file extensions");
-        if extension(file, "gsk51") || extension(file, "gskpoint") {
+        if let Some(path) = p.range_path.as_deref() {
+            if !extension(path, "gsrpoint") || !path.is_absolute() || path.parent() != file.parent()
+                || p.kernel_path.is_none() || p.expected_height.is_none()
+            {
+                return Err(invalid());
+            }
+        }
+        if extension(file, "gsrpoint") || extension(file, "gsk51") || extension(file, "gskpoint") {
             return Err(invalid());
         }
         match (p.expected_height, p.expected_kind.as_deref(), p.kernel_path.as_deref()) {
@@ -83,23 +92,24 @@ struct PairFiles {
     m51: (u64, String),
 }
 
+fn digest(path: &Path, limit: u64) -> Option<(u64, String)> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let meta = path.symlink_metadata().ok()?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > limit {
+        return None;
+    }
+    let file = std::fs::File::open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut hash = Sha256::new();
+    let len = std::io::copy(&mut file.take(limit.saturating_add(1)), &mut hash).ok()?;
+    (len == meta.len()).then(|| (len, hex::encode(hash.finalize())))
+}
+
 impl PairFiles {
     fn read(headers: &Path, kernels: &Path) -> Option<Self> {
-        fn digest(path: &Path, limit: u64) -> Option<(u64, String)> {
-            use sha2::{Digest, Sha256};
-            use std::io::Read;
-            let meta = path.symlink_metadata().ok()?;
-            if !meta.is_file() || meta.len() == 0 || meta.len() > limit {
-                return None;
-            }
-            let file = std::fs::File::open(path).ok()?;
-            if !file.metadata().ok()?.is_file() {
-                return None;
-            }
-            let mut hash = Sha256::new();
-            let len = std::io::copy(&mut file.take(limit.saturating_add(1)), &mut hash).ok()?;
-            (len == meta.len()).then(|| (len, hex::encode(hash.finalize())))
-        }
         Some(Self { m3: digest(headers, MAX_M3)?, m51: digest(kernels, MAX_M51)? })
     }
 
@@ -377,6 +387,12 @@ impl Host {
             if let Some(kernel) = &p.kernel_path {
                 request["kernel_path"] = json!(kernel);
             }
+            if let Some(range) = &p.range_path {
+                if offered.pointer("/ranges/receipt_height").and_then(Value::as_u64) != Some(height) {
+                    return Err(fail(-32033, "checkpoint_export_unavailable", ""));
+                }
+                request["range_path"] = json!(range);
+            }
         }
         let refused = || fail(-32033, "checkpoint_export_refused", "");
         let out = self
@@ -410,7 +426,13 @@ impl Host {
             } else {
                 published("bytes", file) && p.kernel_path.as_ref().is_none_or(|p| published("kernel_bytes", p))
             };
-            if height != expected || !confirmed {
+            let range_ok = p.range_path.as_deref().is_none_or(|path| {
+                digest(path, MAX_RANGE).is_some_and(|(len, hash)| {
+                    out["range_bytes"].as_u64() == Some(len)
+                        && out["range_sha256"].as_str() == Some(hash.as_str())
+                })
+            });
+            if height != expected || !confirmed || !range_ok {
                 return Err(refused());
             }
         }
@@ -426,6 +448,9 @@ impl Host {
         let mut result = json!({"exported":true,"height":height,"hash":hash,"samples":samples,"kind":kind});
         if matches!(kind, "gspoint" | "gspair" | "gspair51") {
             result["m3_only"] = json!(kind == "gspoint");
+            if p.range_path.is_some() {
+                result["range_exported"] = json!(true);
+            }
         }
         Ok(result)
     }
@@ -493,6 +518,26 @@ mod receipt_tests {
         let mut changed = offer;
         changed["gpu_point"]["m5"]["phase"] = json!("checking");
         assert!(!Receipt::HistoryPair.offered(&changed, 108));
+    }
+
+    #[test]
+    fn range_output_requires_a_sibling_of_the_requested_pair() {
+        let dir = std::env::temp_dir();
+        let file = dir.join("proof.gsz");
+        let mut p = HostParams {
+            expected_height: Some(101), expected_kind: Some("gspair51".into()),
+            kernel_path: Some(dir.join("proof.gsk51")),
+            range_path: Some(dir.join("proof.gsrpoint")), ..Default::default()
+        };
+        assert!(matches!(Receipt::requested(&p, &file), Ok(Some(Receipt::HistoryPair))));
+        p.range_path = Some(dir.join("other/proof.gsrpoint"));
+        assert!(Receipt::requested(&p, &file).is_err());
+        p.range_path = p.kernel_path.clone();
+        assert!(Receipt::requested(&p, &file).is_err());
+        p.range_path = Some(dir.join("proof.gsrpoint"));
+        p.kernel_path = None;
+        p.expected_kind = Some("gspoint".into());
+        assert!(Receipt::requested(&p, &file).is_err());
     }
 
     #[test]

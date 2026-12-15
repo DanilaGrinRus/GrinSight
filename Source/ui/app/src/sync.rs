@@ -264,7 +264,7 @@ pub(crate) fn peer_work(data: &serde_json::Value, ru: bool) -> (String, String) 
         "headers" => say("Downloading headers", "Получаем заголовки"),
         "blocks" => say("Downloading blocks", "Получаем блоки"),
         "pibd" => say("Downloading PIBD segments", "Получаем сегменты PIBD"),
-        "m5" => say("Downloading M5 kernels", "Получаем ядра M5"),
+        "m5" => say("Downloading transaction kernels", "Получаем ядра транзакций"),
         _ => "",
     };
     let work = if code("work") == "idle" {
@@ -287,7 +287,7 @@ pub(crate) fn peer_work(data: &serde_json::Value, ru: bool) -> (String, String) 
         "headers" => say("Headers received from another peer.", "Заголовки получены от другого узла."),
         "blocks" => say("Block received from another peer.", "Блок получен от другого узла."),
         "pibd" => say("PIBD segment received from another peer.", "Сегмент PIBD получен от другого узла."),
-        "m5" => say("M5 kernels received from another peer.", "Ядра M5 получены от другого узла."),
+        "m5" => say("Transaction kernels received from another peer.", "Ядра транзакций получены от другого узла."),
         _ => return (work, String::new()),
     };
     let reason = match code("reason") {

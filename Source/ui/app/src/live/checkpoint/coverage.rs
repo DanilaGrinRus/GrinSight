@@ -148,6 +148,10 @@ impl Coverage {
         self.history.is_none() && self.paired() && self.pair == Some(height) && self.proof == Some(height)
     }
 
+    pub(super) fn range_export(&self) -> bool {
+        self.paired() && self.ranges_ok && self.range_receipt.is_some() && self.range_receipt == self.pair
+    }
+
     pub(super) fn history_export(&self) -> Option<u64> {
         self.history.filter(|_| self.paired())
     }
@@ -162,12 +166,12 @@ impl Coverage {
         if !self.ranges_ok {
             let reason = match self.range_reason.as_str() {
                 "m6_before_archive" => tr(
-                    "M6 predates the archive. A continuous history is required.",
-                    "Точка M6 старше архива. Нужна непрерывная история.",
+                    "The range proof predates the archive. A continuous history is required.",
+                    "Доказательство диапазонов старше архива. Нужна непрерывная история.",
                 ),
                 "m6_bitmap" | "m6_branch" => tr(
-                    "M6 does not match this chain",
-                    "M6 не соответствует выбранной цепи",
+                    "The range proof does not match this chain",
+                    "Доказательство диапазонов не соответствует выбранной цепи",
                 ),
                 "range_policy" => tr(
                     "Restore the range verification policy",
@@ -187,7 +191,7 @@ impl Coverage {
             return (tr("Verified", "Проверено"), 1);
         }
         if !self.required && matches!(self.phase.as_str(), "legacy" | "disabled") {
-            return (tr("M3 only · headers", "Только M3 · заголовки"), 0);
+            return (tr("Block headers only", "Только заголовки блоков"), 0);
         }
         let reason = match self.reason.as_str() {
             "checking_sum" => tr(
@@ -198,7 +202,7 @@ impl Coverage {
                 "Sum check stopped. State does not match the header",
                 "Сверка сумм остановлена. Состояние не совпало с заголовком",
             ),
-            "m3_only" => tr("M3 only · headers", "Только M3 · заголовки"),
+            "m3_only" => tr("Block headers only", "Только заголовки блоков"),
             "waiting_headers" | "m5_headers" => tr("Waiting for headers", "Ждём заголовки"),
             "incompatible_branch" | "m5_branch" => tr(
                 "The proof is for another chain",
@@ -258,10 +262,10 @@ impl Coverage {
             Some(height) => format!("{} · {state}", spaced(height)),
             None => state.to_string(),
         };
-        push("M5", value, tone);
+        push(tr("Transaction kernels", "Ядра транзакций"), value, tone);
         if let Some(height) = self.history {
             push(
-                "M5.1",
+                tr("Kernel history", "История ядер"),
                 fill(
                     tr(
                         "Kernel root history verified through block {}",
@@ -274,7 +278,7 @@ impl Coverage {
             if let Some(tip) = self.selected.filter(|tip| *tip > height) {
                 let checked = self.verified.filter(|v| *v >= height && *v <= tip);
                 push(
-                    tr("Blocks after M5.1", "Блоки после M5.1"),
+                    tr("Blocks after checkpoint", "Блоки после точки"),
                     format!(
                         "{} / {}",
                         number(checked.map(|v| v.saturating_sub(height))),
@@ -285,7 +289,7 @@ impl Coverage {
             }
         } else if self.history_failed {
             push(
-                "M5.1",
+                tr("Kernel history", "История ядер"),
                 tr(
                     "Kernel root history not verified. Import the matching .gsz and .gsk51 files again.",
                     "История корней ядер не проверена. Загрузите заново файлы .gsz и .gsk51 одной точки.",
@@ -294,7 +298,7 @@ impl Coverage {
             );
         } else if self.history_required {
             push(
-                "M5.1",
+                tr("Kernel history", "История ядер"),
                 tr("Checking kernel history", "Проверяем историю ядер").into(),
                 0,
             );
@@ -361,7 +365,7 @@ impl Coverage {
             );
         }
         push(
-            tr("M6 receipt at block", "Квитанция M6 на блоке"),
+            tr("Range proof at block", "Доказательство диапазонов на блоке"),
             self.range_receipt
                 .map(spaced)
                 .unwrap_or_else(|| tr("Not verified", "Не проверена").into()),
