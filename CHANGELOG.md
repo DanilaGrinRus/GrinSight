@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.5.3 · Первый запуск и синхронизация
+
+При первом запуске можно выбрать язык и подключения. Виден ход проверки цепи и время до готовности. Профилям можно давать имена.
+
+Choose language and connections at first launch. Follow chain checks and the time to readiness. Profiles can be named.
+
+[v0.5.3](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.3) · [bc7873f](https://github.com/DanilaGrinRus/GrinSight/commit/bc7873f9d6a82bef77da97692b582f905c65d524) · [v0.5.2C → v0.5.3 · 42 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.2C...v0.5.3) · [Подробности / Notes](Documents/RELEASE-0.5.3.md)
+
 ## 0.5.2C · Совместимость выходов и лента
 
 Новые выходы используют стандартный путь grin-wallet m/0/0/n. В ленте видны траты в других программах. Сюда вошли изменения промежуточной 0.5.2B, отдельного публичного тега для неё нет.
