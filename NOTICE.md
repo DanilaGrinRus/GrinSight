@@ -12,6 +12,7 @@ General Public License, version 3**; the license text is inside every package.
 | Grin (`grin_core`, `grin_chain`, `grin_p2p`, `grin_keychain`, `grin_util`, …) | consensus rules, P2P, keys | Apache-2.0 |
 | grin-wallet `libwallet` | Slatepack, slates | Apache-2.0 |
 | secp256k1-zkp (`grin_secp256k1zkp`) | commitments, rangeproofs, signatures | CC0-1.0 / MIT |
+| [Emissary](https://github.com/eepnet/emissary) 0.4.0 | embedded I2P router, adapted Tokio runtime and reseed metadata for GlauxMail | MIT |
 | Arti (Tor in Rust) | Tor for transactions and delivery | MIT OR Apache-2.0 |
 | rust-nostr (`nostr-sdk`, `nostr-relay-pool`, patched copies) | delivery over Nostr | MIT |
 | CRoaring, LMDB (`lmdb-master-sys`, patched build script), SQLite | bitmaps and storage inside third-party crates | Apache-2.0 / OpenLDAP Public License / public domain |
