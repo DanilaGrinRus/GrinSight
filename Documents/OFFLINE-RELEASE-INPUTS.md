@@ -19,3 +19,9 @@ py -3.15 Source/tools-audit/release-cargo-sources.py verify --trusted-fingerprin
 ```
 
 Android uses the Skia 0.157.0 archives pinned in `Source/stage-android-skia.ps1`. Use NDK 30.0.16248370 to reproduce the audit build. The x86_64 archive needs the libc++ symbol `__hash_memory`, which NDK 28.2.13676358 lacks. Android UI builds check native symbol resolution when linking the library loaded by NativeActivity.
+
+## Reviewing a dependency change
+
+Run `python3 Source/tools-audit/check-dependency-inputs.py` from the checkout root. It verifies all tracked Cargo lockfiles, including those used by tests, and both checked-in vendor trees. It checks the Git index and refuses unstaged edits to those inputs. Release CI also reconstructs the offline directories and runs the wallet, checkpoint and chain regression tests.
+
+When a dependency intentionally changes, review the sources and checksums first. Stage the reviewed changes, then run the same command with `--write`. Review and commit the updated `Source/tools-audit/dependency-inputs.json` alongside them. This manifest records what changed. The separate clean-runner fingerprint is still required before packaging.
