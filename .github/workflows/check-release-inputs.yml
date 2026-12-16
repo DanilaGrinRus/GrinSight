@@ -2,6 +2,10 @@ name: Check release inputs
 on:
   push:
     branches: ['release/**']
+  pull_request:
+    paths:
+      - 'Source/**'
+      - '.github/workflows/check-release-inputs.yml'
   workflow_dispatch:
 
 permissions:
@@ -14,7 +18,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       RUSTUP_TOOLCHAIN: '1.99.1'
@@ -29,6 +33,8 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends rpm
           fi
+          python3 Source/tools-audit/check-dependency-inputs.py
+          python3 Source/ui/app/lang/check_catalogues.py
           python3 Source/tools-audit/test-release-inputs.py
           python3 Source/tools-audit/test-package-versions.py
           {
@@ -57,3 +63,15 @@ jobs:
           test -z "$changes"
           echo "Cargo vendor SHA-256 $digest"
           echo "Cargo vendor SHA-256 \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Run offline wallet, checkpoint and chain regression tests
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/grinsight-regressions
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          set -euo pipefail
+          (cd Source/paycore/keys && cargo test --offline --locked)
+          (cd Source/paycore/wallet && cargo test --offline --locked --test v1)
+          (cd Source/paycore/host && cargo test --offline --locked --features test-chain --lib receipt_tests)
+          (cd Source/chain/fly-chain && cargo test --offline --locked --features test-net --lib)
+          git diff --exit-code -- Source
