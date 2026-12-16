@@ -31,6 +31,8 @@ const FALLBACK_HISTORY: u64 = 24;
 const RETRY: Duration = Duration::from_secs(30);
 const MIN_GAP: Duration = Duration::from_secs(10);
 const FRESH: Duration = Duration::from_secs(90);
+// Leave enough time for a complete 40-second Tor round before expiry.
+const REFRESH: Duration = Duration::from_secs(45);
 
 #[derive(Clone, Debug, PartialEq)]
 struct Target {
@@ -330,18 +332,41 @@ pub(super) struct Survey {
     totals: Totals,
     counted: bool,
     round: Option<Round>,
+    previous_until: Option<Instant>,
     offset: usize,
     next: Option<Instant>,
 }
 
 impl Survey {
+    fn matched_until(&self, now: Instant) -> Option<Instant> {
+        let round = self.round.as_ref()?;
+        if round.result.ahead > 0 || round.result.conflicts > 0 {
+            return None;
+        }
+        match round.phase(now) {
+            "matched" => round.started.checked_add(FRESH),
+            "checking" | "insufficient" => self.previous_until.filter(|end| now < *end),
+            _ => None,
+        }
+    }
+
+    fn replace(&mut self, round: Round, now: Instant) {
+        // An unanswered renewal can neither erase nor extend an unexpired
+        // decision about this exact header. Never combine votes across rounds.
+        self.previous_until = self.matched_until(now).filter(|_| {
+            self.round.as_ref().is_some_and(|r| r.request.target == round.request.target)
+        });
+        self.counted = false;
+        self.round = Some(round);
+    }
+
     fn matched_deadline(&self, tip: &BlockHeader, selected: Said, now: Instant) -> Option<Instant> {
         let round = self.round.as_ref()?;
         let target = &round.request.target;
-        if round.phase(now) != "matched" || &target.tip != tip || !target.matches(selected) {
+        if &target.tip != tip || !target.matches(selected) {
             return None;
         }
-        round.started.checked_add(FRESH)
+        self.matched_until(now)
     }
 
     fn due(&mut self, target: Option<&Target>, now: Instant, selected: bool) -> bool {
@@ -352,6 +377,7 @@ impl Survey {
             .as_ref()
             .is_some_and(|r| Some(&r.request.target) != target)
         {
+            self.previous_until = None;
             self.round = None; // drop closes sockets and detaches only cancelled workers
         }
         if target.is_none() {
@@ -370,7 +396,7 @@ impl Survey {
                 *counter = counter.saturating_add(1);
                 self.counted = true;
             }
-            let delay = if phase == "matched" { FRESH } else { RETRY };
+            let delay = if phase == "matched" { REFRESH } else { RETRY };
             #[cfg(test)]
             let delay = if self.trial.active() {
                 Duration::ZERO
@@ -407,10 +433,10 @@ impl Survey {
         let active = round.filter(|_| phase != "expired");
         let empty = Observations::default();
         let counts = active.map_or(&empty, |r| &r.result);
-        let matched = (phase == "matched").then_some(target).flatten();
-        let agrees = match (phase, selected) {
-            ("matched", Some(s)) => matched.map(|t| t.matches(s)),
-            ("conflict", Some(_)) => Some(false),
+        let matched = active.and_then(|r| self.matched_until(now).map(|_| &r.request.target));
+        let agrees = match (matched, selected) {
+            (Some(t), Some(s)) => Some(t.matches(s)),
+            (_, Some(_)) if phase == "conflict" => Some(false),
             _ => None,
         };
         json!({
@@ -428,7 +454,7 @@ impl Survey {
 
 impl Node {
     /// Keep the deadline tied to the original round, never to a repaint.
-    /// An absent, replaced or expired round revokes a peer-based decision.
+    /// A changed tip, contradiction or expiry revokes a peer-based decision.
     pub(super) fn selection_deadline(&self, now: Instant) -> Option<Instant> {
         if !self.accept.peer_selected {
             return None;
@@ -475,11 +501,13 @@ impl Node {
         if round.phase(now) != "expired" && (round.result.ahead != 0 || round.result.conflicts != 0) {
             return Witness::Conflict;
         }
-        match round.phase(now) {
-            "matched" => self.history.tip().filter(|tip| target.matches(tip.said))
-                .map_or(Witness::Waiting, |tip| Witness::Matched(tip.said)),
-            "checking" => Witness::Waiting,
-            _ => Witness::Insufficient,
+        if self.peer_survey.matched_until(now).is_some() {
+            self.history.tip().filter(|tip| target.matches(tip.said))
+                .map_or(Witness::Waiting, |tip| Witness::Matched(tip.said))
+        } else if round.phase(now) == "checking" {
+            Witness::Waiting
+        } else {
+            Witness::Insufficient
         }
     }
 
@@ -531,8 +559,7 @@ impl Node {
         self.peer_survey
             .trial
             .begin(&round, &self.chain, &self.route, &self.data_dir);
-        self.peer_survey.counted = false;
-        self.peer_survey.round = Some(round);
+        self.peer_survey.replace(round, now);
     }
 
     fn survey_selection(&self, target: Option<&Target>, now: Instant) -> Option<Said> {

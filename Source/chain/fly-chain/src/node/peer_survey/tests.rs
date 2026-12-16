@@ -111,6 +111,46 @@ fn addresses_are_public_bounded_and_rotated_by_network() -> Result<(), std::net:
 }
 
 #[test]
+fn renewal_honours_the_original_deadline_and_vetoes_a_changed_tip() -> Result<(), &'static str> {
+    let target = request().target;
+    let now = Instant::now();
+    let renewal = now.checked_add(REFRESH).ok_or("clock")?;
+    let expires = now.checked_add(FRESH).ok_or("clock")?;
+    let round = |started| Round {
+        request: Arc::new(request()),
+        pending: Vec::new(),
+        started,
+        until: expires,
+        jobs: Vec::new(),
+        attempted: MAX_PEERS,
+        result: Observations::default(),
+    };
+    let mut survey = Survey::default();
+    let mut initial = round(now);
+    for _ in 0..PEER_GROUPS_MIN {
+        initial.result.record(Answer::Match, true);
+    }
+    survey.replace(initial, now);
+    assert!(!survey.due(Some(&target), now, false));
+    assert!(survey.due(Some(&target), renewal, false));
+    let mut next = round(renewal);
+    next.result.waiting = 1;
+    survey.replace(next, renewal);
+    assert_eq!(survey.matched_until(renewal), Some(expires));
+    assert_eq!(survey.matched_until(expires), None);
+    let mut changed = target.clone();
+    changed.tip.pow.nonce = changed.tip.pow.nonce.wrapping_add(1);
+    assert!(survey.status(Some(&changed), None, renewal)["checked"].is_null());
+    survey.round.as_mut().ok_or("round")?.result.record(Answer::Ahead, true);
+    assert_eq!(survey.matched_until(renewal), None);
+    survey.replace(round(renewal), renewal);
+    assert_eq!(survey.matched_until(renewal), None);
+    survey.resume(renewal);
+    assert!(survey.previous_until.is_none());
+    Ok(())
+}
+
+#[test]
 fn comparison_is_ephemeral_and_never_selects_a_tip() -> Result<(), &'static str> {
     let target = request().target;
     let now = Instant::now();
