@@ -180,7 +180,8 @@ install -D -m644 "$PACK_WORK/pt/docs/lyrebird.txt" "$TREE/usr/share/doc/$PACKAGE
 say "lyrebird: $(sha256sum "$TREE$LIB/bin/lyrebird" | cut -c1-16) $(stat -c %s "$TREE$LIB/bin/lyrebird") bytes"
 mkdir -p "$TREE/usr/bin"
 install -m755 "$SRC/dist-files/grinsight-wallet.sh" "$TREE/usr/bin/$PACKAGE"
-install -D -m644 "$SRC/ui/app/images/icon.png" "$TREE/usr/share/pixmaps/$PACKAGE.png"
+# The window's 1254 px picture scaled to 768 px; remake it when ui/app/images/icon.png changes.
+install -D -m644 "$SRC/dist-files/grinsight-icon-768.png" "$TREE/usr/share/pixmaps/$PACKAGE.png"
 mkdir -p "$TREE/usr/share/applications" "$TREE/usr/share/doc/$PACKAGE" "$TREE/usr/share/licenses/$PACKAGE"
 cat > "$TREE/usr/share/applications/$PACKAGE.desktop" <<DESK
 [Desktop Entry]
@@ -260,9 +261,12 @@ $LIB
 /usr/share/doc/$PACKAGE
 /usr/share/licenses/$PACKAGE
 SPEC
-rpmbuild --define "_topdir $R" --define "_build_id_links none" --define "debug_package %{nil}" --define "__strip /bin/true" -bb "$R/SPECS/$PACKAGE.spec" >/dev/null 2>&1 || { rpmbuild --define "_topdir $R" --define "_build_id_links none" --define "debug_package %{nil}" -bb "$R/SPECS/$PACKAGE.spec" 2>&1 | tail -20; exit 1; }
+# The same xz as the .deb: rpm's own default here is gzip, a third larger. Every rpm of RHEL 8+ and Fedora reads it.
+RPM_PAYLOAD=w6.xzdio
+rpmbuild --define "_topdir $R" --define "_build_id_links none" --define "debug_package %{nil}" --define "__strip /bin/true" --define "_binary_payload $RPM_PAYLOAD" -bb "$R/SPECS/$PACKAGE.spec" >/dev/null 2>&1 || { rpmbuild --define "_topdir $R" --define "_build_id_links none" --define "debug_package %{nil}" --define "_binary_payload $RPM_PAYLOAD" -bb "$R/SPECS/$PACKAGE.spec" 2>&1 | tail -20; exit 1; }
 RPM=$(ls "$R"/RPMS/x86_64/*.rpm)
 [ "$(rpm -qp --queryformat '%{NAME} %{VERSION}-%{RELEASE}' "$RPM")" = "$PACKAGE $NUMERIC-$REL" ]
+[ "$(rpm -qp --queryformat '%{PAYLOADCOMPRESSOR}' "$RPM")" = xz ]
 RELEASE_RPM="$archive_prefix-x86_64.rpm"
 cp "$RPM" "$OUT/$RELEASE_RPM"
 say "rpm: $RELEASE_RPM"

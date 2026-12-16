@@ -101,6 +101,9 @@ universal fly-mailbox "$MACOS/bin/grinsight-mailbox"
 universal fly-board "$MACOS/bin/grinsight-board"
 if [[ "$with_exchange" == 1 ]]; then universal fly-exchange "$MACOS/bin/grinsight-exchange"; fi
 universal fly-onion "$MACOS/bin/grinsight-onion"
+# The symbol tables are not needed to run a program: cut them from our own programs, as
+# build-linux.sh does. The pinned lyrebird is staged after this and stays as it came.
+strip "$MACOS/grinsight" "$MACOS/bin/"*
 bash "$ROOT/tools-release/macos-lyrebird.sh" "$APP" "${archs[@]}"
 
 # the icon, from the app's own picture
