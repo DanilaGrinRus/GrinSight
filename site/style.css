@@ -311,3 +311,8 @@ body:has(dialog[open]){overflow:hidden}
   :root{scroll-behavior:auto}
   *{transition:none!important}
 }
+/* Keep the original PNG for browsers without typed image-set. */
+.hero:before{background-image:image-set(url(expedition-1962.webp) type("image/webp"),url(expedition.png) type("image/png"))}
+@media(max-width:600px){
+  .hero:before{background-image:image-set(url(expedition-1280.webp) type("image/webp"),url(expedition.png) type("image/png"))}
+}

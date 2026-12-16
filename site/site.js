@@ -63,7 +63,6 @@
     quick.querySelector('span').textContent = text('Скачать для ', 'Download for ') + os;
   }
   syncDownload();
-  document.addEventListener('releasechange', syncDownload);
 
   const views = all('[data-view]');
   function showView(id) {
@@ -109,7 +108,6 @@
     one('#check-action').hidden = !available;
   }
   resetCheck();
-  document.addEventListener('releasechange', resetCheck);
   input.addEventListener('change', async () => {
     const file = input.files[0];
     if (!file) return;

@@ -5,7 +5,14 @@ on:
     branches: [GrinSight]
     paths:
       - 'site/**'
+      - '.github/site-build/**'
       - '.github/workflows/pages.yml'
+  # The existing mirror workflow is requested on release:published. This
+  # notification runs Pages on the default branch allowed by the environment.
+  # No dependency on Telegram delivery, tag checkout or upstream artifacts.
+  workflow_run:
+    workflows: ['Mirror release files to Telegram']
+    types: [requested]
   workflow_dispatch:
 
 permissions:
@@ -13,18 +20,28 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/GrinSight' && (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'release')
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: GrinSight
+          persist-credentials: false
+          sparse-checkout: |
+            site
+            .github/site-build
+      - name: Verify signed release and render both download pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/site-build/build.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
