@@ -377,9 +377,15 @@ impl State {
     /// wallet: the same words used elsewhere (grin-wallet, another copy).
     /// By the block that spent them: (height, value, outputs), newest first.
     pub(crate) fn spent_elsewhere(&self) -> Vec<(u64, u64, u64)> {
-        // Only a payment whose kernel is in a block spent its inputs itself:
-        // a cancelled, waiting or contested one merely named them.
-        let ours = |commit: &Vec<u8>| self.sends.values().any(|s| s.kernel_height.is_some() && s.inputs.iter().any(|i| i == commit));
+        // A payment spent its inputs itself when its kernel is in a block, or
+        // when it was signed to the end and nothing speaks against it: the
+        // kernel height of a payment confirmed by the search of old outputs
+        // is unknown again while that search runs anew. A cancelled, unsigned
+        // or contested payment merely named them.
+        let spent_by = |s: &SendRec| {
+            s.kernel_height.is_some() || (s.fin.is_some() && !s.cancelled && !s.dead && s.conflict_height.is_none())
+        };
+        let ours = |commit: &Vec<u8>| self.sends.values().any(|s| spent_by(s) && s.inputs.iter().any(|i| i == commit));
         let mut by_block: BTreeMap<u64, (u64, u64)> = BTreeMap::new();
         for o in self.outputs.values() {
             if let Some(height) = o.spent {
