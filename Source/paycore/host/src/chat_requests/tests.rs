@@ -383,31 +383,30 @@ fn issuing_never_evicts_a_live_invitation() -> TestResult {
     Ok(())
 }
 
-const SEC_PROBE_CHARS: &[(u32, &str)] = &[
-    (0x2028, "line separator"), (0x2029, "paragraph separator"),
-    (0x2060, "word joiner"), (0x2061, "function application"), (0x2062, "invisible times"), (0x2063, "invisible separator"),
-    (0x2064, "invisible plus"), (0x2065, "unassigned format"),
-    (0x202A, "LRE"), (0x202B, "RLE"), (0x202C, "PDF"), (0x202D, "LRO"), (0x202E, "RLO"),
-    (0x2066, "LRI"), (0x2067, "RLI"), (0x2068, "FSI"), (0x2069, "PDI"),
-    (0x200B, "zero width space"), (0x200E, "LRM"), (0x061C, "arabic letter mark"), (0xFEFF, "BOM"),
-    (0x206A, "inhibit symmetric swapping"), (0x206F, "nominal digit shapes"),
-    (0x00AD, "soft hyphen"), (0x034F, "combining grapheme joiner"), (0x115F, "hangul filler"), (0x180E, "mongolian vowel separator"),
-    (0x3164, "hangul filler 3164"), (0xFFA0, "halfwidth hangul filler"), (0xFFF9, "interlinear anchor"),
-    (0x1D173, "musical begin beam"), (0xE0001, "language tag"), (0xE0041, "tag latin A"),
-    (0x0085, "NEL (Cc)"), (0x001B, "ESC (Cc)"), (0x000A, "LF (Cc)"),
+// The list of `fly-safe-display` and the line and paragraph separators.
+const NEVER_DRAWN: [(u32, u32); 15] = [
+    (0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F),
+    (0x200B, 0x200F), (0x2028, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0),
+    (0xFFF9, 0xFFFB), (0x1D173, 0x1D17A), (0xE0000, 0xE007F),
 ];
 
-// SECURITY PROBE (audit 16.12.2026): report-cross 1.3 — the chat request filter (`wire::clean`
-// through `wire::valid_name`): which characters a name may hold.
 #[test]
-fn sec_probe_chat_request_name_invisible_characters() -> TestResult {
-    let mut passed = Vec::new();
-    for (code, label) in SEC_PROBE_CHARS {
-        let c = char::from_u32(*code).checked()?;
-        let accepted = wire::valid_name(&format!("pay{c}pal"));
-        println!("PROBE filter chat_requests::wire::clean U+{code:04X} {label}: {}", if accepted { "PASSES" } else { "refused" });
-        if accepted { passed.push(format!("U+{code:04X}")) }
+fn request_name_and_text_refuse_every_character_that_is_never_drawn() -> TestResult {
+    let sent = |name: &str, text: &str| -> TestResult<bool> {
+        let mut p = request("", [1; 32], [2; 32])?;
+        p.name = name.into();
+        p.text = text.into();
+        Ok(p.prepare(Network::Test, "", [1; 32], [2; 32]).is_ok())
+    };
+    assert!(sent("paypal", "hello")?);
+    for c in NEVER_DRAWN.into_iter().flat_map(|(first, last)| first..=last).filter_map(char::from_u32) {
+        assert!(!wire::valid_name(&format!("pay{c}pal")), "U+{:04X}", u32::from(c));
+        assert!(!wire::valid_name(&c.to_string()), "U+{:04X}", u32::from(c));
+        assert!(!sent("paypal", &format!("hel{c}lo"))?, "U+{:04X}", u32::from(c));
     }
-    println!("PROBE filter chat_requests::wire::clean passes=[{}]", passed.join(" "));
+    for text in ["Алиса Ёлкина", "山田太郎", "김철수", "Zoe\u{308} \u{1f600}\u{fe0f}", "أحمد"] {
+        assert!(wire::valid_name(text), "{text}");
+        assert!(sent(text, text)?, "{text}");
+    }
     Ok(())
 }

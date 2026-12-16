@@ -33,8 +33,7 @@ fn id_ok(s: &str) -> bool {
 }
 
 fn clean(s: &str) -> bool {
-    !s.contains("BEGINSLATEPACK.") && !s.chars().any(|c| c.is_control() ||
-        matches!(c,'\u{061c}'|'\u{200b}'..='\u{200f}'|'\u{2028}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{feff}'))
+    !s.contains("BEGINSLATEPACK.") && !s.chars().any(|c| c.is_control() || crate::board::never_drawn(c))
 }
 
 pub(super) fn valid_name(s: &str) -> bool {

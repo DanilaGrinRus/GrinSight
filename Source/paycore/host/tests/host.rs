@@ -1447,7 +1447,9 @@ fn checkpoint_comparison_needs_an_open_profile_and_unambiguous_selection() -> Te
     for params in [json!({"file_path":file}),json!({"checkpoint_path":file,"proof_path":proof})] {
         assert_eq!(host.kind("host.import_checkpoint",params)?, "checkpoint_start_import_disabled");
     }
-    assert_eq!(host.kind("host.make_own_point", json!({"point":{"height":17}}))?, "no_point");
+    // a point offered by the caller is not a parameter of the host: refused by its name
+    assert_eq!(host.kind("host.make_own_point", json!({"point":{"height":17}}))?, "invalid_params");
+    assert_eq!(host.kind("host.make_own_point", json!({}))?, "no_point");
     assert_eq!((*host.status()?.get_or_null("profile")), "unlocked");
     host.ok("host.lock", json!({}))?;
     assert!(profile_file_bytes(&profile).checked()? == before, "the rejected requests changed the profile");
@@ -4387,83 +4389,70 @@ fn a_wallet_is_deleted_with_the_password_once_the_words_are_kept() -> TestResult
     Ok(())
 }
 
-// SECURITY PROBE (audit 16.12.2026): report-14 A7 - `HostParams` takes unknown names. The same
-// request is sent to a real host process once with the right name and once with a misspelt one.
+// A parameter name the host does not know is refused and named: a misspelt name is never taken as
+// an absent parameter. Each request goes to a real host process.
 #[test]
-fn sec_probe_host_params_misspelt_names_are_taken_as_absent() -> TestResult {
+fn unknown_parameter_names_are_refused_and_named() -> TestResult {
     let password = "isolated misspelt parameter fixture";
-    let short = |value: &Result<Value, Value>| match value {
-        Ok(_) => "ok".to_string(),
-        Err(error) => format!("error:{}", error.get_or_null("message")),
+    let refusal = |answer: Result<Value, Value>, name: &str| -> TestResult {
+        let error = answer.err().ok_or_else(|| format!("{name} was taken"))?;
+        assert_eq!(error.get_or_null("message"), "invalid_params", "{name}");
+        assert_eq!(error.get_or_null("data").get_or_null("reason"), &json!(format!("unknown parameter: {name}")));
+        Ok(())
     };
     // 1. the creation flow asks for the three-word check before the first unlock
-    for name in ["require_backup_confirmation", "require_backup_confirmaton"] {
-        let tmp = Temp::new("sec-probe-params-backup")?;
+    {
+        let tmp = Temp::new("params-backup")?;
         let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
-        let mut params = json!({"network":"test","password":password});
-        params[name] = json!(true);
-        let created = host.call("host.profile.create", params)?;
-        let unlocked = host.call("host.unlock", json!({"password":password}))?;
-        println!("PROBE host_params create {name}=true -> create={} first_unlock={}", short(&created), short(&unlocked));
+        refusal(host.call("host.profile.create", json!({"network":"test","password":password,"require_backup_confirmaton":true}))?,
+            "require_backup_confirmaton")?;
+        assert_eq!(host.status()?.get_or_null("profile"), "none", "a refused creation leaves no profile");
+        host.ok("host.profile.create", json!({"network":"test","password":password,"require_backup_confirmation":true}))?;
+        assert_eq!(host.kind("host.unlock", json!({"password":password}))?, "backup_pending");
     }
+    let tmp = Temp::new("params-connection")?;
+    let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
+    host.ok("host.profile.create", json!({"network":"test","password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let before = host.status()?.get_or_null("connection").clone();
+    let rev = before.get_or_null("revision").clone();
     // 2. the setup choice "chain sync through Tor" sent with the Tor route
-    for name in ["sync_over_tor", "sync_over_Tor", "syncOverTor"] {
-        let tmp = Temp::new("sec-probe-params-sync")?;
-        let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
-        host.ok("host.profile.create", json!({"network":"test","password":password}))?;
-        host.ok("host.unlock", json!({"password":password}))?;
-        let rev = host.status()?.get_or_null("connection").get_or_null("revision").clone();
+    for name in ["sync_over_Tor", "syncOverTor"] {
         let mut params = json!({"action":"tor","way":"tor","bridges":"","expected_revision":rev,"confirmed":true});
         params[name] = json!(true);
-        let applied = host.call("host.connection", params)?;
-        let route = host.status()?.get_or_null("connection").clone();
-        println!("PROBE host_params connection tor {name}=true -> call={} way={} sync_over_tor={}", short(&applied),
-            route.get_or_null("way"), route.get_or_null("sync_over_tor"));
+        refusal(host.call("host.connection", params)?, name)?;
     }
-    // 3. the setup wizard: the direct Nostr exception chosen, then taken back
-    for name in ["nostr_direct", "nostr_dirrect"] {
-        let tmp = Temp::new("sec-probe-params-nostr")?;
-        let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
-        host.ok("host.profile.create", json!({"network":"test","password":password}))?;
-        host.ok("host.unlock", json!({"password":password}))?;
-        let rev = host.status()?.get_or_null("connection").get_or_null("revision").clone();
-        let first = host.ok("host.connection", json!({"action":"checking","expected_revision":rev,
-            "confirmed":true,"nostr_direct":true}))?;
-        let mut params = json!({"action":"checking","expected_revision":first.get_or_null("revision"),"confirmed":true});
-        params[name] = json!(false);
-        let applied = host.call("host.connection", params)?;
-        let route = host.status()?.get_or_null("connection").clone();
-        println!("PROBE host_params connection checking nostr_direct_was={} then {name}=false -> call={} nostr_direct={}",
-            first.get_or_null("nostr_direct"), short(&applied), route.get_or_null("nostr_direct"));
-    }
+    // 3. the direct Nostr exception taken back
+    refusal(host.call("host.connection", json!({"action":"checking","expected_revision":rev,"confirmed":true,"nostr_dirrect":false}))?,
+        "nostr_dirrect")?;
     // 4. the stale-answer guard and the decline of automatic connection
-    {
-        let tmp = Temp::new("sec-probe-params-revision")?;
-        let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
-        host.ok("host.profile.create", json!({"network":"test","password":password}))?;
-        host.ok("host.unlock", json!({"password":password}))?;
-        let stale = host.call("host.connection", json!({"action":"direct","consent":true,"expected_revision":777}))?;
-        let typo = host.call("host.connection", json!({"action":"direct","consent":true,"expected_revison":777,"decline_automatc":true}))?;
-        let route = host.status()?.get_or_null("connection").clone();
-        println!("PROBE host_params connection direct expected_revision=777 -> {}", short(&stale));
-        println!("PROBE host_params connection direct expected_revison=777 decline_automatc=true -> call={} way={} declined_automatic={}",
-            short(&typo), route.get_or_null("way"), route.get_or_null("declined_automatic"));
-        let nonsense = host.call("host.status", json!({"no_such_parameter":1,"another":{"deep":[1,2,3]}}))?;
-        println!("PROBE host_params status with two unknown parameters -> {}", short(&nonsense));
-        // consent itself misspelt: the safe direction
-        let consent = host.call("host.connection", json!({"action":"direct","concent":true}))?;
-        println!("PROBE host_params connection direct concent=true -> {}", short(&consent));
-    }
+    refusal(host.call("host.connection", json!({"action":"direct","consent":true,"expected_revison":777}))?, "expected_revison")?;
+    refusal(host.call("host.connection", json!({"action":"direct","consent":true,"decline_automatc":true}))?, "decline_automatc")?;
+    refusal(host.call("host.connection", json!({"action":"direct","concent":true}))?, "concent")?;
+    // no method takes a name it does not know, and a name of another case is another name
+    refusal(host.call("host.status", json!({"no_such_parameter":1}))?, "no_such_parameter")?;
+    refusal(host.call("host.unlock", json!({"password":password,"Password":password}))?, "Password")?;
+    refusal(host.call("host.lock", json!({"another":{"deep":[1,2,3]}}))?, "another")?;
+    // the name is shown as a short plain word, never as the text that was sent
+    let odd = host.call("host.status", json!({"a\"b\n<c>\u{202e}": 1}))?.err().ok_or("an odd name was taken")?;
+    assert_eq!(odd.get_or_null("data").get_or_null("reason"), "unknown parameter: a?b??c??");
+    let long = host.call("host.status", json!({("x".repeat(500)): 1}))?.err().ok_or("a long name was taken")?;
+    assert_eq!(long.get_or_null("data").get_or_null("reason"), &json!(format!("unknown parameter: {}", "x".repeat(64))));
+    // none of the refused requests changed the route, and the right names still work
+    assert_eq!(host.status()?.get_or_null("connection"), &before);
+    assert_eq!(host.kind("host.connection", json!({"action":"direct","consent":true,"expected_revision":777}))?, "connection_changed");
+    host.ok("host.status", json!({}))?;
+    host.ok("host.lock", Value::Null)?;
     Ok(())
 }
 
-// SECURITY PROBE (audit 16.12.2026): report-13 A5 - the same paths through the RPC of a real host
-// process. `invalid_params` is the refusal of the path itself; any other answer means the path
-// passed the host's own check and the request went on. The UNC host is this machine's loopback.
+// The same checkpoint paths through the RPC of a real host process. `invalid_params` is the
+// refusal of the path itself, before it is opened; any other answer means the path passed the
+// host's own check. The only UNC host an unfixed build would open is this machine's loopback.
 #[cfg(windows)]
 #[test]
-fn sec_probe_checkpoint_rpc_paths_unc_and_parent_dir() -> TestResult {
-    let tmp = Temp::new("sec-probe-checkpoint-paths")?;
+fn checkpoint_requests_refuse_shares_and_parent_dirs() -> TestResult {
+    let tmp = Temp::new("checkpoint-paths")?;
     let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
     let password = "isolated checkpoint path fixture";
     host.ok("host.profile.create", json!({"network":"test","password":password}))?;
@@ -4473,39 +4462,47 @@ fn sec_probe_checkpoint_rpc_paths_unc_and_parent_dir() -> TestResult {
     std::fs::write(out.join("point.gsz"), b"abc").checked()?;
     std::fs::write(out.join("point.gsk51"), b"defg").checked()?;
     let local = out.display().to_string();
-    let roots = [
-        ("relative", "out".to_string()),
-        ("local_drive", local.clone()),
-        ("local_with_parent_dir", format!("{local}\\sub\\..")),
-        ("unc_loopback", r"\\127.0.0.1\C$\Windows\Temp".to_string()),
-        ("verbatim_unc_loopback", r"\\?\UNC\127.0.0.1\C$\Windows\Temp".to_string()),
-    ];
-    let answer = |host: &mut Proc, method: &str, params: Value| -> TestResult<String> {
-        Ok(match host.call(method, params)? {
-            Ok(value) => format!("ok:{value}"),
-            Err(error) => format!("{}", error.get_or_null("message")),
-        })
+    let file = |root: &str, leaf: &str| format!("{root}\\{leaf}");
+    let answers = |host: &mut Proc, root: &str| -> TestResult<Vec<(&'static str, String)>> {
+        let mut all = Vec::new();
+        for (name, method, params) in [
+            ("export", "host.export_checkpoint", json!({"file_path":file(root, "path-check.gshp")})),
+            ("export of a pair", "host.export_checkpoint", json!({"file_path":file(root, "path-check.gsz"),
+                "kernel_path":file(root, "path-check.gsk51"),"expected_height":100,"expected_kind":"gspair51"})),
+            ("export of a kept point", "host.export_preserved_checkpoint", json!({"file_path":file(root, "path-check.gshp")})),
+            ("import", "host.import_zerorisk", json!({"file_path":file(root, "point.gsz"),
+                "kernel_path":file(root, "point.gsk51"),"expected_kind":"gspair51"})),
+            ("preview", "host.preview_checkpoint", json!({"file_path":file(root, "point.gsz")})),
+            ("preview of two files", "host.preview_checkpoint", json!({"checkpoint_path":file(root, "point.gsz"),
+                "proof_path":file(root, "point.gsk51")})),
+            ("install", "host.install_waypoint", json!({"file_path":file(root, "point.gsz"),"expected_kind":"extended","pair_id":"0".repeat(64)})),
+        ] {
+            all.push((name, host.kind(method, params)?));
+        }
+        Ok(all)
     };
-    for (name, root) in &roots {
-        let file = |leaf: &str| format!("{root}\\{leaf}");
-        let export = answer(&mut host, "host.export_checkpoint", json!({"file_path":file("sec-probe.gshp")}))?;
-        let pair = answer(&mut host, "host.export_checkpoint", json!({"file_path":file("sec-probe.gsz"),
-            "kernel_path":file("sec-probe.gsk51"),"expected_height":100,"expected_kind":"gspair51"}))?;
-        let preserved = answer(&mut host, "host.export_preserved_checkpoint", json!({"file_path":file("sec-probe.gshp")}))?;
-        let import = answer(&mut host, "host.import_zerorisk", json!({"file_path":file("point.gsz"),
-            "kernel_path":file("point.gsk51"),"expected_kind":"gspair51"}))?;
-        let preview = answer(&mut host, "host.preview_checkpoint", json!({"file_path":file("point.gsz")}))?;
-        println!("PROBE checkpoint_rpc root={name} export_checkpoint={export} export_checkpoint(pair)={pair} export_preserved_checkpoint={preserved} import_zerorisk={import} preview_checkpoint={preview}");
+    // a plain local folder passes the path check of every input: the refusals come later
+    for (name, kind) in answers(&mut host, &local)? {
+        assert_ne!(kind, "invalid_params", "{name} of a local file");
     }
-    // preview and install with an existing file on the loopback share
-    for (name, path) in [("unc_loopback_existing_file", r"\\127.0.0.1\C$\Windows\win.ini"), ("local_existing_file", r"C:\Windows\win.ini"),
-        ("local_missing_file", r"C:\Windows\sec-probe-missing.gshp")] {
-        let preview = answer(&mut host, "host.preview_checkpoint", json!({"file_path":path}))?;
-        let install = answer(&mut host, "host.install_waypoint", json!({"file_path":path,"expected_kind":"extended","pair_id":"0".repeat(64)}))?;
-        println!("PROBE checkpoint_rpc {name} preview_checkpoint={preview} install_waypoint={install}");
+    for root in [
+        "out".to_string(),
+        format!("{local}\\sub\\.."),
+        r"\\127.0.0.1\C$\Windows\Temp".to_string(),
+        r"//127.0.0.1/C$/Windows/Temp".to_string(),
+        r"\\?\UNC\127.0.0.1\C$\Windows\Temp".to_string(),
+        r"\\.\C:\Windows\Temp".to_string(),
+        r"\\server\share".to_string(),
+    ] {
+        for (name, kind) in answers(&mut host, &root)? {
+            assert_eq!(kind, "invalid_params", "{name} in {root}");
+        }
     }
-    let written = std::fs::read_dir(r"C:\Windows\Temp").map(|d| d.filter_map(Result::ok)
-        .filter(|e| e.file_name().to_string_lossy().starts_with("sec-probe")).count()).unwrap_or(0);
-    println!("PROBE checkpoint_rpc files_named_sec-probe_left_in_C:\\Windows\\Temp={written}");
+    // an existing file on the loopback share is refused like a missing one
+    for path in [r"\\127.0.0.1\C$\Windows\win.ini", r"\\?\UNC\127.0.0.1\C$\Windows\win.ini"] {
+        assert_eq!(host.kind("host.preview_checkpoint", json!({"file_path":path}))?, "invalid_params");
+        assert_eq!(host.kind("host.install_waypoint", json!({"file_path":path,"expected_kind":"extended","pair_id":"0".repeat(64)}))?,
+            "invalid_params");
+    }
     Ok(())
 }

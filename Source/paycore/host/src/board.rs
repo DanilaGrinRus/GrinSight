@@ -404,10 +404,26 @@ fn route_name(config: &Option<Config>) -> &'static str {
     }
 }
 
+/// Characters that are never drawn: they change direction, hide, join, tag
+/// or break text, so what is seen is not what is there. The one list for
+/// every text filter of the host; not weaker than `fly-safe-display`.
+pub(crate) fn never_drawn(c: char) -> bool {
+    matches!(c,
+        '\u{00ad}' | '\u{034f}' | '\u{061c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+        | '\u{180b}'..='\u{180f}'
+        | '\u{200b}'..='\u{200f}'
+        | '\u{2028}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}'
+        | '\u{3164}' | '\u{feff}' | '\u{ffa0}'
+        | '\u{fff9}'..='\u{fffb}'
+        | '\u{1d173}'..='\u{1d17a}'
+        | '\u{e0000}'..='\u{e007f}')
+}
+
 pub(super) fn tag_room(text: &str) -> String {
     text.chars()
         .filter(|&c| !c.is_control() || c == '\n')
-        .filter(|&c| !matches!(c, '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}'))
+        .filter(|&c| !never_drawn(c))
         .collect()
 }
 

@@ -185,7 +185,9 @@ struct Head {
     id: Option<Value>,
 }
 
+// A name the host does not know is refused: a misspelt name is never read as an absent parameter.
 #[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 struct HostParams {
     #[serde(default)]
     password: Option<Secret>,
@@ -276,6 +278,20 @@ fn profile_io(error: std::io::Error) -> HostFail {
 
 fn bad_params(reason: &str) -> HostFail {
     fail(-32602, "invalid_params", reason)
+}
+
+/// Why a request's parameters were not read. Only an unknown name is told, as
+/// a short plain word; nothing else of the request, which can hold a password.
+fn unread_params(error: &serde_json::Error) -> HostFail {
+    let text = error.to_string();
+    let name = text.strip_prefix("unknown field `")
+        .and_then(|rest| rest.rsplit_once("`, expected ").or_else(|| rest.rsplit_once("`, there are no fields")))
+        .map(|(name, _)| name.chars().take(64)
+            .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '?' }).collect::<String>());
+    match name {
+        Some(name) => bad_params(&format!("unknown parameter: {name}")),
+        None => bad_params("params"),
+    }
 }
 
 impl From<RunnerError> for HostFail {
@@ -1554,7 +1570,7 @@ impl Host {
     fn host_call(&mut self, method: &str, id: &Value, line: &str) -> Zeroizing<String> {
         let request: HostRequest = match serde_json::from_str(line) {
             Ok(r) => r,
-            Err(_) => return answer(id, Err(bad_params("params"))),
+            Err(error) => return answer(id, Err(unread_params(&error))),
         };
         let p = request.params.unwrap_or_default();
         let result = match method {

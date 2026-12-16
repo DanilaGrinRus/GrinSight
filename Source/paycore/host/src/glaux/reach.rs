@@ -607,12 +607,22 @@ fn dechunk(mut body: &[u8]) -> Option<Vec<u8>> {
     loop {
         let line_end = body.windows(2).position(|w| w == b"\r\n")?;
         let size_text = std::str::from_utf8(body.get(..line_end)?).ok()?;
-        let size = usize::from_str_radix(size_text.split(';').next()?.trim(), 16).ok()?;
+        // Hexadecimal digits only: `from_str_radix` alone would take a sign.
+        // Padding after the size is what some old gateways send; it is let through.
+        let digits = size_text.split(';').next()?.trim_end_matches([' ', '\t']);
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let size = usize::from_str_radix(digits, 16).ok()?;
         body = body.get(line_end.checked_add(2)?..)?;
         if size == 0 {
-            return Some(out);
+            // No trailer fields: the reply ends with the last chunk.
+            return (body == b"\r\n").then_some(out);
         }
         out.extend_from_slice(body.get(..size)?);
+        if body.get(size..size.checked_add(2)?)? != b"\r\n" {
+            return None;
+        }
         body = body.get(size.checked_add(2)?..)?;
     }
 }
@@ -978,62 +988,67 @@ eth0\t00000000\t0101A8C0\t0003\n";
         Ok(())
     }
 
-    // SECURITY PROBE (audit 16.12.2026): what `dechunk` and `parse_http` take and give back for
-    // non-standard chunked bodies. Prints the facts; a panic is caught and printed as well.
+    // The chunked body of a gateway's reply is read strictly: a size of hexadecimal digits only,
+    // CRLF after every chunk, and nothing after `0\r\n\r\n`. No input makes it panic.
     #[test]
-    fn sec_probe_dechunk_nonstandard_inputs() -> TestResult {
-        let big = format!("{:x}\r\nabc\r\n0\r\n\r\n", usize::MAX);
-        let near = format!("{:x}\r\nabc\r\n0\r\n\r\n", usize::MAX - 1);
+    fn chunked_body_is_read_strictly() -> TestResult {
         let filler = "a".repeat(100_000);
-        let large = format!("186a0\r\n{filler}\r\n0\r\n\r\n");
-        let cases: Vec<(&str, Vec<u8>)> = vec![
-            ("standard", b"3\r\nabc\r\n0\r\n\r\n".to_vec()),
-            ("plus_sign_+3", b"+3\r\nabc\r\n0\r\n\r\n".to_vec()),
-            ("plus_sign_+1f", [b"+1f\r\n".as_slice(), &[b'z'; 31], b"\r\n0\r\n\r\n"].concat()),
-            ("prefix_0x3", b"0x3\r\nabc\r\n0\r\n\r\n".to_vec()),
-            ("minus_-3", b"-3\r\nabc\r\n0\r\n\r\n".to_vec()),
-            ("spaces_around", b"  3  \r\nabc\r\n0\r\n\r\n".to_vec()),
-            ("tab_around", b"\t3\t\r\nabc\r\n0\r\n\r\n".to_vec()),
-            ("extension", b"3;name=value\r\nabc\r\n0\r\n\r\n".to_vec()),
-            ("extension_with_crlf_text", b"3;a=\"x\"\r\nabc\r\n0;last\r\n\r\n".to_vec()),
-            ("upper_hex_A", b"A\r\n0123456789\r\n0\r\n\r\n".to_vec()),
-            ("leading_zeros", b"0000000000000000000003\r\nabc\r\n0\r\n\r\n".to_vec()),
-            ("empty_size_line", b"\r\nabc\r\n0\r\n\r\n".to_vec()),
-            ("size_usize_max", big.into_bytes()),
-            ("size_usize_max_minus_1", near.into_bytes()),
-            ("size_over_usize", b"100000000000000000000\r\nabc\r\n0\r\n\r\n".to_vec()),
-            ("size_larger_than_body", b"ff\r\nabc\r\n0\r\n\r\n".to_vec()),
-            ("no_crlf_after_chunk_XX", b"3\r\nabcXX0\r\n\r\n".to_vec()),
-            ("no_crlf_after_chunk_glued", b"3\r\nabc0\r\n\r\n".to_vec()),
-            ("chunk_is_last_bytes", b"3\r\nabc".to_vec()),
-            ("chunk_then_one_byte", b"3\r\nabcX".to_vec()),
-            ("no_zero_chunk", b"3\r\nabc\r\n".to_vec()),
-            ("zero_chunk_without_final_crlf", b"3\r\nabc\r\n0\r\n".to_vec()),
-            ("bytes_after_zero_chunk", b"3\r\nabc\r\n0\r\n\r\nTRAILING GARBAGE".to_vec()),
-            ("bare_lf", b"3\nabc\n0\n\n".to_vec()),
-            ("empty", Vec::new()),
-            ("non_utf8_size", vec![0xff, b'\r', b'\n']),
-            ("one_chunk_100000", large.into_bytes()),
+        let taken: Vec<(&str, Vec<u8>, Vec<u8>)> = vec![
+            ("standard", b"3\r\nabc\r\n0\r\n\r\n".to_vec(), b"abc".to_vec()),
+            ("two chunks", b"4\r\nabcd\r\n3\r\nefg\r\n0\r\n\r\n".to_vec(), b"abcdefg".to_vec()),
+            ("extension", b"3;name=value\r\nabc\r\n0;last\r\n\r\n".to_vec(), b"abc".to_vec()),
+            ("padding after the size", b"3 \r\nabc\r\n0\r\n\r\n".to_vec(), b"abc".to_vec()),
+            ("padding before the extension", b"3 ;x=y\r\nabc\r\n0\r\n\r\n".to_vec(), b"abc".to_vec()),
+            ("upper and lower hexadecimal", b"A\r\n0123456789\r\na\r\n0123456789\r\n0\r\n\r\n".to_vec(), b"01234567890123456789".to_vec()),
+            ("leading zeros", b"0003\r\nabc\r\n000\r\n\r\n".to_vec(), b"abc".to_vec()),
+            ("empty body", b"0\r\n\r\n".to_vec(), Vec::new()),
+            ("chunk holding CRLF", b"5\r\na\r\nbc\r\n0\r\n\r\n".to_vec(), b"a\r\nbc".to_vec()),
+            ("large chunk", format!("186a0\r\n{filler}\r\n0\r\n\r\n").into_bytes(), filler.clone().into_bytes()),
         ];
-        for (name, input) in &cases {
-            let outcome = std::panic::catch_unwind(|| dechunk(input));
-            let shown = match outcome {
-                Err(_) => "PANIC".to_string(),
-                Ok(None) => "refused(None)".to_string(),
-                Ok(Some(out)) => format!("accepted len={} capacity={} body={:?}", out.len(), out.capacity(),
-                    String::from_utf8_lossy(out.get(..out.len().min(40)).unwrap_or_default())),
-            };
-            println!("PROBE dechunk case={name} input_len={} -> {shown}", input.len());
+        for (name, input, body) in &taken {
+            assert_eq!(dechunk(input).as_ref(), Some(body), "{name}");
+        }
+        let refused: Vec<(&str, Vec<u8>)> = vec![
+            ("plus sign", b"+3\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("plus sign, two digits", [b"+1f\r\n".as_slice(), &[b'z'; 31], b"\r\n0\r\n\r\n"].concat()),
+            ("0x prefix", b"0x3\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("minus sign", b"-3\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("spaces around the size", b"  3  \r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("space before the size", b" 3\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("tabs around the size", b"\t3\t\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("plus sign in the last chunk", b"3\r\nabc\r\n+0\r\n\r\n".to_vec()),
+            ("empty size line", b"\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("extension without a size", b";x=y\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("size of usize::MAX", format!("{:x}\r\nabc\r\n0\r\n\r\n", usize::MAX).into_bytes()),
+            ("size of usize::MAX - 1", format!("{:x}\r\nabc\r\n0\r\n\r\n", usize::MAX - 1).into_bytes()),
+            ("size over usize", b"100000000000000000000\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("size larger than the body", b"ff\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("two other bytes after a chunk", b"3\r\nabcXX0\r\n\r\n".to_vec()),
+            ("next size glued to a chunk", b"3\r\nabc0\r\n\r\n".to_vec()),
+            ("LF CR after a chunk", b"3\r\nabc\n\r0\r\n\r\n".to_vec()),
+            ("chunk is the last bytes", b"3\r\nabc".to_vec()),
+            ("chunk then one byte", b"3\r\nabcX".to_vec()),
+            ("no last chunk", b"3\r\nabc\r\n".to_vec()),
+            ("last chunk without the final CRLF", b"3\r\nabc\r\n0\r\n".to_vec()),
+            ("last chunk with half of the final CRLF", b"3\r\nabc\r\n0\r\n\r".to_vec()),
+            ("bytes after the last chunk", b"3\r\nabc\r\n0\r\n\r\nTRAILING GARBAGE".to_vec()),
+            ("a trailer field", b"3\r\nabc\r\n0\r\nX-Trailer: 1\r\n\r\n".to_vec()),
+            ("a second body after the last chunk", b"3\r\nabc\r\n0\r\n\r\n3\r\nxyz\r\n0\r\n\r\n".to_vec()),
+            ("bare LF", b"3\nabc\n0\n\n".to_vec()),
+            ("empty", Vec::new()),
+            ("size that is not UTF-8", vec![0xff, b'\r', b'\n']),
+        ];
+        for (name, input) in &refused {
+            let outcome = std::panic::catch_unwind(|| dechunk(input)).map_err(|_| format!("panic: {name}"))?;
+            assert_eq!(outcome, None, "{name}");
         }
         // through the caller: the reply as read from the socket
         let head = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
-        for (name, body) in [("plus_sign_+3", b"+3\r\nabc\r\n0\r\n\r\n".to_vec()), ("no_crlf_after_chunk_XX", b"3\r\nabcXX0\r\n\r\n".to_vec()),
-            ("no_zero_chunk", b"3\r\nabc\r\n".to_vec())] {
-            let reply = [head.clone(), body].concat();
-            println!("PROBE parse_http case={name} -> {:?}", parse_http(&reply).map_err(|e| e.kind()));
+        assert_eq!(parse_http(&[head.clone(), b"3\r\nabc\r\n0\r\n\r\n".to_vec()].concat()).checked()?, (200, "abc".into()));
+        for body in [b"+3\r\nabc\r\n0\r\n\r\n".to_vec(), b"3\r\nabcXX0\r\n\r\n".to_vec(), b"3\r\nabc\r\n".to_vec(),
+            b"3\r\nabc\r\n0\r\n\r\nmore".to_vec()] {
+            assert_eq!(parse_http(&[head.clone(), body].concat()).map_err(|e| e.kind()), Err(io::ErrorKind::InvalidData));
         }
-        println!("PROBE http reply_cap_before_parse MAX_HTTP={MAX_HTTP} bytes; local_peer(8.8.8.8)={} local_peer(192.168.1.1)={} local_peer(127.0.0.1)={}",
-            local_peer(IpAddr::V4(ip4("8.8.8.8")?)), local_peer(IpAddr::V4(ip4("192.168.1.1")?)), local_peer(IpAddr::V4(ip4("127.0.0.1")?)));
         Ok(())
     }
 }

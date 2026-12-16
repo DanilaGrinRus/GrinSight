@@ -40,7 +40,7 @@ impl Receipt {
     fn requested(p: &HostParams, file: &Path) -> Result<Option<Self>, HostFail> {
         let invalid = || bad_params("select a matching receipt type, height and file extensions");
         if let Some(path) = p.range_path.as_deref() {
-            if !extension(path, "gsrpoint") || !path.is_absolute() || path.parent() != file.parent()
+            if !extension(path, "gsrpoint") || !local_import_path(path) || path.parent() != file.parent()
                 || p.kernel_path.is_none() || p.expected_height.is_none()
             {
                 return Err(invalid());
@@ -122,7 +122,8 @@ impl PairFiles {
     }
 }
 
-// Validate both selections lexically before even querying their metadata.
+// Validate every path that comes from the window lexically, before even
+// querying its metadata: a local disk only, no share, no device and no `..`.
 // The chain checks the same boundary again when installing the pair.
 fn local_import_path(path: &Path) -> bool {
     use std::path::Component;
@@ -179,7 +180,7 @@ pub(super) fn file_start_disabled() -> HostFail {
 }
 
 fn selection(p: &HostParams) -> Result<(&Path, Option<&Path>), HostFail> {
-    let valid = |p: &Path| p.is_absolute() && p.is_file();
+    let valid = |p: &Path| local_import_path(p) && p.is_file();
     match (&p.file_path, &p.checkpoint_path, &p.proof_path) {
         (Some(file), None, None) if valid(file) => Ok((file, None)),
         (None, Some(point), Some(proof)) if valid(point) && valid(proof) && point != proof => {
@@ -189,6 +190,36 @@ fn selection(p: &HostParams) -> Result<(&Path, Option<&Path>), HostFail> {
             "select a checkpoint file or the separate checkpoint and proof files",
         )),
     }
+}
+
+fn preserved_destination(p: &HostParams) -> Result<&PathBuf, HostFail> {
+    p.file_path.as_ref().filter(|path| {
+        local_import_path(path) && path.extension().and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("gshp"))
+    }).ok_or_else(|| bad_params("select a .gshp destination"))
+}
+
+fn export_destination(p: &HostParams) -> Result<(&PathBuf, Option<Receipt>), HostFail> {
+    let file = p
+        .file_path
+        .as_ref()
+        .ok_or_else(|| bad_params("select a destination"))?;
+    if !local_import_path(file)
+        || file.file_name().is_none()
+        || p.checkpoint_path.is_some()
+        || p.proof_path.is_some()
+    {
+        return Err(bad_params("select a destination"));
+    }
+    let receipt = Receipt::requested(p, file)?;
+    if let Some(path) = &p.kernel_path {
+        if p.expected_height.is_none() || !local_import_path(path) || path == file
+            || path.file_name().is_none() || path.parent() != file.parent()
+        {
+            return Err(bad_params("choose two different files in the same directory"));
+        }
+    }
+    Ok((file, receipt))
 }
 
 impl Host {
@@ -216,10 +247,7 @@ impl Host {
 
     pub(super) fn export_preserved_checkpoint(&self, p: &HostParams) -> Result<Value, HostFail> {
         let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
-        let destination = p.file_path.as_ref().filter(|path| {
-            path.is_absolute() && path.extension().and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("gshp"))
-        }).ok_or_else(|| bad_params("select a .gshp destination"))?;
+        let destination = preserved_destination(p)?;
         let refused = || fail(-32033, "checkpoint_export_refused", "");
         let parent = destination.parent().ok_or_else(refused)?.canonicalize()
             .map_err(|_| refused())?;
@@ -369,25 +397,7 @@ impl Host {
         if self.runner.is_none() {
             return Err(fail(-32040, "locked", ""));
         }
-        let file = p
-            .file_path
-            .as_ref()
-            .ok_or_else(|| bad_params("select a destination"))?;
-        if !file.is_absolute()
-            || file.file_name().is_none()
-            || p.checkpoint_path.is_some()
-            || p.proof_path.is_some()
-        {
-            return Err(bad_params("select a destination"));
-        }
-        let receipt = Receipt::requested(p, file)?;
-        if let Some(path) = &p.kernel_path {
-            if p.expected_height.is_none() || !path.is_absolute() || path == file
-                || path.file_name().is_none() || path.parent() != file.parent()
-            {
-                return Err(bad_params("choose two different files in the same directory"));
-            }
-        }
+        let (file, receipt) = export_destination(p)?;
         let offered = self
             .checkpoint_live(json!({"action":"status"}))
             .map_err(|_| fail(-32033, "checkpoint_export_unavailable", ""))?;
@@ -661,49 +671,52 @@ mod receipt_tests {
         }
     }
 
-    // SECURITY PROBE (audit 16.12.2026): report-13 A5 / report-03 A6 - which checkpoint inputs take
-    // a UNC path or a path with `..`. The only UNC host used is the loopback address of this machine.
+    // Every checkpoint input that takes a path from the window refuses a share, a device
+    // namespace and `..` lexically, before anything is opened. The only UNC host an unfixed
+    // build would open here is the loopback address of this machine.
     #[cfg(windows)]
     #[test]
-    fn sec_probe_checkpoint_paths_unc_and_parent_dir() -> std::io::Result<()> {
+    fn checkpoint_inputs_refuse_shares_and_parent_dirs_without_opening_them() -> std::io::Result<()> {
         let dir = tempfile::tempdir()?;
         std::fs::create_dir(dir.path().join("sub"))?;
         let local = dir.path().join("point.gsz");
         std::fs::write(&local, b"abc")?;
-        std::fs::write(dir.path().join("point.gsk51"), b"defg")?;
-        let dotted = dir.path().join("sub").join("..").join("point.gsz");
-        let cases: Vec<(&str, PathBuf)> = vec![
-            ("local_drive", local.clone()),
-            ("local_with_parent_dir", dotted),
-            ("unc_loopback", PathBuf::from(r"\\127.0.0.1\C$\Windows\win.ini")),
-            ("unc_loopback_forward_slashes", PathBuf::from("//127.0.0.1/C$/Windows/win.ini")),
-            ("verbatim_unc_loopback", PathBuf::from(r"\\?\UNC\127.0.0.1\C$\Windows\win.ini")),
-            ("device_namespace", PathBuf::from(r"\\.\C:\Windows\win.ini")),
-            ("unc_name_only_never_opened", PathBuf::from(r"\\server\share\point.gsz")),
-        ];
-        for (name, path) in &cases {
-            let import_gate = local_import_path(path);
-            // `selection` (host.preview_checkpoint, host.install_waypoint) opens the path: skip the one foreign name
-            let selected = if *name == "unc_name_only_never_opened" { "not run (would contact a foreign host)".to_string() } else {
-                let p = HostParams { file_path: Some(path.clone()), ..Default::default() };
-                match selection(&p) { Ok((file, _)) => format!("ACCEPTED {}", file.display()), Err(e) => format!("refused:{}", e.kind) }
-            };
-            // the export gate of host.export_checkpoint: lexical only, nothing is opened
-            let gsz = path.with_extension("gsz");
-            let export = HostParams { expected_height: Some(100), expected_kind: Some("gspair51".into()),
-                kernel_path: Some(gsz.with_extension("gsk51")), range_path: Some(gsz.with_extension("gsrpoint")), ..Default::default() };
-            let requested = match Receipt::requested(&export, &gsz) { Ok(kind) => format!("ACCEPTED {kind:?}"), Err(e) => format!("refused:{}", e.kind) };
-            println!("PROBE checkpoint_path case={name} is_absolute={} local_import_path(import_zerorisk gate)={import_gate} selection(preview/install)={selected} Receipt::requested(export)={requested}",
-                path.is_absolute());
-        }
-        // import_zerorisk itself with the two kinds of path
-        for (name, m3, m51) in [
-            ("local_with_parent_dir", dir.path().join("sub").join("..").join("point.gsz"), dir.path().join("point.gsk51")),
-            ("local_drive", local.clone(), dir.path().join("point.gsk51")),
+        std::fs::write(dir.path().join("proof.gsz"), b"defg")?;
+        let single = |path: &Path| selection(&HostParams { file_path: Some(path.into()), ..Default::default() }).is_ok();
+        let export = |gsz: &Path| export_destination(&HostParams {
+            file_path: Some(gsz.into()), expected_height: Some(100), expected_kind: Some("gspair51".into()),
+            kernel_path: Some(gsz.with_extension("gsk51")), range_path: Some(gsz.with_extension("gsrpoint")),
+            ..Default::default() }).is_ok();
+        assert!(single(&local));
+        assert!(export(&local));
+        assert!(preserved_destination(&HostParams { file_path: Some(local.with_extension("gshp")), ..Default::default() }).is_ok());
+        for path in [
+            dir.path().join("sub").join("..").join("point.gsz"),
+            PathBuf::from(r"\\127.0.0.1\C$\Windows\win.ini"),
+            PathBuf::from("//127.0.0.1/C$/Windows/win.ini"),
+            PathBuf::from(r"\\?\UNC\127.0.0.1\C$\Windows\win.ini"),
+            PathBuf::from(r"\\.\C:\Windows\win.ini"),
+            PathBuf::from(r"\\server\share\point.gsz"),
         ] {
-            let p = HostParams { file_path: Some(m3), kernel_path: Some(m51), expected_kind: Some("gspair51".into()), ..Default::default() };
-            println!("PROBE checkpoint_path import_request case={name} -> {}", match import_request(&p) { Ok(_) => "accepted".to_string(), Err(e) => format!("refused:{}", e.kind) });
+            let name = path.display().to_string();
+            assert!(!single(&path), "preview and install took {name}");
+            let pair = HostParams { checkpoint_path: Some(local.clone()), proof_path: Some(path.clone()), ..Default::default() };
+            assert!(selection(&pair).is_err(), "preview and install took the proof {name}");
+            let gsz = path.with_extension("gsz");
+            assert!(!export(&gsz), "export took {name}");
+            assert!(preserved_destination(&HostParams { file_path: Some(path.with_extension("gshp")), ..Default::default() }).is_err(),
+                "the export of a kept point took {name}");
+            // each of the three export paths is checked on its own
+            for field in 0..2 {
+                let mut p = HostParams { file_path: Some(local.clone()), expected_height: Some(100),
+                    expected_kind: Some("gspair51".into()), kernel_path: Some(local.with_extension("gsk51")),
+                    range_path: Some(local.with_extension("gsrpoint")), ..Default::default() };
+                if field == 0 { p.kernel_path = Some(gsz.with_extension("gsk51")); } else { p.range_path = Some(gsz.with_extension("gsrpoint")); }
+                assert!(export_destination(&p).is_err(), "export took {name} as its path {field}");
+            }
         }
+        let proof = dir.path().join("proof.gsz");
+        assert!(selection(&HostParams { checkpoint_path: Some(local), proof_path: Some(proof), ..Default::default() }).is_ok());
         Ok(())
     }
 }

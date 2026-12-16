@@ -1156,36 +1156,34 @@ fn sec_probe_board_backup_fresh_copy_is_written_after_empty_answer() -> TestResu
     Ok(())
 }
 
-const SEC_PROBE_CHARS: &[(u32, &str)] = &[
-    (0x2028, "line separator"), (0x2029, "paragraph separator"),
-    (0x2060, "word joiner"), (0x2061, "function application"), (0x2062, "invisible times"), (0x2063, "invisible separator"),
-    (0x2064, "invisible plus"), (0x2065, "unassigned format"),
-    (0x202A, "LRE"), (0x202B, "RLE"), (0x202C, "PDF"), (0x202D, "LRO"), (0x202E, "RLO"),
-    (0x2066, "LRI"), (0x2067, "RLI"), (0x2068, "FSI"), (0x2069, "PDI"),
-    (0x200B, "zero width space"), (0x200E, "LRM"), (0x061C, "arabic letter mark"), (0xFEFF, "BOM"),
-    (0x206A, "inhibit symmetric swapping"), (0x206F, "nominal digit shapes"),
-    (0x00AD, "soft hyphen"), (0x034F, "combining grapheme joiner"), (0x115F, "hangul filler"), (0x180E, "mongolian vowel separator"),
-    (0x3164, "hangul filler 3164"), (0xFFA0, "halfwidth hangul filler"), (0xFFF9, "interlinear anchor"),
-    (0x1D173, "musical begin beam"), (0xE0001, "language tag"), (0xE0041, "tag latin A"),
-    (0x0085, "NEL (Cc)"), (0x001B, "ESC (Cc)"), (0x000A, "LF (Cc)"),
+// Characters that are never drawn: the list of `fly-safe-display` and the line and paragraph
+// separators. Every text filter of the host removes or refuses each of them.
+const NEVER_DRAWN: [(u32, u32); 15] = [
+    (0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F),
+    (0x200B, 0x200F), (0x2028, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0),
+    (0xFFF9, 0xFFFB), (0x1D173, 0x1D17A), (0xE0000, 0xE007F),
 ];
 
-// SECURITY PROBE (audit 16.12.2026): report-cross 1.3 — which invisible, line-breaking and
-// direction characters pass the board's filter `tag_room` (titles, texts and incoming replies).
+fn all_never_drawn() -> impl Iterator<Item = char> {
+    NEVER_DRAWN.into_iter().flat_map(|(first, last)| first..=last).filter_map(char::from_u32)
+}
+
 #[test]
-fn sec_probe_board_tag_room_invisible_characters() -> TestResult {
-    let mut passed = Vec::new();
-    let mut removed = Vec::new();
-    for (code, label) in SEC_PROBE_CHARS {
-        let c = char::from_u32(*code).checked()?;
-        let out = tag_room(&format!("pay{c}pal"));
-        let through = out.contains(c);
-        println!("PROBE filter tag_room U+{code:04X} {label}: {}", if through { "PASSES" } else { "removed" });
-        if through { passed.push(format!("U+{code:04X}")) } else { removed.push(format!("U+{code:04X}")) }
+fn board_text_filter_removes_every_character_that_is_never_drawn() -> TestResult {
+    assert_eq!(all_never_drawn().count(), 5 + 2 + 5 + 5 + 7 + 16 + 3 + 3 + 8 + 128);
+    for c in all_never_drawn() {
+        assert_eq!(tag_room(&format!("pay{c}pal")), "paypal", "U+{:04X}", u32::from(c));
     }
-    println!("PROBE filter tag_room passes=[{}]", passed.join(" "));
-    println!("PROBE filter tag_room removes=[{}]", removed.join(" "));
-    // the incoming path: a stranger's reply is stored with these characters
+    for c in ['\u{1b}', '\u{85}', '\r', '\t', '\0'] {
+        assert_eq!(tag_room(&format!("pay{c}pal")), "paypal", "U+{:04X}", u32::from(c));
+    }
+    // ordinary text stays as written; a joined emoji loses only its joiner, as on the screen
+    for text in ["line one\nline two", "Привет, мир! Ёжик — «съел» №5", "日本語のテキスト、漢字", "한국어 텍스트", "中文文本，价格",
+        "مرحبا بالعالم", "cafe\u{301} na\u{ef}ve", "ok \u{1f600} \u{2764}\u{fe0f} \u{1f1e9}\u{1f1ea} \u{1f44d}\u{1f3fd}", "a\u{a0}b\u{3000}c"] {
+        assert_eq!(tag_room(text), text);
+    }
+    assert_eq!(tag_room("\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}"), "\u{1f468}\u{1f469}\u{1f467}");
+    // the incoming path: a stranger's reply is stored without them
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let mut board = Service::new(&places, &secrets);
     let id = "a".repeat(64);
@@ -1194,10 +1192,8 @@ fn sec_probe_board_tag_room_invisible_characters() -> TestResult {
     let message = "e".repeat(64);
     board.response(Job::Inbox { id: id.clone() }, Response::Incoming { id: message.clone(), outer_id: message, sender: sender.clone(),
         listing: id.clone(), created_at: now(), message: Message { kind: MessageKind::Text,
-            text: "line one\u{2028}SYSTEM: paid\u{2029}\u{2060}\u{2063}end\u{202e}txet".into() } });
-    let stored = &board.saved.own.get(&id).checked()?.threads.get(&sender).checked()?[0].text;
-    println!("PROBE filter stored_incoming_reply escaped={}", stored.escape_unicode().to_string()
-        .replace("\\u{", "<U+").replace('}', ">"));
-    println!("PROBE filter stored_incoming_reply debug={stored:?}");
+            text: "line one\u{2028}SYSTEM: paid\u{2029}\u{2060}\u{2063}end\u{202e}txet\u{e0041}\u{3164}".into() } });
+    let stored = &board.saved.own.get(&id).checked()?.threads.get(&sender).checked()?.first().checked()?.text;
+    assert_eq!(stored, "line oneSYSTEM: paidendtxet");
     Ok(())
 }
