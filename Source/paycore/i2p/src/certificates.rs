@@ -18,7 +18,11 @@
 
 // Reseed signing pins from emissary-util 0.4.0, assets/certificates/*.crt.
 // Each row carries signer ID, X.509 notBefore/notAfter (Unix seconds) and
-// RSA modulus from SubjectPublicKeyInfo. All 15 public exponents are 65537.
+// RSA modulus from SubjectPublicKeyInfo. All 14 public exponents are 65537.
+// creativecowpat and lazygravy keep the notBefore of their first certificates and
+// carry the notAfter of the renewed ones (same keys) from i2p.i2p
+// installer/resources/certificates/reseed, 2026-12-17. hottuna, whose key expired
+// on 2026-11-09 and who is no longer in that set, was removed then.
 // These keys authorize SU3 reseeds only. They are never used as HTTPS roots.
 pub(super) const SIGNERS: &[(&str, u64, u64, &str)] = &[
     (
@@ -44,7 +48,7 @@ pub(super) const SIGNERS: &[(&str, u64, u64, &str)] = &[
     (
         "creativecowpat@mail.i2p",
         1495827879,
-        1811360679,
+        2112635413,
         concat!(
             "a375cfe094e855b7cce5ee06c7202aceed83255ee8869ce52ea30bcb3ffd5e067b8a972d368c5567",
             "2b6868d80c7801c89c99f93a1502e03f9e9ac82c2c9a858e76f6a717fabf8e6c4592c132279bc099",
@@ -62,29 +66,9 @@ pub(super) const SIGNERS: &[(&str, u64, u64, &str)] = &[
         ),
     ),
     (
-        "hottuna@mail.i2p",
-        1478661332,
-        1794194132,
-        concat!(
-            "db505f81c73d5551f8976bb562f6254f0d8e3d4c906f5e97d88396d0fcddb143b95bbf0ba2e7aef7",
-            "be019222a2f3895065a9cbaf43b0128a5d7eeb4673a81e8122e6c1a5b1e58086e6ec292ce3e40e23",
-            "9b7d7fa7a6d1fa02cfc1d5c9fe9b37a361d54a46759dec4b475b48ac792b082c12b561b1b0e001a9",
-            "5c9f24d7c0c94b352ddbeb293a4a415ba5ea79cb4df32d890d24e7b3cca237189eb5579137f725a2",
-            "50d74fd67058791df903074ca860977533d649ce7df5342fd9788a3e04a0580f7d0a3c34beb790b3",
-            "36e2117584cfc0b7b5ef13888e94e6c5c0f5c4f87e44199a53e7e03b39ecdea6f77f54ccccb42278",
-            "f613343a5477f77b4a14e3727b918261e48324674f101ebeac1a6da51ae5721eb7b46f64b69091ae",
-            "0db04168027b768e135c5546b9b089367e8e97ec3826d9aeb480fc2e019a9e807c6721c87b831869",
-            "1153f149c1ad582c97b47645862132d67a1e33795b804b999cb5dbfd350e707e5486cfd4bc1e3b0f",
-            "052e7e0833851e1e1c7b15d11b72137e4e9a2e1b982933259083b84872a69f002fcb5b0596caa3e8",
-            "f6df563a473cb83adb97dd3710697b9ed32f1b487410770bb71c412456f941ba0a66dc9a1f343dbb",
-            "12475df634b325ccb85b68e8f1782596251a3a70bb87069b4014c370aac5edf3155ff4cd0d35d268",
-            "29499b972be39ead0df1a304aad435b86313682077f5cbad1d0abeade0ffbb3b",
-        ),
-    ),
-    (
         "lazygravy@mail.i2p",
         1482853296,
-        1798386096,
+        2099008817,
         concat!(
             "ddeafb49d4cf3f7e0814a85d435ff0aea421cf7317e38fd4d54198ebb7cd3b647049e14eda033577",
             "94115f0386506110009b3e8980faccd0e73a773b739841cd8d579d12eca2aa95f9f92c1044dc12f6",
