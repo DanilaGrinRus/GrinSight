@@ -119,6 +119,9 @@ pub(crate) fn build(input: Publication<'_>, cancelled: &AtomicBool) -> Option<Ev
         }
         tags.push(vec!["status".into(), "sold".into()]);
     } else {
+        if tags.len().saturating_add(draft.photos.len()).saturating_add(1) > MAX_TAGS {
+            return None;
+        }
         for photo in &draft.photos {
             tags.push(vec!["image".into(), photo.url()]);
         }

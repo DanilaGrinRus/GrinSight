@@ -23,6 +23,14 @@ pub use places::{has_wallet_reference, location_tag, place_suggestions, valid_li
 
 pub const MAX_FRAME: usize = 256 * 1024;
 pub const MAX_EVENT: usize = 8 * 1024;
+
+/// Seven fixed tags plus nonce. Price, two place tags, the people marker
+/// and individual image URLs share the remaining eight slots with hashtags.
+pub fn hashtag_limit(price: bool, place: bool, people: bool, images: usize) -> usize {
+    8usize.saturating_sub(usize::from(price))
+        .saturating_sub(if place { 2 } else { 0 })
+        .saturating_sub(usize::from(people)).saturating_sub(images).min(5)
+}
 pub const MAX_LISTING_TEXT: usize = 2_000;
 pub const MAX_FEED: usize = 500;
 pub const PAGE_SIZE: usize = 16;

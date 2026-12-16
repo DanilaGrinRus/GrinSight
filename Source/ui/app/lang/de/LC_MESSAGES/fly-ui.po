@@ -5150,9 +5150,6 @@ msgstr "Eigene Hashtags"
 msgid "{} / {} characters"
 msgstr "{} / {} Zeichen"
 
-msgid "{} of 5"
-msgstr "{} von 5"
-
 msgid "Exchange service"
 msgstr "Börse"
 
@@ -10230,3 +10227,6 @@ msgstr "Keine passenden Anzeigen."
 
 msgid "Remove a bookmark to save another listing."
 msgstr "Entferne einen Eintrag aus der Merkliste, um einen neuen zu speichern."
+
+msgid "Remove extra hashtags to keep every photo."
+msgstr "Entferne überzählige Hashtags, um alle Fotos zu behalten."

@@ -1320,6 +1320,9 @@ fn tag_values(tags: &str) -> impl Iterator<Item = &str> {
 
 // The counter and every display column consume this same ordered model.
 pub(super) fn wire_board_rows(m: &Marketplace<'_>) {
+    m.on_hashtag_limit(|price, place, people, photos| {
+        fly_paycore_board_pipe::hashtag_limit(price, place, people, photos.max(0) as usize) as i32
+    });
     m.on_board_rows(|rows, search, place, category, people, others, saved, sort| {
         let search = search.trim().to_lowercase();
         let tag = location_tag(&place).unwrap_or_default();

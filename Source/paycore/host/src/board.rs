@@ -914,6 +914,11 @@ impl Service {
             None => true,
         };
         fields.remove("direct_confirmed");
+        let photo_count = if check_only {
+            fields.remove("photo_count").map(|n| n.as_u64().and_then(|n| usize::try_from(n).ok())
+                .filter(|n| *n <= fly_paycore_board_pipe::MAX_PHOTOS)
+                .ok_or_else(|| bad_params("photo_count"))).transpose()?.unwrap_or(0)
+        } else { 0 };
         let token = fields.remove("publication_token").map(|v| v.as_str()
             .filter(|s| !s.is_empty() && s.len() <= 80 && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
             .map(str::to_owned).ok_or_else(|| bad_params("publication_token"))).transpose()?;
@@ -924,7 +929,9 @@ impl Service {
         reference.extend(draft.location.as_deref());
         reference.extend(draft.photos.iter().map(|photo| photo.host.as_str()));
         if own_reference(bridge, &reference)? { return Err(module_error("board_private_reference")); }
-        if draft.title.chars().count() > 120 || draft.text.chars().count() > listing_body_limit(&locale) || draft.tags.len() > 5 {
+        let limit = fly_paycore_board_pipe::hashtag_limit(draft.price.is_some(), draft.location.is_some(),
+            draft.category == fly_paycore_board_pipe::Category::People, photo_count.max(draft.photos.len()));
+        if draft.title.chars().count() > 120 || draft.text.chars().count() > listing_body_limit(&locale) || draft.tags.len() > limit {
             return Err(bad_params("listing"));
         }
         // Run the same wallet-reference and capacity checks *before* the

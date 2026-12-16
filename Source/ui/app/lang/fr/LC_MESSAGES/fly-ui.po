@@ -5150,9 +5150,6 @@ msgstr "Vos hashtags"
 msgid "{} / {} characters"
 msgstr "{} / {} caractères"
 
-msgid "{} of 5"
-msgstr "{} sur 5"
-
 msgid "Exchange service"
 msgstr "Plateforme"
 
@@ -10230,3 +10227,6 @@ msgstr "Aucune annonce correspondante."
 
 msgid "Remove a bookmark to save another listing."
 msgstr "Retirez une annonce des favoris pour en ajouter une autre."
+
+msgid "Remove extra hashtags to keep every photo."
+msgstr "Retirez les mots-dièse en trop pour conserver toutes les photos."

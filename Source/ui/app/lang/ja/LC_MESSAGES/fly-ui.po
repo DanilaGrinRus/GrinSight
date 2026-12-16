@@ -5150,9 +5150,6 @@ msgstr "自分のハッシュタグ"
 msgid "{} / {} characters"
 msgstr "{} / {} 文字"
 
-msgid "{} of 5"
-msgstr "{} / 5"
-
 msgid "Exchange service"
 msgstr "取引所"
 
@@ -10230,3 +10227,6 @@ msgstr "条件に合う投稿はありません。"
 
 msgid "Remove a bookmark to save another listing."
 msgstr "新しく追加するには、先にお気に入りを1件削除してください。"
+
+msgid "Remove extra hashtags to keep every photo."
+msgstr "すべての写真を残すには余分なハッシュタグを削除してください。"

@@ -5150,9 +5150,6 @@ msgstr "自定义话题标签"
 msgid "{} / {} characters"
 msgstr "{} / {} 字符"
 
-msgid "{} of 5"
-msgstr "{} / 5"
-
 msgid "Exchange service"
 msgstr "交易所"
 
@@ -10230,3 +10227,6 @@ msgstr "没有符合筛选条件的公告。"
 
 msgid "Remove a bookmark to save another listing."
 msgstr "请先移除一条收藏再添加。"
+
+msgid "Remove extra hashtags to keep every photo."
+msgstr "请移除多余的话题标签以保留所有照片。"

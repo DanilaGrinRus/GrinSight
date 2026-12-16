@@ -21,6 +21,27 @@ async fn escaped_reply_is_checked_before_wrapping() {
 }
 
 #[test]
+fn photo_listing_fits_previous_tag_limit() -> Result<(), Box<dyn std::error::Error>> {
+    use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS};
+    let key = Keys::generate();
+    let mut ad = draft();
+    ad.photos = (0..MAX_PHOTOS).map(|i| Photo {
+        host: PHOTO_HOSTS[0].into(), sha256: format!("{i:064x}"),
+    }).collect();
+    let build = |draft: &Draft| listing::build(listing::Publication {
+        key: &key, identifier: "compat", coordinate: BOARD, draft, locale: "ru",
+        created_at: NOW, published_at: NOW, sold: false,
+    }, &AtomicBool::new(false));
+    assert_eq!(fly_paycore_board_pipe::hashtag_limit(true, true, false, MAX_PHOTOS), 0);
+    assert!(build(&ad).is_none());
+    ad.tags.clear();
+    let event = build(&ad).ok_or_else(err)?;
+    assert_eq!(event.tags.len(), 16);
+    assert_eq!(listing::read(&event, BOARD, NOW).ok_or_else(err)?.photos, ad.photos);
+    Ok(())
+}
+
+#[test]
 fn optional_place_accepts_empty_absent_and_filled_values() -> Result<(), Box<dyn std::error::Error>> {
     let key = Keys::generate();
     for place in [Some(""), None, Some("Berlin")] {
@@ -193,7 +214,7 @@ fn photos_keep_cover_and_disappear_on_withdrawal() -> Result<(), Box<dyn std::er
     use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS};
     let key = Keys::generate();
     let mut ad = draft();
-    ad.tags = (0..5).map(|n| format!("item{n}")).collect();
+    ad.tags.clear();
     ad.photos = (0..MAX_PHOTOS).rev().map(|i| Photo {
         host: PHOTO_HOSTS[0].into(), sha256: format!("{i:064x}"),
     }).collect();
@@ -202,7 +223,7 @@ fn photos_keep_cover_and_disappear_on_withdrawal() -> Result<(), Box<dyn std::er
         created_at: NOW, published_at: NOW, sold,
     }, &AtomicBool::new(false));
     let event = build(&ad, false).ok_or_else(err)?;
-    assert!(event.tags.len() > 16);
+    assert_eq!(event.tags.len(), 16);
     assert!(event.tags.len() <= usize::from(super::listing_tag_limit()));
     let view = listing::read(&event, BOARD, NOW).ok_or_else(err)?;
     assert_eq!(view.photos, ad.photos);

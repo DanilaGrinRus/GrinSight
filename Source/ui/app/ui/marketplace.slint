@@ -476,6 +476,7 @@ export global Marketplace {
     pure callback reply-fits(string) -> bool;
     pure callback reply-size(string) -> string;
     pure callback body-limit(string) -> int;
+    pure callback hashtag-limit(bool, bool, bool, int) -> int;
     callback board-action(string, string, bool);
     // 0.5.2B: new names of linked people, and the answer to one
     in-out property <[ContactUpdate]> contact-updates;
@@ -1614,7 +1615,9 @@ export component BoardCompose inherits Sheet {
     private property <string> tag-entry;
     private property <[string]> tag-items: Marketplace.tag-chips(root.tags);
     private property <string> place-tag: Marketplace.canonical-location(root.place);
-    private property <bool> tag-can-add: root.tag-items.length < 5 && Marketplace.canonical-tag(root.tag-entry) != "";
+    private property <int> tag-limit: Marketplace.hashtag-limit(!root.person && !root.negotiable,
+        root.place-tag != "", root.person, root.person ? 0 : Marketplace.post-photos.length);
+    private property <bool> tag-can-add: root.tag-items.length < root.tag-limit && Marketplace.canonical-tag(root.tag-entry) != "";
     private property <bool> notifications: true;
     private property <bool> editing: Marketplace.publish-state != "accepted" && Marketplace.publish-state != "working";
     private property <int> description-count: Marketplace.char-count(root.description);
@@ -1647,7 +1650,7 @@ export component BoardCompose inherits Sheet {
         && Marketplace.char-count(root.listing-title) <= 120
         && root.description-count > 0 && root.description-count <= root.description-limit
         && (root.person || root.negotiable || Marketplace.valid-price(root.price)) && (root.place == "" || root.place-tag != "")
-        && root.tag-entry == "" && (!(root.review || root.person) || !root.direct || root.confirmed));
+        && root.tag-items.length <= root.tag-limit && root.tag-entry == "" && (!(root.review || root.person) || !root.direct || root.confirmed));
     footer-action => {
         if root.uploading { Marketplace.photo-action("stop", 0); return; }
         if !root.person && !root.review {
@@ -1778,7 +1781,10 @@ export component BoardCompose inherits Sheet {
             if root.person: MarketText { text: @tr("Your contact is found by #grinsight, and by the hashtags you add: a city, what you do."); color: Theme.muted; font-size: 12px; }
             HorizontalLayout {
                 MarketText { text: @tr("Your own hashtags"); color: Theme.muted; font-size: 12px; font-weight: 600; horizontal-stretch: 1; }
-                MarketText { text: @tr("{} of 5", root.tag-items.length); color: Theme.muted; font-size: 12px; horizontal-stretch: 0; }
+                MarketText { text: root.tag-items.length + " / " + root.tag-limit; color: Theme.muted; font-size: 12px; horizontal-stretch: 0; }
+            }
+            if root.tag-items.length > root.tag-limit: MarketText {
+                text: @tr("Remove extra hashtags to keep every photo."); color: Theme.warn;
             }
             if root.tag-items.length > 0: FilterChips {
                 for tag in root.tag-items: FilterChip {
@@ -1790,7 +1796,7 @@ export component BoardCompose inherits Sheet {
             HorizontalLayout {
                 spacing: 6px;
                 Field {
-                    hint: @tr("Add a hashtag"); text <=> root.tag-entry; enabled: root.tag-items.length < 5;
+                    hint: @tr("Add a hashtag"); text <=> root.tag-entry; enabled: root.tag-items.length < root.tag-limit || root.tag-entry != "";
                     input-height: 42px;
                     horizontal-stretch: 1; accepted => { root.save-tag(); }
                 }

@@ -232,7 +232,8 @@ pub(super) fn publish(app: &App, params: Value) {
     m.set_board_error("".into());
     m.set_photo_error("".into());
     m.set_photo_progress(1);
-    let check = params.clone();
+    let mut check = params.clone();
+    check["photo_count"] = json!(count);
     spawn(
         app,
         move || c.call("host.board.check_listing", check, QUICK),

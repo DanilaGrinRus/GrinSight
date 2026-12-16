@@ -5150,9 +5150,6 @@ msgstr "내 해시태그"
 msgid "{} / {} characters"
 msgstr "{} / {}자"
 
-msgid "{} of 5"
-msgstr "5개 중 {}개"
-
 msgid "Exchange service"
 msgstr "거래소"
 
@@ -10230,3 +10227,6 @@ msgstr "조건에 맞는 게시물이 없습니다."
 
 msgid "Remove a bookmark to save another listing."
 msgstr "새 게시물을 저장하려면 즐겨찾기 하나를 삭제하세요."
+
+msgid "Remove extra hashtags to keep every photo."
+msgstr "모든 사진을 유지하려면 초과한 해시태그를 지우세요."

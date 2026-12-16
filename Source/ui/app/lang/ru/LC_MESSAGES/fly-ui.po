@@ -2349,9 +2349,6 @@ msgstr "Свои хештеги"
 msgid "{} / {} characters"
 msgstr "{} / {} знаков"
 
-msgid "{} of 5"
-msgstr "{} из 5"
-
 msgid "Exchange service"
 msgstr "Биржа"
 
@@ -5605,3 +5602,6 @@ msgstr "По этим фильтрам ничего не найдено."
 
 msgid "Remove a bookmark to save another listing."
 msgstr "В избранном уже 100 объявлений. Уберите одно, чтобы добавить новое."
+
+msgid "Remove extra hashtags to keep every photo."
+msgstr "Уберите лишние метки, чтобы сохранить все фотографии."
