@@ -1854,28 +1854,30 @@ fn sec_probe_requests_without_expiry_fill_the_reply_store_for_good() -> TestResu
     Ok(())
 }
 
-// SECURITY PROBE (audit 16.12.2026): a delivery window longer than the week
-// the sealing code allows. Does the mailbox start, and what do sealing and
-// replying answer afterwards?
+// A delivery window longer than the week the sealing code allows is refused
+// when the mailbox starts, in words; it is not left to fail every sealing
+// later. A week exactly starts, seals and replies.
 #[test]
-fn sec_probe_delivery_window_over_a_week_starts_and_then_cannot_seal() -> TestResult {
+fn a_delivery_window_over_a_week_is_refused_at_start() -> TestResult {
     let relay = Relay::start()?;
     let (alice, bob) = (Keys::generate(), Keys::generate());
     for secs in [7 * 86_400u64, 7 * 86_400 + 1, 30 * 86_400] {
-        let (da, db) = (Temp::new("sec-probe-window-a")?, Temp::new("sec-probe-window-b")?);
+        let (da, db) = (Temp::new("window-a")?, Temp::new("window-b")?);
         let long = Timing { delivery_window: Duration::from_secs(secs), ..timing() };
-        let started = mailbox(&bob, &[&alice], &relay.url, &db, long);
-        println!("PROBE window {secs}s: mailbox starts = {}", started.is_ok());
-        let Ok(mut b) = started else { continue };
-        let to_alice = alice.public_key().to_bytes();
-        println!("PROBE window {secs}s: seal payment -> {:?}", b.seal(&to_alice, S1).map(|_| "sealed"));
+        let started = NostrMailbox::new(bob.clone(), &[alice.public_key().to_bytes()], Loopback::one(&relay.url),
+            ReplyStore::open(&db.0, [9; 32]).checked()?, long);
+        if secs > 7 * 86_400 {
+            assert_eq!(started.err().as_deref(), Some("the delivery window is longer than a week"), "{secs}s");
+            continue;
+        }
+        let mut b = started.checked()?;
+        assert!(b.seal(&alice.public_key().to_bytes(), S1).is_ok(), "{secs}s");
         // an incoming request from a normally configured contact, then the reply
         let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
         let request = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
         assert_eq!(a.publish(&request), Published::Accepted);
-        let got = sec_probe_wait_for(&mut b, &request.event_id);
-        println!("PROBE window {secs}s: request received = {}; reply -> {:?}; problem = {:?}; reply files = {}",
-            got.is_some(), b.reply(&request.event_id, S2), b.problem(), sec_probe_reply_files(&db)?);
+        assert!(sec_probe_wait_for(&mut b, &request.event_id).is_some(), "{secs}s");
+        assert_eq!((b.reply(&request.event_id, S2), b.problem()), (Published::Accepted, None), "{secs}s");
     }
     Ok(())
 }

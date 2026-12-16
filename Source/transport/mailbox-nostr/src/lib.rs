@@ -361,6 +361,10 @@ impl<C: Connector> NostrMailbox<C> {
         {
             return Err("timing is not usable".into());
         }
+        // sealing refuses a longer window every time; say so once, here
+        if timing.delivery_window.as_secs() > fly_nostr::nostr::contact_session::MAX_DELIVERY_TTL {
+            return Err("the delivery window is longer than a week".into());
+        }
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()

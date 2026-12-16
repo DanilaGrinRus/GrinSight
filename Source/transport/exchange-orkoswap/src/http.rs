@@ -578,6 +578,8 @@ fn chunks(mut raw: &[u8]) -> Result<Zeroizing<Vec<u8>>, Failure> {
         let count = text
             .split(';')
             .next()
+            // RFC 9112 7.1: chunk-size = 1*HEXDIG; `from_str_radix` alone also takes a leading '+'
+            .filter(|number| number.bytes().all(|byte| byte.is_ascii_hexdigit()))
             .and_then(|number| usize::from_str_radix(number, 16).ok())
             .ok_or(Failure::InvalidResponse)?;
         raw = raw

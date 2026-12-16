@@ -1093,57 +1093,56 @@ async fn live_direct_route_reads_the_public_markets() -> io::Result<()> {
     Ok(())
 }
 
-// SECURITY PROBE (audit 16.12.2026): which chunk-size lines the chunked-body
-// parser (`http::chunks`, reached through `http::decode`) accepts. RFC 9112
-// 7.1: chunk-size = 1*HEXDIG, no sign, no prefix, no surrounding blanks.
+// Which chunk-size lines the chunked-body parser (`http::chunks`, reached
+// through `http::decode`) accepts. RFC 9112 7.1: chunk-size = 1*HEXDIG, no
+// sign, no prefix, no surrounding blanks.
 #[test]
-fn sec_probe_chunk_size_forms() {
+fn chunk_size_is_hex_digits_only() {
     let now = SystemTime::now();
     let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n";
-    let show = |name: &str, tail: Vec<u8>| {
+    let show = |name: &str, tail: Vec<u8>, accepted: bool| {
         let mut wire = head.as_bytes().to_vec();
         wire.extend_from_slice(&tail);
-        let text = match http::decode(&wire, true, now) {
-            Ok(reply) => format!("ACCEPTED body_len={}", reply.body.len()),
-            Err(failure) => format!("REFUSED {failure:?}"),
-        };
-        println!("PROBE chunk {name}: {text}");
-        text
+        let result = http::decode(&wire, true, now);
+        assert_eq!(result.is_ok(), accepted, "chunk {name}");
+        if let Err(failure) = result {
+            assert_eq!(failure, Failure::InvalidResponse, "chunk {name}");
+        }
     };
     let payload = "x".repeat(0x1f);
     let sized = |size: &str| format!("{size}\r\n{payload}\r\n0\r\n\r\n").into_bytes();
-    for (name, size) in [
-        ("plain '1f'", "1f"),
-        ("upper '1F'", "1F"),
-        ("plus '+1f'", "+1f"),
-        ("prefix '0x1f'", "0x1f"),
-        ("blanks ' 1f '", " 1f "),
-        ("trailing blank '1f '", "1f "),
-        ("tab before ext '1f\\t;x'", "1f\t;x"),
-        ("extension '1F;ext'", "1F;ext"),
-        ("extension with value '1f;a=b;c=\"d\"'", "1f;a=b;c=\"d\""),
-        ("leading zeros '000000000000000000001f'", "000000000000000000001f"),
-        ("negative '-1f'", "-1f"),
-        ("empty ''", ""),
-        ("only extension ';ext'", ";ext"),
-        ("underscore '1_f'", "1_f"),
+    for (name, size, accepted) in [
+        ("plain '1f'", "1f", true),
+        ("upper '1F'", "1F", true),
+        ("plus '+1f'", "+1f", false),
+        ("prefix '0x1f'", "0x1f", false),
+        ("blanks ' 1f '", " 1f ", false),
+        ("trailing blank '1f '", "1f ", false),
+        ("tab before ext '1f\\t;x'", "1f\t;x", false),
+        ("extension '1F;ext'", "1F;ext", true),
+        ("extension with value '1f;a=b;c=\"d\"'", "1f;a=b;c=\"d\"", true),
+        ("leading zeros '000000000000000000001f'", "000000000000000000001f", true),
+        ("negative '-1f'", "-1f", false),
+        ("empty ''", "", false),
+        ("only extension ';ext'", ";ext", false),
+        ("underscore '1_f'", "1_f", false),
     ] {
-        show(name, sized(size));
+        show(name, sized(size), accepted);
     }
-    show("last chunk '+0'", b"2\r\n{}\r\n+0\r\n\r\n".to_vec());
-    show("last chunk '-0'", b"2\r\n{}\r\n-0\r\n\r\n".to_vec());
-    show("last chunk '0;ext'", b"2\r\n{}\r\n0;ext\r\n\r\n".to_vec());
-    show("last chunk '000'", b"2\r\n{}\r\n000\r\n\r\n".to_vec());
-    show("huge 'ffffffffffffffff'", b"ffffffffffffffff\r\n{}\r\n0\r\n\r\n".to_vec());
-    show("overflow '1ffffffffffffffff'", b"1ffffffffffffffff\r\n{}\r\n0\r\n\r\n".to_vec());
-    show("size larger than data '5' + 2 bytes", b"5\r\n{}\r\n0\r\n\r\n".to_vec());
-    show("no CRLF after chunk data", b"2\r\n{}0\r\n\r\n".to_vec());
-    show("LF only after chunk data", b"2\r\n{}\n0\r\n\r\n".to_vec());
-    show("LF only after size", b"2\n{}\r\n0\r\n\r\n".to_vec());
-    show("no final CRLF", b"2\r\n{}\r\n0\r\n".to_vec());
-    show("trailer field after last chunk", b"2\r\n{}\r\n0\r\nX-T: 1\r\n\r\n".to_vec());
-    show("bytes after the end", b"2\r\n{}\r\n0\r\n\r\nHTTP/1.1 200 OK\r\n".to_vec());
-    show("missing last chunk (cut off)", b"2\r\n{}\r\n".to_vec());
+    show("last chunk '+0'", b"2\r\n{}\r\n+0\r\n\r\n".to_vec(), false);
+    show("last chunk '-0'", b"2\r\n{}\r\n-0\r\n\r\n".to_vec(), false);
+    show("last chunk '0;ext'", b"2\r\n{}\r\n0;ext\r\n\r\n".to_vec(), true);
+    show("last chunk '000'", b"2\r\n{}\r\n000\r\n\r\n".to_vec(), true);
+    show("huge 'ffffffffffffffff'", b"ffffffffffffffff\r\n{}\r\n0\r\n\r\n".to_vec(), false);
+    show("overflow '1ffffffffffffffff'", b"1ffffffffffffffff\r\n{}\r\n0\r\n\r\n".to_vec(), false);
+    show("size larger than data '5' + 2 bytes", b"5\r\n{}\r\n0\r\n\r\n".to_vec(), false);
+    show("no CRLF after chunk data", b"2\r\n{}0\r\n\r\n".to_vec(), false);
+    show("LF only after chunk data", b"2\r\n{}\n0\r\n\r\n".to_vec(), false);
+    show("LF only after size", b"2\n{}\r\n0\r\n\r\n".to_vec(), false);
+    show("no final CRLF", b"2\r\n{}\r\n0\r\n".to_vec(), false);
+    show("trailer field after last chunk", b"2\r\n{}\r\n0\r\nX-T: 1\r\n\r\n".to_vec(), false);
+    show("bytes after the end", b"2\r\n{}\r\n0\r\n\r\nHTTP/1.1 200 OK\r\n".to_vec(), false);
+    show("missing last chunk (cut off)", b"2\r\n{}\r\n".to_vec(), false);
     // body limit: 512 KiB exactly and one byte more, in 64 KiB chunks
     let big = |total: usize| {
         let mut tail = Vec::new();
@@ -1158,18 +1157,18 @@ fn sec_probe_chunk_size_forms() {
         tail.extend_from_slice(b"0\r\n\r\n");
         tail
     };
-    show("body 512 KiB", big(512 * 1024));
-    show("body 512 KiB + 1", big(512 * 1024 + 1));
+    show("body 512 KiB", big(512 * 1024), true);
+    show("body 512 KiB + 1", big(512 * 1024 + 1), false);
     // size line longer than the 128-byte search window
     let long_ext = format!("2;{}\r\n{{}}\r\n0\r\n\r\n", "e".repeat(200));
-    show("extension 200 bytes long", long_ext.into_bytes());
+    show("extension 200 bytes long", long_ext.into_bytes(), false);
     // many one-byte chunks
     let mut tiny = Vec::new();
     for _ in 0..50_000 {
         tiny.extend_from_slice(b"1\r\nx\r\n");
     }
     tiny.extend_from_slice(b"0\r\n\r\n");
-    show("50000 one-byte chunks", tiny);
+    show("50000 one-byte chunks", tiny, true);
 }
 
 // SECURITY PROBE (audit 16.12.2026): how a plain 4xx refusal of the exchange
