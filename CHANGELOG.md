@@ -10,6 +10,18 @@ Links point to the original tags, commits and changes between versions. Counts i
 
 [Что изменится после 0.5.4](Documents/RELEASE-0.5.4A.md#ru) · [Candidate changes](Documents/RELEASE-0.5.4A.md#en)
 
+**При обновлении.** Если раньше вы скрыли историю, старые записи снова станут видны. Скрыть их можно заново для каждого кошелька. История платежей сохраняется.
+
+**Перед импортом M5.1.** Ручной импорт пары файлов заголовков и истории дерева ядер (.gsz и .gsk51) необратим для этого профиля. После активации кошелёк не вернётся к M5 при ошибке. Сохраните оба исходных файла вместе для восстановления. Для обычного обновления импорт не требуется.
+
+При поиске монет кошелёк сверяет найденный выход с ключами. Случайное совпадение у чужого выхода больше не прерывает поиск. Для прямого маршрута вернулось предупреждение о передаче IP с возможностью отмены. Обновление сверки вершины начинается заранее, пока действует предыдущий результат.
+
+**On upgrade.** Entries you previously hid will be visible again. You can hide them again for each wallet. Your payment history is preserved.
+
+**Before importing M5.1.** Manually importing the pair of header and kernel tree history files (.gsz and .gsk51) is irreversible for that profile. Once activated, the wallet cannot fall back to M5 on an error. Keep both original files together for recovery. A regular upgrade needs no import.
+
+The wallet checks candidate outputs against its keys. An accidental match on someone else’s output no longer interrupts discovery. You can cancel before enabling a direct connection that discloses your IP. The wallet starts the next tip check while the previous result is still valid.
+
 ## 0.5.4 · Центр связи и диагностика
 
 Центр связи показывает маршруты, мосты, реле и пиры. В деталях платежа виден текущий этап. Обновлены режим конфиденциальности и главный экран.
