@@ -60,6 +60,8 @@ if (($code -eq 0) -and (Test-Path -LiteralPath $program)) {
     $summary += "live host test exit=$code seconds=$secs"
 } else {
     $summary += "live host test not run: the transport program was not built"
+    # built without an error but not there: still a failure for the caller
+    if ($code -eq 0) { $code = 1 }
 }
 $results = Select-String -Path $log -Pattern '^test result:|transport ready in|^identity created|^payment sealed|^publication to a relay|^locked in|the transport is down' | ForEach-Object { $_.Line }
 $failed = Select-String -Path $log -Pattern '^test .* FAILED$' | ForEach-Object { $_.Line }
@@ -72,3 +74,5 @@ $errors | ForEach-Object { Say $_ }
 Say "finished $(Get-Date -Format s)"
 Write-Host ""
 Write-Host "Log: $log"
+# the caller gets the result: of the test, or of the step that kept it from running
+exit $code

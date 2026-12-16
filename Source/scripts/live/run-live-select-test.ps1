@@ -63,6 +63,7 @@ if ($code -ne 0 -or -not (Test-Path $exe)) {
     exit 1
 }
 $summary = @()
+$worst = 0
 $nets = if ($Network -eq 'both') { @('test', 'main') } else { @($Network) }
 foreach ($net in $nets) {
     $data = Join-Path $env:CARGO_TARGET_DIR "live-headers\$net"
@@ -73,6 +74,7 @@ foreach ($net in $nets) {
     $started = Get-Date
     & $exe @arguments 2>&1 | ForEach-Object { Say "$_" }
     $code = $LASTEXITCODE
+    if ($code -ne 0 -and $worst -eq 0) { $worst = $code }
     $secs = [int]((Get-Date) - $started).TotalSeconds
     Say "exit=$code seconds=$secs"
     $file = Join-Path $data 'tips.state'
@@ -87,3 +89,5 @@ $lines | ForEach-Object { Say $_ }
 Say "finished $(Get-Date -Format s)"
 Write-Host ""
 Write-Host "Log: $log"
+# the caller gets the first failed run of a network; 0 only when every run passed
+exit $worst
