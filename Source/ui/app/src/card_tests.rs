@@ -32,9 +32,7 @@ impl Screen {
 
     fn open(&self, width: u16) -> Result<App, Box<dyn std::error::Error>> {
         let app = App::new()?;
-        // these checks are of the card layout of the older themes; Прибор
-        // moves the connection card into a window (instrument_tests)
-        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
         app.set_page(1);
         app.set_live(true);
         app.set_address_full(ADDRESS.into());
@@ -874,6 +872,8 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
     for width in [900, 360] {
         for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
             let app = screen.open(width)?;
+            // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+            app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
             crate::set_language(&app, lang);
             app.global::<Glaux>().set_available(true);
             app.set_active_problems(12);
@@ -917,6 +917,8 @@ fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn s
     let screen = Screen::new()?;
     for width in [1280, 360] {
         let app = screen.open(width)?;
+        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
             crate::set_language(&app, lang);
             screen.paint(width);
@@ -963,6 +965,8 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
     let screen = Screen::new()?;
     for (width, page) in [(1280, 1), (360, 4)] {
         let app = screen.open(width)?;
+        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         crate::set_language(&app, "en");
         app.set_page(page);
         app.set_chat_name("Boris".into());
@@ -1318,6 +1322,8 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     let screen = Screen::new()?;
     let width = 1280;
     let app = screen.open(width)?;
+    // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
     crate::set_language(&app, "en");
     app.set_contacts(crate::model(["Ana", "Boris", "Chris"].into_iter().map(|name| crate::ui::Contact {
         name: name.into(),
@@ -1425,6 +1431,8 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
     let screen = Screen::new()?;
     for width in [1280, 2240] {
         let app = screen.open(width)?;
+        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         crate::set_language(&app, "ru");
         app.set_storage_shared(true);
         app.set_short_password(true);
@@ -1492,6 +1500,8 @@ fn history_tabs_filter_without_changing_payment_actions() -> Result<(), Box<dyn 
         (1280, "OpsPage::wide-operation"),
     ] {
         let app = screen.open(width)?;
+        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         crate::set_language(&app, "en");
         app.set_op_contacts(crate::model(vec!["Harley".into(), "Mira".into()]));
         let operations = [
@@ -1657,6 +1667,8 @@ fn desktop_overview_stays_in_place_across_sync_and_balance_changes() -> Result<(
     let screen = Screen::new()?;
     for width in [1140, 1280] {
         let app = screen.open(width)?;
+        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         crate::set_language(&app, "ru");
         app.set_verified_good(false);
         app.set_balance("0.00".into());
@@ -1713,6 +1725,8 @@ fn desktop_shows_every_sync_stage_without_inner_scrolling() -> Result<(), Box<dy
     let screen = Screen::new()?;
     for width in [980, 1140, 1280] {
         let app = screen.open(width)?;
+        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         crate::set_language(&app, "en");
         app.set_verified_good(false);
         app.set_verified_chip("SEARCHING".into());
@@ -2771,6 +2785,72 @@ fn all_payments_open_the_filtered_record_and_its_identifiers() -> Result<(), Box
     Ok(())
 }
 
+/// Audit 30 A1: under a filter of the journal each day is named over its
+/// first line that is seen, so that no payment stands under another day.
+#[test]
+fn the_journal_names_the_day_of_every_line_left_by_a_filter() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "card_tests::the_journal_names_the_day_of_every_line_left_by_a_filter",
+    )? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [360, 1280] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+        crate::live::wire_qr(&app);
+        let line = |who: &str, amount: &str, incoming: bool, day: &str, contact: &str, cancelled: bool| crate::ui::OpLine {
+            who: who.into(), amount: amount.into(), incoming, day: day.into(), contact: contact.into(), cancelled,
+            ..Default::default()
+        };
+        // the newest on top, as the wallet lists them
+        app.set_all_ops(crate::model(vec![
+            line("Ana", "−1", false, "Today", "Ana", false),
+            line("Found output", "+2", true, "Today", "", false),
+            line("Bo", "−3", false, "Yesterday", "Bo", true),
+            line("Ana", "−4", false, "Yesterday", "Ana", false),
+            line("Found output", "+5", true, "Yesterday", "", false),
+            line("Bo", "+6", true, "9 December", "Bo", false),
+        ]));
+        app.set_op_contacts(crate::model(vec!["Ana".into(), "Bo".into()]));
+        app.set_page(5);
+        screen.paint(width);
+        // the days over the lines, from the top: each day once, over a line of its own
+        let days = |app: &App| -> Vec<(String, String)> {
+            let top = |label: &str| ElementHandle::find_by_accessible_label(app, label)
+                .map(|e| e.absolute_position().y).fold(f32::NAN, f32::min);
+            let mut heads: Vec<(f32, String)> = ["Today", "Yesterday", "9 December"].iter()
+                .flat_map(|day| ElementHandle::find_by_accessible_label(app, day).map(|e| (e.absolute_position().y, (*day).to_owned())).collect::<Vec<_>>())
+                .collect();
+            heads.sort_by(|a, b| a.0.total_cmp(&b.0));
+            // the first payment drawn under each head
+            let rows = ["Ana −1", "Found output +2", "Bo −3", "Ana −4", "Found output +5", "Bo +6"];
+            heads.into_iter().map(|(y, day)| {
+                let under = rows.iter().map(|row| (top(row), *row)).filter(|(at, _)| *at > y)
+                    .min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, row)| row.to_owned()).unwrap_or_default();
+                (day, under)
+            }).collect()
+        };
+        let pairs = |list: &[(&str, &str)]| list.iter().map(|(a, b)| ((*a).to_owned(), (*b).to_owned())).collect::<Vec<_>>();
+        assert_eq!(days(&app), pairs(&[("Today", "Ana −1"), ("Yesterday", "Bo −3"), ("9 December", "Bo +6")]), "all, {width}px");
+        button(&app, "Incoming")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(days(&app), pairs(&[("Today", "Found output +2"), ("Yesterday", "Found output +5"), ("9 December", "Bo +6")]), "incoming, {width}px");
+        button(&app, "Outgoing")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(days(&app), pairs(&[("Today", "Ana −1"), ("Yesterday", "Bo −3")]), "outgoing, {width}px");
+        button(&app, "Canceled")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(days(&app), pairs(&[("Yesterday", "Bo −3")]), "cancelled, {width}px");
+        button(&app, "By contact")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(days(&app), pairs(&[("Today", "Ana −1"), ("Yesterday", "Ana −4")]), "by contact, {width}px");
+        app.hide()?;
+    }
+    Ok(())
+}
+
 #[test]
 fn instrument_columns_end_on_one_line() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::instrument_columns_end_on_one_line")? {
@@ -2815,6 +2895,8 @@ fn cancelling_a_contact_payment_asks_first() -> Result<(), Box<dyn std::error::E
     }
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
+    // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
     crate::set_language(&app, "en");
     let asked = Rc::new(RefCell::new(Vec::new()));
     let log = asked.clone();

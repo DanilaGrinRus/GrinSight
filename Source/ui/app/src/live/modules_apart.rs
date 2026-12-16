@@ -59,6 +59,9 @@ struct Last {
     thread_choices: ModelRc<SharedString>,
     messages: ModelRc<BoardMessage>,
     thread_has_older: bool,
+    waiting_count: i32,
+    waiting_full: bool,
+    next_request: SharedString,
     glaux_ready: bool,
     glaux_route: SharedString,
     glaux_format: SharedString,
@@ -217,6 +220,10 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, thread_choices, get_thread_choices, set_thread_choices);
     meet!(m, a, last, messages, get_messages, set_messages);
     meet!(m, a, last, thread_has_older, get_thread_has_older, set_thread_has_older);
+    // the queue of new conversations of an advertisement (audit 25 A1)
+    meet!(m, a, last, waiting_count, get_waiting_count, set_waiting_count);
+    meet!(m, a, last, waiting_full, get_waiting_full, set_waiting_full);
+    meet!(m, a, last, next_request, get_next_request, set_next_request);
     meet!(m, a, last, glaux_ready, get_glaux_ready, set_glaux_ready);
     meet!(m, a, last, glaux_route, get_glaux_route, set_glaux_route);
     meet!(m, a, last, glaux_format, get_glaux_format, set_glaux_format);
@@ -1536,6 +1543,52 @@ mod tests {
         assert!(apart().is_none());
         assert!(!m.get_apart_open() && !m.get_modules_open());
         assert_eq!(m.get_tab(), 0);
+        Ok(())
+    }
+
+    /// Audit 25 A1: the replies of the 51st person and later wait in a queue;
+    /// the board's own window shows the queue and opens its next
+    /// conversation, as the main window does.
+    #[test]
+    fn the_board_window_gets_the_queue_of_new_conversations() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::the_board_window_gets_the_queue_of_new_conversations")? {
+            return Ok(());
+        }
+        slint::platform::set_platform(Box::new(Windows))?;
+        let app = App::new()?;
+        wire(&app);
+        app.set_page(1);
+        let m = app.global::<Marketplace>();
+        m.set_board_available(true);
+        m.set_board_enabled(true);
+        m.invoke_open_apart();
+        slint::platform::update_timers_and_animations();
+        let window = apart().checked()?;
+        let a = window.global::<Marketplace>();
+        // what the wallet's answer about a conversation puts into the main window
+        m.set_thread_listing("advert".into());
+        m.set_waiting_count(3);
+        m.set_waiting_full(true);
+        m.set_next_request("next-reply".into());
+        sync();
+        assert_eq!((a.get_waiting_count(), a.get_waiting_full(), a.get_next_request().as_str()), (3, true, "next-reply"));
+        // «Open next conversation» in the window reaches the main window's handler with the same reply
+        let asked = Rc::new(RefCell::new(Vec::<(String, String)>::new()));
+        let heard = asked.clone();
+        let weak = app.as_weak();
+        m.on_thread_action(move |action, value, _| {
+            if let Some(app) = weak.upgrade() {
+                let known = app.global::<Marketplace>().get_next_request() == value;
+                heard.borrow_mut().push((action.to_string(), if known { value.to_string() } else { String::new() }));
+            }
+        });
+        a.invoke_thread_action("admit_thread".into(), a.get_next_request(), false);
+        assert_eq!(asked.borrow().as_slice(), [("admit_thread".to_owned(), "next-reply".to_owned())]);
+        // closing the conversation in the window empties the queue in both
+        a.invoke_close_thread();
+        sync();
+        assert_eq!((m.get_waiting_count(), m.get_waiting_full(), m.get_next_request().as_str()), (0, false, ""));
+        close_all();
         Ok(())
     }
 }

@@ -1737,15 +1737,15 @@ export component BoardThread inherits Sheet {
         }
     }
     if Marketplace.waiting-count > 0: Text {
-        text: (Settings.language == "ru" ? "Сообщений в очереди новых диалогов — " : "Messages waiting for a new conversation — ") + Marketplace.waiting-count;
+        text: @tr("Messages waiting for a new conversation — {}", Marketplace.waiting-count);
         color: Theme.text; wrap: word-wrap;
     }
     if Marketplace.waiting-full: Text {
-        text: Settings.language == "ru" ? "Очередь была заполнена. Часть ответов могла не сохраниться." : "The queue filled up. Some replies may not have been saved.";
+        text: @tr("The queue filled up. Some replies may not have been saved.");
         color: Theme.warn; wrap: word-wrap;
     }
     if Marketplace.next-request != "": Btn {
-        text: Settings.language == "ru" ? "Открыть следующий диалог" : "Open next conversation";
+        text: @tr("Open next conversation");
         enabled: !Marketplace.board-busy && Marketplace.thread-draft == "";
         clicked => { Marketplace.thread-action("admit_thread", Marketplace.next-request, false); }
     }

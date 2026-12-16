@@ -32,6 +32,25 @@ fn switching_board_conversation_clears_rows_and_restores_only_its_draft() -> Res
     Ok(())
 }
 
+/// Audit 25 A2: «Ask the relays again» and «Ask the board again» are
+/// switched off while the wallet is asked. A session that ends before the
+/// answer never gets it; the buttons come back with the next session.
+#[test]
+fn a_session_ended_during_a_question_gives_the_ask_again_buttons_back() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let m = app.global::<Marketplace>();
+    // what the two buttons set before they ask the wallet
+    m.set_relays_asked(true);
+    m.set_names_busy(true);
+    crate::live::end_session(Some(&app));
+    assert!(!m.get_relays_asked(), "«Ask the relays again» stays switched off");
+    assert!(!m.get_names_busy(), "«Ask the board again» stays switched off");
+    Ok(())
+}
+
 #[test]
 fn switching_wallets_clears_backup_logs_and_late_exports() -> Result<(), Box<dyn std::error::Error>> {
     use crate::live::{begin_export, end_session, finish_export, scoped_callback};

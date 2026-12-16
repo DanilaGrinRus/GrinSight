@@ -171,11 +171,12 @@ pub(super) fn wire_more(app: &App) {
         let Some(client) = client() else { return };
         app.set_chat_busy(true);
         app.set_chat_error(SharedString::new());
-        let to = key.clone();
+        let asked = chat::Asked::new(&key, &words);
         spawn(
             &app,
-            move || client.call("paycore.messages.send", json!({ "key": to, "text": words }), QUICK),
-            move |app, out| {
+            move || { let out = asked.send(&client); (asked, out) },
+            move |app, (asked, out)| {
+                asked.answered(&out);
                 note_command(app, crate::sync::Kind::MessageSend, &out);
                 if with(|f| f.chat.as_deref() == Some(key.as_str())) {
                     match &out {

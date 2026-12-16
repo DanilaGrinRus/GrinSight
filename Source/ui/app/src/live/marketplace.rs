@@ -973,6 +973,9 @@ pub(super) fn clear(app: &App) {
     m.set_board_direct_only(false);
     m.set_board_requesting(false);
     m.set_board_worker_busy(false);
+    // a question still on its way is not answered to this session: its buttons come back (audit 25 A2)
+    m.set_relays_asked(false);
+    m.set_names_busy(false);
     m.set_board_reason("".into());
     m.set_board_error("".into());
     m.set_publish_state("".into());

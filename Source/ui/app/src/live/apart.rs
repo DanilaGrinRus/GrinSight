@@ -263,27 +263,36 @@ fn choose(app: &App, id: &Arc<()>, key: &str) {
         return;
     }
     let Some(contact) = with(|f| f.contacts.iter().find(|c| c.key == key).cloned()) else { return };
+    // The list of windows is held only to look into it and to write into it:
+    // nothing of a window is called meanwhile (audit, report-cross).
+    let (existing, current) = OPEN.with(|o| {
+        let open = o.borrow();
+        (
+            open.iter().find(|w| w.key == key).map(|w| w.window.clone_strong()),
+            open.iter().find(|w| Arc::ptr_eq(&w.id, id)).map(|w| w.window.clone_strong()),
+        )
+    });
+    if let Some(existing) = existing {
+        let _ = existing.show();
+        return;
+    }
+    let Some(window) = current else { return };
+    // Let the existing message send finish before moving to another contact.
+    if window.get_busy() { return; }
     let changed = OPEN.with(|o| {
         let mut open = o.borrow_mut();
-        if let Some(existing) = open.iter().find(|w| w.key == key) {
-            let _ = existing.window.show();
-            return false;
-        }
         let Some(current) = open.iter_mut().find(|w| Arc::ptr_eq(&w.id, id)) else { return false };
-        // Let the existing message send finish before moving to another contact.
-        if current.window.get_busy() { return false; }
         // The same window can return to this contact before an older read completes.
         current.applied_read = current.issued_read;
-        current.window.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
         current.key = contact.key.clone();
-        current.window.set_lines(model(Vec::new()));
-        current.window.set_error(SharedString::new());
-        show_contact(app, &current.window, &contact);
         true
     });
-    if changed {
-        read(app);
-    }
+    if !changed { return; }
+    window.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
+    window.set_lines(model(Vec::new()));
+    window.set_error(SharedString::new());
+    show_contact(app, &window, &contact);
+    read(app);
 }
 
 fn forget_where(matches: impl Fn(&Open) -> bool) {
@@ -364,10 +373,12 @@ fn send(app: &App, window: &ChatWindow, key: String, words: String) {
     window.set_busy(true);
     window.set_error(SharedString::new());
     let target_window = window.as_weak();
+    let asked = super::chat::Asked::new(&key, &words);
     spawn(
         app,
-        move || client.call("paycore.messages.send", json!({ "key": key, "text": words }), QUICK),
-        move |app, out: Result<Value, CallError>| {
+        move || { let out = asked.send(&client); (asked, out) },
+        move |app, (asked, out): (super::chat::Asked, Result<Value, CallError>)| {
+            asked.answered(&out);
             super::note_command(app, crate::sync::Kind::MessageSend, &out);
             if let Some(window) = target_window.upgrade() {
                 match &out {

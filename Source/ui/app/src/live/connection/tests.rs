@@ -1027,3 +1027,69 @@ fn a_paused_direct_setup_requires_a_new_explicit_action_after_lock() -> TestResu
     assert!(!state.can_resume_direct_sync());
     Ok(())
 }
+
+/// Audit 24 A1: the first setup says «Checking the connection…» only while a
+/// check runs. A check stopped by a new status of the wallet, or one whose
+/// find is for an older status, ends the setup as «Cancel» does; it can be
+/// started again.
+#[cfg(feature = "layout-audit")]
+#[test]
+fn a_first_setup_that_lost_its_check_does_not_stay_checking() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let case = "live::connection::tests::a_first_setup_that_lost_its_check_does_not_stay_checking";
+    if !crate::package01_tests::in_layout_test_process(case)? { return Ok(()); }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    let running = || -> Result<_, Box<dyn std::error::Error>> {
+        let (send, mut state) = test_attempt(false, false, false);
+        state.unlocked = true;
+        state.setup = Some(SetupStage::Running);
+        state.status = HostStatus::read(&json!({
+            "way":"pending","asked":true,"network":"test","nostr_enabled":false,
+            "temporary_sync":false,"sync_over_tor":false,"revision":4
+        }));
+        state.check.as_mut().checked()?.kind = CheckKind::Setup;
+        Ok((send, state))
+    };
+    let now = || STATE.with(|state| {
+        let state = state.borrow();
+        (state.setup, state.check.is_some(), state.setup_interrupted)
+    });
+
+    // a new status of the wallet stops the check, as `update` does
+    let (_send, state) = running()?;
+    STATE.with(|cell| *cell.borrow_mut() = state);
+    cancel_checks();
+    tick_at(&app, Instant::now());
+    assert_eq!(now(), (Some(SetupStage::Failed), false, true), "the check was stopped under the setup");
+    assert!(STATE.with(|state| state.borrow().can_repeat_check()));
+
+    // the check finds a way, but the wallet's status is no longer the one it was made for
+    let (send, mut state) = running()?;
+    state.status.as_mut().checked()?.revision = Some(5);
+    STATE.with(|cell| *cell.borrow_mut() = state);
+    send.send(Ok(Evidence { node: true, mask: 0 })).map_err(|_| "the check is gone")?;
+    tick_at(&app, Instant::now());
+    assert_eq!(now(), (Some(SetupStage::Failed), false, true), "the find was for an older status");
+
+    // while a decision is on its way to the wallet, its answer ends the setup
+    let (_send, state) = running()?;
+    STATE.with(|cell| *cell.borrow_mut() = state);
+    cancel_checks();
+    app.global::<ConnectionCheck>().set_busy(true);
+    tick_at(&app, Instant::now());
+    assert_eq!(now().0, Some(SetupStage::Running));
+    app.global::<ConnectionCheck>().set_busy(false);
+    tick_at(&app, Instant::now());
+    assert_eq!(now().0, Some(SetupStage::Failed));
+
+    // a setup with its check running is left alone
+    let (_send, state) = running()?;
+    STATE.with(|cell| *cell.borrow_mut() = state);
+    tick_at(&app, Instant::now());
+    assert_eq!(now(), (Some(SetupStage::Running), true, false));
+    cancel_checks();
+    STATE.with(|cell| *cell.borrow_mut() = State::default());
+    Ok(())
+}

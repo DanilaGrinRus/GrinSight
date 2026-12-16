@@ -542,12 +542,78 @@ mod sec_probe {
         Ok(())
     }
 
-    // SECURITY PROBE (audit 16.12.2026), report-29 A1 and A2: the small
-    // window of a new wallet after «I wrote them down»: what «Show the words
-    // again» shows, and whether the two passwords are still in the window.
+    // Audit 16.12.2026, report-29 A1: «Show the words again» in the small
+    // window of a new wallet shows the words again: they are kept for the
+    // check of the three words anyway. The making of the wallet needs a
+    // wallet process, so `make` is a stand-in that hands the product's own
+    // `made` a process that ends at once; the rest is the product's.
+    #[test]
+    fn the_new_wallet_window_shows_its_words_again() -> Res {
+        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::the_new_wallet_window_shows_its_words_again")? {
+            return Ok(());
+        }
+        let stage = Stage::new()?;
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        app.set_page(1);
+        app.set_live(true);
+        more::wire_more(&app);
+        new_wallet::wire(&app);
+        app.show()?;
+        let new = app.global::<crate::ui::NewWallet>();
+        let words = words();
+        let line = words.join(" ");
+        let weak = app.as_weak();
+        let given = line.clone();
+        new.on_make(move |_, first, _, _, _| {
+            let Some(app) = weak.upgrade() else { return };
+            let Ok(program) = std::env::current_exe() else { return };
+            let Ok(host) = Host::spawn(&program, &["--exact".to_owned(), "no-such-test".to_owned()], Box::new(|_| {})) else { return };
+            new_wallet::made(&app, host, 9, Zeroizing::new(given.clone()), Zeroizing::new(first.to_string()), String::new());
+        });
+        new_wallet::open(&app);
+        stage.paint(1100, 760);
+        for label in ["Password", "The password again"] {
+            input(&app, label).ok_or("no password field")?.set_accessible_value("probe-pass-not-a-wallet");
+        }
+        stage.paint(1100, 760);
+        assert!(press(&app, "Make the wallet"));
+        stage.paint(1100, 760);
+        let on_screen = |app: &App| words.iter().filter(|w| drawn(app, w) > 0).count();
+        let rows = || slint::Model::row_count(&new.get_words());
+        assert_eq!((new.get_step(), rows(), on_screen(&app)), (1, 24, 24), "the words of the new wallet");
+        assert!(press(&app, "I wrote them down"));
+        stage.paint(1100, 760);
+        assert_eq!((new.get_step(), rows(), new.get_line().len(), on_screen(&app)), (2, 0, 0, 0), "the words left the window for the three questions");
+        // a word of the copy does not match: the owner looks at the words again
+        assert!(press(&app, "Show the words again"));
+        stage.paint(1100, 760);
+        assert_eq!((new.get_step(), rows(), on_screen(&app)), (1, 24, 24), "«Show the words again» shows an empty sheet");
+        assert!(drawn(&app, "I wrote them down") > 0);
+        assert!(press(&app, "Copy the words"));
+        assert_eq!(stage.clip(), line);
+        // and they leave again, the clipboard too
+        assert!(press(&app, "I wrote them down"));
+        stage.paint(1100, 760);
+        assert_eq!((new.get_step(), rows(), new.get_line().len(), on_screen(&app)), (2, 0, 0, 0));
+        assert_eq!(stage.clip(), " ");
+        // nothing is shown once the window let the wallet go
+        new_wallet::close(&app);
+        new.set_open(true);
+        new.set_step(2);
+        new.invoke_again();
+        assert_eq!((new.get_step(), rows(), new.get_line().len()), (2, 0, 0));
+        new_wallet::close(&app);
+        app.hide()?;
+        Ok(())
+    }
+
+    // SECURITY PROBE (audit 16.12.2026), report-29 A2: the small window of a
+    // new wallet after «I wrote them down»: whether the two passwords are
+    // still in the window. (A1, «Show the words again», is the test above.)
     // The making of the wallet itself needs a wallet process, so `make` is a
-    // stand-in that does what the product does on success (new_wallet.rs:
-    // 136-146); `written`, `copy-words` and `cancel` are the product's.
+    // stand-in that does what the product does on success;
+    // `written` and `cancel` are the product's.
     #[test]
     fn sec_probe_new_wallet_window_after_the_words() -> Res {
         if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::sec_probe_new_wallet_window_after_the_words")? {
@@ -599,14 +665,6 @@ mod sec_probe {
         say!(out, 
             "PROBE new wallet: «I wrote them down» ({written}): step={} words in the model={} line chars={}",
             new.get_step(), slint::Model::row_count(&new.get_words()), new.get_line().len()
-        );
-        let again = press(&app, "Show the words again");
-        stage.paint(1100, 760);
-        *stage.clipboard.borrow_mut() = "untouched".into();
-        let copied = press(&app, "Copy the words");
-        say!(out, 
-            "PROBE new wallet: «Show the words again» ({again}): step={} words in the model={} words drawn={} of 24; «I wrote them down» is offered again: {}; «Copy the words» ({copied}) leaves the clipboard = {:?}",
-            new.get_step(), slint::Model::row_count(&new.get_words()), on_screen(&app), drawn(&app, "I wrote them down") > 0, stage.clip()
         );
         // The passwords are private properties of the sheet. They are read
         // here the only way the window itself reads them: the form of step 0
@@ -697,16 +755,15 @@ mod sec_probe {
         Ok(())
     }
 
-    // SECURITY PROBE (audit 16.12.2026), report-30 A4: a chat message whose
-    // answer does not come within the wait (10 s): what the window says,
-    // whether the draft stays, and what the wallet process has carried out
-    // after the owner presses «Send» again.
+    // Audit 16.12.2026, report-30 A4: a chat message whose answer does not
+    // come within the wait (10 s) may still be sent by the wallet later. The
+    // owner presses «Send» again with the draft that stayed: the window first
+    // reads the conversation and does not send the same words a second time.
     #[test]
-    fn sec_probe_chat_message_sent_twice_after_a_late_answer() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::sec_probe_chat_message_sent_twice_after_a_late_answer")? {
+    fn a_message_not_answered_in_time_is_not_sent_twice() -> Res {
+        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_message_not_answered_in_time_is_not_sent_twice")? {
             return Ok(());
         }
-        let out = Out::new("probe-ui-chat.txt")?;
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -714,8 +771,20 @@ mod sec_probe {
         more::wire_more(&app);
         app.show()?;
         apply(&app, View { contacts_known: true, contacts: vec![rec("Alice", false)], npub: Some(KEY.into()), testnet: Some(false), ..Default::default() });
-        let (client, log) = fake_host(|_, method, _| match method {
-            "paycore.messages.send" => (Duration::ZERO, Ok(json!({ "sent": true }))),
+        // the wallet's conversation: what it sent, in its order
+        let sent = Arc::new(Mutex::new(Vec::<Value>::new()));
+        let kept = sent.clone();
+        let refuse = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let refused = refuse.clone();
+        let (client, log) = fake_host(move |_, method, params| match method {
+            "paycore.messages.send" if refused.load(std::sync::atomic::Ordering::SeqCst) => (Duration::ZERO, Err((-32013, "conflict"))),
+            "paycore.messages.send" => {
+                if let Ok(mut all) = kept.lock() {
+                    all.push(json!({ "dir": "out", "at": unix_now(), "text": params.get("text").cloned().unwrap_or(Value::Null), "state": "queued" }));
+                }
+                (Duration::ZERO, Ok(json!({ "sent": true })))
+            }
+            "paycore.messages.list" => (Duration::ZERO, Ok(json!({ "messages": kept.lock().map(|all| all.clone()).unwrap_or_default() }))),
             // the refresh of the window must go on seeing the message key
             "paycore.identity.get" => (Duration::ZERO, Ok(json!({ "npub": KEY }))),
             // the process is busy with something else for 11.5 s
@@ -725,8 +794,7 @@ mod sec_probe {
         with(|f| f.client = Some(client.clone()));
         app.invoke_open_chat(0);
         stage.paint(1100, 760);
-        say!(out, "PROBE chat: conversation open: page={} key={:?} can-write={}", app.get_page(), app.get_chat_key().as_str(), app.get_chat_can_write());
-        let text = "probe: pay me back 5 GRIN";
+        assert!(app.get_chat_can_write());
         // the reading of the wallet that opening a conversation starts
         stage.pump_until(Duration::from_secs(5), || of(&log, "host.chat_requests").len() > 0);
         std::thread::sleep(Duration::from_millis(200));
@@ -734,52 +802,58 @@ mod sec_probe {
             stage.pump();
             stage.paint(1100, 760);
         }
-        let field = input(&app, "Message");
-        if let Some(field) = &field {
-            field.set_accessible_value(text);
-        }
-        for _ in 0..3 {
-            stage.paint(1100, 760);
-        }
-        let roles = |label: &str| ElementHandle::find_by_accessible_label(&app, label).map(|e| format!("{:?}", e.accessible_role())).collect::<Vec<_>>();
-        say!(out, "PROBE chat: typed; the field holds {:?}", input(&app, "Message").and_then(|f| f.accessible_value()).map(|v| v.to_string()));
+        let draft = |app: &App| input(app, "Message").and_then(|f| f.accessible_value()).map(|v| v.to_string()).unwrap_or_default();
+        let send = |stage: &Stage, text: &str| {
+            if let Some(field) = input(&app, "Message") {
+                field.set_accessible_value(text);
+            }
+            for _ in 0..3 {
+                stage.paint(1100, 760);
+            }
+            if !press(&app, "Send") {
+                app.invoke_chat_send(text.into());
+            }
+            assert!(app.get_chat_busy());
+            assert!(stage.pump_until(Duration::from_secs(14), || !app.get_chat_busy()));
+            for _ in 0..3 {
+                stage.pump();
+                stage.paint(1100, 760);
+            }
+        };
+        let text = "probe: pay me back 5 GRIN";
         let busy_client = client.clone();
         let slow = std::thread::spawn(move || busy_client.call("probe.busy", json!({}), Duration::from_secs(30)));
         std::thread::sleep(Duration::from_millis(300));
-        let pressed = press(&app, "Send");
-        if !pressed {
-            app.invoke_chat_send(text.into());
-        }
-        say!(out, "PROBE chat: «Send» pressed in the window: {pressed} (field found: {}); busy={}", field.is_some(), app.get_chat_busy());
-        let ended = stage.pump_until(Duration::from_secs(14), || !app.get_chat_busy());
-        stage.paint(1100, 760);
-        let draft = input(&app, "Message").and_then(|f| f.accessible_value()).map(|v| v.to_string()).unwrap_or_default();
-        say!(out, 
-            "PROBE chat: first send ended={ended}: the window says {:?}; the draft still in the field: {:?}",
-            app.get_chat_error().as_str(), draft
-        );
-        say!(out, "PROBE chat: before the second «Send»: page={} sheet={} key={:?} conversation kept by the program={:?} busy={}; elements named Send: {:?}, named Message: {:?}, named Alice: {:?}; private-screen={} window visible={} error text drawn={} can-write={} identity-made={}", app.get_page(), app.get_sheet(), app.get_chat_key().as_str(), with(|f| f.chat.clone()), app.get_chat_busy(), roles("Send"), roles("Message"), roles("Alice"), app.get_private_screen(), app.window().is_visible(), drawn(&app, app.get_chat_error().as_str()), app.get_chat_can_write(), app.get_identity_made());
-        let again = press(&app, "Send");
-        if !again {
-            app.invoke_chat_send(text.into());
-        }
-        say!(out, "PROBE chat: second «Send» pressed in the window: {again}; busy={}", app.get_chat_busy());
-        let ended = stage.pump_until(Duration::from_secs(14), || !app.get_chat_busy());
-        stage.paint(1100, 760);
-        stage.paint(1100, 760);
+        send(&stage, text);
+        assert_eq!(app.get_chat_error().as_str(), "The wallet did not answer in time");
+        assert_eq!(draft(&app), text, "the draft stays for another try");
+        // the owner presses «Send» again
+        send(&stage, text);
         let _ = slow.join();
+        assert_eq!(app.get_chat_error().as_str(), "");
+        assert_eq!(draft(&app), "", "the message is in the conversation: the draft is done");
+        assert_eq!(of(&log, "paycore.messages.send").len(), 1, "the wallet sent the same message twice: {:?}", of(&log, "paycore.messages.send"));
+        assert!(with(|f| f.unanswered_message.is_none()));
+
+        // the same words on purpose, after an answer: sent as always
+        send(&stage, text);
+        assert_eq!(of(&log, "paycore.messages.send").len(), 2);
+        assert_eq!(draft(&app), "");
+
+        // a message the wallet refused in the end is sent when asked again
+        refuse.store(true, std::sync::atomic::Ordering::SeqCst);
+        let busy_client = client.clone();
+        let slow = std::thread::spawn(move || busy_client.call("probe.busy", json!({}), Duration::from_secs(30)));
         std::thread::sleep(Duration::from_millis(300));
-        stage.paint(1100, 760);
-        let draft = input(&app, "Message").and_then(|f| f.accessible_value()).map(|v| v.to_string()).unwrap_or_default();
-        say!(out, 
-            "PROBE chat: second «Send» ({again}) ended={ended}: the window says {:?}; the draft now: {:?}",
-            app.get_chat_error().as_str(), draft
-        );
-        let sends = of(&log, "paycore.messages.send");
-        say!(out, "PROBE chat: the wallet process carried out paycore.messages.send {} time(s):", sends.len());
-        for line in sends {
-            say!(out, "PROBE chat:   {line}");
-        }
+        let other = "probe: another message";
+        send(&stage, other);
+        assert_eq!(app.get_chat_error().as_str(), "The wallet did not answer in time");
+        let _ = slow.join();
+        assert!(stage.pump_until(Duration::from_secs(5), || of(&log, "error conflict").len() == 1), "the wallet got to the message and refused it");
+        refuse.store(false, std::sync::atomic::Ordering::SeqCst);
+        send(&stage, other);
+        assert_eq!(draft(&app), "");
+        assert_eq!(sent.lock().map(|all| all.iter().filter(|m| m["text"] == other).count()).unwrap_or(0), 1);
         with(|f| f.client = None);
         end_session(Some(&app));
         app.hide()?;

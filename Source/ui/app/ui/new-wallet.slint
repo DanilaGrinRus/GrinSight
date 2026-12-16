@@ -19,6 +19,8 @@ export global NewWallet {
     // name, password twice, 12, 18 or 24 words, and a short password allowed (0.5.3B)
     callback make(string, string, string, int, bool);
     callback written();
+    // from the three words back to the words (audit 29 A1)
+    callback again();
     callback check(string, string, string);
     callback go();
     callback stay();
@@ -107,7 +109,7 @@ export component NewWalletSheet inherits Sheet {
                 text: @tr("Check");
                 clicked => { if !NewWallet.busy { NewWallet.check(root.a, root.b, root.c); } }
             }
-            Btn { text: @tr("Show the words again"); horizontal-stretch: 1; enabled: !NewWallet.busy; clicked => { NewWallet.step = 1; } }
+            Btn { text: @tr("Show the words again"); horizontal-stretch: 1; enabled: !NewWallet.busy; clicked => { NewWallet.again(); } }
         }
     }
     if NewWallet.step == 3: VerticalLayout {

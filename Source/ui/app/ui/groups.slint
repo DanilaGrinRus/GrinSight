@@ -233,7 +233,7 @@ export component GroupsSheet inherits Sheet {
         }
         if Groups.error != "": Text { text: Groups.error; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
         if !Groups.review && !Groups.retry-exit && Groups.retry-text: Btn {
-            text: Settings.language == "ru" ? "Повторить только для пропущенных" : "Retry missing copies only";
+            text: @tr("Retry missing copies only");
             enabled: !Groups.busy;
             clicked => { Groups.retry-message(); }
         }

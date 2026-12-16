@@ -1211,9 +1211,6 @@ msgstr "请先保存更改后的地址。校验码对应已保存的地址，地
 msgid "Save checkpoint to a new .gshp file"
 msgstr "将检查点保存到新的 .gshp 文件中"
 
-msgid "Save checkpoint to one file…"
-msgstr "将检查点保存为一个文件…"
-
 #. runtime
 msgid "Saved. It is used from the next unlock."
 msgstr "已保存。下次解锁时生效。"
@@ -2163,9 +2160,6 @@ msgstr "已验证"
 msgid "Verified header work"
 msgstr "已验证的区块头工作量"
 
-msgid "Verify from the first block myself"
-msgstr "自己从第一个区块开始验证"
-
 #. runtime
 msgid "Wait a few seconds. If it stays, lock the wallet and open it again."
 msgstr "请等几秒钟。如果情况持续，请锁定后重新打开钱包。"
@@ -2247,9 +2241,6 @@ msgstr "第几个词："
 #. runtime
 msgid "Word No. {} does not match. Check your copy or look at the words again."
 msgstr "第 {} 个词不匹配。请核对抄写的备份，或重新查看恢复词。"
-
-msgid "Word number "
-msgstr "词序号 "
 
 msgid "Write them on paper in order. Close this window when done."
 msgstr "请按顺序把它们写在纸上，完成后关闭此窗口。"
@@ -2983,9 +2974,6 @@ msgstr "中继已接受消息"
 msgid "Updates"
 msgstr "更新"
 
-msgid "Return to the release checkpoint"
-msgstr "返回内置检查点"
-
 #. runtime
 msgid "Damaged imported checkpoint archived. Using the release checkpoint."
 msgstr "损坏的导入检查点已归档。正在使用内置检查点。"
@@ -3683,9 +3671,6 @@ msgstr "打开"
 msgid "Help"
 msgstr "帮助"
 
-msgid "Choose a comparison point"
-msgstr "选择核对点"
-
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "文件起点现已停用。钱包从内置检查点、首个区块或自行创建的点启动。旧起点已移至此文件夹。"
 
@@ -3727,9 +3712,6 @@ msgstr "旧起点已归档。现在使用内置检查点。"
 #. runtime
 msgid "Checkpoint made by this wallet from its verified chain."
 msgstr "此检查点由本钱包根据其已验证的链创建。"
-
-msgid "Make a starting point"
-msgstr "创建自己的起点"
 
 #. runtime
 msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
@@ -7265,9 +7247,6 @@ msgstr "这是你开出的账单原文。把它交给付款人，并在下方粘
 msgid "Interface"
 msgstr "界面"
 
-msgid "Stream"
-msgstr "信息流"
-
 #. runtime
 msgid "Under way"
 msgstr "进行中"
@@ -10038,3 +10017,79 @@ msgstr "已发送回复。无法确认是否到账。"
 #. runtime
 msgid "No payment received in seven days."
 msgstr "七天内未收到付款。"
+
+msgid "Retry missing copies only"
+msgstr "仅重发缺失的副本"
+
+msgid "Messages waiting for a new conversation — {}"
+msgstr "等待开启新对话的消息 — {}"
+
+msgid "The queue filled up. Some replies may not have been saved."
+msgstr "队列已满。部分回复可能未被保存。"
+
+msgid "Open next conversation"
+msgstr "打开下一个对话"
+
+#. runtime
+msgid "The settings file {} cannot be read, so the wallet does not open as usual. Repair the file or remove it: the settings then start anew."
+msgstr "无法读取设置文件 {}，因此钱包不能照常打开。请修复或移除该文件：设置将重新开始。"
+
+#. runtime
+msgid "Block left the selected chain. Checking again"
+msgstr "该区块已不在所选链上。正在重新检查"
+
+#. runtime
+msgid "Checking the block"
+msgstr "正在检查区块"
+
+#. runtime
+msgid "No new observations."
+msgstr "没有新的观察结果。"
+
+#. runtime
+msgid "Observation ended. Waiting for a block"
+msgstr "观察已结束。正在等待区块"
+
+#. runtime
+msgid "Sent to the network. Waiting for a block"
+msgstr "已发送到网络。正在等待区块"
+
+#. runtime
+msgid "A lack of observations does not mean the payment was rejected."
+msgstr "没有观察结果并不表示付款被拒绝。"
+
+#. runtime
+msgid "Transaction received from 1 peer"
+msgstr "已从 1 个节点收到交易"
+
+#. runtime
+msgid "Transaction received from {} peers"
+msgstr "已从 {} 个节点收到交易"
+
+#. runtime
+msgid "First"
+msgstr "首次"
+
+#. runtime
+msgid "Last new peer"
+msgstr "最近的新节点"
+
+#. runtime
+msgid "The wallet received a copy of the transaction from these peers. This does not confirm the payment. A lack of observations does not mean the payment was rejected."
+msgstr "钱包从这些节点收到了该交易的副本。这并不代表付款已确认。没有观察结果也不表示付款被拒绝。"
+
+#. runtime
+msgid "{} of {} confirmations"
+msgstr "{} / {} 次确认"
+
+#. runtime
+msgid "{} confirmation"
+msgstr "{} 次确认"
+
+#. runtime
+msgid "{} confirmations"
+msgstr "{} 次确认"
+
+#. runtime
+msgid "In block"
+msgstr "所在区块"

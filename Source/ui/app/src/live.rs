@@ -779,6 +779,8 @@ struct InvoiceFlow {
 
 #[derive(Default)]
 struct Flow {
+    /// A message whose sending the wallet did not answer in time (audit 30 A4).
+    unanswered_message: Option<chat::Unanswered>,
     history_cache: Option<HistoryCache>,
     // The system picker owns a single export slot. A lock drops its UI owner.
     #[cfg(target_os = "android")]
@@ -2466,11 +2468,25 @@ pub(crate) fn qr_picture(text: &str) -> slint::Image {
     slint::Image::from_rgba8(buffer)
 }
 
+/// Why the password did not open the wallet as usual. Audit 22 A2: a
+/// settings file that cannot be read is named, with what helps.
+fn settings_blocked_words(unreadable: Option<&str>) -> String {
+    match unreadable {
+        Some(file) => fill(tr("The settings file {} cannot be read, so the wallet does not open as usual. Repair the file or remove it: the settings then start anew.", "Файл настроек {} не читается, поэтому кошелёк не открывается как обычно. Исправьте файл или удалите его: настройки начнутся заново."), &[file]),
+        None => tr("Chain options could not be applied", "Не удалось применить настройки цепи").into(),
+    }
+}
+
 pub(crate) fn wire_qr(app: &App) {
     app.global::<crate::ui::Qr>().on_picture(|text| qr_picture(&text));
     card_ui::wire_owner(app);
     // O75: finding a contact by a part of its name
     app.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
+    let weak = app.as_weak();
+    app.on_op_heads_day(move |at, filter, who, query| {
+        let (Some(app), Ok(at)) = (weak.upgrade(), usize::try_from(at)) else { return false };
+        apply_view::heads_journal_day(&app.get_all_ops(), at, filter, &who, &query)
+    });
 }
 
 #[cfg(all(test, feature = "layout-audit"))]
@@ -2618,6 +2634,7 @@ impl Live {
             // An unapplied write or a failing settings read blocks the normal
             // unlock. A local backup can still be resumed with its password.
             let latest = settings.read().ok();
+            let unreadable = if latest.is_none() { settings.unreadable() } else { None };
             let backup_only = latest.is_none() || matches!(retry, Some(NetworkRetry::Save(_))) || sync_own_files().is_err();
             let previous = client();
             let restart = latest.as_ref().filter(|latest| !backup_only && (applied.as_ref() != Some(&latest.configuration) || previous.is_none()))
@@ -2647,7 +2664,7 @@ impl Live {
                     };
                     Ok::<_, String>((restarted, opened))
                 },
-                |app, result| {
+                move |app, result| {
                     let cancelled = with(|f| std::mem::take(&mut f.opening_cancelled));
                     let (restarted, opened) = match result {
                         Ok(out) => out,
@@ -2686,7 +2703,7 @@ impl Live {
                         }
                         Ok(LoginOutcome::ChainOptionsBlocked) => {
                             app.set_busy(false);
-                            app.set_login_error(tr("Chain options could not be applied", "Не удалось применить настройки цепи").into());
+                            app.set_login_error(settings_blocked_words(unreadable.as_deref()).into());
                         }
                         Err(err) => {
                             app.set_busy(false);

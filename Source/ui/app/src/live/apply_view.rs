@@ -13,6 +13,29 @@ pub(super) fn mark_feed_days(lines: &mut [OpLine]) {
     }
 }
 
+/// The journal's own filter, as `seen` of `OpsPage` has it (pages.slint).
+fn journal_shows(line: &OpLine, filter: i32, who: &str, query: &str) -> bool {
+    let kind = match filter {
+        0 => true,
+        1 => line.incoming,
+        2 => !line.incoming,
+        3 => line.cancelled,
+        4 => !line.contact.is_empty() && line.contact == who,
+        _ => false,
+    };
+    kind && (query.is_empty() || format!("{} {} {} {} {}", line.who, line.sub, line.amount, line.block, line.contact)
+        .to_lowercase().contains(query.trim().to_lowercase().as_str()))
+}
+
+/// Audit 30 A1: whether no earlier line of the day of line `at` is seen
+/// under the journal's filter, so that this line names the day. The lines
+/// of one day stand together.
+pub(super) fn heads_journal_day(lines: &slint::ModelRc<OpLine>, at: usize, filter: i32, who: &str, query: &str) -> bool {
+    let Some(line) = lines.row_data(at) else { return false };
+    (0..at).rev().map_while(|i| lines.row_data(i).filter(|earlier| earlier.day == line.day))
+        .all(|earlier| !journal_shows(&earlier, filter, who, query))
+}
+
 fn visible_amount(available: u64, at_tip: bool, searching: bool) -> bool {
     available != 0 || (at_tip && !searching)
 }
