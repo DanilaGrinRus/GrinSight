@@ -27,7 +27,8 @@
     switches.forEach((btn,i) => btn.setAttribute('aria-pressed', String(index === i)));
     groups.forEach((panel,i) => panel.hidden = index !== i);
   };
-  section.querySelector('.story-toggle').hidden = false;
+  const toggle = section.querySelector('.story-toggle');
+  if (toggle) toggle.hidden = false;
   switches.forEach((btn,i) => btn.onclick = () => select(i));
   select(0);
   if (typeof viewer.showModal !== 'function') return;
@@ -99,7 +100,7 @@
     if (origin) origin.focus({preventScroll:true});
     origin = undefined;
   });
-  function play(anchor) {
+  function play(anchor, start = 0) {
     cleanup();
     document.querySelectorAll('video').forEach(v => v.pause());
     const title = document.createElement('div');
@@ -140,7 +141,7 @@
     const bar = document.createElement('div');
     bar.className = 'film-bar';
     const file = document.createElement('a');
-    file.href = anchor.href;
+    file.href = start ? anchor.href + '#t=' + start : anchor.href;
     file.textContent = 'MP4 ↗';
     file.target = '_blank';
     file.rel = 'noopener';
@@ -164,7 +165,7 @@
       if (appleTouch && !started) {
         cleanup();
         viewer.close();
-        location.assign(anchor.href);
+        location.assign(file.href);
         return;
       }
       file.textContent = ru ? 'Открыть видео ↗' : 'Open video ↗';
@@ -184,6 +185,7 @@
     let ready = false;
     player.addEventListener('loadedmetadata', () => {
       if (active !== player) return;
+      if (start > 0 && start < player.duration) player.currentTime = start;
       applyCaptions(player);
       ready = true;
     }, {once:true});
@@ -212,12 +214,16 @@
       failed();
     }
   }
-  for (const anchor of section.querySelectorAll('a[data-track]')) {
+  for (const anchor of section.querySelectorAll('a[data-track], .grin-parts a[data-start]')) {
     anchor.addEventListener('click', event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) return;
       event.preventDefault();
       origin = anchor;
-      play(anchor);
+      if (anchor.hasAttribute('data-start')) {
+        play(section.querySelector('.story-intro .btn'), Number(anchor.dataset.start));
+      } else {
+        play(anchor);
+      }
     });
   }
 })();

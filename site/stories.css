@@ -50,3 +50,30 @@
 @media(max-width:700px){.story-intro{display:flex;flex-direction:column;text-align:center;padding:26px 17px;gap:26px}.story-cover{width:122px}.story-intro h2{font-size:32px;margin-inline:auto}.story-intro .btn,.story-intro .label{margin-inline:auto;justify-content:center}.story-intro p{margin:12px auto 18px}.story-toolbar{margin:28px 0 16px;gap:12px}.story-toggle button{font-size:14px;padding-inline:12px}.story-grid{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:14px;scrollbar-width:thin}.story-grid a{flex:0 0 min(58%,208px);scroll-snap-align:start}.story-grid a:focus-visible{outline-offset:-3px}}
 @media(max-height:440px) and (orientation:landscape){.film-modal .media{display:grid;grid-template-columns:auto minmax(150px,35vw);gap:14px}.film-modal .media video.story-player{grid-area:1/1/3/2;width:51dvh}.film-modal .film-title{width:100%;flex-direction:column;align-items:start;align-self:end;padding:0;line-height:1.2}.film-title>span{max-width:100%}.film-modal .film-bar{align-self:start;flex-wrap:wrap;justify-content:start}}
 @media(prefers-reduced-motion:reduce){.story-art img,.story-cover{transition:none}}
+/* The story of Grin */
+.film-jump + .film-jump{margin-left:clamp(14px,2vw,32px)}
+.grin-feature{display:grid;grid-template-columns:74px minmax(0,1fr) auto;gap:clamp(18px,3vw,44px);align-items:center;margin-top:20px;padding:20px 4%;background:#fff3cc;border:1px solid #e1d1a4;border-radius:23px}
+.grin-feature img{width:74px;rotate:-4deg;border-radius:8px;box-shadow:0 5px 10px #48261226}
+.grin-feature strong{display:block;font-size:clamp(24px,2.4vw,35px);font-weight:800;letter-spacing:-.04em;line-height:1.15}
+.grin-feature small{display:block;font-size:clamp(14px,1.2vw,17px);margin-top:7px;max-width:62ch}
+.grin-feature b,.grin-history .dub-link{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:800}
+.grin-feature b{background:var(--yellow);border-radius:12px;padding:13px 18px;white-space:nowrap}
+.grin-feature:hover b{background:#ffdb60}
+.grin-history .story-intro{background:radial-gradient(ellipse at 16% 70%,#713531,transparent 48%),linear-gradient(115deg,#1e223d,#171329 67%,#372038)}
+.grin-history h1{margin:12px 0 0;font-size:clamp(36px,4.4vw,72px)}
+.grin-history .dub-link{color:var(--yellow);margin-top:12px}
+.grin-history .dub-link:hover{text-decoration:underline}
+.grin-history .story-toolbar h2{font-size:clamp(27px,2.5vw,36px)}
+.grin-parts{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.grin-parts a{display:flex;align-items:center;gap:13px;padding:17px;min-height:76px;font-weight:750;line-height:1.35;background:var(--white);border:1px solid var(--line);border-radius:15px}
+.grin-parts a:hover,.grin-parts a:focus-visible{border-color:#cd9411;background:#fff3cc}
+.grin-parts time{font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;border-radius:7px;background:#ffda64;padding:5px 8px}
+.grin-parts .icon{margin-left:auto;flex:none;width:17px}
+.grin-reading{margin:28px 0 16px;border-block:1px solid var(--line);padding:16px 0}
+.grin-reading summary{cursor:pointer;font-size:18px;font-weight:800}
+.grin-reading ul{padding-left:22px}
+.grin-reading li{margin:12px 0}
+.grin-reading a{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:1100px){.grin-parts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.grin-parts{grid-template-columns:1fr}.grin-parts a{min-height:60px;padding:13px}.grin-feature{grid-template-columns:64px minmax(0,1fr);gap:12px 18px;padding:22px 18px}.grin-feature img{grid-row:1/3;width:64px}.grin-feature b{grid-column:2;padding:10px 14px;justify-self:start;font-size:14px}.film-jump + .film-jump{display:flex;margin-left:0;width:fit-content}.grin-history h1{font-size:34px}}
+@media(max-width:360px){.grin-feature{padding-inline:12px;gap:12px}.grin-feature b{font-size:13px;padding-inline:8px}}

@@ -10,4 +10,14 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/"/>
   </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/grin-history/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/grin-history/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/grin-history/"/>
+  </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/en/grin-history/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/grin-history/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/grin-history/"/>
+  </url>
 </urlset>

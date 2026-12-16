@@ -34,7 +34,7 @@
 <link rel="preload" as="image" type="image/webp" media="(max-width: 600px)" href="expedition-1280.webp">
 <link rel="preload" as="image" type="image/webp" media="(min-width: 601px)" href="expedition-1962.webp">
 <link rel="stylesheet" href="lessons.css?v=1">
-<link rel="stylesheet" href="stories.css?v=4">
+<link rel="stylesheet" href="stories.css?v=5">
 <script>
   // Old bookmarks should land on the same permanent URL as the share button.
   function openStoryPage() {
@@ -216,6 +216,7 @@
   <div class="label">GrinSight · 0.5.4A</div><h2>Видеоуроки</h2>
   <p>Выберите один из 36 уроков или смотрите всё подряд. В кадре учебные данные.</p>
   <a class="film-jump" href="stories/"><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg> История и мультсериал →</a>
+  <a class="film-jump" href="grin-history/"><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg> История Grin →</a>
   <div class="gs-grid">
     <article>
       <video controls playsinline preload="none" poster="video/guide-ru.jpg?v=36" width="1600" height="900" aria-label="Руководство GrinSight">
@@ -297,6 +298,11 @@
       <a href="stories/" class="film-share" aria-live="polite">Скопировать ссылку на мультфильмы</a>
     </div>
   </div>
+  <a class="grin-feature" href="grin-history/">
+    <img width="450" height="800" loading="lazy" src="video/stories/ru/grin.webp" alt="">
+    <span><strong>История Grin</strong><small>От загадочной ссылки в чате до запуска сети. Как работает Mimblewimble и кто развивает Grin сегодня?</small></span>
+    <b><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg> Смотреть · 6:34</b>
+  </a>
   <div class="story-toolbar">
     <h3>GrinSight за 22 секунды</h3>
     <div class="story-toggle" role="group" aria-label="Выбор сезона" hidden>
@@ -420,6 +426,6 @@
 <dialog id="viewer" aria-label="Просмотр"><button class="dismiss" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="#icon-x"/></svg></button><div class="media"></div></dialog>
 <script src="site.js?v=static2" defer></script>
 <script src="lessons.js?v=1" defer></script>
-<script src="stories.js?v=5" defer></script>
+<script src="stories.js?v=6" defer></script>
 </body>
 </html>

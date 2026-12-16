@@ -190,5 +190,17 @@
     "captions": "video/stories/ru/s2e15.vtt",
     "dialogueOnScreen": true,
     "bytes": 4523830
+  },
+  {
+    "id": "grin",
+    "season": 0,
+    "episode": null,
+    "title": "История Grin. Секретный ингредиент",
+    "duration": 393.708,
+    "src": "video/stories/ru/grin.mp4",
+    "poster": "video/stories/ru/grin.webp",
+    "captions": "video/stories/ru/grin.vtt",
+    "dialogueOnScreen": false,
+    "bytes": 64126243
   }
 ]
