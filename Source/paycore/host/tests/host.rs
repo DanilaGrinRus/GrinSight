@@ -4231,7 +4231,9 @@ fn the_device_key_binds_the_guard() -> TestResult {
     h.ok("host.unlock", json!({"password": "pw"}))?;
     h.ok("host.lock", json!({}))?;
     // the key is no request
-    assert_eq!(h.kind("host.device_key", json!({"key": other}))?, "method_not_found");
+    assert_eq!(h.kind("host.device_key", json!({}))?, "method_not_found");
+    // and a word the host does not know is refused before any method is looked up
+    assert_eq!(h.kind("host.device_key", json!({"key": other}))?, "invalid_params");
     assert_eq!(h.end()?.0, 0);
     let key_file = only_dir(&t.0.join("p-guard"), "")?.join("guard.key");
     let kept = std::fs::read(&key_file).checked()?;

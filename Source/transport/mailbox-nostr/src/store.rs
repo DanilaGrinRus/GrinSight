@@ -177,15 +177,13 @@ fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "stored reply cannot be read")
 }
 
-// The flush after a rename. On Windows a volume may refuse it (a removable
-// drive with another file system); the record is already complete there, so
-// a refusal does not stop the reply, as it did not before.
-fn settle_dir(dir: &Path) -> io::Result<()> {
-    let flushed = sync_dir(dir);
-    if cfg!(windows) {
-        return Ok(());
-    }
-    flushed
+// The flush after a rename. The record itself is already written and
+// flushed; some volumes refuse to flush a folder (a removable drive with
+// another file system, some network mounts). A refusal does not stop the
+// reply, as it did not before: failing here would leave a stored reply
+// that is never sent.
+fn settle_dir(dir: &Path) {
+    let _ = sync_dir(dir);
 }
 
 // Make a rename inside `dir` durable. Windows refuses a plain open of a
@@ -260,7 +258,7 @@ impl ReplyStore {
         temp.write_all(&self.floor_mac(time)?.finalize().into_bytes())?;
         temp.as_file().sync_all()?;
         temp.persist(self.dir.join(FLOOR_FILE)).map_err(|error| error.error)?;
-        settle_dir(&self.dir)?;
+        settle_dir(&self.dir);
         self.expiry_floor = time;
         Ok(())
     }
@@ -390,7 +388,7 @@ impl ReplyStore {
         } else {
             f.persist_noclobber(path).map_err(|error| io_err(error.error))?;
         }
-        settle_dir(&self.dir).map_err(io_err)?;
+        settle_dir(&self.dir);
         Ok(())
     }
 
