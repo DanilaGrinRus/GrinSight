@@ -5393,3 +5393,19 @@ msgstr "Откройте кошелёк заново и выберите пла�
 #. runtime
 msgid "Could not verify this payment. Part of the kernel history is missing."
 msgstr "Не удалось проверить платёж. Часть истории ядер недоступна."
+
+#. runtime
+msgid "Automatic reply · {} GRIN"
+msgstr "Автоответ · {} GRIN"
+
+#. runtime
+msgid "Reply sent. Money not received yet."
+msgstr "Ответ отправлен. Деньги ещё не поступили."
+
+#. runtime
+msgid "Reply sent. Receipt could not be verified."
+msgstr "Ответ отправлен. Поступление проверить не удалось."
+
+#. runtime
+msgid "No payment received in seven days."
+msgstr "За семь дней платёж не поступил."

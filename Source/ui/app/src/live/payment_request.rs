@@ -450,12 +450,13 @@ mod ask_tests {
     #[test]
     fn a_contact_receipt_is_not_a_confirmed_payment() {
         let lines = [(true, 1_000, ask_link("bbbbbbbbbbbbbbbb", 100), String::new())];
-        let got = [ReceivedRow { slate_id: "s".into(), value: 100, from: "peer".into(), at: 1_010, auto: true }];
-        let status = |incoming: &[IncomingRow], catching_up| {
+        let receipt_status = |receipt: Receipt, incoming: &[IncomingRow], catching_up| {
+            let got = [ReceivedRow { slate_id: "s".into(), value: 100, from: "peer".into(), at: 1_010, receipt }];
             let mut map = Default::default();
             received_plaques(&mut map, &got, incoming, Some(100), 10, catching_up, 2_000);
             request_states(&lines, map.get("peer").map(Vec::as_slice).unwrap_or_default())
         };
+        let status = |rows: &[IncomingRow], catching_up| receipt_status(Receipt::Manual, rows, catching_up);
         let review = vec![(5, "Review payment".to_string(), true)];
         assert_eq!(status(&[], false), review);
         let mut row = IncomingRow { slate_id: "s".into(), value: 100, abandoned: true, ..Default::default() };
@@ -466,6 +467,15 @@ mod ask_tests {
         row.status = "confirmed".into();
         assert_eq!(status(std::slice::from_ref(&row), true), review);
         assert_eq!(status(std::slice::from_ref(&row), false), [(5, "paid".to_string(), false)]);
+        // Even an identical draft cannot certify an unrelated automatic reply.
+        for receipt in [Receipt::Unknown, Receipt::Waiting, Receipt::Expired,
+            Receipt::Observed { height: 99, by_search: false }]
+        {
+            assert_eq!(receipt_status(receipt, std::slice::from_ref(&row), false), review);
+        }
+        let observed = Receipt::Observed { height: 90, by_search: false };
+        assert_eq!(receipt_status(observed, &[], true), review);
+        assert_eq!(receipt_status(observed, &[], false), [(5, "paid".to_string(), false)]);
         row.kernel_height = None;
         row.abandoned = false;
         assert_eq!(status(&[row], false), review);

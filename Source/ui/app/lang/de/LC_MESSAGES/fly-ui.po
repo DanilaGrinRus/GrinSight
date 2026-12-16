@@ -5690,8 +5690,8 @@ msgid "You received {} GRIN"
 msgstr "Sie haben {} GRIN erhalten"
 
 #. runtime
-msgid "accepted automatically"
-msgstr "automatisch angenommen"
+msgid "Automatic reply · {} GRIN"
+msgstr "Automatische Antwort · {} GRIN"
 
 msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
 msgstr "Ihr Name für Nachrichten und Kontaktkarten (npub). Die 24 Wörter stellen ihn nicht wieder her: Um ihn in einer anderen Wallet zu behalten, übertragen Sie ihn dorthin. Er bewegt kein Geld, aber wer ihn hat, liest und schreibt Nachrichten in Ihrem Namen."
@@ -10022,3 +10022,15 @@ msgstr "Das Signaturergebnis wurde nicht ausgegeben. Schließen gibt reservierte
 #. runtime
 msgid "Could not verify this payment. Part of the kernel history is missing."
 msgstr "Die Zahlung konnte nicht geprüft werden. Ein Teil der Kernel-Historie fehlt."
+
+#. runtime
+msgid "Reply sent. Money not received yet."
+msgstr "Antwort gesendet. Noch kein Geldeingang."
+
+#. runtime
+msgid "Reply sent. Receipt could not be verified."
+msgstr "Antwort gesendet. Geldeingang konnte nicht geprüft werden."
+
+#. runtime
+msgid "No payment received in seven days."
+msgstr "Innerhalb von sieben Tagen ist keine Zahlung eingegangen."

@@ -105,14 +105,49 @@ pub(super) fn plaques(sends: &[SendRow], tip: Option<u64>, now: u64) -> std::col
     out
 }
 
-/// 0.5.0: the payments contacts delivered, per contact key, added to the
-/// payments made to them. One the wallet has a record of says where it
-/// stands; one taken by unattended receive has no record and says only that.
+fn automatic_status(receipt: Receipt, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (String, bool) {
+    if !catching_up && k_conf > 0 && tip.is_some() {
+        match receipt {
+            Receipt::Waiting => return (tr("Reply sent. Money not received yet.", "Ответ отправлен. Деньги ещё не поступили.").into(), false),
+            Receipt::Expired => return (tr("No payment received in seven days.", "За семь дней платёж не поступил.").into(), false),
+            Receipt::Observed { height, by_search } => {
+                if let Some(have) = confirmations(Some(height), tip) {
+                    if by_search {
+                        // Recovery provides an upper bound, not an exact block.
+                        let row = FoundRow { height, by_search, ..Default::default() };
+                        return (found_words(&row, tip, k_conf, false).0, have >= k_conf);
+                    }
+                    let state = if have >= k_conf {
+                        fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(height)])
+                    } else {
+                        fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(k_conf)])
+                    };
+                    return (state, have >= k_conf);
+                }
+            }
+            Receipt::Unknown | Receipt::Manual => {}
+        }
+    }
+    (tr("Reply sent. Receipt could not be verified.", "Ответ отправлен. Поступление проверить не удалось.").into(), false)
+}
+
+/// Add payments delivered by contacts to the conversation with each sender.
 /// A payment that was let go without reaching a block is not shown.
 pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<Plaque>>, received: &[ReceivedRow], incoming: &[IncomingRow],
     tip: Option<u64>, k_conf: u64, catching_up: bool, now: u64) {
     for got in received {
         if got.from.is_empty() || got.value == 0 {
+            continue;
+        }
+        if got.receipt != Receipt::Manual {
+            let (state, confirmed) = automatic_status(got.receipt, tip, k_conf, catching_up);
+            let title = if confirmed { tr("You received {} GRIN", "Вы получили {} GRIN") }
+                else { tr("Automatic reply · {} GRIN", "Автоответ · {} GRIN") };
+            out.entry(got.from.clone()).or_default().push(Plaque {
+                id: got.slate_id.clone(), at: if got.at == 0 { now } else { got.at.min(now) },
+                text: fill(title, &[&amount(got.value)]), state, warn: !confirmed,
+                incoming: true, value: got.value, confirmed,
+            });
             continue;
         }
         let row = incoming.iter().find(|row| row.slate_id == got.slate_id);
@@ -121,7 +156,6 @@ pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<
         }
         let (state, warn) = match row {
             Some(row) => (incoming_words(row, tip, k_conf, catching_up).0, row.kernel_height.is_none()),
-            None if got.auto => (tr("accepted automatically", "принят автоматически").to_string(), false),
             None => (String::new(), false),
         };
         // A later block records confirmation, not when this wallet answered.

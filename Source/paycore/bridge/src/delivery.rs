@@ -426,12 +426,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             let Some(msg) = self.mailboxes.next_incoming() else {
                 break;
             };
-            let (kind, ack, extra) = self.handle_incoming(&msg, &mut per_sender)?;
+            let (mut kind, ack, mut extra) = self.handle_incoming(&msg, &mut per_sender)?;
             if ack && kind == "payment_answered" {
                 if self.finish_payment(&msg.id).is_err() {
-                    events.push(json!({"kind": "reply_pending", "from": hex(&msg.from),
-                        "id": hex(&msg.id), "stored": true}));
-                    continue;
+                    // Keep the local output link for the saved envelope.
+                    kind = "reply_pending";
+                    extra.push(("stored", true.into()));
                 }
             } else if ack {
                 self.mailboxes.done(&msg.id);
@@ -625,7 +625,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             return Ok(("deferred", false, vec![("reason", "auto_receive_busy".into())]));
                         }
                         let addresses = self.delivery_addresses(&msg.from)?;
-                        let reply = match self.automatic_reply(&slate, self.min_auto_amount)
+                        let (reply, output) = match self.automatic_reply_with_output(&slate, self.min_auto_amount)
                         {
                             Ok(s2) => s2,
                             Err(CoreError::BadSlate(_)) => {
@@ -646,19 +646,28 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             Ok(t) => t,
                             Err(_) => return Ok(("reply_pending", false, vec![])),
                         };
+                        // This is local event metadata, never part of the envelope.
+                        about.push(("auto_output", hex(&output).into()));
                         self.mailboxes.reply(&msg.id, &text)
                     }
                 };
                 match outcome {
                     Published::Accepted => {
                         about.push(("auto", (!manual).into()));
+                        if !manual {
+                            about.push(("reply_time", self.ports.clock.confirmed_time().into()));
+                        }
                         Ok(("payment_answered", true, about))
                     }
                     Published::Expired if glaux => Ok(("reply_window_expired", true, vec![])),
                     _ => {
                         let saved = self.mailboxes.for_reply(&msg.id).ok()
                             .and_then(|m| m.incoming_info(&msg.id).ok()).map(|(saved, _)| saved);
-                        Ok(("reply_pending", false, vec![("stored", saved.into())]))
+                        if saved != Some(true) || manual {
+                            about.clear();
+                        }
+                        about.push(("stored", saved.into()));
+                        Ok(("reply_pending", false, about))
                     }
                 }
             }

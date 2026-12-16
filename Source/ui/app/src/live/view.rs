@@ -185,6 +185,15 @@ impl HistoryCache {
             view.history_at_tip = Some(false);
             view.k_conf = saved.confirmations;
         }
+        // The cached position is useful, but an old block or expiry is not
+        // evidence after a failed read or a conflicting selection.
+        if !view.history_loaded || view.history_at_tip != Some(true)
+            || view.sync.state.as_deref() != Some("at_tip") || view.sync.selected_height != view.history_tip
+        {
+            for row in &mut view.received {
+                if row.receipt != Receipt::Manual { row.receipt = Receipt::Unknown; }
+            }
+        }
     }
 }
 
@@ -436,7 +445,7 @@ pub(super) fn gather_from(
                 from: text(got, "from").unwrap_or_default(),
                 value: nano(field(got, "amount")),
                 at: got.get("at").and_then(Value::as_u64).unwrap_or(0),
-                auto: got.get("auto").and_then(Value::as_bool) == Some(true),
+                receipt: Receipt::read(got),
             });
         }
         if let Ok(o) = call("paycore.outputs.list", json!({})) {

@@ -473,8 +473,42 @@ struct ReceivedRow {
     value: u64,
     /// When this wallet answered it, seconds of the device's clock.
     at: u64,
-    /// Answered by unattended receive: there is no record to follow.
-    auto: bool,
+    receipt: Receipt,
+}
+
+/// Only manual replies may use a draft matched by slate id. For automatic
+/// replies the host looks up the exact output in the current history.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Receipt {
+    Manual,
+    #[default]
+    Unknown,
+    Waiting,
+    Expired,
+    Observed { height: u64, by_search: bool },
+}
+
+impl Receipt {
+    fn read(row: &Value) -> Self {
+        match row.get("auto").and_then(Value::as_bool) {
+            Some(false) => return Self::Manual,
+            Some(true) => {}
+            None => return Self::Unknown,
+        }
+        if row.get("slate_id").and_then(Value::as_str).is_none_or(str::is_empty) { return Self::Unknown; }
+        match row.get("auto_state").and_then(Value::as_str) {
+            Some("waiting") => Self::Waiting,
+            Some("expired") => Self::Expired,
+            Some("observed") => match (
+                row.get("output_height").and_then(Value::as_u64),
+                row.get("by_search").and_then(Value::as_bool),
+            ) {
+                (Some(height), Some(by_search)) if height > 0 => Self::Observed { height, by_search },
+                _ => Self::Unknown,
+            },
+            _ => Self::Unknown,
+        }
+    }
 }
 
 /// Money of the wallet's own that came with no record of a payment (K194):

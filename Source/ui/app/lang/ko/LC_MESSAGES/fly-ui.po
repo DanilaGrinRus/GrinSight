@@ -5690,8 +5690,8 @@ msgid "You received {} GRIN"
 msgstr "{} GRIN을 받았습니다"
 
 #. runtime
-msgid "accepted automatically"
-msgstr "자동으로 수락됨"
+msgid "Automatic reply · {} GRIN"
+msgstr "자동 응답 · {} GRIN"
 
 msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
 msgstr "메시지와 연락처 카드에서 쓰는 이름(npub)입니다. 24개 단어로는 복원되지 않습니다. 다른 지갑에서 계속 쓰려면 그곳으로 옮기세요. 돈을 옮기지는 못하지만, 이 키를 가진 사람은 당신으로서 메시지를 읽고 쓸 수 있습니다."
@@ -10022,3 +10022,15 @@ msgstr "서명 결과를 전송하지 않았습니다. 닫으면 예약된 자�
 #. runtime
 msgid "Could not verify this payment. Part of the kernel history is missing."
 msgstr "결제를 확인할 수 없습니다. 커널 기록의 일부가 없습니다."
+
+#. runtime
+msgid "Reply sent. Money not received yet."
+msgstr "답장을 보냈습니다. 아직 입금되지 않았습니다."
+
+#. runtime
+msgid "Reply sent. Receipt could not be verified."
+msgstr "답장을 보냈습니다. 입금 여부를 확인할 수 없습니다."
+
+#. runtime
+msgid "No payment received in seven days."
+msgstr "7일 동안 입금되지 않았습니다."

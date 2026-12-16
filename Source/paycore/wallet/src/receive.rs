@@ -128,6 +128,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Receive without state (unattended receive, grin-wallet issue 844).
     /// Writes nothing. Only available while unattended receive is switched on.
     pub fn receive_stateless(&self, s1: &[u8], min_amount: u64) -> Result<Vec<u8>, CoreError> {
+        self.receive_stateless_with_output(s1, min_amount).map(|(reply, _)| reply)
+    }
+
+    /// A local delivery service can follow this exact output after replying.
+    /// Only the S2 goes to the sender. No draft is created for this path.
+    pub fn receive_stateless_with_output(&self, s1: &[u8], min_amount: u64) -> Result<(Vec<u8>, [u8; 33]), CoreError> {
         if self.st.auto_receive.is_none() {
             return Err(CoreError::Refused("unattended receive is off"));
         }
@@ -141,13 +147,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .check_issue(self.st.account, &path)
             .map_err(|_| CoreError::Refused("this key path may not be handed out"))?;
         self.refuse_known_commitment(&path.to_identifier(), parsed.amount)?;
-        Ok(slates::build_s2(
+        let built = slates::build_s2(
             &self.keychain,
             &self.account_id(),
             &parsed,
             &path.to_identifier(),
-        )?
-        .s2)
+        )?;
+        Ok((built.s2, built.commit))
     }
 
     /// Switch unattended receive on or off. Switching on records the height

@@ -5690,8 +5690,8 @@ msgid "You received {} GRIN"
 msgstr "您收到了 {} GRIN"
 
 #. runtime
-msgid "accepted automatically"
-msgstr "已自动接收"
+msgid "Automatic reply · {} GRIN"
+msgstr "自动回复 · {} GRIN"
 
 msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
 msgstr "这是您在消息和名片中的名字（npub）。24 个单词无法恢复它：要在另一个钱包中继续使用，请把它转移过去。它不能转移资金，但拥有它的人可以以您的身份读写消息。"
@@ -10022,3 +10022,15 @@ msgstr "签名结果未发出。关闭后将释放预留资金。若要重试，
 #. runtime
 msgid "Could not verify this payment. Part of the kernel history is missing."
 msgstr "无法验证此付款。缺少部分内核历史记录。"
+
+#. runtime
+msgid "Reply sent. Money not received yet."
+msgstr "已发送回复。尚未收到资金。"
+
+#. runtime
+msgid "Reply sent. Receipt could not be verified."
+msgstr "已发送回复。无法确认是否到账。"
+
+#. runtime
+msgid "No payment received in seven days."
+msgstr "七天内未收到付款。"

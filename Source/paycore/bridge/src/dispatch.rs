@@ -237,7 +237,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     .map(|(height, value, outputs)| json!({ "height": height, "amount": value.to_string(), "outputs": outputs }))
                     .collect();
                 let k_conf = basis.k_conf;
-                Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "spent_elsewhere": spent_elsewhere, "at_tip": basis.state == fly_paycore_wallet::ChainState::AtTip, "k_conf": k_conf, "gather": self.core.gathers(), "tip_height": self.core.tip_height() }))
+                // Time for sender notes must describe this exact, fully scanned snapshot.
+                let receipt_time = if basis.signing_tip().is_some() && !self.core.old_search_running()
+                    && (self.feed.is_none() || self.at_tip) { basis.confirmed_time } else { None };
+                Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "spent_elsewhere": spent_elsewhere,
+                    "at_tip": basis.state == fly_paycore_wallet::ChainState::AtTip, "receipt_time": receipt_time,
+                    "k_conf": k_conf, "gather": self.core.gathers(), "tip_height": self.core.tip_height() }))
             }
             "paycore.history.download_kernel" => {
                 let op = p.bytes::<16>("op")?;

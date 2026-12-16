@@ -1184,16 +1184,76 @@ fn a_reply_is_resent_not_rebuilt() -> TestResult {
     prepare(&mut a, 2, GRIN)?;
     a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
     relay.borrow_mut().mode = Mode::Down;
-    assert_eq!(b.kinds()?, vec!["reply_pending"]);
+    let pending = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!(pending.pointer("/events/0/kind"), Some(&json!("reply_pending")));
+    assert_eq!(pending.pointer("/events/0/stored"), Some(&json!(true)));
+    assert_eq!(pending.pointer("/events/0/auto_output").and_then(Value::as_str).map(str::len), Some(66));
     assert_eq!(b.kinds()?, vec!["reply_pending"]);
     b.restart()?;
     relay.borrow_mut().mode = Mode::Up;
-    assert_eq!(b.kinds()?, vec!["payment_answered"]);
+    let receipt = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!(receipt.pointer("/events/0/kind"), Some(&json!("payment_answered")));
+    for field in ["id", "from", "amount", "slate_id"] {
+        let path = format!("/events/0/{field}");
+        assert_eq!(pending.pointer(&path).checked()?, receipt.pointer(&path).checked()?);
+    }
     assert!(b.kinds()?.is_empty());
     assert_eq!(b.post.0.borrow().seals, 1, "the reply was sealed again");
     assert_eq!(b.encodes.get(), 1, "the reply was built again");
     assert_eq!(relay.borrow().held_for(contact(1)?), 1);
     assert_eq!(a.kinds()?, vec!["reply_held"]);
+    Ok(())
+}
+
+#[test]
+fn auto_reply_output_reappears_in_the_verified_history_only_after_mining() -> TestResult {
+    let World { mut a, mut b, mut chain, .. } = world(true)?;
+    let request = prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let answer = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let commit = answer.pointer("/events/0/auto_output").checked()?;
+    assert_eq!(answer.pointer("/events/0/reply_time"), Some(&json!(1000)));
+    assert_eq!(answer.pointer("/events/0/auto"), Some(&json!(true)));
+    b.restart()?;
+    let before = b.rpc("paycore.history", json!({}))?.checked()?;
+    assert_eq!(before.get("found"), Some(&json!([])));
+    assert_eq!(before.get("incoming"), Some(&json!([])));
+    assert_eq!(a.kinds()?, vec!["reply_held"]);
+    let fin = a.rpc("paycore.send.finalize_held", json!({"op": request.get("op").checked()?}))?.checked()?;
+    let tx = unhex(fin.get("tx").and_then(Value::as_str).checked()?)?;
+    chain.mine(&tx, &mut [&mut a, &mut b])?;
+    let after = b.rpc("paycore.history", json!({}))?.checked()?;
+    assert_eq!(after.pointer("/found/0/commit"), Some(commit));
+    assert_eq!(after.pointer("/found/0/amount"), answer.pointer("/events/0/amount"));
+    assert_eq!(after.pointer("/found/0/height"), Some(&json!(chain.height)));
+    assert_eq!(after.get("incoming"), Some(&json!([])));
+    assert_eq!(after.get("receipt_time"), Some(&json!(1000)));
+    b.clock.set(None);
+    assert_eq!(b.rpc("paycore.history", json!({}))?.checked()?.get("receipt_time"), Some(&Value::Null));
+    b.clock.set(Some(1000));
+    let original = b.sel.replace(Some((chain.height, [0xaa; 32])));
+    assert_eq!(b.rpc("paycore.history", json!({}))?.checked()?.get("receipt_time"), Some(&Value::Null));
+    b.sel.set(original);
+    b.rpc("paycore.search.start", json!({}))?.checked()?;
+    assert_eq!(b.rpc("paycore.history", json!({}))?.checked()?.get("receipt_time"), Some(&Value::Null));
+    Ok(())
+}
+
+#[test]
+fn auto_reply_keeps_its_local_link_when_completion_must_be_retried() -> TestResult {
+    let World { relay, mut a, mut b, .. } = world(true)?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    relay.borrow_mut().fail_finish_once = true;
+    let first = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!(first.pointer("/events/0/kind"), Some(&json!("reply_pending")));
+    assert_eq!(first.pointer("/events/0/stored"), Some(&json!(true)));
+    assert!(first.pointer("/events/0/auto_output").is_some());
+    b.restart()?;
+    let second = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!(second.pointer("/events/0/kind"), Some(&json!("payment_answered")));
+    assert_eq!(second.pointer("/events/0/id"), first.pointer("/events/0/id"));
+    assert_eq!(b.encodes.get(), 1);
     Ok(())
 }
 
