@@ -77,3 +77,8 @@
 @media(max-width:1100px){.grin-parts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.grin-parts{grid-template-columns:1fr}.grin-parts a{min-height:60px;padding:13px}.grin-feature{grid-template-columns:64px minmax(0,1fr);gap:12px 18px;padding:22px 18px}.grin-feature img{grid-row:1/3;width:64px}.grin-feature b{grid-column:2;padding:10px 14px;justify-self:start;font-size:14px}.film-jump + .film-jump{display:flex;margin-left:0;width:fit-content}.grin-history h1{font-size:34px}}
 @media(max-width:360px){.grin-feature{padding-inline:12px;gap:12px}.grin-feature b{font-size:13px;padding-inline:8px}}
+.grin-feature.mining-feature{background:#e2f4ee;border-color:#b5d5cb}
+.grin-feature.mining-feature:hover{border-color:#6baca0}
+.grin-history.mining .story-intro{background:radial-gradient(ellipse at 18% 70%,#155252,transparent 50%),linear-gradient(130deg,#172c40,#11172e 70%,#222446)}
+.grin-history.mining .label,.grin-history.mining .dub-link{color:#7ef4d0}
+.mining .grin-reading p{margin:16px 0;max-width:82ch}

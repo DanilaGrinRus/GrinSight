@@ -20,4 +20,14 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/grin-history/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/grin-history/"/>
   </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/grin-mining/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/grin-mining/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/grin-mining/"/>
+  </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/en/grin-mining/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/grin-mining/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/grin-mining/"/>
+  </url>
 </urlset>
