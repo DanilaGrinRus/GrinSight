@@ -18,7 +18,8 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
 $packageVersion = Get-GrinSightPackageVersion
 $version = $packageVersion.display
-$name = "GrinSight-$version-windows-x64-portable"
+$mark = Get-GrinSightPackageMark
+$name = "GrinSight-$version$mark-windows-x64-portable"
 # The program for Tor bridges is not built here: it is the lyrebird of the official Tor Expert
 # Bundle, fetched and checked by get-tor-bridge-programs.ps1 (the archive's SHA-256 is pinned
 # there). The two files taken from it are pinned here as well: they are the very bytes every
@@ -96,7 +97,7 @@ try {
     }
 } finally { $archive.Dispose() }
 [IO.File]::WriteAllText((Join-Path $work 'SHA256SUMS.txt'),((Get-FileHash -LiteralPath $zipFile).Hash.ToLowerInvariant() + "  $name.zip"))
-$lines = @(& (Join-Path $PSScriptRoot 'run-onefile.ps1') -Version $version -Release $workName)
+$lines = @(& (Join-Path $PSScriptRoot 'run-onefile.ps1') -Version $version -Release $workName -Mark $mark)
 $result = @($lines | Where-Object { $_ -like 'ONEFILE=*' })
 if ($result.Count -ne 1) { throw 'No unambiguous portable executable produced.' }
 [void][IO.Directory]::CreateDirectory($OutputDir)

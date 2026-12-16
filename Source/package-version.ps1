@@ -9,3 +9,10 @@ function Get-GrinSightPackageVersion {
     if ($LASTEXITCODE -ne 0 -or !$json) { throw 'Expected a canonical APP_VERSION newer than 0.4.7A' }
     return ($json | ConvertFrom-Json)
 }
+
+# Without GRINSIGHT_RELEASE_SOURCE_TREE the host is built for the test board, whose key is
+# public. The package says so in its file name and never carries the name of a release.
+function Get-GrinSightPackageMark {
+    if ($env:GRINSIGHT_RELEASE_SOURCE_TREE) { return '' }
+    return '-testboard'
+}

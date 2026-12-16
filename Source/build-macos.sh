@@ -165,7 +165,11 @@ for program in "$MACOS/grinsight" "$MACOS/bin/"*; do
   lipo "$program" -verify_arch "${archs[@]}"
   [[ $(lipo -archs "$program" | wc -w) -eq ${#archs[@]} ]] || { say "Unexpected architecture count: $program"; exit 1; }
 done
-DMG="$OUT/GrinSight-$VER-$mac_target.dmg"
+# Without the release tree the host uses the test board, whose key is public:
+# the image says so in its name and never carries the name of a release.
+package_mark=
+[[ -n "${GRINSIGHT_RELEASE_SOURCE_TREE:-}" ]] || package_mark=-testboard
+DMG="$OUT/GrinSight-$VER$package_mark-$mac_target.dmg"
 mkdir "$OUT/image"
 ditto "$APP" "$OUT/image/GrinSight.app"
 hdiutil create -quiet -volname GrinSight -srcfolder "$OUT/image" -ov -format UDZO "$DMG"

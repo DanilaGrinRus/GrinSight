@@ -24,7 +24,11 @@ host_features=()
 [[ -z "$release_tree" ]] || host_features+=(release-package)
 [[ "$with_exchange" == 0 ]] || host_features+=(exchange-orkoswap)
 host_features_csv=$(IFS=,; printf '%s' "${host_features[*]}")
-archive_prefix="grinsight-$VER"
+# Without the release tree the host uses the test board, whose key is public:
+# the packages say so in their names and never carry the name of a release.
+package_mark=
+[[ -n "$release_tree" ]] || package_mark=-testboard
+archive_prefix="grinsight-$VER$package_mark"
 if [[ -n "$release_tree" && "$PHASE" == all ]]; then
   record_script="$SOURCE/tools-release/build-record.py"
   record_tool=(python3 "$record_script")
@@ -202,7 +206,7 @@ printf 'GrinSight\nThe interface is distributed under the GNU General Public Lic
 OUT="$PACK_WORK/out" && mkdir "$OUT"
 
 # ---- .deb (dependencies as Debian 10 names them: the lowest versions)
-DEB="$OUT/grinsight_${DEB_VERSION}_amd64.deb"
+DEB="$OUT/grinsight_${DEB_VERSION}_amd64$package_mark.deb"
 if [[ -n "$release_tree" ]]; then DEB="$OUT/$archive_prefix-amd64.deb"; fi
 D="$PACK_WORK/debroot" && cp -a "$TREE" "$D" && mkdir -p "$D/DEBIAN"
 printf 'deb\n' > "$D$LIB/update-package-format"

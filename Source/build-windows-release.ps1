@@ -101,7 +101,8 @@ try {
         }
     }
 }
-$portableName = "GrinSight-$version-windows-x64-portable.exe"
+$mark = Get-GrinSightPackageMark
+$portableName = "GrinSight-$version$mark-windows-x64-portable.exe"
 $portable = Join-Path $stage $portableName
 $smokeLog = @(& "$source\test-autonomous-portable.ps1" -Executable $portable -TestRoot $SmokeRoot)
 $smokeLog | ForEach-Object { Write-Output $_ }
@@ -142,7 +143,7 @@ $log | ForEach-Object { Write-Output $_ }
 if ($LASTEXITCODE -ne 0) { throw 'Windows setup check failed' }
 $passed = @($log | Where-Object { $_ -like 'BUILT_SETUP=*' })
 if ($passed.Count -ne 1) { throw 'Setup compilation did not report one installer' }
-$setupName = "GrinSight-$version-windows-x64-setup.exe"
+$setupName = "GrinSight-$version$mark-windows-x64-setup.exe"
 $setup = $passed[0].Substring('BUILT_SETUP='.Length)
 & py -3 $pathCheck check $cargoRoot $setup
 if ($LASTEXITCODE -ne 0) { throw 'Setup contains build paths.' }
