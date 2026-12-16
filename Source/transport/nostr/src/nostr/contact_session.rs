@@ -133,6 +133,56 @@ fn tags_not_expired(tags: &nostr_sdk::Tags, now: u64) -> bool {
     }
 }
 
+/// The public key on a gift wrap is ephemeral. Only a verified inner
+/// message can be credited to this contact. Keep the usual short backlog
+/// lazy and pay for authentication during subscription only under pressure.
+#[derive(Default)]
+struct Backlog {
+    pending: VecDeque<Event>,
+    verified: VecDeque<u64>,
+    under_pressure: bool,
+}
+
+impl Backlog {
+    async fn push(&mut self, event: Event, keys: &Keys, contact: &PublicKey) {
+        use nostr_sdk::JsonUtil;
+        if event.kind != Kind::GiftWrap || event.content.len() > protocol::MAX_WRAP_CONTENT
+            || !not_expired(&event, Timestamp::now().as_secs())
+            || event.tags.public_keys().ne(std::iter::once(&keys.public_key()))
+            || event.as_json().len() > MAX_ENVELOPE_JSON
+        {
+            return;
+        }
+        if !self.under_pressure && self.pending.len() < MAX_PENDING {
+            self.pending.push_back(event);
+            return;
+        }
+        if !self.under_pressure {
+            self.under_pressure = true;
+            for old in std::mem::take(&mut self.pending) {
+                self.admit(old, keys, contact).await;
+            }
+        }
+        self.admit(event, keys, contact).await;
+    }
+
+    async fn admit(&mut self, event: Event, keys: &Keys, contact: &PublicKey) {
+        if self.pending.iter().any(|old| old.id == event.id) { return; }
+        let Ok(message) = unwrap_from_contact(keys, &event, contact).await else { return };
+        if !tags_not_expired(&message.rumor.tags, Timestamp::now().as_secs()) { return; }
+        // The outer timestamp is deliberately randomized by NIP-59.
+        let created = message.rumor.created_at.as_secs();
+        if self.pending.len() == MAX_PENDING {
+            let Some((index, &oldest)) = self.verified.iter().enumerate().min_by_key(|(_, time)| **time) else { return };
+            if created <= oldest { return; }
+            self.verified.remove(index);
+            self.pending.remove(index);
+        }
+        self.verified.push_back(created);
+        self.pending.push_back(event);
+    }
+}
+
 impl ContactSession {
     /// Connect for an explicitly direct messenger. Cleartext WebSocket is
     /// limited to a local test relay; onion names must never reach system DNS.
@@ -206,7 +256,7 @@ impl ContactSession {
         tokio::time::timeout(timeout, client.try_connect_relay(relay.clone(), timeout)).await
             .map_err(|_| SessionError::Timeout)?.map_err(|_| SessionError::ConnectionFailed)?;
         set_note(note, "subscribing", "");
-        let filter = Filter::new().kind(Kind::GiftWrap).pubkey(keys.public_key());
+        let filter = Filter::new().kind(Kind::GiftWrap).pubkey(keys.public_key()).limit(4 * MAX_PENDING);
         let output = tokio::time::timeout(timeout, client.subscribe_to([relay.clone()], filter.clone(), None)).await
             .map_err(|_| SessionError::Timeout)?.map_err(|_| SessionError::SubscriptionFailed)?;
         if output.success.len() != 1 {
@@ -215,7 +265,7 @@ impl ContactSession {
         }
         set_note(note, "waiting for the relay's stored events", "");
         let subscription = output.val;
-        let mut pending: VecDeque<Event> = VecDeque::new();
+        let mut backlog = Backlog::default();
         // Set once the relay has asked for authentication: when to send the
         // subscription again, and the pause that led there. The client
         // answers the challenge by itself; whether it also repeats the
@@ -231,7 +281,7 @@ impl ContactSession {
                             let next = pause.saturating_mul(2).min(AUTH_RESUBSCRIBE_MAX);
                             again = Some((tokio::time::Instant::now().checked_add(next).ok_or(SessionError::Timeout)?, next));
                             // the relay starts over; so does the backlog
-                            pending.clear();
+                            backlog = Backlog::default();
                             let _ = client.subscribe_with_id_to([relay.clone()], subscription.clone(), filter.clone(), None).await;
                             continue;
                         }
@@ -242,9 +292,7 @@ impl ContactSession {
                         if id.as_ref() == &subscription => return Ok(()),
                     RelayPoolNotification::Message { message: RelayMessage::Event { subscription_id, event }, .. }
                         if subscription_id.as_ref() == &subscription => {
-                        if !not_expired(&event, Timestamp::now().as_secs()) { continue; }
-                        if pending.len() >= MAX_PENDING { return Err(SessionError::SubscriptionFailed); }
-                        pending.push_back(event.into_owned());
+                        backlog.push(event.into_owned(), &keys, &contact).await;
                     },
                     RelayPoolNotification::Message { message: RelayMessage::Closed { subscription_id, message }, .. }
                         if subscription_id.as_ref() == &subscription => {
@@ -265,7 +313,7 @@ impl ContactSession {
         }).await.map_err(|_| SessionError::Timeout)??;
         set_note(note, "", "");
         let relay_state = client.relay(relay.clone()).await.map_err(|_| SessionError::ConnectionFailed)?;
-        Ok(Self { client, keys, contact, relay, subscription, incoming, pending, uncommitted: None,
+        Ok(Self { client, keys, contact, relay, subscription, incoming, pending: backlog.pending, uncommitted: None,
             deferred: HashSet::new(), relay_state,
             seen: HashSet::new(), seen_order: VecDeque::new() })
     }
@@ -791,14 +839,59 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn oversized_backlog_does_not_produce_a_ready_session() -> TestResult {
+    async fn backlog_preserves_contact_among_a_thousand_unrelated_envelopes() -> TestResult {
+        let alice = Keys::generate();
+        let bob = Keys::generate();
+        let other = Keys::generate();
+        let make = |sender: &Keys, text| {
+            super::super::wrapv3::wrap(sender, &bob.public_key(), text, vec![]).checked()
+        };
+        let mut backlog = Vec::new();
+        for i in 0..1000 {
+            if i == 500 { backlog.push(make(&alice, "known".to_owned())?); }
+            backlog.push(make(&other, format!("foreign-{i}"))?);
+        }
+        let client = ClientBuilder::new().websocket_transport(FakeRelay { backlog, ..Default::default() }).build();
+        let mut session = ContactSession::connect_client(client, bob, alice.public_key(),
+            Url::parse("wss://relay.example").checked()?, Duration::from_secs(45)).await.checked()?;
+        assert!(session.pending.len() <= MAX_PENDING);
+        assert_eq!(session.receive(Duration::from_secs(5)).await, Ok("known".to_owned()));
+        session.close().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_full_contact_backlog_keeps_the_freshest_authenticated_rumors() -> TestResult {
+        let alice = Keys::generate();
+        let bob = Keys::generate();
+        let mut backlog = Backlog::default();
+        let now = Timestamp::now().as_secs();
+        for age in (0..=MAX_PENDING).rev() {
+            let rumor = EventBuilder::new(Kind::PrivateDirectMessage, format!("notice-{age}"))
+                .tag(Tag::public_key(bob.public_key()))
+                .custom_created_at(Timestamp::from(now.saturating_sub(age as u64)))
+                .build(alice.public_key());
+            let event = EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, []).await.checked()?;
+            backlog.push(event, &bob, &alice.public_key()).await;
+        }
+        assert_eq!(backlog.pending.len(), MAX_PENDING);
+        assert_eq!(backlog.verified.len(), MAX_PENDING);
+        assert_eq!(backlog.verified.iter().max(), Some(&now));
+        assert!(!backlog.verified.contains(&now.saturating_sub(MAX_PENDING as u64)));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn oversized_duplicate_backlog_produces_one_message() -> TestResult {
         let alice = Keys::generate(); let bob = Keys::generate();
         let event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "synthetic".to_owned(), vec![]).checked()?;
         let relay = FakeRelay { backlog: vec![event; MAX_PENDING + 1], ..Default::default() };
         let client = ClientBuilder::new().websocket_transport(relay).build();
-        let result = ContactSession::connect_client(client, bob, alice.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await;
-        assert!(matches!(result, Err(SessionError::SubscriptionFailed | SessionError::Closed)));
+        let mut session = ContactSession::connect_client(client, bob, alice.public_key(),
+            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
+        assert_eq!(session.receive(Duration::from_secs(3)).await, Ok("synthetic".to_owned()));
+        assert_eq!(session.receive(Duration::from_millis(100)).await, Err(SessionError::Timeout));
+        session.close().await;
         Ok(())
     }
 
