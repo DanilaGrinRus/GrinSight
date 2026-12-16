@@ -658,8 +658,24 @@ fn a_contact_is_reached_where_it_was_heard_then_at_every_signed_address() -> Tes
 fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestResult {
     let (a, b) = (identity(51)?, identity(52)?);
     let (ad, bd) = (tempdir().checked()?, tempdir().checked()?);
-    let (ax, bx, dead) = (reserve()?, reserve()?, reserve()?);
+    // The TCP listener and UDP hub need the same port. A free TCP
+    // port can already have a UDP owner, especially during parallel tests.
+    fn dual_port() -> TestResult<SocketAddr> {
+        for _ in 0..32 {
+            let tcp = TcpListener::bind("127.0.0.1:0").checked()?;
+            let addr = tcp.local_addr().checked()?;
+            match std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, addr.port())) {
+                Ok(_) => return Ok(addr),
+                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => continue,
+                Err(e) => return Err(TestFailure::new(e)),
+            }
+        }
+        Err(TestFailure::new("no free TCP/UDP port for the local fixture"))
+    }
+    let dead = reserve()?;
+    let ax = dual_port()?;
     let mut sender = GlauxMailbox::start_on(a.clone(), &[ax], vec![peer(&b, dead)], ad.path(), None, Some(Vec::new())).checked()?;
+    let bx = dual_port()?;
     let mut receiver = GlauxMailbox::start_on(b.clone(), &[bx], vec![peer(&a, dead)], bd.path(), None, Some(Vec::new())).checked()?;
     let (to_a, to_b) = (sender.punch().checked()?, receiver.punch().checked()?);
     // Both "outside" addresses are this computer's loopback, UDP on the listener's port.
