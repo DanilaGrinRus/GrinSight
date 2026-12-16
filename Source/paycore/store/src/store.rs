@@ -360,13 +360,18 @@ impl<D: Dir, G: Guard> Store<D, G> {
                     // that never committed. Two things tell them apart, and
                     // either one means the newest files are the wallet's
                     // state and nothing may be removed: the guard recorded a
-                    // position beyond what the previous file still holds, or
-                    // the newest journal already carries more than the header
-                    // an interrupted checkpoint leaves behind.
+                    // position more than the one rotate frame beyond what the
+                    // previous file still holds, or the newest journal already
+                    // carries more than the header an interrupted checkpoint
+                    // leaves behind. A guard exactly one frame ahead over a
+                    // header-only journal is also what a restored copy taken
+                    // in the middle of a checkpoint looks like; the previous
+                    // file holds all of its state, and it opens as rolled back.
                     let reached = prev.next_seq().ok_or(OpenError::Corrupt)?;
+                    let beyond_rotate = reached.checked_add(1).ok_or(OpenError::Corrupt)?;
                     let sealed_beyond = matches!(
                         guard.load().map_err(|e| OpenError::Guard(e.kind()))?,
-                        Some(g) if g.next_seq > reached
+                        Some(g) if g.next_seq > beyond_rotate
                     );
                     let header_len = u64::try_from(HEADER_LEN).map_err(|_| OpenError::Corrupt)?;
                     if sealed_beyond || dir.open(&journal_name(latest))?.len()? > header_len {
