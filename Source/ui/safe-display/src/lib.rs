@@ -321,18 +321,6 @@ pub struct Address {
     pub groups: Vec<String>,
 }
 
-impl Address {
-    /// Short form for lists only: six characters after `grin1`, «…», the
-    /// last six. Never in the window where a payment is signed (О7).
-    pub fn short(&self) -> String {
-        let prefix = if self.testnet { TEST_ADDRESS_PREFIX } else { ADDRESS_PREFIX };
-        let data: Vec<char> = self.full.chars().skip(prefix.len().saturating_add(1)).collect();
-        let head: String = data.iter().take(6).collect();
-        let tail: String = data.iter().skip(data.len().saturating_sub(6)).collect();
-        format!("{prefix}1{head}…{tail}")
-    }
-}
-
 /// Why an address is not shown as an address.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddressError {

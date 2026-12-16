@@ -160,9 +160,6 @@ fn a_good_address_is_split_into_groups() -> TestResult {
     assert_eq!(a.groups.first().map(String::as_str), Some("grin1"));
     assert!(a.groups.iter().skip(1).rev().skip(1).all(|g| g.len() == 4));
     assert_eq!(a.groups.concat(), text);
-    let short = a.short();
-    let suffix = text.len().checked_sub(6).checked()?;
-    assert!(short.starts_with(text.get(..11).checked()?) && short.ends_with(text.get(suffix..).checked()?), "{short}");
     assert_eq!(address(&text.to_ascii_uppercase()).checked()?.full, text, "all upper case is the same address");
     Ok(())
 }
@@ -239,7 +236,6 @@ fn a_key_becomes_its_slatepack_address() -> TestResult {
     assert!(!a.testnet && a.groups.first().map(String::as_str) == Some("grin1"));
     let t = address(&test).checked()?;
     assert!(t.testnet && t.groups.first().map(String::as_str) == Some("tgrin1"));
-    assert!(t.short().starts_with("tgrin1llllll…"), "{}", t.short());
     Ok(())
 }
 
