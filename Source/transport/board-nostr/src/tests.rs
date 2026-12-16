@@ -21,6 +21,27 @@ async fn escaped_reply_is_checked_before_wrapping() {
 }
 
 #[test]
+fn photo_overflow_preserves_signed_text() -> Result<(), Box<dyn std::error::Error>> {
+    use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS, PROOF_BITS};
+    let key = Keys::generate();
+    let mut tags = vec![
+        Tag::parse(["d","overflow"] )?, Tag::parse(["title","Six photos"])?,
+        Tag::parse(["a", BOARD])?, Tag::parse(["t","grin"])?,
+        Tag::parse(["expiration", &(NOW + LISTING_SECS).to_string()])?,
+    ];
+    for i in 0..=MAX_PHOTOS {
+        let photo = Photo { host: PHOTO_HOSTS[0].into(), sha256: format!("{i:064x}") };
+        tags.push(Tag::parse(["image", &photo.url()])?);
+    }
+    let event = EventBuilder::new(listing::KIND, "Keep this text").tags(tags)
+        .custom_created_at(Timestamp::from_secs(NOW)).pow(u8::try_from(PROOF_BITS)?).sign_with_keys(&key)?;
+    let item = listing::read(&event, BOARD, NOW).ok_or_else(err)?;
+    assert_eq!(item.text, "Keep this text");
+    assert_eq!(item.photos.len(), MAX_PHOTOS);
+    Ok(())
+}
+
+#[test]
 fn photo_listing_fits_previous_tag_limit() -> Result<(), Box<dyn std::error::Error>> {
     use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS};
     let key = Keys::generate();

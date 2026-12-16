@@ -158,7 +158,7 @@ pub(crate) fn read(event: &Event, coordinate: &str, now: u64) -> Option<Listing>
     }
     let images: Vec<_> = event.tags.iter().map(Tag::as_slice)
         .filter(|t| t.first().is_some_and(|k| k == "image")).collect();
-    if images.len() > MAX_PHOTOS || event.tags.len().saturating_sub(images.len()) > MAX_TAGS {
+    if event.tags.len().saturating_sub(images.len()) > MAX_TAGS {
         return None;
     }
     let [_, nonce, target] = only_tag(event, "nonce")? else { return None };
@@ -203,6 +203,7 @@ pub(crate) fn read(event: &Event, coordinate: &str, now: u64) -> Option<Listing>
             if let Some(photo) = image.get(1).and_then(|s| Photo::parse(s)) {
                 if !photos.iter().any(|p: &Photo| p.sha256 == photo.sha256) {
                     photos.push(photo);
+                    if photos.len() == MAX_PHOTOS { break; }
                 }
             }
         }
