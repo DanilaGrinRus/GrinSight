@@ -101,8 +101,24 @@ def verify_history(host, group):
     entries = host.ok("paycore.history")[group]
     assert any(entry.get("service") == "OrkoSwap" for entry in entries), "exchange label is missing"
 
+def check_busy_logout(host, server):
+    server.address_delay = 0.6
+    try:
+        host.ok("host.exchange.deposit_address", {"query": 104, "asset": "XMR", "network": ""})
+        try:
+            host.ok("host.exchange.logout")
+        except RpcError:
+            pass
+        else:
+            raise AssertionError("logout succeeded while busy")
+        status = await_status(host, lambda v: not v["busy"], {"deposit_query": 104})
+        assert status["signed_in"] and (status.get("deposit_result") or {}).get("address"), "active lookup lost"
+    finally:
+        server.address_delay = 0
+
 def check_deposit_addresses(host, server):
     """Only the requested address goes to the requesting view, never the general status."""
+    check_busy_logout(host, server)
     start = len(server.requests)
     def lookup(query, asset, network=""):
         host.ok("host.exchange.deposit_address", {"query": query, "asset": asset, "network": network})

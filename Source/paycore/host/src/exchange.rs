@@ -1348,11 +1348,11 @@ impl Service {
             "order_reconcile" => self.start_order_recovery(),
             "own_trades" if self.signed_in => self.start(Work::OwnTrades, Request::MyTrades),
             "logout" => {
-                self.address_lookup = None;
                 self.connection();
                 if self.work.is_some() {
                     return Err(error("exchange_busy"));
                 }
+                self.address_lookup = None;
                 self.logout = Some(LogoutStatus::Unconfirmed);
                 if self.signed_in && self.start(Work::Logout, Request::Logout).is_ok() {
                     self.logout = Some(LogoutStatus::Pending);
