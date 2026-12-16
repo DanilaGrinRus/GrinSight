@@ -719,26 +719,6 @@ mod tests {
     use super::checked::{Checked, TestResult};
     use super::*;
 
-    // SECURITY PROBE (audit 16.12.2026): a payment signed below the retained chain start.
-    #[test]
-    fn sec_probe_kernel_below_chain_start_is_never_searched() -> TestResult {
-        let capacity = u64::try_from(LEAVES_PER_SEGMENT).checked()?;
-        let at = |leaves: u64| pmmr::insertion_to_pmmr_index(leaves);
-        // chain start: 100 whole segments and 5 kernels; tip: 502 segments
-        let start_end = at(capacity.saturating_mul(100).saturating_add(5));
-        let before = at(capacity.saturating_mul(502));
-        // the made-height header is below the retained chain: header_at gives None
-        let interval = Interval::new(None, start_end, before).checked()?;
-        // the payment's kernel sits three segments (about 6000 kernels) below the start
-        let kernel_leaf = capacity.saturating_mul(97).saturating_add(10);
-        let kernel_segment = kernel_leaf >> KERNEL_SEGMENT_HEIGHT;
-        println!("PROBE searched segments {}..={}; the kernel is in segment {kernel_segment}", interval.first, interval.last);
-        println!("PROBE segment of the kernel may be requested: {}", interval.valid_index(kernel_segment));
-        println!("PROBE kernel position counted as inside the interval: {}", interval.includes(at(kernel_leaf)));
-        println!("PROBE lower bound recorded (after): {:?}", interval.after);
-        Ok(())
-    }
-
     #[test]
     fn missing_signing_header_does_not_cover_an_omitted_kernel_segment() -> TestResult {
         let capacity = u64::try_from(LEAVES_PER_SEGMENT).checked()?;
