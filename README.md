@@ -19,7 +19,7 @@ A **Grin** wallet for Windows, macOS, Linux and Android. Receive GRIN at your ad
 | Restore a wallet | [Restoring and finding old coins](Documents/HOW_IT_WORKS_EN.md#recovery). Check the profile and network, then wait for the scan to finish. |
 | Receive GRIN or check a payment | [Three ways to pay and what each status means](Documents/HOW_IT_WORKS_EN.md#payments). If the connection dropped, check the existing payment before paying again. |
 | Understand your balance | [An example with two payments](Documents/PROOFS_EN.md). Learn what ZeroRisk proves, why peers are needed and how the wallet finds your coins. |
-| Compare versions | [Changes in 0.5.4](Documents/RELEASE-0.5.4.md) · [Changelog and commits](CHANGELOG.md) |
+| Compare versions | [Changes in 0.5.4](Documents/RELEASE-0.5.4.md) · [Changelog and commits](CHANGELOG.md) · [Coming in 0.5.4A](Documents/RELEASE-0.5.4A.md#en) |
 
 ## Download
 

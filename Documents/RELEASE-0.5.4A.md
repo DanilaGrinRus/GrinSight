@@ -39,6 +39,20 @@
 
 **Границы выпуска.** Дополнительная проверка истории дерева ядер (M5.1) и фоновое обновление архива каждые 10 080 блоков (GS‑11) требуют отдельных тестовых сборок. В обычной конфигурации эти режимы выключены. Отдельный порт для iPhone собирается без биржи. Публикация в App Store в этот выпуск не входит.
 
+### Что уже проверили
+
+На сохранённых публичных данных Mainnet для блока 4 149 868 сверили историю заголовков, ядер и доказательства диапазона. На этом блоке в сети было **354 151** непотраченных выходов, в том числе **10 877** до первого хардфорка. Это общее количество выходов в сети. Сколько из них принадлежит конкретному человеку, кошелёк узнаёт только при поиске своими ключами.
+
+| Проверка | Результат |
+| --- | --- |
+| Проверка диапазонов | Проверили доказательства для всех 354 151 непотраченных выходов группами до 64 штук. Результат совпал с M6. |
+| Сравнение со штатным Grin | Совпали суммы выходов и ядер. Проверка отклонила изменённые суммы и смещение ключей. |
+| Перезапуск и откат | Применили 3 389 блоков после архивного состояния. После перезапуска, отката и повторного применения данные совпали с контрольным расчётом на блоке 4 149 869. |
+| Старая точка и резерв | После обновления открылся якорь на блоке 4 149 869. Повреждение одной копии допускает восстановление из второй. С двумя повреждёнными копиями проверка остановилась. |
+| Старые монеты | На искусственном примере кошелёк нашёл выход до первого хардфорка, сохранил его при перезапуске и смог использовать в тестовой транзакции. |
+
+Проверяли код из дерева `Source` с идентификатором `b67a12dc561a76eeb4ea1dcb689917ddd211e844`. Установка поверх 0.5.4 и проверка готовых пакетов на устройствах — отдельный этап.
+
 <a id="en"></a>
 ## Changes since 0.5.4
 
@@ -75,3 +89,17 @@ You can save all available verified checkpoints or select individual ones. Keep 
 - The app icon, password entry and resuming interrupted network setup have been updated. Android includes changes to background service behaviour and file exports.
 
 **Scope.** Extra checks for kernel tree history (M5.1) and background archive updates every 10,080 blocks (GS‑11) require special test builds. Both are off in the standard configuration. The separate iPhone port excludes the exchange. This release does not include an App Store launch.
+
+### What we checked
+
+We checked the header and kernel history and range proofs against saved public Mainnet data for block 4,149,868. There were **354,151** unspent outputs across the network, including **10,877** from before the first hard fork. The wallet still needs to scan with your keys to identify your share.
+
+| Check | Result |
+| --- | --- |
+| Range proofs | We verified all 354,151 unspent outputs’ range proofs in batches of up to 64. The result matched M6. |
+| Comparison with standard Grin | The output and kernel sums matched. The checks rejected altered sums and an incorrect kernel offset. |
+| Restart and rewind | We applied 3,389 blocks following the archive. After restart, rewind and replay, the results matched the control calculation at block 4,149,869. |
+| Prior checkpoint and spare | The upgraded profile reopened its anchor at block 4,149,869. With one damaged copy it recovered from the other. Verification stopped when both copies were damaged. |
+| Older coins | In a synthetic test the wallet found a pre-fork output, retained it across restart and used it in a test transaction. |
+
+These checks cover the `Source` tree `b67a12dc561a76eeb4ea1dcb689917ddd211e844`. Upgrades from 0.5.4 and device checks of the final packages are separate steps.

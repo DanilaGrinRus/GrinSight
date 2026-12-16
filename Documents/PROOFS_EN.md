@@ -26,6 +26,27 @@ The receipt cannot tell you your balance, today's chain height or whether a spec
 
 ## What happens during sync
 
+<details>
+<summary>How the wallet calculates the available balance</summary>
+
+```mermaid
+flowchart TD
+    A["ZeroRisk checkpoint"] --> C["Verified branch"]
+    B["Headers from peers"] --> C
+    C --> E["Unspent outputs"]
+    D["Archive and new blocks"] --> E
+    E --> F["Scan with your keys"]
+    F --> G["Your outputs"]
+    G --> H["Confirmations and reservations"]
+    H --> I["Available balance"]
+    C --> K["Chain freshness"]
+    J["Tip and time checks"] --> K
+    K --> L["Balance at the checked tip"]
+    I --> L
+```
+
+</details>
+
 1. **Headers.** The wallet checks each later header, including proof of work and difficulty. Among valid branches it compares total work. Counting blocks alone would not tell you which branch has more work.
 2. **Network state.** Ordinary Grin nodes, or peers, send pieces of an archive. The wallet checks these pieces against values in a header it has already verified. A mismatch can reveal altered data. Missing pieces have to be requested again.
 3. **Blocks.** The wallet applies changes after the archive and checks the result against the headers. The archive and the bundled proof can refer to different heights.
