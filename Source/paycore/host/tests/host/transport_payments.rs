@@ -62,10 +62,26 @@ fn a_payment_crosses_between_two_hosts() -> TestResult {
     files(&t.0, &mut all)?;
     assert!(all.len() > 6);
     let words: Vec<&str> = phrase_a.split(' ').collect();
+    let secrets = ["password of a".to_string(), "password of b".to_string(), nsec.clone(), words.get(..3).checked()?.join(" ")];
+    // The same secrets written as hex digits, and the 32 bytes of the message key that the
+    // `nsec1...` text stands for. Hex is looked for in either case of the letters.
+    let (_, key_digits, _) = bech32::decode(&nsec).checked()?;
+    let key = <Vec<u8> as bech32::FromBase32>::from_base32(&key_digits).checked()?;
+    assert_eq!(key.len(), 32);
+    let mut as_hex: Vec<(String, String)> = secrets.iter().map(|secret| (format!("hex of {secret:?}"), hex::encode(secret))).collect();
+    as_hex.push(("hex of the message key".to_string(), hex::encode(&key)));
+    // the search itself is checked on a made-up file: it finds upper, lower and mixed case
+    for planted in [hex::encode(&key), hex::encode_upper(&key), hex::encode_upper(&key).replacen('A', "a", 1)] {
+        assert!(holds_hex(format!("key={planted};").as_bytes(), &hex::encode(&key)));
+    }
+    assert!(!holds_hex(b"key=;", &hex::encode(&key)));
     for (path, content) in &all {
         let text = String::from_utf8_lossy(content);
-        for secret in ["password of a", "password of b", &nsec, &words.get(..3).checked()?.join(" ")] {
-            assert!(!text.contains(secret), "{secret:?} in {path:?}");
+        for secret in &secrets {
+            assert!(!text.contains(secret.as_str()), "{secret:?} in {path:?}");
+        }
+        for (name, digits) in &as_hex {
+            assert!(!holds_hex(content, digits), "{name} in {path:?}");
         }
     }
 
@@ -86,6 +102,12 @@ fn a_payment_crosses_between_two_hosts() -> TestResult {
     assert_eq!(b.end()?.0, 0);
     wait_for("every transport to end", || Ok(transports(&t.0)?.is_empty()))?;
     Ok(())
+}
+
+/// Whether `content` holds the lower-case hex `digits`, in any case of the letters.
+fn holds_hex(content: &[u8], digits: &str) -> bool {
+    let lowered = content.to_ascii_lowercase();
+    lowered.windows(digits.len()).any(|window| window == digits.as_bytes())
 }
 
 /// K151-K158 across processes: two hosts, each with its own Tor process
