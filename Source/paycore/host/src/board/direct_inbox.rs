@@ -50,8 +50,10 @@ mod tests {
     use crate::module_file::fixture;
     use fly_paycore_board_pipe::Category;
 
-    fn draft(title: &str) -> Draft {
-        Draft { title: title.into(), text: "Fixture text".into(), category: Category::Sell, price: None, location: None, tags: vec![] }
+    fn draft(title: &str) -> TestResult<Draft> {
+        // read as JSON: the test names only the fields it needs, whatever else a draft gains
+        serde_json::from_value(json!({"title": title, "text": "Fixture text", "category": Category::Sell}))
+            .checked()
     }
 
     fn route(service: &mut Service, route: Route) -> TestResult {
@@ -83,23 +85,24 @@ mod tests {
     }
 
     fn publish(service: &mut Service, title: &str, confirmed: bool) -> TestResult<String> {
-        let result = service.publish_draft(draft(title), "en".into(), None, true, confirmed).map_err(|e| crate::checked::TestFailure::new(e.kind))?;
+        let result = service.publish_draft(draft(title)?, "en".into(), None, true, confirmed).map_err(|e| crate::checked::TestFailure::new(e.kind))?;
         service.queued = None;
         service.activity = None;
         Ok(result.get("id").and_then(Value::as_str).checked()?.to_owned())
     }
 
-    fn favorite(service: &mut Service, id: &str, author: &str, key: u8) {
+    fn favorite(service: &mut Service, id: &str, author: &str, key: u8) -> TestResult {
         let created_at = now();
         service.saved.favorites.insert(id.to_owned(), Favorite {
-            view: Listing {
-                id: id.into(), event_id: "a".repeat(64), author: author.into(), identifier: "fixture".into(),
-                title: "Fixture".into(), text: "Fixture".into(), category: Some(Category::Sell), price: None,
-                location: None, tags: vec![], created_at,
-                expires_at: created_at.saturating_add(fly_paycore_board_pipe::LISTING_SECS), sold: false, others: true,
-            },
+            view: serde_json::from_value(json!({
+                "id": id, "event_id": "a".repeat(64), "author": author, "identifier": "fixture",
+                "title": "Fixture", "text": "Fixture", "category": Category::Sell, "price": null,
+                "location": null, "tags": [], "created_at": created_at,
+                "expires_at": created_at.saturating_add(fly_paycore_board_pipe::LISTING_SECS), "sold": false, "others": true,
+            })).checked()?,
             key: Key([key; 32]), messages: Vec::new(),
         });
+        Ok(())
     }
 
     #[test]
@@ -170,8 +173,8 @@ mod tests {
         let mut service = Service::new(&places, &secrets);
         service.saved.enabled = true;
         let (first, second, author) = ("1".repeat(64), "2".repeat(64), "a".repeat(64));
-        favorite(&mut service, &first, &author, 21);
-        favorite(&mut service, &second, &author, 22);
+        favorite(&mut service, &first, &author, 21)?;
+        favorite(&mut service, &second, &author, 22)?;
         route(&mut service, tor())?;
         assert_eq!(polled(&mut service)?.len(), 2);
         route(&mut service, Route::Direct)?;
@@ -186,7 +189,7 @@ mod tests {
         let mut saved = service.saved.clone();
         saved.favorites.remove(&first);
         assert!(service.store(saved).is_ok());
-        favorite(&mut service, &first, &author, 23);
+        favorite(&mut service, &first, &author, 23)?;
         assert!(polled(&mut service)?.is_empty());
         Ok(())
     }
