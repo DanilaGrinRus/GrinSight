@@ -1,0 +1,98 @@
+//! What waits for the owner: the rows on the main screen and the step each stands at.
+
+use super::*;
+
+/// Returns the time the requests were counted at.
+pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -> u64 {
+    // what waits at the wallet's address is what the wallet says waits
+    // there now: a payment whose sender gave up is gone from the list
+    f.onion = view.sync.onion.configured;
+    app.set_tor_address(f.onion);
+    let now = chat::unix_now();
+    f.incoming.retain(|i| i.active_at(now) && (tor_ask(&i.id).is_none() || view.onion_asks.iter().any(|(id, _)| id == &i.id)));
+    for (id, slate) in &view.onion_asks {
+        if !f.incoming.iter().any(|i| &i.id == id) && f.incoming.len() < 16 {
+            f.incoming.push(Incoming { id: id.clone(), slate: slate.clone(), from: String::new(), expires_at: None });
+        }
+    }
+    waits.extend(f.incoming.iter().cloned().map(Wait::Incoming));
+    let rows: Vec<Waiting> = waits
+        .iter()
+        .map(|w| match w {
+            Wait::Sign(op) => {
+                let row = view.sends.iter().find(|s| &s.op == op);
+                let who = row.map_or_else(|| tr("Recipient", "Получатель").into(), |row| payee(f, row));
+                let value = row.map_or(0, |s| s.amount);
+                Waiting { who: who.into(), what: fill(tr("replied to the payment of {} GRIN — your signature is needed", "ответил на платёж {} GRIN — нужна ваша подпись"), &[&amount(value)]).into(), action: tr("Look", "Посмотреть").into(), second: "".into() }
+            }
+            Wait::Reply(op) => {
+                let value = view.sends.iter().find(|s| &s.op == op).map_or(0, |s| s.amount);
+                Waiting { who: tr("Payment", "Платёж").into(), what: fill(tr("{} GRIN waits for the recipient's reply", "{} GRIN ждёт ответа получателя"), &[&amount(value)]).into(), action: tr("Paste the reply", "Вставить ответ").into(), second: tr("Cancel", "Отменить").into() }
+            }
+            Wait::Sent(op) => {
+                let row = view.sends.iter().find(|s| &s.op == op);
+                let who = row.map_or_else(|| tr("Payment", "Платёж").into(), |row| payee(f, row));
+                let value = row.map_or(0, |s| s.amount);
+                Waiting { who: who.into(), what: fill(tr("has not replied to the payment of {} GRIN yet — the money is reserved", "ещё не ответил на платёж {} GRIN — деньги в резерве"), &[&amount(value)]).into(), action: tr("Cancel the payment", "Отменить платёж").into(), second: "".into() }
+            }
+            Wait::Locked { amount: value, session_expired, .. } => {
+                let what = if *session_expired {
+                    tr("The signing session for {} GRIN ended. Review the payment before starting a new exchange.", "Сеанс подписи платежа на {} GRIN завершён. Проверьте операцию перед новым обменом.")
+                } else {
+                    tr("of {} GRIN was prepared before the wallet was restored from an older copy — it cannot be signed, the money is reserved", "{} GRIN подготовлен до восстановления кошелька из старой копии — подписать его нельзя, деньги в резерве")
+                };
+                Waiting { who: tr("Payment", "Платёж").into(), what: fill(what, &[&amount(*value)]).into(), action: tr("Review payment", "Проверить платёж").into(), second: "".into() }
+            }
+            Wait::Point(gap) => Waiting { who: tr("Starting point", "Стартовая точка").into(), what: fill(tr("is {} blocks below the checked chain — with a new one the wallet opens faster next time", "на {} блоков ниже проверенной цепи — с новой кошелёк в следующий раз откроется быстрее"), &[&crate::sync::spaced(*gap)]).into(), action: tr("Make a new point", "Сделать новую точку").into(), second: "".into() },
+            Wait::KernelHistory { op, bytes } => {
+                let who = view.sends.iter().find(|row| &row.op == op).map_or_else(
+                    || tr("Payment", "Платёж").into(),
+                    |row| format!("{} · {} GRIN", payee(f, row), amount(row.amount)),
+                );
+                Waiting {
+                    who: who.into(),
+                    what: fill(tr("Confirming this payment requires about {} MB of history.", "Чтобы подтвердить платёж, нужно скачать около {} МБ истории."), &[&crate::sync::spaced(bytes.div_ceil(1_000_000))]).into(),
+                    action: tr("Download history", "Скачать историю").into(),
+                    second: "".into(),
+                }
+            }
+            Wait::Unsent(op) => {
+                let value = view.sends.iter().find(|s| &s.op == op).map_or(0, |s| s.amount);
+                Waiting { who: tr("Payment", "Платёж").into(), what: fill(tr("of {} GRIN is signed, but Tor did not come up and it has not gone to the network — choose what to do", "{} GRIN подписан, но Tor не поднялся и в сеть он не ушёл — выберите, что делать"), &[&amount(value)]).into(), action: tr("What to do", "Что делать").into(), second: "".into() }
+            }
+            // through Tor nobody vouches for the sender, and their wallet
+            // waits for the answer in an open connection: said in the row
+            Wait::Incoming(inc) if tor_ask(&inc.id).is_some() => Waiting {
+                who: tr("Over Tor, sender unverified", "Через Tor, отправитель не подтверждён").into(),
+                what: tr("a payment to your address — the sender's wallet waits about 40 seconds: look and accept?", "платёж на ваш адрес — кошелёк отправителя ждёт около 40 секунд: посмотреть и принять?").into(),
+                action: tr("Look", "Посмотреть").into(),
+                second: tr("Decline", "Отклонить").into(),
+            },
+            Wait::Incoming(inc) => {
+                let who = contact_name(&f.contacts, &inc.from).unwrap_or_else(|| tr("Not one of your contacts", "Не из ваших контактов").into());
+                Waiting { who: who.into(), what: tr("sent a payment — look and accept?", "прислал платёж — посмотреть и принять?").into(), action: tr("Look", "Посмотреть").into(), second: tr("Decline", "Отклонить").into() }
+            }
+        })
+        .collect();
+    // 0.5.2B-ref: where each waiting item stands among the four steps of a
+    // payment (sent or offered, the reply, the signature, the block), for the bar
+    // under it; what is not a payment has no bar.
+    let steps: Vec<crate::ui::WaitStep> = waits
+        .iter()
+        .map(|w| {
+            let (step, broken) = match w {
+                Wait::Incoming(_) => (1, false),
+                Wait::Reply(_) | Wait::Sent(_) => (2, false),
+                Wait::Sign(_) => (3, false),
+                Wait::Locked { .. } => (3, true),
+                Wait::Unsent(_) => (4, false),
+                Wait::Point(_) | Wait::KernelHistory { .. } => (0, false),
+            };
+            crate::ui::WaitStep { step, broken }
+        })
+        .collect();
+    f.waits = waits;
+    app.set_waiting(model(rows));
+    app.global::<crate::ui::WaitSteps>().set_list(model(steps));
+    now
+}
