@@ -68,19 +68,12 @@ impl Traffic {
         self.0.sent.load(Ordering::Relaxed)
     }
 
-    pub(super) fn full(&self) -> bool {
-        self.0.upload_budget_used.load(Ordering::Relaxed) >= UPLOAD_LIMIT
-    }
-
-    // The upload slot is exclusive. If the complete next reply cannot fit,
-    // retire the remaining budget instead of advertising a truncated file.
-    fn allow_reply(&self, bytes: usize) -> io::Result<()> {
+    // A single upload slot covers this check and all writes. Reject the
+    // whole reply before sending its header. Only transmit charges bytes.
+    pub(super) fn allow_reply(&self, bytes: usize) -> io::Result<()> {
         let required = u64::try_from(bytes).map_err(|_| invalid("GSZKR reply size"))?;
         let used = self.0.upload_budget_used.load(Ordering::Relaxed);
         if required > UPLOAD_LIMIT.saturating_sub(used) {
-            self.0
-                .upload_budget_used
-                .store(UPLOAD_LIMIT, Ordering::Relaxed);
             return Err(io::Error::other("GSZKR upload quota reached"));
         }
         Ok(())
@@ -143,7 +136,7 @@ impl Traffic {
         self.seen(offer, false)
     }
 
-    pub(super) fn remember(&self, offer: &Offer) -> bool {
+    pub(in crate::node::gszkr) fn remember(&self, offer: &Offer) -> bool {
         !self.seen(offer, true)
     }
 }
@@ -251,16 +244,30 @@ impl<'a> Channel<'a> {
 
 #[cfg(test)]
 #[test]
-fn session_quota_never_starts_a_truncated_reply() {
+fn session_quota_never_starts_a_truncated_reply() -> io::Result<()> {
     let traffic = Traffic::default();
+    let _slot = traffic.acquire_upload()?;
     traffic
         .0
         .upload_budget_used
         .store(UPLOAD_LIMIT.saturating_sub(1024), Ordering::Relaxed);
-    assert!(traffic.allow_reply(1024).is_ok());
-    assert!(traffic.clone().allow_reply(1025).is_err());
-    assert!(traffic.full());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let mut peer = TcpStream::connect(listener.local_addr()?)?;
+    peer.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let stop = AtomicBool::new(false);
+    let mut channel = Channel::new(listener.accept()?.0, &stop, &traffic, deadline(FILE)?)?;
+    assert!(channel.reply(&[1], &[2; 1024]).is_err());
     assert_eq!(traffic.sent(), 0);
+    assert!(traffic.clone().allow_reply(1024).is_ok());
+    channel.reply(&[3], &[4; 1023])?;
+    drop(channel);
+    let mut data = Vec::new();
+    peer.read_to_end(&mut data)?;
+    assert_eq!(data.len(), 1024);
+    assert_eq!(data.first(), Some(&3));
+    assert_eq!(traffic.sent(), 1024);
+    assert!(traffic.allow_reply(1).is_err());
+    Ok(())
 }
 
 impl Read for Channel<'_> {
