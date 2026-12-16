@@ -13,6 +13,15 @@ TOKEN = "synthetic-session-only"
 MARKET = "GRIN-BTC"
 MAX_BODY = 64 * 1024
 DECIMAL = re.compile(r"[0-9]{1,18}(?:\.[0-9]{1,12})?")
+# Synthetic values only. Even the EVM networks have separate destinations.
+USDT_NETWORKS = {
+    "polygon": ("Polygon", "5", "0x" + "a" * 40),
+    "ethereum": ("Ethereum (ERC20)", "10", "0x" + "b" * 40),
+    "avalanche": ("Avalanche C-Chain", "5", "0x" + "c" * 40),
+    "bsc": ("BNB Smart Chain (BEP20)", "5", "0x" + "d" * 40),
+    "solana": ("Solana (SPL)", "5", "s" * 44),
+    "tron": ("TRON (TRC20)", "20", "T" + "t" * 33),
+}
 
 
 def decimal(value):
@@ -36,6 +45,7 @@ class Exchange(HTTPServer):
         self.next_order = 1
         self.offer = None
         self.session_live = True
+        self.btc_paused = True
         self.deposit_handler = None
         self.withdraw_offer_handler = None
         self.withdraw_finish_handler = None
@@ -84,10 +94,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_api(self, method):
         target = urlsplit(self.path)
-        if target.scheme or target.netloc or target.query or target.fragment:
+        network_query = (method == "GET" and target.path == "/deposit-address/USDT"
+                         and target.query in {f"network={net}" for net in USDT_NETWORKS})
+        if target.scheme or target.netloc or target.fragment or (target.query and not network_query):
             self.reply(400, {"error": "invalid endpoint"})
             return
-        path = target.path
+        path = target.path + ("?" + target.query if network_query else "")
         self.server.requests.append((method, path))
         if self.server.scenario == "rate-limit":
             self.reply(429, {}, {"Retry-After": "9"})
@@ -105,9 +117,20 @@ class Handler(BaseHTTPRequestHandler):
             }]},
             "/status": {"kill_switch": self.server.scenario == "paused", "assets": {
                 "GRIN": {"deposits": "ok", "withdrawals": "ok"},
-                "BTC": {"deposits": "paused", "withdrawals": "ok"},
+                "BTC": {"deposits": "paused" if self.server.btc_paused else "ok", "withdrawals": "ok"},
+                "XMR": {"deposits": "ok", "withdrawals": "ok"},
+                "WOW": {"deposits": "ok", "withdrawals": "ok"},
+                "USDT-ETH": {"deposits": "ok", "withdrawals": "ok", "networks": {
+                    net: {"deposits": "ok", "withdrawals": "ok", "label": label}
+                    for net, (label, _, _) in USDT_NETWORKS.items()
+                }},
             }},
-            "/fees": {"min_deposit": {"GRIN": "1"}, "min_withdrawal": {"GRIN": "1"},
+            "/fees": {"min_deposit": {"GRIN": "1", "BTC": "0.0001", "XMR": "0.01", "WOW": "1", "USDT-ETH": "5"},
+                      "usdt_networks": [
+                          {"network": net, "label": label, "deposits": "ok", "min_deposit": minimum}
+                          for net, (label, minimum, _) in USDT_NETWORKS.items()
+                      ],
+                      "min_withdrawal": {"GRIN": "1"},
                       "withdraw_fixed": {"GRIN": "0.02", "BTC": None},
                       "withdraw_percent": {"GRIN": "0.3", "BTC": "0.3"},
                       "zero_fee_trading": self.server.scenario == "zero-fee"},
@@ -155,6 +178,15 @@ class Handler(BaseHTTPRequestHandler):
                 {"asset": "GRIN", "available": "10", "locked": "2"},
                 {"asset": "BTC", "available": "0.0005", "locked": "0"},
             ]})
+        elif method == "GET" and path == "/deposit-address/BTC" and not self.server.btc_paused:
+            self.reply(200, {"asset": "BTC", "address": "bc1q" + "a" * 38})
+        elif method == "GET" and path in ("/deposit-address/XMR", "/deposit-address/WOW"):
+            asset = path.rsplit("/", 1)[1]
+            self.reply(200, {"asset": asset, "address": "4" + "x" * 94 if asset == "XMR" else "W" + "w" * 96})
+        elif method == "GET" and path.startswith("/deposit-address/USDT?network="):
+            net = path.split("=", 1)[1]
+            label, _, address = USDT_NETWORKS[net]
+            self.reply(200, {"asset": "USDT", "network": net, "network_label": label, "address": address})
         elif method == "GET" and path == "/withdrawals":
             offer = self.server.offer
             public = {key: offer[key] for key in ("slate_id", "amount", "time_ms", "slatepack")} if offer else None

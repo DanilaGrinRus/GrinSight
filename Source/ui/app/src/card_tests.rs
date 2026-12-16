@@ -1,4 +1,5 @@
 use crate::checked::{Checked, TestFailure, TestResult};
+use crate::live::FeedAmount;
 use crate::sync::{self, Journal, Kind, Trouble};
 use crate::ui::{App, Device, Files, Glaux, Help, Qr, Settings};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
@@ -2608,7 +2609,15 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     assert!(button(&app, "Trade").is_err());
     // 0.5.1G: a look at the market without an account, and where one is made
     button(&app, "Look at the market")?;
-    button(&app, "Make an account")?;
+    button(&app, "Register")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(market.get_register_open() && !market.get_login_open());
+    element(&app, "ExchangeRegisterSheet::copy-site")?;
+    element(&app, "ExchangeRegisterSheet::register-sign-in")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(!market.get_register_open() && market.get_login_open());
+    market.set_login_open(false);
+    screen.paint(1280);
     element(&app, "ExchangePanel::exchange-sign-in")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert!(market.get_login_open());

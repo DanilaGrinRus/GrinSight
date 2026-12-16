@@ -5445,9 +5445,6 @@ msgstr "最近成交"
 msgid "Last trade at {}"
 msgstr "最近成交于 {}"
 
-msgid "My orders"
-msgstr "我的委托"
-
 msgid "No trades listed."
 msgstr "暂无成交记录。"
 
@@ -5538,9 +5535,6 @@ msgstr "暂无成交。"
 
 msgid "Not enough free funds at the exchange for this order."
 msgstr "交易所的可用资金不足以下此委托。"
-
-msgid "Open orders"
-msgstr "未成交委托"
 
 msgid "Orders are unavailable right now."
 msgstr "当前无法下委托。"
@@ -6200,14 +6194,8 @@ msgstr "最迟发现于区块"
 msgid "Clear the words"
 msgstr "清空单词"
 
-msgid "Make an account"
-msgstr "创建账户"
-
 msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
 msgstr "请在 Tor Browser 中打开此地址，在那里创建账户、确认邮箱并开启 2FA。"
-
-msgid "Sign in to see your balances at the exchange and to trade."
-msgstr "登录后即可查看交易所余额并进行交易。"
 
 msgid "Have a look"
 msgstr "查看"
@@ -6236,9 +6224,6 @@ msgstr "公告板、交易所和兑换"
 
 msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
 msgstr "“公告板和交易所”按钮会在一个可独立于主窗口移动的单独窗口中打开公告板、交易所和原子兑换。帖子使用自己的密钥，何时分享联系方式由你决定。模块可在设置中开关。"
-
-msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
-msgstr "OrkoSwap 是独立的交易服务，通过 Tor 访问，交易期间由其保管资金：这不是原子兑换。“查看”可在没有账户时查看市场。“创建账户”会显示需在 Tor Browser 中打开的交易所地址。用交易所账户和 2FA 验证码登录后，即可交易、充值和提现。"
 
 #. runtime
 msgid "Wallet ready in {}"
@@ -10034,3 +10019,217 @@ msgstr "已发送回复。无法确认是否到账。"
 #. runtime
 msgid "No payment received in seven days."
 msgstr "七天内未收到付款。"
+
+msgid "Listing"
+msgstr "公告"
+
+msgid "Preview"
+msgstr "预览"
+
+msgid "Edit"
+msgstr "修改"
+
+msgid "Enter a positive price with up to nine decimal places."
+msgstr "请输入大于零的价格，最多保留九位小数。"
+
+msgid "Photos"
+msgstr "照片"
+
+msgid "Add photo"
+msgstr "添加照片"
+
+msgid "Camera"
+msgstr "相机"
+
+msgid "Remove photo"
+msgstr "移除照片"
+
+msgid "Cover"
+msgstr "封面"
+
+msgid "Make cover"
+msgstr "设为封面"
+
+msgid "Photos are resized and location metadata is removed."
+msgstr "系统会调整照片大小并移除拍摄位置数据。"
+
+msgid "Choose a JPEG, PNG or WebP picture."
+msgstr "请选择 JPEG、PNG 或 WebP 图片。"
+
+msgid "Choose a smaller picture."
+msgstr "请选择较小的图片。"
+
+msgid "Could not open the picture. Choose another file."
+msgstr "无法打开图片。请选择其他文件。"
+
+msgid "This photo is already in the listing."
+msgstr "这张照片已添加到公告中。"
+
+msgid "Photo settings"
+msgstr "照片设置"
+
+msgid "Blossom server"
+msgstr "Blossom 服务器"
+
+msgid "Enter the server domain only, without a path or port."
+msgstr "只需输入服务器域名，不含路径和端口。"
+
+msgid "Use a server you trust. Changing it only affects future uploads."
+msgstr "请选择可信的服务器。更改仅影响今后的上传。"
+
+msgid "Load covers via Tor"
+msgstr "通过 Tor 加载封面"
+
+msgid "Only the first photo is loaded automatically. Direct connections always require a tap."
+msgstr "仅自动加载第一张照片。直连时，每张照片都需要手动点开。"
+
+msgid "Publish photos on"
+msgstr "照片发布至"
+
+msgid "Photos become public when uploaded. Copies can remain even if the listing fails or is removed."
+msgstr "照片上传后即公开。即使公告发布失败或已删除，照片副本仍可能保留。"
+
+msgid "The photo server will see your IP address."
+msgstr "照片服务器将看到你的 IP 地址。"
+
+msgid "Uploading photo {} of {}"
+msgstr "正在上传照片（{} / {}）"
+
+msgid "Photo upload failed. The listing was not sent. Check your connection or change the server."
+msgstr "照片上传失败，公告未发送。请检查连接或更换服务器。"
+
+msgid "The connection changed. Review the listing again."
+msgstr "连接已更改。请重新检查公告。"
+
+msgid "Open photo"
+msgstr "打开照片"
+
+msgid "Previous"
+msgstr "上一张"
+
+msgid "Loading…"
+msgstr "加载中…"
+
+msgid "Load via Tor"
+msgstr "通过 Tor 加载"
+
+msgid "Load directly"
+msgstr "直接加载"
+
+msgid "Loading this photo directly reveals your IP to the server."
+msgstr "直接加载这张照片会向服务器透露你的 IP 地址。"
+
+msgid "This photo is on a server you have not selected."
+msgstr "这张照片位于你未选择的服务器上。"
+
+msgid "Photo unavailable. You can still read the listing."
+msgstr "照片不可用。你仍可阅读公告内容。"
+
+msgid "Please try again."
+msgstr "请重试。"
+
+#. runtime
+msgid "photos"
+msgstr "照片"
+
+msgid "Sign in"
+msgstr "登录"
+
+msgid "Register"
+msgstr "注册"
+
+msgid "Copy address"
+msgstr "复制地址"
+
+msgid "Available at the exchange"
+msgstr "交易所可用"
+
+msgid "Available to buy"
+msgstr "可用于买入"
+
+msgid "Asks"
+msgstr "卖单"
+
+msgid "Bids"
+msgstr "买单"
+
+msgid "Cost"
+msgstr "支出"
+
+msgid "Proceeds"
+msgstr "收入"
+
+msgid "If fully filled, before exchange fees."
+msgstr "全部成交时，未计交易所手续费。"
+
+msgid "Review order"
+msgstr "核对订单"
+
+msgid "Orders"
+msgstr "订单"
+
+msgid "Transfers"
+msgstr "转账"
+
+msgid "Account"
+msgstr "账户"
+
+msgid "Mine"
+msgstr "我的"
+
+msgid "Limit"
+msgstr "限价"
+
+msgid "OrkoSwap holds your funds while you trade. This is not an atomic swap. Use “Look at the market” without signing in. “Register” shows the address to open in Tor Browser. Confirm your email and enable 2FA there, then sign in here to trade, deposit or withdraw."
+msgstr "交易期间由 OrkoSwap 保管资金。这不是原子交换。无需登录即可查看市场。点击“注册”查看地址并在 Tor Browser 中打开。确认邮箱并启用 2FA 后，返回此处登录即可交易、充值或提现。"
+
+msgid "Price per 1 GRIN"
+msgstr "每 1 GRIN 的价格"
+
+msgid "Remaining"
+msgstr "剩余"
+
+msgid "Deposit address"
+msgstr "充值地址"
+
+msgid "Other coins"
+msgstr "其他币种"
+
+msgid "Get address"
+msgstr "获取地址"
+
+msgid "Send only {} on the {} network."
+msgstr "仅限发送 {}，使用 {} 网络。"
+
+msgid "No verified address. Check deposit availability and try again."
+msgstr "地址未确认。请检查充值是否开放后重试。"
+
+msgid "Bookmarks"
+msgstr "收藏"
+
+msgid "Lowest price"
+msgstr "价格从低到高"
+
+msgid "Highest price"
+msgstr "价格从高到低"
+
+msgid "Newest first"
+msgstr "最新优先"
+
+msgid "Found: {}"
+msgstr "找到 {} 条"
+
+msgid "Reset filters"
+msgstr "重置筛选"
+
+msgid "Bookmark"
+msgstr "加入收藏"
+
+msgid "Remove bookmark"
+msgstr "取消收藏"
+
+msgid "No matching listings."
+msgstr "没有符合筛选条件的公告。"
+
+msgid "Remove a bookmark to save another listing."
+msgstr "请先移除一条收藏再添加。"

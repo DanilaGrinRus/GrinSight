@@ -581,6 +581,99 @@ struct Fees {
     zero_fee_trading: bool,
 }
 
+// Keep the per-network fields separate from GRIN's funding preflight.
+#[derive(Deserialize)]
+struct DepositStatus {
+    kill_switch: bool,
+    #[serde(deserialize_with = "distinct_assets")]
+    assets: BTreeMap<String, DepositService>,
+}
+
+#[derive(Deserialize)]
+struct DepositService {
+    deposits: String,
+    #[serde(default, deserialize_with = "distinct_assets")]
+    networks: BTreeMap<String, NetworkStatus>,
+}
+
+#[derive(Deserialize)]
+struct NetworkStatus {
+    deposits: String,
+}
+
+#[derive(Deserialize)]
+struct DepositFees {
+    #[serde(deserialize_with = "distinct_assets")]
+    min_deposit: BTreeMap<String, Amount>,
+    #[serde(default)]
+    usdt_networks: Vec<DepositNetwork>,
+}
+
+#[derive(Deserialize)]
+struct DepositNetwork {
+    network: String,
+    deposits: String,
+    min_deposit: Amount,
+}
+
+pub fn deposit_minimum(
+    status: &Reply,
+    fees: &Reply,
+    asset: &str,
+    network: &str,
+) -> Result<Amount, Failure> {
+    let status: DepositStatus = parse(status)?;
+    let key = if asset == "USDT" { "USDT-ETH" } else { asset };
+    let service = status.assets.get(key).ok_or(Failure::Unavailable)?;
+    if status.kill_switch || service.deposits != "ok" {
+        return Err(Failure::Unavailable);
+    }
+    let fees: DepositFees = parse(fees)?;
+    let minimum = if asset == "USDT" {
+        if service.networks.get(network).is_none_or(|row| row.deposits != "ok") {
+            return Err(Failure::Unavailable);
+        }
+        let mut candidates = fees.usdt_networks.iter().filter(|row| row.network == network);
+        let row = candidates.next().ok_or(Failure::Unavailable)?;
+        if candidates.next().is_some() {
+            return Err(Failure::InvalidResponse);
+        }
+        if row.deposits != "ok" {
+            return Err(Failure::Unavailable);
+        }
+        row.min_deposit
+    } else {
+        *fees.min_deposit.get(key).ok_or(Failure::InvalidResponse)?
+    };
+    if !minimum.is_positive() {
+        return Err(Failure::InvalidResponse);
+    }
+    Ok(minimum)
+}
+
+// Refuse additional instructions such as a payment ID, tag or memo rather
+// than silently giving the user an incomplete destination.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DepositAddress {
+    asset: String,
+    address: String,
+    network: Option<String>,
+    #[serde(rename = "network_label")]
+    _network_label: Option<String>,
+}
+
+pub fn deposit_address(reply: &Reply, asset: &str, network: &str) -> Result<String, Failure> {
+    let destination: DepositAddress = parse(reply)?;
+    if destination.asset != asset
+        || destination.network.as_deref().unwrap_or_default() != network
+        || !fly_paycore_exchange_pipe::valid_deposit_address(asset, network, &destination.address)
+    {
+        return Err(Failure::InvalidResponse);
+    }
+    Ok(destination.address)
+}
+
 #[derive(Deserialize)]
 struct WithdrawalFees {
     #[serde(deserialize_with = "distinct_assets")]

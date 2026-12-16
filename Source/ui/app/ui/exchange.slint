@@ -4,7 +4,7 @@
 // are the wallet's own.
 import { Theme, Device, Settings } from "theme.slint";
 import { ConnectionCheck } from "connection-state.slint";
-import { Btn, BtnKind, Card, Choice, FilterChip, Segment, Segmented, IconBtn } from "parts.slint";
+import { Btn, BtnKind, Card, Choice, FilterChip, FilterChips, Segment, Segmented, IconBtn } from "parts.slint";
 import { Field, Sheet } from "flows.slint";
 import { Marketplace, FundingRow, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, MarketText, MarketHeading } from "marketplace.slint";
 
@@ -28,8 +28,8 @@ component Stat inherits VerticalLayout {
     in property <color> ink: Theme.text;
     spacing: 2px;
     alignment: center;
-    MarketText { text: root.label; color: Theme.muted; font-size: 12px; wrap: no-wrap; }
-    Num { text: root.value == "" ? "—" : root.value; color: root.ink; font-size: 14px; font-weight: 700; }
+    MarketText { text: root.label; color: Theme.muted; font-size: 12px; }
+    MarketText { text: root.value == "" ? "—" : root.value; color: root.ink; font-size: 14px; font-weight: 700; }
 }
 
 component Lamp inherits HorizontalLayout {
@@ -41,11 +41,13 @@ component Lamp inherits HorizontalLayout {
             width: 8px;
             height: 8px;
             border-radius: 4px;
-            background: Marketplace.exchange-ready ? Theme.state-ok : Marketplace.exchange-phase == "starting" ? Theme.state-busy : Theme.state-off;
+            background: Marketplace.exchange-error != "" ? Theme.warn
+                : Marketplace.exchange-ready ? Theme.state-ok : Marketplace.exchange-phase == "starting" ? Theme.state-busy : Theme.state-off;
         }
     }
     MarketText {
-        text: Marketplace.exchange-ready ? (Marketplace.exchange-route == "direct" ? @tr("directly, without Tor") : @tr("via Tor, connected"))
+        text: Marketplace.exchange-ready ? (Marketplace.exchange-route == "direct" ? @tr("directly, without Tor")
+            : Marketplace.exchange-error != "" ? "Tor" : @tr("via Tor, connected"))
             : Marketplace.exchange-phase == "starting" ? @tr("Connecting…") : @tr("not connected");
         color: Marketplace.exchange-ready && Marketplace.exchange-route == "direct" ? Theme.warn : Theme.muted;
         font-size: 13px;
@@ -86,11 +88,10 @@ component ExchangeRoute inherits Btn {
     clicked => { ConnectionCheck.choose-module(2, !Marketplace.exchange-direct-selected); }
 }
 
-component MarketChips inherits HorizontalLayout {
-    spacing: 6px;
-    alignment: start;
+component MarketChips inherits FilterChips {
     for quote in Marketplace.quotes: FilterChip {
         text: "GRIN / " + quote.asset;
+        inset: Device.phone ? 6px : 12px;
         selected: quote.market == Marketplace.market-name;
         clicked => { Marketplace.exchange-pick(quote.market); }
     }
@@ -145,20 +146,26 @@ component FundsRow inherits HorizontalLayout {
     in property <bool> quiet;
     spacing: 8px;
     MarketText { text: root.label; color: root.quiet ? Theme.muted : Theme.text; font-size: root.quiet ? 13px : 14px; vertical-alignment: center; }
-    Num { text: root.value; font-size: 14px; font-weight: 700; horizontal-alignment: right; horizontal-stretch: 1; }
+    MarketText {
+        text: root.value;
+        font-size: 14px;
+        font-weight: 700;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        min-width: min(134px, self.preferred-width);
+        horizontal-stretch: 1;
+    }
 }
 
 // One price level. The bar behind it shows the depth up to this level.
 component BookRow inherits Rectangle {
     in property <BookLevel> level;
     in property <bool> buy;
-    in property <bool> brief;
     in property <bool> pickable;
     callback picked(string);
     private property <length> room: root.width - 16px;
     private property <color> side: root.buy ? Deal.buy : Deal.sell;
-    private property <float> first: root.brief ? 0.56 : 0.36;
-    height: root.pickable && Device.phone ? 34px : 24px;
+    height: Device.phone ? 40px : 32px;
     border-radius: 3px;
     background: touch.has-hover && root.pickable ? Theme.soft : transparent;
     accessible-role: button;
@@ -173,16 +180,16 @@ component BookRow inherits Rectangle {
         border-radius: 3px;
         background: root.side.with-alpha(0.14);
     }
-    Num { x: 8px; width: root.room * root.first; height: parent.height; text: root.level.price; color: root.side; font-size: root.brief ? 11px : 12px; }
+    Num { x: 8px; width: root.room * 0.36; height: parent.height; text: root.level.price; color: root.side; font-weight: 600; font-size: 13px; }
     Num {
-        x: 8px + root.room * root.first;
-        width: root.room * (root.brief ? 0.44 : 0.32);
+        x: 8px + root.room * 0.36;
+        width: root.room * 0.32;
         height: parent.height;
-        text: root.brief ? root.level.brief : root.level.qty;
-        font-size: root.brief ? 11px : 12px;
+        text: root.level.qty;
+        font-size: 13px;
         horizontal-alignment: right;
     }
-    if !root.brief: Num {
+    Num {
         x: 8px + root.room * 0.68;
         width: root.room * 0.32;
         height: parent.height;
@@ -198,22 +205,20 @@ component BookRow inherits Rectangle {
 }
 
 component BookHead inherits Rectangle {
-    in property <bool> brief;
     private property <length> room: root.width - 16px;
-    private property <float> first: root.brief ? 0.56 : 0.36;
     private property <string> asset: Marketplace.chosen.asset;
-    height: 20px;
-    Num { x: 8px; width: root.room * root.first; height: parent.height; text: @tr("Price") + (root.brief ? "" : ", " + root.asset); color: Theme.muted; font-family: Settings.font-family; }
+    height: 26px;
+    Num { x: 8px; width: root.room * 0.36; height: parent.height; text: @tr("Price") + ", " + root.asset; color: Theme.muted; font-family: Settings.font-family; }
     Num {
-        x: 8px + root.room * root.first;
-        width: root.room * (root.brief ? 0.44 : 0.32);
+        x: 8px + root.room * 0.36;
+        width: root.room * 0.32;
         height: parent.height;
-        text: root.brief ? "GRIN" : @tr("Qty") + ", GRIN";
+        text: @tr("Qty") + ", GRIN";
         color: Theme.muted;
         font-family: Settings.font-family;
         horizontal-alignment: right;
     }
-    if !root.brief: Num {
+    Num {
         x: 8px + root.room * 0.68;
         width: root.room * 0.32;
         height: parent.height;
@@ -228,32 +233,33 @@ component BookHead inherits Rectangle {
 // `shown` levels of each side.
 component BookView inherits VerticalLayout {
     in property <int> shown: 12;
-    in property <bool> brief;
     in property <bool> pickable;
     callback picked(string);
     spacing: 0px;
-    BookHead { brief: root.brief; }
+    if Marketplace.book-known: BookHead {}
     if !Marketplace.book-known: MarketText {
         text: @tr("The order book has not been read yet.");
         color: Theme.muted;
         font-size: 13px;
     }
+    if Marketplace.book-known: Num { height: 24px; color: Deal.sell; text: @tr("Asks"); }
     for level[index] in Marketplace.book-asks: VerticalLayout {
         if index >= Marketplace.book-asks.length - root.shown: BookRow {
             level: level;
-            brief: root.brief;
             pickable: root.pickable;
             picked(price) => { root.picked(price); }
         }
     }
-    Rectangle {
-        height: 36px;
+    if Marketplace.chosen.asset != "": Rectangle {
+        height: 46px;
         Rectangle { y: 3px; height: 1px; background: Theme.line; }
         Rectangle { y: parent.height - 4px; height: 1px; background: Theme.line; }
-        Num { x: 8px; width: parent.width - 16px; height: parent.height; text: Marketplace.chosen.last == "" ? "—" : Marketplace.chosen.last; font-size: root.brief ? 13px : 16px; font-weight: 700; }
-        if !root.brief: MarketText {
-            x: 8px;
-            width: parent.width - 16px;
+        Num { x: 8px; width: parent.width * 0.58; height: parent.height; text: Marketplace.chosen.last == "" ? "—" : Marketplace.chosen.last + " " + Marketplace.chosen.asset; font-size: parent.width < 365px ? 14px : 17px; font-weight: 700; }
+        MarketText {
+            x: parent.width * 0.60;
+            width: parent.width * 0.40 - 8px;
+            overflow: elide;
+            wrap: no-wrap;
             height: parent.height;
             text: @tr("Last price");
             color: Theme.muted;
@@ -262,11 +268,11 @@ component BookView inherits VerticalLayout {
             vertical-alignment: center;
         }
     }
+    if Marketplace.book-known: Num { height: 24px; color: Deal.buy; text: @tr("Bids"); }
     for level[index] in Marketplace.book-bids: VerticalLayout {
         if index < root.shown: BookRow {
             level: level;
             buy: true;
-            brief: root.brief;
             pickable: root.pickable;
             picked(price) => { root.picked(price); }
         }
@@ -391,55 +397,62 @@ component PartBtn inherits Rectangle {
 
 // A limit order of one side. Until the wallet may place orders the fields
 // stay closed and the reason is written next to them.
-component OrderForm inherits Rectangle {
+component OrderForm inherits VerticalLayout {
     in property <bool> buy;
     in-out property <string> price;
     in-out property <string> quantity;
     private property <string> asset: Marketplace.chosen.asset;
-    private property <color> side: root.buy ? Deal.buy : Deal.sell;
     private property <string> funds: root.buy ? Marketplace.funds-quote : Marketplace.funds-base;
     private property <string> total: Marketplace.order-total(root.price, root.quantity, root.asset);
     min-width: 0px;
-    border-radius: Theme.corner(10px);
-    border-width: 1px;
-    border-color: Theme.line;
-    background: Theme.card;
-    clip: true;
-    Rectangle { x: 0px; y: 0px; height: 2px; background: root.side; }
-    VerticalLayout {
-        padding: 10px;
-        padding-top: 12px;
-        spacing: 8px;
-        MarketHeading { text: (root.buy ? @tr("Buy {}", "GRIN") : @tr("Sell {}", "GRIN")); color: root.side; }
-        if Marketplace.signed-in: MarketText {
-            text: @tr("Available") + ": " + (root.funds == "" ? "—" : root.funds) + " " + (root.buy ? root.asset : "GRIN");
-            color: Theme.muted;
-            font-size: 12px;
+    spacing: 11px;
+    if Marketplace.signed-in: FundsRow {
+        label: @tr("Available at the exchange");
+        quiet: true;
+        value: root.funds == "" ? "—" : root.funds + " " + (root.buy ? root.asset : "GRIN");
+    }
+    Field {
+        label: @tr("Price per 1 GRIN");
+        input-label: @tr("Limit price") + ", " + root.asset;
+        suffix: root.asset;
+        plain: true;
+        input-height: 46px;
+        input-font-size: 17px;
+        text <=> root.price;
+        enabled: Marketplace.can-trade;
+    }
+    Field {
+        label: @tr("Quantity");
+        input-label: @tr("Quantity") + ", GRIN";
+        suffix: "GRIN";
+        plain: true;
+        input-height: 46px;
+        input-font-size: 17px;
+        text <=> root.quantity;
+        enabled: Marketplace.can-trade;
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        for part in [25, 50, 75, 100]: PartBtn {
+            text: part + "%";
+            enabled: Marketplace.can-trade && root.funds != "" && (!root.buy || root.price != "");
+            clicked => { root.quantity = Marketplace.order-part(root.funds, part, root.price, root.buy); }
         }
-        Field { label: @tr("Limit price") + ", " + root.asset; plain: true; input-height: 42px; text <=> root.price; enabled: Marketplace.can-trade; }
-        Field { label: @tr("Quantity") + ", GRIN"; plain: true; input-height: 42px; text <=> root.quantity; enabled: Marketplace.can-trade; }
-        HorizontalLayout {
-            spacing: 4px;
-            for part in [25, 50, 75, 100]: PartBtn {
-                text: part + "%";
-                enabled: Marketplace.can-trade && root.funds != "" && (!root.buy || root.price != "");
-                clicked => { root.quantity = Marketplace.order-part(root.funds, part, root.price, root.buy); }
-            }
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            MarketText { text: @tr("Total"); color: Theme.muted; font-size: 13px; vertical-alignment: center; }
-            Num { text: (root.total == "" ? "—" : root.total) + " " + root.asset; font-size: 13px; horizontal-alignment: right; horizontal-stretch: 1; }
-        }
-        Btn {
-            text: (root.buy ? @tr("Buy {}", "GRIN") : @tr("Sell {}", "GRIN"));
-            kind: BtnKind.primary;
-            enabled: Marketplace.can-order && Marketplace.can-trade && !Marketplace.has-draft && root.price != "" && root.quantity != "";
-            background: !self.enabled ? Theme.disabled-bg : self.hovered ? root.side.brighter(0.08) : root.side;
-            foreground: !self.enabled ? Theme.disabled-fg : root.buy ? #05140D : #2A0808;
-            clicked => {
-                Marketplace.exchange-action("order_prepare", Marketplace.chosen.market + ":" + (root.buy ? "buy" : "sell"), root.price, root.quantity);
-            }
+    }
+    Rectangle { height: 1px; background: Theme.line; }
+    FundsRow {
+        label: root.buy ? @tr("Cost") : @tr("Proceeds");
+        quiet: true;
+        value: root.total == "" ? "—" : root.total + " " + root.asset;
+    }
+    MarketText { text: @tr("If fully filled, before exchange fees."); color: Theme.muted; font-size: 12px; }
+    Btn {
+        text: @tr("Review order");
+        kind: primary;
+        link-arrow: true;
+        enabled: Marketplace.can-order && Marketplace.can-trade && !Marketplace.has-draft && !Marketplace.exchange-busy && root.price != "" && root.quantity != "";
+        clicked => {
+            Marketplace.exchange-action("order_prepare", Marketplace.chosen.market + ":" + (root.buy ? "buy" : "sell"), root.price, root.quantity);
         }
     }
 }
@@ -551,68 +564,39 @@ export component ExchangeExplanationSheet inherits Sheet {
     ExchangeExplanation {}
 }
 
-// 0.5.1G: where an exchange account is made, in one small line. OrkoSwap
-// lives at an onion address: an ordinary browser does not open it, Tor
-// Browser does. The line shows and copies the address; nothing is opened
-// from the wallet. Shown only while nothing for signing in is entered.
-// 0.5.2: the address opens in a small window over everything: a line that
-// unfolded inside the card was cut off where the card is short.
-export component AccountLink inherits VerticalLayout {
+// Registration is handled by OrkoSwap. Only its public onion address is
+// copied, never the contents of the sign-in form.
+component AccountLink inherits Btn {
+    text: @tr("Register");
+    wrap-label: true;
+    clicked => { Marketplace.register-open = true; }
+}
+
+export component ExchangeRegisterSheet inherits Sheet {
+    title: @tr("Make an OrkoSwap account");
+    card-width: 460px;
+    close-icon: true;
+    close => { Marketplace.register-open = false; }
     private property <bool> copied;
-    spacing: 4px;
-    HorizontalLayout {
-        alignment: start;
-        make-account := Btn {
-            kind: text;
-            size: S;
-            text: @tr("Make an account");
-            horizontal-stretch: 0;
-            clicked => { root.copied = false; account-window.show(); }
-        }
+    MarketText {
+        text: @tr("Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA.");
     }
-    account-window := PopupWindow {
-        x: 0px;
-        y: make-account.y + make-account.height + 4px;
-        width: 380px;
-        close-policy: close-on-click-outside;
-        Rectangle {
-            background: Theme.bg;
-            border-radius: Theme.corner(12px);
-            border-width: 1px;
-            border-color: Theme.line;
-            drop-shadow-blur: 18px;
-            drop-shadow-color: #00000066;
+    Card {
         VerticalLayout {
             padding: 14px;
-            spacing: 8px;
-            HorizontalLayout {
-                spacing: 8px;
-                MarketHeading { text: @tr("Make an OrkoSwap account"); horizontal-stretch: 1; vertical-alignment: center; }
-                Btn { size: S; kind: text; horizontal-stretch: 0; text: @tr("Close"); clicked => { account-window.close(); } }
+            spacing: 10px;
+            Text {
+                text: Marketplace.exchange-site;
+                color: Theme.text;
+                font-size: 14px;
+                wrap: char-wrap;
+                min-width: 0px;
+                accessible-role: text;
+                accessible-label: Marketplace.exchange-site;
             }
-            MarketText {
-                text: @tr("Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA.");
-                color: Theme.muted;
-                font-size: 13px;
-            }
-            account-line := HorizontalLayout {
-        spacing: 6px;
-        Text {
-            text: Marketplace.exchange-site;
-            color: Theme.text;
-            font-size: 12px;
-            wrap: char-wrap;
-            min-width: 0px;
-            horizontal-stretch: 1;
-            vertical-alignment: center;
-            accessible-role: text;
-            accessible-label: Marketplace.exchange-site;
-        }
-        VerticalLayout {
-            alignment: center;
-            Btn {
-                size: S;
-                text: root.copied ? @tr("Copied") : @tr("Copy");
+            copy-site := Btn {
+                text: root.copied ? @tr("Copied") : @tr("Copy address");
+                kind: tonal;
                 clicked => {
                     site-copy.select-all();
                     site-copy.copy();
@@ -622,15 +606,127 @@ export component AccountLink inherits VerticalLayout {
             }
         }
     }
-            MarketText {
-                text: @tr("An ordinary browser does not open .onion addresses. Then come back and sign in here.");
-                color: Theme.muted;
-                font-size: 12px;
-            }
-        }
+    MarketText {
+        text: @tr("An ordinary browser does not open .onion addresses. Then come back and sign in here.");
+        color: Theme.muted;
+        font-size: 13px;
+    }
+    register-sign-in := Btn {
+        text: @tr("Sign in");
+        kind: primary;
+        clicked => {
+            Marketplace.register-open = false;
+            Marketplace.login-open = true;
         }
     }
     site-copy := TextInput { text: Marketplace.exchange-site; read-only: true; visible: false; width: 0px; height: 0px; }
+}
+
+component AssetOption inherits Segment {
+    selected: Marketplace.address-asset == root.text;
+    clicked => { Marketplace.address-select(root.text, ""); }
+}
+
+component NetworkOption inherits Btn {
+    in property <string> network;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    wrap-label: true;
+    kind: Marketplace.address-network == root.network ? BtnKind.tonal : BtnKind.outline;
+    clicked => { Marketplace.address-select("USDT", root.network); }
+}
+
+export component DepositAddressSheet inherits Sheet {
+    title: @tr("Deposit address");
+    card-width: 460px;
+    close-icon: true;
+    close => { Marketplace.close-address(); }
+    private property <string> asset: Marketplace.address-asset;
+    private property <string> network: Marketplace.address-network;
+    private property <string> address: Marketplace.address-value;
+    private property <bool> waiting: Marketplace.address-query != "" && root.address == "" && !Marketplace.address-failed;
+    private property <bool> copied;
+    changed address => { root.copied = false; }
+    // The operator can pause a network. A new check is needed after two minutes.
+    Timer {
+        interval: 120s;
+        running: Marketplace.address-query != "";
+        triggered => { Marketplace.address-select(root.asset, root.network); }
+    }
+    MarketText { text: "OrkoSwap · " + @tr("Asset"); color: Theme.muted; }
+    Segmented {
+        Row {
+            AssetOption { text: "BTC"; }
+            AssetOption { text: "XMR"; }
+            AssetOption { text: "WOW"; }
+            AssetOption { text: "USDT"; }
+        }
+    }
+    if root.asset == "USDT": VerticalLayout {
+        spacing: 6px;
+        MarketText { text: @tr("Network"); color: Theme.muted; }
+        HorizontalLayout {
+            spacing: 6px;
+            NetworkOption { network: "polygon"; text: "Polygon"; }
+            NetworkOption { network: "avalanche"; text: "Avalanche C-Chain"; }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            NetworkOption { network: "bsc"; text: "BNB Smart Chain (BEP20)"; }
+            NetworkOption { network: "ethereum"; text: "Ethereum (ERC20)"; }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            NetworkOption { network: "solana"; text: "Solana (SPL)"; }
+            NetworkOption { network: "tron"; text: "TRON (TRC20)"; }
+        }
+    }
+    if root.asset != "" && (root.asset != "USDT" || root.network != ""): MarketText {
+        text: @tr("Send only {} on the {} network.", root.asset,
+            root.asset == "BTC" ? "Bitcoin" : root.asset == "XMR" ? "Monero" : root.asset == "WOW" ? "Wownero"
+            : root.network == "polygon" ? "Polygon" : root.network == "avalanche" ? "Avalanche C-Chain"
+            : root.network == "bsc" ? "BNB Smart Chain (BEP20)" : root.network == "ethereum" ? "Ethereum (ERC20)"
+            : root.network == "solana" ? "Solana (SPL)" : "TRON (TRC20)");
+        color: Theme.warn;
+    }
+    if Marketplace.address-failed: MarketText {
+        text: @tr("No verified address. Check deposit availability and try again.");
+        color: Theme.warn;
+    }
+    if root.address == "": address-get := Btn {
+        text: root.waiting ? @tr("Loading…") : @tr("Get address");
+        kind: primary;
+        enabled: !root.waiting && Marketplace.can-address && !Marketplace.exchange-busy
+            && root.asset != "" && (root.asset != "USDT" || root.network != "");
+        clicked => { Marketplace.request-address(); }
+    }
+    if root.address != "": Card {
+        VerticalLayout {
+            spacing: 10px;
+            padding: 12px;
+            MarketText { text: @tr("Minimum deposit") + " · " + Marketplace.address-minimum + " " + root.asset; }
+            Text {
+                min-width: 0px;
+                wrap: char-wrap;
+                font-size: 15px;
+                color: Theme.text;
+                text: root.address;
+                accessible-role: text;
+                accessible-label: self.text;
+            }
+            address-copy := Btn {
+                kind: primary;
+                text: root.copied ? @tr("Copied") : @tr("Copy address");
+                clicked => {
+                    copy-value.select-all();
+                    copy-value.copy();
+                    copy-value.clear-selection();
+                    root.copied = true;
+                }
+            }
+        }
+    }
+    copy-value := TextInput { text: root.address; read-only: true; visible: false; width: 0px; height: 0px; }
 }
 
 // 0.5.2: why a deposit or a withdrawal does not open now
@@ -703,6 +799,16 @@ component FundingSteps inherits VerticalLayout {
     // cannot take it, the request waits and goes at the first chance
     if root.form == 1: VerticalLayout {
         spacing: 8px;
+        if Marketplace.signed-in && Marketplace.funding-reason != "test_network": other-coins := Btn {
+            text: @tr("Other coins") + " · BTC, XMR, WOW, USDT";
+            wrap-label: true;
+            kind: tonal;
+            enabled: !root.waiting && !Marketplace.has-draft;
+            clicked => {
+                Marketplace.address-select("", "");
+                Marketplace.address-open = true;
+            }
+        }
         Field {
             label: root.deposit-all ? @tr("Amount including fee, GRIN") : @tr("Amount in GRIN");
             plain: true;
@@ -822,19 +928,79 @@ component FundingSteps inherits VerticalLayout {
     }
 }
 
-// The owner's funds on both sides, signing in, and moving GRIN to the
-// exchange and back. 0.5.2: compact; the list of deposits and withdrawals
-// is the block under it.
+// Only explicitly available balances can be used in the ticket. The
+// account details below also list funds held or reserved by OrkoSwap.
+component BalancePair inherits HorizontalLayout {
+    in property <string> wallet;
+    spacing: 12px;
+    Stat { label: @tr("In the wallet"); value: root.wallet == "" ? "" : root.wallet + " GRIN"; horizontal-stretch: 1; }
+    Rectangle { width: 1px; background: Theme.line; }
+    Stat {
+        label: @tr("Available at the exchange");
+        value: Marketplace.signed-in && Marketplace.funds-base != "" ? Marketplace.funds-base + " GRIN" : "";
+        horizontal-stretch: 1;
+    }
+}
+
+component FundingButtons inherits HorizontalLayout {
+    in-out property <int> form;
+    spacing: 8px;
+    Btn {
+        text: @tr("Add funds");
+        size: S;
+        kind: root.form == 1 ? BtnKind.tonal : BtnKind.outline;
+        horizontal-stretch: 1;
+        clicked => { root.form = root.form == 1 ? 0 : 1; }
+    }
+    Btn {
+        text: @tr("Withdraw funds");
+        size: S;
+        kind: root.form == 2 ? BtnKind.tonal : BtnKind.outline;
+        horizontal-stretch: 1;
+        clicked => { root.form = root.form == 2 ? 0 : 2; }
+    }
+}
+
+component AccessButtons inherits HorizontalLayout {
+    spacing: 8px;
+    funds-sign-in := Btn {
+        text: @tr("Sign in");
+        kind: primary;
+        horizontal-stretch: 1;
+        clicked => { Marketplace.login-open = true; }
+    }
+    AccountLink { horizontal-stretch: 1; }
+}
+
 component FundsCard inherits Card {
     in property <string> wallet;
-    // 0 nothing open, 1 the deposit form, 2 the withdrawal form
+    in property <bool> wide;
     in-out property <int> form;
+    in property <bool> details;
+    private property <string> available: Marketplace.signed-in && Marketplace.funds-quote != ""
+        ? Marketplace.funds-quote + " " + Marketplace.chosen.asset : "";
     min-width: 0px;
     VerticalLayout {
-        padding: 10px;
-        spacing: 6px;
-        MarketHeading { text: @tr("Funds"); }
-        FundsRow { label: @tr("In the wallet"); value: root.wallet + " GRIN"; quiet: true; }
+        padding: root.wide ? 16px : 12px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 14px;
+            BalancePair { wallet: root.wallet; horizontal-stretch: 2; }
+            if root.wide && Marketplace.signed-in: Stat {
+                label: @tr("Available to buy");
+                value: root.available;
+                horizontal-stretch: 1;
+            }
+            if root.wide && Marketplace.signed-in: FundingButtons { form <=> root.form; }
+            if root.wide && !Marketplace.signed-in: AccessButtons {}
+        }
+        if !root.wide && Marketplace.signed-in: FundsRow {
+            label: @tr("Available to buy");
+            quiet: true;
+            value: root.available == "" ? "—" : root.available;
+        }
+        if !root.wide && Marketplace.signed-in: FundingButtons { form <=> root.form; }
+        if !root.wide && !Marketplace.signed-in: AccessButtons {}
         if !Marketplace.exchange-ready && Marketplace.exchange-reason != "exchange_direct_consent": MarketText {
             text: Marketplace.exchange-phase == "starting" ? @tr("Connecting…")
                 : Marketplace.exchange-reason == "exchange_transport" || Marketplace.exchange-reason == "exchange_storage"
@@ -843,75 +1009,50 @@ component FundsCard inherits Card {
             color: Theme.muted;
             font-size: 13px;
         }
-        if Marketplace.signed-in: VerticalLayout {
-            spacing: 3px;
-            MarketText { text: @tr("At the exchange"); color: Theme.muted; font-size: 12px; }
-            for balance in Marketplace.exchange-balances: FundsRow { label: balance.asset; value: balance.value; }
-            if Marketplace.exchange-balances.length == 0: MarketText { text: "—"; color: Theme.muted; }
-        }
-        if Marketplace.signed-in: HorizontalLayout {
-            spacing: 6px;
-            Btn {
-                text: @tr("Add funds");
-                size: S;
-                kind: root.form == 1 ? BtnKind.tonal : BtnKind.primary;
-                horizontal-stretch: 1;
-                clicked => { root.form = root.form == 1 ? 0 : 1; }
-            }
-            Btn {
-                text: @tr("Withdraw funds");
-                size: S;
-                kind: root.form == 2 ? BtnKind.tonal : BtnKind.outline;
-                horizontal-stretch: 1;
-                clicked => { root.form = root.form == 2 ? 0 : 2; }
-            }
-        }
         if Marketplace.signed-in && Marketplace.funding-reason != "": FundingNote {}
         FundingSteps { form: root.form; }
-        // 0.5.1G: signing in is the small window of its own; here only its button
-        if !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login: VerticalLayout {
+        if root.details: VerticalLayout {
             spacing: 6px;
-            MarketText { text: @tr("Sign in to see your balances at the exchange and to trade."); color: Theme.muted; font-size: 13px; }
-            funds-sign-in := Btn {
-                text: @tr("Sign in to OrkoSwap");
-                kind: BtnKind.primary;
-                enabled: !Marketplace.exchange-busy;
-                clicked => { Marketplace.login-open = true; }
+            Rectangle { height: 1px; background: Theme.line; }
+            if Marketplace.signed-in: VerticalLayout {
+                spacing: 4px;
+                MarketHeading { text: @tr("At the exchange"); }
+                for balance in Marketplace.exchange-balances: FundsRow { label: balance.asset; value: balance.value; }
+                if Marketplace.exchange-balances.length == 0: MarketText { text: "—"; color: Theme.muted; }
             }
-            if !Marketplace.remembered-exchange-login: AccountLink {}
-        }
-        if Marketplace.signed-in || Marketplace.remembered-exchange-login: VerticalLayout {
-            spacing: 8px;
-            alignment: start;
-            if Marketplace.signed-in: Btn {
-                text: @tr("Sign out of OrkoSwap");
-                size: S;
-                kind: text;
-                horizontal-stretch: 0;
-                enabled: !Marketplace.exchange-busy;
-                clicked => { Marketplace.exchange-auth("logout"); }
+            if Marketplace.signed-in || Marketplace.remembered-exchange-login: VerticalLayout {
+                spacing: 8px;
+                alignment: start;
+                if Marketplace.signed-in: Btn {
+                    text: @tr("Sign out of OrkoSwap");
+                    size: S;
+                    kind: text;
+                    horizontal-stretch: 0;
+                    enabled: !Marketplace.exchange-busy;
+                    clicked => { Marketplace.exchange-auth("logout"); }
+                }
+                Btn {
+                    text: @tr("Forget exchange login");
+                    size: S;
+                    kind: text;
+                    horizontal-stretch: 0;
+                    enabled: !Marketplace.exchange-busy;
+                    clicked => { Marketplace.exchange-auth("forget"); }
+                }
             }
-            Btn {
-                text: @tr("Forget exchange login");
-                size: S;
-                kind: text;
-                horizontal-stretch: 0;
-                enabled: !Marketplace.exchange-busy;
-                clicked => { Marketplace.exchange-auth("forget"); }
+            if Marketplace.exchange-logout-status != "": MarketText {
+                text: Marketplace.exchange-logout-status == "confirmed" ? @tr("OrkoSwap confirmed sign-out.")
+                    : Marketplace.exchange-logout-status == "pending" ? @tr("Waiting for OrkoSwap to confirm sign-out…")
+                    : Marketplace.exchange-logout-status == "forgotten" ? @tr("Exchange login removed from this device.")
+                    : @tr("OrkoSwap has not confirmed sign-out. Try again when connected.");
+                color: Marketplace.exchange-logout-status == "unconfirmed" ? Theme.warn : Theme.muted;
+                font-size: 12px;
             }
-        }
-        if Marketplace.exchange-logout-status != "": MarketText {
-            text: Marketplace.exchange-logout-status == "confirmed" ? @tr("OrkoSwap confirmed sign-out.")
-                : Marketplace.exchange-logout-status == "pending" ? @tr("Waiting for OrkoSwap to confirm sign-out…")
-                : Marketplace.exchange-logout-status == "forgotten" ? @tr("Exchange login removed from this device.")
-                : @tr("OrkoSwap has not confirmed sign-out. Try again when connected.");
-            color: Marketplace.exchange-logout-status == "unconfirmed" ? Theme.warn : Theme.muted;
-            font-size: 12px;
-        }
-        MarketText {
-            text: @tr("OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address.");
-            color: Theme.muted;
-            font-size: 12px;
+            MarketText {
+                text: @tr("OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address.");
+                color: Theme.muted;
+                font-size: 12px;
+            }
         }
     }
 }
@@ -978,7 +1119,7 @@ export component ExchangeLoginSheet inherits Sheet {
     Field { label: @tr("2FA code"); secret: true; text <=> root.otp; }
     Choice { text: @tr("Remember exchange login"); chosen: root.remember; clicked => { root.remember = !root.remember; } }
     login-submit := Btn {
-        text: Marketplace.exchange-busy ? @tr("Connecting…") : @tr("Sign in to OrkoSwap");
+        text: Marketplace.exchange-busy ? @tr("Connecting…") : @tr("Sign in");
         kind: BtnKind.primary;
         enabled: Marketplace.exchange-ready && Marketplace.can-login && !Marketplace.exchange-busy && root.user-name != "" && root.password != "";
         clicked => {
@@ -987,8 +1128,8 @@ export component ExchangeLoginSheet inherits Sheet {
             root.otp = "";
         }
     }
-    // 0.5.1G: no account yet: where to make one. Gone once anything is typed
-    if root.user-name == "" && root.password == "" && !Marketplace.remembered-exchange-login: login-account := AccountLink {}
+    // Do not show registration over a partially filled credential form.
+    if root.user-name == "" && root.password == "" && root.otp == "": login-account := AccountLink {}
     MarketText {
         text: @tr("OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address.");
         color: Theme.muted;
@@ -996,28 +1137,63 @@ export component ExchangeLoginSheet inherits Sheet {
     }
 }
 
-// A titled block of the terminal. A foldable one keeps its heading and
-// shows less under it.
-component Pane inherits Card {
-    in property <string> title;
-    in property <bool> foldable;
-    in-out property <bool> folded;
+component MarketTab inherits Segment {
+    raised: false;
+    border-radius: 0px;
+    border-width: 0px;
+    background: root.hovered ? Theme.soft : transparent;
+    foreground: root.selected ? Theme.text : Theme.muted;
+    elide-label: true;
+    Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        background: root.selected || root.focused ? Theme.accent : transparent;
+    }
+}
+
+component MarketPane inherits Card {
+    in-out property <bool> trades;
+    in property <bool> pickable;
+    callback picked(string);
     min-width: 0px;
     VerticalLayout {
-        padding: 12px;
+        alignment: start;
+        padding: Device.phone ? 12px : 16px;
+        padding-top: 8px;
         spacing: 8px;
         HorizontalLayout {
-            spacing: 8px;
-            MarketHeading { text: root.title; vertical-alignment: center; horizontal-stretch: 1; }
-            if root.foldable: Btn {
+            spacing: 6px;
+            MarketTab { text: @tr("Order book"); selected: !root.trades; clicked => { root.trades = false; } }
+            MarketTab { text: @tr("Trades"); selected: root.trades; clicked => { root.trades = true; } }
+            Rectangle { horizontal-stretch: 1; }
+            if !root.trades && (Marketplace.book-asks.length > 5 || Marketplace.book-bids.length > 5): Btn {
                 size: S;
-                horizontal-stretch: 0;
-                text: root.folded ? @tr("Expand") : @tr("Collapse");
-                accessible-label: (root.folded ? @tr("Expand") : @tr("Collapse")) + ": " + root.title;
-                clicked => { root.folded = !root.folded; }
+                kind: text;
+                text: Marketplace.book-folded ? @tr("Expand") : @tr("Collapse");
+                accessible-label: self.text + ": " + @tr("Order book");
+                clicked => { Marketplace.book-folded = !Marketplace.book-folded; }
+            }
+            if root.trades && Marketplace.tape.length > 5: Btn {
+                size: S;
+                kind: text;
+                text: Marketplace.tape-folded ? @tr("Expand") : @tr("Collapse");
+                accessible-label: self.text + ": " + @tr("Trades");
+                clicked => { Marketplace.tape-folded = !Marketplace.tape-folded; }
             }
         }
-        @children
+        Rectangle { height: 1px; background: Theme.line; }
+        if root.trades: TapeView { shown: Marketplace.tape-folded ? 5 : 30; }
+        if !root.trades: BookView {
+            shown: Marketplace.book-folded ? 5 : 12;
+            pickable: root.pickable;
+            picked(price) => { root.picked(price); }
+        }
+        if !root.trades && Marketplace.book-known && root.pickable: MarketText {
+            text: @tr("Tap a price to put it into the order.");
+            color: Theme.muted;
+            font-size: 12px;
+        }
+        if !root.trades && !Marketplace.book-folded && Marketplace.book-known && Marketplace.book-asks.length + Marketplace.book-bids.length > 0: ShareBar {}
     }
 }
 
@@ -1032,10 +1208,24 @@ component SideCell inherits VerticalLayout {
 
 component OpenOrderLine inherits Rectangle {
     in property <OpenOrderRow> order;
-    height: Device.phone ? 48px : 40px;
-    SideCell { x: 0px; width: parent.width * 0.24; height: parent.height; buy: root.order.buy; market: root.order.market; }
-    Num { x: parent.width * 0.24; width: parent.width * 0.26; height: parent.height; text: root.order.price; horizontal-alignment: right; }
-    Num { x: parent.width * 0.50; width: parent.width * 0.26; height: parent.height; text: root.order.left; horizontal-alignment: right; }
+    height: Device.phone ? 52px : 46px;
+    SideCell { x: 0px; width: parent.width * 0.23; height: parent.height; buy: root.order.buy; market: root.order.market; }
+    VerticalLayout {
+        x: parent.width * 0.23;
+        width: parent.width * 0.29;
+        height: parent.height;
+        alignment: center;
+        Num { text: root.order.price; horizontal-alignment: right; font-weight: 600; }
+        Num { text: @tr("for 1 GRIN"); horizontal-alignment: right; color: Theme.muted; }
+    }
+    VerticalLayout {
+        x: parent.width * 0.53;
+        width: parent.width * 0.23;
+        height: parent.height;
+        alignment: center;
+        Num { text: root.order.left; horizontal-alignment: right; font-weight: 600; }
+        Num { text: @tr("Remaining"); horizontal-alignment: right; color: Theme.muted; }
+    }
     Btn {
         x: parent.width * 0.78;
         y: (parent.height - self.height) / 2;
@@ -1058,45 +1248,6 @@ component OwnTradeLine inherits Rectangle {
     SideCell { x: parent.width * 0.24; width: parent.width * 0.24; height: parent.height; buy: root.trade.buy; market: root.trade.market; }
     Num { x: parent.width * 0.48; width: parent.width * 0.26; height: parent.height; text: root.trade.price; horizontal-alignment: right; }
     Num { x: parent.width * 0.74; width: parent.width * 0.26; height: parent.height; text: root.trade.qty; horizontal-alignment: right; }
-}
-
-// The owner's orders that stand in the book, with their cancelling, and the
-// owner's latest trades. Both are what the exchange lists, whatever placed them.
-component OrdersPane inherits Pane {
-    // 0 open orders, 1 own trades
-    private property <int> shown;
-    title: @tr("My orders");
-    Segmented {
-        Row {
-            Segment {
-                text: @tr("Open orders");
-                selected: root.shown == 0;
-                clicked => {
-                    root.shown = 0;
-                    if Marketplace.can-orders { Marketplace.exchange-action("orders", "", "", ""); }
-                }
-            }
-            Segment {
-                text: @tr("My trades");
-                selected: root.shown == 1;
-                clicked => {
-                    root.shown = 1;
-                    if Marketplace.can-orders { Marketplace.exchange-action("own_trades", "", "", ""); }
-                }
-            }
-        }
-    }
-    if !Marketplace.signed-in: MarketText { text: @tr("Sign in to see your orders."); color: Theme.muted; font-size: 13px; }
-    if Marketplace.signed-in && root.shown == 0 && !Marketplace.orders-known: MarketText { text: @tr("Reading your orders…"); color: Theme.muted; font-size: 13px; }
-    if root.shown == 0 && Marketplace.orders-known && Marketplace.orders.length == 0: MarketText { text: @tr("No open orders."); color: Theme.muted; font-size: 13px; }
-    if root.shown == 0: VerticalLayout {
-        for order in Marketplace.orders: OpenOrderLine { order: order; }
-    }
-    if Marketplace.signed-in && root.shown == 1 && !Marketplace.own-trades-known: MarketText { text: @tr("Reading your trades…"); color: Theme.muted; font-size: 13px; }
-    if root.shown == 1 && Marketplace.own-trades-known && Marketplace.own-trades.length == 0: MarketText { text: @tr("No trades yet."); color: Theme.muted; font-size: 13px; }
-    if root.shown == 1: VerticalLayout {
-        for trade in Marketplace.own-trades: OwnTradeLine { trade: trade; }
-    }
 }
 
 // 0.5.2: the terminal's own list of deposits and withdrawals: the wallet's
@@ -1133,8 +1284,7 @@ component FundingLine inherits Rectangle {
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
 }
 
-component FundingPane inherits Pane {
-    title: @tr("Deposits and withdrawals");
+component FundingPane inherits VerticalLayout {
     if Marketplace.funding-ops.length == 0: MarketText {
         text: @tr("No deposits or withdrawals from this wallet yet.");
         color: Theme.muted;
@@ -1143,13 +1293,58 @@ component FundingPane inherits Pane {
     for line in Marketplace.funding-ops: FundingLine { item: line; }
 }
 
+// The public tape and the account history are separate. Reopening the
+// phone's activity tab keeps the selected list.
+component OrdersPane inherits Card {
+    in-out property <int> shown;
+    min-width: 0px;
+    VerticalLayout {
+        padding: 12px;
+        padding-top: 6px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 4px;
+            MarketTab {
+                text: @tr("Orders") + (Marketplace.signed-in && Marketplace.orders-known ? " · " + Marketplace.orders.length : "");
+                selected: root.shown == 0;
+                clicked => {
+                    root.shown = 0;
+                    if Marketplace.can-orders { Marketplace.exchange-action("orders", "", "", ""); }
+                }
+            }
+            MarketTab {
+                text: @tr("My trades");
+                selected: root.shown == 1;
+                clicked => {
+                    root.shown = 1;
+                    if Marketplace.can-orders { Marketplace.exchange-action("own_trades", "", "", ""); }
+                }
+            }
+            MarketTab { text: @tr("Transfers"); selected: root.shown == 2; clicked => { root.shown = 2; } }
+            if !Device.phone: Rectangle { horizontal-stretch: 1; }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        if root.shown != 2 && !Marketplace.signed-in: MarketText { text: @tr("Sign in to see your orders."); color: Theme.muted; font-size: 13px; }
+        if Marketplace.signed-in && root.shown == 0 && !Marketplace.orders-known: MarketText { text: @tr("Reading your orders…"); color: Theme.muted; font-size: 13px; }
+        if Marketplace.signed-in && root.shown == 0 && Marketplace.orders-known && Marketplace.orders.length == 0: MarketText { text: @tr("No open orders."); color: Theme.muted; font-size: 13px; }
+        if Marketplace.signed-in && root.shown == 0: VerticalLayout {
+            for order in Marketplace.orders: OpenOrderLine { order: order; }
+        }
+        if Marketplace.signed-in && root.shown == 1 && !Marketplace.own-trades-known: MarketText { text: @tr("Reading your trades…"); color: Theme.muted; font-size: 13px; }
+        if Marketplace.signed-in && root.shown == 1 && Marketplace.own-trades-known && Marketplace.own-trades.length == 0: MarketText { text: @tr("No trades yet."); color: Theme.muted; font-size: 13px; }
+        if Marketplace.signed-in && root.shown == 1: VerticalLayout {
+            for trade in Marketplace.own-trades: OwnTradeLine { trade: trade; }
+        }
+        if root.shown == 2: FundingPane {}
+    }
+}
+
 export component ExchangePanel inherits Card {
     in property <length> tab-room;
     in property <string> wallet;
     private property <ExchangeQuote> quote: Marketplace.chosen;
     min-width: 0px;
-    // 0.5.2: compact: the actions right under the market, the funds in a few
-    // lines under them (only what is held at the exchange)
+    // Keep the compact overview usable both in the wallet and in its own window.
     VerticalLayout {
         spacing: 8px;
         padding: 12px;
@@ -1166,7 +1361,7 @@ export component ExchangePanel inherits Card {
                 clicked => { Marketplace.exchange-refresh(); }
             }
         }
-        if !Marketplace.exchange-enabled: MarketText { text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap.") + " " + @tr("We have not confirmed an independent audit of OrkoSwap."); color: Theme.muted; }
+        if !Marketplace.exchange-enabled: MarketText { text: @tr("We have not confirmed an independent audit of OrkoSwap."); color: Theme.muted; }
         if Marketplace.exchange-reason == "exchange_direct_consent": DirectAsk {}
         if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
         if Marketplace.exchange-enabled && Marketplace.quotes.length > 0: Rectangle {
@@ -1181,19 +1376,24 @@ export component ExchangePanel inherits Card {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    Num { text: root.quote.last == "" ? "—" : root.quote.last; font-size: 24px; font-weight: 700; }
-                    MarketText { text: root.quote.asset + " " + @tr("for 1 GRIN"); color: Theme.muted; vertical-alignment: bottom; }
-                    Rectangle { horizontal-stretch: 1; }
                     MarketText {
-                        text: root.quote.at != "" ? @tr("Last trade at {}", root.quote.at) : root.quote.message;
-                        color: Theme.muted;
-                        font-size: 12px;
-                        vertical-alignment: bottom;
-                        horizontal-alignment: right;
-                        wrap: no-wrap;
-                        overflow: elide;
+                        text: root.quote.last == "" ? "—" : root.quote.last;
+                        font-size: Device.phone ? 20px : 24px;
+                        font-weight: 700;
                         horizontal-stretch: 0;
                     }
+                    MarketText {
+                        text: root.quote.asset + " " + @tr("for 1 GRIN");
+                        color: Theme.muted;
+                        font-size: 13px;
+                        vertical-alignment: bottom;
+                        horizontal-stretch: 1;
+                    }
+                }
+                if root.quote.at != "" || root.quote.message != "": MarketText {
+                    text: root.quote.at != "" ? @tr("Last trade at {}", root.quote.at) : root.quote.message;
+                    color: Theme.muted;
+                    font-size: 12px;
                 }
                 HorizontalLayout {
                     spacing: 16px;
@@ -1209,22 +1409,21 @@ export component ExchangePanel inherits Card {
             enabled: !Marketplace.exchange-busy;
             clicked => { Marketplace.set-exchange(true); }
         }
-        // 0.5.1G: before signing in: the compact sign-in window, and a look at
-        // the market without an account; under them where an account is made
         if Marketplace.exchange-enabled && !Marketplace.signed-in: HorizontalLayout {
             spacing: 8px;
             exchange-sign-in := Btn {
-                text: @tr("Sign in to OrkoSwap");
+                text: @tr("Sign in");
+                kind: primary;
                 horizontal-stretch: 1;
                 clicked => { Marketplace.login-open = true; }
             }
-            exchange-look := Btn {
-                text: @tr("Have a look");
-                accessible-label: @tr("Look at the market");
-                kind: BtnKind.primary;
-                horizontal-stretch: 1;
-                clicked => { Marketplace.exchange-at(0); }
-            }
+            AccountLink { horizontal-stretch: 1; }
+        }
+        if Marketplace.exchange-enabled && !Marketplace.signed-in: exchange-look := Btn {
+            text: @tr("Look at the market");
+            kind: text;
+            size: S;
+            clicked => { Marketplace.exchange-at(0); }
         }
         if Marketplace.exchange-enabled && Marketplace.signed-in: HorizontalLayout {
             spacing: 8px;
@@ -1246,7 +1445,6 @@ export component ExchangePanel inherits Card {
             }
         }
         if Marketplace.exchange-enabled && Marketplace.signed-in && Marketplace.funding-reason != "": FundingNote {}
-        if Marketplace.exchange-enabled && !Marketplace.signed-in && !Marketplace.remembered-exchange-login: AccountLink {}
         if Marketplace.exchange-enabled: VerticalLayout {
             spacing: 3px;
             FundsRow { label: @tr("In the wallet"); value: root.wallet + " GRIN"; quiet: true; }
@@ -1257,21 +1455,28 @@ export component ExchangePanel inherits Card {
     }
 }
 
+component SideTab inherits Segment {
+    in property <color> tint;
+    background: root.selected ? root.tint.with-alpha(0.14) : root.hovered ? Theme.soft : transparent;
+    foreground: root.selected ? root.tint : Theme.muted;
+    horizontal-stretch: 1;
+}
+
 export component ExchangeSheet inherits Sheet {
     in property <string> wallet;
-    title: "OrkoSwap";
-    card-width: 1360px;
+    title: @tr("Exchange service") + " · OrkoSwap";
+    card-width: 1240px;
     full-page: true;
+    close-icon: true;
     close => { Marketplace.exchange-open = false; }
-    private property <bool> wide: !Device.phone && root.width >= 1040px;
-    // narrow windows and phones show one of four parts: 0 the order,
-    // 1 the book, 2 the trades, 3 the funds
-    private property <int> part: Marketplace.exchange-focus != 0 ? 3 : 0;
+    private property <bool> wide: !Device.phone && root.width >= 840px;
+    // On phones: 0 ticket, 1 market, 2 account activity.
+    private property <int> part: Marketplace.exchange-focus == 3 ? 2 : Marketplace.signed-in ? 0 : 1;
+    private property <int> activity: Marketplace.exchange-focus == 3 ? 2 : 0;
+    private property <bool> details: Marketplace.exchange-focus == 3;
+    private property <bool> trades;
     private property <int> funds-form: Marketplace.exchange-focus == 1 || Marketplace.exchange-focus == 2 ? Marketplace.exchange-focus : 0;
-    // The withdrawal form asks for a fresh 2FA code: while it is shown the
-    // window is closed to screenshots like the form that signs in. The field
-    // is empty when the form appears; the cover is there before a digit is.
-    private property <bool> code-form: root.funds-form == 2 && (root.wide || root.part == 3);
+    private property <bool> code-form: root.funds-form == 2;
     changed code-form => { Marketplace.exchange-code-form = root.code-form; }
     init => { Marketplace.exchange-code-form = root.code-form; }
     private property <bool> buying: true;
@@ -1281,71 +1486,50 @@ export component ExchangeSheet inherits Sheet {
     private property <string> sell-quantity;
     private property <ExchangeQuote> quote: Marketplace.chosen;
     private property <string> pair: root.quote.market;
-    changed pair => {
+    changed pair => { root.clear-ticket(); }
+    function clear-ticket() {
         root.buy-price = "";
         root.buy-quantity = "";
         root.sell-price = "";
         root.sell-quantity = "";
     }
-    function take(price: string) {
-        root.buy-price = price;
-        root.sell-price = price;
-    }
-    if root.wide: HorizontalLayout {
-        spacing: 18px;
-        MarketChips { horizontal-stretch: 0; }
-        Stat { label: @tr("Last price"); value: root.quote.last == "" ? "" : root.quote.last + " " + root.quote.asset; }
-        Stat { label: @tr("Buying at"); value: root.quote.bid; ink: Deal.buy; }
-        Stat { label: @tr("Selling at"); value: root.quote.ask; ink: Deal.sell; }
-        Stat { label: @tr("Last trade"); value: root.quote.at; }
-        Rectangle { horizontal-stretch: 1; }
-        Lamp {}
-        if ConnectionCheck.uses-tor: VerticalLayout { alignment: center; ExchangeRoute {} }
-        if root.quote.checked != "": MarketText { text: @tr("Updated {}", root.quote.checked); color: Theme.muted; font-size: 13px; vertical-alignment: center; }
-        VerticalLayout {
-            alignment: center;
-            IconBtn {
-                sign: Deal.refresh;
-                says: @tr("Refresh exchange data");
-                enabled: Marketplace.exchange-ready && Marketplace.can-snapshot && !Marketplace.exchange-busy;
-                clicked => { Marketplace.exchange-refresh(); }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            Btn { size: S; text: @tr("How it works"); clicked => { Marketplace.explain-open = true; } }
+    private property <bool> signed: Marketplace.signed-in;
+    changed signed => {
+        if !root.signed {
+            root.funds-form = 0;
+            root.clear-ticket();
         }
     }
-    if !root.wide: VerticalLayout {
+    private property <bool> reviewing: Marketplace.has-draft;
+    changed reviewing => { if root.reviewing { root.part = 0; } }
+    HorizontalLayout {
         spacing: 8px;
-        HorizontalLayout {
-            spacing: 8px;
-            MarketChips { horizontal-stretch: 1; }
-            if ConnectionCheck.uses-tor: VerticalLayout { alignment: center; ExchangeRoute {} }
-            IconBtn {
-                sign: Deal.refresh;
-                says: @tr("Refresh exchange data");
-                enabled: Marketplace.exchange-ready && Marketplace.can-snapshot && !Marketplace.exchange-busy;
-                clicked => { Marketplace.exchange-refresh(); }
-            }
+        MarketChips { horizontal-stretch: 1; }
+        if root.wide: Lamp {}
+        if root.wide && ConnectionCheck.uses-tor: ExchangeRoute {}
+        if Marketplace.signed-in || Marketplace.remembered-exchange-login: Btn {
+            size: S;
+            kind: root.details ? BtnKind.tonal : BtnKind.outline;
+            inset: Device.phone ? 6px : 10px;
+            text: @tr("Account");
+            clicked => { root.details = !root.details; }
         }
-        HorizontalLayout {
-            spacing: 10px;
-            VerticalLayout {
-                spacing: 2px;
-                horizontal-stretch: 1;
-                Num { text: root.quote.last == "" ? "—" : root.quote.last; font-size: 22px; font-weight: 700; }
-                MarketText {
-                    text: root.quote.asset + (root.quote.at != "" ? " · " + root.quote.at : "");
-                    color: Theme.muted;
-                    font-size: 12px;
-                }
-            }
-            Stat { label: @tr("Buying at"); value: root.quote.bid; ink: Deal.buy; }
-            Stat { label: @tr("Selling at"); value: root.quote.ask; ink: Deal.sell; }
+        IconBtn {
+            sign: Deal.refresh;
+            says: @tr("Refresh exchange data");
+            enabled: Marketplace.exchange-ready && Marketplace.can-snapshot && !Marketplace.exchange-busy;
+            clicked => { Marketplace.exchange-refresh(); }
         }
-        if root.quote.checked != "": MarketText { text: @tr("Updated {}", root.quote.checked); color: Theme.muted; font-size: 12px; }
-        Lamp {}
+        IconBtn {
+            sign: "M 12 21 A 9 9 0 1 0 12 3 A 9 9 0 1 0 12 21 M 9 9 A 3 3 0 1 1 13 11.8 Q 12 12.3 12 14 M 12 16 L 12 16.5";
+            says: @tr("How it works");
+            clicked => { Marketplace.explain-open = true; }
+        }
+    }
+    if !root.wide: HorizontalLayout {
+        spacing: 8px;
+        Lamp { horizontal-stretch: 1; }
+        if ConnectionCheck.uses-tor: ExchangeRoute {}
     }
     if ConnectionCheck.failed("exchange_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
     if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
@@ -1355,107 +1539,81 @@ export component ExchangeSheet inherits Sheet {
         alignment: start;
         DirectStop {}
     }
-    MarketText { text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap."); color: Theme.warn; font-size: 13px; }
-    if root.wide: HorizontalLayout {
-        spacing: 12px;
-        VerticalLayout {
-            alignment: start;
-            spacing: 12px;
-            min-width: 300px;
-            max-width: 300px;
-            Pane {
-                title: @tr("Order book");
-                foldable: true;
-                folded <=> Marketplace.book-folded;
-                BookView { shown: Marketplace.book-folded ? 2 : 12; pickable: true; picked(price) => { root.take(price); } }
-                if !Marketplace.book-folded && Marketplace.book-known: ShareBar {}
+    FundsCard {
+        wide: root.wide;
+        wallet: root.wallet;
+        form <=> root.funds-form;
+        details: root.details;
+    }
+    MarketText {
+        text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap.");
+        color: Theme.muted;
+        font-size: 12px;
+    }
+    if !root.wide: Segmented {
+        Row {
+            Segment { text: @tr("Order"); selected: root.part == 0; clicked => { root.part = 0; } }
+            Segment {
+                text: @tr("Order book");
+                selected: root.part == 1;
+                border-color: self.selected ? Theme.line : transparent;
+                clicked => { root.part = 1; }
             }
-            OrdersPane {}
-        }
-        VerticalLayout {
-            alignment: start;
-            spacing: 12px;
-            horizontal-stretch: 1;
-            Pane {
-                title: @tr("Trades");
-                foldable: true;
-                folded <=> Marketplace.tape-folded;
-                TapeView { shown: Marketplace.tape-folded ? 2 : 12; with-line: !Marketplace.tape-folded; }
+            Segment {
+                text: @tr("Mine") + (Marketplace.signed-in && Marketplace.orders-known ? " · " + Marketplace.orders.length : "");
+                selected: root.part == 2;
+                clicked => { root.part = 2; }
             }
-            Pane {
-                title: @tr("Order");
-                HorizontalLayout {
-                    spacing: 12px;
-                    OrderForm { buy: true; horizontal-stretch: 1; price <=> root.buy-price; quantity <=> root.buy-quantity; }
-                    OrderForm { horizontal-stretch: 1; price <=> root.sell-price; quantity <=> root.sell-quantity; }
-                }
-                OrderNotes {}
-            }
-        }
-        VerticalLayout {
-            alignment: start;
-            spacing: 12px;
-            min-width: 330px;
-            max-width: 330px;
-            FundsCard { wallet: root.wallet; form <=> root.funds-form; }
-            FundingPane {}
         }
     }
-    if !root.wide: VerticalLayout {
-        spacing: 10px;
-        Segmented {
-            Row {
-                Segment { text: @tr("Order"); selected: root.part == 0; clicked => { root.part = 0; } }
-                Segment { text: @tr("Order book"); selected: root.part == 1; clicked => { root.part = 1; } }
-                Segment { text: @tr("Trades"); selected: root.part == 2; clicked => { root.part = 2; } }
-                Segment { text: @tr("Funds"); selected: root.part == 3; clicked => { root.part = 3; } }
-            }
-        }
-        if root.part == 0: HorizontalLayout {
-            spacing: 8px;
-            VerticalLayout {
-                alignment: start;
-                spacing: 8px;
-                horizontal-stretch: 1;
-                Segmented {
-                    Row {
-                        Segment { text: @tr("Buy"); selected: root.buying; clicked => { root.buying = true; } }
-                        Segment { text: @tr("Sell"); selected: !root.buying; clicked => { root.buying = false; } }
-                    }
-                }
-                if root.buying: OrderForm { buy: true; price <=> root.buy-price; quantity <=> root.buy-quantity; }
-                if !root.buying: OrderForm { price <=> root.sell-price; quantity <=> root.sell-quantity; }
-            }
-            VerticalLayout {
-                alignment: start;
-                min-width: 138px;
-                max-width: 150px;
-                Card {
-                    min-width: 0px;
-                    VerticalLayout {
-                        padding: 4px;
-                        padding-top: 8px;
-                        padding-bottom: 8px;
-                        spacing: 4px;
-                        BookView { shown: 5; brief: true; pickable: true; picked(price) => { root.take(price); } }
-                        MarketText { text: @tr("Tap a price to put it into the order."); color: Theme.muted; font-size: 12px; }
-                    }
+    if root.wide || root.part != 2: HorizontalLayout {
+        spacing: 14px;
+        if root.wide || root.part == 1: VerticalLayout {
+            alignment: start;
+            horizontal-stretch: 4;
+            MarketPane {
+                trades <=> root.trades;
+                pickable: !root.reviewing && Marketplace.signed-in;
+                picked(price) => {
+                    if root.buying { root.buy-price = price; }
+                    else { root.sell-price = price; }
+                    root.part = 0;
+                    if !root.wide { root.rewind-body(); }
                 }
             }
         }
-        if root.part == 0: OrderNotes {}
-        if root.part == 0: OrdersPane {}
-        if root.part == 1: Pane {
-            title: @tr("Order book");
-            BookView { pickable: true; picked(price) => { root.take(price); root.part = 0; } }
-            if Marketplace.book-known: ShareBar {}
+        if root.wide || root.part == 0: VerticalLayout {
+            alignment: start;
+            horizontal-stretch: 3;
+            max-width: root.wide ? (min(root.width, 1240px) - 52px) * 0.42 : root.width;
+            Card {
+                min-width: 0px;
+                VerticalLayout {
+                    padding: root.wide ? 16px : 12px;
+                    spacing: 11px;
+                    HorizontalLayout {
+                        MarketHeading { text: @tr("Order"); horizontal-stretch: 1; }
+                        Num { text: @tr("Limit"); color: Theme.muted; horizontal-alignment: right; }
+                    }
+                    if !root.reviewing: Segmented {
+                        Row {
+                            SideTab { text: @tr("Buy {}", "GRIN"); tint: Deal.buy; selected: root.buying; clicked => { root.buying = true; } }
+                            SideTab { text: @tr("Sell {}", "GRIN"); tint: Deal.sell; selected: !root.buying; clicked => { root.buying = false; } }
+                        }
+                    }
+                    if !root.reviewing && root.buying: OrderForm { buy: true; price <=> root.buy-price; quantity <=> root.buy-quantity; }
+                    if !root.reviewing && !root.buying: OrderForm { price <=> root.sell-price; quantity <=> root.sell-quantity; }
+                    OrderNotes {}
+                }
+            }
         }
-        if root.part == 2: Pane {
-            title: @tr("Trades");
-            TapeView { shown: 30; }
-        }
-        if root.part == 3: FundsCard { wallet: root.wallet; form <=> root.funds-form; }
-        if root.part == 3: FundingPane {}
-        if root.part == 3: Btn { size: S; text: @tr("How it works"); clicked => { Marketplace.explain-open = true; } }
+    }
+    if root.wide || root.part == 2: OrdersPane { shown <=> root.activity; }
+    if root.quote.checked != "" || root.quote.at != "": MarketText {
+        text: (root.quote.at == "" ? "" : @tr("Last trade at {}", root.quote.at))
+            + (root.quote.at != "" && root.quote.checked != "" ? " · " : "")
+            + (root.quote.checked == "" ? "" : @tr("Updated {}", root.quote.checked));
+        color: Theme.muted;
+        font-size: 12px;
     }
 }

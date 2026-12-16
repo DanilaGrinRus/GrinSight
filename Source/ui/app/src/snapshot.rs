@@ -426,6 +426,8 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
                 place: tr("Moscow", "Москва").into(),
                 place_tag: "moscow".into(),
                 search: "office lamp".into(),
+                photos: Default::default(), photo_count: 0,
+                bookmarked: false, created: Default::default(),
                 own: false,
                 archived: false,
                 publication_pending: false,
@@ -746,10 +748,9 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
 
 /// A market as the exchange module would describe it, for the sample screens.
 fn sample_market(market: &ui::Marketplace<'_>) {
-    let level = |price: &str, qty: &str, brief: &str, sum: &str, share: i32| ui::BookLevel {
+    let level = |price: &str, qty: &str, sum: &str, share: i32| ui::BookLevel {
         price: price.into(),
         qty: qty.into(),
-        brief: brief.into(),
         sum: sum.into(),
         share,
     };
@@ -776,10 +777,10 @@ fn sample_market(market: &ui::Marketplace<'_>) {
     market.set_market_name(chosen.market.clone());
     market.set_chosen(chosen);
     market.set_book_known(true);
-    market.set_book_asks(model(vec![level("0.00000040", "4\u{202f}039.079", "4\u{202f}039", "0.00161563", 85)]));
+    market.set_book_asks(model(vec![level("0.00000040", "4\u{202f}039.079", "0.00161563", 85)]));
     market.set_book_bids(model(vec![
-        level("0.00000018", "32\u{202f}942.555", "32\u{202f}942", "0.00592965", 696),
-        level("0.00000015", "14\u{202f}349.666", "14\u{202f}349", "0.00808210", 1000),
+        level("0.00000018", "32\u{202f}942.555", "0.00592965", 696),
+        level("0.00000015", "14\u{202f}349.666", "0.00808210", 1000),
     ]));
     market.set_book_buy_share(921);
     market.set_tape(model(vec![

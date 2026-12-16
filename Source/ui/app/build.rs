@@ -16,15 +16,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             println!("cargo:rustc-link-arg-bins=-Wl,--stack,8388608");
         }
     }
-    let config = slint_build::CompilerConfiguration::new()
-        .embed_resources(slint_build::EmbedResourcesKind::EmbedFiles)
-        .with_debug_info(cfg!(feature = "layout-audit"))
-        .with_bundled_translations("lang")
-        .with_default_translation_context(slint_build::DefaultTranslationContext::None);
-    if let Err(err) = slint_build::compile_with_config("ui/app.slint", config) {
-        println!("cargo:warning=slint: {err}");
-        std::process::exit(1);
-    }
+    // The layout crate builds the Slint widgets. Only runtime messages live here.
     println!("cargo:rerun-if-changed=lang");
     let mut table = BTreeMap::new();
     for language in ["de", "fr", "zh", "ko", "ja"] {

@@ -1,4 +1,6 @@
 //! Classifieds profile state. Wallet keys never enter the classifieds pipe.
+mod photos;
+
 use crate::board_identity;
 use crate::connection::{Way, DEFAULT_RELAYS};
 use crate::module_file::{ModuleDirectGrant, ModuleFile};
@@ -21,6 +23,7 @@ use std::{
 const MAX_ACTIVE: usize = 20;
 const MAX_ARCHIVE: usize = 100;
 const MAX_FAVORITES: usize = 100;
+const MAX_BOOKMARKS: usize = 100;
 const MAX_HIDDEN: usize = 1000;
 const MAX_MESSAGES: usize = 100;
 const MAX_RETIRED_REPLIES: usize = 4096;
@@ -50,7 +53,14 @@ struct Saved {
     _legacy_direct_allowed: bool,
     own: BTreeMap<String, Own>,
     favorites: BTreeMap<String, Favorite>,
+    // Local snapshots only. The older favorites map owns the actual conversation keys.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    bookmarks: BTreeMap<String, Listing>,
     hidden: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    photo_host: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    auto_photos: bool,
     // The visible history already covers live IDs. Keep only IDs evicted
     // during the relay replay window, in the same encrypted snapshot.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -241,6 +251,7 @@ struct Activity {
 }
 
 enum Job {
+    Photo(photos::Work),
     BackupRead(BackupRead),
     // Consume the pending reply without applying it after a change of mind.
     RetiredBackupRead,
@@ -266,6 +277,7 @@ struct Diag {
 
 fn job_name(job: &Job) -> &'static str {
     match job {
+        Job::Photo(_) => "photo",
         Job::Feed { .. } => "feed",
         Job::Edit { .. } => "edit",
         Job::PrepareReply { .. } | Job::DeliverReply { .. } => "reply",
@@ -298,6 +310,7 @@ pub(super) struct Service {
     active_config: Option<Config>,
     in_flight: Option<Job>,
     queued: Option<(Job, Request)>,
+    photos: photos::Transfers,
     pending_done: VecDeque<String>,
     activity: Option<Activity>,
     feed: [Vec<Listing>; 2],
@@ -511,7 +524,7 @@ impl Service {
             tor: places.tor.clone(), network: secrets.network, program: helper(), profile: places.profile.clone(),
             relays: relays.into_iter().collect(), file, direct_grant, direct_address, direct_only,
             saved: loaded.unwrap_or_default(), damaged, process: Process::Off, active_config: None,
-            in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
+            in_flight: None, queued: None, photos: photos::Transfers::default(), pending_done: VecDeque::new(), activity: None,
             feed: [Vec::new(), Vec::new()], feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
             page: None, selected_scope: false, inbox_cursors: [0; 3], inbox_slot: 0, next_inbox: time,
             last_background_was_inbox: false, diag: Diag::default(), next_renew: time,
@@ -589,6 +602,7 @@ impl Service {
             self.backup_failed();
         }
         self.queued = None;
+        self.photos = photos::Transfers::default();
         self.pending_done.clear();
         self.page = None;
         self.feed = [Vec::new(), Vec::new()];
@@ -602,6 +616,8 @@ impl Service {
 
     fn connection_lost(&mut self) {
         self.stopped("lost");
+        // Never retry a public upload after an interruption.
+        self.photos = photos::Transfers::default();
         // Cursors belong to the old fly-board process.
         self.page = None;
         self.next_feed = [Instant::now(); 2];
@@ -670,6 +686,7 @@ impl Service {
         json!({
             "available":self.program.is_some() && board_identity::identity().is_some() && !self.damaged,
             "enabled": self.saved.enabled, "direct_allowed":allowed,
+            "photo_host":self.saved.photo_host(), "auto_photos":self.saved.auto_photos,
             "direct_only": self.direct_only.allowed(),
             "route": if effective_way == Way::Direct { "direct" } else { route_name(&self.active_config) },
             "phase":phase, "reason":reason, "activity":self.activity,
@@ -710,6 +727,7 @@ impl Service {
 
     fn configure(&mut self, params: &Value) -> Result<Value, HostFail> {
         let mut saved = self.saved.clone();
+        saved.configure_photos(params)?;
         if let Some(enabled) = field(params, "enabled") {
             if enabled && !flag(params, "confirmed") {
                 return Err(module_error("board_notice_required"));
@@ -750,6 +768,53 @@ impl Service {
         Ok(self.status())
     }
 
+    fn bookmark(&mut self, params: &Value) -> Result<Value, HostFail> {
+        let id = text(params, "id")?;
+        let enabled = field(params, "enabled").ok_or_else(|| bad_params("enabled"))?;
+        if self.saved.bookmarks.contains_key(id) != enabled {
+            let mut saved = self.saved.clone();
+            if enabled {
+                let row = self.feed.iter().flatten().find(|row| row.id == id)
+                    .filter(|row| !row.sold && row.expires_at > now()
+                        && row.category != Some(fly_paycore_board_pipe::Category::People)
+                        && !saved.own.contains_key(id) && !saved.hidden.contains(&row.author))
+                    .ok_or_else(|| bad_params("listing"))?;
+                if saved.bookmarks.len() >= MAX_BOOKMARKS { return Err(module_error("board_bookmarks_full")); }
+                saved.bookmarks.insert(id.to_owned(), row.clone());
+            } else {
+                saved.bookmarks.remove(id);
+            }
+            self.store(saved)?;
+        }
+        Ok(json!({"bookmarked":enabled}))
+    }
+
+    // A single row opens the existing conversation chooser, including pending requests.
+    fn dialogs(&self, offset: usize) -> Value {
+        let mut rows = Vec::new();
+        for own in self.saved.own.values() {
+            let last = own.threads.values().flatten().chain(own.waiting.iter().map(|(_, m)| m))
+                .map(|m| m.created_at).max();
+            if let Some(time) = last {
+                rows.push((time, &own.view, true, own.unseen(), own.archived));
+            }
+        }
+        for item in self.saved.favorites.values() {
+            let last = item.messages.iter().map(|m| m.created_at).max().unwrap_or(0);
+            rows.push((last, &item.view, false, unseen(&item.messages), false));
+        }
+        rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
+        let page: Vec<_> = rows.iter().skip(offset).take(PAGE_SIZE).map(|(_, row, own, count, archived)| {
+            let mut item = json!(row);
+            item["own"] = json!(own);
+            item["unseen"] = json!(count);
+            item["archived"] = json!(archived);
+            item
+        }).collect();
+        let next = offset.saturating_add(page.len());
+        json!({"dialogs":page,"next_offset":(next < rows.len()).then_some(next)})
+    }
+
     fn feed(&mut self, params: &Value) -> Result<Value, HostFail> {
         let view = params.get("view").and_then(Value::as_str).unwrap_or("public");
         // The book reads only native listings, without changing the visible board.
@@ -779,8 +844,29 @@ impl Service {
                     listing.expires_at > time && !self.saved.hidden.contains(&listing.author) && !self.saved.own.contains_key(&listing.id)
                         && (!people || listing.category == Some(fly_paycore_board_pipe::Category::People))
                 }).skip(offset);
-                let page: Vec<_> = found.by_ref().take(PAGE_SIZE).collect();
+                let page: Vec<_> = found.by_ref().take(PAGE_SIZE).map(|row| {
+                    let mut item = json!(row);
+                    if !people && self.saved.bookmarks.contains_key(&row.id) {
+                        item["bookmarked"] = json!(true);
+                    }
+                    item
+                }).collect();
                 Ok(json!({"listings":page, "next_offset":found.next().map(|_| offset.saturating_add(page.len()))}))
+            }
+            "dialogs" => Ok(self.dialogs(offset)),
+            "bookmarks" => {
+                let time = now();
+                let mut found = self.saved.bookmarks.values()
+                    .filter(|row| !self.saved.hidden.contains(&row.author)).skip(offset);
+                let page: Vec<_> = found.by_ref().take(PAGE_SIZE).map(|saved| {
+                    let row = self.feed.iter().flatten().find(|row| row.id == saved.id
+                        && row.author == saved.author && row.created_at >= saved.created_at).unwrap_or(saved);
+                    let mut item = json!(row);
+                    item["bookmarked"] = json!(true);
+                    item["expired"] = json!(row.expires_at <= time);
+                    item
+                }).collect();
+                Ok(json!({"bookmarks":page,"next_offset":found.next().map(|_| offset.saturating_add(page.len()))}))
             }
             "mine" => {
                 let time = now();
@@ -819,7 +905,7 @@ impl Service {
         }
     }
 
-    fn publish(&mut self, bridge: &mut HostBridge, params: &Value) -> Result<Value, HostFail> {
+    fn prepare_listing(&mut self, bridge: &mut HostBridge, params: &Value, check_only: bool) -> Result<Value, HostFail> {
         let direct_confirmed = self.ready_for_action(params)?;
         let mut fields = params.as_object().ok_or_else(|| bad_params("params"))?.clone();
         let locale = fields.remove("locale").and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_else(|| "en".into());
@@ -836,15 +922,28 @@ impl Service {
         let mut reference = vec![draft.title.as_str(), draft.text.as_str()];
         reference.extend(draft.tags.iter().map(String::as_str));
         reference.extend(draft.location.as_deref());
+        reference.extend(draft.photos.iter().map(|photo| photo.host.as_str()));
         if own_reference(bridge, &reference)? { return Err(module_error("board_private_reference")); }
         if draft.title.chars().count() > 120 || draft.text.chars().count() > listing_body_limit(&locale) || draft.tags.len() > 5 {
             return Err(bad_params("listing"));
+        }
+        // Run the same wallet-reference and capacity checks *before* the
+        // first public photo PUT. No listing is created or reserved here.
+        if check_only {
+            if !draft.photos.is_empty() || draft.category == fly_paycore_board_pipe::Category::People {
+                return Err(bad_params("listing"));
+            }
+            if self.saved.own.values().filter(|entry| !entry.archived).count() >= MAX_ACTIVE {
+                return Err(module_error("board_listings_full"));
+            }
+            return Ok(json!({"photo_host":self.saved.photo_host()}));
         }
         self.publish_draft(draft, locale, token, notifications, direct_confirmed)
     }
 
     fn publish_draft(&mut self, draft: Draft, locale: String, token: Option<String>,
         notifications: bool, direct_confirmed: bool) -> Result<Value, HostFail> {
+        self.saved.validate_photos(&draft)?;
         if let Some((id, entry)) = self.saved.own.iter().find(|(_, entry)| {
             if token.is_some() && entry.publication_token == token { return true; }
             entry.retryable_publication(now()) && entry.draft == draft && entry.locale == locale
@@ -869,6 +968,7 @@ impl Service {
             id:id.clone(), event_id:String::new(), author, identifier:identifier.clone(),
             title:tag_room(&draft.title), text:tag_room(&draft.text), category:Some(draft.category),
             price:draft.price.clone(), location:draft.location.clone(), tags:draft.tags.clone(),
+            photos:draft.photos.clone(),
             created_at, expires_at:created_at.saturating_add(fly_paycore_board_pipe::LISTING_SECS),
             others:false,sold:false,
         };
@@ -917,6 +1017,7 @@ impl Service {
         self.saved.own.get(id).map(|item| &item.view)
             .or_else(|| self.saved.favorites.get(id).map(|item| &item.view))
             .or_else(|| self.feed.iter().flatten().find(|item| item.id == id))
+            .or_else(|| self.saved.bookmarks.get(id))
     }
 
     fn thread(&self, params: &Value) -> Result<Value, HostFail> {
@@ -1010,7 +1111,7 @@ impl Service {
             if thread.is_some_and(|key| key != favorite.view.author) { return Err(bad_params("thread")); }
             return Ok((favorite.key.clone(), favorite.view.author.clone(), None));
         }
-        let view = self.lookup(id).filter(|view| view.expires_at > now() && !self.saved.hidden.contains(&view.author))
+        let view = self.lookup(id).filter(|view| !view.sold && view.expires_at > now() && !self.saved.hidden.contains(&view.author))
             .cloned().ok_or_else(|| bad_params("listing"))?;
         if thread.is_some_and(|key| key != view.author) { return Err(bad_params("thread")); }
         if self.saved.favorites.len() >= MAX_FAVORITES { return Err(module_error("board_favorites_full")); }
@@ -1210,10 +1311,18 @@ impl Service {
             "status" => Ok(self.status()),
             "configure" => self.configure(&params),
             "feed" if self.saved.enabled => self.feed(&params),
+            "bookmark" if self.saved.enabled => self.bookmark(&params),
             "thread" if self.saved.enabled => self.thread(&params),
             "admit_thread" if self.saved.enabled => self.admit_thread(&params),
             "seen" if self.saved.enabled => self.seen(&params),
-            "publish" => self.publish(bridge, &params),
+            "check_listing" => self.prepare_listing(bridge, &params, true),
+            "publish" => self.prepare_listing(bridge, &params, false),
+            "photo_upload" | "photo_download" => self.start_photo(method, params),
+            "photo_result" => Ok(self.photo_result(text(&params, "ticket")?)),
+            "photo_cancel" => {
+                self.cancel_photo(text(&params, "ticket")?);
+                Ok(json!({}))
+            }
             "cancel" => {
                 let requested = params.get("id").and_then(Value::as_str);
                 if self.activity.as_ref().is_some_and(|work| work.state == "working" && requested.is_none_or(|id| id == work.id)) {
@@ -1231,6 +1340,7 @@ impl Service {
                     return Err(module_error("board_hidden_full"));
                 }
                 saved.hidden.insert(listing.author.clone());
+                saved.bookmarks.retain(|_, row| row.author != listing.author);
                 self.store(saved)?;
                 Ok(json!({}))
             }
@@ -1252,6 +1362,7 @@ impl Service {
     fn next_job(&mut self) -> Option<(Job, Request)> {
         if self.saved.enabled {
             if let Some(user) = self.queued.take() { return Some(user); }
+            if let Some(photo) = self.next_photo() { return Some(photo); }
         }
         if self.backup_queued.as_ref().is_some_and(|(job, _)| !self.saved.backup.wants_job(job)) {
             self.backup_queued = None;
@@ -1337,7 +1448,9 @@ impl Service {
     fn published(&mut self, id: &str, edit: Edit, listing: Listing, status: Delivery, deletion: Option<Delivery>) {
         let mut saved = self.saved.clone();
         let Some(own) = saved.own.get_mut(id) else { self.finish("unknown"); return; };
-        if listing.id != id || listing.author != own.view.author || listing.identifier != own.view.identifier {
+        if listing.id != id || listing.author != own.view.author || listing.identifier != own.view.identifier
+            || (edit != Edit::Withdraw && listing.photos != own.draft.photos)
+            || (edit == Edit::Withdraw && !listing.photos.is_empty()) {
             self.finish("unknown");
             return;
         }
@@ -1412,6 +1525,7 @@ impl Service {
 
     fn response(&mut self, job: Job, response: Response) -> Option<String> {
         match (job, response) {
+            (Job::Photo(work), answer) => self.complete_photo(work, answer),
             (Job::BackupRead(purpose), Response::Backups { copies }) => self.backup_read(purpose, &copies),
             (Job::BackupWrite { seq, created, hash, forget }, Response::BackupWritten { status }) =>
                 self.backup_written(seq, created, hash, forget, status),
@@ -1810,6 +1924,7 @@ impl Service {
 
     pub(super) fn poll(&mut self) -> Vec<String> {
         self.advance_connection();
+        self.photos.expire();
         self.renew_contact();
         self.backup_step();
         let result = match (&mut self.process, &self.in_flight) {

@@ -15,7 +15,7 @@ name = "fly-ui"
 path = "src/main.rs"
 
 [features]
-layout-audit = []
+layout-audit = ["fly-ui-layout/layout-audit"]
 
 [dev-dependencies]
 fly-update = { path = "../../update", features = ["testkit"] }
@@ -23,10 +23,13 @@ i-slint-backend-testing = "=1.19.0"
 ring = "=0.17.14"
 
 [dependencies]
+base64 = "=0.23.1"
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 # 0.5.2: the local time of a message (already in the build, through Slint)
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 fly-safe-display = { path = "../safe-display" }
 fly-host-link = { path = "../host-link" }
+fly-ui-layout = { path = "layout" }
 fly-paycore-board-pipe = { path = "../../paycore/board-pipe" }
 fly-update = { path = "../../update" }
 qrcodegen = "1.8"
@@ -63,7 +66,6 @@ webbrowser = "=1.2.7"
 skia-bindings = { version = "=0.157.0", default-features = false, features = ["binary-cache", "no-compile"] }
 
 [build-dependencies]
-slint-build = "1.19"
 rspolib = "0.1.2"
 
 # 0.5.0: the software renderer with two changes of ours (sharper semibold text): see
@@ -73,8 +75,15 @@ i-slint-renderer-software = { path = "../patched/i-slint-renderer-software" }
 
 [workspace]
 
-# Slint generates a large Rust module. Keep line numbers for test failures
-# without emitting full debug types for the UI. Other crates and release
-# builds keep their normal settings.
+# Keep source locations for the handwritten code.
 [profile.test.package.fly-ui]
 debug = "line-tables-only"
+
+# One generated module changes as a unit. Cargo can reuse its rlib between
+# builds. Saving rustc's per-item query graph costs several GiB on Windows.
+# The test profile inherits these settings. Slint's layout-audit metadata
+# is independent of rustc's debug symbols.
+[profile.dev.package.fly-ui-layout]
+incremental = false
+debug = 0
+codegen-units = 256

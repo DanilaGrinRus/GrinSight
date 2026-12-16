@@ -254,6 +254,28 @@ fn exchange_review(value: &Value) -> Option<Vec<ExchangeLine>> {
     Some(rows)
 }
 
+fn show_address(m: &Marketplace<'_>, result: &Value) {
+    let Some(query) = result.get("query").and_then(Value::as_u64) else { return };
+    if !m.get_address_open() || m.get_address_query().parse::<u64>() != Ok(query)
+        || flag(result, "waiting") || !m.get_address_value().is_empty()
+    {
+        return;
+    }
+    let address = field(result, "address");
+    let minimum = safe_decimal(field(result, "minimum")).filter(|s| s.bytes().any(|c| matches!(c, b'1'..=b'9')));
+    if let Some(minimum) = minimum.filter(|_| {
+        field(result, "asset") == m.get_address_asset().as_str()
+            && field(result, "network") == m.get_address_network().as_str()
+            && (26..=108).contains(&address.len()) && address.bytes().all(|c| c.is_ascii_alphanumeric())
+    }) {
+        m.set_address_minimum(minimum.into());
+        m.set_address_value(address.into());
+    } else {
+        m.set_address_query("".into());
+        m.set_address_failed(true);
+    }
+}
+
 pub(super) fn show_exchange(app: &App, value: &Value) {
     let m = app.global::<Marketplace>();
     let available = flag(value, "available");
@@ -291,6 +313,10 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
         .into(),
     );
     m.set_signed_in(signed_in);
+    if !enabled || signed_in {
+        m.set_login_open(false);
+        m.set_register_open(false);
+    }
     m.set_exchange_direct_only(enabled && flag(value, "direct_only"));
     m.set_remembered_exchange_login(enabled && flag(value, "remembered"));
     m.set_exchange_logout_status(
@@ -300,6 +326,12 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
         }.into(),
     );
     let actions = value.get("actions").unwrap_or(&Value::Null);
+    m.set_can_address(signed_in && flag(actions, "deposit_address"));
+    if !signed_in || matches!(field(value, "logout"), "pending" | "unconfirmed") {
+        m.invoke_close_address();
+    } else if let Some(result) = value.get("deposit_result") {
+        show_address(&m, result);
+    }
     let operation = value.get("operation").unwrap_or(&Value::Null);
     let draft_id = field(operation, "draft_id");
     let review = if signed_in && !draft_id.is_empty() {
@@ -415,6 +447,8 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
             state.market_details.clear();
             state.markets.clear();
             state.exchange_snapshot_at = 0;
+            state.next_snapshot = None;
+            state.next_book = None;
             state.refresh = Refresh::Idle;
         });
     }

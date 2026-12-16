@@ -2553,9 +2553,6 @@ msgstr "Последняя сделка"
 msgid "Last trade at {}"
 msgstr "Последняя сделка в {}"
 
-msgid "My orders"
-msgstr "Мои заявки"
-
 msgid "No trades listed."
 msgstr "Сделок в списке нет."
 
@@ -2642,9 +2639,6 @@ msgstr "Сделок пока нет."
 
 msgid "Not enough free funds at the exchange for this order."
 msgstr "На бирже не хватает свободных средств для этой заявки."
-
-msgid "Open orders"
-msgstr "Открытые"
 
 msgid "Orders are unavailable right now."
 msgstr "Заявки сейчас недоступны."
@@ -3039,14 +3033,8 @@ msgstr "Обнаружено к блоку"
 msgid "Clear the words"
 msgstr "Очистить слова"
 
-msgid "Make an account"
-msgstr "Создать аккаунт"
-
 msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
 msgstr "Откройте этот адрес в Tor Browser, создайте там аккаунт, подтвердите почту и включите 2FA."
-
-msgid "Sign in to see your balances at the exchange and to trade."
-msgstr "Войдите, чтобы видеть свои средства на бирже и торговать."
 
 msgid "Have a look"
 msgstr "Посмотреть"
@@ -3071,9 +3059,6 @@ msgstr "Доска, биржа и свопы"
 
 msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
 msgstr "Кнопка «Доска и биржа» открывает доску объявлений, биржу и атомарные свопы в отдельном окне, которое перемещается независимо от главного. Объявление использует собственные ключи, а когда делиться своим контактом, решаете вы. Модули включаются и выключаются в настройках."
-
-msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
-msgstr "OrkoSwap — отдельный сервис обмена. Связь с ним идёт через Tor, а на время сделки средства находятся у него: это не атомарный своп. «Посмотреть» показывает рынок без аккаунта. «Создать аккаунт» показывает адрес биржи, который нужно открыть в Tor Browser. Войдите с аккаунтом биржи и кодом 2FA — после этого можно торговать, пополнять и выводить средства."
 
 msgid "identity confirmed"
 msgstr "личность подтверждена"
@@ -5409,3 +5394,217 @@ msgstr "Ответ отправлен. Поступление проверить
 #. runtime
 msgid "No payment received in seven days."
 msgstr "За семь дней платёж не поступил."
+
+msgid "Listing"
+msgstr "Объявление"
+
+msgid "Preview"
+msgstr "Предпросмотр"
+
+msgid "Edit"
+msgstr "Изменить"
+
+msgid "Enter a positive price with up to nine decimal places."
+msgstr "Укажите цену больше нуля, до девяти знаков после запятой."
+
+msgid "Photos"
+msgstr "Фотографии"
+
+msgid "Add photo"
+msgstr "Добавить фото"
+
+msgid "Camera"
+msgstr "Камера"
+
+msgid "Remove photo"
+msgstr "Убрать фото"
+
+msgid "Cover"
+msgstr "Обложка"
+
+msgid "Make cover"
+msgstr "На обложку"
+
+msgid "Photos are resized and location metadata is removed."
+msgstr "Размер фото будет изменён, а данные о месте съёмки удалены."
+
+msgid "Choose a JPEG, PNG or WebP picture."
+msgstr "Выберите изображение JPEG, PNG или WebP."
+
+msgid "Choose a smaller picture."
+msgstr "Выберите изображение поменьше."
+
+msgid "Could not open the picture. Choose another file."
+msgstr "Не удалось открыть изображение. Выберите другой файл."
+
+msgid "This photo is already in the listing."
+msgstr "Это фото уже есть в объявлении."
+
+msgid "Photo settings"
+msgstr "Настройки фото"
+
+msgid "Blossom server"
+msgstr "Сервер Blossom"
+
+msgid "Enter the server domain only, without a path or port."
+msgstr "Укажите только домен сервера, без пути и порта."
+
+msgid "Use a server you trust. Changing it only affects future uploads."
+msgstr "Выберите сервер, которому доверяете. На него попадут только новые фото."
+
+msgid "Load covers via Tor"
+msgstr "Загружать обложки через Tor"
+
+msgid "Only the first photo is loaded automatically. Direct connections always require a tap."
+msgstr "Автоматически загружается только первое фото. При прямом подключении каждое фото нужно открыть вручную."
+
+msgid "Publish photos on"
+msgstr "Сервер для фото"
+
+msgid "Photos become public when uploaded. Copies can remain even if the listing fails or is removed."
+msgstr "После загрузки фото видны всем. Копии могут сохраниться, даже если объявление не удалось опубликовать или вы его удалили."
+
+msgid "The photo server will see your IP address."
+msgstr "Сервер фотографий увидит ваш IP-адрес."
+
+msgid "Uploading photo {} of {}"
+msgstr "Загружаем фото {} из {}"
+
+msgid "Photo upload failed. The listing was not sent. Check your connection or change the server."
+msgstr "Не удалось загрузить фото. Объявление не отправлено. Проверьте связь или смените сервер."
+
+msgid "The connection changed. Review the listing again."
+msgstr "Подключение изменилось. Проверьте объявление ещё раз."
+
+msgid "Open photo"
+msgstr "Открыть фото"
+
+msgid "Previous"
+msgstr "Назад"
+
+msgid "Loading…"
+msgstr "Загружаем…"
+
+msgid "Load via Tor"
+msgstr "Загрузить через Tor"
+
+msgid "Load directly"
+msgstr "Загрузить напрямую"
+
+msgid "Loading this photo directly reveals your IP to the server."
+msgstr "Если загрузить фото напрямую, сервер увидит ваш IP-адрес."
+
+msgid "This photo is on a server you have not selected."
+msgstr "Фото находится на сервере, который вы не выбирали."
+
+msgid "Photo unavailable. You can still read the listing."
+msgstr "Фото недоступно. Текст объявления можно прочитать."
+
+msgid "Please try again."
+msgstr "Попробуйте ещё раз."
+
+#. runtime
+msgid "photos"
+msgstr "фотографии"
+
+msgid "Sign in"
+msgstr "Войти"
+
+msgid "Register"
+msgstr "Зарегистрироваться"
+
+msgid "Copy address"
+msgstr "Скопировать адрес"
+
+msgid "Available at the exchange"
+msgstr "Свободно на бирже"
+
+msgid "Available to buy"
+msgstr "Свободно для покупки"
+
+msgid "Asks"
+msgstr "Продают"
+
+msgid "Bids"
+msgstr "Покупают"
+
+msgid "Cost"
+msgstr "Потратите"
+
+msgid "Proceeds"
+msgstr "Получите"
+
+msgid "If fully filled, before exchange fees."
+msgstr "При полном исполнении, без учёта комиссии биржи."
+
+msgid "Review order"
+msgstr "Проверить заявку"
+
+msgid "Orders"
+msgstr "Заявки"
+
+msgid "Transfers"
+msgstr "Переводы"
+
+msgid "Account"
+msgstr "Аккаунт"
+
+msgid "Mine"
+msgstr "Мои"
+
+msgid "Limit"
+msgstr "Лимитная"
+
+msgid "OrkoSwap holds your funds while you trade. This is not an atomic swap. Use “Look at the market” without signing in. “Register” shows the address to open in Tor Browser. Confirm your email and enable 2FA there, then sign in here to trade, deposit or withdraw."
+msgstr "Пока вы торгуете, средства хранит OrkoSwap. Это не атомарный обмен. «Посмотреть рынок» открывает стакан без входа. Нажмите «Зарегистрироваться», скопируйте адрес и откройте его в Tor Browser. Подтвердите почту, включите 2FA и вернитесь в кошелёк. После входа можно торговать, пополнять счёт и выводить средства."
+
+msgid "Price per 1 GRIN"
+msgstr "Цена за 1 GRIN"
+
+msgid "Remaining"
+msgstr "Осталось"
+
+msgid "Deposit address"
+msgstr "Адрес пополнения"
+
+msgid "Other coins"
+msgstr "Другие монеты"
+
+msgid "Get address"
+msgstr "Получить адрес"
+
+msgid "Send only {} on the {} network."
+msgstr "Отправляйте только {} по сети {}."
+
+msgid "No verified address. Check deposit availability and try again."
+msgstr "Адрес не подтверждён. Проверьте, открыт ли приём, и попробуйте ещё раз."
+
+msgid "Bookmarks"
+msgstr "Избранное"
+
+msgid "Lowest price"
+msgstr "Дешевле"
+
+msgid "Highest price"
+msgstr "Дороже"
+
+msgid "Newest first"
+msgstr "Сначала новые"
+
+msgid "Found: {}"
+msgstr "Найдено: {}"
+
+msgid "Reset filters"
+msgstr "Сбросить фильтры"
+
+msgid "Bookmark"
+msgstr "В избранное"
+
+msgid "Remove bookmark"
+msgstr "Убрать из избранного"
+
+msgid "No matching listings."
+msgstr "По этим фильтрам ничего не найдено."
+
+msgid "Remove a bookmark to save another listing."
+msgstr "В избранном уже 100 объявлений. Уберите одно, чтобы добавить новое."

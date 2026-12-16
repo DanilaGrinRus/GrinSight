@@ -6,7 +6,7 @@ use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::software_renderer::{
     MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
 };
-use slint::{ComponentHandle, PhysicalSize, VecModel};
+use slint::{ComponentHandle, Model, PhysicalSize, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -18,6 +18,88 @@ impl slint::platform::Platform for TestClock {
     fn duration_since_start(&self) -> std::time::Duration {
         std::time::Duration::from_millis(self.1.get())
     }
+}
+
+#[test]
+fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::board_mobile_filters_tabs_and_price_order",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    crate::live::wire_composer_helpers(&app);
+    app.set_page(1);
+    app.global::<Device>().set_phone(true);
+    app.set_phone_tab(2);
+    let m = app.global::<Marketplace>();
+    m.set_board_available(true);
+    m.set_board_enabled(true);
+    m.set_board_route("tor".into());
+    m.set_board_phase("ready".into());
+    m.set_feed_state("ready".into());
+    m.set_tab(1);
+    let row = |title: &str, price: &str, created: &str, category: &str| crate::ui::Listing {
+        title: title.into(), search: title.into(), id: title.into(), place: "Oslo".into(),
+        price: price.into(), created: created.into(), category: category.into(),
+        ..Default::default()
+    };
+    let saved = row("Lamp", "2", "20", "sell");
+    m.set_bookmarks(crate::model(vec![crate::ui::Listing { bookmarked: true, ..saved.clone() }]));
+    m.set_feed(crate::model(vec![
+        saved, row("Desk", "10", "30", "buy"), row("Chair", "", "40", "sell"),
+        row("Other", "1", "10", "people"),
+    ]));
+    let sorted = |order| m.invoke_board_rows(m.get_feed(), "".into(), "".into(), "".into(), false, false, false, order)
+        .iter().map(|r| r.title.to_string()).collect::<Vec<_>>();
+    assert_eq!(sorted(0), ["Chair", "Desk", "Lamp"]);
+    assert_eq!(sorted(1), ["Lamp", "Desk", "Chair"]);
+    assert_eq!(sorted(2), ["Desk", "Lamp", "Chair"]);
+    assert_eq!(m.invoke_board_rows(m.get_feed(), " LAM ".into(), "oslo".into(), "sell".into(),
+        false, false, false, 0).row_count(), 1);
+    app.show()?;
+    let paint = |width: u32| {
+        window.set_size(PhysicalSize::new(width, 780));
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        let width = width as usize;
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut vec![PremultipliedRgbaColor::default(); width * 780], width);
+        });
+    };
+    for width in [320, 360, 390] {
+        paint(width);
+        for name in ["Bookmarks", "Mine", "Replies", "Selling", "Buying", "Trading",
+            "Services", "Jobs", "Newest first", "Place: any", "Reset filters"] {
+            let target = button(&app, name)?;
+            let x = target.absolute_position().x;
+            assert!(x >= -0.5 && x + target.size().width <= width as f32 + 0.5
+                && target.size().height >= 40., "{name} at {width}: {x} {:?}", target.size());
+        }
+    }
+    button(&app, "Selling")?.invoke_accessible_default_action();
+    paint(360);
+    assert!(ElementHandle::find_by_accessible_label(&app, "Found: 2").next().is_some());
+    button(&app, "Newest first")?.invoke_accessible_default_action();
+    paint(360);
+    button(&app, "Highest price")?.invoke_accessible_default_action();
+    paint(360);
+    button(&app, "Reset filters")?.invoke_accessible_default_action();
+    paint(360);
+    assert!(m.get_category().is_empty());
+    assert!(button(&app, "Newest first").is_ok());
+    assert!(ElementHandle::find_by_accessible_label(&app, "Found: 3").next().is_some());
+    for (label, tab) in [("Bookmarks", 3), ("Replies", 4), ("Mine", 2), ("Feed", 1)] {
+        button(&app, label)?.invoke_accessible_default_action();
+        paint(360);
+        assert_eq!(m.get_tab(), tab);
+        if tab == 3 { assert!(button(&app, "Remove bookmark").is_ok()); }
+    }
+    app.hide()?;
+    Ok(())
 }
 
 #[test]
@@ -323,6 +405,32 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
     input(&app, "Listing title")?.set_accessible_value("Used camera");
     input(&app, "Description")?.set_accessible_value("Still works.");
     input(&app, "Price in GRIN")?.set_accessible_value("120");
+    // Simulate the local chooser. Selecting a cover and going back from
+    // preview must not invoke the public listing callback.
+    let weak = app.as_weak();
+    m.on_pick_photo(move |camera, fields| {
+        assert!(!camera);
+        assert_eq!(fields.title, "Used camera");
+        assert_eq!(fields.price, "120");
+        let image = slint::Image::from_rgb8(slint::SharedPixelBuffer::new(24, 12));
+        if let Some(app) = weak.upgrade() {
+            app.global::<Marketplace>().set_post_photos(crate::model(vec![image; 5]));
+        }
+    });
+    let cover = Rc::new(std::cell::Cell::new(0));
+    let chosen = cover.clone();
+    m.on_photo_action(move |what, index| {
+        if what == "cover" { chosen.set(index); }
+    });
+    in_scroll(&app, "Add photo", button, &paint)?.invoke_accessible_default_action();
+    paint();
+    let last = in_scroll(&app, "Photos 5", button, &paint)?;
+    assert!(last.absolute_position().x + last.size().width <= 440.);
+    last.invoke_accessible_default_action();
+    paint();
+    in_scroll(&app, "Make cover", button, &paint)?.invoke_accessible_default_action();
+    assert_eq!(cover.get(), 4);
+    assert!(sent.borrow().is_empty());
     in_scroll(&app, "Place (optional)", input, &paint)?.set_accessible_value("Bang");
     paint();
     let place = in_scroll(&app, "Bangkok", button, &paint)?;
@@ -336,6 +444,13 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
     let tag = in_scroll(&app, "Remove #optics", button, &paint)?;
     assert!(tag.absolute_position().x + tag.size().width <= 440.);
     in_scroll(&app, "Reply notifications", button, &paint)?.invoke_accessible_default_action();
+    button(&app, "Preview")?.invoke_accessible_default_action();
+    paint();
+    assert!(sent.borrow().is_empty());
+    button(&app, "Edit")?.invoke_accessible_default_action();
+    paint();
+    button(&app, "Preview")?.invoke_accessible_default_action();
+    paint();
     button(&app, "Publish")?.invoke_accessible_default_action();
     assert_eq!(
         sent.borrow().as_slice(),
@@ -348,6 +463,8 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
             false
         )],
     );
+    button(&app, "Edit")?.invoke_accessible_default_action();
+    paint();
     button(&app, "Cancel")?.invoke_accessible_default_action();
     assert!(!m.get_compose());
     app.hide()?;
@@ -358,7 +475,6 @@ fn sample_book(m: &Marketplace<'_>) {
     let level = |price: &str, share: i32| BookLevel {
         price: price.into(),
         qty: "4\u{202f}039.079".into(),
-        brief: "4\u{202f}039".into(),
         sum: "0.00161563".into(),
         share,
     };
@@ -457,27 +573,33 @@ fn phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen(
     m.invoke_exchange();
     paint();
     // the order form is there, and closed until the wallet may place orders
-    let order = in_scroll(&app, "Buy GRIN", button, &paint)?;
+    let order = in_scroll(&app, "Review order", button, &paint)?;
     assert_eq!(order.accessible_enabled(), Some(false));
-    for part in ["Order", "Order book", "Trades", "Funds"] {
+    for part in ["Order", "Order book", "Mine"] {
         let tab = button(&app, part)?;
         assert!(
             tab.absolute_position().x >= 0. && tab.absolute_position().x + tab.size().width <= 390.,
             "the part {part} leaves the screen",
         );
     }
-    // a price of the narrow book is inside the screen and can be chosen
+    // On phones the book occupies a whole tab. Choosing a price reopens the ticket.
+    assert!(button(&app, "0.00000018").is_err());
+    button(&app, "Order book")?.mock_single_click(slint::platform::PointerEventButton::Left);
+    paint();
+    assert!(button(&app, "Review order").is_err());
     let level = button(&app, "0.00000018")?;
     assert!(level.absolute_position().x + level.size().width <= 390.);
     assert!(level.size().height >= 32.);
     assert_eq!(level.accessible_enabled(), Some(true));
-    level.invoke_accessible_default_action();
+    level.mock_single_click(slint::platform::PointerEventButton::Left);
     paint();
     assert_eq!(
         input(&app, "Limit price, BTC")?.accessible_value().as_deref(),
         Some("0.00000018"),
     );
-    button(&app, "Funds")?.invoke_accessible_default_action();
+    button(&app, "Mine")?.invoke_accessible_default_action();
+    paint();
+    button(&app, "Transfers")?.invoke_accessible_default_action();
     paint();
     assert!(button(&app, "Buy GRIN").is_err());
     let deposit = in_scroll(&app, "Add funds", button, &paint)?;
@@ -488,6 +610,8 @@ fn phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen(
     in_scroll(&app, "Withdraw funds", button, &paint)?.invoke_accessible_default_action();
     paint();
     assert!(in_scroll(&app, "Withdraw from OrkoSwap", button, &paint).is_ok());
+    slint::platform::update_timers_and_animations();
+    assert!(app.get_secret_on_screen());
     m.set_exchange_open(false);
     paint();
     // the summary opens the terminal on a deposit
@@ -540,38 +664,80 @@ fn wide_terminal_folds_the_book_and_the_trades() -> Result<(), Box<dyn std::erro
     };
     m.invoke_exchange();
     paint();
-    // both order forms, the book and the funds share one screen
+    // One independent ticket per side. A book selection only edits the active ticket.
     let buy = button(&app, "Buy GRIN")?;
     let sell = button(&app, "Sell GRIN")?;
     let far = button(&app, "0.00000012")?;
     let deposit = button(&app, "Add funds")?;
     assert!(buy.absolute_position().x + buy.size().width <= sell.absolute_position().x);
     assert!(far.absolute_position().x + far.size().width <= buy.absolute_position().x);
-    assert!(sell.absolute_position().x + sell.size().width <= deposit.absolute_position().x);
+    assert!(deposit.absolute_position().y < buy.absolute_position().y);
     assert!(deposit.absolute_position().x + deposit.size().width <= 1360.);
-    // folded, the book keeps its two nearest levels of a side and the forms move up
-    let before = buy.absolute_position().y;
-    button(&app, "Collapse: Trades")?.invoke_accessible_default_action();
+    let pick = |name: &str| -> TestResult<()> {
+        button(&app, name)?.mock_single_click(slint::platform::PointerEventButton::Left);
+        paint();
+        Ok(())
+    };
+    m.set_funds_base("300".into());
+    m.set_funds_quote("0.000081".into());
+    m.set_can_trade(true);
+    m.on_order_part(|funds, part, price, buying| {
+        match (funds.as_str(), part, price.as_str(), buying) {
+            ("0.000081", 50, "0.00000040", true) => "101.25".into(),
+            ("300", 25, "0.00000015", false) => "75".into(),
+            _ => "".into(),
+        }
+    });
+    let quantity = || input(&app, "Quantity, GRIN").map(|q| q.accessible_value().unwrap_or_default());
+    pick("0.00000040")?;
+    pick("50%")?;
+    assert_eq!(quantity()?, "101.25");
+    let price = || input(&app, "Limit price, BTC").map(|p| p.accessible_value().unwrap_or_default());
+    assert_eq!(price()?, "0.00000040");
+    pick("Sell GRIN")?;
+    assert_eq!(price()?, "");
+    pick("0.00000015")?;
+    pick("25%")?;
+    assert_eq!(quantity()?, "75");
+    assert_eq!(price()?, "0.00000015");
+    pick("Buy GRIN")?;
+    assert_eq!(quantity()?, "101.25");
+    assert_eq!(price()?, "0.00000040");
+
+    // Collapse keeps the nearest five on each side, not the outermost levels.
+    let mut bids: Vec<_> = m.get_book_bids().iter().collect();
+    for price in ["0.00000011", "0.00000010", "0.00000009"] {
+        bids.push(BookLevel { price: price.into(), ..BookLevel::default() });
+    }
+    m.set_book_bids(Rc::new(VecModel::from(bids)).into());
+    let trade = m.get_tape().row_data(0).ok_or("missing trade")?;
+    m.set_tape(Rc::new(VecModel::from(vec![trade; 6])).into());
     paint();
-    assert!(m.get_tape_folded());
-    assert!(button(&app, "Buy GRIN")?.absolute_position().y < before);
-    button(&app, "Collapse: Order book")?.invoke_accessible_default_action();
-    paint();
+    assert!(button(&app, "0.00000009").is_err());
+    pick("Expand: Order book")?;
+    assert!(button(&app, "0.00000009").is_ok());
+    pick("Collapse: Order book")?;
     assert!(m.get_book_folded());
-    assert!(button(&app, "0.00000015").is_ok());
-    assert!(button(&app, "0.00000012").is_err());
-    button(&app, "Expand: Order book")?.invoke_accessible_default_action();
+    assert!(button(&app, "0.00000010").is_ok());
+    assert!(button(&app, "0.00000009").is_err());
+    pick("Trades")?;
+    assert!(button(&app, "0.00000040").is_err());
+    pick("Expand: Trades")?;
+    assert!(!m.get_tape_folded());
+    pick("Collapse: Trades")?;
+    assert!(m.get_tape_folded());
+    assert_eq!(price()?, "0.00000040");
+    m.set_signed_in(false);
+    slint::platform::update_timers_and_animations();
     paint();
-    assert!(!m.get_book_folded());
-    assert!(button(&app, "0.00000012").is_ok());
-    // a price of the book goes into both forms
-    button(&app, "0.00000040")?.invoke_accessible_default_action();
+    m.set_signed_in(true);
+    slint::platform::update_timers_and_animations();
     paint();
-    let prices: Vec<_> = ElementHandle::find_by_accessible_label(&app, "Limit price, BTC")
-        .filter(|item| item.accessible_role() == Some(AccessibleRole::TextInput))
-        .filter_map(|item| item.accessible_value())
-        .collect();
-    assert_eq!(prices, ["0.00000040", "0.00000040"]);
+    assert_eq!(price()?, "");
+    assert_eq!(quantity()?, "");
+    pick("Sell GRIN")?;
+    assert_eq!(price()?, "");
+    assert_eq!(quantity()?, "");
     app.hide()?;
     Ok(())
 }
@@ -617,20 +783,22 @@ fn wide_terminal_shows_an_order_before_it_is_placed_and_cancels_one(
     };
     m.invoke_exchange();
     paint();
+    button(&app, "Sell GRIN")?.invoke_accessible_default_action();
+    paint();
     // an empty form sends nothing
-    assert_eq!(button(&app, "Sell GRIN")?.accessible_enabled(), Some(false));
+    assert_eq!(button(&app, "Review order")?.accessible_enabled(), Some(false));
     let fields = |name: &str| -> Vec<ElementHandle> {
         ElementHandle::find_by_accessible_label(&app, name)
             .filter(|item| item.accessible_role() == Some(AccessibleRole::TextInput))
             .collect()
     };
-    // the second pair of fields belongs to the sell form
+    // Only the active side has an editable pair of fields.
     let price = fields("Limit price, BTC");
     let quantity = fields("Quantity, GRIN");
-    price.get(1).ok_or("sell price")?.set_accessible_value("0.0000004");
-    quantity.get(1).ok_or("sell quantity")?.set_accessible_value("75.5");
+    price.first().ok_or("sell price")?.set_accessible_value("0.0000004");
+    quantity.first().ok_or("sell quantity")?.set_accessible_value("75.5");
     paint();
-    let sell = button(&app, "Sell GRIN")?;
+    let sell = button(&app, "Review order")?;
     assert_eq!(sell.accessible_enabled(), Some(true));
     sell.invoke_accessible_default_action();
     assert_eq!(
@@ -650,15 +818,16 @@ fn wide_terminal_shows_an_order_before_it_is_placed_and_cancels_one(
     });
     slint::platform::update_timers_and_animations();
     paint();
-    let sell = button(&app, "Sell GRIN")?;
+    let sell = button(&app, "Review order")?;
     assert_eq!(sell.accessible_enabled(), Some(false));
-    assert_eq!(fields("Limit price, USDT").get(1).ok_or("new price")?.accessible_value().as_deref(), Some(""));
-    assert_eq!(fields("Quantity, GRIN").get(1).ok_or("new quantity")?.accessible_value().as_deref(), Some(""));
+    assert_eq!(fields("Limit price, USDT").first().ok_or("new price")?.accessible_value().as_deref(), Some(""));
+    assert_eq!(fields("Quantity, GRIN").first().ok_or("new quantity")?.accessible_value().as_deref(), Some(""));
     sample_book(&m);
     slint::platform::update_timers_and_animations();
     paint();
     // nothing is placed until the owner has read the checked order
     assert!(button(&app, "Place the order").is_err());
+    m.set_order_draft_id("review-42".into());
     m.set_has_draft(true);
     m.set_draft(OrderDraft {
         market: "GRIN-BTC".into(),
@@ -672,11 +841,11 @@ fn wide_terminal_shows_an_order_before_it_is_placed_and_cancels_one(
     m.set_can_confirm_order(true);
     m.set_can_order(false);
     paint();
-    assert_eq!(button(&app, "Sell GRIN")?.accessible_enabled(), Some(false));
+    assert!(button(&app, "Review order").is_err());
     let place = in_scroll(&app, "Place the order", button, &paint)?;
     assert!(place.absolute_position().x + place.size().width <= 1360.);
     place.invoke_accessible_default_action();
-    assert_eq!(asked.borrow().last().map(|call| call.0.clone()).as_deref(), Some("order_confirm"));
+    assert_eq!(asked.borrow().last().map(|call| (call.0.clone(), call.1.clone())), Some(("order_confirm".into(), "review-42".into())));
     in_scroll(&app, "Change the order", button, &paint)?.invoke_accessible_default_action();
     assert_eq!(asked.borrow().last().map(|call| call.0.clone()).as_deref(), Some("order_discard"));
     // an order in the book is listed with its own cancelling
@@ -821,6 +990,22 @@ fn the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press(
             .next()
             .is_some()
     };
+    // An open wallet menu must not let Back switch tabs behind it.
+    let _back_focus = crate::keep_back_focus(&app);
+    app.set_phone_tab(1);
+    paint();
+    ElementHandle::find_by_accessible_label(&app, "GrinSight")
+        .find(|item| item.accessible_description().as_deref() == Some("Wallet menu"))
+        .ok_or_else(|| TestFailure::new("missing wallet menu"))?
+        .invoke_accessible_default_action();
+    paint();
+    assert!(button(&app, "Rename the wallet").is_ok());
+    assert!(back());
+    assert!(button(&app, "Rename the wallet").is_err());
+    assert_eq!(app.get_phone_tab(), 1);
+    assert!(back());
+    assert_eq!(app.get_phone_tab(), 0);
+    assert!(!leaving());
     // a sheet closes, the wallet stays
     app.set_sheet(16);
     assert!(back());
@@ -1378,7 +1563,94 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
     Ok(())
 }
 
-/// 0.5.1G: "Make an account" shows the exchange's own onion address, the one
+#[test]
+fn phone_register_then_sign_in_uses_the_exchange_sheet() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::phone_register_then_sign_in_uses_the_exchange_sheet",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let clock = Rc::new(std::cell::Cell::new(1_000u64));
+    slint::platform::set_platform(Box::new(TestClock(window.clone(), clock.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "ru");
+    app.set_page(1);
+    app.global::<Device>().set_phone(true);
+    let m = app.global::<Marketplace>();
+    m.set_exchange_available(true);
+    m.set_exchange_enabled(true);
+    m.set_exchange_ready(true);
+    m.set_can_login(true);
+    m.set_modules_view(2);
+    m.set_modules_open(true);
+    sample_book(&m);
+    let count = Rc::new(std::cell::Cell::new(0));
+    let calls = count.clone();
+    m.on_exchange_login(move |_, _, _, _| calls.set(calls.get() + 1));
+    app.show()?;
+    window.set_size(PhysicalSize::new(360, 800));
+    let paint = || {
+        slint::platform::update_timers_and_animations();
+        let mut frame = vec![PremultipliedRgbaColor::default(); 360 * 800];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 360); });
+    };
+    paint();
+    let click = |item: ElementHandle| {
+        let pos = item.absolute_position();
+        assert!(pos.x >= 0. && pos.x + item.size().width <= 360.);
+        assert!(pos.y >= 0. && pos.y + item.size().height <= 800.);
+        item.mock_single_click(slint::platform::PointerEventButton::Left);
+        paint();
+    };
+    let id = |label: &str| ElementHandle::find_by_element_id(&app, label).next().ok_or("control missing");
+    click(button(&app, "Зарегистрироваться")?);
+    assert!(m.get_register_open() && !m.get_login_open());
+    assert!(ElementHandle::find_by_accessible_label(&app, m.get_exchange_site().as_str()).next().is_some());
+    click(id("ExchangeRegisterSheet::copy-site")?);
+    click(id("ExchangeRegisterSheet::register-sign-in")?);
+    assert!(!m.get_register_open() && m.get_login_open() && app.get_secret_on_screen());
+    let submit = id("ExchangeLoginSheet::login-submit")?;
+    assert_eq!(submit.accessible_enabled(), Some(false));
+    assert_eq!(count.get(), 0);
+    let back = || {
+        use slint::platform::{Key, WindowEvent};
+        // The Android focus monitor keeps Back available with no input selected.
+        if !crate::has_focus_item(&app) {
+            app.invoke_hold_back_focus();
+        }
+        let taken = app.window().dispatch_event_with_result(WindowEvent::KeyPressed { text: Key::Back.into() });
+        assert!(matches!(taken, Ok(slint::platform::WindowEventDispatchResult::Accepted)));
+        app.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Back.into() });
+        for _ in 0..5 {
+            clock.set(clock.get() + 30);
+            slint::platform::update_timers_and_animations();
+        }
+        paint();
+    };
+    back();
+    assert!(m.get_modules_open() && !m.get_login_open() && !app.get_secret_on_screen());
+    click(id("ExchangePanel::exchange-sign-in")?);
+    click(id("ExchangeLoginSheet::login-account")?);
+    assert!(m.get_login_open() && m.get_register_open());
+    back();
+    assert!(m.get_modules_open() && !m.get_register_open());
+    assert!(m.get_login_open() && app.get_secret_on_screen());
+    crate::set_language(&app, "en");
+    paint();
+    input(&app, "Exchange username")?.set_accessible_value("local-test");
+    input(&app, "Exchange password")?.set_accessible_value("local-only");
+    paint();
+    assert!(id("ExchangeLoginSheet::login-account").is_err());
+    click(id("ExchangeLoginSheet::login-submit")?);
+    assert_eq!(count.get(), 1);
+    assert_eq!(id("ExchangeLoginSheet::login-submit")?.accessible_enabled(), Some(false));
+    app.hide()?;
+    Ok(())
+}
+
+/// "Register" shows the exchange's own onion address, the one
 /// the wallet's exchange pipe talks to, and no other.
 #[test]
 fn the_account_line_shows_the_exchanges_own_address() {

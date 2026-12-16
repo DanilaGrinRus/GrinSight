@@ -531,6 +531,7 @@ component SheetTool inherits IconBtn {
 
 // The title and close button stay above the scrolling form.
 export component Sheet inherits Rectangle {
+    public function rewind-body() { body-scroll.content-y = 0px; }
     out property <length> scroll-top: -body-scroll.content-y;
     out property <length> scroll-height: body-scroll.visible-height;
     in property <string> title;

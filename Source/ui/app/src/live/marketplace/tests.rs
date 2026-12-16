@@ -2,6 +2,67 @@ use super::*;
 use crate::checked::{Checked, TestResult};
 
 #[test]
+fn opening_an_offline_exchange_respects_the_background_poll_without_blocking_address_reads() {
+    use std::time::{Duration, Instant};
+    let mut state = State::default();
+    let now = Instant::now();
+    let snapshot = "host.exchange.snapshot";
+    assert!(state.allow_public_read(snapshot, false, now));
+    assert!(!state.allow_public_read(snapshot, true, now + Duration::from_secs(6)));
+    assert!(state.allow_public_read("host.exchange.deposit_address", true, now + Duration::from_secs(6)));
+    assert!(state.allow_public_read("host.exchange.market", true, now + Duration::from_secs(6)));
+    assert!(state.allow_public_read(snapshot, true, now + Duration::from_secs(11)));
+    assert!(!state.allow_public_read(snapshot, true, now + Duration::from_secs(15)));
+    assert!(state.allow_public_read(snapshot, true, now + Duration::from_secs(17)));
+}
+
+#[test]
+fn deposit_destination_is_private_and_bound_to_the_selected_request() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    app.set_page(1);
+    let m = app.global::<Marketplace>();
+    let address = format!("0x{}", "a".repeat(40));
+    let mut status = json!({
+        "enabled":true, "available":true, "signed_in":true, "phase":"ready",
+        "actions":{"deposit_address":true},
+        "deposit_result":{"query":1,"asset":"USDT","network":"polygon","address":address,"minimum":"5"}
+    });
+    show_exchange(&app, &status);
+    assert!(m.get_can_address() && m.get_address_value().is_empty());
+    m.set_address_open(true);
+    m.invoke_address_select("USDT".into(), "polygon".into());
+    m.set_address_query("1".into());
+    show_exchange(&app, &status);
+    assert_eq!(m.get_address_value(), address.as_str());
+    assert_eq!(m.get_address_minimum(), "5");
+    assert!(app.get_secret_on_screen());
+    m.invoke_address_select("USDT".into(), "ethereum".into());
+    m.set_address_query("2".into());
+    show_exchange(&app, &status);
+    assert!(m.get_address_value().is_empty() && m.get_address_minimum().is_empty());
+    assert!(!m.get_address_failed());
+    status["deposit_result"]["query"] = json!(2);
+    show_exchange(&app, &status);
+    assert!(m.get_address_failed() && m.get_address_value().is_empty());
+    m.invoke_address_select("USDT".into(), "polygon".into());
+    m.set_address_query("3".into());
+    status["deposit_result"]["query"] = json!(3);
+    show_exchange(&app, &status);
+    assert_eq!(m.get_address_value(), address.as_str());
+    status["signed_in"] = json!(false);
+    show_exchange(&app, &status);
+    assert!(!m.get_address_open() && !app.get_secret_on_screen());
+    assert!(m.get_address_query().is_empty() && m.get_address_value().is_empty());
+    status["signed_in"] = json!(true);
+    show_exchange(&app, &status);
+    assert!(m.get_address_value().is_empty());
+    Ok(())
+}
+
+#[test]
 fn switching_board_conversation_clears_rows_and_restores_only_its_draft() -> Result<(), Box<dyn std::error::Error>> {
     use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -196,7 +257,10 @@ fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() -> Result<(), B
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
     let app = App::new()?;
     let m = app.global::<Marketplace>();
+    m.set_login_open(true);
+    m.set_register_open(true);
     show_exchange(&app, &json!({"available":true,"enabled":true,"phase":"ready","signed_in":true,"free":{"GRIN":"4"}}));
+    assert!(!m.get_login_open() && !m.get_register_open());
     assert!(m.get_exchange_available() && m.get_signed_in());
     assert_eq!(STATE.with_borrow(|s| s.free.get("GRIN").cloned()).as_deref(), Some("4"));
     assert_eq!(funding_share(&app, 2, "25"), amount(fly_safe_display::NANO));

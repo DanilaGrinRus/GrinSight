@@ -319,14 +319,24 @@ impl Api for SignedFixture {
         let json = match endpoint {
             Endpoint::Status => {
                 self.checked.push("status");
-                r#"{"kill_switch":false,"assets":{"GRIN":{"deposits":"ok","withdrawals":"ok"}}}"#
+                r#"{"kill_switch":false,"assets":{
+                    "GRIN":{"deposits":"ok","withdrawals":"ok"},
+                    "BTC":{"deposits":"ok","withdrawals":"ok"},
+                    "USDT-ETH":{"deposits":"ok","withdrawals":"ok","networks":{
+                        "ethereum":{"deposits":"ok"},"bsc":{"deposits":"paused"}
+                    }}
+                }}"#
             }
             Endpoint::Fees => {
                 self.checked.push("fees");
                 if self.missing_withdrawal_fee {
                     r#"{"min_deposit":{"GRIN":"1"},"min_withdrawal":{"GRIN":"1"},"zero_fee_trading":false}"#
                 } else {
-                    r#"{"min_deposit":{"GRIN":"1"},"min_withdrawal":{"GRIN":"1"},"zero_fee_trading":false,"withdraw_fixed":{"GRIN":"0.02","BTC":null},"withdraw_percent":{"GRIN":"0.3","BTC":"0.3"}}"#
+                    r#"{"min_deposit":{"GRIN":"1","BTC":"0.0001","USDT-ETH":"5"},
+                        "min_withdrawal":{"GRIN":"1"},"zero_fee_trading":false,
+                        "withdraw_fixed":{"GRIN":"0.02","BTC":null},"withdraw_percent":{"GRIN":"0.3","BTC":"0.3"},
+                        "usdt_networks":[{"network":"ethereum","deposits":"ok","min_deposit":"10"},
+                            {"network":"bsc","deposits":"ok","min_deposit":"5"}]}"#
                 }
             }
             _ => return Err(Failure::Unsupported),
@@ -358,6 +368,21 @@ impl Api for SignedFixture {
                     return Err(Failure::SessionExpired);
                 }
                 serde_json::json!({"balances": [{"asset":"GRIN", "available":"4", "locked":"1"}]})
+            }
+            AccountCall::DepositAddress { token, asset, network } => {
+                assert_eq!(token.expose(), TEST_TOKEN);
+                self.checked.push("deposit_address");
+                if self.expired {
+                    return Err(Failure::SessionExpired);
+                }
+                match (asset, network) {
+                    ("BTC", "") => serde_json::json!({"asset":"BTC", "address":format!("bc1q{}", "q".repeat(38))}),
+                    ("USDT", "ethereum") => serde_json::json!({
+                        "asset":"USDT", "address":format!("0x{}", "a".repeat(40)),
+                        "network":"ethereum", "network_label":"Ethereum (ERC20)"
+                    }),
+                    _ => return Err(Failure::Unsupported),
+                }
             }
             AccountCall::Logout { token } => {
                 assert_eq!(token.expose(), TEST_TOKEN);
@@ -471,6 +496,70 @@ fn login(remember: bool) -> Request {
         password: secret("synthetic"),
         totp: secret("012345"),
         remember,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn deposit_address_checks_the_session_asset_network_and_fresh_minimum() {
+    let read = |asset: &str, network: &str| Request::DepositAddress {
+        asset: asset.into(),
+        network: network.into(),
+    };
+    let mut client = Client::new(SignedFixture::default());
+    assert!(matches!(client.handle(read("BTC", "")).await,
+        Response::Error { code: ErrorCode::SessionExpired, .. }));
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    for request in [read("GRIN", ""), read("USDT", ""), read("BTC", "ethereum")] {
+        assert!(matches!(client.handle(request).await,
+            Response::Error { code: ErrorCode::Unsupported, .. }));
+    }
+    assert!(client.api.checked.is_empty());
+    assert!(matches!(client.handle(read("USDT", "bsc")).await,
+        Response::Error { code: ErrorCode::Unavailable, .. }));
+    assert_eq!(client.api.checked, ["status", "fees"]);
+    client.api.checked.clear();
+    for (coin, chain, limit) in [("BTC", "", "0.0001"), ("USDT", "ethereum", "10")] {
+        assert!(matches!(client.handle(read(coin, chain)).await,
+            Response::DepositAddress { asset, network, address, minimum }
+            if asset == coin && network == chain && minimum.to_string() == limit
+                && fly_paycore_exchange_pipe::valid_deposit_address(coin, chain, &address)));
+    }
+    assert_eq!(client.api.checked, ["status", "fees", "deposit_address", "status", "fees", "deposit_address"]);
+    client.api.expired = true;
+    assert!(matches!(client.handle(read("BTC", "")).await,
+        Response::Error { code: ErrorCode::SessionExpired, .. }));
+    assert!(client.session.is_none());
+    assert_eq!(client.api.posted, ["login"]);
+}
+
+#[test]
+fn ambiguous_or_paused_networks_never_use_the_global_usdt_minimum() {
+    let status = r#"{"kill_switch":false,"assets":{"USDT-ETH":{"deposits":"ok","networks":{"tron":{"deposits":"ok"}}}}}"#;
+    let network = r#"{"network":"tron","deposits":"ok","min_deposit":"20"}"#;
+    let check = |state: &str, rows: &str| {
+        let fees = format!(r#"{{"min_deposit":{{"USDT-ETH":"5"}},"usdt_networks":[{rows}]}}"#);
+        model::deposit_minimum(&reply(state, None), &reply(&fees, None), "USDT", "tron")
+    };
+    assert!(matches!(check(status, network), Ok(amount) if amount.to_string() == "20"));
+    assert!(check(&status.replace("false", "true"), network).is_err());
+    assert!(check(&status.replacen("ok", "paused", 1), network).is_err());
+    assert!(check(status, &network.replace("ok", "paused")).is_err());
+    assert!(check(status, &network.replace("20", "0")).is_err());
+    assert!(check(status, "").is_err());
+    assert!(check(status, &format!("{network},{network}")).is_err());
+}
+
+#[test]
+fn a_deposit_address_cannot_change_the_asset_or_require_an_unshown_memo() {
+    let address = format!("0x{}", "a".repeat(40));
+    for invalid in [
+        serde_json::json!({"asset":"BTC","network":"polygon","address":address}),
+        serde_json::json!({"asset":"USDT","network":"ethereum","address":address}),
+        serde_json::json!({"asset":"USDT","address":address}),
+        serde_json::json!({"asset":"USDT","network":"polygon","address":address,"memo":"required"}),
+        serde_json::json!({"asset":"USDT","network":"polygon","address":"https://example.invalid"}),
+    ] {
+        assert!(model::deposit_address(&reply(&invalid.to_string(), None), "USDT", "polygon").is_err());
     }
 }
 
@@ -1031,6 +1120,35 @@ fn an_order_list_with_an_unreadable_entry_is_refused_whole() {
     assert!(matches!(model::open_orders(&missing), Err(Failure::InvalidResponse)));
     let empty = reply(r#"{"orders":[]}"#, Some(1));
     assert!(matches!(model::open_orders(&empty), Ok(list) if list.is_empty()));
+}
+
+#[tokio::test]
+async fn deposit_address_get_names_only_the_selected_network() -> io::Result<()> {
+    let token = secret(TEST_TOKEN);
+    for (asset, network, path) in [
+        ("BTC", "", "/deposit-address/BTC"),
+        ("USDT", "tron", "/deposit-address/USDT?network=tron"),
+    ] {
+        let (client, mut server) = tokio::io::duplex(4096);
+        server.write_all(
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",
+        ).await?;
+        server.shutdown().await?;
+        let call = AccountCall::DepositAddress { token: &token, asset, network };
+        assert!(account_request(client, call).await.is_ok());
+        let mut request = String::new();
+        server.read_to_string(&mut request).await?;
+        assert!(request.starts_with(&format!("GET {path} HTTP/1.1\r\nHost: {ONION}\r\n")));
+        assert!(request.contains("\r\nAuthorization: Bearer synthetic-session-only\r\n"));
+        assert!(request.ends_with("\r\n\r\n"));
+    }
+    let (client, mut server) = tokio::io::duplex(4096);
+    let invalid = AccountCall::DepositAddress {
+        token: &token, asset: "USDT", network: "tron&network=polygon",
+    };
+    assert!(matches!(account_request(client, invalid).await, Err(Failure::Unsupported)));
+    assert_eq!(server.read_to_end(&mut Vec::new()).await?, 0);
+    Ok(())
 }
 
 #[tokio::test]

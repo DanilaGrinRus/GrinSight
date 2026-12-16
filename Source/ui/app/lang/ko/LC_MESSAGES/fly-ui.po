@@ -5445,9 +5445,6 @@ msgstr "최근 체결"
 msgid "Last trade at {}"
 msgstr "최근 체결 {}"
 
-msgid "My orders"
-msgstr "내 주문"
-
 msgid "No trades listed."
 msgstr "표시할 체결이 없습니다."
 
@@ -5538,9 +5535,6 @@ msgstr "아직 체결이 없습니다."
 
 msgid "Not enough free funds at the exchange for this order."
 msgstr "이 주문에 필요한 거래소 가용 자금이 부족합니다."
-
-msgid "Open orders"
-msgstr "미체결 주문"
 
 msgid "Orders are unavailable right now."
 msgstr "지금은 주문할 수 없습니다."
@@ -6200,14 +6194,8 @@ msgstr "이 블록까지 발견됨"
 msgid "Clear the words"
 msgstr "단어 지우기"
 
-msgid "Make an account"
-msgstr "계정 만들기"
-
 msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
 msgstr "이 주소를 Tor Browser에서 열어 계정을 만들고 이메일을 확인한 뒤 2FA를 켜세요."
-
-msgid "Sign in to see your balances at the exchange and to trade."
-msgstr "로그인하면 거래소 잔액을 보고 거래할 수 있습니다."
 
 msgid "Have a look"
 msgstr "보기"
@@ -6236,9 +6224,6 @@ msgstr "게시판, 거래소, 스왑"
 
 msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
 msgstr "‘게시판과 거래소’ 버튼은 게시판, 거래소, 아토믹 스왑을 메인 창과 따로 움직이는 별도 창에서 엽니다. 게시물은 자체 키를 사용하며, 연락처를 언제 공유할지는 사용자가 정합니다. 모듈은 설정에서 켜고 끌 수 있습니다."
-
-msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
-msgstr "OrkoSwap은 별도의 거래 서비스입니다. Tor로 접속하며 거래 중에는 자금을 보관합니다. 아토믹 스왑이 아닙니다. ‘보기’는 계정 없이 시장을 보여 줍니다. ‘계정 만들기’는 Tor Browser에서 열 거래소 주소를 보여 줍니다. 거래소 계정과 2FA 코드로 로그인하면 거래, 입금, 출금을 할 수 있습니다."
 
 #. runtime
 msgid "Wallet ready in {}"
@@ -10034,3 +10019,217 @@ msgstr "답장을 보냈습니다. 입금 여부를 확인할 수 없습니다."
 #. runtime
 msgid "No payment received in seven days."
 msgstr "7일 동안 입금되지 않았습니다."
+
+msgid "Listing"
+msgstr "게시글"
+
+msgid "Preview"
+msgstr "미리보기"
+
+msgid "Edit"
+msgstr "수정"
+
+msgid "Enter a positive price with up to nine decimal places."
+msgstr "0보다 큰 가격을 소수점 이하 9자리까지 입력하세요."
+
+msgid "Photos"
+msgstr "사진"
+
+msgid "Add photo"
+msgstr "사진 추가"
+
+msgid "Camera"
+msgstr "카메라"
+
+msgid "Remove photo"
+msgstr "사진 빼기"
+
+msgid "Cover"
+msgstr "대표 사진"
+
+msgid "Make cover"
+msgstr "대표로 지정"
+
+msgid "Photos are resized and location metadata is removed."
+msgstr "사진 크기를 조정하고 촬영 위치 정보를 삭제합니다."
+
+msgid "Choose a JPEG, PNG or WebP picture."
+msgstr "JPEG, PNG 또는 WebP 형식의 이미지를 선택하세요."
+
+msgid "Choose a smaller picture."
+msgstr "더 작은 이미지를 선택하세요."
+
+msgid "Could not open the picture. Choose another file."
+msgstr "이미지를 열 수 없습니다. 다른 파일을 선택하세요."
+
+msgid "This photo is already in the listing."
+msgstr "게시글에 이미 추가된 사진입니다."
+
+msgid "Photo settings"
+msgstr "사진 설정"
+
+msgid "Blossom server"
+msgstr "Blossom 서버"
+
+msgid "Enter the server domain only, without a path or port."
+msgstr "경로나 포트 없이 서버 도메인만 입력하세요."
+
+msgid "Use a server you trust. Changing it only affects future uploads."
+msgstr "신뢰하는 서버를 선택하세요. 변경 사항은 이후 업로드에만 적용됩니다."
+
+msgid "Load covers via Tor"
+msgstr "Tor로 대표 사진 불러오기"
+
+msgid "Only the first photo is loaded automatically. Direct connections always require a tap."
+msgstr "첫 사진만 자동으로 불러옵니다. 직접 연결할 때는 사진마다 눌러야 합니다."
+
+msgid "Publish photos on"
+msgstr "사진 게시 서버"
+
+msgid "Photos become public when uploaded. Copies can remain even if the listing fails or is removed."
+msgstr "사진은 업로드 즉시 공개됩니다. 게시에 실패하거나 게시글을 삭제해도 사본이 남을 수 있습니다."
+
+msgid "The photo server will see your IP address."
+msgstr "사진 서버에 내 IP 주소가 노출됩니다."
+
+msgid "Uploading photo {} of {}"
+msgstr "사진 업로드 중 ({} / {})"
+
+msgid "Photo upload failed. The listing was not sent. Check your connection or change the server."
+msgstr "사진 업로드에 실패해 게시글을 보내지 않았습니다. 연결을 확인하거나 서버를 변경하세요."
+
+msgid "The connection changed. Review the listing again."
+msgstr "연결이 변경되었습니다. 게시글을 다시 확인하세요."
+
+msgid "Open photo"
+msgstr "사진 열기"
+
+msgid "Previous"
+msgstr "이전"
+
+msgid "Loading…"
+msgstr "불러오는 중…"
+
+msgid "Load via Tor"
+msgstr "Tor로 불러오기"
+
+msgid "Load directly"
+msgstr "직접 불러오기"
+
+msgid "Loading this photo directly reveals your IP to the server."
+msgstr "이 사진을 직접 불러오면 서버에 내 IP 주소가 노출됩니다."
+
+msgid "This photo is on a server you have not selected."
+msgstr "선택하지 않은 서버에 있는 사진입니다."
+
+msgid "Photo unavailable. You can still read the listing."
+msgstr "사진을 볼 수 없습니다. 게시글은 계속 읽을 수 있습니다."
+
+msgid "Please try again."
+msgstr "다시 시도하세요."
+
+#. runtime
+msgid "photos"
+msgstr "사진"
+
+msgid "Sign in"
+msgstr "로그인"
+
+msgid "Register"
+msgstr "회원 가입"
+
+msgid "Copy address"
+msgstr "주소 복사"
+
+msgid "Available at the exchange"
+msgstr "거래소 가용 잔액"
+
+msgid "Available to buy"
+msgstr "매수 가능 금액"
+
+msgid "Asks"
+msgstr "매도"
+
+msgid "Bids"
+msgstr "매수"
+
+msgid "Cost"
+msgstr "결제 금액"
+
+msgid "Proceeds"
+msgstr "수령 금액"
+
+msgid "If fully filled, before exchange fees."
+msgstr "전량 체결 기준이며 거래소 수수료는 제외됩니다."
+
+msgid "Review order"
+msgstr "주문 검토"
+
+msgid "Orders"
+msgstr "주문"
+
+msgid "Transfers"
+msgstr "이체"
+
+msgid "Account"
+msgstr "계정"
+
+msgid "Mine"
+msgstr "내 거래"
+
+msgid "Limit"
+msgstr "지정가"
+
+msgid "OrkoSwap holds your funds while you trade. This is not an atomic swap. Use “Look at the market” without signing in. “Register” shows the address to open in Tor Browser. Confirm your email and enable 2FA there, then sign in here to trade, deposit or withdraw."
+msgstr "거래 중 자금은 OrkoSwap에서 보관합니다. 원자 교환이 아닙니다. 로그인 없이 시장을 볼 수 있습니다. ‘회원 가입’에서 표시된 주소를 Tor Browser로 열고 이메일 인증 후 2FA를 켜세요. 여기로 돌아와 로그인하면 거래 및 입출금이 가능합니다."
+
+msgid "Price per 1 GRIN"
+msgstr "1 GRIN 가격"
+
+msgid "Remaining"
+msgstr "잔량"
+
+msgid "Deposit address"
+msgstr "입금 주소"
+
+msgid "Other coins"
+msgstr "다른 코인"
+
+msgid "Get address"
+msgstr "주소 받기"
+
+msgid "Send only {} on the {} network."
+msgstr "{}만 {} 네트워크로 보내세요."
+
+msgid "No verified address. Check deposit availability and try again."
+msgstr "주소를 확인하지 못했습니다. 입금이 가능한지 확인한 후 다시 시도하세요."
+
+msgid "Bookmarks"
+msgstr "즐겨찾기"
+
+msgid "Lowest price"
+msgstr "낮은 가격순"
+
+msgid "Highest price"
+msgstr "높은 가격순"
+
+msgid "Newest first"
+msgstr "최신순"
+
+msgid "Found: {}"
+msgstr "검색 결과 {}개"
+
+msgid "Reset filters"
+msgstr "필터 초기화"
+
+msgid "Bookmark"
+msgstr "즐겨찾기에 추가"
+
+msgid "Remove bookmark"
+msgstr "즐겨찾기에서 삭제"
+
+msgid "No matching listings."
+msgstr "조건에 맞는 게시물이 없습니다."
+
+msgid "Remove a bookmark to save another listing."
+msgstr "새 게시물을 저장하려면 즐겨찾기 하나를 삭제하세요."

@@ -7,7 +7,7 @@ use crate::profile::Secrets;
 use crate::session::{HostBridge, Places};
 use crate::{bad_params, fail, HostFail};
 use fly_paycore_exchange_pipe::{
-    order_id, Amount, Config, ErrorCode, LimitOrder, PipeExchange, Request, Response, Secret,
+    deposit_target, order_id, valid_deposit_address, Amount, Config, ErrorCode, LimitOrder, PipeExchange, Request, Response, Secret,
     Side, Starting, WithdrawalOffer,
 };
 use serde::{Deserialize, Serialize};
@@ -107,6 +107,7 @@ enum Work {
     Restore,
     Logout,
     Balances,
+    DepositAddress,
     Deposit,
     WithdrawStart,
     WithdrawFinish,
@@ -117,6 +118,29 @@ enum Work {
     Orders,
     OrderCancel,
     OwnTrades,
+}
+
+// Never serialize an address into Saved or include it in the general status.
+// Only an explicit poll from the requesting sheet can read the short-lived result.
+struct AddressLookup {
+    query: u64,
+    asset: String,
+    network: String,
+    started: Instant,
+    result: Option<(String, Amount)>,
+}
+
+impl AddressLookup {
+    fn accept(&mut self, asset: &str, network: &str, address: String, minimum: Amount) -> bool {
+        if self.asset != asset || self.network != network || !minimum.is_positive()
+            || !valid_deposit_address(asset, network, &address)
+            || self.started.elapsed() >= Duration::from_secs(120)
+        {
+            return false;
+        }
+        self.result = Some((address, minimum));
+        true
+    }
 }
 
 impl Work {
@@ -230,6 +254,7 @@ pub(super) struct Service {
     snapshot: Option<Value>,
     market: Option<Value>,
     balances: Option<Value>,
+    address_lookup: Option<AddressLookup>,
     problem: Option<ErrorCode>,
     cooldown: Option<(Instant, u64)>,
     funding_id: Option<String>,
@@ -343,6 +368,7 @@ impl Service {
             snapshot: None,
             market: None,
             balances: None,
+            address_lookup: None,
             problem: None,
             cooldown: None,
             funding_id: None,
@@ -401,6 +427,7 @@ impl Service {
     /// Keep the durable movement and pending order for reconciliation.
     fn forget_account(&mut self) {
         self.signed_in = false;
+        self.address_lookup = None;
         self.balances = None;
         self.deposit = None;
         self.offer = None;
@@ -638,6 +665,7 @@ impl Service {
             "withdraw_fee":offer.map(|offer| offer.fee),
             "withdraw_fee_change":self.fee_change,
             "actions": {"snapshot":ready,"market":ready,"login":ready && !self.signed_in,
+                        "deposit_address":ready && self.trading_allowed(),
                         "deposit":free && self.asset_open("deposit") && amount_min.is_some(),
                         "confirm_deposit":ready && deposit.is_some(),"cancel_deposit":deposit.is_some(),
                         "withdraw":free && self.asset_open("withdrawal"),
@@ -1248,7 +1276,41 @@ impl Service {
         match method {
             "status" => {
                 self.poll(bridge);
-                Ok(self.status())
+                let mut view = self.status();
+                if let Some(query) = params.get("deposit_query").and_then(Value::as_u64) {
+                    let lookup = self.address_lookup.as_ref().filter(|item| {
+                        item.query == query && self.trading_allowed()
+                    });
+                    view["deposit_result"] = match lookup {
+                        Some(_) if matches!(self.work, Some(Work::DepositAddress)) =>
+                            json!({"query": query, "waiting": true}),
+                        Some(AddressLookup { asset, network, result: Some((address, minimum)), .. }) =>
+                            json!({"query": query, "asset": asset, "network": network,
+                                   "address": address, "minimum": minimum}),
+                        _ => json!({"query": query}),
+                    };
+                }
+                Ok(view)
+            }
+            "deposit_address" => {
+                self.connection();
+                if !self.trading_can_start() {
+                    return Err(error("exchange_busy"));
+                }
+                let asset = field(&params, "asset")?;
+                let network = params.get("network").and_then(Value::as_str).ok_or_else(|| bad_params("network"))?;
+                let query = params.get("query").and_then(Value::as_u64).filter(|q| *q > 0)
+                    .ok_or_else(|| bad_params("query"))?;
+                if !deposit_target(asset, network) {
+                    return Err(bad_params("deposit target"));
+                }
+                self.address_lookup = None;
+                let status = self.start(Work::DepositAddress,
+                    Request::DepositAddress { asset: asset.into(), network: network.into() })?;
+                self.address_lookup = Some(AddressLookup {
+                    query, asset: asset.into(), network: network.into(), started: Instant::now(), result: None,
+                });
+                Ok(status)
             }
             "configure" => {
                 self.configure(&params)?;
@@ -1286,6 +1348,7 @@ impl Service {
             "order_reconcile" => self.start_order_recovery(),
             "own_trades" if self.signed_in => self.start(Work::OwnTrades, Request::MyTrades),
             "logout" => {
+                self.address_lookup = None;
                 self.connection();
                 if self.work.is_some() {
                     return Err(error("exchange_busy"));
@@ -1328,6 +1391,9 @@ impl Service {
 
     pub(super) fn poll(&mut self, bridge: &mut HostBridge) {
         self.connection();
+        if self.address_lookup.as_ref().is_some_and(|q| q.started.elapsed() >= Duration::from_secs(120)) {
+            self.address_lookup = None;
+        }
         if self
             .offer
             .as_ref()
@@ -1381,6 +1447,14 @@ impl Service {
                 (Some(Work::Balances), Ok(Response::Balances { assets, available })) => {
                     self.balances = serde_json::to_value(assets).ok();
                     self.available = serde_json::to_value(available).ok();
+                }
+                (Some(Work::DepositAddress), Ok(Response::DepositAddress { asset, network, address, minimum })) => {
+                    if !self.signed_in || !self.address_lookup.as_mut().is_some_and(|q|
+                        q.accept(&asset, &network, address, minimum))
+                    {
+                        self.address_lookup = None;
+                        self.problem = Some(ErrorCode::ResponseInvalid);
+                    }
                 }
                 (Some(Work::Order), Ok(Response::OrderDeferred { retry_after_secs, server_retry_known })) => {
                     self.limit_requests(retry_after_secs, Some(server_retry_known));
@@ -1668,7 +1742,18 @@ mod status_tests {
                 },
             });
             service.fee_change = Some(FeeChange { expected: fee, offered: amount, cancelled: false });
+            let mut lookup = AddressLookup {
+                query: 1, asset: "USDT".into(), network: "polygon".into(),
+                started: Instant::now(), result: None,
+            };
+            let address = format!("0x{}", "a".repeat(40));
+            assert!(!lookup.accept("USDT", "ethereum", address.clone(), amount));
+            assert!(!lookup.accept("USDT", "polygon", address.clone(), Amount::ZERO));
+            assert!(lookup.accept("USDT", "polygon", address.clone(), amount));
+            service.address_lookup = Some(lookup);
+            assert!(!service.status().to_string().contains(&address));
             end(&mut service);
+            assert!(service.address_lookup.is_none());
             assert!(!service.signed_in && service.active_owner.is_none());
             service.active_owner = Some("B".into());
             service.signed_in = true;

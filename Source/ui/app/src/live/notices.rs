@@ -214,7 +214,7 @@ pub(super) fn wire(app: &App) {
                 m.set_people(false);
                 m.set_modules_view(1);
                 m.set_modules_open(true);
-                m.invoke_pick(2);
+                m.invoke_pick(4);
             }
         }
     });

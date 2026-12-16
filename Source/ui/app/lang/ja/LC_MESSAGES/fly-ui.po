@@ -5445,9 +5445,6 @@ msgstr "直近の約定"
 msgid "Last trade at {}"
 msgstr "直近の約定 {}"
 
-msgid "My orders"
-msgstr "自分の注文"
-
 msgid "No trades listed."
 msgstr "約定の記録はありません。"
 
@@ -5538,9 +5535,6 @@ msgstr "まだ約定はありません。"
 
 msgid "Not enough free funds at the exchange for this order."
 msgstr "この注文に必要な取引所の利用可能残高が足りません。"
-
-msgid "Open orders"
-msgstr "未約定の注文"
 
 msgid "Orders are unavailable right now."
 msgstr "現在は注文できません。"
@@ -6200,14 +6194,8 @@ msgstr "このブロックまでに検出"
 msgid "Clear the words"
 msgstr "単語を消去"
 
-msgid "Make an account"
-msgstr "アカウントを作成"
-
 msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
 msgstr "このアドレスを Tor Browser で開き、アカウントを作成してメールを確認し、2FA を有効にしてください。"
-
-msgid "Sign in to see your balances at the exchange and to trade."
-msgstr "ログインすると取引所の残高を確認し、取引できます。"
 
 msgid "Have a look"
 msgstr "見る"
@@ -6236,9 +6224,6 @@ msgstr "掲示板・取引所・スワップ"
 
 msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
 msgstr "「掲示板と取引所」ボタンで、掲示板・取引所・アトミックスワップがメイン画面とは別に動かせる専用ウィンドウで開きます。掲載は専用の鍵を使い、連絡先を共有するタイミングはあなたが決めます。モジュールは設定でオン・オフできます。"
-
-msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
-msgstr "OrkoSwap は独立した取引サービスです。Tor 経由で接続し、取引中は資金を預かります。アトミックスワップではありません。「見る」でアカウントなしで市場を見られます。「アカウントを作成」で Tor Browser で開く取引所のアドレスを表示します。取引所のアカウントと 2FA コードでログインすると、取引・入金・出金ができます。"
 
 #. runtime
 msgid "Wallet ready in {}"
@@ -10034,3 +10019,217 @@ msgstr "返信しました。入金を確認できませんでした。"
 #. runtime
 msgid "No payment received in seven days."
 msgstr "7日間入金がありませんでした。"
+
+msgid "Listing"
+msgstr "掲載内容"
+
+msgid "Preview"
+msgstr "プレビュー"
+
+msgid "Edit"
+msgstr "編集"
+
+msgid "Enter a positive price with up to nine decimal places."
+msgstr "価格は 0 より大きい値で、小数点以下 9 桁まで入力してください。"
+
+msgid "Photos"
+msgstr "写真"
+
+msgid "Add photo"
+msgstr "写真を追加"
+
+msgid "Camera"
+msgstr "カメラ"
+
+msgid "Remove photo"
+msgstr "写真を外す"
+
+msgid "Cover"
+msgstr "表紙"
+
+msgid "Make cover"
+msgstr "表紙にする"
+
+msgid "Photos are resized and location metadata is removed."
+msgstr "写真のサイズを調整し、撮影場所の情報を削除します。"
+
+msgid "Choose a JPEG, PNG or WebP picture."
+msgstr "JPEG、PNG、WebP のいずれかの画像を選んでください。"
+
+msgid "Choose a smaller picture."
+msgstr "もっと小さい画像を選んでください。"
+
+msgid "Could not open the picture. Choose another file."
+msgstr "画像を開けませんでした。別のファイルを選んでください。"
+
+msgid "This photo is already in the listing."
+msgstr "この写真はすでに追加されています。"
+
+msgid "Photo settings"
+msgstr "写真の設定"
+
+msgid "Blossom server"
+msgstr "Blossom サーバー"
+
+msgid "Enter the server domain only, without a path or port."
+msgstr "サーバーのドメインのみ入力してください。パスとポートは不要です。"
+
+msgid "Use a server you trust. Changing it only affects future uploads."
+msgstr "信頼できるサーバーを選んでください。変更は今後のアップロードにのみ適用されます。"
+
+msgid "Load covers via Tor"
+msgstr "Tor 経由で表紙を読み込む"
+
+msgid "Only the first photo is loaded automatically. Direct connections always require a tap."
+msgstr "自動で読み込むのは最初の写真だけです。直接接続では写真ごとにタップが必要です。"
+
+msgid "Publish photos on"
+msgstr "写真の公開先"
+
+msgid "Photos become public when uploaded. Copies can remain even if the listing fails or is removed."
+msgstr "写真はアップロードした時点で公開されます。掲載に失敗した場合や掲載を取り下げた場合も、コピーが残ることがあります。"
+
+msgid "The photo server will see your IP address."
+msgstr "写真サーバーに IP アドレスが伝わります。"
+
+msgid "Uploading photo {} of {}"
+msgstr "写真をアップロード中（{} / {}）"
+
+msgid "Photo upload failed. The listing was not sent. Check your connection or change the server."
+msgstr "写真をアップロードできず、掲載内容は送信されませんでした。接続を確認するか、サーバーを変更してください。"
+
+msgid "The connection changed. Review the listing again."
+msgstr "接続が変わりました。掲載内容をもう一度確認してください。"
+
+msgid "Open photo"
+msgstr "写真を開く"
+
+msgid "Previous"
+msgstr "前へ"
+
+msgid "Loading…"
+msgstr "読み込み中…"
+
+msgid "Load via Tor"
+msgstr "Tor 経由で読み込む"
+
+msgid "Load directly"
+msgstr "直接読み込む"
+
+msgid "Loading this photo directly reveals your IP to the server."
+msgstr "この写真を直接読み込むと、サーバーに IP アドレスが伝わります。"
+
+msgid "This photo is on a server you have not selected."
+msgstr "この写真は、選択していないサーバーにあります。"
+
+msgid "Photo unavailable. You can still read the listing."
+msgstr "写真を表示できません。掲載内容は引き続き読めます。"
+
+msgid "Please try again."
+msgstr "もう一度お試しください。"
+
+#. runtime
+msgid "photos"
+msgstr "写真"
+
+msgid "Sign in"
+msgstr "ログイン"
+
+msgid "Register"
+msgstr "新規登録"
+
+msgid "Copy address"
+msgstr "アドレスをコピー"
+
+msgid "Available at the exchange"
+msgstr "取引所の利用可能額"
+
+msgid "Available to buy"
+msgstr "購入可能額"
+
+msgid "Asks"
+msgstr "売り注文"
+
+msgid "Bids"
+msgstr "買い注文"
+
+msgid "Cost"
+msgstr "支払額"
+
+msgid "Proceeds"
+msgstr "受取額"
+
+msgid "If fully filled, before exchange fees."
+msgstr "全額約定した場合。取引所手数料は含みません。"
+
+msgid "Review order"
+msgstr "注文を確認"
+
+msgid "Orders"
+msgstr "注文"
+
+msgid "Transfers"
+msgstr "入出金"
+
+msgid "Account"
+msgstr "アカウント"
+
+msgid "Mine"
+msgstr "履歴"
+
+msgid "Limit"
+msgstr "指値"
+
+msgid "OrkoSwap holds your funds while you trade. This is not an atomic swap. Use “Look at the market” without signing in. “Register” shows the address to open in Tor Browser. Confirm your email and enable 2FA there, then sign in here to trade, deposit or withdraw."
+msgstr "取引中の資金は OrkoSwap が保管します。アトミックスワップではありません。ログインせずに市場を確認できます。「新規登録」で表示されるアドレスを Tor Browser で開き、メール認証と 2FA の設定を行います。ここに戻ってログインすると取引や入出金ができます。"
+
+msgid "Price per 1 GRIN"
+msgstr "1 GRIN あたりの価格"
+
+msgid "Remaining"
+msgstr "残数量"
+
+msgid "Deposit address"
+msgstr "入金アドレス"
+
+msgid "Other coins"
+msgstr "他の通貨"
+
+msgid "Get address"
+msgstr "アドレスを取得"
+
+msgid "Send only {} on the {} network."
+msgstr "{} のみを {} ネットワークで送ってください。"
+
+msgid "No verified address. Check deposit availability and try again."
+msgstr "アドレスを確認できませんでした。入金できるか確認してから再試行してください。"
+
+msgid "Bookmarks"
+msgstr "お気に入り"
+
+msgid "Lowest price"
+msgstr "安い順"
+
+msgid "Highest price"
+msgstr "高い順"
+
+msgid "Newest first"
+msgstr "新着順"
+
+msgid "Found: {}"
+msgstr "{} 件"
+
+msgid "Reset filters"
+msgstr "条件をクリア"
+
+msgid "Bookmark"
+msgstr "お気に入りに追加"
+
+msgid "Remove bookmark"
+msgstr "お気に入りを解除"
+
+msgid "No matching listings."
+msgstr "条件に合う投稿はありません。"
+
+msgid "Remove a bookmark to save another listing."
+msgstr "新しく追加するには、先にお気に入りを1件削除してください。"

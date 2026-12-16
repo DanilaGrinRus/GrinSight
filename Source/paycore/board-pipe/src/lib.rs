@@ -17,6 +17,8 @@ use std::{io, path::Path, time::Duration};
 use zeroize::{Zeroize, Zeroizing};
 
 mod places;
+mod photos;
+pub use photos::{valid_photo_host, valid_photos, Photo, MAX_PHOTOS, MAX_PHOTO_BYTES, PHOTO_HOSTS};
 pub use places::{has_wallet_reference, location_tag, place_suggestions, valid_listing_tag};
 
 pub const MAX_FRAME: usize = 256 * 1024;
@@ -128,6 +130,8 @@ impl Category {
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Draft {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub photos: Vec<Photo>,
     pub title: String,
     pub text: String,
     pub category: Category,
@@ -142,6 +146,8 @@ pub struct Draft {
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Listing {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub photos: Vec<Photo>,
     /// Stable local identifier derived from the author and the NIP-01 d tag.
     pub id: String,
     pub event_id: String,
@@ -215,6 +221,8 @@ fn reply_limits_include_utf8_and_escaped_json() {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
+    UploadPhoto { host: String, data: String, direct_confirmed: bool },
+    DownloadPhoto { photo: Photo, direct_confirmed: bool },
     Feed {
         others: bool,
         offset: Option<usize>,
@@ -289,6 +297,8 @@ pub enum Delivery {
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Response {
+    UploadedPhoto { photo: Photo },
+    DownloadedPhoto { data: String },
     Feed {
         listings: Vec<Listing>,
         next: Option<usize>,

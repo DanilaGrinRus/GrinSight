@@ -5445,9 +5445,6 @@ msgstr "Dernière transaction"
 msgid "Last trade at {}"
 msgstr "Dernière transaction à {}"
 
-msgid "My orders"
-msgstr "Mes ordres"
-
 msgid "No trades listed."
 msgstr "Aucune transaction listée."
 
@@ -5538,9 +5535,6 @@ msgstr "Aucune transaction pour l’instant."
 
 msgid "Not enough free funds at the exchange for this order."
 msgstr "Fonds libres insuffisants sur la plateforme pour cet ordre."
-
-msgid "Open orders"
-msgstr "Ordres ouverts"
 
 msgid "Orders are unavailable right now."
 msgstr "Les ordres sont indisponibles pour le moment."
@@ -6200,14 +6194,8 @@ msgstr "Détecté au plus tard au bloc"
 msgid "Clear the words"
 msgstr "Effacer les mots"
 
-msgid "Make an account"
-msgstr "Créer un compte"
-
 msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
 msgstr "Ouvrez cette adresse dans Tor Browser, créez-y le compte, confirmez l’e-mail et activez la 2FA."
-
-msgid "Sign in to see your balances at the exchange and to trade."
-msgstr "Connectez-vous pour voir vos soldes sur la plateforme et trader."
 
 msgid "Have a look"
 msgstr "Voir"
@@ -6236,9 +6224,6 @@ msgstr "Tableau, plateforme d’échange et swaps"
 
 msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
 msgstr "Le bouton « Tableau et échange » ouvre le tableau d’annonces, la plateforme d’échange et les swaps atomiques dans une fenêtre à part, déplaçable indépendamment de la fenêtre principale. Une annonce utilise ses propres clés, et vous décidez quand partager votre contact. Les modules s’activent et se désactivent dans les Réglages."
-
-msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
-msgstr "OrkoSwap est un service d’échange distinct. On y accède via Tor et il détient les fonds pendant une transaction : ce n’est pas un swap atomique. « Voir » montre le marché sans compte. « Créer un compte » affiche l’adresse de la plateforme à ouvrir dans Tor Browser. Connectez-vous avec votre compte et un code 2FA ; vous pourrez alors trader, déposer et retirer des fonds."
 
 #. runtime
 msgid "Wallet ready in {}"
@@ -10034,3 +10019,217 @@ msgstr "Réponse envoyée. Réception des fonds invérifiable."
 #. runtime
 msgid "No payment received in seven days."
 msgstr "Aucun paiement reçu depuis sept jours."
+
+msgid "Listing"
+msgstr "Annonce"
+
+msgid "Preview"
+msgstr "Aperçu"
+
+msgid "Edit"
+msgstr "Modifier"
+
+msgid "Enter a positive price with up to nine decimal places."
+msgstr "Indiquez un prix supérieur à zéro avec neuf décimales au maximum."
+
+msgid "Photos"
+msgstr "Photos"
+
+msgid "Add photo"
+msgstr "Ajouter une photo"
+
+msgid "Camera"
+msgstr "Appareil photo"
+
+msgid "Remove photo"
+msgstr "Retirer la photo"
+
+msgid "Cover"
+msgstr "Couverture"
+
+msgid "Make cover"
+msgstr "En couverture"
+
+msgid "Photos are resized and location metadata is removed."
+msgstr "Les photos sont redimensionnées et les données de localisation supprimées."
+
+msgid "Choose a JPEG, PNG or WebP picture."
+msgstr "Choisissez une image JPEG, PNG ou WebP."
+
+msgid "Choose a smaller picture."
+msgstr "Choisissez une image plus petite."
+
+msgid "Could not open the picture. Choose another file."
+msgstr "Impossible d’ouvrir l’image. Choisissez un autre fichier."
+
+msgid "This photo is already in the listing."
+msgstr "Cette photo figure déjà dans l’annonce."
+
+msgid "Photo settings"
+msgstr "Réglages des photos"
+
+msgid "Blossom server"
+msgstr "Serveur Blossom"
+
+msgid "Enter the server domain only, without a path or port."
+msgstr "Indiquez uniquement le domaine du serveur, sans chemin ni port."
+
+msgid "Use a server you trust. Changing it only affects future uploads."
+msgstr "Choisissez un serveur de confiance. Le changement ne concerne que les prochains envois."
+
+msgid "Load covers via Tor"
+msgstr "Charger les couvertures via Tor"
+
+msgid "Only the first photo is loaded automatically. Direct connections always require a tap."
+msgstr "Seule la première photo se charge automatiquement. En connexion directe, ouvrez chaque photo manuellement."
+
+msgid "Publish photos on"
+msgstr "Publier les photos sur"
+
+msgid "Photos become public when uploaded. Copies can remain even if the listing fails or is removed."
+msgstr "Les photos sont publiques dès leur envoi. Des copies peuvent subsister même si la publication échoue ou si l’annonce est retirée."
+
+msgid "The photo server will see your IP address."
+msgstr "Le serveur de photos verra votre adresse IP."
+
+msgid "Uploading photo {} of {}"
+msgstr "Envoi de la photo {} sur {}"
+
+msgid "Photo upload failed. The listing was not sent. Check your connection or change the server."
+msgstr "Échec de l’envoi de la photo. L’annonce n’a pas été envoyée. Vérifiez la connexion ou changez de serveur."
+
+msgid "The connection changed. Review the listing again."
+msgstr "La connexion a changé. Vérifiez à nouveau l’annonce."
+
+msgid "Open photo"
+msgstr "Ouvrir la photo"
+
+msgid "Previous"
+msgstr "Précédente"
+
+msgid "Loading…"
+msgstr "Chargement…"
+
+msgid "Load via Tor"
+msgstr "Charger via Tor"
+
+msgid "Load directly"
+msgstr "Charger sans Tor"
+
+msgid "Loading this photo directly reveals your IP to the server."
+msgstr "Si vous chargez cette photo sans Tor, le serveur verra votre adresse IP."
+
+msgid "This photo is on a server you have not selected."
+msgstr "Cette photo est sur un serveur que vous n’avez pas sélectionné."
+
+msgid "Photo unavailable. You can still read the listing."
+msgstr "Photo indisponible. Vous pouvez toujours lire l’annonce."
+
+msgid "Please try again."
+msgstr "Veuillez réessayer."
+
+#. runtime
+msgid "photos"
+msgstr "photos"
+
+msgid "Sign in"
+msgstr "Se connecter"
+
+msgid "Register"
+msgstr "S’inscrire"
+
+msgid "Copy address"
+msgstr "Copier l’adresse"
+
+msgid "Available at the exchange"
+msgstr "Disponible sur la plateforme"
+
+msgid "Available to buy"
+msgstr "Disponible à l’achat"
+
+msgid "Asks"
+msgstr "Ventes"
+
+msgid "Bids"
+msgstr "Achats"
+
+msgid "Cost"
+msgstr "Coût"
+
+msgid "Proceeds"
+msgstr "Montant reçu"
+
+msgid "If fully filled, before exchange fees."
+msgstr "Si l’ordre est exécuté en totalité, hors frais de la plateforme."
+
+msgid "Review order"
+msgstr "Vérifier l’ordre"
+
+msgid "Orders"
+msgstr "Ordres"
+
+msgid "Transfers"
+msgstr "Transferts"
+
+msgid "Account"
+msgstr "Compte"
+
+msgid "Mine"
+msgstr "Mon suivi"
+
+msgid "Limit"
+msgstr "À cours limité"
+
+msgid "OrkoSwap holds your funds while you trade. This is not an atomic swap. Use “Look at the market” without signing in. “Register” shows the address to open in Tor Browser. Confirm your email and enable 2FA there, then sign in here to trade, deposit or withdraw."
+msgstr "OrkoSwap conserve les fonds pendant les échanges. Ce n’est pas un échange atomique. Le marché est visible sans connexion. « S’inscrire » affiche l’adresse à ouvrir dans Tor Browser. Confirmez votre e-mail et activez la 2FA sur ce site, puis connectez-vous ici pour négocier, déposer ou retirer des fonds."
+
+msgid "Price per 1 GRIN"
+msgstr "Prix pour 1 GRIN"
+
+msgid "Remaining"
+msgstr "Restant"
+
+msgid "Deposit address"
+msgstr "Adresse de dépôt"
+
+msgid "Other coins"
+msgstr "Autres monnaies"
+
+msgid "Get address"
+msgstr "Obtenir l’adresse"
+
+msgid "Send only {} on the {} network."
+msgstr "Envoyez uniquement des {} sur le réseau {}."
+
+msgid "No verified address. Check deposit availability and try again."
+msgstr "Adresse non confirmée. Vérifiez que les dépôts sont ouverts et réessayez."
+
+msgid "Bookmarks"
+msgstr "Favoris"
+
+msgid "Lowest price"
+msgstr "Prix croissant"
+
+msgid "Highest price"
+msgstr "Prix décroissant"
+
+msgid "Newest first"
+msgstr "Plus récentes"
+
+msgid "Found: {}"
+msgstr "Résultats : {}"
+
+msgid "Reset filters"
+msgstr "Réinitialiser"
+
+msgid "Bookmark"
+msgstr "Ajouter aux favoris"
+
+msgid "Remove bookmark"
+msgstr "Retirer des favoris"
+
+msgid "No matching listings."
+msgstr "Aucune annonce correspondante."
+
+msgid "Remove a bookmark to save another listing."
+msgstr "Retirez une annonce des favoris pour en ajouter une autre."

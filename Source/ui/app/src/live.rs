@@ -588,10 +588,14 @@ fn found_words(row: &FoundRow, tip: Option<u64>, k_conf: u64, catching_up: bool)
     }
 }
 
-impl OpLine {
+pub(super) trait FeedAmount {
     /// The feed anchors the decimal separator to a fixed column. Split the
     /// display string only. Copy, accessibility and payment details keep it whole.
-    pub(super) fn with_feed_amount(mut self, value: SharedString) -> Self {
+    fn with_feed_amount(self, value: SharedString) -> Self;
+}
+
+impl FeedAmount for OpLine {
+    fn with_feed_amount(mut self, value: SharedString) -> Self {
         if let Some(at) = value.find(['.', ',']) {
             let (whole, fraction) = value.split_at(at);
             self.feed_whole = whole.into();
@@ -962,6 +966,19 @@ thread_local! {
     static ANDROID_WINDOW: RefCell<Option<slint::Weak<App>>> = const { RefCell::new(None) };
     #[cfg(target_os = "android")]
     static SUSPENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+// A document picker pauses Android. Never restore a selected photo into
+// another profile, even when its directory name was reused.
+#[cfg(target_os = "android")]
+pub(crate) fn photo_profile() -> Option<(std::path::PathBuf, bool, SharedString)> {
+    let app = ANDROID_WINDOW.with_borrow(|slot| slot.as_ref()?.upgrade())?;
+    if app.get_page() != 1 || app.get_busy() || !crate::mobile_visibility::reading_window(app.window()) {
+        return None;
+    }
+    let address = app.get_address_full();
+    if address.is_empty() { return None; }
+    with(|flow| Some((flow.profile.clone()?, flow.testnet?, address)))
 }
 
 /// Called on the Slint thread by the Activity lifecycle. Reuse the entire
@@ -2681,7 +2698,10 @@ impl Live {
                 #[cfg(target_os = "android")]
                 checkpoint::imports::android::resume(&app);
                 #[cfg(target_os = "android")]
+                crate::board_photo::android::resume();
+                #[cfg(target_os = "android")]
                 if let Some(word) = crate::export_android::take() {
+                    if crate::board_photo::android::picked(&word) { return; }
                     if checkpoint::imports::android::picked(&word) { return; }
                     if checkpoint::receipts::picked(&app, &word) { return; }
                     let Some(request) = with(|flow| flow.android_export.take()) else { return };

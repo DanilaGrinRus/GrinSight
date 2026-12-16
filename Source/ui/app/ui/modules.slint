@@ -6,8 +6,25 @@ import { ConnectionCheck } from "connection-state.slint";
 import { PrivacyNotice } from "privacy.slint";
 import { Theme, Device, Settings } from "theme.slint";
 import { Btn, Card, Segment, Muted } from "parts.slint";
-import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation } from "marketplace.slint";
+import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, BoardPhotos } from "marketplace.slint";
 import { ExchangePanel } from "exchange.slint";
+import { ScrollView } from "std-widgets.slint";
+
+component ExchangeOverview inherits ScrollView {
+    in property <string> wallet;
+    min-height: 0px;
+    vertical-stretch: 1;
+    horizontal-scrollbar-policy: always-off;
+    content-width: self.visible-width;
+    content-height: max(self.visible-height, panel.preferred-height);
+    panel := ExchangePanel {
+        x: 0px;
+        y: 0px;
+        width: root.visible-width;
+        height: self.preferred-height;
+        wallet: root.wallet;
+    }
+}
 
 export component ModulesWindow inherits Rectangle {
     in property <string> wallet;
@@ -41,7 +58,7 @@ export component ModulesWindow inherits Rectangle {
         padding: 12px;
         HorizontalLayout {
             Rectangle { horizontal-stretch: 1; }
-            ExchangePanel { max-width: 1000px; horizontal-stretch: 1000; vertical-stretch: 1; wallet: Marketplace.wallet-balance; }
+            ExchangeOverview { max-width: 1000px; horizontal-stretch: 1000; wallet: Marketplace.wallet-balance; }
             Rectangle { horizontal-stretch: 1; }
         }
     }
@@ -55,12 +72,12 @@ export component ModulesWindow inherits Rectangle {
             // the panel grows to its widest first; what is left goes to the sides
             Rectangle { horizontal-stretch: 1; }
             BoardPanel {
-                // 0.5.2A «Лента»: a wide window gets the filters at the side
+                // The window width controls the toolbar. The theme only controls the card columns.
                 max-width: Theme.flow ? 1400px : 1000px;
                 horizontal-stretch: 1000;
                 vertical-stretch: 1;
                 scrolls: true;
-                wide: Theme.flow && root.width >= 900px;
+                wide: root.width >= 900px;
                 personal: Marketplace.tab == 2;
             }
             Rectangle { horizontal-stretch: 1; }
@@ -124,11 +141,7 @@ export component ModulesWindow inherits Rectangle {
                 wide: modules-card.width >= 820px;
                 personal: Marketplace.tab == 2;
             }
-            if Marketplace.modules-shown == 2: VerticalLayout {
-                vertical-stretch: 1;
-                alignment: start;
-                ExchangePanel { wallet: Marketplace.wallet-balance; }
-            }
+            if Marketplace.modules-shown == 2: ExchangeOverview { wallet: Marketplace.wallet-balance; }
             if Marketplace.modules-shown == 3: SwapsPanel { vertical-stretch: 1; }
         }
     }
@@ -171,6 +184,7 @@ export component ModulesApart inherits Window {
         }
         if !Marketplace.apart-exchange && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
         if !Marketplace.apart-exchange && Marketplace.pending-action != "": BoardActionConfirmation {}
+        if !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.photo-panel != "": BoardPhotos {}
         if ConnectionCheck.reviewing: RouteConfirmation {}
     }
     if root.private-screen: PrivacyNotice {}

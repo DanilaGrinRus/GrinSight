@@ -1,9 +1,9 @@
-//! Build and verify NIP-99 listings. Rendering uses only sanitized text.
+//! NIP-99 listings. Image tags carry public, content-addressed references only.
 use fly_board_pow::{leading_zero_bits, mine, nonce_tag, EventTemplate};
 use fly_nostr::nostr::sanitize::is_display_dangerous;
 use fly_paycore_board_pipe::{
     listing_warning, location_tag, valid_listing_tag, Category, Draft, Listing, LISTING_SECS,
-    MAX_EVENT, MAX_LISTING_TEXT, PROOF_BITS,
+    valid_photos, Photo, MAX_EVENT, MAX_LISTING_TEXT, MAX_PHOTOS, PROOF_BITS,
 };
 pub(crate) use fly_paycore_board_pipe::has_wallet_reference;
 use nostr_sdk::{Event, EventBuilder, Keys, Kind, Tag, Timestamp};
@@ -14,6 +14,7 @@ pub(crate) const KIND: Kind = Kind::Custom(30402);
 const MAX_TITLE: usize = 120;
 const MAX_TEXT: usize = MAX_LISTING_TEXT;
 const MAX_TAGS: usize = 16;
+pub(crate) const MAX_EVENT_TAGS: usize = MAX_TAGS.saturating_add(MAX_PHOTOS);
 const CLOCK_GRACE: u64 = 3600;
 /// 0.5.2B: every published contact carries this tag, so that the people
 /// of GrinSight can be found by it, here and in other Nostr programs.
@@ -66,6 +67,7 @@ pub(crate) struct Publication<'a> {
 pub(crate) fn build(input: Publication<'_>, cancelled: &AtomicBool) -> Option<Event> {
     let Publication { key, identifier, coordinate, draft, locale, created_at, published_at, sold } = input;
     if !is_identifier(identifier) || draft.title.is_empty() || draft.title.chars().count() > MAX_TITLE
+        || !valid_photos(&draft.photos) || (draft.category == Category::People && !draft.photos.is_empty())
         || draft.text.is_empty() || draft.text.chars().count() > MAX_TEXT || draft.tags.len() > 5
         || draft.price.as_ref().is_some_and(|price| !valid_price(price))
         || draft.tags.iter().any(|tag| !valid_listing_tag(tag) || category(tag).is_some() || tag == "grin" || tag == PEOPLE_TAG)
@@ -116,6 +118,10 @@ pub(crate) fn build(input: Publication<'_>, cancelled: &AtomicBool) -> Option<Ev
             tags.remove(index);
         }
         tags.push(vec!["status".into(), "sold".into()]);
+    } else {
+        for photo in &draft.photos {
+            tags.push(vec!["image".into(), photo.url()]);
+        }
     }
     let author = key.public_key().to_hex();
     let template = EventTemplate { pubkey: &author, created_at, kind: 30402, tags: &tags, content: &text };
@@ -141,10 +147,15 @@ fn value<'a>(event: &'a Event, name: &str) -> Option<&'a str> {
 
 pub(crate) fn read(event: &Event, coordinate: &str, now: u64) -> Option<Listing> {
     let created = event.created_at.as_secs();
-    if event.kind != KIND || created > now.saturating_add(CLOCK_GRACE) || event.tags.len() > MAX_TAGS
+    if event.kind != KIND || created > now.saturating_add(CLOCK_GRACE) || event.tags.len() > MAX_EVENT_TAGS
         || event.content.chars().count() > MAX_TEXT || serde_json::to_vec(event).ok()?.len() > MAX_EVENT
         || leading_zero_bits(event.id.as_bytes()) < PROOF_BITS
     {
+        return None;
+    }
+    let images: Vec<_> = event.tags.iter().map(Tag::as_slice)
+        .filter(|t| t.first().is_some_and(|k| k == "image")).collect();
+    if images.len() > MAX_PHOTOS || event.tags.len().saturating_sub(images.len()) > MAX_TAGS {
         return None;
     }
     let [_, nonce, target] = only_tag(event, "nonce")? else { return None };
@@ -182,12 +193,23 @@ pub(crate) fn read(event: &Event, coordinate: &str, now: u64) -> Option<Listing>
             Some(amount.clone()),
         _ => None,
     };
+    let sold = value(event, "status") == Some("sold");
+    let mut photos = Vec::new();
+    if !sold && cat != Some(Category::People) {
+        for image in images {
+            if let Some(photo) = image.get(1).and_then(|s| Photo::parse(s)) {
+                if !photos.iter().any(|p: &Photo| p.sha256 == photo.sha256) {
+                    photos.push(photo);
+                }
+            }
+        }
+    }
     Some(Listing {
         id: hex(&id_hash), event_id: event.id.to_hex(), author, identifier: id.to_owned(),
         title: oneline(title, MAX_TITLE), text: display(&event.content, MAX_TEXT),
         category: cat, price, location,
         tags: tags.into_iter().map(|tag| oneline(tag, 32)).filter(|s| !s.is_empty()).collect(),
-        created_at: created, expires_at: expires, sold: value(event, "status") == Some("sold"), others,
+        created_at: created, expires_at: expires, sold, others, photos,
     })
 }
 

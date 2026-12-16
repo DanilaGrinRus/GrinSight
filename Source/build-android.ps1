@@ -255,6 +255,9 @@ $manifestText = @'
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries>
         <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.CREATE_DOCUMENT" />
             <category android:name="android.intent.category.OPENABLE" />
             <data android:mimeType="*/*" />
@@ -272,6 +275,11 @@ $manifestText = @'
         android:hasCode="true"
         android:extractNativeLibs="true"
         android:allowBackup="false">
+        <provider
+            android:name="org.grinsight.fly.BoardPhotoCapture"
+            android:authorities="org.grinsight.fly.boardcamera"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <service
             android:name=".CoreService"
             android:process=":core"
@@ -318,6 +326,7 @@ if ($LocalXT) {
     $xtManifest.DocumentElement.SetAttribute('package', $xtPackage)
     $app = $xtManifest.SelectSingleNode('/manifest/application')
     [void]$app.SetAttribute('label', $androidNs, 'GrinSight XT')
+    [void]$app.SelectSingleNode('provider').SetAttribute('authorities', $androidNs, "$xtPackage.boardcamera")
     foreach ($component in $app.SelectNodes('activity|service')) {
         $class = $component.GetAttribute('name', $androidNs)
         if ($class.StartsWith('.')) { [void]$component.SetAttribute('name', $androidNs, "org.grinsight.fly$class") }

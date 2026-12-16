@@ -1274,6 +1274,7 @@ name = "fly-paycore-host"
 version = "0.1.0"
 dependencies = [
  "age",
+ "base64 0.21.7",
  "bech32 0.8.1",
  "bip32",
  "bs58 0.5.1",

@@ -1292,13 +1292,16 @@ version = "0.1.0"
 name = "fly-ui"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "chrono",
  "flate2",
  "fly-host-link",
  "fly-paycore-board-pipe",
  "fly-safe-display",
+ "fly-ui-layout",
  "fly-update",
  "i-slint-backend-testing",
+ "image",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
@@ -1309,13 +1312,20 @@ dependencies = [
  "serde_json",
  "skia-bindings",
  "slint",
- "slint-build",
  "tar",
  "tempfile",
  "url",
  "webbrowser",
  "windows",
  "zeroize",
+]
+
+[[package]]
+name = "fly-ui-layout"
+version = "0.1.0"
+dependencies = [
+ "slint",
+ "slint-build",
 ]
 
 [[package]]
@@ -2325,6 +2335,7 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "image-webp",
  "moxcms",
  "num-traits",
  "png",

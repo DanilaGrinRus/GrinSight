@@ -13,8 +13,6 @@
 //! the screens on a machine without a display. With `--host` it creates a
 //! Testnet profile with a throwaway password in the given profile folder if
 //! there is none, opens it and draws what the host says.
-// `deny`, not `forbid`: the code Slint generates allows `unsafe` inside itself;
-// our own code still may not use it.
 #![deny(unsafe_code)]
 #![deny(
     clippy::unwrap_used,
@@ -25,14 +23,12 @@
     clippy::cast_possible_truncation
 )]
 
-#[allow(clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
-mod ui {
-    slint::include_modules!();
-}
+use fly_ui_layout as ui;
 
 #[cfg(test)]
 #[path = "../../../test-support/checked.rs"]
 mod checked;
+mod board_photo;
 mod contact_card;
 #[cfg(target_os = "android")]
 mod contact_card_android;
@@ -1665,6 +1661,16 @@ fn has_focus_item(app: &App) -> bool {
 /// when nothing does. A sheet that closes takes the focus away with it, so
 /// the focus is given back to the window's own scope whenever it is lost.
 fn keep_back_focus(app: &App) -> slint::Timer {
+    let weak = app.as_weak();
+    app.on_dismiss_popup(move || {
+        let Some(app) = weak.upgrade() else { return false };
+        let window = slint::private_unstable_api::re_exports::WindowInner::from_pub(app.window());
+        if window.active_popups().is_empty() {
+            return false;
+        }
+        window.close_top_popup();
+        true
+    });
     let weak = app.as_weak();
     let timer = slint::Timer::default();
     timer.start(

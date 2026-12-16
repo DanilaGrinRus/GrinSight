@@ -1,5 +1,6 @@
 """Run the real wallet host and loopback-test fly-board with two new Testnet profiles."""
 import argparse
+import base64
 from collections import Counter
 from contextlib import ExitStack
 import hashlib
@@ -19,9 +20,11 @@ from websockets.exceptions import ConnectionClosed
 from websockets.sync.server import serve
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools-audit"))
-from check_import_and_sync import Host, require
+from check_import_and_sync import Host, Refused, require
 
 LISTING, REPLY = 30402, 1059
+PHOTO_HOST = "photos.example.org"
+PHOTO_LIMIT = 112 * 1024
 
 
 def until(label, check, seconds=120):
@@ -32,6 +35,42 @@ def until(label, check, seconds=120):
             return result
         time.sleep(.25)
     raise RuntimeError(label)
+
+
+def sample_jpeg():
+    """One grey 8x8 MCU. Two empty comment payloads exercise the full RPC byte limit."""
+    def segment(marker, payload):
+        return bytes([255, marker]) + (len(payload) + 2).to_bytes(2, "big") + payload
+
+    image = (segment(0xdb, bytes([0]) + bytes([1]) * 64)
+             + segment(0xc0, bytes.fromhex("08 0008 0008 01 01 11 00"))
+             + segment(0xc4, bytes.fromhex("0001") + bytes(16) + bytes.fromhex("1001") + bytes(16))
+             + segment(0xda, bytes.fromhex("01 01 00 00 3f 00"))
+             + bytes.fromhex("3f ffd9"))
+    header = bytes.fromhex("ffd8") + segment(0xfe, bytes(PHOTO_LIMIT // 2))
+    return header + segment(0xfe, bytes(PHOTO_LIMIT - len(header) - len(image) - 4)) + image
+
+
+def check_refused(wallet, method, expected, **params):
+    try:
+        wallet.call("host.board." + method, params)
+    except Refused as error:
+        require(error.kind == expected, f"{method} refused with {error.kind}, expected {expected}")
+        return
+    raise ValueError(f"{method} not refused")
+
+
+def photo_call(wallet, method, expected="ready", **params):
+    ticket = wallet.call("host.board." + method, dict(params, direct_confirmed=True))["ticket"]
+
+    def finished():
+        result = wallet.call("host.board.photo_result", {"ticket": ticket})
+        return result if result["state"] != "pending" else None
+
+    result = until(method, finished)
+    require(result["state"] == expected, f"{method} returned {result['state']}, expected {expected}")
+    require(finished() == {"state": "failed"}, "photo result remained readable")
+    return result
 
 
 def matches(query, event):
@@ -127,6 +166,8 @@ def run(host_path, board_path):
         staged_board = temp / ("fly-board" + board_path.suffix)
         shutil.copy2(board_path, staged_board)
         (temp / "board-test-port").write_text(str(relay.port), encoding="ascii")
+        photo_dir = temp / "board-test-photos"
+        photo_dir.mkdir()
         passwords = {name: secrets.token_urlsafe() for name in ("author", "reader")}
         hosts = {}
         children = {}
@@ -143,6 +184,7 @@ def run(host_path, board_path):
             if fresh:
                 wallet.call("host.connection", {"action": "direct", "consent": True})
                 wallet.call("host.board.configure", {"enabled": True, "confirmed": True, "direct_allowed": True})
+                wallet.call("host.board.configure", {"photo_host": PHOTO_HOST, "auto_photos": False})
                 wallet.call("paycore.identity.create")
             last = None
             def ready():
@@ -154,6 +196,8 @@ def run(host_path, board_path):
                     last = observation
                 return status["phase"] == "ready"
             until("board startup in " + name, ready)
+            status = wallet.call("host.board.status")
+            require(status["photo_host"] == PHOTO_HOST and not status["auto_photos"], "lost photo settings")
             pid = child_pid(wallet)
             require(pid != children.get(name), "board process did not restart")
             children[name] = pid
@@ -180,19 +224,45 @@ def run(host_path, board_path):
         reader = start("reader", True)
         draft = dict(title="Clock", text="Table clock", category="sell", locale="en", tags=[],
                      direct_confirmed=True, publication_token=secrets.token_hex(16))
+        check_refused(author, "check_listing", "board_private_reference",
+                      **dict(draft, text="Message me at npub1-example"))
+        check = author.call("host.board.check_listing", draft)
+        require(check["photo_host"] == PHOTO_HOST, "preflight returned another photo host")
+        require(not relay.ids(LISTING), "preflight created a listing")
+        require(not author.call("host.board.feed", {"view": "mine"})["my_listings"], "preflight saved a draft")
+        jpeg = sample_jpeg()
+        encoded = base64.b64encode(jpeg).decode("ascii")
+        check_refused(author, "photo_upload", "board_direct_consent", host=PHOTO_HOST, data=encoded)
+        photo = photo_call(author, "photo_upload", host=PHOTO_HOST, data=encoded)["photo"]
+        require(photo == {"host": PHOTO_HOST, "sha256": hashlib.sha256(jpeg).hexdigest()}, "wrong upload hash")
+        check_refused(reader, "photo_download", "board_photo", photo=photo, direct_confirmed=True)
+        draft["photos"] = [photo]
         identity = author.call("host.board.publish", draft)["id"]
         until("lost listing receipt", lambda: state(author) == "unknown")
         listing_id, = relay.ids(LISTING)
         require(relay.sent_ok[listing_id] == 0, "positive listing receipt before restart")
         author = restart("author")
+        own, = author.call("host.board.feed", {"view": "mine"})["my_listings"]
+        require(own["photos"] == [photo], "photo absent from own listing after restart")
         relay.allow(LISTING)
         require(author.call("host.board.publish", draft)["id"] == identity, "new listing on retry")
         until("listing acknowledgement", lambda: state(author) == "accepted")
-        until("public listing", lambda: any(item["id"] == identity
-              for item in reader.call("host.board.feed", {"view": "public"})["listings"]))
+        listing = until("public listing", lambda: next((item for item in
+                        reader.call("host.board.feed", {"view": "public"})["listings"]
+                        if item["id"] == identity), None))
         require(relay.ids(LISTING) == {listing_id} and relay.received[listing_id] >= 2
                 and relay.sent_ok[listing_id] >= 1, "listing not replayed exactly once logically")
         print("PASS listing after lost receipt and process restart: one signed event", flush=True)
+        url = f"https://{PHOTO_HOST}/{photo['sha256']}.jpg"
+        with relay.lock:
+            event = relay.events[listing_id]
+            require(["image", url] in event["tags"] and encoded not in json.dumps(event), "wrong image tag")
+        require(listing["photos"] == [photo], "photo absent from public listing")
+        check_refused(reader, "photo_download", "board_direct_consent", photo=photo)
+        check_refused(reader, "photo_download", "board_photo", photo=photo, automatic=True, direct_confirmed=True)
+        downloaded = photo_call(reader, "photo_download", photo=photo)
+        require(base64.b64decode(downloaded["data"], validate=True) == jpeg, "reader received other bytes")
+        print(f"PASS loopback photo: {len(jpeg)} bytes, signed reference, one-use result, Direct consent", flush=True)
 
         reply = {"id": identity, "text": "Is this clock available?", "direct_confirmed": True}
         reader.call("host.board.reply", reply)
@@ -207,6 +277,9 @@ def run(host_path, board_path):
                 "missing decrypted reply before receipt")
         reader = restart("reader")
         require(messages(reader) == [pending], "pending envelope was lost at restart")
+        saved, = reader.call("host.board.feed", {"view": "favorites"})["favorites"]
+        require(saved["photos"] == [photo], "photo absent from favorite after restart")
+        require(photo_call(reader, "photo_download", photo=photo)["data"] == encoded, "favorite image changed")
         with relay.lock:
             served_before = relay.served[outer_id]
         author = restart("author")
@@ -259,6 +332,13 @@ def run(host_path, board_path):
             if expected:
                 author = restart("author")
         print("PASS private cards: new once, repeat after restart preserves original details", flush=True)
+        blob = photo_dir / hashlib.sha256(url.encode("ascii")).hexdigest()
+        require(blob.read_bytes() == jpeg, "missing loopback image")
+        # Change a dummy comment byte without changing the JPEG framing.
+        blob.write_bytes(jpeg[:10] + bytes([1]) + jpeg[11:])
+        failed = photo_call(reader, "photo_download", expected="failed", photo=photo)
+        require("data" not in failed, "corrupt bytes leaked into a failed result")
+        print("PASS saved photo after reader restart and rejection of corrupted response", flush=True)
         for label, path in [("host", exe), ("fly-board", staged_board)]:
             print(f"{label} SHA-256 {hashlib.sha256(path.read_bytes()).hexdigest()}")
 

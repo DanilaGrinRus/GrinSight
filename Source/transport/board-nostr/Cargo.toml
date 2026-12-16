@@ -11,15 +11,20 @@ publish = false
 loopback-test = []
 
 [dependencies]
+base64 = "=0.22.1"
 fly-board-pow = { path = "../../tools-board/probe/pow" }
 fly-paycore-board-pipe = { path = "../../paycore/board-pipe" }
 fly-nostr = { path = "../nostr" }
 fly-tor = { path = "../tor" }
+httparse = "=1.10.1"
 nostr-sdk = { version = "=0.44.1", default-features = false, features = ["nip44", "nip59"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "=0.10.9"
-tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "io-util"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+webpki-roots = "=1.0.12"
 
 [dev-dependencies]
 futures-util = { version = "0.3", features = ["sink"] }

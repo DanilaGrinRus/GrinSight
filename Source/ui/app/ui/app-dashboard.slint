@@ -536,7 +536,7 @@ export component Dashboard inherits Rectangle {
                                 sub: @tr("Board");
                                 attention: Marketplace.unseen > 0;
                                 action: Marketplace.unseen > 0 ? @tr("Open") : "";
-                                clicked => { Marketplace.modules-view = 1; Marketplace.modules-open = true; Marketplace.pick(2); }
+                                clicked => { Marketplace.modules-view = 1; Marketplace.modules-open = true; Marketplace.pick(4); }
                             }
                             payments := VerticalLayout {
                                 // Keep the date on the first visible payment of each day.

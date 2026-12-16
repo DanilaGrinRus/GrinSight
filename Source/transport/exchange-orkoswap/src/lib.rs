@@ -202,6 +202,7 @@ impl<A: Api> Client<A> {
             Request::RestoreSession { token } => self.restore(token).await,
             Request::Logout => self.logout().await,
             Request::Balances => self.balances().await,
+            Request::DepositAddress { asset, network } => self.deposit_address(asset, network).await,
             Request::Deposit { amount, slatepack } => self.deposit(amount, &slatepack).await,
             Request::WithdrawStart { amount, totp } => self.withdraw_start(amount, &totp).await,
             Request::WithdrawFinish {
@@ -320,6 +321,28 @@ impl<A: Api> Client<A> {
             assets: funds.totals,
             available: funds.free,
         })
+    }
+
+    async fn deposit_address(&mut self, asset: String, network: String) -> Result<Response, Failure> {
+        if !fly_paycore_exchange_pipe::deposit_target(&asset, &network) {
+            return Err(Failure::Unsupported);
+        }
+        if self.session.is_none() {
+            return Err(Failure::SessionExpired);
+        }
+        // Never reuse a market snapshot or an address from another request.
+        // A pause can apply to just one USDT network.
+        let status = self.fetch(Endpoint::Status).await?;
+        let fees = self.fetch(Endpoint::Fees).await?;
+        let minimum = model::deposit_minimum(&status, &fees, &asset, &network)?;
+        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        let reply = account(
+            &mut self.api,
+            &mut self.rate,
+            AccountCall::DepositAddress { token, asset: &asset, network: &network },
+        ).await?;
+        let address = model::deposit_address(&reply, &asset, &network)?;
+        Ok(Response::DepositAddress { asset, network, address, minimum })
     }
 
     /// Sends a confirmed limit order once. A lost or unreadable connection

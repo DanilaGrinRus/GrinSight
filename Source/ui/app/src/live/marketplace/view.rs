@@ -90,14 +90,6 @@ fn quantity(units: u128) -> String {
     fixed(units, 3, true)
 }
 
-fn brief(units: u128) -> String {
-    if units.checked_div(SCALE).unwrap_or(0) >= 1_000 {
-        fixed(units, 0, true)
-    } else {
-        fixed(units, 3, true)
-    }
-}
-
 fn thousandths(part: u128, whole: u128) -> i32 {
     let share = part
         .checked_mul(1_000)
@@ -142,7 +134,6 @@ fn rows(levels: &[(u128, u128)], places: usize, widest: u128) -> Vec<BookLevel> 
             BookLevel {
                 price: fixed(*price, places, false).into(),
                 qty: quantity(*qty).into(),
-                brief: brief(*qty).into(),
                 sum: cost
                     .map(|sum| fixed(sum, places, false))
                     .unwrap_or_default()
@@ -331,13 +322,13 @@ mod tests {
         let bids: Vec<_> = book
             .bids
             .iter()
-            .map(|level| (level.price.as_str(), level.brief.as_str(), level.sum.as_str(), level.share))
+            .map(|level| (level.price.as_str(), level.qty.as_str(), level.sum.as_str(), level.share))
             .collect();
         assert_eq!(
             bids,
             [
-                ("0.00000018", "32\u{202f}942", "0.00592965", 696),
-                ("0.00000015", "14\u{202f}349", "0.00808210", 1000),
+                ("0.00000018", "32\u{202f}942.555", "0.00592965", 696),
+                ("0.00000015", "14\u{202f}349.666", "0.00808210", 1000),
             ]
         );
         assert_eq!(ask.share, 85);

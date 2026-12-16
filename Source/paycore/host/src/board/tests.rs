@@ -5,6 +5,7 @@ use fly_paycore_board_pipe::Category;
 use zeroize::Zeroizing;
 
 use crate::module_file::fixture;
+mod photos;
 
 fn success<T>(result: Result<T, HostFail>) -> TestResult<T> {
     result.map_err(|error| TestFailure::new(error.kind))
@@ -18,6 +19,7 @@ fn draft() -> Draft {
         price: None,
         location: None,
         tags: vec![],
+        photos: vec![],
     }
 }
 
@@ -34,6 +36,7 @@ fn view(id: &str, author: &str, time: u64) -> Listing {
         price: draft.price,
         location: draft.location,
         tags: draft.tags,
+        photos: draft.photos,
         created_at: time,
         expires_at: time.saturating_add(fly_paycore_board_pipe::LISTING_SECS),
         sold: false,
@@ -311,6 +314,62 @@ fn sealed_reply_cannot_leave_the_host_after_snapshot_write_failure() -> TestResu
     }, Response::Prepared { id:"f".repeat(64), envelope:"sealed".into() });
     assert!(board.queued.is_none());
     assert!(board.saved.favorites.get(&listing).checked()?.messages.is_empty());
+    Ok(())
+}
+
+#[test]
+fn local_bookmark_survives_restart_without_a_reply_or_a_key() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let id = "a".repeat(64);
+    let save = json!({"id":id, "enabled":true});
+    assert!(board.bookmark(&save).is_err());
+    board.feed.first_mut().checked()?.push(view(&id, &"b".repeat(64), now()));
+    success(board.bookmark(&save))?;
+    success(board.bookmark(&save))?;
+    assert!(board.activity.is_none());
+    let public = success(board.feed(&json!({"view":"public"})))?;
+    assert_eq!(public["listings"][0]["bookmarked"], true);
+    assert!(board.saved.favorites.is_empty());
+    drop(board);
+    let mut board = Service::new(&places, &secrets);
+    let rows = success(board.feed(&json!({"view":"bookmarks"})))?;
+    assert_eq!(rows["bookmarks"].as_array().checked()?.len(), 1);
+    assert_eq!(rows["bookmarks"][0]["id"], id);
+    assert_eq!(rows["bookmarks"][0]["bookmarked"], true);
+    assert_eq!(board.dialogs(0)["dialogs"], json!([]));
+    let (_, _, next) = success(board.peer_for(&id, None))?;
+    let mut saved = board.saved.clone();
+    let mut reply = next.checked()?;
+    reply.messages.push(Chat {
+        id: "d".repeat(64), kind: MessageKind::Text, text: "test".into(), incoming: true,
+        created_at: now(), delivery: None, retry_envelope: None, reviewed: false, unseen: true,
+    });
+    saved.favorites.insert(id.clone(), reply);
+    saved.own.insert("f".repeat(64), own(&"f".repeat(64), &"e".repeat(64), now())?);
+    success(board.store(saved))?;
+    success(board.bookmark(&json!({"id":id,"enabled":false})))?;
+    drop(board);
+    let mut board = Service::new(&places, &secrets);
+    assert!(board.saved.bookmarks.is_empty());
+    assert!(serde_json::to_value(&board.saved).checked()?.get("bookmarks").is_none());
+    let dialogs = success(board.feed(&json!({"view":"dialogs"})))?;
+    assert_eq!(dialogs["dialogs"].as_array().checked()?.len(), 1);
+    assert_eq!(dialogs["dialogs"][0]["unseen"], 1);
+    assert_eq!(board.saved.unseen(), 1);
+    assert_eq!(board.saved.favorites.get(&id).checked()?.messages.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn bookmark_fails_closed_when_the_file_cannot_be_saved() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let id = "b".repeat(64);
+    board.feed.first_mut().checked()?.push(view(&id, &"c".repeat(64), now()));
+    board.damaged = true;
+    assert!(board.bookmark(&json!({"id":id,"enabled":true})).is_err());
+    assert!(board.saved.bookmarks.is_empty());
     Ok(())
 }
 

@@ -145,10 +145,11 @@ async fn silent_and_refusing_relays_keep_a_bounded_retry() -> Result<(), Box<dyn
                 // The SDK can send a WebSocket ping before the first EVENT.
                 let Frame::Text(raw) = frame? else { continue };
                 let value: serde_json::Value = serde_json::from_str(&raw)?;
-                if value[0] != "EVENT" { continue; }
+                if value.get(0).and_then(serde_json::Value::as_str) != Some("EVENT") { continue; }
                 attempts.push(Instant::now());
                 if !refuse { break; }
-                let no = serde_json::json!(["OK", value[1]["id"], false, "error: try later"]);
+                let id = value.get(1).and_then(|v| v.get("id")).ok_or("missing event id")?;
+                let no = serde_json::json!(["OK", id, false, "error: try later"]);
                 ws.send(Frame::Text(no.to_string().into())).await?;
                 if attempts.len() == 2 { break; }
             }
@@ -165,8 +166,8 @@ async fn silent_and_refusing_relays_keep_a_bounded_retry() -> Result<(), Box<dyn
         assert_eq!(board.resend.len(), 1);
         let attempts = tokio::time::timeout(Duration::from_secs(4), server).await???;
         if refuse {
-            assert_eq!(attempts.len(), 2);
-            assert!(attempts[1].duration_since(attempts[0]) >= Duration::from_millis(1900));
+            let [first, second] = attempts.as_slice() else { return Err("expected two attempts".into()); };
+            assert!(second.duration_since(*first) >= Duration::from_millis(1900));
         } else { assert_eq!(attempts.len(), 1); }
     }
     Ok(())
@@ -176,7 +177,7 @@ fn draft() -> Draft {
     Draft {
         title: "Synthetic listing".into(), text: "Test text".into(), category: Category::Sell,
         price: Some("0.35".into()), location: Some("Берлин".into()),
-        tags: vec!["furniture".into()],
+        tags: vec!["furniture".into()], photos: Vec::new(),
     }
 }
 
@@ -185,6 +186,34 @@ fn read_listing(keys: &Keys, d: &str, created_at: u64, sold: bool) -> Result<Eve
         key:keys,identifier:d,coordinate:BOARD,draft:&draft(),locale:"ru",
         created_at,published_at:NOW,sold,
     }, &AtomicBool::new(false)).ok_or_else(err)
+}
+
+#[test]
+fn photos_keep_cover_and_disappear_on_withdrawal() -> Result<(), Box<dyn std::error::Error>> {
+    use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS};
+    let key = Keys::generate();
+    let mut ad = draft();
+    ad.tags = (0..5).map(|n| format!("item{n}")).collect();
+    ad.photos = (0..MAX_PHOTOS).rev().map(|i| Photo {
+        host: PHOTO_HOSTS[0].into(), sha256: format!("{i:064x}"),
+    }).collect();
+    let build = |d: &Draft, sold: bool| listing::build(listing::Publication {
+        key: &key, identifier: "gallery", coordinate: BOARD, draft: d, locale: "ru",
+        created_at: NOW, published_at: NOW, sold,
+    }, &AtomicBool::new(false));
+    let event = build(&ad, false).ok_or_else(err)?;
+    assert!(event.tags.len() > 16);
+    assert!(event.tags.len() <= usize::from(super::listing_tag_limit()));
+    let view = listing::read(&event, BOARD, NOW).ok_or_else(err)?;
+    assert_eq!(view.photos, ad.photos);
+    let sold = build(&ad, true).ok_or_else(err)?;
+    assert!(listing::read(&sold, BOARD, NOW).ok_or_else(err)?.photos.is_empty());
+    ad.category = Category::People;
+    assert!(build(&ad, false).is_none());
+    ad.category = Category::Sell;
+    ad.photos.push(Photo { host: PHOTO_HOSTS[1].into(), sha256: "ff".repeat(32) });
+    assert!(build(&ad, false).is_none());
+    Ok(())
 }
 
 #[test]
@@ -421,7 +450,7 @@ fn a_published_contact_carries_grinsight_and_its_own_tags() -> Result<(), Box<dy
     let key = Keys::generate();
     let person = Draft {
         title: "Anna".into(), text: "Synthetic person".into(), category: Category::People,
-        price: None, location: Some("Berlin".into()), tags: vec!["design".into(), "tea".into()],
+        price: None, location: Some("Berlin".into()), tags: vec!["design".into(), "tea".into()], photos: Vec::new(),
     };
     let event = listing::build(listing::Publication {
         key:&key,identifier:"person",coordinate:BOARD,draft:&person,locale:"en",

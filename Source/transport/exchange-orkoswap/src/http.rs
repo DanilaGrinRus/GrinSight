@@ -69,6 +69,11 @@ pub enum AccountCall<'a> {
     Balances {
         token: &'a Secret,
     },
+    DepositAddress {
+        token: &'a Secret,
+        asset: &'a str,
+        network: &'a str,
+    },
     Logout {
         token: &'a Secret,
     },
@@ -266,6 +271,17 @@ pub async fn account_request_to(
         }
         AccountCall::Balances { token } => {
             request_wire(stream, host, "GET", "/balances", Some(token), None, false).await
+        }
+        AccountCall::DepositAddress { token, asset, network } => {
+            if !fly_paycore_exchange_pipe::deposit_target(asset, network) {
+                return Err(Failure::Unsupported);
+            }
+            let path = if network.is_empty() {
+                format!("/deposit-address/{asset}")
+            } else {
+                format!("/deposit-address/{asset}?network={network}")
+            };
+            request_wire(stream, host, "GET", &path, Some(token), None, false).await
         }
         AccountCall::Logout { token } => {
             request_wire(stream, host, "POST", "/logout", Some(token), None, false).await

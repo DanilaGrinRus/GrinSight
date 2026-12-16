@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
 mod exchange_view;
+mod photos;
+pub(super) use photos::cover;
 mod view;
 
 use exchange_view::{listing_quote, market_name, safe_asset, safe_decimal, show_exchange, show_market, utc_time};
@@ -35,6 +37,7 @@ enum Refresh {
 struct State {
     status_pending: bool,
     feed_pending: bool,
+    feed_invalidated: bool,
     people_pending: bool,
     people_again: bool,
     feed_loaded_at: u64,
@@ -49,6 +52,8 @@ struct State {
     exchange_loaded_at: u64,
     refresh: Refresh,
     exchange_snapshot_at: u64,
+    next_snapshot: Option<std::time::Instant>,
+    next_book: Option<std::time::Instant>,
     markets: Vec<String>,
     market_details: BTreeMap<String, Value>,
     /// What no open order holds, by asset, as the exchange said last.
@@ -148,12 +153,18 @@ fn listing(value: &Value) -> Option<Listing> {
     let price = parse_amount(field(value, "price"))
         .ok()
         .map_or_else(String::new, amount);
+    let photos = value.get("photos").and_then(|v| serde_json::from_value::<Vec<fly_paycore_board_pipe::Photo>>(v.clone()).ok())
+        .filter(|v| fly_paycore_board_pipe::valid_photos(v)).unwrap_or_default();
     Some(Listing {
         id: id.into(),
         title: title.into(),
+        photos: photos.iter().map(fly_paycore_board_pipe::Photo::url).collect::<Vec<_>>().join(" ").into(),
+        photo_count: i32::try_from(photos.len()).unwrap_or_default(),
         description: description.into(),
         category: category(field(value, "category")).unwrap_or("").into(),
         price: price.into(),
+        created: value["created_at"].as_u64().unwrap_or_default().to_string().into(),
+        bookmarked: flag(value, "bookmarked"),
         place: place.into(),
         place_tag: place_tag.into(),
         search: search.into(),
@@ -257,6 +268,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         m.set_pending_action("".into());
         m.set_pending_id("".into());
     }
+    photos::status(&m, &reply, route);
     m.set_board_route(route.into());
     m.set_direct_allowed(flag(&reply, "direct_allowed"));
     m.set_board_direct_only(flag(&reply, "direct_only"));
@@ -301,10 +313,13 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     super::notices::publication(app);
     if !enabled {
         m.set_reply_notice("".into());
+        photos::clear(&m);
         m.set_external_count(-1);
         m.set_feed_people(0);
         m.set_feed(model(Vec::new()));
         m.set_personal(model(Vec::new()));
+        m.set_bookmarks(model(Vec::new()));
+        m.set_dialogs(model(Vec::new()));
         m.set_compose(false);
         m.invoke_close_thread();
     }
@@ -324,6 +339,7 @@ fn board_diag(diag: &Value) -> String {
             "feed" => tr("the feed", "ленту"),
             "inbox" => tr("replies", "отклики"),
             "edit" => tr("a publication", "публикацию"),
+            "photo" => tr("photos", "фотографии"),
             "reply" => tr("a reply", "ответ"),
             _ => tr("a request", "запрос"),
         };
@@ -513,25 +529,34 @@ fn load_feed(app: &App) {
         app,
         move || -> Result<Vec<Listing>, CallError> {
             if tab == 2 {
-                let mut mine = feed_pages(&c, false, "mine", "my_listings", 120)?;
-                mine.extend(feed_pages(&c, false, "favorites", "favorites", 100)?);
-                Ok(mine)
+                feed_pages(&c, false, "mine", "my_listings", 120)
+            } else if tab == 3 {
+                feed_pages(&c, false, "bookmarks", "bookmarks", 100)
+            } else if tab == 4 {
+                feed_pages(&c, false, "dialogs", "dialogs", 220)
             } else {
                 feed_pages(&c, others, "public", "listings", 500)
             }
         },
         move |app, reply| {
-            STATE.with_borrow_mut(|s| s.feed_pending = false);
+            let stale = STATE.with_borrow_mut(|s| {
+                s.feed_pending = false;
+                std::mem::take(&mut s.feed_invalidated)
+            });
             let m = app.global::<Marketplace>();
             if !m.get_board_enabled() {
                 return;
             }
-            if m.get_others() != others || m.get_tab() != tab {
+            if stale || m.get_others() != others || m.get_tab() != tab {
                 load_feed(app);
                 return;
             }
             if let Ok(items) = reply {
-                if tab == 2 {
+                if tab == 3 {
+                    m.set_bookmarks(model(items));
+                } else if tab == 4 {
+                    m.set_dialogs(model(items));
+                } else if tab == 2 {
                     m.set_personal(model(items));
                 } else {
                     let feed: Vec<_> = items.into_iter().filter(|row| !row.archived).collect();
@@ -904,11 +929,20 @@ pub(super) fn tick(app: &App) {
     }
     if STATE.with_borrow(|state| state.status_pending) { return; }
     STATE.with_borrow_mut(|state| state.status_pending = true);
+    // The address is private. Only request it while the sheet that asked
+    // for it is still visible, and stop polling for it after the first reply.
+    let m = app.global::<Marketplace>();
+    let query = if m.get_address_open() && m.get_address_value().is_empty() && !m.get_exchange_requesting() {
+        m.get_address_query().parse::<u64>().ok()
+    } else {
+        None
+    };
     spawn(
         app,
         move || {
             let board = c.call("host.board.status", json!({}), QUICK);
-            let exchange = c.call("host.exchange.status", json!({}), QUICK);
+            let params = query.map_or_else(|| json!({}), |q| json!({"deposit_query": q}));
+            let exchange = c.call("host.exchange.status", params, QUICK);
             (board, exchange)
         },
         |app, (board, exchange)| {
@@ -945,6 +979,7 @@ pub(super) fn tick(app: &App) {
             if thread_read_on_screen(app) {
                 load_thread(app, None);
             }
+            photos::auto_cover(app);
             let last = STATE.with_borrow(|state| state.exchange_loaded_at);
             let foreground = m.get_exchange_open();
             // 0.5.1: the price tile of the main page wants the snapshot too, once a minute
@@ -963,6 +998,7 @@ pub(super) fn clear(app: &App) {
     STATE.with_borrow_mut(|state| *state = State::default());
     reset_backup(app, false);
     let m = app.global::<Marketplace>();
+    photos::clear(&m);
     m.set_board_available(false);
     m.set_board_enabled(false);
     m.set_own_contact("".into());
@@ -986,6 +1022,8 @@ pub(super) fn clear(app: &App) {
     m.set_category("".into());
     m.set_feed(model(Vec::new()));
     m.set_personal(model(Vec::new()));
+    m.set_bookmarks(model(Vec::new()));
+    m.set_dialogs(model(Vec::new()));
     m.set_compose(false);
     m.set_pending_id("".into());
     m.set_pending_action("".into());
@@ -997,6 +1035,7 @@ pub(super) fn clear(app: &App) {
     m.set_exchange_error("".into());
     m.set_exchange_requesting(false);
     m.set_login_open(false);
+    m.set_register_open(false);
     show_exchange(app, &Value::Null);
 }
 
@@ -1046,6 +1085,26 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
             m.set_board_requesting(false);
             match reply {
                 Ok(reply) => {
+                    if method == "host.board.bookmark" || method == "host.board.hide" {
+                        // A previous page may still contain the pre-write flag.
+                        STATE.with_borrow_mut(|state| state.feed_invalidated = state.feed_pending);
+                        let updating = method == "host.board.bookmark";
+                        let enabled = flag(&reply, "bookmarked");
+                        let mut rows = m.get_feed().iter().collect::<Vec<_>>();
+                        if updating {
+                            for row in rows.iter_mut().filter(|r| r.id == admission) {
+                                row.bookmarked = enabled;
+                            }
+                        } else {
+                            rows.retain(|r| r.id != admission);
+                        }
+                        m.set_feed(model(rows));
+                        if !enabled {
+                            m.set_bookmarks(model(m.get_bookmarks().iter().filter(|r| r.id != admission).collect()));
+                        }
+                        load_feed(app);
+                        return;
+                    }
                     if method == "host.board.admit_thread" {
                         if m.get_thread_listing() == admission
                             && m.get_thread_id() == previous_thread
@@ -1181,6 +1240,8 @@ fn board_action(app: &App, action: &str, id: &str, confirmed: bool) {
         return;
     }
     let (method, params, publication) = match action {
+        "bookmark" => ("host.board.bookmark", json!({"id":id, "enabled":true}), false),
+        "unbookmark" => ("host.board.bookmark", json!({"id":id, "enabled":false}), false),
         "hide" => ("host.board.hide", json!({ "id": id }), false),
         "forget" if confirmed => ("host.board.forget", json!({"id":id, "confirmed":true}), false),
         "notifications" => (
@@ -1257,8 +1318,33 @@ fn tag_values(tags: &str) -> impl Iterator<Item = &str> {
     tags.split(',').map(str::trim).filter(|tag| !tag.is_empty())
 }
 
+// The counter and every display column consume this same ordered model.
+pub(super) fn wire_board_rows(m: &Marketplace<'_>) {
+    m.on_board_rows(|rows, search, place, category, people, others, saved, sort| {
+        let search = search.trim().to_lowercase();
+        let tag = location_tag(&place).unwrap_or_default();
+        let place = place.trim().to_lowercase();
+        let mut visible: Vec<_> = rows.iter().filter(|row| {
+            (saved || others == row.external)
+                && (people == (row.category == "people"))
+                && (people || category.is_empty() || row.category == category)
+                && (search.is_empty() || row.search.to_lowercase().contains(&search))
+                && (place.is_empty() || (!tag.is_empty() && row.place_tag == tag)
+                    || row.place.to_lowercase().contains(&place))
+        }).collect();
+        visible.sort_by_cached_key(|row| {
+            let price = if sort == 0 { Some(0) } else { parse_amount(&row.price).ok() };
+            let key = price.map(|n| if sort == 2 { u64::MAX - n } else { n });
+            (key.is_none(), key, std::cmp::Reverse(row.created.parse::<u64>().unwrap_or_default()))
+        });
+        model(visible)
+    });
+}
+
 pub(crate) fn wire_composer_helpers(app: &App) {
     let m = app.global::<Marketplace>();
+    wire_board_rows(&m);
+    m.on_valid_price(|price| parse_amount(price.trim()).is_ok_and(|v| v > 0));
     m.on_canonical_location(|place| location_tag(&place).unwrap_or_default().into());
     // 0.5.2: the listed places, in the language of the window, as one types
     m.on_place_suggestions(|language, typed| {
@@ -1388,6 +1474,23 @@ fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
 }
 
 impl State {
+    // The helper reserves a public polling slot before the HTTP request.
+    // Even a failed read uses it. Opening the terminal during the background
+    // interval must not turn a connection error into a rate limit on the account.
+    fn allow_public_read(&mut self, method: &str, foreground: bool, now: std::time::Instant) -> bool {
+        let next = match method {
+            "host.exchange.snapshot" => &mut self.next_snapshot,
+            "host.exchange.market" => &mut self.next_book,
+            _ => return true,
+        };
+        if next.is_some_and(|deadline| now < deadline) {
+            return false;
+        }
+        // Match the helper's 5s / 10s cadence, allowing for the local RPC hop.
+        *next = now.checked_add(std::time::Duration::from_millis(if foreground { 5250 } else { 10250 }));
+        true
+    }
+
     fn next_refresh(&mut self, chosen: &str, now: u64, foreground: bool) -> Refresh {
         // The transport throttles these two endpoints separately.
         let interval = if foreground { 5 } else { 10 };
@@ -1516,6 +1619,14 @@ fn exchange_shown(m: &Marketplace) -> bool {
 }
 
 fn exchange_call(app: &App, method: &'static str, params: Value, switched_off: bool) {
+    if matches!(method, "host.exchange.snapshot" | "host.exchange.market")
+        && (app.global::<Marketplace>().get_exchange_busy()
+            || !STATE.with_borrow_mut(|state| {
+                state.allow_public_read(method, flag(&params, "foreground"), std::time::Instant::now())
+            }))
+    {
+        return;
+    }
     exchange_work(app, move |c| c.call(method, params, QUICK), switched_off);
 }
 
@@ -1879,6 +1990,7 @@ pub(super) fn wire(app: &App) {
     let m = app.global::<Marketplace>();
     clear(app);
     wire_composer_helpers(app);
+    photos::wire(app);
     let weak = app.as_weak();
     m.on_configure(move |name, on, accepted| {
         if let Some(app) = weak.upgrade() {
@@ -1976,7 +2088,7 @@ pub(super) fn wire(app: &App) {
             }
             let Some(object) = params.as_object_mut() else { return m.set_board_error("invalid_listing".into()) };
             object.insert("publication_token".into(), Value::String(m.get_publication_token().to_string()));
-            board_call(&app, "host.board.publish", params, true);
+            photos::publish(&app, params);
         } else {
             m.set_board_error("invalid_listing".into());
         }
@@ -2083,6 +2195,24 @@ pub(super) fn wire(app: &App) {
 
 fn wire_exchange(app: &App) {
     let m = app.global::<Marketplace>();
+    let weak = app.as_weak();
+    m.on_request_address(move || {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let Some(app) = weak.upgrade() else { return };
+        let m = app.global::<Marketplace>();
+        if !m.get_address_open() || !m.get_signed_in() || !m.get_can_address()
+            || m.get_exchange_busy() || !m.get_address_query().is_empty() || client().is_none()
+        {
+            return;
+        }
+        let query = NEXT.fetch_add(1, Ordering::Relaxed);
+        m.set_address_failed(false);
+        m.set_address_query(query.to_string().into());
+        exchange_call(&app, "host.exchange.deposit_address", json!({
+            "query": query, "asset": m.get_address_asset().as_str(), "network": m.get_address_network().as_str(),
+        }), false);
+    });
     m.on_funding_all(|value| funding_all(&value));
     let weak_share = app.as_weak();
     m.on_funding_share(move |kind, typed| {

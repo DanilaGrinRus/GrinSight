@@ -74,11 +74,11 @@ def install_endpoint(host, server):
     path.mkdir(parents=True)
     (path / "fixture-port.txt").write_text(str(server.server_port), encoding="ascii")
 
-def await_status(host, predicate):
+def await_status(host, predicate, params=None):
     deadline = time.monotonic() + 100
     value = {}
     while time.monotonic() < deadline:
-        value = host.ok("host.exchange.status")
+        value = host.ok("host.exchange.status", params)
         if predicate(value):
             return value
         time.sleep(0.1)
@@ -100,6 +100,47 @@ def confirm_consent(host):
 def verify_history(host, group):
     entries = host.ok("paycore.history")[group]
     assert any(entry.get("service") == "OrkoSwap" for entry in entries), "exchange label is missing"
+
+def check_deposit_addresses(host, server):
+    """Only the requested address goes to the requesting view, never the general status."""
+    start = len(server.requests)
+    def lookup(query, asset, network=""):
+        host.ok("host.exchange.deposit_address", {"query": query, "asset": asset, "network": network})
+        status = await_status(host, lambda v: not v["busy"], {"deposit_query": query})
+        return status.get("deposit_result") or {}
+
+    first = lookup(1, "XMR")
+    assert first["query"] == 1 and first["asset"] == "XMR" and first["network"] == ""
+    assert first["address"] == "4" + "x" * 94 and first["minimum"] == "0.01"
+    for params in ({}, {"deposit_query": 2}):
+        assert first["address"] not in json.dumps(host.ok("host.exchange.status", params))
+
+    # BTC is paused. No request for an address or fallback to the last successful result.
+    assert not lookup(2, "BTC").get("address")
+    assert ("GET", "/deposit-address/BTC") not in server.requests[start:]
+    server.btc_paused = False
+    btc = lookup(3, "BTC")
+    assert btc["address"] == "bc1q" + "a" * 38 and btc["minimum"] == "0.0001"
+    wow = lookup(4, "WOW")
+    assert wow["address"] == "W" + "w" * 96 and wow["minimum"] == "1"
+    for query, (net, address, minimum) in enumerate((
+        ("polygon", "0x" + "a" * 40, "5"),
+        ("ethereum", "0x" + "b" * 40, "10"),
+        ("avalanche", "0x" + "c" * 40, "5"),
+        ("bsc", "0x" + "d" * 40, "5"),
+        ("solana", "s" * 44, "5"),
+        ("tron", "T" + "t" * 33, "20"),
+    ), start=5):
+        result = lookup(query, "USDT", net)
+        assert result["query"] == query and result["asset"] == "USDT" and result["network"] == net
+        assert result["address"] == address and result["minimum"] == minimum
+        assert server.requests[start:].count(("GET", f"/deposit-address/USDT?network={net}")) == 1
+    assert not (host.ok("host.exchange.status", {"deposit_query": 3}).get("deposit_result") or {}).get("address")
+    assert all(method == "GET" for method, _ in server.requests[start:])
+    host.ok("host.exchange.logout")
+    await_status(host, lambda v: not v["busy"] and not v["signed_in"])
+    assert result["address"] not in json.dumps(host.ok("host.exchange.status", {"deposit_query": query}))
+    print("PASS BTC, XMR, WOW, six USDT networks, paused BTC, scoped status and logout", flush=True)
 
 def run(args):
     root = args.test_dir
@@ -298,6 +339,7 @@ def run(args):
             assert server.requests.count(("POST", "/orders")) == 4
             print("PASS order survives lock, ambiguous account history stays pending, core cancellation resolves the deposit", flush=True)
             print("PASS wrong amount refused before signature, no token after lock without remember", flush=True)
+            check_deposit_addresses(owner, server)
         finally:
             owner.close()
             peer.close()

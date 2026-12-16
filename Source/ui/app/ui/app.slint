@@ -26,8 +26,8 @@ import { RenameWalletSheet } from "wallet-name.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
-import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, PeopleOffer, BoardPhotos, PostFields } from "marketplace.slint";
+import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeRegisterSheet, ExchangeExplanationSheet, FundingSheet, DepositAddressSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
 import { FoldHeading, ProblemsCard, Toggle, RelayRoute, RelayOptions, StartPanel, StartTabs, OptionRow, StorageWarning, StorageAccessSheet, LoginNetworkMode, LoginNetworkDescription, WalletRow, WalletChooser, WalletSwitchSheet, Login, OutputScanSheet } from "app-login.slint";
@@ -56,7 +56,7 @@ export { Activity, NoticeRow } from "activity.slint";
 export { StandardKeys }
 export { Commands, CommandHit, Welcome, Onboarding }
 export { OtherCoins, OtherCoinsError }
-export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft }
+export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, PostFields }
 export { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow }
 
 export component App inherits Window {
@@ -143,7 +143,7 @@ export component App inherits Window {
         root.op-detail = -1;
         root.storage-check-open = false;
         root.storage-checking = false;
-        if root.page != 1 { WalletGuideData.open = false; Marketplace.modules-open = false; }
+        if root.page != 1 { WalletGuideData.open = false; Marketplace.modules-open = false; Marketplace.close-address(); }
         if root.page != 1 && root.page != 4 { root.send-form-left(); }
         // 0.5.2B-ref: the first window opens once a wallet has been created or
         // restored (live.rs arms it), when that wallet is opened; after that it
@@ -681,6 +681,7 @@ export component App inherits Window {
         || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
         || (root.page == 1 && Marketplace.exchange-open && !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login)
         || (root.page == 1 && Marketplace.login-open && !Marketplace.signed-in)
+        || (root.page == 1 && Marketplace.address-open)
         || (root.page == 1 && !Marketplace.exchange-open && Marketplace.funding-form == 2);
     private property <bool> screens-open: Settings.screenshots-allowed && !root.secret-on-screen;
     // The system has said that the window is closed to screenshots. Until it
@@ -721,6 +722,7 @@ export component App inherits Window {
         root.send-to = (n == 1 && root.tor-on && root.tor-address && !Settings.by-hand) ? -2 : -1;
         root.sheet = n;
     }
+    callback dismiss-popup() -> bool;
     function back-pressed() -> bool {
         if root.private-screen { return true; }
         if ConnectionCheck.reviewing { ConnectionCheck.cancel-review(); return true; }
@@ -728,12 +730,15 @@ export component App inherits Window {
         if Help.open { Help.open = false; return true; }
         if root.incoming-open { root.incoming-open = false; return true; }
         if root.page == 1 && WalletGuideData.open { WalletGuideData.open = false; return true; }
-        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open { Marketplace.modules-open = false; return true; }
+        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && !Marketplace.exchange-dialog {
+            Marketplace.modules-open = false;
+            return true;
+        }
         if Settings.choose-language { Settings.choose-language = false; return true; }
         if root.remove-asking >= 0 { root.remove-asking = -1; return true; }
         if root.clear-asking >= 0 { root.clear-asking = -1; return true; }
         if root.menu-for >= 0 { root.menu-for = -1; return true; }
-        if root.back-exit-armed { return false; }
+        if root.back-exit-armed && !Marketplace.exchange-dialog { return false; }
         Back.claim = 0;
         Back.ask += 1;
         root.back-wait = 0;
@@ -813,6 +818,10 @@ export component App inherits Window {
                 root.cover(true);
                 return accept;
             }
+            // A menu owns the first Back/Escape. Do not also navigate underneath it.
+            if (event.text == Key.Back || event.text == Key.Escape) && root.dismiss-popup() {
+                return accept;
+            }
             if ConnectionCheck.reviewing {
                 if event.text == Key.Escape || event.text == Key.Back { ConnectionCheck.cancel-review(); return accept; }
                 return reject;
@@ -823,7 +832,7 @@ export component App inherits Window {
             // Desktop keys: Ctrl+S send, Ctrl+R receive, Esc closes what is open.
             if !Device.phone && root.page == 1 {
                 if event.text == Key.Escape {
-                    if Help.open || WalletGuideData.open || ConnectionCheck.center-open || root.sheet != 0 || Marketplace.modules-open || root.incoming-open
+                    if Help.open || WalletGuideData.open || ConnectionCheck.center-open || root.sheet != 0 || Marketplace.modules-open || Marketplace.exchange-dialog || root.incoming-open
                         || root.menu-for >= 0 || root.remove-asking >= 0 || root.clear-asking >= 0 {
                         return root.back-pressed() ? accept : reject;
                     }
@@ -2056,6 +2065,8 @@ export component App inherits Window {
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.signed-in && !Marketplace.exchange-open && Marketplace.funding-form != 0: FundingSheet { wallet: root.balance; }
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.explain-open: ExchangeExplanationSheet {}
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.login-open && !Marketplace.signed-in: ExchangeLoginSheet {}
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.register-open && !Marketplace.signed-in: ExchangeRegisterSheet {}
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.signed-in && Marketplace.address-open: DepositAddressSheet {}
         // with the modules in a window of their own, the board's sheets are there
         if root.page == 1 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.compose: BoardCompose {}
         if root.page == 1 && root.sheet == 0 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.detail-id != "" && Marketplace.thread-listing == "": BoardListingSheet {}
@@ -2114,6 +2125,7 @@ export component App inherits Window {
             leave => { Onboarding.open = false; Onboarding.tour = false; }
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.photo-panel != "": BoardPhotos {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             nostr-available: root.nostr-on;
             // 0.5.1: a topic of Help takes the owner to its place

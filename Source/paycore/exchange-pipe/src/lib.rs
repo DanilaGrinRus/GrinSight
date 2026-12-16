@@ -10,10 +10,12 @@
 )]
 
 mod amount;
+mod deposit;
 mod orders;
 mod trading;
 
 pub use amount::Amount;
+pub use deposit::{deposit_target, valid_deposit_address};
 pub use orders::{
     check_order_result, prepare_order, reconcile_order, reconcile_submitted_order, CancelCandidate, Fill, OrderFill,
     OrderIntent, OrderPage, OrderStatus, Precision, PrepareOrder, Recovery, Side, TradePage,
@@ -129,6 +131,11 @@ pub enum Request {
     },
     Logout,
     Balances,
+    /// Account-specific read only. GRIN continues to use the Slatepack flow.
+    DepositAddress {
+        asset: String,
+        network: String,
+    },
     Deposit {
         amount: Amount,
         slatepack: Secret,
@@ -284,6 +291,12 @@ pub enum Response {
         /// The part of each asset that no open order holds.
         #[serde(default)]
         available: BTreeMap<String, Amount>,
+    },
+    DepositAddress {
+        asset: String,
+        network: String,
+        address: String,
+        minimum: Amount,
     },
     OrderPlaced {
         placed: Placed,
