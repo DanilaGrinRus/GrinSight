@@ -340,12 +340,7 @@ impl Node {
             caveat: self.accept.caveat(),
             unselected: self.accept.note(),
             signs: self.accept.signs_note(),
-            unsent: self.outbox.trouble().map(|why| {
-                format!(
-                    "a transaction is not sent: {why}; tried again{}",
-                    if self.outbox.direct() { "" } else { ", never from this computer's address without your agreement" }
-                )
-            }),
+            unsent: self.outbox.trouble().map(|why| unsent_line(why, self.outbox.tor_trouble(), self.outbox.direct())),
         }
     }
 
@@ -433,6 +428,35 @@ mod payment_view_tests {
             assert!(matches!(after.level, Level::Unknown));
             assert!(guard_header_change(&shared, false).is_none());
             assert!(guard_header_change(&shared, true).is_some());
+        }
+    }
+}
+
+/// The words about a transaction that is not out. Only a failure of Tor is
+/// said with the words the window answers by asking about the direct way;
+/// a node's refusal or this program's own hold is said apart, because the
+/// direct way would not be taken for it.
+fn unsent_line(why: &str, tor: bool, direct: bool) -> String {
+    if !tor {
+        return format!("a transaction waits: {why}; tried again");
+    }
+    format!(
+        "a transaction is not sent: {why}; tried again{}",
+        if direct { "" } else { ", never from this computer's address without your agreement" }
+    )
+}
+
+#[cfg(test)]
+mod unsent_words {
+    use super::unsent_line;
+
+    #[test]
+    fn only_a_failure_of_tor_is_said_as_not_sent() {
+        assert!(unsent_line("no connection", true, false).starts_with("a transaction is not sent: no connection; tried again, never"));
+        assert_eq!(unsent_line("no connection", true, true), "a transaction is not sent: no connection; tried again");
+        for direct in [false, true] {
+            let held = unsent_line("the node would not take it", false, direct);
+            assert_eq!(held, "a transaction waits: the node would not take it; tried again");
         }
     }
 }

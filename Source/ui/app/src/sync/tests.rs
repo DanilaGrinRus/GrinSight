@@ -927,3 +927,17 @@ fn what_the_owner_switched_off_is_said_so() {
     let both = Facts { nostr_off: true, ..no_tor };
     assert!(tor_lines(&both, false).0 .0.contains("switched off"));
 }
+
+/// A payment a node refused or this program held back is said by the chain
+/// in other words than a failure of Tor: the Tor lamp stays as it is, the
+/// direct way is not offered, and the reason is still shown.
+#[test]
+fn a_payment_kept_by_another_cause_is_not_a_failure_of_tor() {
+    let mut f = at_tip();
+    f.chain.problem = "a transaction waits: the node would not take it; tried again; headers verified to 10 from a release starting point (5)".into();
+    assert_eq!(not_sent(&f), None);
+    assert_eq!(tor_doubt(&f), None);
+    assert!(!troubles(&f).iter().any(|t| t.kind == Kind::NotSent));
+    // it is the chain's own state, shown whole in the synchronisation block
+    assert!(chain_words(&f).iter().any(|line| line.contains("the node would not take it")), "{:?}", chain_words(&f));
+}

@@ -71,6 +71,9 @@ pub enum Way {
     },
 }
 
+/// Said when a sending had no node to try.
+const NOBODY: &str = "there is nobody to send it to";
+
 /// What kept a try through Tor from sending. Only [`Cause::Tor`] opens the
 /// direct way the user agreed to. The order is by how much a cause counts
 /// when the tries of one sending end differently.
@@ -113,6 +116,15 @@ impl Failed {
     /// One more try of the same sending ended so. A try this program held
     /// back outweighs a node's refusal, and that a failure of Tor: the
     /// direct way is for a sending in which nothing but Tor failed.
+    /// The end of a sending in which nothing was tried: there was no node
+    /// to try. Tor did not fail, so this does not open the direct way.
+    fn untried(self) -> Failed {
+        if self.cause == Cause::Tor && self.why == NOBODY {
+            return Failed::held(NOBODY);
+        }
+        self
+    }
+
     fn and(mut self, next: Failed) -> Failed {
         if next.cause >= self.cause {
             self = next;
@@ -454,7 +466,7 @@ fn api_outcome(answer: Result<Vec<u8>, String>, held: bool) -> Result<(), Failed
 
 fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Way, Failed> {
     setup.dial.check_enabled(&setup.off).map_err(Failed::tor)?;
-    let mut why = Failed::tor("there is nobody to send it to");
+    let mut why = Failed::tor(NOBODY);
     // the public nodes, by their API
     if let (Some(asker), Some(body)) = (setup.asker.clone(), push_body(&job.tx, job.fluff)) {
         // the user's own nodes, all of them, before the listed ones
@@ -529,7 +541,7 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Wa
             Err(e) => why = why.and(e),
         }
     }
-    Err(why)
+    Err(why.untried())
 }
 
 /// Hand `tx` as a stem transaction to the node behind `at`.
@@ -541,7 +553,8 @@ fn stem(setup: &Setup, conn: TcpStream, peer_addr: SocketAddr, tx: &Transaction,
     // this process listens nowhere; it says so
     let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
     let peer = Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(1), nowhere, PeerAddr(peer_addr), &setup.handshake, setup.adapter.clone())
-        .map_err(|_| Failed::tor("the node did not take the connection"))?;
+        // reached through Tor and refused: Tor did its part
+        .map_err(|_| Failed::node("the node did not take the connection"))?;
     let sent = stop.check().map_err(Failed::held).and_then(|()| {
         if !stop.allowed(&peer_addr) {
             return Err(Failed::held("this node has been retired"));
@@ -669,7 +682,10 @@ mod tests {
     #[test]
     fn one_try_held_back_makes_the_whole_sending_held_back() {
         let (tor, node, held) = (Failed::tor("no connection"), Failed::node("the node would not take it"), Failed::held(HELD));
-        let nobody = || Failed::tor("there is nobody to send it to");
+        let nobody = || Failed::tor(NOBODY);
+        assert_eq!(nobody().untried(), Failed::held(NOBODY));
+        assert_eq!(nobody().and(tor.clone()).untried(), tor);
+        assert_eq!(nobody().and(node.clone()).untried(), node);
         assert_eq!(nobody().and(tor.clone()).and(Failed::tor(TOR_DOWN)), Failed::tor(TOR_DOWN));
         assert_eq!(nobody().and(held.clone()).and(tor.clone()), held);
         assert_eq!(nobody().and(tor.clone()).and(held.clone()).and(node.clone()).and(tor.clone()), held);

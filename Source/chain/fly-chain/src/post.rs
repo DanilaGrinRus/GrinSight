@@ -342,6 +342,9 @@ pub struct Outbox {
     tor_off: bool,
     /// Why the last try through Tor failed, until one succeeds.
     trouble: Option<String>,
+    /// Whether that trouble was a failure of Tor, and not a node's refusal
+    /// or this program holding the transaction back.
+    trouble_tor: bool,
 }
 
 impl Outbox {
@@ -402,6 +405,12 @@ impl Outbox {
     /// Why a transaction is not out, in words, while it is not.
     pub fn trouble(&self) -> Option<&str> {
         self.trouble.as_deref().filter(|_| self.sent.iter().any(|sent| matches!(sent.route, Route::Tor { .. }) && sent.mined.is_none() && !sent.seen))
+    }
+
+    /// Whether the trouble said by [`trouble`](Self::trouble) is Tor's: only
+    /// then is the owner asked about the direct way.
+    pub fn tor_trouble(&self) -> bool {
+        self.trouble_tor && self.trouble().is_some()
     }
 
     /// Whether any transaction is kept track of that is not in a block.
@@ -577,6 +586,7 @@ impl Outbox {
                         return Some(todo);
                     }
                 }
+                self.trouble_tor = failed.cause == crate::send::Cause::Tor;
                 self.trouble = Some(failed.why);
                 None
             }
@@ -793,6 +803,7 @@ mod tests {
             assert!(matches!(out.sent[0].route, Route::Tor { busy: false, failed: Some(_), .. }), "{all} {one} {open}");
             assert!(!out.sent[0].deferred_direct);
             assert_eq!(out.trouble(), Some(crate::send::HELD));
+            assert!(!out.tor_trouble());
             assert!(out.announced().is_empty());
             assert!(out.tend(now + RETRY_AFTER - Duration::from_millis(1), &peers).is_empty());
             let (through_tor, direct) = two_hours(&mut out, &key, &held, now + RETRY_AFTER, &peers);
@@ -884,6 +895,7 @@ mod tests {
         let (mut out, key) = under_way(false, false, false, now);
         assert!(out.sent(&key, Err(down.clone()), now, &peers).is_none());
         assert_eq!(out.trouble(), Some(crate::send::TOR_DOWN));
+        assert!(out.tor_trouble());
         assert_eq!(two_hours(&mut out, &key, &down, now + RETRY_AFTER, &peers).1, 0);
     }
 
