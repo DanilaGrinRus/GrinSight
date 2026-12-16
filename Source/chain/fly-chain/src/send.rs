@@ -71,6 +71,59 @@ pub enum Way {
     },
 }
 
+/// What kept a try through Tor from sending. Only [`Cause::Tor`] opens the
+/// direct way the user agreed to. The order is by how much a cause counts
+/// when the tries of one sending end differently.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Cause {
+    /// Tor did not come up, or the node was not reached through it.
+    Tor,
+    /// The node was reached and would not take the transaction.
+    Node,
+    /// This program held the transaction back: its chain state does not
+    /// allow the sending now. Nothing is wrong with Tor.
+    Held,
+}
+
+/// A try through Tor that did not send.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failed {
+    /// What kept it.
+    pub cause: Cause,
+    /// In words, for the user.
+    pub why: String,
+}
+
+impl Failed {
+    /// Tor or the connection failed.
+    pub fn tor(why: impl Into<String>) -> Failed {
+        Failed { cause: Cause::Tor, why: why.into() }
+    }
+
+    /// The node would not take the transaction.
+    pub fn node(why: impl Into<String>) -> Failed {
+        Failed { cause: Cause::Node, why: why.into() }
+    }
+
+    /// This program held the transaction back.
+    pub fn held(why: impl Into<String>) -> Failed {
+        Failed { cause: Cause::Held, why: why.into() }
+    }
+
+    /// One more try of the same sending ended so. A try this program held
+    /// back outweighs a node's refusal, and that a failure of Tor: the
+    /// direct way is for a sending in which nothing but Tor failed.
+    fn and(mut self, next: Failed) -> Failed {
+        if next.cause >= self.cause {
+            self = next;
+        }
+        self
+    }
+}
+
+/// Said when this program holds a transaction back before the first byte.
+pub const HELD: &str = "transaction delivery is waiting for verified chain state";
+
 /// What the thread is asked to do.
 pub struct Job {
     /// The kernels of the transaction: how the answer finds it again.
@@ -314,7 +367,7 @@ impl Worker {
 
     fn start(
         events: SyncSender<Event>, process: Arc<AtomicBool>, origin: Arc<()>,
-        mut deliver: impl FnMut(&Job, &Arc<Stop>) -> Result<Way, String> + Send + 'static,
+        mut deliver: impl FnMut(&Job, &Arc<Stop>) -> Result<Way, Failed> + Send + 'static,
     ) -> Option<Self> {
         let (queue, jobs) = sync_channel::<Job>(QUEUE);
         let stop = Arc::new(Stop::new(process));
@@ -372,8 +425,8 @@ struct Gate {
 }
 
 impl Gate {
-    fn check(&self, stop:&Stop) -> io::Result<()> {
-        let refused = || io::Error::other("transaction delivery is waiting for verified chain state");
+    fn check(&self, stop:&Stop) -> Result<(), Failed> {
+        let refused = || Failed::held(HELD);
         if stop.stopped() { return Err(refused()); }
         let (reply, inbox) = sync_channel(1);
         self.events.try_send(Event::AuthorizePost { origin: self.origin.clone(), key: self.key.clone(), reply })
@@ -389,9 +442,19 @@ impl Gate {
     }
 }
 
-fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Way, String> {
-    setup.dial.check_enabled(&setup.off)?;
-    let mut why = "there is nobody to send it to".to_string();
+/// How a call to a node's API ended. `held`: this program's own check
+/// stopped it before the first byte; the caller of the API only says
+/// "no connection" then, which it was not.
+fn api_outcome(answer: Result<Vec<u8>, String>, held: bool) -> Result<(), Failed> {
+    if held {
+        return Err(Failed::held(HELD));
+    }
+    pushed(&answer.map_err(Failed::tor)?).map_err(Failed::node)
+}
+
+fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Way, Failed> {
+    setup.dial.check_enabled(&setup.off).map_err(Failed::tor)?;
+    let mut why = Failed::tor("there is nobody to send it to");
     // the public nodes, by their API
     if let (Some(asker), Some(body)) = (setup.asker.clone(), push_body(&job.tx, job.fluff)) {
         // the user's own nodes, all of them, before the listed ones
@@ -399,22 +462,23 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Wa
         let mut order = own.to_vec();
         order.extend(from_turn(listed, job.turn).into_iter().take(TRIES));
         for source in &order {
-            stop.check()?;
-            setup.dial.check_enabled(&setup.off)?;
+            stop.check().map_err(Failed::held)?;
+            // the owner's switch: with Tor off there is no other way than the direct one
+            setup.dial.check_enabled(&setup.off).map_err(Failed::tor)?;
             let route = match &setup.dial { Dial::Routed(route) => Some(route.clone()), _ => None };
             let at = match setup.dial {
                 Dial::Routed(_) => None,
                 _ => match setup.dial.open(&source.host, source.port, stop) {
                     Ok(at) => Some(at),
-                    Err(e) if e == TOR_DOWN => return Err(e),
+                    Err(e) if e == TOR_DOWN => return Err(why.and(Failed::tor(e))),
                     Err(e) => {
-                        why = e;
+                        why = why.and(Failed::tor(e));
                         continue;
                     }
                 },
             };
             let wait = if at.is_none() { REACH_WITHIN } else { CALL_WITHIN };
-            stop.check()?;
+            stop.check().map_err(Failed::held)?;
             let cancel = stop.clone();
             // the stream opened above serves one question, and only one
             let opened = Mutex::new(at);
@@ -427,22 +491,27 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Wa
                 };
                 Ok((cancel.track(socket)?, peer))
             });
-            let answer = request.call_guarded(source, &body, wait, || gate.check(stop).is_ok());
+            let held = std::cell::Cell::new(false);
+            let answer = request.call_guarded(source, &body, wait, || {
+                held.set(gate.check(stop).is_err());
+                !held.get()
+            });
             stop.clear_socket();
-            match answer.map_err(|e| e.to_string()).and_then(|answer| pushed(&answer)) {
+            match api_outcome(answer.map_err(|e| e.to_string()), held.get()) {
                 Ok(()) => {
                     return Ok(Way::Api {
                         host: source.host.clone(),
                     })
                 }
-                Err(e) => why = e,
+                Err(e) => why = why.and(e),
             }
         }
     }
     // the nodes of the network, by their own network code
     for to in stop.destinations(job) {
-        stop.check()?;
-        setup.dial.check_enabled(&setup.off)?;
+        stop.check().map_err(Failed::held)?;
+        // the owner's switch, as above
+        setup.dial.check_enabled(&setup.off).map_err(Failed::tor)?;
         let conn = match &setup.dial {
             Dial::Routed(route) => route.connect_cancellable(&to, REACH_WITHIN, Some(&|| stop.stopped())).map_err(|error| error.to_string()),
             _ => setup.dial.open(&to.ip().to_string(), to.port(), stop)
@@ -451,34 +520,34 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Wa
                     Ok(stream)
                 }),
         };
-        let result = conn.and_then(|conn| stop.track(conn).map_err(|e| e.to_string()))
+        let result = conn.and_then(|conn| stop.track(conn).map_err(|e| e.to_string())).map_err(Failed::tor)
             .and_then(|conn| stem(setup, conn, to, &job.tx, stop, gate));
         stop.clear_socket();
         match result {
             Ok(()) => return Ok(Way::Network { to }),
-            Err(e) if e == TOR_DOWN => return Err(e),
-            Err(e) => why = e,
+            Err(e) if e.why == TOR_DOWN => return Err(why.and(e)),
+            Err(e) => why = why.and(e),
         }
     }
     Err(why)
 }
 
 /// Hand `tx` as a stem transaction to the node behind `at`.
-fn stem(setup: &Setup, conn: TcpStream, peer_addr: SocketAddr, tx: &Transaction, stop: &Stop, gate:&Gate) -> Result<(), String> {
+fn stem(setup: &Setup, conn: TcpStream, peer_addr: SocketAddr, tx: &Transaction, stop: &Stop, gate:&Gate) -> Result<(), Failed> {
     {
-        conn.set_read_timeout(Some(CALL_WITHIN)).map_err(|e| e.to_string())?;
-        conn.set_write_timeout(Some(CALL_WITHIN)).map_err(|e| e.to_string())?;
+        conn.set_read_timeout(Some(CALL_WITHIN)).map_err(|e| Failed::tor(e.to_string()))?;
+        conn.set_write_timeout(Some(CALL_WITHIN)).map_err(|e| Failed::tor(e.to_string()))?;
     }
     // this process listens nowhere; it says so
     let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
     let peer = Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(1), nowhere, PeerAddr(peer_addr), &setup.handshake, setup.adapter.clone())
-        .map_err(|_| "the node did not take the connection".to_string())?;
-    let sent = stop.check().and_then(|()| {
+        .map_err(|_| Failed::tor("the node did not take the connection"))?;
+    let sent = stop.check().map_err(Failed::held).and_then(|()| {
         if !stop.allowed(&peer_addr) {
-            return Err("this node has been retired".into());
+            return Err(Failed::held("this node has been retired"));
         }
-        gate.check(stop).map_err(|e|e.to_string())?;
-        peer.send_stem_transaction(tx).map_err(|_| "the transaction could not be written".to_string())
+        gate.check(stop)?;
+        peer.send_stem_transaction(tx).map_err(|_| Failed::tor("the transaction could not be written"))
     });
     // The peer writes on a separate thread. Cancellation unparks this worker.
     let began = std::time::Instant::now();
@@ -517,7 +586,7 @@ mod tests {
             ready.send(()).unwrap();
             blocked.recv_timeout(Duration::from_secs(3)).unwrap();
             assert!(stop.destinations(job).next().is_none());
-            Err("retired".into())
+            Err(Failed::tor("retired"))
         }).unwrap();
         assert!(worker.enqueue(Job { nodes: vec![addr], ..job() }));
         wait.recv_timeout(Duration::from_secs(3)).unwrap();
@@ -549,15 +618,14 @@ mod tests {
         assert!(gate.check(&stop).is_err());
     }
 
-    // SECURITY PROBE (audit 16.12.2026): report-05 A1. The words Gate::check
-    // gives for each local reason: the main loop says "not at the tip", the
-    // event queue is full, the main loop stays silent, the reply is dropped.
-    // Prints them and how long each took; the caller (Outbox::sent) gets
-    // nothing but this text.
+    /// Whatever makes this program's own check stop a sending - the main
+    /// loop says the wallet is not at the verified tip, its queue is full,
+    /// it stays silent - the try ends as held back here, never as a
+    /// failure of Tor: the caller must not take the direct way for it.
     #[test]
-    fn sec_probe_gate_refusals_are_one_and_the_same_text() {
+    fn the_gate_reports_every_local_reason_as_held_back_not_as_a_tor_failure() {
         let stop = Stop::new(Arc::default());
-        let mut said = Vec::new();
+        let held = Err(Failed { cause: Cause::Held, why: HELD.to_string() });
         // the main loop answers "no": the wallet is not at the tip
         let (events, inbox) = sync_channel(1);
         let gate = Gate { events, origin: Arc::new(()), key: vec![[2; 33]] };
@@ -565,29 +633,48 @@ mod tests {
             s.spawn(move || {
                 if let Ok(Event::AuthorizePost { reply, .. }) = inbox.recv() { let _ = reply.send(false); }
             });
-            let began = std::time::Instant::now();
-            said.push(("main loop answered false", gate.check(&stop).map_err(|e| e.to_string()), began.elapsed()));
+            assert_eq!(gate.check(&stop), held, "the main loop answered false");
         });
         // the event queue is full: nothing reads it
         let (events, _inbox) = sync_channel(1);
         let gate = Gate { events: events.clone(), origin: Arc::new(()), key: vec![[2; 33]] };
         let (reply, _keep) = sync_channel(1);
         events.try_send(Event::AuthorizePost { origin: gate.origin.clone(), key: Vec::new(), reply }).ok().unwrap();
-        let began = std::time::Instant::now();
-        said.push(("event queue full", gate.check(&stop).map_err(|e| e.to_string()), began.elapsed()));
+        assert_eq!(gate.check(&stop), held, "the event queue is full");
         // the main loop holds the question and stays silent
         let (events, inbox) = sync_channel(1);
         let gate = Gate { events, origin: Arc::new(()), key: vec![[2; 33]] };
-        let began = std::time::Instant::now();
-        let silent = gate.check(&stop).map_err(|e| e.to_string());
-        said.push(("main loop silent", silent, began.elapsed()));
+        assert_eq!(gate.check(&stop), held, "the main loop is silent");
         drop(inbox);
-        for (why, result, took) in &said {
-            println!("PROBE gate [{why}] -> {result:?} after {} ms", took.as_millis());
-        }
-        let texts: std::collections::BTreeSet<_> = said.iter().filter_map(|(_, r, _)| r.clone().err()).collect();
-        println!("PROBE gate distinct error texts over {} local causes: {}", said.len(), texts.len());
-        println!("PROBE gate text equals TOR_DOWN: {}", texts.iter().any(|t| t == TOR_DOWN));
+        assert_ne!(HELD, TOR_DOWN);
+    }
+
+    /// A call to a node's API that this program's own check stopped is
+    /// held back, in its own words - not the "no connection" the API
+    /// caller makes of it. A node that answers but will not take the
+    /// transaction refused it. Everything else is the connection's.
+    #[test]
+    fn a_call_stopped_by_the_gate_is_not_a_lost_connection() {
+        let stopped = api_outcome(Err("no connection".to_string()), true);
+        assert_eq!(stopped, Err(Failed { cause: Cause::Held, why: HELD.to_string() }));
+        assert_eq!(api_outcome(Err("no connection".to_string()), false), Err(Failed::tor("no connection")));
+        let refused = api_outcome(Ok(br#"{"id":1,"jsonrpc":"2.0","result":{"Err":{"Internal":"tx pool: DuplicateCommitment"}}}"#.to_vec()), false);
+        assert_eq!(refused, Err(Failed::node(r#"the node would not take it: {"Internal":"tx pool: DuplicateCommitment"}"#)));
+        assert_eq!(api_outcome(Ok(br#"{"id":1,"jsonrpc":"2.0","result":{"Ok":null}}"#.to_vec()), false), Ok(()));
+    }
+
+    /// The tries of one sending may end differently. One that was held
+    /// back here decides, then a node's refusal; only a sending in which
+    /// nothing but Tor failed is a failure of Tor.
+    #[test]
+    fn one_try_held_back_makes_the_whole_sending_held_back() {
+        let (tor, node, held) = (Failed::tor("no connection"), Failed::node("the node would not take it"), Failed::held(HELD));
+        let nobody = || Failed::tor("there is nobody to send it to");
+        assert_eq!(nobody().and(tor.clone()).and(Failed::tor(TOR_DOWN)), Failed::tor(TOR_DOWN));
+        assert_eq!(nobody().and(held.clone()).and(tor.clone()), held);
+        assert_eq!(nobody().and(tor.clone()).and(held.clone()).and(node.clone()).and(tor.clone()), held);
+        assert_eq!(nobody().and(node.clone()).and(tor.clone()), node);
+        assert_eq!(nobody().and(tor.clone()).and(node.clone()).and(held.clone()), held);
     }
 
     #[test]
@@ -618,7 +705,7 @@ mod tests {
             started.send(()).unwrap();
             let read = socket.read(&mut [0]);
             assert!(matches!(read, Ok(0)) || read.is_err_and(|e| !matches!(e.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock)));
-            Err("closed".into())
+            Err(Failed::tor("closed"))
         }).unwrap();
         assert!(worker.enqueue(job()));
         let (_peer, _) = listener.accept().unwrap();

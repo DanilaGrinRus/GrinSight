@@ -232,6 +232,10 @@ struct Sent {
     direct: bool,
     /// An agreed fallback was held while the payment basis was unavailable.
     deferred_direct: bool,
+    /// The last try through Tor did not fail for Tor's sake: this program
+    /// held the transaction back, or the node would not take it. No
+    /// agreement sends it directly for that.
+    not_tor: bool,
 }
 
 impl Sent {
@@ -500,6 +504,7 @@ impl Outbox {
             mined: None,
             direct: false,
             deferred_direct: false,
+            not_tor: false,
         };
         let todo = sent.through_tor(false);
         self.sent.push(sent);
@@ -523,16 +528,18 @@ impl Outbox {
         };
         sent.direct = true;
         let todo = match sent.route {
-            Route::Tor { busy: false, failed: Some(_), .. } => sent.go_direct(now, peers, self.paused),
+            Route::Tor { busy: false, failed: Some(_), .. } if !sent.not_tor => sent.go_direct(now, peers, self.paused),
             _ => None,
         };
         (true, todo)
     }
 
     /// How a try through Tor for the transaction with these kernels went.
-    /// When it failed and the user agreed, the transaction goes out over
-    /// this program's own connections, `peers`, from then on.
-    pub fn sent(&mut self, key: &[[u8; 33]], result: Result<(), String>, now: Instant, peers: &[SocketAddr]) -> Option<Do> {
+    /// When Tor failed it and the user agreed, the transaction goes out
+    /// over this program's own connections, `peers`, from then on. A try
+    /// this program held back itself, or one a node refused, is no failure
+    /// of Tor: the transaction stays with Tor and is tried again.
+    pub fn sent(&mut self, key: &[[u8; 33]], result: Result<(), crate::send::Failed>, now: Instant, peers: &[SocketAddr]) -> Option<Do> {
         let direct = self.direct();
         let sent = self.sent.iter_mut().find(|sent| sent.excesses == key)?;
         let Route::Tor { tries, .. } = sent.route else {
@@ -542,6 +549,7 @@ impl Outbox {
             Ok(()) => {
                 sent.observation.sent(now);
                 sent.deferred_direct = false;
+                sent.not_tor = false;
                 self.trouble = None;
                 sent.route = Route::Tor {
                     busy: false,
@@ -554,19 +562,21 @@ impl Outbox {
                 }
                 None
             }
-            Err(why) => {
+            Err(failed) => {
                 sent.route = Route::Tor {
                     busy: false,
                     failed: Some(now),
                     tries,
                 };
-                // the direct way: agreed to for everything, or for this one (K192)
-                if direct || sent.direct {
+                sent.not_tor = failed.cause != crate::send::Cause::Tor;
+                // the direct way: agreed to for everything, or for this one (K192),
+                // and only for what Tor failed to send
+                if !sent.not_tor && (direct || sent.direct) {
                     if let Some(todo) = sent.go_direct(now, peers, self.paused) {
                         return Some(todo);
                     }
                 }
-                self.trouble = Some(why);
+                self.trouble = Some(failed.why);
                 None
             }
         }
@@ -699,7 +709,7 @@ mod tests {
             observation: Default::default(),
             tx: Transaction::empty(), excesses: vec![], stage: Stage::Stem { at: now },
             route: Route::Tor { busy: false, failed: None, tries: 1 },
-            seen: false, mined: None, direct: false, deferred_direct: false,
+            seen: false, mined: None, direct: false, deferred_direct: false, not_tor: false,
         });
         assert_eq!(out.propagation(), (1, 0));
         out.set_delivery_ready(false);
@@ -715,97 +725,192 @@ mod tests {
         assert_eq!(out.propagation(), (0, 0));
     }
 
-    // SECURITY PROBE (audit 16.12.2026): report-05 A1/A2/A3. Feeds Outbox::sent
-    // the exact error texts a try through Tor can end with while Tor itself
-    // works - the local gate refusal of send.rs Gate::check (P2P path), the
-    // same refusal as the API path words it ("no connection"), and a public
-    // node's refusal produced by the real send::pushed - and prints the
-    // route afterwards and what tend asks for. It asserts nothing about
-    // good or bad; it only shows the facts.
-    #[test]
-    fn sec_probe_tor_try_errors_and_the_direct_way() {
-        const GATE: &str = "transaction delivery is waiting for verified chain state";
-        let node_refused = crate::send::pushed(br#"{"id":1,"jsonrpc":"2.0","result":{"Err":{"Internal":"tx pool: DuplicateCommitment"}}}"#).unwrap_err();
-        println!("PROBE node refusal text from send::pushed: {node_refused:?}");
-        let peers: Vec<SocketAddr> = vec!["203.0.113.1:3414".parse().unwrap(), "203.0.113.2:3414".parse().unwrap()];
-        let key = vec![[7u8; 33]];
-        let name = |todo: &Do| match todo {
-            Do::Stem { to, .. } => format!("Stem(direct, to {to})"),
-            Do::Announce { to, .. } => format!("Announce(direct, to {} nodes)", to.len()),
-            Do::Send { fluff, .. } => format!("Send(through Tor, fluff={fluff})"),
-            Do::Ask { to, .. } => format!("Ask(direct, {to})"),
-        };
-        let names = |list: &[Do]| list.iter().map(name).collect::<Vec<_>>();
-        // (label, agreed for everything, agreed for this one, stage is Open, error)
-        let cases: [(&str, bool, bool, bool, &str); 8] = [
-            ("gate refusal, no consent, stem", false, false, false, GATE),
-            ("gate refusal, direct_post consent, stem", true, false, false, GATE),
-            ("gate refusal, K192 consent for this tx, stem", false, true, false, GATE),
-            ("gate refusal, direct_post consent, fluff retry", true, false, true, GATE),
-            ("gate refusal as worded on the API path, direct_post consent", true, false, false, "no connection"),
-            ("node refusal, no consent, fluff retry", false, false, true, &node_refused),
-            ("node refusal, direct_post consent, fluff retry", true, false, true, &node_refused),
-            ("node refusal, K192 consent, fluff retry", false, true, true, &node_refused),
-        ];
-        for (label, all, one, open, error) in cases {
-            let now = Instant::now();
-            let mut out = Outbox::new(all);
-            out.sent.push(Sent {
-                observation: Default::default(),
-                tx: Transaction::empty(), excesses: key.clone(),
-                stage: if open { Stage::Open { at: now, asked: None } } else { Stage::Stem { at: now } },
-                // a try through Tor is under way
-                route: Route::Tor { busy: true, failed: None, tries: 1 },
-                seen: false, mined: None, direct: one, deferred_direct: false,
-            });
-            let todo = out.sent(&key, Err(error.to_string()), now, &peers);
-            println!("PROBE [{label}] error={error:?}");
-            println!("PROBE [{label}] right after: route={:?} action={:?} trouble={:?}", out.sent[0].route, todo.as_ref().map(name), out.trouble());
-            // a later success report of a Tor try changes nothing once Direct
-            if out.sent[0].route == Route::Direct {
-                let late_ok = out.sent(&key, Ok(()), now + Duration::from_secs(1), &peers);
-                println!("PROBE [{label}] a later Ok from a Tor try: action={:?} route={:?}", late_ok.as_ref().map(name), out.sent[0].route);
-            }
-            let after_retry = names(&out.tend(now + RETRY_AFTER, &peers));
-            println!("PROBE [{label}] tend at +RETRY_AFTER ({RETRY_AFTER:?}): {after_retry:?} route={:?}", out.sent[0].route);
-            if after_retry.iter().any(|d| d.starts_with("Send")) {
-                let _ = out.sent(&key, Err(error.to_string()), now + RETRY_AFTER, &peers);
-            }
-            let mut through_tor = 0usize;
-            let mut direct = usize::from(todo.as_ref().is_some_and(|t| !matches!(t, Do::Send { .. })));
-            let mut at = now + RETRY_AFTER;
-            for _ in 0..240 {
-                at += Duration::from_secs(30);
-                let due = out.tend(at, &peers);
-                through_tor += due.iter().filter(|d| matches!(d, Do::Send { .. })).count();
-                direct += due.iter().filter(|d| !matches!(d, Do::Send { .. })).count();
-                // a try through Tor that tend started ends with the same error again
-                if due.iter().any(|d| matches!(d, Do::Send { .. })) {
-                    direct += out.sent(&key, Err(error.to_string()), at, &peers).iter().filter(|d| !matches!(d, Do::Send { .. })).count();
-                }
-            }
-            println!("PROBE [{label}] over the next 2 hours: tries through Tor={through_tor} direct actions={direct} final route={:?}", out.sent[0].route);
-        }
+    const HOUR: Duration = Duration::from_secs(3600);
 
-        // The basis of payment is unavailable when the failure is reported:
-        // the direct way is deferred and taken at once when it returns.
-        for (label, all) in [("paused, direct_post consent", true), ("paused, no consent", false)] {
+    fn two_peers() -> Vec<SocketAddr> {
+        vec!["203.0.113.1:3414".parse().unwrap(), "203.0.113.2:3414".parse().unwrap()]
+    }
+
+    /// One transaction a try through Tor is under way for. `all`: the
+    /// direct way is agreed to for everything; `one`: for this one (K192).
+    fn under_way(all: bool, one: bool, open: bool, now: Instant) -> (Outbox, Vec<[u8; 33]>) {
+        let key = vec![[7u8; 33]];
+        let mut out = Outbox::new(all);
+        out.sent.push(Sent {
+            observation: Default::default(),
+            tx: Transaction::empty(), excesses: key.clone(),
+            stage: if open { Stage::Open { at: now, asked: None } } else { Stage::Stem { at: now } },
+            route: Route::Tor { busy: true, failed: None, tries: 1 },
+            seen: false, mined: None, direct: one, deferred_direct: false, not_tor: false,
+        });
+        (out, key)
+    }
+
+    /// Every try through Tor that `tend` asks for from `from` on, for two
+    /// hours, ends with `failed`. How many tries through Tor were asked
+    /// for, and how many things were to be done over the program's own
+    /// connections.
+    fn two_hours(out: &mut Outbox, key: &[[u8; 33]], failed: &crate::send::Failed, from: Instant, peers: &[SocketAddr]) -> (usize, usize) {
+        let (mut through_tor, mut direct) = (0, 0);
+        let mut at = from;
+        while at < from + 2 * HOUR {
+            let due = out.tend(at, peers);
+            let tries = due.iter().filter(|todo| matches!(todo, Do::Send { .. })).count();
+            through_tor += tries;
+            direct += due.len() - tries;
+            if tries > 0 {
+                direct += out.sent(key, Err(failed.clone()), at, peers).iter().count();
+            }
+            at += RETRY_AFTER.min(Duration::from_secs(30));
+        }
+        (through_tor, direct)
+    }
+
+    /// This program's own check held the transaction back - the wallet is
+    /// not at the verified tip, the main loop did not answer. Tor did not
+    /// fail, so no agreement to the direct way sends it from this
+    /// computer's address: it stays with Tor, is tried again as usual, and
+    /// the reason is said.
+    #[test]
+    fn a_try_held_back_here_never_takes_the_direct_way() {
+        let held = crate::send::Failed::held(crate::send::HELD);
+        let peers = two_peers();
+        for (all, one, open) in [(true, false, false), (false, true, false), (true, false, true), (true, true, true), (false, false, false)] {
             let now = Instant::now();
-            let mut out = Outbox::new(all);
+            let (mut out, key) = under_way(all, one, open, now);
+            assert!(out.sent(&key, Err(held.clone()), now, &peers).is_none(), "{all} {one} {open}");
+            assert!(matches!(out.sent[0].route, Route::Tor { busy: false, failed: Some(_), .. }), "{all} {one} {open}");
+            assert!(!out.sent[0].deferred_direct);
+            assert_eq!(out.trouble(), Some(crate::send::HELD));
+            assert!(out.announced().is_empty());
+            assert!(out.tend(now + RETRY_AFTER - Duration::from_millis(1), &peers).is_empty());
+            let (through_tor, direct) = two_hours(&mut out, &key, &held, now + RETRY_AFTER, &peers);
+            assert!(through_tor >= 100, "tried again through Tor: {through_tor}");
+            assert_eq!(direct, 0, "{all} {one} {open}");
+            assert!(matches!(out.sent[0].route, Route::Tor { .. }));
+            assert_eq!(out.trouble(), Some(crate::send::HELD));
+        }
+    }
+
+    /// The same while the basis of payment is unavailable: nothing is put
+    /// off for the direct way, and when the basis is back the transaction
+    /// waits for its next try through Tor.
+    #[test]
+    fn a_try_held_back_here_while_paused_defers_no_direct_sending() {
+        let held = crate::send::Failed::held(crate::send::HELD);
+        let peers = two_peers();
+        for (all, one) in [(true, false), (false, true)] {
+            let now = Instant::now();
+            let (mut out, key) = under_way(all, one, false, now);
+            out.set_delivery_ready(false);
+            assert!(out.sent(&key, Err(held.clone()), now, &peers).is_none());
+            assert!(!out.sent[0].deferred_direct, "{all} {one}");
+            out.set_delivery_ready(true);
+            assert!(out.tend(now + Duration::from_millis(1), &peers).is_empty(), "{all} {one}");
+            assert!(matches!(out.sent[0].route, Route::Tor { .. }));
+            let (through_tor, direct) = two_hours(&mut out, &key, &held, now + RETRY_AFTER, &peers);
+            assert!(through_tor >= 100);
+            assert_eq!(direct, 0, "{all} {one}");
+            assert!(matches!(out.sent[0].route, Route::Tor { .. }));
+        }
+    }
+
+    /// A node that was reached through Tor and would not take the
+    /// transaction: Tor works. What the node refused is not announced
+    /// from this computer's address, whatever was agreed.
+    #[test]
+    fn a_transaction_a_node_refused_never_takes_the_direct_way() {
+        let words = crate::send::pushed(br#"{"id":1,"jsonrpc":"2.0","result":{"Err":{"Internal":"tx pool: DuplicateCommitment"}}}"#).unwrap_err();
+        let refused = crate::send::Failed::node(words.clone());
+        let peers = two_peers();
+        for (all, one, open) in [(true, false, true), (false, true, true), (true, false, false)] {
+            for paused in [false, true] {
+                let now = Instant::now();
+                let (mut out, key) = under_way(all, one, open, now);
+                out.set_delivery_ready(!paused);
+                assert!(out.sent(&key, Err(refused.clone()), now, &peers).is_none(), "{all} {one} {open}");
+                assert!(!out.sent[0].deferred_direct);
+                out.set_delivery_ready(true);
+                assert!(matches!(out.sent[0].route, Route::Tor { busy: false, failed: Some(_), .. }));
+                assert_eq!(out.trouble(), Some(words.as_str()));
+                assert!(out.tend(now + Duration::from_millis(1), &peers).is_empty());
+                let (through_tor, direct) = two_hours(&mut out, &key, &refused, now + RETRY_AFTER, &peers);
+                assert!(through_tor >= 100);
+                assert_eq!(direct, 0, "{all} {one} {open} {paused}");
+                assert!(matches!(out.sent[0].route, Route::Tor { .. }));
+                assert!(out.announced().is_empty());
+            }
+        }
+    }
+
+    /// Tor itself failed, and the user agreed: the direct way, as ever -
+    /// at once, or as soon as the basis of payment is back.
+    #[test]
+    fn a_failure_of_tor_takes_the_direct_way_that_was_agreed_to() {
+        let down = crate::send::Failed::tor(crate::send::TOR_DOWN);
+        let peers = two_peers();
+        for (all, one) in [(true, false), (false, true)] {
+            let now = Instant::now();
+            let (mut out, key) = under_way(all, one, false, now);
+            assert!(matches!(out.sent(&key, Err(down.clone()), now, &peers), Some(Do::Stem { .. })), "{all} {one}");
+            assert_eq!(out.sent[0].route, Route::Direct);
+            assert_eq!(out.trouble(), None);
+            let (mut out, key) = under_way(all, one, true, now);
+            assert!(matches!(out.sent(&key, Err(down.clone()), now, &peers), Some(Do::Announce { .. })), "{all} {one}");
+            assert_eq!(out.sent[0].route, Route::Direct);
+            // put off while the basis of payment is unavailable
+            let (mut out, key) = under_way(all, one, false, now);
+            out.set_delivery_ready(false);
+            assert!(out.sent(&key, Err(down.clone()), now, &peers).is_none());
+            assert!(out.sent[0].deferred_direct);
+            out.set_delivery_ready(true);
+            let due = out.tend(now + Duration::from_millis(1), &peers);
+            assert!(matches!(&due[..], [Do::Stem { .. }]), "{due:?}");
+            assert_eq!(out.sent[0].route, Route::Direct);
+        }
+        // without the agreement nothing goes directly
+        let now = Instant::now();
+        let (mut out, key) = under_way(false, false, false, now);
+        assert!(out.sent(&key, Err(down.clone()), now, &peers).is_none());
+        assert_eq!(out.trouble(), Some(crate::send::TOR_DOWN));
+        assert_eq!(two_hours(&mut out, &key, &down, now + RETRY_AFTER, &peers).1, 0);
+    }
+
+    /// K192 given after a try ended: the transaction goes directly at once
+    /// only if it was Tor that failed. After a try this program held back
+    /// the agreement waits for a failure of Tor.
+    #[test]
+    fn an_agreement_given_after_a_try_held_back_here_waits_for_a_failure_of_tor() {
+        use grin_core::core::transaction::TxKernel;
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::AutomatedTesting);
+        let tx = Transaction::empty().with_kernel(TxKernel::empty());
+        let bytes = ser::ser_vec(&tx, ProtocolVersion::local()).unwrap();
+        let peers = two_peers();
+        let now = Instant::now();
+        let waiting = |failed: crate::send::Failed| {
+            let mut out = Outbox::new(false);
             out.sent.push(Sent {
                 observation: Default::default(),
-                tx: Transaction::empty(), excesses: key.clone(), stage: Stage::Stem { at: now },
+                excesses: excesses(&tx), tx: tx.clone(), stage: Stage::Stem { at: now },
                 route: Route::Tor { busy: true, failed: None, tries: 1 },
-                seen: false, mined: None, direct: false, deferred_direct: false,
+                seen: false, mined: None, direct: false, deferred_direct: false, not_tor: false,
             });
-            out.set_delivery_ready(false);
-            let todo = out.sent(&key, Err(GATE.to_string()), now, &peers);
-            println!("PROBE [{label}] while paused: route={:?} action={:?} deferred_direct={}", out.sent[0].route, todo.as_ref().map(name), out.sent[0].deferred_direct);
-            out.set_delivery_ready(true);
-            // one millisecond later: far before RETRY_AFTER
-            let due = names(&out.tend(now + Duration::from_millis(1), &peers));
-            println!("PROBE [{label}] first tend after the basis returned (+1 ms, RETRY_AFTER={RETRY_AFTER:?}): {due:?} route={:?}", out.sent[0].route);
-        }
+            assert!(out.sent(&excesses(&tx), Err(failed), now, &peers).is_none());
+            out
+        };
+        let mut out = waiting(crate::send::Failed::held(crate::send::HELD));
+        assert!(matches!(out.agree_direct(&bytes, now, &peers), (true, None)));
+        assert!(matches!(out.sent[0].route, Route::Tor { .. }));
+        let due = out.tend(now + RETRY_AFTER, &peers);
+        assert!(matches!(&due[..], [Do::Send { .. }]), "{due:?}");
+        // that try fails for Tor's sake: now it goes
+        let todo = out.sent(&excesses(&tx), Err(crate::send::Failed::tor(crate::send::TOR_DOWN)), now + RETRY_AFTER, &peers);
+        assert!(matches!(todo, Some(Do::Stem { .. })));
+        let mut out = waiting(crate::send::Failed::node("the node would not take it"));
+        assert!(matches!(out.agree_direct(&bytes, now, &peers), (true, None)));
+        let mut out = waiting(crate::send::Failed::tor(crate::send::TOR_DOWN));
+        assert!(matches!(out.agree_direct(&bytes, now, &peers), (true, Some(Do::Stem { .. }))));
+        assert_eq!(out.sent[0].route, Route::Direct);
     }
 
     /// The trail of blocks looked at: the newest is where to go on from;
