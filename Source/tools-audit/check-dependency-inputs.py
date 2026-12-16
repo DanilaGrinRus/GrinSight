@@ -28,7 +28,7 @@ def inventory():
         if mode not in (b"100644", b"100755") or stage != b"0":
             raise ValueError(f"Not a regular, resolved file: {path}")
         paths.append((path, mode, oid))
-    git("diff", "--exit-code", "--quiet", "--", "Source/**/Cargo.lock", "Source/**/vendor/**")
+    git("diff", "--exit-code", "--quiet", "--", "Source/**/Cargo.lock", "Source/vendor", "Source/**/vendor/**")
     payload = git("cat-file", "--batch", data=b"".join(oid + b"\n" for _, _, oid in paths))
     pos = 0
     locks, vendors, checksums = {}, {}, {}
