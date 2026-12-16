@@ -15,13 +15,57 @@
   select(0);
   if (typeof viewer.showModal !== 'function') return;
   let active, origin;
+  const audio = ru ? 'ru' : 'en';
+  const languages = {ru:'Русский', en:'English', zh:'简体中文', ja:'日本語', ko:'한국어', de:'Deutsch', fr:'Français'};
+  const captionLabel = ru ? 'Субтитры' : 'Subtitles';
+  const preference = 'grinsight.stories.subtitles';
+  let choice = 'off';
+  try {
+    const saved = localStorage.getItem(preference) || localStorage.getItem('grinsight.lesson.subtitles');
+    if (saved && Object.hasOwn(languages,saved)) choice = saved;
+  } catch {}
+  function makePicker(compact) {
+    const label = document.createElement('label');
+    label.className = 'film-cc';
+    const caption = document.createElement('span');
+    caption.textContent = compact ? 'CC' : captionLabel;
+    const picker = document.createElement('select');
+    picker.setAttribute('aria-label',captionLabel);
+    picker.add(new Option(ru ? 'Выкл.' : 'Off','off'));
+    for (const [code,name] of Object.entries(languages)) {
+      const option = new Option(name,code);
+      option.lang = code;
+      picker.add(option);
+    }
+    picker.value = choice;
+    picker.onchange = () => {
+      remember(picker.value);
+      if (active) applyCaptions(active);
+    };
+    label.append(caption,picker);
+    return label;
+  }
+  function remember(value) {
+    choice = value;
+    for (const picker of document.querySelectorAll('.film-cc select')) picker.value = value;
+    try { localStorage.setItem(preference,value); } catch {}
+  }
+  function applyCaptions(player) {
+    const message = box.querySelector('.film-alert');
+    if (message) message.hidden = true;
+    for (const track of player.querySelectorAll('track')) {
+      track.track.mode = track.srclang === choice ? 'showing' : 'disabled';
+    }
+  }
+  section.querySelector('.story-intro .btn').after(makePicker(false));
   const cleanup = () => {
     if (!active) return;
-    active.pause();
-    active.removeAttribute('src');
-    active.replaceChildren();
-    active.load();
+    const old = active;
     active = undefined;
+    old.pause();
+    old.removeAttribute('src');
+    old.replaceChildren();
+    old.load();
   };
   viewer.addEventListener('close', () => {
     if (!viewer.classList.contains('film-modal')) return;
@@ -35,21 +79,36 @@
     document.querySelectorAll('video').forEach(v => v.pause());
     const title = document.createElement('div');
     title.className = 'film-title';
-    title.textContent = anchor.dataset.title;
+    const name = document.createElement('span');
+    name.textContent = name.title = anchor.dataset.title;
+    title.append(name,makePicker(true));
     const player = document.createElement('video');
     active = player;
     player.className = 'story-player';
-    player.setAttribute('aria-label', title.textContent);
+    player.setAttribute('aria-label', anchor.dataset.title);
     player.controls = player.playsInline = true;
     player.preload = 'none';
     player.poster = anchor.dataset.poster;
     player.src = anchor.href;
-    const captions = document.createElement('track');
-    captions.kind = 'subtitles';
-    captions.srclang = ru ? 'ru' : 'en';
-    captions.label = ru ? 'Русский' : 'English';
-    captions.src = anchor.dataset.track;
-    player.append(captions);
+    const alert = document.createElement('div');
+    alert.className = 'film-alert';
+    alert.setAttribute('role','status');
+    alert.hidden = true;
+    for (const [code,label] of Object.entries(languages)) {
+      const captions = document.createElement('track');
+      captions.kind = 'subtitles';
+      captions.srclang = code;
+      captions.label = label;
+      captions.default = code === choice;
+      captions.src = code === audio ? anchor.dataset.track :
+        anchor.dataset.track.replace(/\.vtt$/, '.' + code + '.vtt');
+      captions.onerror = () => {
+        if (active !== player || choice !== code) return;
+        alert.textContent = ru ? 'Не удалось загрузить субтитры' : 'Subtitles could not be loaded';
+        alert.hidden = false;
+      };
+      player.append(captions);
+    }
     const bar = document.createElement('div');
     bar.className = 'film-bar';
     const file = document.createElement('a');
@@ -66,7 +125,24 @@
       button.onclick = () => play(next);
       bar.append(button);
     }
-    box.replaceChildren(title, player, bar);
+    box.replaceChildren(title, player, bar, alert);
+    applyCaptions(player);
+    // Some browsers pick the system language while loading the new source.
+    let ready = false;
+    player.addEventListener('loadedmetadata', () => {
+      if (active !== player) return;
+      applyCaptions(player);
+      ready = true;
+    }, {once:true});
+    player.textTracks.addEventListener('change', () => {
+      if (active !== player || !ready) return;
+      const visible = [...player.textTracks].find(t => t.kind === 'subtitles' && t.mode === 'showing');
+      const value = visible ? visible.language : 'off';
+      if (value !== choice) {
+        alert.hidden = true;
+        remember(value);
+      }
+    });
     viewer.classList.add('film-modal');
     if (!viewer.open) viewer.showModal();
     else viewer.querySelector('.dismiss').focus({preventScroll:true});
