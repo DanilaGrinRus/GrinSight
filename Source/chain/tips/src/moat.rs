@@ -8,10 +8,10 @@
 //! `bridges.torproject.org` itself, checked against the compiled-in
 //! authorities, whatever carries it.
 use rustls::pki_types::ServerName;
-use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
-use std::io::{Read, Write};
+use crate::tls::Cut;
+use rustls::{ClientConnection, StreamOwned};
+use std::io::Write;
 use std::net::TcpStream;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The service's host, for TLS and HTTP.
@@ -59,25 +59,13 @@ pub struct Bridges {
     pub country: Option<String>,
 }
 
-fn config() -> Result<Arc<ClientConfig>, MoatError> {
-    let mut roots = RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let config = ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|_| MoatError::Connect)?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    Ok(Arc::new(config))
-}
-
 /// One request to the service over `socket`: `path` under `/moat`, with the
 /// JSON `body`; the body of a 200 answer.
 fn post(socket: TcpStream, path: &str, body: &str, deadline: Instant) -> Result<Vec<u8>, MoatError> {
     let socket = crate::deadline::Socket(socket, deadline);
     let failure = |error| if crate::deadline::late(&error) { MoatError::Late } else { MoatError::Connect };
     let name = ServerName::try_from(HOST).map_err(|_| MoatError::Connect)?;
-    let connection = ClientConnection::new(config()?, name).map_err(|_| MoatError::Connect)?;
+    let connection = ClientConnection::new(crate::tls::plain().ok_or(MoatError::Connect)?, name).map_err(|_| MoatError::Connect)?;
     let mut tls = StreamOwned::new(connection, socket);
     // HTTP/1.0: the answer ends with the connection, never in chunks
     let request = format!(
@@ -86,29 +74,15 @@ fn post(socket: TcpStream, path: &str, body: &str, deadline: Instant) -> Result<
     );
     tls.write_all(request.as_bytes()).map_err(failure)?;
     tls.flush().map_err(failure)?;
-    let mut answer = Vec::new();
-    let mut chunk = [0u8; 8192];
-    loop {
-        if Instant::now() >= deadline { return Err(MoatError::Late); }
-        match tls.read(&mut chunk) {
-            Ok(0) => break,
-            Ok(n) => {
-                answer.extend_from_slice(chunk.get(..n).unwrap_or_default());
-                if answer.len() > MOST {
-                    return Err(MoatError::Answer);
-                }
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
-            Err(e) => return Err(failure(e)),
-        }
-    }
-    let end = answer.windows(4).position(|w| w == b"\r\n\r\n").ok_or(MoatError::Answer)?;
-    let head = std::str::from_utf8(answer.get(..end).ok_or(MoatError::Answer)?).map_err(|_| MoatError::Answer)?;
-    let status = head.split_whitespace().nth(1).ok_or(MoatError::Answer)?;
-    if status != "200" {
+    let (status, body) = crate::tls::to_close(&mut tls, MOST, deadline).map_err(|cut| match cut {
+        Cut::Late => MoatError::Late,
+        Cut::Stream(error) => failure(error),
+        Cut::Long | Cut::Shape => MoatError::Answer,
+    })?;
+    if status.as_deref() != Some("200") {
         return Err(MoatError::Answer);
     }
-    Ok(answer.get(end.saturating_add(4)..).unwrap_or_default().to_vec())
+    Ok(body)
 }
 
 /// The WebTunnel lines and the country of an answer of the service.

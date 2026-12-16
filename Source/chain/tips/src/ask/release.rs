@@ -91,12 +91,17 @@ fn tag(bytes: &[u8]) -> Option<&str> {
         .strip_prefix("https://github.com")
         .unwrap_or(location);
     let version = path.strip_prefix(TAG_PATH)?;
-    (version.len() <= 32
+    version_ok(version).then_some(version)
+}
+
+/// Whether `version` is written as a release number: at most 32 digits,
+/// capital letters and dots, and not empty.
+fn version_ok(version: &str) -> bool {
+    version.len() <= 32
         && !version.is_empty()
         && version
             .bytes()
-            .all(|b| b.is_ascii_digit() || b.is_ascii_uppercase() || b == b'.'))
-    .then_some(version)
+            .all(|b| b.is_ascii_digit() || b.is_ascii_uppercase() || b == b'.')
 }
 
 #[cfg(test)]
