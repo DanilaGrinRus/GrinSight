@@ -1,5 +1,5 @@
 import { Theme, Device, Find, Settings } from "theme.slint";
-import { ConnectionCheck } from "connection-state.slint";
+import { ConnectionCheck, RouteChange } from "connection-state.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Ask, Btn, BtnKind, Card, Icon, Choice, CountBadge, FilterChip, FilterChips, Icons, IconBtn, Segment, Segmented, ToggleChip } from "parts.slint";
 import { Field, Sheet, TextBox } from "flows.slint";
@@ -357,17 +357,27 @@ export global Marketplace {
     in-out property <string> exchange-retry;
     in-out property <[ExchangeLine]> exchange-review;
 
-    callback configure(string, bool);
+    callback configure(string, bool, bool);
     // Bind the advertised route to this click, including in the detached window.
     out property <bool> board-enable-direct: !ConnectionCheck.pending && ConnectionCheck.board-wants-direct;
     out property <bool> exchange-enable-direct: !ConnectionCheck.pending && ConnectionCheck.exchange-wants-direct;
     out property <bool> board-direct-selected: ConnectionCheck.board-wants-direct || (!ConnectionCheck.board-forced-tor && root.board-direct-only);
     out property <bool> exchange-direct-selected: ConnectionCheck.exchange-wants-direct || (!ConnectionCheck.exchange-forced-tor && root.exchange-direct-only);
     public function set-board(on: bool) {
-        root.configure(on && root.board-enable-direct ? "board-enable-direct" : "board", on);
+        if on { ConnectionCheck.review(root.board-enable-direct ? RouteChange.enable-board-direct : RouteChange.enable-board); }
+        else { root.configure("board", false, false); }
     }
     public function set-exchange(on: bool) {
-        root.configure(on && root.exchange-enable-direct ? "exchange-enable-direct" : "exchange", on);
+        if on { ConnectionCheck.review(root.exchange-enable-direct ? RouteChange.enable-exchange-direct : RouteChange.enable-exchange); }
+        else { root.configure("exchange", false, false); }
+    }
+    public function allow-board(on: bool) {
+        if on { ConnectionCheck.review(RouteChange.allow-board); }
+        else { root.configure("direct", false, false); }
+    }
+    public function allow-exchange(on: bool) {
+        if on { ConnectionCheck.review(RouteChange.allow-exchange); }
+        else { root.configure("exchange-direct", false, false); }
     }
     callback reload-board();
     // 0.5.3: read the listings from the relays now, not at the next poll
@@ -1333,9 +1343,9 @@ export component BoardPanel inherits Card {
                 enabled: !Marketplace.board-busy;
                 clicked => {
                     if ConnectionCheck.uses-tor && Marketplace.direct-allowed {
-                        ConnectionCheck.set-module-route(5, false);
+                        ConnectionCheck.choose-module(5, false);
                     } else {
-                        Marketplace.configure("direct", !Marketplace.direct-allowed);
+                        Marketplace.allow-board(!Marketplace.direct-allowed);
                     }
                 }
             }
@@ -1593,6 +1603,73 @@ export component BoardListingSheet inherits Sheet {
     close => { Marketplace.detail-id = ""; }
     for row in Marketplace.personal: VerticalLayout {
         if row.id == Marketplace.detail-id: ListingCard { listing: row; personal: true; }
+    }
+}
+
+// The acknowledgement belongs to this window and this route revision.
+export component RouteConfirmation inherits Sheet {
+    private property <RouteChange> action: ConnectionCheck.request;
+    private property <bool> enable-board: root.action == RouteChange.enable-board || root.action == RouteChange.enable-board-direct;
+    private property <bool> enable-exchange: root.action == RouteChange.enable-exchange || root.action == RouteChange.enable-exchange-direct;
+    private property <bool> board: root.enable-board || root.action == RouteChange.board-route || root.action == RouteChange.allow-board;
+    private property <bool> exchange: root.enable-exchange || root.action == RouteChange.exchange-route || root.action == RouteChange.allow-exchange;
+    private property <bool> address: root.action == RouteChange.address;
+    private property <bool> custom: root.action == RouteChange.custom;
+    title: root.enable-board ? @tr("Enable classifieds")
+        : root.enable-exchange ? @tr("Enable exchange via OrkoSwap")
+        : root.exchange ? @tr("Reach the exchange without Tor")
+        : root.board ? @tr("Allow direct classifieds")
+        : root.address ? @tr("Address payments only")
+        : root.custom ? @tr("Tor profile") + " · " + @tr("Custom")
+        : root.action == RouteChange.sync ? @tr("Blocks from Grin nodes") : "Nostr";
+    close => { ConnectionCheck.cancel-review(); }
+    if root.enable-board: MarketText { text: @tr("We don't check listings or people.") + " " + @tr("The board holds no money and takes no part in the deal."); }
+    if root.enable-exchange: MarketText {
+        text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap.") + " " + @tr("We have not confirmed an independent audit of OrkoSwap.");
+    }
+    if root.address: MarketText { text: @tr("Direct sync and Nostr") + ". " + @tr("Transaction broadcast and address payments use Tor."); }
+    if (root.address || root.custom) && Marketplace.exchange-available: MarketText {
+        text: @tr("Without Tor, OrkoSwap and your internet provider see your device's address.");
+        color: Theme.warn;
+    }
+    if root.enable-board || root.enable-exchange: MarketText {
+        text: root.action == RouteChange.enable-board-direct || root.action == RouteChange.enable-exchange-direct
+            ? @tr("Direct connection") : ConnectionCheck.pending ? @tr("Off") : @tr("through Tor");
+    }
+    MarketText {
+        text: root.exchange ? "IP · " + @tr("Without Tor, OrkoSwap and your internet provider see your device's address.")
+            : root.board ? "IP · " + @tr("Without Tor, the relay sees your device's address.")
+            : root.action == RouteChange.nostr ? @tr("Connect Nostr directly? Relays will see your IP for chats and contact payments.")
+            : @tr("Direct connections reveal your IP to the selected nodes or relays.");
+        color: Theme.warn;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Btn { text: @tr("Cancel"); clicked => { ConnectionCheck.cancel-review(); } }
+        Btn {
+            text: root.action == RouteChange.nostr ? @tr("Direct connection") : @tr("Apply");
+            wrap-label: true;
+            kind: BtnKind.primary;
+            enabled: ConnectionCheck.review-current && !ConnectionCheck.busy
+                && (!root.board || !Marketplace.board-busy) && (!root.exchange || !Marketplace.exchange-busy);
+            clicked => { root.answer(root.action, true); }
+        }
+    }
+    function answer(action: RouteChange, accepted: bool) {
+        if !accepted || !ConnectionCheck.review-current || action != ConnectionCheck.request { return; }
+        ConnectionCheck.cancel-review();
+        if action == RouteChange.custom { ConnectionCheck.set-route-profile(0, accepted); }
+        else if action == RouteChange.address { ConnectionCheck.set-route-profile(2, accepted); }
+        else if action == RouteChange.nostr { ConnectionCheck.set-nostr-direct(true, accepted); }
+        else if action == RouteChange.sync { ConnectionCheck.set-sync-over-tor(false, accepted); }
+        else if action == RouteChange.board-route { ConnectionCheck.set-module-route(5, true, accepted); }
+        else if action == RouteChange.exchange-route { ConnectionCheck.set-module-route(2, true, accepted); }
+        else if action == RouteChange.allow-board { Marketplace.configure("direct", true, accepted); }
+        else if action == RouteChange.allow-exchange { Marketplace.configure("exchange-direct", true, accepted); }
+        else if action == RouteChange.enable-board-direct && Marketplace.board-enable-direct { Marketplace.configure("board-enable-direct", true, accepted); }
+        else if action == RouteChange.enable-exchange-direct && Marketplace.exchange-enable-direct { Marketplace.configure("exchange-enable-direct", true, accepted); }
+        else if action == RouteChange.enable-board && !Marketplace.board-enable-direct { Marketplace.configure("board", true, accepted); }
+        else if action == RouteChange.enable-exchange && !Marketplace.exchange-enable-direct { Marketplace.configure("exchange", true, accepted); }
     }
 }
 

@@ -26,7 +26,7 @@ import { RenameWalletSheet } from "wallet-name.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
@@ -121,6 +121,7 @@ export component App inherits Window {
     callback check-storage();
     changed page => {
         if root.page == 0 {
+            ConnectionCheck.cancel-review();
             BearJournal.clear-session();
             Files.clear-export();
             ConnectionCheck.masked = false;
@@ -424,10 +425,10 @@ export component App inherits Window {
     // O63: on a wide window a chosen contact's conversation stays on the main screen
     out property <bool> chat-inline: root.width >= 760px;
     // 0.5.1G: with the modules in a window of their own the thread is read there
-    out property <bool> board-thread-visible: !root.private-screen && !ConnectionCheck.center-open && root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && !Marketplace.apart-open
+    out property <bool> board-thread-visible: !root.private-screen && !ConnectionCheck.reviewing && !ConnectionCheck.center-open && root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && !Marketplace.apart-open
         && Marketplace.thread-listing != "" && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
         && !WalletGuideData.open && !Help.open && !root.secret-covered;
-    out property <bool> chat-pane-visible: !root.private-screen && root.sheet == 0 && !root.secret-covered && !Wallets.renaming
+    out property <bool> chat-pane-visible: !root.private-screen && !ConnectionCheck.reviewing && root.sheet == 0 && !root.secret-covered && !Wallets.renaming
         && !Help.open && !ReleaseNews.menu-open && !ConnectionCheck.open && !Settings.choose-language
         && !root.storage-check-open && root.menu-for < 0 && root.remove-asking < 0 && root.clear-asking < 0
         && (root.page == 4 || (root.page == 1 && root.chat-inline
@@ -717,6 +718,8 @@ export component App inherits Window {
     }
     function back-pressed() -> bool {
         if root.private-screen { return true; }
+        if ConnectionCheck.reviewing { ConnectionCheck.cancel-review(); return true; }
+        if root.page == 0 && Onboarding.setup-only { Onboarding.cancel-setup(); return true; }
         if Help.open { Help.open = false; return true; }
         if root.incoming-open { root.incoming-open = false; return true; }
         if root.page == 1 && WalletGuideData.open { WalletGuideData.open = false; return true; }
@@ -805,6 +808,10 @@ export component App inherits Window {
                 root.cover(true);
                 return accept;
             }
+            if ConnectionCheck.reviewing {
+                if event.text == Key.Escape || event.text == Key.Back { ConnectionCheck.cancel-review(); return accept; }
+                return reject;
+            }
             if event.text == Key.Back {
                 return root.back-pressed() ? accept : reject;
             }
@@ -869,7 +876,7 @@ export component App inherits Window {
             tor-way: root.tor-way;
             tor => { root.open-tor(); }
             // 0.5.3B: the window of choices again, from the options
-            setup => { Onboarding.tour = false; Onboarding.setup-only = true; Onboarding.step = 3; Onboarding.open = true; }
+            setup => { Onboarding.repeat-setup(root.has-profile); }
             start-point: root.start-point;
             own-nodes: root.own-nodes;
             options-open <=> root.options-open;
@@ -2124,6 +2131,7 @@ export component App inherits Window {
                 }
             }
         }
+        if ConnectionCheck.reviewing: RouteConfirmation {}
         if root.secret-covered: Rectangle {
             background: Theme.bg;
             TouchArea {}

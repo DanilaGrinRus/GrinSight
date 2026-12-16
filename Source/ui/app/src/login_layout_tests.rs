@@ -330,6 +330,41 @@ fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> 
         assert!(!onboarding.get_open() && !onboarding.get_setup_only());
         assert!(onboarding.get_pending());
         assert!(ElementHandle::find_by_accessible_label(&app, "Check for new versions at startup").next().is_none());
+
+        // The first-run default used direct sync, but this wallet now has
+        // Everything through Tor. A second setup must start from that choice.
+        app.set_has_profile(true);
+        onboarding.set_pending(false);
+        onboarding.set_mode(3);
+        onboarding.set_sync_now(true);
+        let check = app.global::<crate::ui::ConnectionCheck>();
+        check.set_managed(true);
+        check.set_uses_tor(true);
+        check.set_route_profile(1);
+        check.set_sync_over_tor(true);
+        check.set_nostr_direct(false);
+        onboarding.invoke_repeat_setup(true);
+        paint();
+        assert_eq!(onboarding.get_mode(), 0);
+        assert!(onboarding.get_chain() && onboarding.get_nostr_tor() && !onboarding.get_sync_now());
+        button(&app, "Done")?.invoke_accessible_default_action();
+        paint();
+        assert!(onboarding.get_redo() && onboarding.get_pending() && onboarding.get_chain());
+        onboarding.invoke_repeat_setup(true);
+        onboarding.set_mode(3);
+        onboarding.set_sync_now(true);
+        assert!(!onboarding.get_pending());
+        paint();
+        button(&app, "Back")?.invoke_accessible_default_action();
+        assert!(onboarding.get_pending() && onboarding.get_chain() && !onboarding.get_sync_now());
+        assert_eq!(onboarding.get_mode(), 0);
+        onboarding.set_pending(false);
+        check.set_route_profile(0);
+        check.set_nostr_direct(true);
+        onboarding.invoke_repeat_setup(true);
+        assert_eq!(onboarding.get_mode(), 2);
+        assert!(onboarding.get_chain() && !onboarding.get_nostr_tor());
+        onboarding.invoke_cancel_setup();
         app.hide()?;
     }
     Ok(())

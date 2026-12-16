@@ -235,9 +235,9 @@ export component BearMap inherits Rectangle {
     function choose(i: int, direct: bool) {
         root.editing = -1;
         if ConnectionCheck.uses-tor && !ConnectionCheck.pending && !ConnectionCheck.busy {
-            if i == 1 { ConnectionCheck.set-nostr-direct(direct); }
-            else if i == 3 { ConnectionCheck.set-sync-over-tor(!direct); }
-            else if i == 2 || i == 5 { ConnectionCheck.set-module-route(i, direct); }
+            if i == 1 { ConnectionCheck.choose-nostr(direct); }
+            else if i == 3 { ConnectionCheck.choose-sync(!direct); }
+            else if i == 2 || i == 5 { ConnectionCheck.choose-module(i, direct); }
         }
     }
     in property <length> room;
@@ -370,10 +370,10 @@ export component BearMap inherits Rectangle {
                             clicked => {
                                 if j == 1 && i == 5 && Marketplace.board-phase == "consent" {
                                     root.editing = -1;
-                                    Marketplace.configure("direct", true);
+                                    Marketplace.allow-board(true);
                                 } else if j == 1 && i == 2 && Marketplace.exchange-reason == "exchange_direct_consent" {
                                     root.editing = -1;
-                                    Marketplace.configure("exchange-direct", true);
+                                    Marketplace.allow-exchange(true);
                                 } else if row.route-label == name { root.editing = -1; }
                                 else { root.choose(i, j == 1); }
                             }

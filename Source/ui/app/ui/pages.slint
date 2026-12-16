@@ -1625,7 +1625,11 @@ export component TorSheet inherits Sheet {
             : @tr("Direct connections reveal your IP to the selected nodes or relays.");
         enabled: !ConnectionCheck.busy;
         checked <=> ConnectionCheck.sync-over-tor;
-        toggled(on) => { ConnectionCheck.set-sync-over-tor(on); }
+        toggled(on) => {
+            // The checkbox updates its binding before emitting toggled.
+            if !on { ConnectionCheck.sync-over-tor = true; }
+            ConnectionCheck.choose-sync(on);
+        }
     }
     if ConnectionCheck.failed("sync"): Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }

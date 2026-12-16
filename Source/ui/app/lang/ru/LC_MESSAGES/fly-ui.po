@@ -5282,7 +5282,85 @@ msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during 
 msgstr "Синхронизация приостановлена. Если продолжить сейчас, во время проверки Tor узлы Grin увидят ваш IP-адрес."
 
 msgid "Sync directly and check Tor"
-msgstr "Синхронизировать напрямую"
+msgstr "Синхронизировать напрямую и проверить Tor"
 
 msgid "Check Tor first"
 msgstr "Сначала проверить Tor"
+
+msgid "Local only"
+msgstr "Только локальные"
+
+msgid "Receive only"
+msgstr "Получать"
+
+msgid "Receive and share"
+msgstr "Получать и раздавать"
+
+msgid "GSZKR checkpoints"
+msgstr "Точки GSZKR"
+
+msgid "Sharing is on"
+msgstr "Раздача включена"
+
+msgid "Changing mode…"
+msgstr "Меняем режим…"
+
+msgid "Stop transfers"
+msgstr "Отключить обмен"
+
+msgid "Checking availability…"
+msgstr "Проверяем доступность…"
+
+msgid "Checkpoint transfers are available on Mainnet only."
+msgstr "Обмен точками доступен только в основной сети Mainnet."
+
+msgid "This mode lasts until you leave the session or change routes."
+msgstr "Режим действует до конца сеанса или смены маршрута."
+
+msgid "Tor supports receiving only."
+msgstr "Через Tor доступно только получение."
+
+msgid "Use a trusted network. Devices matching the first three IPv4 numbers can fetch public checkpoints. Keep this tab open."
+msgstr "На доверенной сети устройства с теми же первыми тремя числами IPv4 смогут получить публичные точки. Оставьте эту вкладку открытой."
+
+msgid "Enable local network sharing"
+msgstr "Включить раздачу в локальной сети"
+
+msgid "Choose Receive only on the other device and enter this address. Keep this tab open."
+msgstr "На втором устройстве выберите «Получать» и введите адрес. Оставьте вкладку открытой."
+
+msgid "GSZKR sources · up to 8 addresses, one per line"
+msgstr "Источники GSZKR · до 8 адресов, по одному в строке"
+
+msgid "This device’s IP address and port from 1024 to 65535"
+msgstr "Адрес этого устройства и порт от 1024 до 65535"
+
+msgid "This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty."
+msgstr "Откроется входящий порт для раздачи проверенных публичных доказательств заголовков, ядер и, если доступны, диапазонов. Список источников можно оставить пустым."
+
+msgid "Enable sharing"
+msgstr "Включить раздачу"
+
+msgid "Get checkpoints"
+msgstr "Получить точки"
+
+msgid "Get again"
+msgstr "Получить ещё"
+
+msgid "Proof"
+msgstr "Доказательство"
+
+msgid "Archive"
+msgstr "Архив"
+
+msgid "Tip"
+msgstr "Вершина"
+
+msgid "Active headers and kernels"
+msgstr "Заголовки и ядра"
+
+msgid "Last checked"
+msgstr "Последняя проверка"
+
+msgid "This session"
+msgstr "За сеанс"

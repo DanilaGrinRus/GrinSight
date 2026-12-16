@@ -9921,7 +9921,79 @@ msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during 
 msgstr "Synchronisation en pause. Si vous reprenez maintenant, les nœuds Grin verront votre adresse IP pendant la vérification de Tor."
 
 msgid "Sync directly and check Tor"
-msgstr "Synchroniser en direct"
+msgstr "Synchroniser en direct et vérifier Tor"
 
 msgid "Check Tor first"
 msgstr "Vérifier Tor d’abord"
+
+msgid "Local only"
+msgstr "Local uniquement"
+
+msgid "Receive only"
+msgstr "Réception seule"
+
+msgid "Receive and share"
+msgstr "Recevoir et partager"
+
+msgid "GSZKR checkpoints"
+msgstr "Points de contrôle GSZKR"
+
+msgid "Sharing is on"
+msgstr "Partage activé"
+
+msgid "Changing mode…"
+msgstr "Changement de mode…"
+
+msgid "Stop transfers"
+msgstr "Arrêter les transferts"
+
+msgid "Checking availability…"
+msgstr "Vérification de la disponibilité…"
+
+msgid "Checkpoint transfers are available on Mainnet only."
+msgstr "Le transfert de points de contrôle est réservé au Mainnet."
+
+msgid "This mode lasts until you leave the session or change routes."
+msgstr "Ce mode reste actif jusqu’à la fin de la session ou au changement de route."
+
+msgid "Tor supports receiving only."
+msgstr "Tor permet uniquement la réception."
+
+msgid "Use a trusted network. Devices matching the first three IPv4 numbers can fetch public checkpoints. Keep this tab open."
+msgstr "Utilisez un réseau de confiance. Les appareils dont l’adresse IPv4 commence par les trois mêmes nombres peuvent récupérer les points de contrôle publics. Gardez cet onglet ouvert."
+
+msgid "Enable local network sharing"
+msgstr "Partager sur le réseau local"
+
+msgid "Choose Receive only on the other device and enter this address. Keep this tab open."
+msgstr "Choisissez « Réception seule » sur l’autre appareil et saisissez cette adresse. Gardez cet onglet ouvert."
+
+msgid "GSZKR sources · up to 8 addresses, one per line"
+msgstr "Sources GSZKR · jusqu’à 8 adresses, une par ligne"
+
+msgid "This device’s IP address and port from 1024 to 65535"
+msgstr "Adresse IP de cet appareil et port de 1024 à 65535"
+
+msgid "This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty."
+msgstr "Un port d’écoute sera ouvert pour partager les preuves publiques vérifiées des en-têtes, des noyaux et, si disponibles, des plages de valeurs. La liste des sources peut rester vide."
+
+msgid "Enable sharing"
+msgstr "Activer le partage"
+
+msgid "Get checkpoints"
+msgstr "Obtenir les points"
+
+msgid "Get again"
+msgstr "Réessayer"
+
+msgid "Proof"
+msgstr "Preuve"
+
+msgid "Active headers and kernels"
+msgstr "En-têtes et noyaux actifs"
+
+msgid "Last checked"
+msgstr "Dernière vérification"
+
+msgid "This session"
+msgstr "Cette session"

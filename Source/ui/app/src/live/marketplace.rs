@@ -1113,67 +1113,51 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
     );
 }
 
-// Only the button explicitly labelled Direct grants access in the same write.
-// A stale detached window cannot grant Direct after the profile has changed.
-fn module_enable(enabled: bool, direct_button: bool, wants_direct: bool) -> Value {
-    let mut params = json!({ "enabled": enabled, "confirmed": enabled });
-    if enabled && direct_button && wants_direct {
+// Keep module activation and direct access in one reviewed write. A stale
+// action cannot silently switch from one route to the other.
+fn module_enable(enabled: bool, direct_button: bool, wants_direct: bool, accepted: bool) -> Option<Value> {
+    if enabled && (!accepted || direct_button != wants_direct) { return None; }
+    let mut params = json!({ "enabled": enabled, "confirmed": accepted });
+    if enabled && direct_button {
         params["direct_allowed"] = json!(true);
     }
-    params
+    Some(params)
 }
 
-fn configure(app: &App, which: &str, enabled: bool) {
+fn configure(app: &App, which: &str, enabled: bool, accepted: bool) {
+    if enabled && !accepted { return; }
     let m = app.global::<Marketplace>();
     match which {
         "board" | "board-enable-direct" if m.get_board_available() => {
-            board_call(
-                app,
-                "host.board.configure",
-                module_enable(enabled, which == "board-enable-direct", m.get_board_enable_direct()),
-                false,
-            );
+            let Some(params) = module_enable(enabled, which == "board-enable-direct",
+                m.get_board_enable_direct(), accepted) else { return };
+            board_call(app, "host.board.configure", params, false);
         }
         "board-direct-only" if m.get_board_enabled() => {
             board_call(app, "host.board.configure",
-                json!({"direct_only":enabled, "confirmed":enabled}), false);
+                json!({"direct_only":enabled, "confirmed":accepted}), false);
         }
         "direct" if m.get_board_enabled() && m.get_board_route() == "direct" => {
-            board_call(
-                app,
-                "host.board.configure",
-                json!({ "direct_allowed": enabled, "confirmed": enabled }),
-                false,
-            );
+            board_call(app, "host.board.configure",
+                json!({ "direct_allowed": enabled, "confirmed": accepted }), false);
         }
         "exchange" | "exchange-enable-direct" if m.get_exchange_available() => {
-            exchange_call(
-                app,
-                "host.exchange.configure",
-                module_enable(enabled, which == "exchange-enable-direct", m.get_exchange_enable_direct()),
-                !enabled,
-            );
+            let Some(params) = module_enable(enabled, which == "exchange-enable-direct",
+                m.get_exchange_enable_direct(), accepted) else { return };
+            exchange_call(app, "host.exchange.configure", params, !enabled);
         }
-        // Reaching the exchange without Tor is allowed and taken back
-        // apart from switching the exchange on.
-        // 0.5.2: only the exchange directly, whatever way the wallet goes
-        "exchange-direct-only" if m.get_exchange_enabled() => {
-            exchange_call(
-                app,
-                "host.exchange.configure",
-                if enabled { json!({ "enabled": true, "confirmed": true, "direct_only": true }) }
-                else { json!({ "enabled": true, "confirmed": true, "direct_allowed": false, "direct_only": false }) },
-                false,
-            );
-        }
-        "exchange-direct" if m.get_exchange_enabled() => {
-            exchange_call(
-                app,
-                "host.exchange.configure",
-                if enabled { json!({ "enabled": true, "confirmed": true, "direct_allowed": true }) }
-                else { json!({ "enabled": true, "confirmed": true, "direct_allowed": false, "direct_only": false }) },
-                false,
-            );
+        "exchange-direct-only" | "exchange-direct" if m.get_exchange_enabled() => {
+            // The host requires confirmation to keep the exchange enabled
+            // even on an explicit revocation of both direct grants.
+            let mut params = json!({ "enabled": true, "confirmed": !enabled || accepted });
+            if enabled {
+                let scope = if which == "exchange-direct-only" { "direct_only" } else { "direct_allowed" };
+                params[scope] = json!(true);
+            } else {
+                params["direct_allowed"] = json!(false);
+                params["direct_only"] = json!(false);
+            }
+            exchange_call(app, "host.exchange.configure", params, false);
         }
         _ => {}
     }
@@ -1896,9 +1880,9 @@ pub(super) fn wire(app: &App) {
     clear(app);
     wire_composer_helpers(app);
     let weak = app.as_weak();
-    m.on_configure(move |name, on| {
+    m.on_configure(move |name, on, accepted| {
         if let Some(app) = weak.upgrade() {
-            configure(&app, &name, on);
+            configure(&app, &name, on, accepted);
         }
     });
     let weak = app.as_weak();

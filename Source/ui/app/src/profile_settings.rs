@@ -182,8 +182,12 @@ fn alias_history_and_backup_are_bound_to_the_open_wallet() -> Result<(), Box<dyn
     settings.set_card_name_no_ask(true);
     set_history_hidden(500);
     assert!(settings.invoke_save());
+    let personal = path(&first, &a).ok_or("missing wallet settings path")?;
+    assert_eq!(read_ui_preferences(&personal)?.get("card-name-ask").map(String::as_str), Some("off"));
+    assert!(!read_ui_preferences(&ui)?.contains_key("card-name-ask"));
     clear(Some(&app));
     assert_eq!(history_hidden(), 0);
+    assert!(!settings.get_card_name_no_ask());
     assert!(settings.get_card_name().is_empty());
     open(&app, Some(&second), &b);
     assert_eq!(history_hidden(), 0);
@@ -213,6 +217,7 @@ fn alias_history_and_backup_are_bound_to_the_open_wallet() -> Result<(), Box<dyn
     assert!(gather() && settings.get_other_coins_enabled() && settings.get_card_name_no_ask());
     assert!(!std::fs::read_to_string(&ui)?.contains("card-name"));
     open(&app, Some(&first), &receipt("main","a"));
+    assert!(!settings.get_card_name_no_ask());
     assert_eq!(history_hidden(), 0);
     assert_ne!(settings.get_card_name(), "Earlier");
     open(&app, Some(&first), &a);

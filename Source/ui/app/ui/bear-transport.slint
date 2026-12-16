@@ -444,9 +444,9 @@ export component BearRelays inherits VerticalLayout {
         if ConnectionCheck.uses-tor: HorizontalLayout {
             spacing: 8px;
             Btn { size: S; text: "Tor"; enabled: root.direct && !root.busy && !root.dirty;
-                clicked => { root.choice = false; ConnectionCheck.set-nostr-direct(false); } }
+                clicked => { root.choice = false; ConnectionCheck.choose-nostr(false); } }
             Btn { size: S; text: @tr("Directly"); enabled: !root.direct && !root.busy && !root.dirty;
-                clicked => { root.choice = false; ConnectionCheck.set-nostr-direct(true); } }
+                clicked => { root.choice = false; ConnectionCheck.choose-nostr(true); } }
         }
     }
     if ConnectionCheck.failed("nostr"): Muted {

@@ -48,6 +48,55 @@ export global Onboarding {
     in-out property <bool> interface-due;
     out property <bool> direct: root.mode == 1;
     out property <bool> chain: root.mode == 0 || (root.mode == 2 && root.chain-tor);
+
+    // Reopening setup edits a draft. "Back" must not turn edits into a
+    // pending route, even if the previous choice still awaits unlock.
+    private property <bool> saved-pending;
+    private property <int> saved-mode;
+    private property <bool> saved-chain;
+    private property <bool> saved-nostr;
+    private property <bool> saved-sync;
+    private property <bool> saved-bridges;
+    public function repeat-setup(existing: bool) {
+        root.saved-pending = root.pending;
+        root.saved-mode = root.mode;
+        root.saved-chain = root.chain-tor;
+        root.saved-nostr = root.nostr-tor;
+        root.saved-sync = root.sync-now;
+        root.saved-bridges = root.bridges;
+        root.pending = false;
+        if existing && !root.saved-pending {
+            // The host owns this wallet's routes. The shared first-run
+            // preference can belong to a different wallet or an older setup.
+            if ConnectionCheck.managed && ConnectionCheck.uses-tor {
+                root.mode = ConnectionCheck.route-profile == 1 ? 0 : ConnectionCheck.route-profile == 2 ? 3 : 2;
+                root.chain-tor = ConnectionCheck.sync-over-tor;
+                root.nostr-tor = !ConnectionCheck.nostr-direct;
+            } else {
+                // A missing or pending route is not consent for direct access.
+                root.mode = ConnectionCheck.managed && ConnectionCheck.direct-active ? 3 : 0;
+                root.chain-tor = true;
+                root.nostr-tor = true;
+            }
+            root.sync-now = !root.chain;
+            root.bridges = ConnectionCheck.blocked;
+        }
+        root.tour = false;
+        root.setup-only = true;
+        root.step = 3;
+        root.open = true;
+    }
+    public function cancel-setup() {
+        if !root.setup-only { return; }
+        root.mode = root.saved-mode;
+        root.chain-tor = root.saved-chain;
+        root.nostr-tor = root.saved-nostr;
+        root.sync-now = root.saved-sync;
+        root.bridges = root.saved-bridges;
+        root.pending = root.saved-pending;
+        root.setup-only = false;
+        root.open = false;
+    }
 }
 
 component ServiceRoute inherits HorizontalLayout {
@@ -266,7 +315,7 @@ export component OnboardingWindow inherits Rectangle {
         else { root.create(); }
     }
     function back() {
-        if Onboarding.setup-only { Onboarding.setup-only = false; Onboarding.open = false; }
+        if Onboarding.setup-only { Onboarding.cancel-setup(); }
         else if Onboarding.step == 2 && Onboarding.card > 0 { Onboarding.card -= 1; }
         else if Onboarding.tour { root.leave(); }
         else { Onboarding.step -= 1; }

@@ -590,7 +590,10 @@ fn setup_separates_network_choices_and_waits_for_consent() -> Result<(), Box<dyn
     let market = app.global::<Marketplace>();
     let sent = std::rc::Rc::new(std::cell::Cell::new(None));
     let recorded = sent.clone();
-    check.on_set_nostr_direct(move |on| recorded.set(Some(on)));
+    check.on_set_nostr_direct(move |on, accepted| {
+        assert_eq!(on, accepted);
+        recorded.set(Some(on));
+    });
     app.set_page(1);
     app.set_tor_on(true);
     app.set_nostr_on(true);
@@ -629,12 +632,18 @@ fn setup_separates_network_choices_and_waits_for_consent() -> Result<(), Box<dyn
     market.set_exchange_enabled(true);
     let modules = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let recorded = modules.clone();
-    check.on_set_module_route(move |id, direct| recorded.borrow_mut().push((id, direct)));
+    check.on_set_module_route(move |id, direct, accepted| {
+        assert_eq!(direct, accepted);
+        recorded.borrow_mut().push((id, direct));
+    });
     check.set_route_profile(1);
     welcome.set_step(3);
     paint();
     assert!(modules.borrow().is_empty());
     press(&app, "Classifieds · Tor")?;
+    paint();
+    assert!(modules.borrow().is_empty());
+    press(&app, "Apply")?;
     assert_eq!(modules.borrow().as_slice(), &[(5, true)]);
     check.set_route_profile(2);
     check.set_exchange_wants_direct(true);

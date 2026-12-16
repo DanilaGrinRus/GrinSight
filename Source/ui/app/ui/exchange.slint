@@ -64,7 +64,7 @@ component DirectAsk inherits VerticalLayout {
     Btn {
         text: @tr("Allow without Tor");
         enabled: !Marketplace.exchange-busy;
-        clicked => { Marketplace.configure("exchange-direct", true); }
+        clicked => { Marketplace.allow-exchange(true); }
     }
 }
 
@@ -72,7 +72,7 @@ component DirectStop inherits Btn {
     size: S;
     text: @tr("Stop reaching the exchange without Tor");
     enabled: !Marketplace.exchange-busy;
-    clicked => { Marketplace.configure("exchange-direct", false); }
+    clicked => { Marketplace.allow-exchange(false); }
 }
 
 // When Tor is available this button changes only the exchange route.
@@ -83,7 +83,7 @@ component ExchangeRoute inherits Btn {
     accessible-label: Marketplace.exchange-direct-selected ? @tr("Reach the exchange via Tor again")
         : @tr("Reach only the exchange directly, without Tor");
     enabled: Marketplace.exchange-enabled && !Marketplace.exchange-busy && !ConnectionCheck.pending;
-    clicked => { ConnectionCheck.set-module-route(2, !Marketplace.exchange-direct-selected); }
+    clicked => { ConnectionCheck.choose-module(2, !Marketplace.exchange-direct-selected); }
 }
 
 component MarketChips inherits HorizontalLayout {
