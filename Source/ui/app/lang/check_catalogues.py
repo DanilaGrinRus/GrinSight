@@ -14,10 +14,38 @@ VERBATIM = ("BEGINSLATEPACK", "ENDSLATEPACK.", "apple river stone", "GrinSight",
             "checkpoint.json", "history.proof")
 
 
+# Test-only code inside a product file: a module under #[cfg(test)] and a
+# function under #[test]. Each ends at the closing brace on its own indent.
+ATTRIBUTES = r"(?:[ \t]*#\[[^\n]*\][ \t]*\n)*"
+VISIBILITY = r"(?:pub(?:\([^)\n]*\))?[ \t]+)?"
+BODY = r"[^\n]*\{[ \t]*\n(?:.*\n)*?(?P=indent)\}[ \t]*$"
+TEST_CODE = (
+    re.compile(r"^[ \t]*#\[cfg\((?:test|all\(test\b[^\n]*)\)\][ \t]*\n" + ATTRIBUTES +
+               r"(?P<indent>[ \t]*)" + VISIBILITY + r"mod\b" + BODY, re.M),
+    re.compile(r"^(?P<indent>[ \t]*)#\[test\][ \t]*\n" + ATTRIBUTES +
+               r"(?P=indent)" + VISIBILITY + r"fn\b" + BODY, re.M),
+)
+
+
+def product_sources():
+    """The window's Rust files without the files that hold only tests."""
+    return [source for source in sorted((APP / "src").rglob("*.rs"))
+            if source.stem != "tests" and not source.stem.endswith("_tests")]
+
+
+def product_text(source):
+    """A source as the product is built from it: without its test-only modules."""
+    text = source.read_text(encoding="utf8")
+    if source.suffix == ".rs":
+        for pattern in TEST_CODE:
+            text = pattern.sub("", text)
+    return text
+
+
 def keys(pattern, sources):
     found = set()
     for source in sources:
-        for match in pattern.finditer(source.read_text(encoding="utf8")):
+        for match in pattern.finditer(product_text(source)):
             if pattern is DYNAMIC and not re.search("[А-Яа-яЁё]", match[2]):
                 continue
             found.add(json.loads(match[1]))
@@ -45,9 +73,9 @@ def entries(lang):
 
 
 def sources_text():
-    """The window's sources as one text, to look a message up in."""
-    return "\n".join(source.read_text(encoding="utf8")
-                     for source in [*(APP / "ui").glob("*.slint"), *(APP / "src").rglob("*.rs")])
+    """The window's product sources as one text, to look a message up in. Tests do not keep a message alive."""
+    return "\n".join(product_text(source)
+                     for source in [*(APP / "ui").glob("*.slint"), *product_sources()])
 
 
 def mentioned(key, text):
@@ -74,7 +102,7 @@ def prune(unused):
 
 def main():
     static_keys = keys(STATIC, (APP / "ui").glob("*.slint"))
-    dynamic_keys = keys(DYNAMIC, (APP / "src").rglob("*.rs"))
+    dynamic_keys = keys(DYNAMIC, product_sources())
     # 0.5.2: a message no source mentions any more is dead; --prune drops it
     text = sources_text()
     # The same source literal occurs in up to six catalogues. Search the
