@@ -2,7 +2,10 @@
 # -TorBundleStore: where get-tor-bridge-programs.ps1 keeps the checked Tor Expert Bundle.
 # -RetiredDirectory: where this run's build-<version>-<id> folder goes once the package is made
 #  (nothing is deleted); <folder above the checkout>\out\_to_delete by default.
+# -BaseExe: no longer read (the 0.4.6 portable was the donor of lyrebird); still accepted so that
+#  callers which pass it keep working.
 param(
+    [string]$BaseExe,
     [Parameter(Mandatory)][string]$WindowExe,
     [Parameter(Mandatory)][string]$ChainExe,
     [Parameter(Mandatory)][string]$HostExe,
