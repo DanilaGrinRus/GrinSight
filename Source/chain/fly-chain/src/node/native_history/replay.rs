@@ -5,10 +5,8 @@ use super::{
     kernels::{leaves, Frontier},
     Failure, Need, Requests, Result, Work,
 };
-use fly_chain_headers::hash_bytes;
 use grin_chain::pibd_params::KERNEL_SEGMENT_HEIGHT;
 use grin_core::core::{pmmr, BlockHeader, Segment, TxKernel};
-use serde_json::json;
 use std::{
     collections::{HashSet, VecDeque},
     fs,
@@ -104,28 +102,6 @@ impl Work {
         self.ask(|reply| Need::Segment { index, last, reply })
     }
 
-    fn cursor(&self, frontier: &Frontier) -> Result<()> {
-        self.poll()?;
-        let prefix = frontier.tip.as_ref().ok_or(Failure("native_incomplete"))?;
-        let entry = |h: &BlockHeader| json!({ "height":h.height, "hash":hash_bytes(h) });
-        let generation = self
-            .status
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .generation;
-        let progress = json!({
-            "network":"Mainnet", "pair":entry(&self.target.header), "archive":entry(&self.archive),
-            "generation":generation,
-            "prefix":entry(prefix), "kernels":frontier.count, "size":prefix.kernel_mmr_size,
-            "root":prefix.kernel_root.as_bytes(), "individual":self.individual
-        });
-        super::atomic(
-            &self.root.join("prefix.json"),
-            progress.to_string().as_bytes(),
-        )?;
-        Ok(())
-    }
-
     fn replay(&self, verified: CheckedHeaders) -> Result<()> {
         let target = &self.target;
         let a = &self.archive;
@@ -134,7 +110,6 @@ impl Work {
         let mut pieces = Pieces::default();
         let mut state = Frontier::default();
         let mut suffix = VecDeque::new();
-        let mut previous = 0;
         let mut sealed = false;
         let mut matched_archive = false;
         let genesis = grin_core::genesis::genesis_main().header;
@@ -185,10 +160,6 @@ impl Work {
                     s.kernels = state.count;
                     s.m5 = sealed;
                 });
-                if state.count.saturating_sub(previous) >= 4096 {
-                    self.cursor(&state)?;
-                    previous = state.count;
-                }
             }
         }
         if !sealed
@@ -198,7 +169,7 @@ impl Work {
         {
             return Err(Failure("native_incomplete"));
         }
-        self.cursor(&state)
+        self.poll()
     }
 
     pub(super) fn run(&self) -> Result<()> {
