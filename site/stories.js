@@ -6,6 +6,23 @@
   const groups = [...section.querySelectorAll('.story-grid')];
   const switches = [...section.querySelectorAll('.story-toggle button')];
   const ru = document.documentElement.lang === 'ru';
+  const share = section.querySelector('.film-share');
+  if (share) {
+    const caption = share.textContent;
+    let reset;
+    share.addEventListener('click', async event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;
+      event.preventDefault();
+      clearTimeout(reset);
+      try {
+        await navigator.clipboard.writeText(share.href);
+        share.textContent = ru ? 'Ссылка скопирована' : 'Link copied';
+        reset = setTimeout(() => { share.textContent = caption; }, 2200);
+      } catch {
+        window.prompt(ru ? 'Скопируйте ссылку' : 'Copy this link', share.href);
+      }
+    });
+  }
   const select = index => {
     switches.forEach((btn,i) => btn.setAttribute('aria-pressed', String(index === i)));
     groups.forEach((panel,i) => panel.hidden = index !== i);
