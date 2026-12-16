@@ -1,5 +1,5 @@
 //! `Bridge::dispatch`, the chain the wallet follows and the search for old outputs.
-//! Arms of the one `match` in dispatch.rs, moved unchanged (0.5.4A).
+//! Bodies of the arms of the one `match`, which itself stays in dispatch.rs; moved unchanged (0.5.4A).
 
 use super::*;
 
