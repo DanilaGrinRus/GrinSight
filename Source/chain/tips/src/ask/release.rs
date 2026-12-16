@@ -50,33 +50,57 @@ impl Asker {
         tls.write_all(REQUEST)
             .and_then(|()| tls.flush())
             .map_err(|e| failure(&e))?;
-        let mut bytes = Vec::new();
-        let mut chunk = [0; 1024];
-        while bytes.len() < MAX_HEADERS {
-            limit(&tls.sock, deadline)?;
-            let n = tls.read(&mut chunk).map_err(|e| failure(&e))?;
-            if n == 0 {
-                break;
-            }
-            bytes.extend_from_slice(chunk.get(..n).unwrap_or_default());
-            if let Some(end) = bytes.windows(4).position(|v| v == b"\r\n\r\n") {
-                return bytes
-                    .get(..end)
-                    .and_then(tag)
-                    .map(str::to_owned)
-                    .ok_or(Failure::Format("no latest GrinSight release"));
-            }
-        }
-        Err(Failure::Format("incomplete release headers"))
+        let (bytes, end) = read_header_block(
+            |buffer| {
+                limit(&tls.sock, deadline)?;
+                read_head_chunk(&mut tls, buffer)
+            },
+            Failure::Format("incomplete release headers"),
+            Failure::Format("release headers too large"),
+        )?;
+        bytes.get(..end).and_then(tag).map(str::to_owned)
+            .ok_or(Failure::Format("no latest GrinSight release"))
     }
+}
+
+fn read_head_chunk(stream: &mut impl Read, buffer: &mut [u8]) -> Result<usize, Failure> {
+    match stream.read(buffer) {
+        // A missing TLS close_notify is EOF. A HEAD reply still needs its final CRLF.
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => Ok(0),
+        result => result.map_err(|e| failure(&e)),
+    }
+}
+
+// Both release readers limit the bytes before CRLFCRLF. The delimiter can
+// straddle reads. Preserve any following asset bytes for the download.
+fn read_header_block<E>(
+    mut next: impl FnMut(&mut [u8]) -> Result<usize, E>,
+    incomplete: E,
+    too_large: E,
+) -> Result<(Vec<u8>, usize), E> {
+    let mut bytes = Vec::new();
+    let mut chunk = [0; 1024];
+    let limit = MAX_HEADERS.saturating_add(4);
+    while bytes.len() < limit {
+        let capacity = chunk.len().min(limit.saturating_sub(bytes.len()));
+        let Some(buffer) = chunk.get_mut(..capacity) else { return Err(too_large) };
+        let n = next(buffer)?;
+        if n == 0 {
+            return Err(incomplete);
+        }
+        let Some(part) = buffer.get(..n) else { return Err(too_large) };
+        let start = bytes.len().saturating_sub(3);
+        bytes.extend_from_slice(part);
+        if let Some(pos) = bytes.get(start..).and_then(|s| s.windows(4).position(|v| v == b"\r\n\r\n")) {
+            return Ok((bytes, start.saturating_add(pos)));
+        }
+    }
+    Err(too_large)
 }
 
 fn tag(bytes: &[u8]) -> Option<&str> {
     let mut lines = std::str::from_utf8(bytes).ok()?.split("\r\n");
-    let mut status = lines.next()?.split_whitespace();
-    if !matches!(status.next(), Some("HTTP/1.1" | "HTTP/1.0"))
-        || !matches!(status.next(), Some("302" | "307"))
-    {
+    if !matches!(crate::http::status(lines.next()?), Ok(302 | 307)) {
         return None;
     }
     let mut location = None;
@@ -102,6 +126,66 @@ fn tag(bytes: &[u8]) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn end_of_stream_cannot_complete_a_partial_redirect() {
+        struct Abrupt;
+        impl Read for Abrupt {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::UnexpectedEof.into())
+            }
+        }
+        let reply = format!("HTTP/1.1 307 Redirect\r\nLocation: {TAG_PATH}0.5.4A\r\n");
+        for abrupt in [true, false] {
+            let mut data = reply.as_bytes();
+            let result = read_header_block(
+                |buf| {
+                    if abrupt && data.is_empty() {
+                        read_head_chunk(&mut Abrupt, buf)
+                    } else {
+                        read_head_chunk(&mut data, buf)
+                    }
+                },
+                Failure::Format("incomplete"),
+                Failure::Format("oversize"),
+            );
+            assert!(matches!(result, Err(Failure::Format("incomplete"))));
+        }
+        let complete = format!("{reply}\r\n");
+        let mut data = complete.as_bytes();
+        let result = read_header_block(
+            |buf| read_head_chunk(&mut data, buf),
+            Failure::Format("incomplete"),
+            Failure::Format("oversize"),
+        );
+        let version = result.as_ref().ok().and_then(|(bytes, end)| bytes.get(..*end)).and_then(tag);
+        assert_eq!(version, Some("0.5.4A"));
+    }
+
+    #[test]
+    fn release_header_limit_is_independent_of_packet_boundaries() {
+        for width in [1, 997, 1024] {
+            for size in [MAX_HEADERS.saturating_sub(1), MAX_HEADERS, MAX_HEADERS.saturating_add(1)] {
+                let mut wire = vec![b'a'; size];
+                wire.extend_from_slice(b"\r\n\r\n");
+                let mut data = wire.as_slice();
+                let result = read_header_block(
+                    |buffer| {
+                        let n = width.min(buffer.len());
+                        let part = buffer.get_mut(..n).ok_or("read")?;
+                        data.read(part).map_err(|_| "read")
+                    },
+                    "incomplete",
+                    "oversize",
+                );
+                if size <= MAX_HEADERS {
+                    assert_eq!(result.map(|(_, n)| n), Ok(size));
+                } else {
+                    assert_eq!(result, Err("oversize"));
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_release_query_uses_the_same_versioned_product_name_as_node_queries() {

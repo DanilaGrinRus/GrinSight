@@ -171,8 +171,20 @@ fn parse_with_wire_limit(bytes: &[u8], ended: bool, max_wire: usize) -> Result<O
     Ok(Some(Response { status, date, body }))
 }
 
-fn status(line: &str) -> Result<u16, Bad> {
+/// Status and payload of a bounded HTTP/1.0 reply read through socket close.
+/// Interpret only the first line as a status, never any of the header fields.
+pub(crate) fn close_response(bytes: &[u8]) -> Option<(u16, &[u8])> {
+    let end = find(bytes, b"\r\n\r\n")?;
+    let head = std::str::from_utf8(bytes.get(..end)?).ok()?;
+    let code = status(head.split("\r\n").next()?).ok()?;
+    Some((code, bytes.get(end.checked_add(4)?..)?))
+}
+
+pub(crate) fn status(line: &str) -> Result<u16, Bad> {
     let bad = Bad::Format("the status line");
+    if line.contains(['\r', '\n']) {
+        return Err(bad);
+    }
     let rest = line
         .strip_prefix("HTTP/1.1 ")
         .or_else(|| line.strip_prefix("HTTP/1.0 "))
@@ -242,6 +254,17 @@ mod tests {
 
     fn whole(text: &str) -> Result<Option<Response>, Bad> {
         parse(text.as_bytes(), true)
+    }
+
+    #[test]
+    fn close_delimited_replies_use_the_first_http_status_only() {
+        assert_eq!(close_response(b"HTTP/1.0 200 OK\r\nX: y\r\n\r\n{}"), Some((200, &b"{}"[..])));
+        assert_eq!(close_response(b"HTTP/1.1 404\r\n\r\n"), Some((404, &b""[..])));
+        for first in ["X 200 OK", "HTTP/1.2 200", "HTTP/1.1\r\n200", "HTTP/1.1 2000",
+                      "HTTP/1.1 200 OK\nX: y", " HTTP/1.1 200", "HTTP/1.1\t404"] {
+            assert_eq!(close_response(format!("{first}\r\n\r\n{{}}").as_bytes()), None);
+        }
+        assert_eq!(close_response(b"HTTP/1.1 200 OK\r\n"), None);
     }
 
     #[test]

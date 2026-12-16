@@ -115,19 +115,8 @@ fn head(raw: &[u8]) -> Result<Head<'_>, AssetError> {
     let mut lines = std::str::from_utf8(raw)
         .map_err(|_| AssetError::Response)?
         .split("\r\n");
-    let mut status = lines
-        .next()
-        .ok_or(AssetError::Response)?
-        .split_ascii_whitespace();
-    if !matches!(status.next(), Some("HTTP/1.1" | "HTTP/1.0")) {
-        return Err(AssetError::Response);
-    }
-    let code = status
-        .next()
-        .filter(|s| s.len() == 3)
-        .and_then(number)
-        .and_then(|n| u16::try_from(n).ok())
-        .ok_or(AssetError::Response)?;
+    let code = crate::http::status(lines.next().ok_or(AssetError::Response)?)
+        .map_err(|_| AssetError::Response)?;
     let mut response = Head {
         status: code,
         ..Head::default()
@@ -253,21 +242,11 @@ fn read_headers(
     let deadline = Instant::now()
         .checked_add(HEADER_WAIT)
         .ok_or(AssetError::Network)?;
-    let mut buffer = [0u8; 1024];
-    let mut bytes = Vec::new();
-    while bytes.len() < MAX_HEADERS {
-        let n = read_some(stream, &mut buffer, deadline, cancelled)?;
-        if n == 0 {
-            return Err(AssetError::Interrupted);
-        }
-        bytes.extend_from_slice(buffer.get(..n).ok_or(AssetError::Response)?);
-        if let Some(end) = bytes.windows(4).position(|v| v == b"\r\n\r\n") {
-            return (end <= MAX_HEADERS)
-                .then_some((bytes, end))
-                .ok_or(AssetError::Size);
-        }
-    }
-    Err(AssetError::Size)
+    super::read_header_block(
+        |buffer| read_some(stream, buffer, deadline, cancelled),
+        AssetError::Interrupted,
+        AssetError::Size,
+    )
 }
 
 fn receive(
@@ -396,6 +375,20 @@ impl Asker {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn asset_headers_preserve_the_payload_and_honour_cancellation() -> Result<(), AssetError> {
+        let raw = b"HTTP/1.1 200 OK\r\nContent-Length: 4";
+        let wire = [raw.as_slice(), b"\r\n\r\nbody"].concat();
+        let (bytes, end) = read_headers(&mut Cursor::new(&wire), &|| false)?;
+        assert_eq!(end, raw.len());
+        assert_eq!(bytes, wire);
+        assert!(matches!(read_headers(&mut Cursor::new(&wire), &|| true), Err(AssetError::Cancelled)));
+        let mut large = vec![b'a'; MAX_HEADERS.saturating_add(1)];
+        large.extend_from_slice(b"\r\n\r\n");
+        assert!(matches!(read_headers(&mut Cursor::new(&large), &|| false), Err(AssetError::Size)));
+        Ok(())
+    }
 
     #[test]
     fn only_approved_https_release_hosts() {

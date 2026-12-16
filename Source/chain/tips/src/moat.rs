@@ -63,11 +63,12 @@ fn config() -> Result<Arc<ClientConfig>, MoatError> {
     let mut roots = RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let config = ClientConfig::builder_with_provider(provider)
+    let mut config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|_| MoatError::Connect)?
         .with_root_certificates(roots)
         .with_no_client_auth();
+    config.resumption = rustls::client::Resumption::disabled();
     Ok(Arc::new(config))
 }
 
@@ -102,13 +103,10 @@ fn post(socket: TcpStream, path: &str, body: &str, deadline: Instant) -> Result<
             Err(e) => return Err(failure(e)),
         }
     }
-    let end = answer.windows(4).position(|w| w == b"\r\n\r\n").ok_or(MoatError::Answer)?;
-    let head = std::str::from_utf8(answer.get(..end).ok_or(MoatError::Answer)?).map_err(|_| MoatError::Answer)?;
-    let status = head.split_whitespace().nth(1).ok_or(MoatError::Answer)?;
-    if status != "200" {
-        return Err(MoatError::Answer);
+    match crate::http::close_response(&answer) {
+        Some((200, body)) => Ok(body.to_vec()),
+        _ => Err(MoatError::Answer),
     }
-    Ok(answer.get(end.saturating_add(4)..).unwrap_or_default().to_vec())
 }
 
 /// The WebTunnel lines and the country of an answer of the service.
