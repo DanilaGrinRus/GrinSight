@@ -77,10 +77,11 @@ impl Node {
                             self.leave(addr, true, "bulk peer does not serve PIBD");
                             return;
                         }
-                        if let Some(c) = self.candidate(addr) {
-                            c.state = Try::Connected;
-                            c.wait = RETRY_FIRST;
-                        }
+                        let ours = self.our_work();
+                        let Some(c) = self.candidate(addr) else { return };
+                        c.state = Try::Connected;
+                        c.wait = RETRY_FIRST;
+                        let work = if bulk_only { work } else { c.claim.observe(work, ours, now) };
                         fly_debug_log::dlog!(Chain, Info, "node {addr} connected: height {height}, pibd {pibd}, bulk only {bulk_only}");
                         self.last_failure = None;
                         self.last_failed_addr = None;
@@ -132,17 +133,23 @@ impl Node {
             Event::Seen { from, work, height, ticket, .. } => {
                 if !self.current_link(from, ticket) { return; }
                 self.peer_survey.announcement(from, work, height);
+                let now = Instant::now();
+                let ours = self.our_work();
+                let work = match self.candidate(from) {
+                    Some(c) if !c.bulk_only => c.claim.observe(work, ours, now),
+                    _ => work,
+                };
                 if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
-                    link.meter.reply(Instant::now());
+                    link.meter.reply(now);
                     link.work = work;
                     link.height = height;
                 }
             }
             Event::Headers { from, headers, ticket, .. } => {
                 if !self.current_link(from, ticket) { return; }
-                self.update_headers(|node| node.take(from, &headers));
+                self.update_headers(|node| node.take(from, &headers, false));
             }
-            Event::HeaderReply { from, ticket, headers, slot } => {
+            Event::HeaderReply { from, ticket, headers, slot: _slot } => {
                 let Some(link) = self.links.iter()
                     .find(|link| link.addr == from && Arc::ptr_eq(&link.discovery_ticket, &ticket))
                 else { return };
@@ -157,7 +164,7 @@ impl Node {
                 }
                 if let Err(headers) = self.historical_chunk(from, headers) {
                     if !bulk_only || self.recovery_headers(from) {
-                        self.handle(Event::Headers { slot, from, headers, ticket: Some(ticket) });
+                        self.update_headers(|node| node.take(from, &headers, true));
                     }
                 }
             }

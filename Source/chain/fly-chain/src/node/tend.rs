@@ -294,11 +294,6 @@ impl Node {
         for addr in interrupted {
             self.leave(addr, false, "incomplete local header queue");
         }
-        // connections that ended by themselves
-        let gone: Vec<SocketAddr> = self.links.iter().filter(|l| !l.peer.is_connected()).map(|l| l.addr).collect();
-        for addr in gone {
-            self.leave(addr, false, "the connection ended");
-        }
         // connections that stay open and say nothing, not even to a ping
         let quiet = if cfg!(feature = "test-net") && self.chain.net() == Net::Automated { SILENT_AFTER_TEST_NET } else { SILENT_AFTER };
         let quiet = u64::try_from(quiet.as_millis()).unwrap_or(u64::MAX);
@@ -310,7 +305,17 @@ impl Node {
         let changed = self.network.changed(now);
         #[cfg(not(target_os = "android"))]
         let changed = false;
-        if changed || heard_now.saturating_sub(self.house_kept) >= STOOD_STILL_MS {
+        let interrupted = changed || heard_now.saturating_sub(self.house_kept) >= STOOD_STILL_MS;
+        // connections that ended by themselves
+        let gone: Vec<SocketAddr> = self.links.iter().filter(|l| !l.peer.is_connected()).map(|l| l.addr).collect();
+        for addr in gone {
+            if interrupted {
+                self.leave(addr, false, "connection lost on local interruption");
+            } else {
+                self.disconnected(addr, "the connection ended");
+            }
+        }
+        if interrupted {
             // A process pause or interface handover affects all roles at once.
             self.peer_survey.resume(now);
             // A long verification step also looks like a pause here.
@@ -336,7 +341,7 @@ impl Node {
             .map(|l| l.addr)
             .collect();
         for addr in silent {
-            self.leave(addr, false, "the node has said nothing for too long");
+            self.disconnected(addr, "the node has said nothing for too long");
         }
         #[cfg(target_os = "android")]
         if changed {
@@ -360,6 +365,7 @@ impl Node {
                 Verdict::Full | Verdict::Wait => {}
             }
         }
+        self.expire_header_claims(now, interrupted);
         self.connect_available(now);
         self.observe_peers(now);
         // tell peers where this chain stands; their answer says where theirs does
@@ -377,21 +383,16 @@ impl Node {
             }
         }
         for addr in failed {
-            self.leave(addr, false, "a ping could not be sent");
+            if interrupted {
+                self.leave(addr, false, "ping failed on local interruption");
+            } else {
+                self.disconnected(addr, "a ping could not be sent");
+            }
         }
         // Announced work is an eligibility check only. Prefer verified service.
         if headers_due(&self.asked, now) {
-            let best = self.control_links()
-                .filter(|l| l.rest_until <= now && !self.requested_headers(l.addr) && !self.peer_survey.busy(l.addr)
-                    && !self.transfer_run.as_ref().is_some_and(|run| run.uses(l.addr))
-                    && self.bulk_available(l.addr, now))
-                .filter(|l| l.work > tip.total_work)
-                .min_by_key(|l| l.meter.headers.rank(now))
-                .map(|l| (l.addr, l.work));
-            if let Some((addr, work)) = best {
-                if work > tip.total_work {
-                    self.ask(addr);
-                }
+            if let Some(addr) = self.next_header_source(now, None) {
+                self.ask(addr);
             }
         }
         self.tend_overlap(now);

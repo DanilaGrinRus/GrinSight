@@ -297,3 +297,128 @@ fn the_diagnostic_deadline_includes_bootstrapping_from_genesis() -> TestResult {
     assert!(run.out.contains("tip freshness unknown"), "{}", run.out);
     Ok(())
 }
+
+// The same local Grin fixture supplies a verified chain and a shorter, valid
+// side branch. Never let the side branch replace, or outvote, the verified tip.
+#[derive(Clone, Copy)]
+enum ClaimScenario { Steady, Revised, Reconnected, EmptyTail, Announced }
+
+fn unsupported_tip(scenario: ClaimScenario) -> TestResult {
+    use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+    use std::time::Instant;
+
+    let mut main = TestChain::new();
+    main.mine(60, 60);
+    let local = Temp::new("claim")?;
+    std::fs::write(local.0.join(TEST_START_FILE), main.record(20)).checked()?;
+    let honest = Node::start(&main.headers)?;
+    let prepared = follow(&local, &[honest.addr], 60)?;
+    assert_eq!(prepared.code, 0, "{}", prepared.out);
+
+    let mut side = main.fork_at(60);
+    side.mine_salted(5, 60, 77);
+    let advertised = Difficulty::from_num(1_000_000_000);
+    let other = Node::start_as(&side.headers, Net::Automated.genesis_hash(), Some(advertised.to_num()))?;
+    let front = other.in_front(Vec::new())?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let (view, _events, worker) = fly_chain::start(
+        Net::Automated, Net::Automated.genesis_hash(), local.0.clone(),
+        vec![honest.addr.to_string(), front.addr.to_string()], Default::default(), stop.clone(),
+    ).checked()?;
+    let mut check = || -> TestResult {
+        wait_for("first header request", || Ok(other.requests() > 0 && view.lock().checked()?.peers == 2))?;
+        let started = Instant::now();
+        if matches!(scenario, ClaimScenario::Revised) {
+            let peers = other.peers.lock().checked()?;
+            peers.last().checked()?.send_ping(main.tip().total_difficulty(), main.tip().height).checked()?;
+        }
+        // Let the first short answer close. Even a downward correction must
+        // not make the wallet briefly ready while the higher tip is unresolved.
+        while started.elapsed() < Duration::from_secs(3) {
+            assert!(!view.lock().checked()?.caught_up);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        if !matches!(scenario, ClaimScenario::EmptyTail) {
+            // The next locator includes the side tip. Give the fixture one
+            // more valid (but still lighter) header so it sends a real reply.
+            side.mine_salted(1, 60, 77);
+            other.set(&side.headers)?;
+        }
+        match scenario {
+            ClaimScenario::Revised => {
+                let peers = other.peers.lock().checked()?;
+                peers.last().checked()?.send_ping(advertised, side.tip().height).checked()?;
+            }
+            ClaimScenario::Reconnected => {
+                other.peers.lock().checked()?.last().checked()?.stop("fixture reconnect");
+                wait_for("same address to reconnect", || Ok(other.peers.lock().checked()?.len() >= 2))?;
+            }
+            ClaimScenario::Announced => {
+                main.mine(1, 60);
+                other.peers.lock().checked()?.last().checked()?.send_header(main.tip()).checked()?;
+                wait_for("a validated single announcement", || Ok(view.lock().checked()?.height == main.tip().height))?;
+                assert!(!view.lock().checked()?.caught_up);
+            }
+            ClaimScenario::Steady | ClaimScenario::EmptyTail => {}
+        }
+        // A zero-length Grin reply can close the reader without delivering a
+        // frame. The second request and detecting a lost socket have separate
+        // deadlines; neither is allowed to trigger an endless fresh handshake.
+        wait_for("second header request", || Ok(other.requests() >= 2))?;
+        let connections = if matches!(scenario, ClaimScenario::Reconnected) { 2 } else { 1 };
+        wait_for("unsupported source to yield to verified tip", || {
+            assert!(!worker.is_finished(), "chain exited during test");
+            let v = view.lock().checked()?;
+            Ok(v.caught_up && v.peers == 1 && front.closed.load(Ordering::Relaxed) == connections)
+        })?;
+        assert_eq!(front.accepted.load(Ordering::Relaxed), connections);
+        assert_eq!(other.requests(), 2);
+        assert_eq!(view.lock().checked()?.hash, hash_bytes(main.tip()));
+        assert!(honest.peers.lock().checked()?.iter().any(|peer| peer.is_connected()));
+        Ok(())
+    };
+    let result = check();
+    stop.store(true, Ordering::Relaxed);
+    worker.join().checked()?;
+    result
+}
+
+#[test]
+fn unsupported_tip_is_retired_after_two_short_replies() -> TestResult {
+    unsupported_tip(ClaimScenario::Steady)
+}
+
+#[test]
+fn changing_the_reported_work_does_not_renew_the_header_budget() -> TestResult {
+    unsupported_tip(ClaimScenario::Revised)
+}
+
+#[test]
+fn a_second_connection_to_the_same_source_keeps_the_first_miss() -> TestResult {
+    unsupported_tip(ClaimScenario::Reconnected)
+}
+
+#[test]
+fn an_empty_tail_after_a_first_miss_does_not_restart_the_budget() -> TestResult {
+    unsupported_tip(ClaimScenario::EmptyTail)
+}
+
+#[test]
+fn an_unsolicited_block_does_not_erase_an_unanswered_claim() -> TestResult {
+    unsupported_tip(ClaimScenario::Announced)
+}
+
+#[test]
+fn a_peer_ahead_can_deliver_multiple_batches_before_catch_up() -> TestResult {
+    let mut chain = TestChain::new();
+    chain.mine(1_050, 60);
+    let source = Node::start(&chain.headers)?;
+    let local = Temp::new("advanced")?;
+    std::fs::write(local.0.join(TEST_START_FILE), chain.record(20)).checked()?;
+    let run = follow(&local, &[source.addr], 90)?;
+    assert_eq!(run.code, 0, "{}", run.out);
+    assert_eq!(run.field("synced:", "hash")?, hex(&hash_bytes(chain.tip())));
+    assert_eq!(source.requests(), 3);
+    assert_eq!(source.peers.lock().checked()?.len(), 1);
+    Ok(())
+}

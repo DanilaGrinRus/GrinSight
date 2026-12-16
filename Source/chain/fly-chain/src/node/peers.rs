@@ -9,12 +9,6 @@ fn recovery_extends(height: u64, hash: [u8; 32], first: &BlockHeader) -> bool {
     height.checked_add(1) == Some(first.height) && first.prev_hash.as_bytes() == hash
 }
 
-// Give a peer a second chance after the normal rest. A larger advertised
-// difficulty can hold up selection only while we can obtain supporting headers.
-fn unsupported_claim(announced: u64, verified: u64, misses: u32) -> bool {
-    announced > verified && misses >= 2
-}
-
 impl Node {
     pub(super) fn survey_candidates(&self, now: Instant, wanted: usize) -> Vec<SocketAddr> {
         self.book.survey(&self.candidates, &self.route, now, wanted)
@@ -124,6 +118,28 @@ impl Node {
         self.asked.iter().any(|request| request.addr == addr)
     }
 
+    // Use the same priority after a full batch and on a scheduler tick.
+    // Otherwise a fast continuous download can starve other control peers
+    // until their verification windows expire without having been asked.
+    pub(super) fn next_header_source(&self, now: Instant, continuing: Option<SocketAddr>) -> Option<SocketAddr> {
+        let ours = self.our_work();
+        self.control_links()
+            .filter(|l| l.work > ours && l.rest_until <= now && !self.requested_headers(l.addr)
+                && !self.peer_survey.busy(l.addr)
+                && !self.transfer_run.as_ref().is_some_and(|run| run.uses(l.addr))
+                && self.bulk_available(l.addr, now))
+            .filter_map(|l| {
+                let deadline = self.candidates.iter().find(|c| c.addr == l.addr)
+                    .and_then(|c| c.claim.priority(now));
+                // Keep the current stream (including recovery) unless a
+                // waiting control source needs its turn.
+                (continuing.is_none() || deadline.is_some()).then_some((l, deadline))
+            })
+            .min_by_key(|(link, deadline)| (deadline.is_none(), *deadline, link.meter.headers.rank(now)))
+            .map(|(link, _)| link.addr)
+            .or(continuing)
+    }
+
     pub(super) fn ask(&mut self, addr: SocketAddr) {
         if self.peer_survey.busy(addr) || self.requested_headers(addr) || !headers_due(&self.asked, Instant::now())
             || !self.bulk_available(addr, Instant::now())
@@ -181,9 +197,47 @@ impl Node {
             // Let other sources take the slot before trying this address again.
             self.book.failed(addr);
             if let Some(c) = self.candidate(addr) {
-                c.next_try = later(Instant::now(), RETRY_MAX);
+                c.next_try = c.claim.pause(Instant::now());
             }
         }
+    }
+
+    // The ordinary response timer starts when we ask. This second bound
+    // also covers connections lost before the scheduler can send a request.
+    pub(super) fn expire_header_claims(&mut self, now: Instant, interrupted: bool) {
+        let ours = self.our_work();
+        let paused = interrupted || self.file_trouble || self.chain.switch_pending();
+        let mut expired = Vec::new();
+        for c in &mut self.candidates {
+            if c.bulk_only || c.dropped || !c.claim.expired(ours, now, paused) {
+                continue;
+            }
+            match c.state {
+                Try::Idle => c.next_try = c.claim.pause(now),
+                Try::Connected => expired.push(c.addr),
+                Try::Pending => {} // Already dialing. Evaluate after the handshake.
+            }
+        }
+        for addr in expired {
+            self.retire_header_source(addr, "no verified progress for the advertised work");
+        }
+    }
+
+    // Only an interrupted, active request counts as a miss on remote close.
+    // Local cancellation, congestion and planned rotation use leave() directly.
+    pub(super) fn disconnected(&mut self, addr: SocketAddr, why: &str) {
+        let unfinished = self.asked.iter().any(|p| p.addr == addr && !p.progress && !p.superseded);
+        if unfinished && self.missed_claim(addr) {
+            self.retire_header_source(addr, "connection lost before supporting headers arrived");
+        } else {
+            self.leave(addr, false, why);
+        }
+    }
+
+    fn missed_claim(&mut self, addr: SocketAddr) -> bool {
+        let ours = self.our_work();
+        !self.file_trouble && !self.chain.switch_pending()
+            && self.candidate(addr).is_some_and(|c| !c.bulk_only && c.claim.miss(ours))
     }
 
     /// The answer to the request that is out has ended: note what it was
@@ -194,7 +248,10 @@ impl Node {
         if !pending.progress && (pending.superseded || self.file_trouble || self.chain.switch_pending()) {
             return;
         }
-        let verified = self.our_work();
+        if !pending.progress && self.missed_claim(addr) {
+            self.retire_header_source(addr, "higher work not backed by requested headers");
+            return;
+        }
         if let Some(link) = self.links.iter_mut().find(|l| l.addr == pending.addr) {
             if pending.progress {
                 link.fruitless = 0;
@@ -202,9 +259,6 @@ impl Node {
                 let rest = ASK_AGAIN.saturating_mul(1u32.checked_shl(link.fruitless).unwrap_or(u32::MAX)).min(ASK_AGAIN_MAX);
                 link.rest_until = later(Instant::now(), rest);
                 link.fruitless = link.fruitless.saturating_add(1);
-                if !link.bulk_only && unsupported_claim(link.work, verified, link.fruitless) {
-                    self.retire_header_source(addr, "higher work not backed by requested headers");
-                }
             }
         }
     }
@@ -239,12 +293,14 @@ impl Node {
         Ok(true)
     }
 
-    pub(super) fn take(&mut self, from: SocketAddr, headers: &[BlockHeader]) {
+    pub(super) fn take(&mut self, from: SocketAddr, headers: &[BlockHeader], reply: bool) {
+        // Single announcements are validated too, but cannot answer GetHeaders.
+        let requested = reply && self.asked.iter().any(|p| p.addr == from && !p.superseded);
         // A request may time out while validating or writing the batch. Its
         // expiry must never promote a recovery source to a control peer.
         let is_control = self.control_links().any(|l| l.addr == from);
         if !is_control {
-            if !self.recovery_headers(from) || self.chain.switch_pending() {
+            if !requested || !self.recovery_headers(from) || self.chain.switch_pending() {
                 return;
             }
             // Match offer_before_switch's handling of an overlapping prefix.
@@ -295,7 +351,7 @@ impl Node {
         if self.point.autonomous()
             && is_control
             && matches!(offered.outcome, Outcome::TooDeep { .. } | Outcome::Detached)
-            && self.requested_headers(from)
+            && requested
         {
             match self.investigate_fork(from, headers) {
                 Ok(progress) => probe_progress = progress,
@@ -325,6 +381,9 @@ impl Node {
         // a branch that only waits has not made the chain longer or heavier
         let selected_progress = matches!(offered.outcome, Outcome::Extended { .. } | Outcome::Switched { .. });
         if selected_progress {
+            self.fork_probe = None;
+        }
+        if selected_progress && requested {
             // Score only the first verified advance for this request. Neither
             // announced work nor speculative forks are positive samples.
             if let Some(request) = self.asked.iter().find(|r| r.addr == from && !r.progress && !r.superseded) {
@@ -339,15 +398,12 @@ impl Node {
                     });
                 }
             }
-            self.fork_probe = None;
-            if self.requested_headers(from) {
-                for request in &mut self.asked {
-                    request.superseded = request.addr != from;
-                }
+            for request in &mut self.asked {
+                request.superseded = request.addr != from;
             }
         }
         let mut progress = selected_progress || probe_progress;
-        let complete_batch = self.asked.iter().any(|request| {
+        let complete_batch = requested && self.asked.iter().any(|request| {
             request.addr == from && !request.superseded
                 && request.got.saturating_add(headers.len()) >= MAX_BATCH
         });
@@ -364,7 +420,7 @@ impl Node {
                     progress = true;
                 }
             }
-            if progress {
+            if requested && progress {
                 link.fruitless = 0;
             }
             link.detached = if detached { link.detached.saturating_add(1) } else { 0 };
@@ -375,17 +431,27 @@ impl Node {
             return;
         }
         let now = Instant::now();
+        if requested && progress {
+            let ours = self.our_work();
+            if let Some(c) = self.candidate(from) {
+                c.claim.advanced(ours, now);
+            }
+        }
         let mut full = false;
-        if let Some(pending) = self.asked.iter_mut().find(|p| p.addr == from) {
-            pending.received(headers.len(), progress, now);
-            full = pending.verdict(now) == Verdict::Full;
+        if reply {
+            if let Some(pending) = self.asked.iter_mut().find(|p| p.addr == from) {
+                pending.received(headers.len(), requested && progress, now);
+                full = pending.verdict(now) == Verdict::Full;
+            }
         }
         if full {
             // a full answer has more behind it
             let worth = self.asked.iter().any(|p| p.addr == from && p.progress);
             self.close_request(from);
             if worth && !offered.held {
-                self.ask(from);
+                if let Some(next) = self.next_header_source(now, Some(from)) {
+                    self.ask(next);
+                }
             }
         } else if detached && self.asked.is_empty() {
             // news that hangs in the air: ask where it comes from
@@ -480,14 +546,6 @@ impl Node {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_repeated_unsupported_claims_of_higher_work_cost_a_control_link() {
-        assert!(!unsupported_claim(u64::MAX, 100, 1));
-        assert!(unsupported_claim(u64::MAX, 100, 2));
-        assert!(!unsupported_claim(101, 101, 2));
-        assert!(!unsupported_claim(99, 101, 10));
-    }
 
     #[test]
     fn recovery_only_extends_the_current_tip_and_cannot_start_a_branch_challenge() {

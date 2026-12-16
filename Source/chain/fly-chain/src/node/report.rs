@@ -302,7 +302,6 @@ impl Node {
 
     pub(super) fn current_view(&self) -> View {
         let tip = self.chain.tip();
-        let best = self.control_links().map(|l| l.work).max();
         let gpu_basis_ready = self.gpu_basis_ready();
         View {
             gpu_basis_pending: !gpu_basis_ready,
@@ -323,7 +322,7 @@ impl Node {
             header_recovery: self.opened_headers.tail,
             peers: self.links.len(),
             best_seen: self.control_links().map(|l| l.height).max().unwrap_or(0),
-            caught_up: best.is_some_and(|work| work <= tip.total_work),
+            caught_up: self.caught_up(),
             problem: self.problem(),
             bootstrap_progress: None,
             bootstrap_space: None,

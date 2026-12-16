@@ -98,7 +98,7 @@ pub(super) fn retry(names: &mut Names, pool: &mut [Candidate], now: Instant) {
         .iter_mut()
         .filter(|p| !p.dropped && p.state == Try::Idle)
     {
-        peer.next_try = now;
+        peer.next_try = peer.claim.paused_until(now).unwrap_or(now);
         peer.wait = RETRY_FIRST;
     }
 }

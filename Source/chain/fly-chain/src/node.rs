@@ -37,6 +37,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod book;
+mod header_claim;
 mod bulk_discovery;
 mod onion_peers;
 #[cfg(any(target_os = "android", test))]
@@ -368,6 +369,8 @@ struct Candidate {
     state: Try,
     next_try: Instant,
     next_fork_probe: Instant,
+    // A fresh socket must not erase a previous unanswered higher tip.
+    claim: header_claim::Claim,
     wait: Duration,
     dropped: bool,
     last_named: Instant,
@@ -379,7 +382,11 @@ struct Candidate {
 
 impl Candidate {
     fn new(addr: SocketAddr, bulk_only: bool, now: Instant) -> Self {
-        Self { onion: None, addr, bulk_only, state: Try::Idle, next_try: now, next_fork_probe: now, wait: RETRY_FIRST, dropped: false, last_named: now, named_unix: unix_now(), dialing_since: None }
+        Self {
+            onion: None, addr, bulk_only, state: Try::Idle, next_try: now, next_fork_probe: now,
+            claim: Default::default(), wait: RETRY_FIRST, dropped: false, last_named: now,
+            named_unix: unix_now(), dialing_since: None,
+        }
     }
 }
 
@@ -449,7 +456,8 @@ impl Names {
                 // Only replace old, unsuccessful addresses. Retain rejection
                 // records, new untried addresses and all in-flight work.
                 let stale = candidates.iter().enumerate()
-                    .filter(|(_, c)| !c.bulk_only && !c.dropped && c.state == Try::Idle && c.wait > RETRY_FIRST)
+                    .filter(|(_, c)| !c.bulk_only && !c.dropped && c.state == Try::Idle && c.wait > RETRY_FIRST
+                        && !c.claim.retained(now))
                     .min_by_key(|(_, c)| c.last_named);
                 let Some((index, _)) = stale else { continue };
                 candidates.remove(index);
