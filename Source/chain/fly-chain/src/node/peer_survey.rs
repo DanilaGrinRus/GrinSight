@@ -290,9 +290,18 @@ impl Round {
             let Some(addr) = self.pending.pop() else {
                 break;
             };
-            if let Some(job) = wire::Job::start(route.clone(), addr, self.request.clone(), end) {
-                self.jobs.push(job);
-                self.attempted = self.attempted.saturating_add(1);
+            match wire::Job::try_start(route.clone(), addr, self.request.clone(), end) {
+                Ok(job) => {
+                    self.jobs.push(job);
+                    self.attempted = self.attempted.saturating_add(1);
+                }
+                // A worker past its deadline has not yet let go. The
+                // address stays for the next pass; the round's end clears it.
+                Err(true) => {
+                    self.pending.push(addr);
+                    break;
+                }
+                Err(false) => {}
             }
         }
     }

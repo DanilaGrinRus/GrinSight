@@ -425,6 +425,54 @@ fn sec_probe_a_worker_past_its_deadline_and_the_rest_of_the_round() -> Result<()
     Ok(())
 }
 
+// A4.10: a worker that has not yet given its permit back must not cost the
+// round the addresses it has not dialled.
+#[cfg(feature = "test-net")]
+#[test]
+fn addresses_wait_for_a_free_worker_instead_of_being_dropped() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::net::Route;
+    use std::net::TcpListener;
+    use std::thread;
+    let req = Arc::new(request());
+    let began = Instant::now();
+    // Silent listeners: TCP is accepted by the system, nothing answers.
+    let mut keep = Vec::new();
+    let mut held = Vec::new();
+    for _ in 0..PARALLEL {
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        let addr = listener.local_addr()?;
+        keep.push(listener);
+        // Another test of this process may hold some of the permits.
+        held.extend(wire::Job::start(Route::Loopback, addr, req.clone(), began + Duration::from_secs(8)));
+    }
+    let mut addrs = Vec::new();
+    for _ in 0..8 {
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        addrs.push(listener.local_addr()?);
+        keep.push(listener);
+    }
+    let mut round = Round {
+        request: req, pending: addrs.clone(), started: began,
+        until: began + Duration::from_secs(24), jobs: Vec::new(), attempted: 0,
+        result: Observations::default(),
+    };
+    round.launch(began, &Route::Loopback, &addrs);
+    assert_eq!(
+        round.attempted + round.pending.len(), addrs.len(),
+        "attempted={} pending={}", round.attempted, round.pending.len()
+    );
+    drop(held);
+    while round.attempted == 0 && began.elapsed() < Duration::from_secs(20) {
+        thread::sleep(Duration::from_millis(50));
+        let now = Instant::now();
+        round.poll(now);
+        round.launch(now, &Route::Loopback, &addrs);
+        assert_eq!(round.attempted + round.pending.len(), addrs.len());
+    }
+    assert!(round.attempted > 0);
+    Ok(())
+}
+
 #[test]
 fn completed_rounds_count_once_and_discard_expired_or_replaced_work() {
     let now = Instant::now();
