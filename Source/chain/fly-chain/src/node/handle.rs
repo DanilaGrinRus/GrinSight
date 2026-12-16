@@ -19,7 +19,7 @@ impl Node {
                 }
                 self.discovery.answered(&origin, addrs, &mut self.candidates, Instant::now());
             }
-            Event::Connected { origin, addr, peer, ticket, heard } => {
+            Event::Connected { origin, addr, peer, ticket, heard, header_gap } => {
                 if !Arc::ptr_eq(&origin, &self.discovery.origin)
                     || !self.candidates.iter().any(|c| c.addr == addr && c.state == Try::Pending && !c.dropped)
                 {
@@ -97,9 +97,11 @@ impl Node {
                             meter: peer_panel::Meter::new(now),
                             last_ping: now,
                             heard,
+                            header_gap,
                             detached: 0,
                             rest_until: now,
                             fruitless: 0,
+                            side_height: 0,
                             pibd,
                         });
                         if let Some(old) = replace {
@@ -122,12 +124,12 @@ impl Node {
             }
             Event::Advertised { from, ticket, addrs } => self.advertised(from, &ticket, addrs),
             Event::HistoricalRun { locator, avoid, bytes, rows, reply } => self.request_history(locator, avoid, bytes, rows, reply),
-            Event::DataReply { from } => {
+            Event::DataReply { from, .. } => {
                 if let Some(link) = self.links.iter_mut().find(|l| l.addr == from && l.bulk_only) {
                     link.meter.reply(Instant::now());
                 }
             }
-            Event::Seen { from, work, height, ticket } => {
+            Event::Seen { from, work, height, ticket, .. } => {
                 if !self.current_link(from, ticket) { return; }
                 self.peer_survey.announcement(from, work, height);
                 if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
@@ -136,22 +138,26 @@ impl Node {
                     link.height = height;
                 }
             }
-            Event::Headers { from, headers, ticket } => {
+            Event::Headers { from, headers, ticket, .. } => {
                 if !self.current_link(from, ticket) { return; }
                 self.update_headers(|node| node.take(from, &headers));
             }
-            Event::HeaderReply { from, ticket, headers } => {
-                let Some(bulk_only) = self.links.iter()
+            Event::HeaderReply { from, ticket, headers, slot } => {
+                let Some(link) = self.links.iter()
                     .find(|link| link.addr == from && Arc::ptr_eq(&link.discovery_ticket, &ticket))
-                    .map(|link| link.bulk_only)
                 else { return };
+                if link.header_gap.load(Ordering::Acquire) {
+                    self.leave(from, false, "incomplete local header queue");
+                    return;
+                }
+                let bulk_only = link.bulk_only;
                 if self.peer_survey.reply(from, &ticket, &headers, Instant::now()) { return; }
                 if let Some(link) = self.links.iter_mut().find(|link| link.addr == from) {
                     link.survey_lane.chunk(headers.len());
                 }
                 if let Err(headers) = self.historical_chunk(from, headers) {
                     if !bulk_only || self.recovery_headers(from) {
-                        self.handle(Event::Headers { from, headers, ticket: Some(ticket) });
+                        self.handle(Event::Headers { slot, from, headers, ticket: Some(ticket) });
                     }
                 }
             }
@@ -308,7 +314,7 @@ impl Node {
                 self.carry_out(todo.into_iter().collect());
                 self.tell_watch();
             }
-            Event::Heard { kernels, source, received } => {
+            Event::Heard { kernels, source, received, .. } => {
                 let Some((addr, ticket)) = source else { return };
                 if !self.control_links().any(|link| link.addr == addr && link.peer.is_connected()
                     && Arc::ptr_eq(&ticket, &link.discovery_ticket)) { return; }

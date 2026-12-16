@@ -28,6 +28,8 @@ use std::sync::{Arc, Mutex};
 pub enum Event {
     /// Headers from a peer: an answer to a request, or an announcement.
     Headers {
+        /// Queue space held until delivery or cancellation.
+        slot: PeerSlot,
         /// Ticket of the physical connection that provided the data.
         ticket: Option<Arc<AtomicBool>>,
         /// Who sent them.
@@ -37,6 +39,8 @@ pub enum Event {
     },
     /// A chunk of a standard `Headers` reply, with its connection identity.
     HeaderReply {
+        /// Queue space held until delivery or cancellation.
+        slot: PeerSlot,
         /// Who sent the chunk.
         from: SocketAddr,
         /// Identifies the exact connection that read it.
@@ -59,11 +63,15 @@ pub enum Event {
     },
     /// A data supplier replied to a ping. Never use its work or height as evidence.
     DataReply {
+        /// Queue space held until delivery or cancellation.
+        slot: PeerSlot,
         /// Peer whose ping was answered.
         from: SocketAddr,
     },
     /// What a peer says about its own chain.
     Seen {
+        /// Queue space held until delivery or cancellation.
+        slot: PeerSlot,
         /// Ignore announcements from a previous connection at the same address.
         ticket: Option<Arc<AtomicBool>>,
         /// The peer.
@@ -85,6 +93,8 @@ pub enum Event {
         ticket: Arc<AtomicBool>,
         /// When the node last answered on this connection (see [`heard_clock`]).
         heard: Arc<AtomicU64>,
+        /// A dropped header frame or difficulty update invalidates this lane.
+        header_gap: Arc<AtomicBool>,
     },
     /// Addresses supplied in reply to our request on one specific connection.
     Advertised {
@@ -186,6 +196,8 @@ pub enum Event {
     /// A node handed over a transaction that has a kernel this program
     /// looks out for.
     Heard {
+        /// Queue space held until delivery or cancellation.
+        slot: PeerSlot,
         /// Full hashes of the watched kernels in the checked transaction.
         kernels: Vec<Hash>,
         /// Dial target and generation of the exact link that delivered the copy.
@@ -268,6 +280,53 @@ pub fn count_down(counter: &AtomicUsize) {
     }
 }
 
+// Keep a single FIFO so announcements and replies retain wire order. Bulk
+// payloads already have a separate quota of 64. The high-rate messages below
+// may occupy at most 160 more slots in the 256-event inbox. Wallet requests,
+// transaction fetches, control events and timers never use these permits.
+const MAX_PEER_EVENTS: usize = 160;
+const MAX_ANNOUNCEMENTS: usize = 8;
+const MAX_NOTICES: usize = 8;
+const MAX_OBSERVATIONS: usize = 16;
+// A full 512-header reply uses 16 frames. Leave room for another reply.
+const MAX_REPLIES: usize = 32;
+
+#[derive(Clone, Default)]
+struct Backlog {
+    total: Arc<AtomicUsize>,
+    notices: Arc<AtomicUsize>,
+    announcements: Arc<AtomicUsize>,
+    observations: Arc<AtomicUsize>,
+    replies: Arc<AtomicUsize>,
+}
+
+/// One queued peer message. Failed sends, stale events and shutdown also
+/// release their permits, without blocking on a receiver.
+pub struct PeerSlot {
+    link: Arc<AtomicUsize>,
+    total: Arc<AtomicUsize>,
+}
+
+impl Drop for PeerSlot {
+    fn drop(&mut self) {
+        count_down(&self.link);
+        count_down(&self.total);
+    }
+}
+
+impl Backlog {
+    fn take(&self, lane: &Arc<AtomicUsize>, limit: usize) -> Option<PeerSlot> {
+        if !count_up(lane, limit) {
+            return None;
+        }
+        if !count_up(&self.total, MAX_PEER_EVENTS) {
+            count_down(lane);
+            return None;
+        }
+        Some(PeerSlot { link: lane.clone(), total: self.total.clone() })
+    }
+}
+
 /// The adapter handed to every peer connection.
 #[derive(Clone)]
 pub struct Adapter {
@@ -278,9 +337,11 @@ pub struct Adapter {
     events: SyncSender<Event>,
     tip: Arc<OurTip>,
     waiting: Arc<AtomicUsize>,
+    backlog: Backlog,
     watch: Arc<Mutex<Watch>>,
     /// When the node of this connection last sent anything that was read.
     pub(crate) heard: Arc<AtomicU64>,
+    pub(crate) header_gap: Arc<AtomicBool>,
 }
 
 /// Milliseconds since this process first asked: the clock of `heard`.
@@ -310,7 +371,7 @@ impl Adapter {
     /// `waiting` counts the segments in the queue: whoever takes one out
     /// counts it down.
     pub fn new(net: Net, events: SyncSender<Event>, tip: Arc<OurTip>, waiting: Arc<AtomicUsize>, watch: Arc<Mutex<Watch>>) -> Adapter {
-        Adapter { passive_budget: Default::default(), net, events, tip, waiting, watch, connection: None, bulk_only: false, heard: Arc::new(AtomicU64::new(0)) }
+        Adapter { header_gap: Arc::default(), backlog: Backlog::default(), passive_budget: Default::default(), net, events, tip, waiting, watch, connection: None, bulk_only: false, heard: Arc::new(AtomicU64::new(0)) }
     }
     fn count_payload<T: grin_core::ser::Writeable>(&self, value: &T, version: grin_core::ser::ProtocolVersion) {
         if self.tip.sync_samples_done.load(Ordering::Relaxed) {
@@ -332,7 +393,8 @@ impl Adapter {
     }
     pub(crate) fn connection(&self, addr: SocketAddr, ticket: Arc<AtomicBool>, bulk_only: bool, local_fixture: bool) -> Adapter {
         let heard = Arc::new(AtomicU64::new(heard_clock()));
-        Adapter { passive_budget: Default::default(), connection: Some((addr,ticket,local_fixture)), bulk_only, heard, ..self.clone() }
+        let backlog = Backlog { total: self.backlog.total.clone(), ..Default::default() };
+        Adapter { header_gap: Arc::default(), backlog, passive_budget: Default::default(), connection: Some((addr,ticket,local_fixture)), bulk_only, heard, ..self.clone() }
     }
     /// Pass a segment on, unless too many are waiting already: then it is
     /// dropped, and asked for again when its time is up.
@@ -356,6 +418,17 @@ impl Adapter {
     fn hear(&self) {
         self.heard.store(heard_clock(), Ordering::Relaxed);
     }
+    fn announce(&self, peer: &PeerInfo, header: core::BlockHeader) {
+        if let Some(slot) = self.backlog.take(&self.backlog.announcements, MAX_ANNOUNCEMENTS) {
+            self.tell(Event::Headers {
+                slot,
+                ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
+                from: peer.addr.0,
+                headers: vec![header],
+            });
+        }
+    }
+
     fn tell(&self, event: Event) {
         let _ = self.events.try_send(event);
     }
@@ -411,7 +484,9 @@ impl ChainAdapter for Adapter {
             tx.validate(core::transaction::Weighting::AsTransaction)
                 .map_err(|_| chain::Error::Other("invalid transaction observation".to_string()))?;
             let source = self.connection.as_ref().map(|(addr, id, _)| (*addr, id.clone()));
-            self.tell(Event::Heard { kernels, source, received });
+            if let Some(slot) = self.backlog.take(&self.backlog.observations, MAX_OBSERVATIONS) {
+                self.tell(Event::Heard { slot, kernels, source, received });
+            }
         }
         Ok(true)
     }
@@ -436,7 +511,7 @@ impl ChainAdapter for Adapter {
         // its header first, as news about the chain; then the block itself,
         // unless too much is waiting already
         if !self.bulk_only {
-            self.tell(Event::Headers { ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)), from: peer.addr.0, headers: vec![block.header.clone()] });
+            self.announce(peer, block.header.clone());
         }
         if count_up(&self.waiting, MAX_WAITING_SEGMENTS) {
             let event = Event::Block { ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
@@ -453,31 +528,36 @@ impl ChainAdapter for Adapter {
         self.hear();
         self.count_payload(&block, peer.version);
         if self.bulk_only { return Ok(true); }
-        self.tell(Event::Headers { ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
-            from: peer.addr.0,
-            headers: vec![block.header],
-        });
+        self.announce(peer, block.header);
         Ok(true)
     }
     fn header_received(&self, header: core::BlockHeader, peer: &PeerInfo) -> Result<bool, chain::Error> {
         self.hear();
         self.count_payload(&header, peer.version);
         if self.bulk_only { return Ok(true); }
-        self.tell(Event::Headers { ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
-            from: peer.addr.0,
-            headers: vec![header],
-        });
+        self.announce(peer, header);
         Ok(true)
     }
     fn headers_received(&self, headers: &[core::BlockHeader], peer: &PeerInfo) -> Result<bool, chain::Error> {
         self.hear();
+        // GetHeaders has no request identifier. After losing a frame we
+        // must not let a continuation answer a later poll. The owner closes
+        // this connection even if the inbox could not carry a wakeup.
+        if self.header_gap.load(Ordering::Acquire) { return Ok(true); }
         for header in headers { self.count_payload(header, peer.version); }
         if let Some((_, ticket, _)) = &self.connection {
-            self.tell(Event::HeaderReply {
+            let Some(slot) = self.backlog.take(&self.backlog.replies, MAX_REPLIES) else {
+                self.header_gap.store(true, Ordering::Release);
+                return Ok(true);
+            };
+            if self.events.try_send(Event::HeaderReply {
+                slot,
                 from: peer.addr.0,
                 ticket: ticket.clone(),
                 headers: headers.to_vec(),
-            });
+            }).is_err() {
+                self.header_gap.store(true, Ordering::Release);
+            }
         }
         Ok(true)
     }
@@ -570,16 +650,25 @@ impl NetAdapter for Adapter {
     }
     fn peer_difficulty(&self, addr: PeerAddr, work: Difficulty, height: u64) {
         self.hear();
+        let Some(slot) = self.backlog.take(&self.backlog.notices, MAX_NOTICES) else {
+            if !self.bulk_only {
+                self.header_gap.store(true, Ordering::Release);
+            }
+            return;
+        };
         if self.bulk_only {
-            self.tell(Event::DataReply { from: addr.0 });
+            self.tell(Event::DataReply { slot, from: addr.0 });
             return;
         }
-        self.tell(Event::Seen {
+        if self.events.try_send(Event::Seen {
+            slot,
             ticket: self.connection.as_ref().map(|c| c.1.clone()),
             from: addr.0,
             work: work.to_num(),
             height,
-        });
+        }).is_err() {
+            self.header_gap.store(true, Ordering::Release);
+        }
     }
     fn is_banned(&self, _: PeerAddr) -> bool {
         false
@@ -613,6 +702,91 @@ mod tests {
             if from == named && Arc::ptr_eq(&ticket,&permission) && addrs == [other]));
         connection.peer_addrs_received(vec![PeerAddr(other)]);
         assert!(inbox.try_recv().is_err());
+    }
+
+    #[test]
+    fn peer_bursts_leave_room_for_payments_and_keep_header_replies_in_order() {
+        Net::Automated.enter();
+        let (events, inbox) = mpsc::sync_channel(256);
+        let base = Adapter::new(Net::Automated, events.clone(), Arc::default(), Arc::default(), Arc::default());
+        let peer = PeerInfo {
+            capabilities: Capabilities::UNKNOWN,
+            user_agent: String::new(),
+            version: ProtocolVersion::local(),
+            addr: PeerAddr("127.0.0.1:9".parse().unwrap()),
+            direction: Direction::Outbound,
+            live_info: Arc::new(RwLock::new(PeerLiveInfo::new(Difficulty::min_dma()))),
+        };
+        let link = base.connection(peer.addr.0, Arc::default(), false, true);
+        for _ in 0..MAX_NOTICES {
+            link.peer_difficulty(PeerAddr(peer.addr.0), Difficulty::min_dma(), 1);
+        }
+        assert_eq!(link.backlog.total.load(Ordering::Relaxed), MAX_NOTICES);
+        // Even a full response must still fit behind announcements.
+        let chunk = vec![core::BlockHeader::default(); 32];
+        for _ in 0..16 {
+            link.headers_received(&chunk, &peer).unwrap();
+        }
+        for port in 10..40 {
+            let addr = SocketAddr::from(([127, 0, 0, 1], port));
+            let other = base.connection(addr, Arc::default(), true, true);
+            for _ in 0..512 {
+                other.peer_difficulty(PeerAddr(addr), Difficulty::min_dma(), 1);
+            }
+        }
+        assert_eq!(base.backlog.total.load(Ordering::Relaxed), MAX_PEER_EVENTS);
+        assert!(!link.header_gap.load(Ordering::Acquire));
+        link.headers_received(&chunk, &peer).unwrap();
+        assert!(link.header_gap.load(Ordering::Acquire));
+        assert_eq!(link.backlog.replies.load(Ordering::Relaxed), 16);
+        for _ in 0..MAX_WAITING_SEGMENTS {
+            events.try_send(Event::CheckedBodies(Arc::default())).unwrap();
+        }
+        let (reply, _answer) = mpsc::sync_channel(1);
+        events.try_send(Event::Post { tx: Vec::new(), direct: false, reply }).unwrap();
+        let (reply, _answer) = mpsc::sync_channel(1);
+        events.try_send(Event::Tor { off: false, reply }).unwrap();
+        for _ in 0..MAX_NOTICES {
+            assert!(matches!(inbox.try_recv(), Ok(Event::Seen { .. })));
+        }
+        for _ in 0..16 {
+            assert!(matches!(inbox.try_recv(), Ok(Event::HeaderReply { headers, .. }) if headers.len() == 32));
+        }
+        for _ in MAX_NOTICES + 16..MAX_PEER_EVENTS {
+            assert!(matches!(inbox.try_recv(), Ok(Event::DataReply { .. })));
+        }
+        for _ in 0..MAX_WAITING_SEGMENTS {
+            assert!(matches!(inbox.try_recv(), Ok(Event::CheckedBodies(_))));
+        }
+        assert!(matches!(inbox.try_recv(), Ok(Event::Post { .. })));
+        assert!(matches!(inbox.try_recv(), Ok(Event::Tor { .. })));
+        assert_eq!(base.backlog.total.load(Ordering::Relaxed), 0);
+        // A late continuation cannot become a new response on this socket.
+        link.headers_received(&chunk, &peer).unwrap();
+        assert!(inbox.try_recv().is_err());
+        let replacement = base.connection(peer.addr.0, Arc::default(), false, true);
+        replacement.headers_received(&chunk, &peer).unwrap();
+        assert!(matches!(inbox.try_recv(), Ok(Event::HeaderReply { .. })));
+        assert_eq!(replacement.backlog.replies.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn a_full_or_closed_inbox_does_not_leak_slots_or_block_retries() {
+        Net::Automated.enter();
+        let (events, inbox) = mpsc::sync_channel(1);
+        let base = Adapter::new(Net::Automated, events, Arc::default(), Arc::default(), Arc::default());
+        let addr = SocketAddr::from(([127, 0, 0, 1], 9));
+        let link = base.connection(addr, Arc::default(), true, true);
+        let send = || link.peer_difficulty(PeerAddr(addr), Difficulty::min_dma(), 1);
+        for _ in 0..20 { send(); }
+        assert_eq!(link.backlog.notices.load(Ordering::Relaxed), 1);
+        assert!(inbox.try_recv().is_ok());
+        send();
+        assert_eq!(link.backlog.total.load(Ordering::Relaxed), 1);
+        drop(inbox);
+        send();
+        assert_eq!(link.backlog.total.load(Ordering::Relaxed), 0);
+        assert_eq!(link.backlog.notices.load(Ordering::Relaxed), 0);
     }
 
     /// A peer may send segments faster than they are looked at, asked for

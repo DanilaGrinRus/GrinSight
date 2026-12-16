@@ -9,6 +9,12 @@ fn recovery_extends(height: u64, hash: [u8; 32], first: &BlockHeader) -> bool {
     height.checked_add(1) == Some(first.height) && first.prev_hash.as_bytes() == hash
 }
 
+// Give a peer a second chance after the normal rest. A larger advertised
+// difficulty can hold up selection only while we can obtain supporting headers.
+fn unsupported_claim(announced: u64, verified: u64, misses: u32) -> bool {
+    announced > verified && misses >= 2
+}
+
 impl Node {
     pub(super) fn survey_candidates(&self, now: Instant, wanted: usize) -> Vec<SocketAddr> {
         self.book.survey(&self.candidates, &self.route, now, wanted)
@@ -166,14 +172,29 @@ impl Node {
         }
     }
 
+    pub(super) fn retire_header_source(&mut self, addr: SocketAddr, why: &str) {
+        let unsupported = !self.file_trouble && !self.chain.switch_pending()
+            && self.control_links().any(|link| link.addr == addr && link.work > self.our_work());
+        self.leave(addr, false, why);
+        if unsupported {
+            // The standard reconnect delay is very short after a good handshake.
+            // Let other sources take the slot before trying this address again.
+            self.book.failed(addr);
+            if let Some(c) = self.candidate(addr) {
+                c.next_try = later(Instant::now(), RETRY_MAX);
+            }
+        }
+    }
+
     /// The answer to the request that is out has ended: note what it was
     /// worth, and let the peer rest if it was worth nothing.
     pub(super) fn close_request(&mut self, addr: SocketAddr) {
         let Some(index) = self.asked.iter().position(|p| p.addr == addr) else { return };
         let pending = self.asked.swap_remove(index);
-        if pending.superseded && !pending.progress {
+        if !pending.progress && (pending.superseded || self.file_trouble || self.chain.switch_pending()) {
             return;
         }
+        let verified = self.our_work();
         if let Some(link) = self.links.iter_mut().find(|l| l.addr == pending.addr) {
             if pending.progress {
                 link.fruitless = 0;
@@ -181,6 +202,9 @@ impl Node {
                 let rest = ASK_AGAIN.saturating_mul(1u32.checked_shl(link.fruitless).unwrap_or(u32::MAX)).min(ASK_AGAIN_MAX);
                 link.rest_until = later(Instant::now(), rest);
                 link.fruitless = link.fruitless.saturating_add(1);
+                if !link.bulk_only && unsupported_claim(link.work, verified, link.fruitless) {
+                    self.retire_header_source(addr, "higher work not backed by requested headers");
+                }
             }
         }
     }
@@ -244,6 +268,7 @@ impl Node {
                 self.file_trouble = true;
                 // A local write can fail after the peer has answered.
                 if let Some(pending) = self.asked.iter_mut().find(|pending| pending.addr == from) {
+                    pending.superseded = true;
                     pending.got = pending.got.saturating_add(headers.len());
                     pending.last = Instant::now();
                     if pending.got >= MAX_BATCH {
@@ -321,9 +346,27 @@ impl Node {
                 }
             }
         }
-        let progress = selected_progress || probe_progress;
+        let mut progress = selected_progress || probe_progress;
+        let complete_batch = self.asked.iter().any(|request| {
+            request.addr == from && !request.superseded
+                && request.got.saturating_add(headers.len()) >= MAX_BATCH
+        });
         let mut strikes = 0;
         if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
+            // Continue a growing, verified side branch only when the reply
+            // filled the batch. A short, lighter fork must still take the
+            // normal rest before another request, even on its first sighting.
+            if selected_progress {
+                link.side_height = 0;
+            } else if let Outcome::Side { height } = offered.outcome {
+                if complete_batch && height > link.side_height {
+                    link.side_height = height;
+                    progress = true;
+                }
+            }
+            if progress {
+                link.fruitless = 0;
+            }
             link.detached = if detached { link.detached.saturating_add(1) } else { 0 };
             strikes = link.detached;
         }
@@ -334,9 +377,7 @@ impl Node {
         let now = Instant::now();
         let mut full = false;
         if let Some(pending) = self.asked.iter_mut().find(|p| p.addr == from) {
-            pending.got = pending.got.saturating_add(headers.len());
-            pending.last = now;
-            pending.progress = pending.progress || progress;
+            pending.received(headers.len(), progress, now);
             full = pending.verdict(now) == Verdict::Full;
         }
         if full {
@@ -397,6 +438,7 @@ impl Node {
         let local_fixture = cfg!(feature = "test-net") && self.chain.net() == Net::Automated;
         let adapter = Arc::new(self.adapter.connection(addr, ticket.clone(), bulk_only, local_fixture));
         let heard = adapter.heard.clone();
+        let header_gap = adapter.header_gap.clone();
         let (events, handshake) = (self.events.clone(), self.handshake.clone());
         let route = self.route.clone();
         let origin = self.discovery.origin.clone();
@@ -425,7 +467,7 @@ impl Node {
                         .map(Arc::new)
                         .map_err(|e| handshake_error(&e).to_string())
                 });
-            let _ = events.send(Event::Connected { origin, addr, peer, ticket, heard });
+            let _ = events.send(Event::Connected { origin, addr, peer, ticket, heard, header_gap });
         });
         if let Some(c) = self.candidate(addr) {
             c.dialing_since = spawned.is_ok().then(Instant::now);
@@ -438,6 +480,14 @@ impl Node {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_repeated_unsupported_claims_of_higher_work_cost_a_control_link() {
+        assert!(!unsupported_claim(u64::MAX, 100, 1));
+        assert!(unsupported_claim(u64::MAX, 100, 2));
+        assert!(!unsupported_claim(101, 101, 2));
+        assert!(!unsupported_claim(99, 101, 10));
+    }
 
     #[test]
     fn recovery_only_extends_the_current_tip_and_cannot_start_a_branch_challenge() {

@@ -4,7 +4,9 @@
 use super::*;
 
 impl Node {
-    /// No connected peer claims more work than is verified here.
+    /// No connected control peer claims more work than is verified here.
+    /// Repeatedly unsupported claims are retired in close_request. Keep the
+    /// gate strict while requesting proof, including during the first rest.
     pub(super) fn caught_up(&self) -> bool {
         let ours = self.our_work();
         self.control_links().map(|l| l.work).max().is_some_and(|best| best <= ours)

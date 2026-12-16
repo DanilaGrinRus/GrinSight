@@ -606,7 +606,7 @@ mod tests {
         assert_eq!(ask(good.clone(), false), (Err(POINT_BUSY.to_string()), true));
         // the thread has no room for the question
         let (events, _inbox) = sync_channel(1);
-        events.try_send(Event::Heard { kernels: Vec::new(), source: None, received: std::time::Instant::now() }).unwrap();
+        events.try_send(Event::CheckedBodies(Arc::default())).unwrap();
         let mut feed = Feed::new(Arc::new(Mutex::new(good)), events);
         assert_eq!(feed.point(), Err(POINT_BUSY.to_string()));
     }
