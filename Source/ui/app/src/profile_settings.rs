@@ -131,8 +131,16 @@ pub(super) fn adopt(app: &App, shared_path: &Path) -> io::Result<()> {
     }
     let mut desired = ui_preferences(app);
     desired.insert("card-name", name.to_string());
+    // The old opt-out belongs to the wallet explicitly adopting this alias.
+    // Keep a local opt-out even if the shared file had no such preference.
+    let no_ask = settings.get_card_name_no_ask()
+        || old.get("card-name-ask").is_some_and(|word| word == "off");
+    if no_ask {
+        desired.insert("card-name-ask", "off".into());
+    }
     save(&desired)?;
     settings.set_card_name(name);
+    settings.set_card_name_no_ask(no_ask);
     old.remove("card-name");
     old.remove("card-name-ask");
     sync_settings_directory(&replace_ui_preferences(shared_path, old)?)?;
@@ -179,7 +187,11 @@ fn alias_history_and_backup_are_bound_to_the_open_wallet() -> Result<(), Box<dyn
     settings.invoke_adopt_previous_name();
     assert_eq!(settings.get_card_name(), "Earlier");
     assert!(!std::fs::read_to_string(&ui)?.contains("Earlier"));
-    settings.set_card_name_no_ask(true);
+    assert!(settings.get_card_name_no_ask());
+    clear(Some(&app));
+    open(&app, Some(&first), &a);
+    assert_eq!(settings.get_card_name(), "Earlier");
+    assert!(settings.get_card_name_no_ask());
     set_history_hidden(500);
     assert!(settings.invoke_save());
     let personal = path(&first, &a).ok_or("missing wallet settings path")?;
