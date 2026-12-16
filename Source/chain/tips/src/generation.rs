@@ -201,6 +201,17 @@ impl Generation {
             .collect()
     }
 
+    /// The sources that named exactly the tip, in time.
+    pub fn confirms(&self) -> Vec<usize> {
+        self.seen
+            .iter()
+            .enumerate()
+            .filter_map(|(index, seen)| {
+                matches!(seen, Some(Seen::InTime(Class::Confirms, _))).then_some(index)
+            })
+            .collect()
+    }
+
     /// What the generation adds up to at this moment.
     pub fn verdict(&self) -> Verdict {
         let mut groups: Vec<&str> = self

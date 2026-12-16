@@ -8,6 +8,11 @@
 //! any confirmation. Nothing but the block itself settles it: not silence,
 //! not a timeout, not what other sources say.
 //!
+//! The source itself may take its claim back: when it later names exactly
+//! the program's tip, and that tip is no less than what it claimed, the
+//! claim expires at once instead of after the half hour. It is not
+//! settled: the caveat follows as for any expired claim.
+//!
 //! A claim nobody could settle does not stand for ever. After half an hour
 //! it *expires*: it no longer blocks, but for another half hour it remains
 //! as a caveat on whatever is confirmed. Both spans are measured on
@@ -117,6 +122,24 @@ impl Claims {
         self.list.retain(|claim| !held(&claim.said));
         self.room();
         before.saturating_sub(self.list.len())
+    }
+
+    /// `host` named exactly the program's verified `tip`. Its open claim of
+    /// no more height and no more work than that tip expires now. Returns
+    /// whether a claim did.
+    pub fn withdraw(&mut self, host: &str, tip: &Said, now: (u64, u64)) -> bool {
+        let mut any = false;
+        for claim in &mut self.list {
+            if claim.expired_ms.is_none()
+                && claim.host.eq_ignore_ascii_case(host)
+                && claim.said.height <= tip.height
+                && claim.said.total_difficulty <= tip.total_difficulty
+            {
+                claim.expired_ms = Some(now.1);
+                any = true;
+            }
+        }
+        any
     }
 
     /// Preserve only the age already established before a gap in confirmed
@@ -308,6 +331,25 @@ mod tests {
         let more_work = claims.note("a.example", rival, Some((T, T)));
         println!("PROBE same source, other block, equal work: {same_work:?}; strictly more work: {more_work:?}; settled then: {} blocks={}",
             claims.settle(|said| *said == rival), claims.blocks());
+    }
+
+    #[test]
+    fn only_the_claimant_naming_no_less_takes_a_claim_back() {
+        let mut claims = Claims::default();
+        claims.note("a.example", more(1), Some((T, T)));
+        let now = (T + 60_000, T + 60_001);
+        let tip = |height, work| Said { height, hash: [7; 32], total_difficulty: work };
+        assert!(!claims.withdraw("b.example", &tip(101, 1010), now));
+        assert!(!claims.withdraw("a.example", &tip(100, 1010), now));
+        assert!(!claims.withdraw("a.example", &tip(101, 1009), now));
+        assert!(claims.blocks() && !claims.caveat());
+        assert!(claims.withdraw("A.example", &tip(101, 1010), now));
+        assert!(!claims.blocks() && claims.caveat());
+        assert_eq!(claims.parts().0[0].expired_ms, Some(now.1));
+        // an expired claim is not expired a second time
+        assert!(!claims.withdraw("a.example", &tip(102, 1020), (T + CAVEAT_MS, T + CAVEAT_MS)));
+        claims.tick((now.1 + CAVEAT_MS, now.1 + CAVEAT_MS));
+        assert!(!claims.blocks() && !claims.caveat());
     }
 
     #[test]

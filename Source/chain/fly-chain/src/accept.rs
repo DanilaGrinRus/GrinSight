@@ -310,6 +310,8 @@ pub struct Surveyed {
     pub verdict: Verdict,
     /// The claims of more made in it, by the name of the source.
     pub claims: Vec<(String, Said)>,
+    /// The names of the sources that named exactly the tip.
+    pub confirms: Vec<String>,
     /// The times written on the answers counted.
     pub stamps: Vec<Stamp>,
     /// Whether an answer came after the deadline.
@@ -764,6 +766,28 @@ impl Accept {
         let Some(round) = self.round.as_mut().filter(|round| round.id == news.id) else {
             return;
         };
+        // A source that now names exactly this tip takes back its own
+        // earlier claim of no more than it. As with expiry, only while the
+        // time is confirmed.
+        if still && !news.confirms.is_empty() && memory.claims().blocks() {
+            if let Some(bounds) = self.time.and_then(|time| time.at(facts.now, facts.clock_ms)) {
+                let tip = round.tip;
+                let kept = memory.change_claims(|claims| {
+                    for host in &news.confirms {
+                        claims.withdraw(host, &tip, bounds);
+                    }
+                });
+                if let Err(damaged) = kept {
+                    self.memory = Err(damaged);
+                    self.selected = None;
+                    self.peer_selected = false;
+                    return;
+                }
+            }
+        }
+        let Ok(memory) = &mut self.memory else {
+            return;
+        };
         self.last_verdict = Some(news.verdict);
 
         // A reserve tip survey never overwrites independent time.
@@ -900,7 +924,7 @@ pub fn survey(ask: Ask, mut tell: impl FnMut(Surveyed) -> bool) {
     use fly_chain_tips::survey::{Survey, GRACE};
     let id = ask.generation.id();
     let mut survey = Survey::start(&ask.asker, ask.generation, ask.recent, GRACE);
-    let mut told: Option<(Verdict, usize, usize, bool)> = None;
+    let mut told: Option<(Verdict, usize, usize, bool, usize)> = None;
     loop {
         let more = survey.step(Duration::from_millis(250));
         let generation = survey.generation();
@@ -909,13 +933,19 @@ pub fn survey(ask: Ask, mut tell: impl FnMut(Surveyed) -> bool) {
             .into_iter()
             .filter_map(|(index, said)| Some((generation.sources().get(index)?.host.clone(), said)))
             .collect();
-        let now = (generation.verdict(), claims.len(), survey.stamps().len(), generation.late());
+        let confirms: Vec<String> = generation
+            .confirms()
+            .into_iter()
+            .filter_map(|index| Some(generation.sources().get(index)?.host.clone()))
+            .collect();
+        let now = (generation.verdict(), claims.len(), survey.stamps().len(), generation.late(), confirms.len());
         if told != Some(now) || !more {
             told = Some(now);
             let news = Surveyed {
                 id,
                 verdict: now.0,
                 claims,
+                confirms,
                 stamps: survey.stamps().to_vec(),
                 late: now.3,
                 over: !more,
