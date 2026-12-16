@@ -82,3 +82,25 @@
 .grin-history.mining .story-intro{background:radial-gradient(ellipse at 18% 70%,#155252,transparent 50%),linear-gradient(130deg,#172c40,#11172e 70%,#222446)}
 .grin-history.mining .label,.grin-history.mining .dub-link{color:#7ef4d0}
 .mining .grin-reading p{margin:16px 0;max-width:82ch}
+.grin-feature.practical-feature{background:#ffe9d7;border-color:#e1b998}
+.grin-history.practical .story-intro{background:radial-gradient(ellipse at 18% 80%,#784024,transparent 47%),linear-gradient(125deg,#192f4a,#111629 66%,#3d2033)}
+.practical .story-intro h1{max-width:17ch}
+.pool-guide{padding:clamp(16px,3vw,32px);margin-top:32px;border-radius:22px;color:#fff9e9;background:#152036}
+.pool-guide .pool-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+.pool-guide h2{font-size:clamp(24px,2.4vw,35px)}
+.pool-guide label{display:flex;gap:12px;align-items:center;font-weight:700}
+.pool-guide select{font:inherit;padding:8px 12px;min-height:44px;border:1px solid #65758c;background:#25334c;color:white;border-radius:10px}
+.pool-guide p{line-height:1.6;margin:13px 0;max-width:86ch}
+.pool-guide a,.practical .grin-reading a{text-decoration:underline;text-underline-offset:3px}
+.pool-columns{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+.pool-data{min-width:0;display:flex;flex-direction:column;padding:clamp(14px,2vw,24px);border-radius:16px;background:#23314b}
+.pool-data h3{font-size:20px}
+.pool-data code{display:block;font:600 clamp(14px,1.15vw,17px)/1.6 Consolas,monospace;margin:16px 0 0;overflow-wrap:anywhere;white-space:pre-wrap;color:#8ff3d9;user-select:all}
+.pool-data p{font-size:15px;color:#eceef5;overflow-wrap:anywhere}
+.pool-data button{align-self:flex-start;margin-top:auto;background:var(--yellow);color:var(--black);font-weight:800;font-size:15px;line-height:1.3;min-height:44px;padding:12px 16px;border-radius:10px}
+.pool-data button:hover{background:#ffda64}
+.pool-guide [role=status]{font-size:14px;line-height:1.4;font-weight:700;color:#9bffe5;margin-top:12px}
+.practical .grin-reading summary:after{content:'+';margin-left:auto}
+.practical .grin-reading[open] summary:after{content:'−'}
+.practical .grin-reading p{max-width:85ch;margin:0 0 14px}
+@media(max-width:800px){.pool-columns{grid-template-columns:1fr}.pool-guide label{flex-wrap:wrap}.pool-guide select{max-width:100%}}

@@ -1,0 +1,262 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.155
+Meister, ich bin bereit! Wo
+trage ich meine Adresse ein?
+
+2
+00:00:04.167 --> 00:00:07.863
+Auf die Stromrechnung.
+Gleich unter meinen Namen.
+
+3
+00:00:07.875 --> 00:00:13.113
+Der Reihe nach. Hardware, Wallet,
+Pool. Dann prüfen wir die Auszahlung.
+
+4
+00:00:13.125 --> 00:00:18.530
+Du hast eine GPU? Prüfe, ob die Software
+Karte und Algorithmus unterstützt.
+
+5
+00:00:18.542 --> 00:00:23.863
+Achte auf diese Kennung. Alte
+Anleitungen für C29 sind überholt.
+
+6
+00:00:23.875 --> 00:00:27.905
+Geht jeder ASIC? Mein Nachbar
+hat einen für Bitcoin.
+
+7
+00:00:27.917 --> 00:00:31.905
+Anderer Algorithmus. Diese
+beiden Modelle sind für Grin.
+
+8
+00:00:31.917 --> 00:00:35.363
+Das kleine Modell ist
+mit 120 Watt angegeben.
+
+9
+00:00:35.375 --> 00:00:40.196
+Das große braucht fast 3 kW. Prüfe
+vorher Stromversorgung und Lüftung.
+
+10
+00:00:40.208 --> 00:00:45.196
+Rechne nach! Kilowatt mal 24
+Stunden mal Strompreis pro kWh.
+
+11
+00:00:45.208 --> 00:00:47.738
+Deshalb kennst du
+meine Adresse.
+
+12
+00:00:47.750 --> 00:00:51.613
+Wir nehmen einen gemeinsamen
+Pool mit eigener Grin-Seite.
+
+13
+00:00:51.625 --> 00:00:56.363
+Prüfe Gebühr, Mindestauszahlung
+und den gemeinsamen Poolmodus.
+
+14
+00:00:56.375 --> 00:01:00.196
+Richte die Wallet ein.
+Dieser Pool empfiehlt GRIM.
+
+15
+00:01:00.208 --> 00:01:05.488
+Erstelle eine Mainnet-Wallet. Notiere die
+Wiederherstellungswörter und verwahre sie sicher.
+
+16
+00:01:05.500 --> 00:01:11.238
+Aktiviere Tor unter „Transport“.
+Kopiere nach dem Verbinden die Adresse.
+
+17
+00:01:11.250 --> 00:01:13.280
+Und wenn ich schon
+GrinSight nutze?
+
+18
+00:01:13.292 --> 00:01:17.988
+Gehe zu „Empfangen“, dann „Meine
+Adresse“. Kopiere sie vollständig.
+
+19
+00:01:18.000 --> 00:01:23.155
+Prüfe Tor. Direkte Eingänge über
+Tor musst du selbst bestätigen.
+
+20
+00:01:23.167 --> 00:01:27.863
+Warte die erste erfolgreiche Auszahlung
+ab, bevor du alle Geräte umstellst.
+
+21
+00:01:27.875 --> 00:01:29.863
+Hier die Wiederherstellungswörter
+eintragen?
+
+22
+00:01:29.875 --> 00:01:32.946
+Nein! Nur die öffentliche
+Wallet-Adresse.
+
+23
+00:01:32.958 --> 00:01:36.655
+Schließe den Miner per
+LAN-Kabel an den Router an.
+
+24
+00:01:36.667 --> 00:01:41.780
+Suche den Miner in der Geräteliste des
+Routers. Öffne seine lokale IP im Browser.
+
+25
+00:01:41.792 --> 00:01:47.696
+Melde dich am Miner an. Wähle
+unter „Pool Configuration“ Grin32.
+
+26
+00:01:47.708 --> 00:01:53.905
+Wähle in der Pool-Hilfe einen nahen
+Server. Unser Beispiel ist Europa.
+
+27
+00:01:53.917 --> 00:02:00.446
+Bei einem Feld füge die ganze Zeile
+ein. Du findest sie unter dem Video.
+
+28
+00:02:00.458 --> 00:02:06.988
+Bei zwei Feldern
+trenne Host und Port.
+
+29
+00:02:07.000 --> 00:02:09.446
+Mein Name ins Worker-Feld?
+
+30
+00:02:09.458 --> 00:02:16.738
+Hier kommt die vollständige Wallet-Adresse
+hin. Das Pool-Passwort ist ein kleines x.
+
+31
+00:02:16.750 --> 00:02:22.863
+Gleiche die Adresse mit der Wallet ab. Prüfe
+auch die Ersatzpools auf fremde Adressen.
+
+32
+00:02:22.875 --> 00:02:26.613
+Speichern und anwenden.
+Öffne dann das Dashboard.
+
+33
+00:02:26.625 --> 00:02:28.946
+Und meine Grafikkarte?
+
+34
+00:02:28.958 --> 00:02:33.863
+Am PC geht es anders. Lade passende
+Software direkt beim Entwickler herunter.
+
+35
+00:02:33.875 --> 00:02:40.405
+Öffne im entpackten Ordner die
+Eingabeaufforderung. Hier ein Windows-Beispiel.
+
+36
+00:02:40.417 --> 00:02:46.946
+Ersetze den markierten Text durch deine Adresse.
+Hinter dem Punkt bleibt ein kurzer Gerätename.
+
+37
+00:02:46.958 --> 00:02:51.196
+Drücke Enter. Warte, bis der Pool
+den ersten Share akzeptiert.
+
+38
+00:02:51.208 --> 00:02:53.738
+Akzeptiert! Wo ist das Geld?
+
+39
+00:02:53.750 --> 00:02:57.405
+Ich hab deine Bestellung auch
+angenommen. Schon aufgegessen?
+
+40
+00:02:57.417 --> 00:03:03.613
+Suche auf der Pool-Seite nach der
+Wallet-Adresse ohne Punkt und Gerätenamen.
+
+41
+00:03:03.625 --> 00:03:07.946
+Prüfe, ob der Miner online ist und
+die Zahl akzeptierter Shares steigt.
+
+42
+00:03:07.958 --> 00:03:14.488
+Bei mehr Ablehnungen prüfe Algorithmus,
+Server und Port. Lies den Grund im Protokoll.
+
+43
+00:03:14.500 --> 00:03:18.905
+Findet der Pool einen Block, zählen
+deine jüngsten Shares für die Belohnung.
+
+44
+00:03:18.917 --> 00:03:22.988
+Poolguthaben und
+Wallet-Guthaben sind getrennt.
+
+45
+00:03:23.000 --> 00:03:27.780
+Ab der Schwelle versucht der Pool
+automatisch, an deine Adresse auszuzahlen.
+
+46
+00:03:27.792 --> 00:03:32.196
+Lass die Wallet offen. Bei der
+Auszahlung muss Tor verbunden sein.
+
+47
+00:03:32.208 --> 00:03:37.863
+Vor der Freigabe prüfe, ob es ein
+Eingang ist und der Betrag stimmt.
+
+48
+00:03:37.875 --> 00:03:44.405
+Gleiche die Auszahlung mit dem Eingang in
+der Wallet ab. Warte auf Bestätigungen.
+
+49
+00:03:44.417 --> 00:03:46.530
+Und wenn nichts ankommt?
+
+50
+00:03:46.542 --> 00:03:52.196
+Prüfe Schwelle, Zahlungsstatus und Erreichbarkeit
+der Wallet. Frag bei Bedarf den Pool-Support.
+
+51
+00:03:52.208 --> 00:03:55.738
+Ein Adresswechsel überträgt
+dein Guthaben nicht.
+
+52
+00:03:55.750 --> 00:03:58.863
+Jetzt ernährt
+mich mein Miner!
+
+53
+00:03:58.875 --> 00:04:02.738
+Bisher fütterst du den Miner.
+Wer zahlt das Mittagessen?

@@ -214,5 +214,17 @@
     "captions": "video/stories/ru/mining.vtt",
     "dialogueOnScreen": false,
     "bytes": 45544936
+  },
+  {
+    "id": "start-mining",
+    "season": 0,
+    "episode": null,
+    "title": "Как начать майнить Grin",
+    "duration": 270.667,
+    "src": "video/stories/ru/start-mining.mp4",
+    "poster": "video/stories/ru/start-mining.webp",
+    "captions": "video/stories/ru/start-mining.vtt",
+    "dialogueOnScreen": false,
+    "bytes": 35022899
   }
 ]
