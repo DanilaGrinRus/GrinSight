@@ -122,6 +122,26 @@ impl PairFiles {
     }
 }
 
+// Validate both selections lexically before even querying their metadata.
+// The chain checks the same boundary again when installing the pair.
+fn local_import_path(path: &Path) -> bool {
+    use std::path::Component;
+    if !path.is_absolute() || path.components().any(|c| c == Component::ParentDir) {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        if !matches!(path.components().next(), Some(Component::Prefix(p))
+            if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+            || path.components().any(|c| matches!(c, Component::Normal(s) if s.to_string_lossy().contains(':')))
+        {
+            return false;
+        }
+    }
+    true
+}
+
 fn import_request(p: &HostParams) -> Result<(Value, PairFiles), HostFail> {
     let invalid = || bad_params("select exactly one .gsz and one .gsk51 file");
     if p.expected_kind.as_deref() != Some("gspair51") || p.expected_height.is_some()
@@ -129,8 +149,8 @@ fn import_request(p: &HostParams) -> Result<(Value, PairFiles), HostFail> {
     {
         return Err(invalid());
     }
-    let headers = p.file_path.as_deref().filter(|p| p.is_absolute() && extension(p, "gsz")).ok_or_else(invalid)?;
-    let kernels = p.kernel_path.as_deref().filter(|p| p.is_absolute() && extension(p, "gsk51")).ok_or_else(invalid)?;
+    let headers = p.file_path.as_deref().filter(|p| local_import_path(p) && extension(p, "gsz")).ok_or_else(invalid)?;
+    let kernels = p.kernel_path.as_deref().filter(|p| local_import_path(p) && extension(p, "gsk51")).ok_or_else(invalid)?;
     let files = PairFiles::read(headers, kernels).ok_or_else(invalid)?;
     let request = json!({"action":"import_zerorisk","expected_kind":"gspair51",
         "file_path":headers,"kernel_path":kernels,"m3_sha256":files.m3.1,"m51_sha256":files.m51.1});
@@ -559,6 +579,30 @@ mod receipt_tests {
         assert!(Receipt::requested(&p, file).is_err());
         p.expected_height = None;
         assert!(Receipt::requested(&p, file).is_err());
+    }
+
+    #[test]
+    fn history_file_selection_must_be_absolute_and_unambiguous() -> std::io::Result<()> {
+        let root = std::env::current_dir()?;
+        assert!(local_import_path(&root.join("proof.gsz")));
+        assert!(!local_import_path(&root.join("dir").join("..").join("proof.gsk51")));
+        assert!(!local_import_path(Path::new("proof.gsz")));
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn history_selection_accepts_drives_only_without_accessing_files() {
+        for name in [r"C:\proof.gsz", r"\\?\C:\proof.gsk51"] {
+            assert!(local_import_path(Path::new(name)));
+        }
+        for name in [
+            r"\\server\share\proof.gsz", r"//server/share/proof.gsk51",
+            r"\\?\UNC\server\share\proof.gsz", r"\\.\C:\proof.gsk51",
+            r"C:\proof:stream.gsz", r"C:relative.gsk51",
+        ] {
+            assert!(!local_import_path(Path::new(name)));
+        }
     }
 
     #[test]
