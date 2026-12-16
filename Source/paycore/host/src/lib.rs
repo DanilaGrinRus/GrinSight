@@ -380,6 +380,12 @@ enum Line {
 /// to its end and thrown away.
 fn read_line<R: BufRead>(input: &mut R, buf: &mut Vec<u8>, max: usize) -> std::io::Result<Line> {
     buf.zeroize();
+    // The whole room at once, while the buffer is empty and wiped. A buffer
+    // that grows while it holds part of a request (the password, the words)
+    // leaves that part behind in memory that is freed and never wiped.
+    if buf.capacity() < max {
+        buf.reserve_exact(max);
+    }
     let mut too_long = false;
     let mut any = false;
     loop {
@@ -2044,6 +2050,36 @@ mod note_tests {
         let words = answer(&json!(8), Ok(json!({"error": {"code": 1}, "words": "\"error\":{\"code\":1"})));
         assert_eq!(refusal_code(&words), None, "a result is not read, even one that looks like an error");
         assert_eq!(refusal_code(&answer(&Value::Null, Ok(json!(true)))), None);
+    }
+}
+
+#[cfg(test)]
+mod request_buffer_tests {
+    use super::checked::{Checked, TestResult};
+    use super::{read_line, Line};
+    use std::io::BufReader;
+
+    /// A request with the password or the words can reach the host in several pieces. The
+    /// buffer that collects it has its whole room from the start: a buffer that grows leaves the
+    /// earlier pieces behind in memory nobody wipes. It is the same memory for every line.
+    #[test]
+    fn a_request_arriving_in_pieces_never_moves_the_buffer_that_is_wiped() -> TestResult {
+        let max = 4096;
+        let first = format!("{{\"method\":\"host.unlock\",\"params\":{{\"password\":\"{}\"}}}}", "p".repeat(300));
+        let second = "s".repeat(3000);
+        // seven bytes at a time, as a slow pipe gives them
+        let mut input = BufReader::with_capacity(7, std::io::Cursor::new(format!("{first}\n{second}\n")));
+        let mut buf = Vec::new();
+        assert!(matches!(read_line(&mut input, &mut buf, max).checked()?, Line::Text));
+        assert_eq!(buf, first.as_bytes());
+        assert!(buf.capacity() >= max, "the buffer grew with the line: room for {} bytes of {max}", buf.capacity());
+        let (place, room) = (buf.as_ptr(), buf.capacity());
+        assert!(matches!(read_line(&mut input, &mut buf, max).checked()?, Line::Text));
+        assert_eq!(buf, second.as_bytes());
+        assert_eq!((buf.as_ptr(), buf.capacity()), (place, room));
+        assert!(matches!(read_line(&mut input, &mut buf, max).checked()?, Line::End));
+        assert!(buf.is_empty());
+        Ok(())
     }
 }
 
