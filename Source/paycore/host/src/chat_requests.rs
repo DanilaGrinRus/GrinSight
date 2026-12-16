@@ -40,6 +40,11 @@ const MAX_SEPARATE: usize = 128;
 // Of the 512 records, the last 64 are never given to a request that came
 // without an invitation code: a full screen of invited people still fits.
 const MAX_OPEN_ITEMS: usize = 448;
+// 0.5.4A: when those places or the screen of waiting requests are taken, a new
+// uninvited request takes the place of the uninvited one that waited longest,
+// at most once in this many seconds: a flood cannot turn the screen over at
+// once, and the owner has time to confirm a change of the mode.
+const DISPLACE_EVERY: u64 = 60;
 
 #[derive(Clone, Serialize, Deserialize)]
 struct SeparateCard {
@@ -157,6 +162,9 @@ struct Saved {
     blocked: BTreeSet<Key>,
     items: Vec<Item>,
     since: u64,
+    // When a waiting request last gave its place to a new one. Never written.
+    #[serde(skip)]
+    displaced_at: u64,
 }
 
 fn npub(key: &Key) -> Result<String, HostFail> {
@@ -252,6 +260,18 @@ impl Saved {
         }))
     }
 
+    /// The uninvited request that waited longest for the owner, in the order of
+    /// arrival: the time inside a packet is the sender's word. Nothing the
+    /// owner decided, sent or invited is ever given up.
+    fn displaceable(&self, now: u64) -> Option<usize> {
+        if now.abs_diff(self.displaced_at) < DISPLACE_EVERY {
+            return None;
+        }
+        self.items
+            .iter()
+            .position(|i| i.phase == Phase::Incoming && i.packet.tag.is_empty())
+    }
+
     fn receive(&mut self, net: Network, (from, text): Invitation, now: u64) -> Option<()> {
         if from == self.owner || self.blocked.contains(&from) {
             return None;
@@ -269,14 +289,15 @@ impl Saved {
         }
         // Keep tombstones until the original packet expires. Never evict an
         // unexpired decision to make room for a stranger.
-        if p.at < self.since
-            || self.items.len() >= 512
+        let crowded = self.items.len() >= 512
             || self
                 .items
                 .iter()
                 .filter(|i| i.phase == Phase::Incoming)
                 .count()
-                >= 64
+                >= 64;
+        if p.at < self.since
+            || (crowded && self.mode != Mode::Any)
             || self.items.iter().any(|i| {
                 i.peer == from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id)
             })
@@ -284,10 +305,20 @@ impl Saved {
             return None;
         }
         let admission = p.admits(self, net, from)?;
-        if matches!(admission, Admission::Open) && self.items.len() >= MAX_OPEN_ITEMS {
+        let open = matches!(admission, Admission::Open);
+        if crowded && !open {
             return None;
         }
+        let displaced = if open && (crowded || self.items.len() >= MAX_OPEN_ITEMS) {
+            Some(self.displaceable(now)?)
+        } else {
+            None
+        };
         let handle = random_id().ok()?;
+        if let Some(index) = displaced {
+            self.items.remove(index);
+            self.displaced_at = now;
+        }
         match admission {
             Admission::Open => (),
             Admission::Separate(index) => {
