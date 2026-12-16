@@ -1,8 +1,7 @@
 //! Recognising the wallet's own outputs.
 //!
-//! An output is the wallet's if its range proof rewinds under the wallet
-//! seed. Rewinding yields the amount and the key path; the path tells how the
-//! output came to be. Nothing here proves that the output is in the chain,
+//! Rewinding only yields a candidate amount and key path. The derived
+//! commitment must match and the message and proof must both verify. Nothing here proves that the output is in the chain,
 //! unspent or mature: that is the business of the verified state (Level 5).
 use crate::ledger::BranchState;
 use crate::path::{classify, KeyPath};
@@ -11,7 +10,7 @@ use grin_core::consensus::{
 };
 use grin_core::libtx::proof::{self, LegacyProofBuilder, ProofBuild, ProofBuilder};
 use grin_keychain::{Identifier, Keychain, SwitchCommitmentType};
-use grin_util::secp::pedersen::{Commitment, RangeProof};
+use grin_util::secp::pedersen::{Commitment, ProofMessage, RangeProof};
 
 /// How a found output relates to this wallet instance. This is a statement
 /// about the key path only. In particular [`Origin::CurrentBranch`] does not
@@ -48,14 +47,20 @@ pub struct Found {
 pub struct ScanError;
 
 /// Try to rewind `proof` with the wallet seed. `Ok(None)` means neither
-/// enabled nonce opened it. An unsupported message after a successful
-/// rewind leaves the search incomplete.
+/// enabled format produced a matching commitment. An unsupported message
+/// for a matching commitment leaves the search incomplete.
 pub fn rewind<K: Keychain>(
     keychain: &K,
     commit: Commitment,
     proof: RangeProof,
 ) -> Result<Option<Found>, ScanError> {
     OutputRewinder::new(keychain, None).rewind(commit, proof)
+}
+
+#[derive(Clone, Copy)]
+enum Format {
+    Modern,
+    Legacy,
 }
 
 /// Reuse key derivation while scanning outputs from one block or archive piece.
@@ -99,9 +104,9 @@ impl<'a, K: Keychain> OutputRewinder<'a, K> {
         if proof.plen != grin_util::secp::constants::SINGLE_BULLET_PROOF_SIZE {
             return Err(ScanError);
         }
-        let modern = || self.try_builder(&self.modern, commit, proof);
+        let modern = || self.try_builder(&self.modern, commit, proof, Format::Modern);
         let legacy = || match &self.legacy {
-            Some(builder) => self.try_builder(builder, commit, proof),
+            Some(builder) => self.try_builder(builder, commit, proof, Format::Legacy),
             None => Ok(None),
         };
         if self.legacy_first {
@@ -125,35 +130,65 @@ impl<'a, K: Keychain> OutputRewinder<'a, K> {
         builder: &B,
         commit: Commitment,
         proof: RangeProof,
+        format: Format,
     ) -> Result<Option<Found>, ScanError> {
         let secp = self.keychain.secp();
         let nonce = builder.rewind_nonce(secp, &commit).map_err(|_| ScanError)?;
         let Ok(info) = secp.rewind_bullet_proof(commit, nonce, None, proof) else {
             return Ok(None);
         };
-        // Byte 3 is zero for v1 and the depth for modern messages.
-        // Reject overflow before the upstream decoder clamps it to four.
-        if info.message.as_bytes().get(3).is_none_or(|d| *d > 4) {
+        self.check_rewound(builder, format, commit, proof, info.value, info.message)
+    }
+
+    fn check_rewound<B: ProofBuild>(
+        &self,
+        builder: &B,
+        format: Format,
+        commit: Commitment,
+        proof: RangeProof,
+        amount: u64,
+        message: ProofMessage,
+    ) -> Result<Option<Found>, ScanError> {
+        let [_, _, _, depth, path @ ..] = message.as_bytes() else {
+            return Err(ScanError);
+        };
+        if path.len() != 16 {
             return Err(ScanError);
         }
-        let amount = info.value;
+        // A nonce hit alone does not establish ownership. Use the upstream
+        // path layout solely to reconstruct the commitment, even when the
+        // message header is unsupported. Never accept a clamped depth.
+        let candidate_depth = match format {
+            Format::Legacy => 3,
+            Format::Modern => (*depth).min(4),
+        };
+        let candidate = Identifier::from_serialized_path(candidate_depth, path);
+        let opens = |switch| {
+            self.keychain
+                .commit(amount, &candidate, switch)
+                .map(|expected| expected == commit)
+                .map_err(|_| ScanError)
+        };
+        if !opens(SwitchCommitmentType::Regular)? {
+            if opens(SwitchCommitmentType::None)? {
+                return Err(ScanError);
+            }
+            return Ok(None);
+        }
+        if *depth > 4 {
+            return Err(ScanError);
+        }
+        let secp = self.keychain.secp();
         let (key_id, switch) = builder
-            .check_output(secp, &commit, amount, info.message)
+            .check_output(secp, &commit, amount, message)
             .map_err(|_| ScanError)?
             .ok_or(ScanError)?;
-        if switch != SwitchCommitmentType::Regular {
+        if switch != SwitchCommitmentType::Regular || key_id != candidate {
             return Err(ScanError);
         }
         // Rewind is not a range check. Verify each recognized proof in
         // addition to the chain layer's independent coverage guarantees.
         proof::verify(secp, commit, proof, None).map_err(|_| ScanError)?;
-        let expect = self
-            .keychain
-            .commit(amount, &key_id, switch)
-            .map_err(|_| ScanError)?;
-        if expect != commit {
-            return Err(ScanError);
-        }
         let path = classify(&key_id);
         Ok(Some(Found {
             amount,
@@ -177,5 +212,49 @@ pub fn origin(path: &KeyPath, state: &BranchState) -> Origin {
                 Origin::ForeignBranch
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use grin_keychain::ExtKeychain;
+
+    // Inject the candidate at the rewind boundary so the test is deterministic.
+    // A random false hit must not stop the scan or become an owned output.
+    #[test]
+    fn a_nonce_hit_is_not_proof_of_ownership() -> Result<(), ScanError> {
+        let local = ExtKeychain::from_seed(&[7; 32], true).map_err(|_| ScanError)?;
+        let other = ExtKeychain::from_seed(&[9; 32], true).map_err(|_| ScanError)?;
+        let r = OutputRewinder::new(&local, None);
+        let id = ExtKeychain::derive_key_id(3, 0, 0, 17, 0);
+        let kind = SwitchCommitmentType::Regular;
+        let candidate = r
+            .modern
+            .proof_message(local.secp(), &id, kind)
+            .map_err(|_| ScanError)?;
+        let foreign = other.commit(42, &id, kind).map_err(|_| ScanError)?;
+        let owned = local.commit(42, &id, kind).map_err(|_| ScanError)?;
+        let rp =
+            proof::create(&local, &r.modern, 42, &id, kind, owned, None).map_err(|_| ScanError)?;
+        assert_eq!(
+            r.check_rewound(&r.modern, Format::Modern, foreign, rp, 42, candidate)?,
+            None
+        );
+        let invalid = ProofMessage::from_bytes(&[255; 20]);
+        assert_eq!(
+            r.check_rewound(&r.modern, Format::Modern, foreign, rp, 42, invalid)?,
+            None
+        );
+        let legacy = r.legacy.as_ref().ok_or(ScanError)?;
+        let old = legacy
+            .proof_message(local.secp(), &id, kind)
+            .map_err(|_| ScanError)?;
+        assert_eq!(
+            r.check_rewound(legacy, Format::Legacy, foreign, rp, 42, old)?,
+            None
+        );
+        assert_eq!(r.rewind(owned, rp)?.ok_or(ScanError)?.key_id, id);
+        Ok(())
     }
 }
