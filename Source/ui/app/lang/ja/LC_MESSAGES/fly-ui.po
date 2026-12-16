@@ -8251,9 +8251,6 @@ msgstr "Tor で届かなかった"
 msgid "Vivid"
 msgstr "鮮やか"
 
-msgid "Listings come from the Nostr relays. One published a moment ago comes when the relays are asked again."
-msgstr "広告は Nostr リレーから届きます。今公開したものは、リレーにもう一度問い合わせると表示されます。"
-
 msgid "Network center"
 msgstr "ネットワークセンター"
 
