@@ -934,26 +934,6 @@ mod tests {
         Ok(())
     }
 
-    // SECURITY PROBE (audit 16.12.2026): wraps from a stranger, not from the contact.
-    #[tokio::test]
-    async fn sec_probe_strangers_backlog_blocks_the_session() -> TestResult {
-        let alice = Keys::generate(); let bob = Keys::generate();
-        for count in [MAX_PENDING, MAX_PENDING + 1] {
-            let mut backlog = Vec::new();
-            for _ in 0..count {
-                let mallory = Keys::generate();
-                backlog.push(super::super::wrapv3::wrap(&mallory, &bob.public_key(), "junk".to_owned(), vec![]).checked()?);
-            }
-            let relay = FakeRelay { backlog, ..Default::default() };
-            let client = ClientBuilder::new().websocket_transport(relay).build();
-            let result = ContactSession::connect_client(client, bob.clone(), alice.public_key(),
-                Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await;
-            println!("PROBE {count} wraps from strangers -> session {}", match &result { Ok(_) => "READY".to_owned(), Err(e) => format!("REFUSED {e:?}") });
-            if let Ok(session) = result { session.close().await; }
-        }
-        Ok(())
-    }
-
     #[tokio::test]
     async fn backlog_preserves_contact_among_a_thousand_unrelated_envelopes() -> TestResult {
         let alice = Keys::generate();
@@ -1130,8 +1110,8 @@ mod tests {
         Ok(())
     }
 
-    // ---- SECURITY PROBES (audit 16.12.2026): a hostile relay ----
-    // A relay whose answer to every REQ is scripted by the probe. It also
+    // ---- Audit 16.12.2026: a hostile relay for the tests below ----
+    // A relay whose answer to every REQ is scripted by the test. It also
     // counts the REQ and AUTH frames it receives and keeps the way to push
     // frames later ("live").
     type SecProbeScript = Arc<dyn Fn(&str, &UnboundedSender<Message>, usize) + Send + Sync>;
@@ -1204,13 +1184,6 @@ mod tests {
         };
         let words = note.lock().map(|text| text.clone()).unwrap_or_default();
         (result, began.elapsed(), words)
-    }
-    fn sec_probe_outcome(result: &Result<ContactSession, SessionError>) -> String {
-        match result {
-            Ok(session) => format!("READY (backlog held: {} events, {} bytes of content)", session.pending.len(),
-                session.pending.iter().map(|event| event.content.len()).sum::<usize>()),
-            Err(error) => format!("ERROR {error:?}"),
-        }
     }
 
     // What a relay sends under or beside our subscription that is not what
@@ -1315,50 +1288,6 @@ mod tests {
         assert_eq!(session.receive_pending(Duration::from_millis(500)).await.map(|message| message.rumor.content),
             Err(SessionError::Lagged));
         session.close().await;
-        Ok(())
-    }
-
-    // SECURITY PROBE (audit 16.12.2026): (c) a relay that never ends the stored events.
-    #[tokio::test]
-    async fn sec_probe_hostile_relay_never_sends_eose() -> TestResult {
-        let alice = Keys::generate(); let bob = Keys::generate();
-        for secs in [3u64, 6] {
-            let relay = SecProbeHostile::new(|_, _, _| {});
-            let reqs = relay.reqs.clone();
-            let (result, took, words) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(secs)).await;
-            println!("PROBE hostile(c) silent after REQ, timeout {secs}s: {} in {took:.1?}; REQ frames = {}; note = {words:?}",
-                sec_probe_outcome(&result), reqs.load(Ordering::SeqCst));
-        }
-        // no EOSE, and an endless trickle of events that are already expired
-        let target = bob.public_key();
-        let relay = SecProbeHostile::new(move |sub, tx, _| {
-            let (sub, tx) = (sub.to_owned(), tx.clone());
-            tokio::spawn(async move {
-                loop {
-                    let past = Timestamp::from(Timestamp::now().as_secs().saturating_sub(60));
-                    let Ok(event) = EventBuilder::new(Kind::GiftWrap, "expired").tag(Tag::public_key(target))
-                        .tag(Tag::expiration(past)).sign_with_keys(&Keys::generate()) else { return };
-                    if tx.send(sec_probe_frame(&sub, &event)).is_err() { return; }
-                    tokio::time::sleep(Duration::from_millis(2)).await;
-                }
-            });
-        });
-        let (result, took, _) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(3)).await;
-        println!("PROBE hostile(c) no EOSE + endless expired events, timeout 3s: {} in {took:.1?}", sec_probe_outcome(&result));
-        // no EOSE, a slow trickle of live wraps from strangers
-        let relay = SecProbeHostile::new(move |sub, tx, _| {
-            let (sub, tx) = (sub.to_owned(), tx.clone());
-            tokio::spawn(async move {
-                loop {
-                    let Ok(event) = EventBuilder::new(Kind::GiftWrap, "junk").tag(Tag::public_key(target))
-                        .sign_with_keys(&Keys::generate()) else { return };
-                    if tx.send(sec_probe_frame(&sub, &event)).is_err() { return; }
-                    tokio::time::sleep(Duration::from_millis(2)).await;
-                }
-            });
-        });
-        let (result, took, _) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(3)).await;
-        println!("PROBE hostile(c) no EOSE + endless fresh wraps (one per 2 ms), timeout 3s: {} in {took:.1?}", sec_probe_outcome(&result));
         Ok(())
     }
 

@@ -430,11 +430,7 @@ mod tests {
         Ok(())
     }
 
-    fn committed(dir: &Path) -> TestResult<Vec<u8>> {
-        committed_from(dir, &fly_chain_state::testkit::Source::thin(40).headers())
-    }
-
-    /// The same, from headers the test keeps: the test kit makes another
+    /// A committed journal from headers the test keeps: the test kit makes another
     /// chain at every call, and a source that is to serve this history has
     /// to be given these headers and no others.
     fn committed_from(dir: &Path, h: &[BlockHeader]) -> TestResult<Vec<u8>> {

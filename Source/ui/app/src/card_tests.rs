@@ -3362,33 +3362,3 @@ fn raised_button_keeps_its_target_and_opens_receive_on_release() -> Result<(), B
     app.hide()?;
     Ok(())
 }
-
-// SECURITY PROBE (audit 16.12.2026): is a payment warning drawn on the main screen?
-#[test]
-fn sec_probe_wait_note_is_drawn() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::sec_probe_wait_note_is_drawn")? {
-        return Ok(());
-    }
-    use std::io::Write as _;
-    let note = "The outcome of the payment is unknown";
-    let signed = "The transaction is signed";
-    let screen = Screen::new()?;
-    let app = screen.open(1040)?;
-    crate::set_language(&app, "en");
-    let theme = app.global::<crate::ui::Theme>();
-    theme.set_name(crate::ui::ThemeName::Instrument);
-    let mut out = std::fs::OpenOptions::new().create(true).append(true).open("C:/DHW/GrinSight/out/sec/ui-probe.txt")?;
-    for flow in [false, true] {
-        theme.set_flow(flow);
-        app.set_wait_note(note.into());
-        app.set_signed_notice("".into());
-        screen.paint(1040);
-        let shown = ElementHandle::find_by_accessible_label(&app, note).count();
-        app.set_wait_note("".into());
-        app.set_signed_notice(signed.into());
-        screen.paint(1040);
-        let shown_signed = ElementHandle::find_by_accessible_label(&app, signed).count();
-        writeln!(out, "PROBE width=1040 flow={flow}: wait-note drawn {shown} time(s); signed-notice drawn {shown_signed} time(s)")?;
-    }
-    Ok(())
-}

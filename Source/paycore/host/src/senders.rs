@@ -480,34 +480,4 @@ mod tests {
         assert!(service.decorate_history(&history()).is_none());
         Ok(())
     }
-
-    // SECURITY PROBE (audit 16.12.2026): report-14 A5 - the 257th payment waiting for approval
-    // clears the sender note of every waiting payment; those approved later get no `from`.
-    #[test]
-    fn sec_probe_senders_waiting_table_is_cleared_by_the_257th_request() -> Checked {
-        let home = tempfile::tempdir()?;
-        let mut service = Service::open(home.path().join("senders"), &[5u8; 32]);
-        let note = |n: u32, from: u8| json!({"jsonrpc": "2.0", "method": "paycore.event", "params": {"source": "events", "event": {
-            "kind": "needs_approval", "id": format!("{n:064x}"), "from": format!("{from:02x}").repeat(32),
-            "slate_id": format!("{n:032x}"), "amount": "1000", "slate": "BEGINSLATEPACK."}}}).to_string();
-        // an honest contact's payment waits for the owner
-        service.observe(&note(1, 0xaa), 100);
-        // another contact sends 255 more requests: the table is full
-        for n in 2..=256 { service.observe(&note(n, 0xbb), 101); }
-        println!("PROBE senders waiting_after_256={} honest_present={}", service.waiting.len(), service.waiting.contains_key(&format!("{:064x}", 1)));
-        service.observe(&note(257, 0xbb), 102);
-        println!("PROBE senders waiting_after_257={} honest_present={}", service.waiting.len(), service.waiting.contains_key(&format!("{:064x}", 1)));
-        // the owner approves the honest payment now
-        service.replied(&json!({"id": format!("{:064x}", 1)}).to_string(), &json!({"result": {"sent": true}}).to_string(), 200);
-        let raw = json!({"jsonrpc": "2.0", "id": 1, "result": {"incoming": [{"slate_id": format!("{:032x}", 1), "amount": "1000"}]}}).to_string();
-        println!("PROBE senders approved_after_clear kept_notes={} history_decorated={}", service.saved.got.len(), service.decorate_history(&raw).is_some());
-        // control: the same without the 257th request
-        let mut control = Service::open(home.path().join("control"), &[5u8; 32]);
-        control.observe(&note(1, 0xaa), 100);
-        for n in 2..=256 { control.observe(&note(n, 0xbb), 101); }
-        control.replied(&json!({"id": format!("{:064x}", 1)}).to_string(), &json!({"result": {"sent": true}}).to_string(), 200);
-        let shown: Value = serde_json::from_str(&control.decorate_history(&raw).ok_or("no senders")?)?;
-        println!("PROBE senders control_256 kept_notes={} from={:?}", control.saved.got.len(), shown.pointer("/result/incoming/0/from"));
-        Ok(())
-    }
 }

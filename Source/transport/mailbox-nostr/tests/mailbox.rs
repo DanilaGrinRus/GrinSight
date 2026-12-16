@@ -1747,30 +1747,6 @@ fn quick_primary_failure_waits_for_a_connecting_alternate() -> TestResult {
     Ok(())
 }
 
-/// A payment request of a listed contact with no expiration anywhere, as
-/// Goblin builds it (`build_rumor_tags(None)`), put on the relay as if the
-/// contact had published it.
-fn sec_probe_inject_without_expiry(relay: &Relay, rt: &tokio::runtime::Runtime, from: &Keys, to: &Keys) -> TestResult<[u8; 32]> {
-    use fly_nostr::nostr::protocol;
-    use nostr_sdk::{EventBuilder, Kind, Tag};
-    let rumor = EventBuilder::new(Kind::PrivateDirectMessage, protocol::build_payment_content(S1))
-        .tag(Tag::public_key(to.public_key()))
-        .tags(protocol::build_rumor_tags(None))
-        .build(from.public_key());
-    let event = rt.block_on(EventBuilder::gift_wrap(from, &to.public_key(), rumor, [])).checked()?;
-    relay.state.events.lock().checked()?.push(event.clone());
-    for (sub, to) in relay.state.subs.lock().checked()?.iter() {
-        let _ = to.send(format!("[\"EVENT\",\"{sub}\",{}]", event.as_json()));
-    }
-    Ok(*event.id.as_bytes())
-}
-
-fn sec_probe_reply_files(dir: &Temp) -> TestResult<usize> {
-    Ok(std::fs::read_dir(&dir.0).checked()?
-        .filter(|entry| entry.as_ref().is_ok_and(|e| e.file_name().to_string_lossy().ends_with(".reply")))
-        .count())
-}
-
 fn sec_probe_wait_for(m: &mut impl Mailbox, id: &[u8; 32]) -> Option<fly_paycore_mailbox::Incoming> {
     let until = std::time::Instant::now() + Duration::from_secs(20);
     while std::time::Instant::now() < until {
@@ -1781,78 +1757,6 @@ fn sec_probe_wait_for(m: &mut impl Mailbox, id: &[u8; 32]) -> Option<fly_paycore
         }
     }
     None
-}
-
-// SECURITY PROBE (audit 16.12.2026): a listed contact sends payment requests
-// that carry no expiration (outer or inner). Every answer or refusal to such a
-// request is stored with no request deadline. The probe counts how many fit,
-// what the next one gets, and whether a confirmed clock or a restart frees room.
-#[test]
-fn sec_probe_requests_without_expiry_fill_the_reply_store_for_good() -> TestResult {
-    let relay = Relay::start()?;
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
-    let (alice, bob, stranger) = (Keys::generate(), Keys::generate(), Keys::generate());
-    let db = Temp::new("sec-probe-full")?;
-    let mut b = mailbox(&bob, &[&alice], &relay.url, &db, timing())?;
-    // a stranger's request without expiry is not handed on and stores nothing
-    let strange = sec_probe_inject_without_expiry(&relay, &rt, &stranger, &bob)?;
-    let first = sec_probe_inject_without_expiry(&relay, &rt, &alice, &bob)?;
-    let got = sec_probe_wait_for(&mut b, &first);
-    println!("PROBE mailbox: stranger's request handed on = {}; contact's request without expiry handed on = {}",
-        b.owns_incoming(&strange).checked()?, got.is_some());
-    println!("PROBE mailbox: incoming_info(first) (answered, request deadline) = {:?}", b.incoming_info(&first));
-    println!("PROBE mailbox: reply #1 -> {:?}; reply files = {}", b.reply(&first, S2), sec_probe_reply_files(&db)?);
-    b.done(&first);
-    let began = std::time::Instant::now();
-    let (mut answered, mut declined, mut full_at) = (1usize, 0usize, None);
-    for n in 2..=MAX_REPLIES + 1 {
-        let id = sec_probe_inject_without_expiry(&relay, &rt, &alice, &bob)?;
-        if sec_probe_wait_for(&mut b, &id).is_none() {
-            println!("PROBE mailbox: request #{n} was not handed on");
-            break;
-        }
-        if n % 8 == 0 && n <= MAX_REPLIES {
-            // an explicit refusal by the user is stored the same way
-            match b.decline_incoming(&id) {
-                Ok(()) => declined += 1,
-                Err(error) => { println!("PROBE mailbox: decline #{n} -> Err({error})"); full_at = Some(n); break; }
-            }
-            continue;
-        }
-        match b.reply(&id, S2) {
-            Published::Accepted => { answered += 1; b.done(&id); }
-            other => {
-                println!("PROBE mailbox: reply #{n} -> {other:?}; problem = {:?}", b.problem());
-                println!("PROBE mailbox: decline of the same request -> {:?}", b.decline_incoming(&id));
-                full_at = Some(n);
-                // a confirmed clock ten years ahead
-                let future = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_secs() + 10 * 365 * 86_400;
-                b.note_reply_expiry_time(future);
-                println!("PROBE mailbox: after confirmed time +10 years: reply #{n} -> {:?}; reply files = {}",
-                    b.reply(&id, S2), sec_probe_reply_files(&db)?);
-                break;
-            }
-        }
-    }
-    println!("PROBE mailbox: answered = {answered}, declined = {declined}, first refusal at request #{full_at:?}, reply files = {}, took {:?}",
-        sec_probe_reply_files(&db)?, began.elapsed());
-    // restart: a fresh process on the same directory
-    drop(b);
-    relay.state.events.lock().checked()?.clear();
-    let mut b = mailbox(&bob, &[&alice], &relay.url, &db, timing())?;
-    println!("PROBE mailbox: after restart problem = {:?}", b.problem());
-    let future = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_secs();
-    b.note_reply_expiry_time(future);
-    // a well-formed GrinSight request (with its inner deadline) from the same contact
-    let da = Temp::new("sec-probe-full-a")?;
-    let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
-    let request = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
-    println!("PROBE mailbox: after restart a normal request is published -> {:?}", a.publish(&request));
-    let got = sec_probe_wait_for(&mut b, &request.event_id);
-    println!("PROBE mailbox: after restart the normal request handed on = {}", got.is_some());
-    println!("PROBE mailbox: after restart and confirmed time = now: reply to the normal request -> {:?}; reply files = {}",
-        b.reply(&request.event_id, S2), sec_probe_reply_files(&db)?);
-    Ok(())
 }
 
 // A delivery window longer than the week the sealing code allows is refused

@@ -512,63 +512,6 @@ fn a_peer_with_a_different_branch_cannot_supply_the_hinted_span() -> TestResult 
     Ok(())
 }
 
-// SECURITY PROBE (audit 16.12.2026): report-02 A1. Three nodes, three
-// workers, four hinted ranges. The first node serves the same chain with
-// the header at each hinted end changed (another branch at those points).
-// The caller's loop is imitated: a range that next_batch does not give is
-// taken as downloaded sequentially up to fallback_until. Prints which
-// ranges came from the parallel stage and what each node was asked for.
-#[test]
-fn sec_probe_one_node_on_another_branch_and_the_hinted_ranges() -> TestResult {
-    let headers = fly_chain_state::testkit::Source::thin(40).headers();
-    let first = point(headers.first().checked()?);
-    let last = point(headers.last().checked()?);
-    let ends = [12usize, 23, 32, 40];
-    let hints = ends.into_iter().map(|h| headers.get(h).map(Hint::from).checked()).collect::<TestResult<Vec<_>>>()?;
-    let mut branch = headers.clone();
-    for end in ends {
-        let header = branch.get_mut(end).checked()?;
-        *header.pow.proof.nonces.first_mut().checked()? ^= 1;
-    }
-    for (label, bad_at) in [("other-branch node named first", Some(0usize)), ("other-branch node named last", Some(2)), ("all three honest", None)] {
-        let nodes = [
-            Node::new(if bad_at == Some(0) { &branch } else { &headers }, false)?,
-            Node::new(&headers, false)?,
-            Node::new(if bad_at == Some(2) { &branch } else { &headers }, false)?,
-        ];
-        let root = tempfile::tempdir().checked()?;
-        let stop = AtomicBool::new(false);
-        let mut stage = open(root.path(), &nodes, first, hints.clone(), 3, MAX_AHEAD)?;
-        let began = Instant::now();
-        let mut cursor = first;
-        let (mut parallel, mut sequential) = (Vec::new(), Vec::new());
-        while cursor.height < last.height {
-            match stage.next_batch(cursor, &stop) {
-                Some(batch) => {
-                    let to = point(batch.last().checked()?);
-                    parallel.push((cursor.height, to.height));
-                    cursor = to;
-                }
-                None => {
-                    let until = stage.fallback_until();
-                    stage.pause();
-                    let Some(until) = until else { break };
-                    sequential.push((cursor.height, until));
-                    // as the ordinary session would have brought it
-                    cursor = point(headers.get(usize::try_from(until).checked()?).checked()?);
-                }
-            }
-        }
-        stage.pause();
-        println!("PROBE [{label}] ranges given by the parallel stage: {parallel:?}; left to the sequential session: {sequential:?}; {} ms", began.elapsed().as_millis());
-        for (at, node) in nodes.iter().enumerate() {
-            println!("PROBE [{label}] node {at}{}: connections={} header requests from heights {:?}",
-                if bad_at == Some(at) { " (other branch)" } else { "" }, node.connections.load(Ordering::Relaxed), lock(&node.requested).as_slice());
-        }
-    }
-    Ok(())
-}
-
 #[test]
 fn outstanding_ranges_share_one_strict_byte_limit() -> TestResult {
     let quota = Arc::new(Quota {

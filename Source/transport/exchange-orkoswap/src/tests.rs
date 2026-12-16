@@ -1171,56 +1171,6 @@ fn chunk_size_is_hex_digits_only() {
     show("50000 one-byte chunks", tiny, true);
 }
 
-// SECURITY PROBE (audit 16.12.2026): how a plain 4xx refusal of the exchange
-// is classified for each authenticated write, on the real wire decoder.
-#[tokio::test]
-async fn sec_probe_refusal_4xx_classification_per_call() -> io::Result<()> {
-    let token = secret(TEST_TOKEN);
-    let totp = secret("123456");
-    let pack = secret(TEST_SLATEPACK);
-    let finish = secret(FINISH);
-    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
-    let order = fly_paycore_exchange_pipe::LimitOrder {
-        market: "GRIN-BTC".into(),
-        side: Side::Sell,
-        price: "0.0000004".parse().map_err(io::Error::other)?,
-        qty: "75.5".parse().map_err(io::Error::other)?,
-    };
-    for code in [400u16, 403, 404, 409, 422] {
-        for name in ["PlaceOrder", "CancelOrder", "Deposit", "WithdrawStart", "WithdrawFinish", "WithdrawCancel"] {
-            let call = match name {
-                "PlaceOrder" => AccountCall::PlaceOrder { token: &token, order: &order },
-                "CancelOrder" => AccountCall::CancelOrder { token: &token, id: "77" },
-                "Deposit" => AccountCall::Deposit { token: &token, slatepack: &pack },
-                "WithdrawStart" => AccountCall::WithdrawStart { token: &token, amount, totp: &totp },
-                "WithdrawFinish" => AccountCall::WithdrawFinish { token: &token, finish_key: &finish, slatepack: &pack },
-                _ => AccountCall::WithdrawCancel { token: &token },
-            };
-            let wire = sec_probe_refusal_wire(code);
-            let answer = sec_probe_over_wire(call, wire).await;
-            println!(
-                "PROBE refusal {code} on {name}: wire={:?} after_write_result={:?}",
-                answer.as_ref().map(|_| "reply"),
-                write_result(answer.as_ref().map(|_| ()).map_err(sec_probe_copy)),
-            );
-        }
-    }
-    Ok(())
-}
-
-fn sec_probe_copy(failure: &Failure) -> Failure {
-    match failure {
-        Failure::Unavailable => Failure::Unavailable,
-        Failure::InvalidResponse => Failure::InvalidResponse,
-        Failure::Rejected => Failure::Rejected,
-        Failure::OutcomeUnknown => Failure::OutcomeUnknown,
-        Failure::InvalidCredentials => Failure::InvalidCredentials,
-        Failure::SessionExpired => Failure::SessionExpired,
-        Failure::RateLimited(seconds) => Failure::RateLimited(*seconds),
-        _ => Failure::Unsupported,
-    }
-}
-
 fn sec_probe_refusal_wire(code: u16) -> Vec<u8> {
     let body = r#"{"error":"invalid 2fa code"}"#;
     format!(
@@ -1287,49 +1237,6 @@ impl Api for SecProbeRefusing {
             other => self.inner.account(other).await,
         }
     }
-}
-
-// SECURITY PROBE (audit 16.12.2026): what the host sees after the exchange
-// plainly refuses a withdrawal start or a deposit with 400, and for how long
-// further withdrawal starts are answered without asking the exchange.
-#[tokio::test(start_paused = true)]
-async fn sec_probe_refused_withdrawal_blocks_for_ten_minutes() -> io::Result<()> {
-    let mut client = Client::new(SecProbeRefusing { inner: SignedFixture::default(), code: 400 });
-    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
-    let start = || Request::WithdrawStart { amount, totp: secret("123456") };
-    let name = |response: &Response| match response {
-        Response::Error { code, .. } => format!("Error {code:?}"),
-        Response::WithdrawalNotStarted { code } => format!("WithdrawalNotStarted {code:?}"),
-        Response::Withdrawal { .. } => "Withdrawal".to_string(),
-        Response::DepositAnswer { .. } => "DepositAnswer".to_string(),
-        _ => "other".to_string(),
-    };
-    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
-    let began = Instant::now();
-    let first = client.handle(start()).await;
-    println!("PROBE withdraw 400: first answer = {}; posts = {:?}", name(&first), client.api.inner.posted);
-    let posts = |client: &Client<SecProbeRefusing>| {
-        client.api.inner.posted.iter().filter(|p| **p == "withdraw_start").count()
-    };
-    for wait in [1u64, 300, 590] {
-        tokio::time::sleep_until(began + Duration::from_secs(wait)).await;
-        let again = client.handle(start()).await;
-        println!(
-            "PROBE withdraw 400: at +{}s answer = {}; withdraw_start posts so far = {}",
-            began.elapsed().as_secs(), name(&again), posts(&client)
-        );
-    }
-    tokio::time::sleep_until(began + Duration::from_secs(620)).await;
-    let later = client.handle(start()).await;
-    println!(
-        "PROBE withdraw 400: at +{}s answer = {}; withdraw_start posts so far = {}",
-        began.elapsed().as_secs(), name(&later), posts(&client)
-    );
-    let deposit = client
-        .handle(Request::Deposit { amount, slatepack: secret(TEST_SLATEPACK) })
-        .await;
-    println!("PROBE deposit 400: answer = {}", name(&deposit));
-    Ok(())
 }
 
 /// No Slatepack comes back with a plain refusal of a deposit or of the start

@@ -94,11 +94,10 @@ fn the_pause_leaves_no_page_with_words_open() {
     assert_eq!(suspend_action(6, false, false, true), Suspend::Leave);
 }
 
-// SECURITY PROBE (audit 16.12.2026): tests and probes of the window that
-// need the inside of `live`: a stage with every window on a surface of its
-// own, a clipboard, a queue standing in for the event loop, and a fake wallet
-// process on two pipes. The `sec_probe_*` ones print what happens and repair
-// nothing; the others assert what the audit's fixes must keep.
+// Audit 16.12.2026: tests of the window that need the inside of `live`: a
+// stage with every window on a surface of its own, a clipboard, a queue
+// standing in for the event loop, and a fake wallet process on two pipes.
+// They assert what the audit's fixes must keep.
 #[cfg(feature = "layout-audit")]
 mod sec_probe {
     use super::*;
@@ -108,7 +107,6 @@ mod sec_probe {
     use slint::{ComponentHandle, EventLoopError, PhysicalSize};
     use std::cell::RefCell;
     use std::io::{BufRead, Write};
-    use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::rc::Rc;
 
     type Res = Result<(), Box<dyn std::error::Error>>;
@@ -216,24 +214,6 @@ mod sec_probe {
         fn clip(&self) -> String {
             self.clipboard.borrow().clone()
         }
-    }
-
-    /// The lines of a probe that runs in a process of its own (its output
-    /// is not seen): printed and written to a file in out/sec.
-    struct Out(RefCell<std::fs::File>);
-
-    impl Out {
-        fn new(name: &str) -> Result<Self, Box<dyn std::error::Error>> {
-            Ok(Out(RefCell::new(std::fs::File::create(format!("C:/DHW/GrinSight/out/sec/{name}"))?)))
-        }
-        fn line(&self, line: String) {
-            println!("{line}");
-            let _ = writeln!(self.0.borrow_mut(), "{line}");
-        }
-    }
-
-    macro_rules! say {
-        ($out:expr, $($arg:tt)*) => { $out.line(format!($($arg)*)) };
     }
 
     fn press(app: &impl ComponentHandle, label: &str) -> bool {
@@ -608,92 +588,6 @@ mod sec_probe {
         Ok(())
     }
 
-    // SECURITY PROBE (audit 16.12.2026), report-29 A2: the small window of a
-    // new wallet after «I wrote them down»: whether the two passwords are
-    // still in the window. (A1, «Show the words again», is the test above.)
-    // The making of the wallet itself needs a wallet process, so `make` is a
-    // stand-in that does what the product does on success;
-    // `written` and `cancel` are the product's.
-    #[test]
-    fn sec_probe_new_wallet_window_after_the_words() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::sec_probe_new_wallet_window_after_the_words")? {
-            return Ok(());
-        }
-        let out = Out::new("probe-ui-new-wallet.txt")?;
-        let stage = Stage::new()?;
-        let app = App::new()?;
-        crate::set_language(&app, "en");
-        app.set_page(1);
-        app.set_live(true);
-        more::wire_more(&app);
-        new_wallet::wire(&app);
-        app.show()?;
-        let new = app.global::<crate::ui::NewWallet>();
-        let words = words();
-        let got = Rc::new(RefCell::new(Vec::<(String, String)>::new()));
-        let seen = got.clone();
-        let weak = app.as_weak();
-        let given = words.clone();
-        new.on_make(move |_, first, second, _, _| {
-            seen.borrow_mut().push((first.to_string(), second.to_string()));
-            let Some(app) = weak.upgrade() else { return };
-            let window = app.global::<crate::ui::NewWallet>();
-            window.set_line(given.join(" ").into());
-            window.set_words(shared(&given));
-            window.set_ask(model(vec![3, 11, 20]));
-            window.set_step(1);
-        });
-        new_wallet::open(&app);
-        stage.paint(1100, 760);
-        let typed = "probe-pass-not-a-wallet";
-        for label in ["Password", "The password again"] {
-            match input(&app, label) {
-                Some(field) => field.set_accessible_value(typed),
-                None => say!(out, "PROBE new wallet: no field {label:?}"),
-            }
-        }
-        stage.paint(1100, 760);
-        let made = press(&app, "Make the wallet");
-        stage.paint(1100, 760);
-        let on_screen = |app: &App| words.iter().filter(|w| drawn(app, w) > 0).count();
-        say!(out, 
-            "PROBE new wallet: «Make the wallet» pressed ({made}): the window gave make() the typed password twice: {}; step={} words drawn={} of 24",
-            got.borrow().last().is_some_and(|(a, b)| a == typed && b == typed), new.get_step(), on_screen(&app)
-        );
-        let written = press(&app, "I wrote them down");
-        stage.paint(1100, 760);
-        say!(out, 
-            "PROBE new wallet: «I wrote them down» ({written}): step={} words in the model={} line chars={}",
-            new.get_step(), slint::Model::row_count(&new.get_words()), new.get_line().len()
-        );
-        // The passwords are private properties of the sheet. They are read
-        // here the only way the window itself reads them: the form of step 0
-        // is shown again (by the probe) and its button pressed.
-        for step in [2, 3] {
-            new.set_step(step);
-            stage.paint(1100, 760);
-        }
-        let before = got.borrow().len();
-        new.set_step(0);
-        stage.paint(1100, 760);
-        let enabled = ElementHandle::find_by_accessible_label(&app, "Make the wallet").find_map(|e| e.accessible_enabled());
-        let pressed = press(&app, "Make the wallet");
-        let still = {
-            let calls = got.borrow();
-            calls.len() > before && calls.last().is_some_and(|(a, b)| a == typed && b == typed)
-        };
-        say!(out, 
-            "PROBE new wallet: after steps 1, 2 and 3 the form is shown again by the probe: its button is enabled={enabled:?} (it is enabled only while both passwords are non-empty), pressed={pressed}; make() got the password typed at the start, twice: {still}"
-        );
-        // the product's own way out
-        new.set_step(0);
-        stage.paint(1100, 760);
-        new.invoke_cancel();
-        say!(out, "PROBE new wallet: cancel(): open={}", new.get_open());
-        app.hide()?;
-        Ok(())
-    }
-
     // Audit 16.12.2026, report-23 A2: a sealed book with a message key and
     // contacts, brought in with the wallet's password. The key is put in
     // place before the contacts; when the import fails after that, the window
@@ -856,152 +750,6 @@ mod sec_probe {
         assert_eq!(sent.lock().map(|all| all.iter().filter(|m| m["text"] == other).count()).unwrap_or(0), 1);
         with(|f| f.client = None);
         end_session(Some(&app));
-        app.hide()?;
-        Ok(())
-    }
-
-    fn panic_words(out: std::thread::Result<()>) -> String {
-        match out {
-            Ok(()) => "no panic".to_owned(),
-            Err(why) => format!(
-                "PANIC: {}",
-                why.downcast_ref::<String>().cloned().or_else(|| why.downcast_ref::<&str>().map(|s| (*s).to_owned())).unwrap_or_else(|| "(no words)".into())
-            ),
-        }
-    }
-
-    // SECURITY PROBE (audit 16.12.2026): can Slint call the handlers that
-    // take the wallet's state (card_ui.rs:6 contact-card-link; live.rs Files
-    // list/load/save) while the state is held by `with`? The owner's card is
-    // on the screen (its link is a binding that calls contact-card-link) and
-    // the wallet is refreshed (`apply`, whose `with` at apply_view.rs:280
-    // sets properties while holding the state). First with the product's
-    // handler (a second taking of the state is a panic), then with a counting
-    // handler that says when Slint called it and whether the state was held.
-    #[test]
-    fn sec_probe_state_is_not_asked_twice_while_the_window_is_refreshed() -> Res {
-        // one process a probe: a platform with an event-loop queue is set once per process
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::sec_probe_state_is_not_asked_twice_while_the_window_is_refreshed")? {
-            return Ok(());
-        }
-        let out = Out::new("probe-ui-state.txt")?;
-        let stage = Stage::new()?;
-        let app = App::new()?;
-        crate::set_language(&app, "en");
-        app.set_page(1);
-        app.set_live(true);
-        more::wire_more(&app); // wire_qr -> card_ui::wire_owner: the product's contact-card-link
-        wire_files(&app);
-        app.show()?;
-        let view = |n: u8| View {
-            contacts_known: true,
-            contacts: (0..=n % 3).map(|i| rec(&format!("Contact{i}"), i == 1)).collect(),
-            npub: Some(if n % 2 == 0 { KEY } else { OTHER }.into()),
-            address: Some(fly_safe_display::address_of_key(&[n.saturating_add(1); 32], false)),
-            testnet: Some(n % 4 < 2),
-            history_loaded: true,
-            ..Default::default()
-        };
-        let held = || FLOW.with(|flow| flow.try_borrow_mut().is_err());
-
-        // 1. the product's handler
-        let caught = catch_unwind(AssertUnwindSafe(|| {
-            apply(&app, view(0));
-            for sheet in [23, 27, 23] {
-                app.set_sheet(sheet);
-                stage.paint(1100, 900);
-                for n in 0..6u8 {
-                    apply(&app, view(n));
-                    stage.paint(1100, 900);
-                }
-            }
-        }));
-        say!(out, 
-            "PROBE state: the product's handlers, the owner's card (sheets 23 and 27) drawn, 18 refreshes with a new key, address and network each: {}",
-            panic_words(caught)
-        );
-
-        // 2. a counting handler in place of the product's
-        let calls = Rc::new(RefCell::new((0usize, 0usize)));
-        let count = calls.clone();
-        app.on_contact_card_link(move |_, key, _| {
-            let mut c = count.borrow_mut();
-            c.0 = c.0.saturating_add(1);
-            if FLOW.with(|flow| flow.try_borrow_mut().is_err()) {
-                c.1 = c.1.saturating_add(1);
-            }
-            format!("grinsight:probe?{key}").into()
-        });
-        app.set_sheet(23);
-        stage.paint(1100, 900);
-        let at = |calls: &Rc<RefCell<(usize, usize)>>| *calls.borrow();
-        let mut during_apply = 0usize;
-        let mut during_paint = 0usize;
-        for n in 0..6u8 {
-            let before = at(&calls).0;
-            apply(&app, view(n));
-            let mid = at(&calls).0;
-            stage.paint(1100, 900);
-            during_apply = during_apply.saturating_add(mid.saturating_sub(before));
-            during_paint = during_paint.saturating_add(at(&calls).0.saturating_sub(mid));
-        }
-        say!(out, 
-            "PROBE state: counting handler, 6 refreshes with the card drawn: Slint called contact-card-link {during_apply} time(s) inside apply() and {during_paint} time(s) while drawing; calls made while the state was held: {}",
-            at(&calls).1
-        );
-        // the inputs of the binding are set while the state is held
-        let before = at(&calls).0;
-        let was_held = with(|_| {
-            app.set_address_full(fly_safe_display::address_of_key(&[9; 32], false).into());
-            app.set_phrase(THIRD.into());
-            app.set_wallet_name("another name".into());
-            app.set_identity_made(true);
-            app.set_sheet(0);
-            app.set_sheet(27);
-            app.set_sheet(23);
-            held()
-        });
-        let mid = at(&calls).0;
-        stage.paint(1100, 900);
-        say!(out, 
-            "PROBE state: the card's inputs and the sheet set inside with() (state held: {was_held}): calls during the setters={}, calls at the next drawing={}, calls while held so far={}",
-            mid.saturating_sub(before), at(&calls).0.saturating_sub(mid), at(&calls).1
-        );
-        // the card made anew inside with(): its `init` asks for the link
-        app.set_sheet(0);
-        stage.paint(1100, 900);
-        let before = at(&calls).0;
-        with(|_| app.set_sheet(23));
-        let mid = at(&calls).0;
-        stage.paint(1100, 900);
-        say!(out, 
-            "PROBE state: the card's sheet opened inside with(): calls before drawing={}, at drawing={}, while held so far={}",
-            mid.saturating_sub(before), at(&calls).0.saturating_sub(mid), at(&calls).1
-        );
-
-        // 3. what such a call would do, were it ever made while the state is
-        //    held: made here by hand, with the product's handlers back
-        card_ui::wire_owner(&app);
-        let caught = catch_unwind(AssertUnwindSafe(|| with(|_| {
-            let _ = app.invoke_contact_card_link("n".into(), KEY.into(), "".into());
-        })));
-        say!(out, "PROBE state: by hand, contact-card-link invoked inside with(): {}", panic_words(caught));
-        let files = app.global::<crate::ui::Files>();
-        let caught = catch_unwind(AssertUnwindSafe(|| with(|_| {
-            let _ = files.invoke_load(0);
-        })));
-        say!(out, "PROBE state: by hand, Files.load invoked inside with(): {}", panic_words(caught));
-        say!(out, "PROBE state: the state is free afterwards: {}", !held());
-
-        // 4. end_session while the state is held does not wipe it
-        with(|f| f.phrase = Zeroizing::new("probe words not of a wallet".to_owned()));
-        let caught = catch_unwind(AssertUnwindSafe(|| with(|_| end_session(None))));
-        say!(out, 
-            "PROBE state: by hand, end_session(None) inside with(): {}; the words kept by the program afterwards: {} chars",
-            panic_words(caught), with(|f| f.phrase.len())
-        );
-        end_session(None);
-        say!(out, "PROBE state: end_session(None) outside with(): the words kept afterwards: {} chars", with(|f| f.phrase.len()));
         app.hide()?;
         Ok(())
     }

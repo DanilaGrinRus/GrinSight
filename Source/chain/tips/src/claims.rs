@@ -300,39 +300,6 @@ mod tests {
         assert!(!claims.blocks() && !claims.caveat());
     }
 
-    // SECURITY PROBE (audit 16.12.2026): report-09 A1 at the level of the
-    // list itself. A claim of block X; the verified chain never holds X
-    // (it holds a rival of the same height and blocks above it); the same
-    // source repeats nothing stronger. Prints what ends the blocking.
-    #[test]
-    fn sec_probe_a_claim_of_an_orphan_is_ended_only_by_time() {
-        let mut claims = Claims::default();
-        let orphan = more(1);
-        let rival = Said { total_difficulty: 1011, ..more(7) };
-        println!("PROBE note: {:?}", claims.note("a.example", orphan, Some((T, T))));
-        // the chain holds the rival and everything built on it
-        let held = |said: &Said| *said == rival || said.height > 101 && said.hash == [7; 32];
-        let mut ended = None;
-        for minute in 1..=31u64 {
-            let at = T + minute * 60_000;
-            let settled = claims.settle(held);
-            claims.tick((at, at));
-            // the same source names a block of the rival branch that is held: no claim is made of it by accept
-            if !claims.blocks() && ended.is_none() { ended = Some(minute); }
-            if [1, 15, 29, 30, 31].contains(&minute) {
-                println!("PROBE minute {minute}: settled={settled} blocks={} caveat={}", claims.blocks(), claims.caveat());
-            }
-        }
-        println!("PROBE blocking ended at minute {ended:?} (TTL_MS = {} min)", TTL_MS / 60_000);
-        // what would end it sooner: the same source ahead again with strictly more work, and that block held
-        let mut claims = Claims::default();
-        claims.note("a.example", orphan, Some((T, T)));
-        let same_work = claims.note("a.example", Said { total_difficulty: orphan.total_difficulty, ..more(7) }, Some((T, T)));
-        let more_work = claims.note("a.example", rival, Some((T, T)));
-        println!("PROBE same source, other block, equal work: {same_work:?}; strictly more work: {more_work:?}; settled then: {} blocks={}",
-            claims.settle(|said| *said == rival), claims.blocks());
-    }
-
     #[test]
     fn only_the_claimant_naming_no_less_takes_a_claim_back() {
         let mut claims = Claims::default();
