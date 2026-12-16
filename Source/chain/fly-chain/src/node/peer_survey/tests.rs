@@ -235,9 +235,15 @@ fn comparison_is_ephemeral_and_never_selects_a_tip() -> Result<(), &'static str>
     Ok(())
 }
 
+// The survey's workers are counted for the whole process. The two tests that
+// take them run one at a time: one of them takes every worker on purpose.
+#[cfg(feature = "test-net")]
+static WORKERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(feature = "test-net")]
 #[test]
 fn loopback_getheaders_checks_network_and_deadline() -> Result<(), Box<dyn std::error::Error>> {
+    let _workers = WORKERS.lock().unwrap_or_else(|e| e.into_inner());
     use crate::net::Route;
     use grin_core::{
         core::hash::Hash,
@@ -364,6 +370,7 @@ fn loopback_getheaders_checks_network_and_deadline() -> Result<(), Box<dyn std::
 #[cfg(feature = "test-net")]
 #[test]
 fn addresses_wait_for_a_free_worker_instead_of_being_dropped() -> Result<(), Box<dyn std::error::Error>> {
+    let _workers = WORKERS.lock().unwrap_or_else(|e| e.into_inner());
     use crate::net::Route;
     use std::net::TcpListener;
     use std::thread;
