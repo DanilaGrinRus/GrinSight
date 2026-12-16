@@ -33,7 +33,16 @@ use std::{
 };
 use zeroize::{Zeroize, Zeroizing};
 
-const VERSION: u8 = 2;
+const VERSION: u8 = 3;
+
+#[test]
+fn deposit_address_request_does_not_negotiate_the_old_protocol() {
+    let mut reply = Vec::new();
+    assert!(wire::write_ready(&mut reply, VERSION, MAX_FRAME).is_ok());
+    let mut previous = Vec::new();
+    assert!(wire::write_ready(&mut previous, 2, MAX_FRAME).is_ok());
+    assert_ne!(reply, previous, "v2 has no DepositAddress request");
+}
 const REQUEST: u8 = 0x20;
 const RESPONSE: u8 = 0xa0;
 const MAX_FRAME: usize = 256 * 1024;
