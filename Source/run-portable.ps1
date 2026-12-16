@@ -23,12 +23,12 @@ function Build($what, $dir, $target, $extra, $fromRoot) {
     $started = Get-Date
     if ($fromRoot) {
         # no offline set for the interface: from the drive root, where the
-        # vendor configuration under C:\DHW does not apply.
+        # vendor configuration under C:\DHW does not apply. The lock file still decides the versions.
         Push-Location ([System.IO.Path]::GetPathRoot($dir))
-        cmd /c "cargo build --release --manifest-path `"$dir\Cargo.toml`" $extra 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
+        cmd /c "cargo build --release --locked --manifest-path `"$dir\Cargo.toml`" $extra 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
     } else {
         Push-Location $dir
-        cmd /c "cargo build --release $extra 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
+        cmd /c "cargo build --release --locked --offline $extra 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
     }
     $code = $LASTEXITCODE
     Pop-Location
