@@ -1,0 +1,75 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.613
+I want my own node.
+Do I need a server rack?
+
+2
+00:00:03.625 --> 00:00:07.821
+Start with a computer, spare disk
+space and a stable connection.
+
+3
+00:00:07.833 --> 00:00:10.696
+And an outlet. Learned
+that from the fridge.
+
+4
+00:00:10.708 --> 00:00:14.613
+On the Grin releases page, choose
+an archive for your system.
+
+5
+00:00:14.625 --> 00:00:18.696
+Verify the signature or
+checksum. Extract the archive.
+
+6
+00:00:18.708 --> 00:00:22.071
+I opened a terminal in that
+folder. What do I run?
+
+7
+00:00:22.083 --> 00:00:28.363
+Here are the commands for
+Linux and Windows. Pick yours.
+
+8
+00:00:28.375 --> 00:00:32.280
+The first launch creates settings.
+Check that you're on mainnet.
+
+9
+00:00:32.292 --> 00:00:35.613
+I see peers. The block
+height is climbing.
+
+10
+00:00:35.625 --> 00:00:39.946
+Wait for all stages. Compare the
+tip with an independent node.
+
+11
+00:00:39.958 --> 00:00:42.363
+Time to give everyone access!
+
+12
+00:00:42.375 --> 00:00:46.280
+For a local wallet, keep the
+service interface on this computer.
+
+13
+00:00:46.292 --> 00:00:51.280
+In a compatible wallet, set the local
+node address and its access key.
+
+14
+00:00:51.292 --> 00:00:56.446
+Watch disk space, updates and
+height. Keep the node connected.
+
+15
+00:00:56.458 --> 00:00:58.905
+Right. Who unplugged
+the fridge again?

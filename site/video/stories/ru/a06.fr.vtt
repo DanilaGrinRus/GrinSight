@@ -1,0 +1,76 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.363
+Mon nœud complet tourne.
+Ma récompense ?
+
+2
+00:00:04.375 --> 00:00:08.446
+Ma caisse ne se remplit
+pas toute seule.
+
+3
+00:00:08.458 --> 00:00:14.280
+Le mineur cherche la preuve de
+travail. Le nœud vérifie le bloc.
+
+4
+00:00:14.292 --> 00:00:19.988
+D'abord, à quelle chaîne
+se rattache le bloc reçu ?
+
+5
+00:00:20.000 --> 00:00:24.655
+Vérifier en-tête, difficulté
+et preuve de travail.
+
+6
+00:00:24.667 --> 00:00:30.405
+Et si le mineur s'attribue
+une pièce en plus ?
+
+7
+00:00:30.417 --> 00:00:34.530
+La vérification de la
+récompense et du bilan échoue.
+
+8
+00:00:34.542 --> 00:00:40.030
+Il vérifie signatures, preuves
+d'intervalle et entrées disponibles.
+
+9
+00:00:40.042 --> 00:00:43.613
+Impossible de repayer
+avec la même sortie ?
+
+10
+00:00:43.625 --> 00:00:48.446
+Exact. Une fois dépensée,
+elle est indisponible.
+
+11
+00:00:48.458 --> 00:00:52.905
+Et si huit voisins
+acceptent le mauvais bloc ?
+
+12
+00:00:52.917 --> 00:00:58.196
+Les votes ne changent
+rien. Le nœud refuse.
+
+13
+00:00:58.208 --> 00:01:03.113
+Parmi les branches valides, le
+travail cumulé maximal gagne.
+
+14
+00:01:03.125 --> 00:01:06.655
+Ma récompense, c'est
+vérifier moi-même ?
+
+15
+00:01:06.667 --> 00:01:09.321
+Oui. Et c'est toi qui
+fermes la caisse.

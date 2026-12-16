@@ -21,7 +21,7 @@
     "poster": "video/stories/ru/s1e01.webp",
     "captions": "video/stories/ru/s1e01.vtt",
     "dialogueOnScreen": false,
-    "bytes": 5470788
+    "bytes": 3145374
   },
   {
     "id": "s1e02",
@@ -33,7 +33,7 @@
     "poster": "video/stories/ru/s1e02.webp",
     "captions": "video/stories/ru/s1e02.vtt",
     "dialogueOnScreen": false,
-    "bytes": 5645855
+    "bytes": 3147958
   },
   {
     "id": "s1e03",
@@ -45,7 +45,7 @@
     "poster": "video/stories/ru/s1e03.webp",
     "captions": "video/stories/ru/s1e03.vtt",
     "dialogueOnScreen": false,
-    "bytes": 6295077
+    "bytes": 3113524
   },
   {
     "id": "s1e04",
@@ -57,7 +57,7 @@
     "poster": "video/stories/ru/s1e04.webp",
     "captions": "video/stories/ru/s1e04.vtt",
     "dialogueOnScreen": false,
-    "bytes": 5119742
+    "bytes": 3209992
   },
   {
     "id": "s1e05",
@@ -69,7 +69,7 @@
     "poster": "video/stories/ru/s1e05.webp",
     "captions": "video/stories/ru/s1e05.vtt",
     "dialogueOnScreen": false,
-    "bytes": 5575425
+    "bytes": 3066343
   },
   {
     "id": "s1e06",
@@ -81,7 +81,7 @@
     "poster": "video/stories/ru/s1e06.webp",
     "captions": "video/stories/ru/s1e06.vtt",
     "dialogueOnScreen": false,
-    "bytes": 4704703
+    "bytes": 3199784
   },
   {
     "id": "s2e07",
@@ -93,7 +93,7 @@
     "poster": "video/stories/ru/s2e07.webp",
     "captions": "video/stories/ru/s2e07.vtt",
     "dialogueOnScreen": true,
-    "bytes": 4962612
+    "bytes": 3225649
   },
   {
     "id": "s2e08",
@@ -105,7 +105,7 @@
     "poster": "video/stories/ru/s2e08.webp",
     "captions": "video/stories/ru/s2e08.vtt",
     "dialogueOnScreen": true,
-    "bytes": 5161579
+    "bytes": 3201218
   },
   {
     "id": "s2e09",
@@ -117,7 +117,7 @@
     "poster": "video/stories/ru/s2e09.webp",
     "captions": "video/stories/ru/s2e09.vtt",
     "dialogueOnScreen": true,
-    "bytes": 4109804
+    "bytes": 3312225
   },
   {
     "id": "s2e10",
@@ -129,7 +129,7 @@
     "poster": "video/stories/ru/s2e10.webp",
     "captions": "video/stories/ru/s2e10.vtt",
     "dialogueOnScreen": true,
-    "bytes": 5854849
+    "bytes": 3200451
   },
   {
     "id": "s2e11",
@@ -141,7 +141,7 @@
     "poster": "video/stories/ru/s2e11.webp",
     "captions": "video/stories/ru/s2e11.vtt",
     "dialogueOnScreen": true,
-    "bytes": 4506655
+    "bytes": 3321939
   },
   {
     "id": "s2e12",
@@ -153,7 +153,7 @@
     "poster": "video/stories/ru/s2e12.webp",
     "captions": "video/stories/ru/s2e12.vtt",
     "dialogueOnScreen": true,
-    "bytes": 5254570
+    "bytes": 3264207
   },
   {
     "id": "s2e13",
@@ -165,7 +165,7 @@
     "poster": "video/stories/ru/s2e13.webp",
     "captions": "video/stories/ru/s2e13.vtt",
     "dialogueOnScreen": true,
-    "bytes": 4697012
+    "bytes": 3285089
   },
   {
     "id": "s2e14",
@@ -177,7 +177,7 @@
     "poster": "video/stories/ru/s2e14.webp",
     "captions": "video/stories/ru/s2e14.vtt",
     "dialogueOnScreen": true,
-    "bytes": 4253408
+    "bytes": 3341950
   },
   {
     "id": "s2e15",
@@ -189,7 +189,7 @@
     "poster": "video/stories/ru/s2e15.webp",
     "captions": "video/stories/ru/s2e15.vtt",
     "dialogueOnScreen": true,
-    "bytes": 4523830
+    "bytes": 3246775
   },
   {
     "id": "grin",
@@ -226,5 +226,263 @@
     "captions": "video/stories/ru/start-mining.vtt",
     "dialogueOnScreen": false,
     "bytes": 35022899
+  },
+  {
+    "id": "a01",
+    "season": 0,
+    "episode": 1,
+    "title": "Эмиссия и лапша",
+    "duration": 69.542,
+    "src": "video/stories/ru/a01.mp4",
+    "poster": "video/stories/ru/a01.webp",
+    "captions": "video/stories/ru/a01.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 9898310
+  },
+  {
+    "id": "a02",
+    "season": 0,
+    "episode": 2,
+    "title": "Кто видит платёж?",
+    "duration": 66.417,
+    "src": "video/stories/ru/a02.mp4",
+    "poster": "video/stories/ru/a02.webp",
+    "captions": "video/stories/ru/a02.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 9541938
+  },
+  {
+    "id": "a03",
+    "season": 0,
+    "episode": 3,
+    "title": "Путь платежа",
+    "duration": 72.292,
+    "src": "video/stories/ru/a03.mp4",
+    "poster": "video/stories/ru/a03.webp",
+    "captions": "video/stories/ru/a03.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 10430058
+  },
+  {
+    "id": "a04",
+    "season": 0,
+    "episode": 4,
+    "title": "Четыре кассы",
+    "duration": 76.625,
+    "src": "video/stories/ru/a04.mp4",
+    "poster": "video/stories/ru/a04.webp",
+    "captions": "video/stories/ru/a04.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 10991832
+  },
+  {
+    "id": "a05",
+    "season": 0,
+    "episode": 5,
+    "title": "Кто решает в Grin?",
+    "duration": 71.5,
+    "src": "video/stories/ru/a05.mp4",
+    "poster": "video/stories/ru/a05.webp",
+    "captions": "video/stories/ru/a05.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 10284316
+  },
+  {
+    "id": "a06",
+    "season": 0,
+    "episode": 6,
+    "title": "Зачем полная нода?",
+    "duration": 72.833,
+    "src": "video/stories/ru/a06.mp4",
+    "poster": "video/stories/ru/a06.webp",
+    "captions": "video/stories/ru/a06.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 10478366
+  },
+  {
+    "id": "a07",
+    "season": 0,
+    "episode": 7,
+    "title": "Первые монеты",
+    "duration": 63.292,
+    "src": "video/stories/ru/a07.mp4",
+    "poster": "video/stories/ru/a07.webp",
+    "captions": "video/stories/ru/a07.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 9096276
+  },
+  {
+    "id": "a08",
+    "season": 0,
+    "episode": 8,
+    "title": "Телефон в супе",
+    "duration": 62.333,
+    "src": "video/stories/ru/a08.mp4",
+    "poster": "video/stories/ru/a08.webp",
+    "captions": "video/stories/ru/a08.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 8906296
+  },
+  {
+    "id": "a09",
+    "season": 0,
+    "episode": 9,
+    "title": "Куда делись деньги?",
+    "duration": 64.625,
+    "src": "video/stories/ru/a09.mp4",
+    "poster": "video/stories/ru/a09.webp",
+    "captions": "video/stories/ru/a09.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 9234960
+  },
+  {
+    "id": "a10",
+    "season": 0,
+    "episode": 10,
+    "title": "Своя нода Grin",
+    "duration": 72.083,
+    "src": "video/stories/ru/a10.mp4",
+    "poster": "video/stories/ru/a10.webp",
+    "captions": "video/stories/ru/a10.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 10256903
+  },
+  {
+    "id": "a11",
+    "season": 0,
+    "episode": 11,
+    "title": "Оплата в кафе",
+    "duration": 65.625,
+    "src": "video/stories/ru/a11.mp4",
+    "poster": "video/stories/ru/a11.webp",
+    "captions": "video/stories/ru/a11.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 9433650
+  },
+  {
+    "id": "a12",
+    "season": 0,
+    "episode": 12,
+    "title": "Атомарный обмен",
+    "duration": 70.25,
+    "src": "video/stories/ru/a12.mp4",
+    "poster": "video/stories/ru/a12.webp",
+    "captions": "video/stories/ru/a12.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 10063544
+  },
+  {
+    "id": "a13",
+    "season": 0,
+    "episode": 13,
+    "title": "Цепочка в кармане",
+    "duration": 64.833,
+    "src": "video/stories/ru/a13.mp4",
+    "poster": "video/stories/ru/a13.webp",
+    "captions": "video/stories/ru/a13.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 9297073
+  },
+  {
+    "id": "a14",
+    "season": 0,
+    "episode": 14,
+    "title": "Что доказал ZeroRisk?",
+    "duration": 65.125,
+    "src": "video/stories/ru/a14.mp4",
+    "poster": "video/stories/ru/a14.webp",
+    "captions": "video/stories/ru/a14.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 9356235
+  },
+  {
+    "id": "a15",
+    "season": 0,
+    "episode": 15,
+    "title": "Быстрый ответ API",
+    "duration": 69.75,
+    "src": "video/stories/ru/a15.mp4",
+    "poster": "video/stories/ru/a15.webp",
+    "captions": "video/stories/ru/a15.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 9944508
+  },
+  {
+    "id": "a16",
+    "season": 0,
+    "episode": 16,
+    "title": "Поиск своих монет",
+    "duration": 66.667,
+    "src": "video/stories/ru/a16.mp4",
+    "poster": "video/stories/ru/a16.webp",
+    "captions": "video/stories/ru/a16.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 9577316
+  },
+  {
+    "id": "a17",
+    "season": 0,
+    "episode": 17,
+    "title": "Блок исчез",
+    "duration": 60.792,
+    "src": "video/stories/ru/a17.mp4",
+    "poster": "video/stories/ru/a17.webp",
+    "captions": "video/stories/ru/a17.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 8733348
+  },
+  {
+    "id": "a18",
+    "season": 0,
+    "episode": 18,
+    "title": "Три пути доставки",
+    "duration": 66.458,
+    "src": "video/stories/ru/a18.mp4",
+    "poster": "video/stories/ru/a18.webp",
+    "captions": "video/stories/ru/a18.vtt",
+    "dialogueOnScreen": false,
+    "series": "academy",
+    "bytes": 9473640
+  },
+  {
+    "id": "features",
+    "season": 0,
+    "episode": null,
+    "title": "Преимущества GrinSight",
+    "duration": 88,
+    "src": "video/stories/ru/features.mp4",
+    "poster": "video/stories/ru/features.webp",
+    "captions": "video/stories/ru/features.vtt",
+    "dialogueOnScreen": false,
+    "bytes": 12834537
+  },
+  {
+    "id": "short",
+    "season": 0,
+    "episode": null,
+    "title": "Где мои пиры?",
+    "duration": 20.8,
+    "src": "video/stories/ru/short.mp4",
+    "poster": "video/stories/ru/short.webp",
+    "captions": "video/stories/ru/short.vtt",
+    "dialogueOnScreen": false,
+    "bytes": 2955595
   }
 ]

@@ -40,4 +40,14 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/start-mining/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/start-mining/"/>
   </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/academy/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/academy/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/academy/"/>
+  </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/en/academy/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/academy/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/academy/"/>
+  </url>
 </urlset>

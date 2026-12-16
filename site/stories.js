@@ -30,7 +30,7 @@
   const toggle = section.querySelector('.story-toggle');
   if (toggle) toggle.hidden = false;
   switches.forEach((btn,i) => btn.onclick = () => select(i));
-  select(0);
+  if (switches.length) select(0);
   if (typeof viewer.showModal !== 'function') return;
   // The standalone /stories/ page shares the player but has no screenshot gallery.
   if (!document.querySelector('#views')) {
@@ -146,7 +146,12 @@
     file.target = '_blank';
     file.rel = 'noopener';
     bar.append(file);
-    const next = anchor.closest('.story-grid') ? anchor.nextElementSibling : null;
+    let next = anchor.closest('.story-grid') ? anchor.nextElementSibling : null;
+    if (section.classList.contains('academy')) {
+      const episodes = [...section.querySelectorAll('.story-tile')];
+      const index = Math.max(0, episodes.indexOf(anchor));
+      next = episodes[index + 1];
+    }
     if (next) {
       const button = document.createElement('button');
       button.type = 'button';

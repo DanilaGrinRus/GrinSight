@@ -1,0 +1,74 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.405
+Two bowls. The customer shows a
+payment screenshot. Serve them?
+
+2
+00:00:04.417 --> 00:00:06.738
+It even has a gold frame!
+
+3
+00:00:06.750 --> 00:00:10.571
+Open your own wallet. You're
+the one checking payment here.
+
+4
+00:00:10.583 --> 00:00:15.113
+Record the order number, the amount
+in Grin and the quote expiry.
+
+5
+00:00:15.125 --> 00:00:18.363
+I'd like to invoice the
+customer for three Grin.
+
+6
+00:00:18.375 --> 00:00:22.030
+If both wallets support
+invoices, request that amount.
+
+7
+00:00:22.042 --> 00:00:26.321
+Send it to the buyer. They check
+the amount and fee before signing.
+
+8
+00:00:26.333 --> 00:00:30.280
+Checked and signed. I'm
+sending the reply to the cafe.
+
+9
+00:00:30.292 --> 00:00:34.113
+Now the merchant finalizes the
+transaction and broadcasts it.
+
+10
+00:00:34.125 --> 00:00:37.030
+What if the customer
+uses a regular send?
+
+11
+00:00:37.042 --> 00:00:41.780
+Give them your receiving address.
+This time the buyer finalizes.
+
+12
+00:00:41.792 --> 00:00:46.030
+Match the incoming amount to the order.
+Wait for enough confirmations.
+
+13
+00:00:46.042 --> 00:00:47.905
+How many do I need?
+
+14
+00:00:47.917 --> 00:00:53.321
+Decide in advance. The higher the risk,
+the longer you may want to wait.
+
+15
+00:00:53.333 --> 00:00:55.988
+Fine. Do I get a
+discount for the frame?

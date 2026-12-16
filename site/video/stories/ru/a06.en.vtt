@@ -1,0 +1,76 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.363
+Master, I started a full node.
+Where are my rewards?
+
+2
+00:00:04.375 --> 00:00:08.446
+I bought a cash register. Money
+doesn't just appear in it.
+
+3
+00:00:08.458 --> 00:00:14.280
+Miners search for proof of work.
+Nodes decide whether a block is valid.
+
+4
+00:00:14.292 --> 00:00:19.988
+A peer sends a block. First
+check which chain it belongs to.
+
+5
+00:00:20.000 --> 00:00:24.655
+Check the header,
+difficulty and proof of work.
+
+6
+00:00:24.667 --> 00:00:30.405
+What if the miner did the work
+but slipped in an extra coin?
+
+7
+00:00:30.417 --> 00:00:34.530
+Reward and balance checks
+will reject that block.
+
+8
+00:00:34.542 --> 00:00:40.030
+The node checks signatures, range proofs
+and whether inputs are available.
+
+9
+00:00:40.042 --> 00:00:43.613
+So he can't spend the same
+output on two lunches?
+
+10
+00:00:43.625 --> 00:00:48.446
+Exactly. Once spent, it's
+gone from the unspent set.
+
+11
+00:00:48.458 --> 00:00:52.905
+What if eight peers like the bad block
+and I'm the only one who objects?
+
+12
+00:00:52.917 --> 00:00:58.196
+Peer votes don't override the rules.
+Your node still rejects it.
+
+13
+00:00:58.208 --> 00:01:03.113
+Among valid branches, the one
+with more accumulated work wins.
+
+14
+00:01:03.125 --> 00:01:06.655
+So my reward is being
+able to verify it myself?
+
+15
+00:01:06.667 --> 00:01:09.321
+Yes. And you're still closing
+the register tonight.
