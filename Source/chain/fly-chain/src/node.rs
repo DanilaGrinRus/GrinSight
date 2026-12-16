@@ -486,11 +486,14 @@ struct Link {
     last_ping: Instant,
     /// When the node last answered on this connection (`adapter::heard_clock`).
     heard: Arc<AtomicU64>,
+    header_gap: Arc<AtomicBool>,
     detached: u32,
     /// Not asked before this moment.
     rest_until: Instant,
     /// Answers in a row that added nothing to the chain.
     fruitless: u32,
+    /// Highest verified competing header on this link since the last advance.
+    side_height: u64,
     /// Whether the node says it gives its state out in segments.
     pibd: bool,
 }
@@ -540,11 +543,24 @@ impl Pending {
         }
     }
 
+    fn received(&mut self, count: usize, advanced: bool, now: Instant) {
+        self.got = self.got.saturating_add(count);
+        // Once verified headers start arriving, duplicates must not renew
+        // the idle timer on their own.
+        if !self.progress || advanced {
+            self.last = now;
+        }
+        self.progress |= advanced;
+    }
+
     fn verdict(&self, now: Instant) -> Verdict {
         if self.got >= MAX_BATCH {
             Verdict::Full
         } else if self.got > 0 {
-            if now.saturating_duration_since(self.last) >= REPLY_IDLE {
+            // A stream of duplicates must not keep a request alive indefinitely.
+            if now.saturating_duration_since(self.last) >= REPLY_IDLE
+                || (!self.progress && now.saturating_duration_since(self.at) > REQUEST_TIMEOUT)
+            {
                 Verdict::Done
             } else {
                 Verdict::Wait
@@ -1598,7 +1614,14 @@ mod tests {
         assert_eq!(p.verdict(p.last + REPLY_IDLE), Verdict::Done);
         assert_eq!(p.verdict(t0 + REQUEST_TIMEOUT * 2), Verdict::Done, "an answer that began is not 'no answer'");
         p.got = MAX_BATCH - 1;
+        p.last = t0 + REQUEST_TIMEOUT + Duration::from_millis(1);
+        assert_eq!(p.verdict(p.last), Verdict::Done, "duplicates cannot renew the request");
+        p.got = 32;
+        p.received(32, true, p.last);
         assert_eq!(p.verdict(p.last), Verdict::Wait);
+        let idle = p.last + REPLY_IDLE;
+        p.received(1, false, idle);
+        assert_eq!(p.verdict(idle), Verdict::Done);
         p.got = MAX_BATCH;
         assert_eq!(p.verdict(p.last), Verdict::Full, "no need to wait: there is more to ask for");
     }

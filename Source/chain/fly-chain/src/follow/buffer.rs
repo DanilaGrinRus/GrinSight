@@ -547,7 +547,7 @@ mod tests {
         assert!(inbox.try_recv().is_err());
         wake.queued.store(false, Ordering::Release);
         for _ in 0..2 {
-            assert!(events.try_send(Event::Heard { kernels: Vec::new(), source: None, received: std::time::Instant::now() }).is_ok());
+            assert!(events.try_send(Event::CheckedBodies(Arc::default())).is_ok());
         }
         wake.notify();
         assert!(!wake.queued.load(Ordering::Acquire));

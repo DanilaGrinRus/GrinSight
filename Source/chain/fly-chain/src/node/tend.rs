@@ -287,6 +287,13 @@ impl Node {
     pub(super) fn keep_house(&mut self, now: Instant) {
         self.gpu_point.advance(&self.chain, clock_ms() / 1000);
         self.maintain_points();
+        // A local queue overflow cancels the affected request without
+        // attributing a timeout or invalid data to the remote peer.
+        let interrupted: Vec<_> = self.links.iter()
+            .filter(|l| l.header_gap.load(Ordering::Acquire)).map(|l| l.addr).collect();
+        for addr in interrupted {
+            self.leave(addr, false, "incomplete local header queue");
+        }
         // connections that ended by themselves
         let gone: Vec<SocketAddr> = self.links.iter().filter(|l| !l.peer.is_connected()).map(|l| l.addr).collect();
         for addr in gone {
@@ -349,7 +356,7 @@ impl Node {
             match pending.verdict(now) {
                 Verdict::Done => self.close_request(pending.addr),
                 Verdict::Silent if pending.superseded => self.close_request(pending.addr),
-                Verdict::Silent => self.leave(pending.addr, false, "no answer to a request"),
+                Verdict::Silent => self.retire_header_source(pending.addr, "no answer to a request"),
                 Verdict::Full | Verdict::Wait => {}
             }
         }
