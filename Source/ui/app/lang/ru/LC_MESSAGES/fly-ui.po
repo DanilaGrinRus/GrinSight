@@ -5203,6 +5203,9 @@ msgstr "Вам пришло приглашение GlauxMail от «{}»."
 msgid "The built-in router could not connect to I2P. Check your internet connection."
 msgstr "Встроенному маршрутизатору не удалось подключиться к I2P. Проверьте соединение с интернетом."
 
+msgid "If enabled, GlauxMail may resume outside Tor. Your IP is visible to contacts you connect to directly or to the I2P routers you use."
+msgstr "Если GlauxMail включён, он может возобновить работу вне Tor. При прямом соединении ваш IP видят собеседники, а при работе через I2P — маршрутизаторы I2P, к которым вы подключены."
+
 msgid "Allow GlauxMail outside Tor"
 msgstr "Разрешить GlauxMail вне Tor"
 

@@ -9427,6 +9427,9 @@ msgstr "‘{}’ 님이 GlauxMail 초대장을 보냈습니다."
 msgid "The built-in router could not connect to I2P. Check your internet connection."
 msgstr "내장 라우터가 I2P에 연결하지 못했습니다. 인터넷 연결을 확인하세요."
 
+msgid "If enabled, GlauxMail may resume outside Tor. Your IP is visible to contacts you connect to directly or to the I2P routers you use."
+msgstr "GlauxMail이 켜져 있으면 Tor를 거치지 않고 다시 연결될 수 있습니다. 직접 연결하면 상대방에게, I2P를 사용하면 연결된 I2P 라우터에 내 IP 주소가 표시됩니다."
+
 msgid "Allow GlauxMail outside Tor"
 msgstr "Tor 외부에서 GlauxMail 허용"
 

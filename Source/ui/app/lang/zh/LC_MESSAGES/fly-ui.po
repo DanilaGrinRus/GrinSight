@@ -9427,6 +9427,9 @@ msgstr "「{}」向你发送了 GlauxMail 邀请。"
 msgid "The built-in router could not connect to I2P. Check your internet connection."
 msgstr "内置路由器无法连接到 I2P。请检查互联网连接。"
 
+msgid "If enabled, GlauxMail may resume outside Tor. Your IP is visible to contacts you connect to directly or to the I2P routers you use."
+msgstr "如果已启用 GlauxMail，它可能会在不经过 Tor 的情况下恢复连接。直接连接时，对方能看到你的 IP 地址。使用 I2P 时，你所连接的 I2P 路由器能看到你的 IP 地址。"
+
 msgid "Allow GlauxMail outside Tor"
 msgstr "允许 GlauxMail 在 Tor 之外连接"
 

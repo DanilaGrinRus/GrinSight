@@ -1056,7 +1056,6 @@ export component GlauxSheet inherits Sheet {
     title: "GlauxMail";
     property <string> route: Glaux.route;
     property <bool> direct: root.route != "i2p";
-    property <bool> can-resume: ConnectionCheck.glaux-paused && ConnectionCheck.uses-tor && !ConnectionCheck.pending && ConnectionCheck.route-profile == 0;
     property <bool> visible-invite: Glaux.can-invite && !root.paused && !root.changed-route && Glaux.invite != "" && Glaux.invite-destinations != "";
     property <bool> ip-only: root.direct && !root.paused && Glaux.enabled && Glaux.auto && !Glaux.i2p-ready;
     property <bool> paused: ConnectionCheck.pending || ConnectionCheck.glaux-paused;
@@ -1078,7 +1077,7 @@ export component GlauxSheet inherits Sheet {
     property <int> step: 1;
     init => { root.step = Glaux.can-invite && !root.paused ? 2 : 1; }
     if root.paused: Muted {
-        text: ConnectionCheck.pending ? @tr("Offline") : root.can-resume
+        text: ConnectionCheck.pending ? @tr("Offline") : ConnectionCheck.can-resume-glaux
             ? @tr("GlauxMail is paused in Custom. Resuming allows connections outside Tor.") + " · " + Glaux.route-label
             : @tr("GlauxMail is paused while Everything through Tor is selected.");
         color: Theme.warn; wrap: word-wrap;
@@ -1099,7 +1098,7 @@ export component GlauxSheet inherits Sheet {
     if Glaux.feedback != "": Text { text: Glaux.feedback; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.step == 1: VerticalLayout {
         spacing: 10px;
-        if Glaux.known && root.can-resume: VerticalLayout {
+        if Glaux.known && ConnectionCheck.can-resume-glaux: VerticalLayout {
             spacing: 6px;
             if Glaux.configured-enabled && Glaux.route != "i2p": Muted {
                 text: @tr("GlauxMail connects directly. Contacts with an invitation can see your IP.");
@@ -1108,7 +1107,7 @@ export component GlauxSheet inherits Sheet {
             Btn {
                 text: @tr("Allow GlauxMail outside Tor");
                 enabled: !ConnectionCheck.busy && !Glaux.busy;
-                clicked => { ConnectionCheck.resume-glaux(); }
+                clicked => { ConnectionCheck.choose-glaux(); }
             }
             if ConnectionCheck.failed("glaux"): Muted {
                 text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap;

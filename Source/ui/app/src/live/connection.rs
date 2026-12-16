@@ -1997,7 +1997,8 @@ fn set_route_profile(app: &App, id: i32, accepted: bool) {
     });
 }
 
-fn resume_glaux(app: &App) {
+fn resume_glaux(app: &App, confirmed: bool) {
+    if !confirmed { return; }
     let check = app.global::<ConnectionCheck>();
     let mail = app.global::<crate::ui::Glaux>();
     if !matches!(app.get_page(), 1 | 4) || app.get_sheet() != 18 || !mail.get_known() || mail.get_busy()
@@ -2008,7 +2009,7 @@ fn resume_glaux(app: &App) {
     let Some(revision) = STATE.with(|s| s.borrow().status.as_ref().and_then(|status| status.revision)) else { return };
     let Some(host) = client() else { return };
     begin_route_change(app);
-    let params = json!({"action":"glaux_resume", "confirmed":true, "expected_revision":revision});
+    let params = json!({"action":"glaux_resume", "confirmed":confirmed, "expected_revision":revision});
     spawn(app, move || host.call("host.connection", params, super::SLOW), |app, result| {
         app.global::<ConnectionCheck>().set_busy(false);
         match result.ok().as_ref().and_then(HostStatus::read)
@@ -2459,7 +2460,7 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
     let weak = app.as_weak();
     check.on_fetch_webtunnel(move || { if let Some(app) = weak.upgrade() { fetch_webtunnel_now(&app); } });
     let weak = app.as_weak();
-    check.on_resume_glaux(move || { if let Some(app) = weak.upgrade() { resume_glaux(&app); } });
+    check.on_resume_glaux(move |confirmed| { if let Some(app) = weak.upgrade() { resume_glaux(&app, confirmed); } });
     let weak = app.as_weak();
     check.on_set_module_route(move |id, direct, accepted| { if let Some(app) = weak.upgrade() { set_module_route(&app, id, direct, accepted); } });
     let weak = app.as_weak();

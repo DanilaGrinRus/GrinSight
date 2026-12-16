@@ -1615,12 +1615,14 @@ export component RouteConfirmation inherits Sheet {
     private property <bool> exchange: root.enable-exchange || root.action == RouteChange.exchange-route || root.action == RouteChange.allow-exchange;
     private property <bool> address: root.action == RouteChange.address;
     private property <bool> custom: root.action == RouteChange.custom;
+    private property <bool> resume-glaux: root.action == RouteChange.glaux-resume;
     title: root.enable-board ? @tr("Enable classifieds")
         : root.enable-exchange ? @tr("Enable exchange via OrkoSwap")
         : root.exchange ? @tr("Reach the exchange without Tor")
         : root.board ? @tr("Allow direct classifieds")
         : root.address ? @tr("Address payments only")
         : root.custom ? @tr("Tor profile") + " · " + @tr("Custom")
+        : root.resume-glaux ? @tr("Allow GlauxMail outside Tor")
         : root.action == RouteChange.sync ? @tr("Blocks from Grin nodes") : "Nostr";
     close => { ConnectionCheck.cancel-review(); }
     if root.enable-board: MarketText { text: @tr("We don't check listings or people.") + " " + @tr("The board holds no money and takes no part in the deal."); }
@@ -1636,7 +1638,11 @@ export component RouteConfirmation inherits Sheet {
         text: root.action == RouteChange.enable-board-direct || root.action == RouteChange.enable-exchange-direct
             ? @tr("Direct connection") : ConnectionCheck.pending ? @tr("Off") : @tr("through Tor");
     }
-    MarketText {
+    if root.resume-glaux || ((root.address || root.custom) && ConnectionCheck.glaux-paused): MarketText {
+        text: @tr("If enabled, GlauxMail may resume outside Tor. Your IP is visible to contacts you connect to directly or to the I2P routers you use.");
+        color: Theme.warn;
+    }
+    if !root.resume-glaux: MarketText {
         text: root.exchange ? "IP · " + @tr("Without Tor, OrkoSwap and your internet provider see your device's address.")
             : root.board ? "IP · " + @tr("Without Tor, the relay sees your device's address.")
             : root.action == RouteChange.nostr ? @tr("Connect Nostr directly? Relays will see your IP for chats and contact payments.")
@@ -1651,6 +1657,7 @@ export component RouteConfirmation inherits Sheet {
             wrap-label: true;
             kind: BtnKind.primary;
             enabled: ConnectionCheck.review-current && !ConnectionCheck.busy
+                && (!root.resume-glaux || ConnectionCheck.can-resume-glaux)
                 && (!root.board || !Marketplace.board-busy) && (!root.exchange || !Marketplace.exchange-busy);
             clicked => { root.answer(root.action, true); }
         }
@@ -1662,6 +1669,7 @@ export component RouteConfirmation inherits Sheet {
         else if action == RouteChange.address { ConnectionCheck.set-route-profile(2, accepted); }
         else if action == RouteChange.nostr { ConnectionCheck.set-nostr-direct(true, accepted); }
         else if action == RouteChange.sync { ConnectionCheck.set-sync-over-tor(false, accepted); }
+        else if action == RouteChange.glaux-resume && ConnectionCheck.can-resume-glaux { ConnectionCheck.resume-glaux(accepted); }
         else if action == RouteChange.board-route { ConnectionCheck.set-module-route(5, true, accepted); }
         else if action == RouteChange.exchange-route { ConnectionCheck.set-module-route(2, true, accepted); }
         else if action == RouteChange.allow-board { Marketplace.configure("direct", true, accepted); }

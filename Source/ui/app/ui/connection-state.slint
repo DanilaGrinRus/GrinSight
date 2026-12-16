@@ -7,7 +7,7 @@ export enum SetupStage { hidden, automatic, sync, running, success, failed, dire
 export enum RouteChange {
     none, custom, address, sync, nostr, board-route, exchange-route,
     enable-board, enable-exchange, enable-board-direct, enable-exchange-direct,
-    allow-board, allow-exchange,
+    allow-board, allow-exchange, glaux-resume,
 }
 
 export global ConnectionCheck {
@@ -35,6 +35,9 @@ export global ConnectionCheck {
     public function choose-nostr(direct: bool) {
         if direct { root.review(RouteChange.nostr); }
         else { root.set-nostr-direct(false, false); }
+    }
+    public function choose-glaux() {
+        if root.can-resume-glaux { root.review(RouteChange.glaux-resume); }
     }
     public function choose-module(id: int, direct: bool) {
         if !direct { root.set-module-route(id, false, false); }
@@ -107,7 +110,8 @@ export global ConnectionCheck {
     in-out property <bool> board-forced-tor;
     in-out property <bool> exchange-forced-tor;
     in-out property <bool> glaux-paused;
-    callback resume-glaux();
+    out property <bool> can-resume-glaux: root.glaux-paused && root.uses-tor && !root.pending && root.route-profile == 0;
+    callback resume-glaux(bool);
     callback set-module-route(int, bool, bool);
     in property <bool> nostr-direct;
     callback set-nostr-direct(bool, bool);

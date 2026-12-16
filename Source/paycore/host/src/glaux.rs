@@ -1281,6 +1281,35 @@ mod invitation_tests {
     }
 
     #[test]
+    fn selecting_a_whole_profile_can_resume_glaux_with_saved_direct_consent() -> TestResult {
+        use crate::connection::{Route as NetworkRoute, RouteProfile, Way};
+        for profile in [RouteProfile::Address, RouteProfile::Custom] {
+            let (_dir, alice, _) = pair()?;
+            let tor = NetworkRoute::tor(Way::Tor, String::new(), 1, None).checked()?;
+            let gate = crate::chain::TorSet::managed(tor.clone());
+            let mut mail = alice.with_connection(gate.clone());
+            let address = std::net::TcpListener::bind("127.0.0.1:0").checked()?.local_addr().checked()?;
+            mail.configure_listener(true, &address.to_string(), "", Some(true))?;
+            assert!(mail.active() && load(&mail.dir)?.beside_tor);
+
+            let all_tor = tor.select_profile(RouteProfile::AllTor, 2, 10).checked()?;
+            mail.suspend_network();
+            gate.replace_route(all_tor.clone());
+            mail.update_contacts(&[]);
+            assert!(!mail.active() && !mail.may_connect());
+
+            gate.replace_route(all_tor.select_profile(profile, 3, 11).checked()?);
+            mail.update_contacts(&[]);
+            assert!(mail.active() && mail.may_connect());
+            mail.suspend_network();
+            mail.settings.beside_tor = false;
+            mail.update_contacts(&[]);
+            assert!(!mail.active() && !mail.may_connect());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn i2p_only_is_separate_from_permission_for_ip_and_respects_offline_and_all_tor() -> TestResult {
         use crate::connection::{Route as NetworkRoute, RouteProfile, Way};
         let (_dir, alice, _) = pair()?;

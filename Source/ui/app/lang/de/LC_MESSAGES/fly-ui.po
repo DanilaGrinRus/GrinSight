@@ -9427,6 +9427,9 @@ msgstr "„{}“ hat Ihnen eine GlauxMail-Einladung gesendet."
 msgid "The built-in router could not connect to I2P. Check your internet connection."
 msgstr "Der integrierte Router konnte keine Verbindung zu I2P herstellen. Prüfen Sie Ihre Internetverbindung."
 
+msgid "If enabled, GlauxMail may resume outside Tor. Your IP is visible to contacts you connect to directly or to the I2P routers you use."
+msgstr "Wenn GlauxMail aktiviert ist, kann der Dienst wieder außerhalb von Tor laufen. Ihre IP-Adresse sehen bei direkten Verbindungen Ihre Kontakte und bei I2P die Router, mit denen Sie verbunden sind."
+
 msgid "Allow GlauxMail outside Tor"
 msgstr "GlauxMail außerhalb von Tor erlauben"
 
