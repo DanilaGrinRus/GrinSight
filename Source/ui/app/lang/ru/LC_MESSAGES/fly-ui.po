@@ -5379,3 +5379,13 @@ msgstr "Подписать платёж себе"
 
 msgid "Back to you"
 msgstr "Вернётся вам"
+
+msgid "Close interrupted signing"
+msgstr "Закрыть прерванную операцию"
+
+msgid "The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice."
+msgstr "Результат подписи не выдавался. При закрытии резерв освободится. Для повтора создайте новый платёж или выставьте новый счёт."
+
+#. runtime
+msgid "Reopen the wallet and open this payment in All payments. If available, close the interrupted signing or send the funds back to yourself."
+msgstr "Откройте кошелёк заново и выберите платёж во «Всех операциях». Если доступно, закройте прерванную операцию или верните средства себе."

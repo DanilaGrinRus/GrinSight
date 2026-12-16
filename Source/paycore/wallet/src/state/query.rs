@@ -11,6 +11,8 @@ impl State {
             outputs: BTreeMap::new(),
             sends: BTreeMap::new(),
             drafts: BTreeMap::new(),
+            checkpoint_invoice_arms: BTreeSet::new(),
+            journal_invoice_arms: BTreeSet::new(),
             tip: None,
             continuous_since: 0,
             undo: Vec::new(),
@@ -187,22 +189,53 @@ impl State {
             && self.sends.get(&hex(op)).is_some_and(|send| send.locked && send.session_expired && send.delivery.is_some())
     }
 
+    pub(crate) fn interrupted_arms(&self) -> BTreeSet<Interrupted> {
+        let sends = self.sends.values()
+            .filter(|s| !s.cancelled && s.armed.is_some() && s.fin.is_none())
+            .map(|s| Interrupted::Send(s.op));
+        let invoices = self.checkpoint_invoice_arms.union(&self.journal_invoice_arms)
+            .copied().map(Interrupted::Invoice);
+        sends.chain(invoices).collect()
+    }
+
+    pub(crate) fn interrupted_send(&self, op: &OpId) -> Option<&SendRec> {
+        self.sends.get(&hex(op)).filter(|s| {
+            !s.invoice && !s.invoice_return && !s.inputs.is_empty()
+                && self.effective_status(s) == SendStatus::Unknown
+                && self.replaced_by(op).is_none()
+        })
+    }
+
+    /// The same durable conditions apply when staging and replaying a close.
+    pub(crate) fn can_close_interrupted(&self, interrupted: Interrupted) -> bool {
+        match interrupted {
+            Interrupted::Send(op) => self.interrupted_send(&op).is_some_and(|s| !s.locked),
+            Interrupted::Invoice(id) => {
+                (self.journal_invoice_arms.contains(&id) || self.checkpoint_invoice_arms.contains(&id))
+                    && self.drafts.get(&hex(&id)).is_some_and(|d| {
+                        d.invoice.is_some() && d.armed.is_some() && d.fin.is_none()
+                            && !d.bound && !d.abandoned && !d.key_reused && d.kernel_height.is_none()
+                    })
+            }
+        }
+    }
+
     pub(crate) fn send_status(&self, op: &OpId) -> Option<SendStatus> {
         let s = self.sends.get(&hex(op))?;
         Some(self.effective_status(s))
     }
 
-    /// A signed invoice and its local return spend identical inputs. Derive
+    /// A protected payment and its local return spend identical inputs. Derive
     /// the loser from current evidence so undo needs no extra journal frame.
     pub(crate) fn effective_status(&self, s: &SendRec) -> SendStatus {
         let status = Self::status_for(s);
-        if !matches!(status, SendStatus::Finalized | SendStatus::Contested) {
+        if !matches!(status, SendStatus::Finalized | SendStatus::Contested | SendStatus::Unknown) {
             return status;
         }
         let lost = if s.invoice_return {
             s.replaces.and_then(|op| self.sends.get(&hex(&op))).is_some_and(|p| p.kernel_height.is_some())
         } else {
-            s.invoice && self.sends.values().any(|x| {
+            (s.invoice || (s.locked && s.armed.is_some() && s.fin.is_none())) && self.sends.values().any(|x| {
                 x.invoice_return && x.replaces == Some(s.op) && x.kernel_height.is_some()
             })
         };
@@ -249,7 +282,9 @@ impl State {
     pub(crate) fn open_drafts(&self) -> usize {
         self.drafts
             .values()
-            .filter(|d| !d.abandoned && !d.bound)
+            // After I2 has been chosen the issuer cannot accept another
+            // answer. Keep the record for replay, publication and tracking.
+            .filter(|d| !d.abandoned && !d.bound && d.armed.is_none() && d.fin.is_none())
             .count()
     }
 

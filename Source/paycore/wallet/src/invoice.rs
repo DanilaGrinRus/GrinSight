@@ -64,7 +64,28 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
 
     /// An invoice whose signing attempt did not record a result.
     pub fn invoice_signature_unknown(&self, slate_id: &SlateId) -> bool {
-        self.st.drafts.get(&state::hex(slate_id)).is_some_and(|d| d.invoice.is_some() && d.armed.is_some() && d.fin.is_none())
+        self.st.drafts.get(&state::hex(slate_id)).is_some_and(|d| {
+            d.invoice.is_some() && d.armed.is_some() && d.fin.is_none() && !d.abandoned
+        })
+    }
+
+    /// An interrupted issuer has no spendable inputs to release. Closing is
+    /// safe only when the journal proves that no result escaped this wallet.
+    pub fn invoice_can_close_interrupted(&self, slate_id: &SlateId) -> bool {
+        let interrupted = Interrupted::Invoice(*slate_id);
+        self.reopened_arms.contains(&interrupted) && !self.invoice_contexts.contains_key(slate_id)
+            && self.st.can_close_interrupted(interrupted)
+    }
+
+    /// Retire the old invoice and its path. A retry must issue a new I1.
+    pub fn invoice_close_interrupted(&mut self, slate_id: &SlateId) -> Result<(), CoreError> {
+        if !self.invoice_can_close_interrupted(slate_id) {
+            return Err(CoreError::Refused("this signing attempt cannot be closed"));
+        }
+        let interrupted = Interrupted::Invoice(*slate_id);
+        self.commit_sealed(Event::InterruptedClosed(interrupted))?;
+        self.reopened_arms.remove(&interrupted);
+        Ok(())
     }
 
     /// Complete an invoice we issued with the payer's I2: check it, sign once,
@@ -85,6 +106,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .ok_or(CoreError::NotFound)?
             .clone();
         let i1 = rec.invoice.clone().ok_or(CoreError::NotFound)?;
+        if rec.abandoned {
+            return Err(CoreError::Refused("invoice was abandoned"));
+        }
         if let Some(chosen) = &rec.armed {
             if sha(chosen) != sha(i2) {
                 return Err(CoreError::Conflict);
@@ -98,9 +122,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 }),
                 None => Err(CoreError::UnknownOutcome),
             };
-        }
-        if rec.abandoned {
-            return Err(CoreError::Refused("invoice was abandoned"));
         }
         if rec.session_expired {
             return Err(CoreError::Refused(SESSION_ENDED));

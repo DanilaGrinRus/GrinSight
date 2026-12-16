@@ -167,11 +167,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Ok((prepared, amount, fee, count))
     }
 
-    /// Preview a self-payment spending exactly the inputs of an outstanding I2.
+    /// Preview a self-payment spending exactly the inputs of an outstanding
+    /// I2 or a recovered arm with a possibly lost signed result.
     pub fn invoice_return_plan(&self, parent: &OpId) -> Result<(Vec<[u8; 33]>, u64, u64), CoreError> {
         self.require_complete_for_spend()?;
         let s = self.st.sends.get(&state::hex(parent)).ok_or(CoreError::NotFound)?;
-        if !s.invoice || self.st.send_status(parent) != Some(SendStatus::Finalized)
+        let paid = s.invoice && self.st.send_status(parent) == Some(SendStatus::Finalized);
+        if !(paid || self.send_can_return_interrupted(parent))
             || self.st.replaced_by(parent).is_some() || s.inputs.is_empty()
         {
             return Err(CoreError::Refused("no outstanding invoice to return"));
@@ -212,6 +214,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         });
         if result.is_err() && self.send_status(&op) == Some(SendStatus::Prepared) {
             self.send_cancel(&op)?;
+            // A tip change before arming leaves an unused local receive
+            // draft. Give up this exact reply as well as the sender side.
+            let id = self.send_slate_id(&op).ok_or(CoreError::Corrupt)?;
+            if self.st.drafts.get(&state::hex(&id)).is_some_and(|d| d.s1 == prepared.s1 && !d.bound) {
+                self.draft_abandon(&id)?;
+            }
         }
         result.map(|fin| (op, fin))
     }
@@ -492,6 +500,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             direct: false,
         };
         let sealed = self.commit_sealed(Event::Prepared(Box::new(rec)))?;
+        if how.invoice_return {
+            self.local_returns.insert(built.slate_id);
+        }
         self.send_contexts.insert(op, built.context);
         Ok(Prepared {
             op,

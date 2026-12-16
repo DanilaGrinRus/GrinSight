@@ -377,7 +377,9 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
                 contact: row.to.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default().into(),
                 kernel_excess: row.kernel_excess.as_deref().unwrap_or_default().into(),
                 operation_id: row.op.as_str().into(),
-                can_return: row.invoice && row.state == "finalized" && row.replaced_by.is_none()
+                can_close_signing: row.can_close_signing && row.state == "unknown" && row.kernel_height.is_none(),
+                can_return: (row.invoice && row.state == "finalized" || row.can_return_interrupted)
+                    && row.replaced_by.is_none()
                     && row.kernel_height.is_none() && !history_catching_up,
                 slate_id: row.slate_id.as_str().into(),
                 fee: amount(row.fee).into(),
@@ -439,6 +441,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
                 contact: sender.unwrap_or_default().into(),
                 kernel_excess: row.kernel_excess.as_deref().unwrap_or_default().into(),
                 slate_id: row.slate_id.as_str().into(),
+                can_close_signing: row.can_close_signing && row.signature_unknown && row.kernel_height.is_none(),
                 fee: row.fee.map(amount).unwrap_or_default().into(),
                 phase: payment_diagnostics::incoming(row, history_catching_up),
                 ..Default::default()

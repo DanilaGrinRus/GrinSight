@@ -52,6 +52,37 @@ pub(super) fn wire_more(app: &App) {
             refresh(app);
         });
     });
+    let weak = app.as_weak();
+    app.on_close_signing(move |key, incoming| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(client) = client() else { return };
+        let Some(line) = usize::try_from(app.get_op_detail()).ok().and_then(|i| app.get_all_ops().row_data(i)) else { return };
+        if !line.can_close_signing || app.get_history_stale() || app.get_return_busy() || line.incoming != incoming {
+            return;
+        }
+        let (method, params) = if incoming && line.slate_id == key {
+            ("paycore.invoice.close_interrupted", json!({"slate_id": key.as_str()}))
+        } else if !incoming && line.operation_id == key {
+            ("paycore.send.close_interrupted", json!({"op": key.as_str()}))
+        } else {
+            return;
+        };
+        app.set_return_busy(true);
+        let id = key.to_string();
+        spawn(&app, move || client.call(method, params, QUICK), move |app, out| {
+            app.set_return_busy(false);
+            let same = usize::try_from(app.get_op_detail()).ok().and_then(|i| app.get_all_ops().row_data(i))
+                .is_some_and(|line| line.incoming == incoming &&
+                    if incoming { line.slate_id.as_str() == id } else { line.operation_id.as_str() == id });
+            if same {
+                match out {
+                    Ok(_) => app.set_op_detail(-1),
+                    Err(e) => app.global::<crate::ui::OpCancel>().set_error(say(&e).into()),
+                }
+            }
+            refresh(app);
+        });
+    });
     wire_chat_reader(app);
     wire_files(app);
     wire_qr(app);

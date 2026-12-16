@@ -43,6 +43,10 @@ impl State {
                 // what was handed out of m/a/0/n before the rollback or move is
                 // not known until the search for old outputs is over
                 self.branch.legacy_forget();
+                // A missing suffix may contain InvoiceFinal. Never treat
+                // these older arms as proof of a private interruption.
+                self.journal_invoice_arms.clear();
+                self.checkpoint_invoice_arms.clear();
                 // K15: nothing prepared before the rollback may be signed
                 for s in self.sends.values_mut() {
                     s.locked = true;
@@ -102,7 +106,9 @@ impl State {
                 let key = hex(&rec.op);
                 if rec.invoice_return {
                     let parent = rec.replaces.and_then(|op| self.sends.get(&hex(&op))).ok_or(CoreError::Corrupt)?;
-                    if !parent.invoice || parent.fin.is_none() || parent.inputs.is_empty()
+                    let paid = parent.invoice && parent.fin.is_some();
+                    let uncertain = parent.locked && self.interrupted_send(&parent.op).is_some();
+                    if !(paid || uncertain) || parent.inputs.is_empty()
                         || rec.inputs != parent.inputs || rec.change.is_some() || rec.late || rec.delivery.is_some()
                     {
                         return Err(CoreError::Corrupt);
@@ -181,6 +187,24 @@ impl State {
                 }
                 let send = self.sends.get_mut(&hex(op)).ok_or(CoreError::NotFound)?;
                 send.cancelled = true;
+                Ok(())
+            }
+            Event::InterruptedClosed(interrupted) => {
+                if !self.can_close_interrupted(*interrupted) {
+                    return Err(CoreError::Refused("this signing attempt cannot be closed"));
+                }
+                match interrupted {
+                    Interrupted::Send(op) => {
+                        let send = self.sends.get_mut(&hex(op)).ok_or(CoreError::Corrupt)?;
+                        send.cancelled = true;
+                    }
+                    Interrupted::Invoice(id) => {
+                        let draft = self.drafts.get_mut(&hex(id)).ok_or(CoreError::Corrupt)?;
+                        draft.abandoned = true;
+                        self.journal_invoice_arms.remove(id);
+                        self.checkpoint_invoice_arms.remove(id);
+                    }
+                }
                 Ok(())
             }
             Event::Armed { op, s2, sel } => {
@@ -490,7 +514,7 @@ impl State {
                 proof,
             } => {
                 let s = self.sends.get_mut(&hex(op)).ok_or(CoreError::NotFound)?;
-                if s.armed.is_none() || s.fin.is_some() {
+                if s.armed.is_none() || s.fin.is_some() || s.cancelled {
                     return Err(CoreError::Corrupt);
                 }
                 s.fin = Some(FinalRec {
@@ -546,6 +570,7 @@ impl State {
                     return Err(CoreError::Refused("invoice cannot be armed"));
                 }
                 d.armed = Some(i2.clone());
+                self.journal_invoice_arms.insert(*slate_id);
                 Ok(())
             }
             Event::InvoiceFinal {
@@ -558,9 +583,11 @@ impl State {
                     .drafts
                     .get_mut(&hex(slate_id))
                     .ok_or(CoreError::NotFound)?;
-                if d.armed.is_none() || d.fin.is_some() {
+                if d.armed.is_none() || d.fin.is_some() || d.abandoned {
                     return Err(CoreError::Corrupt);
                 }
+                self.journal_invoice_arms.remove(slate_id);
+                self.checkpoint_invoice_arms.remove(slate_id);
                 d.excess = excess.clone();
                 d.fin = Some(FinalRec {
                     tx: tx.clone(),

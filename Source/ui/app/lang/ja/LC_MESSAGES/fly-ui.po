@@ -1648,8 +1648,8 @@ msgid "The sender's wallet no longer waits for the answer. Nothing was signed; a
 msgstr "送金者のウォレットはもう返信を待っていません。署名していません。送金者にもう一度送るよう依頼してください。"
 
 #. runtime
-msgid "The signature may have happened, there is no result. This payment is not signed again — follow it in the payments"
-msgstr "署名が済んだ可能性がありますが、結果は不明です。この支払いには再署名しません。支払い一覧で状況を確認してください。"
+msgid "Reopen the wallet and open this payment in All payments. If available, close the interrupted signing or send the funds back to yourself."
+msgstr "ウォレットを開き直してすべての支払いからこの支払いを選択してください。可能なら中断した署名を終了するか、自分宛てに資金を戻してください。"
 
 #. runtime
 msgid "The signing session for {} GRIN ended. Review the payment before starting a new exchange."
@@ -10012,3 +10012,9 @@ msgstr "自分への支払いに署名"
 
 msgid "Back to you"
 msgstr "戻る金額"
+
+msgid "Close interrupted signing"
+msgstr "中断した署名を終了"
+
+msgid "The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice."
+msgstr "署名結果は発行されていません。終了すると確保された資金が解放されます。再試行するには新しい支払いまたは請求書を作成してください。"

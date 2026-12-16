@@ -376,6 +376,8 @@ struct SendRow {
     kernel_excess: Option<String>,
     kernel_from_history: bool,
     kernel_height_bound: bool,
+    can_close_signing: bool,
+    can_return_interrupted: bool,
     kernel_history_bytes: Option<u64>,
     kernel_history_reading: bool,
     /// The wallet signed it and keeps the final text.
@@ -441,6 +443,7 @@ struct IncomingRow {
     rechecking: bool,
     session_expired: bool,
     signature_unknown: bool,
+    can_close_signing: bool,
     status: String,
     slate_id: String,
     /// The block its kernel was seen in.

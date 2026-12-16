@@ -151,6 +151,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "auto_finalizing_seconds": historical.is_none().then(|| self.auto_finalizing_seconds(&op, st)).flatten(),
                             "request_id": self.core.send_request_id(&op).map(|id| hex(&id)),
                             "invoice": self.core.send_is_invoice(&op),
+                            "can_close_signing": self.core.send_can_close_interrupted(&op),
+                            "can_return_interrupted": self.core.send_can_return_interrupted(&op),
                             "locked": self.core.send_locked(&op),
                             "session_expired": self.core.send_session_expired(&op),
                             "deliver_to": self.core.delivery_contact(&op).map(|key| hex(&key)),
@@ -198,6 +200,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "rechecking": !abandoned && self.core.old_search_running(),
                             "session_expired": self.core.invoice_session_expired(&id),
                             "signature_unknown": self.core.invoice_signature_unknown(&id),
+                            "can_close_signing": self.core.invoice_can_close_interrupted(&id),
                             "kernel_height": self.core.incoming_kernel_height(&id),
                             "kernel_excess": self.core.incoming_kernel_excess(&id).map(|e| hex(&e)),
                             "made_height": self.core.incoming_made_height(&id),
@@ -403,6 +406,19 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.wait_for_user_signature(&op);
                 let fin = self.finalize_held(&op)?;
                 self.finalized(&fin)
+            }
+            "paycore.send.close_interrupted" => {
+                let op = p.bytes::<16>("op")?;
+                self.core.send_close_interrupted(&op)?;
+                self.forget_onion_send(&op);
+                self.auto_finalize.remove(&op);
+                self.manual_finalize.remove(&op);
+                Ok(json!({}))
+            }
+            "paycore.invoice.close_interrupted" => {
+                let id = p.bytes::<16>("slate_id")?;
+                self.core.invoice_close_interrupted(&id)?;
+                Ok(json!({}))
             }
             "paycore.send.cancel" => {
                 // `release_locked`: the user was told that a payment locked

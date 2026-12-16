@@ -12,6 +12,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// The original S1 of a prepared operation, for review before signing.
     pub fn prepared_slate(&self, op: &OpId) -> Result<SlateSummary, CoreError> {
         let record = self.st.sends.get(&state::hex(op)).ok_or(CoreError::NotFound)?;
+        if record.invoice_return {
+            return Err(CoreError::Refused("a return is local to this wallet"));
+        }
         if self.st.send_status(op) != Some(SendStatus::Prepared) && !self.send_waiting_for_chain(op) {
             return Err(CoreError::Refused("payment is not prepared"));
         }
@@ -163,7 +166,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// record and so no text. Reads only.
     pub fn incoming_request(&self, slate_id: &SlateId) -> Option<Vec<u8>> {
         let d = self.st.drafts.get(&state::hex(slate_id))?;
-        (!d.s1.is_empty()).then(|| d.s1.clone())
+        (!d.s1.is_empty() && !self.local_returns.contains(slate_id)).then(|| d.s1.clone())
     }
 
     /// 0.5.2B: an invoice this wallet issued (I1), as it is kept, while it
@@ -177,7 +180,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// kept: to be handed to the sender again (K191). Reads only.
     pub fn incoming_reply(&self, slate_id: &SlateId) -> Option<Vec<u8>> {
         let d = self.st.drafts.get(&state::hex(slate_id))?;
-        (!d.s2.is_empty()).then(|| d.s2.clone())
+        (!d.s2.is_empty() && !self.local_returns.contains(slate_id)).then(|| d.s2.clone())
     }
 
     /// Receive drafts and issued invoices: slate id, value, abandoned.

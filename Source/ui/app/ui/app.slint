@@ -316,6 +316,7 @@ export component App inherits Window {
     in-out property <string> return-fee;
     in-out property <bool> return-busy;
     callback return-payment(string, bool);
+    callback close-signing(string, bool);
     changed op-detail => { OpCancel.error = ""; root.return-amount = ""; }
     private property <bool> details-open: (root.page == 1 || root.page == 5) && (root.sheet == 0 || root.sheet == 21)
         && root.op-detail >= 0 && root.op-detail < root.all-ops.length;
@@ -1110,6 +1111,7 @@ export component App inherits Window {
             }
         }
         if root.details-open: op-details := Sheet {
+            property <bool> closing-signature;
             property <OpLine> line: root.all-ops[root.op-detail];
             property <bool> technical: false;
             title: @tr("Payment details");
@@ -1191,6 +1193,25 @@ export component App inherits Window {
                     }
                     Btn { kind: text; text: @tr("Cancel"); clicked => { root.return-amount = ""; } }
                 }
+            }
+            if op-details.line.can-close-signing && !root.history-stale: VerticalLayout {
+                spacing: 8px;
+                if op-details.closing-signature: Muted {
+                    color: Theme.warn;
+                    wrap: word-wrap;
+                    text: @tr("The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice.");
+                }
+                Btn {
+                    enabled: !root.return-busy;
+                    text: op-details.closing-signature ? @tr("Confirm") : @tr("Close interrupted signing");
+                    clicked => {
+                        if op-details.closing-signature {
+                            root.close-signing(op-details.line.incoming ? op-details.line.slate-id : op-details.line.operation-id, op-details.line.incoming);
+                            op-details.closing-signature = false;
+                        } else { op-details.closing-signature = true; }
+                    }
+                }
+                if op-details.closing-signature: Btn { text: @tr("Cancel"); kind: text; clicked => { op-details.closing-signature = false; } }
             }
             if op-details.line.cancel: OpCancelLine { index: root.op-detail; }
             if OpCancel.error != "": detail-cancel-refusal := Muted { text: OpCancel.error; color: Theme.warn; wrap: word-wrap; }

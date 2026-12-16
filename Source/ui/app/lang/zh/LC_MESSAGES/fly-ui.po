@@ -1648,8 +1648,8 @@ msgid "The sender's wallet no longer waits for the answer. Nothing was signed; a
 msgstr "付款人的钱包已不再等待回复。没有签名，请对方重新发送。"
 
 #. runtime
-msgid "The signature may have happened, there is no result. This payment is not signed again — follow it in the payments"
-msgstr "可能已签名，但未取得结果。钱包不会对这笔付款重复签名，请在付款列表中查看。"
+msgid "Reopen the wallet and open this payment in All payments. If available, close the interrupted signing or send the funds back to yourself."
+msgstr "重新打开钱包，在全部付款中选择此交易。如果可用，请结束中断的签名或将资金转回自己。"
 
 #. runtime
 msgid "The signing session for {} GRIN ended. Review the payment before starting a new exchange."
@@ -10012,3 +10012,9 @@ msgstr "签署给自己的付款"
 
 msgid "Back to you"
 msgstr "退回金额"
+
+msgid "Close interrupted signing"
+msgstr "结束中断的签名"
+
+msgid "The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice."
+msgstr "签名结果未发出。关闭后将释放预留资金。若要重试，请重新付款或开具新账单。"

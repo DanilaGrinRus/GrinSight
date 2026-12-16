@@ -285,6 +285,13 @@ pub(crate) struct DraftRec {
     pub fin: Option<FinalRec>,
 }
 
+/// A sending operation and a received invoice have different ID namespaces.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(crate) enum Interrupted {
+    Send(OpId),
+    Invoice(SlateId),
+}
+
 /// Everything that can happen to a wallet. Each event is one journal frame.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -308,6 +315,7 @@ pub(crate) enum Event {
     },
     /// A contact payment that lost its unarmed signer in an ordinary session end.
     ExpiredContactCancelled { op: OpId },
+    InterruptedClosed(Interrupted),
     Armed {
         op: OpId,
         s2: Vec<u8>,
@@ -515,6 +523,7 @@ impl Event {
             Event::Prepared(..) => "prepared",
             Event::Cancelled { .. } => "cancelled",
             Event::ExpiredContactCancelled { .. } => "expired_contact_cancelled",
+            Event::InterruptedClosed(_) => "interrupted_closed",
             Event::Armed { .. } => "armed",
             Event::Delivery { .. } => "delivery",
             Event::ReplyHeld { .. } => "reply_held",
@@ -653,6 +662,14 @@ pub(crate) struct State {
     pub outputs: BTreeMap<String, OutputRec>,
     pub sends: BTreeMap<String, SendRec>,
     pub drafts: BTreeMap<String, DraftRec>,
+    /// Prior snapshots have no proof that an invoice arm survived without
+    /// a subsequent Recovery. Preserve only evidence seen since the last gap.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub checkpoint_invoice_arms: BTreeSet<SlateId>,
+    /// Derived from the frames. Do not change old replay bytes. Fold this
+    /// evidence into the snapshot only when a new checkpoint is written.
+    #[serde(skip)]
+    pub journal_invoice_arms: BTreeSet<SlateId>,
     pub tip: Option<(u64, Vec<u8>)>,
     /// Height from which the verified state advanced without a gap.
     pub continuous_since: u64,

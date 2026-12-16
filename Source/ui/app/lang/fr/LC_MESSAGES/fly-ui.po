@@ -1648,8 +1648,8 @@ msgid "The sender's wallet no longer waits for the answer. Nothing was signed; a
 msgstr "Le portefeuille de l’expéditeur n’attend plus la réponse. Rien n’a été signé. Demandez-lui de renvoyer le paiement."
 
 #. runtime
-msgid "The signature may have happened, there is no result. This payment is not signed again — follow it in the payments"
-msgstr "La signature a peut-être été effectuée, mais le résultat est inconnu. Le portefeuille ne signera pas de nouveau ce paiement. Suivez-le dans la liste des paiements."
+msgid "Reopen the wallet and open this payment in All payments. If available, close the interrupted signing or send the funds back to yourself."
+msgstr "Rouvrez le portefeuille et choisissez cette opération dans les paiements. Si possible, clôturez la signature interrompue ou renvoyez les fonds à vous-même."
 
 #. runtime
 msgid "The signing session for {} GRIN ended. Review the payment before starting a new exchange."
@@ -10012,3 +10012,9 @@ msgstr "Signer le paiement à moi-même"
 
 msgid "Back to you"
 msgstr "Montant restitué"
+
+msgid "Close interrupted signing"
+msgstr "Clore la signature interrompue"
+
+msgid "The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice."
+msgstr "Le résultat de la signature n’a pas été transmis. La clôture libère les fonds réservés. Pour réessayer, créez un nouveau paiement ou une nouvelle facture."

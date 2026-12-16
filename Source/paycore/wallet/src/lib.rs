@@ -51,8 +51,8 @@ use fly_paycore_store::{
 use grin_keychain::{ExtKeychain, Identifier, Keychain, SwitchCommitmentType, IDENTIFIER_SIZE};
 use grin_util::secp::pedersen::{Commitment, RangeProof};
 use sha2::{Digest, Sha256};
-use state::{DraftRec, Event, FoundOut, SendRec, State};
-use std::collections::BTreeMap;
+use state::{DraftRec, Event, FoundOut, Interrupted, SendRec, State};
+use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
 const SESSION_ENDED: &str = "signing session ended; start a new exchange";
@@ -383,6 +383,12 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     /// Arm frames written by this session whose sole context has not been used.
     deferred_arms: BTreeMap<OpId, Sealed>,
     invoice_contexts: BTreeMap<SlateId, slates::SigningContext>,
+    /// Only a completed reopen can distinguish a missing Final from a
+    /// durable one whose guard update failed. Never infer this in-session.
+    reopened_arms: BTreeSet<Interrupted>,
+    /// Local replacements must not expose their intermediate S1/S2 via
+    /// the incoming payment history. Rebuilt from sends on every open.
+    local_returns: BTreeSet<SlateId>,
     /// Per-contact private counter and retained group arrivals for this opening.
     received_in_session: BTreeMap<[u8; 32], messages::Arrivals>,
     timing: Timing,
