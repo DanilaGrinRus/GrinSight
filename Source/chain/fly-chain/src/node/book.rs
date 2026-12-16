@@ -218,11 +218,8 @@ impl Book {
     // Recovery entries are for data downloads only. Recheck at poll time,
     // including for connections that have outlived their original DNS entry.
     pub(super) fn survey_fresh(&self, c: &Candidate, wall: u64) -> bool {
-        if c.bulk_only {
-            return self.entries.get(&c.addr).is_some_and(|e| e.fresh(wall));
-        }
-        self.explicit.contains(&c.addr)
-            || Entry { seen: c.named_unix, ..Default::default() }.fresh(wall)
+        !c.bulk_only && (self.explicit.contains(&c.addr)
+            || Entry { seen: c.named_unix, ..Default::default() }.fresh(wall))
     }
 
     /// Read-only observations use the current pool plus eligible overflow
@@ -242,23 +239,21 @@ impl Book {
                 }
                 continue;
             }
-            if (self.automatic || !c.bulk_only) && self.permitted(c.addr, route) {
-                let entry = self.entries.get(&c.addr);
-                if !self.survey_fresh(c, wall) {
-                    continue;
-                }
-                ranked.push((c.addr, c.bulk_only, entry.map_or(0, |e| e.score())));
+            if self.survey_fresh(c, wall) && self.permitted(c.addr, route) {
+                ranked.push((c.addr, false, self.entries.get(&c.addr).map_or(0, |e| e.score())));
             }
         }
         if self.automatic {
             for (&addr, e) in &self.entries {
-                if !seen.contains(&addr) && e.failures == 0 && e.fresh(wall) && self.permitted(addr, route) {
-                    ranked.push((addr, e.data_only, e.score()));
+                if !e.data_only && !seen.contains(&addr) && e.failures == 0
+                    && e.fresh(wall) && self.permitted(addr, route)
+                {
+                    ranked.push((addr, true, e.score()));
                 }
             }
         }
         // An alternate port of an occupied IP must not consume the first
-        // named slot when interleaving overflow referrals.
+        // named slot when interleaving eligible overflow addresses.
         ranked.retain(|(addr, _, _)| !busy.contains(&addr.ip()));
         ranked.sort_by_key(|&(addr, _, score)| (std::cmp::Reverse(score), addr));
         let mut primary = ranked.iter().filter(|r| !r.1);
@@ -266,8 +261,8 @@ impl Book {
         let mut prefixes = HashSet::new();
         let mut result = Vec::new();
         let mut other = Vec::new();
-        // Interleave the two populations rather than letting a source of
-        // recommendations fill the survey or letting seeds starve discovery.
+        // Both groups are control sources. Interleave the active pool with
+        // fresh named addresses that did not fit in the connection pool.
         for _ in 0..ranked.len() {
             for &(addr, _, _) in primary.next().into_iter().chain(extra.next()) {
                 if !self.local && !busy.insert(addr.ip()) {
@@ -663,6 +658,26 @@ mod tests {
     }
 
     #[test]
+    fn fresh_data_sources_cannot_join_a_survey_from_the_pool_or_the_book() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let mut book = Book::open(dir.path(), Net::Main, false, &[], now);
+        let route = crate::net::Route::Native;
+        let referral = peer(3414);
+        let extra = "9.9.9.9:3414".parse().unwrap();
+        book.referred(referral);
+        book.connected(referral, true, unix_now(), now);
+        book.referred(extra);
+        let data = Candidate::new(referral, true, now);
+        assert!(!book.survey_fresh(&data, unix_now()));
+        assert!(book.survey(&[data], &route, now, 64).is_empty());
+        assert!(book.survey(&[], &route, now, 64).is_empty());
+        // An independent named source can later identify the same endpoint.
+        let named = Candidate::new(referral, false, now);
+        assert_eq!(book.survey(&[named], &route, now, 64), [referral]);
+    }
+
+    #[test]
     fn survey_interleaves_distinct_networks_and_honours_exclusions_backoff_and_route() {
         let dir = tempfile::tempdir().unwrap();
         let now = Instant::now();
@@ -675,7 +690,8 @@ mod tests {
         let e = "1.0.0.1:3414".parse().unwrap();
         let lan = "10.0.0.1:3414".parse().unwrap();
         assert_eq!(book.filter_resolved(vec![lan, a], &route), [a]);
-        for addr in [c, d, e] { book.referred(addr); }
+        book.connected(c, false, unix_now(), now);
+        for addr in [d, e] { book.referred(addr); }
         let mut pool = vec![
             Candidate::new(a, false, now),
             Candidate::new(peer(3415), false, now),
