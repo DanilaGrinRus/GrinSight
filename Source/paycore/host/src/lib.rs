@@ -1111,27 +1111,15 @@ impl Host {
     }
 
     fn configure_connection(&mut self, p: &HostParams) -> Result<Value, HostFail> {
-        use connection::Route;
         self.reload_locked_connection(None);
         let current = self.places.tor.route().ok_or_else(|| bad_params("unified connection is not available"))?;
         let action = p.action.as_deref().unwrap_or("status");
         if action == "status" {
             return Ok(self.connection_status());
         }
-        self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
-        if p.expected_revision.is_some_and(|revision| revision != self.connection_revision)
-            || p.expected_way.is_some_and(|way| way != current.way)
-        {
-            return Err(fail(-32049, "connection_changed", "the connection was changed before applying this result"));
-        }
+        self.require_unchanged_connection(p, &current)?;
         if action == "renew_temporary_sync" {
-            if p.expected_revision.is_none() {
-                return Err(bad_params("renewing temporary sync requires the current revision"));
-            }
-            if !self.places.tor.renew_temporary_sync() {
-                return Err(fail(-32049, "connection_changed", "temporary sync is no longer active"));
-            }
-            return Ok(self.connection_status());
+            return self.renew_temporary_sync(p);
         }
         let revision = self.connection_revision.checked_add(1).ok_or_else(|| bad_params("connection revision exhausted"))?;
         if action == "stop_temporary_sync" {
@@ -1142,46 +1130,18 @@ impl Host {
         if temporary_sync && (action != "checking" || current.way != connection::Way::Pending || p.consent != Some(true)) {
             return Err(bad_params("temporary direct chain sync needs explicit consent and a pending route"));
         }
-        let now = || connection::timestamp().ok_or_else(|| bad_params("the connection needs a usable device clock"));
-        let checked = if action == "tor" && p.checked == Some(true) {
-            let network = p.network.as_deref().or(self.connection_network().map(Network::name)).unwrap_or("main");
-            if !matches!(network, "main" | "test") || self.connection_network().is_some_and(|active| active.name() != network) {
-                return Err(bad_params("the connection check used a different Grin network"));
-            }
-            if self.places.nostr.as_ref().filter(|n| n.enabled).is_some_and(|n| {
-                saved_relay_preferences(&self.places.profile) != n.preferences
-            }) {
-                return Err(fail(-32049, "connection_changed", "the relay settings changed before applying this result"));
-            }
-            Some(connection::Checked { at: now()?, network: network.to_string(), endpoints: self.connection_endpoints(network) })
-        } else {
-            None
-        };
+        let checked = self.applied_connection_check(p, action)?;
         if temporary_sync && p.sync_over_tor.unwrap_or(current.sync_over_tor) && p.temporary_only != Some(true) {
             return Err(bad_params("direct startup is not allowed with Tor-only sync"));
         }
         if p.nostr_direct.is_some() && !matches!(action, "checking" | "nostr_route") {
             return Err(bad_params("unexpected Nostr route"));
         }
-        let profile = match p.route_profile {
-            Some(id) if matches!(action, "checking" | "route_profile") && p.expected_revision.is_some() =>
-                Some(connection::RouteProfile::from_id(id).ok_or_else(|| bad_params("unknown route profile"))?),
-            Some(_) => return Err(bad_params("unexpected route profile")),
-            None => None,
-        };
+        let profile = Self::requested_route_profile(p, action)?;
         if action == "route_profile" {
-            let selected = profile.filter(|_| p.confirmed == Some(true))
-                .ok_or_else(|| bad_params("route profile needs confirmation"))?;
-            let next = current.select_profile(selected, revision, now()?)
-                .ok_or_else(|| bad_params("choose a Tor route before setting a profile"))?;
-            return self.install_connection(next, revision, false);
+            return self.select_route_profile(p, &current, profile, revision);
         }
-        let nostr_direct_at = match p.nostr_direct {
-            Some(true) if p.expected_revision.is_some() && p.confirmed == Some(true) => Some(now()?),
-            Some(true) => return Err(bad_params("direct Nostr needs explicit consent and a current revision")),
-            Some(false) => None,
-            None => current.nostr_direct_at,
-        };
+        let nostr_direct_at = Self::requested_nostr_direct(p, &current)?;
         let explicit = current.way.uses_tor() && p.expected_revision.is_some() && p.confirmed == Some(true);
         if matches!(action, "checking" | "tor") && current.sync_over_tor && p.sync_over_tor == Some(false)
             && (p.expected_revision.is_none() || p.confirmed != Some(true))
@@ -1189,57 +1149,23 @@ impl Host {
             return Err(bad_params("direct sync needs explicit consent and a current revision"));
         }
         if action == "glaux_resume" {
-            if !explicit {
-                return Err(bad_params("resuming GlauxMail needs confirmation and a current revision"));
-            }
-            let next = current.resume_glaux(revision)
-                .ok_or_else(|| bad_params("only a paused custom profile can resume GlauxMail"))?;
-            return self.install_connection(next, revision, false);
+            return self.resume_glaux_route(current, explicit, revision);
         }
         if matches!(action, "board_route" | "exchange_route") {
-            let direct = p.enabled.filter(|_| explicit).ok_or_else(|| bad_params("choose a current module route"))?;
-            let next = current.with_module_route(revision, action == "board_route", direct);
-            return self.install_connection(next, revision, false);
+            return self.set_module_route(p, action, current, explicit, revision);
         }
         let current = if matches!(action, "nostr_route" | "sync_over_tor") && current.route_profile != connection::RouteProfile::Custom {
             if !explicit { return Err(bad_params("select custom routing before editing individual routes")); }
             current.individual(revision)
         } else { current };
         if action == "nostr_route" {
-            if !current.way.uses_tor() || p.nostr_direct.is_none() || p.expected_revision.is_none() {
-                return Err(bad_params("choose a Tor route before setting a Nostr exception"));
-            }
-            let mut next = current;
-            next.revision = revision;
-            next.nostr_direct_at = nostr_direct_at;
-            next.route_profile = connection::RouteProfile::Custom;
-            return self.install_connection(next, revision, false);
+            return self.set_nostr_route(p, current, nostr_direct_at, revision);
         }
         if action == "sync_over_tor" {
-            let on = p.enabled.filter(|_| explicit).ok_or_else(|| bad_params("choose a current Tor sync route"))?;
-            let next = current.with_sync_over_tor(revision, on);
-            return self.install_connection(next, revision, false);
+            return self.set_sync_over_tor(p, &current, explicit, revision);
         }
-        let mut next = match action {
-            "direct" if p.consent == Some(true) => Route::direct(revision, now()?, p.decline_automatic == Some(true)),
-            "checking" if current.way == connection::Way::Pending => Some(Route::pending_answered(revision)),
-            "offline" => Some(Route::pending_answered(revision)),
-            "tor" => Route::tor(
-                p.way.ok_or_else(|| bad_params("missing Tor connection mode"))?,
-                p.bridges.clone().ok_or_else(|| bad_params("missing bridge configuration"))?,
-                revision,
-                checked,
-            ),
-            _ => None,
-        }.ok_or_else(|| bad_params("invalid route or missing direct connection consent"))?;
-        if let Some(relays) = &p.verified_relays {
-            let launcher = self.places.nostr.as_ref().filter(|n| n.enabled && !n.launcher.invalid_preferences)
-                .map(|n| &n.launcher)
-                .filter(|_| next.way.uses_tor() && next.checked.is_some())
-                .ok_or_else(|| bad_params("verified relays require a checked Tor route with Nostr enabled"))?;
-            next.verified_relays = Some(connection::RelaySelection::new(relays.clone(), &launcher.relay, &launcher.chat_relay)
-                .ok_or_else(|| bad_params("verified relays differ from the connection check candidates"))?);
-        }
+        let mut next = Self::route_for_action(p, action, &current, revision, checked)?;
+        self.bind_verified_relays(p, &mut next)?;
         // Persist the wizard choice before starting any chain worker. In particular,
         // never publish a Tor route with the old default while waiting for a second RPC.
         next.inherit_profile(&current);
@@ -1249,6 +1175,155 @@ impl Host {
                 next.nostr_direct_at = nostr_direct_at;
             }
         }
+        let next = Self::settle_route_profile(next, profile, revision)?;
+        self.install_connection(next, revision, temporary_sync)
+    }
+
+    /// The clock a connection change is stamped with.
+    fn connection_clock() -> Result<u64, HostFail> {
+        connection::timestamp().ok_or_else(|| bad_params("the connection needs a usable device clock"))
+    }
+
+    /// A change needs an open wallet and the connection the caller saw.
+    fn require_unchanged_connection(&self, p: &HostParams, current: &connection::Route) -> Result<(), HostFail> {
+        self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
+        if p.expected_revision.is_some_and(|revision| revision != self.connection_revision)
+            || p.expected_way.is_some_and(|way| way != current.way)
+        {
+            return Err(fail(-32049, "connection_changed", "the connection was changed before applying this result"));
+        }
+        Ok(())
+    }
+
+    fn renew_temporary_sync(&mut self, p: &HostParams) -> Result<Value, HostFail> {
+        if p.expected_revision.is_none() {
+            return Err(bad_params("renewing temporary sync requires the current revision"));
+        }
+        if !self.places.tor.renew_temporary_sync() {
+            return Err(fail(-32049, "connection_changed", "temporary sync is no longer active"));
+        }
+        Ok(self.connection_status())
+    }
+
+    /// The result of a connection check that a "tor" action applies, if any.
+    fn applied_connection_check(&self, p: &HostParams, action: &str) -> Result<Option<connection::Checked>, HostFail> {
+        if action == "tor" && p.checked == Some(true) {
+            let network = p.network.as_deref().or(self.connection_network().map(Network::name)).unwrap_or("main");
+            if !matches!(network, "main" | "test") || self.connection_network().is_some_and(|active| active.name() != network) {
+                return Err(bad_params("the connection check used a different Grin network"));
+            }
+            if self.places.nostr.as_ref().filter(|n| n.enabled).is_some_and(|n| {
+                saved_relay_preferences(&self.places.profile) != n.preferences
+            }) {
+                return Err(fail(-32049, "connection_changed", "the relay settings changed before applying this result"));
+            }
+            Ok(Some(connection::Checked { at: Self::connection_clock()?, network: network.to_string(), endpoints: self.connection_endpoints(network) }))
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn requested_route_profile(p: &HostParams, action: &str) -> Result<Option<connection::RouteProfile>, HostFail> {
+        match p.route_profile {
+            Some(id) if matches!(action, "checking" | "route_profile") && p.expected_revision.is_some() =>
+                Ok(Some(connection::RouteProfile::from_id(id).ok_or_else(|| bad_params("unknown route profile"))?)),
+            Some(_) => Err(bad_params("unexpected route profile")),
+            None => Ok(None),
+        }
+    }
+
+    fn select_route_profile(
+        &mut self, p: &HostParams, current: &connection::Route, profile: Option<connection::RouteProfile>, revision: u64,
+    ) -> Result<Value, HostFail> {
+        let selected = profile.filter(|_| p.confirmed == Some(true))
+            .ok_or_else(|| bad_params("route profile needs confirmation"))?;
+        let next = current.select_profile(selected, revision, Self::connection_clock()?)
+            .ok_or_else(|| bad_params("choose a Tor route before setting a profile"))?;
+        self.install_connection(next, revision, false)
+    }
+
+    /// When the direct Nostr exception was granted: now, never, or as saved.
+    fn requested_nostr_direct(p: &HostParams, current: &connection::Route) -> Result<Option<u64>, HostFail> {
+        match p.nostr_direct {
+            Some(true) if p.expected_revision.is_some() && p.confirmed == Some(true) => Ok(Some(Self::connection_clock()?)),
+            Some(true) => Err(bad_params("direct Nostr needs explicit consent and a current revision")),
+            Some(false) => Ok(None),
+            None => Ok(current.nostr_direct_at),
+        }
+    }
+
+    fn resume_glaux_route(&mut self, current: connection::Route, explicit: bool, revision: u64) -> Result<Value, HostFail> {
+        if !explicit {
+            return Err(bad_params("resuming GlauxMail needs confirmation and a current revision"));
+        }
+        let next = current.resume_glaux(revision)
+            .ok_or_else(|| bad_params("only a paused custom profile can resume GlauxMail"))?;
+        self.install_connection(next, revision, false)
+    }
+
+    fn set_module_route(
+        &mut self, p: &HostParams, action: &str, current: connection::Route, explicit: bool, revision: u64,
+    ) -> Result<Value, HostFail> {
+        let direct = p.enabled.filter(|_| explicit).ok_or_else(|| bad_params("choose a current module route"))?;
+        let next = current.with_module_route(revision, action == "board_route", direct);
+        self.install_connection(next, revision, false)
+    }
+
+    fn set_nostr_route(
+        &mut self, p: &HostParams, current: connection::Route, nostr_direct_at: Option<u64>, revision: u64,
+    ) -> Result<Value, HostFail> {
+        if !current.way.uses_tor() || p.nostr_direct.is_none() || p.expected_revision.is_none() {
+            return Err(bad_params("choose a Tor route before setting a Nostr exception"));
+        }
+        let mut next = current;
+        next.revision = revision;
+        next.nostr_direct_at = nostr_direct_at;
+        next.route_profile = connection::RouteProfile::Custom;
+        self.install_connection(next, revision, false)
+    }
+
+    fn set_sync_over_tor(
+        &mut self, p: &HostParams, current: &connection::Route, explicit: bool, revision: u64,
+    ) -> Result<Value, HostFail> {
+        let on = p.enabled.filter(|_| explicit).ok_or_else(|| bad_params("choose a current Tor sync route"))?;
+        let next = current.with_sync_over_tor(revision, on);
+        self.install_connection(next, revision, false)
+    }
+
+    /// The route the wizard actions ("direct", "checking", "offline", "tor") ask for.
+    fn route_for_action(
+        p: &HostParams, action: &str, current: &connection::Route, revision: u64, checked: Option<connection::Checked>,
+    ) -> Result<connection::Route, HostFail> {
+        use connection::Route;
+        match action {
+            "direct" if p.consent == Some(true) => Route::direct(revision, Self::connection_clock()?, p.decline_automatic == Some(true)),
+            "checking" if current.way == connection::Way::Pending => Some(Route::pending_answered(revision)),
+            "offline" => Some(Route::pending_answered(revision)),
+            "tor" => Route::tor(
+                p.way.ok_or_else(|| bad_params("missing Tor connection mode"))?,
+                p.bridges.clone().ok_or_else(|| bad_params("missing bridge configuration"))?,
+                revision,
+                checked,
+            ),
+            _ => None,
+        }.ok_or_else(|| bad_params("invalid route or missing direct connection consent"))
+    }
+
+    fn bind_verified_relays(&self, p: &HostParams, next: &mut connection::Route) -> Result<(), HostFail> {
+        if let Some(relays) = &p.verified_relays {
+            let launcher = self.places.nostr.as_ref().filter(|n| n.enabled && !n.launcher.invalid_preferences)
+                .map(|n| &n.launcher)
+                .filter(|_| next.way.uses_tor() && next.checked.is_some())
+                .ok_or_else(|| bad_params("verified relays require a checked Tor route with Nostr enabled"))?;
+            next.verified_relays = Some(connection::RelaySelection::new(relays.clone(), &launcher.relay, &launcher.chat_relay)
+                .ok_or_else(|| bad_params("verified relays differ from the connection check candidates"))?);
+        }
+        Ok(())
+    }
+
+    fn settle_route_profile(
+        mut next: connection::Route, profile: Option<connection::RouteProfile>, revision: u64,
+    ) -> Result<connection::Route, HostFail> {
         if let Some(profile) = profile {
             next.route_profile = profile;
             if !next.profile_matches() { return Err(bad_params("profile does not match routes")); }
@@ -1257,7 +1332,7 @@ impl Host {
             // preset's policy for every other service, including GlauxMail.
             next = next.individual(revision);
         }
-        self.install_connection(next, revision, temporary_sync)
+        Ok(next)
     }
 
     fn install_connection(&mut self, next: connection::Route, revision: u64, temporary_sync: bool) -> Result<Value, HostFail> {
