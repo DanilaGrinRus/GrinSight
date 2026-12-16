@@ -463,3 +463,199 @@ fn a_copy_of_the_book_is_ours_only_with_its_author_and_d() -> Result<(), Box<dyn
     assert!(backup_d(d) && !backup_d("grinsight-book") && !backup_d(&d.to_uppercase()));
     Ok(())
 }
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum SecProbeRelay {
+    /// Answers every REQ from its stored events (newest first, honouring
+    /// `since`, `until`, `limit`), then EOSE.
+    Serves,
+    /// Accepts the connection, never answers a REQ.
+    Silent,
+    /// Answers every REQ with CLOSED.
+    Refuses,
+}
+
+/// A loopback relay for the probes. Returns its address and a counter of
+/// EVENT frames it has served.
+async fn sec_probe_relay(mode: SecProbeRelay, stored: Vec<Event>)
+    -> Result<(SocketAddr, std::sync::Arc<std::sync::atomic::AtomicUsize>), std::io::Error> {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    let served = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = served.clone();
+    let mut stored = stored;
+    stored.sort_by_key(|event| std::cmp::Reverse(event.created_at));
+    let stored = std::sync::Arc::new(stored);
+    tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = listener.accept().await else { return };
+            let (stored, count) = (stored.clone(), count.clone());
+            tokio::spawn(async move {
+                let Ok(mut ws) = accept_async(stream).await else { return };
+                while let Some(Ok(frame)) = ws.next().await {
+                    let Frame::Text(raw) = frame else { continue };
+                    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else { continue };
+                    if value.get(0).and_then(serde_json::Value::as_str) != Some("REQ") { continue; }
+                    let id = value.get(1).cloned().unwrap_or_default();
+                    match mode {
+                        SecProbeRelay::Silent => {}
+                        SecProbeRelay::Refuses => {
+                            let no = serde_json::json!(["CLOSED", id, "restricted: probe"]);
+                            let _ = ws.send(Frame::Text(no.to_string().into())).await;
+                        }
+                        SecProbeRelay::Serves => {
+                            let number = |name: &str| value.get(2).and_then(|f| f.get(name)).and_then(serde_json::Value::as_u64);
+                            let (since, until) = (number("since").unwrap_or(0), number("until").unwrap_or(u64::MAX));
+                            let limit = usize::try_from(number("limit").unwrap_or(500)).unwrap_or(500);
+                            for event in stored.iter().filter(|e| (since..=until).contains(&e.created_at.as_secs())).take(limit) {
+                                let line = format!("[\"EVENT\",{id},{}]", event.as_json());
+                                if ws.send(Frame::Text(line.into())).await.is_err() { return; }
+                                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                            }
+                            let end = serde_json::json!(["EOSE", id]);
+                            let _ = ws.send(Frame::Text(end.to_string().into())).await;
+                        }
+                    }
+                }
+            });
+        }
+    });
+    Ok((addr, served))
+}
+
+// SECURITY PROBE (audit 16.12.2026): what reading the copy of the contact book
+// returns when relays disagree: one says "nothing stored", the other holds the
+// copy and answers, is silent, refuses, or cannot be reached.
+#[tokio::test]
+async fn sec_probe_backup_read_trusts_one_relay_saying_no_copy() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let key = Key([7; 32]);
+    let owner = keys(&key).ok_or_else(err)?;
+    let d = "0123456789abcdef0123456789abcdef";
+    let copy = EventBuilder::new(RECORD_KIND, "AQ==").tags([Tag::parse(["d", d])?])
+        .custom_created_at(Timestamp::from_secs(Timestamp::now().as_secs().saturating_sub(3600)))
+        .sign_with_keys(&owner)?;
+    // an address nobody listens on
+    let dead = { let l = std::net::TcpListener::bind("127.0.0.1:0")?; l.local_addr()? };
+    let cases: [(&str, Vec<(Option<SecProbeRelay>, bool)>); 7] = [
+        ("empty relay + relay holding the copy, both answer", vec![(Some(SecProbeRelay::Serves), false), (Some(SecProbeRelay::Serves), true)]),
+        ("empty relay + holder that stays silent", vec![(Some(SecProbeRelay::Serves), false), (Some(SecProbeRelay::Silent), true)]),
+        ("empty relay + holder that cannot be reached", vec![(Some(SecProbeRelay::Serves), false), (None, true)]),
+        ("empty relay + holder that refuses the subscription", vec![(Some(SecProbeRelay::Serves), false), (Some(SecProbeRelay::Refuses), true)]),
+        ("only a silent holder", vec![(Some(SecProbeRelay::Silent), true)]),
+        ("only an unreachable holder", vec![(None, true)]),
+        ("only an empty relay", vec![(Some(SecProbeRelay::Serves), false)]),
+    ];
+    for (name, relays) in cases {
+        let mut board = local_board().await?;
+        let client = backup_client(None);
+        for (mode, holds) in relays {
+            let addr = match mode {
+                Some(mode) => sec_probe_relay(mode, if holds { vec![copy.clone()] } else { Vec::new() }).await?.0,
+                None => dead,
+            };
+            client.add_relay(format!("ws://{addr}")).await?;
+        }
+        client.connect().await;
+        board.backup = Some(client);
+        let began = Instant::now();
+        let answer = board.backup_read(&key, d).await;
+        let text = match &answer {
+            Response::Backups { copies } => format!("Backups with {} copies", copies.len()),
+            Response::Error { code } => format!("Error {}", if matches!(code, ErrorCode::Unavailable) { "Unavailable" } else { "other" }),
+            _ => "other".to_string(),
+        };
+        println!("PROBE backup_read [{name}]: {text} after {:.1}s", began.elapsed().as_secs_f32());
+    }
+    Ok(())
+}
+
+// SECURITY PROBE (audit 16.12.2026): the resend queue holds 32 events. The
+// probe publishes 33 events no relay takes and shows which one is missing.
+#[tokio::test]
+async fn sec_probe_full_resend_queue_drops_the_newest_event() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut board = local_board().await?;
+    let mut ids = Vec::new();
+    for n in 0..=MAX_RESEND {
+        let event = read_listing(&Keys::generate(), &format!("probe{n}"), Timestamp::now().as_secs(), false)?;
+        ids.push(event.id);
+        let status = board.send_everywhere(event, Instant::now().checked_add(Duration::from_millis(60))).await;
+        assert!(status == Delivery::Unknown);
+    }
+    let queued: Vec<EventId> = board.resend.iter().map(|item| item.event.id).collect();
+    let place = |id: &EventId| queued.iter().position(|q| q == id);
+    println!("PROBE resend: published {} undelivered events, queue holds {}", ids.len(), queued.len());
+    println!("PROBE resend: oldest event (#1) queued at {:?}; #32 queued at {:?}; newest (#33) queued at {:?}",
+        place(&ids[0]), place(&ids[MAX_RESEND - 1]), place(&ids[MAX_RESEND]));
+    // one more: again the new one is the one that is not kept
+    let extra = read_listing(&Keys::generate(), "probe-extra", Timestamp::now().as_secs(), false)?;
+    let extra_id = extra.id;
+    let _ = board.send_everywhere(extra, Instant::now().checked_add(Duration::from_millis(60))).await;
+    println!("PROBE resend: #34 queued = {}; queue still holds #1 = {}",
+        board.resend.iter().any(|item| item.event.id == extra_id), board.resend.iter().any(|item| item.event.id == ids[0]));
+    Ok(())
+}
+
+// SECURITY PROBE (audit 16.12.2026): anybody may address gift wraps to a
+// listing's public key. The probe puts N worthless wraps, newer than one real
+// reply, on the relay and counts the `next` calls and served envelopes until
+// the real reply is returned, then what a second round costs.
+#[tokio::test]
+async fn sec_probe_junk_wraps_delay_a_real_reply() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let reader_key = || Key([3; 32]);
+    let reader = keys(&reader_key()).ok_or_else(err)?.public_key();
+    let listing = "a".repeat(64);
+    let message = Message { kind: MessageKind::Text, text: "Is it still available?".into() };
+    let Response::Prepared { envelope, id, .. } =
+        Board::prepare_reply(Key([5; 32]), reader.to_hex(), listing.clone(), message, "c".repeat(32)).await
+        else { return Err(err().into()) };
+    let real = Event::from_json(&envelope)?;
+    let now = Timestamp::now().as_secs();
+    for junk in [0usize, 64, 640] {
+        let mut stored = vec![real.clone()];
+        // one worthless wrap per second, all newer than the real reply
+        let newest = now.max(real.created_at.as_secs().saturating_add(u64::try_from(junk)?).saturating_add(1));
+        for n in 0..junk {
+            stored.push(EventBuilder::new(Kind::GiftWrap, "not a sealed reply").tag(Tag::public_key(reader))
+                .custom_created_at(Timestamp::from_secs(newest.saturating_sub(u64::try_from(n)?)))
+                .sign_with_keys(&Keys::generate())?);
+        }
+        let (addr, served) = sec_probe_relay(SecProbeRelay::Serves, stored).await?;
+        let mut board = local_board().await?;
+        let client = client(None);
+        client.add_relay(format!("ws://{addr}")).await?;
+        board.interact = client;
+        let began = Instant::now();
+        let mut calls = 0usize;
+        let found = loop {
+            calls += 1;
+            match board.next(reader_key(), &listing, 0).await {
+                Response::Incoming { outer_id, .. } => break Some(outer_id),
+                Response::Empty if calls < 40 => {}
+                _ => break None,
+            }
+        };
+        println!("PROBE inbox: {junk} junk wraps -> real reply returned = {} after {calls} next() calls, {} envelopes served, {:.2}s",
+            found.as_deref() == Some(id.as_str()), served.load(std::sync::atomic::Ordering::SeqCst), began.elapsed().as_secs_f32());
+        // the host marks it done; a later round starts from the newest page again
+        if let Some(outer) = found {
+            board.handle(Request::Done { id: outer }).await;
+            let before = served.load(std::sync::atomic::Ordering::SeqCst);
+            let mut again = 0usize;
+            // until the reader is back at the head (cursor forgotten)
+            loop {
+                again += 1;
+                let _ = board.next(reader_key(), &listing, 0).await;
+                if !board.inbox_before.contains_key(&reader) || again >= 40 { break; }
+            }
+            let mut second = 0usize;
+            loop {
+                second += 1;
+                let _ = board.next(reader_key(), &listing, 0).await;
+                if !board.inbox_before.contains_key(&reader) || second >= 40 { break; }
+            }
+            println!("PROBE inbox: {junk} junk wraps -> with nothing new, a walk back to the head took {again} calls, the next full walk {second} calls, {} more envelopes served (each opened again)",
+                served.load(std::sync::atomic::Ordering::SeqCst) - before);
+        }
+    }
+    Ok(())
+}

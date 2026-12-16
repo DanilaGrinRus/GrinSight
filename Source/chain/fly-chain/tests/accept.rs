@@ -450,6 +450,51 @@ fn a_claim_of_more_stands_until_its_block_is_verified() -> TestResult {
     Ok(())
 }
 
+// SECURITY PROBE (audit 16.12.2026): report-09 A1. One source names block X
+// at height h+1; the chain then grows on a rival X' of the same height, so
+// X never enters the verified chain. Every later asking confirms the tip
+// (the same source included). Prints, minute by minute, whether a tip is
+// selected and why not. Asserts nothing about good or bad.
+#[test]
+fn sec_probe_claim_of_a_block_that_was_orphaned() -> TestResult {
+    let dir = Dir::new()?;
+    let (mut world, mut accept) = confirmed_world(&dir)?;
+    world.peers = nodes(1);
+    let tip = world.mine()?;
+    let ask = accept.tend(&world.facts()?).checked()?;
+    let orphan = block(tip.height + 1, 0, T0 + world.at + 60).said;
+    let mut news = world.news(&ask, Verdict::Ahead, true)?;
+    news.claims = vec![("d.example".to_string(), orphan)];
+    accept.took(&news, &world.facts()?);
+    accept.tend(&world.facts()?);
+    world.peers = nodes(3);
+    println!("PROBE claim noted at minute 0: selected={:?} note={:?}", accept.selected().map(|s| s.height), accept.note());
+    let mut first_selected = None;
+    let mut askings = 0;
+    for minute in 1..=65u64 {
+        // the rival branch: X' at the orphan's height, then blocks on it
+        world.at += 60;
+        let height = world.tip()?.height + 1;
+        world.blocks.push(block(height, 7, T0 + world.at));
+        world.look()?;
+        if let Some(ask) = accept.tend(&world.facts()?) {
+            // every source, d.example among them, confirms the tip now
+            askings += 1;
+            accept.took(&world.news(&ask, CONFIRMED, true)?, &world.facts()?);
+            accept.tend(&world.facts()?);
+        }
+        let selected = accept.selected();
+        if selected.is_some() && first_selected.is_none() { first_selected = Some(minute); }
+        if [1, 2, 5, 10, 20, 29, 30, 31, 32, 33, 60, 61, 62, 63, 65].contains(&minute) {
+            println!("PROBE minute {minute}: tip height={} holds(orphan)={} selected={:?} caveat={} note={:?} claim on disk blocks={}",
+                world.tip()?.height, world.history.holds(&orphan), selected.map(|s| s.height), accept.caveat(), accept.note(),
+                Memory::open(&dir.0.join(MEMORY_FILE)).checked()?.claims().blocks());
+        }
+    }
+    println!("PROBE askings answered 'confirmed' meanwhile: {askings}; first minute with a selected tip: {first_selected:?}");
+    Ok(())
+}
+
 #[test]
 fn a_claim_nobody_settles_expires_into_a_caveat() -> TestResult {
     let dir = Dir::new()?;

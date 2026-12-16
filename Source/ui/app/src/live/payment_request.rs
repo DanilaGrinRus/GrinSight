@@ -447,6 +447,19 @@ mod ask_tests {
         }
     }
 
+    // SECURITY PROBE (audit 16.12.2026): unattended receive whose payer never finalized.
+    #[test]
+    fn sec_probe_auto_receipt_plaque() {
+        let got = [ReceivedRow { slate_id: "s".into(), value: 1_000_000_000_000, from: "peer".into(), at: 1_010, auto: true }];
+        for (tip, now, label) in [(100u64, 2_000u64, "right after the reply"), (50_000, 3_000_000, "about 35 days and 49900 blocks later")] {
+            let mut map: std::collections::BTreeMap<String, Vec<_>> = Default::default();
+            received_plaques(&mut map, &got, &[], Some(tip), 10, false, now);
+            for p in map.get("peer").map(Vec::as_slice).unwrap_or_default() {
+                println!("PROBE {label}: text={:?} state={:?} warn={} confirmed={}", p.text, p.state, p.warn, p.confirmed);
+            }
+        }
+    }
+
     #[test]
     fn a_contact_receipt_is_not_a_confirmed_payment() {
         let lines = [(true, 1_000, ask_link("bbbbbbbbbbbbbbbb", 100), String::new())];

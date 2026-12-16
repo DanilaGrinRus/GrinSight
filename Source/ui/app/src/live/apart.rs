@@ -724,4 +724,119 @@ mod tests {
         assert_eq!(app.get_unread_contacts(), 0);
         Ok(())
     }
+
+    // SECURITY PROBE (audit 16.12.2026): `choose` (apart.rs:258-285) calls
+    // `existing.window.show()` and `show_contact(..)` while the list of open
+    // windows is mutably borrowed. Three conversations are opened in windows
+    // of their own, every window is drawn (so that what is made on drawing
+    // exists and its `init` has run), and the contact is chosen from inside a
+    // window the three ways the code has: a contact whose window is visible,
+    // one whose window was just closed (hidden, not yet forgotten), and a
+    // contact with no window. A second borrow of the list would be a panic.
+    #[test]
+    fn sec_probe_choosing_a_contact_does_not_borrow_the_windows_twice() -> Result<(), Box<dyn std::error::Error>> {
+        use super::super::{apply, more, View};
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+        use std::panic::{catch_unwind, AssertUnwindSafe};
+        use std::rc::Rc;
+        thread_local! {
+            static SURFACES: RefCell<Vec<Rc<MinimalSoftwareWindow>>> = const { RefCell::new(Vec::new()) };
+        }
+        struct Windows;
+        impl slint::platform::Platform for Windows {
+            fn create_window_adapter(&self) -> Result<Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
+                let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+                SURFACES.with(|s| s.borrow_mut().push(window.clone()));
+                Ok(window)
+            }
+        }
+        let paint = || {
+            slint::platform::update_timers_and_animations();
+            let all: Vec<_> = SURFACES.with(|s| s.borrow().clone());
+            for window in all {
+                window.set_size(slint::PhysicalSize::new(700, 640));
+                let mut frame = vec![PremultipliedRgbaColor::default(); 700 * 640];
+                window.request_redraw();
+                window.draw_if_needed(|renderer| {
+                    renderer.render(&mut frame, 700);
+                });
+            }
+        };
+        let words = |out: std::thread::Result<()>| match out {
+            Ok(()) => "no panic".to_owned(),
+            Err(why) => format!(
+                "PANIC: {}",
+                why.downcast_ref::<String>().cloned().or_else(|| why.downcast_ref::<&str>().map(|s| (*s).to_owned())).unwrap_or_else(|| "(no words)".into())
+            ),
+        };
+        let free = || OPEN.with(|o| o.try_borrow_mut().is_ok());
+
+        slint::platform::set_platform(Box::new(Windows))?;
+        let app = App::new()?;
+        app.set_page(1);
+        app.show()?;
+        more::wire_more(&app);
+        let mut people = contacts();
+        for (name, glaux) in [("Carol", true), ("Dave", false)] {
+            let mut one = people.first().cloned().ok_or("contact")?;
+            one.key = name.into();
+            one.shown = name.into();
+            one.raw_name = name.into();
+            one.glaux = glaux;
+            people.push(one);
+        }
+        apply(&app, View { contacts_known: true, contacts: people, npub: Some("npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d".into()), ..Default::default() });
+        assert_eq!(open(&app, 0), Opened::New);
+        assert_eq!(open(&app, 1), Opened::New);
+        paint();
+        let window = |key: &str| OPEN.with(|o| o.borrow().iter().find(|w| w.key == key).map(|w| w.window.clone_strong()));
+        let alice = window("Alice").ok_or("Alice")?;
+        let bob = window("Bob").ok_or("Bob")?;
+        println!("PROBE choose: windows open: {:?}; surfaces made: {}", keys(), SURFACES.with(|s| s.borrow().len()));
+
+        let out = catch_unwind(AssertUnwindSafe(|| {
+            alice.invoke_choose("Bob".into());
+            paint();
+        }));
+        println!("PROBE choose: from Alice's window, Bob (his window is visible; show() under the borrow): {}; windows {:?}; the list is free: {}", words(out), keys(), free());
+
+        // Bob's window closed by its cross: hidden at once, forgotten on the next turn of the loop
+        bob.hide()?;
+        let out = catch_unwind(AssertUnwindSafe(|| {
+            alice.invoke_choose("Bob".into());
+            paint();
+        }));
+        println!(
+            "PROBE choose: from Alice's window, Bob (his window hidden, still listed; show() under the borrow): {}; Bob's window visible again: {}; the list is free: {}",
+            words(out), bob.window().is_visible(), free()
+        );
+
+        for name in ["Carol", "Dave", "Alice"] {
+            let out = catch_unwind(AssertUnwindSafe(|| {
+                alice.invoke_choose(name.into());
+                paint();
+            }));
+            println!(
+                "PROBE choose: from Alice's window, {name} (no window of its own; show_contact() under the borrow): {}; the window now shows {:?}; windows {:?}; the list is free: {}",
+                words(out), alice.get_peer_key().as_str(), keys(), free()
+            );
+        }
+        // the refresh of the wallet with the windows open, and the windows drawn again
+        let out = catch_unwind(AssertUnwindSafe(|| {
+            for _ in 0..3 {
+                apply(&app, View { contacts_known: true, contacts: contacts(), ..Default::default() });
+                read(&app);
+                paint();
+            }
+        }));
+        println!("PROBE choose: three refreshes with one contact gone from the wallet: {}; windows {:?}; the list is free: {}", words(out), keys(), free());
+        // by hand: what a second borrow would do
+        let out = catch_unwind(AssertUnwindSafe(|| OPEN.with(|o| {
+            let _held = o.borrow_mut();
+            let _ = keys();
+        })));
+        println!("PROBE choose: by hand, keys() asked while the list is mutably borrowed: {}", words(out));
+        close_all();
+        Ok(())
+    }
 }

@@ -838,6 +838,26 @@ mod tests {
         Ok(())
     }
 
+    // SECURITY PROBE (audit 16.12.2026): wraps from a stranger, not from the contact.
+    #[tokio::test]
+    async fn sec_probe_strangers_backlog_blocks_the_session() -> TestResult {
+        let alice = Keys::generate(); let bob = Keys::generate();
+        for count in [MAX_PENDING, MAX_PENDING + 1] {
+            let mut backlog = Vec::new();
+            for _ in 0..count {
+                let mallory = Keys::generate();
+                backlog.push(super::super::wrapv3::wrap(&mallory, &bob.public_key(), "junk".to_owned(), vec![]).checked()?);
+            }
+            let relay = FakeRelay { backlog, ..Default::default() };
+            let client = ClientBuilder::new().websocket_transport(relay).build();
+            let result = ContactSession::connect_client(client, bob.clone(), alice.public_key(),
+                Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await;
+            println!("PROBE {count} wraps from strangers -> session {}", match &result { Ok(_) => "READY".to_owned(), Err(e) => format!("REFUSED {e:?}") });
+            if let Ok(session) = result { session.close().await; }
+        }
+        Ok(())
+    }
+
     #[tokio::test]
     async fn backlog_preserves_contact_among_a_thousand_unrelated_envelopes() -> TestResult {
         let alice = Keys::generate();
@@ -1011,6 +1031,316 @@ mod tests {
         bobs.close().await;
         assert_eq!(published.lock().checked()?.len(), before, "a refused envelope reached the relay");
         session.close().await;
+        Ok(())
+    }
+
+    // ---- SECURITY PROBES (audit 16.12.2026): a hostile relay ----
+    // A relay whose answer to every REQ is scripted by the probe. It also
+    // counts the REQ and AUTH frames it receives and keeps the way to push
+    // frames later ("live").
+    type SecProbeScript = Arc<dyn Fn(&str, &UnboundedSender<Message>, usize) + Send + Sync>;
+    #[derive(Clone)]
+    struct SecProbeHostile {
+        script: SecProbeScript,
+        reqs: Arc<std::sync::atomic::AtomicUsize>,
+        auths: Arc<std::sync::atomic::AtomicUsize>,
+        live: Arc<Mutex<Option<(String, UnboundedSender<Message>)>>>,
+    }
+    impl SecProbeHostile {
+        fn new(script: impl Fn(&str, &UnboundedSender<Message>, usize) + Send + Sync + 'static) -> Self {
+            Self { script: Arc::new(script), reqs: Arc::default(), auths: Arc::default(), live: Arc::default() }
+        }
+    }
+    impl fmt::Debug for SecProbeHostile { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str("SecProbeHostile") } }
+    struct SecProbeSink { relay: SecProbeHostile, tx: UnboundedSender<Message> }
+    impl Sink<Message> for SecProbeSink {
+        type Error = TransportError;
+        fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> { Poll::Ready(Ok(())) }
+        fn start_send(self: Pin<&mut Self>, item: Message) -> Result<(), Self::Error> {
+            if let Message::Text(text) = item {
+                match ClientMessage::from_json(&text) {
+                    Ok(ClientMessage::Req { subscription_id, .. }) => {
+                        let number = self.relay.reqs.fetch_add(1, Ordering::SeqCst) + 1;
+                        let sub = subscription_id.to_string();
+                        if let Ok(mut live) = self.relay.live.lock() { *live = Some((sub.clone(), self.tx.clone())); }
+                        (self.relay.script)(&sub, &self.tx, number);
+                    },
+                    Ok(ClientMessage::Auth(event)) => {
+                        self.relay.auths.fetch_add(1, Ordering::SeqCst);
+                        let _ = self.tx.send(Message::Text(format!("[\"OK\",\"{}\",true,\"\"]", event.id)));
+                    },
+                    _ => (),
+                }
+            }
+            Ok(())
+        }
+        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> { Poll::Ready(Ok(())) }
+        fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> { Poll::Ready(Ok(())) }
+    }
+    impl WebSocketTransport for SecProbeHostile {
+        fn support_ping(&self) -> bool { false }
+        fn connect<'a>(&'a self, _: &'a Url, _: &'a ConnectionMode, _: Duration)
+            -> BoxedFuture<'a, Result<(WebSocketSink, WebSocketStream), TransportError>> {
+            Box::pin(async move {
+                let (tx, rx) = mpsc::unbounded_channel();
+                let sink: WebSocketSink = Box::new(SecProbeSink { relay: self.clone(), tx });
+                let stream: WebSocketStream = Box::pin(futures_util::stream::unfold(rx, |mut rx| async {
+                    rx.recv().await.map(|message| (Ok(message), rx))
+                }));
+                Ok((sink, stream))
+            })
+        }
+    }
+    fn sec_probe_frame(sub: &str, event: &Event) -> Message { Message::Text(format!("[\"EVENT\",\"{sub}\",{}]", event.as_json())) }
+    fn sec_probe_eose(sub: &str) -> Message { Message::Text(format!("[\"EOSE\",\"{sub}\"]")) }
+    /// A correctly signed kind-1059 event addressed to `to` by a throwaway key.
+    fn sec_probe_wrap_shell(to: &PublicKey, content: &str) -> TestResult<Event> {
+        Ok(EventBuilder::new(Kind::GiftWrap, content).tag(Tag::public_key(*to)).sign_with_keys(&Keys::generate()).checked()?)
+    }
+    async fn sec_probe_connect(relay: SecProbeHostile, me: &Keys, contact: &Keys, wait: Duration)
+        -> (Result<ContactSession, SessionError>, Duration, String) {
+        let note = Note::default();
+        let client = ClientBuilder::new().signer(me.clone()).websocket_transport(relay).build();
+        let began = std::time::Instant::now();
+        let result = match Url::parse("wss://relay.example") {
+            Ok(url) => ContactSession::connect_client_noted(client, me.clone(), contact.public_key(), url, wait, Some(&note)).await,
+            Err(_) => Err(SessionError::InvalidInput),
+        };
+        let words = note.lock().map(|text| text.clone()).unwrap_or_default();
+        (result, began.elapsed(), words)
+    }
+    fn sec_probe_outcome(result: &Result<ContactSession, SessionError>) -> String {
+        match result {
+            Ok(session) => format!("READY (backlog held: {} events, {} bytes of content)", session.pending.len(),
+                session.pending.iter().map(|event| event.content.len()).sum::<usize>()),
+            Err(error) => format!("ERROR {error:?}"),
+        }
+    }
+
+    // SECURITY PROBE (audit 16.12.2026): (a) events of another subscription, of
+    // another kind, or addressed to somebody else, sent under or beside our subscription.
+    #[tokio::test]
+    async fn sec_probe_hostile_relay_foreign_events() -> TestResult {
+        let alice = Keys::generate(); let bob = Keys::generate(); let carol = Keys::generate();
+        let wait = Duration::from_secs(3);
+        let good = |text: &str| super::super::wrapv3::wrap(&alice, &bob.public_key(), text.to_owned(), vec![]).checked();
+        // 1. the contact's real message, but under a subscription id that is not ours
+        let foreign = good("under a foreign subscription")?;
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            let _ = tx.send(sec_probe_frame("somebody-elses-subscription", &foreign));
+            let _ = tx.send(sec_probe_eose(sub));
+        });
+        let (result, took, _) = sec_probe_connect(relay, &bob, &alice, wait).await;
+        println!("PROBE hostile(a1) event under a foreign subscription id: {} in {took:.1?}", sec_probe_outcome(&result));
+        if let Ok(mut session) = result {
+            println!("PROBE hostile(a1) receive -> {:?}", session.receive(Duration::from_millis(300)).await);
+            session.close().await;
+        }
+        // 2. under our subscription: a text note, a wrap addressed to somebody else, then a real message
+        let note = EventBuilder::new(Kind::TextNote, "not a gift wrap").tag(Tag::public_key(bob.public_key())).sign_with_keys(&alice).checked()?;
+        let elsewhere = super::super::wrapv3::wrap(&alice, &carol.public_key(), "for carol".to_owned(), vec![]).checked()?;
+        let control = good("control")?;
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            for event in [&note, &elsewhere, &control] { let _ = tx.send(sec_probe_frame(sub, event)); }
+            let _ = tx.send(sec_probe_eose(sub));
+        });
+        let (result, took, _) = sec_probe_connect(relay, &bob, &alice, wait).await;
+        println!("PROBE hostile(a2) kind-1 note + wrap for another key + real message under our subscription: {} in {took:.1?}", sec_probe_outcome(&result));
+        if let Ok(mut session) = result {
+            println!("PROBE hostile(a2) receive -> {:?}; then -> {:?}", session.receive(Duration::from_millis(500)).await,
+                session.receive(Duration::from_millis(300)).await);
+            session.close().await;
+        }
+        // 3. do events that do not match our filter count against the backlog limit?
+        let mut notes = Vec::new();
+        for n in 0..=MAX_PENDING {
+            notes.push(EventBuilder::new(Kind::TextNote, format!("note {n}")).sign_with_keys(&carol).checked()?);
+        }
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            for event in &notes { let _ = tx.send(sec_probe_frame(sub, event)); }
+            let _ = tx.send(sec_probe_eose(sub));
+        });
+        let (result, took, words) = sec_probe_connect(relay, &bob, &alice, wait).await;
+        println!("PROBE hostile(a3) {} unrelated kind-1 notes (no p-tag) under our subscription: {} in {took:.1?}; note = {words:?}",
+            MAX_PENDING + 1, sec_probe_outcome(&result));
+        if let Ok(session) = result { session.close().await; }
+        Ok(())
+    }
+
+    // SECURITY PROBE (audit 16.12.2026): (b) the same event many times, before
+    // the stored events end and after.
+    #[tokio::test]
+    async fn sec_probe_hostile_relay_repeats_one_event() -> TestResult {
+        let alice = Keys::generate(); let bob = Keys::generate();
+        let wait = Duration::from_secs(3);
+        let event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "once".to_owned(), vec![]).checked()?;
+        for copies in [MAX_PENDING, MAX_PENDING + 1] {
+            let again = event.clone();
+            let relay = SecProbeHostile::new(move |sub, tx, _| {
+                for _ in 0..copies { let _ = tx.send(sec_probe_frame(sub, &again)); }
+                let _ = tx.send(sec_probe_eose(sub));
+            });
+            let live = relay.live.clone();
+            let (result, took, _) = sec_probe_connect(relay, &bob, &alice, wait).await;
+            println!("PROBE hostile(b) one event sent {copies} times before EOSE: {} in {took:.1?}", sec_probe_outcome(&result));
+            let Ok(mut session) = result else { continue };
+            let first = session.receive(Duration::from_secs(1)).await;
+            let second = session.receive(Duration::from_millis(300)).await;
+            println!("PROBE hostile(b) receive -> {first:?}; again -> {second:?}; backlog now {} events, remembered ids {}",
+                session.pending.len(), session.seen.len());
+            // after EOSE: the same event 20000 times while nobody is reading
+            let flood = 20_000usize;
+            if let Some((sub, tx)) = live.lock().checked()?.clone() {
+                for _ in 0..flood { let _ = tx.send(sec_probe_frame(&sub, &event)); }
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let after = session.receive_pending(Duration::from_millis(500)).await.map(|message| message.rumor.content);
+            println!("PROBE hostile(b) after {flood} live repeats: receive -> {after:?}; backlog {} events; unread notifications waiting {}; relay still connected = {}",
+                session.pending.len(), session.incoming.len(), session.connected());
+            let later = session.receive_pending(Duration::from_millis(500)).await.map(|message| message.rumor.content);
+            println!("PROBE hostile(b) next receive -> {later:?}; unread notifications waiting {}", session.incoming.len());
+            // a real new message after the flood
+            let fresh = super::super::wrapv3::wrap(&alice, &bob.public_key(), "fresh".to_owned(), vec![]).checked()?;
+            if let Some((sub, tx)) = live.lock().checked()?.clone() { let _ = tx.send(sec_probe_frame(&sub, &fresh)); }
+            println!("PROBE hostile(b) a new real message after the flood -> {:?}",
+                session.receive(Duration::from_secs(2)).await);
+            session.close().await;
+        }
+        Ok(())
+    }
+
+    // SECURITY PROBE (audit 16.12.2026): (c) a relay that never ends the stored events.
+    #[tokio::test]
+    async fn sec_probe_hostile_relay_never_sends_eose() -> TestResult {
+        let alice = Keys::generate(); let bob = Keys::generate();
+        for secs in [3u64, 6] {
+            let relay = SecProbeHostile::new(|_, _, _| {});
+            let reqs = relay.reqs.clone();
+            let (result, took, words) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(secs)).await;
+            println!("PROBE hostile(c) silent after REQ, timeout {secs}s: {} in {took:.1?}; REQ frames = {}; note = {words:?}",
+                sec_probe_outcome(&result), reqs.load(Ordering::SeqCst));
+        }
+        // no EOSE, and an endless trickle of events that are already expired
+        let target = bob.public_key();
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            let (sub, tx) = (sub.to_owned(), tx.clone());
+            tokio::spawn(async move {
+                loop {
+                    let past = Timestamp::from(Timestamp::now().as_secs().saturating_sub(60));
+                    let Ok(event) = EventBuilder::new(Kind::GiftWrap, "expired").tag(Tag::public_key(target))
+                        .tag(Tag::expiration(past)).sign_with_keys(&Keys::generate()) else { return };
+                    if tx.send(sec_probe_frame(&sub, &event)).is_err() { return; }
+                    tokio::time::sleep(Duration::from_millis(2)).await;
+                }
+            });
+        });
+        let (result, took, _) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(3)).await;
+        println!("PROBE hostile(c) no EOSE + endless expired events, timeout 3s: {} in {took:.1?}", sec_probe_outcome(&result));
+        // no EOSE, a slow trickle of live wraps from strangers
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            let (sub, tx) = (sub.to_owned(), tx.clone());
+            tokio::spawn(async move {
+                loop {
+                    let Ok(event) = EventBuilder::new(Kind::GiftWrap, "junk").tag(Tag::public_key(target))
+                        .sign_with_keys(&Keys::generate()) else { return };
+                    if tx.send(sec_probe_frame(&sub, &event)).is_err() { return; }
+                    tokio::time::sleep(Duration::from_millis(2)).await;
+                }
+            });
+        });
+        let (result, took, _) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(3)).await;
+        println!("PROBE hostile(c) no EOSE + endless fresh wraps (one per 2 ms), timeout 3s: {} in {took:.1?}", sec_probe_outcome(&result));
+        Ok(())
+    }
+
+    // SECURITY PROBE (audit 16.12.2026): (d) a relay that answers every
+    // subscription with auth-required, whatever proof it is given.
+    #[tokio::test]
+    async fn sec_probe_hostile_relay_demands_auth_forever() -> TestResult {
+        let alice = Keys::generate(); let bob = Keys::generate();
+        for secs in [5u64, 12] {
+            let relay = SecProbeHostile::new(|sub, tx, _| {
+                let _ = tx.send(Message::Text(format!("[\"CLOSED\",\"{sub}\",\"auth-required: prove it again\"]")));
+                let _ = tx.send(Message::Text("[\"AUTH\",\"a-probe-challenge\"]".to_owned()));
+            });
+            let (reqs, auths) = (relay.reqs.clone(), relay.auths.clone());
+            let (result, took, words) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(secs)).await;
+            println!("PROBE hostile(d) auth-required forever, timeout {secs}s: {} in {took:.1?}; REQ frames = {}, AUTH answers = {}; note = {words:?}",
+                sec_probe_outcome(&result), reqs.load(Ordering::SeqCst), auths.load(Ordering::SeqCst));
+        }
+        // auth-required after a full page of events each time: does the backlog add up?
+        let target = bob.public_key();
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            for _ in 0..200 {
+                if let Ok(event) = EventBuilder::new(Kind::GiftWrap, "junk").tag(Tag::public_key(target)).sign_with_keys(&Keys::generate()) {
+                    let _ = tx.send(sec_probe_frame(sub, &event));
+                }
+            }
+            let _ = tx.send(Message::Text(format!("[\"CLOSED\",\"{sub}\",\"auth-required: prove it again\"]")));
+            let _ = tx.send(Message::Text("[\"AUTH\",\"a-probe-challenge\"]".to_owned()));
+        });
+        let reqs = relay.reqs.clone();
+        let (result, took, _) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(5)).await;
+        println!("PROBE hostile(d) 200 junk wraps then auth-required on every REQ, timeout 5s: {} in {took:.1?}; REQ frames = {}",
+            sec_probe_outcome(&result), reqs.load(Ordering::SeqCst));
+        Ok(())
+    }
+
+    // SECURITY PROBE (audit 16.12.2026): (e) wraps whose content is damaged or
+    // cannot be opened, broken frames, and very large wraps.
+    #[tokio::test]
+    async fn sec_probe_hostile_relay_corrupt_and_huge_wraps() -> TestResult {
+        let alice = Keys::generate(); let bob = Keys::generate(); let carol = Keys::generate();
+        let wait = Duration::from_secs(5);
+        let real = super::super::wrapv3::wrap(&alice, &bob.public_key(), "from the contact".to_owned(), vec![]).checked()?;
+        let for_carol = super::super::wrapv3::wrap(&alice, &carol.public_key(), "for carol".to_owned(), vec![]).checked()?;
+        let mut damaged = real.content.clone();
+        let middle = damaged.len() / 2;
+        damaged.replace_range(middle..middle + 1, if &damaged[middle..middle + 1] == "A" { "B" } else { "A" });
+        let mut bad_signature = super::super::wrapv3::wrap(&alice, &bob.public_key(), "bad signature".to_owned(), vec![]).checked()?;
+        bad_signature.content.push('x');
+        let junk = vec![
+            sec_probe_wrap_shell(&bob.public_key(), "this is not a ciphertext")?,
+            sec_probe_wrap_shell(&bob.public_key(), "")?,
+            sec_probe_wrap_shell(&bob.public_key(), &for_carol.content)?,
+            sec_probe_wrap_shell(&bob.public_key(), &damaged)?,
+        ];
+        let control = super::super::wrapv3::wrap(&alice, &bob.public_key(), "control".to_owned(), vec![]).checked()?;
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            for event in &junk { let _ = tx.send(sec_probe_frame(sub, event)); }
+            let _ = tx.send(sec_probe_frame(sub, &bad_signature));
+            let _ = tx.send(Message::Text(format!("[\"EVENT\",\"{sub}\",{{\"id\":\"zz\"")));
+            let _ = tx.send(Message::Text("not json at all".to_owned()));
+            let _ = tx.send(Message::Binary(vec![0, 159, 146, 150]));
+            let _ = tx.send(sec_probe_frame(sub, &control));
+            let _ = tx.send(sec_probe_eose(sub));
+        });
+        let (result, took, words) = sec_probe_connect(relay, &bob, &alice, wait).await;
+        println!("PROBE hostile(e) 4 unopenable wraps + bad signature + broken frames + 1 real: {} in {took:.1?}; note = {words:?}", sec_probe_outcome(&result));
+        if let Ok(mut session) = result {
+            let first = session.receive(Duration::from_secs(1)).await;
+            let second = session.receive(Duration::from_millis(300)).await;
+            println!("PROBE hostile(e) receive -> {first:?}; then -> {second:?}; backlog {} events; remembered ids {}; connected = {}",
+                session.pending.len(), session.seen.len(), session.connected());
+            session.close().await;
+        }
+        // size: is there a limit on one wrap, and on what the backlog holds before EOSE?
+        for (count, size) in [(1usize, 4_000_000usize), (1, 6_000_000), (MAX_PENDING, 400_000)] {
+            let mut big = Vec::new();
+            for _ in 0..count { big.push(sec_probe_wrap_shell(&bob.public_key(), &"A".repeat(size))?); }
+            let relay = SecProbeHostile::new(move |sub, tx, _| {
+                for event in &big { let _ = tx.send(sec_probe_frame(sub, event)); }
+                let _ = tx.send(sec_probe_eose(sub));
+            });
+            let (result, took, _) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(30)).await;
+            println!("PROBE hostile(e) {count} unopenable wrap(s) of {size} bytes each before EOSE: {} in {took:.1?}", sec_probe_outcome(&result));
+            if let Ok(mut session) = result {
+                let began = std::time::Instant::now();
+                let got = session.receive(Duration::from_secs(20)).await;
+                println!("PROBE hostile(e) receive -> {got:?} after {:.1?}; backlog {} events", began.elapsed(), session.pending.len());
+                session.close().await;
+            }
+        }
         Ok(())
     }
 }

@@ -1917,3 +1917,45 @@ fn history_retires_legacy_before_new_and_keeps_insertion_order() -> Result<(), s
     assert!(!s.history.contains_key("0000") && s.history.contains_key("ffff"));
     Ok(())
 }
+
+#[cfg(test)]
+mod sec_probe_tests {
+    use super::*;
+    use crate::checked::{Checked, TestResult};
+
+    // SECURITY PROBE (audit 16.12.2026): report-13 A4 - the exchange state without its witness
+    // (the profile folder moved to another machine, or the guard folder reset).
+    #[test]
+    fn sec_probe_exchange_state_without_witness_stays_damaged() -> TestResult {
+        let (_home, places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+        let mut service = Service::new(&places, &secrets);
+        service.save(Saved { enabled: true, ..Default::default() }).map_err(|e| e.kind)?;
+        let witness = service.file.as_ref().checked()?.witness.directory().to_path_buf();
+        let state = service.file.as_ref().checked()?.directory().join("state.bin");
+        drop(service);
+        let healthy = Service::new(&places, &secrets);
+        println!("PROBE exchange_witness healthy_reopen damaged={} enabled={}", healthy.damaged, healthy.saved.enabled);
+        drop(healthy);
+        // the witness is gone, the state file is whole
+        let aside = witness.with_file_name("exchange-state-held");
+        std::fs::rename(&witness, &aside).checked()?;
+        let before = std::fs::read(&state).checked()?;
+        for round in 1..=2 {
+            let mut reopened = Service::new(&places, &secrets);
+            let status = reopened.status();
+            let off = reopened.configure(&json!({"enabled":false})).map_err(|e| e.kind);
+            let on = reopened.configure(&json!({"enabled":true,"confirmed":true})).map_err(|e| e.kind);
+            let save = reopened.save(Saved::default()).map_err(|e| e.kind);
+            println!("PROBE exchange_witness no_witness reopen={round} damaged={} available={} reason={} configure_off={off:?} configure_on={on:?} save_default={save:?}",
+                reopened.damaged, status.get("available").unwrap_or(&Value::Null), status.get("reason").unwrap_or(&Value::Null));
+        }
+        println!("PROBE exchange_witness state_file_unchanged={} witness_dir_recreated_with_state={}",
+            std::fs::read(&state).checked()? == before, witness.join("state.bin").exists());
+        // control: with the witness back the same file opens
+        if witness.exists() { std::fs::rename(&witness, witness.with_file_name("exchange-state-empty")).checked()?; }
+        std::fs::rename(&aside, &witness).checked()?;
+        let back = Service::new(&places, &secrets);
+        println!("PROBE exchange_witness witness_returned damaged={} enabled={}", back.damaged, back.saved.enabled);
+        Ok(())
+    }
+}

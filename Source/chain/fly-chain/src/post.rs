@@ -715,6 +715,99 @@ mod tests {
         assert_eq!(out.propagation(), (0, 0));
     }
 
+    // SECURITY PROBE (audit 16.12.2026): report-05 A1/A2/A3. Feeds Outbox::sent
+    // the exact error texts a try through Tor can end with while Tor itself
+    // works - the local gate refusal of send.rs Gate::check (P2P path), the
+    // same refusal as the API path words it ("no connection"), and a public
+    // node's refusal produced by the real send::pushed - and prints the
+    // route afterwards and what tend asks for. It asserts nothing about
+    // good or bad; it only shows the facts.
+    #[test]
+    fn sec_probe_tor_try_errors_and_the_direct_way() {
+        const GATE: &str = "transaction delivery is waiting for verified chain state";
+        let node_refused = crate::send::pushed(br#"{"id":1,"jsonrpc":"2.0","result":{"Err":{"Internal":"tx pool: DuplicateCommitment"}}}"#).unwrap_err();
+        println!("PROBE node refusal text from send::pushed: {node_refused:?}");
+        let peers: Vec<SocketAddr> = vec!["203.0.113.1:3414".parse().unwrap(), "203.0.113.2:3414".parse().unwrap()];
+        let key = vec![[7u8; 33]];
+        let name = |todo: &Do| match todo {
+            Do::Stem { to, .. } => format!("Stem(direct, to {to})"),
+            Do::Announce { to, .. } => format!("Announce(direct, to {} nodes)", to.len()),
+            Do::Send { fluff, .. } => format!("Send(through Tor, fluff={fluff})"),
+            Do::Ask { to, .. } => format!("Ask(direct, {to})"),
+        };
+        let names = |list: &[Do]| list.iter().map(name).collect::<Vec<_>>();
+        // (label, agreed for everything, agreed for this one, stage is Open, error)
+        let cases: [(&str, bool, bool, bool, &str); 8] = [
+            ("gate refusal, no consent, stem", false, false, false, GATE),
+            ("gate refusal, direct_post consent, stem", true, false, false, GATE),
+            ("gate refusal, K192 consent for this tx, stem", false, true, false, GATE),
+            ("gate refusal, direct_post consent, fluff retry", true, false, true, GATE),
+            ("gate refusal as worded on the API path, direct_post consent", true, false, false, "no connection"),
+            ("node refusal, no consent, fluff retry", false, false, true, &node_refused),
+            ("node refusal, direct_post consent, fluff retry", true, false, true, &node_refused),
+            ("node refusal, K192 consent, fluff retry", false, true, true, &node_refused),
+        ];
+        for (label, all, one, open, error) in cases {
+            let now = Instant::now();
+            let mut out = Outbox::new(all);
+            out.sent.push(Sent {
+                observation: Default::default(),
+                tx: Transaction::empty(), excesses: key.clone(),
+                stage: if open { Stage::Open { at: now, asked: None } } else { Stage::Stem { at: now } },
+                // a try through Tor is under way
+                route: Route::Tor { busy: true, failed: None, tries: 1 },
+                seen: false, mined: None, direct: one, deferred_direct: false,
+            });
+            let todo = out.sent(&key, Err(error.to_string()), now, &peers);
+            println!("PROBE [{label}] error={error:?}");
+            println!("PROBE [{label}] right after: route={:?} action={:?} trouble={:?}", out.sent[0].route, todo.as_ref().map(name), out.trouble());
+            // a later success report of a Tor try changes nothing once Direct
+            if out.sent[0].route == Route::Direct {
+                let late_ok = out.sent(&key, Ok(()), now + Duration::from_secs(1), &peers);
+                println!("PROBE [{label}] a later Ok from a Tor try: action={:?} route={:?}", late_ok.as_ref().map(name), out.sent[0].route);
+            }
+            let after_retry = names(&out.tend(now + RETRY_AFTER, &peers));
+            println!("PROBE [{label}] tend at +RETRY_AFTER ({RETRY_AFTER:?}): {after_retry:?} route={:?}", out.sent[0].route);
+            if after_retry.iter().any(|d| d.starts_with("Send")) {
+                let _ = out.sent(&key, Err(error.to_string()), now + RETRY_AFTER, &peers);
+            }
+            let mut through_tor = 0usize;
+            let mut direct = usize::from(todo.as_ref().is_some_and(|t| !matches!(t, Do::Send { .. })));
+            let mut at = now + RETRY_AFTER;
+            for _ in 0..240 {
+                at += Duration::from_secs(30);
+                let due = out.tend(at, &peers);
+                through_tor += due.iter().filter(|d| matches!(d, Do::Send { .. })).count();
+                direct += due.iter().filter(|d| !matches!(d, Do::Send { .. })).count();
+                // a try through Tor that tend started ends with the same error again
+                if due.iter().any(|d| matches!(d, Do::Send { .. })) {
+                    direct += out.sent(&key, Err(error.to_string()), at, &peers).iter().filter(|d| !matches!(d, Do::Send { .. })).count();
+                }
+            }
+            println!("PROBE [{label}] over the next 2 hours: tries through Tor={through_tor} direct actions={direct} final route={:?}", out.sent[0].route);
+        }
+
+        // The basis of payment is unavailable when the failure is reported:
+        // the direct way is deferred and taken at once when it returns.
+        for (label, all) in [("paused, direct_post consent", true), ("paused, no consent", false)] {
+            let now = Instant::now();
+            let mut out = Outbox::new(all);
+            out.sent.push(Sent {
+                observation: Default::default(),
+                tx: Transaction::empty(), excesses: key.clone(), stage: Stage::Stem { at: now },
+                route: Route::Tor { busy: true, failed: None, tries: 1 },
+                seen: false, mined: None, direct: false, deferred_direct: false,
+            });
+            out.set_delivery_ready(false);
+            let todo = out.sent(&key, Err(GATE.to_string()), now, &peers);
+            println!("PROBE [{label}] while paused: route={:?} action={:?} deferred_direct={}", out.sent[0].route, todo.as_ref().map(name), out.sent[0].deferred_direct);
+            out.set_delivery_ready(true);
+            // one millisecond later: far before RETRY_AFTER
+            let due = names(&out.tend(now + Duration::from_millis(1), &peers));
+            println!("PROBE [{label}] first tend after the basis returned (+1 ms, RETRY_AFTER={RETRY_AFTER:?}): {due:?} route={:?}", out.sent[0].route);
+        }
+    }
+
     /// The trail of blocks looked at: the newest is where to go on from;
     /// when the chain turns, everything that is not on it any more is
     /// dropped and the block where the branches part is found - or nothing

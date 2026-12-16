@@ -811,3 +811,134 @@ fn exchange_funded_slatepacks_over_udp() -> TestResult {
     assert!(sender.next_incoming().is_none() && recipient.next_incoming().is_none());
     Ok(())
 }
+
+// SECURITY PROBE (audit 16.12.2026): report-14 A3 — the 512-record GlauxMail inbox. One admitted
+// contact's messages (already read and marked done) keep the inbox closed for another contact until
+// the confirmed chain time passes their deadline. The 512 records are placed through `Store::accept`
+// and `Store::done` (the calls the listener makes); the other contact's message comes over a real
+// local TCP connection between two mailboxes.
+#[test]
+fn sec_probe_glaux_inbox_full_from_one_contact_blocks_another() -> TestResult {
+    let (spammer, receiver, honest) = (identity(41)?, identity(42)?, identity(43)?);
+    let (rd, hd) = (tempdir().checked()?, tempdir().checked()?);
+    let (sx, rx, hx) = (reserve()?, reserve()?, reserve()?);
+    let time = now();
+    let spam_deadline = time.saturating_add(600);
+    {
+        let to = contacts(&spammer, vec![peer(&receiver, rx)]).checked()?;
+        let from = contacts(&receiver, vec![peer(&spammer, sx)]).checked()?;
+        let store = Store::open(rd.path(), receiver.clone()).checked()?;
+        let mut accepted = 0usize;
+        let mut first_error = None;
+        for n in 0..513u32 {
+            let cipher = spammer.data_at(to.get(&receiver.key()).checked()?, spam_deadline, format!("GSTEXT1\n{n}").as_bytes()).checked()?;
+            receiver.open_at(&from, &cipher, false, time).checked()?;
+            let id = hash(&cipher);
+            match store.accept(&id, spam_deadline, &cipher) {
+                Ok(()) => { accepted += 1; store.done(&id).checked()?; }
+                Err(error) => { first_error = Some((n, error.to_string())); break; }
+            }
+        }
+        println!("PROBE glaux_inbox one_contact accepted_and_done={accepted} first_refusal={first_error:?} confirmed_time=0");
+    }
+    let mut inbox = GlauxMailbox::start(receiver.clone(), rx, vec![peer(&spammer, sx), peer(&honest, hx)], rd.path()).checked()?;
+    let mut sender = GlauxMailbox::start(honest.clone(), hx, vec![peer(&receiver, rx)], hd.path()).checked()?;
+    let first = sender.seal(&receiver.key(), "GSTEXT1\nhonest payment message").checked()?;
+    let result = receipt(|| Ok(sender.publish_chat(&first)))?;
+    println!("PROBE glaux_inbox other_contact_send confirmed_time=0 result={result:?} delivered={}", inbox.next_incoming().is_some());
+    inbox.confirmed_time(time);
+    let result = receipt(|| Ok(sender.publish_chat(&first)))?;
+    println!("PROBE glaux_inbox other_contact_send confirmed_time=now(before_spam_deadline) result={result:?} delivered={}", inbox.next_incoming().is_some());
+    inbox.confirmed_time(spam_deadline);
+    let result = receipt(|| Ok(sender.publish_chat(&first)))?;
+    let got = inbox.next_incoming();
+    println!("PROBE glaux_inbox other_contact_send confirmed_time=spam_deadline result={result:?} delivered={}", got.is_some());
+    Ok(())
+}
+
+// SECURITY PROBE (audit 16.12.2026): report-14 A4 — a damaged `admission-floor` file keeps the
+// mailbox from starting; neither the start nor the offline repair path recovers.
+#[test]
+fn sec_probe_glaux_damaged_admission_floor_disables_mailbox() -> TestResult {
+    let me = identity(44)?;
+    let dir = tempdir().checked()?;
+    let addr = reserve()?;
+    {
+        let mailbox = GlauxMailbox::start(me.clone(), addr, vec![], dir.path()).checked()?;
+        mailbox.confirmed_time(1001);
+        // forces the floor to disk, as in the existing clock test
+        let mut mailbox = mailbox;
+        let _ = mailbox.delivery_window(1000, 950);
+    }
+    let floor = dir.path().join("glaux-mail-v1/admission-floor");
+    let original = std::fs::read(&floor).checked()?;
+    println!("PROBE glaux_floor file_len={} healthy_start={}", original.len(),
+        GlauxMailbox::start(me.clone(), addr, vec![], dir.path()).is_ok());
+    let mut flipped = original.clone();
+    *flipped.last_mut().checked()? ^= 1;
+    for (name, bytes) in [("one_bit_flipped", flipped), ("truncated_to_10", original[..10].to_vec()), ("empty", Vec::new()), ("one_extra_byte", [original.as_slice(), &[0]].concat())] {
+        std::fs::write(&floor, &bytes).checked()?;
+        let mut starts = Vec::new();
+        for _ in 0..2 {
+            starts.push(GlauxMailbox::start(me.clone(), addr, vec![], dir.path()).map(|_| "started".to_string()).unwrap_or_else(|e| e));
+        }
+        let repair = GlauxMailbox::offline_inbox(dir.path(), &me, true).map(|(n, _)| n).map_err(|e| e.to_string());
+        let still = std::fs::read(&floor).checked()? == bytes;
+        println!("PROBE glaux_floor damage={name} start_twice={starts:?} offline_repair={repair:?} damaged_file_left_in_place={still}");
+    }
+    std::fs::write(&floor, &original).checked()?;
+    println!("PROBE glaux_floor restored_by_hand start={}", GlauxMailbox::start(me, addr, vec![], dir.path()).is_ok());
+    Ok(())
+}
+
+// SECURITY PROBE (audit 16.12.2026): report-14 A2 - the eight incoming I2P places. A stranger that
+// knows the address opens streams through the local SAM stand-in and says nothing; a contact then
+// tries to deliver a message. The stranger's destination is one no contact has.
+#[test]
+fn sec_probe_i2p_silent_streams_take_every_incoming_place() -> TestResult {
+    let (port, state) = sam_fixture::router()?;
+    let (a, b) = (identity(141)?, identity(142)?);
+    let (ad, bd) = (tempdir().checked()?, tempdir().checked()?);
+    let mut sender = GlauxMailbox::start_routed(a.clone(), &[], vec![], ad.path(), None, None, Some(port)).checked()?;
+    let mut alice = peer(&a, reserve()?);
+    alice.endpoint = None;
+    alice.i2p = Some(listening(&sender, &state)?);
+    let mut receiver = GlauxMailbox::start_routed(b.clone(), &[], vec![alice], bd.path(), None, None, Some(port)).checked()?;
+    let mut bob = peer(&b, reserve()?);
+    bob.endpoint = None;
+    bob.i2p = Some(listening(&receiver, &state)?);
+    let slot = sam_fixture::NAMES.iter().position(|name| Some(*name) == bob.i2p.as_deref()).checked()?;
+    sender.update_peers(vec![bob]).checked()?;
+    let wait_listening = |limit: Duration| -> TestResult<Option<Duration>> {
+        let start = Instant::now();
+        loop {
+            if state.lock().checked()?.pending.contains_key(&slot) { return Ok(Some(start.elapsed())); }
+            if start.elapsed() >= limit { return Ok(None); }
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let stranger = format!("{}BQAEAAcAAA==", "AAAD".repeat(128));
+    let started = Instant::now();
+    let mut held = Vec::new();
+    for n in 1..=9 {
+        let Some(_) = wait_listening(Duration::from_secs(3))? else {
+            println!("PROBE i2p_places stream={n} not_taken: the receiver did not ask SAM for another stream within 3 s (held={})", held.len());
+            break;
+        };
+        let mut stream = state.lock().checked()?.pending.remove(&slot).checked()?;
+        writeln!(stream, "{stranger}").checked()?;
+        held.push(stream);
+        println!("PROBE i2p_places stream={n} taken_by_stranger at_ms={} silent", started.elapsed().as_millis());
+    }
+    let message = sender.seal(&b.key(), "GSTEXT1\nfrom a contact").checked()?;
+    let blocked = receipt(|| Ok(sender.publish_chat(&message)))?;
+    println!("PROBE i2p_places contact_send_while_held result={blocked:?} delivered={} sam_connect_attempts={}",
+        receiver.next_incoming().is_some(), state.lock().checked()?.attempts);
+    let freed = wait_listening(Duration::from_secs(20))?;
+    println!("PROBE i2p_places receiver_listens_again_after_ms={:?} (since the first silent stream; first-frame limit is {} s)",
+        freed.map(|_| started.elapsed().as_millis()), i2p::FIRST.as_secs());
+    let later = receipt(|| Ok(sender.publish_chat(&message)))?;
+    println!("PROBE i2p_places contact_send_after_a_place_is_free result={later:?} delivered={}", receiver.next_incoming().is_some());
+    drop(held);
+    Ok(())
+}

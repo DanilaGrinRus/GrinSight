@@ -549,6 +549,47 @@ mod tests {
         assert!(gate.check(&stop).is_err());
     }
 
+    // SECURITY PROBE (audit 16.12.2026): report-05 A1. The words Gate::check
+    // gives for each local reason: the main loop says "not at the tip", the
+    // event queue is full, the main loop stays silent, the reply is dropped.
+    // Prints them and how long each took; the caller (Outbox::sent) gets
+    // nothing but this text.
+    #[test]
+    fn sec_probe_gate_refusals_are_one_and_the_same_text() {
+        let stop = Stop::new(Arc::default());
+        let mut said = Vec::new();
+        // the main loop answers "no": the wallet is not at the tip
+        let (events, inbox) = sync_channel(1);
+        let gate = Gate { events, origin: Arc::new(()), key: vec![[2; 33]] };
+        std::thread::scope(|s| {
+            s.spawn(move || {
+                if let Ok(Event::AuthorizePost { reply, .. }) = inbox.recv() { let _ = reply.send(false); }
+            });
+            let began = std::time::Instant::now();
+            said.push(("main loop answered false", gate.check(&stop).map_err(|e| e.to_string()), began.elapsed()));
+        });
+        // the event queue is full: nothing reads it
+        let (events, _inbox) = sync_channel(1);
+        let gate = Gate { events: events.clone(), origin: Arc::new(()), key: vec![[2; 33]] };
+        let (reply, _keep) = sync_channel(1);
+        events.try_send(Event::AuthorizePost { origin: gate.origin.clone(), key: Vec::new(), reply }).ok().unwrap();
+        let began = std::time::Instant::now();
+        said.push(("event queue full", gate.check(&stop).map_err(|e| e.to_string()), began.elapsed()));
+        // the main loop holds the question and stays silent
+        let (events, inbox) = sync_channel(1);
+        let gate = Gate { events, origin: Arc::new(()), key: vec![[2; 33]] };
+        let began = std::time::Instant::now();
+        let silent = gate.check(&stop).map_err(|e| e.to_string());
+        said.push(("main loop silent", silent, began.elapsed()));
+        drop(inbox);
+        for (why, result, took) in &said {
+            println!("PROBE gate [{why}] -> {result:?} after {} ms", took.as_millis());
+        }
+        let texts: std::collections::BTreeSet<_> = said.iter().filter_map(|(_, r, _)| r.clone().err()).collect();
+        println!("PROBE gate distinct error texts over {} local causes: {}", said.len(), texts.len());
+        println!("PROBE gate text equals TOR_DOWN: {}", texts.iter().any(|t| t == TOR_DOWN));
+    }
+
     #[test]
     fn sender_shutdown_joins_an_idle_worker() {
         // Drop of the closure proves thread exit even if no job was submitted.

@@ -408,6 +408,186 @@ fn an_unsolicited_block_does_not_erase_an_unanswered_claim() -> TestResult {
     unsupported_tip(ClaimScenario::Announced)
 }
 
+// SECURITY PROBE (audit 16.12.2026): part 7, a hostile node beside an honest
+// one. The wallet holds the honest chain already. The hostile node claims
+// 1_000_000_000 work in the handshake and then (a) alternates small and
+// large work in pings, (b) drops the connection whenever one is up and lets
+// the wallet come back, (c) holds the connection and says nothing, (d)
+// answers every header request with an empty list. Measures when the view
+// says caught_up after the hostile node is connected, whether that is taken
+// back later, and whether the honest node stays connected. Asserts nothing
+// about good or bad; it ends by a time cap.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Hostile { Alternating, Flapping, Mute, Empty }
+
+fn sec_probe_hostile(kind: Hostile) -> TestResult {
+    use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+    use std::time::Instant;
+    const CAP: Duration = Duration::from_secs(420);
+    const STEADY: Duration = Duration::from_secs(150);
+
+    let mut main = TestChain::new();
+    main.mine(60, 60);
+    let local = Temp::new("hostile")?;
+    std::fs::write(local.0.join(TEST_START_FILE), main.record(20)).checked()?;
+    let honest = Node::start(&main.headers)?;
+    let prepared = follow(&local, &[honest.addr], 60)?;
+    assert_eq!(prepared.code, 0, "{}", prepared.out);
+
+    let advertised = Difficulty::from_num(1_000_000_000);
+    let served = if kind == Hostile::Empty {
+        // a part of the honest chain: every locator of the wallet is known
+        // to it at its own tip, so each answer is empty
+        main.fork_at(50)
+    } else {
+        let mut side = main.fork_at(60);
+        side.mine_salted(5, 60, 77);
+        side
+    };
+    let other = Node::start_as(&served.headers, Net::Automated.genesis_hash(), Some(advertised.to_num()))?;
+    let front = other.in_front(Vec::new())?;
+    if kind == Hostile::Mute {
+        front.mute.store(true, Ordering::Relaxed);
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    let (view, _events, worker) = fly_chain::start(
+        Net::Automated, Net::Automated.genesis_hash(), local.0.clone(),
+        vec![honest.addr.to_string(), front.addr.to_string()], Default::default(), stop.clone(),
+    ).checked()?;
+    let check = || -> TestResult {
+        wait_for("hostile node connected", || Ok(front.accepted.load(Ordering::Relaxed) > 0 && view.lock().checked()?.peers == 2))?;
+        let began = Instant::now();
+        let ms = |at: Instant| at.duration_since(began).as_millis();
+        let mut first_up = None;
+        let mut up_since: Option<Instant> = None;
+        let mut taken_back = 0u32;
+        let mut hostile_gone = false;
+        let mut gone_times = 0u32;
+        let mut honest_lost = 0u32;
+        let mut pings = 0u32;
+        let mut drops = 0u32;
+        let mut dropped = 0usize;
+        let mut large = false;
+        let mut last_act = began;
+        let mut was_up = false;
+        loop {
+            std::thread::sleep(Duration::from_millis(50));
+            let now = Instant::now();
+            assert!(!worker.is_finished(), "chain exited during probe");
+            let (up, peers, hash) = { let v = view.lock().checked()?; (v.caught_up, v.peers, v.hash) };
+            if up && first_up.is_none() {
+                first_up = Some(now);
+                println!("PROBE {kind:?}: caught_up first true {} ms after the hostile node connected (peers={peers}, tip is the honest tip: {})", ms(now), hash == hash_bytes(main.tip()));
+            }
+            if was_up && !up {
+                taken_back += 1;
+                println!("PROBE {kind:?}: caught_up taken back at {} ms (peers={peers})", ms(now));
+            }
+            if !was_up && up && first_up.is_some_and(|first| first != now) {
+                println!("PROBE {kind:?}: caught_up true again at {} ms (peers={peers})", ms(now));
+            }
+            was_up = up;
+            up_since = if up { up_since.or(Some(now)) } else { None };
+            let closed = front.closed.load(Ordering::Relaxed);
+            let accepted = front.accepted.load(Ordering::Relaxed);
+            let gone = closed >= accepted;
+            if gone && !hostile_gone {
+                gone_times += 1;
+                if gone_times <= 8 {
+                    println!("PROBE {kind:?}: no connection to the hostile node is left at {} ms (accepted={accepted} closed={closed} caught_up={up})", ms(now));
+                }
+            }
+            hostile_gone = gone;
+            if !honest.peers.lock().checked()?.iter().any(|peer| peer.is_connected()) { honest_lost += 1; }
+            if now.duration_since(last_act) >= Duration::from_millis(700) {
+                last_act = now;
+                let peers = other.peers.lock().checked()?;
+                if let Some(peer) = peers.last().filter(|peer| peer.is_connected()) {
+                    match kind {
+                        Hostile::Alternating => {
+                            large = !large;
+                            let work = if large { advertised } else { Difficulty::from_num(1) };
+                            if peer.send_ping(work, served.tip().height).is_ok() { pings += 1; }
+                        }
+                        Hostile::Flapping if peers.len() > dropped => {
+                            dropped = peers.len();
+                            peer.stop("fixture drops the connection");
+                            drops += 1;
+                            println!("PROBE {kind:?}: the hostile node drops connection number {dropped} at {} ms", ms(now));
+                        }
+                        Hostile::Flapping => {}
+                        Hostile::Mute | Hostile::Empty => {}
+                    }
+                }
+            }
+            // steady for STEADY, or the cap
+            if up_since.is_some_and(|since| now.duration_since(since) >= STEADY) || now.duration_since(began) >= CAP {
+                let v = view.lock().checked()?;
+                println!("PROBE {kind:?}: end at {} ms: caught_up={} peers={} height={} tip is the honest tip={} first caught_up at {:?} ms taken back {taken_back} times",
+                    ms(now), v.caught_up, v.peers, v.height, v.hash == hash_bytes(main.tip()), first_up.map(ms));
+                println!("PROBE {kind:?}: hostile connections accepted={accepted} closed by the wallet={closed} header requests it got={} pings sent={pings} drops made={drops}",
+                    other.requests());
+                println!("PROBE {kind:?}: honest node connected at the end={} samples without it={honest_lost} header requests it got={}",
+                    honest.peers.lock().checked()?.iter().any(|peer| peer.is_connected()), honest.requests());
+                break;
+            }
+        }
+        Ok(())
+    };
+    let result = check();
+    stop.store(true, Ordering::Relaxed);
+    worker.join().checked()?;
+    result
+}
+
+#[test]
+fn sec_probe_hostile_node_alternates_small_and_large_work() -> TestResult {
+    sec_probe_hostile(Hostile::Alternating)
+}
+
+#[test]
+fn sec_probe_hostile_node_drops_and_returns() -> TestResult {
+    sec_probe_hostile(Hostile::Flapping)
+}
+
+#[test]
+fn sec_probe_hostile_node_holds_the_connection_in_silence() -> TestResult {
+    sec_probe_hostile(Hostile::Mute)
+}
+
+#[test]
+fn sec_probe_hostile_node_answers_headers_with_nothing() -> TestResult {
+    sec_probe_hostile(Hostile::Empty)
+}
+
+// SECURITY PROBE (audit 16.12.2026): report-01 A1, the nearest link that a
+// process run can show. The check from genesis is scheduled; two nodes are
+// named: one holds the first 100 headers of the chain, the other all 140.
+// Prints, for both orders of naming, where the starting point ended up
+// (it is derived from the height at which the genesis check declared itself
+// finished), the final height and how many header requests each node got.
+#[test]
+fn sec_probe_genesis_check_and_a_node_that_is_short() -> TestResult {
+    // a chain that starts at the network's genesis, as the check needs
+    let all = fly_chain_state::testkit::Source::thin(140).headers();
+    let part = all.get(..=100).checked()?.to_vec();
+    for (label, short_first) in [("short node named first", true), ("long node named first", false), ("long node alone", false)] {
+        let short = Node::start(&part)?;
+        let long = Node::start(&all)?;
+        let t = Temp::new("genesis-short")?;
+        fly_paycore_chain_port::bootstrap::schedule(&t.0, Net::Automated.tag()).checked()?;
+        let peers = if label == "long node alone" { vec![long.addr] } else if short_first { vec![short.addr, long.addr] } else { vec![long.addr, short.addr] };
+        let began = std::time::Instant::now();
+        let run = follow(&t, &peers, 90)?;
+        println!("PROBE [{label}] exit code={} after {} ms; header requests: short node={} long node={}", run.code, began.elapsed().as_millis(), short.requests(), long.requests());
+        for line in run.out.lines().filter(|line| !line.trim().is_empty()) {
+            println!("PROBE [{label}] out: {line}");
+        }
+    }
+    println!("PROBE chain: long node tip height={} short node tip height={}", all.last().checked()?.height, part.last().checked()?.height);
+    Ok(())
+}
+
 #[test]
 fn a_peer_ahead_can_deliver_multiple_batches_before_catch_up() -> TestResult {
     let mut chain = TestChain::new();

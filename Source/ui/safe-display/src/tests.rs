@@ -314,3 +314,90 @@ fn typed_amounts_are_refused_rather_than_guessed() {
         assert_eq!(parse_amount(bad), Err(AmountError::Characters), "{bad}");
     }
 }
+
+// SECURITY PROBE (audit 16.12.2026): how many combining marks of each Unicode
+// block survive `foreign_line`/`foreign_text`, and which direction/invisible
+// characters pass. Prints facts; asserts nothing about good or bad.
+#[test]
+fn sec_probe_combining_marks_and_invisibles() {
+    let blocks: [(&str, char, char); 12] = [
+        ("U+0300 combining diacriticals", 'a', '\u{0300}'),
+        ("U+0483 cyrillic titlo", 'а', '\u{0483}'),
+        ("U+0488 cyrillic enclosing", 'а', '\u{0488}'),
+        ("U+0591 hebrew accent", 'א', '\u{0591}'),
+        ("U+064B arabic fathatan", 'ب', '\u{064B}'),
+        ("U+0E31 thai mai han-akat", 'ก', '\u{0E31}'),
+        ("U+0E47 thai maitaikhu", 'ก', '\u{0E47}'),
+        ("U+1AB0 extended", 'a', '\u{1AB0}'),
+        ("U+1DC0 supplement", 'a', '\u{1DC0}'),
+        ("U+20D0 for symbols", 'a', '\u{20D0}'),
+        ("U+FE20 half marks", 'a', '\u{FE20}'),
+        ("U+0E49 thai mai tho on latin", 'a', '\u{0E49}'),
+    ];
+    for (name, base, mark) in blocks {
+        let mut input = String::from(base);
+        for _ in 0..50 {
+            input.push(mark);
+        }
+        input.push('b');
+        for (kind, shown) in [
+            ("line/name", foreign_line(&input, NAME_CHARS)),
+            ("text/message", foreign_text(&input, MESSAGE_CHARS)),
+        ] {
+            let left = shown.text.chars().filter(|c| *c == mark).count();
+            println!(
+                "PROBE marks {name} ({kind}): in=50 out={left} changed={} cut={} chars_out={}",
+                shown.changed,
+                shown.cut,
+                shown.text.chars().count()
+            );
+        }
+    }
+    // a whole message of one letter and marks
+    let mut tower = String::from("ก");
+    for _ in 0..1999 {
+        tower.push('\u{0E49}');
+    }
+    let shown = foreign_text(&tower, MESSAGE_CHARS);
+    println!(
+        "PROBE tower: 1 thai letter + 1999 x U+0E49 as a message -> {} marks kept, changed={} cut={}",
+        shown.text.chars().filter(|c| *c == '\u{0E49}').count(),
+        shown.changed,
+        shown.cut
+    );
+
+    let mut passed = Vec::new();
+    let mut removed = Vec::new();
+    let mut spaced = Vec::new();
+    let candidates = ('\u{202A}'..='\u{202E}')
+        .chain('\u{2066}'..='\u{2069}')
+        .chain('\u{200B}'..='\u{200F}')
+        .chain(['\u{2028}', '\u{2029}'])
+        .chain('\u{2060}'..='\u{2065}')
+        .chain(['\u{FEFF}'])
+        // not in the list of the task, named by report-30 A2 and neighbours
+        .chain(['\u{2800}', '\u{FFFC}', '\u{FE00}', '\u{FE0F}', '\u{E0100}', '\u{E01EF}', '\u{180E}', '\u{1D159}', '\u{2000}', '\u{3000}', '\u{00A0}', '\u{202F}', '\u{17B4}', '\u{115F}', '\u{0600}', '\u{06DD}', '\u{08E2}', '\u{110BD}', '\u{13430}', '\u{1BCA0}', '\u{FFF9}']);
+    for c in candidates {
+        let shown = foreign_line(&format!("ab{c}cd"), NAME_CHARS);
+        let code = format!("U+{:04X}", u32::from(c));
+        if shown.text.contains(c) {
+            passed.push(format!("{code}(changed={})", shown.changed));
+        } else if shown.text == "abcd" {
+            removed.push(code);
+        } else {
+            spaced.push(format!("{code}->{:?}", shown.text));
+        }
+    }
+    println!("PROBE invisibles removed: {}", removed.join(" "));
+    println!("PROBE invisibles turned into a space: {}", spaced.join(" "));
+    println!("PROBE invisibles PASSED THROUGH: {}", passed.join(" "));
+    // two names that differ only by a passing character
+    let a = foreign_line("Anna", NAME_CHARS);
+    let b = foreign_line("An\u{FE0F}na", NAME_CHARS);
+    println!(
+        "PROBE twin names: \"Anna\" vs \"An<U+FE0F>na\": equal_text={} second.changed={} second.len={}",
+        a.text == b.text,
+        b.changed,
+        b.text.chars().count()
+    );
+}

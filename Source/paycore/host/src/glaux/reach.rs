@@ -977,4 +977,63 @@ eth0\t00000000\t0101A8C0\t0003\n";
         assert!(!seen_taken.lock().map_err(|_| "router log")?.iter().any(|r| r.contains("<NewLeaseDuration>0<")));
         Ok(())
     }
+
+    // SECURITY PROBE (audit 16.12.2026): what `dechunk` and `parse_http` take and give back for
+    // non-standard chunked bodies. Prints the facts; a panic is caught and printed as well.
+    #[test]
+    fn sec_probe_dechunk_nonstandard_inputs() -> TestResult {
+        let big = format!("{:x}\r\nabc\r\n0\r\n\r\n", usize::MAX);
+        let near = format!("{:x}\r\nabc\r\n0\r\n\r\n", usize::MAX - 1);
+        let filler = "a".repeat(100_000);
+        let large = format!("186a0\r\n{filler}\r\n0\r\n\r\n");
+        let cases: Vec<(&str, Vec<u8>)> = vec![
+            ("standard", b"3\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("plus_sign_+3", b"+3\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("plus_sign_+1f", [b"+1f\r\n".as_slice(), &[b'z'; 31], b"\r\n0\r\n\r\n"].concat()),
+            ("prefix_0x3", b"0x3\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("minus_-3", b"-3\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("spaces_around", b"  3  \r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("tab_around", b"\t3\t\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("extension", b"3;name=value\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("extension_with_crlf_text", b"3;a=\"x\"\r\nabc\r\n0;last\r\n\r\n".to_vec()),
+            ("upper_hex_A", b"A\r\n0123456789\r\n0\r\n\r\n".to_vec()),
+            ("leading_zeros", b"0000000000000000000003\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("empty_size_line", b"\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("size_usize_max", big.into_bytes()),
+            ("size_usize_max_minus_1", near.into_bytes()),
+            ("size_over_usize", b"100000000000000000000\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("size_larger_than_body", b"ff\r\nabc\r\n0\r\n\r\n".to_vec()),
+            ("no_crlf_after_chunk_XX", b"3\r\nabcXX0\r\n\r\n".to_vec()),
+            ("no_crlf_after_chunk_glued", b"3\r\nabc0\r\n\r\n".to_vec()),
+            ("chunk_is_last_bytes", b"3\r\nabc".to_vec()),
+            ("chunk_then_one_byte", b"3\r\nabcX".to_vec()),
+            ("no_zero_chunk", b"3\r\nabc\r\n".to_vec()),
+            ("zero_chunk_without_final_crlf", b"3\r\nabc\r\n0\r\n".to_vec()),
+            ("bytes_after_zero_chunk", b"3\r\nabc\r\n0\r\n\r\nTRAILING GARBAGE".to_vec()),
+            ("bare_lf", b"3\nabc\n0\n\n".to_vec()),
+            ("empty", Vec::new()),
+            ("non_utf8_size", vec![0xff, b'\r', b'\n']),
+            ("one_chunk_100000", large.into_bytes()),
+        ];
+        for (name, input) in &cases {
+            let outcome = std::panic::catch_unwind(|| dechunk(input));
+            let shown = match outcome {
+                Err(_) => "PANIC".to_string(),
+                Ok(None) => "refused(None)".to_string(),
+                Ok(Some(out)) => format!("accepted len={} capacity={} body={:?}", out.len(), out.capacity(),
+                    String::from_utf8_lossy(out.get(..out.len().min(40)).unwrap_or_default())),
+            };
+            println!("PROBE dechunk case={name} input_len={} -> {shown}", input.len());
+        }
+        // through the caller: the reply as read from the socket
+        let head = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
+        for (name, body) in [("plus_sign_+3", b"+3\r\nabc\r\n0\r\n\r\n".to_vec()), ("no_crlf_after_chunk_XX", b"3\r\nabcXX0\r\n\r\n".to_vec()),
+            ("no_zero_chunk", b"3\r\nabc\r\n".to_vec())] {
+            let reply = [head.clone(), body].concat();
+            println!("PROBE parse_http case={name} -> {:?}", parse_http(&reply).map_err(|e| e.kind()));
+        }
+        println!("PROBE http reply_cap_before_parse MAX_HTTP={MAX_HTTP} bytes; local_peer(8.8.8.8)={} local_peer(192.168.1.1)={} local_peer(127.0.0.1)={}",
+            local_peer(IpAddr::V4(ip4("8.8.8.8")?)), local_peer(IpAddr::V4(ip4("192.168.1.1")?)), local_peer(IpAddr::V4(ip4("127.0.0.1")?)));
+        Ok(())
+    }
 }

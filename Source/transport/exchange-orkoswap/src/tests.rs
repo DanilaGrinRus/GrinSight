@@ -1092,3 +1092,243 @@ async fn live_direct_route_reads_the_public_markets() -> io::Result<()> {
     assert!(markets.iter().any(|market| market.name == "GRIN-BTC"));
     Ok(())
 }
+
+// SECURITY PROBE (audit 16.12.2026): which chunk-size lines the chunked-body
+// parser (`http::chunks`, reached through `http::decode`) accepts. RFC 9112
+// 7.1: chunk-size = 1*HEXDIG, no sign, no prefix, no surrounding blanks.
+#[test]
+fn sec_probe_chunk_size_forms() {
+    let now = SystemTime::now();
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n";
+    let show = |name: &str, tail: Vec<u8>| {
+        let mut wire = head.as_bytes().to_vec();
+        wire.extend_from_slice(&tail);
+        let text = match http::decode(&wire, true, now) {
+            Ok(reply) => format!("ACCEPTED body_len={}", reply.body.len()),
+            Err(failure) => format!("REFUSED {failure:?}"),
+        };
+        println!("PROBE chunk {name}: {text}");
+        text
+    };
+    let payload = "x".repeat(0x1f);
+    let sized = |size: &str| format!("{size}\r\n{payload}\r\n0\r\n\r\n").into_bytes();
+    for (name, size) in [
+        ("plain '1f'", "1f"),
+        ("upper '1F'", "1F"),
+        ("plus '+1f'", "+1f"),
+        ("prefix '0x1f'", "0x1f"),
+        ("blanks ' 1f '", " 1f "),
+        ("trailing blank '1f '", "1f "),
+        ("tab before ext '1f\\t;x'", "1f\t;x"),
+        ("extension '1F;ext'", "1F;ext"),
+        ("extension with value '1f;a=b;c=\"d\"'", "1f;a=b;c=\"d\""),
+        ("leading zeros '000000000000000000001f'", "000000000000000000001f"),
+        ("negative '-1f'", "-1f"),
+        ("empty ''", ""),
+        ("only extension ';ext'", ";ext"),
+        ("underscore '1_f'", "1_f"),
+    ] {
+        show(name, sized(size));
+    }
+    show("last chunk '+0'", b"2\r\n{}\r\n+0\r\n\r\n".to_vec());
+    show("last chunk '-0'", b"2\r\n{}\r\n-0\r\n\r\n".to_vec());
+    show("last chunk '0;ext'", b"2\r\n{}\r\n0;ext\r\n\r\n".to_vec());
+    show("last chunk '000'", b"2\r\n{}\r\n000\r\n\r\n".to_vec());
+    show("huge 'ffffffffffffffff'", b"ffffffffffffffff\r\n{}\r\n0\r\n\r\n".to_vec());
+    show("overflow '1ffffffffffffffff'", b"1ffffffffffffffff\r\n{}\r\n0\r\n\r\n".to_vec());
+    show("size larger than data '5' + 2 bytes", b"5\r\n{}\r\n0\r\n\r\n".to_vec());
+    show("no CRLF after chunk data", b"2\r\n{}0\r\n\r\n".to_vec());
+    show("LF only after chunk data", b"2\r\n{}\n0\r\n\r\n".to_vec());
+    show("LF only after size", b"2\n{}\r\n0\r\n\r\n".to_vec());
+    show("no final CRLF", b"2\r\n{}\r\n0\r\n".to_vec());
+    show("trailer field after last chunk", b"2\r\n{}\r\n0\r\nX-T: 1\r\n\r\n".to_vec());
+    show("bytes after the end", b"2\r\n{}\r\n0\r\n\r\nHTTP/1.1 200 OK\r\n".to_vec());
+    show("missing last chunk (cut off)", b"2\r\n{}\r\n".to_vec());
+    // body limit: 512 KiB exactly and one byte more, in 64 KiB chunks
+    let big = |total: usize| {
+        let mut tail = Vec::new();
+        let mut left = total;
+        while left > 0 {
+            let part = left.min(64 * 1024);
+            tail.extend_from_slice(format!("{part:x}\r\n").as_bytes());
+            tail.extend(std::iter::repeat(b'x').take(part));
+            tail.extend_from_slice(b"\r\n");
+            left -= part;
+        }
+        tail.extend_from_slice(b"0\r\n\r\n");
+        tail
+    };
+    show("body 512 KiB", big(512 * 1024));
+    show("body 512 KiB + 1", big(512 * 1024 + 1));
+    // size line longer than the 128-byte search window
+    let long_ext = format!("2;{}\r\n{{}}\r\n0\r\n\r\n", "e".repeat(200));
+    show("extension 200 bytes long", long_ext.into_bytes());
+    // many one-byte chunks
+    let mut tiny = Vec::new();
+    for _ in 0..50_000 {
+        tiny.extend_from_slice(b"1\r\nx\r\n");
+    }
+    tiny.extend_from_slice(b"0\r\n\r\n");
+    show("50000 one-byte chunks", tiny);
+}
+
+// SECURITY PROBE (audit 16.12.2026): how a plain 4xx refusal of the exchange
+// is classified for each authenticated write, on the real wire decoder.
+#[tokio::test]
+async fn sec_probe_refusal_4xx_classification_per_call() -> io::Result<()> {
+    let token = secret(TEST_TOKEN);
+    let totp = secret("123456");
+    let pack = secret(TEST_SLATEPACK);
+    let finish = secret(FINISH);
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    let order = fly_paycore_exchange_pipe::LimitOrder {
+        market: "GRIN-BTC".into(),
+        side: Side::Sell,
+        price: "0.0000004".parse().map_err(io::Error::other)?,
+        qty: "75.5".parse().map_err(io::Error::other)?,
+    };
+    for code in [400u16, 403, 404, 409, 422] {
+        for name in ["PlaceOrder", "CancelOrder", "Deposit", "WithdrawStart", "WithdrawFinish", "WithdrawCancel"] {
+            let call = match name {
+                "PlaceOrder" => AccountCall::PlaceOrder { token: &token, order: &order },
+                "CancelOrder" => AccountCall::CancelOrder { token: &token, id: "77" },
+                "Deposit" => AccountCall::Deposit { token: &token, slatepack: &pack },
+                "WithdrawStart" => AccountCall::WithdrawStart { token: &token, amount, totp: &totp },
+                "WithdrawFinish" => AccountCall::WithdrawFinish { token: &token, finish_key: &finish, slatepack: &pack },
+                _ => AccountCall::WithdrawCancel { token: &token },
+            };
+            let wire = sec_probe_refusal_wire(code);
+            let answer = sec_probe_over_wire(call, wire).await;
+            println!(
+                "PROBE refusal {code} on {name}: wire={:?} after_write_result={:?}",
+                answer.as_ref().map(|_| "reply"),
+                write_result(answer.as_ref().map(|_| ()).map_err(sec_probe_copy)),
+            );
+        }
+    }
+    Ok(())
+}
+
+fn sec_probe_copy(failure: &Failure) -> Failure {
+    match failure {
+        Failure::Unavailable => Failure::Unavailable,
+        Failure::InvalidResponse => Failure::InvalidResponse,
+        Failure::Rejected => Failure::Rejected,
+        Failure::OutcomeUnknown => Failure::OutcomeUnknown,
+        Failure::InvalidCredentials => Failure::InvalidCredentials,
+        Failure::SessionExpired => Failure::SessionExpired,
+        Failure::RateLimited(seconds) => Failure::RateLimited(*seconds),
+        _ => Failure::Unsupported,
+    }
+}
+
+fn sec_probe_refusal_wire(code: u16) -> Vec<u8> {
+    let body = r#"{"error":"invalid 2fa code"}"#;
+    format!(
+        "HTTP/1.1 {code} Refused\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .into_bytes()
+}
+
+async fn sec_probe_over_wire(call: AccountCall<'_>, wire: Vec<u8>) -> Result<Reply, Failure> {
+    let (client, mut server) = tokio::io::duplex(64 * 1024);
+    let fixture = tokio::spawn(async move {
+        let mut raw = Vec::new();
+        // read until the header ends; bodies here are small and arrive right after
+        loop {
+            let mut part = [0; 4096];
+            let count = server.read(&mut part).await.unwrap_or(0);
+            if count == 0 {
+                break;
+            }
+            raw.extend_from_slice(part.get(..count).unwrap_or(&[]));
+            if let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(raw.get(..at).unwrap_or(&[])).to_string();
+                let want = head
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Content-Length: "))
+                    .and_then(|n| n.parse::<usize>().ok())
+                    .unwrap_or(0);
+                if raw.len() >= at + 4 + want {
+                    break;
+                }
+            }
+        }
+        let _ = server.write_all(&wire).await;
+        let _ = server.shutdown().await;
+    });
+    let answer = crate::account_request_to(client, "orkoswap.io", call).await;
+    let _ = fixture.await;
+    answer
+}
+
+/// The signed fixture, except that withdrawal start and deposit are answered
+/// by a plain HTTP refusal that passes through the real wire decoder.
+struct SecProbeRefusing {
+    inner: SignedFixture,
+    code: u16,
+}
+
+impl Api for SecProbeRefusing {
+    async fn fetch(&mut self, endpoint: Endpoint) -> Result<Reply, Failure> {
+        self.inner.fetch(endpoint).await
+    }
+
+    async fn account(&mut self, call: AccountCall<'_>) -> Result<Reply, Failure> {
+        match call {
+            AccountCall::WithdrawStart { .. } => {
+                self.inner.posted.push("withdraw_start");
+                sec_probe_over_wire(call, sec_probe_refusal_wire(self.code)).await
+            }
+            AccountCall::Deposit { .. } => {
+                self.inner.posted.push("deposit");
+                sec_probe_over_wire(call, sec_probe_refusal_wire(self.code)).await
+            }
+            other => self.inner.account(other).await,
+        }
+    }
+}
+
+// SECURITY PROBE (audit 16.12.2026): what the host sees after the exchange
+// plainly refuses a withdrawal start or a deposit with 400, and for how long
+// further withdrawal starts are answered without asking the exchange.
+#[tokio::test(start_paused = true)]
+async fn sec_probe_refused_withdrawal_blocks_for_ten_minutes() -> io::Result<()> {
+    let mut client = Client::new(SecProbeRefusing { inner: SignedFixture::default(), code: 400 });
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    let start = || Request::WithdrawStart { amount, totp: secret("123456") };
+    let name = |response: &Response| match response {
+        Response::Error { code, .. } => format!("Error {code:?}"),
+        Response::WithdrawalNotStarted { code } => format!("WithdrawalNotStarted {code:?}"),
+        Response::Withdrawal { .. } => "Withdrawal".to_string(),
+        Response::DepositAnswer { .. } => "DepositAnswer".to_string(),
+        _ => "other".to_string(),
+    };
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    let began = Instant::now();
+    let first = client.handle(start()).await;
+    println!("PROBE withdraw 400: first answer = {}; posts = {:?}", name(&first), client.api.inner.posted);
+    let posts = |client: &Client<SecProbeRefusing>| {
+        client.api.inner.posted.iter().filter(|p| **p == "withdraw_start").count()
+    };
+    for wait in [1u64, 300, 590] {
+        tokio::time::sleep_until(began + Duration::from_secs(wait)).await;
+        let again = client.handle(start()).await;
+        println!(
+            "PROBE withdraw 400: at +{}s answer = {}; withdraw_start posts so far = {}",
+            began.elapsed().as_secs(), name(&again), posts(&client)
+        );
+    }
+    tokio::time::sleep_until(began + Duration::from_secs(620)).await;
+    let later = client.handle(start()).await;
+    println!(
+        "PROBE withdraw 400: at +{}s answer = {}; withdraw_start posts so far = {}",
+        began.elapsed().as_secs(), name(&later), posts(&client)
+    );
+    let deposit = client
+        .handle(Request::Deposit { amount, slatepack: secret(TEST_SLATEPACK) })
+        .await;
+    println!("PROBE deposit 400: answer = {}", name(&deposit));
+    Ok(())
+}

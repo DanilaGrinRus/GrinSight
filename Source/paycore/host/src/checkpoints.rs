@@ -660,4 +660,50 @@ mod receipt_tests {
             assert!(import_reply(&changed, &files).is_err(), "{field}");
         }
     }
+
+    // SECURITY PROBE (audit 16.12.2026): report-13 A5 / report-03 A6 - which checkpoint inputs take
+    // a UNC path or a path with `..`. The only UNC host used is the loopback address of this machine.
+    #[cfg(windows)]
+    #[test]
+    fn sec_probe_checkpoint_paths_unc_and_parent_dir() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        std::fs::create_dir(dir.path().join("sub"))?;
+        let local = dir.path().join("point.gsz");
+        std::fs::write(&local, b"abc")?;
+        std::fs::write(dir.path().join("point.gsk51"), b"defg")?;
+        let dotted = dir.path().join("sub").join("..").join("point.gsz");
+        let cases: Vec<(&str, PathBuf)> = vec![
+            ("local_drive", local.clone()),
+            ("local_with_parent_dir", dotted),
+            ("unc_loopback", PathBuf::from(r"\\127.0.0.1\C$\Windows\win.ini")),
+            ("unc_loopback_forward_slashes", PathBuf::from("//127.0.0.1/C$/Windows/win.ini")),
+            ("verbatim_unc_loopback", PathBuf::from(r"\\?\UNC\127.0.0.1\C$\Windows\win.ini")),
+            ("device_namespace", PathBuf::from(r"\\.\C:\Windows\win.ini")),
+            ("unc_name_only_never_opened", PathBuf::from(r"\\server\share\point.gsz")),
+        ];
+        for (name, path) in &cases {
+            let import_gate = local_import_path(path);
+            // `selection` (host.preview_checkpoint, host.install_waypoint) opens the path: skip the one foreign name
+            let selected = if *name == "unc_name_only_never_opened" { "not run (would contact a foreign host)".to_string() } else {
+                let p = HostParams { file_path: Some(path.clone()), ..Default::default() };
+                match selection(&p) { Ok((file, _)) => format!("ACCEPTED {}", file.display()), Err(e) => format!("refused:{}", e.kind) }
+            };
+            // the export gate of host.export_checkpoint: lexical only, nothing is opened
+            let gsz = path.with_extension("gsz");
+            let export = HostParams { expected_height: Some(100), expected_kind: Some("gspair51".into()),
+                kernel_path: Some(gsz.with_extension("gsk51")), range_path: Some(gsz.with_extension("gsrpoint")), ..Default::default() };
+            let requested = match Receipt::requested(&export, &gsz) { Ok(kind) => format!("ACCEPTED {kind:?}"), Err(e) => format!("refused:{}", e.kind) };
+            println!("PROBE checkpoint_path case={name} is_absolute={} local_import_path(import_zerorisk gate)={import_gate} selection(preview/install)={selected} Receipt::requested(export)={requested}",
+                path.is_absolute());
+        }
+        // import_zerorisk itself with the two kinds of path
+        for (name, m3, m51) in [
+            ("local_with_parent_dir", dir.path().join("sub").join("..").join("point.gsz"), dir.path().join("point.gsk51")),
+            ("local_drive", local.clone(), dir.path().join("point.gsk51")),
+        ] {
+            let p = HostParams { file_path: Some(m3), kernel_path: Some(m51), expected_kind: Some("gspair51".into()), ..Default::default() };
+            println!("PROBE checkpoint_path import_request case={name} -> {}", match import_request(&p) { Ok(_) => "accepted".to_string(), Err(e) => format!("refused:{}", e.kind) });
+        }
+        Ok(())
+    }
 }

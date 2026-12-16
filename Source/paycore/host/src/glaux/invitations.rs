@@ -187,4 +187,38 @@ mod tests {
         assert_eq!(entries.iter().map(|entry| entry.expires).collect::<Vec<_>>(), [9, 100]);
         Ok(())
     }
+
+    // SECURITY PROBE (audit 16.12.2026): report-13 A8 - an invitation journal that cannot be read.
+    #[test]
+    fn sec_probe_unreadable_invitation_journal_stops_new_invitations() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = [4; 32];
+        let endpoint = SocketAddr::from(([127, 0, 0, 1], 8000));
+        let mut issued = Issued::new(dir.path(), &root)?;
+        println!("PROBE invitations healthy add={:?}", issued.add(dir.path(), "first card", (Some(endpoint), None), 10, 1000, None));
+        let file = dir.path().join(FILE);
+        let good = std::fs::read(&file)?;
+        let mut flipped = good.clone();
+        if let Some(last) = flipped.last_mut() { *last ^= 1; }
+        for (name, bytes) in [("one_bit_flipped", flipped), ("truncated_to_10", good[..10].to_vec()), ("empty_file", Vec::new())] {
+            std::fs::write(&file, &bytes)?;
+            let mut results = Vec::new();
+            for _ in 0..2 {
+                let mut reopened = Issued::new(dir.path(), &root)?;
+                results.push(format!("journal_read={} list={} add={:?} latest_manual={:?}", reopened.journal.is_some(),
+                    reopened.list().map(|_| "ok").unwrap_or_else(|e| if e.is_empty() { "err" } else { "err" }),
+                    reopened.add(dir.path(), "new card", (Some(endpoint), None), 20, 2000, None),
+                    reopened.latest_manual(Some(endpoint), None, 30)));
+            }
+            println!("PROBE invitations damage={name} reopen_twice={results:?} damaged_file_left_in_place={}", std::fs::read(&file)? == bytes);
+        }
+        std::fs::write(&file, &good)?;
+        let mut restored = Issued::new(dir.path(), &root)?;
+        println!("PROBE invitations restored_by_hand add={:?}", restored.add(dir.path(), "new card", (Some(endpoint), None), 20, 2000, None));
+        // control: no file at all is an empty journal
+        let empty = tempfile::tempdir()?;
+        let mut fresh = Issued::new(empty.path(), &root)?;
+        println!("PROBE invitations missing_file add={:?}", fresh.add(empty.path(), "new card", (Some(endpoint), None), 20, 2000, None));
+        Ok(())
+    }
 }
