@@ -311,6 +311,28 @@ fn lengths_eof_and_digest_are_mandatory() -> io::Result<()> {
     Ok(())
 }
 
+// A4.13: a pair that was verified and then given up by the owner's own
+// switch, before it was applied, is not "recent" for the next request.
+// A pair that was applied or refused stays remembered.
+#[test]
+fn a_verified_pair_the_owner_gave_up_can_be_asked_for_again() -> io::Result<()> {
+    use crate::node::gszkr::Session;
+    let pair = VerifiedPair::verify_candidate(OLD_M3, OLD_M5, NOW)?;
+    let offer = Offer::new(&pair)?;
+    for (disk, forgotten) in [(false, true), (true, false)] {
+        let mut session = Session::default();
+        assert!(session.traffic.remember(&offer));
+        session.pending = Some((pair.clone(), disk));
+        session.halt();
+        assert_eq!(!session.traffic.recent(&offer), forgotten, "disk={disk}");
+    }
+    let mut session = Session::default();
+    assert!(session.traffic.remember(&offer));
+    session.halt();
+    assert!(session.traffic.recent(&offer), "nothing was pending: nothing is forgotten");
+    Ok(())
+}
+
 #[test]
 fn no_implicit_dial_or_unbounded_queue() -> io::Result<()> {
     let traffic = Traffic::default();

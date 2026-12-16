@@ -944,6 +944,32 @@ fn the_agreement_to_the_direct_way_for_one() -> TestResult {
     Ok(())
 }
 
+/// A4.13: a stem that went out directly while Tor was off, and that nobody
+/// handed back, is not left with no one once Tor is on again and the direct
+/// way is not agreed to: when the stem's time is up it is sent through Tor
+/// to be announced. Nothing more goes out directly.
+#[test]
+fn a_direct_stem_is_followed_up_through_tor_once_tor_is_back() -> TestResult {
+    let (_, live) = shared()?;
+    let (t0, peers) = (Instant::now(), peers());
+    let first = Source::spend_paid(41, FEE);
+    let mut outbox = Outbox::with_tor(false, true);
+    let (_, todo) = outbox.post(&bytes(&first)?, t0, Some(live), true);
+    let Some(Do::Send { key, .. }) = todo else { return Err(TestFailure::new("expected a queued send")) };
+    assert!(matches!(outbox.sent(&key, Err(Failed::tor("Tor is off")), t0, &peers), Some(Do::Stem { .. })));
+    assert!(outbox.tor_switched(false, t0, &peers).is_empty());
+    assert!(!outbox.direct());
+    let expired = t0.checked_add(STEM_FOR).unwrap_or(t0);
+    assert!(outbox.tend(expired - Duration::from_millis(1), &peers).is_empty(), "the stem's time is not up");
+    let due = outbox.tend(expired, &[]);
+    assert!(matches!(&due[..], [Do::Send { key: again, fluff: true, .. }] if *again == key), "{due:?}");
+    assert!(outbox.announced().is_empty());
+    assert!(outbox.tend(expired, &peers).is_empty(), "the try is under way");
+    assert!(outbox.sent(&key, Ok(()), expired, &peers).is_none());
+    assert!(outbox.announced().is_empty());
+    Ok(())
+}
+
 /// K193: the owner's Tor switch, turned while transactions are kept track
 /// of. Off: what a try through Tor has failed for goes over the program's
 /// own connections at once, what a try is under way for goes when that
@@ -985,19 +1011,24 @@ fn the_tor_switch_turned_while_transactions_wait() -> TestResult {
     assert!(matches!(&due[..], [Do::Send { key, .. }] if *key == c), "only the one that has not gone out: {due:?}");
 
     // Old direct routing describes what went out while Tor was off.
-    // An automatic follow-up needs current permission to go directly.
+    // An automatic follow-up needs current permission to go directly:
+    // without it the two stems whose time is up go through Tor.
     let expired = t0.checked_add(STEM_FOR).unwrap_or(t0);
-    assert!(outbox.tend(expired, &peers).is_empty(), "Tor is on and neither has direct permission");
+    let due = outbox.tend(expired, &peers);
+    assert!(
+        matches!(&due[..], [Do::Send { key: x, fluff: true, .. }, Do::Send { key: y, fluff: true, .. }] if *x == a && *y == b),
+        "Tor is on and neither has direct permission: {due:?}"
+    );
     assert!(outbox.announced().is_empty());
     assert!(matches!(outbox.agree_direct(&bytes(&first)?, expired, &peers), (true, None)));
-    let due = outbox.tend(expired, &peers);
-    assert!(matches!(&due[..], [Do::Announce { tx, .. }] if tx.hash() == first.hash()));
+    let todo = outbox.sent(&a, fail(), expired, &peers);
+    assert!(matches!(&todo, Some(Do::Announce { tx, .. }) if tx.hash() == first.hash()), "{todo:?}");
 
     // While Tor is off both can go out. Turning it on afterwards also
     // withdraws the entries from which the node answers direct requests.
     assert!(outbox.tor_switched(true, expired, &peers).is_empty());
-    let due = outbox.tend(expired, &peers);
-    assert!(matches!(&due[..], [Do::Announce { tx, .. }] if tx.hash() == second.hash()));
+    let todo = outbox.sent(&b, fail(), expired, &peers);
+    assert!(matches!(&todo, Some(Do::Announce { tx, .. }) if tx.hash() == second.hash()), "{todo:?}");
     assert_eq!(outbox.announced().len(), 2);
     assert!(outbox.tor_switched(false, expired, &peers).is_empty());
     let visible: Vec<_> = outbox.announced().iter().map(|(_, tx)| tx.hash()).collect();

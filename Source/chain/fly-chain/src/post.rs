@@ -387,7 +387,8 @@ impl Outbox {
     /// has not gone out yet is tried through Tor again, and the direct way
     /// is open only where the owner agreed to it - for everything, or for
     /// one transaction (K192). A transaction that went out directly is not
-    /// taken back.
+    /// taken back; a direct stem whose time is up without the direct way
+    /// being agreed to is sent through Tor to be announced.
     pub fn tor_switched(&mut self, off: bool, now: Instant, peers: &[SocketAddr]) -> Vec<Do> {
         self.tor_off = off;
         if !off {
@@ -669,7 +670,17 @@ impl Outbox {
             }
             // Keep the history of a stem sent while Tor was off, but
             // require current permission for another direct transmission.
-            if !(direct || sent.direct) || peers.is_empty() {
+            if !(direct || sent.direct) {
+                // Tor is on again and the direct way is closed: a stem nobody
+                // handed back is not left with no one, it is sent through
+                // Tor to be announced.
+                if matches!(sent.stage, Stage::Stem { at } if now.saturating_duration_since(at) >= STEM_FOR) {
+                    sent.stage = Stage::Open { at: now, asked: None };
+                    due.push(sent.through_tor(true));
+                }
+                continue;
+            }
+            if peers.is_empty() {
                 continue;
             }
             match sent.stage {

@@ -139,6 +139,13 @@ impl Traffic {
     pub(in crate::node::gszkr) fn remember(&self, offer: &Offer) -> bool {
         !self.seen(offer, true)
     }
+
+    // Only for a verified pair the owner's own switch gave up before it was
+    // applied: asking for it again is not a repeat forced from outside.
+    pub(in crate::node::gszkr) fn forget(&self, offer: &Offer) {
+        let mut recent = self.0.recent.lock().unwrap_or_else(|e| e.into_inner());
+        recent.retain(|(_, old)| old.m3 != offer.m3 || old.m5 != offer.m5);
+    }
 }
 
 fn timeout() -> io::Error {
@@ -268,6 +275,35 @@ fn session_quota_never_starts_a_truncated_reply() -> io::Result<()> {
     assert_eq!(traffic.sent(), 1024);
     assert!(traffic.allow_reply(1).is_err());
     Ok(())
+}
+
+// A4.12: once the session quota cannot carry the pair any more, the
+// listener ends and the panel stops showing the pair as given out.
+#[cfg(test)]
+#[test]
+fn a_listener_that_cannot_give_the_pair_out_any_more_ends() -> io::Result<()> {
+    use crate::node::zerorisk::{VerifiedPair, OLD_M3, OLD_M5};
+    let pair = VerifiedPair::verify_candidate(OLD_M3, OLD_M5, 2_000_000_000)?;
+    let traffic = Traffic::default();
+    // room for the catalog and for either file, not for both
+    let (m3, m5) = pair.export_bytes();
+    let room = u64::try_from(m3.len().max(m5.len())).map_err(io::Error::other)?.saturating_add(1024);
+    traffic.0.upload_budget_used.store(UPLOAD_LIMIT.saturating_sub(room), Ordering::Relaxed);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let stop = AtomicBool::new(false);
+    thread::scope(|scope| {
+        let worker = scope.spawn(|| super::serve(listener, &pair, &stop, &traffic));
+        let began = Instant::now();
+        while !worker.is_finished() && began.elapsed() < Duration::from_secs(2) {
+            thread::sleep(Duration::from_millis(20));
+        }
+        let ended = worker.is_finished();
+        stop.store(true, Ordering::Release);
+        let result = worker.join().map_err(|_| io::Error::other("listener panicked"))?;
+        assert!(ended, "the listener went on with a quota that cannot carry the pair");
+        assert!(result.is_err());
+        Ok(())
+    })
 }
 
 impl Read for Channel<'_> {
