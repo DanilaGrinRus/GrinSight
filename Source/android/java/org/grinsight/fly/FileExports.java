@@ -63,7 +63,21 @@ final class FileExports {
     private Uri captureUri;
     private int request;
     // One private slot per app. Only the main looper changes its owner.
-    // A Downloads worker survives recreation; a picker's snapshot does not.
+    // Documents are cancelled on recreation. Only an active camera gets
+    // handed to the new activity, without retaining an activity or bytes.
+    private static final class Camera {
+        final int request;
+        final Path folder;
+        final Uri uri;
+
+        Camera(int request, Path folder, Uri uri) {
+            this.request = request;
+            this.folder = folder;
+            this.uri = uri;
+        }
+    }
+    private static Camera detachedCamera;
+    private boolean savedCamera;
     private static int nextRequest = 4711;
     private static int activePicker;
     private static boolean writing;
@@ -89,7 +103,10 @@ final class FileExports {
     void save(Bundle state) {
         // Never put the bytes, a URI or the file name in saved instance state.
         state.putInt(NEXT, nextRequest);
-        if (pending != null && request == activePicker) state.putInt(PICKER, request);
+        if (pending != null && request == activePicker) {
+            state.putInt(PICKER, request);
+            savedCamera = captureUri != null;
+        }
         if (writing) state.putBoolean(DOWNLOAD, true);
     }
 
@@ -99,6 +116,23 @@ final class FileExports {
         if (firstWindow) PhotoSource.discardInterrupted(files.toPath());
         if (state != null) nextRequest = Math.max(nextRequest, state.getInt(NEXT));
         if (writing) return;
+        Camera camera = detachedCamera;
+        if (camera != null && activePicker == camera.request) {
+            detachedCamera = null;
+            if (state != null && state.getInt(PICKER) == camera.request
+                    && Files.exists(slot(CONTENT)) && !Files.exists(slot(RESULT))
+                    && Files.isDirectory(camera.folder, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                request = camera.request;
+                photoFolder = camera.folder;
+                captureUri = camera.uri;
+                pending = new byte[0];
+                return;
+            }
+            BoardPhotoCapture.end(activity, camera.uri);
+            activePicker = 0;
+            if (Files.exists(slot(CONTENT)) && !Files.exists(slot(RESULT))) finish("failed");
+            return;
+        }
         if (state == null) {
             if (activePicker != 0) return;
             discard(ASK);
@@ -122,6 +156,13 @@ final class FileExports {
 
     void destroy() {
         if (pending == null) return;
+        if (savedCamera && captureUri != null && request == activePicker && !activity.isFinishing()) {
+            detachedCamera = new Camera(request, photoFolder, captureUri);
+            pending = null;
+            captureUri = null;
+            photoFolder = null;
+            return;
+        }
         clearPhoto();
         Arrays.fill(pending, (byte) 0);
         pending = null;
@@ -247,6 +288,7 @@ final class FileExports {
     }
 
     private void choosePhoto(Path folder, boolean camera) {
+        savedCamera = false;
         if (!Files.isDirectory(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             finish("failed");
             return;

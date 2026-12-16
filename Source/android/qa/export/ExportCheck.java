@@ -30,7 +30,13 @@ public final class ExportCheck extends Instrumentation {
     private UiAutomation automation;
     private String stage = "start";
 
-    @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
+    private boolean cameraOnly;
+
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args);
+        cameraOnly = args != null && "1".equals(args.getString("camera"));
+        start();
+    }
 
     @Override public void onStart() {
         Bundle report = new Bundle();
@@ -44,6 +50,12 @@ public final class ExportCheck extends Instrumentation {
             ExportActivity first = (ExportActivity) startActivitySync(
                     new Intent(getTargetContext(), ExportActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitFor(() -> ExportActivity.front == first);
+            if (cameraOnly) {
+                checkCamera(first);
+                report.putString("export_check", "PASS camera recreate, stale result, grant revoked");
+                finish(Activity.RESULT_OK, report);
+                return;
+            }
             stage = "real DocumentsUI save";
             ask(first, "qa-" + UUID.randomUUID().toString().replace("-", "") + ".txt", "original");
             waitFor(() -> clickSave(automation.getRootInActiveWindow(), first.picker));
@@ -89,6 +101,34 @@ public final class ExportCheck extends Instrumentation {
             report.putString("export_check", "FAIL " + stage + " " + failure.getClass().getSimpleName());
             finish(Activity.RESULT_CANCELED, report);
         }
+    }
+
+    private void checkCamera(ExportActivity first) throws Exception {
+        stage = "camera picker";
+        String name = "adimg-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        Path folder = Files.createDirectory(files.resolve(name));
+        first.hold = true;
+        submit(name, "", "application/x-grinsight-camera");
+        waitFor(() -> first.request != 0);
+        int id = first.request;
+        Uri uri = first.document.getClipData().getItemAt(0).getUri();
+        require("image/jpeg".equals(resolver.getType(uri)));
+        stage = "recreate while awaiting camera";
+        runOnMainSync(first::recreate);
+        waitFor(() -> ExportActivity.front != null && ExportActivity.front != first);
+        ExportActivity second = ExportActivity.front;
+        require(!Files.exists(files.resolve("export-result")));
+        runOnMainSync(() -> first.onActivityResult(id, Activity.RESULT_CANCELED, null));
+        stage = "camera writes after recreation";
+        byte[] image = {(byte) 255, (byte) 216, (byte) 255, (byte) 217};
+        try (java.io.OutputStream stream = resolver.openOutputStream(uri)) {
+            stream.write(image);
+        }
+        runOnMainSync(() -> second.onActivityResult(id, Activity.RESULT_OK, null));
+        expect("photo");
+        require(java.util.Arrays.equals(image, Files.readAllBytes(folder.resolve("image"))));
+        require(resolver.getType(uri) == null);
+        runOnMainSync(second::finish);
     }
 
     private static boolean clickSave(AccessibilityNodeInfo node, String picker) {

@@ -29,7 +29,7 @@ def build(sdk, out):
             "-classpath", jar, "-d", obj, *java)
         classes = obj / "org/grinsight/fly"
         files = [f for f in classes.glob("*.class")
-                 if f.stem.split("$")[0] in {"FileExports", "LogDownload", "ExportWriter", "ExportActivity", "ExportCheck"}]
+                 if f.stem.split("$")[0] in {"BoardPhotoCapture", "PhotoSource", "FileExports", "LogDownload", "ExportWriter", "ExportActivity", "ExportCheck"}]
         run(tools / "d8.bat", "--release", "--min-api", "29", "--lib", jar, "--output", dex, *files)
         base, aligned = stage / "base.apk", stage / "aligned.apk"
         run(tools / "aapt2.exe", "link", "-o", base, "--manifest", here / "AndroidManifest.xml",
@@ -47,7 +47,7 @@ def build(sdk, out):
         run(tools / "apksigner.bat", "sign", "--ks", store, "--ks-pass", "env:QA_EXPORT_STORE_PASS",
             "--out", apk, aligned, env=env)
         run(tools / "apksigner.bat", "verify", apk)
-        for path in [apk, *(f for f in java if f.stem in {"FileExports", "LogDownload", "ExportWriter", "FlyActivity", "ExportActivity", "ExportCheck"})]:
+        for path in [apk, *(f for f in java if f.stem in {"BoardPhotoCapture", "PhotoSource", "FileExports", "LogDownload", "ExportWriter", "FlyActivity", "ExportActivity", "ExportCheck"})]:
             print(path.name, hashlib.sha256(path.read_bytes()).hexdigest())
 
 

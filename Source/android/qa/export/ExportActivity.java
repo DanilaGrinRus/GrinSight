@@ -49,6 +49,11 @@ public final class ExportActivity extends Activity {
     }
 
     @Override public void startActivityForResult(Intent intent, int id) {
+        if (hold && android.provider.MediaStore.ACTION_IMAGE_CAPTURE.equals(intent.getAction())) {
+            document = intent;
+            request = id;
+            return;
+        }
         if (Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction())
                 || Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction())) {
             selectingPair = Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction())
