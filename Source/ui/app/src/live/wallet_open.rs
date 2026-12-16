@@ -428,6 +428,8 @@ pub(super) fn new_password_minimum() -> &'static str {
 }
 
 pub(super) fn wipe_words(app: &App) {
+    // O74: words copied from the page leave the clipboard with them
+    app.invoke_clear_copied_words();
     app.set_words(model(Vec::new()));
     app.set_words_line(SharedString::new());
     with(|f| {
@@ -572,7 +574,11 @@ pub(super) fn wire_create(app: &App) {
             move |app, out| {
                 app.set_busy(false);
                 match out {
-                    Ok((words, password)) => show_backup(app, words, password),
+                    Ok((words, password)) if app.get_page() == 2 && app.get_create_step() == 0 => show_backup(app, words, password),
+                    // The page was closed meanwhile (Android took the screen
+                    // away): the words do not come to a page nobody asked for.
+                    // The wallet is made; its password shows them again.
+                    Ok(_) => app.set_has_profile(true),
                     Err(e) => app.set_flow_error(say(&e).into()),
                 }
             },
@@ -585,7 +591,8 @@ pub(super) fn wire_create(app: &App) {
         if app.get_page() != 2 || app.get_busy() { return; }
         if app.get_create_step() == 1 {
             app.set_flow_error(SharedString::new());
-            // the words leave the window with their page
+            // the words leave the window with their page, and the clipboard too (O74)
+            app.invoke_clear_copied_words();
             app.set_words_line(SharedString::new());
             app.set_create_step(2);
             return;

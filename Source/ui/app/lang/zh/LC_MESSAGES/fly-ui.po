@@ -7828,6 +7828,10 @@ msgstr "该通讯录文件含有消息密钥：要把它放入本钱包，请输
 msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
 msgstr "通讯录文件中的消息密钥现已在本钱包中。请不要再在另一台设备上使用它。"
 
+#. runtime
+msgid "The message key from the book has already replaced this wallet's message key. Contacts added: {}."
+msgstr "本钱包的消息密钥已被通讯录文件中的密钥替换。已添加联系人：{}。"
+
 msgid "The wallet is made"
 msgstr "钱包已创建"
 

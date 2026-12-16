@@ -7828,6 +7828,10 @@ msgstr "アドレス帳にメッセージ鍵が含まれています。このウ
 msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
 msgstr "アドレス帳のメッセージ鍵がこのウォレットに入りました。もう一方の端末では使わないでください。"
 
+#. runtime
+msgid "The message key from the book has already replaced this wallet's message key. Contacts added: {}."
+msgstr "このウォレットのメッセージ鍵は、すでにアドレス帳の鍵に置き換えられています。追加した連絡先：{}。"
+
 msgid "The wallet is made"
 msgstr "ウォレットを作成しました"
 

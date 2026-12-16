@@ -7828,6 +7828,10 @@ msgstr "주소록에 메시지 키가 들어 있습니다. 이 지갑에 넣으�
 msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
 msgstr "주소록의 메시지 키가 이제 이 지갑에 있습니다. 다른 기기에서는 더 이상 사용하지 마세요."
 
+#. runtime
+msgid "The message key from the book has already replaced this wallet's message key. Contacts added: {}."
+msgstr "이 지갑의 메시지 키는 이미 주소록의 키로 교체되었습니다. 추가된 연락처: {}."
+
 msgid "The wallet is made"
 msgstr "지갑이 만들어졌습니다"
 

@@ -7828,6 +7828,10 @@ msgstr "Le carnet contient une clé de messages : pour la mettre dans ce portefe
 msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
 msgstr "La clé de messages du carnet est maintenant dans ce portefeuille. Ne l’utilisez plus sur l’autre appareil."
 
+#. runtime
+msgid "The message key from the book has already replaced this wallet's message key. Contacts added: {}."
+msgstr "La clé de messages de ce portefeuille a déjà été remplacée par celle du carnet. Contacts ajoutés : {}."
+
 msgid "The wallet is made"
 msgstr "Le portefeuille est créé"
 

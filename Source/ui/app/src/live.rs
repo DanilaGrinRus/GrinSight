@@ -970,19 +970,60 @@ thread_local! {
 #[cfg(target_os = "android")]
 pub(super) fn suspend_android_window() {
     let Some(app) = ANDROID_WINDOW.with_borrow(|slot| slot.as_ref().and_then(|w| w.upgrade())) else { return };
-    if app.get_page() == 0 && !app.get_opening_loading() {
+    // O74: nothing the wallet copied stays on the clipboard behind a hidden window
+    app.invoke_clear_copied_words();
+    match suspend_action(app.get_page(), app.get_opening_loading(), app.get_busy(), app.get_opening_elapsed().is_empty()) {
+        Suspend::Nothing => {}
         // Do not let an unlock already queued on a worker open in the background.
-        if app.get_busy() && !app.get_opening_elapsed().is_empty() {
-            app.invoke_cancel_opening();
-        }
-        return;
+        Suspend::CancelOpening => app.invoke_cancel_opening(),
+        Suspend::CloseSetup => close_setup(&app),
+        Suspend::Leave => SUSPENDING.with(|flag| {
+            flag.set(true);
+            app.invoke_leave();
+            flag.set(false);
+        }),
     }
-    if !matches!(app.get_page(), 1 | 4 | 5) && !app.get_opening_loading() { return; }
-    SUSPENDING.with(|flag| {
-        flag.set(true);
-        app.invoke_leave();
-        flag.set(false);
-    });
+}
+
+/// What the loss of the screen does to the window (Android).
+#[cfg(any(target_os = "android", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Suspend {
+    /// The page of the password with nothing under way.
+    Nothing,
+    /// An unlock is queued: it must not open the wallet unseen.
+    CancelOpening,
+    /// Making or restoring a wallet: the page is closed, its words and
+    /// passwords are wiped.
+    CloseSetup,
+    /// Everything else: the whole session is let go and the wallet locked.
+    Leave,
+}
+
+/// Decides by the page alone, so that it can be checked off a device.
+#[cfg(any(target_os = "android", test))]
+fn suspend_action(page: i32, opening_loading: bool, busy: bool, opening_elapsed_empty: bool) -> Suspend {
+    if opening_loading {
+        return Suspend::Leave;
+    }
+    match page {
+        0 if busy && !opening_elapsed_empty => Suspend::CancelOpening,
+        0 => Suspend::Nothing,
+        2 | 3 => Suspend::CloseSetup,
+        _ => Suspend::Leave,
+    }
+}
+
+/// The pages of a new wallet and of restoring one, closed as «Back» closes
+/// them: the words, the password kept for them and what was typed are gone.
+/// A wallet already made keeps waiting for its words to be confirmed: its
+/// password shows them again (`host.profile.resume_backup`).
+#[cfg(any(target_os = "android", all(test, feature = "layout-audit")))]
+fn close_setup(app: &App) {
+    wallet_open::wipe_words(app);
+    app.set_flow_error(SharedString::new());
+    app.set_create_step(0);
+    app.set_page(0);
 }
 
 // Both capture and dispatch run on the UI thread. A queued callback holds
@@ -1017,6 +1058,8 @@ fn begin_lock(app: Option<&App>) -> Option<(u32, OpenMode)> {
 
 fn end_session(app: Option<&App>) {
     if let Some(app) = app {
+        // O74: words or a message key copied and still on the clipboard do not outlive the session
+        app.invoke_clear_copied_words();
         checkpoint::imports::interrupt(app);
     }
     crate::profile_settings::clear(app);

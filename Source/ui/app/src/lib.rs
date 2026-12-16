@@ -1754,7 +1754,7 @@ fn run_window(args: &Args) {
     let weak = app.as_weak();
     app.window().on_close_requested(move || {
         if let Some(app) = weak.upgrade() {
-            app.global::<crate::ui::ReleaseNews>().invoke_update_cancel();
+            main_window_closing(&app);
         }
         // O70: the conversations in windows of their own go with the main one
         live::apart::close_all();
@@ -1772,6 +1772,8 @@ fn run_window(args: &Args) {
         #[cfg(windows)]
         alt_codes::start();
         let result = slint::run_event_loop();
+        // O74: however the program ends, what it copied does not stay behind
+        app.invoke_clear_copied_words();
         app.hide()?;
         result
     });
@@ -1780,6 +1782,13 @@ fn run_window(args: &Args) {
         run.failed();
         std::process::exit(1);
     }
+}
+
+/// What the main window lets go of when it is closed.
+pub(crate) fn main_window_closing(app: &ui::App) {
+    app.global::<crate::ui::ReleaseNews>().invoke_update_cancel();
+    // O74: words or a message key copied and still on the clipboard do not outlive the window
+    app.invoke_clear_copied_words();
 }
 
 /// How long the program may go on after its window is closed (O56).

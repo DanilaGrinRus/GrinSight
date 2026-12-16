@@ -290,6 +290,18 @@ fn prepare_contacts(
     Ok(status)
 }
 
+/// Why an import stopped, and, when the wallet's message key was replaced
+/// before it stopped, that it was and how many contacts came in.
+fn after_key(replaced: bool, why: String, added: usize) -> String {
+    if !replaced {
+        return why;
+    }
+    format!("{why} {}", fill(
+        tr("The message key from the book has already replaced this wallet's message key. Contacts added: {}.",
+            "Ключ сообщений этого кошелька уже заменён ключом из книги. Контактов добавлено: {}."),
+        &[&added.to_string()]))
+}
+
 fn fail(app: &App, why: String) {
     app.set_contact_book_busy(false);
     app.set_contact_book_good(false);
@@ -483,12 +495,16 @@ pub(super) fn wire(app: &App) {
             let open = Zeroizing::new(open?);
             let mut book = read_for_import(&open, testnet, import_settings)?;
             drop(open);
+            // Set once the wallet has put the key of the book in place of its
+            // own: a failure after that must say so.
+            let replaced = std::cell::Cell::new(false);
             let key_came = prepare_contacts(&mut book, sealed, !wallet_password.is_empty(), |key| match key {
-                Some(nsec) => client.call_secrets("host.identity.import", json!({}), &[("password", &wallet_password), ("nsec", nsec)], SLOW),
+                Some(nsec) => client.call_secrets("host.identity.import", json!({}), &[("password", &wallet_password), ("nsec", nsec)], SLOW)
+                    .inspect(|_| replaced.set(true)),
                 None => client.call("paycore.identity.get", json!({}), QUICK),
             });
             wallet_password.zeroize();
-            let key_came = key_came?;
+            let key_came = key_came.map_err(|why| after_key(replaced.get(), why, 0))?;
             let (mut added, mut had) = (0usize, 0usize);
             for (index, mut params) in book.cards.into_iter().enumerate() {
                 if let Some(fields) = params.as_object_mut() {
@@ -499,7 +515,8 @@ pub(super) fn wire(app: &App) {
                 }
                 let result = client.call("paycore.contacts.add", params, QUICK).map_err(|e| fill(
                     tr("Contact {} of the list: {} Added before it: {}", "Контакт {} из списка: {} Добавлено до него: {}"),
-                    &[&index.saturating_add(1).to_string(), &say(&e), &added.to_string()]))?;
+                    &[&index.saturating_add(1).to_string(), &say(&e), &added.to_string()]))
+                    .map_err(|why| after_key(replaced.get(), why, added))?;
                 if result.get("added") == Some(&Value::Bool(true)) { added = added.saturating_add(1); } else { had = had.saturating_add(1); }
             }
             // the conversations: by contact, to the contacts the wallet has now
@@ -518,7 +535,7 @@ pub(super) fn wire(app: &App) {
             for (npub, items) in &by_contact {
                 let Some((_, key)) = nostr_public_key(npub) else { continue };
                 let count = archive(&hex(&key), items, |params| client.call("paycore.messages.archive", params, SLOW))
-                    .map_err(|e| book_words(&e))?;
+                    .map_err(|e| after_key(replaced.get(), book_words(&e), added))?;
                 messages = messages.saturating_add(count);
             }
             Ok((added, had, messages, key_came, std::mem::take(&mut book.settings)))

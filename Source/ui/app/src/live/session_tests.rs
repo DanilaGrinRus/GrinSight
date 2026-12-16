@@ -68,10 +68,37 @@ fn old_answer_cannot_update_a_reopened_window() {
     assert!(shown.load(Ordering::SeqCst));
 }
 
-// SECURITY PROBE (audit 16.12.2026): probes of the window that need the
-// inside of `live`: a stage with every window on a surface of its own, a
-// clipboard, a queue standing in for the event loop, and a fake wallet
-// process on two pipes. They print what happens; they repair nothing.
+// Audit 16.12.2026, report-23 A1: what the loss of the screen does on Android,
+// page by page. The pages with words are never left as they are.
+#[test]
+fn the_pause_leaves_no_page_with_words_open() {
+    // (page, a wallet opening, busy, no opening shown) -> what is done
+    assert_eq!(suspend_action(0, false, false, true), Suspend::Nothing);
+    assert_eq!(suspend_action(0, false, true, true), Suspend::Nothing);
+    assert_eq!(suspend_action(0, false, true, false), Suspend::CancelOpening);
+    assert_eq!(suspend_action(0, true, true, false), Suspend::Leave);
+    for busy in [false, true] {
+        for elapsed_empty in [false, true] {
+            for page in [2, 3] {
+                assert_eq!(suspend_action(page, false, busy, elapsed_empty), Suspend::CloseSetup, "page {page}");
+                assert_eq!(suspend_action(page, true, busy, elapsed_empty), Suspend::Leave, "page {page}");
+            }
+            for page in [1, 4, 5] {
+                for loading in [false, true] {
+                    assert_eq!(suspend_action(page, loading, busy, elapsed_empty), Suspend::Leave, "page {page}");
+                }
+            }
+        }
+    }
+    // a page this function does not know is closed the strict way
+    assert_eq!(suspend_action(6, false, false, true), Suspend::Leave);
+}
+
+// SECURITY PROBE (audit 16.12.2026): tests and probes of the window that
+// need the inside of `live`: a stage with every window on a surface of its
+// own, a clipboard, a queue standing in for the event loop, and a fake wallet
+// process on two pipes. The `sec_probe_*` ones print what happens and repair
+// nothing; the others assert what the audit's fixes must keep.
 #[cfg(feature = "layout-audit")]
 mod sec_probe {
     use super::*;
@@ -299,33 +326,18 @@ mod sec_probe {
         log.lock().map(|l| l.iter().filter(|line| line.contains(part)).cloned().collect()).unwrap_or_default()
     }
 
-    /// What `suspend_android_window` (live.rs:932-947) decides, line for
-    /// line. The function itself exists on Android only.
-    fn suspend_decision(app: &App) -> &'static str {
-        if app.get_page() == 0 && !app.get_opening_loading() {
-            if app.get_busy() && !app.get_opening_elapsed().is_empty() {
-                return "page 0: only cancel_opening()";
-            }
-            return "page 0: returns, nothing done";
-        }
-        if !matches!(app.get_page(), 1 | 4 | 5) && !app.get_opening_loading() {
-            return "RETURNS: leave() is not called, nothing is closed";
-        }
-        "calls leave(): the wallet is locked"
-    }
-
-    // SECURITY PROBE (audit 16.12.2026), report-23 A1: which pages with the
-    // wallet's words does the Android pause leave open. The pause function is
-    // compiled for Android only, so its decision is repeated here line for
-    // line against the real pages; the words are put on the page by the
-    // product's own `show_backup`.
+    // Audit 16.12.2026, report-23 A1: when Android takes the screen away,
+    // the pages that hold the words of a new wallet (2) and the words typed
+    // to restore one (3) are closed and what they held is wiped. The pause
+    // function itself is compiled for Android only; what it decides
+    // (`suspend_action`) and what it does to these pages (`close_setup`) are
+    // the product's own and run here. Not run on a device.
     #[test]
-    fn sec_probe_android_pause_and_the_pages_with_words() -> Res {
-        // one process a probe: a platform with an event-loop queue is set once per process
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::sec_probe_android_pause_and_the_pages_with_words")? {
+    fn the_pause_closes_the_pages_with_words() -> Res {
+        // one process a test: a platform with an event-loop queue is set once per process
+        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::the_pause_closes_the_pages_with_words")? {
             return Ok(());
         }
-        let out = Out::new("probe-ui-pause.txt")?;
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -334,71 +346,95 @@ mod sec_probe {
         wallet_open::wire_create(&app);
         app.show()?;
         let source = include_str!("../live.rs");
-        say!(out, 
-            "PROBE pause: live.rs has the line `if !matches!(app.get_page(), 1 | 4 | 5) && !app.get_opening_loading() {{ return; }}`: {}; the function is compiled here: {}",
-            source.contains("if !matches!(app.get_page(), 1 | 4 | 5) && !app.get_opening_loading() { return; }"),
-            cfg!(target_os = "android")
-        );
+        assert!(source.contains("match suspend_action(app.get_page(), app.get_opening_loading(), app.get_busy(), app.get_opening_elapsed().is_empty()) {"));
+        assert!(source.contains("Suspend::CloseSetup => close_setup(&app),"));
+        let decide = |app: &App| suspend_action(app.get_page(), app.get_opening_loading(), app.get_busy(), app.get_opening_elapsed().is_empty());
         let words = words();
         let on_screen = |app: &App| words.iter().filter(|w| drawn(app, w) > 0).count();
+        let kept = || with(|f| (f.phrase.len(), f.backup_password.len(), f.ask));
 
+        // the form of the password of a new wallet
         app.invoke_go_create();
         stage.paint(360, 1600);
-        say!(out, 
-            "PROBE pause: new wallet, the form of its password: page={} step={} secret-on-screen={} -> {}",
-            app.get_page(), app.get_create_step(), app.get_secret_on_screen(), suspend_decision(&app)
-        );
+        assert_eq!((app.get_page(), app.get_create_step()), (2, 0));
+        assert_eq!(decide(&app), Suspend::CloseSetup);
+        close_setup(&app);
+        assert_eq!(app.get_page(), 0);
 
-        wallet_open::show_backup(&app, Zeroizing::new(words.join(" ")), Zeroizing::new("probe-password".to_owned()));
+        // the words of a new wallet, shown
+        wallet_open::show_backup(&app, Zeroizing::new(words.join(" ")), Zeroizing::new("fixture-password".to_owned()));
         stage.paint(360, 1600);
-        let before = on_screen(&app);
-        let decision = suspend_decision(&app);
-        // the pause would run here; by its own lines it returns
+        assert_eq!((app.get_page(), app.get_create_step(), on_screen(&app)), (2, 1, 24));
+        assert_eq!(decide(&app), Suspend::CloseSetup);
+        close_setup(&app);
         stage.paint(360, 1600);
-        let (phrase, password) = with(|f| (f.phrase.len(), f.backup_password.len()));
-        say!(out, 
-            "PROBE pause: the words of a new wallet: page={} step={} words drawn before the pause={before} of 24 -> {decision}",
-            app.get_page(), app.get_create_step()
-        );
-        say!(out, 
-            "PROBE pause: after it: page={} words in the window's model={} words-line chars={} words drawn={} of 24; kept by the program: the phrase {} chars, the wallet password {} chars; secret-on-screen={}",
-            app.get_page(), slint::Model::row_count(&app.get_words()), app.get_words_line().len(), on_screen(&app), phrase, password, app.get_secret_on_screen()
-        );
+        assert_eq!(app.get_page(), 0);
+        assert_eq!((slint::Model::row_count(&app.get_words()), app.get_words_line().len(), on_screen(&app)), (0, 0, 0));
+        assert_eq!(kept(), (0, 0, [0; 3]));
+        assert!(app.get_has_profile(), "the wallet is there: its password shows the words again");
 
-        app.invoke_back_to_login();
+        // the three questions about the words
+        wallet_open::show_backup(&app, Zeroizing::new(words.join(" ")), Zeroizing::new("fixture-password".to_owned()));
+        app.invoke_check(SharedString::new(), SharedString::new(), SharedString::new());
+        assert_eq!((app.get_page(), app.get_create_step()), (2, 2));
+        assert_eq!(decide(&app), Suspend::CloseSetup);
+        close_setup(&app);
+        assert_eq!(app.get_page(), 0);
+        assert_eq!((slint::Model::row_count(&app.get_words()), kept()), (0, (0, 0, [0; 3])));
+
+        // restoring from the words: the page and what was typed on it go
         app.invoke_go_restore();
         stage.paint(360, 1600);
-        say!(out, 
-            "PROBE pause: restoring from the words: page={} secret-on-screen={} -> {}",
-            app.get_page(), app.get_secret_on_screen(), suspend_decision(&app)
-        );
-        for (page, sheet, what) in [
-            (1, 8, "the sheet of the words"),
-            (1, 25, "the sheet of the message key (nsec)"),
-            (1, 26, "the sheet that takes a message key"),
-            (1, 7, "the security sheet (asks the password for the words)"),
-            (4, 8, "the sheet of the words over a conversation"),
-            (5, 8, "the sheet of the words over all payments"),
-        ] {
+        assert_eq!(app.get_page(), 3);
+        let restore_page = |app: &App| ElementHandle::find_by_element_id(app, "RestorePage::restore-title").count();
+        assert_eq!(restore_page(&app), 1);
+        assert_eq!(decide(&app), Suspend::CloseSetup);
+        close_setup(&app);
+        stage.paint(360, 1600);
+        assert_eq!(app.get_page(), 0);
+        assert_eq!(restore_page(&app), 0, "the page is gone, and with it the words and passwords typed on it");
+
+        // the wallet is still being made when the screen goes: its words do
+        // not come to the closed page; the password asks for them again
+        let (client, log) = fake_host(|_, method, _| match method {
+            "host.profile.create" => (Duration::from_millis(400), Ok(json!({ "mnemonic": (1..=24).map(|n| format!("probeword{n:02}")).collect::<Vec<_>>().join(" ") }))),
+            _ => (Duration::ZERO, Err((-32601, "method_not_found"))),
+        })?;
+        with(|f| f.client = Some(client.clone()));
+        app.set_has_profile(false);
+        app.invoke_go_create();
+        app.invoke_make("fixture-password".into(), "fixture-password".into(), false);
+        assert!(app.get_busy());
+        assert_eq!(decide(&app), Suspend::CloseSetup);
+        close_setup(&app);
+        assert_eq!(app.get_page(), 0);
+        assert!(stage.pump_until(Duration::from_secs(20), || !app.get_busy()));
+        stage.paint(360, 1600);
+        assert_eq!(of(&log, "host.profile.create").len(), 1);
+        assert_eq!((app.get_page(), slint::Model::row_count(&app.get_words()), app.get_words_line().len(), on_screen(&app)), (0, 0, 0, 0));
+        assert_eq!(kept(), (0, 0, [0; 3]));
+        assert!(app.get_has_profile());
+        with(|f| f.client = None);
+
+        // the sheets with the words and the keys are on the pages that lock
+        for (page, sheet) in [(1, 8), (1, 25), (1, 26), (1, 7), (4, 8), (5, 8)] {
             app.set_page(page);
             app.set_sheet(sheet);
-            say!(out, "PROBE pause: {what}: page={page} sheet={sheet} secret-on-screen={} -> {}", app.get_secret_on_screen(), suspend_decision(&app));
+            assert_eq!(decide(&app), Suspend::Leave, "page {page} sheet {sheet}");
         }
-        say!(out, "PROBE pause: the small window of a new wallet is offered on this system: {} (on Android: false, new_wallet.rs `offered`)", new_wallet::offered());
         app.hide()?;
         Ok(())
     }
 
-    // SECURITY PROBE (audit 16.12.2026), report-28 A2: the words copied to
-    // the clipboard, and what empties it: closing the sheet, the steps of the
-    // main window's close handler (lib.rs:1755-1763, without the timed exit),
-    // the end of the session, the small window of a new wallet.
+    // Audit 16.12.2026, report-28 A2: the words (or the message key) the
+    // wallet put on the clipboard leave it when what showed them closes: the
+    // sheet, the page or the small window of a new wallet, the session, the
+    // main window. What the owner copied meanwhile is never touched.
     #[test]
-    fn sec_probe_copied_words_and_what_empties_the_clipboard() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::sec_probe_copied_words_and_what_empties_the_clipboard")? {
+    fn copied_words_leave_the_clipboard_with_what_showed_them() -> Res {
+        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::copied_words_leave_the_clipboard_with_what_showed_them")? {
             return Ok(());
         }
-        let out = Out::new("probe-ui-clipboard.txt")?;
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -406,71 +442,102 @@ mod sec_probe {
         app.set_live(true);
         more::wire_more(&app);
         new_wallet::wire(&app);
+        wallet_open::wire_create(&app);
         app.show()?;
         let words = words();
         let line = words.join(" ");
-        let held = |stage: &Stage| {
-            let clip = stage.clip();
-            if clip == line { "THE 24 WORDS".to_owned() } else { format!("{clip:?}") }
-        };
-        let copy = |stage: &Stage| {
+        const EMPTIED: &str = " ";
+        let copy = |stage: &Stage, sheet: i32, secret: &str| {
             *stage.clipboard.borrow_mut() = String::new();
             app.set_sheet(0);
             stage.paint(1100, 760);
             app.set_page(1);
             app.set_words(shared(&words));
-            app.set_words_line(line.as_str().into());
-            app.set_sheet(8);
+            app.set_words_line(secret.into());
+            app.set_sheet(sheet);
             stage.paint(1100, 760);
-            press(&app, "Copy the words")
+            let pressed = press(&app, if sheet == 25 { "Copy the key" } else { "Copy the words" });
+            assert!(pressed, "the button that copies, sheet {sheet}");
+            assert_eq!(stage.clip(), secret, "copied, sheet {sheet}");
         };
 
-        say!(out, "PROBE clipboard: «Copy the words» pressed on the sheet of the words: {}; clipboard = {}", copy(&stage), held(&stage));
-        let closed = press(&app, "Close");
+        // the sheet of the words, closed by its button
+        copy(&stage, 8, &line);
+        assert!(press(&app, "Close"));
         stage.paint(1100, 760);
-        say!(out, 
-            "PROBE clipboard: sheet closed by its button ({closed}): sheet={} words-line empty={} ; clipboard = {}",
-            app.get_sheet(), app.get_words_line().is_empty(), held(&stage)
-        );
+        assert_eq!(app.get_sheet(), 0);
+        assert_eq!(stage.clip(), EMPTIED, "the sheet of the words closed");
 
-        say!(out, "PROBE clipboard: copied again: {}; clipboard = {}", copy(&stage), held(&stage));
-        // the close handler of the main window, lib.rs:1755-1763
-        app.global::<crate::ui::ReleaseNews>().invoke_update_cancel();
-        apart::close_all();
-        // end_within(CLOSE_GRACE) is left out: it ends the process in 12 s
-        say!(out, "PROBE clipboard: after the steps of the close handler (update_cancel, apart::close_all): clipboard = {}", held(&stage));
-        app.hide()?;
-        // what `Drop for Live` does when the event loop has ended
-        connection::leave(None);
-        end_session(None);
-        say!(out, "PROBE clipboard: after hide() and the steps of Drop for Live (connection::leave, end_session(None)): clipboard = {}", held(&stage));
+        // the sheet of the message key (nsec) uses the same clipboard
+        let key = "nsec1fixturefixturefixturefixture";
+        copy(&stage, 25, key);
+        assert!(press(&app, "Close"));
+        stage.paint(1100, 760);
+        assert_eq!(stage.clip(), EMPTIED, "the sheet of the message key closed");
 
-        app.show()?;
-        say!(out, "PROBE clipboard: window shown again, copied again: {}; clipboard = {}", copy(&stage), held(&stage));
+        // what the owner copied after the words stays
+        copy(&stage, 8, &line);
+        *stage.clipboard.borrow_mut() = "the owner's own text".into();
+        assert!(press(&app, "Close"));
+        stage.paint(1100, 760);
+        assert_eq!(stage.clip(), "the owner's own text");
+        crate::main_window_closing(&app);
         end_session(Some(&app));
-        stage.paint(1100, 760);
-        say!(out, "PROBE clipboard: after end_session(Some(app)) alone: clipboard = {}", held(&stage));
+        assert_eq!(stage.clip(), "the owner's own text");
 
+        // the main window closes with the sheet still open
+        copy(&stage, 8, &line);
+        crate::main_window_closing(&app);
+        assert_eq!(stage.clip(), EMPTIED, "the main window closed");
+
+        // the session ends (lock, another wallet, restart)
+        copy(&stage, 8, &line);
+        end_session(Some(&app));
+        assert_eq!(stage.clip(), EMPTIED, "the session ended");
+
+        // the small window of a new wallet: «I wrote them down», and closing it
         app.set_sheet(0);
         app.set_words(model(Vec::new()));
         app.set_words_line(SharedString::new());
-        *stage.clipboard.borrow_mut() = String::new();
-        new_wallet::open(&app);
         let new = app.global::<crate::ui::NewWallet>();
-        new.set_line(line.as_str().into());
-        new.set_words(shared(&words));
-        new.set_step(1);
+        let offer = |stage: &Stage| {
+            *stage.clipboard.borrow_mut() = String::new();
+            new_wallet::open(&app);
+            new.set_line(line.as_str().into());
+            new.set_words(shared(&words));
+            new.set_step(1);
+            stage.paint(1100, 760);
+            assert!(press(&app, "Copy the words"));
+            assert_eq!(stage.clip(), line);
+        };
+        offer(&stage);
+        assert!(press(&app, "I wrote them down"));
         stage.paint(1100, 760);
-        say!(out, "PROBE clipboard: small window of a new wallet, «Copy the words» pressed: {}; clipboard = {}", press(&app, "Copy the words"), held(&stage));
-        let written = press(&app, "I wrote them down");
-        stage.paint(1100, 760);
-        say!(out, "PROBE clipboard: «I wrote them down» ({written}), step={}: clipboard = {}", new.get_step(), held(&stage));
+        assert_eq!(new.get_step(), 2);
+        assert_eq!(stage.clip(), EMPTIED, "the words left the small window");
+        offer(&stage);
         new_wallet::close(&app);
         stage.paint(1100, 760);
-        say!(out, "PROBE clipboard: the small window closed (new_wallet::close), open={}: clipboard = {}", new.get_open(), held(&stage));
+        assert!(!new.get_open());
+        assert_eq!(stage.clip(), EMPTIED, "the small window closed");
 
-        app.invoke_clear_copied_words();
-        say!(out, "PROBE clipboard: control, clear-copied-words called by hand: clipboard = {}", held(&stage));
+        // the page of a new wallet: the words leave it for the three questions, or by «Back»
+        let page = |stage: &Stage| {
+            *stage.clipboard.borrow_mut() = String::new();
+            wallet_open::show_backup(&app, Zeroizing::new(line.clone()), Zeroizing::new("fixture-password".to_owned()));
+            stage.paint(1100, 760);
+            assert_eq!((app.get_page(), app.get_create_step()), (2, 1));
+            app.invoke_copy_words();
+            assert_eq!(stage.clip(), line);
+        };
+        page(&stage);
+        app.invoke_check(SharedString::new(), SharedString::new(), SharedString::new());
+        assert_eq!(app.get_create_step(), 2);
+        assert_eq!(stage.clip(), EMPTIED, "the words left the page");
+        page(&stage);
+        app.invoke_back_to_login();
+        assert_eq!(app.get_page(), 0);
+        assert_eq!(stage.clip(), EMPTIED, "the page of the words closed");
         app.hide()?;
         Ok(())
     }
@@ -569,18 +636,16 @@ mod sec_probe {
         Ok(())
     }
 
-    // SECURITY PROBE (audit 16.12.2026), report-23 A2: a sealed book with a
-    // message key and contacts, brought in with the wallet's password; the
-    // wallet process refuses the second contact. What the process was asked,
-    // in order, and what the window says. Second case: a card marked `self`
-    // that is not the owner's, and 500 more.
+    // Audit 16.12.2026, report-23 A2: a sealed book with a message key and
+    // contacts, brought in with the wallet's password. The key is put in
+    // place before the contacts; when the import fails after that, the window
+    // says that the key is already replaced and how many contacts came in.
     #[test]
-    fn sec_probe_book_import_replaces_the_key_before_the_contacts() -> Res {
-        // one process a probe: a platform with an event-loop queue is set once per process
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::sec_probe_book_import_replaces_the_key_before_the_contacts")? {
+    fn a_failed_book_import_says_that_the_message_key_is_already_replaced() -> Res {
+        // one process a test: a platform with an event-loop queue is set once per process
+        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_failed_book_import_says_that_the_message_key_is_already_replaced")? {
             return Ok(());
         }
-        let out = Out::new("probe-ui-book.txt")?;
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -590,15 +655,18 @@ mod sec_probe {
         let mine = card("Owner", KEY)?;
         let friend = card("Friend", OTHER)?;
         let third = card("Third", THIRD)?;
+        const REPLACED: &str = "The message key from the book has already replaced this wallet's message key.";
+        // (the book, whether it carries a key, contacts added before the failure)
         let cases = [
-            ("the second contact is refused", format!("grinsight-book 1\nkey nsec1fixture\nself {mine}\n{friend}\n{third}\n")),
-            ("a foreign card marked self and 500 more", format!("grinsight-book 1\nkey nsec1fixture\nself {friend}\n{}", format!("{third}\n").repeat(500))),
+            ("the second contact is refused", format!("grinsight-book 1\nkey nsec1fixture\nself {mine}\n{friend}\n{third}\n"), true, 1),
+            ("a foreign card marked self and 500 more", format!("grinsight-book 1\nkey nsec1fixture\nself {friend}\n{}", format!("{third}\n").repeat(500)), true, 0),
+            ("no key in the book, the second contact is refused", format!("grinsight-book 1\n{friend}\n{third}\n"), false, 1),
         ];
-        for (what, plain) in cases {
+        for (what, plain, with_key, added) in cases {
             let (client, log) = fake_host(move |_, method, params| {
                 let out = match method {
                     "host.book.open" => Ok(json!({ "text": plain })),
-                    "host.identity.import" => Ok(json!({ "npub": KEY })),
+                    "host.identity.import" | "paycore.identity.get" => Ok(json!({ "npub": KEY })),
                     "paycore.contacts.add" if params.get("name").and_then(Value::as_str) == Some("Third") => Err((-32013, "conflict")),
                     "paycore.contacts.add" => Ok(json!({ "added": true })),
                     _ => Err((-32601, "method_not_found")),
@@ -611,25 +679,18 @@ mod sec_probe {
             });
             app.set_contact_book_note(SharedString::new());
             app.invoke_contacts_add_book("grinsight-book-sealed 1\nsealed-piece\n".into(), "password of the file".into(), "password of the wallet".into(), false);
-            let started = app.get_contact_book_busy();
-            let ended = stage.pump_until(Duration::from_secs(20), || !app.get_contact_book_busy());
-            std::thread::sleep(Duration::from_millis(300));
-            stage.pump();
-            say!(out, "PROBE book [{what}]: import started={started} ended={ended}");
-            for (n, line) in log.lock().map_err(|_| "log")?.iter().filter(|l| !l.contains("method_not_found")).enumerate() {
-                say!(out, "PROBE book [{what}]: request {}: {line}", n.saturating_add(1));
+            assert!(app.get_contact_book_busy(), "{what}: started");
+            assert!(stage.pump_until(Duration::from_secs(20), || !app.get_contact_book_busy()), "{what}: ended");
+            let note = app.get_contact_book_note().to_string();
+            assert!(!app.get_contact_book_good(), "{what}: {note}");
+            assert_eq!(of(&log, "host.identity.import").len(), usize::from(with_key), "{what}");
+            assert_eq!(of(&log, "paycore.contacts.add").iter().filter(|line| line.ends_with("-> ok")).count(), added, "{what}");
+            if with_key {
+                assert!(note.contains(REPLACED), "{what}: {note}");
+                assert!(note.ends_with(&format!("Contacts added: {added}.")), "{what}: {note}");
+            } else {
+                assert!(!note.contains("message key"), "{what}: {note}");
             }
-            say!(out, 
-                "PROBE book [{what}]: the window: good={} note={:?}; the note names the message key: {}",
-                app.get_contact_book_good(), app.get_contact_book_note().as_str(),
-                app.get_contact_book_note().to_lowercase().contains("key")
-            );
-            say!(out, 
-                "PROBE book [{what}]: requests that change the message key after the first one (a way back to the old key): {}; other requests after the failure: {:?}",
-                of(&log, "host.identity.").len().saturating_sub(1),
-                log.lock().map_err(|_| "log")?.iter().skip_while(|l| !l.contains("host.identity.import")).skip(1)
-                    .filter(|l| !l.contains("paycore.contacts.add")).map(|l| l.split(' ').next().unwrap_or("").to_owned()).collect::<Vec<_>>()
-            );
             with(|f| f.client = None);
         }
         end_session(Some(&app));

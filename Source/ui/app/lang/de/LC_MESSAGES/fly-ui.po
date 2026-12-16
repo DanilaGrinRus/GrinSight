@@ -7828,6 +7828,10 @@ msgstr "Das Buch enthält einen Nachrichtenschlüssel: Um ihn in dieses Wallet z
 msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
 msgstr "Der Nachrichtenschlüssel aus dem Buch ist jetzt in diesem Wallet. Verwenden Sie ihn auf dem anderen Gerät nicht weiter."
 
+#. runtime
+msgid "The message key from the book has already replaced this wallet's message key. Contacts added: {}."
+msgstr "Der Nachrichtenschlüssel dieses Wallets wurde bereits durch den Schlüssel aus dem Buch ersetzt. Kontakte hinzugefügt: {}."
+
 msgid "The wallet is made"
 msgstr "Das Wallet ist erstellt"
 
