@@ -9925,3 +9925,75 @@ msgstr "直接同步并检查 Tor"
 
 msgid "Check Tor first"
 msgstr "先检查 Tor"
+
+msgid "Local only"
+msgstr "仅本地"
+
+msgid "Receive only"
+msgstr "仅接收"
+
+msgid "Receive and share"
+msgstr "接收并共享"
+
+msgid "GSZKR checkpoints"
+msgstr "GSZKR 检查点"
+
+msgid "Sharing is on"
+msgstr "已开启共享"
+
+msgid "Changing mode…"
+msgstr "正在切换模式…"
+
+msgid "Stop transfers"
+msgstr "停止传输"
+
+msgid "Checking availability…"
+msgstr "正在检查可用性…"
+
+msgid "Checkpoint transfers are available on Mainnet only."
+msgstr "只能在 Mainnet 上传输检查点。"
+
+msgid "This mode lasts until you leave the session or change routes."
+msgstr "此模式持续到会话结束或连接路径更改。"
+
+msgid "Tor supports receiving only."
+msgstr "通过 Tor 只能接收。"
+
+msgid "Use a trusted network. Devices matching the first three IPv4 numbers can fetch public checkpoints. Keep this tab open."
+msgstr "请使用可信网络。IPv4 地址前三段相同的设备可以获取公开检查点。请保持此选项卡打开。"
+
+msgid "Enable local network sharing"
+msgstr "开启局域网共享"
+
+msgid "Choose Receive only on the other device and enter this address. Keep this tab open."
+msgstr "在另一台设备上选择“仅接收”并输入此地址。请保持此选项卡打开。"
+
+msgid "GSZKR sources · up to 8 addresses, one per line"
+msgstr "GSZKR 来源 · 最多 8 个地址，每行一个"
+
+msgid "This device’s IP address and port from 1024 to 65535"
+msgstr "本设备的 IP 地址和端口（1024 至 65535）"
+
+msgid "This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty."
+msgstr "将打开入站端口，以共享已验证的公开区块头证明、内核证明和可用的范围证明。来源列表可以留空。"
+
+msgid "Enable sharing"
+msgstr "开启共享"
+
+msgid "Get checkpoints"
+msgstr "获取检查点"
+
+msgid "Get again"
+msgstr "重新获取"
+
+msgid "Proof"
+msgstr "证明"
+
+msgid "Active headers and kernels"
+msgstr "当前区块头和内核"
+
+msgid "Last checked"
+msgstr "上次检查"
+
+msgid "This session"
+msgstr "本次会话"

@@ -317,6 +317,11 @@ fn sync() {
         // corresponding enable action must agree even after a profile switch.
         let source = app.global::<ConnectionCheck>();
         let target = open.window.global::<ConnectionCheck>();
+        if target.get_route_revision() != source.get_route_revision() {
+            target.invoke_cancel_review();
+            target.set_route_revision(source.get_route_revision());
+        }
+        target.set_busy(source.get_busy());
         target.set_pending(source.get_pending());
         target.set_uses_tor(source.get_uses_tor());
         target.set_error_target(source.get_error_target());
@@ -428,16 +433,25 @@ fn forward(window: &ModulesApart) {
         if let Some(app) = main_app() { app.global::<Marketplace>().invoke_open_apart(); }
         sync();
     });
-    window.global::<ConnectionCheck>().on_set_module_route(move |module, direct| {
-        sync();
-        if let Some(app) = main_app() {
-            app.global::<ConnectionCheck>().invoke_set_module_route(module, direct);
+    let current_main = {
+        let weak = window.as_weak();
+        move || {
+            let revision = weak.upgrade()?.global::<ConnectionCheck>().get_route_revision();
+            sync();
+            main_app().filter(|app| app.global::<ConnectionCheck>().get_route_revision() == revision)
+        }
+    };
+    let route_main = current_main.clone();
+    window.global::<ConnectionCheck>().on_set_module_route(move |module, direct, accepted| {
+        if let Some(app) = route_main() {
+            app.global::<ConnectionCheck>().invoke_set_module_route(module, direct, accepted);
         }
         sync();
     });
-    a.on_configure(move |p0, p1| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_configure(p0, p1); }
+    a.on_configure(move |which, enabled, accepted| {
+        if let Some(app) = current_main() {
+            app.global::<Marketplace>().invoke_configure(which, enabled, accepted);
+        }
         sync();
     });
     a.on_reload_board(move || {
@@ -1299,13 +1313,25 @@ mod tests {
         assert!(!a.get_exchange_open());
         let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let recorded = calls.clone();
-        m.on_configure(move |name, enabled| recorded.borrow_mut().push((name.to_string(), enabled)));
+        m.on_configure(move |name, enabled, accepted| {
+            assert!(accepted);
+            recorded.borrow_mut().push((name.to_string(), enabled));
+        });
         app.global::<ConnectionCheck>().set_exchange_wants_direct(true);
         sync();
         assert!(a.get_exchange_enable_direct());
         assert!(!a.get_board_enable_direct());
         assert!(calls.borrow().is_empty());
         a.invoke_set_exchange(true);
+        assert!(calls.borrow().is_empty());
+        assert!(window.global::<ConnectionCheck>().get_reviewing());
+        app.global::<ConnectionCheck>().set_route_revision("2".into());
+        sync();
+        assert!(!window.global::<ConnectionCheck>().get_reviewing());
+        assert!(calls.borrow().is_empty());
+        a.invoke_set_exchange(true);
+        frames(3);
+        press(&window, "Применить")?;
         assert_eq!(calls.borrow().as_slice(), &[("exchange-enable-direct".to_owned(), true)]);
         app.global::<ConnectionCheck>().set_pending(true);
         sync();

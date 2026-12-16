@@ -9925,3 +9925,75 @@ msgstr "직접 동기화하고 Tor 확인"
 
 msgid "Check Tor first"
 msgstr "먼저 Tor 확인"
+
+msgid "Local only"
+msgstr "로컬만"
+
+msgid "Receive only"
+msgstr "받기만"
+
+msgid "Receive and share"
+msgstr "받기 및 공유"
+
+msgid "GSZKR checkpoints"
+msgstr "GSZKR 체크포인트"
+
+msgid "Sharing is on"
+msgstr "공유 중"
+
+msgid "Changing mode…"
+msgstr "모드 전환 중…"
+
+msgid "Stop transfers"
+msgstr "전송 중지"
+
+msgid "Checking availability…"
+msgstr "사용 가능 여부 확인 중…"
+
+msgid "Checkpoint transfers are available on Mainnet only."
+msgstr "Mainnet에서만 체크포인트를 전송할 수 있습니다."
+
+msgid "This mode lasts until you leave the session or change routes."
+msgstr "세션을 종료하거나 경로를 바꿀 때까지 이 모드가 유지됩니다."
+
+msgid "Tor supports receiving only."
+msgstr "Tor에서는 받기만 가능합니다."
+
+msgid "Use a trusted network. Devices matching the first three IPv4 numbers can fetch public checkpoints. Keep this tab open."
+msgstr "신뢰하는 네트워크에서 사용하세요. IPv4 주소의 앞 세 숫자가 같은 기기에서 공개 체크포인트를 받을 수 있습니다. 이 탭을 열어 두세요."
+
+msgid "Enable local network sharing"
+msgstr "로컬 네트워크 공유 켜기"
+
+msgid "Choose Receive only on the other device and enter this address. Keep this tab open."
+msgstr "다른 기기에서 ‘받기만’을 선택하고 이 주소를 입력하세요. 이 탭을 열어 두세요."
+
+msgid "GSZKR sources · up to 8 addresses, one per line"
+msgstr "GSZKR 출처 · 한 줄에 하나씩 주소 최대 8개"
+
+msgid "This device’s IP address and port from 1024 to 65535"
+msgstr "이 기기의 IP 주소와 포트(1024~65535)"
+
+msgid "This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty."
+msgstr "수신 포트를 열어 검증된 공개 헤더 및 커널 증명을 공유합니다. 범위 증명이 있으면 함께 공유합니다. 출처 목록은 비워 두어도 됩니다."
+
+msgid "Enable sharing"
+msgstr "공유 켜기"
+
+msgid "Get checkpoints"
+msgstr "체크포인트 받기"
+
+msgid "Get again"
+msgstr "다시 받기"
+
+msgid "Proof"
+msgstr "증명"
+
+msgid "Active headers and kernels"
+msgstr "적용된 헤더 및 커널"
+
+msgid "Last checked"
+msgstr "최근 확인"
+
+msgid "This session"
+msgstr "현재 세션"

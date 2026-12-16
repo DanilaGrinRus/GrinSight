@@ -3,7 +3,44 @@ import { Device } from "theme.slint";
 export enum ConnectionStage { idle, question, running, result, partial, failed, confirm-direct, applying }
 export enum SetupStage { hidden, automatic, sync, running, success, failed, direct-notice, offline }
 
+// Pending consent is local to the window, never copied into the wallet's preferences.
+export enum RouteChange {
+    none, custom, address, sync, nostr, board-route, exchange-route,
+    enable-board, enable-exchange, enable-board-direct, enable-exchange-direct,
+    allow-board, allow-exchange,
+}
+
 export global ConnectionCheck {
+    in property <string> route-revision;
+    private property <string> reviewed-revision;
+    out property <RouteChange> request;
+    out property <bool> reviewing: root.request != RouteChange.none;
+    out property <bool> review-current: root.reviewing && root.reviewed-revision == root.route-revision;
+    public function cancel-review() { root.request = RouteChange.none; }
+    public function review(action: RouteChange) {
+        if !root.reviewing && !root.busy {
+            root.reviewed-revision = root.route-revision;
+            root.request = action;
+        }
+    }
+    public function choose-profile(id: int) {
+        if id == 1 { root.set-route-profile(id, false); }
+        else if id == 2 { root.review(RouteChange.address); }
+        else if id == 0 { root.review(RouteChange.custom); }
+    }
+    public function choose-sync(tor: bool) {
+        if tor { root.set-sync-over-tor(true, false); }
+        else { root.review(RouteChange.sync); }
+    }
+    public function choose-nostr(direct: bool) {
+        if direct { root.review(RouteChange.nostr); }
+        else { root.set-nostr-direct(false, false); }
+    }
+    public function choose-module(id: int, direct: bool) {
+        if !direct { root.set-module-route(id, false, false); }
+        else if id == 5 { root.review(RouteChange.board-route); }
+        else if id == 2 { root.review(RouteChange.exchange-route); }
+    }
     in property <SetupStage> setup-stage;
     in-out property <bool> setup-help;
     // Pending profiles have no active route. Keep this selection separate
@@ -62,18 +99,18 @@ export global ConnectionCheck {
     // the Grin chain through Tor too; otherwise only payments and messages
     in-out property <bool> sync-over-tor;
     in property <bool> uses-tor;
-    callback set-sync-over-tor(bool);
+    callback set-sync-over-tor(bool, bool);
     in property <int> route-profile;
-    callback set-route-profile(int);
+    callback set-route-profile(int, bool);
     in-out property <bool> board-wants-direct;
     in-out property <bool> exchange-wants-direct;
     in-out property <bool> board-forced-tor;
     in-out property <bool> exchange-forced-tor;
     in-out property <bool> glaux-paused;
     callback resume-glaux();
-    callback set-module-route(int, bool);
+    callback set-module-route(int, bool, bool);
     in property <bool> nostr-direct;
-    callback set-nostr-direct(bool);
+    callback set-nostr-direct(bool, bool);
     in-out property <bool> allow-bridge-download;
     // 0.5.3: the ways to check; all unless the owner takes some away
     in-out property <bool> try-direct: true;

@@ -1947,19 +1947,28 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         element(&app, "Dashboard::center-map")?;
         let change = Rc::new(Cell::new(None));
         let report = change.clone();
-        check.on_set_route_profile(move |id| report.set(Some(id)));
+        check.on_set_route_profile(move |id, accepted| {
+            assert_eq!(accepted, id != 1);
+            report.set(Some(id));
+        });
         button(&app, "Sync · Direct")?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(change.get(), None);
         let sync = Rc::new(Cell::new(None));
         let received = sync.clone();
-        check.on_set_sync_over_tor(move |tor| received.set(Some(tor)));
+        check.on_set_sync_over_tor(move |tor, accepted| {
+            assert_ne!(tor, accepted);
+            received.set(Some(tor));
+        });
         button(&app, "Sync · Tor")?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(sync.get(), Some(true));
         let reroute = Rc::new(Cell::new(None));
         let selected = reroute.clone();
-        check.on_set_module_route(move |module, direct| selected.set(Some((module, direct))));
+        check.on_set_module_route(move |module, direct, accepted| {
+            assert_eq!(direct, accepted);
+            selected.set(Some((module, direct)));
+        });
         for (title, module) in [("Board", 5), ("OrkoSwap", 2)] {
             let badge = button(&app, &format!("{title} · Direct"))?;
             let anchor = badge.absolute_position().y;
@@ -1973,7 +1982,23 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         }
         assert_eq!(change.get(), None);
         button(&app, "Everything through Tor")?.invoke_accessible_default_action();
-        assert_eq!(change.get(), Some(1));
+        assert_eq!(change.take(), Some(1));
+        for (profile, label) in [(0, "Custom"), (2, "Address payments only")] {
+            check.set_route_profile(1);
+            screen.paint(width);
+            button(&app, label)?.invoke_accessible_default_action();
+            screen.paint(width);
+            assert!(check.get_reviewing());
+            button(&app, "Cancel")?.invoke_accessible_default_action();
+            assert!(!check.get_reviewing());
+            assert_eq!(change.get(), None);
+            screen.paint(width);
+            button(&app, label)?.invoke_accessible_default_action();
+            screen.paint(width);
+            button(&app, "Apply")?.invoke_accessible_default_action();
+            assert_eq!(change.take(), Some(profile));
+        }
+        check.set_route_profile(2);
         check.set_managed(true);
         let editor = app.global::<crate::ui::BearTransport>();
         editor.set_mode(4);
@@ -2418,7 +2443,10 @@ fn the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet() -> Result<
     check.set_sync_over_tor(false);
     let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let seen = asked.clone();
-    check.on_set_sync_over_tor(move |on| seen.borrow_mut().push(on));
+    check.on_set_sync_over_tor(move |on, accepted| {
+        assert_ne!(on, accepted);
+        seen.borrow_mut().push(on);
+    });
     app.set_sheet(12);
     screen.paint(1280);
     let switch = element(&app, "TorSheet::chain-sync-tor")?;
@@ -2427,6 +2455,17 @@ fn the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet() -> Result<
     screen.paint(1280);
     assert_eq!(asked.borrow().as_slice(), &[true]);
     assert!(check.get_sync_over_tor());
+    switch.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(check.get_reviewing() && check.get_sync_over_tor());
+    button(&app, "Cancel")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(!check.get_reviewing() && check.get_sync_over_tor());
+    assert_eq!(asked.borrow().as_slice(), &[true]);
+    switch.invoke_accessible_default_action();
+    screen.paint(1280);
+    button(&app, "Apply")?.invoke_accessible_default_action();
+    assert_eq!(asked.borrow().as_slice(), &[true, false]);
     // without Tor there is nothing to choose
     check.set_uses_tor(false);
     screen.paint(1280);

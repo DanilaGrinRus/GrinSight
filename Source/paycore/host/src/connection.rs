@@ -308,7 +308,10 @@ impl Route {
             // A first-time Direct user has no previous Tor exceptions. Keep
             // the old file shape unless there really is a choice to restore.
             self.tor_return = (!saved.profile.is_custom() || saved.nostr_direct_at.is_some()).then_some(saved);
-        } else if self.way.uses_tor() || self.asked {
+        } else if self.way.uses_tor() || self.asked || saved.profile == RouteProfile::AllTor {
+            // Repeating setup persists an unanswered Pending before any helper
+            // starts. Keep AllTor across a crash here. Unlike Address, AllTor
+            // carries no direct Nostr consent into the unanswered state.
             self.route_profile = saved.profile;
             self.nostr_direct_at = saved.nostr_direct_at;
         } else if previous.way.uses_tor() && previous.route_profile == RouteProfile::Custom {
@@ -657,6 +660,42 @@ mod tests {
             save(&path, &tor)?;
             assert_eq!(load(&path), Route { revision: 6, ..before });
         }
+        Ok(())
+    }
+
+    #[test]
+    fn all_tor_survives_unanswered_setup_restart_and_direct_detour() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join(FILE);
+        let old = Route::tor(Way::Tor, String::new(), 1, None)
+            .ok_or_else(|| io::Error::other("tor"))?.with_module_route(2, true, true);
+        let private = old.select_profile(RouteProfile::AllTor, 3, 23)
+            .ok_or_else(|| io::Error::other("all tor"))?;
+        let mut direct = Route::direct(4, 49, false).ok_or_else(|| io::Error::other("direct"))?;
+        direct.inherit_profile(&private);
+        assert!(direct.valid() && direct.nostr_direct() && !direct.chain_sync_over_tor());
+        for before in [&private, &direct] {
+            let mut pending = Route::pending(5);
+            pending.inherit_profile(before);
+            save(&path, &pending)?;
+            let saved = load(&path);
+            assert_eq!(saved, pending);
+            assert_eq!(saved.route_profile, RouteProfile::AllTor);
+            assert!(!saved.asked && saved.sync_over_tor && !saved.nostr_direct());
+            let mut checked = Route::pending_answered(6);
+            checked.inherit_profile(&saved);
+            assert!(checked.valid());
+            let mut resumed = Route::tor(Way::Tor, String::new(), 7, None)
+                .ok_or_else(|| io::Error::other("tor"))?;
+            resumed.inherit_profile(&checked);
+            assert!(resumed.valid() && resumed.chain_sync_over_tor() && !resumed.nostr_direct());
+            assert!(resumed.board_forced_tor() && resumed.exchange_forced_tor() && resumed.glaux_paused());
+        }
+        let address = old.select_profile(RouteProfile::Address, 8, 50)
+            .ok_or_else(|| io::Error::other("address"))?;
+        let mut pending = Route::pending(9);
+        pending.inherit_profile(&address);
+        assert!(pending.valid() && pending.nostr_direct_at.is_none());
         Ok(())
     }
 

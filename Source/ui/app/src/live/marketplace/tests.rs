@@ -124,12 +124,14 @@ fn only_a_confirmed_current_contact_counts_as_published() -> TestResult {
 #[test]
 fn direct_grant_requires_both_the_explicit_button_and_the_current_route() {
     let ordinary = json!({"enabled":true, "confirmed":true});
-    assert_eq!(module_enable(true, false, false), ordinary);
-    assert_eq!(module_enable(true, true, false), ordinary);
-    assert_eq!(module_enable(true, false, true), ordinary);
-    assert_eq!(module_enable(true, true, true),
-               json!({"enabled":true, "confirmed":true, "direct_allowed":true}));
-    assert_eq!(module_enable(false, true, true), json!({"enabled":false, "confirmed":false}));
+    assert_eq!(module_enable(true, false, false, true), Some(ordinary));
+    assert_eq!(module_enable(true, true, false, true), None);
+    assert_eq!(module_enable(true, false, true, true), None);
+    assert_eq!(module_enable(true, true, true, false), None);
+    assert_eq!(module_enable(true, false, false, false), None);
+    assert_eq!(module_enable(true, true, true, true),
+               Some(json!({"enabled":true, "confirmed":true, "direct_allowed":true})));
+    assert_eq!(module_enable(false, false, true, false), Some(json!({"enabled":false, "confirmed":false})));
 }
 
 #[test]

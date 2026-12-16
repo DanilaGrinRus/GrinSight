@@ -315,8 +315,17 @@ fn changing_the_wallet_discards_the_previous_login() -> Result<(), Box<dyn std::
     button(&app, "Second (2) · Testnet")?.invoke_accessible_default_action();
     assert_eq!(picked.get(), 2);
     assert!(app.get_login_error().is_empty());
-    button(&app, "Unlock")?.invoke_accessible_default_action();
-    assert_eq!(submitted.borrow().as_slice(), &[1, 0]);
+    let unlock = button(&app, "Unlock")?;
+    assert_eq!(unlock.accessible_enabled(), Some(false));
+    unlock.invoke_accessible_default_action();
+    // The empty password is never submitted. A new keystroke must be
+    // the entire next input, not a suffix of the previous wallet's text.
+    assert_eq!(submitted.borrow().as_slice(), &[1]);
+    type_one()?;
+    let unlock = button(&app, "Unlock")?;
+    assert_eq!(unlock.accessible_enabled(), Some(true));
+    unlock.invoke_accessible_default_action();
+    assert_eq!(submitted.borrow().as_slice(), &[1, 1]);
     // A stale second slot stays out of the chooser and appears as a non-actionable
     // diagnostic only when Options is open.
     wallets.set_list(crate::model(vec![

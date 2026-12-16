@@ -181,7 +181,10 @@ fn consent_is_separate_and_direct_confirmation_is_per_action(
     m.set_board_available(true);
     let configured = Rc::new(RefCell::new(Vec::new()));
     let events = configured.clone();
-    m.on_configure(move |module, enabled| events.borrow_mut().push((module.to_string(), enabled)));
+    m.on_configure(move |module, enabled, accepted| {
+        assert_eq!(enabled, accepted);
+        events.borrow_mut().push((module.to_string(), enabled));
+    });
     let sent = Rc::new(RefCell::new(Vec::new()));
     let events = sent.clone();
     m.on_board_action(move |action, id, confirmed| {
@@ -207,6 +210,13 @@ fn consent_is_separate_and_direct_confirmation_is_per_action(
     paint();
     assert!(configured.borrow().is_empty());
     button(&app, "Enable classifieds")?.invoke_accessible_default_action();
+    paint();
+    button(&app, "Cancel")?.invoke_accessible_default_action();
+    paint();
+    assert!(configured.borrow().is_empty());
+    button(&app, "Enable classifieds")?.invoke_accessible_default_action();
+    paint();
+    button(&app, "Apply")?.invoke_accessible_default_action();
     assert_eq!(configured.borrow().as_slice(), &[("board".into(), true)]);
 
     m.set_board_enabled(true);
@@ -215,13 +225,19 @@ fn consent_is_separate_and_direct_confirmation_is_per_action(
     assert!(!m.get_direct_allowed());
     paint();
     button(&app, "Allow direct classifieds")?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(configured.borrow().len(), 1);
+    button(&app, "Apply")?.invoke_accessible_default_action();
     assert_eq!(configured.borrow().as_slice(), &[("board".into(), true), ("direct".into(), true)]);
     m.set_direct_allowed(true);
     m.set_board_phase("ready".into());
     let check = app.global::<crate::ui::ConnectionCheck>();
     let route = Rc::new(std::cell::Cell::new(None));
     let recorded = route.clone();
-    check.on_set_module_route(move |id, direct| recorded.set(Some((id, direct))));
+    check.on_set_module_route(move |id, direct, accepted| {
+        assert_eq!(direct, accepted);
+        recorded.set(Some((id, direct)));
+    });
     check.set_uses_tor(true);
     paint();
     button(&app, "Back to Tor")?.invoke_accessible_default_action();
@@ -708,7 +724,10 @@ fn the_exchange_asks_separately_before_it_goes_without_tor(
     m.set_exchange_reason("exchange_direct_consent".into());
     let configured = Rc::new(RefCell::new(Vec::new()));
     let events = configured.clone();
-    m.on_configure(move |module, enabled| events.borrow_mut().push((module.to_string(), enabled)));
+    m.on_configure(move |module, enabled, accepted| {
+        assert_eq!(enabled, accepted);
+        events.borrow_mut().push((module.to_string(), enabled));
+    });
     app.show()?;
     window.set_size(PhysicalSize::new(1360, 900));
     let paint = || {
@@ -722,6 +741,9 @@ fn the_exchange_asks_separately_before_it_goes_without_tor(
     paint();
     assert!(configured.borrow().is_empty());
     button(&app, "Allow without Tor")?.invoke_accessible_default_action();
+    paint();
+    assert!(configured.borrow().is_empty());
+    button(&app, "Apply")?.invoke_accessible_default_action();
     paint();
     assert_eq!(configured.borrow().as_slice(), &[("exchange-direct".to_owned(), true)]);
     // On the direct route the terminal says so and offers to take it back.
@@ -1720,7 +1742,10 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     // Navigation does not connect. The labelled button enables only this service.
     let configured = Rc::new(RefCell::new(Vec::new()));
     let events = configured.clone();
-    m.on_configure(move |module, enabled| events.borrow_mut().push((module.to_string(), enabled)));
+    m.on_configure(move |module, enabled, accepted| {
+        assert_eq!(enabled, accepted);
+        events.borrow_mut().push((module.to_string(), enabled));
+    });
     app.global::<crate::ui::ConnectionCheck>().set_exchange_wants_direct(true);
     button(&app, "Exchange service")?.invoke_accessible_default_action();
     paint(390);
@@ -1728,6 +1753,9 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     assert_eq!(m.get_modules_view(), 2);
     assert!(configured.borrow().is_empty());
     button(&app, "Enable exchange via OrkoSwap · Direct")?.invoke_accessible_default_action();
+    paint(390);
+    assert!(configured.borrow().is_empty());
+    button(&app, "Apply")?.invoke_accessible_default_action();
     assert_eq!(configured.borrow().as_slice(), &[("exchange-enable-direct".to_owned(), true)]);
     m.set_modules_open(false);
     m.set_exchange_enabled(true);

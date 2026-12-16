@@ -21,7 +21,7 @@ export component RouteProfiles inherits VerticalLayout {
     private property <bool> busy: ConnectionCheck.busy || !root.active;
     private property <bool> wide: root.width >= 1040px;
     function choose(id: int) {
-        if !root.busy && id != root.profile { ConnectionCheck.set-route-profile(id); }
+        if !root.busy && id != root.profile { ConnectionCheck.choose-profile(id); }
     }
     GridLayout {
         spacing: 7px;

@@ -292,20 +292,19 @@ export component WelcomeSheet inherits Rectangle {
                                 detail: ConnectionCheck.nostr-direct ? @tr("Direct connections reveal your IP to the selected nodes or relays.") : @tr("Nostr · chats and contact payments");
                                 on: !ConnectionCheck.nostr-direct;
                                 enabled: !ConnectionCheck.busy;
-                                toggled(v) => { if v { ConnectionCheck.set-nostr-direct(false); } else { root.ask-off = 3; } }
+                                toggled(v) => { ConnectionCheck.choose-nostr(!v); }
                             }
                             if ConnectionCheck.failed("nostr"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
                             if root.ask-off != 0: VerticalLayout {
                                 spacing: 6px;
-                                MarketText { color: Theme.warn; text: root.ask-off == 3 ? @tr("Connect Nostr directly? Relays will see your IP for chats and contact payments.") : root.ask-off == 2
+                                MarketText { color: Theme.warn; text: root.ask-off == 2
                                     ? @tr("Switch Nostr off? This pauses Nostr messages and payments to saved contacts.")
                                     : @tr("Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."); }
                                 HorizontalLayout {
                                     spacing: 8px;
                                     Btn { text: @tr("Cancel"); clicked => { root.ask-off = 0; } }
-                                    Btn { text: root.ask-off == 3 ? @tr("Direct connection") : @tr("Switch off"); enabled: !ConnectionCheck.busy; clicked => {
-                                        if root.ask-off == 3 { ConnectionCheck.set-nostr-direct(true); }
-                                        else if root.ask-off == 1 { root.switch-tor(false); } else { root.switch-nostr(false); }
+                                    Btn { text: @tr("Switch off"); enabled: !ConnectionCheck.busy; clicked => {
+                                        if root.ask-off == 1 { root.switch-tor(false); } else { root.switch-nostr(false); }
                                         root.ask-off = 0;
                                     } }
                                 }
@@ -317,7 +316,7 @@ export component WelcomeSheet inherits Rectangle {
                                     : @tr("Direct connections reveal your IP to the selected nodes or relays.");
                                 on: ConnectionCheck.sync-over-tor;
                                 enabled: !ConnectionCheck.busy;
-                                toggled(v) => { ConnectionCheck.set-sync-over-tor(v); }
+                                toggled(v) => { ConnectionCheck.choose-sync(v); }
                             }
                             if ConnectionCheck.failed("sync"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
                             if ConnectionCheck.available: WelcomeSwitch {
@@ -414,7 +413,7 @@ export component WelcomeSheet inherits Rectangle {
                                 detail: Marketplace.board-direct-selected ? @tr("The board connects directly. Nostr contact backups wait for Tor.") : @tr("through Tor");
                                 on: !Marketplace.board-direct-selected;
                                 enabled: !Marketplace.board-busy;
-                                toggled(v) => { ConnectionCheck.set-module-route(5, !v); }
+                                toggled(v) => { ConnectionCheck.choose-module(5, !v); }
                             }
                             if ConnectionCheck.failed("board_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
                             if Marketplace.exchange-available && Marketplace.exchange-enabled && root.through-tor: WelcomeSwitch {
@@ -422,18 +421,18 @@ export component WelcomeSheet inherits Rectangle {
                                 detail: Marketplace.exchange-direct-selected ? @tr("Without Tor, OrkoSwap and your internet provider see your device's address.") : @tr("through Tor");
                                 on: !Marketplace.exchange-direct-selected;
                                 enabled: !Marketplace.exchange-busy;
-                                toggled(v) => { ConnectionCheck.set-module-route(2, !v); }
+                                toggled(v) => { ConnectionCheck.choose-module(2, !v); }
                             }
                             if ConnectionCheck.failed("exchange_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
                             if Marketplace.exchange-available && Marketplace.exchange-enabled && ConnectionCheck.direct-active: Btn {
                                 text: Marketplace.exchange-route == "direct" ? @tr("Stop reaching the exchange without Tor") : @tr("Reach the exchange without Tor");
                                 enabled: !Marketplace.exchange-busy;
-                                clicked => { Marketplace.configure("exchange-direct", Marketplace.exchange-route != "direct"); }
+                                clicked => { Marketplace.allow-exchange(Marketplace.exchange-route != "direct"); }
                             }
                             if Marketplace.board-enabled && Marketplace.direct-allowed && ConnectionCheck.direct-active: Btn {
                                 text: @tr("Turn off direct classifieds");
                                 enabled: !Marketplace.board-busy;
-                                clicked => { Marketplace.configure("direct", false); }
+                                clicked => { Marketplace.allow-board(false); }
                             }
                             MarketText { text: @tr("GlauxMail: exchange invitations to connect over I2P or directly."); color: Theme.muted; }
                             Btn { text: @tr("GlauxMail settings"); clicked => { Glaux.open(); } }
@@ -452,7 +451,7 @@ export component WelcomeSheet inherits Rectangle {
                                             text: @tr("Allow direct classifieds");
                                             kind: BtnKind.primary;
                                             enabled: !Marketplace.board-busy;
-                                            clicked => { Marketplace.configure("direct", true); }
+                                            clicked => { Marketplace.allow-board(true); }
                                         }
                                     }
                                 }

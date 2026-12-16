@@ -1526,9 +1526,12 @@ fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, Strin
         _ => 0, // custom
     });
     let nostr_direct = profile.map(|id| id == 2 || (id == 0 && !wizard.get_nostr_tor()));
+    // A background retry reuses the saved choice. It cannot grant a new direct route.
+    let reviewed = onboarding || STATE.with(|state| state.borrow().setup == Some(SetupStage::Sync));
+    let confirmed = reviewed && (nostr_direct == Some(true) || chain == Some(false));
     let mut params = match decision {
         Decision::Direct { declined } => json!({"action":"direct","consent":true,"decline_automatic":declined}),
-        Decision::Start(now) => json!({"action":"checking","temporary_sync":now,"temporary_only":now && !onboarding,"consent":now,"sync_over_tor":chain,"nostr_direct":nostr_direct,"route_profile":profile,"confirmed":nostr_direct == Some(true) || chain == Some(false)}),
+        Decision::Start(now) => json!({"action":"checking","temporary_sync":now,"temporary_only":now && !onboarding,"consent":now,"sync_over_tor":chain,"nostr_direct":nostr_direct,"route_profile":profile,"confirmed":confirmed}),
         Decision::Offline => json!({"action":"offline"}),
         Decision::Revoke { .. } => json!({"action":"stop_temporary_sync"}),
     };
@@ -1747,6 +1750,7 @@ pub(super) fn leave(app: Option<&App>) {
     if let Some(app) = app { bear_transport::clear(app); }
     cancel_lookups(app);
     if let Some(app) = app {
+        app.global::<ConnectionCheck>().invoke_cancel_review();
         app.global::<ConnectionCheck>().set_allow_bridge_download(false);
         app.global::<ConnectionCheck>().set_temporary_sync(false);
     }
@@ -1797,6 +1801,8 @@ pub(super) fn forget_host(app: &App) {
     if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }
     STATE.with(|state| *state.borrow_mut() = State::default());
     let check = app.global::<ConnectionCheck>();
+    check.invoke_cancel_review();
+    check.set_route_revision(Default::default());
     check.set_available(false);
     check.set_open(false);
     check.set_return_after_bridges(false);
@@ -1827,6 +1833,11 @@ pub(super) fn update(app: &App, status: HostStatus) {
     let tor_on = matches!(status.route, Route::Tor(_));
     crate::set_tor_off(!tor_on);
     let check = app.global::<ConnectionCheck>();
+    let revision = status.revision.map(|id| id.to_string()).unwrap_or_default();
+    if check.get_route_revision().as_str() != revision {
+        check.invoke_cancel_review();
+        check.set_route_revision(revision.into());
+    }
     check.set_uses_tor(tor_on);
     check.set_sync_over_tor(tor_on && status.sync_over_tor);
     check.set_nostr_direct(status.direct_nostr());
@@ -1967,13 +1978,15 @@ fn direct_params(state: &State) -> Option<Value> {
     Some(json!({"action":"direct","consent":true,"expected_way":status.route.word(),"expected_revision":status.revision}))
 }
 
-fn set_route_profile(app: &App, id: i32) {
+fn set_route_profile(app: &App, id: i32, accepted: bool) {
+    let confirmed = id == 1 || accepted;
+    if !confirmed { return; }
     let check = app.global::<ConnectionCheck>();
     if !(0..=2).contains(&id) || !check.get_uses_tor() || check.get_busy() { return; }
     let Some(revision) = STATE.with(|state| state.borrow().status.as_ref().and_then(|s| s.revision)) else { return };
     let Some(host) = client() else { return };
     begin_route_change(app);
-    let params = json!({"action":"route_profile", "route_profile":id, "confirmed":true, "expected_revision":revision});
+    let params = json!({"action":"route_profile", "route_profile":id, "confirmed":confirmed, "expected_revision":revision});
     spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
         app.global::<ConnectionCheck>().set_busy(false);
         match result.ok().as_ref().and_then(HostStatus::read).filter(|s| matches!(s.route, Route::Tor(_)) && s.route_profile == id) {
@@ -2008,7 +2021,9 @@ fn resume_glaux(app: &App) {
     });
 }
 
-fn set_module_route(app: &App, id: i32, direct: bool) {
+fn set_module_route(app: &App, id: i32, direct: bool, accepted: bool) {
+    let confirmed = !direct || accepted;
+    if !confirmed { return; }
     use crate::ui::Marketplace;
     let check = app.global::<ConnectionCheck>();
     let modules = app.global::<Marketplace>();
@@ -2021,7 +2036,7 @@ fn set_module_route(app: &App, id: i32, direct: bool) {
     let Some(revision) = STATE.with(|s| s.borrow().status.as_ref().and_then(|s| s.revision)) else { return };
     let Some(host) = client() else { return };
     begin_route_change(app);
-    let params = json!({"action":action, "enabled":direct, "confirmed":true, "expected_revision":revision});
+    let params = json!({"action":action, "enabled":direct, "confirmed":confirmed, "expected_revision":revision});
     spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
         let check = app.global::<ConnectionCheck>();
         check.set_busy(false);
@@ -2033,22 +2048,24 @@ fn set_module_route(app: &App, id: i32, direct: bool) {
                 && s.route_profile == 0 && wants == direct && forced != direct
         });
         let Some(status) = status else { route_error(app, action); show(app); return };
-        let accepted = status.revision;
+        let committed_revision = status.revision;
         update(app, status);
-        if STATE.with(|s| s.borrow().status.as_ref().and_then(|s| s.revision)) == accepted {
-            app.global::<Marketplace>().invoke_configure(grant.into(), direct);
+        if STATE.with(|s| s.borrow().status.as_ref().and_then(|s| s.revision)) == committed_revision {
+            app.global::<Marketplace>().invoke_configure(grant.into(), direct, accepted);
         }
         show(app);
     });
 }
 
-fn set_nostr_direct(app: &App, on: bool) {
+fn set_nostr_direct(app: &App, on: bool, accepted: bool) {
+    let confirmed = !on || accepted;
+    if !confirmed { return; }
     let check = app.global::<ConnectionCheck>();
     if !check.get_uses_tor() || check.get_busy() { return; }
     let Some(revision) = STATE.with(|state| state.borrow().status.as_ref().and_then(|s| s.revision)) else { return };
     let Some(host) = client() else { return };
     begin_route_change(app);
-    let params = json!({"action":"nostr_route", "nostr_direct":on, "confirmed":true, "expected_revision":revision});
+    let params = json!({"action":"nostr_route", "nostr_direct":on, "confirmed":confirmed, "expected_revision":revision});
     spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
         app.global::<ConnectionCheck>().set_busy(false);
         match result.ok().as_ref().and_then(HostStatus::read).filter(|s| matches!(s.route, Route::Tor(_)) && s.nostr_direct == on) {
@@ -2059,17 +2076,18 @@ fn set_nostr_direct(app: &App, on: bool) {
     });
 }
 
-fn set_sync_over_tor(app: &App, on: bool) {
+fn set_sync_over_tor(app: &App, on: bool, accepted: bool) {
+    let confirmed = on || accepted;
     let check = app.global::<ConnectionCheck>();
     let revision = STATE.with(|state| state.borrow().status.as_ref().and_then(|status| status.revision));
     let saved = || STATE.with(|state| state.borrow().status.as_ref().is_some_and(|status| status.sync_over_tor));
-    let Some(host) = client().filter(|_| !check.get_busy()) else {
+    let Some(host) = client().filter(|_| confirmed && revision.is_some() && !check.get_busy()) else {
         // the switch goes back to what the wallet uses
         check.set_sync_over_tor(saved());
         return;
     };
     begin_route_change(app);
-    let params = json!({"action": "sync_over_tor", "enabled": on, "confirmed": true, "expected_revision": revision});
+    let params = json!({"action": "sync_over_tor", "enabled": on, "confirmed": confirmed, "expected_revision": revision});
     spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
         let check = app.global::<ConnectionCheck>();
         check.set_busy(false);
@@ -2443,13 +2461,13 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
     let weak = app.as_weak();
     check.on_resume_glaux(move || { if let Some(app) = weak.upgrade() { resume_glaux(&app); } });
     let weak = app.as_weak();
-    check.on_set_module_route(move |id, direct| { if let Some(app) = weak.upgrade() { set_module_route(&app, id, direct); } });
+    check.on_set_module_route(move |id, direct, accepted| { if let Some(app) = weak.upgrade() { set_module_route(&app, id, direct, accepted); } });
     let weak = app.as_weak();
-    check.on_set_route_profile(move |id| { if let Some(app) = weak.upgrade() { set_route_profile(&app, id); } });
+    check.on_set_route_profile(move |id, accepted| { if let Some(app) = weak.upgrade() { set_route_profile(&app, id, accepted); } });
     let weak = app.as_weak();
-    check.on_set_nostr_direct(move |on| { if let Some(app) = weak.upgrade() { set_nostr_direct(&app, on); } });
+    check.on_set_nostr_direct(move |on, accepted| { if let Some(app) = weak.upgrade() { set_nostr_direct(&app, on, accepted); } });
     let weak = app.as_weak();
-    check.on_set_sync_over_tor(move |on| { if let Some(app) = weak.upgrade() { set_sync_over_tor(&app, on); } });
+    check.on_set_sync_over_tor(move |on, accepted| { if let Some(app) = weak.upgrade() { set_sync_over_tor(&app, on, accepted); } });
     let weak = app.as_weak();
     check.on_choose(move |value, start| { if let Some(app) = weak.upgrade() { choose(&app, value, start); } });
     let weak = app.as_weak();
