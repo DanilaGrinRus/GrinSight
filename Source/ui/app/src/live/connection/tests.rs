@@ -107,6 +107,115 @@ fn a_background_result_waits_behind_the_bridge_editor() -> Result<(), Box<dyn st
 use super::*;
 use crate::checked::{Checked, TestResult};
 
+fn consent_status(revision: u64) -> TestResult<HostStatus> {
+    HostStatus::read(&json!({
+        "way":"tor", "network":"test", "revision":revision,
+        "nostr_enabled":true, "probe_relays":["wss://example.org/"],
+        "sync_over_tor":true, "route_profile":0, "glaux_paused":true
+    })).checked()
+}
+
+#[test]
+fn unconfirmed_direct_routes_never_reach_the_host() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{Glaux, Marketplace};
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+
+    struct Requests(mpsc::Sender<Vec<u8>>);
+    impl Write for Requests {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.send(bytes.to_vec()).map_err(|_| io::ErrorKind::BrokenPipe)?;
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> io::Result<()> { Ok(()) }
+    }
+
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    app.set_page(1);
+    wire(&app, Some(consent_status(7)?));
+    crate::live::marketplace::wire(&app);
+    let check = app.global::<ConnectionCheck>();
+    let market = app.global::<Marketplace>();
+    market.set_board_available(true);
+    market.set_exchange_available(true);
+    market.set_board_enabled(true);
+    market.set_exchange_enabled(true);
+
+    // Keep the reply end open. Any dispatched RPC retains a client until it
+    // gets a reply, even if its worker has not reached the writer yet.
+    let exercise = |invoke: &dyn Fn(bool), method: &str, action: &str| -> Result<(), Box<dyn std::error::Error>> {
+        let (reader, _replies) = io::pipe()?;
+        let (writes, sent) = mpsc::channel();
+        let host = fly_host_link::Client::start(Box::new(reader), Box::new(Requests(writes)), Box::new(|_| {}));
+        with(|f| f.client = Some(host.clone()));
+        invoke(false);
+        assert_eq!(Arc::strong_count(&host), 2, "unexpected worker for {method} {action}");
+        assert!(matches!(sent.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        assert!(!check.get_busy() && !market.get_board_requesting() && !market.get_exchange_requesting());
+        assert!(check.get_sync_over_tor(), "rejected switch must restore the saved route");
+
+        // The same callback with consent must really reach the host.
+        invoke(true);
+        let request: Value = serde_json::from_slice(&sent.recv_timeout(Duration::from_secs(5))?)?;
+        assert_eq!(request.get("method").and_then(Value::as_str), Some(method));
+        let params = request.get("params").checked()?;
+        assert_eq!(params.get("confirmed"), Some(&json!(true)));
+        if method == "host.connection" {
+            assert_eq!(params.get("action").and_then(Value::as_str), Some(action));
+            assert_eq!(params.get("expected_revision"), Some(&json!(7)));
+        } else {
+            assert_eq!(params.get(action), Some(&json!(true)));
+        }
+        with(|f| f.client = None);
+        check.set_busy(false);
+        market.set_board_requesting(false);
+        market.set_exchange_requesting(false);
+        Ok(())
+    };
+    for id in [0, 2] {
+        exercise(&|ok| check.invoke_set_route_profile(id, ok), "host.connection", "route_profile")?;
+    }
+    for (id, route) in [(5, "board_route"), (2, "exchange_route")] {
+        exercise(&|ok| check.invoke_set_module_route(id, true, ok), "host.connection", route)?;
+    }
+    exercise(&|ok| check.invoke_set_nostr_direct(true, ok), "host.connection", "nostr_route")?;
+    check.set_sync_over_tor(false);
+    exercise(&|ok| check.invoke_set_sync_over_tor(false, ok), "host.connection", "sync_over_tor")?;
+    exercise(&|ok| market.invoke_configure("board-direct-only".into(), true, ok), "host.board.configure", "direct_only")?;
+    exercise(&|ok| market.invoke_configure("exchange-direct-only".into(), true, ok), "host.exchange.configure", "direct_only")?;
+    market.set_exchange_enabled(false);
+    check.set_exchange_wants_direct(true);
+    exercise(&|ok| market.invoke_configure("exchange-enable-direct".into(), true, ok), "host.exchange.configure", "direct_allowed")?;
+    app.set_sheet(18);
+    app.global::<Glaux>().set_known(true);
+    exercise(&|ok| check.invoke_resume_glaux(ok), "host.connection", "glaux_resume")?;
+    Ok(())
+}
+
+#[test]
+fn main_window_review_expires_on_revision_change_or_lock() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    app.set_page(1);
+    wire(&app, Some(consent_status(7)?));
+    let check = app.global::<ConnectionCheck>();
+    check.invoke_choose_nostr(true);
+    assert!(check.get_review_current());
+    update(&app, consent_status(7)?);
+    assert!(check.get_review_current(), "ordinary refresh must preserve the question");
+    update(&app, consent_status(8)?);
+    assert!(!check.get_reviewing());
+    assert_eq!(check.get_route_revision(), "8");
+    check.invoke_choose_module(5, true);
+    assert!(check.get_review_current());
+    leave(Some(&app));
+    assert!(!check.get_reviewing());
+    Ok(())
+}
+
 const WEBTUNNEL: &str = "webtunnel [2001:db8::1]:443 7DD62766BF2052432051D7B7E08A22F7E34A4543 url=https://example.org/bridge ver=0.0.1";
 
 #[test]

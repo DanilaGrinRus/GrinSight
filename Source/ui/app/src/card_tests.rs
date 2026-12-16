@@ -2429,6 +2429,63 @@ fn instrument_network_window_has_tor_and_nostr_as_tabs() -> Result<(), Box<dyn s
 }
 
 #[test]
+fn cancelling_a_route_in_the_main_window_never_dispatches_it() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::cancelling_a_route_in_the_main_window_never_dispatches_it")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    crate::set_language(&app, "en");
+    let check = app.global::<crate::ui::ConnectionCheck>();
+    check.set_uses_tor(true);
+    check.set_route_revision("7".into());
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_exchange_available(true);
+    market.set_board_enabled(true);
+    market.set_exchange_enabled(true);
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let sent = calls.clone();
+    check.on_set_nostr_direct(move |on, accepted| sent.borrow_mut().push(("nostr".to_owned(), on, accepted)));
+    let sent = calls.clone();
+    check.on_set_module_route(move |id, direct, accepted| sent.borrow_mut().push((id.to_string(), direct, accepted)));
+    let sent = calls.clone();
+    market.on_configure(move |name, enabled, accepted| sent.borrow_mut().push((name.to_string(), enabled, accepted)));
+    screen.paint(1280);
+
+    let review = |open: &dyn Fn(), apply: &str, expected: &str| -> TestResult {
+        open();
+        screen.paint(1280);
+        assert!(check.get_review_current() && calls.borrow().is_empty());
+        button(&app, "Cancel")?.invoke_accessible_default_action();
+        screen.paint(1280);
+        assert!(!check.get_reviewing() && calls.borrow().is_empty());
+        open();
+        screen.paint(1280);
+        button(&app, apply)?.invoke_accessible_default_action();
+        screen.paint(1280);
+        assert!(!check.get_reviewing());
+        assert_eq!(calls.take(), vec![(expected.to_owned(), true, true)]);
+        Ok(())
+    };
+    review(&|| check.invoke_choose_nostr(true), "Direct connection", "nostr")?;
+    review(&|| check.invoke_choose_module(5, true), "Apply", "5")?;
+    review(&|| check.invoke_choose_module(2, true), "Apply", "2")?;
+    market.set_exchange_enabled(false);
+    check.set_exchange_wants_direct(true);
+    review(&|| market.invoke_set_exchange(true), "Apply", "exchange-enable-direct")?;
+
+    check.invoke_choose_nostr(true);
+    screen.paint(1280);
+    assert!(check.get_reviewing());
+    app.set_page(0);
+    screen.paint(1280);
+    assert!(!check.get_reviewing() && calls.borrow().is_empty());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet")? {
         return Ok(());
