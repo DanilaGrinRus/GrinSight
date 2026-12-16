@@ -753,4 +753,88 @@ mod sec_probe {
         app.hide()?;
         Ok(())
     }
+
+    // Task 0.5.4A, item 8 (audit 29 A2): the two passwords typed into the
+    // small window of a new wallet leave it once the wallet is made, and the
+    // three words typed back leave it once they are checked. They are private
+    // properties of the sheet, read here the only way the window itself
+    // reads them: the form is shown again and its button pressed. `make` and
+    // `check` are stand-ins that do what the product does on success.
+    #[test]
+    fn the_new_wallet_window_forgets_its_passwords_and_typed_words() -> Res {
+        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::the_new_wallet_window_forgets_its_passwords_and_typed_words")? {
+            return Ok(());
+        }
+        let stage = Stage::new()?;
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        app.set_page(1);
+        app.set_live(true);
+        more::wire_more(&app);
+        new_wallet::wire(&app);
+        app.show()?;
+        let new = app.global::<crate::ui::NewWallet>();
+        let passwords = Rc::new(RefCell::new(Vec::<(String, String)>::new()));
+        let seen = passwords.clone();
+        let weak = app.as_weak();
+        new.on_make(move |_, first, second, _, _| {
+            seen.borrow_mut().push((first.to_string(), second.to_string()));
+            let Some(app) = weak.upgrade() else { return };
+            let window = app.global::<crate::ui::NewWallet>();
+            window.set_words(shared(&words()));
+            window.set_ask(model(vec![3, 11, 20]));
+            window.set_step(1);
+        });
+        let typed_back = Rc::new(RefCell::new(Vec::<[String; 3]>::new()));
+        let seen = typed_back.clone();
+        let weak = app.as_weak();
+        new.on_check(move |a, b, c| {
+            seen.borrow_mut().push([a.to_string(), b.to_string(), c.to_string()]);
+            if let Some(app) = weak.upgrade() { app.global::<crate::ui::NewWallet>().set_step(3); }
+        });
+        new_wallet::open(&app);
+        stage.paint(1100, 760);
+        let typed = "probe-pass-not-a-wallet";
+        for label in ["Password", "The password again"] {
+            input(&app, label).ok_or("no password field")?.set_accessible_value(typed);
+        }
+        stage.paint(1100, 760);
+        assert!(press(&app, "Make the wallet"));
+        stage.paint(1100, 760);
+        assert_eq!(new.get_step(), 1);
+        assert_eq!(*passwords.borrow(), vec![(typed.to_owned(), typed.to_owned())], "the window gave the passwords to make()");
+        // the wallet is made: the form shown again holds no password
+        let enabled = |app: &App, label: &str| {
+            ElementHandle::find_by_accessible_label(app, label)
+                .filter(|e| e.accessible_role() == Some(AccessibleRole::Button))
+                .find_map(|e| e.accessible_enabled())
+        };
+        new.set_step(0);
+        stage.paint(1100, 760);
+        let offered = enabled(&app, "Make the wallet");
+        press(&app, "Make the wallet");
+        stage.paint(1100, 760);
+        let again: Vec<(String, String)> = passwords.borrow().iter().skip(1).cloned().collect();
+        assert!(again.iter().all(|(first, second)| first.is_empty() && second.is_empty()), "the passwords were still in the window after the wallet was made");
+        assert_eq!(offered, Some(false), "the button of the form is enabled only while both passwords are there");
+        // the three words typed back
+        new.set_step(2);
+        stage.paint(1100, 760);
+        for (label, word) in [("Word No. 3", "probeword03"), ("Word No. 11", "probeword11"), ("Word No. 20", "probeword20")] {
+            input(&app, label).ok_or("no field of a word")?.set_accessible_value(word);
+        }
+        stage.paint(1100, 760);
+        assert!(press(&app, "Check"));
+        stage.paint(1100, 760);
+        assert_eq!(new.get_step(), 3);
+        assert_eq!(*typed_back.borrow(), vec![["probeword03".to_owned(), "probeword11".to_owned(), "probeword20".to_owned()]]);
+        new.set_step(2);
+        stage.paint(1100, 760);
+        assert!(press(&app, "Check"));
+        let again: Vec<[String; 3]> = typed_back.borrow().iter().skip(1).cloned().collect();
+        assert_eq!(again, vec![[String::new(), String::new(), String::new()]], "the three words were still in the window after they were checked");
+        new_wallet::close(&app);
+        app.hide()?;
+        Ok(())
+    }
 }
