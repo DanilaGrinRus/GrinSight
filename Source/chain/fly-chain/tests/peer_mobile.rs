@@ -439,7 +439,15 @@ fn wait_for_panel(
     events: &std::sync::mpsc::SyncSender<fly_chain::adapter::Event>,
     ready: impl Fn(&serde_json::Value) -> bool,
 ) -> TestResult<serde_json::Value> {
-    let end = Instant::now() + Duration::from_secs(20);
+    wait_for_panel_within(events, Duration::from_secs(20), ready)
+}
+
+fn wait_for_panel_within(
+    events: &std::sync::mpsc::SyncSender<fly_chain::adapter::Event>,
+    budget: Duration,
+    ready: impl Fn(&serde_json::Value) -> bool,
+) -> TestResult<serde_json::Value> {
+    let end = Instant::now() + budget;
     loop {
         let (reply, rx) = std::sync::mpsc::sync_channel(1);
         let wait = Duration::from_secs(5);
@@ -530,7 +538,12 @@ fn xt_idle_wallet_learns_a_referral_without_granting_a_header_vote() -> TestResu
         }
         let initial = named.served.discovery_requests.load(Relaxed);
         named.served.referrals.lock().checked()?.push(grin_p2p::PeerAddr(referral.addr));
-        let panel = wait_for_panel(&events, |p| p["peer_discovery"]["known"] == 2)?;
+        // A discovery request during initial sync can still own the 30 s
+        // address window. Allow one renewal, then the usual panel deadline.
+        let window = if initial == 0 { 20 } else { 30 + 20 };
+        let panel = wait_for_panel_within(&events, Duration::from_secs(window), |p| {
+            p["peer_discovery"]["known"] == 2
+        })?;
         assert!(named.served.discovery_requests.load(Relaxed) > initial);
         for row in panel["rows"].as_array().checked()? {
             if row["address"] == referral.addr.to_string() {
