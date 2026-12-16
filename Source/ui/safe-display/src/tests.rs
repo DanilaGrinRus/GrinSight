@@ -315,42 +315,46 @@ fn typed_amounts_are_refused_rather_than_guessed() {
     }
 }
 
-// SECURITY PROBE (audit 16.12.2026): how many combining marks of each Unicode
-// block survive `foreign_line`/`foreign_text`, and which direction/invisible
-// characters pass. Prints facts; asserts nothing about good or bad.
+// ---- О3: the limit holds for every combining mark, whatever its script
+
 #[test]
-fn sec_probe_combining_marks_and_invisibles() {
-    let blocks: [(&str, char, char); 12] = [
-        ("U+0300 combining diacriticals", 'a', '\u{0300}'),
-        ("U+0483 cyrillic titlo", 'а', '\u{0483}'),
-        ("U+0488 cyrillic enclosing", 'а', '\u{0488}'),
-        ("U+0591 hebrew accent", 'א', '\u{0591}'),
-        ("U+064B arabic fathatan", 'ب', '\u{064B}'),
-        ("U+0E31 thai mai han-akat", 'ก', '\u{0E31}'),
-        ("U+0E47 thai maitaikhu", 'ก', '\u{0E47}'),
-        ("U+1AB0 extended", 'a', '\u{1AB0}'),
-        ("U+1DC0 supplement", 'a', '\u{1DC0}'),
-        ("U+20D0 for symbols", 'a', '\u{20D0}'),
-        ("U+FE20 half marks", 'a', '\u{FE20}'),
-        ("U+0E49 thai mai tho on latin", 'a', '\u{0E49}'),
+fn no_script_keeps_a_pile_of_combining_marks() {
+    let piles: [(&str, char, char, usize); 22] = [
+        ("combining diacriticals", 'a', '\u{0300}', 2),
+        ("cyrillic titlo", 'а', '\u{0483}', 2),
+        ("cyrillic enclosing", 'а', '\u{0488}', 2),
+        ("hebrew accent", 'א', '\u{0591}', 4),
+        ("arabic fathatan", 'ب', '\u{064B}', 4),
+        ("arabic small high", 'ب', '\u{06D6}', 4),
+        ("syriac vowel", 'ܐ', '\u{0730}', 4),
+        ("devanagari anusvara", 'क', '\u{0902}', 4),
+        ("devanagari vowel sign (spacing)", 'क', '\u{093E}', 4),
+        ("bengali vowel sign", 'ক', '\u{09BE}', 4),
+        ("tamil vowel sign", 'க', '\u{0BBE}', 4),
+        ("thai mai han-akat", 'ก', '\u{0E31}', 2),
+        ("thai maitaikhu", 'ก', '\u{0E47}', 2),
+        ("thai mai tho on latin", 'a', '\u{0E49}', 2),
+        ("lao tone", 'ກ', '\u{0EC8}', 4),
+        ("tibetan vowel", 'ཀ', '\u{0F72}', 4),
+        ("myanmar vowel", 'က', '\u{102D}', 6),
+        ("khmer vowel", 'ក', '\u{17B7}', 4),
+        ("extended", 'a', '\u{1AB0}', 2),
+        ("for symbols", 'a', '\u{20D0}', 2),
+        ("kana voiced mark", 'か', '\u{3099}', 2),
+        ("musical stem", 'a', '\u{1D165}', 2),
     ];
-    for (name, base, mark) in blocks {
+    for (name, base, mark, most) in piles {
         let mut input = String::from(base);
         for _ in 0..50 {
             input.push(mark);
         }
         input.push('b');
-        for (kind, shown) in [
-            ("line/name", foreign_line(&input, NAME_CHARS)),
-            ("text/message", foreign_text(&input, MESSAGE_CHARS)),
-        ] {
+        for shown in [foreign_line(&input, NAME_CHARS), foreign_text(&input, MESSAGE_CHARS)] {
             let left = shown.text.chars().filter(|c| *c == mark).count();
-            println!(
-                "PROBE marks {name} ({kind}): in=50 out={left} changed={} cut={} chars_out={}",
-                shown.changed,
-                shown.cut,
-                shown.text.chars().count()
-            );
+            assert!(left <= most, "{name}: {left} marks left, at most {most} allowed");
+            assert!(left >= 1, "{name}: one mark is ordinary text");
+            assert!(shown.changed, "{name}: the reader is told");
+            assert!(!shown.cut, "{name}: nothing but the pile was taken");
         }
     }
     // a whole message of one letter and marks
@@ -359,45 +363,122 @@ fn sec_probe_combining_marks_and_invisibles() {
         tower.push('\u{0E49}');
     }
     let shown = foreign_text(&tower, MESSAGE_CHARS);
-    println!(
-        "PROBE tower: 1 thai letter + 1999 x U+0E49 as a message -> {} marks kept, changed={} cut={}",
-        shown.text.chars().filter(|c| *c == '\u{0E49}').count(),
-        shown.changed,
-        shown.cut
-    );
-
-    let mut passed = Vec::new();
-    let mut removed = Vec::new();
-    let mut spaced = Vec::new();
-    let candidates = ('\u{202A}'..='\u{202E}')
-        .chain('\u{2066}'..='\u{2069}')
-        .chain('\u{200B}'..='\u{200F}')
-        .chain(['\u{2028}', '\u{2029}'])
-        .chain('\u{2060}'..='\u{2065}')
-        .chain(['\u{FEFF}'])
-        // not in the list of the task, named by report-30 A2 and neighbours
-        .chain(['\u{2800}', '\u{FFFC}', '\u{FE00}', '\u{FE0F}', '\u{E0100}', '\u{E01EF}', '\u{180E}', '\u{1D159}', '\u{2000}', '\u{3000}', '\u{00A0}', '\u{202F}', '\u{17B4}', '\u{115F}', '\u{0600}', '\u{06DD}', '\u{08E2}', '\u{110BD}', '\u{13430}', '\u{1BCA0}', '\u{FFF9}']);
-    for c in candidates {
-        let shown = foreign_line(&format!("ab{c}cd"), NAME_CHARS);
-        let code = format!("U+{:04X}", u32::from(c));
-        if shown.text.contains(c) {
-            passed.push(format!("{code}(changed={})", shown.changed));
-        } else if shown.text == "abcd" {
-            removed.push(code);
-        } else {
-            spaced.push(format!("{code}->{:?}", shown.text));
+    assert_eq!(shown.text, "ก\u{0E49}\u{0E49}");
+    assert!(shown.changed);
+    // marks of several scripts on one letter do not add their limits up
+    let mut mixed = String::from("a");
+    for mark in ['\u{0300}', '\u{0591}', '\u{064B}', '\u{0902}', '\u{0E49}', '\u{0F72}', '\u{102D}', '\u{17B7}'] {
+        for _ in 0..6 {
+            mixed.push(mark);
         }
     }
-    println!("PROBE invisibles removed: {}", removed.join(" "));
-    println!("PROBE invisibles turned into a space: {}", spaced.join(" "));
-    println!("PROBE invisibles PASSED THROUGH: {}", passed.join(" "));
-    // two names that differ only by a passing character
-    let a = foreign_line("Anna", NAME_CHARS);
-    let b = foreign_line("An\u{FE0F}na", NAME_CHARS);
-    println!(
-        "PROBE twin names: \"Anna\" vs \"An<U+FE0F>na\": equal_text={} second.changed={} second.len={}",
-        a.text == b.text,
-        b.changed,
-        b.text.chars().count()
-    );
+    let shown = foreign_line(&mixed, NOTE_CHARS);
+    assert!(shown.text.chars().count() <= 7, "{:?}", shown.text);
+    assert!(shown.changed);
+}
+
+#[test]
+fn ordinary_words_with_marks_are_not_touched() {
+    let words = [
+        // Thai: «water», «at», «right», «visitor», «pump»
+        "น้ำ",
+        "ที่",
+        "สิทธิ์",
+        "ผู้เยี่ยม",
+        "ปั๊ม",
+        // Thai «water» spelled with the two parts of sara am apart
+        "น\u{0E4D}\u{0E49}\u{0E32}",
+        // Lao: «to play»
+        "ຫຼິ້ນ",
+        // Hindi: «Hindi», «to the horses», «life», «thank you»
+        "हिन्दी",
+        "घोड़ों",
+        "ज़िंदगी",
+        "धन्यवाद",
+        // Bengali, Tamil, Kannada (its long o with anusvara taken apart), Sinhala
+        "বাংলা",
+        "কড়ি",
+        "தமிழ்",
+        "ಕ\u{0CC6}\u{0CC2}\u{0CD5}\u{0C82}",
+        "සිංහල",
+        // Vietnamese, composed and taken apart
+        "Việt Nam",
+        "Vie\u{0323}\u{0302}t",
+        "người",
+        // Arabic with its vowels; the name of God as the Qur'an spells it
+        "مُحَمَّدٌ",
+        "ٱللَّٰهِ",
+        "السَّلَامُ عَلَيْكُمْ",
+        // Hebrew with points; the first word of Genesis with its accent
+        "שָּׁלוֹם",
+        "בְּרֵאשִׁ֖ית",
+        // Burmese: «secret», «town»; Tibetan: «accomplished»; Khmer: «I»
+        "လျှို့ဝှက်",
+        "မြို့",
+        "བསྒྲུབས",
+        "ខ្ញុំ",
+        // Russian with a stress mark, Japanese with a combining voiced mark, Korean
+        "за\u{0301}мок",
+        "か\u{3099}",
+        "한국어",
+    ];
+    for word in words {
+        for shown in [foreign_line(word, NAME_CHARS), foreign_text(word, MESSAGE_CHARS)] {
+            assert_eq!(shown.text, word, "{word}");
+            assert!(!shown.changed && !shown.cut && !shown.mixed_scripts, "{word}: {shown:?}");
+        }
+    }
+}
+
+// ---- О1: characters that draw nothing or attach to their neighbours
+
+#[test]
+fn hidden_characters_named_by_the_audit_are_removed_and_said() {
+    let hidden = ['\u{FFFC}', '\u{1D159}', '\u{06DD}', '\u{08E2}', '\u{110BD}']
+        .into_iter()
+        .chain('\u{FE00}'..='\u{FE0F}')
+        .chain(['\u{E0100}', '\u{E0101}', '\u{E01EF}'])
+        .chain('\u{0600}'..='\u{0605}')
+        .chain('\u{13430}'..='\u{1343F}')
+        .chain('\u{1BCA0}'..='\u{1BCA3}');
+    for c in hidden {
+        for shown in [foreign_line(&format!("ab{c}cd"), NAME_CHARS), foreign_text(&format!("ab{c}cd"), MESSAGE_CHARS)] {
+            assert_eq!(shown.text, "abcd", "U+{:04X}", u32::from(c));
+            assert!(shown.changed, "U+{:04X}", u32::from(c));
+        }
+    }
+    // a blank braille cell looks like a space and is shown as one
+    let shown = foreign_line("ab\u{2800}cd\u{2800}", NAME_CHARS);
+    assert_eq!(shown.text, "ab cd");
+    assert!(shown.changed);
+    // two names that differ only by such a character are told apart by the mark
+    let plain = foreign_line("Anna", NAME_CHARS);
+    let twin = foreign_line("An\u{FE0F}na", NAME_CHARS);
+    assert_eq!(plain.text, twin.text);
+    assert!(!plain.changed && twin.changed);
+}
+
+#[test]
+fn the_emoji_selector_stays_only_on_an_emoji() {
+    for emoji in ["❤\u{FE0F}", "☺\u{FE0F}", "✔\u{FE0F} ok", "🏳\u{FE0F}", "1\u{FE0F}\u{20E3}", "#\u{FE0F}\u{20E3} 5", "👍", "🙂 привет"] {
+        for shown in [foreign_line(emoji, NAME_CHARS), foreign_text(emoji, MESSAGE_CHARS)] {
+            assert_eq!(shown.text, emoji, "{emoji}");
+            assert!(!shown.changed, "{emoji}");
+        }
+    }
+    for (input, text) in [
+        ("❤\u{FE0F}\u{FE0F}\u{FE0F}", "❤\u{FE0F}"),
+        ("a\u{FE0F}", "a"),
+        ("1\u{FE0F}", "1"),
+        ("1\u{FE0F}2", "12"),
+        ("❤ \u{FE0F}", "❤"),
+        ("❤\n\u{FE0F}x", "❤ x"),
+        ("\u{FE0F}❤", "❤"),
+        ("❤\u{FE0E}", "❤"),
+        ("葛\u{E0100}", "葛"),
+    ] {
+        let shown = foreign_line(input, NAME_CHARS);
+        assert_eq!(shown.text, text, "{input:?}");
+        assert!(shown.changed, "{input:?}");
+    }
 }
