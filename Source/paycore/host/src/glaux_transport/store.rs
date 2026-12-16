@@ -1,7 +1,7 @@
 use super::*;
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
 use std::path::PathBuf;
@@ -29,6 +29,9 @@ fn sync_dir(dir: &Path) -> io::Result<()> {
 }
 
 const LIMIT: usize = 512;
+// Records of one sender, waiting or already read. A contact that sends faster than confirmed
+// time frees its records is refused at this number; the rest of the inbox stays for the others.
+const SENDER_LIMIT: usize = 128;
 const RECORD_MAX: usize = MAX_FRAME + 128;
 
 pub(super) struct Store {
@@ -37,6 +40,10 @@ pub(super) struct Store {
     identity: GlauxIdentity,
     confirmed: u64,
     persisted: Cell<u64>,
+    // The floor file is there and cannot be read. See `note_time`.
+    floor_lost: bool,
+    // Who sent each stored record, found once per record by authenticating it.
+    senders: RefCell<BTreeMap<[u8; 32], [u8; 32]>>,
     damaged: BTreeSet<[u8; 32]>,
     retry_bad: VecDeque<[u8; 32]>,
     retry_pending: BTreeSet<[u8; 32]>,
@@ -64,6 +71,8 @@ impl Store {
             identity,
             confirmed: 0,
             persisted: Cell::new(0),
+            floor_lost: false,
+            senders: RefCell::new(BTreeMap::new()),
             damaged: BTreeSet::new(),
             retry_bad: VecDeque::new(),
             retry_pending: BTreeSet::new(),
@@ -87,21 +96,15 @@ impl Store {
         sync_dir(base.parent().ok_or_else(bad)?)?;
         let floor = base.join("admission-floor");
         match File::open(floor) {
-            Ok(mut f) => {
-                let mut buf = [0u8; 40];
-                f.read_exact(&mut buf)?;
-                if f.read(&mut [0u8; 1])? != 0 {
-                    return Err(bad());
+            Ok(mut f) => match store.read_floor(&mut f) {
+                Ok(time) => {
+                    store.confirmed = time;
+                    store.persisted.set(time);
                 }
-                let (time, tag) = buf.split_first_chunk::<8>().ok_or_else(bad)?;
-                let time = u64::from_be_bytes(*time);
-                store
-                    .floor_mac(time)?
-                    .verify_slice(tag)
-                    .map_err(|_| bad())?;
-                store.confirmed = time;
-                store.persisted.set(time);
-            }
+                // Neither an error for ever nor "no floor": the mailbox opens
+                // and admits nothing until confirmed time is known again.
+                Err(_) => store.floor_lost = true,
+            },
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(e),
         }
@@ -110,7 +113,28 @@ impl Store {
         }
         Ok(store)
     }
+    fn read_floor(&self, f: &mut File) -> io::Result<u64> {
+        let mut buf = [0u8; 40];
+        f.read_exact(&mut buf)?;
+        if f.read(&mut [0u8; 1])? != 0 {
+            return Err(bad());
+        }
+        let (time, tag) = buf.split_first_chunk::<8>().ok_or_else(bad)?;
+        let time = u64::from_be_bytes(*time);
+        self.floor_mac(time)?.verify_slice(tag).map_err(|_| bad())?;
+        Ok(time)
+    }
     pub fn note_time(&mut self, time: u64) {
+        if self.floor_lost {
+            // The lost floor was an earlier reading of this same confirmed
+            // time. The next reading replaces it, and admission resumes only
+            // once that reading is on disk in place of the damaged file.
+            if time > 0 {
+                self.confirmed = self.confirmed.max(time);
+                self.floor_lost = self.persist_floor().is_err();
+            }
+            return;
+        }
         self.confirmed = self.confirmed.max(time);
     }
     pub fn confirmed_expiry(&self, expires: u64) -> bool {
@@ -210,6 +234,52 @@ impl Store {
         }
         Err(io::Error::other("GlauxMail queue full"))
     }
+    // Room for one more record of this sender. As in `room`, a record leaves
+    // only when confirmed time has passed its deadline and the floor is saved.
+    fn sender_room(&self, from: &[u8; 32]) -> io::Result<()> {
+        let mut held = Vec::new();
+        {
+            let mut senders = self.senders.borrow_mut();
+            let mut present = BTreeSet::new();
+            for entry in fs::read_dir(&self.inbox)? {
+                let path = entry?.path();
+                if !matches!(path.extension().and_then(|s| s.to_str()), Some("pending" | "done")) {
+                    continue;
+                }
+                let Some(id) = path.file_stem().and_then(|s| s.to_str()).and_then(parse_id) else {
+                    continue;
+                };
+                present.insert(id);
+                let sender = match senders.get(&id) {
+                    Some(sender) => *sender,
+                    None => {
+                        // A record that cannot be read now is nobody's here.
+                        // The limit of the whole inbox still counts it.
+                        let Ok(mail) = Self::read(&path).and_then(|(_, bytes)| self.identity.authenticate(&bytes, false)) else {
+                            continue;
+                        };
+                        senders.insert(id, mail.from);
+                        mail.from
+                    }
+                };
+                if sender == *from {
+                    held.push(path);
+                }
+            }
+            senders.retain(|id, _| present.contains(id));
+        }
+        if held.len() < SENDER_LIMIT {
+            return Ok(());
+        }
+        for path in held {
+            if self.confirmed > 0 && self.reclaimable(&path).unwrap_or(false) {
+                self.persist_floor()?;
+                fs::remove_file(path)?;
+                return sync_dir(&self.inbox);
+            }
+        }
+        Err(io::Error::other("GlauxMail queue full"))
+    }
     fn write(&self, path: &Path, expires: u64, bytes: &[u8]) -> io::Result<()> {
         if bytes.len() > RECORD_MAX {
             return Err(bad());
@@ -240,7 +310,7 @@ impl Store {
         self.inbox.join(hex(id)).with_extension(ext)
     }
     pub fn accept(&self, id: &[u8; 32], expires: u64, cipher: &[u8]) -> io::Result<()> {
-        if expires <= self.confirmed || self.record(id, "bad").try_exists()? {
+        if self.floor_lost || expires <= self.confirmed || self.record(id, "bad").try_exists()? {
             return Err(bad());
         }
         for ext in ["pending", "done"] {
@@ -254,7 +324,11 @@ impl Store {
                 };
             }
         }
-        self.write(&self.record(id, "pending"), expires, cipher)
+        let from = self.identity.authenticate(cipher, false)?.from;
+        self.sender_room(&from)?;
+        self.write(&self.record(id, "pending"), expires, cipher)?;
+        self.senders.borrow_mut().insert(*id, from);
+        Ok(())
     }
     fn ids_with_extension(&self, ext: &str) -> io::Result<BTreeSet<[u8; 32]>> {
         let mut ids = BTreeSet::new();
