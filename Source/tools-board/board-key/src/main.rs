@@ -49,6 +49,59 @@ fn read(path: &Path, limit: u64) -> Result<Zeroizing<String>, &'static str> {
     Ok(text)
 }
 
+#[cfg(windows)]
+fn system_tool(name: &str) -> Result<std::process::Command, &'static str> {
+    let root = std::env::var_os("SystemRoot").ok_or("cannot find the system folder")?;
+    let mut command = std::process::Command::new(Path::new(&root).join("System32").join(name));
+    command
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    Ok(command)
+}
+
+#[cfg(windows)]
+fn current_user_sid() -> Result<String, &'static str> {
+    let output = system_tool("whoami.exe")?
+        .args(["/user", "/fo", "csv", "/nh"])
+        .output()
+        .map_err(|_| "cannot name the current user")?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let sid = text
+        .trim()
+        .rsplit(',')
+        .next()
+        .unwrap_or_default()
+        .trim_matches('"');
+    if !output.status.success()
+        || !sid.starts_with("S-1-")
+        || !sid.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return Err("cannot name the current user");
+    }
+    Ok(sid.to_owned())
+}
+
+// Windows gives a new file the access list of its folder. The list is replaced
+// with one entry for the current user while the file is still empty.
+#[cfg(windows)]
+fn restrict_to_current_user(path: &Path) -> Result<(), &'static str> {
+    const FAILED: &str = "cannot restrict access to the key file; nothing was written to it";
+    let sid = current_user_sid()?;
+    let path = std::path::absolute(path).map_err(|_| FAILED)?;
+    let status = system_tool("icacls.exe")?
+        .arg(path)
+        .arg("/inheritance:r")
+        .args(["/grant:r", &format!("*{sid}:F")])
+        .stdout(std::process::Stdio::null())
+        .status()
+        .map_err(|_| FAILED)?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(FAILED)
+    }
+}
+
 fn write_new_key(path: &Path, key: &SecretKey) -> Result<(), &'static str> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
@@ -60,6 +113,8 @@ fn write_new_key(path: &Path, key: &SecretKey) -> Result<(), &'static str> {
     let mut file = options
         .open(path)
         .map_err(|_| "cannot create new key file")?;
+    #[cfg(windows)]
+    restrict_to_current_user(path)?;
     let secret = Zeroizing::new(key.to_secret_hex());
     file.write_all(secret.as_bytes())
         .and_then(|()| file.write_all(b"\n"))
@@ -192,6 +247,72 @@ mod tests {
             Timestamp::from_secs(1),
         )?;
         println!("{}", events.board.as_json());
+        Ok(())
+    }
+
+    // The access list of `path` in the language-neutral form `icacls /save` writes.
+    #[cfg(windows)]
+    fn access_list(path: &Path, scratch: &Path) -> Result<String, String> {
+        let status = system_tool("icacls.exe")?
+            .arg(path)
+            .arg("/save")
+            .arg(scratch)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .map_err(|error| error.to_string())?;
+        assert!(status.success(), "icacls /save failed");
+        let raw = std::fs::read(scratch).map_err(|error| error.to_string())?;
+        let units: Vec<u16> = raw
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
+        String::from_utf16_lossy(&units)
+            .lines()
+            .find(|line| line.starts_with("D:"))
+            .map(str::to_owned)
+            .ok_or_else(|| "no access list saved".to_owned())
+    }
+
+    // The folder is open to every local user, as a shared folder would be. The
+    // key file made there must be open to the current user alone.
+    #[cfg(windows)]
+    #[test]
+    fn new_key_file_in_a_shared_folder_is_open_to_its_owner_alone() -> Result<(), String> {
+        let folder = std::env::temp_dir().join(format!(
+            "grinsight-board-key-test-{}-{}",
+            std::process::id(),
+            Timestamp::now().as_secs()
+        ));
+        std::fs::create_dir(&folder).map_err(|error| error.to_string())?;
+        let shared = system_tool("icacls.exe")?
+            .arg(&folder)
+            .args(["/grant", "*S-1-1-0:(OI)(CI)R"])
+            .stdout(std::process::Stdio::null())
+            .status()
+            .map_err(|error| error.to_string())?;
+        assert!(shared.success(), "could not share the test folder");
+        let path = folder.join("owner.key");
+        let keys = Keys::generate();
+        let written = write_new_key(&path, keys.secret_key());
+        let list = access_list(&path, &folder.join("list.txt"));
+        let text = std::fs::read_to_string(&path);
+        let _ = std::fs::remove_dir_all(&folder);
+        written?;
+        let list = list?;
+        assert!(!list.contains(";;;WD)"), "open to everyone: {list}");
+        assert!(
+            list.starts_with("D:P"),
+            "inherits the folder access: {list}"
+        );
+        assert_eq!(list.matches('(').count(), 1, "more than one entry: {list}");
+        assert!(
+            list.ends_with(&format!(";;;{})", current_user_sid()?)),
+            "not the current user: {list}"
+        );
+        let text = text.map_err(|error| error.to_string())?;
+        assert_eq!(text.trim_end(), keys.secret_key().to_secret_hex());
         Ok(())
     }
 }
