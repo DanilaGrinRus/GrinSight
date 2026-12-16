@@ -15,8 +15,8 @@ msgstr "連絡先との支払い"
 msgid "Payment details"
 msgstr "支払いの詳細"
 
-msgid "Off in this version. New versions: the «Updates» button at the top."
-msgstr "このバージョンではオフです。新しいバージョンは上部の「更新」ボタンで確認します。"
+msgid "Asks GitHub at most once a day, over the connection chosen for the wallet: Tor or direct. Only a notice is shown; nothing is downloaded."
+msgstr "ウォレットで選んだ接続（Tor または直接）で、1 日 1 回まで GitHub に問い合わせます。通知を表示するだけで、何もダウンロードしません。"
 
 #. runtime
 msgid "{} of about {} headers"
@@ -2960,8 +2960,8 @@ msgstr "リレー設定を読み込めません。アドレスを確認して保
 msgid "This choice could not be saved."
 msgstr "設定を保存できませんでした。"
 
-msgid "Check for new versions at startup"
-msgstr "起動時に新しいバージョンを確認"
+msgid "Check for new versions after sync"
+msgstr "同期後に新しいバージョンを確認"
 
 msgid "Dismiss"
 msgstr "非表示"

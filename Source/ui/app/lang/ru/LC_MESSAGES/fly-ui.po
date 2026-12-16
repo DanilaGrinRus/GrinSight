@@ -963,8 +963,8 @@ msgstr "Не удалось прочитать настройки релея. П
 msgid "This choice could not be saved."
 msgstr "Не удалось сохранить выбор."
 
-msgid "Check for new versions at startup"
-msgstr "Проверять новые версии при запуске"
+msgid "Check for new versions after sync"
+msgstr "Проверять новые версии после синхронизации"
 
 msgid "Dismiss"
 msgstr "Скрыть"
@@ -2490,8 +2490,8 @@ msgstr "С контактами"
 msgid "Payment details"
 msgstr "Подробности операции"
 
-msgid "Off in this version. New versions: the «Updates» button at the top."
-msgstr "В этой версии отключено. Новые версии — кнопка «Обновления» сверху."
+msgid "Asks GitHub at most once a day, over the connection chosen for the wallet: Tor or direct. Only a notice is shown; nothing is downloaded."
+msgstr "Спрашивает GitHub не чаще раза в сутки, по выбранному для кошелька подключению: через Tor или напрямую. Только показывает сообщение, ничего не скачивает."
 
 msgid "Cancel this payment?"
 msgstr "Отменить этот платёж?"

@@ -15,8 +15,8 @@ msgstr "Avec des contacts"
 msgid "Payment details"
 msgstr "Détails du paiement"
 
-msgid "Off in this version. New versions: the «Updates» button at the top."
-msgstr "Désactivé dans cette version. Nouvelles versions : le bouton « Mises à jour » en haut."
+msgid "Asks GitHub at most once a day, over the connection chosen for the wallet: Tor or direct. Only a notice is shown; nothing is downloaded."
+msgstr "Interroge GitHub au plus une fois par jour, par la connexion choisie pour le portefeuille : Tor ou directe. Seul un avis est affiché ; rien n’est téléchargé."
 
 #. runtime
 msgid "{} of about {} headers"
@@ -2960,8 +2960,8 @@ msgstr "Les réglages du relais sont illisibles. Vérifiez l’adresse et enregi
 msgid "This choice could not be saved."
 msgstr "Impossible d’enregistrer ce choix."
 
-msgid "Check for new versions at startup"
-msgstr "Rechercher une nouvelle version au démarrage"
+msgid "Check for new versions after sync"
+msgstr "Rechercher une nouvelle version après la synchronisation"
 
 msgid "Dismiss"
 msgstr "Masquer"

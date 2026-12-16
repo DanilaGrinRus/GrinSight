@@ -15,8 +15,8 @@ msgstr "与联系人"
 msgid "Payment details"
 msgstr "付款详情"
 
-msgid "Off in this version. New versions: the «Updates» button at the top."
-msgstr "此版本中已关闭。新版本：请使用顶部的“更新”按钮。"
+msgid "Asks GitHub at most once a day, over the connection chosen for the wallet: Tor or direct. Only a notice is shown; nothing is downloaded."
+msgstr "通过为钱包选择的连接（Tor 或直连）询问 GitHub，每天最多一次。仅显示通知，不下载任何内容。"
 
 #. runtime
 msgid "{} of about {} headers"
@@ -2960,8 +2960,8 @@ msgstr "无法读取中继设置。请检查地址并重新保存。"
 msgid "This choice could not be saved."
 msgstr "无法保存此选择。"
 
-msgid "Check for new versions at startup"
-msgstr "启动时检查新版本"
+msgid "Check for new versions after sync"
+msgstr "同步后检查新版本"
 
 msgid "Dismiss"
 msgstr "隐藏"

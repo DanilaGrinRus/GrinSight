@@ -15,8 +15,8 @@ msgstr "연락처와의 결제"
 msgid "Payment details"
 msgstr "결제 상세"
 
-msgid "Off in this version. New versions: the «Updates» button at the top."
-msgstr "이 버전에서는 꺼져 있습니다. 새 버전은 위쪽의 \"업데이트\" 버튼으로 확인하세요."
+msgid "Asks GitHub at most once a day, over the connection chosen for the wallet: Tor or direct. Only a notice is shown; nothing is downloaded."
+msgstr "지갑에서 선택한 연결(Tor 또는 직접 연결)로 하루에 한 번까지만 GitHub에 확인합니다. 알림만 표시하며 아무것도 내려받지 않습니다."
 
 #. runtime
 msgid "{} of about {} headers"
@@ -2960,8 +2960,8 @@ msgstr "릴레이 설정을 읽을 수 없습니다. 주소를 확인하고 다�
 msgid "This choice could not be saved."
 msgstr "설정을 저장할 수 없습니다."
 
-msgid "Check for new versions at startup"
-msgstr "시작 시 새 버전 확인"
+msgid "Check for new versions after sync"
+msgstr "동기화 후 새 버전 확인"
 
 msgid "Dismiss"
 msgstr "닫기"

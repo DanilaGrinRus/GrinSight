@@ -1,5 +1,5 @@
 import { Device, Settings, Theme } from "theme.slint";
-import { Btn, BtnSize, Muted, Icon, Icons, IconBtn } from "parts.slint";
+import { Btn, BtnSize, Muted, Icon, Icons, IconBtn, ToggleChip } from "parts.slint";
 import { Sheet } from "flows.slint";
 import { WalletGuideData } from "wallet-guide.slint";
 
@@ -200,6 +200,29 @@ export component CopyLink inherits IconBtn {
     url-field := TextInput { text: root.url; read-only: true; width: 0px; height: 0px; visible: false; }
 }
 
+// 0.5.4A: the wallet asks for the newest version once it is synced; this
+// switch turns the question off. It is on unless it was switched off.
+export component ReleaseOption inherits HorizontalLayout {
+    in property <bool> enabled: true;
+    spacing: 8px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text { text: @tr("Check for new versions after sync"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
+        Muted { text: @tr("Asks GitHub at most once a day, over the connection chosen for the wallet: Tor or direct. Only a notice is shown; nothing is downloaded."); wrap: word-wrap; }
+        if ReleaseNews.save-error: Text { text: @tr("This choice could not be saved."); color: Theme.warn; wrap: word-wrap; }
+    }
+    VerticalLayout {
+        alignment: center;
+        ToggleChip {
+            enabled: root.enabled;
+            text: ReleaseNews.enabled ? @tr("On") : @tr("Off");
+            selected: ReleaseNews.enabled;
+            accessible-label: @tr("Check for new versions after sync");
+            clicked => { ReleaseNews.enable(!ReleaseNews.enabled); }
+        }
+    }
+}
+
 component ReleaseLink inherits HorizontalLayout {
     in property <int> destination;
     in property <string> label;
@@ -250,6 +273,7 @@ export component UpdateSheet inherits Sheet {
     }
     ReleaseLink { destination: 2; label: @tr("Website"); url: Settings.language == "en" ? ReleaseNews.site-en-url : ReleaseNews.site-url; }
     if ReleaseNews.link-error: Text { text: @tr("Could not open the browser. Copy the link instead."); color: Theme.warn; wrap: word-wrap; }
+    if ReleaseNews.available: ReleaseOption { }
     if !ReleaseNews.update-manual && root.available && root.phase == UpdatePhase.ready: Btn {
         kind: primary;
         size: L;

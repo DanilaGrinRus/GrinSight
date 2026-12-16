@@ -15,8 +15,8 @@ msgstr "Mit Kontakten"
 msgid "Payment details"
 msgstr "Zahlungsdetails"
 
-msgid "Off in this version. New versions: the «Updates» button at the top."
-msgstr "In dieser Version aus. Neue Versionen: die Schaltfläche „Updates“ oben."
+msgid "Asks GitHub at most once a day, over the connection chosen for the wallet: Tor or direct. Only a notice is shown; nothing is downloaded."
+msgstr "Fragt GitHub höchstens einmal am Tag, über die für das Wallet gewählte Verbindung: Tor oder direkt. Es wird nur ein Hinweis angezeigt, nichts wird heruntergeladen."
 
 #. runtime
 msgid "{} of about {} headers"
@@ -2960,8 +2960,8 @@ msgstr "Relay-Einstellungen konnten nicht gelesen werden. Prüfen Sie die Adress
 msgid "This choice could not be saved."
 msgstr "Die Einstellung konnte nicht gespeichert werden."
 
-msgid "Check for new versions at startup"
-msgstr "Beim Start nach neuen Versionen suchen"
+msgid "Check for new versions after sync"
+msgstr "Nach der Synchronisierung nach neuen Versionen suchen"
 
 msgid "Dismiss"
 msgstr "Ausblenden"
