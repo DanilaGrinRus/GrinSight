@@ -12,7 +12,7 @@ use fly_paycore_board_pipe::{
 };
 use slint::{Image, Model};
 use std::cell::RefCell;
-use std::collections::{BTreeSet, VecDeque};
+mod cache;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -23,8 +23,7 @@ use std::time::{Duration, Instant};
 struct Photos {
     draft: Vec<Local>,
     gallery: Vec<Photo>,
-    cache: VecDeque<(String, Image)>,
-    attempted: BTreeSet<String>,
+    cache: cache::Cache<Image>,
     upload: Option<Arc<AtomicBool>>,
     fetching: Option<Arc<AtomicBool>>,
     picking: Option<Arc<AtomicBool>>,
@@ -291,7 +290,7 @@ fn upload_next(
         }
         PHOTOS.with_borrow_mut(|s| {
             for (photo, local) in uploaded.iter().zip(&s.draft) {
-                remember(&mut s.cache, photo.url(), local.image.clone());
+                s.cache.remember(photo.url(), local.image.clone());
             }
         });
         m.set_photo_version(m.get_photo_version().wrapping_add(1));
@@ -338,21 +337,8 @@ fn upload_next(
     );
 }
 
-fn remember(cache: &mut VecDeque<(String, Image)>, url: String, image: Image) {
-    cache.retain(|(key, _)| key != &url);
-    if cache.len() >= 6 {
-        cache.pop_front();
-    }
-    cache.push_back((url, image));
-}
-
 fn cached(url: &str) -> Option<Image> {
-    PHOTOS.with_borrow(|s| {
-        s.cache
-            .iter()
-            .find(|(key, _)| key == url)
-            .map(|(_, image)| image.clone())
-    })
+    PHOTOS.with_borrow(|s| s.cache.get(url).cloned())
 }
 
 fn receive(app: &App, photo: Photo, automatic: bool, direct: bool) {
@@ -368,12 +354,12 @@ fn receive(app: &App, photo: Photo, automatic: bool, direct: bool) {
     let Some(c) = client() else { return };
     let url = photo.url();
     let job = Arc::new(AtomicBool::new(false));
+    if automatic && !PHOTOS.with_borrow_mut(|s| s.cache.begin(&url, Instant::now())) {
+        return;
+    }
     PHOTOS.with_borrow_mut(|s| {
         cancel(&mut s.fetching);
         s.fetching = Some(job.clone());
-        if automatic {
-            s.attempted.insert(url.clone());
-        }
     });
     if !automatic {
         m.set_photo_error("".into());
@@ -417,7 +403,7 @@ fn receive(app: &App, photo: Photo, automatic: bool, direct: bool) {
                 }
                 match result {
                     Ok(image) => {
-                        PHOTOS.with_borrow_mut(|s| remember(&mut s.cache, url, image.clone()));
+                        PHOTOS.with_borrow_mut(|s| s.cache.remember(url, image.clone()));
                         m.set_photo_version(m.get_photo_version().wrapping_add(1));
                         if !automatic {
                             m.set_gallery_image(image);
@@ -500,7 +486,7 @@ pub(super) fn auto_cover(app: &App) {
         || !m.get_photo_panel().is_empty()
         || !m.get_thread_listing().is_empty()
         || (!m.get_apart_open() && app.get_page() != 1)
-        || PHOTOS.with_borrow(|s| s.fetching.is_some() || s.attempted.len() >= 64)
+        || PHOTOS.with_borrow(|s| s.fetching.is_some())
     {
         return;
     }
@@ -511,7 +497,7 @@ pub(super) fn auto_cover(app: &App) {
         let Some(url) = row.photos.split_whitespace().next() else {
             continue;
         };
-        if cached(url).is_some() || PHOTOS.with_borrow(|s| s.attempted.contains(url)) {
+        if !PHOTOS.with_borrow(|s| s.cache.eligible(url, Instant::now())) {
             continue;
         }
         if let Some(photo) = Photo::parse(url).filter(|p| permitted(&m, p)) {
