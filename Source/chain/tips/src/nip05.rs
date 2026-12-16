@@ -8,10 +8,10 @@
 //! A name is only a way to find a key: whoever holds the domain can point it
 //! elsewhere tomorrow. The wallet keeps the key, not the name.
 use rustls::pki_types::ServerName;
-use crate::tls::Cut;
-use rustls::{ClientConnection, StreamOwned};
-use std::io::Write;
+use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
+use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::sync::Arc;
 use std::time::Instant;
 
 /// Goblin's authority: where a bare name is looked up.
@@ -91,12 +91,24 @@ pub struct Found {
     pub relays: Vec<String>,
 }
 
+fn config() -> Result<Arc<ClientConfig>, Nip05Error> {
+    let mut roots = RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|_| Nip05Error::Connect)?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(Arc::new(config))
+}
+
 /// Ask `name`'s service over `socket` (a stream to `name.domain`:443).
 pub fn lookup(socket: TcpStream, name: &Name, deadline: Instant) -> Result<Found, Nip05Error> {
     let socket = crate::deadline::Socket(socket, deadline);
     let failure = |error| if crate::deadline::late(&error) { Nip05Error::Late } else { Nip05Error::Connect };
     let server = ServerName::try_from(name.domain.clone()).map_err(|_| Nip05Error::Name)?;
-    let connection = ClientConnection::new(crate::tls::plain().ok_or(Nip05Error::Connect)?, server).map_err(|_| Nip05Error::Connect)?;
+    let connection = ClientConnection::new(config()?, server).map_err(|_| Nip05Error::Connect)?;
     let mut tls = StreamOwned::new(connection, socket);
     // HTTP/1.0: the answer ends with the connection, never in chunks
     let request = format!(
@@ -105,13 +117,26 @@ pub fn lookup(socket: TcpStream, name: &Name, deadline: Instant) -> Result<Found
     );
     tls.write_all(request.as_bytes()).map_err(failure)?;
     tls.flush().map_err(failure)?;
-    let (status, body) = crate::tls::to_close(&mut tls, MOST, deadline).map_err(|cut| match cut {
-        Cut::Late => Nip05Error::Late,
-        Cut::Stream(error) => failure(error),
-        Cut::Long | Cut::Shape => Nip05Error::Answer,
-    })?;
-    match status.as_deref() {
-        Some("200") => read(&body, name),
+    let mut answer = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        if Instant::now() >= deadline { return Err(Nip05Error::Late); }
+        match tls.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                answer.extend_from_slice(chunk.get(..n).unwrap_or_default());
+                if answer.len() > MOST {
+                    return Err(Nip05Error::Answer);
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+            Err(e) => return Err(failure(e)),
+        }
+    }
+    let end = answer.windows(4).position(|w| w == b"\r\n\r\n").ok_or(Nip05Error::Answer)?;
+    let head = std::str::from_utf8(answer.get(..end).ok_or(Nip05Error::Answer)?).map_err(|_| Nip05Error::Answer)?;
+    match head.split_whitespace().nth(1) {
+        Some("200") => read(answer.get(end.saturating_add(4)..).unwrap_or_default(), name),
         Some("404") => Err(Nip05Error::Unknown),
         _ => Err(Nip05Error::Answer),
     }
