@@ -112,9 +112,12 @@
     player.className = 'story-player';
     player.setAttribute('aria-label', anchor.dataset.title);
     player.controls = player.playsInline = true;
-    player.preload = 'none';
+    player.setAttribute('webkit-playsinline', '');
+    player.preload = 'auto';
     player.poster = anchor.dataset.poster;
-    player.src = anchor.href;
+    const source = document.createElement('source');
+    source.type = 'video/mp4';
+    source.src = anchor.href;
     const alert = document.createElement('div');
     alert.className = 'film-alert';
     alert.setAttribute('role','status');
@@ -150,8 +153,33 @@
       button.onclick = () => play(next);
       bar.append(button);
     }
+    const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    let started = false;
+    let manual = false;
+    file.addEventListener('click', () => { manual = true; });
+    function failed() {
+      if (active !== player || !viewer.open || manual) return;
+      // Only switch to the native player during startup, never during a film.
+      if (appleTouch && !started) {
+        cleanup();
+        viewer.close();
+        location.assign(anchor.href);
+        return;
+      }
+      file.textContent = ru ? 'Открыть видео ↗' : 'Open video ↗';
+      file.classList.add('film-direct');
+    }
+    source.addEventListener('error', failed);
+    player.addEventListener('error', event => {
+      if (event.target === player) failed();
+    });
+    player.addEventListener('playing', () => {
+      started = true;
+      file.textContent = 'MP4 ↗';
+      file.classList.remove('film-direct');
+    }, {once:true});
     box.replaceChildren(title, player, bar, alert);
-    applyCaptions(player);
     // Some browsers pick the system language while loading the new source.
     let ready = false;
     player.addEventListener('loadedmetadata', () => {
@@ -171,7 +199,18 @@
     viewer.classList.add('film-modal');
     if (!viewer.open) viewer.showModal();
     else viewer.querySelector('.dismiss').focus({preventScroll:true});
-    player.play().catch(() => {});
+    // Keep load and play in the original tap, with the video already visible.
+    player.prepend(source);
+    player.load();
+    applyCaptions(player);
+    try {
+      player.play()?.catch(error => {
+        if (error?.name !== 'AbortError' || player.error ||
+            player.networkState === player.NETWORK_NO_SOURCE) failed();
+      });
+    } catch {
+      failed();
+    }
   }
   for (const anchor of section.querySelectorAll('a[data-track]')) {
     anchor.addEventListener('click', event => {
