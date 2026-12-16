@@ -77,6 +77,118 @@ fn own(id: &str, author: &str, time: u64) -> TestResult<Own> {
 }
 
 #[test]
+fn mine_keeps_unconfirmed_contact_distinct_after_restart() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let mut contact = draft();
+    contact.category = Category::People;
+    success(board.publish_draft(contact, "en".into(), None, true, false))?;
+    let pending = success(board.feed(&json!({"view":"mine"})))?;
+    assert_eq!(pending.pointer("/my_listings/0/publication_working"), Some(&json!(true)));
+    drop(board);
+    let mut restored = Service::new(&places, &secrets);
+    let mine = success(restored.feed(&json!({"view":"mine"})))?;
+    let row = mine.pointer("/my_listings/0").checked()?;
+    assert_eq!(row.get("publication_pending"), Some(&json!(true)));
+    assert_eq!(row.get("publication_working"), Some(&json!(false)));
+    assert_eq!(row.get("retryable_publication"), Some(&json!(true)));
+    let id = row.get("id").and_then(Value::as_str).checked()?;
+    success(restored.queue_edit("retry", id.into(), true))?;
+    let (_, request) = restored.queued.take().checked()?;
+    assert!(matches!(request, Request::Publish { edit: Edit::Publish, direct_confirmed: true, .. }));
+    Ok(())
+}
+
+#[test]
+fn expired_uncertain_listing_can_be_extended_with_its_original_identity() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let id = "a".repeat(64);
+    let time = now().saturating_sub(fly_paycore_board_pipe::LISTING_SECS).saturating_sub(100);
+    let mut row = own(&id, &"b".repeat(64), time)?;
+    row.publication_pending = true;
+    board.saved.own.insert(id.clone(), row);
+    assert!(board.queue_edit("retry", id.clone(), false).is_err());
+    success(board.queue_edit("extend", id.clone(), false))?;
+    let (_, request) = board.queued.take().checked()?;
+    assert!(matches!(request, Request::Publish { edit: Edit::Extend, key, identifier,
+        previous_created_at: Some(previous), .. } if previous == time && identifier == "fixture" && key.0 == [11;32]));
+    let extended = view(&id, &"b".repeat(64), now());
+    board.published(&id, Edit::Extend, extended, Delivery::Accepted, None);
+    let mut restored = Service::new(&places, &secrets);
+    let mine = success(restored.feed(&json!({"view":"mine"})))?;
+    assert_eq!(mine.pointer("/my_listings/0/publication_pending"), Some(&json!(false)));
+    assert_eq!(mine.pointer("/my_listings/0/expired"), Some(&json!(false)));
+    Ok(())
+}
+
+#[test]
+fn a_read_reply_evicted_from_history_stays_read_across_restart() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let id = "a".repeat(64);
+    let sender = "b".repeat(64);
+    let mut listing = own(&id, &"c".repeat(64), now())?;
+    let at = now().saturating_sub(150);
+    let message = |i: u64| Chat {
+        id: format!("{i:064x}"), kind: MessageKind::Text, text: "test".into(), incoming: true,
+        created_at: at.saturating_add(i), delivery: None, retry_envelope: None, reviewed: false, unseen: false,
+    };
+    listing.threads.insert(sender.clone(), (0..100).map(message).collect());
+    board.saved.own.insert(id.clone(), listing);
+    success(board.append(&id, &sender, message(100)))?;
+    drop(board);
+    let mut restored = Service::new(&places, &secrets);
+    assert!(!success(restored.append(&id, &sender, Chat { unseen: true, ..message(0) }))?);
+    let retained = restored.saved.own.get(&id).checked()?.threads.get(&sender).checked()?;
+    assert_eq!(retained.len(), 100);
+    assert_eq!(retained.first().checked()?.id, message(1).id);
+    assert_eq!(restored.saved.unseen(), 0);
+    Ok(())
+}
+
+#[test]
+fn glaux_retry_must_match_the_current_addresses_and_privacy_mode() {
+    let b32 = format!("{}.b32.i2p", "a".repeat(52));
+    let ip = "127.0.0.1:5000";
+    let status = json!({"route":"i2p","advertise":"","i2p":b32});
+    let card = |contact: Value| format!("glaux5:{}", json!({"invite":{"contact":contact}}));
+    let dual = card(json!({"endpoint":ip,"i2p":b32}));
+    let single = card(json!({"i2p":b32}));
+    assert!(public_reference(&dual.to_ascii_uppercase()));
+    assert!(!same_glaux_destination(&dual, &status));
+    assert!(same_glaux_destination(&single, &status));
+    assert!(!same_glaux_destination(&single, &json!({"route":"i2p","i2p":""})));
+    assert!(same_glaux_destination(&dual, &json!({"route":"auto","advertise":ip,"i2p":b32})));
+    assert!(!same_glaux_destination(&dual, &json!({"route":"auto","advertise":"127.0.0.1:6000","i2p":b32})));
+}
+
+#[test]
+fn only_an_unexpired_board_invitation_can_reuse_the_original_envelope() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let listing = "a".repeat(64);
+    let author = "b".repeat(64);
+    for hours in [23_u64, 25, 192] {
+        let mut board = Service::new(&places, &secrets);
+        let at = now().saturating_sub(hours.saturating_mul(3600));
+        let expires = at.saturating_add(86_400);
+        let wire = format!("glaux4:{}", json!({"invite":{"expires":expires}}));
+        assert!(!live_board_invitation(&wire, expires));
+        let row = Chat {
+            id: "d".repeat(64), kind: MessageKind::GlauxOffer, text: wire, incoming: false, created_at: at,
+            delivery: Some(Delivery::Unknown), retry_envelope: Some("saved".into()), reviewed: false, unseen: false,
+        };
+        board.saved.favorites.insert(listing.clone(), Favorite {
+            view: view(&listing, &author, now()), key: Key([3;32]), messages: vec![row],
+        });
+        let result = board.retry_reply(&listing, &author, MessageKind::GlauxOffer, None, "retry", true);
+        assert_eq!(result.is_some(), hours == 23);
+        assert_eq!(board.queued.is_some(), hours == 23);
+    }
+    Ok(())
+}
+
+#[test]
 fn uncertain_publication_uses_same_identity_and_event_inputs_after_restart() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let token = Some("001a".to_owned());
@@ -259,6 +371,46 @@ fn fresh_board_waits_for_its_route_and_cannot_override_an_existing_choice() -> T
     success(board.configure(&json!({"enabled":false})))?;
     assert!(initialize_new(settings(&places, &secrets).checked()?).is_err());
     assert!(!Service::new(&places, &secrets).saved.enabled);
+    Ok(())
+}
+
+#[test]
+fn direct_and_address_board_grants_are_separate_across_restarts() -> TestResult {
+    use crate::connection::{Route as Connection, RouteProfile};
+    let direct = Connection::direct(1, 1, false).checked()?;
+    let tor = Connection::tor(Way::Tor, String::new(), 2, None).checked()?;
+    let address = tor.select_profile(RouteProfile::Address, 3, 10).checked()?;
+    let private = tor.select_profile(RouteProfile::AllTor, 4, 11).checked()?;
+    let (home, places, secrets) = fixture(direct.clone())?;
+    let approve = json!({"enabled":true,"confirmed":true,"direct_allowed":true});
+    for stop in ["direct_allowed", "direct_only"] {
+        let mut board = Service::new(&places, &secrets);
+        board.program = None;
+        success(board.configure(&approve))?;
+        assert!(board.direct_allowed(&direct));
+        places.tor.replace_route(address.clone());
+        let mut board = Service::new(&places, &secrets);
+        board.program = Some(home.path().join("would-start-board"));
+        assert!(board.config().is_none());
+        let status = board.status();
+        assert_eq!(status.get("direct_allowed"), Some(&json!(false)));
+        assert_eq!(status.get("phase"), Some(&json!("consent")));
+        board.program = None;
+        success(board.configure(&approve))?;
+        let mut board = Service::new(&places, &secrets);
+        board.program = None;
+        assert!(board.direct_allowed(&address));
+        assert!(board.direct_allowed(&address.clone().individual(5)));
+        assert!(!board.direct_allowed(&private));
+        success(board.configure(&json!({(stop):false})))?;
+        let mut board = Service::new(&places, &secrets);
+        board.program = None;
+        assert!(!board.direct_allowed(&address) && !board.direct_allowed(&direct));
+        success(board.configure(&approve))?;
+        assert!(board.direct_allowed(&address) && !board.direct_allowed(&direct));
+        success(board.configure(&json!({"enabled":false})))?;
+        places.tor.replace_route(direct.clone());
+    }
     Ok(())
 }
 
@@ -783,5 +935,29 @@ fn relay_preferences_changed_after_board_open_reach_the_next_transport_config() 
     assert!(changed.chat_relays.iter().any(|relay| relay == new_chat));
     assert!(matches!(changed.route, Route::Tor { .. }));
     assert!(matches!(service.process, Process::Off));
+    Ok(())
+}
+
+#[test]
+fn overflow_waits_for_explicit_admission_across_restart() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let id = "a".repeat(64);
+    let mut row = own(&id, &"c".repeat(64), now())?;
+    for i in 0..50 { row.threads.insert(format!("{i:064x}"), Vec::new()); }
+    board.saved.own.insert(id.clone(), row);
+    let sender = "b".repeat(64);
+    let msg = Chat { id:"f".repeat(64), kind:MessageKind::Text, text:"test".into(), incoming:true,
+        created_at:now(), delivery:None, retry_envelope:None, reviewed:false, unseen:true };
+    assert!(success(board.append(&id, &sender, msg.clone()))?);
+    assert!(!success(board.append(&id, &sender, msg.clone()))?);
+    drop(board);
+    let mut board = Service::new(&places, &secrets);
+    let args = json!({"id":id,"message_id":msg.id});
+    assert_eq!(success(board.thread(&args))?["waiting"], 1);
+    success(board.admit_thread(&args))?;
+    assert!(board.admit_thread(&args).is_err());
+    assert_eq!(board.saved.own.get(&id).checked()?.threads.get(&sender).checked()?.len(), 1);
+    assert_eq!(success(board.thread(&args))?["waiting"], 0);
     Ok(())
 }

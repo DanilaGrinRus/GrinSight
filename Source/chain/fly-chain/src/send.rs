@@ -22,6 +22,7 @@
 //! node directly, from this computer's address. Without that agreement the
 //! wallet is told why the transaction did not go, and it is tried again.
 use crate::adapter::Event;
+use fly_chain_headers::Net;
 use fly_chain_tips::{Asker, Source};
 use grin_core::core::Transaction;
 use grin_core::pow::Difficulty;
@@ -52,8 +53,7 @@ pub const TRIES: usize = 2;
 /// Most transactions waiting to be sent.
 pub const QUEUE: usize = 16;
 
-/// Name of a file in the data directory that makes a test build behave as
-/// if Tor could not be brought up.
+/// Simulates a Tor startup failure only on the automated loopback network.
 pub const TEST_NO_TOR_FILE: &str = "no-tor";
 
 /// How the transaction went.
@@ -94,7 +94,6 @@ pub const TOR_DOWN: &str = "Tor did not come up";
 pub(crate) enum Dial {
     Routed(crate::net::Route),
     /// Through Tor, brought up under this directory when first needed.
-    #[cfg(not(feature = "test-net"))]
     Tor {
         /// The data directory of the chain process.
         dir: PathBuf,
@@ -110,27 +109,8 @@ pub(crate) enum Dial {
     /// is reached this way; every try ends as when Tor does not come up,
     /// and the transaction goes over the program's own connections.
     Off,
-    /// Straight to the node: only in a test build, for nodes on this
-    /// computer. `up` false: as if Tor could not be brought up.
-    #[cfg(feature = "test-net")]
-    Straight {
-        /// Whether "Tor" comes up.
-        up: bool,
-    },
 }
 
-/// An address on this computer that leads to `host` at `port` - unless the
-/// owner switched Tor off: then the Tor that runs is let go and nothing is
-/// reached.
-fn open(dial: &mut Dial, off: &AtomicBool, stop: &Stop, host: &str, port: u16) -> Result<(TcpStream, SocketAddr), String> {
-    if off.load(std::sync::atomic::Ordering::SeqCst) {
-        dial.rest();
-        return Err(TOR_DOWN.to_string());
-    }
-    dial.open(host, port, stop)
-}
-
-#[cfg(not(feature = "test-net"))]
 fn record_stream<T>(
     tor: &mut Option<T>, failures: &mut u8, failed_at: &mut Option<std::time::Instant>,
     error: Option<fly_chain_tor::TorError>,
@@ -142,9 +122,17 @@ fn record_stream<T>(
 }
 
 impl Dial {
+    /// Recheck the switch before each destination, including a shared route.
+    fn check_enabled(&mut self, off: &AtomicBool) -> Result<(), String> {
+        if off.load(Ordering::SeqCst) {
+            self.rest();
+            return Err(TOR_DOWN.into());
+        }
+        Ok(())
+    }
+
     /// Let go of a Tor that runs; the next `open` brings one up again.
     fn rest(&mut self) {
-        #[cfg(not(feature = "test-net"))]
         if let Dial::Tor { tor, failures, failed_at, .. } = self {
             *tor = None;
             *failures = 0;
@@ -152,22 +140,20 @@ impl Dial {
         }
     }
 
-    /// How this build reaches nodes for the data directory `dir`.
-    pub fn of(dir: PathBuf, bridges: String, off: bool) -> Dial {
+    /// Only the automated fixture shares the DNS-free loopback route for
+    /// HTTPS and P2P. A test build still uses real Tor on both public chains.
+    pub fn of(net: Net, dir: PathBuf, bridges: String, off: bool) -> Dial {
         if off {
             return Dial::Off;
         }
-        #[cfg(feature = "test-net")]
-        {
-            let _ = bridges;
-            Dial::Straight {
-                up: !dir.join(TEST_NO_TOR_FILE).exists(),
+        if net == Net::Automated {
+            #[cfg(feature = "test-net")]
+            if !dir.join(TEST_NO_TOR_FILE).exists() {
+                return Dial::Routed(crate::net::Route::Loopback);
             }
+            return Dial::Off;
         }
-        #[cfg(not(feature = "test-net"))]
-        {
-            Dial::Tor { dir, tor: None, bridges, failures: 0, failed_at: None }
-        }
+        Dial::Tor { dir, tor: None, bridges, failures: 0, failed_at: None }
     }
 
     /// A connection that leads to `host` at `port`: through Tor a stream
@@ -178,7 +164,6 @@ impl Dial {
         match self {
             Dial::Routed(_) => Err(TOR_DOWN.to_string()),
             Dial::Off => Err(TOR_DOWN.to_string()),
-            #[cfg(not(feature = "test-net"))]
             Dial::Tor { dir, tor, bridges, failures, failed_at } => {
                 if failed_at.is_some_and(|at| at.elapsed() < crate::net::TOR_RESTART_DELAY) {
                     return Err(TOR_DOWN.into());
@@ -198,20 +183,6 @@ impl Dial {
                 record_stream(tor, failures, failed_at, result.as_ref().err().copied());
                 let stream = result.map_err(|e| e.to_string())?;
                 let peer = stream.peer_addr().map_err(|e| e.to_string())?;
-                Ok((stream, peer))
-            }
-            #[cfg(feature = "test-net")]
-            Dial::Straight { up } => {
-                if !*up {
-                    return Err(TOR_DOWN.to_string());
-                }
-                use std::net::ToSocketAddrs;
-                let peer = (host, port)
-                    .to_socket_addrs()
-                    .ok()
-                    .and_then(|mut found| found.find(SocketAddr::is_ipv4))
-                    .ok_or_else(|| "Tor did not reach the node".to_string())?;
-                let stream = crate::net::connect(&peer, REACH_WITHIN).map_err(|_| "Tor did not reach the node".to_string())?;
                 Ok((stream, peer))
             }
         }
@@ -381,7 +352,10 @@ impl Drop for Worker {
 }
 
 pub(crate) fn start(mut setup: Setup, events: SyncSender<Event>, process: Arc<AtomicBool>, origin: Arc<()>) -> Option<Worker> {
-    Worker::start(events, process, origin, move |job, stop| send(&mut setup, job, stop))
+    Worker::start(events.clone(), process, origin.clone(), move |job, stop| {
+        let gate = Gate { events: events.clone(), origin:origin.clone(), key:job.key.clone() };
+        send(&mut setup, job, stop, &gate)
+    })
 }
 
 /// The items of `list` starting at `turn`, around.
@@ -390,11 +364,33 @@ fn from_turn<T: Clone>(list: &[T], turn: usize) -> Vec<T> {
     list.iter().skip(at).chain(list.iter().take(at)).cloned().collect()
 }
 
-fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>) -> Result<Way, String> {
-    if setup.off.load(std::sync::atomic::Ordering::SeqCst) {
-        setup.dial.rest();
-        return Err(TOR_DOWN.into());
+#[derive(Clone)]
+struct Gate {
+    events: SyncSender<Event>,
+    origin: Arc<()>,
+    key: Vec<[u8; 33]>,
+}
+
+impl Gate {
+    fn check(&self, stop:&Stop) -> io::Result<()> {
+        let refused = || io::Error::other("transaction delivery is waiting for verified chain state");
+        if stop.stopped() { return Err(refused()); }
+        let (reply, inbox) = sync_channel(1);
+        self.events.try_send(Event::AuthorizePost { origin: self.origin.clone(), key: self.key.clone(), reply })
+            .map_err(|_| refused())?;
+        for _ in 0..100 {
+            match inbox.recv_timeout(Duration::from_millis(20)) {
+                Ok(true) if !stop.stopped() => return Ok(()),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !stop.stopped() => {}
+                _ => break,
+            }
+        }
+        Err(refused())
     }
+}
+
+fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Way, String> {
+    setup.dial.check_enabled(&setup.off)?;
     let mut why = "there is nobody to send it to".to_string();
     // the public nodes, by their API
     if let (Some(asker), Some(body)) = (setup.asker.clone(), push_body(&job.tx, job.fluff)) {
@@ -404,10 +400,11 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>) -> Result<Way, String> {
         order.extend(from_turn(listed, job.turn).into_iter().take(TRIES));
         for source in &order {
             stop.check()?;
+            setup.dial.check_enabled(&setup.off)?;
             let route = match &setup.dial { Dial::Routed(route) => Some(route.clone()), _ => None };
             let at = match setup.dial {
                 Dial::Routed(_) => None,
-                _ => match open(&mut setup.dial, &setup.off, stop, &source.host, source.port) {
+                _ => match setup.dial.open(&source.host, source.port, stop) {
                     Ok(at) => Some(at),
                     Err(e) if e == TOR_DOWN => return Err(e),
                     Err(e) => {
@@ -430,7 +427,7 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>) -> Result<Way, String> {
                 };
                 Ok((cancel.track(socket)?, peer))
             });
-            let answer = request.call_at(source, &[], &body, wait);
+            let answer = request.call_guarded(source, &body, wait, || gate.check(stop).is_ok());
             stop.clear_socket();
             match answer.map_err(|e| e.to_string()).and_then(|answer| pushed(&answer)) {
                 Ok(()) => {
@@ -445,16 +442,17 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>) -> Result<Way, String> {
     // the nodes of the network, by their own network code
     for to in stop.destinations(job) {
         stop.check()?;
+        setup.dial.check_enabled(&setup.off)?;
         let conn = match &setup.dial {
             Dial::Routed(route) => route.connect_cancellable(&to, REACH_WITHIN, Some(&|| stop.stopped())).map_err(|error| error.to_string()),
-            _ => open(&mut setup.dial, &setup.off, stop, &to.ip().to_string(), to.port())
+            _ => setup.dial.open(&to.ip().to_string(), to.port(), stop)
                 .and_then(|(stream, _)| {
                     stop.check()?;
                     Ok(stream)
                 }),
         };
         let result = conn.and_then(|conn| stop.track(conn).map_err(|e| e.to_string()))
-            .and_then(|conn| stem(setup, conn, to, &job.tx, stop));
+            .and_then(|conn| stem(setup, conn, to, &job.tx, stop, gate));
         stop.clear_socket();
         match result {
             Ok(()) => return Ok(Way::Network { to }),
@@ -466,7 +464,7 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>) -> Result<Way, String> {
 }
 
 /// Hand `tx` as a stem transaction to the node behind `at`.
-fn stem(setup: &Setup, conn: TcpStream, peer_addr: SocketAddr, tx: &Transaction, stop: &Stop) -> Result<(), String> {
+fn stem(setup: &Setup, conn: TcpStream, peer_addr: SocketAddr, tx: &Transaction, stop: &Stop, gate:&Gate) -> Result<(), String> {
     {
         conn.set_read_timeout(Some(CALL_WITHIN)).map_err(|e| e.to_string())?;
         conn.set_write_timeout(Some(CALL_WITHIN)).map_err(|e| e.to_string())?;
@@ -479,6 +477,7 @@ fn stem(setup: &Setup, conn: TcpStream, peer_addr: SocketAddr, tx: &Transaction,
         if !stop.allowed(&peer_addr) {
             return Err("this node has been retired".into());
         }
+        gate.check(stop).map_err(|e|e.to_string())?;
         peer.send_stem_transaction(tx).map_err(|_| "the transaction could not be written".to_string())
     });
     // The peer writes on a separate thread. Cancellation unparks this worker.
@@ -526,6 +525,28 @@ mod tests {
         release.send(()).unwrap();
         assert!(matches!(inbox.recv_timeout(Duration::from_secs(3)), Ok(Event::Sent { result: Err(_), .. })));
         join_worker(worker);
+    }
+
+    #[test]
+    fn payment_gate_denies_late_jobs_and_dropped_responses() {
+        let (events, inbox) = sync_channel(1);
+        let gate = Gate { events, origin: Arc::new(()), key: vec![[2;33]] };
+        let stop = Stop::new(Arc::default());
+        std::thread::scope(|s| {
+            let expected = gate.origin.clone();
+            s.spawn(move || {
+                for allowed in [true, false] {
+                    let Ok(Event::AuthorizePost{origin, key, reply}) = inbox.recv() else { panic!("no check") };
+                    assert_eq!(key, vec![[2;33]]);
+                    assert!(Arc::ptr_eq(&origin, &expected));
+                    assert!(reply.send(allowed).is_ok());
+                }
+            });
+            assert!(gate.check(&stop).is_ok());
+            assert!(gate.check(&stop).is_err());
+        });
+
+        assert!(gate.check(&stop).is_err());
     }
 
     #[test]
@@ -631,10 +652,61 @@ mod tests {
     }
 }
 
-#[cfg(all(test, not(feature = "test-net")))]
+#[cfg(test)]
 mod bridge_tests {
     use super::*;
     use std::time::Instant;
+
+    #[test]
+    fn public_networks_keep_real_tor_even_in_a_fixture_build() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        for marker in [false, true] {
+            if marker {
+                std::fs::write(dir.path().join(TEST_NO_TOR_FILE), b"")?;
+            }
+            for net in [Net::Main, Net::Test] {
+                let chosen = "invalid bridge";
+                let mut dial = Dial::of(net, dir.path().into(), chosen.into(), false);
+                assert!(matches!(&dial, Dial::Tor { bridges, tor: None, .. } if bridges == chosen));
+                let stop = Stop::new(Arc::default());
+                assert_eq!(dial.open("localhost", 443, &stop).err(), Some(fly_chain_tor::TorError::Bridges.to_string()));
+                assert!(matches!(Dial::of(net, dir.path().into(), chosen.into(), true), Dial::Off));
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "test-net")]
+    #[test]
+    fn automated_posts_use_loopback_for_both_api_and_peers() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let dial = |off| Dial::of(Net::Automated, dir.path().into(), String::new(), off);
+        let mut selected = dial(false);
+        let off = AtomicBool::new(false);
+        assert!(selected.check_enabled(&off).is_ok());
+        off.store(true, Ordering::SeqCst);
+        assert_eq!(selected.check_enabled(&off).err().as_deref(), Some(TOR_DOWN));
+        off.store(false, Ordering::SeqCst);
+        assert!(selected.check_enabled(&off).is_ok());
+        let Dial::Routed(route @ crate::net::Route::Loopback) = selected else {
+            return Err(io::Error::other("fixture has no loopback route"));
+        };
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let local = listener.local_addr()?;
+        let api = Source::own(&format!("https://localhost:{}", local.port()))
+            .ok_or_else(|| io::Error::other("invalid fixture API"))?;
+        let wait = Duration::from_secs(1);
+        assert_eq!(route.source(&api, wait, None)?.1, local);
+        assert_eq!(route.connect(&local, wait)?.peer_addr()?, local);
+        assert!(route.lookup("fixture.invalid", Some(local.port())).is_empty());
+        let outside = SocketAddr::from(([192, 0, 2, 1], local.port()));
+        assert!(route.lookup(&outside.to_string(), None).is_empty());
+        assert_eq!(route.connect(&outside, Duration::ZERO).err().map(|e| e.kind()), Some(io::ErrorKind::PermissionDenied));
+        assert!(matches!(dial(true), Dial::Off));
+        std::fs::write(dir.path().join(TEST_NO_TOR_FILE), b"")?;
+        assert!(matches!(dial(false), Dial::Off));
+        Ok(())
+    }
 
     #[test]
     fn payments_only_tor_retires_a_stale_client_and_keeps_its_bridges() {
@@ -674,7 +746,7 @@ mod bridge_tests {
         for &chosen in cases {
             let dir = std::env::temp_dir().join(format!("fly-chain-send-bridges-{}-{}", std::process::id(), chosen.len()));
             assert!(std::fs::create_dir_all(&dir).is_ok());
-            let mut dial = Dial::of(dir.clone(), chosen.to_string(), false);
+            let mut dial = Dial::of(Net::Test, dir.clone(), chosen.to_string(), false);
             let began = Instant::now();
             let got = dial.open("example.com", 80, &Stop::new(Arc::default()));
             assert_eq!(got.err(), Some("the Tor bridges cannot be used".to_string()), "{chosen}");
@@ -686,7 +758,7 @@ mod bridge_tests {
         // K189: switched off by the owner, Tor is not started either, whatever the bridges
         let dir = std::env::temp_dir().join(format!("fly-chain-send-off-{}", std::process::id()));
         assert!(std::fs::create_dir_all(&dir).is_ok());
-        let mut off = Dial::of(dir.clone(), obfs4.to_string(), true);
+        let mut off = Dial::of(Net::Test, dir.clone(), obfs4.to_string(), true);
         assert_eq!(off.open("example.com", 80, &Stop::new(Arc::default())).err(), Some(TOR_DOWN.to_string()));
         assert!(matches!(off, Dial::Off));
         assert!(!dir.join(fly_chain_tor::DIR).exists());

@@ -14,7 +14,7 @@ use grin_p2p::{
     },
     Capabilities,
 };
-use std::{io, net::TcpListener};
+use std::net::TcpListener;
 
 fn point(h: &BlockHeader) -> Cursor {
     Cursor {

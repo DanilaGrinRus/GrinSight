@@ -4,9 +4,19 @@
 use super::*;
 
 impl Node {
-    pub(super) fn handle(&mut self, event: Event, shared: &SharedView) {
+    fn current_link(&self, from: SocketAddr, ticket: Option<Arc<std::sync::atomic::AtomicBool>>) -> bool {
+        ticket.is_some_and(|ticket| self.links.iter().any(|link| {
+            link.addr == from && Arc::ptr_eq(&link.discovery_ticket, &ticket)
+        }))
+    }
+
+    pub(super) fn handle(&mut self, event: Event) {
         match event {
             Event::Resolved { origin, addrs } => {
+                let addrs = self.book.filter_resolved(addrs, &self.route);
+                if Arc::ptr_eq(&self.discovery.dns_origin, &origin) {
+                    for &addr in &addrs { self.book.named(addr); }
+                }
                 self.discovery.answered(&origin, addrs, &mut self.candidates, Instant::now());
             }
             Event::Connected { origin, addr, peer, ticket, heard } => {
@@ -22,15 +32,30 @@ impl Node {
                 }
                 // the time the handshake took is not silence
                 heard.store(crate::adapter::heard_clock(), Ordering::Relaxed);
+                #[cfg(target_os = "android")]
+                let probe = self.network.probe.finish(addr);
                 match peer {
                     Ok(peer) => {
                         let (work, height) = (peer.info.total_difficulty().to_num(), peer.info.height());
                         let pibd = peer.info.capabilities.contains(Capabilities::PIBD_HIST);
-                        let bulk_only = self.candidate(addr).is_some_and(|c| c.bulk_only);
+                        let Some((bulk_only, named_unix)) = self.candidate(addr).map(|c| (c.bulk_only, c.named_unix)) else {
+                            peer.stop("no longer a candidate");
+                            return;
+                        };
                         // A slow original handshake can finish after its replacement.
                         let replacement = self.replacement_dial(addr);
                         let replace = self.checked_swap(addr, work, pibd, bulk_only, now)
                             .filter(|_| peer.is_connected());
+                        #[cfg(target_os = "android")]
+                        let replace = replace.or_else(|| {
+                            let marker = probe?;
+                            if !peer.is_connected() || self.control_links().count() < self.target_peers(now)
+                                || self.control_links().any(|l| l.heard.load(Ordering::Relaxed) > marker)
+                            {
+                                return None;
+                            }
+                            self.control_links().min_by_key(|l| l.heard.load(Ordering::Relaxed)).map(|l| l.addr)
+                        });
                         if replacement && replace.is_none() {
                             peer.stop("no suitable exchange");
                             if let Some(c) = self.candidate(addr) {
@@ -57,7 +82,13 @@ impl Node {
                             c.wait = RETRY_FIRST;
                         }
                         fly_debug_log::dlog!(Chain, Info, "node {addr} connected: height {height}, pibd {pibd}, bulk only {bulk_only}");
+                        self.last_failure = None;
+                        self.last_failed_addr = None;
+                        if self.onion(addr).is_none() {
+                            self.book.connected(addr, bulk_only, named_unix, now);
+                        }
                         self.links.push(Link {
+                            survey_lane: Default::default(),
                             bulk_only, discovery_ticket: ticket, addresses_after: None, last_bulk: None,
                             addr,
                             peer,
@@ -73,12 +104,14 @@ impl Node {
                         });
                         if let Some(old) = replace {
                             self.leave(old, false, "replaced after a successful handshake");
-                            self.peer_swap.done += 1;
+                            if replacement { self.peer_swap.done = self.peer_swap.done.saturating_add(1); }
                         }
                     }
                     Err(why) => {
                         fly_debug_log::dlog!(Chain, Debug, "node {addr} not connected: {why}");
+                        self.book.failed(addr);
                         self.last_failure = Some(why);
+                        self.last_failed_addr = Some(addr);
                         if let Some(c) = self.candidate(addr) {
                             c.state = Try::Idle;
                             c.next_try = later(now, c.wait);
@@ -89,42 +122,42 @@ impl Node {
             }
             Event::Advertised { from, ticket, addrs } => self.advertised(from, &ticket, addrs),
             Event::HistoricalRun { locator, avoid, bytes, rows, reply } => self.request_history(locator, avoid, bytes, rows, reply),
-            Event::Seen { from, work, height } => {
+            Event::DataReply { from } => {
+                if let Some(link) = self.links.iter_mut().find(|l| l.addr == from && l.bulk_only) {
+                    link.meter.reply(Instant::now());
+                }
+            }
+            Event::Seen { from, work, height, ticket } => {
+                if !self.current_link(from, ticket) { return; }
+                self.peer_survey.announcement(from, work, height);
                 if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
                     link.meter.reply(Instant::now());
                     link.work = work;
                     link.height = height;
                 }
             }
-            Event::Headers { from, headers } => {
-                let mut slot = shared.lock().unwrap_or_else(|p| p.into_inner());
-                if self.waypoint.tip().is_some() || (slot.selected && slot.blocks.as_ref().is_some_and(|blocks| blocks.at_tip)) {
-                    // A payment-basis reader must never see a selected tip
-                    // that the header owner has just replaced.
-                    self.take(from, &headers);
-                    self.refresh_waypoint();
-                    *slot = self.current_view();
-                    drop(slot);
-                } else {
-                    drop(slot);
-                    self.take(from, &headers);
-                }
-                self.drop_noncanonical_archive();
+            Event::Headers { from, headers, ticket } => {
+                if !self.current_link(from, ticket) { return; }
+                self.update_headers(|node| node.take(from, &headers));
             }
             Event::HeaderReply { from, ticket, headers } => {
                 let Some(bulk_only) = self.links.iter()
                     .find(|link| link.addr == from && Arc::ptr_eq(&link.discovery_ticket, &ticket))
                     .map(|link| link.bulk_only)
                 else { return };
+                if self.peer_survey.reply(from, &ticket, &headers, Instant::now()) { return; }
+                if let Some(link) = self.links.iter_mut().find(|link| link.addr == from) {
+                    link.survey_lane.chunk(headers.len());
+                }
                 if let Err(headers) = self.historical_chunk(from, headers) {
-                    if !bulk_only {
-                        self.handle(Event::Headers { from, headers }, shared);
+                    if !bulk_only || self.recovery_headers(from) {
+                        self.handle(Event::Headers { from, headers, ticket: Some(ticket) });
                     }
                 }
             }
-            Event::Block { from, block } => {
+            Event::Block { from, block, ticket } => {
                 crate::adapter::count_down(&self.waiting_segments);
-                if self.maturity_failure.is_none() && self.links.iter().any(|l| l.addr == from) {
+                if self.maturity_failure.is_none() && self.current_link(from, ticket) {
                     let arrival = if let Some(follow) = self.follow.as_mut() {
                         let at = follow.header().height;
                         follow.queue.receive(from, *block, &self.chain, at)
@@ -180,13 +213,24 @@ impl Node {
                 let _ = reply.try_send(true);
             }
             Event::PeerPanel { data, deadline, reply } => {
-                let _ = reply.try_send(self.peer_panel(&data, deadline));
+                let result = if data.get("action").and_then(serde_json::Value::as_str) == Some("gszkr") {
+                    self.point_panel(&data, deadline)
+                } else {
+                    self.peer_panel(&data, deadline)
+                };
+                let _ = reply.try_send(result);
             }
             Event::CheckpointControl { request, reply } => {
                 let Ok(data) = serde_json::from_str::<serde_json::Value>(&request) else {
                     let _ = reply.try_send(Err("invalid checkpoint request".into()));
                     return;
                 };
+                if data.get("action").and_then(serde_json::Value::as_str) == Some("import_zerorisk") {
+                    if let Err(error) = self.start_history_import(&data, &reply) {
+                        let _ = reply.try_send(Err(error));
+                    }
+                    return;
+                }
                 if data.get("action").and_then(serde_json::Value::as_str) == Some("preview_waypoint") {
                     if let Err(error) = self.start_waypoint_preview(&data, &reply) {
                         let _ = reply.try_send(Err(error));
@@ -195,6 +239,7 @@ impl Node {
                 }
                 // No payment-basis reader can observe the former policy between
                 // a durable waypoint change and publication of its selection.
+                let shared = Arc::clone(&self.published);
                 let mut slot = shared.lock().unwrap_or_else(|p| p.into_inner());
                 let result = self.checkpoint_control(&data);
                 *slot = self.current_view();
@@ -202,6 +247,10 @@ impl Node {
                 let _ = reply.try_send(result);
             }
             Event::Point { expected, reply } => {
+                if !self.gpu_basis_ready() {
+                    let _ = reply.try_send(Err(crate::feed::POINT_UNSELECTED.into()));
+                    return;
+                }
                 // Re-evaluate all prior events on the chain owner thread.
                 // The normal housekeeping pass may still be behind this batch.
                 self.tend_accept(Instant::now());
@@ -238,6 +287,12 @@ impl Node {
                 self.tell_watch();
                 let _ = reply.try_send(answer);
             }
+            Event::AuthorizePost { origin, key, reply } => {
+                let allowed = Arc::ptr_eq(&origin, &self.discovery.origin)
+                    && self.refresh_post_gate() && self.at_tip()
+                    && self.follow.as_ref().is_some_and(|f| self.outbox.permitted_now(&key, f.live()));
+                let _ = reply.try_send(allowed);
+            }
             Event::Sent { origin, key, result } => {
                 if !Arc::ptr_eq(&origin, &self.discovery.origin) { return; }
                 self.refresh_post_gate();
@@ -253,24 +308,37 @@ impl Node {
                 self.carry_out(todo.into_iter().collect());
                 self.tell_watch();
             }
-            Event::Heard { kernels } => {
-                if self.outbox.heard(&kernels) {
+            Event::Heard { kernels, source, received } => {
+                let Some((addr, ticket)) = source else { return };
+                if !self.control_links().any(|link| link.addr == addr && link.peer.is_connected()
+                    && Arc::ptr_eq(&ticket, &link.discovery_ticket)) { return; }
+                let tag = self.outbox.source_tag(addr, self.onion(addr));
+                if self.outbox.observe(&kernels, tag, received) {
                     self.tell_watch();
                 }
             }
             Event::RequestedTransaction { kernel, reply } => {
-                self.refresh_post_gate();
-                let tx = self.outbox.announced_transactions().find(|(hash, _)| *hash == kernel).map(|(_, tx)| tx.clone());
+                if !self.refresh_post_gate() || !self.at_tip() {
+                    let _ = reply.try_send(None);
+                    return;
+                }
+                let tx = self.outbox.announced_transactions().find(|(hash, tx)| {
+                    *hash == kernel && self.follow.as_ref().is_some_and(|f| crate::post::fits(tx, f.live()).is_ok())
+                }).map(|(_, tx)| tx.clone());
                 let _ = reply.try_send(tx);
             }
-            Event::Segment { from, block, piece } => {
+            Event::Segment { from, block, piece, ticket } => {
                 crate::adapter::count_down(&self.waiting_segments);
-                if !self.links.iter().any(|l| l.addr == from) {
+                if !self.current_link(from, ticket) {
                     return;
                 }
                 // what was asked for the state that is collected anew goes there
                 if let Some(rolling) = self.rolling.as_mut().filter(|rolling| rolling.awaits(from, block, &piece)) {
-                    if rolling.arrived(from, block, piece) == Took::Invalid {
+                    let outcome = rolling.arrived(from, block, piece);
+                    if let Some(reason) = rolling.take_recovery() {
+                        self.peer_swap.recovered("pibd", reason);
+                    }
+                    if outcome == Took::Invalid {
                         self.remark = Some((
                             "a node sent a piece of the state that does not fit the verified header; it was left".to_string(),
                             Instant::now(),
@@ -279,7 +347,7 @@ impl Node {
                     }
                     return;
                 }
-                if self.follow.is_some() && matches!(&piece, Arrived::Kernel(_)) {
+                if matches!(&piece, Arrived::Kernel(_)) && (self.follow.is_some() || self.awaits_m5(from, block, &piece)) {
                     if let Arrived::Kernel(segment) = piece {
                         self.arrived_kernel_history(from, block, segment);
                     }
@@ -306,7 +374,11 @@ impl Node {
                 let Some(fetch) = self.fetch.as_mut() else {
                     return;
                 };
-                match fetch.arrived(from, block, piece) {
+                let outcome = fetch.arrived(from, block, piece);
+                if let Some(reason) = fetch.take_recovery() {
+                    self.peer_swap.recovered("pibd", reason);
+                }
+                match outcome {
                     Took::Taken | Took::Unasked | Took::Retry | Took::Fault | Took::Restarted | Took::Storage => {}
                     Took::Pushy => self.leave(from, false, "segments nobody asked for"),
                     Took::Invalid => {

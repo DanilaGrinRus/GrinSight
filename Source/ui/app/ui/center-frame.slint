@@ -80,7 +80,8 @@ export component CenterFrame inherits Rectangle {
             } }
             Text {
                 text: root.readiness;
-                font-size: 15px; font-weight: 600; color: root.ready ? Theme.state-ok : Theme.text;
+                font-size: root.width < 390px ? 13px : 15px; font-weight: 600; color: root.ready ? Theme.state-ok : Theme.text;
+                wrap: root.width < 390px ? word-wrap : no-wrap;
                 vertical-alignment: center; overflow: elide; min-width: 0px;
                 max-width: root.width < 820px ? root.width : 210px;
             }

@@ -1,11 +1,12 @@
 import { PrivacyView } from "privacy.slint";
 import { BearJournal, ModuleHealth } from "bear-center.slint";
-export { BearJournal, ModuleHealth }
+export { BearJournal, ModuleHealth, BearMark }
 import { ScrollView } from "std-widgets.slint";
-import { PeerRow } from "bear-peers.slint";
-export { PeerRow }
+import { PeerRow, PeerTools } from "bear-peers.slint";
+export { PeerRow, PeerTools }
+export { Gszkr } from "gszkr.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
+import { Card, Btn, Chip, Heading, Muted, Logo, BearMark, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentDiagnostics, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -25,7 +26,7 @@ import { RenameWalletSheet } from "wallet-name.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
@@ -35,11 +36,14 @@ import { BalanceCard, WaitCard, RequisitesCard, Avatar, ContactsCard, ContactSta
 import { Dashboard } from "app-dashboard.slint";
 import { AddressBookWindow, GoblinRow } from "address-book.slint";
 
-import "../fonts/Inter-Regular.otf";
+import "../fonts/Onest-Regular.ttf";
+import "../fonts/Onest-Medium.ttf";
+import "../fonts/Onest-SemiBold.ttf";
+import "../fonts/Onest-Bold.ttf";
+// Fallback for East Asian scripts and symbols missing from Onest.
 import "../fonts/WalletCJK.otf";
-import "../fonts/Inter-SemiBold.otf";
+import "../fonts/Inter-Regular.otf";
 import "../fonts/DejaVuSansMono.ttf";
-import "../fonts/DejaVuSansMono-Bold.ttf";
 
 export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
 import { BearTransport, BearRelay } from "bear-transport.slint";
@@ -71,7 +75,7 @@ export component App inherits Window {
         if Marketplace.modules-open && Marketplace.apart-capable && root.apart-view { Marketplace.open-apart(); }
     }
     title: "GrinSight";
-    icon: @image-url("../images/icon.png");
+    icon: BearMark.current;
     preferred-width: 1280px;
     preferred-height: 960px;
     min-width: root.page == 0 ? 340px : 360px;
@@ -117,14 +121,19 @@ export component App inherits Window {
     callback check-storage();
     changed page => {
         if root.page == 0 {
-            BearJournal.history = [];
-            BearJournal.rows = [];
-            BearJournal.text = "";
-            BearJournal.filter = 0;
+            BearJournal.clear-session();
+            Files.clear-export();
+            ConnectionCheck.masked = false;
             ConnectionCheck.center-open = false;
         }
         if root.page != 1 {
             root.peer-rows = [];
+            PeerTools.route = "";
+            PeerTools.phase = "";
+            PeerTools.work = "";
+            PeerTools.recovery = "";
+            PeerTools.summary = "";
+            PeerTools.error = "";
             root.peer-status = "";
             root.peer-busy = false;
         }
@@ -285,6 +294,8 @@ export component App inherits Window {
     callback load-previous-chain();
     callback delete-previous-chain();
     callback export-previous-chain-checkpoint();
+    callback export-zerorisk(int);
+    callback import-zerorisk(bool);
 
     // the conversation (page 4), all payments (page 5), password and words (sheets 7, 8)
     in property <bool> identity-made;
@@ -301,6 +312,25 @@ export component App inherits Window {
     in property <[OpLine]> all-ops;
     in-out property <int> op-detail: -1;
     changed op-detail => { OpCancel.error = ""; }
+    private property <bool> details-open: (root.page == 1 || root.page == 5) && (root.sheet == 0 || root.sheet == 21)
+        && root.op-detail >= 0 && root.op-detail < root.all-ops.length;
+    // Only signed, outgoing payments awaiting a block have a local report.
+    out property <string> observation-kernel: root.details-open && root.live && !root.history-stale
+        && !root.private-screen && !root.secret-covered && !ConnectionCheck.center-open
+        && !root.all-ops[root.op-detail].incoming && !root.all-ops[root.op-detail].cancelled
+        && (root.all-ops[root.op-detail].phase == PaymentPhase.broadcast || root.all-ops[root.op-detail].phase == PaymentPhase.accepted)
+        ? root.all-ops[root.op-detail].kernel-excess : "";
+    out property <int> observation-turn;
+    in-out property <string> observation-message;
+    in-out property <string> observation-hint;
+    callback refresh-observation();
+    changed observation-kernel => {
+        root.observation-turn += 1;
+        root.observation-message = "";
+        root.observation-hint = "";
+        if root.observation-kernel != "" { root.refresh-observation(); }
+    }
+    Timer { interval: 3s; running: root.observation-kernel != ""; triggered => { root.refresh-observation(); } }
     // 0.5.0: by the place in `all-ops` and in `ops`: the payment has a card of its own on the main screen
     in property <[bool]> op-carded;
     // the wallet's outputs, the owner's marks and the choice for a payment (O51)
@@ -396,14 +426,14 @@ export component App inherits Window {
     // 0.5.1G: with the modules in a window of their own the thread is read there
     out property <bool> board-thread-visible: !root.private-screen && !ConnectionCheck.center-open && root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && !Marketplace.apart-open
         && Marketplace.thread-listing != "" && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
-        && Marketplace.consent == 0 && !WalletGuideData.open && !Help.open && !root.secret-covered;
+        && !WalletGuideData.open && !Help.open && !root.secret-covered;
     out property <bool> chat-pane-visible: !root.private-screen && root.sheet == 0 && !root.secret-covered && !Wallets.renaming
         && !Help.open && !ReleaseNews.menu-open && !ConnectionCheck.open && !Settings.choose-language
         && !root.storage-check-open && root.menu-for < 0 && root.remove-asking < 0 && root.clear-asking < 0
         && (root.page == 4 || (root.page == 1 && root.chat-inline
             && Activity.open < 0 && !ConnectionCheck.center-open && Commands.switch-ask <= 0 && !NewWallet.open
             && (Theme.instrument ? Marketplace.right == 0 : (!Marketplace.board-available || Marketplace.tab == 0))
-            && !WalletGuideData.open && !Marketplace.modules-open && Marketplace.consent == 0
+            && !WalletGuideData.open && !Marketplace.modules-open
             && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
             && !(Marketplace.exchange-enabled && Marketplace.exchange-open)
             && !(Marketplace.board-enabled && (Marketplace.compose || Marketplace.detail-id != "" || Marketplace.thread-listing != ""))));
@@ -575,6 +605,12 @@ export component App inherits Window {
     callback ack-retired-point();
     // 0 idle, 1 comparing, 2 exporting, 3 confirming
     in property <int> checkpoint-file-action;
+    in property <string> zerorisk-height;
+    in property <bool> zerorisk-pair;
+    in property <bool> zerorisk-range;
+    in property <string> zerorisk-history;
+    in property <bool> zerorisk-import;
+    in property <bool> zerorisk-selected;
     callback rescan-outputs();
     in property <bool> search-active;
     in property <float> search-progress: -1;
@@ -963,6 +999,7 @@ export component App inherits Window {
             identity-made: root.identity-made;
             auto-on: root.auto-on; auto-known: root.auto-known;
             chat(i) => { root.open-chat(i); }
+            close-chat => { root.chat-closed(); }
             chat-name: root.chat-name;
             chat-note: root.chat-note;
             chat-lines: root.chat-lines;
@@ -1061,7 +1098,7 @@ export component App inherits Window {
                 tor-failed: root.ops-tor-failed;
             }
         }
-        if (root.page == 1 || root.page == 5) && (root.sheet == 0 || root.sheet == 21) && root.op-detail >= 0 && root.op-detail < root.all-ops.length: op-details := Sheet {
+        if root.details-open: op-details := Sheet {
             property <OpLine> line: root.all-ops[root.op-detail];
             property <bool> technical: false;
             title: @tr("Payment details");
@@ -1074,7 +1111,7 @@ export component App inherits Window {
                 VerticalLayout {
                     spacing: 2px;
                     horizontal-stretch: 1;
-                    Text { text: op-details.line.amount + " GRIN"; color: op-details.line.cancelled ? Theme.muted : Theme.text; font-family: "DejaVu Sans Mono"; font-size: 24px; font-weight: 700; }
+                    Text { text: op-details.line.amount + " GRIN"; color: op-details.line.cancelled ? Theme.muted : Theme.text; font-size: 24px; font-weight: 700; }
                     Muted { text: op-details.line.incoming ? @tr("Incoming") : @tr("Outgoing"); font-size: 13px; }
                 }
             }
@@ -1086,9 +1123,13 @@ export component App inherits Window {
                 text: op-details.line.retry-pending ? @tr("Sending…") : op-details.line.retry-note;
                 color: Theme.warn;
             }
-            OpFact { label: @tr("Block"); value: op-details.line.block; }
+            if op-details.line.block-progress == "" || root.history-stale: OpFact { label: @tr("Block"); value: op-details.line.block; }
             if root.history-stale: Muted { text: @tr("Payment history could not be refreshed."); color: Theme.warn; wrap: word-wrap; }
-            if !root.history-stale && op-details.line.phase != PaymentPhase.none: PaymentDiagnostics { phase: op-details.line.phase; }
+            if !root.history-stale && op-details.line.phase != PaymentPhase.none: PaymentDiagnostics {
+                phase: op-details.line.phase;
+                detail: root.observation-kernel != "" ? root.observation-message : op-details.line.block-progress;
+                hint: root.observation-kernel != "" ? root.observation-hint : "";
+            }
             technical-toggle := Btn {
                 size: S;
                 kind: op-details.technical ? tonal : text;
@@ -1231,38 +1272,45 @@ export component App inherits Window {
             }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 0 && Glaux.channel-ask: Sheet {
-            title: @tr("Direct channel");
+            title: "GlauxMail";
             close => { Glaux.channel-ask = false; }
-            Muted { text: @tr("The wallet will send “{}” a GlauxMail invitation as a message of this conversation. When the contact accepts it and sends theirs back, you can write and pay each other directly, without Tor and relays.", Glaux.channel-name); wrap: word-wrap; }
-            if Glaux.enabled && Glaux.advertise != "": Text { text: @tr("The contact will see the address of your computer") + ": " + Glaux.advertise; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
-            if Glaux.enabled && Glaux.advertise == "": Muted { text: @tr("The wallet is still looking for an address your contact can reach. Try again in a few seconds."); wrap: word-wrap; }
+            Muted { text: @tr("Send a GlauxMail invitation to “{}” in this chat?", Glaux.channel-name); wrap: word-wrap; }
+            if Glaux.enabled: Muted { text: Glaux.route-label + (Glaux.can-invite ? " · " + Glaux.invite-format : ""); wrap: word-wrap; }
+            if Glaux.enabled && Glaux.route == "auto": Muted { text: Glaux.auto-warning; color: Theme.warn; wrap: word-wrap; }
+            if Glaux.i2p-ready: Muted { text: Glaux.i2p; wrap: char-wrap; }
+            if Glaux.enabled && Glaux.route != "i2p" && Glaux.advertise != "": Text { text: @tr("The contact will see the address of your computer") + ": " + Glaux.advertise; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+            if Glaux.enabled && !Glaux.can-invite: Muted { text: Glaux.route != "direct" ? Glaux.i2p-note : @tr("The wallet is still looking for an address your contact can reach. Try again in a few seconds."); wrap: word-wrap; }
             if !Glaux.enabled: Text { text: @tr("GlauxMail reception is off. Turn it on first: the invitation holds the address at which your wallet answers."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
             if Glaux.channel-note != "": Text { text: Glaux.channel-note; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                if Glaux.enabled: Btn { kind: primary; text: @tr("Send invitation"); enabled: Glaux.advertise != "" && !Glaux.busy; clicked => { Glaux.channel-send(); } }
-                if !Glaux.enabled: Btn { kind: primary; text: @tr("GlauxMail settings"); clicked => { Glaux.channel-ask = false; Glaux.open(); } }
+                if Glaux.enabled: Btn { kind: primary; text: @tr("Send invitation"); enabled: Glaux.can-invite && !ConnectionCheck.pending && !ConnectionCheck.glaux-paused && !Glaux.busy; clicked => { Glaux.channel-send(); } }
+                if !Glaux.can-invite: Btn { kind: primary; text: @tr("GlauxMail settings"); clicked => { Glaux.channel-ask = false; Glaux.open(); } }
                 Btn { text: @tr("Cancel"); clicked => { Glaux.channel-ask = false; } }
             }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 0 && Glaux.offer-invite != "": Sheet {
-            title: @tr("Direct channel");
+            title: "GlauxMail";
             close => { Glaux.offer-invite = ""; }
-            Muted { text: @tr("“{}” offers a direct GlauxMail channel: messages and payments go between your two wallets, without Tor and relays.", Glaux.offer-name); wrap: word-wrap; }
+            Muted { text: @tr("“{}” sent you a GlauxMail invitation.", Glaux.offer-name); wrap: word-wrap; }
             if Glaux.busy && Glaux.offer-endpoint == "": Muted { text: @tr("Checking the invitation…"); wrap: word-wrap; }
-            if Glaux.offer-endpoint != "": Muted { text: @tr("Address in the signed invitation") + ": " + Glaux.offer-endpoint; wrap: word-wrap; }
+            if Glaux.offer-endpoint != "": Muted { text: @tr("Address in the signed invitation") + ": " + Glaux.offer-endpoint + (Glaux.offer-direct-endpoint == "" ? "" : "\nIP · " + Glaux.offer-direct-endpoint); wrap: char-wrap; }
             if Glaux.offer-endpoint != "": Muted {
                 text: Glaux.offer-known ? @tr("This updates your GlauxMail contact “{}”.", Glaux.offer-save-name) : @tr("It will be saved as a separate contact “{}”.", Glaux.offer-save-name);
                 wrap: word-wrap;
             }
-            if Glaux.offer-endpoint != "" && Glaux.enabled && Glaux.advertise != "": Choice {
-                text: @tr("Send my invitation back: the contact will see the address of my computer") + " (" + Glaux.advertise + ")";
+            if Glaux.offer-endpoint != "" && Glaux.can-invite && Glaux.route == "auto": Muted {
+                text: Glaux.auto-warning; color: Theme.warn; wrap: word-wrap;
+            }
+            if Glaux.offer-endpoint != "" && Glaux.can-invite && !ConnectionCheck.pending && !ConnectionCheck.glaux-paused: Choice {
+                text: Glaux.route == "direct" ? @tr("Send my invitation back: the contact will see the address of my computer") + " (" + Glaux.advertise + ")"
+                    : @tr("Send invitation") + " · " + Glaux.invite-format;
                 chosen: Glaux.offer-reply;
                 clicked => { Glaux.offer-reply = !Glaux.offer-reply; }
             }
-            if Glaux.offer-endpoint != "" && !(Glaux.enabled && Glaux.advertise != ""): Muted {
-                text: @tr("Your GlauxMail reception is off, so your invitation is not sent back. The channel works when both wallets listen: turn reception on in GlauxMail and choose “Direct channel” in this conversation.");
+            if Glaux.offer-endpoint != "" && !Glaux.can-invite: Muted {
+                text: @tr("Your GlauxMail invitation is not ready. You can send it later from this chat.");
                 color: Theme.warn;
                 wrap: word-wrap;
             }
@@ -1270,7 +1318,7 @@ export component App inherits Window {
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                Btn { kind: primary; text: @tr("Accept"); enabled: Glaux.offer-endpoint != "" && !Glaux.busy; clicked => { Glaux.offer-accept(Glaux.offer-reply && Glaux.enabled && Glaux.advertise != ""); } }
+                Btn { kind: primary; text: @tr("Accept"); enabled: Glaux.offer-endpoint != "" && !Glaux.busy; clicked => { Glaux.offer-accept(Glaux.offer-reply && Glaux.can-invite); } }
                 Btn { text: @tr("Not now"); clicked => { Glaux.offer-invite = ""; } }
             }
         }
@@ -1459,7 +1507,7 @@ export component App inherits Window {
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
             reply(t) => { root.out-reply(t); }
         }
-        if root.page == 1 && root.sheet == 3: SignSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 3: SignSheet {
             amount: root.sign-amount;
             fee: root.sign-fee;
             total: root.sign-total;
@@ -1480,7 +1528,7 @@ export component App inherits Window {
             sign => { root.sign(); }
             cancel-payment => { root.cancel-payment(); }
         }
-        if root.page == 1 && root.sheet == 4: ReceiveSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 4: ReceiveSheet {
             groups: root.address-groups;
             full: root.address-full;
             busy: root.sheet-busy;
@@ -1493,7 +1541,7 @@ export component App inherits Window {
             read(t) => { root.receive-read(t); }
             invoice(a) => { root.invoice-make(a); }
         }
-        if root.page == 1 && root.sheet == 5: IncomingSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 5: IncomingSheet {
             amount: root.in-amount;
             from: root.in-from;
             from-note: root.in-from-note;
@@ -1504,7 +1552,7 @@ export component App inherits Window {
             accept => { root.incoming-accept(); }
             decline => { root.incoming-decline(); }
         }
-        if root.page == 1 && root.sheet == 10: InvoiceSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 10: InvoiceSheet {
             amount: root.inv-amount;
             fee: root.inv-fee;
             total: root.inv-total;
@@ -1610,6 +1658,15 @@ export component App inherits Window {
             checkpoint-export-success: root.checkpoint-export-success;
             delete-previous-chain => { root.delete-previous-chain(); }
             export-previous-chain-checkpoint => { root.export-previous-chain-checkpoint(); }
+            zerorisk-available: root.live && root.zerorisk-height != "";
+            zerorisk-pair: root.zerorisk-pair;
+            zerorisk-range: root.live && root.zerorisk-range;
+            zerorisk-history: root.live && !root.testnet && root.zerorisk-history != "";
+            zerorisk-import: root.live && !root.testnet && root.page == 1 && root.zerorisk-import;
+            zerorisk-selected: root.zerorisk-selected;
+            zerorisk-reading: root.checkpoint-file-action == 1;
+            export-zerorisk(choice) => { root.export-zerorisk(choice); }
+            import-zerorisk(accept) => { root.import-zerorisk(accept); }
             // 0.5.3B: opened from the network center, it leads back there
             back-label: ConnectionCheck.back-to-center ? @tr("Network center") : "";
             go-back => { ConnectionCheck.back-to-center = false; root.sheet = 0; ConnectionCheck.center-open = true; }
@@ -1757,7 +1814,7 @@ export component App inherits Window {
                 sheet-items := VerticalLayout {
                     padding: 14px;
                     padding-bottom: 26px;
-                    spacing: 2px;
+                    spacing: 6px;
                     Text { text: root.contacts[root.menu-for].name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
                     Rectangle { height: 8px; }
                     MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { root.contact-pay(root.menu-for); root.menu-for = -1; } }
@@ -1954,21 +2011,22 @@ export component App inherits Window {
             reading: root.board-thread-visible;
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
-        if root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && Marketplace.consent == 0 && !Theme.flow: PeopleOffer {}
+        if root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && !Theme.flow: PeopleOffer {}
         // 0.5.2A «Лента»: the first window leads through Tor, Nostr, the board and the exchange
         // 0.5.3: the three ways to pay on the new wallet, once, before the first window
+        // Keep these overlays inside the parent's system-bar and keyboard insets.
         // 0.5.3B: first the interface and the card name, on a computer
         if root.page == 1 && root.sheet == 0 && Onboarding.interface-due && !ConnectionCheck.open: InterfaceSheet {
             x: 0px;
             y: 0px;
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
         }
-        if root.page == 1 && root.sheet == 0 && Onboarding.ways-due && !Onboarding.interface-due && !Marketplace.compose && Marketplace.consent == 0 && !ConnectionCheck.open: WaysSheet {
+        if root.page == 1 && root.sheet == 0 && Onboarding.ways-due && !Onboarding.interface-due && !Marketplace.compose && !ConnectionCheck.open: WaysSheet {
             x: 0px;
             y: 0px;
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
             address: root.address-full;
             has-key: root.identity-made;
             contacts: root.contacts.length;
@@ -1976,12 +2034,11 @@ export component App inherits Window {
             open(n) => { root.quick-sheet(n); }
             make-key => { root.make-identity(); }
         }
-        if root.page == 1 && root.sheet == 0 && Welcome.open && !Onboarding.open && !Onboarding.ways-due && !Onboarding.interface-due && !Marketplace.compose && Marketplace.consent == 0 && !ConnectionCheck.open: WelcomeSheet {
-            // the whole window: the card is centred on it, not on a part of it
+        if root.page == 1 && root.sheet == 0 && Welcome.open && !Onboarding.open && !Onboarding.ways-due && !Onboarding.interface-due && !Marketplace.compose && !ConnectionCheck.open: WelcomeSheet {
             x: 0px;
             y: 0px;
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
             has-key: root.identity-made;
             tor-on: root.tor-on;
             nostr-on: root.nostr-on;
@@ -1999,22 +2056,19 @@ export component App inherits Window {
         if root.page == 1 && Onboarding.open && Onboarding.tour: OnboardingWindow {
             x: 0px;
             y: 0px;
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
             finish => { Onboarding.open = false; Onboarding.tour = false; Welcome.step = 0; Welcome.open = true; }
             leave => { Onboarding.open = false; Onboarding.tour = false; }
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
-        if root.page == 1 && Marketplace.consent != 0 && (Marketplace.consent == 6 || !Marketplace.apart-open
-            || ((Marketplace.consent == 2 || Marketplace.consent == 4 || Marketplace.consent == 5)
-                && !(Theme.flow && Marketplace.modules-view == 2 && Marketplace.exchange-available))): ModuleConsent {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             nostr-available: root.nostr-on;
             // 0.5.1: a topic of Help takes the owner to its place
             show(n) => {
                 if n == -1 { Marketplace.modules-open = true; }
                 else if n == -2 {
-                    if !Marketplace.exchange-enabled { Marketplace.consent = 2; }
+                    if !Marketplace.exchange-enabled { Marketplace.open-service(2); }
                     else if Device.phone { Marketplace.exchange(); }
                     else { Marketplace.modules-view = 2; Marketplace.modules-open = true; }
                 }

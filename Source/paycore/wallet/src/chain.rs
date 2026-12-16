@@ -2,6 +2,18 @@
 //! Methods of `Core`, moved out of lib.rs unchanged (0.5.3).
 
 use super::*;
+use std::collections::HashSet;
+
+fn check_archive_rows(rows: impl IntoIterator<Item = ([u8; 33], u64)>) -> Result<(), CoreError> {
+    let mut commitments = HashSet::new();
+    let mut positions = HashSet::new();
+    for (commit, pos) in rows {
+        if !commitments.insert(commit) || !positions.insert(pos) {
+            return Err(CoreError::Refused("a duplicate archive output or position"));
+        }
+    }
+    Ok(())
+}
 
 impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Number of signatures made by this process (for tests of invariant K1).
@@ -43,10 +55,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             return Ok(Vec::new());
         }
         let scanner = scan::OutputRewinder::new(&self.keychain, birth.map(|h| (self.network, h)));
+        let state = &self.st;
         let scan_slice = |slice: &[(Commitment, RangeProof, u64, bool)]| -> Result<Vec<FoundOut>, CoreError> {
             let mut found = Vec::new();
             for (commit, proof, pos, coinbase) in slice {
-                if let Some(f) = scanner.rewind(*commit, *proof).map_err(|_| CoreError::Build)? {
+                let owned = scanner.rewind(*commit, *proof)
+                    .map_err(|_| CoreError::Refused("unsupported or invalid output proof"))?;
+                if let Some(f) = owned {
                     found.push(FoundOut {
                         commit: commit.0.to_vec(),
                         key_id: f.key_id.to_bytes().to_vec(),
@@ -54,6 +69,10 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                         coinbase: *coinbase,
                         pos: *pos,
                     });
+                } else if birth.is_none() && !state.outputs.is_empty() && state.known_output(&commit.0).is_some() {
+                    // The archive says the commitment is live. A failed
+                    // rewind here must not become evidence of a spend.
+                    return Err(CoreError::Refused("an archive proof does not open a known output"));
                 }
             }
             Ok(found)
@@ -267,6 +286,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             if !self.st.old.as_ref().is_some_and(|search| search.since.is_some()) {
                 return Err(CoreError::Refused("a piece without range proofs in a search for everything"));
             }
+            check_archive_rows(bare.iter().copied())?;
             for (commit, pos) in bare {
                 if let Some(known) = self.st.known_output(commit) {
                     if self.st.archive_instances && known.pos != *pos {
@@ -281,9 +301,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                     });
                 }
             }
+        } else {
+            check_archive_rows(p.outputs.iter().map(|(commit, _, pos, _)| (commit.0, *pos)))?;
+            // The anchor height is not the creation height of its individual live outputs.
+            found = self.rewind_outputs(&p.outputs, None)?;
         }
-        // The anchor height is not the creation height of its individual live outputs.
-        found.extend(self.rewind_outputs(&p.outputs, None)?);
         let own = found.len();
         self.timing.keys = self.timing.keys.saturating_add(began.elapsed());
         self.commit_plain(Event::Old {

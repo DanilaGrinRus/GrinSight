@@ -9,7 +9,7 @@ mod checked;
 use checked::{Checked, TestResult};
 
 use crate::glaux_transport::{validate_peer, GlauxIdentity, GlauxMailbox, GlauxPeer, MAX_ALSO, NEARBY_GROUP_PORT};
-use fly_paycore_bridge::ports::{Envelope, GlauxControl, Incoming, Mailbox, MailboxFactory, Published};
+use fly_paycore_bridge::ports::{Envelope, GlauxAddress, GlauxControl, Incoming, Mailbox, MailboxFactory, Published};
 use invitations::Issued;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -23,6 +23,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const PREFIX: &str = "glaux3:";
 /// An invitation with more than one address; issued only when there are more.
 const PREFIX_V4: &str = "glaux4:";
+const PREFIX_V5: &str = "glaux5:";
+const INVITE_DOMAIN_V5: &[u8] = b"GrinSight GlauxMail signed invitation v5\0";
 const NO_EXPIRY_PREFIX: &str = "glaux2:";
 const LEGACY_PREFIX: &str = "glaux1:";
 const INVITE_DOMAIN_V2: &[u8] = b"GrinSight GlauxMail signed invitation v2\0";
@@ -33,9 +35,26 @@ const DAY: u64 = 86_400;
 const MAX_INVITE: usize = 1024;
 const CONFIG: &str = "listener.json";
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Route {
+    #[default]
+    Direct,
+    Auto,
+    I2p,
+}
+
+impl Route {
+    fn direct(&self) -> bool {
+        *self == Self::Direct
+    }
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Settings {
+    #[serde(default, skip_serializing_if = "Route::direct")]
+    route: Route,
     enabled: bool,
     listen: Option<SocketAddr>,
     advertise: Option<SocketAddr>,
@@ -58,7 +77,10 @@ struct Settings {
 #[serde(deny_unknown_fields)]
 struct Invite {
     network: u8,
-    endpoint: SocketAddr,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    endpoint: Option<SocketAddr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    i2p: Option<String>,
     key: String,
     recipient: String,
     grin: Option<String>,
@@ -136,7 +158,7 @@ fn address(text: &str) -> Result<Option<SocketAddr>, String> {
 fn load(dir: &Path) -> Result<Settings, String> {
     let file = match fs::File::open(dir.join(CONFIG)) {
         Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Settings::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Settings { route: Route::Auto, ..Settings::default() }),
         Err(_) => return Err("Could not open GlauxMail settings".into()),
     };
     let mut data = Vec::new();
@@ -146,7 +168,8 @@ fn load(dir: &Path) -> Result<Settings, String> {
     let result: Settings =
         serde_json::from_slice(&data).map_err(|_| "Invalid GlauxMail settings")?;
     if data.len() > 2048
-        || result.enabled && (result.listen.is_none() || (result.advertise.is_none() && !result.auto))
+        || result.route == Route::I2p && (result.listen.is_some() || result.advertise.is_some() || result.auto || result.beside_tor)
+        || result.enabled && result.route != Route::I2p && (result.listen.is_none() || (result.advertise.is_none() && !result.auto))
     {
         return Err("Invalid GlauxMail settings".into());
     }
@@ -158,6 +181,7 @@ pub(crate) struct Glaux {
     address: Option<[u8; 32]>,
     network: u8,
     dir: PathBuf,
+    sam_port: u16,
     settings: Settings,
     issued: Issued,
     contacts: Vec<GlauxPeer>,
@@ -170,6 +194,15 @@ pub(crate) struct Glaux {
     signal_factory: Option<MailboxFactory>,
     signal: Option<signal::Channel>,
     retry_punch_at: Option<Instant>,
+}
+
+impl GlauxPeer {
+    fn public_address(&self) -> Option<GlauxAddress> {
+        Some(match &self.i2p {
+            Some(b32) => GlauxAddress { endpoint: b32.clone(), direct: self.endpoint },
+            None => GlauxAddress { endpoint: self.endpoint?.to_string(), direct: None },
+        })
+    }
 }
 
 impl Glaux {
@@ -185,6 +218,7 @@ impl Glaux {
             network,
             issued: Issued::new(&dir, root)?,
             dir,
+            sam_port: 0, // private embedded router; only tests can override the port
             settings: Settings::default(),
             contacts: Vec::new(),
             mailbox: None,
@@ -207,6 +241,18 @@ impl Glaux {
 
     pub(crate) fn with_connection(mut self, connection: crate::chain::TorSwitch) -> Self {
         self.connection = Some(connection);
+        self
+    }
+
+    #[cfg(feature = "test-chain")]
+    pub(crate) fn with_test_sam(mut self, automated: bool) -> Self {
+        if automated {
+            if let Some(port) = std::env::var("GRINSIGHT_TEST_SAM_PORT").ok()
+                .and_then(|value| value.parse::<u16>().ok()).filter(|port| *port != 0)
+            {
+                self.sam_port = port;
+            }
+        }
         self
     }
 
@@ -288,12 +334,12 @@ impl Glaux {
     }
 
     fn may_connect(&self) -> bool {
-        self.allowed_with(self.settings.beside_tor)
+        self.allowed_with(&self.settings)
     }
 
-    fn allowed_with(&self, beside: bool) -> bool {
+    fn allowed_with(&self, settings: &Settings) -> bool {
         self.connection.as_ref().and_then(|connection| connection.route()).is_none_or(|route| {
-            route.way == crate::connection::Way::Direct || (route.way.uses_tor() && !route.all_tor() && beside)
+            route.way == crate::connection::Way::Direct || (route.way.uses_tor() && !route.glaux_paused() && (settings.beside_tor || settings.route == Route::I2p))
         })
     }
 
@@ -305,7 +351,8 @@ impl Glaux {
     fn invitation_contact(&self, endpoint: SocketAddr) -> Invite {
         Invite {
             network: self.network,
-            endpoint,
+            endpoint: Some(endpoint),
+            i2p: None,
             key: self.identity.public(),
             recipient: self.identity.recipient(),
             grin: self.address.map(|address| hex(&address)),
@@ -314,6 +361,7 @@ impl Glaux {
 
     /// The address written into a new invitation.
     fn advertised(&self) -> Option<SocketAddr> {
+        if self.settings.route == Route::I2p { return None; }
         if self.settings.auto {
             self.reach.as_ref().and_then(|reach| reach.found().endpoint).map(|(endpoint, _)| endpoint)
         } else {
@@ -334,13 +382,19 @@ impl Glaux {
     }
 
     fn issue_at(&mut self, days: u64, listing: Option<[u8; 32]>, now: u64) -> Result<(String, u64), String> {
+        let i2p = self.i2p_address();
         let endpoint = self.advertised().filter(|endpoint| {
             endpoint.port() != 0 && !endpoint.ip().is_unspecified() && !endpoint.ip().is_multicast()
-        }).ok_or(if self.settings.auto {
-            "GlauxMail is still looking for an address your contact can reach"
-        } else {
-            "Set a reachable GlauxMail invitation address"
-        })?;
+        });
+        if endpoint.is_none() && i2p.is_none() {
+            return Err(if self.settings.route == Route::I2p {
+                "The built-in GlauxMail router is not ready yet. Wait for I2P to connect."
+            } else if self.settings.auto {
+                "GlauxMail is still looking for an address your contact can reach"
+            } else {
+                "Set a reachable GlauxMail invitation address"
+            }.into());
+        }
         let expires = days.checked_mul(DAY).and_then(|lifetime| now.checked_add(lifetime))
             .ok_or("GlauxMail invitation time is unavailable")?;
         let mut id = [0u8; 16];
@@ -349,19 +403,47 @@ impl Glaux {
         let also = self.advertised_also();
         let signal = self.signal_public();
         // One address and no signal key keep the card readable by earlier versions.
-        let wire = if also.is_empty() && signal.is_none() {
-            let invite = TimedInvite { contact: self.invitation_contact(endpoint), expires, id };
-            let signature = hex(&self.identity.sign_invite(&signing_bytes(INVITE_DOMAIN_V3, &invite).map_err(encode_error)?));
-            let body = serde_json::to_string(&SignedInvite { invite, signature }).map_err(encode_error)?;
-            format!("{PREFIX}{body}")
+        let wire = if let Some(address) = &i2p {
+            self.i2p_card(address, endpoint, expires, id)?
         } else {
-            let invite = TimedInviteV4 { contact: self.invitation_contact(endpoint), also, signal, expires, id };
-            let signature = hex(&self.identity.sign_invite(&signing_bytes(INVITE_DOMAIN_V4, &invite).map_err(encode_error)?));
-            let body = serde_json::to_string(&SignedInvite { invite, signature }).map_err(encode_error)?;
-            format!("{PREFIX_V4}{body}")
+            let endpoint = endpoint.ok_or("Set a reachable GlauxMail invitation address")?;
+            if also.is_empty() && signal.is_none() {
+                let invite = TimedInvite { contact: self.invitation_contact(endpoint), expires, id };
+                let signature = hex(&self.identity.sign_invite(&signing_bytes(INVITE_DOMAIN_V3, &invite).map_err(encode_error)?));
+                let body = serde_json::to_string(&SignedInvite { invite, signature }).map_err(encode_error)?;
+                format!("{PREFIX}{body}")
+            } else {
+                let invite = TimedInviteV4 { contact: self.invitation_contact(endpoint), also, signal, expires, id };
+                let signature = hex(&self.identity.sign_invite(&signing_bytes(INVITE_DOMAIN_V4, &invite).map_err(encode_error)?));
+                let body = serde_json::to_string(&SignedInvite { invite, signature }).map_err(encode_error)?;
+                format!("{PREFIX_V4}{body}")
+            }
         };
-        self.issued.add(&self.dir, &wire, endpoint, now, expires, listing)?;
+        if wire.len() > MAX_INVITE { return Err("GlauxMail invitation is too long".into()); }
+        self.issued.add(&self.dir, &wire, (endpoint, i2p), now, expires, listing)?;
         Ok((wire, expires))
+    }
+
+    fn i2p_address(&self) -> Option<String> {
+        let (state, address) = self.mailbox.as_ref()?.i2p_status();
+        (state == "ready").then_some(address)
+    }
+
+    fn i2p_card(&self, address: &str, endpoint: Option<SocketAddr>, expires: u64, id: [u8; 16]) -> Result<String, String> {
+        let contact = Invite {
+            network: self.network,
+            endpoint,
+            i2p: Some(address.to_owned()),
+            key: self.identity.public(),
+            recipient: self.identity.recipient(),
+            grin: self.address.map(|address| hex(&address)),
+        };
+        let invite = TimedInvite { contact, expires, id };
+        let failed = |_| "GlauxMail invitation could not be encoded";
+        let bytes = signing_bytes(INVITE_DOMAIN_V5, &invite).map_err(failed)?;
+        let signature = hex(&self.identity.sign_invite(&bytes));
+        let body = serde_json::to_string(&SignedInvite { invite, signature }).map_err(failed)?;
+        Ok(format!("{PREFIX_V5}{body}"))
     }
 
     fn parse_invite(&self, wire: &str, now: Option<u64>) -> Result<(Invite, GlauxPeer), String> {
@@ -381,10 +463,11 @@ impl Glaux {
                 None => None,
             };
             (invite.contact, invite.also, signal, Some(invite.expires), bytes, signature)
-        } else if let Some(body) = wire.strip_prefix(PREFIX) {
+        } else if let Some(body) = wire.strip_prefix(PREFIX).or_else(|| wire.strip_prefix(PREFIX_V5)) {
             let SignedInvite { invite, signature }: SignedInvite<TimedInvite> =
                 serde_json::from_str(body).map_err(|_| invalid())?;
-            let bytes = signing_bytes(INVITE_DOMAIN_V3, &invite).map_err(|_| invalid())?;
+            let domain = if wire.starts_with(PREFIX_V5) { INVITE_DOMAIN_V5 } else { INVITE_DOMAIN_V3 };
+            let bytes = signing_bytes(domain, &invite).map_err(|_| invalid())?;
             (invite.contact, Vec::new(), None, Some(invite.expires), bytes, signature)
         } else {
             let SignedInvite { invite, signature }: SignedInvite<Invite> =
@@ -393,6 +476,7 @@ impl Glaux {
             let bytes = signing_bytes(INVITE_DOMAIN_V2, &invite).map_err(|_| invalid())?;
             (invite, Vec::new(), None, None, bytes, signature)
         };
+        if wire.starts_with(PREFIX_V5) != invite.i2p.is_some() { return Err(invalid()); }
         if invite.network != self.network {
             return Err("The GlauxMail contact uses another Grin network".into());
         }
@@ -412,6 +496,7 @@ impl Glaux {
             key: who,
             recipient: invite.recipient.clone(),
             endpoint: invite.endpoint,
+            i2p: invite.i2p.clone(),
             also,
             signal,
         };
@@ -427,13 +512,14 @@ impl Glaux {
         Ok((invite, peer))
     }
 
-    fn previous_endpoint(&self, stored: &str, key: &[u8; 32]) -> Option<SocketAddr> {
+    fn previous_endpoint(&self, stored: &str, key: &[u8; 32]) -> Option<GlauxAddress> {
         if let Some(legacy) = stored.strip_prefix(LEGACY_PREFIX) {
             let invite: Invite = serde_json::from_str(legacy).ok()?;
             return (invite.network == self.network && decode_hex::<32>(&invite.key).as_ref() == Some(key))
-                .then_some(invite.endpoint);
+                .then_some(GlauxAddress { endpoint: invite.endpoint?.to_string(), direct: None });
         }
-        self.parse_invite(stored, None).ok().and_then(|(_, peer)| (peer.key == *key).then_some(peer.endpoint))
+        let (_, peer) = self.parse_invite(stored, None).ok()?;
+        (peer.key == *key).then_some(peer.public_address()?)
     }
 
     fn compare(&self, invite: &Invite) -> Result<String, String> {
@@ -466,14 +552,17 @@ impl Glaux {
         Ok(digest.chunks_exact(2).take(6).map(hex).collect::<Vec<_>>().join("-"))
     }
 
-    fn start(&self, listen: SocketAddr, auto: bool) -> Result<GlauxMailbox, String> {
-        self.start_with_consent(listen, auto, self.settings.beside_tor)
-    }
-
-    fn start_with_consent(&self, listen: SocketAddr, auto: bool, beside: bool) -> Result<GlauxMailbox, String> {
-        if !self.allowed_with(beside) {
+    fn start(&self, settings: &Settings) -> Result<GlauxMailbox, String> {
+        if !self.allowed_with(settings) {
             return Err("GlauxMail needs permission to use a direct connection".into());
         }
+        if settings.route == Route::I2p {
+            return GlauxMailbox::start_routed(
+                self.identity.clone(), &[], self.contacts.clone(), &self.dir, None, None, Some(self.sam_port),
+            );
+        }
+        let listen = settings.listen.ok_or("Set a listener address")?;
+        let auto = settings.auto;
         // Found by itself: every address of this computer, IPv6 and IPv4,
         // and contacts in the same local network are looked for.
         // Tests never call out into the network of the computer they run on.
@@ -488,13 +577,14 @@ impl Glaux {
         } else {
             vec![listen]
         };
-        GlauxMailbox::start_on(
+        GlauxMailbox::start_routed(
             self.identity.clone(),
             &addresses,
             self.contacts.clone(),
             &self.dir,
             nearby,
             stun,
+            (settings.route == Route::Auto).then_some(self.sam_port),
         )
     }
 
@@ -528,11 +618,9 @@ impl Glaux {
     }
 
     fn reopen_old_listener(&mut self) {
-        if let Some(listen) = self.settings.listen {
-            match self.start(listen, self.settings.auto) {
-                Ok(mailbox) => self.mailbox = Some(mailbox),
-                Err(error) => self.problem = Some(error),
-            }
+        match self.start(&self.settings) {
+            Ok(mailbox) => self.mailbox = Some(mailbox),
+            Err(error) => self.problem = Some(error),
         }
         self.sync_reach();
     }
@@ -568,9 +656,17 @@ impl GlauxControl for Glaux {
         self.retry_punch_at = None;
         self.ensure_punch();
     }
+    fn pause_signalling(&mut self) {
+        self.signal = None;
+        if let Some(m) = self.mailbox.as_mut() { m.stop_punch(); }
+        self.retry_punch_at = None;
+    }
     fn suspend_network(&mut self) {
         self.mailbox = None;
         self.sync_reach();
+    }
+    fn poll_receipt(&mut self, event: &[u8; 32]) -> Option<Published> {
+        self.mailbox.as_mut()?.poll_receipt(event)
     }
     fn payment_dial(&self, event: &[u8;32]) -> Option<bool> {
         self.mailbox.as_ref()?.payment_dial(event)
@@ -598,15 +694,22 @@ impl GlauxControl for Glaux {
             Some(found) => found.endpoint.map_or("none", |(_, way)| way.name()),
         };
         let advertised = self.advertised();
+        let (i2p_state, i2p) = self.mailbox.as_ref().map_or(("off", String::new()), GlauxMailbox::i2p_status);
         json!({
+            "route": self.settings.route,
+            "i2p_state": i2p_state,
+            "i2p": i2p,
             "enabled": self.mailbox.is_some(),
+            "configured_enabled": self.settings.enabled,
             "auto": self.settings.auto,
             "reach": reach,
             "carrier_nat": found.is_some_and(|found| found.carrier_nat),
             "listen": self.settings.listen.map(|a| a.to_string()).unwrap_or_default(),
             "advertise": advertised.map(|a| a.to_string()).unwrap_or_default(),
             "also": self.advertised_also().iter().map(ToString::to_string).collect::<Vec<_>>(),
-            "invite": invitation_time().ok().map_or("", |now| self.issued.latest_manual(advertised, now)),
+            "invite": if self.active() && self.may_connect() {
+                invitation_time().ok().map_or("", |now| self.issued.latest_manual(advertised, (!i2p.is_empty()).then_some(i2p.as_str()), now))
+            } else { "" },
             "damaged_inbox": damaged,
             "inbox_issue": issue,
             "problem": self.problem.as_deref().or_else(|| self.mailbox.as_ref().and_then(GlauxMailbox::current_problem)),
@@ -638,6 +741,9 @@ impl GlauxControl for Glaux {
         Ok(())
     }
     fn issue_invite(&mut self, days: u64) -> Result<Value, String> {
+        if !self.active() || !self.may_connect() {
+            return Err("Enable the GlauxMail listener and set an invitation address".into());
+        }
         if !matches!(days, 1 | 7 | 30) {
             return Err("Choose an invitation lifetime of 1, 7 or 30 days".into());
         }
@@ -670,12 +776,29 @@ impl GlauxControl for Glaux {
     }
 
     fn configure_listener(&mut self, enabled: bool, listen: &str, advertise: &str, beside: Option<bool>) -> Result<(), String> {
+        self.configure_route(enabled, listen, advertise, beside, None)
+    }
+
+    fn configure_route(&mut self, enabled: bool, listen: &str, advertise: &str, beside: Option<bool>, requested: Option<&str>) -> Result<(), String> {
+        let route = match requested {
+            Some("direct") => Route::Direct,
+            Some("auto") => Route::Auto,
+            Some("i2p") => Route::I2p,
+            Some(_) => return Err("Unknown GlauxMail route".into()),
+            None if !self.dir.join(CONFIG).exists() && !self.settings.enabled => Route::Direct,
+            None => self.settings.route,
+        };
         // Both addresses left empty: the wallet finds them itself. Turning
         // the listener off keeps that choice and its port.
-        let mut next = if enabled && listen.trim().is_empty() && advertise.trim().is_empty() {
-            Settings { enabled, listen: Some(self.auto_port()?), advertise: None, auto: true, stun: self.settings.stun.clone(), beside_tor: self.settings.beside_tor }
-        } else if !enabled && self.settings.auto {
+        let mut next = if !enabled {
             Settings { enabled, ..self.settings.clone() }
+        } else if route == Route::I2p {
+            if !listen.trim().is_empty() || !advertise.trim().is_empty() {
+                return Err("I2P-only GlauxMail does not use an IP address".into());
+            }
+            Settings { enabled, route, stun: self.settings.stun.clone(), ..Settings::default() }
+        } else if listen.trim().is_empty() && advertise.trim().is_empty() {
+            Settings { enabled, route, listen: Some(self.auto_port()?), advertise: None, auto: true, stun: self.settings.stun.clone(), beside_tor: self.settings.beside_tor }
         } else {
             let listen = address(listen)?;
             let advertise = address(advertise)?.or_else(|| listen.filter(|a| !a.ip().is_unspecified()));
@@ -684,10 +807,10 @@ impl GlauxControl for Glaux {
             {
                 return Err("Set a listener address and a reachable invitation address".into());
             }
-            Settings { enabled, listen, advertise, auto: false, stun: self.settings.stun.clone(), beside_tor: self.settings.beside_tor }
+            Settings { enabled, route, listen, advertise, auto: false, stun: self.settings.stun.clone(), beside_tor: self.settings.beside_tor }
         };
-        next.beside_tor = enabled && beside.unwrap_or(self.settings.beside_tor);
-        if enabled && !self.allowed_with(next.beside_tor) {
+        next.beside_tor = enabled && route != Route::I2p && beside.unwrap_or(self.settings.beside_tor);
+        if enabled && !self.allowed_with(&next) {
             return Err("GlauxMail needs permission to use a direct connection".into());
         }
         let (listen, auto) = (next.listen, next.auto);
@@ -703,13 +826,14 @@ impl GlauxControl for Glaux {
             .and_then(|_| tmp.as_file().sync_all())
             .map_err(|_| "Could not save GlauxMail settings")?;
         let rebind = enabled
-            && (self.mailbox.is_none() || self.settings.listen != listen || self.settings.auto != auto);
+            && (self.mailbox.is_none() || self.settings.listen != listen || self.settings.auto != auto || self.settings.route != next.route);
         let mut replacement = None;
         let was_running = rebind && self.mailbox.take().is_some();
         if rebind {
             // The old router port belongs to the old listener.
             self.reach = None;
-            match self.start_with_consent(listen.ok_or("Set a listener address")?, auto, next.beside_tor) {
+            self.signal = None;
+            match self.start(&next) {
                 Ok(mailbox) => replacement = Some(mailbox),
                 Err(error) => {
                     if was_running {
@@ -763,16 +887,16 @@ impl GlauxControl for Glaux {
 
     fn invite_addresses(
         &self, wire: &str, stored: Option<&str>, key: &[u8; 32],
-    ) -> Result<(SocketAddr, Option<SocketAddr>), String> {
+    ) -> Result<(GlauxAddress, Option<GlauxAddress>), String> {
         let (_, peer) = self.parse_invite(wire, Some(invitation_time()?))?;
         if peer.key != *key {
             return Err("GlauxMail invitation uses a different contact key".into());
         }
-        Ok((peer.endpoint, stored.and_then(|stored| self.previous_endpoint(stored, key))))
+        Ok((peer.public_address().ok_or("Invalid GlauxMail invitation")?, stored.and_then(|stored| self.previous_endpoint(stored, key))))
     }
 
     fn update_contacts(&mut self, invitations: &[([u8; 32], String)]) {
-        self.contacts = invitations
+        let contacts: Vec<_> = invitations
             .iter()
             .filter_map(|(key, invite)| {
                 self.parse_invite(invite, None)
@@ -781,6 +905,14 @@ impl GlauxControl for Glaux {
                     .filter(|peer| peer.key == *key)
             })
             .collect();
+        // A sealed Nostr offer and queued UDP answers belong to the old
+        // invitation too. Never forward either to a replacement signal key.
+        let revoke_signals = self.contacts.iter()
+            .any(|old| old.signal.is_some() && !contacts.contains(old));
+        self.contacts = contacts;
+        if revoke_signals {
+            self.pause_signalling();
+        }
         if let Some(mailbox) = &mut self.mailbox {
             self.problem = mailbox.update_peers(self.contacts.clone()).err();
             if self.problem.is_some() {
@@ -788,15 +920,16 @@ impl GlauxControl for Glaux {
                 self.mailbox = None;
             }
         } else if self.settings.enabled && self.may_connect() {
-            if let Some(listen) = self.settings.listen {
-                match self.start(listen, self.settings.auto) {
-                    Ok(mailbox) => {
-                        self.mailbox = Some(mailbox);
-                        self.problem = None;
-                    }
-                    Err(error) => self.problem = Some(error),
+            match self.start(&self.settings) {
+                Ok(mailbox) => {
+                    self.mailbox = Some(mailbox);
+                    self.problem = None;
                 }
+                Err(error) => self.problem = Some(error),
             }
+        }
+        if revoke_signals {
+            self.ensure_punch();
         }
         self.sync_reach();
     }
@@ -811,6 +944,9 @@ impl Mailbox for Glaux {
     }
     fn finish_incoming(&mut self, id: &[u8;32]) -> Result<(), String> {
         self.mailbox.as_mut().ok_or("GlauxMail is off")?.finish_incoming(id)
+    }
+    fn incoming_info(&mut self, id: &[u8;32]) -> Result<(bool, Option<u64>), String> {
+        self.mailbox.as_mut().ok_or("GlauxMail is off")?.incoming_info(id)
     }
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
         self.mailbox
@@ -996,8 +1132,8 @@ mod invitation_tests {
         assert!(alice.inspect_invite(&wire).is_ok());
         let legacy = format!("{LEGACY_PREFIX}{}", serde_json::to_string(&signed.invite).checked()?);
         assert!(alice.inspect_invite(&legacy).is_err());
-        assert_eq!(alice.previous_endpoint(&legacy, &peer.key), Some(peer.endpoint));
-        signed.invite.endpoint.set_port(3419);
+        assert_eq!(alice.previous_endpoint(&legacy, &peer.key).checked()?.endpoint, peer.endpoint.checked()?.to_string());
+        signed.invite.endpoint.as_mut().checked()?.set_port(3419);
         let modified = format!("{NO_EXPIRY_PREFIX}{}", serde_json::to_string(&signed).checked()?);
         assert!(alice.inspect_invite(&modified).is_err());
         Ok(())
@@ -1025,7 +1161,7 @@ mod invitation_tests {
             let peer = alice.parse_invite(&wire, Some(before_expiry)).checked()?.1;
             assert_eq!(alice.parse_invite(&wire, Some(expires)).err(), Some(EXPIRED.into()));
             // Import lifetime does not revoke a previously accepted contact.
-            assert_eq!(alice.previous_endpoint(&wire, &peer.key), Some(peer.endpoint));
+            assert_eq!(alice.previous_endpoint(&wire, &peer.key).checked()?.endpoint, peer.endpoint.checked()?.to_string());
             let original = wire.strip_prefix(PREFIX).checked()?;
             for change_expiry in [false, true] {
                 let mut signed: SignedInvite<TimedInvite> = serde_json::from_str(original).checked()?;
@@ -1066,7 +1202,12 @@ mod invitation_tests {
         assert!(!disk.windows(private.len()).any(|word| word == private.as_bytes()));
         drop(bob);
         let mut reopened = Glaux::new(&[2; 32], 1, None, dir.clone()).checked()?;
-        reopened.settings.advertise = endpoint;
+        assert_eq!(reopened.settings.advertise, endpoint);
+        assert_eq!(reopened.status()["configured_enabled"], true);
+        assert_eq!(reopened.status()["invite"], "");
+        assert!(reopened.issue_invite(7).is_err());
+        reopened.update_contacts(&[]);
+        assert!(reopened.active());
         assert_eq!(reopened.status().get("invite").and_then(Value::as_str), Some(manual.as_str()));
         assert_eq!(reopened.issued_invitations().checked()?, json!({"invitations": [
             {"issued_at": private_issued, "expires": timed.invite.expires, "source": "board", "listing": hex(&[3; 32])},
@@ -1136,6 +1277,54 @@ mod invitation_tests {
         a.update_contacts(&[]);
         assert!(a.mailbox.is_none());
         drop(std::net::TcpListener::bind(address).checked()?);
+        Ok(())
+    }
+
+    #[test]
+    fn i2p_only_is_separate_from_permission_for_ip_and_respects_offline_and_all_tor() -> TestResult {
+        use crate::connection::{Route as NetworkRoute, RouteProfile, Way};
+        let (_dir, alice, _) = pair()?;
+        let gate = crate::chain::TorSet::managed(NetworkRoute::pending_answered(1));
+        let mut a = alice.with_connection(gate.clone());
+        assert_eq!(a.settings.route, Route::Auto);
+        let local = std::net::TcpListener::bind("127.0.0.1:0").checked()?;
+        a.sam_port = local.local_addr().checked()?.port();
+        assert!(a.configure_route(true, "", "", None, Some("i2p")).is_err());
+        let tor = NetworkRoute::tor(Way::Tor, String::new(), 2, None).checked()?;
+        gate.replace_route(tor.clone());
+        a.configure_route(true, "", "", Some(true), Some("i2p"))?;
+        assert!(a.may_connect());
+        assert!(!a.settings.beside_tor);
+        assert!(a.settings.listen.is_none() && !a.settings.auto && a.reach.is_none());
+        assert!(a.configure_route(true, "", "", None, Some("auto")).is_err());
+        assert_eq!(a.settings.route, Route::I2p);
+        assert_eq!(load(&a.dir)?.route, Route::I2p);
+        gate.replace_route(tor.select_profile(RouteProfile::AllTor, 3, 10).checked()?);
+        assert!(!a.may_connect());
+        a.suspend_network();
+        a.update_contacts(&[]);
+        assert!(!a.active());
+        Ok(())
+    }
+
+    #[test]
+    fn glaux5_checks_the_signed_route_and_rejects_mixed_settings_on_reopen() -> TestResult {
+        let (_dir, alice, bob) = pair()?;
+        let b32 = format!("{}.b32.i2p", "a".repeat(52));
+        let card = bob.i2p_card(&b32, bob.settings.advertise, 100, [3; 16])?;
+        assert!(fly_paycore_board_pipe::board_invite_format(&card));
+        assert!(alice.parse_invite(&card, Some(99)).is_ok());
+        assert!(alice.parse_invite(&card, Some(100)).is_err());
+        assert!(alice.parse_invite(&card.replace("3418", "3419"), None).is_err());
+        assert!(alice.parse_invite(&card.replace("glaux5:", "glaux3:"), None).is_err());
+        assert!(alice.parse_invite(&bob.i2p_card("host.b32.i2p", None, 100, [3; 16])?, None).is_err());
+        let path = alice.dir.join(CONFIG);
+        let mut legacy = json!({"enabled":true, "listen":"127.0.0.1:3418", "advertise":"127.0.0.1:3418"});
+        fs::write(&path, legacy.to_string()).checked()?;
+        assert_eq!(load(&alice.dir)?.route, Route::Direct);
+        legacy["route"] = "i2p".into();
+        fs::write(&path, legacy.to_string()).checked()?;
+        assert!(load(&alice.dir).is_err());
         Ok(())
     }
 

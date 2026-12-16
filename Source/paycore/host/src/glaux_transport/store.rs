@@ -6,6 +6,28 @@ use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
 use std::path::PathBuf;
 
+#[cfg(test)]
+thread_local! { static FAIL_SYNC: Cell<bool> = const { Cell::new(false) }; }
+
+// File::sync_all protects the bytes. The directory entry must also survive
+// reboot before we acknowledge admission, including retries of a failed sync.
+fn sync_dir(dir: &Path) -> io::Result<()> {
+    #[cfg(test)]
+    if FAIL_SYNC.get() {
+        return Err(io::Error::other("directory sync failed"));
+    }
+    #[cfg(unix)]
+    File::open(if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    })?
+    .sync_all()?;
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
+}
+
 const LIMIT: usize = 512;
 const RECORD_MAX: usize = MAX_FRAME + 128;
 
@@ -59,6 +81,10 @@ impl Store {
                 }
             }
         }
+        sync_dir(&store.inbox)?;
+        sync_dir(&store.replies)?;
+        sync_dir(&base)?;
+        sync_dir(base.parent().ok_or_else(bad)?)?;
         let floor = base.join("admission-floor");
         match File::open(floor) {
             Ok(mut f) => {
@@ -131,6 +157,7 @@ impl Store {
         tmp.as_file().sync_all()?;
         tmp.persist(base.join("admission-floor"))
             .map_err(|e| e.error)?;
+        sync_dir(base)?;
         self.persisted.set(self.confirmed);
         Ok(())
     }
@@ -177,6 +204,7 @@ impl Store {
             if self.confirmed > 0 && self.reclaimable(&path).unwrap_or(false) {
                 self.persist_floor()?;
                 fs::remove_file(path)?;
+                sync_dir(dir)?;
                 return Ok(());
             }
         }
@@ -195,7 +223,7 @@ impl Store {
         t.write_all(bytes)?;
         t.as_file().sync_all()?;
         t.persist_noclobber(path).map_err(|e| e.error)?;
-        Ok(())
+        sync_dir(dir)
     }
     fn read(path: &Path) -> io::Result<(u64, Vec<u8>)> {
         let mut file = File::open(path)?;
@@ -220,7 +248,7 @@ impl Store {
             if path.try_exists()? {
                 let (stored_until, data) = Self::read(&path)?;
                 return if data == cipher && stored_until == expires {
-                    Ok(())
+                    sync_dir(&self.inbox)
                 } else {
                     Err(bad())
                 };
@@ -268,7 +296,8 @@ impl Store {
                 "GlauxMail inbox record already exists",
             ));
         }
-        fs::rename(self.record(id, from), target)
+        fs::rename(self.record(id, from), target)?;
+        sync_dir(&self.inbox)
     }
     fn review_bad(&mut self, id: [u8; 32]) {
         let result = self.checked_inbox(&id, "bad").and_then(|entry| {
@@ -326,13 +355,17 @@ impl Store {
         fs::create_dir_all(&dir)?;
         let archived = tempfile::Builder::new()
             .prefix("copy-")
-            .tempdir_in(dir)?
+            .tempdir_in(&dir)?
             .keep();
         let moved = fs::rename(self.record(id, "bad"), archived.join("record.bad"));
         if moved.is_err() {
-            let _ = fs::remove_dir(archived);
+            let _ = fs::remove_dir(&archived);
         }
-        moved
+        moved?;
+        sync_dir(&archived)?;
+        sync_dir(&dir)?;
+        sync_dir(dir.parent().ok_or_else(bad)?)?;
+        sync_dir(&self.inbox)
     }
     pub fn archive_damaged(&mut self) -> io::Result<usize> {
         // Recheck even records that failed an older build. Never archive an
@@ -379,9 +412,9 @@ impl Store {
     }
     pub fn done(&self, id: &[u8; 32]) -> io::Result<()> {
         if self.record(id, "done").try_exists()? {
-            return Ok(());
+            return sync_dir(&self.inbox);
         }
-        fs::rename(self.record(id, "pending"), self.record(id, "done"))
+        self.move_record(id, "pending", "done")
     }
     fn reply_mac(&self, id: &[u8; 32], expires: u64, bytes: &[u8]) -> io::Result<Hmac<Sha256>> {
         let mut mac = Hmac::<Sha256>::new_from_slice(self.identity.storage_key.as_ref())
@@ -405,6 +438,7 @@ impl Store {
             .strip_prefix(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC)
             .and_then(|b| b.split_first_chunk::<32>())
             .ok_or_else(bad)?;
+        sync_dir(&self.replies)?;
         Ok(Some(Envelope {
             event_id: hash(cipher),
             bytes: bytes.to_vec(),
@@ -446,7 +480,8 @@ mod inbox_recovery_tests {
         let peer = GlauxPeer {
             key: receiver.key(),
             recipient: receiver.recipient(),
-            endpoint: SocketAddr::from(([127, 0, 0, 1], 1234)),
+            endpoint: Some(SocketAddr::from(([127, 0, 0, 1], 1234))),
+            i2p: None,
             also: Vec::new(),
             signal: None,
         };
@@ -456,6 +491,26 @@ mod inbox_recovery_tests {
             500,
             b"original reply",
         )
+    }
+
+    #[test]
+    fn a_visible_record_after_failed_directory_sync_is_not_yet_acknowledged() -> io::Result<()> {
+        let base = tempfile::tempdir()?;
+        let receiver = GlauxIdentity::from_profile_root(&[18; 32])?;
+        let body = message(&receiver)?;
+        let id = hash(&body);
+        let store = Store::open(base.path(), receiver)?;
+        FAIL_SYNC.set(true);
+        let first = store.accept(&id, 500, &body);
+        let retry = store.accept(&id, 500, &body);
+        FAIL_SYNC.set(false);
+        assert!(first.is_err() && retry.is_err());
+        assert_eq!(store.pending(&id)?, body);
+        store.accept(&id, 500, &body)?;
+        store.done(&id)?;
+        store.accept(&id, 500, &body)?;
+        assert!(!store.record(&id, "pending").try_exists()?);
+        Ok(())
     }
 
     #[test]

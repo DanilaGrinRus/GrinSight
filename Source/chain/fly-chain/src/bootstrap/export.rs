@@ -95,7 +95,7 @@ fn pair_id(point: &[u8], history: &[u8]) -> io::Result<[u8; 32]> {
     let mut digest = HashWriter::default();
     for bytes in [point, history] {
         let length = u64::try_from(bytes.len()).map_err(io::Error::other)?;
-        digest.write_fixed_bytes(&length.to_be_bytes()).map_err(io::Error::other)?;
+        digest.write_fixed_bytes(length.to_be_bytes()).map_err(io::Error::other)?;
         digest.write_fixed_bytes(bytes).map_err(io::Error::other)?;
     }
     digest.into_hash().as_bytes().try_into().map_err(io::Error::other)

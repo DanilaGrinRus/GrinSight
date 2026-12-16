@@ -31,7 +31,6 @@ component CoinAddress inherits VerticalLayout {
     Text {
         text: root.address;
         color: Theme.text;
-        font-family: "DejaVu Sans Mono";
         font-size: 14px;
         min-width: 0px;
         wrap: char-wrap;
@@ -69,7 +68,7 @@ component KeyConfirmation inherits VerticalLayout {
     }
     password := Field {
         label: @tr("Password");
-        secret: true;
+        password-field: true;
         enabled: !OtherCoins.exporting;
         accepted => { root.confirm(); }
     }
@@ -153,7 +152,6 @@ export component OtherCoinsSheet inherits Sheet {
                     height: parent.height - 16px;
                     text: OtherCoins.private-key;
                     color: Theme.text;
-                    font-family: "DejaVu Sans Mono";
                     font-size: 14px;
                     single-line: false;
                     read-only: true;
@@ -167,7 +165,6 @@ export component OtherCoinsSheet inherits Sheet {
                     width: parent.width - 20px;
                     text: OtherCoins.private-key;
                     color: Theme.text;
-                    font-family: "DejaVu Sans Mono";
                     font-size: 14px;
                     wrap: char-wrap;
                 }

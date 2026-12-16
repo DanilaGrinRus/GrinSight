@@ -54,7 +54,7 @@ try {
 foreach ($rel in $donorFiles) { if (!$found.ContainsKey($rel)) { throw "Missing $rel" } }
 $allowed = @('GrinSight.exe','README.txt','LICENSE-GPL-3.0.txt','SHA256SUMS.txt','bin\grinsight-chain.exe',
     'bin\grinsight-mailbox.exe','bin\grinsight-host.exe','bin\grinsight-onion.exe','bin\lyrebird.exe','LICENSE-lyrebird.txt')
-$licenses = foreach ($font in 'Inter','DejaVu','WalletCJK') {
+$licenses = foreach ($font in 'Onest','Inter','DejaVu','WalletCJK') {
     $font + [Environment]::NewLine + [IO.File]::ReadAllText((Join-Path $PSScriptRoot "ui\app\fonts\LICENSE-$font.txt"))
 }
 [IO.File]::WriteAllText((Join-Path $tree 'FONT-LICENSES.txt'), ($licenses -join ([Environment]::NewLine * 2)))

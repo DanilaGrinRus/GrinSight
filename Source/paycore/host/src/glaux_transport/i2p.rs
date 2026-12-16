@@ -1,0 +1,193 @@
+//! GlauxMail over an embedded I2P router. The session stays outside the wallet pump.
+//! Only an unconnected dial may fall back. A submitted frame always needs its
+//! authenticated receipt, regardless of which path carried it.
+use super::{admission, bad, sam, Connection, Link, Shared};
+use std::io;
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
+};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+pub(super) const FIRST: Duration = Duration::from_secs(15);
+pub(super) const FRAME: Duration = Duration::from_secs(45);
+const RETRY: Duration = Duration::from_secs(5);
+
+#[derive(Default)]
+enum State {
+    #[default]
+    Starting,
+    Ready(Arc<sam::Session>),
+    Unavailable,
+    Error,
+    KeyError,
+}
+
+#[derive(Default)]
+pub(super) struct Router(Mutex<State>);
+
+impl Router {
+    pub(super) fn status(&self) -> (&'static str, String) {
+        let Ok(guard) = self.0.lock() else {
+            return ("error", String::new());
+        };
+        match &*guard {
+            State::Ready(session) => ("ready", session.address().to_owned()),
+            State::Starting => ("starting", String::new()),
+            State::Unavailable => ("unavailable", String::new()),
+            State::Error => ("error", String::new()),
+            State::KeyError => ("key_error", String::new()),
+        }
+    }
+
+    pub(super) fn session(&self) -> Option<Arc<sam::Session>> {
+        match &*self.0.lock().ok()? {
+            State::Ready(session) => Some(session.clone()),
+            _ => None,
+        }
+    }
+
+    fn set(&self, state: State) {
+        if let Ok(mut guard) = self.0.lock() {
+            *guard = state;
+        }
+    }
+
+    fn listen(&self, shared: &Arc<Shared>, port: u16, dir: PathBuf) {
+        let mut serving: Vec<JoinHandle<()>> = Vec::new();
+        let stop = &shared.closing;
+        while !stop.load(Ordering::Acquire) {
+            // Verify local storage before DNS, reseed or creating a new identity.
+            // A damaged key must never be replaced by a new address.
+            let Ok(saved) = sam::load(&dir, &shared.me.storage_key) else {
+                self.set(State::KeyError);
+                break;
+            };
+            self.set(State::Starting);
+            let mut embedded = None;
+            let open = || -> io::Result<sam::Session> {
+                let channel = match port {
+                    0 => {
+                        embedded = Some(fly_i2p::Router::start(stop)?);
+                        let engine = embedded.as_ref().ok_or(io::ErrorKind::NotConnected)?;
+                        sam::Channel::Embedded(engine.channel())
+                    }
+                    #[cfg(any(test, feature = "test-chain"))]
+                    port => sam::Channel::Fixture(port),
+                    #[cfg(not(any(test, feature = "test-chain")))]
+                    _ => return Err(io::ErrorKind::InvalidInput.into()),
+                };
+                sam::Session::open(channel, saved, &dir, &shared.me.storage_key, stop)
+            };
+            match open() {
+                Ok(session) => {
+                    let session = Arc::new(session);
+                    let mut lost_listener = false;
+                    while !stop.load(Ordering::Acquire) && session.alive() {
+                        serving.retain(|job| !job.is_finished());
+                        if serving.len() >= admission::MAX_ACTIVE {
+                            thread::park_timeout(Duration::from_millis(100));
+                            continue;
+                        }
+                        // SESSION CREATE alone is insufficient. Report ready only
+                        // once the bridge has acknowledged STREAM ACCEPT.
+                        let stream = session.accept(|| {
+                            lost_listener = false;
+                            self.set(State::Ready(session.clone()));
+                        });
+                        let Ok(stream) = stream else {
+                            // A dropped STREAM ACCEPT is not a lost session.
+                            // Retry on the same ID before considering a cold start.
+                            self.set(State::Unavailable);
+                            if lost_listener || !session.alive() {
+                                break;
+                            }
+                            lost_listener = true;
+                            thread::park_timeout(Duration::from_millis(500));
+                            continue;
+                        };
+                        if stop.load(Ordering::Acquire) {
+                            break;
+                        }
+                        let state = shared.clone();
+                        if let Ok(job) =
+                            thread::Builder::new()
+                                .name("glaux-i2p-in".into())
+                                .spawn(move || {
+                                    let _ = receive(&state, stream);
+                                })
+                        {
+                            serving.push(job);
+                        }
+                    }
+                    self.set(State::Unavailable);
+                    session.close();
+                    // The old engine can retain the destination while draining
+                    // STREAM for up to a minute. Never re-register in it.
+                }
+                Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                    self.set(State::KeyError);
+                    break;
+                }
+                Err(error) => {
+                    #[cfg(test)]
+                    eprintln!("I2P startup error {:?}", error.kind());
+                    // A timed-out SESSION CREATE can keep its destination
+                    // registered inside SAM. Reusing that router causes a loop
+                    // of rejected sessions after a cold restart.
+                    embedded = None;
+                    self.set(match error.kind() {
+                        io::ErrorKind::InvalidData => State::Error,
+                        _ => State::Unavailable,
+                    });
+                }
+            }
+            let failed_open = embedded.is_none();
+            drop(embedded);
+            if !stop.load(Ordering::Acquire) {
+                thread::park_timeout(if port == 0 && failed_open {
+                    Duration::from_secs(30)
+                } else {
+                    RETRY
+                });
+            }
+        }
+        for job in serving {
+            let _ = job.join();
+        }
+    }
+
+    pub(super) fn start(
+        shared: Arc<Shared>,
+        port: u16,
+        dir: PathBuf,
+    ) -> io::Result<JoinHandle<()>> {
+        thread::Builder::new()
+            .name("glaux-i2p".into())
+            .spawn(move || {
+                if let Some(router) = &shared.router {
+                    router.listen(&shared, port, dir);
+                }
+            })
+    }
+}
+
+pub(super) fn stream(socket: TcpStream, stop: Arc<AtomicBool>) -> io::Result<Connection> {
+    socket.set_nonblocking(false)?;
+    socket.set_nodelay(true)?;
+    Ok(Connection {
+        link: Link::I2p(socket, stop),
+        deadline: Instant::now().checked_add(FRAME).ok_or_else(bad)?,
+    })
+}
+
+fn receive(shared: &Shared, socket: TcpStream) -> io::Result<()> {
+    let mut path = stream(socket, shared.closing.clone())?;
+    path.deadline = Instant::now().checked_add(FIRST).ok_or_else(bad)?;
+    let frame = path.frame()?;
+    path.deadline = Instant::now().checked_add(FRAME).ok_or_else(bad)?;
+    shared.accept_frame(&mut path, &frame, |_| Ok(()))
+}

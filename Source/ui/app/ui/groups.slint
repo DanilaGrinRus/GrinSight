@@ -2,17 +2,19 @@
 // the list of groups, a new group (contacts ticked, a name, the first
 // message) and the conversation of one group. Only text.
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device } from "theme.slint";
+import { Theme, Device, Settings } from "theme.slint";
 import { Btn, BtnKind, BtnSize, Muted, Icons, Icon, IconBtn } from "parts.slint";
 import { Field, Sheet, WalletCheckBox } from "flows.slint";
 
 export struct GroupRow {
+    unread: int,
     name: string,
     members: string,
     when: string,
 }
 
 export struct GroupLine {
+    token: string,
     mine: bool,
     // 0.5.3B: a notice of the wallet (someone left, the group changed), not a message
     notice: bool,
@@ -32,6 +34,10 @@ export global Groups {
     // 0 the list, 1 a new group, 2 one group, 3 edit members, 4 exchange contacts
     in-out property <int> view;
     in-out property <[GroupRow]> list;
+    in-out property <int> unread;
+    out property <string> label: root.unread > 0 ? @tr("Unread in groups: {}", root.unread)
+        : root.list.length > 0 ? @tr("Groups") + " · " + root.list.length : @tr("Groups");
+    callback displayed(int, string);
     in-out property <[PickRow]> picks;
     in-out property <int> picked;
     in-out property <string> title;
@@ -44,6 +50,8 @@ export global Groups {
     in-out property <bool> busy;
     in-out property <bool> review;
     in-out property <bool> retry-exit;
+    in-out property <bool> retry-text;
+    callback retry-message();
     in-out property <string> error;
     in-out property <string> edit-name;
     callback open-group(int);
@@ -108,6 +116,7 @@ export component GroupsSheet inherits Sheet {
                     Text { text: g.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
                     Text { text: g.members; color: Theme.muted; font-size: 12px; overflow: elide; }
                 }
+                if g.unread > 0: Text { text: "" + g.unread; color: Theme.accent; font-weight: 700; vertical-alignment: center; }
                 Text { text: g.when; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
             }
         }
@@ -153,7 +162,7 @@ export component GroupsSheet inherits Sheet {
             VerticalLayout {
                 padding: 10px;
                 spacing: 8px;
-                Text { text: key; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 13px; wrap: char-wrap; }
+                Text { text: key; color: Theme.text; font-size: 13px; wrap: char-wrap; }
                 Btn { size: BtnSize.S; text: @tr("Add a contact"); enabled: !Groups.busy; clicked => { Groups.add-member(key); } }
             }
         }
@@ -178,7 +187,7 @@ export component GroupsSheet inherits Sheet {
             }
         }
         if Groups.note != "": Muted { text: Groups.note; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
-        if !Groups.review && !Groups.retry-exit: Btn {
+        if (!Groups.review || Groups.unknown.length > 0) && !Groups.retry-exit: Btn {
             size: BtnSize.S;
             kind: BtnKind.tonal;
             enabled: !Groups.busy;
@@ -186,14 +195,23 @@ export component GroupsSheet inherits Sheet {
             clicked => { root.leaving = false; Groups.view = 4; }
         }
         if Groups.review: Btn { text: @tr("Members and name"); enabled: !Groups.busy; clicked => { root.leaving = false; Groups.edit(); } }
-        ScrollView {
+        timeline := ScrollView {
             min-height: 260px;
             vertical-stretch: 1;
             horizontal-scrollbar-policy: always-off;
             VerticalLayout {
                 spacing: 6px;
                 alignment: end;
-                for line in Groups.lines: HorizontalLayout {
+                for line[i] in Groups.lines: HorizontalLayout {
+                    private property <length> bottom: self.absolute-position.y + self.height;
+                    private property <bool> visible-end: self.height > 0px && timeline.height > 0px
+                        && self.bottom > timeline.absolute-position.y
+                        && self.bottom <= timeline.absolute-position.y + timeline.height + 1px;
+                    Timer {
+                        interval: 100ms;
+                        running: line.token != "" && parent.visible-end && Groups.open && Groups.view == 2;
+                        triggered => { if parent.visible-end { Groups.displayed(i, line.token); } }
+                    }
                     alignment: line.notice ? center : line.mine ? end : start;
                     if line.notice: Text { text: line.text + " · " + line.when; color: Theme.muted; font-size: 12px; font-italic: true; wrap: word-wrap; horizontal-alignment: center; }
                     if !line.notice: Rectangle {
@@ -214,6 +232,11 @@ export component GroupsSheet inherits Sheet {
             }
         }
         if Groups.error != "": Text { text: Groups.error; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+        if !Groups.review && !Groups.retry-exit && Groups.retry-text: Btn {
+            text: Settings.language == "ru" ? "Повторить только для пропущенных" : "Retry missing copies only";
+            enabled: !Groups.busy;
+            clicked => { Groups.retry-message(); }
+        }
         if !Groups.review && !Groups.retry-exit: HorizontalLayout {
             spacing: 8px;
             Field { horizontal-stretch: 1; label: ""; hint: @tr("Message"); text <=> Groups.draft; accepted => { if !Groups.busy { Groups.send(Groups.draft); } } }

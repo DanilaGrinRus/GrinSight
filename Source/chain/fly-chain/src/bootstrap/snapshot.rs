@@ -140,17 +140,14 @@ pub(super) fn restore(net: Net, index: &mut index::Index, bytes: &[u8]) -> io::R
         let max = u64::try_from(checkpoint::MAX_RECORD_LEN).unwrap_or(u64::MAX);
         let mut raw = vec![0; count(&mut source, max)?];
         source.read_exact(&mut raw)?;
-        let point = checkpoint::read_local_anchor(&raw, net)
-            .map_err(|_| invalid("invalid genesis snapshot anchor"))?;
-        if point.height() != height
+        let checked_height = checkpoint::check_local_anchor(&raw, net, |header| verify_entry(index, header))?;
+        if checked_height != height
             || !(before..=tip.height).contains(&height)
             || !(height.is_multiple_of(interval) || super::maturity_anchor_height(height, interval))
             || anchors.back().is_some_and(|prior| prior.height >= height)
         {
             return Err(invalid("misplaced genesis snapshot anchor"));
         }
-        verify_entry(index, &point.anchor)?;
-        verify_entry(index, &point.prev)?;
         anchors.push_back(Anchor { height, bytes: raw });
     }
     if Some(source.position()) != u64::try_from(bytes.len()).ok() {

@@ -12,6 +12,65 @@ fn button(app: &App, name: &str) -> crate::checked::TestResult<ElementHandle> {
 }
 
 #[test]
+fn the_login_eye_is_temporary_and_keeps_password_input_private() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("login_layout_tests::the_login_eye_is_temporary_and_keeps_password_input_private")? {
+        return Ok(());
+    }
+    use i_slint_backend_testing::testing_backend::mock_elapsed_time;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_has_profile(true);
+    let entered = std::rc::Rc::new(std::cell::Cell::new(false));
+    let observed = entered.clone();
+    app.on_enter(move |value| observed.set(value == "probe-1"));
+    app.show()?;
+    window.set_size(PhysicalSize::new(360, 760));
+    let paint = || {
+        slint::platform::update_timers_and_animations();
+        let mut frame = vec![PremultipliedRgbaColor::default(); 360 * 760];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 360); });
+    };
+    mock_elapsed_time(0);
+    paint();
+    let field = ElementHandle::find_by_accessible_label(&app, "Password")
+        .find(|item| item.accessible_role() == Some(AccessibleRole::TextInput))
+        .ok_or_else(|| TestFailure::new("expected password input"))?;
+    let reveal = || -> crate::checked::TestResult {
+        button(&app, "Show password")?.invoke_accessible_default_action();
+        paint();
+        button(&app, "Hide password")?;
+        assert!(field.accessible_value().unwrap_or_default().is_empty());
+        assert!(ElementHandle::find_by_accessible_label(&app, "probe-1").next().is_none());
+        Ok(())
+    };
+    field.set_accessible_value("probe-1");
+    paint();
+    reveal()?;
+    button(&app, "Hide password")?.invoke_accessible_default_action();
+    paint();
+    reveal()?;
+    mock_elapsed_time(8100);
+    paint();
+    reveal()?;
+    field.set_accessible_value("");
+    paint();
+    assert!(button(&app, "Hide password").is_err());
+    field.set_accessible_value("probe-1");
+    paint();
+    reveal()?;
+    button(&app, "Unlock")?.invoke_accessible_default_action();
+    paint();
+    assert!(entered.get());
+    assert!(button(&app, "Hide password").is_err());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn a_failed_settings_save_in_login_can_be_retried() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("login_layout_tests::a_failed_settings_save_in_login_can_be_retried")? {
         return Ok(());
@@ -163,7 +222,7 @@ fn restore_offers_a_per_form_short_password_choice_on_a_narrow_window() -> Resul
 }
 
 #[test]
-fn five_logo_taps_reveal_the_bear_den_without_unlocking() -> Result<(), Box<dyn std::error::Error>> {
+fn triple_tap_flips_the_mark_both_ways_without_unlocking() -> Result<(), Box<dyn std::error::Error>> {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
     let app = App::new()?;
@@ -178,12 +237,16 @@ fn five_logo_taps_reveal_the_bear_den_without_unlocking() -> Result<(), Box<dyn 
             .next()
             .is_some()
     };
-    for _ in 0..4 {
+    let mark = app.global::<crate::ui::BearMark>();
+    assert!(!mark.get_classic());
+    for _ in 0..2 {
         logo.invoke_accessible_default_action();
+        assert!(!mark.get_classic());
         assert!(!revealed());
     }
     logo.invoke_accessible_default_action();
     assert!(revealed());
+    assert!(mark.get_classic());
     assert_eq!(app.get_page(), 0);
     button(&app, "Unlock")?;
 
@@ -191,6 +254,15 @@ fn five_logo_taps_reveal_the_bear_den_without_unlocking() -> Result<(), Box<dyn 
     i_slint_backend_testing::testing_backend::mock_elapsed_time(4100);
     assert!(!revealed());
     assert!(ElementHandle::find_by_accessible_label(&app, "Bear crafts").next().is_some());
+    assert!(mark.get_classic());
+    logo.invoke_accessible_default_action();
+    i_slint_backend_testing::testing_backend::mock_elapsed_time(0);
+    i_slint_backend_testing::testing_backend::mock_elapsed_time(1600);
+    for _ in 0..2 { logo.invoke_accessible_default_action(); }
+    assert!(mark.get_classic());
+    logo.invoke_accessible_default_action();
+    assert!(!mark.get_classic());
+    assert_eq!(app.get_page(), 0);
     app.hide()?;
     Ok(())
 }
@@ -494,6 +566,43 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     assert_eq!(app.get_sheet(), 18);
     // 0.5.2: three steps; with reception off the window opens at the first
     assert!(exists("Enable listener") && !exists("Check invitation"));
+    g.set_tor_route(true);
+    let chosen = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+    let selected = chosen.clone();
+    g.on_configure(move |enabled, listen, advertised, route| {
+        assert!(enabled && listen.is_empty() && advertised.is_empty());
+        *selected.borrow_mut() = route.to_string();
+    });
+    paint();
+    assert_eq!(button(&app, "Enable listener")?.accessible_enabled(), Some(false));
+    ElementHandle::find_by_accessible_label(&app, "I2P only").next().checked()?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(button(&app, "Enable listener")?.accessible_enabled(), Some(true));
+    let built_in = "When enabled, the built-in router connects to I2P without Tor. The first connection may take a while.";
+    assert!(exists(built_in));
+    g.set_i2p_state("starting".into());
+    assert_eq!(g.get_i2p_note().as_str(), built_in);
+    g.set_i2p_state("unavailable".into());
+    assert_eq!(g.get_i2p_note().as_str(), "The built-in router could not connect to I2P. Check your internet connection.");
+    g.set_i2p_state("off".into());
+    button(&app, "Enable listener")?.invoke_accessible_default_action();
+    assert_eq!(chosen.borrow().as_str(), "i2p");
+    app.global::<crate::ui::ConnectionCheck>().set_glaux_paused(true);
+    paint();
+    assert_eq!(button(&app, "Enable listener")?.accessible_enabled(), Some(false));
+    app.global::<crate::ui::ConnectionCheck>().set_glaux_paused(false);
+    paint();
+    ElementHandle::find_by_accessible_label(&app, "I2P, then direct").next().checked()?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(button(&app, "Enable listener")?.accessible_enabled(), Some(false));
+    assert!(exists(built_in));
+    assert!(g.get_auto_warning().contains("IP"));
+    g.set_tor_route(false);
+    button(&app, "Enable listener")?.invoke_accessible_default_action();
+    assert_eq!(chosen.borrow().as_str(), "auto");
+    ElementHandle::find_by_accessible_label(&app, "Direct only").next().checked()?.invoke_accessible_default_action();
+    paint();
+    assert!(!exists(built_in));
     button(&app, "3 · Contact’s invitation")?.invoke_accessible_default_action();
     paint();
     assert!(exists("Check invitation") && !exists("Save GlauxMail contact") && !exists("Enable listener"));
@@ -505,10 +614,45 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     assert!(exists("Stop listener") && !exists("Enable listener") && !exists("Apply listener settings"));
     let stopped = std::rc::Rc::new(std::cell::Cell::new(false));
     let captured = stopped.clone();
-    g.on_configure(move |enabled, _, _| captured.set(!enabled));
+    g.on_configure(move |enabled, _, _, _| captured.set(!enabled));
     button(&app, "Stop listener")?.invoke_accessible_default_action();
     assert!(stopped.get());
     g.set_known(true);
+    g.set_configured_enabled(true);
+    let check = app.global::<crate::ui::ConnectionCheck>();
+    check.set_uses_tor(true);
+    check.set_glaux_paused(true);
+    check.set_route_profile(1);
+    stopped.set(false);
+    paint();
+    assert!(exists("Reception is enabled but inactive."));
+    assert!(!exists("Allow GlauxMail outside Tor"));
+    button(&app, "Stop listener")?.invoke_accessible_default_action();
+    assert!(stopped.get());
+    g.set_configured_enabled(false);
+    check.set_route_profile(0);
+    let resumed = std::rc::Rc::new(std::cell::Cell::new(false));
+    let requested = resumed.clone();
+    check.on_resume_glaux(move || requested.set(true));
+    paint();
+    assert!(!resumed.get() && !exists("Stop listener"));
+    button(&app, "Allow GlauxMail outside Tor")?.invoke_accessible_default_action();
+    assert!(resumed.get() && !g.get_enabled());
+    check.set_glaux_paused(false);
+    check.set_uses_tor(false);
+    g.set_configured_enabled(true);
+    g.set_route("i2p".into());
+    g.set_i2p_state("key_error".into());
+    stopped.set(false);
+    paint();
+    assert!(exists("Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."));
+    button(&app, "Stop listener")?.invoke_accessible_default_action();
+    assert!(stopped.get());
+    g.set_configured_enabled(false);
+    g.set_route("direct".into());
+    g.set_i2p_state("off".into());
+    paint();
+    assert!(exists("Enable listener"));
     let notes = std::sync::Mutex::new(std::collections::VecDeque::new());
     let expired = serde_json::json!({"params":{"source":"events","event":{"kind":"reply_window_expired"}}});
     notes.lock().checked()?.extend([expired.clone().into(), expired.into()]);
@@ -517,12 +661,23 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     assert_eq!(app.get_sheet(), 18, "an expired reply must not interrupt the current screen");
     g.set_enabled(true);
     g.set_listen("127.0.0.1:3418".into());
+    g.set_advertise("127.0.0.1:3418".into());
     g.set_invite("test-invitation".into());
+    g.set_invite_destinations("IP · 127.0.0.1:3418".into());
     paint();
     assert!(exists("Stop listener") && !exists("Copy"));
     button(&app, "2 · My invitation")?.invoke_accessible_default_action();
     paint();
     assert!(exists("Copy") && exists("Create invitation"));
+    assert!(exists("Address in the signed invitation\nIP · 127.0.0.1:3418"));
+    g.set_enabled(false);
+    paint();
+    assert!(!exists("Copy"));
+    g.set_enabled(true);
+    check.set_glaux_paused(true);
+    paint();
+    assert!(!exists("Copy"));
+    check.set_glaux_paused(false);
     button(&app, "3 · Contact’s invitation")?.invoke_accessible_default_action();
     paint();
     g.set_reviewed_invite("another invitation".into());

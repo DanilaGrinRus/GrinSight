@@ -107,10 +107,13 @@ impl Service {
                     self.waiting.insert(id, got);
                 }
             }
-            // answered by unattended receive, and a relay took the reply
+            // A background receipt may settle a saved manual reply, including
+            // after restart. The bridge checks the durable draft for this S1.
             Some("payment_answered") => {
-                if let Some((id, got)) = payment(event, true, now) {
-                    self.waiting.remove(&id);
+                if let Some((id, mut got)) = payment(event, true, now) {
+                    let waiting = self.waiting.remove(&id);
+                    got.auto = event.get("auto").and_then(Value::as_bool)
+                        .unwrap_or_else(|| !waiting.is_some_and(|prior| prior.slate_id == got.slate_id && prior.from == got.from));
                     self.keep(got);
                 }
             }
@@ -192,6 +195,32 @@ mod tests {
         json!({"jsonrpc": "2.0", "id": 1, "result": {"sends": [], "found": [], "incoming": [
             {"slate_id": "07".repeat(16), "amount": "1000000000"},
             {"slate_id": "09".repeat(16), "amount": "5"}]}}).to_string()
+    }
+
+    #[test]
+    fn a_delayed_manual_receipt_keeps_its_origin_across_restart() -> Checked {
+        let home = tempfile::tempdir()?;
+        let root = [5u8; 32];
+        for restart in [false, true] {
+            let path = home.path().join(format!("senders-{restart}"));
+            let mut service = Service::open(path.clone(), &root);
+            service.observe(&event("needs_approval", 1, 0xaa, 7, "1000000000"), 100);
+            service.replied(&reply(1), &json!({"result": {"sent": false, "stored": true}}).to_string(), 150);
+            assert!(service.saved.got.is_empty());
+            let mut receipt: Value = serde_json::from_str(&event("payment_answered", 1, 0xaa, 7, "1000000000"))?;
+            if restart {
+                drop(service);
+                service = Service::open(path.clone(), &root);
+                receipt.pointer_mut("/params/event").and_then(Value::as_object_mut)
+                    .ok_or("missing event")?.insert("auto".into(), json!(false));
+            }
+            service.observe(&receipt.to_string(), 180);
+            drop(service);
+            let service = Service::open(path, &root);
+            assert_eq!(service.saved.got.len(), 1);
+            assert!(!service.saved.got.first().ok_or("missing receipt")?.auto);
+        }
+        Ok(())
     }
 
     /// A payment the owner approved is noted when the reply has gone back,

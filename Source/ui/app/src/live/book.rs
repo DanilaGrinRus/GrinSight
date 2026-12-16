@@ -52,7 +52,7 @@ const SETTING_LINE: &str = "set ";
 struct Save {
     contacts: bool,
     messages: bool,
-    own: bool,
+    include_address: bool,
     password: Zeroizing<String>,
     verify_wallet: bool,
     key: bool,
@@ -320,6 +320,13 @@ fn archive(key: &str, items: &[&Kept], mut call: impl FnMut(Value) -> Result<Val
     Ok(added)
 }
 
+/// A key-only backup still needs the public key binding for restore.
+/// Never pass the payment address to the encoder without an explicit selection.
+fn owner_card(name: &str, npub: &str, address: &str, testnet: bool, include_address: bool, key: bool) -> Option<String> {
+    if !include_address && !key { return None; }
+    card_text(name, npub, if include_address { address } else { "" }, testnet)
+}
+
 /// The book written and offered to be saved where the owner chooses.
 fn save(app: &App, save: Save) {
     if app.get_contact_book_busy() { return; }
@@ -327,7 +334,7 @@ fn save(app: &App, save: Save) {
     let Some(testnet) = with(|f| f.testnet) else { return fail(&app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into()) };
     // 0.5.3 (D3): the message key goes only into a sealed file, and only
     // for the wallet's password
-    let Save { contacts: with_contacts, messages: with_messages, own: with_self, password, verify_wallet, key: with_key, wallet_password, settings } = save;
+    let Save { contacts: with_contacts, messages: with_messages, include_address, password, verify_wallet, key: with_key, wallet_password, settings } = save;
     if with_key && (password.is_empty() || wallet_password.is_empty()) {
         return fail(&app, tr("To carry the message key, give the file a password and enter the wallet's password", "Чтобы перенести ключ сообщений, задайте пароль файла и введите пароль кошелька").into());
     }
@@ -352,8 +359,11 @@ fn save(app: &App, save: Save) {
     let Some(contacts) = contacts else {
         return fail(app, tr("A contact could not be saved. Check the names and addresses.", "Не удалось сохранить контакт. Проверьте имена и адреса.").into());
     };
-    let own = with_self.then(|| card_text(&crate::card_name(&app), &app.get_phrase(), &app.get_address_full(), testnet)).flatten()
+    let own = owner_card(&crate::card_name(app), &app.get_phrase(), &app.get_address_full(), testnet, include_address, with_key)
         .filter(|_| app.get_identity_made());
+    if with_key && own.is_none() {
+        return fail(app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into());
+    }
     if contacts.is_empty() && own.is_none() && !with_key && settings.is_empty() {
         return fail(&app, tr("There is nothing to save", "Сохранять нечего").into());
     }
@@ -432,7 +442,7 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     app.on_contacts_save_book(move |with_messages, with_self, password, with_key, wallet_password| {
         let Some(app) = weak.upgrade() else { return };
-        save(&app, Save { contacts: true, messages: with_messages, own: with_self, password: Zeroizing::new(password.to_string()), verify_wallet: false,
+        save(&app, Save { contacts: true, messages: with_messages, include_address: with_self, password: Zeroizing::new(password.to_string()), verify_wallet: false,
             key: with_key, wallet_password: Zeroizing::new(wallet_password.to_string()), settings: Vec::new() });
     });
     // 0.5.3B «My»: a backup of what the 24 words do not bring back: the
@@ -444,7 +454,7 @@ pub(super) fn wire(app: &App) {
         if sealed && wallet_password.is_empty() { return fail(&app, tr("Enter the wallet password", "Введите пароль кошелька").into()); }
         let password = Zeroizing::new(if sealed { wallet_password.to_string() } else { String::new() });
         let settings = if with_settings { crate::backup_settings(&app) } else { Vec::new() };
-        save(&app, Save { contacts: with_contacts, messages: false, own: with_address || with_key, password, verify_wallet: sealed,
+        save(&app, Save { contacts: with_contacts, messages: false, include_address: with_address, password, verify_wallet: sealed,
             key: with_key, wallet_password: Zeroizing::new(wallet_password.to_string()), settings });
     });
     let weak = app.as_weak();
@@ -537,7 +547,12 @@ pub(super) fn wire(app: &App) {
                     if !settings.is_empty() {
                         let taken = crate::restore_settings(app, &settings);
                         note.push(' ');
-                        note.push_str(&fill(tr("Settings taken from the file: {}.", "Настроек взято из файла: {}."), &[&taken.to_string()]));
+                        if app.global::<crate::ui::Settings>().get_save_failed() {
+                            note.push_str(tr("Settings applied in memory. Saving could not be verified. Try saving again.",
+                                "Настройки применены в памяти. Сохранение не подтверждено. Повторите сохранение."));
+                        } else {
+                            note.push_str(&fill(tr("Settings taken from the file: {}.", "Настроек взято из файла: {}."), &[&taken.to_string()]));
+                        }
                     }
                     app.set_contact_book_note(note.into());
                 }
@@ -592,6 +607,62 @@ mod tests {
     use super::*;
     const KEY: &str = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
     const OTHER: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
+
+    #[test]
+    fn key_backup_keeps_the_binding_without_exporting_the_payment_address() -> Result<(), String> {
+        let grin = fly_safe_display::address_of_key(&[1; 32], false);
+        let card = owner_card("Owner", KEY, &grin, false, false, true).ok_or("missing binding")?;
+        let text = format!("{HEADER}\nkey nsec1fixture\nself {card}\n");
+        assert!(!text.contains(&grin));
+        let mut book = read_for_import(&text, true, false)?;
+        assert_eq!(book.cards[0]["npub"], KEY);
+        assert!(book.cards[0].get("address").is_none());
+        prepare_contacts(&mut book, true, true, |_| Ok(json!({"npub":KEY})))?;
+        assert!(book.cards.is_empty());
+        assert!(owner_card("Owner", KEY, &grin, false, false, false).is_none());
+        for with_key in [false, true] {
+            let old = owner_card("Owner", KEY, &grin, false, true, with_key).ok_or("full")?;
+            assert_eq!(Some(old.clone()), card_text("Owner", KEY, &grin, false));
+            assert!(read(&format!("self {old}"), false)?.cards[0].get("address").is_some());
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires a locally compiled isolated test host"]
+    fn sealed_key_only_round_trip_with_host() -> Result<(), String> {
+        let program = std::env::var_os("GRINSIGHT_TEST_HOST").ok_or("missing isolated host")?;
+        let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let host_path = temp.path().join(std::path::Path::new(&program).file_name().ok_or("host")?);
+        std::fs::copy(&program, &host_path).map_err(|e| e.to_string())?;
+        let args = ["--profile".to_owned(), temp.path().join("profile").display().to_string(),
+            "--guard-dir".to_owned(), temp.path().join("guard").display().to_string()];
+        let host = Host::spawn(&host_path, &args, Box::new(|_| {})).map_err(|e| e.to_string())?;
+        let client = host.client();
+        let password = "temporary fixture only";
+        let secret = |method: &str, params: Value| client.call_secret(method, params, "password", password, SLOW)
+            .map_err(|e| format!("{method}: {e}"));
+        let mut created = secret("host.profile.create", json!({"network":"test"}))?;
+        if let Some(Value::String(words)) = created.get_mut("mnemonic") { words.zeroize(); }
+        secret("host.unlock", json!({}))?;
+        let identity = client.call("paycore.identity.create", json!({}), SLOW).map_err(|e| format!("identity: {e}"))?;
+        let public = identity["npub"].as_str().ok_or("missing public key")?;
+        let address = client.call("paycore.address", json!({}), QUICK).map_err(|e| format!("address: {e}"))?;
+        let grin = address["slatepack"].as_str().filter(|s| !s.is_empty()).ok_or("no address")?;
+        let card = owner_card("Owner", public, grin, true, false, true).ok_or("binding")?;
+        let mut exported = secret("host.identity.export", json!({}))?;
+        let Some(Value::String(key)) = exported.get_mut("nsec").map(Value::take) else { return Err("no key".into()) };
+        let key = Zeroizing::new(key);
+        let plain = Zeroizing::new(format!("{HEADER}\nkey {}\nself {card}\n", key.as_str()));
+        let encoded = seal(&client, &plain, password).map_err(|e| format!("seal: {e}"))?;
+        let decoded = Zeroizing::new(unseal(&client, &encoded, password).map_err(|e| format!("open: {e}"))?);
+        assert!(decoded == plain && !decoded.contains(grin));
+        let book = read_for_import(&decoded, false, false)?;
+        assert_eq!(book.cards[0]["npub"], public);
+        assert!(book.cards[0].get("address").is_none());
+        assert!(book.key.as_deref().is_some_and(|restored| restored == key.as_str()));
+        Ok(())
+    }
 
     #[test]
     fn sealed_restore_uses_the_installed_identity_and_defers_its_card_with_the_key() -> Result<(), String> {

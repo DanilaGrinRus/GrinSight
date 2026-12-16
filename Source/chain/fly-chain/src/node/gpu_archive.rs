@@ -11,6 +11,64 @@ pub(super) fn binds_archive(chain: &HeaderChain, archive: &BlockHeader) -> bool 
         && matches!(chain.header_at(archive.height), Ok(Some(header)) if header == *archive)
 }
 
+fn selected_dir(root: &std::path::Path, hash: [u8; 32]) -> PathBuf {
+    let id: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+    root.join(format!("selected-{id}"))
+}
+
+fn retained_headers(directory: &std::path::Path) -> io::Result<bool> {
+    use fly_chain_headers::chain::{FILE_NAME, NEXT_FILE_NAME};
+    let mut saved = false;
+    for name in [FILE_NAME, NEXT_FILE_NAME, "headers.lock"] {
+        match std::fs::symlink_metadata(directory.join(name)) {
+            Ok(meta) if !meta.is_file() || redirected(&meta) => {
+                return Err(io::Error::other("redirected ZeroRisk header file"));
+            }
+            Ok(meta) if name == FILE_NAME => saved = meta.len() != 0,
+            Ok(_) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(saved)
+}
+
+/// A migrated selection can contain the only local maturity window before
+/// the archive. Authenticate the old M3 and inspect its file read-only. Never
+/// rebase, truncate or select an unrelated cache merely because of its name.
+fn previous_selection(
+    root: &std::path::Path,
+    pair: &super::zerorisk::VerifiedPair,
+) -> Option<(PathBuf, Vec<u8>)> {
+    use fly_chain_headers::{checkpoint, hash_bytes, Net};
+    for base in super::zerorisk::previous_bases(root).ok()? {
+        let directory = selected_dir(root, base.endpoint().header_hash());
+        if !std::fs::symlink_metadata(&directory).is_ok_and(|m| m.is_dir() && !redirected(&m))
+            || !retained_headers(&directory).unwrap_or(false)
+        {
+            continue;
+        }
+        let Some(record) = base.checkpoint_record() else {
+            continue;
+        };
+        let Ok(start) = checkpoint::check(&record, Net::Main) else {
+            continue;
+        };
+        let h = pair.header();
+        let compatible = HeaderChain::inspect_published(
+            &directory,
+            start,
+            h.total_difficulty().to_num(),
+            hash_bytes(h),
+            |selected| matches!(selected.header_at(h.height), Ok(Some(header)) if header == *h),
+        );
+        if compatible == Ok(true) {
+            return Some((directory, record));
+        }
+    }
+    None
+}
+
 /// Keep the ordinary cache and an owner's explicit bootstrap choice intact.
 /// Older proofs may precede the retained ordinary history. A recent proof
 /// alone cannot supply the maturity window before the archive. In that case
@@ -23,14 +81,8 @@ pub(super) fn startup(
     if settings.point.built_in() {
         if let Some(anchor) = gpu.anchor() {
             let original = anchor.point().endpoint();
-            let directory = ordinary.join("gpu-point").join(format!(
-                "selected-{}",
-                original
-                    .header_hash()
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect::<String>()
-            ));
+            let root = ordinary.join("gpu-point");
+            let directory = selected_dir(&root, original.header_hash());
             let already_selected = match std::fs::symlink_metadata(&directory) {
                 Ok(meta) if !meta.is_dir() || redirected(&meta) => {
                     return Err(io::Error::other("redirected ZeroRisk header directory"))
@@ -47,10 +99,20 @@ pub(super) fn startup(
             }
             let normal = fly_chain_headers::checkpoint::check(&settings.record, settings.net)
                 .map_err(|_| io::Error::other("invalid release header record"))?;
+            let retained = already_selected && retained_headers(&directory)?;
+            if !retained {
+                if let Some((dir, record)) =
+                    gpu.pair().and_then(|pair| previous_selection(&root, pair))
+                {
+                    settings.record = record;
+                    settings.point = crate::PointKind::ZeroRisk;
+                    return Ok(dir);
+                }
+            }
             let can_seed = original.height() < normal.height()
                 || original.height()
                     <= super::maturity_floor(super::archive_height(anchor.point().tip().height));
-            if already_selected || can_seed {
+            if retained || can_seed {
                 if let Some(record) = anchor.verified_start_record() {
                     if !already_selected {
                         std::fs::create_dir(&directory)?;

@@ -6,6 +6,10 @@ struct DialState {
     started: bool,
     ready: bool,
     wrote: bool,
+    publishing: Option<Published>,
+    receipt: Option<Published>,
+    publishes: usize,
+    polls: usize,
     expired_reply: Option<Incoming>,
 }
 struct ControlledDial(Rc<RefCell<DialState>>);
@@ -20,6 +24,10 @@ impl Mailbox for ControlledDial {
     }
     fn publish(&mut self, _: &Envelope) -> Published {
         let mut state = self.0.borrow_mut();
+        state.publishes += 1;
+        if let Some(outcome) = state.publishing {
+            return outcome;
+        }
         if state.started && state.ready {
             state.wrote = true;
             state.started = false;
@@ -52,6 +60,12 @@ impl Mailbox for ControlledDial {
     }
 }
 impl GlauxControl for ControlledDial {
+    fn poll_receipt(&mut self, event: &[u8; 32]) -> Option<Published> {
+        assert_eq!(event, &[11; 32]);
+        let mut state = self.0.borrow_mut();
+        state.polls += 1;
+        state.receipt
+    }
     fn payment_dial(&self, _: &[u8; 32]) -> Option<bool> {
         let state = self.0.borrow();
         state.started.then_some(state.ready)
@@ -104,6 +118,7 @@ fn both_mailboxes_share_the_new_reply_budget_and_keep_deferred_requests() -> Tes
     glaux_relay.borrow_mut().next_id = 100;
     let glaux = Post(Rc::new(RefCell::new(PostState {
         me: contact(2)?, relay: glaux_relay.clone(), done: BTreeSet::new(),
+        reply_store_full: false,
         round: BTreeSet::new(), replies: BTreeMap::new(), seals: 0,
     })));
     for seed in [70, 71] {
@@ -212,6 +227,108 @@ fn expired_glaux_reply_finishes_the_incoming_record_once() -> TestResult {
         assert_eq!(b.kinds()?, vec!["reply_window_expired"]);
         assert!(state.borrow().expired_reply.is_none());
         assert!(b.kinds()?.is_empty());
+    }
+    Ok(())
+}
+
+// One synthetic Glaux worker per wallet. The test drives its state and
+// monotonic clock independently of the confirmed time on the chain.
+fn queued(chat: bool) -> TestResult<(Wallet, Rc<RefCell<DialState>>)> {
+    let World { mut a, .. } = world(false)?;
+    let key = ed25519_dalek::SigningKey::from_bytes(&[70; 32]).verifying_key().to_bytes();
+    let state = Rc::new(RefCell::new(DialState {
+        publishing: Some(Published::Busy),
+        ..DialState::default()
+    }));
+    a.b()?.core_mut().contact_set_glaux(key, "Local", "glaux2:test", None).checked()?;
+    a.b()?.set_glaux_mailbox(Box::new(ControlledDial(Rc::clone(&state))));
+    a.b()?.set_publish_retry(Duration::from_secs(2), Duration::from_secs(300));
+    if chat {
+        a.rpc("paycore.messages.send", json!({"key":hex(&key), "text":"test"}))?.checked()?;
+    } else {
+        a.rpc("paycore.send.prepare", json!({"deliver_to":hex(&key),"amount":GRIN.to_string()}))?.checked()?;
+    }
+    Ok((a, state))
+}
+
+fn pump(a: &mut Wallet, at: Instant, now: bool) -> TestResult<Option<String>> {
+    a.monotonic.set(Some(at));
+    let response = a.rpc("paycore.delivery.pump", json!({"now":now}))?.checked()?;
+    let published = response.get("published").and_then(Value::as_array).checked()?;
+    assert!(published.len() <= 1);
+    let Some(event) = published.first() else { return Ok(None) };
+    let result = event.get("delivery").or_else(|| event.get("state"));
+    Ok(Some(result.and_then(Value::as_str).checked()?.to_owned()))
+}
+
+#[test]
+fn glaux_busy_polls_preserve_refusal_backoff_for_payments_and_chat() -> TestResult {
+    for chat in [false, true] {
+        let (mut a, worker) = queued(chat)?;
+        let mut now = Instant::now();
+        let mut writes = None;
+        for seconds in [2, 4, 8, 16, 32, 64, 128, 256, 300, 300] {
+            worker.borrow_mut().publishing = Some(Published::Busy);
+            assert!(pump(&mut a, now, false)?.is_some());
+            assert!(pump(&mut a, now + Duration::from_secs(1), false)?.is_none());
+            now += Duration::from_secs(2);
+            worker.borrow_mut().publishing = Some(Published::Unknown);
+            let waiting = if chat { "waiting" } else { "waiting_relay" };
+            assert_eq!(pump(&mut a, now, false)?.as_deref(), Some(waiting));
+            assert_eq!(*writes.get_or_insert(a.sim.ops()), a.sim.ops());
+            now += Duration::from_secs(seconds);
+            assert!(pump(&mut a, now - Duration::from_millis(1), false)?.is_none());
+        }
+        // The owner can retry during backoff. Success ends all retries.
+        worker.borrow_mut().publishing = Some(Published::Accepted);
+        assert_eq!(pump(&mut a, now - Duration::from_millis(1), true)?.as_deref(), Some("relay_accepted"));
+        assert!(pump(&mut a, now, true)?.is_none());
+        assert_eq!(worker.borrow().publishes, 21);
+    }
+    Ok(())
+}
+
+#[test]
+fn glaux_expiry_collects_a_verified_receipt_without_sending_again() -> TestResult {
+    for chat in [false, true] {
+        for receipt in [Some(Published::Accepted), Some(Published::Unknown), None] {
+            let (mut a, worker) = queued(chat)?;
+            let now = Instant::now();
+            assert!(pump(&mut a, now, false)?.is_some());
+            worker.borrow_mut().receipt = receipt;
+            a.clock.set(Some(WINDOW_END));
+            let expected = if receipt == Some(Published::Accepted) { "relay_accepted" } else { "expired" };
+            assert_eq!(pump(&mut a, now + Duration::from_secs(2), false)?.as_deref(), Some(expected));
+            assert!(pump(&mut a, now + Duration::from_secs(3), true)?.is_none());
+            assert_eq!(worker.borrow().publishes, 1);
+            assert_eq!(worker.borrow().polls, 1);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn glaux_expiry_bounds_the_final_poll_even_if_confirmed_time_disappears() -> TestResult {
+    for chat in [false, true] {
+        for finished in [true, false] {
+            let (mut a, worker) = queued(chat)?;
+            let now = Instant::now();
+            assert!(pump(&mut a, now, false)?.is_some());
+            worker.borrow_mut().receipt = Some(Published::Busy);
+            a.clock.set(Some(WINDOW_END));
+            let waiting = if chat { "waiting" } else { "queue_busy" };
+            assert_eq!(pump(&mut a, now, true)?.as_deref(), Some(waiting));
+            a.clock.set(None);
+            assert_eq!(pump(&mut a, now + Duration::from_secs(44), true)?.as_deref(), Some(waiting));
+            if finished {
+                worker.borrow_mut().receipt = Some(Published::Accepted);
+            }
+            let expected = if finished { "relay_accepted" } else { "expired" };
+            assert_eq!(pump(&mut a, now + Duration::from_secs(45), true)?.as_deref(), Some(expected));
+            assert!(pump(&mut a, now + Duration::from_secs(46), true)?.is_none());
+            assert_eq!(worker.borrow().publishes, 1);
+            assert_eq!(worker.borrow().polls, 3);
+        }
     }
     Ok(())
 }

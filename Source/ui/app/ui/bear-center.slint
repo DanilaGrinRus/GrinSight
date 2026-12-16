@@ -3,12 +3,23 @@ import { BtnKind, Btn, Icon, Icons, Logo, Muted, MenuItem } from "parts.slint";
 import { ConnectionCheck } from "connection.slint";
 import { Marketplace } from "marketplace.slint";
 import { LogRow } from "app-types.slint";
+import { WalletCheckBox } from "flows.slint";
 
 export global BearJournal {
     in-out property <[LogRow]> history;
     in-out property <[LogRow]> rows;
     in-out property <string> text;
+    in-out property <string> export-text;
+    in-out property <bool> include-peers: true;
     in-out property <int> filter;
+    public function clear-session() {
+        root.history = [];
+        root.rows = [];
+        root.text = "";
+        root.export-text = "";
+        root.filter = 0;
+        root.include-peers = true;
+    }
     callback select(int);
 }
 
@@ -54,7 +65,7 @@ component SessionEvent inherits VerticalLayout {
         spacing: root.small ? 10px : 16px;
         if !root.small: Text {
             width: 110px; vertical-alignment: center; wrap: word-wrap;
-            text: root.entry.when; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 13px;
+            text: root.entry.when; color: Theme.muted; font-size: 13px;
         }
         VerticalLayout {
             alignment: center;
@@ -105,8 +116,12 @@ export component BearLog inherits VerticalLayout {
         Btn {
             text: @tr("Export") + " .txt"; size: S; leading-icon: Icons.file-text;
             wrap-label: true; enabled: BearJournal.text != "";
-            clicked => { Files.export("network", BearJournal.text); }
+            clicked => { Files.export("network", BearJournal.include-peers ? BearJournal.export-text : BearJournal.text); }
         }
+    }
+    if BearJournal.export-text != BearJournal.text: WalletCheckBox {
+        text: @tr("Include Grin peer addresses in the file");
+        checked <=> BearJournal.include-peers;
     }
     if Files.export-kind == "network" && Files.export-note != "": Muted { text: Files.export-note; wrap: word-wrap; }
     if BearJournal.rows.length == 0: Muted { text: @tr("No events"); }
@@ -215,7 +230,16 @@ export component BearMap inherits Rectangle {
     in property <string> progress;
     in property <bool> ready;
     callback inspect(int);
-    callback configure(int);
+    private property <int> editing: -1;
+    function configure(i: int) { root.editing = root.editing == i ? -1 : i; }
+    function choose(i: int, direct: bool) {
+        root.editing = -1;
+        if ConnectionCheck.uses-tor && !ConnectionCheck.pending && !ConnectionCheck.busy {
+            if i == 1 { ConnectionCheck.set-nostr-direct(direct); }
+            else if i == 3 { ConnectionCheck.set-sync-over-tor(!direct); }
+            else if i == 2 || i == 5 { ConnectionCheck.set-module-route(i, direct); }
+        }
+    }
     in property <length> room;
     private property <bool> small: root.width < 760px;
     private property <bool> wide: root.width >= 960px;
@@ -223,16 +247,18 @@ export component BearMap inherits Rectangle {
     private property <length> side: small ? min(155px, root.width * 0.35) : root.width * 0.414;
     private property <length> badge: small ? min(44px, side * 0.3) : min(88px, side * 0.20);
     private property <length> origin: small ? 0px : side * 0.11;
-    private property <length> junction: small ? 34px : min(160px, side * 0.37);
+    private property <length> junction: small ? 44px : min(160px, side * 0.37);
     private property <length> left: small ? side * 0.48 : side * 0.44;
     private property <length> ty: gap * 0.85;
     private property <length> dy: gap * 3.65;
     private property <color> violet: #b494f2;
     private property <color> aqua: #48d6c6;
     private property <int> highlight: -1;
-    private property <bool> mail-on: Glaux.available && Glaux.enabled && !ConnectionCheck.pending && ConnectionCheck.route-profile != 1;
-    private property <bool> mail-ready: mail-on && Glaux.known && Glaux.problem == "" && Glaux.punch == "ready";
-    private property <string> mail-status: !Glaux.available || !Glaux.known ? @tr("Unavailable") : !mail-on ? @tr("Off")
+    private property <bool> mail-on: Glaux.available && Glaux.enabled && !ConnectionCheck.pending && !ConnectionCheck.glaux-paused;
+    private property <bool> mail-ready: mail-on && Glaux.known && (Glaux.i2p-ready || (Glaux.route != "i2p" && Glaux.problem == "" && Glaux.punch == "ready"));
+    private property <string> mail-status: ConnectionCheck.glaux-paused ? @tr("Paused by profile")
+        : !Glaux.available || !Glaux.known ? @tr("Unavailable") : !mail-on ? (Glaux.configured-enabled ? @tr("Reception is enabled but inactive.") : @tr("Off"))
+        : Glaux.route == "i2p" ? Glaux.i2p-status : Glaux.route == "auto" ? "I2P · " + Glaux.i2p-status + (Glaux.advertise != "" ? " + IP" : "")
         : Glaux.problem != "" ? @tr("Check status") : mail-ready ? @tr("UDP ready")
         : Glaux.reach == "searching" ? @tr("Connecting…") : Glaux.reach == "local" ? @tr("Only your local network")
         : Glaux.reach == "none" ? @tr("No connection") : @tr("Configured");
@@ -241,8 +267,10 @@ export component BearMap inherits Rectangle {
     private property <string> address-status: !ConnectionCheck.uses-tor || ConnectionCheck.pending ? @tr("Off")
         : address-ready ? (root.masked || root.address == "" ? @tr("Listening") : root.address)
         : root.addr-tone == 3 ? @tr("Connecting…") : @tr("No connection");
-    private property <bool> sync-ready: !ConnectionCheck.pending && root.ready && Lamps.chain-verified;
-    private property <string> sync-status: ConnectionCheck.pending ? @tr("Not checked")
+    private property <bool> sync-ready: !ConnectionCheck.chain-pending && root.ready && Lamps.chain-verified;
+    private property <string> sync-route: ConnectionCheck.chain-pending ? "" : ConnectionCheck.pending ? "direct"
+        : ConnectionCheck.sync-over-tor ? "tor" : ConnectionCheck.direct-active || ConnectionCheck.uses-tor ? "direct" : "";
+    private property <string> sync-status: ConnectionCheck.chain-pending ? @tr("Not checked")
         : !Lamps.chain-running ? @tr("No connection")
         : root.progress == "" || (root.ready && !Lamps.chain-verified) ? @tr("Checking…") : root.progress;
     height: gap * 6;
@@ -257,7 +285,7 @@ export component BearMap inherits Rectangle {
         property <length> mid: i == 0 ? root.ty : root.dy;
         property <color> ink: i == 0 ? root.violet : root.aqua;
         Wire { height: root.height; x: root.origin + root.badge; width: max(1px,root.left - self.x); start: root.height / 2; end: parent.mid; tint: parent.ink; strong: root.highlight == i; }
-        Junction { x: root.left; y: parent.mid - self.height/2; width: root.junction; height: root.small ? 34px : 62px;
+        Junction { x: root.left; y: parent.mid - self.height/2; width: root.junction; height: root.small ? 44px : 62px;
             note: i == 0 ? Lamps.tor : @tr("Nodes");
             compact: root.small; tint: parent.ink; name: route; sign: i == 0 ? Icons.shield : Icons.relay; active: root.highlight == i;
             tapped => { root.highlight = i; root.inspect(6 + i); }
@@ -273,8 +301,8 @@ export component BearMap inherits Rectangle {
         { title: @tr("Address payments"), route: ConnectionCheck.uses-tor ? "tor" : "", sign: "M 4 8 V 6 Q 4 4 6 4 H 17 V 8 M 4 8 H 20 V 20 H 4 Z M 20 12 H 14 V 16 H 20", status: root.address-status, good: root.address-ready, trouble: root.addr-tone == 2 && ConnectionCheck.uses-tor, busy: root.addr-tone == 3 },
         { title: "Nostr · " + @tr("Groups"), route: root.chat-route, sign: "M 4 14 V 5 H 16 V 14 H 9 L 5 18 V 14 Z M 16 9 H 21 V 21 L 17 18 H 11 V 14", status: ConnectionCheck.pending ? @tr("Not checked") : Lamps.nostr-tone == 1 ? @tr("Service ready") : Lamps.nostr, good: !ConnectionCheck.pending && Lamps.nostr-route != "" && Lamps.nostr-tone == 1, trouble: Lamps.nostr-tone == 2, busy: Lamps.nostr-tone == 3 },
         { title: "OrkoSwap", route: Marketplace.exchange-enabled ? Marketplace.exchange-route : "", sign: "M 4 8 H 20 L 16 4 M 20 16 H 4 L 8 20", status: ModuleHealth.exchange, good: ModuleHealth.exchange-read, trouble: Marketplace.exchange-enabled && ModuleHealth.exchange-trouble, busy: Marketplace.exchange-phase == "starting" },
-        { title: @tr("Sync"), route: ConnectionCheck.pending ? "" : ConnectionCheck.sync-over-tor ? "tor" : ConnectionCheck.direct-active || ConnectionCheck.uses-tor ? "direct" : "", sign: "M 12 2 L 21 7 V 17 L 12 22 L 3 17 V 7 Z M 3 7 L 12 12 L 21 7 M 12 12 V 22 M 8 4 L 17 9", status: root.sync-status, good: root.sync-ready, trouble: !ConnectionCheck.pending && !Lamps.chain-running, busy: Lamps.chain-running && !root.sync-ready },
-        { title: "GlauxMail", route: !root.mail-on ? "" : Glaux.reach == "local" && Glaux.punch != "ready" ? "lan" : "direct", sign: Icons.send, status: root.mail-status, good: root.mail-ready, trouble: root.mail-on && (Glaux.problem != "" || Glaux.reach == "none"), busy: Glaux.reach == "searching" },
+        { title: @tr("Sync"), route: root.sync-route, sign: "M 12 2 L 21 7 V 17 L 12 22 L 3 17 V 7 Z M 3 7 L 12 12 L 21 7 M 12 12 V 22 M 8 4 L 17 9", status: root.sync-status, good: root.sync-ready, trouble: !ConnectionCheck.chain-pending && !Lamps.chain-running, busy: !ConnectionCheck.chain-pending && Lamps.chain-running && !root.sync-ready },
+        { title: "GlauxMail", route: !root.mail-on ? "" : Glaux.route == "i2p" ? "i2p" : Glaux.route == "auto" ? "mixed" : Glaux.reach == "local" && Glaux.punch != "ready" ? "lan" : "direct", sign: Icons.send, status: root.mail-status, good: root.mail-ready, trouble: root.mail-on && !root.mail-ready && (Glaux.problem != "" || Glaux.reach == "none" || Glaux.i2p-failed), busy: root.mail-on && !root.mail-ready && (Glaux.reach == "searching" || Glaux.i2p-state == "starting") },
         { title: @tr("Board"), route: Marketplace.board-enabled ? Marketplace.board-route : "", sign: Icons.file-text, status: ModuleHealth.board, good: ModuleHealth.board-read, trouble: Marketplace.board-enabled && ModuleHealth.board-trouble, busy: Marketplace.board-phase == "starting" }
     ]: Rectangle {
         x: 0px; y: 0px; width: root.width;
@@ -295,11 +323,13 @@ export component BearMap inherits Rectangle {
             x: root.side; y: root.gap * i + (root.small ? 4px : 6px); width: root.width - self.x; height: root.gap - (root.small ? 8px : 12px);
             border-radius: 10px; border-width: 1px; border-color: tap.has-hover ? parent.ink : Theme.line;
             background: tap.has-hover ? Theme.soft : item.route == "" ? Theme.bg : Theme.card;
-            accessible-role: button; accessible-label: item.title + " " + item.status;
+            accessible-role: button; accessible-label: item.title + " " + item.status
+                + (i == 3 && !row.changeable && item.route != "" ? " · " + row.route-label : "");
             accessible-action-default => { root.inspect(i); }
             property <bool> changeable: (i == 1 || i == 3 || (i == 2 && Marketplace.exchange-enabled) || (i == 5 && Marketplace.board-enabled))
-                && ConnectionCheck.uses-tor && !ConnectionCheck.pending && !ConnectionCheck.busy;
-            property <string> route-label: item.route == "tor" ? "Tor" : item.route == "direct" ? "Direct" : item.route == "lan" ? "LAN" : item.route == "socks5" ? "SOCKS5" : "—";
+                && ConnectionCheck.uses-tor && !ConnectionCheck.pending && !ConnectionCheck.busy
+                && (i != 2 || !Marketplace.exchange-busy) && (i != 5 || !Marketplace.board-busy);
+            property <string> route-label: item.route == "i2p" ? "I2P" : item.route == "mixed" ? "I2P + IP" : item.route == "tor" ? "Tor" : item.route == "direct" ? "Direct" : item.route == "lan" ? "LAN" : item.route == "socks5" ? "SOCKS5" : "—";
             tap := TouchArea { mouse-cursor: pointer; clicked => { root.highlight = row.via-tor ? 0 : item.route == "direct" || item.route == "lan" ? 1 : -1; root.inspect(i); } }
             HorizontalLayout {
                 padding-left: root.small ? 7px : 14px; padding-right: root.small ? 6px : 12px; spacing: root.small ? 4px : 12px;
@@ -315,7 +345,11 @@ export component BearMap inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: center; spacing: 3px; min-width: 0px; horizontal-stretch: 1;
-                    if !root.wide: Text { text: item.title; color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; }
+                    if !root.wide: Text {
+                        text: item.title; color: Theme.text; font-size: 13px; font-weight: 600;
+                        wrap: root.small && root.editing != i ? word-wrap : no-wrap;
+                        overflow: elide; max-height: 34px;
+                    }
                     HorizontalLayout {
                         spacing: 7px;
                         VerticalLayout { alignment: center;
@@ -325,9 +359,30 @@ export component BearMap inherits Rectangle {
                             overflow: elide; horizontal-stretch: 1; min-width: 0px; }
                     }
                 }
-                VerticalLayout { alignment: center;
+                if root.editing == i && row.changeable: HorizontalLayout {
+                    spacing: 4px; alignment: center;
+                    for name[j] in ["Tor", "Direct"]: VerticalLayout {
+                        alignment: center;
+                        Btn {
+                            width: j == 0 ? 46px : 62px; size: S; inset: 4px; text: name;
+                            accessible-label: item.title + " · " + name;
+                            kind: row.route-label == name ? tonal : outline;
+                            clicked => {
+                                if j == 1 && i == 5 && Marketplace.board-phase == "consent" {
+                                    root.editing = -1;
+                                    Marketplace.configure("direct", true);
+                                } else if j == 1 && i == 2 && Marketplace.exchange-reason == "exchange_direct_consent" {
+                                    root.editing = -1;
+                                    Marketplace.configure("exchange-direct", true);
+                                } else if row.route-label == name { root.editing = -1; }
+                                else { root.choose(i, j == 1); }
+                            }
+                        }
+                    }
+                }
+                if root.editing != i || !row.changeable: VerticalLayout { alignment: center;
                     Rectangle {
-                        width: root.small ? 68px : 102px; height: 34px; border-radius: 8px;
+                        width: root.small ? 68px : 102px; height: root.small ? 44px : 34px; border-radius: 8px;
                         background: row.ink-color.with-alpha(route-hit.has-hover ? 0.18 : 0.08);
                         border-color: row.ink-color.with-alpha(0.3); border-width: 1px;
                         HorizontalLayout {

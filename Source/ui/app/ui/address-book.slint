@@ -265,7 +265,7 @@ export component AddressBookWindow inherits Window {
                                 horizontal-stretch: 1;
                                 min-width: 0px;
                                 Text { text: root.found-name; color: Theme.text; font-size: 15px; font-weight: 700; overflow: elide; }
-                                Text { text: root.found-key; color: Theme.muted; font-size: 11px; font-family: "DejaVu Sans Mono"; overflow: elide; }
+                                Text { text: root.found-key; color: Theme.muted; font-size: 11px; overflow: elide; }
                             }
                         }
                         Text { text: root.found-relays > 0 ? @tr("The name service also names the relays this key reads: {}.", root.found-relays) : @tr("The name service names no relays for this key."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }

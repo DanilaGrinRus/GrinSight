@@ -7,7 +7,8 @@ description = "Tor for the chain process of GrinSight: one embedded Arti client 
 
 [dependencies]
 fly-debug-log = { path = "../../debug-log" }
-arti-client = { version = "=0.48.0", default-features = false, features = ["rustls", "static-sqlite", "tokio"] }
+arti-client = { version = "=0.48.0", default-features = false, features = ["rustls", "static-sqlite", "tokio", "onion-service-client"] }
+tor-hscrypto = "=0.48.0"
 tor-rtcompat = { version = "=0.48.0", default-features = false, features = ["rustls", "tokio"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "io-util", "macros"] }
@@ -19,5 +20,6 @@ getrandom = "0.2"
 
 [patch.crates-io]
 tor-chanmgr = { path = "../../transport/vendor/tor-chanmgr-0.48.0-snowflake" }
+tor-dirmgr = { path = "../../transport/vendor/tor-dirmgr-0.48.0-sqlite" }
 
 [workspace]

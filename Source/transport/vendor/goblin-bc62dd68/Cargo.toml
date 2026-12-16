@@ -23,4 +23,5 @@ tokio = { version = "1", features = ["macros", "rt"] }
 
 [patch.crates-io]
 nostr-relay-pool = { path = "../nostr-relay-pool-0.44.3-privacy" }
+nostr-database = { path = "../nostr-database-0.44.0-lru" }
 nostr-sdk = { path = "../nostr-sdk-0.44.1-privacy" }

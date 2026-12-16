@@ -329,7 +329,13 @@ impl<A: Api> Client<A> {
             return Err(Failure::InvalidCredentials);
         }
         let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
-        self.rate.wait().await?;
+        match self.rate.wait().await {
+            Err(Failure::RateLimited(seconds)) => return Ok(Response::OrderDeferred {
+                retry_after_secs: self.rate.cooldown.and_then(|(until, _)| until).map_or(u64::MAX, left),
+                server_retry_known: seconds.is_some(),
+            }),
+            result => result?,
+        }
         let result = self
             .api
             .account(AccountCall::PlaceOrder { token, order })
@@ -363,7 +369,8 @@ impl<A: Api> Client<A> {
             .api
             .account(AccountCall::CancelOrder { token, id })
             .await;
-        write_result(self.rate.note(result))?;
+        let reply = write_result(self.rate.note(result))?;
+        model::cancel_ack(&reply, id)?;
         Ok(Response::Acknowledged)
     }
 

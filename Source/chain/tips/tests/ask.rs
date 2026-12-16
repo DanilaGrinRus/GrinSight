@@ -187,13 +187,15 @@ fn no_longer_than_allowed() -> TestResult {
     });
     let started = Instant::now();
     assert_eq!(asker()?.ask_at(&local(at.port())?, &[at], within).err(), Some(Failure::Late));
-    assert!(started.elapsed() >= within && started.elapsed() < slack);
+    let elapsed = started.elapsed();
+    assert!(elapsed >= within && elapsed < slack, "handshake {elapsed:?}");
 
     // One that reads the question and says nothing.
     let server = serve("localhost", Then::Silence(Duration::from_secs(4)))?;
     let started = Instant::now();
     assert_eq!(ask(&server, within)?.err(), Some(Failure::Late));
-    assert!(started.elapsed() >= within && started.elapsed() < slack);
+    let elapsed = started.elapsed();
+    assert!(elapsed >= within && elapsed < slack, "response {elapsed:?}");
 
     // One that keeps writing, a byte now and then: every read succeeds
     // in time, the answer as a whole does not.
@@ -203,7 +205,8 @@ fn no_longer_than_allowed() -> TestResult {
     )?;
     let started = Instant::now();
     assert_eq!(ask(&server, within)?.err(), Some(Failure::Late));
-    assert!(started.elapsed() >= within && started.elapsed() < slack);
+    let elapsed = started.elapsed();
+    assert!(elapsed >= within && elapsed < slack, "partial response {elapsed:?}");
 
     // No time at all is no question at all.
     let server = serve("localhost", Then::Write(ok(&tip_json(1))))?;
@@ -307,5 +310,13 @@ fn release_asset_authenticates_the_fixed_github_name_before_sending_any_request(
     );
     assert_eq!(result, Err(AssetError::Network));
     assert!(server.asked.recv().checked()?.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_listed_api_only_accepts_public_direct_results() -> TestResult {
+    let local = std::net::SocketAddr::from(([127, 0, 0, 1], 443));
+    let listed = fly_chain_tips::Source::listed("listed", None, "listed.example");
+    assert!(matches!(asker()?.ask_at(&listed, &[local], SOON), Err(Failure::Name)));
     Ok(())
 }

@@ -66,13 +66,27 @@ component ModuleTile inherits Rectangle {
         : root.starting ? @tr("Connecting…") : root.trouble ? @tr("Check status")
         : !root.good ? @tr("No connection")
         : root.route == "direct" ? @tr("Direct") : root.route == "tor" ? @tr("via Tor") : @tr("Ready to use");
-    height: 68px;
+    // Module colours identify the action. The dot and status describe connectivity.
+    private property <color> accent: !root.available || !root.active ? Theme.muted
+        : Theme.aurora ? (root.sign == Icons.swap ? #c3acff : #62e2d5) : Theme.accent;
+    private property <bool> raised: root.available && (area.has-hover || focus.has-focus);
+    height: 72px;
     horizontal-stretch: 1;
     preferred-width: 1px;
-    background: area.pressed ? Theme.soft : area.has-hover && root.available ? root.ink.with-alpha(0.12) : Theme.card;
     border-width: 1px;
-    border-radius: Theme.corner(12px);
-    border-color: area.has-hover && root.available ? root.ink : Theme.line;
+    border-radius: Theme.corner(13px);
+    border-color: root.raised ? root.accent.with-alpha(0.78) : root.accent.mix(Theme.line, 0.20);
+    background: @linear-gradient(112deg,
+        root.accent.mix(Theme.card, area.pressed ? 0.18 : root.raised ? 0.13 : 0.07),
+        Theme.card 84%);
+    animate border-color { duration: 130ms; }
+    focus := FocusScope {
+        enabled: root.available;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
     accessible-role: button;
     accessible-label: root.label + " · " + root.status;
     accessible-enabled: root.available;
@@ -85,11 +99,17 @@ component ModuleTile inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Rectangle {
-                width: root.width < 145px ? 24px : 32px;
+                width: root.width < 155px ? 26px : 34px;
                 height: self.width;
-                border-radius: Theme.corner(9px);
-                background: root.ink.with-alpha(0.14);
-                Icon { sign: root.sign; size: 16px; tint: root.ink; x: (parent.width - self.width)/2; y: (parent.height - self.height)/2; }
+                border-radius: Theme.corner(10px);
+                border-width: 1px;
+                border-color: root.accent.with-alpha(0.21);
+                background: @linear-gradient(150deg, root.accent.with-alpha(0.23), root.accent.with-alpha(0.055));
+                Icon {
+                    sign: root.sign; size: root.width < 155px ? 17px : 21px;
+                    tint: root.accent; stroke-width: 1.8px;
+                    x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
+                }
             }
         }
         VerticalLayout {
@@ -231,24 +251,41 @@ export component ActivityBlock inherits Rectangle {
                 Text {
                     text: root.phase == "working" ? @tr("Publishing: proof of work, then the relays. Over Tor it takes up to a minute.")
                         : root.phase == "accepted" ? Marketplace.accepted-text
+                        : root.phase == "unknown" && !Marketplace.edit-result ? @tr("Publication unconfirmed")
                         : Marketplace.edit-result ? @tr("Check My listings") : @tr("Not published");
                     color: root.failed ? Theme.warn : root.phase == "accepted" ? Theme.state-ok : Theme.muted;
                     font-size: 12px;
                     wrap: word-wrap;
+                }
+                if root.failed && !Marketplace.edit-result && Marketplace.board-route == "direct": Text {
+                    text: @tr("The relay will see your device's address.");
+                    color: Theme.warn;
+                    wrap: word-wrap;
+                    font-size: 12px;
+                }
+                if root.failed && !Marketplace.edit-result && Marketplace.board-route == "tor": Text {
+                    text: "Tor"; color: Theme.muted; font-size: 12px;
                 }
             }
             if root.phase == "working": VerticalLayout { alignment: center; Icon { sign: Icons.spinner; size: 16px; tint: Theme.accent; } }
             if root.failed && !Marketplace.edit-result: VerticalLayout { alignment: center;
                 draft := TextInput { visible: false; read-only: true; text: Marketplace.retry-text; }
                 Btn { size: BtnSize.S; text: @tr("Copy text"); clicked => { draft.select-all(); draft.copy(); draft.clear-selection(); } }
-                Btn {
+                if Marketplace.board-route != "direct": Btn {
                 size: BtnSize.S;
                 kind: BtnKind.tonal;
                 leading-icon: Icons.retry;
                 text: @tr("Send again");
                 enabled: !Marketplace.board-busy && Marketplace.board-phase == "ready";
                 clicked => { Marketplace.publish-again(); }
-            } }
+                }
+                if Marketplace.board-route == "direct": Btn {
+                    size: BtnSize.S; kind: BtnKind.tonal;
+                    text: @tr("Send again via Direct");
+                    enabled: !Marketplace.board-busy && Marketplace.board-phase == "ready" && Marketplace.direct-allowed;
+                    clicked => { Marketplace.publish-again-direct(); }
+                }
+            }
         }
         // Keep only unread categories here. Opening the chooser never marks anything seen.
         if ChatRequests.incoming.length > 0: Btn {
@@ -315,7 +352,7 @@ export component ActivityBlock inherits Rectangle {
             }
         }
         if root.expanded: VerticalLayout {
-            spacing: 2px;
+            spacing: 6px;
             Rectangle { height: 1px; background: Theme.line; }
             SwitchCell { sign: RowSigns.receive; label: @tr("Auto-receive"); on: root.auto-on; enabled: root.auto-known; toggled(v) => { root.set-auto(v); } }
             SwitchCell { sign: RowSigns.compare; label: @tr("Compare new contacts"); on: Settings.compare-new; toggled(v) => { Settings.compare-new = v; Settings.save(); } }

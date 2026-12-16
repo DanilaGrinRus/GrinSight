@@ -5,7 +5,7 @@ pub(crate) const LIMIT: usize = 16;
 
 /// Replies contain literal sockets. Do not have a remote peer dial the user's LAN,
 /// loopback services, mapped IPv4 or reserved addresses. Automated fixtures use loopback.
-fn permitted(addr: SocketAddr, local_fixture: bool) -> bool {
+pub(crate) fn permitted(addr: SocketAddr, local_fixture: bool) -> bool {
     if addr.port() == 0 {
         return false;
     }

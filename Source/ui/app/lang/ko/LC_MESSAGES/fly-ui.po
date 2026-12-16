@@ -2406,12 +2406,12 @@ msgid "confirmations"
 msgstr "회 확인"
 
 #. runtime
-msgid "confirmed by public nodes"
-msgstr "공개 노드에 의해 확인됨"
+msgid "verified against the network"
+msgstr "네트워크와 대조 완료"
 
 #. runtime
-msgid "confirmed by public nodes, {}"
-msgstr "공개 노드에서 확인됨, {}"
+msgid "network time verified, {}"
+msgstr "네트워크 시간 확인됨, {}"
 
 #. runtime
 msgid "confirmed, with a caveat: a claim of more work went unsettled not long ago"
@@ -2816,8 +2816,8 @@ msgid "waiting for a signature"
 msgstr "서명을 기다리는 중"
 
 #. runtime
-msgid "waiting for public nodes to confirm the tip"
-msgstr "공개 노드가 최신 블록을 확인하기를 기다리는 중"
+msgid "checking the chain tip"
+msgstr "체인 끝 확인 중"
 
 #. runtime
 msgid "waiting for the chain"
@@ -3179,9 +3179,6 @@ msgstr "브라우저를 열 수 없습니다. 링크를 복사하세요."
 msgid "GitHub: release {}"
 msgstr "GitHub: 릴리스 {}"
 
-msgid "GlauxMail: send directly to contacts with a GlauxMail invitation."
-msgstr "GlauxMail: GlauxMail 초대장이 있는 연락처에 직접 보냅니다."
-
 msgid "Hide until the next version"
 msgstr "다음 버전까지 숨기기"
 
@@ -3346,8 +3343,8 @@ msgid "Preparing the transfer file."
 msgstr "전송 파일을 준비하는 중입니다."
 
 #. runtime
-msgid "Waiting for a tip confirmed by public nodes and verified time."
-msgstr "공개 노드의 최신 블록 확인과 시간 검증을 기다립니다."
+msgid "Waiting for chain tip and time verification."
+msgstr "체인 끝과 시간 확인 대기 중입니다."
 
 #. runtime
 msgid "This network has no built-in history proof for export."
@@ -4446,10 +4443,6 @@ msgid "Tor is available again via {}. Back to Tor?"
 msgstr "{} 경로로 Tor를 다시 사용할 수 있습니다. Tor로 돌아갈까요?"
 
 #. runtime
-msgid "Tor via {} · node and Nostr relay checked"
-msgstr "Tor 경로 {} · 노드와 Nostr 릴레이 확인"
-
-#. runtime
 msgid "Tor via {} · node checked"
 msgstr "Tor 경로 {} · 노드 확인"
 
@@ -4522,6 +4515,7 @@ msgstr "금액과 필수 정보를 확인하세요."
 msgid "Check the listing title, price and tags."
 msgstr "게시글 제목, 가격, 태그를 확인하세요."
 
+#. runtime
 msgid "Classifieds"
 msgstr "거래 게시판"
 
@@ -4548,9 +4542,6 @@ msgstr "연결 중…"
 
 msgid "Contact card"
 msgstr "연락처 카드"
-
-msgid "Contact offers a direct channel"
-msgstr "연락처가 직접 채널을 제안합니다"
 
 msgid "Create invitation"
 msgstr "초대 만들기"
@@ -4636,9 +4627,6 @@ msgstr "새 2FA 코드"
 msgid "Funds already deposited remain at OrkoSwap."
 msgstr "이미 입금한 자금은 OrkoSwap에 남습니다."
 
-msgid "I have read this"
-msgstr "내용을 읽었습니다"
-
 msgid "Invitation validity"
 msgstr "초대 유효 기간"
 
@@ -4717,9 +4705,6 @@ msgstr "저장된 게시글이 아직 없습니다."
 msgid "No trades in the last 24 hours"
 msgstr "최근 24시간 체결 없음"
 
-msgid "Offer a direct GlauxMail channel"
-msgstr "GlauxMail 직접 채널 제안"
-
 #. runtime
 msgid "Order in progress"
 msgstr "주문 처리 중"
@@ -4727,9 +4712,6 @@ msgstr "주문 처리 중"
 #. runtime
 msgid "Order outcome is unknown"
 msgstr "주문 결과를 알 수 없음"
-
-msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
-msgstr "OrkoSwap은 별도 서비스입니다. Tor로 연결하며 거래 중 자금을 보관합니다."
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap은 계정, 이메일, 금액, 온체인 출력을 알게 됩니다. grin1 주소로 출금하면 그 주소도 알게 됩니다."
@@ -4860,9 +4842,6 @@ msgstr "알림을 꺼도 답글은 게시글 대화에 남습니다."
 #. runtime
 msgid "Waiting for the exchange operator"
 msgstr "거래소 운영자 처리 대기 중"
-
-msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
-msgstr "이 기능을 누가 어느 관할 지역에서 사용하는지 저희는 알 수 없습니다. 거주 국가의 거래소 및 교환 관련 법률을 준수할 책임은 사용자에게 있습니다."
 
 msgid "We don't check listings or people."
 msgstr "게시글이나 이용자를 확인하지 않습니다."
@@ -5629,9 +5608,6 @@ msgstr "서명하지 않은 제안의 만료 대기 중"
 msgid "The order was not sent."
 msgstr "주문이 전송되지 않았습니다."
 
-msgid "The wallet works without Tor now, so the exchange asks for this separately."
-msgstr "지갑이 현재 Tor 없이 작동하므로 거래소는 이를 따로 묻습니다."
-
 msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
 msgstr "지갑이 Tor 없이 작동합니다. 거래소도 그렇게 접속하려면 별도 허용이 필요합니다."
 
@@ -5801,9 +5777,6 @@ msgstr "게시물에 새 메시지가 있습니다"
 msgid "Board and exchange"
 msgstr "게시판과 거래소"
 
-msgid "A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."
-msgstr "Tor나 중계 없이 두 지갑을 직접 연결합니다. 상대방에게 내 IP 주소가 보입니다. 지갑이 상대방이 접속할 수 있는 주소를 스스로 찾고, 공유기가 허용하면 포트를 엽니다. 두 지갑 모두 잠금 해제된 채 온라인이어야 하며, 지갑을 잠그면 수신이 닫힙니다."
-
 msgid "Looking for an address your contact can reach…"
 msgstr "상대방이 접속할 수 있는 주소를 찾는 중…"
 
@@ -5900,8 +5873,8 @@ msgid "Sync details"
 msgstr "동기화 세부 정보"
 
 #. runtime
-msgid "Block {} confirmed by public nodes"
-msgstr "공개 노드가 블록 {} 확인"
+msgid "Block {} verified"
+msgstr "블록 {} 확인됨"
 
 #. runtime
 msgid "synced in {}"
@@ -6181,9 +6154,6 @@ msgstr "메인 화면의 결제 전달에서 방식을 정합니다. Tor는 연�
 
 msgid "What is GlauxMail?"
 msgstr "GlauxMail이란?"
-
-msgid "Delivery straight between two GrinSight wallets, without relays. The two sides exchange an invitation once; after that payments and messages go to the other wallet directly. The wallet tries to open a port on your router by itself; when it cannot, it can still reach the other side through a punched path."
-msgstr "릴레이 없이 두 GrinSight 지갑 사이에서 바로 전달하는 방식입니다. 양쪽이 한 번 초대를 교환하면 이후 결제와 메시지는 상대 지갑으로 바로 갑니다. 지갑은 공유기의 포트를 스스로 열려고 하며, 열 수 없어도 뚫은 경로로 상대에게 닿을 수 있습니다."
 
 msgid "Contacts and chat"
 msgstr "연락처와 채팅"
@@ -6632,9 +6602,6 @@ msgstr "자기소개 몇 마디"
 msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
 msgstr "메시지 키가 준비되었습니다. 게시판 주소록에 이름과 자기소개를 올리면 사람들이 연락할 수 있습니다. 키와 지갑 주소는 게시되지 않습니다. 연락처 카드는 비공개 답장으로 직접 보냅니다."
 
-msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
-msgstr "더 간단한 방법: 연락처와의 대화를 열고 ‘직접 채널’을 선택하면 지갑끼리 초대장을 알아서 교환합니다. 여기서는 같은 일을 세 단계로 직접 합니다."
-
 msgid "1 · Reception"
 msgstr "1 · 수신"
 
@@ -6644,32 +6611,14 @@ msgstr "2 · 내 초대장"
 msgid "3 · Contact’s invitation"
 msgstr "3 · 상대의 초대장"
 
-msgid "Turn on reception: your wallet starts answering at an address of this computer."
-msgstr "수신을 켜면 지갑이 이 컴퓨터의 주소에서 응답하기 시작합니다."
-
 msgid "Next: my invitation"
 msgstr "다음: 내 초대장"
-
-msgid "Make an invitation and pass it to the contact any way you like. It holds the address of your computer."
-msgstr "초대장을 만들어 원하는 방법으로 상대에게 전달하세요. 초대장에는 내 컴퓨터의 주소가 들어 있습니다."
 
 msgid "Reception is off: turn it on in step 1 first."
 msgstr "수신이 꺼져 있습니다. 먼저 1단계에서 켜세요."
 
 msgid "Next: contact’s invitation"
 msgstr "다음: 상대의 초대장"
-
-msgid "Paste the invitation your contact sent you, check it and save. After that you can write and pay each other directly."
-msgstr "상대가 보낸 초대장을 붙여 넣고 확인한 뒤 저장하세요. 그러면 서로 직접 메시지와 결제를 주고받을 수 있습니다."
-
-msgid "Direct channel"
-msgstr "직접 채널"
-
-msgid "Direct channel…"
-msgstr "직접 채널…"
-
-msgid "The wallet will send “{}” a GlauxMail invitation as a message of this conversation. When the contact accepts it and sends theirs back, you can write and pay each other directly, without Tor and relays."
-msgstr "지갑이 이 대화의 메시지로 “{}”에게 GlauxMail 초대장을 보냅니다. 상대가 수락하고 자신의 초대장을 보내오면 Tor와 릴레이 없이 서로 직접 메시지와 결제를 주고받을 수 있습니다."
 
 msgid "The contact will see the address of your computer"
 msgstr "상대에게 내 컴퓨터의 주소가 보입니다"
@@ -6679,9 +6628,6 @@ msgstr "GlauxMail 수신이 꺼져 있습니다. 먼저 켜세요. 초대장에�
 
 msgid "GlauxMail settings"
 msgstr "GlauxMail 설정"
-
-msgid "“{}” offers a direct GlauxMail channel: messages and payments go between your two wallets, without Tor and relays."
-msgstr "“{}”이(가) GlauxMail 직접 채널을 제안합니다. 메시지와 결제가 Tor와 릴레이 없이 두 지갑 사이를 직접 오갑니다."
 
 msgid "Checking the invitation…"
 msgstr "초대장 확인 중…"
@@ -6695,17 +6641,8 @@ msgstr "별도의 연락처 “{}”(으)로 저장됩니다."
 msgid "Send my invitation back: the contact will see the address of my computer"
 msgstr "내 초대장을 답장으로 보내기: 상대에게 내 컴퓨터의 주소가 보입니다"
 
-msgid "Your GlauxMail reception is off, so your invitation is not sent back. The channel works when both wallets listen: turn reception on in GlauxMail and choose “Direct channel” in this conversation."
-msgstr "GlauxMail 수신이 꺼져 있어 내 초대장은 답장으로 보내지지 않습니다. 채널은 두 지갑이 모두 수신할 때 작동합니다. GlauxMail에서 수신을 켜고 이 대화에서 ‘직접 채널’을 선택하세요."
-
-msgid "You offered a direct GlauxMail channel"
-msgstr "GlauxMail 직접 채널을 제안했습니다"
-
 msgid "When the contact accepts it and sends an invitation back, it appears here."
 msgstr "상대가 수락하고 초대장을 보내오면 여기에 표시됩니다."
-
-msgid "Without Tor and relays: your two wallets connect to each other."
-msgstr "Tor와 릴레이 없이 두 지갑이 서로 연결됩니다."
 
 msgid "Open this conversation in the main window to answer."
 msgstr "답하려면 기본 창에서 이 대화를 여세요."
@@ -6842,15 +6779,6 @@ msgstr "요청 취소"
 
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "기다리는 동안 2FA 코드가 만료되었습니다. 새 코드를 입력하세요."
-
-msgid "Direct connection to the exchange"
-msgstr "거래소 직접 연결"
-
-msgid "Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."
-msgstr "Tor 없이 직접 연결되는 것은 거래소뿐입니다. 지갑 자체는 그대로입니다."
-
-msgid "You can go back to Tor at any time from the same place."
-msgstr "같은 곳에서 언제든 Tor로 돌아갈 수 있습니다."
 
 msgid "Reach the exchange via Tor again"
 msgstr "다시 Tor를 통해 거래소에 연결"
@@ -7340,12 +7268,6 @@ msgstr "인터페이스"
 msgid "Stream"
 msgstr "스트림"
 
-msgid "Stable"
-msgstr "안정판"
-
-msgid "In active testing"
-msgstr "테스트 중"
-
 #. runtime
 msgid "Under way"
 msgstr "진행 중"
@@ -7764,8 +7686,8 @@ msgid "Blocks up to the tip"
 msgstr "최신 블록까지"
 
 #. runtime
-msgid "Tip confirmed by public nodes"
-msgstr "공개 노드가 최신 블록 확인"
+msgid "Chain tip verified"
+msgstr "체인 끝 확인됨"
 
 #. runtime
 msgid "Wallet at the tip"
@@ -8104,12 +8026,6 @@ msgstr "이름 뒤에 누가 있는지 아무도 확인하지 않습니다. 결�
 
 msgid "It changes at once; you can change it later in Settings, Appearance."
 msgstr "바로 바뀝니다. 나중에 설정의 '모양'에서 바꿀 수 있습니다."
-
-msgid "I have read this, enable"
-msgstr "읽었습니다, 켜기"
-
-msgid "I have read this, allow"
-msgstr "읽었습니다, 허용"
 
 msgid "Create my contact"
 msgstr "내 연락처 만들기"
@@ -8887,9 +8803,6 @@ msgstr "사용자 지정"
 msgid "Reset to default"
 msgstr "기본값으로 재설정"
 
-msgid "Restore your custom routes?"
-msgstr "사용자 지정 경로를 복원할까요?"
-
 msgid "Turn on Tor to select a routing profile."
 msgstr "경로 프로필을 선택하려면 Tor를 켜세요."
 
@@ -8956,6 +8869,7 @@ msgstr "정렬"
 msgid "Standing by"
 msgstr "대기 중"
 
+#. runtime
 msgid "Sync"
 msgstr "동기화"
 
@@ -9104,8 +9018,8 @@ msgstr "WSS 연결 시간"
 msgid "Wait for Nostr to connect."
 msgstr "Nostr 연결을 기다리세요."
 
-msgid "Try this bridge first, then the full list if it fails."
-msgstr "이 브리지를 먼저 시도하고 실패하면 전체 목록을 사용합니다."
+msgid "Check this bridge first, then verify the full list."
+msgstr "이 브리지를 먼저 확인한 후 전체 목록을 확인합니다."
 
 #. runtime
 msgid "Check the bridge line."
@@ -9143,6 +9057,7 @@ msgstr "Grin 주소와 함께 보내기"
 msgid "Chat only, no address"
 msgstr "주소 없이 채팅만"
 
+#. runtime
 msgid "Tor profile"
 msgstr "Tor 프로필"
 
@@ -9221,9 +9136,11 @@ msgstr "개인 정보 숨김"
 msgid "The wallet stays unlocked. Other windows are covered too."
 msgstr "지갑은 잠기지 않습니다. 다른 창도 가려집니다."
 
+#. runtime
 msgid "Verified"
 msgstr "확인됨"
 
+#. runtime
 msgid "Not verified"
 msgstr "미확인"
 
@@ -9310,3 +9227,701 @@ msgstr "이전에 응답함"
 
 msgid "Aurora"
 msgstr "오로라"
+
+msgid "Grin P2P nodes only. Up to 8 addresses for this session. Applying replaces the list."
+msgstr "Grin P2P 노드 전용입니다. 이번 세션에 최대 8개 주소를 사용할 수 있습니다. 적용하면 목록이 교체됩니다."
+
+msgid "Local transaction stages. Forwarding by other nodes cannot be verified."
+msgstr "이 기기의 전송 단계입니다. 다른 노드의 전달 여부는 확인할 수 없습니다."
+
+#. runtime
+msgid "Check the Tor route and v3 addresses."
+msgstr "Tor 경로 및 v3 주소를 확인하세요."
+
+#. runtime
+msgid "Connected {} of {} known peers"
+msgstr "연결된 피어 {}개, 알려진 피어 {}개"
+
+#. runtime
+msgid "Connection timed out"
+msgstr "연결 시간 초과"
+
+#. runtime
+msgid "Connection refused"
+msgstr "연결 거부됨"
+
+#. runtime
+msgid "Network unreachable"
+msgstr "네트워크에 연결할 수 없습니다"
+
+#. runtime
+msgid "Transport error"
+msgstr "전송 오류"
+
+#. runtime
+msgid "Grin handshake failed"
+msgstr "Grin 핸드셰이크 실패"
+
+msgid "Include Grin peer addresses in the file"
+msgstr "파일에 Grin 피어 주소 포함"
+
+msgid "Show balance"
+msgstr "잔액 표시"
+
+msgid "Hide balance"
+msgstr "잔액 숨기기"
+
+msgid "Show password"
+msgstr "비밀번호 표시"
+
+msgid "Hide password"
+msgstr "비밀번호 숨기기"
+
+#. runtime
+msgid "Draft only. Check Tor to apply."
+msgstr "초안입니다. 적용하려면 Tor 확인을 누르세요."
+
+#. runtime
+msgid "Priority bridge"
+msgstr "우선 브리지"
+
+#. runtime
+msgid "Check timed out."
+msgstr "확인 시간이 초과되었습니다."
+
+#. runtime
+msgid "No WebTunnel bridges. Paste a bridge or allow a download."
+msgstr "WebTunnel 브리지가 없습니다. 브리지를 붙여넣거나 다운로드를 허용하세요."
+
+#. runtime
+msgid "Could not confirm the saved route. Check the active settings."
+msgstr "경로 저장을 확인할 수 없습니다. 현재 설정을 확인하세요."
+
+msgid "Enter a name of up to 64 bytes in UTF-8."
+msgstr "UTF-8 기준 64바이트 이내의 이름을 입력하세요."
+
+msgid "Checking invitation limit…"
+msgstr "초대 한도 확인 중…"
+
+#. runtime
+msgid "Choose and save the recipients before writing."
+msgstr "메시지를 쓰기 전에 받는 사람을 선택하고 저장하세요."
+
+#. runtime
+msgid "expired: {} of {}"
+msgstr "만료됨: {} / {}"
+
+#. runtime
+msgid "Publication unconfirmed"
+msgstr "게시 미확인"
+
+msgid "Expired"
+msgstr "만료됨"
+
+msgid "Reply is too long. Shorten the text."
+msgstr "답장이 너무 깁니다. 내용을 줄이세요."
+
+msgid "The relay will see your device's address."
+msgstr "릴레이에 기기 주소가 표시됩니다."
+
+msgid "Send again via Direct"
+msgstr "직접 연결로 다시 보내기"
+
+msgid "An expired invitation will be replaced with a new one."
+msgstr "만료된 초대는 새 초대로 교체됩니다."
+
+msgid "Unread in groups: {}"
+msgstr "그룹 안 읽은 메시지: {}"
+
+#. runtime
+msgid "Contact publication unconfirmed"
+msgstr "연락처 게시 미확인"
+
+#. runtime
+msgid "Decline was not confirmed. Check the request and retry."
+msgstr "거절이 확인되지 않았습니다. 요청을 확인하고 다시 시도하세요."
+
+#. runtime
+msgid "Check payment history and reserved outputs before trying again."
+msgstr "다시 시도하기 전에 결제 내역과 예약된 출력을 확인하세요."
+
+#. runtime
+msgid "The reply window has expired. Delivery was not confirmed."
+msgstr "응답 기한이 만료되었습니다. 전달이 확인되지 않았습니다."
+
+#. runtime
+msgid "Check the contact's Grin address and network before sending."
+msgstr "보내기 전에 상대방의 Grin 주소와 네트워크를 확인하세요."
+
+#. runtime
+msgid "local stages"
+msgstr "로컬 단계"
+
+#. runtime
+msgid "Reply delivery and queuing are unconfirmed. Retry to send the same saved reply."
+msgstr "전달 및 대기열 등록을 확인하지 못했습니다. 저장된 같은 응답을 다시 보내세요."
+
+#. runtime
+msgid "The collection was cancelled before signing. The outputs are available again."
+msgstr "서명 전에 통합이 취소되었습니다. 출력을 다시 사용할 수 있습니다."
+
+#. runtime
+msgid "The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender."
+msgstr "응답이 저장되었습니다. 전달은 미확인입니다. 지갑에서 다시 시도하거나 같은 응답을 발신자에게 전달할 수 있습니다."
+
+#. runtime
+msgid "This request is no longer waiting for approval."
+msgstr "이 요청은 더 이상 승인 대기 중이 아닙니다."
+
+msgid "Contact offers GlauxMail"
+msgstr "연락처가 GlauxMail을 제안했습니다"
+
+msgid "Direct fallback can reveal your IP. Invitations can include your IP even when I2P is ready."
+msgstr "직접 연결로 전환하면 내 IP가 노출될 수 있습니다. I2P를 사용할 수 있어도 초대장에 내 IP가 포함될 수 있습니다."
+
+msgid "Direct only"
+msgstr "직접 연결만"
+
+msgid "GlauxMail is paused while Everything through Tor is selected."
+msgstr "‘모두 Tor 경유’ 모드에서는 GlauxMail이 일시 중지됩니다."
+
+msgid "GlauxMail: exchange invitations to connect over I2P or directly."
+msgstr "GlauxMail 초대장을 교환하면 I2P를 통하거나 직접 연결할 수 있습니다."
+
+msgid "I2P only"
+msgstr "I2P만"
+
+msgid "I2P, then direct"
+msgstr "I2P 우선, 실패 시 직접 연결"
+
+msgid "Both wallets need I2P. They will never connect to each other directly by IP."
+msgstr "두 지갑 모두 I2P가 필요합니다. 지갑 간에 IP로 직접 연결하지 않습니다."
+
+msgid "No shared GlauxMail route is ready. Check the invitation and the connection."
+msgstr "양쪽에서 사용할 수 있는 GlauxMail 경로가 없습니다. 초대장과 연결을 확인하세요."
+
+msgid "Offer GlauxMail"
+msgstr "GlauxMail 제안"
+
+msgid "Paste the invitation, check both the address and the code, then save the contact."
+msgstr "초대장을 붙여넣고 주소와 코드를 확인한 후 연락처를 저장하세요."
+
+msgid "Send a GlauxMail invitation to “{}” in this chat?"
+msgstr "이 채팅에서 ‘{}’ 님에게 GlauxMail 초대장을 보낼까요?"
+
+msgid "When enabled, the built-in router connects to I2P without Tor. The first connection may take a while."
+msgstr "활성화하면 내장 라우터가 Tor를 거치지 않고 I2P 네트워크에 연결됩니다. 처음 연결할 때는 시간이 걸릴 수 있습니다."
+
+msgid "The wallet may open a port on your router. Both wallets must be online and unlocked."
+msgstr "지갑이 공유기 포트를 열 수 있습니다. 두 지갑 모두 온라인 상태이고 잠금이 해제되어야 합니다."
+
+msgid "You offered GlauxMail"
+msgstr "GlauxMail을 제안했습니다"
+
+msgid "Your GlauxMail invitation is not ready. You can send it later from this chat."
+msgstr "GlauxMail 초대장이 아직 준비되지 않았습니다. 나중에 이 채팅에서 보낼 수 있습니다."
+
+msgid "“{}” sent you a GlauxMail invitation."
+msgstr "‘{}’ 님이 GlauxMail 초대장을 보냈습니다."
+
+msgid "The built-in router could not connect to I2P. Check your internet connection."
+msgstr "내장 라우터가 I2P에 연결하지 못했습니다. 인터넷 연결을 확인하세요."
+
+msgid "Allow GlauxMail outside Tor"
+msgstr "Tor 외부에서 GlauxMail 허용"
+
+msgid "Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."
+msgstr "로컬 I2P 키를 읽거나 저장할 수 없습니다. 파일 접근 권한을 확인하고 수신을 껐다가 다시 켜세요. 키를 삭제하지 마세요."
+
+msgid "GlauxMail is paused in Custom. Resuming allows connections outside Tor."
+msgstr "사용자 지정 모드에서 GlauxMail이 일시 중지되었습니다. 재개하면 Tor를 거치지 않는 연결이 허용됩니다."
+
+msgid "I2P outside Tor"
+msgstr "Tor를 거치지 않는 I2P"
+
+msgid "IP only"
+msgstr "IP만"
+
+msgid "Reception is enabled but inactive."
+msgstr "수신 설정은 켜져 있지만 현재 작동하지 않습니다."
+
+msgid "The built-in I2P router reported a protocol error."
+msgstr "내장 I2P 라우터에서 프로토콜 오류가 발생했습니다."
+
+#. runtime
+msgid "Archive"
+msgstr "아카이브"
+
+#. runtime
+msgid "Check access to the proof files"
+msgstr "증명 파일의 접근 권한을 확인하세요"
+
+#. runtime
+msgid "Checked kernels"
+msgstr "검증한 커널 수"
+
+#. runtime
+msgid "Checking archive segments"
+msgstr "아카이브 세그먼트 확인 중"
+
+#. runtime
+msgid "Checking headers"
+msgstr "헤더 확인 중"
+
+#. runtime
+msgid "Checking kernels"
+msgstr "커널 확인 중"
+
+#. runtime
+msgid "Excess sum through"
+msgstr "Excess 합계 계산 블록"
+
+#. runtime
+msgid "Kernel verification failed"
+msgstr "커널 검증 실패"
+
+#. runtime
+msgid "Kernels checked through"
+msgstr "커널 검증 완료 블록"
+
+#. runtime
+msgid "Block headers only"
+msgstr "블록 헤더만"
+
+#. runtime
+msgid "Network tip"
+msgstr "네트워크 최신 블록"
+
+#. runtime
+msgid "Proof through block"
+msgstr "증명 대상 마지막 블록"
+
+#. runtime
+msgid "Restore the proof pair"
+msgstr "증명 쌍을 복원하세요"
+
+#. runtime
+msgid "The proof is for another chain"
+msgstr "다른 체인의 증명입니다"
+
+#. runtime
+msgid "The proof pair is unverified"
+msgstr "증명 쌍이 검증되지 않았습니다"
+
+#. runtime
+msgid "Waiting for blocks"
+msgstr "블록 대기 중"
+
+#. runtime
+msgid "Waiting for headers"
+msgstr "헤더 대기 중"
+
+#. runtime
+msgid "Waiting for kernel data"
+msgstr "커널 데이터 대기 중"
+
+#. runtime
+msgid "Waiting for the archive"
+msgstr "아카이브 대기 중"
+
+#. runtime
+msgid "B"
+msgstr "B"
+
+#. runtime
+msgid "Candidate height"
+msgstr "후보 높이"
+
+#. runtime
+msgid "Check the device clock before continuing."
+msgstr "먼저 기기 시간을 확인하세요."
+
+#. runtime
+msgid "Check the route, addresses and ports."
+msgstr "경로와 주소, 포트를 확인하세요."
+
+#. runtime
+msgid "Checkpoint pair applied"
+msgstr "체크포인트 쌍 적용됨"
+
+#. runtime
+msgid "Checkpoint service unavailable. Ordinary sync can continue."
+msgstr "체크포인트 서비스를 사용할 수 없습니다. 일반 동기화는 계속할 수 있습니다."
+
+#. runtime
+msgid "Could not confirm that transfers stopped. Try again."
+msgstr "전송 중지 여부를 확인하지 못했습니다. 다시 시도하세요."
+
+#. runtime
+msgid "Could not save the pair. Check available storage."
+msgstr "증명 쌍을 저장할 수 없습니다. 저장 공간을 확인하세요."
+
+#. runtime
+msgid "Enter up to 8 public IP or v3 onion addresses with ports 1024–65535."
+msgstr "공인 IP 또는 onion v3 주소를 최대 8개까지 입력하세요. 포트 범위는 1024~65535입니다."
+
+#. runtime
+msgid "File checksum mismatch."
+msgstr "파일 체크섬이 일치하지 않습니다."
+
+#. runtime
+msgid "Header proof failed verification."
+msgstr "헤더 증명 검증에 실패했습니다."
+
+#. runtime
+msgid "Keeping the checkpoint you imported."
+msgstr "가져온 체크포인트를 유지합니다."
+
+#. runtime
+msgid "Kernel proof failed verification."
+msgstr "커널 증명 검증에 실패했습니다."
+
+#. runtime
+msgid "Link to the selected chain verified"
+msgstr "선택한 체인과의 연결 확인됨"
+
+#. runtime
+msgid "Local"
+msgstr "로컬"
+
+#. runtime
+msgid "Looking for checkpoints"
+msgstr "체크포인트 검색 중"
+
+#. runtime
+msgid "Header and kernel proofs refer to different blocks."
+msgstr "헤더와 커널이 가리키는 블록이 다릅니다."
+
+#. runtime
+msgid "Malformed or unsupported service response."
+msgstr "서비스 응답 형식이 잘못되었거나 지원되지 않습니다."
+
+#. runtime
+msgid "No active transfer"
+msgstr "진행 중인 전송 없음"
+
+#. runtime
+msgid "No compatible sources available."
+msgstr "호환되는 소스가 없습니다."
+
+#. runtime
+msgid "Pair received. Checking proofs…"
+msgstr "증명 쌍 수신 완료. 검증 중…"
+
+#. runtime
+msgid "Proofs verified. Checking the selected chain…"
+msgstr "증명 검증 완료. 선택한 체인 확인 중…"
+
+#. runtime
+msgid "Received from a peer"
+msgstr "피어에서 수신"
+
+#. runtime
+msgid "Select a specific local IP and a port from 1024 to 65535."
+msgstr "로컬 IP 주소와 1024~65535 범위의 포트를 선택하세요."
+
+#. runtime
+msgid "Status unavailable"
+msgstr "상태 확인 불가"
+
+#. runtime
+msgid "The candidate does not improve the current checkpoint."
+msgstr "후보가 현재 체크포인트보다 유리하지 않습니다."
+
+#. runtime
+msgid "The pair conflicts with the selected chain."
+msgstr "증명 쌍이 선택한 체인과 충돌합니다."
+
+#. runtime
+msgid "The pair failed verification."
+msgstr "증명 쌍 검증에 실패했습니다."
+
+#. runtime
+msgid "The proofs contradict the catalogue."
+msgstr "증명이 목록과 일치하지 않습니다."
+
+#. runtime
+msgid "The service is busy. Try again in a few seconds."
+msgstr "서비스가 사용 중입니다. 잠시 후 다시 시도하세요."
+
+#. runtime
+msgid "The source serves a different network."
+msgstr "다른 네트워크의 소스입니다."
+
+#. runtime
+msgid "Transfer interrupted. Check the connection."
+msgstr "전송이 중단되었습니다. 연결을 확인하세요."
+
+#. runtime
+msgid "Unsupported proof program."
+msgstr "지원되지 않는 증명 프로그램입니다."
+
+#. runtime
+msgid "Wallet ready for payments"
+msgstr "지갑에서 결제 가능"
+
+msgid "Paused by profile"
+msgstr "프로필에 의해 일시 중지됨"
+
+msgid "Switch Nostr on to check relays."
+msgstr "릴레이를 확인하려면 Nostr를 켜세요."
+
+msgid "Send my card"
+msgstr "내 명함 보내기"
+
+msgid "Use the former shared name «{}» for this wallet"
+msgstr "이 지갑에 이전 공용 이름 «{}» 사용"
+
+#. runtime
+msgid "Settings applied in memory. Saving could not be verified. Try saving again."
+msgstr "메모리에 설정을 적용했지만 저장 여부를 확인하지 못했습니다. 다시 저장하세요."
+
+#. runtime
+msgid "checking the tip with Grin peers"
+msgstr "Grin 피어와 체인 끝 대조 중"
+
+#. runtime
+msgid "the peer survey disagrees with the local tip"
+msgstr "피어 응답과 로컬 체인 끝이 다릅니다"
+
+#. runtime
+msgid "\nSharing headers and kernels only"
+msgstr "\n헤더와 커널만 공유 중"
+
+#. runtime
+msgid "\nSharing headers, kernels and range proofs"
+msgstr "\n헤더, 커널 및 범위 증명 공유 중"
+
+#. runtime
+msgid "Active range proof"
+msgstr "사용 중인 범위 증명"
+
+#. runtime
+msgid "Checking UTXO and kernel sums"
+msgstr "UTXO 및 커널 합계 확인 중"
+
+#. runtime
+msgid "Checking kernel history"
+msgstr "커널 기록 확인 중"
+
+#. runtime
+msgid "Could not download the range proof. Check the connection."
+msgstr "범위 증명을 다운로드할 수 없습니다. 연결을 확인하세요."
+
+#. runtime
+msgid "Could not save the range proof. Check available storage."
+msgstr "범위 증명을 저장할 수 없습니다. 저장 공간을 확인하세요."
+
+#. runtime
+msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
+msgstr "IP:port 또는 dns:host:port 형식으로 최대 8개를 입력하세요(1024–65535)."
+
+#. runtime
+msgid "Global sums"
+msgstr "전체 합계"
+
+#. runtime
+msgid "Incomplete"
+msgstr "미완료"
+
+#. runtime
+msgid "Kernel excess carried to"
+msgstr "커널 합계가 이월된 블록"
+
+#. runtime
+msgid "Last recorded at block {} · reserved {} · maturing {}"
+msgstr "마지막 기록 블록 {} · 예약 {} · 성숙 대기 {}"
+
+#. runtime
+msgid "Live proofs checked on device"
+msgstr "미사용 출력 증명을 기기에서 확인함"
+
+#. runtime
+msgid "Local sharing stopped"
+msgstr "로컬 공유 중지됨"
+
+#. runtime
+msgid "The range proof could not be applied"
+msgstr "범위 증명 적용 실패"
+
+#. runtime
+msgid "The range proof could not be applied. Retry after sync."
+msgstr "범위 증명을 적용할 수 없습니다. 동기화 후 다시 시도하세요."
+
+#. runtime
+msgid "The range proof does not match the selected chain."
+msgstr "범위 증명이 선택한 체인과 일치하지 않습니다."
+
+#. runtime
+msgid "Range proof failed verification."
+msgstr "범위 증명 검증에 실패했습니다."
+
+#. runtime
+msgid "The range proof predates the archive. Try a newer checkpoint."
+msgstr "범위 증명이 아카이브보다 오래되었습니다. 더 최근의 체크포인트를 사용하세요."
+
+#. runtime
+msgid "Range proof request timed out."
+msgstr "범위 증명 요청 시간이 초과되었습니다."
+
+#. runtime
+msgid "Range proof status unavailable."
+msgstr "범위 증명 상태를 확인할 수 없습니다."
+
+#. runtime
+msgid "Range proof verified and saved"
+msgstr "범위 증명 검증 및 저장 완료"
+
+#. runtime
+msgid "Native kernel checks"
+msgstr "기기에서 커널 검증"
+
+#. runtime
+msgid "No private IPv4 address or free local port. Check your network."
+msgstr "사설 IPv4 주소 또는 빈 로컬 포트가 없습니다. 네트워크를 확인하세요."
+
+#. runtime
+msgid "No source supplied a range proof for this pair."
+msgstr "이 쌍에 대해 범위 증명을 제공한 소스가 없습니다."
+
+#. runtime
+msgid "Not requested"
+msgstr "요청하지 않음"
+
+#. runtime
+msgid "Rechecking sums before applying the range proof…"
+msgstr "범위 증명 적용 전 합계 재확인 중…"
+
+#. runtime
+msgid "Restore the range verification policy"
+msgstr "범위 검증 설정 복원"
+
+#. runtime
+msgid "Sharing verified checkpoints locally"
+msgstr "검증된 체크포인트를 로컬에서 공유 중"
+
+#. runtime
+msgid "Sum check stopped. State does not match the header"
+msgstr "합계 확인이 중단되었습니다. 상태가 헤더와 일치하지 않습니다"
+
+#. runtime
+msgid "The output bitmap at the range proof height is unavailable."
+msgstr "범위 증명 높이의 출력 비트맵을 사용할 수 없습니다."
+
+#. runtime
+msgid "This checkpoint predates the available sums. Try a newer checkpoint."
+msgstr "이 체크포인트가 사용 가능한 합계보다 오래되었습니다. 더 최근의 체크포인트를 사용하세요."
+
+#. runtime
+msgid "Verified at block"
+msgstr "검증 완료 블록"
+
+#. runtime
+msgid "Waiting for range proofs"
+msgstr "범위 증명 대기 중"
+
+#. runtime
+msgid "Could not open the file picker."
+msgstr "파일 선택기를 열 수 없습니다."
+
+#. runtime
+msgid "Import cancelled."
+msgstr "가져오기가 취소되었습니다."
+
+#. runtime
+msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
+msgstr "커널 루트 기록이 검증되지 않았습니다. 일치하는 .gsz 및 .gsk51 파일을 다시 가져오세요."
+
+#. runtime
+msgid "Kernel root history verified through block {}"
+msgstr "블록 {}까지 커널 루트 기록 검증 완료"
+
+#. runtime
+msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
+msgstr "같은 체크포인트에서 읽을 수 있는 .gsz 및 .gsk51 파일을 하나씩 선택하세요."
+
+#. runtime
+msgid "Select one .gsz and one .gsk51 file"
+msgstr ".gsz 및 .gsk51 파일을 하나씩 선택하세요"
+
+msgid "Proof checkpoints"
+msgstr "증명 체크포인트"
+
+msgid "Save all checkpoints"
+msgstr "모든 체크포인트 저장"
+
+msgid "Save selectively"
+msgstr "선택해서 저장"
+
+msgid "Save selected"
+msgstr "선택 항목 저장"
+
+msgid "Only verified public files are included. Each proof is a separate file."
+msgstr "검증된 공개 데이터만 포함됩니다. 각 증명은 별도 파일에 저장됩니다."
+
+msgid "Transaction kernel history"
+msgstr "거래 커널 기록"
+
+#. runtime
+msgid "Transaction kernels"
+msgstr "거래 커널"
+
+#. runtime
+msgid "Range proofs"
+msgstr "범위 증명"
+
+msgid "To import a checkpoint, keep block headers and kernel history together."
+msgstr "체크포인트를 가져오려면 블록 헤더와 커널 기록이 모두 필요합니다."
+
+msgid "Choose block headers and kernel history"
+msgstr "블록 헤더 및 커널 기록 선택"
+
+msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
+msgstr "파일 두 개를 선택했습니다. 가져온 후에는 커널 기록이 필요하며 기록이 없는 이전 체크포인트는 사용할 수 없습니다."
+
+msgid "Verify and import checkpoint"
+msgstr "체크포인트 검증 및 가져오기"
+
+#. runtime
+msgid "Blocks after checkpoint"
+msgstr "체크포인트 이후 블록"
+
+#. runtime
+msgid "Kernel history"
+msgstr "커널 기록"
+
+#. runtime
+msgid "Kernel history import not confirmed. Check the active checkpoint and free space before trying again."
+msgstr "커널 기록 가져오기가 확인되지 않았습니다. 활성 체크포인트와 여유 공간을 확인하고 다시 시도하세요."
+
+#. runtime
+msgid "Kernel history imported at block {}. Check synchronisation separately."
+msgstr "블록 {}에서 커널 기록을 가져왔습니다. 동기화를 별도로 확인하세요."
+
+#. runtime
+msgid "Only {} of {} files were saved."
+msgstr "저장한 파일 {}개, 전체 {}개."
+
+#. runtime
+msgid "Range proof at block"
+msgstr "범위 증명 블록"
+
+#. runtime
+msgid "The range proof does not match this chain"
+msgstr "범위 증명이 이 체인과 일치하지 않습니다"
+
+#. runtime
+msgid "The range proof predates the archive. A continuous history is required."
+msgstr "범위 증명이 보관본보다 오래되었습니다. 연속된 기록이 필요합니다."
+
+msgid "Saving will be available after the wallet verifies a checkpoint."
+msgstr "지갑에서 체크포인트를 검증한 후 저장할 수 있습니다."
+
+msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
+msgstr "동기화가 일시 중지되었습니다. 지금 재개하면 Tor 확인 중에 Grin 노드가 내 IP 주소를 볼 수 있습니다."
+
+msgid "Sync directly and check Tor"
+msgstr "직접 동기화하고 Tor 확인"
+
+msgid "Check Tor first"
+msgstr "먼저 Tor 확인"

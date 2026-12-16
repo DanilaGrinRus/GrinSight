@@ -238,4 +238,11 @@ impl Mailbox for Mailboxes {
         }
         Ok(())
     }
+    fn decline_incoming(&mut self, id: &[u8; 32]) -> Result<(), String> {
+        self.for_reply(id)?.decline_incoming(id)?;
+        if self.current.is_some_and(|(key, _)| key == *id) {
+            self.current = None;
+        }
+        Ok(())
+    }
 }

@@ -278,7 +278,7 @@ pub(crate) fn open(app: &App) -> bool {
                 Ok(created) => {
                     if created {
                         record(&saved, &name, Check::Same(super::unix_now()));
-                        super::COMPARE_NEXT.with(|next| *next.borrow_mut() = Some(saved));
+                        super::contact_phrase::after_add(app, saved);
                         super::notices::note(app, super::notices::BOOK, &crate::fill(crate::tr("Contact added: {}", "Контакт добавлен: {}"), &[&name]), "");
                     }
                     if let Some(w) = book {
@@ -428,7 +428,6 @@ fn sync_look(app: &App, book: &AddressBookWindow) {
     ours.set_tint(theme.get_tint());
     ours.set_flow(theme.get_flow());
     book.global::<Settings>().set_language(app.global::<Settings>().get_language());
-    book.global::<crate::ui::Device>().set_windows_font(app.global::<crate::ui::Device>().get_windows_font());
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -442,6 +441,10 @@ pub(super) fn cover(hidden: bool) {
     OPEN.with_borrow(|book| {
         if let Some(window) = book { window.set_private_screen(hidden); }
     });
+}
+
+pub(super) fn comparison_blocked(app: &App) -> bool {
+    occupied(app) || visible_book().is_some()
 }
 
 fn occupied(app: &App) -> bool {

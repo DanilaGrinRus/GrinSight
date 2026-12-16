@@ -42,6 +42,10 @@ impl History {
         self.proved.get(op).copied()
     }
 
+    pub fn ruled_out(&self, op: &Op) -> bool {
+        self.absent.contains(op)
+    }
+
     pub fn consent(&self, op: &Op) -> Option<u64> {
         self.reading.get(op)?.consent
     }

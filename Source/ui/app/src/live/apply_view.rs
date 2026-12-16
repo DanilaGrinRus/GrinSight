@@ -13,15 +13,25 @@ pub(super) fn mark_feed_days(lines: &mut [OpLine]) {
     }
 }
 
+fn visible_amount(available: u64, at_tip: bool, searching: bool) -> bool {
+    available != 0 || (at_tip && !searching)
+}
+
+#[test]
+fn checkpoint_unknown_balance_is_not_a_verified_zero() {
+    assert!(!visible_amount(0, false, false));
+    assert!(!visible_amount(0, true, true));
+    assert!(visible_amount(0, true, false));
+    assert!(visible_amount(7, false, true)); // previous amount, with a height
+}
+
 pub(super) fn apply(app: &App, view: View) {
     apply_with_history_cutoff(app, view, crate::history_hidden());
 }
 
 // One consistent visibility boundary for every row in this snapshot.
 pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64) {
-    if let Some(status) = view.chat_requests.take() {
-        chat_requests::apply(app, status);
-    }
+    chat_requests::apply_poll(app, view.chat_requests.take());
     if view.history_loaded {
         expire_signed_notice(app, Instant::now(), &view.incoming);
     }
@@ -92,9 +102,20 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
     glaux::show(app, view.glaux.as_ref());
     tor_step(app, &view);
     app.set_network(match view.testnet { Some(true) => "TESTNET", Some(false) => "MAINNET", None => tr("NETWORK UNKNOWN", "СЕТЬ НЕ ОПРЕДЕЛЕНА") }.into());
-    if let Some((spendable, reserved, immature, incomplete)) = view.balance {
+    // Use the same evidence as the connection centre. An old wallet snapshot
+    // can still say at_tip while the chain process is unavailable or restarting.
+    let current_balance = view.sync.verified_sync();
+    // Only hide the amount. Keep the search indicator, holds and reservations.
+    let visible_balance = view.balance.filter(|&(n, _, _, partial)| visible_amount(n, current_balance, partial));
+    if let Some((spendable, reserved, immature, incomplete)) = visible_balance {
         app.set_balance(amount(spendable).into());
         let mut note = fill(tr("spendable · reserved {} · maturing {}", "можно тратить · в резерве {} · созревает {}"), &[&amount(reserved), &amount(immature)]);
+        if !current_balance {
+            let height = view.sync.wallet_height.map(|h| h.to_string()).unwrap_or_else(|| "—".into());
+            note = fill(tr("Last recorded at block {} · reserved {} · maturing {}",
+                           "По данным на блоке {} · в резерве {} · созревает {}"),
+                        &[&height, &amount(reserved), &amount(immature)]);
+        }
         if incomplete {
             note.push_str(tr(" · the search for your money is still running", " · поиск ваших денег ещё идёт"));
         }
@@ -105,7 +126,11 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         app.set_balance_note(tr("Balance unavailable", "Баланс недоступен").into());
         with(|f| f.spendable = 0);
     }
-    show_money(app, view.balance.map(|(spendable, reserved, immature, incomplete)| (spendable, reserved, immature, view.kept, incomplete)));
+    show_money(app, visible_balance.map(|(spendable, reserved, immature, incomplete)| (spendable, reserved, immature, view.kept, incomplete)));
+    // A zero balance can be hidden while discovery runs. Its progress belongs
+    // to the current snapshot, independently of the amount we can display.
+    let searching = matches!(view.balance, Some((_, _, _, true)));
+    app.global::<crate::ui::Money>().set_searching(searching);
     // money that is the wallet's and cannot be spent now is said in a line of its own
     let held = view.balance.map(|(_, reserved, immature, _)| held_line(reserved, immature, view.kept)).unwrap_or_default();
     let changed = with(|f| {
@@ -134,10 +159,11 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
     app.set_phrase_label(tr("Message key", "Ключ Nostr").into());
     app.set_identity_made(view.npub.is_some());
     app.set_phrase(view.npub.as_deref().map(|n| foreign_line(n, 80).text).unwrap_or_else(|| tr("not made", "не создан").into()).into());
-    let searching = matches!(view.balance, Some((_, _, _, true)));
     let chain = view.sync.state.as_deref().map(|state| (state, view.sync.wallet_height, view.sync.selected_height));
-    let chain = chain.filter(|(state, _, _)| *state != "at_tip" || view.balance.is_some());
-    let (chip, good, line) = chain_chip(chain, view.sync.chain.configured, searching, coming);
+    let chain = chain.filter(|(state, _, _)| *state != "at_tip" || (view.balance.is_some() && current_balance));
+    let (chip, calm, line) = chain_chip(chain, view.sync.chain.configured, searching, coming);
+    // NEW BLOCK can keep the progress gauge calm. It cannot certify readiness.
+    let good = calm && current_balance;
     let (time, clock, timing) = with(|f| {
         let opened = *f.opened_at.get_or_insert_with(Instant::now);
         let since = opened.elapsed().as_secs();
@@ -148,7 +174,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
     let gauge_ui = app.global::<crate::ui::Gauge>();
     gauge_ui.set_clock(clock.into());
     gauge_ui.set_timing(timing);
-    gauge_ui.set_at_tip(good && matches!(chain, Some(("at_tip", _, _))));
+    gauge_ui.set_at_tip(good);
     app.set_verified_chip(chip.into());
     let scale = chain.and_then(|(state, wallet, selected)| {
         let at = wallet?;
@@ -156,7 +182,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         let start = with(|f| *f.gauge_start.get_or_insert(at));
         Some(gauge(start, at, tip))
     });
-    show_gauge(app, scale, good);
+    show_gauge(app, scale, calm);
     checkpoint::show_status(app, &view.sync.checkpoint);
     app.set_verified_good(good);
     app.set_verified(format!("{line} · {time}").into());
@@ -199,7 +225,8 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         connection::tor_came_up(app);
     }
     slow_tor(app, !view.sync.tor_off && connection::snowflake_in_use());
-    if view.sync.nostr_off && app.global::<crate::ui::Glaux>().get_enabled() {
+    if view.sync.nostr_off && app.global::<crate::ui::Glaux>().get_enabled()
+        && app.global::<crate::ui::Glaux>().get_route() == "direct" {
         app.set_tor_line(tr("Nostr is off. GlauxMail contacts use a direct connection.", "Nostr выключен. Связь с контактами GlauxMail идёт напрямую.").into());
     }
     if view.k_conf > 0 {
@@ -249,7 +276,6 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
             pending_read(&app.global::<crate::ui::ChatRead>(), key, view.chat_received);
         }
     }
-    let mut compare_after: Option<i32> = None;
     let mut fresh_unread: Option<Vec<(String, String, i32, String)>> = None;
     with(|f| {
         f.testnet = view.testnet;
@@ -257,8 +283,8 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         if let Ok(index) = usize::try_from(app.get_send_to()) {
             // A refresh must not silently change the proof address or
             // turn a reviewed contact payment into a manual payment.
-            fn destination(c: &ContactRec) -> (&str, Option<&str>, bool, bool) {
-                (&c.key, c.address.as_deref(), c.glaux, c.needs_signed_invite)
+            fn destination(c: &ContactRec) -> (&str, Option<&str>, bool, bool, glaux::Route) {
+                (&c.key, c.address.as_deref(), c.glaux, c.needs_signed_invite, c.glaux_route)
             }
             if app.get_sheet() == 1
                 && f.contacts.get(index).map(destination) != view.contacts.get(index).map(destination)
@@ -272,6 +298,17 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
             }
         }
         if view.contacts_known {
+            // Confirmations carry a list index. Never transfer one to a
+            // different contact after imports, removals or reordering.
+            let replaced = |index: i32| usize::try_from(index).is_ok_and(|i| {
+                f.contacts.get(i).is_none_or(|old| view.contacts.get(i).is_none_or(|new| new.key != old.key))
+            });
+            if replaced(app.get_menu_for()) { app.set_menu_for(-1); }
+            if replaced(app.get_remove_asking()) { app.set_remove_asking(-1); }
+            if replaced(app.get_clear_asking()) {
+                app.set_clear_asking(-1);
+                app.set_clear_notify(false);
+            }
             f.phrase_checks.reconcile(&f.contacts, &view.contacts,
                 app.get_nostr_on() && contact_phrase::has_self_details(app), Instant::now());
         }
@@ -302,6 +339,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         let shown_as_card = |op: &str| contact_cards.iter().any(|card| card.op == op);
         let unsent = !view.sync.tor_off && crate::sync::not_sent(&view.sync).is_some();
         let own = to_self(&view.sends, &view.incoming);
+        let russian = app.global::<crate::ui::Settings>().get_language() == "ru";
         for row in &view.sends {
             let (sub, tone) = outgoing_caption(row, view.history_tip);
             // paid to itself: the money stayed, only the fee left (K196)
@@ -334,6 +372,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
             times.push(op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested")));
             details.push(OpLine {
                 block: row.exact_kernel_height().map_or_else(|| "—".to_string(), crate::sync::spaced).into(),
+                block_progress: tx_observation::block_progress(row, view.history_tip, view.k_conf, history_catching_up, russian).into(),
                 seen_by: row.kernel_height.filter(|_| row.kernel_height_bound).map(crate::sync::spaced).unwrap_or_default().into(),
                 contact: row.to.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default().into(),
                 kernel_excess: row.kernel_excess.as_deref().unwrap_or_default().into(),
@@ -467,15 +506,12 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
                 day: day.clone(),
                 who: op.who.clone(),
                 sub: op.sub.clone(),
-                amount: op.amount.clone(),
-                // 0.5.2B-ref: the points of the amounts in one column
-                feed_amount: aligned_amount(&op.amount).into(),
                 tone: op.tone,
                 cancelled: op.cancelled,
                 cancel: reference.cancels(),
                 show: reference.shows(),
                 ..line
-            })
+            }.with_feed_amount(op.amount.clone()))
             .collect();
         // 0.5.3B: the journal's tiles: the last 30 days in and out, what is under way
         let (mut came, mut went, mut under_way) = (0u64, 0u64, 0i32);
@@ -547,10 +583,11 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         // there now: a payment whose sender gave up is gone from the list
         f.onion = view.sync.onion.configured;
         app.set_tor_address(f.onion);
-        f.incoming.retain(|i| tor_ask(&i.id).is_none() || view.onion_asks.iter().any(|(id, _)| id == &i.id));
+        let now = chat::unix_now();
+        f.incoming.retain(|i| i.active_at(now) && (tor_ask(&i.id).is_none() || view.onion_asks.iter().any(|(id, _)| id == &i.id)));
         for (id, slate) in &view.onion_asks {
             if !f.incoming.iter().any(|i| &i.id == id) && f.incoming.len() < 16 {
-                f.incoming.push(Incoming { id: id.clone(), slate: slate.clone(), from: String::new() });
+                f.incoming.push(Incoming { id: id.clone(), slate: slate.clone(), from: String::new(), expires_at: None });
             }
         }
         waits.extend(f.incoming.iter().cloned().map(Wait::Incoming));
@@ -633,6 +670,9 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         app.set_waiting(model(rows));
         app.global::<crate::ui::WaitSteps>().set_list(model(steps));
         app.set_glaux_contacts(model(f.contacts.iter().map(|c| c.glaux).collect()));
+        app.global::<crate::ui::Glaux>().set_blocked(model(
+            f.contacts.iter().map(|c| c.glaux && !glaux::can_chat(app, c)).collect(),
+        ));
         app.set_needs_signed_invite(model(f.contacts.iter().map(|c| c.needs_signed_invite).collect()));
         app.set_contact_names(model(f.contacts.iter().map(|c| SharedString::from(c.shown.as_str())).collect()));
         // O63: the contacts a payment to whom is in a block
@@ -662,6 +702,12 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
                 tr("name changed: it had hidden characters", "имя изменено: в нём были скрытые знаки").to_string()
             } else if shown.mixed_scripts {
                 tr("look-alike letters in the name", "похожие буквы в имени").to_string()
+            } else if c.glaux {
+                match c.glaux_route {
+                    glaux::Route::I2p => "GlauxMail · I2P",
+                    glaux::Route::Auto => "GlauxMail · I2P + IP",
+                    glaux::Route::Direct => "GlauxMail · IP",
+                }.to_owned()
             } else if let Some(t) = talk {
                 t
             } else if c.address.is_none() {
@@ -701,32 +747,42 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
             .and_then(|index| i32::try_from(index).ok())
             .unwrap_or(-1);
         app.set_chat_index(chat_index);
-        // 0.5.3B: a contact just added: its check code is compared at once
-        let added = super::COMPARE_NEXT.with(|next| next.borrow().clone())
-            .and_then(|saved| contacts.iter().position(|c| c.key == saved || c.npub == saved));
-        if let Some(index) = added {
-            super::COMPARE_NEXT.with(|next| next.borrow_mut().take());
-            compare_after = i32::try_from(index).ok();
-        }
     });
     // Refresh the second window only after releasing the wallet state.
     address_book::refresh(app);
     if let Some(seen) = fresh_unread {
         notices::contacts(app, &seen);
     }
-    if let Some(index) = compare_after {
-        if app.get_sheet() == 0 && app.global::<crate::ui::Settings>().get_compare_new() {
-            app.invoke_contact_compare(index);
-        }
-    }
     apart::read(app);
     if view.contacts_known {
+        contact_phrase::compare_when_free(app);
         contact_phrase::pump(app);
     }
     // 0.5.3 (N3): the groups, once the contacts are known
     if let Some(groups) = view.groups.take() {
         super::groups::show(app, groups);
     }
+}
+
+pub(super) fn update_approvals(requests: &mut Vec<Incoming>, event: &Value, now: u64) {
+    let Some(id) = text(event, "id") else { return };
+    let kind = event.get("kind").and_then(Value::as_str);
+    if matches!(kind, Some("payment_answered" | "reply_window_expired" | "dropped"))
+        || (kind == Some("reply_pending") && event.get("stored").and_then(Value::as_bool) == Some(true))
+    {
+        requests.retain(|request| request.id != id);
+        return;
+    }
+    if kind != Some("needs_approval") { return; }
+    let Some(slate) = text(event, "slate") else { return };
+    requests.retain(|request| request.active_at(now));
+    let expires_at = event.get("expires_at").and_then(Value::as_u64);
+    if expires_at.is_some_and(|deadline| deadline <= now)
+        || requests.iter().any(|i| i.id == id) || requests.len() >= 16
+    {
+        return;
+    }
+    requests.push(Incoming { id, slate, from: text(event, "from").unwrap_or_default(), expires_at });
 }
 
 /// Takes what the transport brought since the last refresh.
@@ -761,21 +817,10 @@ pub(crate) fn take_notes(app: &App, notes: &Mutex<VecDeque<HostNote>>) {
             if note.in_opening && app.get_nostr_on() && matches!(app.get_page(), 1 | 4 | 5) {
                 f.phrase_checks.event(event, note.received);
             }
+            update_approvals(&mut f.incoming, event, chat::unix_now());
             if event.get("kind").and_then(Value::as_str) == Some("reply_window_expired") {
-                if let Some(id) = text(event, "id") {
-                    f.incoming.retain(|request| request.id != id);
-                }
                 app.global::<crate::ui::Glaux>().set_reply_window_expired(true);
-                continue;
             }
-            if event.get("kind").and_then(Value::as_str) != Some("needs_approval") {
-                continue;
-            }
-            let (Some(id), Some(slate)) = (text(event, "id"), text(event, "slate")) else { continue };
-            if f.incoming.iter().any(|i| i.id == id) || f.incoming.len() >= 16 {
-                continue;
-            }
-            f.incoming.push(Incoming { id, slate, from: text(event, "from").unwrap_or_default() });
         }
     });
 }

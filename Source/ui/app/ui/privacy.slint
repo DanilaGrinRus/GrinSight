@@ -1,9 +1,19 @@
 // Separate, read-only surface. Never pass names, identifiers or amounts here.
-import { Theme, Lamps } from "theme.slint";
+import { Theme, Lamps, Money } from "theme.slint";
 import { Btn, IconBtn, Icon, Icons, Logo } from "parts.slint";
 
+// Keep the full-screen curtain distinct from hiding only the balance.
+export component BalanceEye inherits IconBtn {
+    sign: Money.concealed ? Icons.eye-off : Icons.eye;
+    says: Money.concealed ? @tr("Show balance") : @tr("Hide balance");
+    border-width: root.highlighted ? 1px : 0px;
+    background: root.highlighted ? Theme.soft : transparent;
+    ink: root.highlighted || Money.concealed ? Theme.accent : Theme.muted;
+    clicked => { Money.concealed = !Money.concealed; }
+}
+
 export component PrivacyButton inherits IconBtn {
-    sign: Icons.eye-off;
+    sign: "M 12 2 L 21 6 V 11 Q 21 18 12 22 Q 3 18 3 11 V 6 Z M 14.5 9 A 2.5 2.5 0 1 1 9.5 9 A 2.5 2.5 0 1 1 14.5 9 M 8 16 Q 12 10 16 16";
     says: @tr("Hide personal data");
 }
 

@@ -4,7 +4,7 @@
 //! profile's worker thread. It keeps a session per contact, seals payment
 //! messages with the profile's Nostr keys, publishes the envelopes the core
 //! hands back byte for byte, and stores replies to incoming payments so that
-//! a retry sends the same reply. Contact payments use the first relay. On a
+//! a retry sends the same reply. Contact payments prefer the first relay. On a
 //! direct or SOCKS5 connection they require separate user consent.
 //!
 //! What it does not decide: whether a slate is valid, whether a payment is
@@ -174,7 +174,9 @@ pub struct NostrMailbox<C: Connector> {
     finished_order: std::collections::VecDeque<[u8; 32]>,
     /// The contact the next look for messages begins with.
     begin_at: usize,
-    begin_relay: usize,
+    /// Each contact needs its own cursor: a busy relay must not starve
+    /// a payment or chat delivered exclusively through another relay.
+    begin_relay: BTreeMap<[u8; 32], usize>,
     replies: ReplyStore,
     confirmed_reply_time: u64,
     last_reclaim_time: u64,
@@ -396,7 +398,7 @@ impl<C: Connector> NostrMailbox<C> {
             finished: BTreeSet::new(),
             finished_order: std::collections::VecDeque::new(),
             begin_at: 0,
-            begin_relay: 0,
+            begin_relay: BTreeMap::new(),
             replies,
             confirmed_reply_time: 0,
             last_reclaim_time: 0,
@@ -475,11 +477,6 @@ impl<C: Connector> NostrMailbox<C> {
                 }
             }
         }
-    }
-
-    /// Whether a connection of the contact is on its way.
-    fn on_the_way(&self, contact: &[u8; 32]) -> bool {
-        self.connecting.keys().any(|(c, _)| c == contact)
     }
 
     fn well(&mut self, relay: usize) {
@@ -600,6 +597,17 @@ impl<C: Connector> NostrMailbox<C> {
             }
         }
         self.reap();
+        // A fast primary failure can precede the backup handshake. Wait only
+        // for already-started backups, inside the original publication budget.
+        while !chat && candidates.len() < relays.len()
+            && !candidates.iter().any(|r| self.sessions.contains_key(&(*contact, *r)))
+            && candidates.iter().any(|r| self.connecting.contains_key(&(*contact, *r)))
+        {
+            let left = timeout.saturating_sub(started.elapsed()).min(self.left());
+            if left.is_zero() { break; }
+            self.rt.block_on(async { tokio::time::sleep(left.min(Duration::from_millis(25))).await });
+            self.reap();
+        }
         let open: Vec<usize> = candidates.iter().copied().filter(|r| self.sessions.contains_key(&(*contact, *r))).collect();
         self.publish_at(contact, json, deadline, &open, timeout.saturating_sub(started.elapsed()).min(self.left()))
     }
@@ -696,6 +704,24 @@ impl<C: Connector> NostrMailbox<C> {
         self.publish_json(&contact, json, envelope.expires_at, chat)
     }
 
+    // Store both manual refusals and sealed replies under the same create-only key.
+    fn remember(&mut self, incoming: &[u8; 32], stored: &StoredReply, deadline: Option<u64>) -> Result<(), StoreError> {
+        let mut saved = self.replies.put_for_request(incoming, stored, deadline);
+        if matches!(saved, Err(StoreError::Full)) {
+            self.reply_store_full = true;
+            if self.confirmed_reply_time > self.last_reclaim_time {
+                self.last_reclaim_time = self.confirmed_reply_time;
+                saved = self.replies.reclaim_confirmed(self.confirmed_reply_time)
+                    .map_err(|error| StoreError::Io(error.kind()))
+                    .and_then(|()| self.replies.put_for_request(incoming, stored, deadline));
+            }
+        }
+        if saved.is_ok() {
+            self.reply_store_full = false;
+        }
+        saved
+    }
+
     // Retry just one deferred item per contact per round in rotation, so
     // waiting for a human decision doesn't consume the whole receive slice.
     fn look(&mut self, contact: &[u8; 32], relay: usize) -> Option<Result<Incoming, ()>> {
@@ -758,6 +784,11 @@ impl<C: Connector> NostrMailbox<C> {
         };
         match text {
             Some(text) if message.sender().to_bytes() == *contact => {
+                if !text.starts_with(MESSAGE_PREFIX)
+                    && matches!(self.replies.get(&id), Ok(Some(reply)) if reply.declined())
+                {
+                    return session.acknowledge_received(message.envelope_id()).err().map(|_| Err(()));
+                }
                 let incoming = Incoming { id, from: *contact, text };
                 self.held.push_back(Held { message: incoming.clone(), deadline: message.delivery_deadline() });
                 if session.defer_received(message.envelope_id()).is_err() {
@@ -828,7 +859,7 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
             self.last_trouble = None;
         }
         self.begin_at = 0;
-        self.begin_relay = 0;
+        self.begin_relay.retain(|contact, _| self.contacts.contains(contact));
         Ok(())
     }
 
@@ -888,13 +919,11 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
                 }
             }
         }
-        // a contact with no session open yet is waited for, within the
-        // look's time only; one that has a session is not held up by
-        // another relay still connecting
-        let unopened = |m: &Self| {
-            m.contacts.iter().any(|c| m.on_the_way(c) && !m.sessions.keys().any(|(k, _)| k == c))
-        };
-        while unopened(self) && self.left() > self.timing.poll.saturating_mul(2) {
+        // Wait only for the first usable session. A slow contact must not
+        // consume the receive slice when others can already be polled.
+        while self.held.is_empty() && self.sessions.is_empty() && !self.connecting.is_empty()
+            && self.left() > self.timing.poll.saturating_mul(2)
+        {
             self.rt.block_on(async { tokio::time::sleep(Duration::from_millis(25)).await });
             self.reap();
         }
@@ -907,8 +936,12 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
             let Some(contact) = self.contacts.get(at).copied() else {
                 break;
             };
-            let start = if step == 0 { self.begin_relay } else { 0 };
-            for relay in start..self.relays() {
+            if !self.connecting.is_empty() {
+                self.reap();
+            }
+            let start = self.begin_relay.get(&contact).copied().unwrap_or_default();
+            let total = self.relays();
+            for relay in (0..total).cycle().skip(start).take(total) {
                 if self.chat_only && !self.chat_relays.contains(&relay) {
                     continue;
                 }
@@ -916,18 +949,21 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
                 // goes on from this contact
                 if self.left() <= self.timing.poll {
                     self.begin_at = at;
-                    self.begin_relay = relay;
+                    self.begin_relay.insert(contact, relay);
                     self.round.clear();
                     return None;
                 }
+                let next = relay.saturating_add(1);
+                self.begin_relay.insert(contact, if next == total { 0 } else { next });
                 // A deferred item stays in the mailbox while we read on.
                 loop {
                     match self.look(&contact, relay) {
                         None if self.left() > self.timing.poll => continue,
                         None => break,
                         Some(Ok(incoming)) => {
-                            self.begin_at = at;
-                            self.begin_relay = relay;
+                            // A busy contact must not monopolise successive
+                            // calls while another sender has a reply ready.
+                            self.begin_at = at.saturating_add(1) % count;
                             return Some(incoming);
                         }
                         Some(Err(())) => break,
@@ -936,7 +972,6 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
             }
         }
         self.begin_at = 0;
-        self.begin_relay = 0;
         self.round.clear();
         None
     }
@@ -945,6 +980,27 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
         if self.held.iter().any(|h| h.message.id == *incoming) { return Ok(true); }
         self.replies.get(incoming).map(|r| r.is_some()).map_err(|_| "Could not read stored relay reply".into())
     }
+    fn incoming_info(&mut self, id: &[u8; 32]) -> Result<(bool, Option<u64>), String> {
+        let stored = self.replies.get(id).map_err(|_| "Could not read stored relay reply")?;
+        let deadline = self.held.iter().find(|h| h.message.id == *id).and_then(|h| h.deadline);
+        Ok((stored.is_some_and(|reply| !reply.declined()), deadline))
+    }
+
+    fn decline_incoming(&mut self, id: &[u8; 32]) -> Result<(), String> {
+        match self.replies.get(id) {
+            Ok(Some(reply)) if reply.declined() => {}
+            Ok(Some(_)) => return Err("Payment already answered".into()),
+            Err(_) => return Err("Could not read stored relay reply".into()),
+            Ok(None) => {
+                let held = self.held.iter().find(|h| h.message.id == *id).ok_or("Unknown payment")?;
+                let refusal = StoredReply::refusal(held.message.from);
+                self.remember(id, &refusal, held.deadline).map_err(|_| "Could not save refusal")?;
+            }
+        }
+        self.done(id);
+        Ok(())
+    }
+
     fn resend_reply(&mut self, incoming: &[u8; 32]) -> Option<Published> {
         if self.chat_only { return Some(Published::Busy); }
         self.begin_call(self.timing.call_budget);
@@ -986,21 +1042,8 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
         let (_, envelope, deadline) = prepared.envelope();
         // durable first, then the network
         let stored = StoredReply { contact, deadline, envelope };
-        let mut saved = self.replies.put_for_request(incoming, &stored, request_deadline);
-        if matches!(saved, Err(StoreError::Full)) {
-            self.reply_store_full = true;
-            if self.confirmed_reply_time > self.last_reclaim_time {
-                self.last_reclaim_time = self.confirmed_reply_time;
-                saved = self.replies.reclaim_confirmed(self.confirmed_reply_time)
-                    .map_err(|error| StoreError::Io(error.kind()))
-                    .and_then(|()| self.replies.put_for_request(incoming, &stored, request_deadline));
-            }
-        }
-        match saved {
-            Ok(()) => {
-                self.reply_store_full = false;
-                self.publish_json(&contact, &stored.envelope, deadline, false)
-            }
+        match self.remember(incoming, &stored, request_deadline) {
+            Ok(()) => self.publish_json(&contact, &stored.envelope, deadline, false),
             Err(StoreError::Full) => Published::Full,
             Err(StoreError::Io(_)) => Published::Busy,
         }

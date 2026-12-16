@@ -98,9 +98,11 @@ fn main() -> ExitCode {
         [mode, scratch, bridge_file, seconds] if mode == "measure-tor-relays" || mode == "measure-direct-relays" =>
             probe::measure(Path::new(scratch), Path::new(bridge_file), seconds, mode == "measure-direct-relays"),
         [mode, scratch, bridge_file, seconds] if mode == "probe-relay" =>
-            probe::run(Path::new(scratch), Path::new(bridge_file), seconds, false),
+            probe::run(Path::new(scratch), Path::new(bridge_file), seconds, probe::Policy::First),
+        [mode, scratch, bridge_file, seconds] if mode == "probe-relays-fast" =>
+            probe::run(Path::new(scratch), Path::new(bridge_file), seconds, probe::Policy::Quick),
         [mode, scratch, bridge_file, seconds] if mode == "probe-relays" =>
-            probe::run(Path::new(scratch), Path::new(bridge_file), seconds, true),
+            probe::run(Path::new(scratch), Path::new(bridge_file), seconds, probe::Policy::Full),
         _ => ExitCode::from(2),
     }
 }

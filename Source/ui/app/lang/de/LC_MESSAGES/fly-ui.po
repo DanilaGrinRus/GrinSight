@@ -2406,12 +2406,12 @@ msgid "confirmations"
 msgstr "Bestätigungen"
 
 #. runtime
-msgid "confirmed by public nodes"
-msgstr "Von öffentlichen Knoten bestätigt"
+msgid "verified against the network"
+msgstr "Mit dem Netzwerk abgeglichen"
 
 #. runtime
-msgid "confirmed by public nodes, {}"
-msgstr "von öffentlichen Knoten bestätigt, {}"
+msgid "network time verified, {}"
+msgstr "Netzwerkzeit geprüft, {}"
 
 #. runtime
 msgid "confirmed, with a caveat: a claim of more work went unsettled not long ago"
@@ -2816,8 +2816,8 @@ msgid "waiting for a signature"
 msgstr "wartet auf eine Signatur"
 
 #. runtime
-msgid "waiting for public nodes to confirm the tip"
-msgstr "Öffentliche Knoten müssen die Kettenspitze noch bestätigen."
+msgid "checking the chain tip"
+msgstr "Kettenspitze wird geprüft"
 
 #. runtime
 msgid "waiting for the chain"
@@ -3179,9 +3179,6 @@ msgstr "Der Browser konnte nicht geöffnet werden. Kopieren Sie den Link."
 msgid "GitHub: release {}"
 msgstr "GitHub: Version {}"
 
-msgid "GlauxMail: send directly to contacts with a GlauxMail invitation."
-msgstr "GlauxMail: Direkt an Kontakte mit einer GlauxMail-Einladung senden."
-
 msgid "Hide until the next version"
 msgstr "Bis zur nächsten Version ausblenden"
 
@@ -3346,8 +3343,8 @@ msgid "Preparing the transfer file."
 msgstr "Übertragungsdatei wird vorbereitet."
 
 #. runtime
-msgid "Waiting for a tip confirmed by public nodes and verified time."
-msgstr "Wartet darauf, dass öffentliche Knoten die Kettenspitze bestätigen und die Zeit geprüft ist."
+msgid "Waiting for chain tip and time verification."
+msgstr "Warten auf Prüfung von Kettenspitze und Zeit."
 
 #. runtime
 msgid "This network has no built-in history proof for export."
@@ -4446,10 +4443,6 @@ msgid "Tor is available again via {}. Back to Tor?"
 msgstr "Tor ist über {} wieder verfügbar. Zurück zu Tor?"
 
 #. runtime
-msgid "Tor via {} · node and Nostr relay checked"
-msgstr "Tor über {} · Knoten und Nostr-Relay geprüft"
-
-#. runtime
 msgid "Tor via {} · node checked"
 msgstr "Tor über {} · Knoten geprüft"
 
@@ -4522,6 +4515,7 @@ msgstr "Prüfen Sie den Betrag und die erforderlichen Angaben."
 msgid "Check the listing title, price and tags."
 msgstr "Prüfen Sie Titel, Preis und Tags der Anzeige."
 
+#. runtime
 msgid "Classifieds"
 msgstr "Kleinanzeigen"
 
@@ -4548,9 +4542,6 @@ msgstr "Verbindung wird hergestellt…"
 
 msgid "Contact card"
 msgstr "Kontaktkarte"
-
-msgid "Contact offers a direct channel"
-msgstr "Kontakt bietet einen direkten Kanal an"
 
 msgid "Create invitation"
 msgstr "Einladung erstellen"
@@ -4636,9 +4627,6 @@ msgstr "Neuer 2FA-Code"
 msgid "Funds already deposited remain at OrkoSwap."
 msgstr "Bereits eingezahltes Guthaben bleibt bei OrkoSwap."
 
-msgid "I have read this"
-msgstr "Ich habe dies gelesen"
-
 msgid "Invitation validity"
 msgstr "Gültigkeit der Einladung"
 
@@ -4717,9 +4705,6 @@ msgstr "Noch keine gespeicherten Anzeigen."
 msgid "No trades in the last 24 hours"
 msgstr "Keine Abschlüsse in den letzten 24 Stunden"
 
-msgid "Offer a direct GlauxMail channel"
-msgstr "Direkten GlauxMail-Kanal anbieten"
-
 #. runtime
 msgid "Order in progress"
 msgstr "Auftrag wird ausgeführt"
@@ -4727,9 +4712,6 @@ msgstr "Auftrag wird ausgeführt"
 #. runtime
 msgid "Order outcome is unknown"
 msgstr "Auftragsausgang unbekannt"
-
-msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
-msgstr "OrkoSwap ist ein separater Dienst. Er nutzt Tor und verwahrt das Guthaben während des Handels."
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap erfährt Ihr Konto, Ihre E-Mail-Adresse, die Beträge und den On-Chain-Output. Bei einer Auszahlung an grin1 erfährt die Börse auch diese Adresse."
@@ -4860,9 +4842,6 @@ msgstr "Bei ausgeschalteten Hinweisen bleiben Antworten in der Unterhaltung zur 
 #. runtime
 msgid "Waiting for the exchange operator"
 msgstr "Warten auf den Börsenbetreiber"
-
-msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
-msgstr "Wir wissen nicht und können nicht wissen, wer dies wo nutzt. Für die Einhaltung der Börsen- und Handelsgesetze Ihres Landes sind Sie selbst verantwortlich."
 
 msgid "We don't check listings or people."
 msgstr "Wir prüfen weder Anzeigen noch Personen."
@@ -5629,9 +5608,6 @@ msgstr "Warten auf den Ablauf des unsignierten Angebots"
 msgid "The order was not sent."
 msgstr "Die Order wurde nicht gesendet."
 
-msgid "The wallet works without Tor now, so the exchange asks for this separately."
-msgstr "Das Wallet arbeitet derzeit ohne Tor, daher fragt die Börse gesondert danach."
-
 msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
 msgstr "Das Wallet arbeitet ohne Tor. Für die Börse ist dafür eine gesonderte Erlaubnis nötig."
 
@@ -5800,9 +5776,6 @@ msgstr "Neue Nachricht zu einer Anzeige"
 
 msgid "Board and exchange"
 msgstr "Kleinanzeigen und Börse"
-
-msgid "A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."
-msgstr "Eine direkte Verbindung zweier Wallets ohne Tor und Relays: Ihr Kontakt sieht Ihre IP-Adresse. Die Wallet findet selbst eine Adresse, unter der Ihr Kontakt Sie erreicht, und öffnet einen Port am Router, wenn er das erlaubt. Beide Wallets müssen entsperrt und online sein; Sperren der Wallet beendet den Empfang."
 
 msgid "Looking for an address your contact can reach…"
 msgstr "Suche eine Adresse, unter der Ihr Kontakt Sie erreicht…"
@@ -6139,8 +6112,8 @@ msgid "Sync details"
 msgstr "Synchronisierungsdetails"
 
 #. runtime
-msgid "Block {} confirmed by public nodes"
-msgstr "Block {} von öffentlichen Knoten bestätigt"
+msgid "Block {} verified"
+msgstr "Block {} geprüft"
 
 #. runtime
 msgid "synced in {}"
@@ -6181,9 +6154,6 @@ msgstr "Die Zahlungszustellung auf dem Hauptbildschirm legt den Weg fest. Tor st
 
 msgid "What is GlauxMail?"
 msgstr "Was ist GlauxMail?"
-
-msgid "Delivery straight between two GrinSight wallets, without relays. The two sides exchange an invitation once; after that payments and messages go to the other wallet directly. The wallet tries to open a port on your router by itself; when it cannot, it can still reach the other side through a punched path."
-msgstr "Zustellung direkt zwischen zwei GrinSight-Wallets, ohne Relays. Beide Seiten tauschen einmal eine Einladung; danach gehen Zahlungen und Nachrichten direkt zur anderen Wallet. Die Wallet versucht selbst, einen Port am Router zu öffnen; gelingt das nicht, erreicht sie die andere Seite trotzdem über einen durchgestoßenen Weg."
 
 msgid "Contacts and chat"
 msgstr "Kontakte und Chat"
@@ -6632,9 +6602,6 @@ msgstr "Ein paar Worte über Sie"
 msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
 msgstr "Ihr Nachrichtenschlüssel ist bereit. Sie können einen Namen und ein paar Worte über sich ins Adressbuch der Tafel stellen, damit man Ihnen schreiben kann. Schlüssel und Wallet-Adresse werden nicht veröffentlicht: Ihre Kontaktkarte senden Sie selbst, in einer privaten Antwort."
 
-msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
-msgstr "Einfacher: Öffnen Sie die Unterhaltung mit dem Kontakt und wählen Sie „Direkter Kanal“ – die Wallets tauschen die Einladungen selbst aus. Hier geschieht dasselbe von Hand, in drei Schritten."
-
 msgid "1 · Reception"
 msgstr "1 · Empfang"
 
@@ -6644,32 +6611,14 @@ msgstr "2 · Meine Einladung"
 msgid "3 · Contact’s invitation"
 msgstr "3 · Einladung des Kontakts"
 
-msgid "Turn on reception: your wallet starts answering at an address of this computer."
-msgstr "Schalten Sie den Empfang ein: Ihr Wallet antwortet dann unter einer Adresse dieses Computers."
-
 msgid "Next: my invitation"
 msgstr "Weiter: meine Einladung"
-
-msgid "Make an invitation and pass it to the contact any way you like. It holds the address of your computer."
-msgstr "Erstellen Sie eine Einladung und geben Sie sie dem Kontakt auf beliebigem Weg. Sie enthält die Adresse Ihres Computers."
 
 msgid "Reception is off: turn it on in step 1 first."
 msgstr "Der Empfang ist aus: Schalten Sie ihn zuerst in Schritt 1 ein."
 
 msgid "Next: contact’s invitation"
 msgstr "Weiter: Einladung des Kontakts"
-
-msgid "Paste the invitation your contact sent you, check it and save. After that you can write and pay each other directly."
-msgstr "Fügen Sie die Einladung Ihres Kontakts ein, prüfen und speichern Sie sie. Danach können Sie einander direkt schreiben und bezahlen."
-
-msgid "Direct channel"
-msgstr "Direkter Kanal"
-
-msgid "Direct channel…"
-msgstr "Direkter Kanal…"
-
-msgid "The wallet will send “{}” a GlauxMail invitation as a message of this conversation. When the contact accepts it and sends theirs back, you can write and pay each other directly, without Tor and relays."
-msgstr "Das Wallet sendet „{}“ eine GlauxMail-Einladung als Nachricht in dieser Unterhaltung. Wenn der Kontakt sie annimmt und seine zurückschickt, können Sie einander direkt schreiben und bezahlen, ohne Tor und Relays."
 
 msgid "The contact will see the address of your computer"
 msgstr "Der Kontakt sieht die Adresse Ihres Computers"
@@ -6679,9 +6628,6 @@ msgstr "Der GlauxMail-Empfang ist aus. Schalten Sie ihn zuerst ein: Die Einladun
 
 msgid "GlauxMail settings"
 msgstr "GlauxMail-Einstellungen"
-
-msgid "“{}” offers a direct GlauxMail channel: messages and payments go between your two wallets, without Tor and relays."
-msgstr "„{}“ bietet einen direkten GlauxMail-Kanal an: Nachrichten und Zahlungen gehen zwischen Ihren beiden Wallets, ohne Tor und Relays."
 
 msgid "Checking the invitation…"
 msgstr "Einladung wird geprüft…"
@@ -6695,17 +6641,8 @@ msgstr "Er wird als eigener Kontakt „{}“ gespeichert."
 msgid "Send my invitation back: the contact will see the address of my computer"
 msgstr "Meine Einladung zurücksenden: Der Kontakt sieht die Adresse meines Computers"
 
-msgid "Your GlauxMail reception is off, so your invitation is not sent back. The channel works when both wallets listen: turn reception on in GlauxMail and choose “Direct channel” in this conversation."
-msgstr "Ihr GlauxMail-Empfang ist aus, daher wird Ihre Einladung nicht zurückgesendet. Der Kanal funktioniert, wenn beide Wallets empfangen: Schalten Sie den Empfang in GlauxMail ein und wählen Sie „Direkter Kanal“ in dieser Unterhaltung."
-
-msgid "You offered a direct GlauxMail channel"
-msgstr "Sie haben einen direkten GlauxMail-Kanal angeboten"
-
 msgid "When the contact accepts it and sends an invitation back, it appears here."
 msgstr "Wenn der Kontakt sie annimmt und eine Einladung zurückschickt, erscheint sie hier."
-
-msgid "Without Tor and relays: your two wallets connect to each other."
-msgstr "Ohne Tor und Relays: Ihre beiden Wallets verbinden sich miteinander."
 
 msgid "Open this conversation in the main window to answer."
 msgstr "Öffnen Sie diese Unterhaltung im Hauptfenster, um zu antworten."
@@ -6842,15 +6779,6 @@ msgstr "Anfrage abbrechen"
 
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "Der 2FA-Code ist beim Warten abgelaufen. Geben Sie einen neuen ein."
-
-msgid "Direct connection to the exchange"
-msgstr "Direkte Verbindung zur Börse"
-
-msgid "Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."
-msgstr "Nur die Börse wird direkt, ohne Tor, erreicht. Die Wallet selbst bleibt, wie sie ist."
-
-msgid "You can go back to Tor at any time from the same place."
-msgstr "Sie können jederzeit an derselben Stelle zu Tor zurückkehren."
 
 msgid "Reach the exchange via Tor again"
 msgstr "Die Börse wieder über Tor erreichen"
@@ -7340,12 +7268,6 @@ msgstr "Oberfläche"
 msgid "Stream"
 msgstr "Stream"
 
-msgid "Stable"
-msgstr "Stabil"
-
-msgid "In active testing"
-msgstr "In aktiver Erprobung"
-
 #. runtime
 msgid "Under way"
 msgstr "Unterwegs"
@@ -7764,8 +7686,8 @@ msgid "Blocks up to the tip"
 msgstr "Blöcke bis zur Spitze"
 
 #. runtime
-msgid "Tip confirmed by public nodes"
-msgstr "Spitze von öffentlichen Nodes bestätigt"
+msgid "Chain tip verified"
+msgstr "Kettenspitze geprüft"
 
 #. runtime
 msgid "Wallet at the tip"
@@ -8104,12 +8026,6 @@ msgstr "Niemand prüft, wer hinter einem Namen steht: Vergleichen Sie vor dem Be
 
 msgid "It changes at once; you can change it later in Settings, Appearance."
 msgstr "Er wechselt sofort; später ändern Sie ihn unter Einstellungen, Darstellung."
-
-msgid "I have read this, enable"
-msgstr "Gelesen, einschalten"
-
-msgid "I have read this, allow"
-msgstr "Gelesen, erlauben"
 
 msgid "Create my contact"
 msgstr "Meinen Kontakt anlegen"
@@ -8887,9 +8803,6 @@ msgstr "Eigene"
 msgid "Reset to default"
 msgstr "Auf Standard zurücksetzen"
 
-msgid "Restore your custom routes?"
-msgstr "Eigene Verbindungen wiederherstellen?"
-
 msgid "Turn on Tor to select a routing profile."
 msgstr "Aktivieren Sie Tor, um ein Verbindungsprofil auszuwählen."
 
@@ -8956,6 +8869,7 @@ msgstr "Sortierung"
 msgid "Standing by"
 msgstr "Bereit"
 
+#. runtime
 msgid "Sync"
 msgstr "Abgleich"
 
@@ -9104,8 +9018,8 @@ msgstr "Dauer des WSS-Verbindungsaufbaus"
 msgid "Wait for Nostr to connect."
 msgstr "Warten Sie auf die Nostr-Verbindung."
 
-msgid "Try this bridge first, then the full list if it fails."
-msgstr "Zuerst diese Brücke, bei Ausfall die ganze Liste."
+msgid "Check this bridge first, then verify the full list."
+msgstr "Zuerst diese Brücke prüfen, dann die gesamte Liste."
 
 #. runtime
 msgid "Check the bridge line."
@@ -9143,6 +9057,7 @@ msgstr "Mit Grin-Adresse senden"
 msgid "Chat only, no address"
 msgstr "Nur Chat, ohne Adresse"
 
+#. runtime
 msgid "Tor profile"
 msgstr "Tor-Profil"
 
@@ -9221,9 +9136,11 @@ msgstr "Persönliche Daten ausgeblendet"
 msgid "The wallet stays unlocked. Other windows are covered too."
 msgstr "Die Wallet bleibt entsperrt. Die anderen Fenster sind ebenfalls abgedeckt."
 
+#. runtime
 msgid "Verified"
 msgstr "Geprüft"
 
+#. runtime
 msgid "Not verified"
 msgstr "Nicht geprüft"
 
@@ -9310,3 +9227,701 @@ msgstr "Antwort bei letzter Prüfung"
 
 msgid "Aurora"
 msgstr "Polarlicht"
+
+msgid "Grin P2P nodes only. Up to 8 addresses for this session. Applying replaces the list."
+msgstr "Nur Grin-P2P-Knoten. Bis zu 8 Adressen für diese Sitzung. Anwenden ersetzt die Liste."
+
+msgid "Local transaction stages. Forwarding by other nodes cannot be verified."
+msgstr "Lokale Sendephasen. Die Weiterleitung durch andere Knoten lässt sich nicht prüfen."
+
+#. runtime
+msgid "Check the Tor route and v3 addresses."
+msgstr "Tor-Route und v3-Adressen prüfen."
+
+#. runtime
+msgid "Connected {} of {} known peers"
+msgstr "{} von {} bekannten Peers verbunden"
+
+#. runtime
+msgid "Connection timed out"
+msgstr "Zeitüberschreitung beim Verbinden"
+
+#. runtime
+msgid "Connection refused"
+msgstr "Verbindung abgelehnt"
+
+#. runtime
+msgid "Network unreachable"
+msgstr "Netzwerk nicht erreichbar"
+
+#. runtime
+msgid "Transport error"
+msgstr "Transportfehler"
+
+#. runtime
+msgid "Grin handshake failed"
+msgstr "Grin-Handshake fehlgeschlagen"
+
+msgid "Include Grin peer addresses in the file"
+msgstr "Grin-Peer-Adressen in die Datei aufnehmen"
+
+msgid "Show balance"
+msgstr "Guthaben anzeigen"
+
+msgid "Hide balance"
+msgstr "Guthaben ausblenden"
+
+msgid "Show password"
+msgstr "Passwort anzeigen"
+
+msgid "Hide password"
+msgstr "Passwort ausblenden"
+
+#. runtime
+msgid "Draft only. Check Tor to apply."
+msgstr "Entwurf. Zum Anwenden „Tor prüfen“ auswählen."
+
+#. runtime
+msgid "Priority bridge"
+msgstr "Bevorzugte Brücke"
+
+#. runtime
+msgid "Check timed out."
+msgstr "Zeitüberschreitung bei der Prüfung."
+
+#. runtime
+msgid "No WebTunnel bridges. Paste a bridge or allow a download."
+msgstr "Keine WebTunnel-Brücken. Eine Brücke einfügen oder den Download erlauben."
+
+#. runtime
+msgid "Could not confirm the saved route. Check the active settings."
+msgstr "Speichern der Route nicht bestätigt. Aktive Einstellungen prüfen."
+
+msgid "Enter a name of up to 64 bytes in UTF-8."
+msgstr "Gib einen Namen mit höchstens 64 UTF-8-Bytes ein."
+
+msgid "Checking invitation limit…"
+msgstr "Einladungslimit wird geprüft…"
+
+#. runtime
+msgid "Choose and save the recipients before writing."
+msgstr "Wähle und speichere vor dem Schreiben die Empfänger."
+
+#. runtime
+msgid "expired: {} of {}"
+msgstr "abgelaufen: {} von {}"
+
+#. runtime
+msgid "Publication unconfirmed"
+msgstr "Veröffentlichung unbestätigt"
+
+msgid "Expired"
+msgstr "Abgelaufen"
+
+msgid "Reply is too long. Shorten the text."
+msgstr "Die Antwort ist zu lang. Kürze den Text."
+
+msgid "The relay will see your device's address."
+msgstr "Das Relay sieht die Adresse deines Geräts."
+
+msgid "Send again via Direct"
+msgstr "Erneut direkt senden"
+
+msgid "An expired invitation will be replaced with a new one."
+msgstr "Eine abgelaufene Einladung wird durch eine neue ersetzt."
+
+msgid "Unread in groups: {}"
+msgstr "Ungelesen in Gruppen: {}"
+
+#. runtime
+msgid "Contact publication unconfirmed"
+msgstr "Kontaktveröffentlichung unbestätigt"
+
+#. runtime
+msgid "Decline was not confirmed. Check the request and retry."
+msgstr "Ablehnung nicht bestätigt. Prüfe die Anfrage und versuche es erneut."
+
+#. runtime
+msgid "Check payment history and reserved outputs before trying again."
+msgstr "Prüfe vor dem nächsten Versuch den Zahlungsverlauf und die reservierten Ausgänge."
+
+#. runtime
+msgid "The reply window has expired. Delivery was not confirmed."
+msgstr "Die Antwortfrist ist abgelaufen. Die Zustellung wurde nicht bestätigt."
+
+#. runtime
+msgid "Check the contact's Grin address and network before sending."
+msgstr "Prüfe vor dem Senden die Grin-Adresse und das Netzwerk des Kontakts."
+
+#. runtime
+msgid "local stages"
+msgstr "lokale Schritte"
+
+#. runtime
+msgid "Reply delivery and queuing are unconfirmed. Retry to send the same saved reply."
+msgstr "Zustellung und Einreihung unbestätigt. Versuche, dieselbe gespeicherte Antwort erneut zu senden."
+
+#. runtime
+msgid "The collection was cancelled before signing. The outputs are available again."
+msgstr "Zusammenführung vor dem Signieren abgebrochen. Die Ausgänge sind wieder verfügbar."
+
+#. runtime
+msgid "The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender."
+msgstr "Antwort gespeichert. Zustellung unbestätigt. Die Wallet kann es erneut versuchen oder du kannst dieselbe Antwort selbst übermitteln."
+
+#. runtime
+msgid "This request is no longer waiting for approval."
+msgstr "Diese Anfrage wartet nicht mehr auf Bestätigung."
+
+msgid "Contact offers GlauxMail"
+msgstr "Kontakt bietet GlauxMail an"
+
+msgid "Direct fallback can reveal your IP. Invitations can include your IP even when I2P is ready."
+msgstr "Beim direkten Verbindungsversuch kann Ihre IP sichtbar werden. Sie kann auch bei aktivem I2P in der Einladung stehen."
+
+msgid "Direct only"
+msgstr "Nur direkt"
+
+msgid "GlauxMail is paused while Everything through Tor is selected."
+msgstr "Im Modus „Alles über Tor“ ist GlauxMail angehalten."
+
+msgid "GlauxMail: exchange invitations to connect over I2P or directly."
+msgstr "Tauschen Sie GlauxMail-Einladungen aus, um sich über I2P oder direkt zu verbinden."
+
+msgid "I2P only"
+msgstr "Nur I2P"
+
+msgid "I2P, then direct"
+msgstr "Erst I2P, dann direkt"
+
+msgid "Both wallets need I2P. They will never connect to each other directly by IP."
+msgstr "Beide Wallets benötigen I2P. Sie verbinden sich nie direkt per IP miteinander."
+
+msgid "No shared GlauxMail route is ready. Check the invitation and the connection."
+msgstr "Kein gemeinsamer GlauxMail-Verbindungsweg bereit. Prüfen Sie Einladung und Verbindung."
+
+msgid "Offer GlauxMail"
+msgstr "GlauxMail anbieten"
+
+msgid "Paste the invitation, check both the address and the code, then save the contact."
+msgstr "Fügen Sie die Einladung ein, prüfen Sie Adresse und Code und speichern Sie dann den Kontakt."
+
+msgid "Send a GlauxMail invitation to “{}” in this chat?"
+msgstr "GlauxMail-Einladung in diesem Chat an „{}“ senden?"
+
+msgid "When enabled, the built-in router connects to I2P without Tor. The first connection may take a while."
+msgstr "Beim Einschalten verbindet sich der integrierte Router ohne Tor mit I2P. Die erste Verbindung kann etwas dauern."
+
+msgid "The wallet may open a port on your router. Both wallets must be online and unlocked."
+msgstr "Das Wallet kann einen Port am Router öffnen. Beide Wallets müssen online und entsperrt sein."
+
+msgid "You offered GlauxMail"
+msgstr "Sie haben GlauxMail angeboten"
+
+msgid "Your GlauxMail invitation is not ready. You can send it later from this chat."
+msgstr "Ihre GlauxMail-Einladung ist noch nicht bereit. Sie können sie später in diesem Chat senden."
+
+msgid "“{}” sent you a GlauxMail invitation."
+msgstr "„{}“ hat Ihnen eine GlauxMail-Einladung gesendet."
+
+msgid "The built-in router could not connect to I2P. Check your internet connection."
+msgstr "Der integrierte Router konnte keine Verbindung zu I2P herstellen. Prüfen Sie Ihre Internetverbindung."
+
+msgid "Allow GlauxMail outside Tor"
+msgstr "GlauxMail außerhalb von Tor erlauben"
+
+msgid "Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."
+msgstr "Der lokale I2P-Schlüssel kann nicht gelesen oder gespeichert werden. Prüfen Sie den Dateizugriff und schalten Sie den Empfang aus und wieder ein. Löschen Sie den Schlüssel nicht."
+
+msgid "GlauxMail is paused in Custom. Resuming allows connections outside Tor."
+msgstr "Im Profil „Benutzerdefiniert“ ist GlauxMail angehalten. Beim Fortsetzen sind Verbindungen außerhalb von Tor erlaubt."
+
+msgid "I2P outside Tor"
+msgstr "I2P außerhalb von Tor"
+
+msgid "IP only"
+msgstr "Nur IP"
+
+msgid "Reception is enabled but inactive."
+msgstr "Der Empfang ist eingeschaltet, aber derzeit inaktiv."
+
+msgid "The built-in I2P router reported a protocol error."
+msgstr "Der integrierte I2P-Router meldet einen Protokollfehler."
+
+#. runtime
+msgid "Archive"
+msgstr "Archiv"
+
+#. runtime
+msgid "Check access to the proof files"
+msgstr "Zugriff auf die Nachweisdateien prüfen"
+
+#. runtime
+msgid "Checked kernels"
+msgstr "Geprüfte Kernel"
+
+#. runtime
+msgid "Checking archive segments"
+msgstr "Archivsegmente werden geprüft"
+
+#. runtime
+msgid "Checking headers"
+msgstr "Header werden geprüft"
+
+#. runtime
+msgid "Checking kernels"
+msgstr "Kernel werden geprüft"
+
+#. runtime
+msgid "Excess sum through"
+msgstr "Excess-Summe bis Block"
+
+#. runtime
+msgid "Kernel verification failed"
+msgstr "Kernelprüfung fehlgeschlagen"
+
+#. runtime
+msgid "Kernels checked through"
+msgstr "Kernel geprüft bis Block"
+
+#. runtime
+msgid "Block headers only"
+msgstr "Nur Blockheader"
+
+#. runtime
+msgid "Network tip"
+msgstr "Netzwerkspitze"
+
+#. runtime
+msgid "Proof through block"
+msgstr "Nachweis bis Block"
+
+#. runtime
+msgid "Restore the proof pair"
+msgstr "Nachweispaar wiederherstellen"
+
+#. runtime
+msgid "The proof is for another chain"
+msgstr "Der Nachweis gehört zu einer anderen Kette"
+
+#. runtime
+msgid "The proof pair is unverified"
+msgstr "Nachweispaar nicht geprüft"
+
+#. runtime
+msgid "Waiting for blocks"
+msgstr "Warten auf Blöcke"
+
+#. runtime
+msgid "Waiting for headers"
+msgstr "Warten auf Header"
+
+#. runtime
+msgid "Waiting for kernel data"
+msgstr "Warten auf Kerneldaten"
+
+#. runtime
+msgid "Waiting for the archive"
+msgstr "Warten auf das Archiv"
+
+#. runtime
+msgid "B"
+msgstr "B"
+
+#. runtime
+msgid "Candidate height"
+msgstr "Höhe des Kandidaten"
+
+#. runtime
+msgid "Check the device clock before continuing."
+msgstr "Vor dem Fortfahren die Gerätezeit prüfen."
+
+#. runtime
+msgid "Check the route, addresses and ports."
+msgstr "Route, Adressen und Ports prüfen."
+
+#. runtime
+msgid "Checkpoint pair applied"
+msgstr "Prüfpunktpaar angewendet"
+
+#. runtime
+msgid "Checkpoint service unavailable. Ordinary sync can continue."
+msgstr "Prüfpunktdienst nicht verfügbar. Die normale Synchronisierung kann fortgesetzt werden."
+
+#. runtime
+msgid "Could not confirm that transfers stopped. Try again."
+msgstr "Übertragungsstopp nicht bestätigt. Erneut versuchen."
+
+#. runtime
+msgid "Could not save the pair. Check available storage."
+msgstr "Paar konnte nicht gespeichert werden. Freien Speicher prüfen."
+
+#. runtime
+msgid "Enter up to 8 public IP or v3 onion addresses with ports 1024–65535."
+msgstr "Bis zu 8 öffentliche IP- oder Onion-v3-Adressen mit Ports von 1024 bis 65535 eingeben."
+
+#. runtime
+msgid "File checksum mismatch."
+msgstr "Prüfsumme der Datei stimmt nicht überein."
+
+#. runtime
+msgid "Header proof failed verification."
+msgstr "Header-Nachweis ungültig."
+
+#. runtime
+msgid "Keeping the checkpoint you imported."
+msgstr "Der importierte Prüfpunkt bleibt erhalten."
+
+#. runtime
+msgid "Kernel proof failed verification."
+msgstr "Kernel-Nachweis ungültig."
+
+#. runtime
+msgid "Link to the selected chain verified"
+msgstr "Verbindung zur gewählten Kette bestätigt"
+
+#. runtime
+msgid "Local"
+msgstr "Lokal"
+
+#. runtime
+msgid "Looking for checkpoints"
+msgstr "Prüfpunkte werden gesucht"
+
+#. runtime
+msgid "Header and kernel proofs refer to different blocks."
+msgstr "Header und Kernel beziehen sich auf unterschiedliche Blöcke."
+
+#. runtime
+msgid "Malformed or unsupported service response."
+msgstr "Ungültige oder nicht unterstützte Antwort des Dienstes."
+
+#. runtime
+msgid "No active transfer"
+msgstr "Keine laufende Übertragung"
+
+#. runtime
+msgid "No compatible sources available."
+msgstr "Keine kompatiblen Quellen verfügbar."
+
+#. runtime
+msgid "Pair received. Checking proofs…"
+msgstr "Paar empfangen. Nachweise werden geprüft…"
+
+#. runtime
+msgid "Proofs verified. Checking the selected chain…"
+msgstr "Nachweise geprüft. Gewählte Kette wird geprüft…"
+
+#. runtime
+msgid "Received from a peer"
+msgstr "Von einem Peer empfangen"
+
+#. runtime
+msgid "Select a specific local IP and a port from 1024 to 65535."
+msgstr "Lokale IP-Adresse und Port von 1024 bis 65535 auswählen."
+
+#. runtime
+msgid "Status unavailable"
+msgstr "Status nicht verfügbar"
+
+#. runtime
+msgid "The candidate does not improve the current checkpoint."
+msgstr "Der Vorschlag verbessert den aktuellen Prüfpunkt nicht."
+
+#. runtime
+msgid "The pair conflicts with the selected chain."
+msgstr "Das Paar widerspricht der gewählten Kette."
+
+#. runtime
+msgid "The pair failed verification."
+msgstr "Das Paar konnte nicht verifiziert werden."
+
+#. runtime
+msgid "The proofs contradict the catalogue."
+msgstr "Die Nachweise stimmen nicht mit dem Katalog überein."
+
+#. runtime
+msgid "The service is busy. Try again in a few seconds."
+msgstr "Dienst ausgelastet. In einigen Sekunden erneut versuchen."
+
+#. runtime
+msgid "The source serves a different network."
+msgstr "Die Quelle gehört zu einem anderen Netzwerk."
+
+#. runtime
+msgid "Transfer interrupted. Check the connection."
+msgstr "Übertragung unterbrochen. Verbindung prüfen."
+
+#. runtime
+msgid "Unsupported proof program."
+msgstr "Nicht unterstütztes Nachweisprogramm."
+
+#. runtime
+msgid "Wallet ready for payments"
+msgstr "Wallet für Zahlungen bereit"
+
+msgid "Paused by profile"
+msgstr "Durch Profil pausiert"
+
+msgid "Switch Nostr on to check relays."
+msgstr "Nostr einschalten, um Relays zu prüfen."
+
+msgid "Send my card"
+msgstr "Meine Karte senden"
+
+msgid "Use the former shared name «{}» for this wallet"
+msgstr "Bisherigen gemeinsamen Namen „{}“ für diese Wallet verwenden"
+
+#. runtime
+msgid "Settings applied in memory. Saving could not be verified. Try saving again."
+msgstr "Einstellungen im Speicher übernommen. Speichern nicht bestätigt. Bitte erneut speichern."
+
+#. runtime
+msgid "checking the tip with Grin peers"
+msgstr "Kettenspitze mit Grin-Peers abgleichen"
+
+#. runtime
+msgid "the peer survey disagrees with the local tip"
+msgstr "Peers melden eine andere Kettenspitze"
+
+#. runtime
+msgid "\nSharing headers and kernels only"
+msgstr "\nNur Blockköpfe und Kernel werden geteilt"
+
+#. runtime
+msgid "\nSharing headers, kernels and range proofs"
+msgstr "\nBlockköpfe, Kernel und Bereichsnachweis werden geteilt"
+
+#. runtime
+msgid "Active range proof"
+msgstr "Aktiver Bereichsnachweis"
+
+#. runtime
+msgid "Checking UTXO and kernel sums"
+msgstr "UTXO- und Kernelsummen werden geprüft"
+
+#. runtime
+msgid "Checking kernel history"
+msgstr "Kernelverlauf wird geprüft"
+
+#. runtime
+msgid "Could not download the range proof. Check the connection."
+msgstr "Bereichsnachweis konnte nicht heruntergeladen werden. Verbindung prüfen."
+
+#. runtime
+msgid "Could not save the range proof. Check available storage."
+msgstr "Bereichsnachweis konnte nicht gespeichert werden. Freien Speicherplatz prüfen."
+
+#. runtime
+msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
+msgstr "Bis zu 8 Quellen als IP:port oder dns:host:port eingeben (1024–65535)."
+
+#. runtime
+msgid "Global sums"
+msgstr "Gesamtsummen"
+
+#. runtime
+msgid "Incomplete"
+msgstr "Unvollständig"
+
+#. runtime
+msgid "Kernel excess carried to"
+msgstr "Kernelsumme übertragen bis Block"
+
+#. runtime
+msgid "Last recorded at block {} · reserved {} · maturing {}"
+msgstr "Stand bei Block {} · reserviert {} · in Reifung {}"
+
+#. runtime
+msgid "Live proofs checked on device"
+msgstr "Nachweise ungenutzter Ausgänge auf dem Gerät geprüft"
+
+#. runtime
+msgid "Local sharing stopped"
+msgstr "Lokale Freigabe beendet"
+
+#. runtime
+msgid "The range proof could not be applied"
+msgstr "Bereichsnachweis konnte nicht angewendet werden"
+
+#. runtime
+msgid "The range proof could not be applied. Retry after sync."
+msgstr "Bereichsnachweis konnte nicht angewendet werden. Nach der Synchronisierung erneut versuchen."
+
+#. runtime
+msgid "The range proof does not match the selected chain."
+msgstr "Bereichsnachweis passt nicht zur gewählten Kette."
+
+#. runtime
+msgid "Range proof failed verification."
+msgstr "Bereichsnachweis-Prüfung fehlgeschlagen."
+
+#. runtime
+msgid "The range proof predates the archive. Try a newer checkpoint."
+msgstr "Bereichsnachweis ist älter als das Archiv. Neueren Checkpoint versuchen."
+
+#. runtime
+msgid "Range proof request timed out."
+msgstr "Zeitlimit für Bereichsnachweis-Anfrage überschritten."
+
+#. runtime
+msgid "Range proof status unavailable."
+msgstr "Bereichsnachweis-Status nicht verfügbar."
+
+#. runtime
+msgid "Range proof verified and saved"
+msgstr "Bereichsnachweis geprüft und gespeichert"
+
+#. runtime
+msgid "Native kernel checks"
+msgstr "Kernelprüfung auf dem Gerät"
+
+#. runtime
+msgid "No private IPv4 address or free local port. Check your network."
+msgstr "Keine private IPv4-Adresse oder kein freier lokaler Port. Netzwerk prüfen."
+
+#. runtime
+msgid "No source supplied a range proof for this pair."
+msgstr "Keine Quelle hat Bereichsnachweis für dieses Paar geliefert."
+
+#. runtime
+msgid "Not requested"
+msgstr "Nicht angefordert"
+
+#. runtime
+msgid "Rechecking sums before applying the range proof…"
+msgstr "Summen werden vor Anwendung von Bereichsnachweis erneut geprüft…"
+
+#. runtime
+msgid "Restore the range verification policy"
+msgstr "Einstellungen der Bereichsprüfung wiederherstellen"
+
+#. runtime
+msgid "Sharing verified checkpoints locally"
+msgstr "Geprüfte Checkpoints werden lokal geteilt"
+
+#. runtime
+msgid "Sum check stopped. State does not match the header"
+msgstr "Summenprüfung gestoppt. Zustand passt nicht zum Blockkopf"
+
+#. runtime
+msgid "The output bitmap at the range proof height is unavailable."
+msgstr "Ausgabe-Bitmap auf Bereichsnachweis-Höhe nicht verfügbar."
+
+#. runtime
+msgid "This checkpoint predates the available sums. Try a newer checkpoint."
+msgstr "Dieser Checkpoint ist älter als die verfügbaren Summen. Neueren Checkpoint versuchen."
+
+#. runtime
+msgid "Verified at block"
+msgstr "Geprüft bei Block"
+
+#. runtime
+msgid "Waiting for range proofs"
+msgstr "Warten auf Bereichsnachweise"
+
+#. runtime
+msgid "Could not open the file picker."
+msgstr "Dateiauswahl konnte nicht geöffnet werden."
+
+#. runtime
+msgid "Import cancelled."
+msgstr "Import abgebrochen."
+
+#. runtime
+msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
+msgstr "Verlauf der Kernel-Wurzeln nicht verifiziert. Zusammengehörige .gsz- und .gsk51-Dateien erneut importieren."
+
+#. runtime
+msgid "Kernel root history verified through block {}"
+msgstr "Verlauf der Kernel-Wurzeln bis Block {} verifiziert"
+
+#. runtime
+msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
+msgstr "Je eine lesbare .gsz- und .gsk51-Datei desselben Prüfpunkts auswählen."
+
+#. runtime
+msgid "Select one .gsz and one .gsk51 file"
+msgstr "Je eine .gsz- und .gsk51-Datei auswählen"
+
+msgid "Proof checkpoints"
+msgstr "Prüfpunkte"
+
+msgid "Save all checkpoints"
+msgstr "Alle Prüfpunkte speichern"
+
+msgid "Save selectively"
+msgstr "Auswahl treffen"
+
+msgid "Save selected"
+msgstr "Auswahl speichern"
+
+msgid "Only verified public files are included. Each proof is a separate file."
+msgstr "Nur geprüfte öffentliche Daten. Für jeden Nachweis wird eine eigene Datei erstellt."
+
+msgid "Transaction kernel history"
+msgstr "Verlauf der Transaktionskerne"
+
+#. runtime
+msgid "Transaction kernels"
+msgstr "Transaktionskerne"
+
+#. runtime
+msgid "Range proofs"
+msgstr "Bereichsnachweise"
+
+msgid "To import a checkpoint, keep block headers and kernel history together."
+msgstr "Zum Import werden Blockheader und Kernverlauf gemeinsam benötigt."
+
+msgid "Choose block headers and kernel history"
+msgstr "Blockheader und Kernverlauf wählen"
+
+msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
+msgstr "Zwei Dateien gewählt. Nach dem Import erfordert diese Wallet den Kernverlauf. Alte Prüfpunkte ohne ihn funktionieren dann nicht mehr."
+
+msgid "Verify and import checkpoint"
+msgstr "Prüfpunkt prüfen und importieren"
+
+#. runtime
+msgid "Blocks after checkpoint"
+msgstr "Blöcke nach dem Prüfpunkt"
+
+#. runtime
+msgid "Kernel history"
+msgstr "Kernverlauf"
+
+#. runtime
+msgid "Kernel history import not confirmed. Check the active checkpoint and free space before trying again."
+msgstr "Import des Kernverlaufs nicht bestätigt. Aktiven Prüfpunkt und freien Speicherplatz prüfen und erneut versuchen."
+
+#. runtime
+msgid "Kernel history imported at block {}. Check synchronisation separately."
+msgstr "Kernverlauf bei Block {} importiert. Synchronisierung getrennt prüfen."
+
+#. runtime
+msgid "Only {} of {} files were saved."
+msgstr "Nur {} von {} Dateien gespeichert."
+
+#. runtime
+msgid "Range proof at block"
+msgstr "Bereichsnachweis bei Block"
+
+#. runtime
+msgid "The range proof does not match this chain"
+msgstr "Der Bereichsnachweis passt nicht zu dieser Kette"
+
+#. runtime
+msgid "The range proof predates the archive. A continuous history is required."
+msgstr "Der Bereichsnachweis ist älter als das Archiv. Ein lückenloser Verlauf ist erforderlich."
+
+msgid "Saving will be available after the wallet verifies a checkpoint."
+msgstr "Speichern ist möglich, sobald die Wallet einen Prüfpunkt verifiziert hat."
+
+msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
+msgstr "Die Synchronisierung ist pausiert. Wenn Sie jetzt fortfahren, sehen Grin-Knoten Ihre IP-Adresse während der Tor-Prüfung."
+
+msgid "Sync directly and check Tor"
+msgstr "Direkt synchronisieren"
+
+msgid "Check Tor first"
+msgstr "Zuerst Tor prüfen"

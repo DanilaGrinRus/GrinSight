@@ -272,9 +272,10 @@ pub(super) fn tape(detail: &Value, asset: &str, now: u64) -> Tape {
 pub(super) fn order_total(price: &str, quantity: &str, asset: &str) -> String {
     let total = units(price)
         .zip(units(quantity))
-        .and_then(|(price, quantity)| price.checked_mul(quantity)?.checked_div(SCALE));
+        .and_then(|(price, quantity)| price.checked_mul(quantity)?.checked_add(SCALE - 1)?.checked_div(SCALE));
     total
-        .map(|total| fixed(total, price_places(asset, [total].into_iter()), false))
+        // Match LimitOrder::total. A total may need more places than the unit price.
+        .map(|total| fixed(total, needed(total).max(price_places(asset, [total].into_iter())), false))
         .unwrap_or_default()
 }
 
@@ -375,7 +376,10 @@ mod tests {
     }
 
     #[test]
-    fn an_order_total_is_cut_to_the_quote_asset() {
+    fn order_totals_keep_the_host_precision_even_for_small_btc_amounts() {
+        assert_eq!(order_total("0.00000018", "0.01", "BTC"), "0.0000000018");
+        assert_eq!(order_total("0.00000001", "0.000001", "BTC"), "0.000000000001");
+        assert_eq!(order_total("0.00000012", "0.000101", "BTC"), "0.000000000013");
         assert_eq!(order_total("0.00000027", "1000", "BTC"), "0.00027000");
         assert_eq!(order_total("0.0162", "10.5", "USDT"), "0.1701");
         assert_eq!(order_total("", "10", "BTC"), "");

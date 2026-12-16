@@ -25,6 +25,27 @@ fn payment_fallback_omits_retired_and_data_only_peers() {
     assert_eq!(posting_nodes(&pool), [make(4), make(1)]);
 }
 
+// An outstanding range proof reserves a slot even during the request gap.
+// Other busy links must not hide idle peers at the end of a long catch-up.
+fn old_sources(peers: &mut Vec<SocketAddr>, pending: impl Fn(SocketAddr) -> bool, available: impl Fn(SocketAddr) -> bool) {
+    let mut free = BULK_PEERS.saturating_sub(peers.iter().filter(|&&a| pending(a)).count());
+    peers.retain(|&addr| {
+        if !available(addr) { return false; }
+        if pending(addr) { return true; }
+        if free == 0 { return false; }
+        free = free.saturating_sub(1);
+        true
+    });
+}
+
+#[cfg(test)]
+#[test]
+fn old_search_skips_busy_connections_and_reserves_pending_slots() {
+    let mut peers: Vec<_> = (1..=12).map(|p| SocketAddr::from(([127, 0, 0, 1], p))).collect();
+    old_sources(&mut peers, |a| a.port() <= 6, |a| a.port() > 8);
+    assert_eq!(peers.iter().map(SocketAddr::port).collect::<Vec<_>>(), [9, 10]);
+}
+
 impl Node {
     /// Fetch the outputs older than the blocks, while a wallet reads them.
     pub(super) fn tend_old(&mut self, now: Instant) {
@@ -38,6 +59,7 @@ impl Node {
                 self.old.serve_at(&header, follow.live());
             }
         }
+        self.ranges.tick(&self.chain, follow, &mut self.old, now);
         for addr in self.old.expire(now) {
             self.leave(addr, false, "no answer to requests for range proofs");
         }
@@ -47,9 +69,8 @@ impl Node {
             return;
         }
         let mut able = self.able(now);
-        // the peers the blocks were caught up with stay connected: the search keeps to its eight
-        able.truncate(BULK_PEERS);
-        able.retain(|addr|self.bulk_available(*addr,now));
+        old_sources(&mut able, |addr| self.old.outstanding(addr) > 0,
+            |addr| self.bulk_available(addr, now));
         let mut failed = Vec::new();
         for (addr, block, id) in self.old.plan(now, &able) {
             let Some(link) = self.links.iter().find(|l| l.addr == addr) else {
@@ -105,6 +126,7 @@ impl Node {
                 }
             }
         }
+        if !at_tip { return; }
         let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
         let todo = self.outbox.tend(now, &peers);
         self.carry_out(todo);
@@ -115,20 +137,28 @@ impl Node {
     pub(super) fn carry_out(&mut self, todo: Vec<Do>) {
         let mut failed = Vec::new();
         for item in todo {
+            if !self.refresh_post_gate() || !self.at_tip() { return; }
             match item {
                 Do::Stem { to, tx } => {
-                    if let Some(link) = self.control_links().find(|l| l.addr == to) {
-                        if link.peer.send_stem_transaction(&tx).is_err() {
-                            failed.push(to);
-                        }
+                    if !self.follow.as_ref().is_some_and(|f| crate::post::fits(&tx, f.live()).is_ok()) { continue; }
+                    let sent = self.control_links().find(|l| l.addr == to)
+                        .map(|link| link.peer.send_stem_transaction(&tx).is_ok());
+                    match sent {
+                        Some(true) => self.outbox.transmitted(&tx, Instant::now()),
+                        Some(false) => failed.push(to),
+                        None => {}
                     }
                 }
                 Do::Announce { to, tx } => {
+                    if !self.follow.as_ref().is_some_and(|f| crate::post::fits(&tx, f.live()).is_ok()) { continue; }
+                    let mut sent = false;
                     for link in self.control_links().filter(|l| to.contains(&l.addr)) {
-                        if link.peer.send_transaction(&tx).is_err() {
-                            failed.push(link.addr);
+                        match link.peer.send_transaction(&tx) {
+                            Err(_) => failed.push(link.addr),
+                            Ok(queued) => sent |= queued,
                         }
                     }
+                    if sent { self.outbox.transmitted(&tx, Instant::now()); }
                 }
                 Do::Send { key, tx, fluff, turn } => {
                     // the nodes it may go to: those this program knows of
@@ -166,6 +196,7 @@ impl Node {
     pub(super) fn tell_watch(&self) {
         let fresh = Watch {
             kernels: self.outbox.watched(),
+            passive: self.outbox.passive(Instant::now()),
             announced: self.outbox.announced(),
         };
         match self.watch.lock() {
@@ -180,6 +211,7 @@ impl Node {
         if !self.tend_cached_archive(now) {
             return;
         }
+        self.maintain_compact_share();
         if let Some(fetch) = self.fetch.as_mut() {
             fetch.retry_write(now);
             if fetch.complete() || fetch.file_trouble() {
@@ -212,6 +244,7 @@ impl Node {
         }
         // whoever has left too much unanswered is left before anything
         // more is asked
+        if self.tend_compact() { return; }
         let Some(fetch) = self.fetch.as_mut().filter(|fetch| !fetch.complete()) else {
             return;
         };
@@ -253,6 +286,7 @@ impl Node {
 
     pub(super) fn keep_house(&mut self, now: Instant) {
         self.gpu_point.advance(&self.chain, clock_ms() / 1000);
+        self.maintain_points();
         // connections that ended by themselves
         let gone: Vec<SocketAddr> = self.links.iter().filter(|l| !l.peer.is_connected()).map(|l| l.addr).collect();
         for addr in gone {
@@ -265,7 +299,25 @@ impl Node {
         // this program itself stood still - the device slept, or a long
         // piece of work kept it from sending its pings: that is not the
         // nodes' silence, and they are given their time anew
-        if heard_now.saturating_sub(self.house_kept) >= STOOD_STILL_MS {
+        #[cfg(target_os = "android")]
+        let changed = self.network.changed(now);
+        #[cfg(not(target_os = "android"))]
+        let changed = false;
+        if changed || heard_now.saturating_sub(self.house_kept) >= STOOD_STILL_MS {
+            // A process pause or interface handover affects all roles at once.
+            self.peer_survey.resume(now);
+            // A long verification step also looks like a pause here.
+            // Keep a valid monotonic clock and its retry budget.
+            self.independent.interrupt(now);
+            for request in &mut self.asked {
+                request.at = now;
+                request.last = now;
+            }
+            self.old.renew_deadlines(now);
+            self.history_kernels.renew_deadlines(now);
+            if let Some(fetch) = &mut self.fetch { fetch.renew_deadlines(now); }
+            if let Some(roll) = &mut self.rolling { roll.renew_deadlines(now); }
+            if let Some(queue) = self.body_queue() { queue.renew_deadlines(now); }
             for link in &self.links {
                 link.heard.store(heard_now, Ordering::Relaxed);
             }
@@ -280,8 +332,14 @@ impl Node {
             self.leave(addr, false, "the node has said nothing for too long");
         }
         #[cfg(target_os = "android")]
-        if self.network.changed(now) {
+        if changed {
             network_return::retry(&mut self.discovery, &mut self.candidates, now);
+            self.network.probe.arm(now, heard_now);
+            for link in &mut self.links {
+                if !link.bulk_only {
+                    link.last_ping = now.checked_sub(PING_EVERY).unwrap_or(now);
+                }
+            }
         }
         self.discover(now);
         // the request that is out: answered in full, or not at all
@@ -290,6 +348,7 @@ impl Node {
         for pending in pending.into_iter().flatten() {
             match pending.verdict(now) {
                 Verdict::Done => self.close_request(pending.addr),
+                Verdict::Silent if pending.superseded => self.close_request(pending.addr),
                 Verdict::Silent => self.leave(pending.addr, false, "no answer to a request"),
                 Verdict::Full | Verdict::Wait => {}
             }
@@ -313,13 +372,14 @@ impl Node {
         for addr in failed {
             self.leave(addr, false, "a ping could not be sent");
         }
-        // ask whoever claims the most work, if that is more than is verified
+        // Announced work is an eligibility check only. Prefer verified service.
         if headers_due(&self.asked, now) {
             let best = self.control_links()
-                .filter(|l| l.rest_until <= now && !self.requested_headers(l.addr)
+                .filter(|l| l.rest_until <= now && !self.requested_headers(l.addr) && !self.peer_survey.busy(l.addr)
                     && !self.transfer_run.as_ref().is_some_and(|run| run.uses(l.addr))
                     && self.bulk_available(l.addr, now))
-                .max_by_key(|l| l.work)
+                .filter(|l| l.work > tip.total_work)
+                .min_by_key(|l| l.meter.headers.rank(now))
                 .map(|l| (l.addr, l.work));
             if let Some((addr, work)) = best {
                 if work > tip.total_work {
@@ -327,6 +387,7 @@ impl Node {
                 }
             }
         }
+        self.tend_overlap(now);
         let transfer_waited = self.transfer_waited(now);
         if transfer_waited {
             self.tend_history_transfer(now);
@@ -341,10 +402,12 @@ impl Node {
         self.tend_old(now);
         self.tend_rolling(now);
         self.tend_kernel_history(now);
+        self.tend_sums(now);
         if !transfer_waited {
             self.tend_history_transfer(now);
         }
         self.tend_post(now);
+        self.tend_peer_survey(now);
         self.tend_accept(now);
         if self.remark.as_ref().is_some_and(|(_, at)| now.saturating_duration_since(*at) > REMARK_FOR) {
             self.remark = None;

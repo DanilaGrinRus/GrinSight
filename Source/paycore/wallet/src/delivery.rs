@@ -120,8 +120,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     }
 
     /// Find the open operation an incoming S2 answers. The reply must carry
-    /// the slate id of an operation that is still open and, for a delivered
-    /// operation, come from the contact it was sent to. Reads only.
+    /// the slate id and come from the designated delivery contact.
+    /// Manual Slatepack import does not go through this mailbox lookup.
     pub fn send_find_for_reply(&self, s2: &[u8], from: &[u8; 32]) -> Result<OpId, CoreError> {
         let slate_id = slates::slate_id_of(s2)?;
         let s = self
@@ -130,12 +130,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .values()
             .find(|s| s.slate_id == slate_id && !s.invoice)
             .ok_or(CoreError::NotFound)?;
-        if let Some(d) = &s.delivery {
-            if d.contact.as_slice() != from.as_slice() {
-                return Err(CoreError::Refused(
-                    "reply does not come from the recipient",
-                ));
-            }
+        if !s.delivery.as_ref().is_some_and(|d| d.contact.as_slice() == from.as_slice()) {
+            return Err(CoreError::Refused("reply does not come from the recipient"));
         }
         match self.st.send_status(&s.op) {
             Some(SendStatus::Prepared) if !s.locked => Ok(s.op),
@@ -225,6 +221,17 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     pub fn send_session_expired(&self, op: &OpId) -> bool {
         self.st.sends.get(&state::hex(op)).is_some_and(|s| s.session_expired)
             && self.st.send_status(op) == Some(SendStatus::Prepared)
+    }
+
+    /// The protected journal saw a normal session end before this ordinary
+    /// send could sign. This remains queryable after explicit release. It
+    /// grants no right to sign, cancel or release the reserve.
+    pub fn send_proven_unsigned(&self, op: &OpId) -> bool {
+        self.st.sends.get(&state::hex(op)).is_some_and(|s| {
+            s.ended_unsigned && s.locked && s.session_expired
+                && s.armed.is_none() && s.fin.is_none() && s.kernel_height.is_none()
+                && matches!(state::State::status_for(s), SendStatus::Prepared | SendStatus::Released)
+        })
     }
 
     /// Give up an operation locked after a detected rollback: its inputs

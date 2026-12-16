@@ -10,6 +10,16 @@ const NOW: u64 = 1_700_000_000;
 
 fn err() -> std::io::Error { std::io::Error::other("board fixture") }
 
+#[tokio::test]
+async fn escaped_reply_is_checked_before_wrapping() {
+    let recipient = Keys::generate().public_key().to_hex();
+    for (size, accepted) in [(1985, true), (1986, false), (2000, false)] {
+        let message = Message { kind: MessageKind::Text, text: "\"".repeat(size) };
+        let response = Board::prepare_reply(Key([3; 32]), recipient.clone(), "a".repeat(64), message, "c".repeat(32)).await;
+        assert_eq!(matches!(response, Response::Prepared { .. }), accepted);
+    }
+}
+
 #[test]
 fn optional_place_accepts_empty_absent_and_filled_values() -> Result<(), Box<dyn std::error::Error>> {
     let key = Keys::generate();
@@ -55,6 +65,59 @@ async fn local_board() -> Result<Board, std::io::Error> {
         },
     };
     Board::start(config).await.map_err(std::io::Error::other)
+}
+
+#[tokio::test]
+async fn inbox_keeps_cursor_on_refusal_and_resets_after_eose() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut board = local_board().await?;
+    let reader = keys(&Key([3; 32])).ok_or_else(err)?.public_key();
+    let page = (Timestamp::now().as_secs(), 64);
+    board.inbox_before.insert(reader, page);
+    for refuse in [true, false] {
+        let (listener, _, client) = open().await?;
+        board.interact = client;
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await?;
+            let mut ws = accept_async(stream).await?;
+            while let Some(frame) = ws.next().await {
+                let Frame::Text(raw) = frame? else { continue; };
+                let value: serde_json::Value = serde_json::from_str(&raw)?;
+                if value.get(0).and_then(serde_json::Value::as_str) != Some("REQ") { continue; }
+                let id = value.get(1).ok_or_else(err)?;
+                let answer = if refuse {
+                    serde_json::json!(["CLOSED", id, "restricted: test"])
+                } else {
+                    serde_json::json!(["EOSE", id])
+                };
+                ws.send(Frame::Text(answer.to_string().into())).await?;
+                return Ok::<_, Box<dyn std::error::Error + Send + Sync>>(());
+            }
+            Err(err().into())
+        });
+        let result = board.next(Key([3; 32]), &"a".repeat(64), 0).await;
+        tokio::time::timeout(LOOK_BUDGET, server).await???;
+        if refuse {
+            assert!(matches!(result, Response::Error { code: ErrorCode::Unavailable }));
+            assert_eq!(board.inbox_before.get(&reader), Some(&page));
+        } else {
+            assert!(matches!(result, Response::Empty));
+            assert!(!board.inbox_before.contains_key(&reader));
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn changed_directory_invalidates_only_the_obsolete_backup_pool() -> Result<(), std::io::Error> {
+    let mut board = local_board().await?;
+    board.backup = Some(backup_client(None));
+    board.update_backup_relays(board.relays.clone()).await;
+    assert!(board.backup.is_some());
+    let fresh = vec!["wss://new.invalid".to_string()];
+    board.update_backup_relays(fresh.clone()).await;
+    assert!(board.backup.is_none());
+    assert_eq!(board.relays, fresh);
+    Ok(())
 }
 
 #[tokio::test]

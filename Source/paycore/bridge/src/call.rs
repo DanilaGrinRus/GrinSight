@@ -181,7 +181,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }))
     }
 
-    pub(crate) fn balance_json(&self) -> Value {
+    pub(crate) fn balance_json(&self, basis: &ports::PaymentBasis) -> Value {
         let b = self.core.balance();
         // While the search for old outputs is under way the sums
         // are what the wallet knows, not all the seed holds: an
@@ -189,6 +189,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // The sums are given as they are, with that said.
         let incomplete = self.core.old_search().is_some_and(|search| search.next.is_some());
         json!({
+            "current": !incomplete && basis.signing_tip().is_some(),
+            "as_of_height": self.core.tip_height(),
             "spendable": b.spendable.to_string(),
             "reserved": b.reserved.to_string(),
             "immature": b.immature.to_string(),

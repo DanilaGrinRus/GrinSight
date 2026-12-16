@@ -76,12 +76,13 @@ fn a_list_is_asked_and_counted() -> TestResult {
         listed(gone()?, "Four", 4)?,
     ];
     let started = Instant::now();
-    let voices = ask_all(&asker()?, &sources, ASKED, Duration::from_millis(1500));
+    let voices = ask_all(&kit::fixture_asker()?, &sources, ASKED, Duration::from_millis(1500));
     // the silent one is waited for no longer than the limit and a little
     assert!(started.elapsed() < Duration::from_millis(3400), "{:?}", started.elapsed());
     assert_eq!((*voices.get(..2).checked()?), [Voice::Same, Voice::Same]);
     assert_eq!((*voices.get(2).checked()?), Voice::Silent(Failure::Late));
-    assert!(matches!((*voices.get(3).checked()?), Voice::Silent(Failure::Broken | Failure::Secure | Failure::Connect)), "{:?}", (*voices.get(3).checked()?));
+    let broken = voices.get(3).checked()?;
+    assert!(matches!(broken, Voice::Silent(Failure::Broken | Failure::Secure | Failure::Connect)), "{broken:?}");
     assert_eq!(judge(&sources, &voices), Verdict::Confirmed { by: vec![0, 1] });
     Ok(())
 }
@@ -93,7 +94,7 @@ fn one_node_on_another_chain_stops_it() -> TestResult {
     // the same height and work, another block
     let three = serve("localhost", Then::Write(ok(&header_json(4_114_380, 0x5b, 901))))?;
     let sources = vec![listed(one.at.port(), "One", 1)?, listed(two.at.port(), "Two", 2)?, listed(three.at.port(), "Three", 3)?];
-    let voices = ask_all(&asker()?, &sources, ASKED, SOON);
+    let voices = ask_all(&kit::fixture_asker()?, &sources, ASKED, SOON);
     let other = Said {
         height: 4_114_380,
         hash: [0x5b; 32],
@@ -109,10 +110,10 @@ fn two_nodes_of_one_network_are_not_enough() -> TestResult {
     let same = || serve("localhost", Then::Write(ok(&header_json(4_114_380, 0x5a, 901))));
     let (one, two) = (same()?, same()?);
     let sources = vec![listed(one.at.port(), "One", 7)?, listed(two.at.port(), "Two", 7)?, listed(gone()?, "Three", 3)?];
-    let voices = ask_all(&asker()?, &sources, ASKED, SOON);
+    let voices = ask_all(&kit::fixture_asker()?, &sources, ASKED, SOON);
     assert_eq!((*voices.get(..2).checked()?), [Voice::Same, Voice::Same]);
     assert_eq!(judge(&sources, &voices), Verdict::TooFew { same: 2 });
     // nobody to ask
-    assert!(ask_all(&asker()?, &[], ASKED, SOON).is_empty());
+    assert!(ask_all(&kit::fixture_asker()?, &[], ASKED, SOON).is_empty());
     Ok(())
 }

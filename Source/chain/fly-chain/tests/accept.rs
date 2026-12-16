@@ -455,7 +455,7 @@ fn a_claim_nobody_settles_expires_into_a_caveat() -> TestResult {
     let dir = Dir::new()?;
     let (mut world, mut accept) = confirmed_world(&dir)?;
     let nowhere = block(world.tip()?.height + 5, 9, T0).said;
-    // News of an asking long over still carries its claim.
+    // News of an asking long over is ignored.
     let stray = Surveyed {
         id: 77,
         verdict: Verdict::Ahead,
@@ -465,6 +465,16 @@ fn a_claim_nobody_settles_expires_into_a_caveat() -> TestResult {
         over: true,
     };
     accept.took(&stray, &world.facts()?);
+    accept.tend(&world.facts()?);
+    assert_eq!(accept.selected(), Some(world.tip()?));
+    assert!(!Memory::open(&dir.0.join(MEMORY_FILE)).checked()?.claims().blocks());
+    world.peers = nodes(1);
+    world.mine()?;
+    let ask = accept.tend(&world.facts()?).checked()?;
+    let mut timely = world.news(&ask, CONFIRMED, true)?;
+    timely.claims = stray.claims;
+    accept.took(&timely, &world.facts()?);
+    world.peers = nodes(3);
     accept.tend(&world.facts()?);
     assert_eq!((accept.selected(), accept.caveat()), (None, false));
     // Twenty-nine minutes on it still blocks; after half an hour it is a
@@ -492,9 +502,13 @@ fn restarting_keeps_both_claim_windows_paused_until_time_returns() -> TestResult
     let dir = Dir::new()?;
     let (mut world, mut accept) = confirmed_world(&dir)?;
     let said = block(9001, 9, T0).said;
-    accept.took(&Surveyed { id: 77, verdict: Verdict::Ahead,
-        claims: vec![("c.example".into(), said)], stamps: vec![], late: true, over: true },
-        &world.facts()?);
+    world.peers = nodes(1);
+    world.mine()?;
+    let ask = accept.tend(&world.facts()?).checked()?;
+    let mut news = world.news(&ask, Verdict::Ahead, true)?;
+    news.claims = vec![("c.example".into(), said)];
+    accept.took(&news, &world.facts()?);
+    world.peers = nodes(3);
     for expired in [false, true] {
         drop(accept);
         world.pass(7200)?;

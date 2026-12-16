@@ -203,22 +203,32 @@ fn consent_is_separate_and_direct_confirmation_is_per_action(
     m.invoke_pick(1);
     paint();
     assert!(configured.borrow().is_empty());
+    m.invoke_open_service(1);
     paint();
-    // 0.5.3B: one press, read and turned on
-    button(&app, "I have read this, enable")?.invoke_accessible_default_action();
+    assert!(configured.borrow().is_empty());
+    button(&app, "Enable classifieds")?.invoke_accessible_default_action();
     assert_eq!(configured.borrow().as_slice(), &[("board".into(), true)]);
 
     m.set_board_enabled(true);
     m.set_board_route("direct".into());
     m.set_board_phase("consent".into());
     assert!(!m.get_direct_allowed());
-    m.set_consent(3);
     paint();
-    button(&app, "Close")?.invoke_accessible_default_action();
-    assert_eq!(configured.borrow().len(), 1);
-
+    button(&app, "Allow direct classifieds")?.invoke_accessible_default_action();
+    assert_eq!(configured.borrow().as_slice(), &[("board".into(), true), ("direct".into(), true)]);
     m.set_direct_allowed(true);
     m.set_board_phase("ready".into());
+    let check = app.global::<crate::ui::ConnectionCheck>();
+    let route = Rc::new(std::cell::Cell::new(None));
+    let recorded = route.clone();
+    check.on_set_module_route(move |id, direct| recorded.set(Some((id, direct))));
+    check.set_uses_tor(true);
+    paint();
+    button(&app, "Back to Tor")?.invoke_accessible_default_action();
+    assert_eq!(route.get(), Some((5, false)));
+    assert_eq!(configured.borrow().len(), 2);
+    m.set_modules_open(false);
+    paint();
     m.invoke_confirm_board("extend".into(), "listing".into());
     paint();
     assert!(sent.borrow().is_empty());
@@ -616,6 +626,21 @@ fn wide_terminal_shows_an_order_before_it_is_placed_and_cancels_one(
             "75.5".to_owned()
         )),
     );
+    // A pair switch must not let a price or quantity from BTC carry over to USDT.
+    m.set_chosen(ExchangeQuote {
+        market: "GRIN-USDT".into(),
+        asset: "USDT".into(),
+        ..ExchangeQuote::default()
+    });
+    slint::platform::update_timers_and_animations();
+    paint();
+    let sell = button(&app, "Sell GRIN")?;
+    assert_eq!(sell.accessible_enabled(), Some(false));
+    assert_eq!(fields("Limit price, USDT").get(1).ok_or("new price")?.accessible_value().as_deref(), Some(""));
+    assert_eq!(fields("Quantity, GRIN").get(1).ok_or("new quantity")?.accessible_value().as_deref(), Some(""));
+    sample_book(&m);
+    slint::platform::update_timers_and_animations();
+    paint();
     // nothing is placed until the owner has read the checked order
     assert!(button(&app, "Place the order").is_err());
     m.set_has_draft(true);
@@ -695,28 +720,11 @@ fn the_exchange_asks_separately_before_it_goes_without_tor(
     };
     m.invoke_exchange();
     paint();
-    let press_all = |name: &str| {
-        let found: Vec<_> = ElementHandle::find_by_accessible_label(&app, name)
-            .filter(|item| item.accessible_role() == Some(AccessibleRole::Button))
-            .collect();
-        for item in &found {
-            item.invoke_accessible_default_action();
-        }
-        found.len()
-    };
-    // the terminal only opens the question; nothing is allowed by that press
-    let asking = press_all("Allow without Tor");
-    assert!(asking >= 1);
-    assert_eq!(m.get_consent(), 4);
     assert!(configured.borrow().is_empty());
-    paint();
-    // 0.5.3B: the question allows it in one press, after the warning
-    assert!(configured.borrow().is_empty());
-    button(&app, "I have read this, allow")?.invoke_accessible_default_action();
+    button(&app, "Allow without Tor")?.invoke_accessible_default_action();
     paint();
     assert_eq!(configured.borrow().as_slice(), &[("exchange-direct".to_owned(), true)]);
-    // on the direct route the terminal says so and offers to take it back
-    m.set_consent(0);
+    // On the direct route the terminal says so and offers to take it back.
     m.set_exchange_reason("".into());
     m.set_exchange_phase("ready".into());
     m.set_exchange_ready(true);
@@ -799,9 +807,9 @@ fn the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press(
     // of two, the one opened last closes first
     m.invoke_exchange();
     paint();
-    m.set_consent(4);
+    m.set_explain_open(true);
     assert!(back());
-    assert_eq!(m.get_consent(), 0);
+    assert!(!m.get_explain_open());
     assert!(m.get_exchange_open());
     assert!(back());
     assert!(!m.get_exchange_open());
@@ -1709,11 +1717,19 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     paint(390);
     button(&app, "Close")?.invoke_accessible_default_action();
     paint(390);
-    // the exchange is not switched on: the press asks first, and opens nothing
+    // Navigation does not connect. The labelled button enables only this service.
+    let configured = Rc::new(RefCell::new(Vec::new()));
+    let events = configured.clone();
+    m.on_configure(move |module, enabled| events.borrow_mut().push((module.to_string(), enabled)));
+    app.global::<crate::ui::ConnectionCheck>().set_exchange_wants_direct(true);
     button(&app, "Exchange service")?.invoke_accessible_default_action();
-    assert_eq!(m.get_consent(), 2);
-    assert!(!m.get_exchange_open());
-    m.set_consent(0);
+    paint(390);
+    assert!(m.get_modules_open() && !m.get_exchange_open());
+    assert_eq!(m.get_modules_view(), 2);
+    assert!(configured.borrow().is_empty());
+    button(&app, "Enable exchange via OrkoSwap · Direct")?.invoke_accessible_default_action();
+    assert_eq!(configured.borrow().as_slice(), &[("exchange-enable-direct".to_owned(), true)]);
+    m.set_modules_open(false);
     m.set_exchange_enabled(true);
     paint(390);
     button(&app, "Exchange service")?.invoke_accessible_default_action();

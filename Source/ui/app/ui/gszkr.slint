@@ -1,0 +1,212 @@
+import { Theme, Settings } from "theme.slint";
+import { Btn, Muted, Icons } from "parts.slint";
+import { TextBox, Field } from "flows.slint";
+
+// The chain worker owns the session and the listener. Never display its raw
+// response or put the owner's source and bind addresses in a status report.
+export global Gszkr {
+    in-out property <bool> available;
+    in-out property <bool> main;
+    in-out property <bool> tor;
+    in-out property <bool> can-share;
+    in-out property <bool> serving;
+    in-out property <bool> can-retry;
+    in-out property <bool> cooling;
+    in-out property <bool> changing;
+    in-out property <bool> stopping;
+    in-out property <int> mode;
+    in-out property <int> reset;
+    in-out property <string> phase;
+    in-out property <bool> warning;
+    in-out property <string> candidate;
+    in-out property <string> source;
+    in-out property <string> proof;
+    in-out property <string> archive;
+    in-out property <string> tip;
+    in-out property <string> hash;
+    in-out property <string> checked;
+    in-out property <string> traffic;
+    in-out property <string> error;
+    in-out property <bool> can-lan;
+    in-out property <string> lan-address;
+    callback keep-lan();
+    callback refresh();
+    callback configure(int, string, string);
+    callback retry();
+}
+
+component Height inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 4px;
+    horizontal-stretch: 1;
+    Muted { text: root.label; horizontal-alignment: center; }
+    Text { text: root.value; font-weight: 600; color: Theme.text; font-size: 15px; horizontal-alignment: center; wrap: char-wrap; }
+}
+
+export component GszkrPanel inherits VerticalLayout {
+    private property <bool> ru: Settings.language == "ru";
+    private property <int> draft;
+    private property <string> sources;
+    private property <string> listen;
+    private property <bool> wide: root.width >= 640px;
+    private property <int> reset: Gszkr.reset;
+    private property <bool> share: Gszkr.available && Gszkr.can-share;
+    private property <bool> active: Gszkr.mode != 0 || Gszkr.serving;
+    private property <string> local: root.ru ? "Только локальные" : "Local only";
+    private property <string> receive: root.ru ? "Получать" : "Receive";
+    private property <string> share-name: root.ru ? "Получать и раздавать" : "Receive and share";
+    function clear() {
+        root.draft = 0;
+        root.sources = "";
+        root.listen = "";
+    }
+    changed reset => { root.clear(); }
+    changed share => { if !root.share && root.draft == 2 { root.clear(); } }
+    init => { Gszkr.available = false; Gszkr.refresh(); }
+    Timer { interval: 3s; running: true; triggered => { if Gszkr.mode == 3 { Gszkr.keep-lan(); } else { Gszkr.refresh(); } } }
+    spacing: 12px;
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: root.ru ? "Точки GSZKR" : "GSZKR checkpoints";
+            font-weight: 600; font-size: 19px; color: Theme.text; wrap: word-wrap;
+            horizontal-stretch: 1; vertical-alignment: center;
+        }
+        if Gszkr.available: Muted {
+            text: Gszkr.tor ? "Tor" : @tr("Direct");
+            color: Theme.accent; vertical-alignment: center;
+        }
+    }
+    if root.active || Gszkr.changing: HorizontalLayout {
+        spacing: 8px;
+        Muted {
+            text: Gszkr.serving ? (root.ru ? "Раздача включена" : "Sharing is on")
+                : Gszkr.changing ? (root.ru ? "Меняем режим…" : "Changing mode…")
+                : Gszkr.mode == 2 ? root.share-name : root.receive;
+            color: Theme.text; horizontal-stretch: 1; vertical-alignment: center;
+        }
+        Btn {
+            size: S; wrap-label: true; kind: tonal;
+            enabled: !Gszkr.stopping;
+            text: root.ru ? "Отключить обмен" : "Stop transfers";
+            clicked => { root.clear(); Gszkr.configure(0, "", ""); }
+        }
+    }
+    if Gszkr.error != "": Muted { text: Gszkr.error; color: Theme.warn; }
+    if !Gszkr.available && Gszkr.error == "": Muted { text: root.ru ? "Проверяем доступность…" : "Checking availability…"; }
+    if Gszkr.available: VerticalLayout {
+        spacing: 10px;
+        if !Gszkr.main: Muted {
+            text: root.ru ? "Обмен точками доступен только в основной сети." : "Checkpoint transfers are available on Mainnet only.";
+        }
+        if Gszkr.main: VerticalLayout {
+            spacing: 8px;
+            Muted {
+                text: root.ru ? "Режим действует до конца сеанса или смены маршрута." : "This mode lasts until you leave the session or change routes.";
+            }
+            GridLayout {
+                spacing: 6px;
+                Btn {
+                    row: 0; col: 0; horizontal-stretch: 1; size: S; wrap-label: true;
+                    text: root.local; kind: Gszkr.mode == 0 ? tonal : outline;
+                    enabled: !Gszkr.stopping;
+                    clicked => {
+                        root.clear();
+                        if root.active || Gszkr.changing { Gszkr.configure(0, "", ""); }
+                    }
+                }
+                Btn {
+                    row: 0; col: 1; horizontal-stretch: 1; size: S; wrap-label: true;
+                    text: root.receive; kind: Gszkr.mode == 1 ? tonal : outline;
+                    enabled: !Gszkr.changing;
+                    clicked => { root.draft = 1; root.listen = ""; Gszkr.error = ""; }
+                }
+                if root.share: Btn {
+                    row: root.wide ? 0 : 1; col: root.wide ? 2 : 0; colspan: root.wide ? 1 : 2;
+                    horizontal-stretch: 1; size: S; wrap-label: true;
+                    text: root.share-name; kind: Gszkr.mode == 2 ? tonal : outline;
+                    enabled: !Gszkr.changing;
+                    clicked => { root.draft = 2; Gszkr.error = ""; }
+                }
+            }
+            if Gszkr.tor: Muted {
+                text: root.ru ? "Через Tor доступно только получение." : "Tor supports receiving only.";
+            }
+            if Gszkr.can-lan && !root.active && root.draft == 0: VerticalLayout {
+                spacing: 6px;
+                Muted {
+                    text: root.ru ? "На доверенной сети устройства с теми же первыми тремя числами IPv4 смогут получить публичные точки. Оставьте эту вкладку открытой."
+                        : "Use a trusted network. Devices matching the first three IPv4 numbers can fetch public checkpoints. Keep this tab open.";
+                }
+                Btn {
+                    text: root.ru ? "Включить раздачу в локальной сети" : "Enable local network sharing";
+                    enabled: !Gszkr.changing; kind: tonal; size: S; wrap-label: true;
+                    clicked => { Gszkr.configure(3, "", ""); }
+                }
+            }
+            if Gszkr.mode == 3 && Gszkr.serving && Gszkr.lan-address != "": VerticalLayout {
+                spacing: 4px;
+                Muted { text: root.ru ? "На втором устройстве выберите «Получать» и введите адрес. Оставьте вкладку открытой." : "Choose Receive on the other device and enter this address. Keep this tab open."; }
+                Text { text: Gszkr.lan-address; font-size: 17px; font-weight: 600; color: Theme.accent; wrap: char-wrap; }
+            }
+            if root.draft != 0: VerticalLayout {
+                spacing: 8px;
+                TextBox {
+                    label: root.ru ? "Источники GSZKR · до 8 адресов, по одному в строке" : "GSZKR sources · up to 8 addresses, one per line";
+                    hint: Gszkr.tor ? "IP:port / ….onion:port" : "IP:port / dns:host:port";
+                    box-height: 86px;
+                    text <=> root.sources;
+                }
+                if root.draft == 2: VerticalLayout {
+                    spacing: 6px;
+                    Field {
+                        label: root.ru ? "Адрес этого устройства и порт от 1024 до 65535" : "This device’s IP address and port from 1024 to 65535";
+                        hint: "IP:port"; plain: true; text <=> root.listen;
+                    }
+                    Muted {
+                        text: root.ru ? "Откроется входящий порт для раздачи проверенных публичных доказательств заголовков, ядер и, если доступны, диапазонов. Список источников можно оставить пустым."
+                            : "This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty.";
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Btn {
+                        kind: primary; size: S; wrap-label: true;
+                        enabled: !Gszkr.changing && (root.draft == 2 ? root.listen != "" : root.sources != "");
+                        text: root.draft == 2 ? (root.ru ? "Включить раздачу" : "Enable sharing") : (root.ru ? "Получить точки" : "Get checkpoints");
+                        clicked => { Gszkr.configure(root.draft, root.sources, root.listen); }
+                    }
+                    Btn { kind: text; size: S; text: @tr("Cancel"); clicked => { root.clear(); } }
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            spacing: 8px;
+            Muted {
+                text: Gszkr.phase;
+                color: Gszkr.warning ? Theme.warn : Theme.text;
+                font-size: 14px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center;
+            }
+            if Gszkr.can-retry: Btn {
+                text: root.ru ? "Получить ещё" : "Get again";
+                size: S; wrap-label: true; enabled: !Gszkr.changing && !Gszkr.cooling;
+                leading-icon: Icons.retry; clicked => { Gszkr.retry(); }
+            }
+        }
+        if Gszkr.candidate != "": Muted { text: Gszkr.candidate; }
+        HorizontalLayout {
+            spacing: 6px;
+            Height { label: root.ru ? "Доказательство" : "Proof"; value: Gszkr.proof; }
+            Height { label: root.ru ? "Архив" : "Archive"; value: Gszkr.archive; }
+            Height { label: root.ru ? "Вершина" : "Tip"; value: Gszkr.tip; }
+        }
+        Muted { text: (root.ru ? "Заголовки и ядра · " : "Active headers and kernels · ") + Gszkr.source; }
+        if Gszkr.hash != "": Text {
+            text: Gszkr.hash; color: Theme.text; font-size: 13px; wrap: char-wrap;
+        }
+        Muted { text: (root.ru ? "Последняя проверка · " : "Last checked · ") + Gszkr.checked; }
+        Muted { text: (root.ru ? "За сеанс · " : "This session · ") + Gszkr.traffic; }
+    }
+}

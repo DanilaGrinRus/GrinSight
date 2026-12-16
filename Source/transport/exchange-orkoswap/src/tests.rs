@@ -192,6 +192,20 @@ fn price_requires_fresh_trade_or_proven_empty_window() -> io::Result<()> {
 }
 
 #[test]
+fn future_trade_cannot_hide_a_valid_trade_or_prove_an_empty_day() -> io::Result<()> {
+    let future = serde_json::json!({"id":9,"price":"0.3","qty":"1","side":"sell","time":100001});
+    let valid = serde_json::json!({"id":8,"price":"0.2","qty":"1","side":"sell","time":99999});
+    let page = |rows| reply(&serde_json::json!({"trades":rows, "complete_since":0}).to_string(), Some(100_000));
+    let mixed = page(vec![future.clone(), valid]);
+    assert!(matches!(model::price(&mixed, 100_000), Ok((PriceStatus::Recent, Some(99_999), _))));
+    let shown = model::recent_trades(&mixed).map_err(|_| io::Error::other("trades"))?;
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown.first().map(|row| row.time), Some(99_999));
+    assert_eq!(model::price(&page(vec![future]), 100_000), Ok((PriceStatus::Unknown, None, None)));
+    Ok(())
+}
+
+#[test]
 fn recent_trades_come_newest_first_with_their_side() -> io::Result<()> {
     let list = reply(
         r#"{"trades":[{"id":3,"price":"0.2","qty":"1","side":"sell","time":50},{"id":5,"price":"0.3","qty":"2.5","side":"buy","time":70},{"id":4,"price":"0.25","qty":"4","side":"buy","time":70}]}"#,
@@ -791,6 +805,22 @@ fn limit_order(price: &str, qty: &str) -> io::Result<Request> {
 }
 
 #[tokio::test(start_paused = true)]
+async fn local_order_cooldown_never_posts_or_reports_a_remote_outcome() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    let _ = client.rate.note(Err(Failure::RateLimited(Some(9))));
+    let order = || limit_order("0.00000027", "150");
+    assert!(matches!(client.handle(order()?).await, Response::OrderDeferred {
+        retry_after_secs: 9, server_retry_known: true
+    }));
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!(client.api.posted, ["login"]);
+    assert!(matches!(client.handle(order()?).await, Response::OrderPlaced { .. }));
+    assert_eq!(client.api.posted, ["login", "order"]);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_order_is_sent_once_and_its_answer_is_read() -> io::Result<()> {
     let mut client = Client::new(SignedFixture::default());
     // nothing is sent without a session, or with more digits than the exchange takes
@@ -891,6 +921,103 @@ async fn open_orders_and_own_trades_are_listed_and_an_order_is_cancelled() -> io
     ));
     assert!(client.api.posted.contains(&"cancel_order"));
     Ok(())
+}
+
+#[test]
+fn partial_order_recovery_never_uses_a_conflicting_quantity_or_timestamp() -> io::Result<()> {
+    use fly_paycore_exchange_pipe::{reconcile_submitted_order, Recovery};
+    use serde_json::json;
+    let Request::PlaceOrder { order } = limit_order("0.00000027", "4")? else {
+        return Err(io::Error::other("limit order"));
+    };
+    let history = reply(r#"{"trades":[],"complete":true,"from":0,"through":221}"#, Some(221));
+    let trades = model::recovery_trades(&history, &order.market)
+        .map_err(|_| io::Error::other("trade history"))?;
+    let orders = |rows| {
+        let data = json!({"orders":rows, "complete":true, "checked_at":221});
+        model::recovery_orders(&reply(&data.to_string(), Some(221)), &order.market)
+    };
+    let check = |page| reconcile_submitted_order(&order, 100, &page, &trades, 221, true);
+    let row = json!({"id":7, "market":"GRIN-BTC", "side":"buy", "price":"0.00000027",
+        "original_qty":"4", "qty":"4.0", "qty_remaining":"2", "time":101, "time_ms":101999});
+    let partial = orders(vec![row.clone()]).map_err(|_| io::Error::other("partial"))?;
+    assert!(matches!(check(partial), Recovery::Recognized(s) if s.filled.to_string() == "2"));
+    let empty = orders(vec![]).map_err(|_| io::Error::other("empty"))?;
+    assert_eq!(check(empty), Recovery::Absent);
+    for (field, value) in [
+        ("qty", json!("2")), ("qty", json!(null)), ("qty_remaining", json!("5")),
+        ("time_ms", json!(100999)), ("time", json!("101")),
+    ] {
+        let mut bad = row.clone();
+        bad.as_object_mut().ok_or_else(|| io::Error::other("order row"))?.insert(field.into(), value);
+        assert!(matches!(orders(vec![bad]), Err(Failure::InvalidResponse)));
+    }
+    Ok(())
+}
+
+#[test]
+fn failed_or_truncated_history_never_proves_absence() {
+    for body in [
+        r#"{"orders":[],"trades":[],"complete":true,"error":"failure"}"#,
+        r#"{"orders":[],"trades":[],"complete":true,"success":false}"#,
+    ] {
+        let page = reply(body, Some(221));
+        assert!(model::recovery_orders(&page, "GRIN-BTC").is_err());
+        assert!(model::recovery_trades(&page, "GRIN-BTC").is_err());
+    }
+    for body in [
+        r#"{"orders":[],"trades":[],"complete":true,"from":0,"through":221,"next_cursor":"abc"}"#,
+        r#"{"orders":[],"trades":[],"complete":true,"from":0,"through":221,"has_more":true}"#,
+    ] {
+        let page = reply(body, Some(221));
+        assert!(model::recovery_orders(&page, "GRIN-BTC").is_ok_and(|p| !p.complete));
+        assert!(model::recovery_trades(&page, "GRIN-BTC").is_ok_and(|p| !p.complete));
+    }
+    let mixed_time = reply(r#"{"complete":true,"from":0,"through":221,"trades":[
+        {"id":1,"market":"GRIN-BTC","side":"buy","price":"0.00000027","qty":"2","time":101,"time_ms":99000}
+    ]}"#, Some(221));
+    assert!(model::recovery_trades(&mixed_time, "GRIN-BTC").is_err());
+}
+
+#[test]
+fn receipt_counts_only_distinct_executions() -> io::Result<()> {
+    use serde_json::json;
+    let Request::PlaceOrder { order } = limit_order("0.00000027", "4")? else {
+        return Err(io::Error::other("limit order"));
+    };
+    let receipt = |second: serde_json::Value| {
+        let data = json!({"id":24,"market":"GRIN-BTC","side":"buy","price":"0.00000027",
+            "original_qty":"4","resting_qty":"0","trades":[
+            {"id":71,"price":"0.00000027","qty":"2"},second]});
+        reply(&data.to_string(), None)
+    };
+    for repeated in [
+        json!({"id":71,"price":"0.00000027","qty":"2"}),
+        json!({"id":"71","price":"0.00000026","qty":"2"}),
+        json!({"trade_id":71,"price":"0.00000027","qty":"2"}),
+        json!({"id":72,"trade_id":71,"price":"0.00000027","qty":"2"}),
+    ] {
+        let bad = receipt(repeated);
+        assert!(matches!(model::placed(&bad, &order), Err(Failure::OutcomeUnknown)));
+        assert_eq!(model::order_reference(&bad, &order).as_deref(), Some("24"));
+    }
+    let two = receipt(json!({"id":"72","price":"0.00000027","qty":"2"}));
+    assert!(model::placed(&two, &order).is_ok_and(|placed| placed.filled == order.qty));
+    Ok(())
+}
+
+#[test]
+fn cancellation_ack_checks_the_body_and_order_id() {
+    for body in ["", "{}", r#"{"ok":true,"order_id":77}"#, r#"{"status":"cancelled","id":"77"}"#] {
+        assert_eq!(model::cancel_ack(&reply(body, None), "77"), Ok(()));
+    }
+    for body in [
+        r#"{"error":"not cancelled"}"#, r#"{"success":false}"#, r#"{"status":"failed"}"#,
+        r#"{"ok":true,"id":78}"#, r#"{"success":true,"id":77,"order_id":78}"#,
+        r#"{"message":"unknown"}"#, "null", "not JSON",
+    ] {
+        assert_eq!(model::cancel_ack(&reply(body, None), "77"), Err(Failure::OutcomeUnknown));
+    }
 }
 
 #[test]

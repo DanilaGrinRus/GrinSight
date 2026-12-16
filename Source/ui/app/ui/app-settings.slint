@@ -4,7 +4,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
-import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
+import { WalletCheckBox, NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
@@ -14,7 +14,7 @@ import { Welcome, WelcomeSheet } from "welcome.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { Marketplace, BackupStatus, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns, Switch } from "setting-rows.slint";
@@ -47,6 +47,25 @@ export component SyncSheet inherits Sheet {
     in property <bool> checkpoint-export-success;
     callback delete-previous-chain();
     callback export-previous-chain-checkpoint();
+    in property <bool> zerorisk-available;
+    in property <bool> zerorisk-pair;
+    in property <bool> zerorisk-history;
+    in property <bool> zerorisk-range;
+    private property <bool> can-save-proofs: root.zerorisk-available || root.zerorisk-history;
+    private property <bool> picking-proofs;
+    private property <bool> save-headers: true;
+    private property <bool> save-kernels: true;
+    private property <bool> save-range: true;
+    private property <bool> has-kernels: root.zerorisk-history || root.zerorisk-pair;
+    private property <int> all-proofs: 1 + (root.has-kernels ? 2 : 0) + (root.zerorisk-range ? 4 : 0);
+    private property <int> selected-proofs: (root.save-headers ? 1 : 0)
+        + (root.has-kernels && root.save-kernels ? 2 : 0)
+        + (root.zerorisk-range && root.save-range ? 4 : 0);
+    in property <bool> zerorisk-import;
+    in property <bool> zerorisk-selected;
+    in property <bool> zerorisk-reading;
+    callback export-zerorisk(int);
+    callback import-zerorisk(bool);
     property <bool> confirm-delete: false;
     property <bool> raw: false;
     title: @tr("Details");
@@ -80,6 +99,77 @@ export component SyncSheet inherits Sheet {
             color: r.tone == 2 ? Theme.warn : r.tone == 1 ? Theme.text : Theme.muted;
             font-size: 14px;
             wrap: word-wrap;
+        }
+    }
+    if root.can-save-proofs || root.zerorisk-import: VerticalLayout {
+        spacing: 8px;
+        Rectangle { height: 1px; background: Theme.line; }
+        Text { text: @tr("Proof checkpoints"); color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+        Muted {
+            text: root.can-save-proofs ? @tr("Only verified public files are included. Each proof is a separate file.")
+                : @tr("Saving will be available after the wallet verifies a checkpoint.");
+            wrap: word-wrap;
+        }
+        Btn {
+            kind: primary;
+            text: @tr("Save all checkpoints");
+            wrap-label: true; elide-label: true; enabled: root.can-save-proofs && !root.previous-chain-busy;
+            clicked => { root.export-zerorisk(root.all-proofs); }
+        }
+        ToggleChip {
+            text: @tr("Save selectively"); selected: root.picking-proofs;
+            wrap-label: true; elide-label: true; enabled: root.can-save-proofs && !root.previous-chain-busy;
+            clicked => { root.picking-proofs = !root.picking-proofs; }
+        }
+        if root.picking-proofs && root.can-save-proofs: VerticalLayout {
+            spacing: 4px;
+            WalletCheckBox {
+                text: @tr("Block headers"); checked <=> root.save-headers;
+                enabled: !root.previous-chain-busy;
+            }
+            if root.has-kernels: WalletCheckBox {
+                text: root.zerorisk-history ? @tr("Transaction kernel history") : @tr("Transaction kernels");
+                checked <=> root.save-kernels; enabled: !root.previous-chain-busy;
+            }
+            if root.zerorisk-range: WalletCheckBox {
+                text: @tr("Range proofs"); checked <=> root.save-range;
+                enabled: !root.previous-chain-busy;
+            }
+            if root.zerorisk-history: Muted {
+                text: @tr("To import a checkpoint, keep block headers and kernel history together.");
+                wrap: word-wrap;
+            }
+            Btn {
+                text: @tr("Save selected");
+                enabled: !root.previous-chain-busy && root.selected-proofs != 0;
+                wrap-label: true; elide-label: true;
+                clicked => { root.export-zerorisk(root.selected-proofs); }
+            }
+        }
+    }
+    if root.zerorisk-import: VerticalLayout {
+        spacing: 8px;
+        if root.zerorisk-reading: Muted { text: @tr("Importing checkpoint…"); }
+        if !root.zerorisk-reading && !root.zerorisk-selected: Btn {
+            text: @tr("Choose block headers and kernel history");
+            wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
+            clicked => { root.import-zerorisk(false); }
+        }
+        if root.zerorisk-selected: VerticalLayout {
+            spacing: 8px;
+            Muted {
+                text: @tr("Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work.");
+                color: Theme.warn;
+            }
+            Btn {
+                text: @tr("Verify and import checkpoint");
+                wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
+                clicked => { root.import-zerorisk(true); }
+            }
+            Btn {
+                text: @tr("Cancel"); enabled: !root.previous-chain-busy;
+                clicked => { root.import-zerorisk(false); }
+            }
         }
     }
     if root.previous-chain != "": Rectangle { height: 1px; background: Theme.line; }
@@ -124,7 +214,7 @@ export component SyncSheet inherits Sheet {
     }
     if root.raw: VerticalLayout {
         spacing: 6px;
-        for w in root.words: Text { text: w; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 13px; wrap: word-wrap; }
+        for w in root.words: Text { text: w; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
     }
 }
 
@@ -159,7 +249,7 @@ export component SettingsAction inherits HorizontalLayout {
 export component LanguageButton inherits Segment {
     in property <string> code;
     selected: Settings.language == code;
-    font-family: code == "ja" || code == "zh" || code == "ko" ? "Wallet CJK" : "Inter";
+    font-family: code == "ja" || code == "zh" || code == "ko" ? "Wallet CJK" : Settings.primary-font;
     clicked => { Settings.select-language(code); }
 }
 
@@ -269,6 +359,11 @@ export component SettingsSheet inherits Sheet {
     property <string> book-text;
     property <bool> backup-asking;
     property <bool> backup-leaving;
+    property <bool> backup-ready: Marketplace.backup-available;
+    changed backup-ready => {
+        root.backup-asking = false;
+        root.backup-leaving = false;
+    }
     property <int> confirmation: 0;
     property <bool> available: root.file-action == 0 && !root.submitting && !root.search-submitting && root.confirmation == 0;
     in property <bool> show-payments;
@@ -285,6 +380,7 @@ export component SettingsSheet inherits Sheet {
         Commands.settings-pane = -1;
     }
     private property <bool> narrow: root.width < 670px;
+    private property <int> category-columns: !root.narrow ? 1 : root.width < 500px ? 2 : 3;
     private property <bool> compact-palette: root.width < 520px || (!root.narrow && root.width < 750px);
     title: @tr("Settings");
     card-width: 820px;
@@ -297,7 +393,7 @@ export component SettingsSheet inherits Sheet {
     if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError { }
     GridLayout {
         spacing: root.narrow ? 12px : 18px;
-        // the parts: a rail at the left, or a grid of three above when narrow
+        // The phone grid leaves room for translated category names.
         VerticalLayout {
             row: 0;
             col: 0;
@@ -306,7 +402,7 @@ export component SettingsSheet inherits Sheet {
             horizontal-stretch: root.narrow ? 1 : 0;
             alignment: start;
             GridLayout {
-                spacing: root.narrow ? 6px : 2px;
+                spacing: 6px;
                 for item[i] in [
                     { label: @tr("Appearance"), pane: SettingsCategory.appearance, sign: RowSigns.palette, state: Theme.tint-label + " · " + Settings.language.to-uppercase() },
                     { label: @tr("Security"), pane: SettingsCategory.security, sign: Icons.shield, state: @tr("Password and words") },
@@ -315,8 +411,8 @@ export component SettingsSheet inherits Sheet {
                     { label: @tr("Recovery"), pane: SettingsCategory.recovery, sign: Icons.key, state: root.has-key ? @tr("key ready") : @tr("no key yet") },
                     { label: @tr("Updates"), pane: SettingsCategory.updates, sign: RowSigns.update, state: root.version },
                 ]: category-button := NavItem {
-                    row: root.narrow ? floor(i / 3) : i;
-                    col: root.narrow ? mod(i, 3) : 0;
+                    row: floor(i / root.category-columns);
+                    col: mod(i, root.category-columns);
                     compact: root.narrow;
                     sign: item.sign;
                     label: item.label;
@@ -339,28 +435,27 @@ export component SettingsSheet inherits Sheet {
             // ── Appearance
             if root.category == SettingsCategory.appearance: VerticalLayout {
                 spacing: 16px;
-                // 0.5.2B: two interfaces in one program; the Classic one is the stable one
+                // Both layouts use the same wallet and settings.
                 if !Device.phone: RowGroup {
                     caption: @tr("Interface");
                     HorizontalLayout {
                         padding: 8px;
                         spacing: 8px;
                         for f[i] in [false, true]: Rectangle {
-                            height: 64px;
+                            height: 44px;
                             horizontal-stretch: 1;
                             border-radius: Theme.corner(12px);
                             background: Theme.flow == f ? Theme.soft : Theme.bg;
                             border-width: 1px;
                             border-color: Theme.flow == f ? Theme.accent.with-alpha(0.7) : Theme.line;
                             accessible-role: button;
-                            accessible-label: i == 0 ? @tr("Classic") + " · " + @tr("Stable") : @tr("Adaptive") + " · " + @tr("In active testing");
+                            accessible-label: i == 0 ? @tr("Classic") : @tr("Adaptive");
                             accessible-checked: Theme.flow == f;
                             accessible-action-default => { Theme.flow = f; Settings.save(); }
                             VerticalLayout {
                                 alignment: center;
                                 spacing: 3px;
                                 Text { text: i == 0 ? @tr("Classic") : @tr("Adaptive"); color: Theme.text; font-size: 14px; font-weight: 700; horizontal-alignment: center; }
-                                Text { text: i == 0 ? @tr("Stable") : @tr("In active testing"); color: i == 0 ? Theme.muted : Theme.warn; font-size: 12px; horizontal-alignment: center; }
                             }
                             TouchArea { mouse-cursor: pointer; clicked => { Theme.flow = f; Settings.save(); } }
                         }
@@ -505,7 +600,7 @@ export component SettingsSheet inherits Sheet {
                         clicked => { root.bridges(); }
                     }
                 }
-                if ConnectionCheck.available && ConnectionCheck.error != "": Text { text: ConnectionCheck.error; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+                if ConnectionCheck.available && ConnectionCheck.failed(""): Text { text: ConnectionCheck.error; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
                 RowGroup {
                     caption: "Nostr";
                     LinkRow {
@@ -629,7 +724,8 @@ export component SettingsSheet inherits Sheet {
                 if Files.export-kind == "book" && Files.export-note != "": Text { text: Files.export-note; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
                 if root.book-note != "": Text { text: root.book-note; color: root.book-good ? Theme.accent : Theme.warn; font-size: 13px; wrap: word-wrap; }
                 // 0.5.2B: a sealed copy of the cards on Nostr, which the words bring back
-                if Marketplace.backup-available: RowGroup {
+                if root.live && !root.backup-ready: BackupStatus { }
+                if root.backup-ready: RowGroup {
                     caption: @tr("A copy on Nostr");
                     SwitchRow {
                         sign: RowSigns.cloud;

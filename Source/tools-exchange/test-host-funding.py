@@ -160,15 +160,40 @@ def run(args):
             prepared = owner.ok("host.exchange.deposit_prepare", {"amount": "2"})
             assert stage(prepared) == "review"
             assert prepared["operation"]["fee"]
-            owner.ok("host.exchange.deposit_confirm")
+            old = {"draft_id": prepared["operation"]["draft_id"]}
+            owner.ok("host.exchange.deposit_cancel", old)
+            second = owner.ok("host.exchange.deposit_prepare", {"amount": "3"})
+            current = {"draft_id": second["operation"]["draft_id"]}
+            assert old != current
+            def reject_stale(method, params):
+                try:
+                    owner.ok("host.exchange." + method, params)
+                except RpcError as exc:
+                    assert "exchange_review_required" in str(exc), str(exc)
+                else:
+                    raise AssertionError("accepted stale " + method)
+            for stale in (old, {}, {"amount": "2"}):
+                reject_stale("deposit_confirm", stale)
+                reject_stale("deposit_cancel", stale)
+            assert server.requests.count(("POST", "/grin/deposit")) == 0
+            owner.ok("host.exchange.deposit_cancel", current)
+            prepared = owner.ok("host.exchange.deposit_prepare", {"amount": "2"})
+            review = {"draft_id": prepared["operation"]["draft_id"]}
+            owner.ok("host.exchange.deposit_confirm", review)
             await_status(owner, lambda value: stage(value) == "awaiting_chain")
+            reject_stale("deposit_confirm", review)
+            assert server.requests.count(("POST", "/grin/deposit")) == 1
+            print("PASS stale, absent and repeated deposit confirmations rejected", flush=True)
             verify_history(owner, "sends")
             print("PASS GRIN deposit quote, matching S2, chain-checked finalization and history label", flush=True)
 
             owner.ok("host.exchange.withdraw_prepare", {"asset": "GRIN", "amount": "2", "totp": "123456"})
             offer = await_status(owner, lambda value: value["actions"]["confirm_withdraw"])
             assert stage(offer) == "review" and offer["operation"]["receive"] and offer["operation"]["fee"]
-            owner.ok("host.exchange.withdraw_confirm")
+            reject_stale("withdraw_confirm", review)
+            reject_stale("withdraw_cancel", {})
+            assert server.requests.count(("POST", "/grin/withdraw/finish")) == 0
+            owner.ok("host.exchange.withdraw_confirm", {"draft_id": offer["operation"]["draft_id"]})
             await_status(owner, lambda value: stage(value) == "submitted")
             verify_history(owner, "incoming")
             print("PASS GRIN withdrawal quote, matching S1, receive draft and history label", flush=True)
@@ -252,8 +277,8 @@ def run(args):
             await_status(owner, lambda v: not v["busy"] and (v.get("placed") or {}).get("state") == "unknown")
             assert refused(sell)
             server.scenario = "wrong-amount"
-            owner.ok("host.exchange.deposit_prepare", {"amount": "2"})
-            owner.ok("host.exchange.deposit_confirm")
+            prepared = owner.ok("host.exchange.deposit_prepare", {"amount": "2"})
+            owner.ok("host.exchange.deposit_confirm", {"draft_id": prepared["operation"]["draft_id"]})
             await_status(owner, lambda value: stage(value) == "unknown")
             history = owner.ok("paycore.history")["sends"]
             assert any(row.get("service") == "OrkoSwap" and row.get("state") == "prepared" for row in history)

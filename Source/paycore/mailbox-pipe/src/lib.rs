@@ -319,6 +319,23 @@ impl Mailbox for PipeMailbox {
             _ => Err("Mailbox lookup unavailable".into()),
         }
     }
+    fn incoming_info(&mut self, incoming: &[u8; 32]) -> Result<(bool, Option<u64>), String> {
+        if let Some((wire::OK, body)) = self.ask(wire::INCOMING_INFO, incoming) {
+            let mut c = Cut(&body);
+            if let (Some(flag @ 0..=1), Some(deadline)) = (c.u8(), c.u64()) {
+                if c.done() {
+                    return Ok((flag == 1, (deadline != 0).then_some(deadline)));
+                }
+            }
+        }
+        Err("Mailbox status unavailable".into())
+    }
+    fn decline_incoming(&mut self, incoming: &[u8; 32]) -> Result<(), String> {
+        match self.ask(wire::DECLINE, incoming) {
+            Some((wire::OK, body)) if body.is_empty() => Ok(()),
+            _ => Err("Mailbox refusal not confirmed".into()),
+        }
+    }
     fn finish_incoming(&mut self, incoming: &[u8; 32]) -> Result<(), String> {
         match self.ask(wire::DONE, incoming) {
             Some((wire::OK, body)) if body.is_empty() => Ok(()),
@@ -501,6 +518,22 @@ where
                 let incoming = key(&mut c).ok_or_else(bad)?;
                 let text = rest_text(c).ok_or_else(bad)?;
                 write_frame(writer, wire::PUBLISHED, &[code(mailbox.reply(&incoming, &text))], MAX_FRAME)?;
+            }
+            wire::INCOMING_INFO => {
+                let incoming = key(&mut c).filter(|_| c.done()).ok_or_else(bad)?;
+                match mailbox.incoming_info(&incoming) {
+                    Ok((stored, deadline)) => {
+                        let mut out = vec![u8::from(stored)];
+                        out.extend_from_slice(&deadline.unwrap_or_default().to_le_bytes());
+                        write_frame(writer, wire::OK, &out, MAX_FRAME)?;
+                    }
+                    Err(_) => write_frame(writer, wire::LOOKUP_FAILED, &[], MAX_FRAME)?,
+                }
+            }
+            wire::DECLINE => {
+                let incoming = key(&mut c).filter(|_| c.done()).ok_or_else(bad)?;
+                let result = if mailbox.decline_incoming(&incoming).is_ok() { wire::OK } else { wire::LOOKUP_FAILED };
+                write_frame(writer, result, &[], MAX_FRAME)?;
             }
             wire::DONE => {
                 let incoming = key(&mut c).filter(|_| c.done()).ok_or_else(bad)?;

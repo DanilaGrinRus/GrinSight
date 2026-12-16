@@ -81,10 +81,28 @@ pub fn confirm(
     clock_ms: u64,
     floor_ms: u64,
 ) -> Result<Time, Unconfirmed> {
+    confirm_by(stamps, at, clock_ms, floor_ms, |first, second| {
+        matches!((sources.get(first), sources.get(second)), (Some(a), Some(b)) if a.independent_of(b))
+    })
+}
+
+/// Each source index is a fixed operator identity, shared across transports.
+/// The caller authenticates the servers before admitting their samples.
+pub fn confirm_operators(stamps: &[Stamp], at: Instant, clock_ms: u64, floor_ms: u64) -> Result<Time, Unconfirmed> {
+    confirm_by(stamps, at, clock_ms, floor_ms, |a,b| a != b)
+}
+
+fn confirm_by(
+    stamps: &[Stamp], at: Instant, clock_ms: u64, floor_ms: u64,
+    distinct: impl Fn(usize, usize) -> bool,
+) -> Result<Time, Unconfirmed> {
     // What each stamp says the time is at `at`.
     let mut spans: Vec<(usize, u64, u64)> = Vec::new();
     for stamp in stamps {
-        if stamp.got.saturating_duration_since(stamp.sent) > RTT_MAX || stamp.got > at {
+        let Some(rtt) = stamp.got.checked_duration_since(stamp.sent) else {
+            continue;
+        };
+        if rtt > RTT_MAX || stamp.got > at {
             continue;
         }
         let written = stamp.date.saturating_mul(1000);
@@ -100,9 +118,7 @@ pub fn confirm(
     let mut independent = false;
     for (place, (first, ..)) in spans.iter().enumerate() {
         for (second, ..) in spans.iter().skip(place.saturating_add(1)) {
-            if let (Some(a), Some(b)) = (sources.get(*first), sources.get(*second)) {
-                independent |= a.independent_of(b);
-            }
+            independent |= distinct(*first, *second);
         }
     }
     if !independent {
@@ -203,6 +219,22 @@ mod tests {
     }
 
     const CLOCK: u64 = NOON * 1000;
+
+    #[test]
+    fn authenticated_operators_count_once_and_obey_the_same_limits() {
+        let at = At::new();
+        let a = at.stamp(0, 0, 0, 100);
+        let b = at.stamp(4, 0, 10, 120);
+        let now = at.ms(150);
+        let confirm = |s: &[Stamp]| confirm_operators(s, now, CLOCK, 0);
+        assert_eq!(confirm(&[a, a]), Err(Unconfirmed::TooFew));
+        assert_eq!(confirm(&[a, at.stamp(4, 0, 130, 120)]), Err(Unconfirmed::TooFew));
+        assert!(confirm(&[a, b]).is_ok());
+        assert_eq!(confirm(&[a,b,at.stamp(3, 90, 50, 110)]), Err(Unconfirmed::Disagree));
+        assert_eq!(confirm_operators(&[a,b], now, CLOCK, CLOCK+2000), Err(Unconfirmed::Before));
+        assert_eq!(confirm_operators(&[a,b], now, CLOCK+400000, 0), Err(Unconfirmed::Clock));
+        assert_eq!(confirm_operators(&[a,at.stamp(1, 1, 0, 30001)],at.ms(30001),CLOCK,0), Err(Unconfirmed::TooFew));
+    }
 
     #[test]
     fn two_independent_sources_that_agree() {

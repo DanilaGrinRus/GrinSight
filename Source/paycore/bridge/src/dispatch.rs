@@ -21,7 +21,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 "branch_budget_exceeded": self.core.branch_budget_exceeded(),
                 "keys_used_elsewhere": self.core.standard_keys_used_elsewhere(),
             })),
-            "paycore.balance" => Ok(self.balance_json()),
+            "paycore.balance" => Ok(self.balance_json(&self.wallet_basis())),
             "paycore.address" => {
                 let (key, address) = self.core.receive_addresses()?;
                 Ok(json!({ "address": hex(&key), "slatepack": address }))
@@ -60,10 +60,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 Ok(json!({ "kept": on }))
             }
             // K196: selected outputs into one, by a payment to this wallet
-            // itself. Prepared, answered and signed here in one call; if
-            // the answer or the signature fails, the payment is cancelled
-            // and its outputs are free again. The transaction goes to the
-            // network the way every signed payment does.
+            // itself. Never release an uncertain signature or retry a
+            // write through a failed store. The history survives restart.
             "paycore.outputs.collect" => {
                 let chosen = p.commits_opt("inputs")?;
                 let spend_kept = p.flag("spend_kept")?;
@@ -79,19 +77,30 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 require_self_payment_quote(p, &quote)?;
                 let (prepared, amount, fee, count) = self.core.collect_prepare(Some(commits), spend_kept, MAX_COLLECT)?;
                 let op = prepared.op;
-                // the wallet answers its own request and signs the answer.
-                // A failure on the way leaves an ordinary payment in the
-                // history, to be finished or cancelled like any other: the
-                // store that failed lets nothing more be written before the
-                // wallet is opened again
-                let slate = self.slate_out(&prepared.s1)?;
-                let mut ask = Map::new();
-                ask.insert("slate".into(), slate);
-                let reply = self.dispatch("paycore.receive.draft", &Params(&ask))?;
-                let mut end = Map::new();
-                end.insert("op".into(), json!(hex(&op)));
-                end.insert("slate".into(), reply.get("slate").cloned().unwrap_or(Value::Null));
-                let done = self.dispatch("paycore.send.finalize", &Params(&end))?;
+                let result = (|| -> Result<Value, Fail> {
+                    let slate = self.slate_out(&prepared.s1)?;
+                    let mut ask = Map::new();
+                    ask.insert("slate".into(), slate);
+                    let reply = self.dispatch("paycore.receive.draft", &Params(&ask))?;
+                    let mut end = Map::new();
+                    end.insert("op".into(), json!(hex(&op)));
+                    end.insert("slate".into(), reply.get("slate").cloned().unwrap_or(Value::Null));
+                    self.dispatch("paycore.send.finalize", &Params(&end))
+                })();
+                let done = match result {
+                    Ok(done) => done,
+                    Err(err) => {
+                        // S1 never left this call. Only a durable cancellation
+                        // of an unarmed operation can unlock the inputs.
+                        if self.core.send_status(&op) == Some(SendStatus::Prepared)
+                            && !self.core.send_locked(&op) && self.core.armed_at(&op).is_none()
+                            && self.core.send_cancel(&op).is_ok()
+                        {
+                            return Err(fail(-32026, "collect_cancelled", "unsigned collection cancelled"));
+                        }
+                        return Err(err);
+                    }
+                };
                 Ok(json!({ "op": hex(&op), "amount": amount.to_string(), "fee": fee.to_string(), "inputs": count, "tx": done.get("tx").cloned().unwrap_or(Value::Null) }))
             }
             // K197: the owner takes back a signed payment that is in no
@@ -265,6 +274,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
             "paycore.send.prepare" => {
                 let terms = p.send_terms()?;
+                // This includes manual, contact, late and selected-input drafts.
+                if !self.ports.chain.draft_allowed() {
+                    return Err(CoreError::Refused("waiting for verified chain history before reserving inputs").into());
+                }
                 let ttl = p.amount_or("ttl_cutoff_height", 0)?;
                 let proof_to = p.bytes_opt::<32>("proof_to")?;
                 let replaces = p.bytes_opt::<16>("replaces")?;
@@ -371,6 +384,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let op = p.bytes::<16>("op")?;
                 let s2 = self.slate_in(p)?;
                 self.core.send_hold_reply(&op, &s2)?;
+                self.forget_onion_send(&op);
                 self.wait_for_user_signature(&op);
                 let fin = self.finalize_held(&op)?;
                 self.finalized(&fin)
@@ -405,6 +419,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "kernel_from_history": historical.is_some(),
                     "kernel_height_bound": self.core.send_kernel_height_bound(&op) || historical.is_some_and(|e| !e.exact),
                     "session_expired": self.core.send_session_expired(&op),
+                    "proven_unsigned": historical.is_none() && self.core.send_proven_unsigned(&op),
                     "reserve": obs.reserve,
                     "conflict": obs.conflict,
                     "broadcasts": { "accepted": accepted, "rejected": rejected, "unknown": unknown },
@@ -419,6 +434,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 if p.0.contains_key("slate") {
                     let s2 = self.slate_in(p)?;
                     self.core.send_hold_reply(&op, &s2)?;
+                    self.forget_onion_send(&op);
                 } else if self.core.send_held(&op).is_none() && !self.core.send_waiting_for_chain(&op) {
                     return Err(CoreError::Refused("no reply is held for this operation").into());
                 }
@@ -485,6 +501,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "key": hex(&c.key),
                             "npub": if c.glaux_invite.is_none() { Some(fly_paycore_wallet::npub_encode(&c.key)?) } else { None },
                             "transport": if c.glaux_invite.is_some() { "glaux" } else { "nostr" },
+                            "glaux_route": c.glaux_invite.as_deref().map(|wire| {
+                                let Some(body) = wire.strip_prefix("glaux5:") else { return "direct" };
+                                if serde_json::from_str::<Value>(body).ok()
+                                    .is_some_and(|v| v.pointer("/invite/contact/endpoint").is_some_and(Value::is_string))
+                                { "auto" } else { "i2p" }
+                            }),
                             "needs_signed_invite": c.glaux_invite.as_deref().is_some_and(|invite| invite.starts_with("glaux1:")),
                             "name": c.name,
                             "address": c.address.as_ref().map(|a| hex(a)),
@@ -565,7 +587,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 if !self.mailboxes.running() { return Err(no_mailbox()); }
                 let mailbox = &mut self.mailboxes;
                 let mut seal = |wire: &str| mailbox.seal(&to, wire);
-                let id = self.core.message_send(to, &text, at, &mut seal)?;
+                let targets: Vec<String> = match p.0.get("group_targets") {
+                    None => Vec::new(),
+                    Some(v) if v.as_array().is_some_and(|a| a.len() <= 11) =>
+                        serde_json::from_value(v.clone()).map_err(|_| bad_params("group_targets"))?,
+                    _ => return Err(bad_params("group_targets")),
+                };
+                let id = self.core.send_group_copy(to, &text, at, p.flag("group_choice")?, targets, &mut seal)?;
                 Ok(json!({ "id": hex(&id), "state": "waiting" }))
             }
             // 0.5.2: messages of an earlier conversation, from the owner's
@@ -589,7 +617,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     if text.starts_with(contact_phrase::PREFIX) || fly_paycore_mailbox::reserved_invitation(text) {
                         continue;
                     }
-                    if self.core.message_archive(with, id, out, text, at)? { added = added.saturating_add(1); } else { kept = kept.saturating_add(1); }
+                    if self.core.archive_with_exit(with, id, out, text, at, p.flag("local_exit")?)? { added = added.saturating_add(1); } else { kept = kept.saturating_add(1); }
                 }
                 Ok(json!({ "added": added, "kept": kept }))
             }
@@ -611,6 +639,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "at": m.at,
                             "text": m.text,
                             "state": message_state_name(m.state),
+                            "group_arrival": !m.out && self.core.group_arrival(&with, &m.id),
                         })
                     })
                     .collect();
@@ -629,10 +658,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "key": hex(&key), "count": count, "last_at": at,
                             "last_dir": if out { "out" } else { "in" },
                             "received_in_session": self.core.received_in_session(&key),
+                            "revision": self.core.conversation_revision(&key),
                         })
                     })
                     .collect();
-                Ok(json!({ "conversations": list }))
+                Ok(json!({ "conversations": list, "group_choices": self.core.group_choices() }))
             }
             "paycore.contacts.remove" => {
                 let key = p.bytes::<32>("key")?;
@@ -663,7 +693,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     Some(value) => value.as_u64().ok_or_else(|| bad_params("days"))?,
                     None => 7,
                 };
-                self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?.issue_invite(days)
+                let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
+                if p.0.contains_key("expected_route") && mailbox.status()["route"] != p.text("expected_route")? {
+                    return Err(bad_params("GlauxMail route changed"));
+                }
+                mailbox.issue_invite(days)
                     .map_err(|why| fail(-32035, "glaux_refused", &why))
             }
             "host.glaux.invitations" => self.mailboxes.glaux.as_ref().ok_or_else(no_mailbox)?
@@ -686,7 +720,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let advertise = if p.0.contains_key("advertise") { p.text("advertise")? } else { "" };
                 // 0.5.2: the owner's consent to run beside Tor comes with the request that needs it
                 let beside = p.0.contains_key("beside_tor").then(|| p.flag("beside_tor")).transpose()?;
-                mailbox.configure_listener(p.flag("enabled")?, p.text("listen")?, advertise, beside)
+                let route = p.0.contains_key("route").then(|| p.text("route")).transpose()?;
+                mailbox.configure_route(p.flag("enabled")?, p.text("listen")?, advertise, beside, route)
                     .map_err(|why| fail(-32035, "glaux_refused", &why))?;
                 Ok(mailbox.status())
             }
@@ -708,15 +743,19 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let (endpoint, previous_endpoint) = mailbox.invite_addresses(invite, stored, &key)
                     .map_err(|why| fail(-32035, "glaux_refused", &why))?;
                 if method == "host.glaux.add" {
-                    if p.text("endpoint")?.parse::<std::net::SocketAddr>().ok() != Some(endpoint) {
+                    if p.text("endpoint")? != endpoint.endpoint
+                        || endpoint.direct.is_some_and(|addr| p.text("direct_endpoint").ok() != Some(addr.to_string().as_str()))
+                    {
                         return Err(bad_params("confirm the address from the checked invitation"));
                     }
                     self.core.contact_set_glaux(key, p.text("name")?, invite, address)?;
                     self.update_glaux_contacts();
                 }
                 Ok(json!({
-                    "key": hex(&key), "check_code": code, "endpoint": endpoint.to_string(),
-                    "previous_endpoint": previous_endpoint.map(|addr| addr.to_string()),
+                    "key": hex(&key), "check_code": code, "endpoint": endpoint.endpoint,
+                    "direct_endpoint": endpoint.direct,
+                    "previous_direct_endpoint": previous_endpoint.as_ref().and_then(|addr| addr.direct),
+                    "previous_endpoint": previous_endpoint.map(|addr| addr.endpoint),
                     "without_expiry": invite.starts_with("glaux2:"),
                 }))
             }
@@ -726,7 +765,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             // what the core's decisions are made against, asked now
             "paycore.wallet.chain_status" => {
                 let basis = self.wallet_basis();
-                let balance = self.balance_json();
+                let balance = self.balance_json(&basis);
                 let signing_wait = basis.signing_wait().or_else(|| {
                     self.core.old_search().is_some_and(|search| search.next.is_some())
                         .then_some(ports::SigningWait::Recovery)
@@ -736,6 +775,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 // certify the wallet, even if the provider reports it at the tip.
                 Ok(json!({
                     "balance": balance,
+                    "verified_cursor": basis.signing_tip(),
                     "state": match basis.state {
                         fly_paycore_wallet::ChainState::AtTip if basis.confirmed_time.is_none() => "behind",
                         fly_paycore_wallet::ChainState::AtTip => "at_tip",
@@ -773,6 +813,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
             "paycore.chain.checkpoint_control" => {
                 let request = p.0.get("request").filter(|v| v.is_object()).ok_or_else(|| bad_params("request"))?;
+                if request.get("action").and_then(Value::as_str) == Some("tx_observation") {
+                    let feed = self.feed.as_mut().ok_or_else(no_chain)?;
+                    return tx_observation::read(request, |line| feed.checkpoint_control(line));
+                }
                 if request.get("action").and_then(Value::as_str) == Some("old_search_committed") {
                     return Err(bad_params("reserved for the wallet journal"));
                 }
@@ -781,7 +825,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let status;
                 let request = if request.get("action").and_then(Value::as_str) == Some("status") {
                     let finished = self.core.old_search().is_none_or(|search| search.next.is_none());
-                    status = json!({"action":"status","wallet_ready_at":self.core.tip().filter(|_| finished)});
+                    let mut report = json!({"action":"status","wallet_ready_at":self.core.tip().filter(|_| finished)});
+                    if request.get("peer_addresses") == Some(&Value::Bool(true)) {
+                        report["peer_addresses"] = Value::Bool(true);
+                    }
+                    status = report;
                     &status
                 } else { request };
                 let feed = self.feed.as_mut().ok_or_else(no_chain)?;
@@ -829,24 +877,41 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     return Err(bad_params("slate"));
                 }
                 if !self.mailboxes.running() { return Err(no_mailbox()); }
-                let mailbox = self.mailboxes.for_reply(&id)
-                    .map_err(|reason| fail(-32035, "incoming_unavailable", &reason))?;
-                let outcome = match mailbox.resend_reply(&id) {
+                let unavailable = |reason: String| fail(-32035, "incoming_unavailable", &reason);
+                let approval = self.approvals.iter().find(|item| item.id == id);
+                let stored_reply = if approval.is_some_and(|item| item.relay_accepted) {
+                    Some(Published::Accepted)
+                } else {
+                    self.mailboxes.for_reply(&id).map_err(unavailable)?.resend_reply(&id)
+                };
+                let outcome = match stored_reply {
                     Some(o) => o,
-                    None => mailbox.reply(&id, text),
+                    None => {
+                        let fingerprint = approval.ok_or_else(|| unavailable("Payment needs a fresh approval".into()))?.fingerprint;
+                        let s2 = self.slate_in(p)?;
+                        self.core.check_delivery_reply(&fingerprint, &s2)?;
+                        self.mailboxes.for_reply(&id).map_err(unavailable)?.reply(&id, text)
+                    }
                 };
                 let sent = outcome == Published::Accepted;
+                // A transport timeout does not say whether the envelope made it
+                // to disk. Read that independently, without publishing again.
+                let stored = if sent {
+                    Some(true)
+                } else {
+                    self.mailboxes.for_reply(&id).and_then(|m| m.incoming_info(&id)).ok().map(|(saved, _)| saved)
+                };
                 if sent {
-                    self.mailboxes.finish_incoming(&id)
-                        .map_err(|reason| fail(-32035, "incoming_unavailable", &reason))?;
+                    self.finish_payment(&id)?;
                 }
-                Ok(json!({ "sent": sent }))
+                Ok(json!({ "sent": sent, "stored": stored, "expired": outcome == Published::Expired }))
             }
             "paycore.delivery.ack" => {
                 let id = p.bytes::<32>("id")?;
                 if !self.mailboxes.running() { return Err(no_mailbox()); }
-                self.mailboxes.finish_incoming(&id)
+                self.mailboxes.decline_incoming(&id)
                     .map_err(|reason| fail(-32035, "incoming_unavailable", &reason))?;
+                self.approvals.retain(|item| item.id != id);
                 Ok(json!({}))
             }
             "paycore.send.review" => {
@@ -873,14 +938,14 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 if self.kernel_history.evidence(&op).is_some() {
                     return Err(CoreError::Refused("this payment has already been proved in the chain").into());
                 }
+                if self.core.send_status(&op).is_none() {
+                    return Err(CoreError::NotFound.into());
+                }
+                if !Self::publication_candidates(&self.core, &self.kernel_history).contains_key(&op) {
+                    return Err(CoreError::Refused("payment is not awaiting publication").into());
+                }
+                self.require_publication_tip()?;
                 let fin = self.core.send_result(&op).ok_or(CoreError::NotFound)?;
-                if fin.tx.is_empty() {
-                    return Err(CoreError::Refused("the payee broadcasts a paid invoice").into());
-                }
-                // K197: a payment the owner is taking back is not sent again
-                if self.core.send_replaced_by(&op).is_some() {
-                    return Err(CoreError::Refused("this payment is being taken back").into());
-                }
                 // the same stored bytes every time; nothing is signed here.
                 // `direct`: the owner agrees that this one payment may go out
                 // from this computer's address if Tor fails to send it (K192)

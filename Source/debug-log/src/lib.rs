@@ -253,16 +253,32 @@ fn open(sink: &mut Sink) {
     sink.file = OpenOptions::new().create(true).append(true).open(dir.join(name)).ok();
 }
 
+/// Keep one physical and visual line even if a dependency returns terminal
+/// escapes or text-direction controls in an error. Callers still omit secrets.
+fn record_text(value: &str) -> String {
+    let mut chars = value.chars();
+    let mut text: String = chars.by_ref().take(LONGEST).map(|c| {
+        if c.is_control() || matches!(c,
+            '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}' | '\u{feff}'
+        ) {
+            ' '
+        } else {
+            c
+        }
+    }).collect();
+    if chars.next().is_some() {
+        text.push('…');
+    }
+    text
+}
+
 /// Write one record. Use [`dlog!`], which checks [`enabled`] first.
 pub fn write(part: Part, level: Level, args: fmt::Arguments<'_>) {
     if !enabled(part, level) {
         return;
     }
-    let mut text = args.to_string().replace(['\r', '\n'], " ");
-    if let Some((cut, _)) = text.char_indices().nth(LONGEST) {
-        text.truncate(cut);
-        text.push('…');
-    }
+    let text = record_text(&args.to_string());
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     let (_, _, _, hour, minute, second) = civil(now.as_secs());
     let line = format!(
@@ -305,6 +321,22 @@ macro_rules! dlog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn records_never_interpret_terminal_or_direction_controls() {
+        assert_eq!(record_text("узел\x1b[31m\r\nсбой\u{9b}"), "узел [31m  сбой ");
+        for c in ['\0', '\t', '\u{7f}', '\u{85}', '\u{61c}', '\u{200f}', '\u{2028}',
+                  '\u{2029}', '\u{202e}', '\u{2066}', '\u{2069}', '\u{feff}'] {
+            assert_eq!(record_text(&format!("a{c}b")), "a b");
+        }
+    }
+
+    #[test]
+    fn record_limit_counts_chars_and_marks_only_real_truncation() {
+        let full = "Я".repeat(LONGEST);
+        assert_eq!(record_text(&full), full);
+        assert_eq!(record_text(&format!("{full}a")), format!("{full}…"));
+    }
 
     #[test]
     fn nothing_is_on_unless_asked() {

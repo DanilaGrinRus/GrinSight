@@ -46,6 +46,11 @@ impl State {
                 // K15: nothing prepared before the rollback may be signed
                 for s in self.sends.values_mut() {
                     s.locked = true;
+                    // Until release, a lost suffix voids the evidence even
+                    // when an earlier normal session had already ended.
+                    if !s.cancelled {
+                        s.ended_unsigned = false;
+                    }
                     // A normal end of session no longer proves this contact
                     // payment had no signature in the lost journal suffix.
                     if s.delivery.is_some() && !s.cancelled {
@@ -78,6 +83,10 @@ impl State {
                     s.cancelled = true;
                 }
                 for s in self.sends.values_mut().filter(|s| s.armed.is_none() && !s.cancelled && !s.locked) {
+                    // This is independent of the key path (including m/0/0/n).
+                    // A recovery-locked send never enters this loop.
+                    s.ended_unsigned = !s.invoice && !s.invoice_return && !s.late
+                        && s.delivery.is_none() && s.fin.is_none();
                     s.locked = true;
                     s.session_expired = true;
                 }
@@ -99,7 +108,7 @@ impl State {
                         return Err(CoreError::Corrupt);
                     }
                 }
-                if self.sends.contains_key(&key) || rec.receipt_seen
+                if self.sends.contains_key(&key) || rec.receipt_seen || rec.ended_unsigned
                     || rec.armed.is_some()
                     || rec.fin.is_some()
                     || rec.cancelled
@@ -324,7 +333,7 @@ impl State {
                 }
                 Ok(())
             }
-            Event::MessageOut { id, to, at, text, envelope, expires_at } => {
+            Event::MessageOut { id, to, at, text, group_choice, group_targets, envelope, expires_at } => {
                 self.outbound_contact(to, "not a contact")?;
                 if id.len() != 32 || envelope.is_empty() || envelope.len() > crate::MAX_ENVELOPE_LEN {
                     return Err(CoreError::Refused("message is not usable"));
@@ -337,7 +346,12 @@ impl State {
                     envelope: Some(envelope.clone()),
                     expires_at: *expires_at,
                     state: 0,
-                })
+                })?;
+                if *group_choice {
+                    self.record_group_choice(text, to, *at, false)?;
+                }
+                if !group_targets.is_empty() { self.record_copy(text, to, group_targets)?; }
+                Ok(())
             }
             Event::MessageIn { id, from, at, text } => {
                 if id.len() != 32 {
@@ -351,9 +365,11 @@ impl State {
                     envelope: None,
                     expires_at: 0,
                     state: 0,
-                })
+                })?;
+                self.group_departure(text, from);
+                Ok(())
             }
-            Event::MessageArchived { with, id, out, at, text } => {
+            Event::MessageArchived { with, id, out, at, text, local_exit } => {
                 if id.len() != 32 {
                     return Err(CoreError::Refused("message is not usable"));
                 }
@@ -370,6 +386,11 @@ impl State {
                 let k = hex(with);
                 if let Some(list) = std::sync::Arc::make_mut(&mut self.conversations.0).get_mut(&k) {
                     list.sort_by_key(|m| m.at);
+                }
+                // The last participant can record a local exit with no envelope.
+                // Imported transcripts can never establish a roster.
+                if *out && *local_exit {
+                    self.record_group_choice(text, with, *at, true)?;
                 }
                 Ok(())
             }

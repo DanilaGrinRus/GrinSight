@@ -118,6 +118,17 @@ pub struct StoredReply {
     pub envelope: String,
 }
 
+impl StoredReply {
+    // A zero publication deadline can never be sent, including by older readers.
+    pub(crate) fn refusal(contact: [u8; 32]) -> Self {
+        Self { contact, deadline: 0, envelope: "declined".into() }
+    }
+
+    pub(crate) fn declined(&self) -> bool {
+        self.deadline == 0 && self.envelope == "declined"
+    }
+}
+
 /// Encrypted, create-only storage of replies in one directory.
 pub struct ReplyStore {
     dir: PathBuf,

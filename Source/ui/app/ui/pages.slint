@@ -18,7 +18,7 @@ export struct ChatLine {
     warn: bool,
     // O75: 0 a message, 1 a payment to the contact (`text` says it, `state`
     // where it is), 2 the day the lines below it are of
-    // 0.5.2: 3 an invitation to a direct GlauxMail channel (`text` is the invitation)
+    // 0.5.2: 3 an invitation to GlauxMail (`text` is the invitation)
     // 0.5.2B: 4 a request for GRIN still open, 5 one paid, declined or
     // cancelled (`text` says it, `state` where it is, `link` is the request)
     kind: int,
@@ -40,13 +40,16 @@ export struct OpLine {
     who: string,
     sub: string,
     amount: string,
-    // 0.5.2B-ref: the amount padded to nine places, for a column of points
-    feed-amount: string,
+    // In the feed the separator belongs to the fraction column.
+    feed-whole: string,
+    feed-fraction: string,
     tone: int,
     // the payment's text can be shown again
     show: bool,
     // the block it is in, in digits; a dash while it is in none
     block: string,
+    // Exact, verified outgoing inclusion. Never derived from relay observations.
+    block-progress: string,
     incoming: bool,
     // the contact it went to, when the wallet knows one
     contact: string,
@@ -76,6 +79,8 @@ export struct OpLine {
 
 export component PaymentDiagnostics inherits Rectangle {
     in property <PaymentPhase> phase;
+    in property <string> detail;
+    in property <string> hint;
     private property <bool> attention: root.phase == PaymentPhase.review || root.phase == PaymentPhase.tor-failed;
     private property <color> ink: root.attention ? Theme.warn : root.phase == PaymentPhase.recorded ? Theme.state-ok : Theme.state-busy;
     background: root.ink.with-alpha(0.055);
@@ -91,6 +96,7 @@ export component PaymentDiagnostics inherits Rectangle {
             font-size: 14px;
             wrap: word-wrap;
             text:
+                root.detail != "" ? root.detail :
                 root.phase == PaymentPhase.cancelled ? @tr("Cancelled. Check the history before starting again.") :
                 root.phase == PaymentPhase.syncing ? @tr("Wait for the wallet to finish checking the chain.") :
                 root.phase == PaymentPhase.recorded ? @tr("Recorded on chain. No further action needed.") :
@@ -113,6 +119,7 @@ export component PaymentDiagnostics inherits Rectangle {
                 root.phase == PaymentPhase.external ? @tr("Total spent in this block. Check the wallet that made the payment for details.") :
                 "";
         }
+        if root.hint != "": Muted { text: root.hint; font-size: 13px; wrap: word-wrap; }
     }
 }
 
@@ -327,10 +334,10 @@ export component ChatBox inherits VerticalLayout {
                             padding-left: 12px;
                             padding-right: 12px;
                             spacing: 6px;
-                            Text { text: l.mine ? @tr("You offered a direct GlauxMail channel") : @tr("Contact offers a direct channel"); color: Theme.text; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                            Text { text: l.mine ? @tr("You offered GlauxMail") : @tr("Contact offers GlauxMail"); color: Theme.text; font-size: 13px; font-weight: 600; wrap: word-wrap; }
                             Text {
                                 text: l.mine ? @tr("When the contact accepts it and sends an invitation back, it appears here.")
-                                    : Glaux.available ? @tr("Without Tor and relays: your two wallets connect to each other.")
+                                    : Glaux.available ? @tr("GlauxMail: exchange invitations to connect over I2P or directly.")
                                     : @tr("Open this conversation in the main window to answer.");
                                 color: Theme.muted;
                                 font-size: 12px;
@@ -656,7 +663,7 @@ export component ChatPage inherits Rectangle {
                     }
                 }
                 if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); clicked => { root.ask(); } } }
-                if !root.apart && Glaux.available && root.width >= 1080px: VerticalLayout { alignment: center; Btn { text: @tr("Direct channel"); clicked => { Glaux.channel-open(); } } }
+                if !root.apart && Glaux.available && root.width >= 1080px: VerticalLayout { alignment: center; Btn { text: "GlauxMail"; clicked => { Glaux.channel-open(); } } }
                 if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } } }
                 if !root.apart: VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); clicked => { menu.show(); } } }
                 if !root.apart: VerticalLayout {
@@ -675,13 +682,14 @@ export component ChatPage inherits Rectangle {
                     border-color: Theme.line;
                     VerticalLayout {
                         padding: 6px;
-                        MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { root.pay(); } }
-                        MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
+                        spacing: 4px;
+                        MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { menu.close(); root.pay(); } }
+                        MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { menu.close(); root.ask(); } }
                         if root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(); menu.close(); } }
-                        MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(); } }
-                        if Glaux.available: MenuItem { sign: Icons.relay; text: @tr("Direct channel…"); clicked => { Glaux.channel-open(); menu.close(); } }
+                        MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { menu.close(); root.edit(); } }
+                        if Glaux.available: MenuItem { sign: Icons.relay; text: "GlauxMail…"; clicked => { Glaux.channel-open(); menu.close(); } }
                         Rectangle { height: 1px; background: Theme.line; }
-                        MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.remove(); } }
+                        MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { menu.close(); root.remove(); } }
                     }
                 }
             }
@@ -959,7 +967,7 @@ export component OpsPage inherits Rectangle {
                 border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.line;
                 VerticalLayout { padding: 14px; spacing: 6px;
                     Muted { text: @tr("Received in 30 days"); font-size: 12px; }
-                    Text { text: root.came; color: Theme.accent; font-family: "DejaVu Sans Mono"; font-size: 20px; font-weight: 700; overflow: elide; }
+                    Text { text: root.came; color: Theme.accent; font-size: 20px; font-weight: 700; overflow: elide; }
                 }
             }
             Rectangle {
@@ -967,7 +975,7 @@ export component OpsPage inherits Rectangle {
                 border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.line;
                 VerticalLayout { padding: 14px; spacing: 6px;
                     Muted { text: @tr("Sent in 30 days"); font-size: 12px; }
-                    Text { text: root.went; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 20px; font-weight: 700; overflow: elide; }
+                    Text { text: root.went; color: Theme.text; font-size: 20px; font-weight: 700; overflow: elide; }
                 }
             }
             Rectangle {
@@ -1087,8 +1095,8 @@ export component OpsPage inherits Rectangle {
                                             Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
                                         }
                                         Text { text: op.retry-pending ? @tr("Sending…") : op.retry-note != "" ? op.retry-note : op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; min-width: 80px; preferred-width: 80px; vertical-alignment: center; }
-                                        Text { text: op.block; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
-                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; width: 140px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; }
+                                        Text { text: op.block; color: Theme.muted; font-size: 12px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
+                                        Text { text: op.amount; font-size: 14px; font-weight: 700; width: 140px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; }
                                         Rectangle { width: 86px; }
                                     }
                                 }
@@ -1117,7 +1125,7 @@ export component OpsPage inherits Rectangle {
                                         spacing: 8px;
                                         OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; }
                                         Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; }
+                                        Text { text: op.amount; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; }
                                     }
                                     Text { text: op.retry-pending ? @tr("Sending…") : op.retry-note != "" ? op.retry-note : op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; min-width: 0px; }
                                     if op.tor-failed || op.show: HorizontalLayout {
@@ -1161,7 +1169,6 @@ export component PathLine inherits Rectangle {
         path-label := Text {
             text: root.path;
             color: Theme.text;
-            font-family: "DejaVu Sans Mono";
             font-size: 12px;
             wrap: char-wrap;
             min-width: 0px;
@@ -1256,15 +1263,15 @@ export component SecuritySheet inherits Sheet {
     }
     if root.panel == SecurityPanel.password: VerticalLayout {
         spacing: 6px;
-        Field { label: @tr("Current password"); secret: true; text <=> root.old; input-height: 42px; }
+        Field { label: @tr("Current password"); password-field: true; text <=> root.old; input-height: 42px; }
         GridLayout {
             spacing: 8px;
-            new-password := Field { row: 0; col: 0; label: @tr("New password"); secret: true; text <=> root.new1; input-height: 42px; }
+            new-password := Field { row: 0; col: 0; label: @tr("New password"); password-field: true; text <=> root.new1; input-height: 42px; }
             repeat-password := Field {
                 row: root.stack-fields ? 1 : 0;
                 col: root.stack-fields ? 0 : 1;
                 label: @tr("Once more");
-                secret: true;
+                password-field: true;
                 text <=> root.new2;
                 input-height: 42px;
             }
@@ -1320,7 +1327,7 @@ export component SecuritySheet inherits Sheet {
     if root.panel == SecurityPanel.words: VerticalLayout {
         spacing: 6px;
         Muted { text: @tr("Make sure nobody sees the screen. Whoever knows the words controls the money."); }
-        Field { label: @tr("Password"); secret: true; text <=> root.pw; input-height: 42px; }
+        Field { label: @tr("Password"); password-field: true; text <=> root.pw; input-height: 42px; }
         Btn {
             kind: primary;
             busy: root.busy;
@@ -1373,7 +1380,7 @@ export component SecuritySheet inherits Sheet {
             wrap: word-wrap;
         }
         WalletCheckBox { text: @tr("My 24 words are written down and I can find them"); checked <=> root.words-kept; }
-        Field { label: @tr("Password"); secret: true; text <=> root.del-pw; input-height: 42px; }
+        Field { label: @tr("Password"); password-field: true; text <=> root.del-pw; input-height: 42px; }
         delete-button := Btn {
             danger-filled: true;
             kind: danger;
@@ -1408,7 +1415,7 @@ export component MessageKeySheet inherits Sheet {
     title: @tr("Message key");
     row-spacing: 8px;
     Muted { text: @tr("Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."); }
-    if root.has-key: Field { label: @tr("Password"); secret: true; text <=> root.key-pw; input-height: 42px; }
+    if root.has-key: Field { label: @tr("Password"); password-field: true; text <=> root.key-pw; input-height: 42px; }
     if root.has-key: Btn {
         busy: root.busy;
         text: @tr("Show the message key");
@@ -1422,7 +1429,7 @@ export component MessageKeySheet inherits Sheet {
     Heading { text: @tr("Bring a key from another wallet"); font-size: 15px; }
     Muted { text: @tr("The key of this wallet is replaced by the one you bring. Contacts see you under it, and the check code has to be compared with each of them again. Do not keep using it in the other wallet."); }
     Field { label: @tr("Message key of the other wallet (nsec1…)"); secret: true; text <=> root.key-in; input-height: 42px; }
-    Field { label: @tr("Password of this wallet"); secret: true; text <=> root.key-in-pw; input-height: 42px; }
+    Field { label: @tr("Password of this wallet"); password-field: true; text <=> root.key-in-pw; input-height: 42px; }
     Btn {
         busy: root.busy;
         text: @tr("Use this key");
@@ -1456,7 +1463,7 @@ export component WordsSheet inherits Sheet {
             row: floor(i / root.cols);
             spacing: 6px;
             Text { text: (i + 1) + "."; color: Theme.muted; font-size: 13px; width: 26px; horizontal-alignment: right; }
-            Text { text: w; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; font-weight: 700; }
+            Text { text: w; color: Theme.text; font-size: 15px; font-weight: 700; }
         }
     }
     HorizontalLayout {
@@ -1482,7 +1489,6 @@ export component KeySheet inherits Sheet {
     Text {
         text: root.key;
         color: Theme.text;
-        font-family: "DejaVu Sans Mono";
         font-size: 15px;
         font-weight: 700;
         wrap: char-wrap;
@@ -1528,8 +1534,8 @@ export component TorSheet inherits Sheet {
     callback to-nostr();
     title: Theme.instrument && root.with-nostr ? @tr("Network: Tor and Nostr") : @tr("How Tor is reached");
     if Theme.instrument && root.with-nostr: NetworkTabs { tor: true; pick(tor) => { if !tor { root.to-nostr(); } } }
-    // 0.5.3B: the ways in one line, what the chosen one means under it;
-    // the long explanation behind the «?» by the cross
+    // Keep protocol names and the custom bridge button readable on phones.
+    private property <bool> split-ways: root.width < 500px;
     help-title: @tr("How Tor is reached");
     help-text: @tr("Where Tor is blocked it can be reached through bridges: relays that are not in the public list, with the traffic disguised. The choice holds for everything the wallet does through Tor: messages, payments to an address, sending transactions.")
         + "\n\n" + @tr("With bridges chosen the wallet reaches Tor through them only. If they do not answer, Tor does not connect; it is never reached directly instead.");
@@ -1548,11 +1554,26 @@ export component TorSheet inherits Sheet {
         if next == 4 && root.own == "" { root.own = ConnectionCheck.saved-webtunnel(""); }
     }
     tor-ways := Segmented {
-        Segment { row: 0; col: 0; text: @tr("Directly"); selected: root.mode == 0; clicked => { root.pick-mode(0); } }
-        Segment { row: 0; col: 1; text: "obfs4"; selected: root.mode == 1; clicked => { root.pick-mode(1); } }
-        Segment { row: 0; col: 2; text: "Snowflake"; selected: root.mode == 2; clicked => { root.pick-mode(2); } }
-        tunnel-mode := Segment { row: 0; col: 3; text: "WebTunnel"; selected: root.mode == 4; clicked => { root.pick-mode(4); } }
-        custom-mode := Segment { row: 0; col: 4; text: @tr("My own"); selected: root.mode == 3; clicked => { root.pick-mode(3); } }
+        Segment {
+            row: 0; col: 0; colspan: root.split-ways ? 2 : 1;
+            text: @tr("Directly"); wrap-label: true; selected: root.mode == 0; clicked => { root.pick-mode(0); }
+        }
+        Segment {
+            row: 0; col: root.split-ways ? 2 : 1; colspan: root.split-ways ? 2 : 1;
+            text: "obfs4"; selected: root.mode == 1; clicked => { root.pick-mode(1); }
+        }
+        Segment {
+            row: 0; col: root.split-ways ? 4 : 2; colspan: root.split-ways ? 2 : 1;
+            text: "Snowflake"; selected: root.mode == 2; clicked => { root.pick-mode(2); }
+        }
+        tunnel-mode := Segment {
+            row: root.split-ways ? 1 : 0; col: root.split-ways ? 0 : 3; colspan: root.split-ways ? 3 : 1;
+            text: "WebTunnel"; selected: root.mode == 4; clicked => { root.pick-mode(4); }
+        }
+        custom-mode := Segment {
+            row: root.split-ways ? 1 : 0; col: root.split-ways ? 3 : 4; colspan: root.split-ways ? 3 : 1;
+            text: @tr("My own"); wrap-label: true; selected: root.mode == 3; clicked => { root.pick-mode(3); }
+        }
     }
     Muted {
         font-size: 12px;
@@ -1579,11 +1600,12 @@ export component TorSheet inherits Sheet {
             Btn {
                 size: S;
                 leading-icon: Icons.incoming-payment;
-                text: @tr("Get WebTunnel");
-                busy: ConnectionCheck.webtunnel-busy;
-                busy-text: @tr("Get WebTunnel");
-                enabled: ConnectionCheck.managed && !ConnectionCheck.busy;
-                clicked => { ConnectionCheck.fetch-webtunnel(); }
+                text: ConnectionCheck.webtunnel-busy ? @tr("Stop") : @tr("Get WebTunnel");
+                enabled: ConnectionCheck.webtunnel-busy || (ConnectionCheck.managed && !ConnectionCheck.busy);
+                clicked => {
+                    if ConnectionCheck.webtunnel-busy { ConnectionCheck.stop-download(); }
+                    else { ConnectionCheck.fetch-webtunnel(); }
+                }
             }
         }
         WalletCheckBox {
@@ -1605,6 +1627,7 @@ export component TorSheet inherits Sheet {
         checked <=> ConnectionCheck.sync-over-tor;
         toggled(on) => { ConnectionCheck.set-sync-over-tor(on); }
     }
+    if ConnectionCheck.failed("sync"): Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
     Btn { kind: primary; size: L; enabled: root.mode != 4 || !ConnectionCheck.webtunnel-busy || root.own != ""; text: ConnectionCheck.managed ? @tr("Check the connection") : @tr("Save"); clicked => { root.save(root.mode, root.own); } }

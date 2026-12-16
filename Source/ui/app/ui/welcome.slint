@@ -151,17 +151,19 @@ export component WelcomeSheet inherits Rectangle {
     callback make-key();
     private property <int> last: 4;
     private property <bool> through-tor: ConnectionCheck.uses-tor && !ConnectionCheck.pending;
+    private property <bool> mail-active: Glaux.enabled && !ConnectionCheck.glaux-paused && !ConnectionCheck.pending && ConnectionCheck.route-profile != 1;
+    private property <bool> mail-i2p: root.mail-active && Glaux.route != "direct";
     private property <bool> mixed: root.through-tor && ConnectionCheck.route-profile != 1 && (!ConnectionCheck.sync-over-tor
         || (root.nostr-on && ConnectionCheck.nostr-direct)
-        || (Marketplace.board-enabled && Marketplace.board-direct-only)
-        || (Marketplace.exchange-enabled && Marketplace.exchange-direct-only) || Glaux.enabled);
+        || (Marketplace.board-enabled && Marketplace.board-direct-selected)
+        || (Marketplace.exchange-enabled && Marketplace.exchange-direct-selected) || root.mail-active);
     // the steps go on the left where there is room; otherwise the step is said above
     private property <bool> side: card.width >= 640px;
     // 0.5.3B: the connection with all its switches, then how payments are taken,
     // then the messages, the board with the exchange, and the summary
     private property <[string]> names: [@tr("Connection"), @tr("Payments"), @tr("Messages"), @tr("Board and exchange"), @tr("Done")];
     private property <[string]> states: [
-        ConnectionCheck.pending ? @tr("Offline") : root.mixed ? @tr("By service")
+        ConnectionCheck.pending ? @tr("Offline") : root.mixed ? @tr("By service") + (root.mail-i2p ? " · " + @tr("I2P outside Tor") : "")
             : root.through-tor ? @tr("through Tor") : @tr("without Tor"),
         root.auto-on ? @tr("Auto-receive") : @tr("By hand"),
         root.has-key ? @tr("key ready") : @tr("no key yet"),
@@ -264,7 +266,7 @@ export component WelcomeSheet inherits Rectangle {
                                         alignment: center;
                                         horizontal-stretch: 1;
                                         spacing: 2px;
-                                        MarketText { text: root.states[0]; color: root.through-tor ? Theme.text : Theme.warn; font-weight: 600; }
+                                        MarketText { text: root.states[0]; accessible-role: text; accessible-label: self.text; color: root.through-tor ? Theme.text : Theme.warn; font-weight: 600; }
                                         if ConnectionCheck.available && ConnectionCheck.status != "": MarketText { text: ConnectionCheck.status; color: Theme.muted; font-size: 13px; }
                                     }
                                     if ConnectionCheck.direct-active: VerticalLayout { alignment: center; Btn { text: @tr("Back to Tor"); kind: BtnKind.primary; enabled: !ConnectionCheck.busy; clicked => { ConnectionCheck.return-tor(); } } }
@@ -292,6 +294,7 @@ export component WelcomeSheet inherits Rectangle {
                                 enabled: !ConnectionCheck.busy;
                                 toggled(v) => { if v { ConnectionCheck.set-nostr-direct(false); } else { root.ask-off = 3; } }
                             }
+                            if ConnectionCheck.failed("nostr"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
                             if root.ask-off != 0: VerticalLayout {
                                 spacing: 6px;
                                 MarketText { color: Theme.warn; text: root.ask-off == 3 ? @tr("Connect Nostr directly? Relays will see your IP for chats and contact payments.") : root.ask-off == 2
@@ -316,6 +319,7 @@ export component WelcomeSheet inherits Rectangle {
                                 enabled: !ConnectionCheck.busy;
                                 toggled(v) => { ConnectionCheck.set-sync-over-tor(v); }
                             }
+                            if ConnectionCheck.failed("sync"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
                             if ConnectionCheck.available: WelcomeSwitch {
                                 title: "WebTunnel";
                                 detail: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)");
@@ -392,44 +396,46 @@ export component WelcomeSheet inherits Rectangle {
                             spacing: 14px;
                             MarketHeading { text: @tr("Board and exchange"); font-size: 22px; }
                             if Marketplace.board-available: WelcomeSwitch {
-                                title: @tr("Classifieds");
+                                title: @tr("Classifieds") + (!Marketplace.board-enabled && Marketplace.board-enable-direct ? " · Direct" : "");
                                 detail: @tr("Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal.");
                                 on: Marketplace.board-enabled;
                                 enabled: !Marketplace.board-busy;
-                                toggled(v) => { if v { Marketplace.consent = 1; } else { Marketplace.configure("board", false); } }
+                                toggled(v) => { Marketplace.set-board(v); }
                             }
                             if Marketplace.exchange-available: WelcomeSwitch {
-                                title: @tr("Exchange via OrkoSwap");
+                                title: @tr("Exchange via OrkoSwap") + (!Marketplace.exchange-enabled && Marketplace.exchange-enable-direct ? " · Direct" : "");
                                 detail: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap.") + " " + @tr("We have not confirmed an independent audit of OrkoSwap.");
                                 on: Marketplace.exchange-enabled;
                                 enabled: !Marketplace.exchange-busy;
-                                toggled(v) => { if v { Marketplace.consent = 2; } else { Marketplace.configure("exchange", false); } }
+                                toggled(v) => { Marketplace.set-exchange(v); }
                             }
-                            if Marketplace.board-available && Marketplace.board-enabled && root.through-tor && ConnectionCheck.route-profile == 0: WelcomeSwitch {
+                            if Marketplace.board-available && Marketplace.board-enabled && root.through-tor: WelcomeSwitch {
                                 title: @tr("Classifieds") + " · Tor";
-                                detail: Marketplace.board-direct-only ? @tr("The board connects directly. Nostr contact backups wait for Tor.") : @tr("through Tor");
-                                on: !Marketplace.board-direct-only;
+                                detail: Marketplace.board-direct-selected ? @tr("The board connects directly. Nostr contact backups wait for Tor.") : @tr("through Tor");
+                                on: !Marketplace.board-direct-selected;
                                 enabled: !Marketplace.board-busy;
-                                toggled(v) => { if v { Marketplace.configure("board-direct-only", false); } else { Marketplace.consent = 6; } }
+                                toggled(v) => { ConnectionCheck.set-module-route(5, !v); }
                             }
-                            if Marketplace.exchange-available && Marketplace.exchange-enabled && root.through-tor && ConnectionCheck.route-profile == 0: WelcomeSwitch {
+                            if ConnectionCheck.failed("board_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
+                            if Marketplace.exchange-available && Marketplace.exchange-enabled && root.through-tor: WelcomeSwitch {
                                 title: "OrkoSwap · Tor";
-                                detail: Marketplace.exchange-direct-only ? @tr("Without Tor, OrkoSwap and your internet provider see your device's address.") : @tr("through Tor");
-                                on: !Marketplace.exchange-direct-only;
+                                detail: Marketplace.exchange-direct-selected ? @tr("Without Tor, OrkoSwap and your internet provider see your device's address.") : @tr("through Tor");
+                                on: !Marketplace.exchange-direct-selected;
                                 enabled: !Marketplace.exchange-busy;
-                                toggled(v) => { if v { Marketplace.configure("exchange-direct-only", false); } else { Marketplace.consent = 5; } }
+                                toggled(v) => { ConnectionCheck.set-module-route(2, !v); }
                             }
-                            if Marketplace.exchange-available && Marketplace.exchange-enabled && (ConnectionCheck.direct-active || ConnectionCheck.route-profile == 2): Btn {
+                            if ConnectionCheck.failed("exchange_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
+                            if Marketplace.exchange-available && Marketplace.exchange-enabled && ConnectionCheck.direct-active: Btn {
                                 text: Marketplace.exchange-route == "direct" ? @tr("Stop reaching the exchange without Tor") : @tr("Reach the exchange without Tor");
                                 enabled: !Marketplace.exchange-busy;
-                                clicked => { if Marketplace.exchange-route == "direct" { Marketplace.configure("exchange-direct", false); } else { Marketplace.consent = 4; } }
+                                clicked => { Marketplace.configure("exchange-direct", Marketplace.exchange-route != "direct"); }
                             }
-                            if Marketplace.board-enabled && Marketplace.direct-allowed && (ConnectionCheck.direct-active || ConnectionCheck.route-profile == 2): Btn {
+                            if Marketplace.board-enabled && Marketplace.direct-allowed && ConnectionCheck.direct-active: Btn {
                                 text: @tr("Turn off direct classifieds");
                                 enabled: !Marketplace.board-busy;
                                 clicked => { Marketplace.configure("direct", false); }
                             }
-                            MarketText { text: @tr("GlauxMail: send directly to contacts with a GlauxMail invitation."); color: Theme.muted; }
+                            MarketText { text: @tr("GlauxMail: exchange invitations to connect over I2P or directly."); color: Theme.muted; }
                             Btn { text: @tr("GlauxMail settings"); clicked => { Glaux.open(); } }
                             if Marketplace.exchange-available: MarketText { text: @tr("We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."); color: Theme.warn; font-size: 13px; }
                             if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
@@ -443,7 +449,7 @@ export component WelcomeSheet inherits Rectangle {
                                     HorizontalLayout {
                                         alignment: start;
                                         Btn {
-                                            text: @tr("I have read this, allow");
+                                            text: @tr("Allow direct classifieds");
                                             kind: BtnKind.primary;
                                             enabled: !Marketplace.board-busy;
                                             clicked => { Marketplace.configure("direct", true); }
@@ -522,7 +528,7 @@ export component WelcomeSheet inherits Rectangle {
                                             border-radius: 6px;
                                             border-width: 1px;
                                             border-color: Theme.accent;
-                                            HorizontalLayout { padding-left: 7px; padding-right: 7px; padding-top: 3px; padding-bottom: 3px; Text { text: "Ctrl F"; color: Theme.accent; font-size: 12px; font-family: "DejaVu Sans Mono"; } }
+                                            HorizontalLayout { padding-left: 7px; padding-right: 7px; padding-top: 3px; padding-bottom: 3px; Text { text: "Ctrl F"; color: Theme.accent; font-size: 12px; } }
                                         }
                                     }
                                     MarketText { text: @tr("Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."); horizontal-stretch: 1; }

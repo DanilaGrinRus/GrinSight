@@ -290,6 +290,8 @@ pub enum Response {
     },
     /// The POST named this exact order, but supplied insufficient evidence of its fills.
     OrderReference { id: String, order: LimitOrder },
+    /// Only a local cooldown before invoking the API, never an HTTP response.
+    OrderDeferred { retry_after_secs: u64, server_retry_known: bool },
     Orders {
         orders: Vec<OpenOrder>,
         checked_at: u64,

@@ -192,6 +192,32 @@ impl State {
     }
 }
 
+/// Immutable verification context at a verified locator. A survey can
+/// validate a competing reply without writing it into the header chain.
+pub struct SurveyBase {
+    state: State,
+    net: Net,
+}
+
+impl SurveyBase {
+    /// Return only the work reached by a contiguous, consensus-valid reply.
+    /// The ordinary sync path remains responsible for adopting any branch.
+    pub fn verified_work(&self, headers: &[BlockHeader], now: u64) -> Option<u64> {
+        if headers.is_empty() || headers.len() > MAX_BATCH {
+            return None;
+        }
+        self.net.enter();
+        let mut state = self.state.clone();
+        for header in headers {
+            if rules::ahead_of(header, now) {
+                return None;
+            }
+            state.step(header).ok()?;
+        }
+        Some(state.work())
+    }
+}
+
 struct Entry {
     hash: [u8; 32],
     // The consensus ID covers the proof, while cached reads rely on every field.
@@ -821,6 +847,12 @@ impl HeaderChain {
     }
 
     /// The state after the chain's header at `height`.
+    /// Snapshot for one round, shared by the round's existing and temporary peers.
+    pub fn survey_base(&self, height: u64) -> io::Result<SurveyBase> {
+        self.net.enter();
+        self.state_at(height).map(|state| SurveyBase { state, net: self.net })
+    }
+
     fn state_at(&self, height: u64) -> io::Result<State> {
         let start = self.start.height();
         let lost = || io::Error::new(io::ErrorKind::InvalidData, "a header of the chain is missing");

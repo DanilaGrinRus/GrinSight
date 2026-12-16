@@ -8,6 +8,8 @@
 //! `golden_journals_open_unchanged` runs with every build after that: a
 //! journal written by 0.5.2B must replay to the same state bytes, open
 //! without recovery, and show the same balance, outputs and operations.
+//! The only allowed addition after opening is the explicit unsigned-session
+//! marker for the three known manual drafts. Replay remains byte-exact.
 //! A new field of the state is therefore written only when it is not at its
 //! default (`skip_serializing_if`), or an old journal would no longer match.
 //!
@@ -453,6 +455,21 @@ fn write_golden_journals() -> TestResult {
     Ok(())
 }
 
+/// A journal event ending an unsigned draft now records that fact. The
+/// payer writes the event on first open, restored replays an existing
+/// event, and the old snapshot must never infer a missing event.
+/// Preserve the exact bytes and order of every pre-existing field, including
+/// the lock. Never infer this marker from a recovery lock in product code.
+fn expected_state(name: &str, opened: bool, bytes: Vec<u8>) -> TestResult<Vec<u8>> {
+    if !(name == "restored" || (opened && name == "payer")) {
+        return Ok(bytes);
+    }
+    let original = String::from_utf8(bytes).checked()?;
+    let position = r#""session_expired":true,"inputs":"#;
+    assert_eq!(original.matches(position).count(), 1, "{name}: changed reference draft");
+    Ok(original.replacen(position, r#""session_expired":true,"ended_unsigned":true,"inputs":"#, 1).into_bytes())
+}
+
 #[test]
 fn golden_journals_open_unchanged() -> TestResult {
     let root_dir = golden_dir();
@@ -474,9 +491,9 @@ fn golden_journals_open_unchanged() -> TestResult {
         let (sim, seed) = load(dir)?;
         let seen = look(&sim, seed)?;
         let read = |f: &str| fs::read(dir.join(f));
-        assert!(seen.replay == read("replay.json").checked()?, "{name}: the journal replays to another state");
+        assert!(seen.replay == expected_state(&name, false, read("replay.json").checked()?)?, "{name}: the journal replays to another state");
         assert_eq!(seen.report, String::from_utf8(read("report.txt").checked()?).checked()?, "{name}: open report");
-        assert!(seen.opened == read("opened.json").checked()?, "{name}: the opened wallet has another state");
+        assert!(seen.opened == expected_state(&name, true, read("opened.json").checked()?)?, "{name}: the opened wallet has another state");
         assert_eq!(seen.view, String::from_utf8(read("view.txt").checked()?).checked()?, "{name}: what the wallet shows");
         for k in fs::read_to_string(dir.join("kinds.txt")).checked()?.lines() {
             all_kinds.insert(k.to_owned());

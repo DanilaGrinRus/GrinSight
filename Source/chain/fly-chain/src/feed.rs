@@ -9,8 +9,8 @@
 //! header chain and no connected node claims more.
 //!
 //! The tip is called *selected* only when the blocks stand at the tip of
-//! the verified headers and the asking of public nodes allows it
-//! (`accept`); the confirmed time is the one taken from their answers.
+//! the verified headers and the current peer survey or reserve API
+//! confirms it. Independent clock evidence has its own lifetime.
 //! Whatever is selected is marked provisional while the starting point is
 //! one nobody vouches for (a development point), or while a claim of more
 //! work went unsettled not long ago. A release point and a point the user
@@ -221,8 +221,10 @@ impl ChainFeed for Feed {
         let action = data.get("action").and_then(serde_json::Value::as_str);
         let status = action == Some("status");
         let (reply, answer) = sync_channel(1);
-        if action == Some("peers") {
-            let deadline = std::time::Instant::now() + ANSWER_WITHIN;
+        if matches!(action, Some("peers" | "gszkr")) {
+            let deadline = std::time::Instant::now()
+                .checked_add(ANSWER_WITHIN)
+                .ok_or_else(|| POINT_BUSY.to_string())?;
             self.events.try_send(Event::PeerPanel { data, deadline, reply })
                 .map_err(|_| POINT_BUSY.to_string())?;
             return answer.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
@@ -231,7 +233,9 @@ impl ChainFeed for Feed {
         if self.events.try_send(Event::CheckpointControl { request: request.into(), reply }).is_err() {
             return self.unavailable_checkpoint(status, POINT_BUSY);
         }
-        if status {
+        if action == Some("tx_observation") {
+            answer.recv_timeout(ANSWER_WITHIN).unwrap_or_else(|_| Err(POINT_BUSY.into()))
+        } else if status {
             answer.recv_timeout(ANSWER_WITHIN).unwrap_or_else(|_| self.unavailable_checkpoint(true, POINT_BUSY))
         } else {
             // Unlike a status read, this may verify all 420 samples and synchronize a file.
@@ -602,7 +606,7 @@ mod tests {
         assert_eq!(ask(good.clone(), false), (Err(POINT_BUSY.to_string()), true));
         // the thread has no room for the question
         let (events, _inbox) = sync_channel(1);
-        events.try_send(Event::Heard { kernels: Vec::new() }).unwrap();
+        events.try_send(Event::Heard { kernels: Vec::new(), source: None, received: std::time::Instant::now() }).unwrap();
         let mut feed = Feed::new(Arc::new(Mutex::new(good)), events);
         assert_eq!(feed.point(), Err(POINT_BUSY.to_string()));
     }

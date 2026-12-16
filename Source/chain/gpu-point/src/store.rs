@@ -69,6 +69,9 @@ pub(crate) fn read_slot(path: &Path) -> io::Result<Vec<u8>> {
     if !metadata.is_file() || redirected(&metadata) {
         return Err(bad("GPU point path is not a regular file"));
     }
+    if metadata.len() > MAX_POINT_BYTES as u64 {
+        return Err(bad("GPU point file is oversized"));
+    }
     let mut result = Vec::new();
     File::open(path)?
         .take(MAX_POINT_BYTES as u64 + 1)
@@ -118,10 +121,7 @@ fn missing_point() -> io::Error {
 impl Store {
     pub fn open(root: &Path) -> io::Result<Self> {
         fs::create_dir_all(root)?;
-        let metadata = fs::symlink_metadata(root)?;
-        if !metadata.is_dir() || redirected(&metadata) {
-            return Err(bad("GPU point directory is redirected"));
-        }
+        Self::check_directory(root)?;
         let lock_path = root.join("gpu-point.lock");
         match fs::symlink_metadata(&lock_path) {
             Ok(metadata) if !metadata.is_file() || redirected(&metadata) => {
@@ -144,8 +144,27 @@ impl Store {
         })
     }
 
+    /// Validate every directory crossed on the way to a nested generation.
+    pub fn check_directory(root: &Path) -> io::Result<()> {
+        let metadata = fs::symlink_metadata(root)?;
+        if !metadata.is_dir() || redirected(&metadata) {
+            return Err(bad("GPU point directory is redirected"));
+        }
+        Ok(())
+    }
+
     fn ordered_slots(&self, updating: bool) -> io::Result<[Option<Slot>; 2]> {
-        let raw = SLOTS.map(|name| read_slot(&self.root.join(name)));
+        self.read_slots(updating, None)
+    }
+
+    fn read_slots(&self, updating: bool, required: Option<&[u8]>) -> io::Result<[Option<Slot>; 2]> {
+        let raw = SLOTS.map(|name| {
+            let bytes = read_slot(&self.root.join(name))?;
+            if required.is_some_and(|expected| bytes != expected) {
+                return Err(bad("GPU slot does not contain the required receipt"));
+            }
+            Ok(bytes)
+        });
         let [left, right] = raw;
         let identical = matches!((&left, &right), (Ok(a), Ok(b)) if a == b);
         let first = checked_slot(0, left);
@@ -187,6 +206,19 @@ impl Store {
     pub fn active(&self) -> io::Result<VerifiedPoint> {
         let [first, _] = self.ordered_slots(false)?;
         Ok(first.ok_or_else(missing_point)?.point)
+    }
+
+    /// Identify old cache origins without opening, creating or repairing
+    /// their journals. The caller checks the selected file against the new tip.
+    pub fn verified_bases(&self) -> io::Result<Vec<VerifiedPoint>> {
+        let mut bases: Vec<_> = self
+            .ordered_slots(false)?
+            .into_iter()
+            .flatten()
+            .map(|slot| slot.point)
+            .collect();
+        bases.dedup_by_key(|point| point.source_digest());
+        Ok(bases)
     }
 
     fn journal_path(
@@ -294,6 +326,39 @@ impl Store {
         }
     }
 
+    /// A mandatory companion cannot fall back to a standalone M3. Filter
+    /// both independently verified banks before ranking the replayed tips.
+    pub fn resume_pair(
+        self,
+        input: Option<&Path>,
+        receipt: &[u8],
+        now: u64,
+        mut progress: impl FnMut(u64) -> bool,
+    ) -> io::Result<Anchor<'static>> {
+        let mut observe = |point: &VerifiedPoint| {
+            if progress(point.tip().height) {
+                Ok(())
+            } else {
+                Err(io::Error::new(
+                    io::ErrorKind::ConnectionAborted,
+                    "GPU anchor replay stopped",
+                ))
+            }
+        };
+        // An unreadable, oversized or unrelated recovery file must not
+        // prevent reopening either independently verified working bank.
+        // Only install the bounded bytes that were actually compared.
+        if let Some(bytes) = input.and_then(|path| read_slot(path).ok()).filter(|b| b == receipt) {
+            self.install_and_open(&bytes, now, &mut observe)?;
+        }
+        let slots = self.read_slots(false, Some(receipt))?;
+        self.open_anchors(&slots, now, OpenPurpose::Read, &mut observe)?
+            .into_iter()
+            .next()
+            .map(|(_, anchor)| anchor)
+            .ok_or_else(|| bad("required M3 + M5 pair unavailable; restore a matching point file"))
+    }
+
     fn replace(&self, index: usize, bytes: &[u8]) -> io::Result<()> {
         let mut stage = tempfile::NamedTempFile::new_in(&self.root)?;
         stage.write_all(bytes)?;
@@ -318,6 +383,64 @@ impl Store {
 
     pub fn install_at(&mut self, bytes: &[u8], now: u64) -> io::Result<()> {
         self.install_and_open(bytes, now, &mut |_| Ok(())).map(drop)
+    }
+
+    /// Only used inside a private, unpublished generation. Both slots start
+    /// from the very same authenticated base, with no previous banks to lose.
+    pub fn stage_pair(
+        &mut self,
+        bytes: &[u8],
+        prior: Option<&Anchor<'_>>,
+        now: u64,
+        mut progress: impl FnMut(u64) -> bool,
+    ) -> io::Result<Anchor<'_>> {
+        for name in SLOTS.into_iter().chain(ANCHORS).chain(NEXT_ANCHORS) {
+            match fs::symlink_metadata(self.root.join(name)) {
+                Ok(_) => return Err(bad("GPU staging directory is already populated")),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        let mut next = self.install_and_open(bytes, now, &mut |_| Ok(()))?;
+        if let Some(old) = prior {
+            let boundary = next.base_point().tip();
+            if old.verified_header_at(boundary.height)?.as_ref() != Some(boundary) {
+                return Err(bad("no common verified header at the new GPU boundary"));
+            }
+            // Never reuse an old log with a new prefix. Replay each header
+            // through the new M3 verifier and compare the resulting full tip.
+            let end = old.point().tip().height;
+            while next.point().tip().height < end {
+                let start = next.point().tip().height + 1;
+                let stop = end.min(start.saturating_add(anchor::MAX_BATCH_HEADERS as u64 - 1));
+                let batch = (start..=stop)
+                    .map(|height| {
+                        old.verified_header_at(height)?
+                            .and_then(|h| fly_chain_headers::write_header(&h))
+                            .ok_or_else(|| bad("missing old GPU header during migration"))
+                    })
+                    .collect::<io::Result<Vec<_>>>()?;
+                next.append_batch(batch.iter().map(Vec::as_slice), now)?;
+                if !progress(stop) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::ConnectionAborted,
+                        "GPU migration stopped",
+                    ));
+                }
+            }
+            if next.point().tip() != old.point().tip() {
+                return Err(bad("GPU migration changed the verified tip"));
+            }
+            // Both new receipts are identical. Only duplicate the freshly
+            // replayed journal, never either bank from the previous store.
+            let mut copy = tempfile::NamedTempFile::new_in(&self.root)?;
+            io::copy(&mut File::open(self.root.join(ANCHORS[0]))?, &mut copy)?;
+            copy.as_file().sync_all()?;
+            copy.persist(self.root.join(ANCHORS[1]))
+                .map_err(|e| e.error)?;
+        }
+        sync_directory(&self.root)?;
+        Ok(next)
     }
 
     fn unpaired_journals(

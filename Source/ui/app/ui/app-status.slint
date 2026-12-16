@@ -1,10 +1,10 @@
 // The chain gauge, the status strip, payment delivery and the phone blocks.
 // Moved out of app.slint unchanged (0.5.3).
 
-import { PrivacyButton } from "privacy.slint";
+import { PrivacyButton, BalanceEye } from "privacy.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
+import { Card, Btn, Chip, Heading, Muted, FlipLogo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -16,7 +16,7 @@ import { Welcome, WelcomeSheet } from "welcome.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill, FlowSigns } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
@@ -66,9 +66,9 @@ export component ChainGauge inherits Rectangle {
         }
     }
     HorizontalLayout {
-        Text { text: Gauge.from; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; }
+        Text { text: Gauge.from; color: Theme.muted; font-size: 12px; }
         Rectangle { horizontal-stretch: 1; }
-        Text { text: Gauge.to; color: root.ink; font-family: "DejaVu Sans Mono"; font-size: 12px; }
+        Text { text: Gauge.to; color: root.ink; font-size: 12px; }
     }
     }
 }
@@ -184,7 +184,7 @@ export component StatusStrip inherits Rectangle {
         if root.compact: StatusCell { label: @tr("Connection") + " ›"; tone: -1; clicked => { root.connection(); } }
         if !root.compact: StatusCell { label: @tr("Connection and synchronisation") + " ›"; tone: -1; clicked => { root.connection(); } }
         if !root.compact: StatusCell { label: root.verified-chip; tone: root.verified-good ? 1 : 3; clicked => { root.open(15); } }
-        if !root.compact: Text { text: root.version; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; vertical-alignment: center; }
+        if !root.compact: Text { text: root.version; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
         if !root.compact && (ReleaseNews.available || ReleaseNews.version != ""): StatusCell {
             label: ReleaseNews.version != "" ? @tr("Update available") : @tr("Updates");
             tone: ReleaseNews.version != "" ? 1 : -1;
@@ -295,7 +295,7 @@ export component MoneyCell inherits VerticalLayout {
     horizontal-stretch: 1;
     min-width: 0px;
     Text { text: root.label; color: Theme.muted; font-size: 12px; overflow: elide; }
-    Text { text: root.value; color: root.ink; font-family: "DejaVu Sans Mono"; font-size: 14px; overflow: elide; }
+    Text { text: root.value; color: root.ink; font-size: 14px; overflow: elide; }
 }
 
 // 0.4.9C: the phone. One page shows one of four parts, picked in the bar
@@ -307,7 +307,8 @@ export component PhoneStatus inherits Rectangle {
     in property <bool> good;
     callback clicked();
     height: 36px;
-    width: mark-row.preferred-width + 24px;
+    in property <length> limit;
+    width: min(root.limit, mark-row.preferred-width + 24px);
     border-radius: Theme.corner(18px);
     border-width: 1px;
     border-color: Theme.line-strong;
@@ -318,10 +319,14 @@ export component PhoneStatus inherits Rectangle {
     mark-touch := TouchArea { clicked => { root.clicked(); } }
     mark-row := HorizontalLayout {
         x: 12px;
-        width: self.preferred-width;
+        width: parent.width - 24px;
         spacing: 8px;
         VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.good ? Theme.state-ok : Theme.warn; } }
-        Text { text: root.text; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        Text {
+            text: root.good && root.limit < 180px && root.text.character-count > 11 ? @tr("Ready") : root.text;
+            color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center;
+            min-width: 0px; overflow: elide;
+        }
     }
 }
 
@@ -335,15 +340,15 @@ export component PhoneTop inherits HorizontalLayout {
     callback problems();
     callback lock();
     height: 48px;
-    spacing: 8px;
-    VerticalLayout { alignment: center; Logo { width: 30px; height: 38px; } }
+    spacing: root.width < 390px ? 4px : 8px;
+    VerticalLayout { alignment: center; FlipLogo { width: 30px; height: 38px; } }
     VerticalLayout {
         alignment: center;
         spacing: 1px;
         horizontal-stretch: 1;
         min-width: 0px;
         // 0.5.3: the name opens the wallet's menu, as on a computer
-        if root.wallet-name != "": WalletNameButton { text: root.wallet-name; ink: Theme.text; font-size: 16px; font-weight: 700; tall: 30px; }
+        if root.wallet-name != "": WalletNameButton { text: root.wallet-name; ink: Theme.text; font-size: root.width < 390px ? 15px : 16px; font-weight: 700; tall: 30px; }
         Text { text: root.network; color: Theme.muted; font-size: root.wallet-name != "" ? 12px : 14px; font-weight: 600; }
     }
     if root.active-problems > 0: VerticalLayout {
@@ -357,7 +362,15 @@ export component PhoneTop inherits HorizontalLayout {
             TouchArea { clicked => { root.problems(); } }
         }
     }
-    VerticalLayout { alignment: center; PhoneStatus { text: root.verified-chip; good: root.verified-good; clicked => { root.status(); } } }
+    VerticalLayout {
+        alignment: center;
+        PhoneStatus {
+            limit: max(86px, root.width - (root.active-problems > 0 ? 238px : 180px));
+            text: root.verified-chip;
+            good: root.verified-good;
+            clicked => { root.status(); }
+        }
+    }
     VerticalLayout { alignment: center; IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } } }
 }
 
@@ -393,7 +406,7 @@ export component BalanceSurface inherits Card {
 export component BalanceAmount inherits HorizontalLayout {
     in property <string> amount;
     in property <length> maximum;
-    private property <length> digit-size: min(root.maximum, (root.width - 10px) / (1.05 + 0.64 * max(1, root.amount.character-count)));
+    private property <length> digit-size: min(root.maximum, (root.width - 10px) / (1.05 + 0.70 * max(1, root.amount.character-count)));
     min-width: 0px;
     preferred-width: 0px;
     height: root.maximum * 1.25;
@@ -402,9 +415,8 @@ export component BalanceAmount inherits HorizontalLayout {
     digits := Text {
         text: root.amount;
         color: Theme.text;
-        font-family: "DejaVu Sans Mono";
         font-size: max(12px, root.digit-size);
-        font-weight: 700;
+        font-weight: 500;
         vertical-alignment: center;
     }
     VerticalLayout {
@@ -422,35 +434,38 @@ export component PhoneBalance inherits VerticalLayout {
     in property <string> incoming;
     spacing: 6px;
     HorizontalLayout {
-        spacing: 6px;
-        Muted { text: @tr("Available"); min-width: 0px; wrap: word-wrap; font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+        spacing: 4px;
+        Muted { text: @tr("Available"); min-width: 0px; wrap: no-wrap; overflow: elide; font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+        BalanceEye { }
         PrivacyButton { clicked => { root.privacy(); } }
         my-details := Btn {
             kind: root.details-shown ? tonal : outline;
             size: S;
             min-height: 44px;
-            leading-icon: Icons.contact-card;
-            text: @tr("My details");
+            inset: 8px;
+            leading-icon: root.width >= 334px || root.width < 290px ? Icons.contact-card : "";
+            text: root.width < 290px ? "" : @tr("My details");
+            accessible-label: @tr("My details");
             horizontal-stretch: 0;
             accessible-checkable: true;
             accessible-checked: root.details-shown;
             clicked => { root.details(); }
         }
     }
-    BalanceAmount { amount: root.balance; maximum: 44px; }
-    if Money.known && (Money.has-reserved || Money.has-maturing): HorizontalLayout {
+    BalanceAmount { amount: Money.display(root.balance); maximum: 44px; }
+    if !Money.concealed && Money.known && (Money.has-reserved || Money.has-maturing): HorizontalLayout {
         spacing: 8px;
         alignment: start;
         if Money.has-reserved: Chip { text: Money.reserved + " " + @tr("in reserve"); height: 26px; }
         if Money.has-maturing: Chip { text: Money.maturing + " " + @tr("maturing"); fg: Theme.muted; fill: Theme.soft; height: 26px; }
     }
-    if root.incoming != "": HorizontalLayout {
+    if !Money.concealed && root.incoming != "": HorizontalLayout {
         spacing: 8px;
         VerticalLayout { alignment: start; padding-top: 5px; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.warn; } }
         Text { text: root.incoming; color: Theme.warn; font-size: 14px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
     }
     if Money.known && Money.searching: Muted { text: @tr("The search for your money is still running: the amount can grow."); font-size: 13px; wrap: word-wrap; color: Theme.warn; }
-    if !Money.known && root.balance-note != "": Muted { text: root.balance-note; font-size: 14px; wrap: word-wrap; }
+    if !Money.concealed && !Money.known && root.balance-note != "": Muted { text: root.balance-note; font-size: 14px; wrap: word-wrap; }
 }
 
 export component PhoneNavItem inherits Rectangle {
@@ -537,6 +552,7 @@ export component PhoneRow inherits Rectangle {
 export component PhoneTile inherits Rectangle {
     in property <string> sign;
     in property <string> label;
+    in property <string> compact-label: root.label;
     // 0.5.0: new messages waiting behind the tile
     in property <int> count;
     // what the tile opened is on the screen
@@ -557,8 +573,10 @@ export component PhoneTile inherits Rectangle {
     accessible-checked: root.selected;
     accessible-action-default => { root.clicked(); }
     tile-touch := TouchArea { clicked => { root.clicked(); } }
-    // from the top, so the signs of a row stand on one line when a word takes two
+    // A tile gets its share of the row before choosing a shorter caption.
     VerticalLayout {
+        x: 0px; y: 0px;
+        width: parent.width; height: parent.height;
         alignment: start;
         spacing: 5px;
         padding-top: 8px;
@@ -573,7 +591,7 @@ export component PhoneTile inherits Rectangle {
                 Icon { sign: root.sign; size: 20px; tint: Theme.accent; }
             }
         }
-        Text { text: root.label; horizontal-alignment: center; font-size: 12px; color: Theme.text; wrap: word-wrap; overflow: elide; }
+        Text { text: root.width < 100px ? root.compact-label : root.label; horizontal-alignment: center; font-size: 12px; color: Theme.text; wrap: word-wrap; overflow: elide; }
     }
     if root.count > 0: CountBadge { count: root.count; x: parent.width - self.width - 6px; y: 6px; }
 }
@@ -588,17 +606,17 @@ export component PhoneWays inherits HorizontalLayout {
     spacing: 8px;
     // not switched on yet: the press asks for the consent the module needs
     if Marketplace.exchange-available || Marketplace.exchange-enabled: PhoneTile {
-        sign: "M 4 8 L 18 8 M 14 4 L 18 8 L 14 12 M 20 16 L 6 16 M 10 12 L 6 16 L 10 20";
+        sign: Icons.swap;
         label: @tr("Exchange service");
-        clicked => { if (Marketplace.exchange-enabled) { Marketplace.exchange(); } else { Marketplace.consent = 2; } }
+        clicked => { if (Marketplace.exchange-enabled) { Marketplace.exchange(); } else { Marketplace.open-service(2); } }
     }
     if Marketplace.board-available: PhoneTile {
-        sign: "M 3 4 L 21 4 L 21 20 L 3 20 Z M 7 8 L 11 8 L 11 12 L 7 12 Z M 14 8 L 17 8 M 14 11 L 17 11 M 7 16 L 17 16";
+        sign: Icons.announce;
         label: @tr("Board");
         count: Marketplace.unseen;
         clicked => { root.board(); }
     }
-    PhoneTile { sign: Icons.file-text; label: @tr("Manage coins"); clicked => { root.open(13); } }
+    PhoneTile { sign: Icons.file-text; label: @tr("Manage coins"); compact-label: @tr("Outputs"); clicked => { root.open(13); } }
     PhoneTile { sign: Icons.relay; label: @tr("Connection"); clicked => { root.connection(); } }
 }
 
@@ -627,7 +645,7 @@ export component PhoneMore inherits VerticalLayout {
     // the exchange is offered before it is switched on: pressing it asks for the consent the module needs
     if Marketplace.exchange-available || Marketplace.exchange-enabled: Card {
         VerticalLayout {
-            PhoneRow { sign: "M 4 8 L 18 8 M 14 4 L 18 8 L 14 12 M 20 16 L 6 16 M 10 12 L 6 16 L 10 20"; title: @tr("Exchange"); note: Marketplace.exchange-enabled ? "GRIN / BTC · GRIN / USDT" : @tr("Off"); last: true; clicked => { if (Marketplace.exchange-enabled) { Marketplace.exchange(); } else { Marketplace.consent = 2; } } }
+            PhoneRow { sign: "M 4 8 L 18 8 M 14 4 L 18 8 L 14 12 M 20 16 L 6 16 M 10 12 L 6 16 L 10 20"; title: @tr("Exchange"); note: Marketplace.exchange-enabled ? "GRIN / BTC · GRIN / USDT" : @tr("Off"); last: true; clicked => { if (Marketplace.exchange-enabled) { Marketplace.exchange(); } else { Marketplace.open-service(2); } } }
         }
     }
     Card {

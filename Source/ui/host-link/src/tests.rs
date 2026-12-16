@@ -40,6 +40,23 @@ fn reply(w: &mut dyn Write, id: &Value, result: Value) -> TestResult {
 const WAIT: Duration = Duration::from_secs(5);
 
 #[test]
+fn a_window_that_failed_to_suspend_cannot_continue_calling_the_host() -> TestResult {
+    for state in ["locked", "unlocked"] {
+        let (client, _, _) = fake(move |request, writer| {
+            let id = request.get("id").checked()?;
+            reply(writer, id, json!({ "profile": state }))
+        })?;
+        let worker = client.clone();
+        assert_eq!(client.suspend_window(WAIT).is_ok(), state == "locked");
+        assert_eq!(worker.is_closed(), state != "locked");
+        if state == "unlocked" {
+            assert_eq!(worker.call("paycore.send.prepare", json!({}), WAIT), Err(CallError::Gone));
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn an_answer_reaches_its_call_and_a_note_goes_to_the_callback() -> TestResult {
     let (client, notes, _) = fake(|req, w| {
         writeln!(w, "{}", json!({"jsonrpc":"2.0","method":"paycore.event","params":{"source":"chain"}})).checked()?;

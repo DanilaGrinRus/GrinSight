@@ -1,6 +1,7 @@
 """Exercise the same calculators used by the packagers, including the transition from v0.4.7A."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -41,6 +42,26 @@ class PackageVersions(unittest.TestCase):
         self.assertEqual(version("0.5.3B")["android"], 2994)
         self.assertLess(version("0.5.3B")["android"], version("0.5.3C")["android"])
         self.assertLess(version("0.5.3Z")["android"], version("0.5.4")["android"])
+
+    def test_wallet_and_chain_report_the_same_version(self):
+        def constant(path, name):
+            text = (TOOL.parent / path).read_text(encoding="utf-8")
+            values = re.findall(rf'^pub const {name}: &str = "([^"]+)";$', text, re.MULTILINE)
+            self.assertEqual(len(values), 1, path)
+            return values[0]
+
+        display = constant("ui/app/src/lib.rs", "APP_VERSION")
+        self.assertEqual(constant("chain/fly-chain/src/lib.rs", "GRINSIGHT_VERSION"), display)
+        self.assertEqual(version(display)["display"], display)
+
+    def test_054a_upgrades_standard_054_on_all_platforms(self):
+        old, new = version("0.5.4"), version("0.5.4A")
+        self.assertEqual((old["android"], new["android"]), (3019, 3020))
+        for key in ("bundle", "windows"):
+            self.assertLess(parts(old[key]), parts(new[key]))
+        self.assertEqual(new["deb"], "0.5.4-2")
+        self.assertEqual(old["numeric"], new["numeric"])
+        self.assertLess(old["revision"], new["revision"])
 
     def test_each_successor_is_installable_over_every_letter_revision(self):
         tags = (["0.4.8"] + ["0.4.8" + chr(n) for n in range(ord("A"), ord("Z") + 1)]

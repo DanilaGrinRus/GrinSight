@@ -805,6 +805,57 @@ fn only_the_reply_to_this_payment_is_kept() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn manual_reply_ends_the_tor_wait_without_a_spurious_timeout() -> TestResult {
+    let World { tor, mut a, mut b, .. } = world()?;
+    let payment = prepare(&mut a, &b.address, GRIN)?;
+    a.rpc("paycore.onion.send", json!({"op": payment["op"]}))?.checked()?;
+    b.approve_request()?;
+    let response: Value = serde_json::from_str(tor.borrow().answers.last().checked()?).checked()?;
+    let manual = json!({"op": payment["op"], "slate": response["result"]["Ok"].to_string()});
+    a.rpc("paycore.send.hold_reply", manual)?.checked()?;
+    assert_eq!(a.status()?["sends"], json!([]));
+    assert!(a.pump()?.is_empty());
+    assert_eq!(send_state(&mut a, &payment["op"])?["reply_held"], true);
+    assert_eq!(a.signatures(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_late_tor_failure_cannot_take_the_place_of_a_retry() -> TestResult {
+    for change_port in [false, true] {
+        let World { tor, mut a, mut b, .. } = world()?;
+        let p = prepare(&mut a, &b.address, GRIN)?;
+        let params = json!({"op": p.get("op").checked()?});
+        a.rpc("paycore.onion.send", params.clone())?.checked()?;
+        let first = match tor.borrow_mut().events.get_mut(&b.address).checked()?.pop_front() {
+            Some(Event::Request { id, .. }) => id,
+            _ => return Err(TestFailure::new("missing initial request")),
+        };
+        let reserved = a.b.core().balance().reserved;
+        assert!(reserved > 0);
+        if change_port {
+            a.b.set_onion(Box::new(Wire { me: a.address, tor: tor.clone() }));
+        } else {
+            a.b.set_onion_waits(Duration::from_secs(40), Duration::ZERO);
+            assert_eq!(a.pump()?, vec!["tor_failed"]);
+            a.b.set_onion_waits(Duration::from_secs(40), Duration::from_secs(180));
+        }
+        assert_eq!(a.status()?.pointer("/sends/0/state"), Some(&json!("failed")));
+        a.rpc("paycore.onion.send", params)?.checked()?;
+        assert_eq!(tor.borrow().posts.len(), 2);
+        let mut old = Wire { me: b.address, tor: tor.clone() };
+        assert!(old.answer(first, r#"{"error":{"message":"late refusal"}}"#));
+        assert!(a.pump()?.is_empty());
+        assert_eq!(a.status()?.pointer("/sends/0/state"), Some(&json!("posted")));
+        b.approve_request()?;
+        assert_eq!(a.pump()?, vec!["reply_held"]);
+        assert_eq!(a.signatures(), 0);
+        assert_eq!(a.b.core().balance().reserved, reserved);
+    }
+    Ok(())
+}
+
 /// K157: a post that got no answer is "not known", never "not received":
 /// the payment stays prepared, the money reserved, and the user decides.
 #[test]

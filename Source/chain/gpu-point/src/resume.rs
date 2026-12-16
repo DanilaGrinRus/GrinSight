@@ -139,12 +139,14 @@ fn read_context(
 /// same consensus code as the ordinary verification from genesis.
 #[derive(Clone)]
 pub struct VerifiedPoint {
+    source_digest: [u8; 32],
     endpoint: VerifiedEndpoint,
     verifier: GenesisVerifier,
 }
 
 impl VerifiedPoint {
     pub fn open(mut bytes: &[u8]) -> Result<Self, PointError> {
+        let source = bytes;
         if bytes.len() > MAX_POINT_BYTES || take(&mut bytes, 8)? != POINT_MAGIC {
             return Err(PointError::Format);
         }
@@ -158,7 +160,15 @@ impl VerifiedPoint {
         let receipt = take(&mut bytes, length)?;
         let endpoint = verify(receipt).map_err(PointError::Proof)?;
         let verifier = read_context(bytes, &endpoint)?;
-        Ok(Self { endpoint, verifier })
+        let mut source_digest = [0; 32];
+        source_digest.copy_from_slice(blake2::blake2b::blake2b(32, &[], source).as_bytes());
+        Ok(Self { source_digest, endpoint, verifier })
+    }
+
+    /// Identifies the exact receipt bytes after cryptographic verification.
+    /// This never substitutes for verification on opening the point.
+    pub fn source_digest(&self) -> [u8; 32] {
+        self.source_digest
     }
 
     pub fn endpoint(&self) -> &VerifiedEndpoint {
@@ -169,7 +179,9 @@ impl VerifiedPoint {
         self.verifier.tip()
     }
 
-    pub(crate) fn checkpoint_record(&self) -> Option<Vec<u8>> {
+    /// Return the normal checkpoint record only if it reproduces this
+    /// independently validated tip's height and hash.
+    pub fn checkpoint_record(&self) -> Option<Vec<u8>> {
         let stamp = u64::try_from(self.tip().timestamp.timestamp()).ok()?;
         let record = self.verifier.record(stamp)?;
         let checked = fly_chain_headers::checkpoint::check(&record, Net::Main).ok()?;

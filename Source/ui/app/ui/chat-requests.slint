@@ -36,7 +36,7 @@ component RequestLimit inherits VerticalLayout {
     Btn {
         kind: BtnKind.primary;
         text: @tr("Save");
-        enabled: root.valid && !root.full && !ChatRequests.busy && ChatRequests.edit-epoch == ChatRequests.epoch;
+        enabled: root.valid && !root.full && !ChatRequests.quota-unavailable && !ChatRequests.busy && ChatRequests.edit-epoch == ChatRequests.epoch;
         clicked => { ChatRequests.save-limit(root.count, root.unlimited); }
     }
 }
@@ -71,6 +71,11 @@ export component ChatRequestsSheet inherits Sheet {
                 wrap: word-wrap;
             }
             Field { label: @tr("Name on the card"); text <=> root.sender; enabled: !ChatRequests.busy; }
+            if root.sender != "" && !ChatRequests.valid-sender(root.sender): Muted {
+                text: @tr("Enter a name of up to 64 bytes in UTF-8.");
+                color: Theme.warn;
+                wrap: word-wrap;
+            }
             Field {
                 label: @tr("Message (up to 200 characters)");
                 text <=> root.message;
@@ -81,12 +86,12 @@ export component ChatRequestsSheet inherits Sheet {
             Btn {
                 kind: BtnKind.primary;
                 text: @tr("Send with my Grin address");
-                enabled: !ChatRequests.busy && root.sender != "";
+                enabled: !ChatRequests.busy && ChatRequests.valid-sender(root.sender);
                 clicked => { ChatRequests.send(root.sender, root.message, true); }
             }
             Btn {
                 text: @tr("Chat only, no address");
-                enabled: !ChatRequests.busy && root.sender != "";
+                enabled: !ChatRequests.busy && ChatRequests.valid-sender(root.sender);
                 clicked => { ChatRequests.send(root.sender, root.message, false); }
             }
         }
@@ -134,7 +139,7 @@ export component ChatRequestsSheet inherits Sheet {
                     enabled: !ChatRequests.busy;
                     clicked => {
                         if root.pending == "rotate" { ChatRequests.act("rotate", ""); }
-                        else { ChatRequests.act("mode", root.pending); }
+                        else { ChatRequests.act("confirm-mode", root.pending); }
                         root.pending = "";
                     }
                 }

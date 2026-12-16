@@ -433,6 +433,21 @@ pub(super) fn contact_send_params(amount: u64, contact: &str, auto_finalize: boo
     }
 }
 
+fn payment_address_key(saved: Option<&str>, testnet: bool) -> Result<Option<[u8; 32]>, &'static str> {
+    let Some(saved) = saved else { return Ok(None) };
+    address(saved).ok().filter(|a| a.testnet == testnet).and_then(|a| key_of_address(&a))
+        .map(Some).ok_or_else(|| tr("Check the contact's Grin address and network before sending.",
+                                    "Проверьте адрес Grin и сеть контакта перед отправкой."))
+}
+
+#[test]
+fn payment_address_must_not_silently_lose_the_proof() {
+    assert_eq!(payment_address_key(None, true), Ok(None));
+    for bad in ["", " ", "grin1broken"] {
+        assert!(payment_address_key(Some(bad), true).is_err());
+    }
+}
+
 pub(super) enum SendSubmission {
     Recovered(String),
     Prepared(String, String, Option<String>, Option<Result<(), String>>),
@@ -533,7 +548,7 @@ pub(super) fn wire_sheets(app: &App) {
                     return Err(tr("Contact delivery is unavailable. Choose manual Slatepack or review the contact's connection.", "Доставка этому контакту недоступна. Выберите ручной Slatepack или проверьте соединение с контактом."));
                 }
                 let mut params = contact_send_params(value, &c.key, auto_finalize);
-                if let Some(key) = c.address.as_deref().and_then(|a| address(a).ok()).as_ref().and_then(key_of_address) {
+                if let Some(key) = payment_address_key(c.address.as_deref(), testnet)? {
                     if let Some(fields) = params.as_object_mut() {
                         fields.insert("proof_to".into(), json!(hex(&key)));
                     }
@@ -573,11 +588,6 @@ pub(super) fn wire_sheets(app: &App) {
         if retry.as_ref().is_some_and(|retry| text(&params, "deliver_to").as_deref() != Some(&retry.key)) {
             return sheet_error(&app, tr("Choose the original contact to send this payment again.", "Чтобы отправить платёж заново, выберите того же получателя."));
         }
-        #[cfg(target_os = "android")]
-        let notice = named.as_ref().and_then(|(name, _)| {
-            let value = params.get("expected_amount")?.as_str()?.parse::<u64>().ok()?;
-            auto_contact.then(|| (name.clone(), value))
-        });
         let delivery_label = if usize::try_from(to).ok().is_some_and(|i| with(|f| f.contacts.get(i).is_some_and(|c| c.glaux))) { "GlauxMail" } else { "Nostr" };
         // "Over Tor — to a grin1 address" was chosen in the send window
         let to_address = !delivered && to == TO_ADDRESS && params.get("proof_to").is_some() && with(|f| f.onion);
@@ -619,8 +629,8 @@ pub(super) fn wire_sheets(app: &App) {
                 }
                 let Some(slate) = text(&prepared, "slate") else { return (cancelled, Err(CallError::Gone)) };
                 #[cfg(target_os = "android")]
-                if let Some((recipient_name, recipient_amount)) = notice {
-                    payment_notice::track(&client, &op, &recipient_name, recipient_amount);
+                if auto_contact {
+                    payment_notice::track(&client, &op);
                 }
                 let id = if auto_contact {
                     None

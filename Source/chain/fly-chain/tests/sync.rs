@@ -197,7 +197,7 @@ fn without_a_usable_node_nothing_is_claimed() -> TestResult {
     let dead: SocketAddr = "127.0.0.1:1".parse().checked()?;
     let run = follow(&t, &[dead], 7)?;
     assert_eq!((run.code, run.field("timeout:", "height")?), (1, "20".to_string()), "{}", run.out);
-    assert!(run.out.contains("no node is connected (1 known; last attempt: no connection)"), "{}", run.out);
+    assert!(run.out.contains("no node is connected (1 known; last attempt: connection refused)"), "{}", run.out);
     // a node of another chain: it sees the other genesis in the greeting
     // and hangs up, and that is all this side learns
     let stranger = Node::start_as(&main.headers, [9; 32], None)?;

@@ -408,11 +408,11 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_board_enabled(false);
             market.set_exchange_enabled(false);
             market.set_tab(0);
-            market.set_consent(1);
+            market.invoke_open_service(1);
             shot("board-enablement")?;
-            market.set_consent(2);
+            market.invoke_open_service(2);
             shot("exchange-enablement")?;
-            market.set_consent(0);
+            market.set_modules_open(false);
 
             market.set_board_enabled(true);
             market.set_board_phase("ready".into());
@@ -428,6 +428,10 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
                 search: "office lamp".into(),
                 own: false,
                 archived: false,
+                publication_pending: false,
+                publication_working: false,
+                retryable_publication: false,
+                expired: false,
                 sold: false,
                 notifications: false,
                 external: false,

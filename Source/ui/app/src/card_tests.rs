@@ -1453,6 +1453,11 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
         // of all its stages, so nothing under it moves; the price is that the
         // heading of the chat is one short scroll below the first screen
         assert!(y + 34. <= 800., "the chat heading is too far below the first screen at {width}px (y={y})");
+        if width == 1280 {
+            if let Some(dir) = std::env::var_os("GRIN_HEADER_IMAGES") {
+                crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("classic-history.bmp"))?;
+            }
+        }
         assert!((deck.size().width - chat.size().width).abs() < 1.);
         assert!(deck.size().width <= 1440.);
         assert!((chat.absolute_position().x * 2. + chat.size().width - f32::from(width)).abs() <= 15.);
@@ -1891,6 +1896,20 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         app.set_network("Testnet".into());
         app.set_verified_good(true);
         app.set_verified("4 146 809".into());
+        // Pending Tor setup can expose a direct chain without enabling other routes.
+        check.set_pending(true);
+        check.set_uses_tor(false);
+        check.set_temporary_sync(true);
+        screen.paint(width);
+        button(&app, "Sync 4 146 809 · Direct")?;
+        button(&app, "Nostr · Groups Not checked")?;
+        assert!(button(&app, "Sync · Direct").is_err());
+        check.set_temporary_sync(false);
+        screen.paint(width);
+        button(&app, "Sync Not checked")?;
+        assert!(button(&app, "Sync 4 146 809 · Direct").is_err());
+        check.set_pending(false);
+        check.set_uses_tor(true);
         app.set_sync_stages(crate::model(["Заголовки", "Состояние", "Блоки", "Вершина", "Кошелёк"]
             .into_iter().map(|label| crate::ui::SyncRow { label: label.into(), value: "OK".into(), tone: 1 }).collect()));
         app.global::<crate::ui::Theme>().set_tint(crate::ui::Tint::Honey);
@@ -1908,7 +1927,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             screen.window.set_size(PhysicalSize::new(width.into(), 620));
         }
         screen.paint(width);
-        let settings = element(&app, if width == 360 { "Sections::compact-setup" } else { "CenterHeader::wide-setup" })?;
+        let settings = element(&app, if width == 360 { "CenterHeader::compact-setup" } else { "CenterHeader::wide-setup" })?;
         let header_y = settings.absolute_position().y;
         assert!(header_y >= 0. && header_y < 180.);
         let footer = button(&app, "All checks")?;
@@ -1917,10 +1936,9 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             let map = element(&app, "Dashboard::center-map")?;
             assert!(map.absolute_position().y + map.size().height <= footer.absolute_position().y);
         }
-        button(&app, "Show addresses")?.invoke_accessible_default_action();
-        screen.paint(width);
         button(&app, "Hide addresses")?.invoke_accessible_default_action();
         screen.paint(width);
+        button(&app, "Show addresses")?;
         footer.invoke_accessible_default_action();
         screen.paint(width);
         assert!(element(&app, "Dashboard::center-map").is_err());
@@ -1933,9 +1951,29 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         button(&app, "Sync · Direct")?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(change.get(), None);
-        button(&app, "Cancel")?.invoke_accessible_default_action();
+        let sync = Rc::new(Cell::new(None));
+        let received = sync.clone();
+        check.on_set_sync_over_tor(move |tor| received.set(Some(tor)));
+        button(&app, "Sync · Tor")?.invoke_accessible_default_action();
         screen.paint(width);
+        assert_eq!(sync.get(), Some(true));
+        let reroute = Rc::new(Cell::new(None));
+        let selected = reroute.clone();
+        check.on_set_module_route(move |module, direct| selected.set(Some((module, direct))));
+        for (title, module) in [("Board", 5), ("OrkoSwap", 2)] {
+            let badge = button(&app, &format!("{title} · Direct"))?;
+            let anchor = badge.absolute_position().y;
+            badge.invoke_accessible_default_action();
+            screen.paint(width);
+            let tor = button(&app, &format!("{title} · Tor"))?;
+            assert!((tor.absolute_position().y - anchor).abs() < 12.);
+            tor.invoke_accessible_default_action();
+            screen.paint(width);
+            assert_eq!(reroute.take(), Some((module, false)));
+        }
         assert_eq!(change.get(), None);
+        button(&app, "Everything through Tor")?.invoke_accessible_default_action();
+        assert_eq!(change.get(), Some(1));
         check.set_managed(true);
         let editor = app.global::<crate::ui::BearTransport>();
         editor.set_mode(4);
@@ -1947,10 +1985,25 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             .into_iter().zip(1..).map(|(url, rank)| crate::ui::BearRelay {
                 url: url.into(), enabled: true, pay: rank, chat: rank, state: 1, ms: 91 - rank * 11,
             }).collect()));
+        let tools = app.global::<crate::ui::PeerTools>();
+        tools.set_route("Tor".into());
+        tools.set_phase("Dandelion++  ·  Stem 1  →  Fluff 0".into());
+        tools.set_summary(".onion  1/2".into());
+        let work = |ru| {
+            let (task, last) = sync::peer_work(&serde_json::json!({
+                "work":"pibd","eligible":3,"recovery":"pibd","reason":"stalled"
+            }), ru);
+            tools.set_work(task.into());
+            tools.set_recovery(last.into());
+        };
+        work(false);
+        let revealed = Rc::new(Cell::new(None));
+        let first = revealed.clone();
+        app.on_peer_refresh(move |_, reveal| first.set(Some(reveal)));
         app.set_peer_rows(crate::model(["192.0.2.17:3414", "198.51.100.42:3414", "203.0.113.8:3414", "192.0.2.64:3414"]
             .into_iter().zip(["headers", "sync", "bulk", "sync"]).map(|(addr, role)| crate::ui::PeerRow {
                 address: addr.into(), role: role.into(), down: "168".into(), up: "23".into(), delay: "41 ms".into(),
-                total_down: "672".into(), total_up: "92".into(), state: "active".into(), ..Default::default()
+                total_down: "672".into(), total_up: "92".into(), can_replace: true, state: "active".into(), ..Default::default()
             }).collect()));
         button(&app, "Show addresses")?.invoke_accessible_default_action();
         screen.paint(width);
@@ -1958,8 +2011,66 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             button(&app, label)?.invoke_accessible_default_action();
             screen.paint(width);
             assert_eq!(settings.absolute_position().y, header_y);
+            if tab == 1 {
+                let weak = app.as_weak();
+                editor.on_choose_bridge(move |i| {
+                    if let Some(app) = weak.upgrade() {
+                        let view = app.global::<crate::ui::BearTransport>();
+                        view.set_only(if view.get_only() == i { -1 } else { i });
+                    }
+                });
+                let second = || ElementHandle::find_by_accessible_label(&app, "Use only this bridge #2")
+                    .next().ok_or("missing WebTunnel checkbox");
+                assert!(second()?.size().width >= 40. && second()?.size().height >= 40.);
+                assert_eq!(second()?.accessible_checked(), Some(false));
+                check.set_webtunnel_busy(true);
+                screen.paint(width);
+                second()?.invoke_accessible_default_action();
+                screen.paint(width);
+                assert_eq!(second()?.accessible_checked(), Some(true));
+                second()?.invoke_accessible_default_action();
+                screen.paint(width);
+                assert_eq!(second()?.accessible_checked(), Some(false));
+                check.set_webtunnel_busy(false);
+                screen.paint(width);
+            }
+            if tab == 3 {
+                assert_eq!(revealed.get(), Some(false));
+                assert!(button(&app, ".onion  1/2").is_err());
+                assert!(ElementHandle::find_by_accessible_label(&app, "Downloading PIBD segments · 3 eligible sources").next().is_some());
+                assert!(ElementHandle::find_by_accessible_label(&app, "Response delayed. PIBD segment received from another peer.").next().is_some());
+                button(&app, "Show addresses")?.invoke_accessible_default_action();
+                screen.paint(width);
+                assert_eq!(revealed.get(), Some(true));
+                let swaps = Rc::new(Cell::new(0usize));
+                let count = swaps.clone();
+                app.on_peer_refresh(move |replace, _| { if replace { count.set(count.get() + 1); } });
+                let before = button(&app, "Replace slow peers")?;
+                let geometry = (before.absolute_position(), before.size());
+                app.set_peer_busy(true);
+                screen.paint(width);
+                let during = button(&app, "Replace slow peers")?;
+                assert_eq!(geometry, (during.absolute_position(), during.size()));
+                during.invoke_accessible_default_action();
+                during.invoke_accessible_default_action();
+                assert_eq!(swaps.get(), 0);
+                app.set_peer_busy(false);
+                screen.paint(width);
+                screen.paint(width);
+                assert_eq!(swaps.get(), 1);
+                button(&app, ".onion  1/2")?.invoke_accessible_default_action();
+                screen.paint(width);
+                button(&app, "Clear")?;
+                button(&app, "Hide addresses")?.invoke_accessible_default_action();
+                screen.paint(width);
+                assert!(button(&app, ".onion  1/2").is_err());
+                if let Some(dir) = std::env::var_os("GRIN_CENTER_IMAGES") {
+                    crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(format!("center-{width}-3-en.bmp")))?;
+                }
+            }
             if let Some(dir) = std::env::var_os("GRIN_CENTER_IMAGES") {
                 crate::set_language(&app, "ru");
+                work(true);
                 screen.paint(width);
                 crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(format!("center-{width}-{tab}.bmp")))?;
                 if tab == 0 {
@@ -1974,11 +2085,18 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
                     theme.set_tint(previous);
                 }
                 crate::set_language(&app, "en");
+                work(false);
+                screen.paint(width);
+            }
+            if tab == 3 {
+                button(&app, "Show addresses")?.invoke_accessible_default_action();
                 screen.paint(width);
             }
         }
         button(&app, "Back")?.invoke_accessible_default_action();
         screen.paint(width);
+        button(&app, "Show addresses")?;
+        assert!(button(&app, ".onion  1/2").is_err(), "returning to Nodes hides peer addresses again");
         button(&app, "Close")?.invoke_accessible_default_action();
         screen.paint(width);
         assert!(element(&app, "Dashboard::connection-window").is_err());
@@ -2069,6 +2187,71 @@ fn instrument_send_keeps_the_route_in_one_row_and_frames_the_fee() -> Result<(),
 }
 
 #[test]
+fn flow_chat_chooses_a_contact_explicitly_and_folds_from_the_name() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "card_tests::flow_chat_chooses_a_contact_explicitly_and_folds_from_the_name",
+    )? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(1040)?;
+    crate::set_language(&app, "en");
+    let theme = app.global::<crate::ui::Theme>();
+    theme.set_name(crate::ui::ThemeName::Instrument);
+    theme.set_flow(true);
+    app.set_contacts(crate::model(["A", "B", "C", "D", "E", "F", "G"].into_iter()
+        .map(|name| crate::ui::Contact { name: name.into(), ..Default::default() }).collect()));
+    app.set_chat_index(1);
+    app.set_chat_name("B".into());
+    app.set_chat_key("peer-b".into());
+    let opened = Rc::new(Cell::new(-1));
+    let selected = opened.clone();
+    app.on_open_chat(move |i| selected.set(i));
+    let weak = app.as_weak();
+    app.on_chat_closed(move || {
+        if let Some(app) = weak.upgrade() {
+            app.set_chat_index(-1);
+            app.set_chat_key("".into());
+        }
+    });
+    screen.paint(1040);
+    assert!(button(&app, "Contact list · G").is_err());
+    element(&app, "Dashboard::flow-picker")?.invoke_accessible_default_action();
+    screen.paint(1040);
+    assert_eq!(opened.get(), -1);
+    button(&app, "Contact list · B")?.invoke_accessible_default_action();
+    screen.paint(1040);
+    assert_eq!(opened.get(), -1, "re-selecting the current chat keeps its editor");
+    element(&app, "Dashboard::flow-picker")?.invoke_accessible_default_action();
+    screen.paint(1040);
+    let pos = button(&app, "Contact list · B")?.absolute_position();
+    app.window().dispatch_event(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(pos.x + 12., pos.y + 12.),
+        delta_x: 0., delta_y: -600.,
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while button(&app, "Contact list · G").is_err() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(16));
+        screen.paint(1040);
+    }
+    button(&app, "Contact list · G")?.invoke_accessible_default_action();
+    assert_eq!(opened.get(), 6, "a contact beyond the first five is selectable");
+    app.set_chat_index(6);
+    app.set_chat_name("G".into());
+    app.set_chat_key("peer-g".into());
+    screen.paint(1040);
+    assert!(button(&app, "Contact list · G").is_err());
+    button(&app, "Collapse G")?.invoke_accessible_default_action();
+    screen.paint(1040);
+    assert_eq!(app.get_chat_index(), -1);
+    assert!(element(&app, "Dashboard::flow-picker").is_err());
+    button(&app, "B")?.invoke_accessible_default_action();
+    assert_eq!(opened.get(), 1);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn flow_receive_switches_methods_and_opens_a_contact_request() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::flow_receive_switches_methods_and_opens_a_contact_request")? {
         return Ok(());
@@ -2147,6 +2330,16 @@ fn instrument_receive_shows_one_of_three_at_a_time() -> Result<(), Box<dyn std::
         button(&app, "Slatepack")?.invoke_accessible_default_action();
         screen.paint(width);
         button(&app, "Make an invoice")?;
+        // A phone opens a conversation on page 4, away from the dashboard.
+        app.set_sheet(0);
+        app.set_page(4);
+        app.set_chat_name("Anna".into());
+        app.global::<crate::ui::InvoiceFor>().set_by_chat(true);
+        screen.paint(width);
+        button(&app, "Ask for GRIN")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(app.get_sheet(), 4);
+        button(&app, "Send the request")?;
         app.hide()?;
     }
     Ok(())
@@ -2694,6 +2887,107 @@ fn center_owns_keyboard_until_escape() -> Result<(), Box<dyn std::error::Error>>
 }
 
 #[test]
+fn balance_eye_keeps_the_wallet_usable_and_the_header_fits() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::balance_eye_keeps_the_wallet_usable_and_the_header_fits")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for (width, flow) in [(360, false), (760, true), (1120, true), (1280, false)] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        let theme = app.global::<crate::ui::Theme>();
+        theme.set_name(crate::ui::ThemeName::Instrument);
+        theme.set_flow(flow);
+        app.set_active_problems(12);
+        app.set_network("MAINNET".into());
+        app.set_wallet_name("Wallet with a very long name to exercise compact headers".into());
+        app.set_verified_chip("Waiting for the public nodes".into());
+        app.set_balance("1234.5678901".into());
+        screen.paint(width);
+        if width == 360 {
+            let lock = button(&app, "Lock the wallet")?;
+            assert!(lock.absolute_position().x + lock.size().width <= f32::from(width),
+                "the long sync status must leave room for locking");
+        }
+        if flow {
+            app.set_all_ops(crate::model(["+0.01", "+12.23456789", "+0.000000001"].into_iter()
+                .map(|value| crate::ui::OpLine {
+                    who: "Анна".into(),
+                    sub: "Получено · в блоке".into(),
+                    incoming: true,
+                    ..Default::default()
+                }.with_feed_amount(value.into())).collect()));
+            screen.paint(width);
+            let positions: Vec<_> = ElementHandle::find_by_element_id(&app, "FeedRow::feed-value")
+                .map(|row| row.absolute_position().x).collect();
+            assert_eq!(positions.len(), 3);
+            for x in &positions {
+                assert!((x - positions.first().checked()?).abs() <= 1., "decimal columns at {width}px: {positions:?}");
+            }
+            let mut previous = 0.;
+            for id in ["Dashboard::flow-send", "Dashboard::flow-receive", "Dashboard::flow-card"] {
+                let action = element(&app, id)?;
+                let left = action.absolute_position().x;
+                let right = left + action.size().width;
+                let chat = if width < 1100 { 300. } else { 420. };
+                assert!(left >= previous && right <= f32::from(width) - chat, "{id} at {left}..{right} on {width}px");
+                previous = right;
+            }
+            let mut previous = 0.;
+            for label in ["Network center", "Waiting for the public nodes", "Hide personal data", "Lock"] {
+                let action = button(&app, label)?;
+                let left = action.absolute_position().x;
+                let right = left + action.size().width;
+                assert!(left >= previous && right <= f32::from(width),
+                    "{label} at {left}..{right} conflicts with previous end {previous} or width {width}");
+                previous = right;
+            }
+        }
+        let money = app.global::<crate::ui::Money>();
+        button(&app, "Hide balance")?.invoke_accessible_default_action();
+        app.set_balance("0.125".into());
+        screen.paint(width);
+        assert!(money.get_concealed() && !app.get_private_screen());
+        assert_eq!(app.get_balance().as_str(), "0.125");
+        assert_eq!(money.invoke_display(app.get_balance()).as_str(), "••••••");
+        button(&app, "Show balance")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert!(!money.get_concealed());
+        assert_eq!(money.invoke_display(app.get_balance()).as_str(), "0.125");
+        if let Some(dir) = std::env::var_os("GRIN_HEADER_IMAGES") {
+            crate::set_language(&app, "ru");
+            theme.set_tint(crate::ui::Tint::Aurora);
+            screen.window.set_size(PhysicalSize::new(u32::from(width), 840));
+            app.set_wallet_name("Основа (1)".into());
+            app.set_tor_on(true);
+            app.global::<crate::ui::Lamps>().set_tor_tone(1);
+            app.set_verified_good(true);
+            app.set_balance("1234.5678901".into());
+            let market = app.global::<crate::ui::Marketplace>();
+            market.set_board_available(true);
+            market.set_board_enabled(true);
+            market.set_board_phase("ready".into());
+            market.set_board_route("tor".into());
+            market.set_feed_state("ready".into());
+            market.set_exchange_available(true);
+            market.set_exchange_enabled(true);
+            market.set_exchange_ready(true);
+            market.set_exchange_route("tor".into());
+            app.set_verified_chip("Синхронизировано за 15 с".into());
+            screen.paint(width);
+            crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(format!("wallet-{width}.bmp")))?;
+        }
+        if flow {
+            let logo = button(&app, "GrinSight")?;
+            for _ in 0..3 { logo.invoke_accessible_default_action(); }
+            assert!(app.global::<crate::ui::BearMark>().get_classic());
+        }
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
 fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::privacy_keeps_the_wallet_open_and_paints_no_personal_data")? {
         return Ok(());
@@ -2769,13 +3063,7 @@ fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box
     Ok(())
 }
 
-pub(crate) const PALETTES: [(crate::ui::Tint, &str, &str); 5] = [
-    (crate::ui::Tint::Honey, "honey", "Мёд"),
-    (crate::ui::Tint::Mono, "mono", "Ч/Б"),
-    (crate::ui::Tint::Cyan, "cyan", "Бирюза"),
-    (crate::ui::Tint::Emerald, "emerald", "Изумруд"),
-    (crate::ui::Tint::Aurora, "aurora", "Сияние"),
-];
+pub(crate) use crate::language::PALETTES;
 
 #[test]
 fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error>> {

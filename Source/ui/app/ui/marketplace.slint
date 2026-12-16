@@ -1,4 +1,5 @@
 import { Theme, Device, Find, Settings } from "theme.slint";
+import { ConnectionCheck } from "connection-state.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Ask, Btn, BtnKind, Card, Icon, Choice, CountBadge, FilterChip, FilterChips, Icons, IconBtn, Segment, Segmented, ToggleChip } from "parts.slint";
 import { Field, Sheet, TextBox } from "flows.slint";
@@ -14,6 +15,10 @@ export struct Listing {
     search: string,
     own: bool,
     archived: bool,
+    publication-pending: bool,
+    publication-working: bool,
+    retryable-publication: bool,
+    expired: bool,
     sold: bool,
     notifications: bool,
     external: bool,
@@ -121,10 +126,11 @@ export global Marketplace {
     // 0.5.3B: what the last publication was ("people" my contact, else a listing), and sending it again
     in-out property <string> publish-kind;
     in-out property <string> retry-text;
-    out property <bool> edit-result: root.publish-kind == "withdraw" || root.publish-kind == "extend";
+    out property <bool> edit-result: root.publish-kind == "withdraw" || root.publish-kind == "extend" || root.publish-kind == "retry";
     out property <string> accepted-text: root.publish-kind == "withdraw" ? @tr("Listing withdrawn")
         : root.publish-kind == "extend" ? @tr("Listing extended") : @tr("Published: a relay confirmed it.");
     callback publish-again();
+    callback publish-again-direct();
     in-out property <bool> board-available;
     in-out property <bool> board-enabled;
     // 0.5.0: replies to listings not yet on screen, all listings together
@@ -201,8 +207,7 @@ export global Marketplace {
     out property <bool> board-shown: (root.modules-open && !root.apart-capable && root.modules-shown == 1)
         || (root.apart-open && !root.apart-exchange) || root.right == 1;
 
-    // The rail and Activity open the same panel. The panel owns the enable
-    // prompt, including when a service is installed but currently off.
+    // Navigation alone never turns on a service or changes its route.
     public function open-service(view: int) {
         root.modules-view = view;
         if view == 1 { root.people = false; root.tab = 1; }
@@ -228,15 +233,18 @@ export global Marketplace {
     in-out property <string> thread-draft;
     private property <string> confirm-listing;
     private property <string> confirm-thread;
+    in-out property <int> waiting-count;
+    in-out property <bool> waiting-full;
+    in-out property <string> next-request;
     in-out property <string> thread-title;
     in-out property <[string]> thread-choices;
     in-out property <[BoardMessage]> messages;
     in-out property <bool> thread-has-older;
     in-out property <bool> glaux-ready;
+    in-out property <string> glaux-route;
+    in-out property <string> glaux-format;
     in-out property <bool> glaux-available;
     in-out property <bool> glaux-confirm;
-    // 1 is board, 2 is exchange, 3 is independent direct consent.
-    in-out property <int> consent;
     in-out property <bool> exchange-available;
     in-out property <bool> exchange-enabled;
     in-out property <bool> exchange-ready;
@@ -325,6 +333,7 @@ export global Marketplace {
     // not take it: "deposit" or "withdrawal" waits and goes at the first chance;
     // "expired": the 2FA code grew too old while it waited
     in-out property <string> funding-pending;
+    in-out property <string> funding-draft-id;
     // 0.5.2: the owner chose to reach only the exchange directly, without Tor
     in-out property <bool> exchange-direct-only;
     // 0.5.2: the balances at the exchange that are not zero, for the small panel
@@ -332,6 +341,7 @@ export global Marketplace {
     // 0.5.2: the amount for a share of what can be moved (1 a deposit, 2 a
     // withdrawal); "" when the share is not one from 0 to 100
     callback funding-share(int, string) -> string;
+    callback funding-all(string) -> bool;
     in-out property <bool> can-order;
     in-out property <string> minimum-deposit;
     in-out property <string> withdraw-fee;
@@ -348,6 +358,17 @@ export global Marketplace {
     in-out property <[ExchangeLine]> exchange-review;
 
     callback configure(string, bool);
+    // Bind the advertised route to this click, including in the detached window.
+    out property <bool> board-enable-direct: !ConnectionCheck.pending && ConnectionCheck.board-wants-direct;
+    out property <bool> exchange-enable-direct: !ConnectionCheck.pending && ConnectionCheck.exchange-wants-direct;
+    out property <bool> board-direct-selected: ConnectionCheck.board-wants-direct || (!ConnectionCheck.board-forced-tor && root.board-direct-only);
+    out property <bool> exchange-direct-selected: ConnectionCheck.exchange-wants-direct || (!ConnectionCheck.exchange-forced-tor && root.exchange-direct-only);
+    public function set-board(on: bool) {
+        root.configure(on && root.board-enable-direct ? "board-enable-direct" : "board", on);
+    }
+    public function set-exchange(on: bool) {
+        root.configure(on && root.exchange-enable-direct ? "exchange-enable-direct" : "exchange", on);
+    }
     callback reload-board();
     // 0.5.3: read the listings from the relays now, not at the next poll
     callback ask-relays();
@@ -365,6 +386,8 @@ export global Marketplace {
     pure callback add-tag(string, string) -> string;
     pure callback remove-tag(string, string) -> string;
     pure callback char-count(string) -> int;
+    pure callback reply-fits(string) -> bool;
+    pure callback reply-size(string) -> string;
     pure callback body-limit(string) -> int;
     callback board-action(string, string, bool);
     // 0.5.2B: new names of linked people, and the answer to one
@@ -373,6 +396,7 @@ export global Marketplace {
     // 0.5.2B: the sealed copy of the contact book on Nostr
     in-out property <bool> backup-on;
     in-out property <bool> backup-available;
+    in-out property <bool> backup-failed;
     in-out property <string> backup-note;
     in-out property <int> backup-found;
     callback backup(string, bool);
@@ -417,10 +441,7 @@ export global Marketplace {
     public function pick(tab: int) {
         if tab == 1 && root.people && root.others { root.reset-scope(false); }
         root.tab = tab;
-        if tab != 0 && root.board-available {
-            if !root.board-enabled { root.consent = 1; }
-            else { root.reload-board(); }
-        }
+        if tab != 0 && root.board-available && root.board-enabled { root.reload-board(); }
     }
 
     public pure function has(view: int) -> bool {
@@ -450,6 +471,9 @@ export global Marketplace {
         root.thread-listing = "";
         root.thread-id = "";
         root.thread-draft = "";
+        root.waiting-count = 0;
+        root.waiting-full = false;
+        root.next-request = "";
         root.thread-title = "";
         root.thread-choices = [];
         root.messages = [];
@@ -498,6 +522,7 @@ export global Marketplace {
         if code == "busy" { return @tr("An action is already in progress."); }
         if code == "board_direct_relays" { return @tr("No relays are configured for direct classifieds."); }
         if code == "board_private_reference" { return @tr("Remove your wallet address and messaging key. Share contact details with a private contact card."); }
+        if code == "board_reply_length" { return @tr("Reply is too long. Shorten the text."); }
         if code == "board_listings_full" { return @tr("The active listings limit has been reached."); }
         if code == "board_favorites_full" { return @tr("The saved listings limit has been reached."); }
         if code == "rejected" { return @tr("The exchange did not accept the order."); }
@@ -507,6 +532,24 @@ export global Marketplace {
         if code == "exchange_transport" { return @tr("The connection to OrkoSwap is not available."); }
         if code == "exchange_storage" || code == "board_storage" { return @tr("The module could not read its saved data."); }
         return @tr("The request could not be completed.");
+    }
+}
+
+export component BackupStatus inherits HorizontalLayout {
+    spacing: 8px;
+    Text {
+        text: @tr("A copy on Nostr") + " · " + (Marketplace.backup-failed ? @tr("Unavailable") : @tr("Checking…"));
+        accessible-role: text; accessible-label: self.text;
+        color: Marketplace.backup-failed ? Theme.warn : Theme.muted;
+        font-size: 13px;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+    }
+    if Marketplace.backup-failed: Btn {
+        size: S;
+        text: @tr("Try again");
+        clicked => { Marketplace.backup("status", false); }
     }
 }
 
@@ -548,24 +591,18 @@ export component ModuleSettings inherits VerticalLayout {
     Rectangle { height: 1px; background: Theme.line; }
     MarketHeading { text: @tr("Modules"); }
     if Marketplace.board-available: ModuleSwitch {
-        title: @tr("Classifieds");
+        title: @tr("Classifieds") + (!Marketplace.board-enabled && Marketplace.board-enable-direct ? " · Direct" : "");
         help: @tr("Listings and replies use their own keys. You decide when to share your contact details.");
         on: Marketplace.board-enabled;
         enabled: !Marketplace.board-busy;
-        switch => {
-            if Marketplace.board-enabled { Marketplace.configure("board", false); }
-            else { Marketplace.consent = 1; }
-        }
+        switch => { Marketplace.set-board(!Marketplace.board-enabled); }
     }
     if Marketplace.exchange-available: ModuleSwitch {
-        title: @tr("Exchange via an exchange service");
-        help: @tr("OrkoSwap is a separate service. It uses Tor and holds funds during the deal.");
+        title: @tr("Exchange via an exchange service") + (!Marketplace.exchange-enabled && Marketplace.exchange-enable-direct ? " · Direct" : "");
+        help: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap.");
         on: Marketplace.exchange-enabled;
         enabled: !Marketplace.exchange-busy;
-        switch => {
-            if Marketplace.exchange-enabled { Marketplace.configure("exchange", false); }
-            else { Marketplace.consent = 2; }
-        }
+        switch => { Marketplace.set-exchange(!Marketplace.exchange-enabled); }
     }
     if Marketplace.board-error != "" && Marketplace.tab == 0: MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
     if Marketplace.exchange-error != "" && !Marketplace.exchange-open: MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
@@ -728,9 +765,13 @@ component MyListingRow inherits Rectangle {
                 horizontal-stretch: 1;
                 MarketText {
                     text: root.listing.archived ? @tr("Archived")
+                        : root.listing.publication-working ? @tr("Sending…")
                         : root.listing.own && root.listing.sold ? @tr("Removal is not confirmed by a relay.")
+                        : root.listing.expired ? @tr("Expired")
+                        : root.listing.publication-pending ? @tr("Publication unconfirmed")
                         : root.listing.own ? @tr("Active") : @tr("Saved");
-                    color: root.listing.own && root.listing.sold && !root.listing.archived ? Theme.warn
+                    color: root.listing.publication-working ? Theme.accent
+                        : root.listing.own && (root.listing.sold || root.listing.publication-pending || root.listing.expired) && !root.listing.archived ? Theme.warn
                         : root.listing.own && !root.listing.archived ? Theme.state-ok : Theme.muted;
                     font-size: 13px;
                 }
@@ -741,8 +782,9 @@ component MyListingRow inherits Rectangle {
                 size: S;                clicked => { Marketplace.thread-open(root.listing.id, root.listing.title); }
             }
             if root.listing.own && !root.listing.archived: Btn {
-                text: @tr("Extend"); size: S;                enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
-                clicked => { Marketplace.confirm-board("extend", root.listing.id); }
+                text: root.listing.retryable-publication ? @tr("Send again") : @tr("Extend");
+                size: S; enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
+                clicked => { Marketplace.confirm-board(root.listing.retryable-publication ? "retry" : "extend", root.listing.id); }
             }
             if root.listing.own && !root.listing.archived: Btn {
                 text: @tr("Withdraw"); size: S; kind: BtnKind.danger; danger-quiet: true;                enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
@@ -854,7 +896,12 @@ component ListingCard inherits Rectangle {
             }
         }
         if root.listing.archived || (!root.listing.own && root.listing.sold): MarketText { text: @tr("Archived"); color: Theme.muted; font-size: 13px; }
-        if root.listing.own && root.listing.sold && !root.listing.archived: MarketText {
+        if root.listing.publication-working: MarketText { text: @tr("Sending…"); color: Theme.accent; }
+        if root.listing.own && !root.listing.publication-working && !root.listing.sold && (root.listing.expired || root.listing.publication-pending): MarketText {
+            text: root.listing.expired ? @tr("Expired") : @tr("Publication unconfirmed");
+            color: Theme.warn;
+        }
+        if root.listing.own && root.listing.sold && !root.listing.archived && !root.listing.publication-working: MarketText {
             text: @tr("Removal is not confirmed by a relay.");
             color: Theme.warn;
             font-size: 13px;
@@ -892,9 +939,9 @@ component ListingCard inherits Rectangle {
             HorizontalLayout {
                 spacing: 6px;
                 Btn {
-                    text: @tr("Extend for 30 days");
+                    text: root.listing.retryable-publication ? @tr("Send again") : @tr("Extend for 30 days");
                     enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
-                    clicked => { Marketplace.confirm-board("extend", root.listing.id); }
+                    clicked => { Marketplace.confirm-board(root.listing.retryable-publication ? "retry" : "extend", root.listing.id); }
                 }
                 Btn {
                     text: @tr("Withdraw");
@@ -1255,10 +1302,11 @@ export component BoardPanel inherits Card {
                             alignment: start;
                             padding-top: 4px;
                             Btn {
-                                text: @tr("Enable classifieds");
+                                wrap-label: true;
+                                text: @tr("Enable classifieds") + (Marketplace.board-enable-direct ? " · Direct" : "");
                                 kind: BtnKind.primary;
                                 enabled: !Marketplace.board-busy;
-                                clicked => { Marketplace.consent = 1; }
+                                clicked => { Marketplace.set-board(true); }
                             }
                         }
                     }
@@ -1278,16 +1326,21 @@ export component BoardPanel inherits Card {
             MarketText { row: 0; col: 0; text: @tr("Without Tor, the relay sees your device's address."); color: Theme.warn; horizontal-stretch: 1; vertical-alignment: center; }
             Btn {
                 row: Device.phone ? 1 : 0; col: Device.phone ? 0 : 1;
-                text: Marketplace.direct-allowed ? @tr("Turn off direct classifieds") : @tr("Allow direct classifieds");
+                text: !Marketplace.direct-allowed ? @tr("Allow direct classifieds")
+                    : ConnectionCheck.uses-tor ? @tr("Back to Tor") : @tr("Turn off direct classifieds");
                 size: S;
                 horizontal-stretch: 0;
                 enabled: !Marketplace.board-busy;
                 clicked => {
-                    if Marketplace.direct-allowed { Marketplace.configure("direct", false); }
-                    else { Marketplace.consent = 3; }
+                    if ConnectionCheck.uses-tor && Marketplace.direct-allowed {
+                        ConnectionCheck.set-module-route(5, false);
+                    } else {
+                        Marketplace.configure("direct", !Marketplace.direct-allowed);
+                    }
                 }
             }
         }
+        if ConnectionCheck.failed("board_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
         if Marketplace.board-error != "": MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
         if Marketplace.publish-state == "working": HorizontalLayout {
             spacing: 8px;
@@ -1346,56 +1399,6 @@ export component BoardPanel inherits Card {
             mine-in-scroll := BoardMine { x: 0px; y: 0px; width: mine-scroll.visible-width; height: self.preferred-height; }
         }
         if Marketplace.board-enabled && root.personal && !root.scrolls: BoardMine { }
-    }
-}
-
-export component ModuleConsent inherits Sheet {
-    private property <int> which: Marketplace.consent;
-    title: root.which == 1 ? @tr("Enable classifieds")
-        : root.which == 2 ? @tr("Enable exchange via OrkoSwap")
-        : root.which == 4 ? @tr("Reach the exchange without Tor")
-        : root.which == 5 ? @tr("Direct connection to the exchange") : @tr("Allow direct classifieds");
-    close => { Marketplace.consent = 0; }
-    if root.which == 1: VerticalLayout {
-        spacing: 8px;
-        MarketText { text: @tr("We don't check listings or people."); }
-        MarketText { text: @tr("The board holds no money and takes no part in the deal."); }
-        MarketText { text: @tr("Without Tor, the relay sees your device's address."); color: Theme.warn; }
-    }
-    if root.which == 2: VerticalLayout {
-        spacing: 8px;
-        MarketText { text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap."); }
-        MarketText { text: @tr("We have not confirmed an independent audit of OrkoSwap."); }
-        MarketText { text: @tr("We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."); color: Theme.warn; }
-    }
-    if root.which == 3 || root.which == 6: MarketText {
-        text: @tr("Without Tor, the relay will see your device's address next to the listing and its replies.");
-        color: Theme.warn;
-    }
-    if root.which == 6: MarketText {
-        text: @tr("The board connects directly. Nostr contact backups wait for Tor.");
-        color: Theme.warn;
-    }
-    if root.which == 4: VerticalLayout {
-        spacing: 8px;
-        MarketText { text: @tr("The wallet works without Tor now, so the exchange asks for this separately."); }
-        MarketText { text: @tr("Without Tor, OrkoSwap and your internet provider see your device's address."); color: Theme.warn; }
-    }
-    if root.which == 5: VerticalLayout {
-        spacing: 8px;
-        MarketText { text: @tr("Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."); }
-        MarketText { text: @tr("Without Tor, OrkoSwap and your internet provider see your device's address."); color: Theme.warn; }
-        MarketText { text: @tr("You can go back to Tor at any time from the same place."); color: Theme.muted; }
-    }
-    // 0.5.3B: one press: read, and turned on or allowed
-    Btn {
-        text: root.which == 1 || root.which == 2 ? @tr("I have read this, enable") : @tr("I have read this, allow");
-        kind: BtnKind.primary;
-        clicked => {
-            Marketplace.configure(root.which == 1 ? "board" : root.which == 2 ? "exchange" : root.which == 4 ? "exchange-direct"
-                : root.which == 5 ? "exchange-direct-only" : root.which == 6 ? "board-direct-only" : "direct", true);
-            Marketplace.consent = 0;
-        }
     }
 }
 
@@ -1517,7 +1520,7 @@ export component BoardCompose inherits Sheet {
                     hint: "0";
                     input-label: @tr("Price in GRIN");
                     suffix: "GRIN";
-                    mono: true;
+                    plain: true;
                     input-height: 42px;
                     text <=> root.price;
                     horizontal-stretch: 1;
@@ -1621,22 +1624,25 @@ export component BoardActionConfirmation inherits Sheet {
 
 export component BoardThread inherits Sheet {
     title: Marketplace.thread-title;
+    private property <bool> can-reply: !Marketplace.board-busy && Marketplace.thread-id != ""
+        && Marketplace.reply-fits(Marketplace.thread-draft);
     card-width: 640px;
     in property <bool> reading;
     close => { Marketplace.close-thread(); }
+    if Marketplace.thread-id != "": Text { text: @tr("Name on the card") + " · " + Settings.card-name; color: Theme.muted; wrap: word-wrap; }
     // 0.5.2: what can be done with the person besides writing: at the top
     if Marketplace.thread-id != "": HorizontalLayout {
         spacing: 6px;
         alignment: start;
         Btn {
-            text: @tr("Add to contacts");
+            text: @tr("Send my card");
             size: S;
             leading-icon: Icons.person;
-            enabled: !Marketplace.board-busy;
-            clicked => { Marketplace.send-private("contact_card", ""); }
+            enabled: !Marketplace.board-busy && Settings.card-name != "";
+            clicked => { Marketplace.send-private("contact_card", Settings.card-name); }
         }
         if Marketplace.glaux-available: Btn {
-            text: @tr("Offer a direct GlauxMail channel");
+            text: @tr("Offer GlauxMail");
             size: S;
             enabled: !Marketplace.board-busy;
             clicked => {
@@ -1644,6 +1650,19 @@ export component BoardThread inherits Sheet {
                 else { Marketplace.glaux-settings(); }
             }
         }
+    }
+    if Marketplace.waiting-count > 0: Text {
+        text: (Settings.language == "ru" ? "Сообщений в очереди новых диалогов — " : "Messages waiting for a new conversation — ") + Marketplace.waiting-count;
+        color: Theme.text; wrap: word-wrap;
+    }
+    if Marketplace.waiting-full: Text {
+        text: Settings.language == "ru" ? "Очередь была заполнена. Часть ответов могла не сохраниться." : "The queue filled up. Some replies may not have been saved.";
+        color: Theme.warn; wrap: word-wrap;
+    }
+    if Marketplace.next-request != "": Btn {
+        text: Settings.language == "ru" ? "Открыть следующий диалог" : "Open next conversation";
+        enabled: !Marketplace.board-busy && Marketplace.thread-draft == "";
+        clicked => { Marketplace.thread-action("admit_thread", Marketplace.next-request, false); }
     }
     if Marketplace.thread-choices.length > 1: FilterChips {
         for option[index] in Marketplace.thread-choices: FilterChip {
@@ -1680,11 +1699,11 @@ export component BoardThread inherits Sheet {
                 padding: 10px;
                 spacing: 4px;
                 if entry.kind != "text": MarketText {
-                    text: entry.kind == "contact_card" ? @tr("Contact card") : @tr("Contact offers a direct channel");
+                    text: entry.kind == "contact_card" ? @tr("Contact card") : entry.incoming ? @tr("Contact offers GlauxMail") : @tr("You offered GlauxMail");
                     font-weight: 700;
                     font-size: 13px;
                 }
-                if entry.text != "": MarketText { text: entry.text; }
+                if entry.text != "": MarketText { text: entry.text; wrap: entry.kind == "glaux_offer" ? char-wrap : word-wrap; }
                 if entry.delivery != "": MarketText {
                     text: entry.delivery;
                     color: Theme.muted;
@@ -1715,6 +1734,18 @@ export component BoardThread inherits Sheet {
         }
     }
     if Marketplace.board-error != "": MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
+    if Marketplace.board-phase == "ready" && Marketplace.thread-draft != "": VerticalLayout {
+        MarketText {
+            text: Marketplace.reply-size(Marketplace.thread-draft);
+            color: Theme.muted;
+            font-size: 12px;
+            horizontal-alignment: right;
+        }
+        if !Marketplace.reply-fits(Marketplace.thread-draft) && Marketplace.board-error != "board_reply_length": MarketText {
+            text: Marketplace.error-text("board_reply_length");
+            color: Theme.warn;
+        }
+    }
     if Marketplace.board-phase == "ready": HorizontalLayout {
         spacing: 6px;
         Field {
@@ -1725,7 +1756,7 @@ export component BoardThread inherits Sheet {
             text <=> Marketplace.thread-draft;
             filter-edit(value) => { Marketplace.edit-reply(value); return value; }
             accepted => {
-                if !Marketplace.board-busy && Marketplace.thread-id != "" && Marketplace.thread-draft != "" {
+                if root.can-reply {
                     Marketplace.send-private("reply", Marketplace.thread-draft);
                 }
             }
@@ -1735,7 +1766,7 @@ export component BoardThread inherits Sheet {
             Btn {
                 text: @tr("Send reply");
                 kind: BtnKind.primary;
-                enabled: !Marketplace.board-busy && Marketplace.thread-id != "" && Marketplace.thread-draft != "";
+                enabled: root.can-reply;
                 clicked => { Marketplace.send-private("reply", Marketplace.thread-draft); }
             }
         }
@@ -1743,12 +1774,16 @@ export component BoardThread inherits Sheet {
 }
 
 export component GlauxOfferConfirmation inherits Sheet {
-    title: @tr("Offer a direct GlauxMail channel");
+    title: @tr("Offer GlauxMail");
     close => { Marketplace.glaux-confirm = false; }
+    if Marketplace.glaux-format != "": MarketText { text: @tr("Send invitation") + " · " + Marketplace.glaux-format; }
     MarketText {
-        text: @tr("The other person will see your computer's IP address and port. Valid for 1 day.");
-        color: Theme.warn;
+        text: Marketplace.glaux-route == "i2p" ? "I2P · " + @tr("1 day")
+            : Marketplace.glaux-route == "auto" ? @tr("Direct fallback can reveal your IP. Invitations can include your IP even when I2P is ready.") + " · " + @tr("1 day")
+            : @tr("The other person will see your computer's IP address and port. Valid for 1 day.");
+        color: Marketplace.glaux-route == "i2p" ? Theme.muted : Theme.warn;
     }
+    MarketText { text: @tr("An expired invitation will be replaced with a new one."); color: Theme.muted; }
     Btn {
         text: @tr("Send invitation");
         kind: BtnKind.primary;
@@ -1784,7 +1819,7 @@ export component PeopleOffer inherits Sheet {
                     Marketplace.compose-kind = "people";
                     Marketplace.compose = true;
                 } else {
-                    // the board is off: its consent first, then the address book
+                    // Opening the panel does not enable the board or publish a listing.
                     Marketplace.pick(1);
                 }
             }

@@ -40,6 +40,7 @@ enum BodyFile {
 struct Staged {
     receipt: BodyReceipt,
     body: BodyFile,
+    checked: Instant,
 }
 type Completed = (u64, Result<Staged, Rejected>);
 
@@ -59,7 +60,7 @@ fn check(job: Job, dir: &Path) -> Completed {
             Ok(file) => BodyFile::Stored(file),
             Err(_) => BodyFile::AwaitingStorage(job.bytes),
         };
-        Ok(Staged { receipt, body })
+        Ok(Staged { receipt, body, checked: Instant::now() })
     })();
     (height, result)
 }
@@ -156,9 +157,19 @@ impl Drop for Workers {
 
 struct Slot {
     from: SocketAddr,
+    sent: Instant,
     header: BlockHeader,
     size: usize,
     staged: Option<Staged>,
+    // A requested second answer may arrive while the first one is still
+    // being checked. Keep it inside the same byte and request budgets.
+    backup: Option<Reply>,
+}
+
+struct Reply {
+    from: SocketAddr,
+    sent: Instant,
+    job: Job,
 }
 
 pub(super) struct ReadyBody {
@@ -213,7 +224,9 @@ impl BodyQueue {
                 self.schedule.withdraw(|pending| pending == height);
                 return false;
             }
-            self.schedule.pending(*height)
+            // A timeout still names a particular branch until retried or
+            // evicted. A reorg must not carry the old failure to a new hash.
+            self.schedule.pending(*height) || self.schedule.retrying(*height)
         });
     }
 
@@ -226,7 +239,9 @@ impl BodyQueue {
         if self.storage_trouble || self.write_stalled {
             return Vec::new();
         }
-        self.schedule.expire(now)
+        // The earlier answer might still be waiting for CPU, disk or
+        // a previous height. Release a late loser's quota without blame.
+        self.schedule.expire_except(now, crate::schedule::SEGMENT_TIMEOUT, |height| self.slots.contains_key(height))
     }
     pub(crate) fn forget(&mut self, who: SocketAddr) {
         self.schedule.forget(who)
@@ -237,11 +252,42 @@ impl BodyQueue {
     pub(crate) fn in_flight(&self) -> usize {
         self.schedule.out()
     }
+    pub(crate) fn renew_deadlines(&mut self, now: Instant) {
+        self.schedule.restart_waits(now);
+    }
+
+    pub(crate) fn take_recovery(&mut self) -> Option<&'static str> {
+        self.schedule.take_recovery()
+    }
 
     fn remove(&mut self, height: u64) -> Option<Slot> {
         let slot = self.slots.remove(&height)?;
         self.bytes = self.bytes.saturating_sub(slot.size);
+        if let Some(backup) = &slot.backup {
+            self.bytes = self.bytes.saturating_sub(backup.job.bytes.len());
+        }
         Some(slot)
+    }
+
+    // Only credit a body once the state under its verified header agrees.
+    // The worker's timestamp excludes waiting behind an earlier height.
+    pub(super) fn applied(&mut self, height: u64) {
+        if let Some(slot) = self.remove(height) {
+            if let Some(staged) = slot.staged {
+                self.schedule.verified(slot.from, height, slot.sent, slot.size, staged.checked);
+            }
+        }
+    }
+
+    pub(super) fn rejected(&mut self, height: u64) -> Option<SocketAddr> {
+        let slot = self.remove(height)?;
+        self.schedule.invalid(slot.from, height, Instant::now());
+        if let Some(backup) = slot.backup {
+            // The previous reservation was released above. Reuse the same
+            // verification path without sending another network request.
+            self.submit(backup);
+        }
+        Some(slot.from)
     }
 
     pub(super) fn finish(&mut self, height: u64) {
@@ -343,41 +389,58 @@ impl BodyQueue {
                 return Got::Unasked;
             }
             if fly_chain_headers::hash_bytes(&block.header) != *expected {
-                return if self.schedule.stray(from) { Got::Pushy } else { Got::Unasked };
+                return Got::Unasked;
             }
         }
-        if !self.schedule.answered(from, height) {
-            return if self.schedule.stray(from) { Got::Pushy } else { Got::Unasked };
+        if self.schedule.consume_duplicate(from, height) {
+            return Got::Unasked;
         }
-        if height <= at || self.slots.contains_key(&height) {
+        let Some(sent) = self.schedule.take_reply(from, height) else {
+            return if self.schedule.stray(from) { Got::Pushy } else { Got::Unasked };
+        };
+        if height <= at {
             return Got::Unasked;
         }
         let Some(header) = verified(chain, height) else {
             return Got::Unasked;
         };
         if block.header != header {
+            self.schedule.invalid(from, height, Instant::now());
             return Got::Invalid(from);
         }
         let Some(previous) = height.checked_sub(1).and_then(|h| verified(chain, h)) else {
             return Got::Unasked;
         };
         let Ok(bytes) = ser::ser_vec(&block, ProtocolVersion::local()) else {
+            self.schedule.invalid(from, height, Instant::now());
             return Got::Invalid(from);
         };
         let size = bytes.len();
-        if u64::try_from(self.slots.len()).unwrap_or(u64::MAX) >= super::MAX_WINDOW
+        if (!self.slots.contains_key(&height) && u64::try_from(self.slots.len()).unwrap_or(u64::MAX) >= super::MAX_WINDOW)
             || !fits(self.bytes, size, height == at.saturating_add(1))
         {
             return Got::Unasked;
         }
+        let reply = Reply { from, sent, job: Job { header, previous, bytes } };
+        if let Some(slot) = self.slots.get_mut(&height) {
+            if slot.header != reply.job.header || slot.backup.is_some() || slot.from == from {
+                return Got::Unasked;
+            }
+            self.bytes = self.bytes.saturating_add(size);
+            slot.backup = Some(reply);
+            return Got::Taken;
+        }
+        self.submit(reply)
+    }
+
+    fn submit(&mut self, reply: Reply) -> Got {
+        let Reply { from, sent, job } = reply;
+        let size = job.bytes.len();
+        let header = job.header.clone();
+        let height = header.height;
         if self.workers.is_none() {
             self.workers = Workers::start(self.dir.clone(), self.net, self.wake.clone());
         }
-        let job = Job {
-            header: header.clone(),
-            previous,
-            bytes,
-        };
         if !self
             .workers
             .as_ref()
@@ -391,9 +454,11 @@ impl BodyQueue {
             height,
             Slot {
                 from,
+                sent,
                 header,
                 size,
                 staged: None,
+                backup: None,
             },
         );
         Got::Taken
@@ -416,8 +481,8 @@ impl BodyQueue {
                 None
             }
             Err(why) => {
-                let slot = self.remove(height)?;
-                Some((slot.from, height, why))
+                let from = self.rejected(height)?;
+                Some((from, height, why))
             }
         }
     }
@@ -443,7 +508,7 @@ impl BodyQueue {
     pub(super) fn next(&mut self, at: u64, read: impl Fn(u64) -> io::Result<Option<BlockHeader>>) -> io::Result<Option<ReadyBody>> {
         let Some(height) = at.checked_add(1) else { return Ok(None) };
         let Some(slot) = self.slots.get_mut(&height) else { return Ok(None) };
-        let Some(Staged { body: BodyFile::Stored(file), receipt }) = slot.staged.as_mut() else { return Ok(None) };
+        let Some(Staged { body: BodyFile::Stored(file), receipt, .. }) = slot.staged.as_mut() else { return Ok(None) };
         let Some(header) = read(height)?.filter(|header| *header == slot.header) else {
             self.remove(height);
             return Ok(None);
@@ -482,7 +547,7 @@ mod tests {
         assert!(inbox.try_recv().is_err());
         wake.queued.store(false, Ordering::Release);
         for _ in 0..2 {
-            assert!(events.try_send(Event::Heard { kernels: Vec::new() }).is_ok());
+            assert!(events.try_send(Event::Heard { kernels: Vec::new(), source: None, received: std::time::Instant::now() }).is_ok());
         }
         wake.notify();
         assert!(!wake.queued.load(Ordering::Acquire));
@@ -533,6 +598,55 @@ mod tests {
                 Net::Test => assert!(result.is_ok()),
                 Net::Automated => return Err("unexpected fixture network".into()),
             }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_second_body_survives_an_invalid_first_answer_within_the_original_budget() -> Result<(), String> {
+        use crate::follow::Follow;
+        use fly_chain_headers::testkit::TestChain;
+        use fly_chain_state::testkit::{Source, Temp};
+        use std::time::Duration;
+
+        let source = Source::thin(40);
+        let dir = Temp::new("body-race");
+        let headers = source.headers();
+        let record = TestChain::from_headers(headers.clone()).record(14);
+        let (mut chain, _) = HeaderChain::open(&dir.0, Net::Automated, &record).map_err(|e| format!("{e:?}"))?;
+        chain.offer(headers.get(15..).ok_or("headers")?, 2_000_000_000).map_err(|e| format!("{e:?}"))?;
+        let mut follow = Follow::open(&dir.0, source.collect(), &chain).map_err(|e| format!("{e:?}"))?;
+        let (a, b) = (SocketAddr::from(([127, 0, 0, 1], 1)), SocketAddr::from(([127, 0, 0, 1], 2)));
+        for (height, corrupt) in [(21u64, true), (22, false)] {
+            let block = source.blocks.get(usize::try_from(height).map_err(|e| e.to_string())?).ok_or("block")?;
+            let mut first = block.clone();
+            if corrupt {
+                let output = first.body.outputs.first_mut().ok_or("output")?;
+                *output.proof.proof.get_mut(30).ok_or("proof")? ^= 1;
+            }
+            let now = Instant::now().checked_add(Duration::from_secs(height.saturating_mul(2))).ok_or("clock")?;
+            let after = now.checked_add(Duration::from_secs(1)).ok_or("clock")?;
+            let at = follow.header().height;
+            let q = &mut follow.queue;
+            assert_eq!(q.plan(now, &chain, &[a], at, 1).len(), 1);
+            assert_eq!(q.plan(after, &chain, &[b], at, 1).len(), 1);
+            assert_eq!(q.receive(a, first, &chain, at), Got::Taken);
+            let one = q.bytes;
+            assert_eq!(q.receive(b, block.clone(), &chain, at), Got::Taken);
+            assert_eq!(q.bytes, one.saturating_mul(2));
+            assert!(q.bytes <= BUDGET);
+            if corrupt {
+                assert!(matches!(q.wait_for(height, &chain), Some((peer, _, Rejected::Body)) if peer == a));
+                assert_eq!(q.bytes, one);
+            }
+            assert!(q.wait_for(height, &chain).is_none());
+            assert_eq!(q.in_flight(), 0);
+            assert_eq!(follow.apply_ready(&chain), Got::Taken);
+            assert_eq!(follow.header().height, height);
+            assert_eq!(follow.queue.bytes, 0);
+            assert_eq!(follow.queue.take_recovery(), corrupt.then_some("invalid"));
+            assert_eq!(follow.apply_ready(&chain), Got::Taken);
+            assert_eq!(follow.header().height, height);
         }
         Ok(())
     }

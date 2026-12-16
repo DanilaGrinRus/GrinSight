@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/transparent" />
+    <!-- Use the full 72 dp viewport for launchers that request the circular icon. The splash screen keeps its own insets. -->
+    <foreground>
+        <inset android:insetLeft="16.67%" android:insetTop="16.67%"
+            android:insetRight="16.67%" android:insetBottom="16.67%">
+            <bitmap android:src="@drawable/grinsight_mark" android:gravity="fill" android:filter="true" />
+        </inset>
+    </foreground>
+</adaptive-icon>

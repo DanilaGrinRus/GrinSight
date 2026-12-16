@@ -2,14 +2,15 @@
 //!
 //! The program verifies every header itself, but it is shown only what
 //! its connections bring. Before it tells the wallet that the tip is the
-//! network's, it asks the operators of public nodes it knows by name
-//! (`fly-chain-tips`). This module decides when to ask and what follows
+//! network's, it checks independent time and exact header witnesses.
+//! Named Grin APIs are a reserve. This module decides when to ask and what follows
 //! from the answers; it touches no network itself - the node's thread
 //! starts the asking it is told to start and hands the news back.
 //!
 //! The tip is selected while all of this holds: the time is confirmed;
 //! no source's claim of more work stands unsettled; no connected node
-//! claims more; and either a quorum of the sources named exactly this
+//! claims more; and either three public peer groups agree on the exact
+//! durable tip with no warning signs, or a quorum of the sources named exactly this
 //! tip, or a quorum named a block this tip is built on and no sign of
 //! trouble is up. Whatever is missing is said in words.
 //!
@@ -112,6 +113,9 @@ pub struct Setup {
     pub own_refused: usize,
 }
 
+#[cfg(test)]
+pub(crate) static ISOLATED_NO_API: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 impl Setup {
     /// The setup for `net`: the built-in list of a real network; for the
     /// network of automated tests, what a test left in the data directory.
@@ -125,6 +129,13 @@ impl Setup {
     }
 
     fn with_own_nodes(net: fly_chain_headers::Net, data_dir: &Path, posting: bool) -> Setup {
+        #[cfg(test)]
+        let isolated = ISOLATED_NO_API.load(std::sync::atomic::Ordering::Acquire);
+        #[cfg(not(test))]
+        let isolated = false;
+        if isolated || cfg!(feature = "lab-no-grin-api") {
+            return Setup {sources: Vec::new(), asker: None, least_groups: usize::MAX, own: 0, own_refused: 0};
+        }
         let mut setup = Setup::listed(net, data_dir);
         let (mut own, refused) = own_nodes(data_dir);
         let same = |a: &Source, b: &Source| a.host == b.host && a.port == b.port;
@@ -169,6 +180,10 @@ impl Setup {
                 let asker = std::fs::read(data_dir.join(TEST_ROOTS_FILE))
                     .ok()
                     .and_then(|pem| Asker::trusting_pem(&pem));
+                // Point creation also uses this setup, outside the normal
+                // sync route. Its automated operators are loopback fixtures.
+                #[cfg(feature = "test-net")]
+                let asker = asker.map(|a| crate::net::Route::Loopback.asker(a));
                 Setup {
                     sources,
                     asker,
@@ -224,25 +239,22 @@ impl History {
         }
         let deep = u64::try_from(HISTORY).unwrap_or(u64::MAX).saturating_sub(1);
         let lowest = tip.saturating_sub(deep).max(floor);
-        let mut next = match self.blocks.back() {
-            Some(last) if last.said.height >= lowest => last.said.height.saturating_add(1),
-            _ => {
-                self.blocks.clear();
-                lowest
-            }
+        // The anchor can advance even if the tip stays unchanged.
+        while self.blocks.front().is_some_and(|b| b.said.height < lowest) {
+            self.blocks.pop_front();
+        }
+        let next = match self.blocks.back() {
+            Some(last) if last.said.height == tip => return,
+            Some(last) => last.said.height.saturating_add(1),
+            None => lowest,
         };
-        while next <= tip {
-            let Some(block) = block_at(next) else {
+        for height in next..=tip {
+            let Some(block) = block_at(height).filter(|block| block.said.height == height) else {
                 // a hole in what could be read: nothing below it is of use
                 self.blocks.clear();
-                next = next.saturating_add(1);
                 continue;
             };
             self.blocks.push_back(block);
-            next = next.saturating_add(1);
-        }
-        while self.blocks.len() > HISTORY {
-            self.blocks.pop_front();
         }
     }
 
@@ -259,14 +271,6 @@ impl History {
     /// The blocks right below the tip, at most [`RECENT`].
     pub fn recent(&self) -> Vec<Said> {
         self.blocks.iter().rev().skip(1).take(RECENT).map(|block| block.said).collect()
-    }
-
-    fn times(&self) -> Vec<u64> {
-        self.blocks.iter().map(|block| block.time).collect()
-    }
-
-    fn work(&self) -> Vec<u64> {
-        self.blocks.iter().map(|block| block.said.total_difficulty).collect()
     }
 }
 
@@ -333,11 +337,29 @@ enum Why {
     Asking,
     NoQuorum(Verdict),
     NotAsked,
+    CheckingPeers,
+    Disputed,
+    FutureTip,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Witness {
+    Legacy,
+    Waiting,
+    Matched(Said),
+    Insufficient,
+    Conflict,
 }
 
 /// The state of the asking and of what it has established.
 pub struct Accept {
     setup: Setup,
+    pub(crate) witness: Witness,
+    pub(crate) tried_clock: bool,
+    pub(crate) peer_selected: bool,
+    pub(crate) independent_source: Option<&'static str>,
+    clock_conflict: bool,
+    waiting_since: Option<Instant>,
     memory: Result<Memory, Damaged>,
     pace: Pace,
     time: Option<Time>,
@@ -361,6 +383,12 @@ impl Accept {
     pub fn open(setup: Setup, data_dir: &Path) -> Accept {
         Accept {
             setup,
+            witness: Witness::Legacy,
+            tried_clock: false,
+            peer_selected: false,
+            independent_source: None,
+            clock_conflict: false,
+            waiting_since: None,
             memory: Memory::open(&data_dir.join(MEMORY_FILE)),
             pace: Pace::default(),
             time: None,
@@ -382,6 +410,11 @@ impl Accept {
     /// The tip, if it is selected.
     pub fn selected(&self) -> Option<Said> {
         self.selected
+    }
+
+    /// Diagnostics only. Selection may also carry forward from an ancestor.
+    pub(crate) fn selected_exactly(&self) -> bool {
+        self.selected.is_some() && self.selected == self.confirmed
     }
 
     /// Current survey generation; selection is unavailable with damaged memory.
@@ -412,10 +445,53 @@ impl Accept {
         self.signs
     }
 
+    pub(crate) fn api_enabled(&self) -> bool {
+        !self.setup.sources.is_empty() && self.setup.asker.is_some()
+    }
+
+    // A missing response can fall back to the API. A contradictory one
+    // cannot be repaired by switching to a more convenient source.
+    pub(crate) fn observe_clock(&mut self, stamps: &[Stamp], source: &'static str, now: Instant, wall: u64) -> bool {
+        let Ok(memory) = &mut self.memory else {return false};
+        match time::confirm_operators(stamps, now, wall, memory.floor_ms()) {
+            Ok(time) => {
+                let continuous = self.time.and_then(|old| old.at(now, wall));
+                let saved = if continuous.is_some() {
+                    memory.raise_floor(time.low_ms)
+                } else {
+                    memory.resume_clock(time.low_ms, time.high_ms, self.last_claim_low)
+                };
+                if let Err(damage) = saved {
+                    self.memory = Err(damage);
+                    self.selected = None;
+                    self.time = None;
+                    return false;
+                }
+                self.time = Some(time);
+                self.independent_source = Some(source);
+                self.pending_time = None;
+                self.time_trouble = None;
+                self.clock_conflict = false;
+                true
+            }
+            Err(Unconfirmed::TooFew) => false,
+            Err(trouble) => {
+                self.selected = None;
+                self.pending_time = None;
+                self.time = None;
+                self.independent_source = None;
+                self.time_trouble = Some(trouble);
+                self.clock_conflict = true;
+                false
+            }
+        }
+    }
+
     /// Takes in where the node stands. Returns an asking to start, if
     /// one is due.
     pub fn tend(&mut self, facts: &Facts) -> Option<Ask> {
-        self.selected = None;
+        let previous = self.selected.take().filter(|_| self.peer_selected);
+        self.peer_selected = false;
         self.caveat = false;
         self.signs = None;
         let Some(tip) = facts.history.tip() else {
@@ -429,11 +505,11 @@ impl Accept {
                 return None;
             }
         };
-        if self.setup.sources.is_empty() {
+        if self.witness == Witness::Legacy && self.setup.sources.is_empty() {
             self.why = Some(Why::NoSources);
             return None;
         }
-        if self.setup.asker.is_none() {
+        if self.witness == Witness::Legacy && self.setup.asker.is_none() {
             self.why = Some(Why::NoChannel);
             return None;
         }
@@ -454,6 +530,7 @@ impl Accept {
         let bounds = self.time.and_then(|time| time.at(facts.now, facts.clock_ms));
         if bounds.is_none() {
             self.time = None;
+            self.independent_source = None;
         } else if let Some((low, _)) = bounds {
             self.last_claim_low = Some(low);
         }
@@ -480,8 +557,10 @@ impl Accept {
         let signs = bounds.map(|bounds| Signs {
             lag: signs::lag(tip.time, bounds),
             deficit: signs::deficit(facts.start.0, facts.start.1, tip.said.height, bounds),
-            drop: signs::drop(&history.work()),
-            slow_hour: signs::slow_hour(&history.times(), bounds),
+            drop: signs::drop_by(history.blocks.len(), |i| {
+                history.blocks.get(i).map(|b| b.said.total_difficulty)
+            }),
+            slow_hour: signs::slow_hour_from(history.blocks.iter().map(|b| b.time), bounds),
             peers: signs::peers(facts.peers),
         });
         self.signs = signs;
@@ -503,6 +582,14 @@ impl Accept {
         }
 
         let blocked = memory.claims().blocks();
+        let matched = self.witness == Witness::Matched(tip.said);
+        let veto = self.witness == Witness::Conflict || self.clock_conflict;
+        // Check a reloaded tip against verified time on both selection paths.
+        // A bad device clock must never truncate the stored header file.
+        let future = bounds.is_some_and(|(_, high)| {
+            tip.time.saturating_mul(1000) > high.saturating_add(time::CLOCK_MAX_MS)
+        });
+        let peer_ok = matched && !fired && !busy && !veto && bounds.is_some();
         self.why = if !facts.caught_up {
             Some(Why::NotCaughtUp)
         } else if blocked {
@@ -513,20 +600,54 @@ impl Accept {
             }
         } else if bounds.is_none() && !busy {
             Some(Why::Time(self.time_trouble))
-        } else if believed && bounds.is_some() {
+        } else if future {
+            Some(Why::FutureTip)
+        } else if veto {
+            Some(Why::Disputed)
+        } else if (believed || peer_ok) && bounds.is_some() {
             None
         } else if busy {
             Some(Why::Asking)
         } else {
             match self.last_verdict {
                 Some(verdict) if !matches!(verdict, Verdict::Confirmed { .. }) => Some(Why::NoQuorum(verdict)),
+                _ if self.witness != Witness::Legacy => Some(Why::CheckingPeers),
                 _ => Some(Why::NotAsked),
             }
         };
         if self.why.is_none() {
+            if peer_ok {
+                self.waiting_since = None;
+                if previous != Some(tip.said) {
+                    if let Err(damage) = memory.next_generation() {
+                        self.why = Some(Why::Memory(damage));
+                        return None;
+                    }
+                }
+                self.peer_selected = true;
+                self.selected = Some(tip.said);
+                return None;
+            }
             self.selected = Some(tip.said);
         }
 
+        // Reserve Grin queries for a completed failed clock round, an
+        // insufficient witness set or an outstanding safety check.
+        if self.witness != Witness::Legacy {
+            let stalled = if facts.caught_up && self.witness == Witness::Waiting {
+                let since = *self.waiting_since.get_or_insert(facts.now);
+                facts.now.saturating_duration_since(since) >= Duration::from_secs(60)
+            } else {
+                self.waiting_since = None;
+                false
+            };
+            let fallback = (bounds.is_none() && self.tried_clock)
+                || (bounds.is_some() && (stalled || blocked || self.witness == Witness::Insufficient
+                    || (matched && fired)));
+            if veto || !fallback || self.setup.sources.is_empty() || self.setup.asker.is_none() {
+                return None;
+            }
+        }
         // is it time to ask?
         let wanted = bounds.is_none() || on_chain.is_none() || (fired && !exact);
         let due = self.next_ask.is_none_or(|at| facts.now >= at);
@@ -585,8 +706,13 @@ impl Accept {
 
     /// Takes in news of an asking.
     pub fn took(&mut self, news: &Surveyed, facts: &Facts) {
-        // a claim of more is kept whichever asking it came from
-        if !news.claims.is_empty() {
+        // The generation already removed replies received after its deadline.
+        // Do not persist observations for a cancelled round or replaced tip.
+        let Some(round) = self.round.as_ref().filter(|round| round.id == news.id) else {
+            return;
+        };
+        let still = facts.history.tip().is_some_and(|tip| tip.said == round.tip);
+        if still && !news.claims.is_empty() {
             let bounds = self.time.and_then(|time| time.at(facts.now, facts.clock_ms));
             let kept = match &mut self.memory {
                 Ok(memory) => memory.change_claims(|claims| {
@@ -613,7 +739,8 @@ impl Accept {
         };
         self.last_verdict = Some(news.verdict);
 
-        // the time written on the answers
+        // A reserve tip survey never overwrites independent time.
+        if !self.clock_conflict && self.independent_source.is_none() {
         match time::confirm(&news.stamps, &self.setup.sources, facts.now, facts.clock_ms, memory.floor_ms()) {
             Ok(time) => {
                 self.pending_time = None;
@@ -640,15 +767,18 @@ impl Accept {
                 }
             }
             Err(trouble) => {
+                // Withdraw selection immediately. A later consistent reserve
+                // round may restore time if the primary is still offline.
+                self.selected = None;
                 self.pending_time = None;
                 self.time = None;
                 self.time_trouble = Some(trouble);
             }
         }
 
+        }
         // a quorum counts for the tip it was asked about, and only while
         // that is still the tip
-        let still = facts.history.tip().is_some_and(|tip| tip.said == round.tip);
         if matches!(news.verdict, Verdict::Confirmed { .. }) && still {
             round.confirmed = true;
             self.confirmed = Some(round.tip);
@@ -703,6 +833,9 @@ impl Accept {
             }) => format!("public nodes did not confirm the tip ({answered} answered, {needed} needed, {confirming} named it)"),
             Why::NoQuorum(Verdict::Ahead) => "a public node names more work than is verified here".to_string(),
             Why::NoQuorum(_) => "the list of public nodes is too small to confirm a tip".to_string(),
+            Why::CheckingPeers => "checking the tip with Grin peers".to_owned(),
+            Why::FutureTip => "the verified tip is ahead of confirmed time".to_owned(),
+            Why::Disputed => "the peer survey disagrees with the local tip".to_owned(),
             Why::NotAsked => "public nodes have not been asked yet".to_string(),
         })
     }
@@ -767,3 +900,6 @@ pub fn survey(ask: Ask, mut tell: impl FnMut(Surveyed) -> bool) {
         }
     }
 }
+
+#[cfg(test)]
+mod independent_tests;

@@ -1,6 +1,24 @@
 use super::*;
 use crate::checked::{Checked, TestResult};
 
+#[test]
+fn changing_mode_never_discards_unseen_requests() -> TestResult {
+    let (a, b) = ([1; 32], [2; 32]);
+    let mut s = Saved { owner: b, epoch: random_id().ok().checked()?, ..Saved::default() };
+    let code = issue_one(&mut s)?;
+    let p = request(&code, a, b)?;
+    s.receive(Network::Test, (a, p.encode().ok().checked()?), 100).checked()?;
+    let handle = s.items.first().checked()?.handle.clone();
+    let epoch = s.epoch.clone();
+    for seen in [Value::Null, json!([]), json!(["old"]), json!([handle, handle])] {
+        assert!(s.set_mode(Mode::Off, &seen, 101).is_err());
+        assert!(s.mode == Mode::Card && s.epoch == epoch && s.items[0].phase == Phase::Incoming);
+    }
+    s.set_mode(Mode::Off, &json!([handle]), 102).ok().checked()?;
+    assert!(s.mode == Mode::Off && s.items[0].phase != Phase::Incoming);
+    Ok(())
+}
+
 fn issue_one(s: &mut Saved) -> TestResult<String> {
     let issued = s.issue(&json!({"epoch":s.epoch})).ok().checked()?;
     Ok(field(&issued, "code").to_owned())

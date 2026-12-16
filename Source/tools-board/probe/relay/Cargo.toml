@@ -6,6 +6,7 @@ publish = false
 
 [patch.crates-io]
 tor-chanmgr = { path = "../../../transport/vendor/tor-chanmgr-0.48.0-snowflake" }
+tor-dirmgr = { path = "../../../transport/vendor/tor-dirmgr-0.48.0-sqlite" }
 
 [workspace]
 

@@ -228,6 +228,7 @@ fn a_sent_transaction_is_followed() -> TestResult {
     outbox.block(61, &[excess(&other)?]);
     assert!(outbox.waiting());
     outbox.block(62, &[excess(&tx)?, excess(&other)?]);
+    assert!(!outbox.is_empty(), "keep mined history for a rollback while allowing peer changes");
     assert!(!outbox.waiting() && outbox.watched().is_empty() && outbox.announced().is_empty());
     outbox.taken_back(Some(62));
     assert!(!outbox.waiting(), "the chain turned above its block");
@@ -1210,5 +1211,63 @@ fn a_connection_that_falls_silent_is_left() -> TestResult {
     wait_for("the stem", || Ok(a.stems()? + b.stems()? == 1))?;
     b.relay(&tx)?;
     wait_for("the wallet to be told", || Ok(chain.post(&bytes(&tx)?) == Posted::Accepted))?;
+    Ok(())
+}
+
+/// Compare the same observable delivery counters with the card closed and
+/// polled. Both the Tor route and its failure use the isolated local harness.
+#[test]
+fn diagnostic_reads_do_not_create_payment_traffic_or_start_a_server() -> TestResult {
+    use std::sync::atomic::Ordering::Relaxed;
+    let source = chain_with_funds();
+    for no_tor in [false, true] {
+        let mut traces = Vec::new();
+        for poll in [false, true] {
+            let (a, b) = (Node::with_state(&source)?, Node::with_state(&source)?);
+            let (_temp, mut chain) = program("p2p-read", &source, &[&a, &b], &[], Start {
+                no_tor, ..Start::default()
+            })?;
+            global::set_local_chain_type(ChainTypes::AutomatedTesting);
+            let tx = Source::spend_paid(41, FEE);
+            let key: String = excess(&tx)?.iter().map(|v| format!("{v:02x}")).collect();
+            let query = serde_json::json!({"action":"tx_observation", "kernel":key}).to_string();
+            assert_eq!(chain.post(&bytes(&tx)?), Posted::Unknown);
+            if no_tor {
+                wait_for("Tor refusal", || Ok(chain.problem().is_some_and(|p| p.contains("Tor did not come up"))))?;
+            } else {
+                wait_for("one stem", || Ok(a.stems()? + b.stems()? == 1))?;
+                let other = if a.stems()? == 1 { &b } else { &a };
+                other.relay(&tx)?;
+                wait_for("fluff observed", || Ok(chain.post(&bytes(&tx)?) == Posted::Accepted))?;
+                other.relay(&tx)?;
+            }
+            if poll {
+                for _ in 0..3 {
+                    let text = chain.checkpoint_control(&query).checked()?;
+                    let report: serde_json::Value = serde_json::from_str(&text).checked()?;
+                    assert_eq!(report["count"], 0, "loopback is not a source identity");
+                    assert!(!text.contains(&key));
+                    let panel = chain.checkpoint_control(r#"{"action":"gszkr"}"#).checked()?;
+                    let status: serde_json::Value = serde_json::from_str(&panel).checked()?;
+                    assert_eq!(status["mode"], "local");
+                    assert_eq!(status["serving"], false);
+                    assert_eq!((status["received"].as_u64(), status["sent"].as_u64()), (Some(0), Some(0)));
+                }
+            }
+            std::thread::sleep(STEM_FOR + Duration::from_millis(500));
+            // kit::Node::relay inserts its own copy in its local pool
+            // before sending. Exclude just the two copies injected above.
+            let injected = if no_tor { 0 } else { 2 };
+            let received = (a.pooled()? + b.pooled()?).checked_sub(injected).checked()?;
+            traces.push((
+                a.stems()? + b.stems()?,
+                received,
+                a.served.txs_asked.load(Relaxed) + b.served.txs_asked.load(Relaxed),
+            ));
+        }
+        assert_eq!(traces.first(), traces.last());
+        assert_eq!(traces.first(), Some(&(usize::from(!no_tor), 0, 0)));
+        println!("TRACE no_tor={no_tor} stem_pool_queries={traces:?}");
+    }
     Ok(())
 }

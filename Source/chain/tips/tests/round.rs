@@ -13,7 +13,8 @@ use fly_chain_tips::generation::{Generation, Pace, Verdict};
 use fly_chain_tips::survey::{Survey, GRACE};
 use fly_chain_tips::time::{confirm, Unconfirmed};
 use fly_chain_tips::{Said, Source};
-use kit::{asker, gone, serve, serve_after, Then};
+use kit::{fixture_asker as asker, gone, serve, serve_after, Then};
+
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The program's chain in these tests: block `h` has the hash made of
@@ -74,6 +75,30 @@ fn run(survey: &mut Survey) {
 }
 
 const WITHIN: Duration = Duration::from_secs(20);
+
+#[test]
+fn routed_survey_uses_connector_for_the_whole_tls_quorum() -> TestResult {
+    use std::net::{SocketAddr, TcpStream};
+    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+
+    let servers = (0..5).map(|_| serve("localhost", our(TIP)?)).collect::<TestResult<Vec<_>>>()?;
+    let ports: Vec<u16> = servers.iter().map(|server| server.at.port()).collect();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let routed = asker()?.with_connector(move |source, within| {
+        assert_eq!(source.host, "localhost");
+        let at = SocketAddr::from(([127, 0, 0, 1], source.port));
+        count.fetch_add(1, Ordering::SeqCst);
+        Ok((TcpStream::connect_timeout(&at, within)?, at))
+    });
+    let generation = Generation::open(1, ours(TIP)?, sources(&ports)?, Instant::now(), WITHIN, 3);
+    let mut survey = Survey::start(&routed, generation, recent()?, GRACE);
+    run(&mut survey);
+    assert_eq!(calls.load(Ordering::SeqCst), servers.len());
+    assert!(survey.failures().is_empty());
+    assert_eq!(survey.generation().verdict(), Verdict::Confirmed { by: (0, 1) });
+    Ok(())
+}
 
 #[test]
 fn five_sources_and_a_quorum() -> TestResult {
@@ -255,8 +280,8 @@ fn answers_after_the_deadline() -> TestResult {
     };
     assert_eq!(survey.generation().verdict(), no_quorum);
     assert!(survey.generation().late());
-    // The late claim of more is not counted and not lost.
-    assert_eq!(survey.generation().claims().len(), 1);
+    // Late reports affect the next deadline only.
+    assert!(survey.generation().claims().is_empty());
     // Only the answers that were counted give a time.
     assert_eq!(survey.stamps().len(), 2);
     // Answers came, but late: the next generation is given longer.

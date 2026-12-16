@@ -1,6 +1,6 @@
 use super::{address, client, hex, hex32, key_of_address, refresh, spawn, with, App, ContactRec, QUICK};
 use serde_json::{json, Value};
-use slint::Model;
+use slint::{ComponentHandle, Model};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -29,6 +29,53 @@ impl Phrase {
             Some("timeout") => Self::Timeout,
             Some("unavailable") => Self::Unavailable,
             _ => Self::Idle,
+        }
+    }
+}
+
+pub(super) fn after_add(app: &App, key: String) {
+    if !app.global::<crate::ui::Settings>().get_compare_new() || key.is_empty() {
+        return;
+    }
+    with(|flow| {
+        if !flow.pending_comparisons.contains(&key) {
+            flow.pending_comparisons.push_back(key);
+        }
+    });
+}
+
+fn next_comparison(queue: &mut VecDeque<String>, contacts: &[ContactRec], blocked: bool) -> Option<i32> {
+    if blocked { return None; }
+    while let Some(key) = queue.front() {
+        if let Some(index) = contacts.iter().position(|c| c.key == *key || c.npub == *key) {
+            let contact = &contacts[index];
+            if !contact.checked && Binding::of(contact).is_some_and(|b| !b.address.is_empty()) {
+                return i32::try_from(index).ok();
+            }
+        }
+        queue.pop_front();
+    }
+    None
+}
+
+/// Only consume a request once the comparison actually opened. A wallet
+/// refresh can arrive while the accepting dialog or a native child is up.
+pub(super) fn compare_when_free(app: &App) {
+    if with(|f| f.pending_comparisons.is_empty()) { return; }
+    if !app.global::<crate::ui::Settings>().get_compare_new() {
+        with(|f| f.pending_comparisons.clear());
+        return;
+    }
+    let market = app.global::<crate::ui::Marketplace>();
+    let blocked = !has_self_details(app) || app.get_busy() || app.get_sheet_busy()
+        || super::address_book::comparison_blocked(app)
+        || app.global::<crate::ui::ConnectionCheck>().get_open()
+        || market.get_modules_open() || market.get_apart_open() || market.get_exchange_open();
+    let index = with(|f| next_comparison(&mut f.pending_comparisons, &f.contacts, blocked));
+    if let Some(index) = index {
+        app.invoke_contact_compare(index);
+        if app.get_sheet() == 6 && app.get_contact_comparing() {
+            with(|f| { f.pending_comparisons.pop_front(); });
         }
     }
 }
@@ -405,11 +452,28 @@ mod tests {
             shown: String::new(),
             raw_name: String::new(),
             glaux: false,
-            needs_signed_invite: false,
+            needs_signed_invite: false, glaux_route: Default::default(),
             address: saved_address.map(|byte| super::super::address_of_key(&[byte; 32], true)),
             checked: false,
             phrase: Phrase::Idle,
         }
+    }
+
+    #[test]
+    fn queued_comparison_waits_for_free_window_and_uses_fresh_contact_order() {
+        let mut checked = contact(1, Some(3));
+        checked.checked = true;
+        let incomplete = contact(2, None);
+        let new = contact(3, Some(7));
+        let mut queue = VecDeque::from([checked.key.clone(), incomplete.key.clone(), new.key.clone()]);
+        let mut list = [checked, incomplete, new];
+        assert_eq!(next_comparison(&mut queue, &list, true), None);
+        assert_eq!(queue.len(), 3);
+        list.swap(0, 2);
+        assert_eq!(next_comparison(&mut queue, &list, false), Some(0));
+        assert_eq!(queue.len(), 1, "until the dialog has actually opened");
+        assert_eq!(next_comparison(&mut queue, &[], false), None);
+        assert!(queue.is_empty());
     }
 
     fn message(c: &ContactRec, id: u8, kind: &str) -> Value {

@@ -113,6 +113,12 @@ mod tests {
 
 /// What the chain layer (the Fly core) currently knows.
 pub trait ChainView {
+    /// Preparing a draft can reserve inputs even before a signature is requested.
+    /// Chain-backed hosts must exclude provisional or unavailable history.
+    fn draft_allowed(&self) -> bool {
+        !matches!(self.payment_basis().signing_block,
+            Some(SigningWait::Preliminary | SigningWait::Comparison))
+    }
     /// Whether the current device's checkpoint policy permits a fresh automatic S2.
     fn unattended_receive_allowed(&self) -> bool { true }
     /// Until a provider implements a coherent snapshot it cannot confirm a receipt.
@@ -153,16 +159,30 @@ pub struct TransportSpec {
 /// transport process with [`crate::pipe::PipeMailbox::spawn`].
 pub type MailboxFactory = Box<dyn FnMut(&TransportSpec) -> Result<Box<dyn Mailbox>, String>>;
 
+/// Endpoints covered by the signed invitation and shown before acceptance.
+pub struct GlauxAddress {
+    /// Primary destination confirmed by the user, either b32 or a numeric socket.
+    pub endpoint: String,
+    /// An optional, separately confirmed fallback on a dual-path invitation.
+    pub direct: Option<std::net::SocketAddr>,
+}
+
 /// Local controls for the independent GlauxMail transport.
 pub trait GlauxControl: Mailbox {
     /// Replace the Nostr signalling route, keeping direct GlauxMail available.
     fn replace_signal_factory(&mut self, _factory: Option<MailboxFactory>) {}
     /// Close the direct listener and active exchanges before policy changes.
     fn suspend_network(&mut self) {}
+    /// Drop old signalling before changing Nostr, while retaining the listener.
+    fn pause_signalling(&mut self) { self.suspend_network(); }
     /// A payment-only TCP dial: None if absent, true when ready for the wallet to recheck.
     fn payment_dial(&self, _event: &[u8;32]) -> Option<bool> { None }
     /// Release a completed dial whose wallet operation no longer authorizes transmission.
     fn discard_ready_dial(&mut self, _event: &[u8;32]) {}
+    /// Poll an existing receipt worker without opening a connection or sending.
+    /// None means there is no worker, Busy means it has not finished. Only an
+    /// authenticated receipt for this exact envelope may return Accepted.
+    fn poll_receipt(&mut self, _event: &[u8; 32]) -> Option<Published> { None }
     /// Supply the lower bound of independently confirmed time for safe retention.
     fn note_confirmed_time(&mut self, _time: u64) {}
     /// Whether the listener is currently running.
@@ -198,6 +218,11 @@ pub trait GlauxControl: Mailbox {
         if beside == Some(true) { return Err("GlauxMail cannot run beside Tor here".into()); }
         self.configure(enabled, listen, advertise)
     }
+    /// Older clients omit the route. Existing settings must survive that omission.
+    fn configure_route(&mut self, enabled: bool, listen: &str, advertise: &str, beside: Option<bool>, route: Option<&str>) -> Result<(), String> {
+        if route.is_some() { return Err("GlauxMail routing is unavailable".into()); }
+        self.configure_listener(enabled, listen, advertise, beside)
+    }
     /// Configure the listener and the address included in invitations.
     fn configure(&mut self, enabled: bool, listen: &str, advertise: &str) -> Result<(), String>;
     /// Check an invitation and obtain its contact key, optional Grin address and comparison code.
@@ -205,7 +230,7 @@ pub trait GlauxControl: Mailbox {
     /// The signed destination and the address from the contact's previous invitation, if any.
     fn invite_addresses(
         &self, _invite: &str, _stored: Option<&str>, _key: &[u8; 32],
-    ) -> Result<(std::net::SocketAddr, Option<std::net::SocketAddr>), String> {
+    ) -> Result<(GlauxAddress, Option<GlauxAddress>), String> {
         Err("GlauxMail invitation addresses are unavailable".into())
     }
     /// Update the transport from the wallet's authenticated contact journal.
