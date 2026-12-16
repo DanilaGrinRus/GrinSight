@@ -116,9 +116,23 @@ def check_busy_logout(host, server):
     finally:
         server.address_delay = 0
 
+def check_rejected_lookup(host):
+    host.ok("host.exchange.deposit_address", {"query": 105, "asset": "XMR", "network": ""})
+    result = await_status(host, lambda v: not v["busy"], {"deposit_query": 105})
+    assert result["deposit_result"]["address"]
+    try:
+        host.ok("host.exchange.deposit_address", {"query": 106, "asset": "BTC", "network": "polygon"})
+    except RpcError:
+        pass
+    else:
+        raise AssertionError("invalid network accepted")
+    after = host.ok("host.exchange.status", {"deposit_query": 105})
+    assert not (after.get("deposit_result") or {}).get("address"), "old result survives rejected request"
+
 def check_deposit_addresses(host, server):
     """Only the requested address goes to the requesting view, never the general status."""
     check_busy_logout(host, server)
+    check_rejected_lookup(host)
     start = len(server.requests)
     def lookup(query, asset, network=""):
         host.ok("host.exchange.deposit_address", {"query": query, "asset": asset, "network": network})

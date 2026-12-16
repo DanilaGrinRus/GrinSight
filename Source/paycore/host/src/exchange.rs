@@ -1293,6 +1293,10 @@ impl Service {
                 Ok(view)
             }
             "deposit_address" => {
+                // A rejected retry invalidates a completed result, never an ongoing call.
+                if !matches!(self.work, Some(Work::DepositAddress)) {
+                    self.address_lookup = None;
+                }
                 self.connection();
                 if !self.trading_can_start() {
                     return Err(error("exchange_busy"));
@@ -1304,7 +1308,6 @@ impl Service {
                 if !deposit_target(asset, network) {
                     return Err(bad_params("deposit target"));
                 }
-                self.address_lookup = None;
                 let status = self.start(Work::DepositAddress,
                     Request::DepositAddress { asset: asset.into(), network: network.into() })?;
                 self.address_lookup = Some(AddressLookup {
