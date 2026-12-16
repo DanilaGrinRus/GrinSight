@@ -821,3 +821,56 @@ fn random_damage_never_panics_or_forges() -> Result<(), Box<dyn std::error::Erro
     assert!(ok > 100 && err > 100, "ok {ok} err {err}");
     Ok(())
 }
+
+fn two_generations() -> TestResult<Sim> {
+    let sim = Sim::new();
+    let mut s = create(&sim).checked()?;
+    s.commit_sealed(2, b"a").checked()?;
+    s.checkpoint(b"state").checked()?;
+    s.commit_sealed(2, b"b").checked()?;
+    s.commit(1, b"c").checked()?;
+    drop(s);
+    Ok(sim)
+}
+
+fn damage_previous_tail(sim: &Sim) -> TestResult {
+    let name = "journal-0000000000000000.fly";
+    let mut b = sim.file(name).checked()?;
+    *b.last_mut().checked()? ^= 1;
+    sim.set_file(name, &b);
+    Ok(())
+}
+
+fn files(sim: &Sim) -> Vec<(String, Option<Vec<u8>>)> {
+    let mut names = sim.file_names();
+    names.sort();
+    names.into_iter().map(|n| (n.clone(), sim.file(&n))).collect()
+}
+
+/// A damaged rotate frame at the end of the previous generation looks like a
+/// checkpoint that never committed. The guard knows the journal went past it:
+/// the current journal and snapshot are intact and must not be deleted.
+#[test]
+fn damaged_tail_of_previous_generation_keeps_the_current_journal() -> TestResult {
+    let sim = two_generations()?;
+    damage_previous_tail(&sim)?;
+    let before = files(&sim);
+    let guard = sim.guard_value();
+    assert!(matches!(open(&sim), Err(OpenError::Corrupt)));
+    assert_eq!(files(&sim), before, "open changed the directory");
+    assert_eq!(sim.guard_value(), guard);
+    Ok(())
+}
+
+/// Same on a device that holds no guard: a journal file that already carries
+/// frames was in use, so its checkpoint did commit.
+#[test]
+fn damaged_tail_of_previous_generation_keeps_a_used_journal_without_guard() -> TestResult {
+    let sim = two_generations()?;
+    damage_previous_tail(&sim)?;
+    sim.set_guard_value(None);
+    let before = files(&sim);
+    assert!(matches!(open(&sim), Err(OpenError::Corrupt)));
+    assert_eq!(files(&sim), before, "open changed the directory");
+    Ok(())
+}
