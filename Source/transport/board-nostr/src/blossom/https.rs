@@ -18,6 +18,9 @@ use tokio_util::compat::FuturesAsyncReadCompatExt;
 mod response;
 use response::Reply;
 
+// A verified PUT includes a second HTTP request. Leave five seconds for
+// the pipe to report the result within its 45-second call timeout.
+const UPLOAD_BUDGET: Duration = Duration::from_secs(40);
 const BUDGET: Duration = Duration::from_secs(30);
 const DIAL: Duration = Duration::from_secs(12);
 const PORT: u16 = 443;
@@ -70,7 +73,7 @@ fn authorization(photo: &Photo) -> Option<String> {
 }
 
 pub(super) async fn put(tor: Option<&SharedTor>, photo: &Photo, data: &[u8]) -> Option<()> {
-    timeout(BUDGET, async {
+    timeout(UPLOAD_BUDGET, async {
         let receipt = exchange(tor, photo, Some(data)).await?;
         matches_descriptor(&receipt, photo, data.len())?;
         // Validate the public address we advertise, never the receipt URL.

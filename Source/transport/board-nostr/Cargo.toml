@@ -28,7 +28,7 @@ webpki-roots = "=1.0.12"
 
 [dev-dependencies]
 futures-util = { version = "0.3", features = ["sink"] }
-tokio = { version = "1", features = ["macros", "net"] }
+tokio = { version = "1", features = ["macros", "net", "test-util"] }
 tokio-tungstenite = { version = "=0.26.2", default-features = false, features = ["handshake"] }
 
 [[bin]]

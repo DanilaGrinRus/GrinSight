@@ -12,6 +12,16 @@ fn photo() -> Photo {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn upload_budget_covers_slow_put_and_readback() {
+    let result = timeout(UPLOAD_BUDGET, async {
+        tokio::time::sleep(Duration::from_millis(18_470)).await;
+        tokio::time::sleep(Duration::from_millis(18_470)).await;
+    }).await;
+    assert!(result.is_ok());
+    assert!(UPLOAD_BUDGET < Duration::from_secs(45));
+}
+
 fn error() -> std::io::Error {
     std::io::Error::other("invalid Blossom fixture")
 }
