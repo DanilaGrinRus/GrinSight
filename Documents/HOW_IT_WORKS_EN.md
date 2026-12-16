@@ -1,50 +1,65 @@
-# GrinSight 0.5.4 in five minutes
+# First steps with GrinSight 0.5.4
 
-[Get the release](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4) · [Verification and formulas](MATHEMATICS_EN.md) · [Changelog](../CHANGELOG.md) · [Русский](HOW_IT_WORKS_RU.md)
+[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
 
-## First launch
+## Where to start
 
-1. **Create a wallet** or **restore one** from your recovery words. Write the words down in order away from the device. Your password opens the local copy. The words can restore access to your coins. Keep them private.
-2. Open the **Connection Centre**. Its diagram shows which services use Tor and which connect directly. With a direct connection, the remote node sees your IP address. Direct access for the board and the exchange requires separate consent.
-3. Wait for **Verified**. After a restore, also wait for the search for older outputs to finish. The displayed amount can change during these checks.
+**Already using the wallet on this device?** Keep the app data and install the update over the existing version. For Windows portable, keep the `data` folder next to the program. Starting the program in an empty folder may look like a first launch.
 
-## Why does it download anything?
-
-Grin stores coins in separate pieces called **outputs**. Two spendable outputs of 1 and 2 GRIN give you 3 GRIN before fees. The wallet works out your balance on your device.
-
-| Step | What the wallet does |
+| Your situation | What to do |
 | --- | --- |
-| History | Verifies the bundled ZeroRisk receipt locally. It shows that a RISC Zero program checked Mainnet header history through block **4,134,220**. |
-| Headers | Fetches the next headers and checks their links, difficulty rules and proof of work. It prefers the valid branch with more accumulated work. |
-| State and blocks | Fetches parts of a Grin archive from peers, checks them against commitments in the header and applies subsequent blocks. |
-| Tip | Checks the chain tip and the time with public nodes run by different operators over HTTPS. Insufficient agreement can delay readiness. |
-| Your coins | Uses local keys to read data from output range proofs and recognise outputs that belong to you. |
+| This is your first Grin wallet | Create a wallet. Choose a password and record all 24 words in order offline, away from the device. |
+| You have the words for an existing wallet | Restore from your words. Check the network. Use Mainnet for real coins. Testnet is a separate network for testing. |
+| You only remember the password | The password opens a local profile. Keep your app data and check which profile is selected before reinstalling anything. |
 
-**The search can find outputs older than the starting point.** What matters is whether an output is still unspent. The receipt contains no personal list of coins, so restoring from words still requires network data. See [what each check establishes](MATHEMATICS_EN.md).
+**Keep recovery words private.** Contact verification uses six different words. To receive a payment, share your address or use a delivery method below.
 
-## Receive and send
+## Connect to the network
 
-- **Grin address.** Open Receive and share your address or QR code. For automatic receipt at an address, leave the wallet open and check that Tor is working.
-- **Contact.** Exchange contact cards. Before paying someone for the first time, compare the six contact verification words over another channel. Never share wallet recovery words during this check.
-- **Manual payment.** Pass on the Slatepack text, get the reply and finish the payment in the wallet. Keep payment messages private.
-- **Before sending**, check the recipient, amount, fee and total debit. With Send all, the fee reduces the amount received.
+Open the diagram in the **Connection Centre**. Look at sync, address payments and Nostr separately. Each can use a different route.
 
-The interface shows progress. The wallet process holds the keys and signs payments. Tor and Nostr services carry messages. The chain process broadcasts the finished transaction and checks blocks. Open a row in All payments for the current status, fee and identifiers.
+- **Direct.** The peer or relay sees your IP address.
+- **Tor.** The selected service uses Tor. If it cannot connect, open Tor bridges and check your connection method.
+- **Nostr.** Relays carry messages between contacts. Relay availability and chain readiness are checked separately.
 
-## Troubleshooting
+Wait for **Verified**. On the first run the wallet downloads and checks network data. Your words and the bundled proof do not contain your current balance.
 
-| What you see | What to check |
+<a id="recovery"></a>
+## I restored my wallet and see zero
+
+1. Check your profile name or number and the network. One phone can hold several wallets.
+2. In sync details, check whether the wallet has reached the selected tip and finished scanning for old coins. If the scan is still running, keep the wallet open and online.
+3. If needed, select **Find coins**. An older unspent output can still be found even if it predates the bundled checkpoint.
+4. Open **Outputs** and **All payments**. Some funds may be awaiting confirmations, maturing or reserved for a payment.
+
+If the amount still looks wrong, keep your profile. Note the version, network, block height and scan status. Remove personal details, wallet addresses and IP addresses before sharing a screenshot or log. Keep your wallet files private.
+
+<a id="payments"></a>
+## Receive or send GRIN
+
+| Method | Recipient | Sender |
+| --- | --- | --- |
+| Grin address | Open **Receive** and share the `grin1…` address or QR code. For automatic receipt, keep your wallet open and check Tor. | Open **Send**, paste the address and verify it with the recipient. |
+| Contact | Exchange cards. To verify a contact, save both the Nostr key and Grin address. | Compare the six verification words through another channel, such as a call. If they differ, pause and check the details. |
+| Manual | Open **Receive**, read the Slatepack text and return the response to the sender. | Share the payment text, get the response and finish **the same payment**. This also works if the recipient comes online later. |
+
+Before signing, check the amount the recipient gets and the total leaving your wallet. For example, with a hypothetical 0.02 GRIN fee deducted from 1 GRIN, the recipient gets 0.98 GRIN. If the fee is on top of 1 GRIN, you spend 1.02 GRIN. Check the actual fee in the wallet.
+
+## My connection dropped during payment
+
+Open **All payments** and select the payment. A delivered message alone cannot tell you if the payment reached a block.
+
+| What you see | What to do |
 | --- | --- |
-| Zero after restoring | Check the selected wallet, Mainnet or Testnet, block height and search progress. If needed, run Find coins and review available, reserved and immature outputs. |
-| Still waiting for the tip | Check peers, Tor, device time and the log in the Connection Centre. Connecting to a peer alone cannot confirm the tip. |
-| Signed but not in a block | Check the payment details and wait for sync. Starting another payment for the same amount risks paying twice. |
-| Coins returned but old labels are missing | Recovery words help locate unspent outputs. Messages, labels and full payment records may exist only in the old profile. |
+| Waiting for a reply | Check the delivery channel and continue the existing payment. A manual payment needs the recipient’s response. |
+| Signed, no block yet | Let sync finish and check the payment again. Starting a new payment for the same amount could pay twice. |
+| Block and confirmations shown | The payment is in the selected chain. The funds may take more blocks to become available. |
 
-## What else to back up
+## What to keep separately
 
-Back up your Nostr messaging key and export the address book with any conversations you want to keep. Use a password for backups. Before reinstalling, check that you have the recovery words and backups you need. Removing the app from a phone can delete local data.
+Recovery words let you search for unspent coins again. To restore messaging, back up your Nostr messaging key and export your address book with the conversations you need. Protect backups with a password. Before uninstalling, check that the copies are available on another device. Removing the app from a phone may erase local data.
 
-New wallets enable the classifieds board. Publishing requires your action. A listing name does not establish identity. GlauxMail supports direct delivery. The exchange holds funds while you trade.
+New wallets enable classifieds. Publishing requires your action. A name on a listing does not establish identity. GlauxMail supports direct delivery. Funds on the exchange are held by the exchange while you trade.
 
 ## Where data lives
 

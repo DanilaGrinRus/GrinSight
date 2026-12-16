@@ -2,6 +2,8 @@
 
 # GrinSight 0.5.4
 
+[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4) · [Verify](VERIFY_EN.md) · [User guide](HOW_IT_WORKS_EN.md) · [Proofs](PROOFS_EN.md)
+
 ## Changes since 0.5.3B
 
 - The connection centre shows how each service connects. Choose a Tor profile, check bridges and Nostr relays, inspect peer speeds and request replacements for slow peers. Direct connections to the classifieds board and exchange still require separate consent.
@@ -25,6 +27,8 @@ This release was not tested on a physical Android phone. Windows and macOS packa
 ---
 
 # Русский
+
+[Скачать](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4) · [Проверить](VERIFY_RU.md) · [Руководство](HOW_IT_WORKS_RU.md) · [Доказательства](PROOFS_RU.md)
 
 ## Что изменилось после 0.5.3B
 

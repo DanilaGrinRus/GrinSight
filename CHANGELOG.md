@@ -6,6 +6,10 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.5.4A · Подготовка / In preparation
+
+[Что изменится после 0.5.4](Documents/RELEASE-0.5.4A.md#ru) · [Candidate changes](Documents/RELEASE-0.5.4A.md#en)
+
 ## 0.5.4 · Центр связи и диагностика
 
 Центр связи показывает маршруты, мосты, реле и пиры. В деталях платежа виден текущий этап. Обновлены режим конфиденциальности и главный экран.

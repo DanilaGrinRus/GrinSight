@@ -1,27 +1,48 @@
-# GrinSight 0.5.4 · Документы / Documentation
+# GrinSight · Документация / Documentation
 
-[Русский](../README.ru.md) · [English](../README.md) · [Скачать / Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4)
+[Русский](../README.ru.md) · [English](../README.md) · [Скачать 0.5.4 / Download 0.5.4](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4)
 
-| Я хочу… | I want to… |
+## Кошелёк 0.5.4 / Using 0.5.4
+
+| Русский | English |
 | --- | --- |
-| [Начать работу или восстановить кошелёк](HOW_IT_WORKS_RU.md) | [Start or restore a wallet](HOW_IT_WORKS_EN.md) |
-| [Понять, зачем нужны доказательства и сеть](MATHEMATICS_RU.md) | [Understand the proofs and network checks](MATHEMATICS_EN.md) |
-| [Сравнить исходники по версиям](../CHANGELOG.md) | [Compare the source between releases](../CHANGELOG.md) |
-| [Посмотреть изменения и испытания 0.5.4](RELEASE-0.5.4.md#русский) | [Read the 0.5.4 release checks](RELEASE-0.5.4.md) |
-| [Найти заметки к прошлым версиям](RELEASE_NOTES_RU.md) | [Browse previous release notes](RELEASE_NOTES_EN.md) |
+| [Первый запуск и обновление](HOW_IT_WORKS_RU.md) | [First launch and updates](HOW_IT_WORKS_EN.md) |
+| [Восстановил кошелёк, а баланс нулевой](HOW_IT_WORKS_RU.md#recovery) | [Zero balance after restoring](HOW_IT_WORKS_EN.md#recovery) |
+| [Как заплатить и что делать после обрыва](HOW_IT_WORKS_RU.md#payments) | [How to pay and handle a disconnect](HOW_IT_WORKS_EN.md#payments) |
+| [Как кошелёк находит монеты](PROOFS_RU.md) | [How the wallet finds your coins](PROOFS_EN.md) |
+| [Как проверить скачанный файл](VERIFY_RU.md) | [How to check a download](VERIFY_EN.md) |
+| [Как проверить ZeroRisk на компьютере](VERIFY_RU.md#point) | [How to run the ZeroRisk verifier](VERIFY_EN.md#point) |
+| [Формулы и границы доверия](MATHEMATICS_RU.md) | [Math and trust assumptions](MATHEMATICS_EN.md) |
 
-## Подробности / More detail
+## Версии / Versions
+
+| Статус / Status | Русский | English |
+| --- | --- | --- |
+| 0.5.4A · Готовится / In preparation | [Изменения кандидата](RELEASE-0.5.4A.md#ru) | [Candidate changes](RELEASE-0.5.4A.md#en) |
+| 0.5.4 · Выпущена / Released | [Изменения и результаты проверок](RELEASE-0.5.4.md#русский) | [Changes and test results](RELEASE-0.5.4.md) |
+| История / History | [Предыдущие версии](RELEASE_NOTES_RU.md) · [Сравнить код](../CHANGELOG.md) | [Earlier releases](RELEASE_NOTES_EN.md) · [Compare the code](../CHANGELOG.md) |
+
+## Где посмотреть в коде / Code map
+
+| Этап / Step | Реализация / Implementation |
+| --- | --- |
+| Встроенная точка / Bundled checkpoint | [Загрузка / Startup](../Source/chain/fly-chain/src/node/zerorisk.rs) · [Квитанция / Receipt](../Source/chain/gpu-point/src/receipt.rs) · [Якорь / Anchor](../Source/chain/gpu-point/src/anchor.rs) |
+| Цепь / Chain | [Заголовки / Headers](../Source/chain/headers/src/chain.rs) · [Архив / Archive](../Source/chain/state/src/archive.rs) · [Блоки / Blocks](../Source/chain/state/src/advance.rs) · [Вершина / Tip](../Source/chain/tips/src/lib.rs) |
+| Баланс / Balance | [Поиск старых монет / Discovery](../Source/chain/fly-chain/src/old.rs) · [Проверка ключами / Recognition](../Source/paycore/keys/src/scan.rs) |
+| Платёж / Payment | [Кошелёк / Wallet](../Source/paycore/wallet/README.md) · [Журнал / Journal](../Source/paycore/store/README.md) · [Доставка / Delivery](../Source/transport/README.md) |
+
+## Для разработчиков / Developer resources
 
 - [0.5.3B](RELEASE-0.5.3B.md) · [0.5.3A](RELEASE-0.5.3A.md) · [0.5.3](RELEASE-0.5.3.md)
 - [0.5.2C](RELEASE-0.5.2C.md) · [0.5.2B (промежуточная / intermediate)](RELEASE-0.5.2B.md) · [0.5.2A](RELEASE-0.5.2A.md) · [0.5.2](RELEASE-0.5.2.md) · [Проверка зависимостей 0.5.2 / Dependency report](RELEASE-0.5.2-SECURITY.md)
 - [Как сверять контакты / Contact verification](ADR-CONTACT-PHRASE.ru.md) · [Подпись платежей / Signing sessions](ADR-SIGNING-SESSION.md) · [Ключ доски / Board key](BOARD-KEY.ru.md)
 - [Исходный код / Source](../Source/README.md) · [Спецификации / Specifications](../Source/docs/README.md) · [Сборка офлайн / Offline release inputs](OFFLINE-RELEASE-INPUTS.md) · [Схемы / Diagrams](diagrams)
 
-Старые документы описывают поведение своей версии. С 0.5.1G в Mainnet используется квитанция RISC Zero для истории заголовков. Прежняя выборочная проверка описана в архиве.
+## Архив / Archive
 
-Older records describe the versions named in each file. Mainnet uses a RISC Zero receipt for header history from 0.5.1G onward. The archive describes the earlier sampling method.
+Материалы ниже относятся к указанной в них версии. С 0.5.1G история заголовков Mainnet до встроенной точки подтверждается квитанцией RISC Zero. Схема выборочной проверки относится к старым версиям.
 
-## [archive](archive)
+The records below describe the versions they name. Since 0.5.1G a RISC Zero receipt covers Mainnet header history up to the bundled point. The sampling approach belongs to earlier versions.
 
 | Documents | Release |
 | --- | --- |

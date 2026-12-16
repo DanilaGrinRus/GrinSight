@@ -1,6 +1,6 @@
-# Mathematical Explanation of GrinSight
+# GrinSight 0.5.4 · Verification and assumptions
 
-[Quick guide](HOW_IT_WORKS_EN.md) · [Documents](README.md) · [Русский](MATHEMATICS_RU.md)
+[Plain-language explanation](PROOFS_EN.md) · [Run the verifier](VERIFY_EN.md#point) · [All documents](README.md) · [Русский](MATHEMATICS_RU.md)
 
 ## What each check establishes in 0.5.4
 
@@ -14,11 +14,11 @@
 
 The formulas and assumptions below apply to the published 0.5.4 release.
 
-Let $H_h$ denote the block header at height $h$, and $S_h$ the state after block $h$: the unspent outputs, their range proofs and the kernels, each committed to by a root in $H_h$. $\operatorname{work}(H_h)$ is the work of a block, $W_h = \sum_{i \le h} \operatorname{work}(H_i)$ the total work, $r_h$ the header MMR root recorded in $H_h$.
+Let $H_h$ denote the header at height $h$ and $S_h$ the chain state after that block. The header commits to outputs, range proofs and kernels through the corresponding tree roots. Write $\operatorname{work}(H_h)$ for the block work, $W_h = \sum_{i \le h} \operatorname{work}(H_i)$ for cumulative work and $r_h$ for the header tree (MMR) root in $H_h$.
 
 ## 1. Where the chain starts: the ZeroRisk receipt
 
-Checking each of more than four million headers from the first block takes a light wallet long. So a receipt ships with the program: a RISC Zero proof that the verifier program with image $I^\*$ went through the headers $H_0, \ldots, H_s$ and reached the end $E_s$ (for Mainnet $s = 4{,}134{,}220$; the receipt file is about 250 KB).
+To avoid checking millions of old headers again at first launch, the wallet verifies a RISC Zero receipt. The program identified by $I^\*$ processed $H_0,\ldots,H_s$ and produced $E_s$. This release uses $s=4{,}134{,}220$ on Mainnet. The bundled file including context is 250,318 bytes.
 
 The receipt's journal is
 
@@ -32,9 +32,9 @@ $$
 \operatorname{Verify}_{\text{RISC Zero}}(\text{receipt}, I^\*) \;\wedge\; J.\text{image} = I^\* \;\wedge\; J.G = G_{\text{Mainnet}},
 $$
 
-with $I^\*$ and $G_{\text{Mainnet}}$ (all 112 bytes) built into the program. The receipt is recursive: its size and the time to check it do not grow with the number of headers.
+The [release code](../Source/chain/gpu-point/src/receipt.rs) pins the 32-byte identifier $I^\*$ and the 112-byte record $G_{\text{Mainnet}}$. The file cannot choose its own verification program or starting record.
 
-**What follows.** If the proof system is sound, there is a sequence of headers from the first Mainnet block to $H_s$ that the program with image $I^\*$ accepted. How far that means "the sequence is valid by Grin's rules" is decided by that program: it is expected to check the links between headers, proof of work, the difficulty rule, timestamps and the header MMR. **The source of the program with image $I^\*$ and its reproducible build are not published yet** — this is the main open item (see "Trust boundaries").
+Assuming a sound proof system, there is a sequence of headers from Mainnet genesis to $H_s$ that the program identified by $I^\*$ accepted. How thoroughly it checked linkage, difficulty, time, work and the header tree depends on that program. The v0.5.4 tag includes the [receipt verifier](../Source/chain/history-verify/README.md). The tag alone is insufficient to reproduce the guest program ID.
 
 The receipt says nothing about freshness: that $H_s$ lies on the best chain today is checked by sections 3 and 4.
 
@@ -113,7 +113,7 @@ $$
 \sum \operatorname{inputs} = \sum \operatorname{outputs} + \operatorname{fee}.
 $$
 
-The transaction is built and signed in the wallet process and handed to the chain process to send. A payment counts as confirmed when its kernel is in a block of the selected chain with $k$ more blocks on top; $k$ is set in the settings (1 to 1000). The equation explains the balance of amounts; it does not replace Grin's cryptographic checks.
+The wallet signs the transaction and hands it to the chain process. A kernel in a block of the selected branch establishes inclusion. Spendability also depends on the confirmation threshold and other spending conditions. The equation above describes an ordinary payment in visible amounts. Grin verifies commitments to hidden amounts.
 
 ## 9. Rollback of the wallet itself
 
@@ -125,15 +125,14 @@ $$
 \boxed{\text{receipt} \;\to\; \text{context} \;\to\; \text{headers to the tip} \;\to\; \text{selected tip} \;\to\; \text{state} \;\to\; \text{balance and payment status}}
 $$
 
-Taken on trust:
+Four assumptions matter here.
 
-- **the program with image $I^\*$** checks Grin's header rules; its source and reproducible build are not published yet;
-- **the soundness of the RISC Zero proof system** (STARK and recursion);
-- **the release**: the image $I^\*$ and the first Mainnet block are built into the program and chosen by the release;
-- that the public nodes asked about the tip are not controlled by one party and that the network lets the wallet reach them;
-- **the implementation**: there has been no independent human audit.
+1. The pinned guest must implement the Grin header rules correctly.
+2. The checks rely on the soundness of RISC Zero and a correct wallet implementation.
+3. You must have an authentic release. [Check the package](VERIFY_EN.md).
+4. Sources of freshness must be reachable and independent. Even a valid older chain cannot establish today’s tip.
 
-Not taken on trust: the headers after the point, the state and the blocks — the wallet checks them itself.
+Section 5 uses a compact state representation. The [archive collector](../Source/chain/state/src/archive.rs) gets the unspent bitmap and output identifiers, along with tree data for processing subsequent blocks. It does not replay every historical transaction. [Old coin discovery](../Source/chain/fly-chain/src/old.rs) fetches additional data separately.
 
 ## The earlier method: sampling by work (up to 0.5.1)
 
