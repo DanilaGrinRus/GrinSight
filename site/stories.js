@@ -31,6 +31,14 @@
   switches.forEach((btn,i) => btn.onclick = () => select(i));
   select(0);
   if (typeof viewer.showModal !== 'function') return;
+  // The standalone /stories/ page shares the player but has no screenshot gallery.
+  if (!document.querySelector('#views')) {
+    viewer.querySelector('.dismiss').onclick = () => viewer.close();
+    viewer.addEventListener('click', event => {
+      if (event.target === viewer) viewer.close();
+    });
+    viewer.addEventListener('close', () => box.replaceChildren());
+  }
   let active, origin;
   const audio = ru ? 'ru' : 'en';
   const languages = {ru:'Русский', en:'English', zh:'简体中文', ja:'日本語', ko:'한국어', de:'Deutsch', fr:'Français'};

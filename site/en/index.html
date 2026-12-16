@@ -32,6 +32,14 @@
 <link rel="preload" as="image" href="../expedition.png">
 <link rel="stylesheet" href="../lessons.css?v=1">
 <link rel="stylesheet" href="../stories.css?v=3">
+<script>
+  // Old bookmarks should land on the same permanent URL as the share button.
+  function openStoryPage() {
+    if (location.hash === '#stories') location.replace('stories/');
+  }
+  window.addEventListener('hashchange', openStoryPage);
+  openStoryPage();
+</script>
 </head>
 <body id="top">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="icon-windows" viewBox="0 0 24 24" fill="currentColor"><path d="m1 4 9-1.3V11H1zm10.5-1.5L23 1v10H11.5zM1 12.5h9v8.3L1 19.6zm10.5 0H23V23l-11.5-1.8z"/></symbol>
@@ -95,7 +103,7 @@
 <header class="nav">
   <nav class="wrap nav-in" aria-label="Main">
     <a class="brand" href="#top"><img width="42" height="42" src="../favicon.svg" alt="">GrinSight</a>
-    <div id="links"><a href="#views">Overview</a><a href="#checks">How it works</a><a href="#guide">Get started</a><a href="#stories">Cartoons</a><a href="#docs">Docs</a></div>
+    <div id="links"><a href="#views">Overview</a><a href="#checks">How it works</a><a href="#guide">Get started</a><a href="stories/">Cartoons</a><a href="#docs">Docs</a></div>
     <div class="nav-end">
       <a class="git" title="GitHub" aria-label="GitHub" href="https://github.com/DanilaGrinRus/GrinSight"><svg class="icon" aria-hidden="true"><use href="#icon-github"/></svg></a>
       <a class="lang" href="../index.html" hreflang="ru" lang="ru"><svg class="icon" aria-hidden="true"><use href="#icon-globe"/></svg>RU</a>
@@ -204,7 +212,7 @@
 <section class="block wrap" id="video">
   <div class="label">GrinSight · 0.5.4A</div><h2>Video lessons</h2>
   <p>Pick one of 36 lessons or watch the full guide. All examples use demo data.</p>
-  <a class="film-jump" href="#stories"><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg> Origin story and cartoons ↓</a>
+  <a class="film-jump" href="stories/"><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg> Origin story and cartoons →</a>
   <div class="gs-grid">
     <article>
       <video controls playsinline preload="none" poster="../video/guide-en.jpg?v=36" width="1600" height="900" aria-label="GrinSight guide">
@@ -410,6 +418,6 @@
 <script src="../site.js?v=lessons1" defer></script>
 <script src="../lessons.js?v=1" defer></script>
 <script src="../release.js?v=expedition1" defer></script>
-<script src="../stories.js?v=3" defer></script>
+<script src="../stories.js?v=4" defer></script>
 </body>
 </html>
