@@ -10236,3 +10236,6 @@ msgstr "최대 16 MiB, 16,777,216픽셀입니다. 사진 크기를 줄이고 위
 
 msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
 msgstr "사진이 너무 큽니다. 최대 16 MiB, 16,777,216픽셀, 한 변 8192픽셀입니다."
+
+msgid "Photo picker is busy. Try again shortly."
+msgstr "사진 선택기가 사용 중입니다. 잠시 후 다시 시도하세요."

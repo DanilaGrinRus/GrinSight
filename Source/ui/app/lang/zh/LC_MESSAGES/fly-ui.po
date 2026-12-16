@@ -10236,3 +10236,6 @@ msgstr "最大 16 MiB 和 16,777,216 像素。将缩小照片并删除位置信�
 
 msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
 msgstr "照片过大。最大 16 MiB 和 16,777,216 像素，每边最多 8192 像素。"
+
+msgid "Photo picker is busy. Try again shortly."
+msgstr "照片选择器正忙，请稍后重试。"

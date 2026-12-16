@@ -160,6 +160,7 @@ fn pick(app: &App, camera: bool, fields: PostFields) {
                 Ok(None) => "",
                 Err(board_photo::Error::TooLarge) => "limit",
                 Err(board_photo::Error::Format) => "format",
+                Err(board_photo::Error::Busy) => "busy",
                 _ => "read",
             }
         });

@@ -10236,3 +10236,6 @@ msgstr "上限は 16 MiB、16,777,216 画素です。写真を縮小し、位置
 
 msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
 msgstr "写真が大きすぎます。16 MiB、16,777,216 画素、各辺 8192 ピクセル以内にしてください。"
+
+msgid "Photo picker is busy. Try again shortly."
+msgstr "写真の選択中です。少し待ってから再試行してください。"

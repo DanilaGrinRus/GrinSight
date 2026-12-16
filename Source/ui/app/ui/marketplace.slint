@@ -165,6 +165,7 @@ export global Marketplace {
             : root.photo-error == "blocked" ? @tr("This photo is on a server you have not selected.")
             : root.photo-error == "upload" ? @tr("Photo upload failed. The listing was not sent. Check your connection or change the server.")
             : root.photo-error == "load" ? @tr("Photo unavailable. You can still read the listing.")
+            : root.photo-error == "busy" ? @tr("Photo picker is busy. Try again shortly.")
             : root.photo-error == "read" ? @tr("Could not open the picture. Choose another file.")
             : root.photo-error == "changed" ? @tr("The connection changed. Review the listing again.")
             : root.photo-error == "" ? "" : @tr("Please try again.");

@@ -5611,3 +5611,6 @@ msgstr "До 16 МиБ и 16 777 216 пикселей. Уменьшим фото
 
 msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
 msgstr "Слишком большое фото. Пределы — 16 МиБ, 16 777 216 пикселей и 8192 пикселя по каждой стороне."
+
+msgid "Photo picker is busy. Try again shortly."
+msgstr "Выбор фото уже открыт. Повторите через несколько секунд."

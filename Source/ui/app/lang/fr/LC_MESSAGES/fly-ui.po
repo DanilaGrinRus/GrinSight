@@ -10236,3 +10236,6 @@ msgstr "Maximum 16 Mio et 16 777 216 pixels. Les images sont réduites et les do
 
 msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
 msgstr "Photo trop grande. Maximum 16 Mio, 16 777 216 pixels et 8192 pixels par côté."
+
+msgid "Photo picker is busy. Try again shortly."
+msgstr "Le sélecteur de photos est occupé. Réessayez dans un instant."
