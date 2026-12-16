@@ -10050,9 +10050,6 @@ msgstr "系统会调整照片大小并移除拍摄位置数据。"
 msgid "Choose a JPEG, PNG or WebP picture."
 msgstr "请选择 JPEG、PNG 或 WebP 图片。"
 
-msgid "Choose a smaller picture."
-msgstr "请选择较小的图片。"
-
 msgid "Could not open the picture. Choose another file."
 msgstr "无法打开图片。请选择其他文件。"
 
@@ -10233,3 +10230,9 @@ msgstr "请移除多余的话题标签以保留所有照片。"
 
 msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
 msgstr "尚未使用真实交易所账户验证地址获取功能。请在 OrkoSwap 核对地址和网络。"
+
+msgid "Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."
+msgstr "最大 16 MiB 和 16,777,216 像素。将缩小照片并删除位置信息。"
+
+msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
+msgstr "照片过大。最大 16 MiB 和 16,777,216 像素，每边最多 8192 像素。"

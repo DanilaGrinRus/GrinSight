@@ -10050,9 +10050,6 @@ msgstr "Les photos sont redimensionnées et les données de localisation supprim
 msgid "Choose a JPEG, PNG or WebP picture."
 msgstr "Choisissez une image JPEG, PNG ou WebP."
 
-msgid "Choose a smaller picture."
-msgstr "Choisissez une image plus petite."
-
 msgid "Could not open the picture. Choose another file."
 msgstr "Impossible d’ouvrir l’image. Choisissez un autre fichier."
 
@@ -10233,3 +10230,9 @@ msgstr "Retirez les mots-dièse en trop pour conserver toutes les photos."
 
 msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
 msgstr "La récupération de l’adresse n’a pas été testée avec un compte réel. Vérifiez l’adresse et le réseau dans OrkoSwap."
+
+msgid "Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."
+msgstr "Maximum 16 Mio et 16 777 216 pixels. Les images sont réduites et les données de localisation supprimées."
+
+msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
+msgstr "Photo trop grande. Maximum 16 Mio, 16 777 216 pixels et 8192 pixels par côté."

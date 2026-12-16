@@ -10050,9 +10050,6 @@ msgstr "사진 크기를 조정하고 촬영 위치 정보를 삭제합니다."
 msgid "Choose a JPEG, PNG or WebP picture."
 msgstr "JPEG, PNG 또는 WebP 형식의 이미지를 선택하세요."
 
-msgid "Choose a smaller picture."
-msgstr "더 작은 이미지를 선택하세요."
-
 msgid "Could not open the picture. Choose another file."
 msgstr "이미지를 열 수 없습니다. 다른 파일을 선택하세요."
 
@@ -10233,3 +10230,9 @@ msgstr "모든 사진을 유지하려면 초과한 해시태그를 지우세요.
 
 msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
 msgstr "실제 거래소 계정에서 주소 조회를 검증하지 않았습니다. OrkoSwap에서 주소와 네트워크를 확인하세요."
+
+msgid "Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."
+msgstr "최대 16 MiB, 16,777,216픽셀입니다. 사진 크기를 줄이고 위치 정보를 삭제합니다."
+
+msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
+msgstr "사진이 너무 큽니다. 최대 16 MiB, 16,777,216픽셀, 한 변 8192픽셀입니다."

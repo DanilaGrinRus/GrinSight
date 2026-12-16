@@ -5425,9 +5425,6 @@ msgstr "Размер фото будет изменён, а данные о ме
 msgid "Choose a JPEG, PNG or WebP picture."
 msgstr "Выберите изображение JPEG, PNG или WebP."
 
-msgid "Choose a smaller picture."
-msgstr "Выберите изображение поменьше."
-
 msgid "Could not open the picture. Choose another file."
 msgstr "Не удалось открыть изображение. Выберите другой файл."
 
@@ -5608,3 +5605,9 @@ msgstr "Уберите лишние метки, чтобы сохранить в
 
 msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
 msgstr "Получение адреса на реальном аккаунте ещё не проверяли. Сверьте адрес и сеть в OrkoSwap."
+
+msgid "Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."
+msgstr "До 16 МиБ и 16 777 216 пикселей. Уменьшим фото и удалим данные о местоположении."
+
+msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
+msgstr "Слишком большое фото. Пределы — 16 МиБ, 16 777 216 пикселей и 8192 пикселя по каждой стороне."

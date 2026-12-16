@@ -10050,9 +10050,6 @@ msgstr "写真のサイズを調整し、撮影場所の情報を削除します
 msgid "Choose a JPEG, PNG or WebP picture."
 msgstr "JPEG、PNG、WebP のいずれかの画像を選んでください。"
 
-msgid "Choose a smaller picture."
-msgstr "もっと小さい画像を選んでください。"
-
 msgid "Could not open the picture. Choose another file."
 msgstr "画像を開けませんでした。別のファイルを選んでください。"
 
@@ -10233,3 +10230,9 @@ msgstr "すべての写真を残すには余分なハッシュタグを削除し
 
 msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
 msgstr "実際の取引所口座でのアドレス取得は未検証です。OrkoSwap でアドレスとネットワークを確認してください。"
+
+msgid "Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."
+msgstr "上限は 16 MiB、16,777,216 画素です。写真を縮小し、位置情報を削除します。"
+
+msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
+msgstr "写真が大きすぎます。16 MiB、16,777,216 画素、各辺 8192 ピクセル以内にしてください。"

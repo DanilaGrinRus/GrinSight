@@ -158,7 +158,7 @@ export global Marketplace {
         root.photo-panel = "settings";
     }
     pure public function photo-message() -> string {
-        return root.photo-error == "limit" ? @tr("Choose a smaller picture.")
+        return root.photo-error == "limit" ? @tr("Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side.")
             : root.photo-error == "format" ? @tr("Choose a JPEG, PNG or WebP picture.")
             : root.photo-error == "duplicate" ? @tr("This photo is already in the listing.")
             : root.photo-error == "host" ? @tr("Enter the server domain only, without a path or port.")
@@ -1770,7 +1770,7 @@ export component BoardCompose inherits Sheet {
                     Btn { leading-icon: Icons.plus; text: @tr("Add photo"); enabled: !Marketplace.photo-picking; clicked => { root.pick(false); } }
                     if Marketplace.camera-available: Btn { text: @tr("Camera"); enabled: !Marketplace.photo-picking; clicked => { root.pick(true); } }
                 }
-                MarketText { text: Marketplace.photo-picking ? @tr("Loading…") : @tr("Photos are resized and location metadata is removed."); font-size: 12px; color: Theme.muted; }
+                MarketText { text: Marketplace.photo-picking ? @tr("Loading…") : @tr("Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."); font-size: 12px; color: Theme.muted; }
             }
         }
         PlacePicker { place <=> root.place; }
