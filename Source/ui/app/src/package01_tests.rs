@@ -1032,3 +1032,60 @@ fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() -> Resul
     app.hide()?;
     Ok(())
 }
+
+#[test]
+fn payment_notices_are_painted_in_both_layouts() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::payment_notices_are_painted_in_both_layouts")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    app.set_live(true);
+    app.show()?;
+    let theme = app.global::<Theme>();
+    theme.set_name(ThemeName::Instrument);
+    for flow in [true, false] {
+        theme.set_flow(flow);
+        for (width, height) in [(1280u16, 800u16), (360, 640)] {
+            window.set_size(PhysicalSize::new(u32::from(width), u32::from(height)));
+            let paint = || {
+                let mut frame = vec![PremultipliedRgbaColor::default(); usize::from(width) * usize::from(height)];
+                window.request_redraw();
+                window.draw_if_needed(|renderer| { renderer.render(&mut frame, usize::from(width)); });
+                frame
+            };
+            for count in [0, 1, 4] {
+                app.set_waiting(crate::model((0..count).map(|_| crate::ui::Waiting {
+                    who: "Test".into(), what: "Payment".into(), action: "Accept".into(),
+                    second: "Decline".into(),
+                }).collect()));
+                app.set_wait_note("Cannot cancel 111".into());
+                app.set_signed_notice("Payment signed 111".into());
+                let original = paint();
+                for (label, warning) in [("Cannot cancel 111", true), ("Payment signed 111", false)] {
+                    let line = element(&app, label, AccessibleRole::Text)?;
+                    let (at, size) = (line.absolute_position(), line.size());
+                    let fits = at.x >= 0. && at.y >= 0. && size.width > 0. && size.height > 0.
+                        && at.x + size.width <= f32::from(width) + 1. && at.y + size.height <= f32::from(height) + 1.;
+                    assert!(fits, "{flow} {width} {count} {label} {at:?} {size:?}");
+                    if warning { app.set_wait_note("Cannot cancel 888".into()); }
+                    else { app.set_signed_notice("Payment signed 888".into()); }
+                    let changed = paint();
+                    assert!(original.iter().zip(&changed).enumerate().any(|(i, (a, b))| {
+                        let x = (i % usize::from(width)) as f32;
+                        let y = (i / usize::from(width)) as f32;
+                        x >= at.x && x < at.x + size.width && y >= at.y && y < at.y + size.height
+                            && (a.red, a.green, a.blue) != (b.red, b.green, b.blue)
+                    }), "not painted: {flow} {width} {count} {label}");
+                    app.set_wait_note("Cannot cancel 111".into());
+                    app.set_signed_notice("Payment signed 111".into());
+                }
+            }
+        }
+    }
+    app.hide()?;
+    Ok(())
+}

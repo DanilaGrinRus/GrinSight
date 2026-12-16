@@ -34,6 +34,26 @@ import { WalletNameButton } from "wallet-name.slint";
 import { GuideButtons, GuideSigns } from "guide-buttons.slint";
 import { Activity, ActivityBlock, ActivityJournal } from "activity.slint";
 
+// One presentation for both notices. The layouts only choose the anchor.
+component PaymentNotices inherits VerticalLayout {
+    in property <string> warning;
+    in property <string> signed;
+    spacing: 5px;
+    vertical-stretch: 0;
+    if root.warning != "": Text {
+        text: root.warning;
+        color: Theme.warn;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+    if root.signed != "": Text {
+        text: root.signed;
+        color: Theme.muted;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+}
+
 export component Dashboard inherits Rectangle {
     callback privacy();
     // 0.4.9A: the connection card in a window of its own (Прибор)
@@ -97,6 +117,7 @@ export component Dashboard inherits Rectangle {
     in property <[Waiting]> waiting;
     in property <string> wait-note;
     in property <string> signed-notice;
+    private property <bool> has-notices: root.wait-note != "" || root.signed-notice != "";
     in property <[ContactPayment]> contact-payments;
     callback contact-payment-action(string, int);
     // 0.5.2: the whole list of what comes in, in a window
@@ -440,6 +461,7 @@ export component Dashboard inherits Rectangle {
                             }
                         }
                     }
+                    if root.has-notices: PaymentNotices { warning: root.wait-note; signed: root.signed-notice; }
                     // what waits for the owner, and payments of contacts on their way
                     // 0.5.2B-ref: two blocks instead of one: what waits for the owner's
                     // move, and payments on their way, where the move is somebody else's
@@ -975,6 +997,7 @@ export component Dashboard inherits Rectangle {
                                 show(i) => { root.op-show(i); }
                                 receive => { InvoiceFor.name = ""; root.open(4); }
                             }
+                            if !root.flow && root.has-notices: PaymentNotices { warning: root.wait-note; signed: root.signed-notice; }
                             // 0.5.2: one block for what comes in, always in its place
                             // (the older looks keep it for when something comes in)
                             if Theme.instrument || root.waiting.length + root.contact-payments.length > 0: waiting-actions := IncomingBox {
@@ -982,7 +1005,6 @@ export component Dashboard inherits Rectangle {
                                 // 0.5.2B: a payment to or from a contact shows its steps in a card of its own below
                                 payments: Theme.instrument ? [] : root.contact-payments;
                                 shown-below: Theme.instrument ? root.contact-payments.length : 0;
-                                note: root.wait-note;
                                 act(i, yes) => { root.act(i, yes); }
                                 all => { root.incoming-all(); }
                             }
@@ -993,7 +1015,6 @@ export component Dashboard inherits Rectangle {
                                     action(op, which) => { root.contact-payment-action(op, which); }
                                 }
                             }
-                            if root.signed-notice != "" && root.wait-note == "": Muted { text: root.signed-notice; wrap: word-wrap; }
                             // 0.4.9A Прибор: chat, board, exchange and swaps in one block,
                             // chosen by the tabs on its frame
                             // it takes what the right column has under the payments, down to
@@ -1104,6 +1125,7 @@ export component Dashboard inherits Rectangle {
             content-height: column.preferred-height;
             column := VerticalLayout {
                 width: root.width - 24px;
+                if root.in-main && root.has-notices: PaymentNotices { warning: root.wait-note; signed: root.signed-notice; }
                 if ConnectionCheck.has-card && root.in-main: ConnectionSetupCard {}
                 spacing: 10px;
                 alignment: start;
@@ -1180,9 +1202,7 @@ export component Dashboard inherits Rectangle {
                     payment: payment;
                     action(op, which) => { root.contact-payment-action(op, which); }
                 }
-                if root.waiting.length > 0 && root.in-main: WaitCard { waiting: root.waiting; note: root.wait-note; narrow: true; act(i, yes) => { root.act(i, yes); } }
-                if root.waiting.length == 0 && root.wait-note != "" && root.in-main: Muted { text: root.wait-note; color: Theme.warn; wrap: word-wrap; }
-                if root.signed-notice != "" && root.wait-note == "" && root.in-main: Muted { text: root.signed-notice; wrap: word-wrap; }
+                if root.waiting.length > 0 && root.in-main: WaitCard { waiting: root.waiting; narrow: true; act(i, yes) => { root.act(i, yes); } }
                 // a phone keeps the three latest: a list scrolled inside the scrolled page would catch the finger
                 if root.in-main && Settings.first-steps-due && !Settings.first-steps-hidden && !(root.identity-made && root.contacts.length > 0 && root.ops.length > 0): FirstSteps {
                     key-made: root.identity-made;

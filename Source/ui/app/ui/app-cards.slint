@@ -2037,7 +2037,6 @@ export component IncomingBox inherits Card {
     in property <[ContactPayment]> payments;
     // 0.5.2B: payments shown as cards with their steps under the block
     in property <int> shown-below;
-    in property <string> note;
     callback act(int, bool);
     callback all();
     private property <int> total: root.waiting.length + root.payments.length;
@@ -2056,7 +2055,6 @@ export component IncomingBox inherits Card {
             if root.waiting.length > 0: VerticalLayout { alignment: center; Chip { text: root.waiting.length; fg: #141000; fill: Theme.warn; height: 22px; } }
             if root.total > 3: incoming-all := Btn { size: S; kind: text; text: @tr("All ({})", root.total); clicked => { root.all(); } }
         }
-        if root.note != "": Text { text: root.note; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
         // room for three rows, whether or not they are there
         Rectangle {
             height: 3 * 50px;
