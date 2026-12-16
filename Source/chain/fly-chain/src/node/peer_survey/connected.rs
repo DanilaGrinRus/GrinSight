@@ -51,6 +51,7 @@ pub(super) struct Slot {
 impl Survey {
     pub(in crate::node) fn resume(&mut self, now: Instant) {
         self.round = None;
+        self.previous_until = None;
         self.next = None;
         // Late frames must still be drained. Time spent asleep does not
         // count towards the grace period for retiring a stuck connection.
@@ -165,6 +166,7 @@ impl Node {
             .checked_add(budget)
             .unwrap_or(round.until)
             .min(round.until);
+        let wall = crate::node::unix_now();
         let eligible: Vec<_> = self
             .control_links()
             .filter(|l| {
@@ -174,6 +176,9 @@ impl Node {
                         && l.height <= tip.height.saturating_sub(HISTORY)
                         && l.work < tip.pow.total_difficulty.to_num())
                     && self.book.permitted(l.addr, &self.route)
+                    && self.candidates.iter().any(|c| {
+                        c.addr == l.addr && self.book.survey_fresh(c, wall)
+                    })
                     && !l.addr.ip().is_loopback()
                     && l.rest_until <= now
                     && !self.requested_headers(l.addr)

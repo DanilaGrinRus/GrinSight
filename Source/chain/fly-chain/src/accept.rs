@@ -351,6 +351,15 @@ pub(crate) enum Witness {
     Conflict,
 }
 
+// Until persistence succeeds this sample carries no clock authority.
+// Keep its provenance so a reserve response cannot replace an independent
+// sample during a transient disk failure.
+#[derive(Clone, Copy)]
+struct PendingClock {
+    time: Time,
+    independent_source: Option<&'static str>,
+}
+
 /// The state of the asking and of what it has established.
 pub struct Accept {
     setup: Setup,
@@ -363,7 +372,7 @@ pub struct Accept {
     memory: Result<Memory, Damaged>,
     pace: Pace,
     time: Option<Time>,
-    pending_time: Option<Time>,
+    pending_time: Option<PendingClock>,
     last_claim_low: Option<u64>,
     time_trouble: Option<Unconfirmed>,
     /// The last tip a quorum named.
@@ -462,9 +471,15 @@ impl Accept {
                     memory.resume_clock(time.low_ms, time.high_ms, self.last_claim_low)
                 };
                 if let Err(damage) = saved {
-                    self.memory = Err(damage);
+                    // Memory updates its in-memory floor only after the atomic
+                    // write succeeds. Retry the same sample in tend(), where
+                    // clock drift and expiry are checked again before use.
+                    self.pending_time = Some(PendingClock { time, independent_source: Some(source) });
                     self.selected = None;
+                    self.peer_selected = false;
                     self.time = None;
+                    self.independent_source = None;
+                    self.why = Some(Why::Memory(damage));
                     return false;
                 }
                 self.time = Some(time);
@@ -515,13 +530,17 @@ impl Accept {
         }
 
         // the time, and what passes with it
-        if let Some(time) = self.pending_time {
+        if let Some(PendingClock { time, independent_source }) = self.pending_time {
             if let Some((low, high)) = time.at(facts.now, facts.clock_ms) {
                 if let Err(damaged) = memory.resume_clock(time.low_ms, high, self.last_claim_low) {
                     self.why = Some(Why::Memory(damaged));
                     return None;
                 }
                 self.time = Some(time);
+                self.independent_source = independent_source;
+                if independent_source.is_some() {
+                    self.clock_conflict = false;
+                }
                 self.last_claim_low = Some(low);
                 self.time_trouble = None;
             }
@@ -589,7 +608,9 @@ impl Accept {
         let future = bounds.is_some_and(|(_, high)| {
             tip.time.saturating_mul(1000) > high.saturating_add(time::CLOCK_MAX_MS)
         });
-        let peer_ok = matched && !fired && !busy && !veto && bounds.is_some();
+        // A reserve API round can still deliver conflicting evidence in took().
+        // An unanswered request by itself is not a reason to delay fresh P2P evidence.
+        let peer_ok = matched && !fired && !veto && bounds.is_some();
         self.why = if !facts.caught_up {
             Some(Why::NotCaughtUp)
         } else if blocked {
@@ -728,7 +749,13 @@ impl Accept {
             // confirmed from here on
             if let Err(damaged) = kept {
                 self.memory = Err(damaged);
+                self.selected = None;
+                self.peer_selected = false;
                 return;
+            }
+            if self.memory.as_ref().is_ok_and(|memory| memory.claims().blocks()) {
+                self.selected = None;
+                self.peer_selected = false;
             }
         }
         let Ok(memory) = &mut self.memory else {
@@ -740,7 +767,9 @@ impl Accept {
         self.last_verdict = Some(news.verdict);
 
         // A reserve tip survey never overwrites independent time.
-        if !self.clock_conflict && self.independent_source.is_none() {
+        if !self.clock_conflict && self.independent_source.is_none()
+            && self.pending_time.is_none_or(|clock| clock.independent_source.is_none())
+        {
         match time::confirm(&news.stamps, &self.setup.sources, facts.now, facts.clock_ms, memory.floor_ms()) {
             Ok(time) => {
                 self.pending_time = None;
@@ -751,7 +780,7 @@ impl Accept {
                     memory.resume_clock(time.low_ms, time.high_ms, self.last_claim_low)
                 };
                 if let Err(damaged) = stored {
-                    self.pending_time = Some(time);
+                    self.pending_time = Some(PendingClock { time, independent_source: None });
                     self.time = None;
                     self.selected = None;
                     self.why = Some(Why::Memory(damaged));

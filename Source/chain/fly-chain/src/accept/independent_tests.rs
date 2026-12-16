@@ -178,6 +178,75 @@ fn reserve_waits_for_failure_and_cannot_override_conflicting_time() -> std::io::
 }
 
 #[test]
+fn interrupted_independent_clock_write_retries_without_reopening() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut a = Accept::open(no_api(), dir.path());
+    let h = history();
+    let now = Instant::now();
+    let f = facts(&h, now);
+    a.witness = Witness::Matched(TIP);
+    let obstacle = dir.path().join(format!("{MEMORY_FILE}.new"));
+    std::fs::create_dir(&obstacle)?;
+    assert!(!a.observe_clock(&samples(now), "nts", now, f.clock_ms));
+    a.tend(&f);
+    assert_eq!(a.why, Some(Why::Memory(Damaged::Write)));
+    assert!(a.selected().is_none() && a.clock_evidence().is_none() && a.memory.is_ok());
+    std::fs::remove_dir(&obstacle)?;
+    a.tend(&f);
+    assert_eq!(a.selected(), Some(TIP));
+    assert_eq!(a.independent_source, Some("nts"));
+    assert!(a.pending_time.is_none());
+    assert!(Memory::open(&dir.path().join(MEMORY_FILE)).is_ok_and(|m| m.floor_ms() > 0));
+    Ok(())
+}
+
+#[test]
+fn clock_drift_invalidates_a_pending_write() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut a = Accept::open(no_api(), dir.path());
+    let h = history();
+    let now = Instant::now();
+    let mut f = facts(&h, now);
+    a.witness = Witness::Matched(TIP);
+    let obstacle = dir.path().join(format!("{MEMORY_FILE}.new"));
+    std::fs::create_dir(&obstacle)?;
+    assert!(!a.observe_clock(&samples(now), "https", now, f.clock_ms));
+    std::fs::remove_dir(&obstacle)?;
+    f.clock_ms = f.clock_ms.saturating_add(400_000);
+    a.tend(&f);
+    assert!(a.pending_time.is_none() && a.clock_evidence().is_none() && a.selected().is_none());
+    assert!(!dir.path().join(MEMORY_FILE).exists());
+    Ok(())
+}
+
+#[test]
+fn peer_confirmation_can_precede_reserve_api_but_later_claims_still_block() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let h = history();
+    let now = Instant::now();
+    let f = facts(&h, now);
+    let mut a = Accept::open(Setup::listed(fly_chain_headers::Net::Main, dir.path()), dir.path());
+    a.witness = Witness::Insufficient;
+    assert!(a.observe_clock(&samples(now), "https", now, f.clock_ms));
+    assert!(a.tend(&f).is_some());
+    let id = a.generation();
+    assert!(a.selected().is_none());
+    a.witness = Witness::Matched(TIP);
+    assert!(a.tend(&f).is_none());
+    assert_eq!(a.selected(), Some(TIP));
+    assert!(a.peer_selected && a.round.is_some());
+    let newer = Said { height: 43, hash: [6; 32], total_difficulty: 101 };
+    a.took(&Surveyed {
+        id, verdict: Verdict::Ahead, claims: vec![("example.org".into(), newer)],
+        stamps: Vec::new(), late: false, over: true,
+    }, &f);
+    assert!(a.selected().is_none());
+    a.tend(&f);
+    assert!(a.selected().is_none() && matches!(a.why, Some(Why::Claim(_))));
+    Ok(())
+}
+
+#[test]
 fn a_stored_future_tip_waits_even_with_a_previous_quorum() -> std::io::Result<()> {
     let dir = tempfile::tempdir()?;
     let mut a = Accept::open(no_api(), dir.path());

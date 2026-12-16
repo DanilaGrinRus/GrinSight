@@ -215,6 +215,16 @@ impl Book {
         }
     }
 
+    // Recovery entries are for data downloads only. Recheck at poll time,
+    // including for connections that have outlived their original DNS entry.
+    pub(super) fn survey_fresh(&self, c: &Candidate, wall: u64) -> bool {
+        if c.bulk_only {
+            return self.entries.get(&c.addr).is_some_and(|e| e.fresh(wall));
+        }
+        self.explicit.contains(&c.addr)
+            || Entry { seen: c.named_unix, ..Default::default() }.fresh(wall)
+    }
+
     /// Read-only observations use the current pool plus eligible overflow
     /// addresses. Decisions, in-flight dials and retry deadlines stay untouched.
     pub(super) fn survey(
@@ -234,7 +244,7 @@ impl Book {
             }
             if (self.automatic || !c.bulk_only) && self.permitted(c.addr, route) {
                 let entry = self.entries.get(&c.addr);
-                if c.bulk_only && entry.is_none_or(|e| !e.retained(wall, self.automatic)) {
+                if !self.survey_fresh(c, wall) {
                     continue;
                 }
                 ranked.push((c.addr, c.bulk_only, entry.map_or(0, |e| e.score())));
@@ -242,8 +252,8 @@ impl Book {
         }
         if self.automatic {
             for (&addr, e) in &self.entries {
-                if !seen.contains(&addr) && e.failures == 0 && e.retained(wall, true) && self.permitted(addr, route) {
-                    ranked.push((addr, e.data_only || !e.fresh(wall), e.score()));
+                if !seen.contains(&addr) && e.failures == 0 && e.fresh(wall) && self.permitted(addr, route) {
+                    ranked.push((addr, e.data_only, e.score()));
                 }
             }
         }
@@ -385,9 +395,9 @@ impl Book {
 
     pub(super) fn connected(&mut self, addr: SocketAddr, data_only: bool, named_unix: u64, now: Instant) {
         let mut e = self.entries.get(&addr).copied().unwrap_or_default();
-        // A recovery session is still data-only. Keep its original DNS
-        // timestamp so no sequence of reconnects can renew its authority.
-        if !data_only || e.data_only || e.successes == 0 {
+        // A recovery session is still data-only. Neither a DNS answer nor
+        // a referral becomes fresh again merely by reconnecting from cache.
+        if !data_only || e.seen == 0 {
             e.seen = if data_only { unix_now() } else { named_unix };
             e.data_only = data_only;
         }
@@ -608,9 +618,19 @@ mod tests {
         assert!(book.recovery_dials(&pool, &route, now).is_empty());
         let after = now + super::super::BACKUP_AFTER;
         assert_eq!(book.recovery_dials(&pool, &route, after), vec![a, c]);
+        assert!(book.survey(&pool, &route, after, 64).is_empty());
+        assert!(book.survey(&[], &route, after, 64).is_empty(), "overflow must also be fresh");
+        let mut named = Candidate::new(a, false, now);
+        named.named_unix = old;
+        assert!(!book.survey_fresh(&named, stamp));
+        named.named_unix = stamp;
+        assert!(book.survey_fresh(&named, stamp));
         assert!(!book.recovery_source(e, stamp));
         book.connected(a, true, stamp, now);
+        book.connected(e, true, stamp, now);
         assert_eq!(book.entries[&a].seen, old);
+        assert_eq!(book.entries[&e].seen, old);
+        assert!(book.survey(&pool, &route, after, 64).is_empty());
         assert!(!book.recovery_source(a, old + RECOVERY));
         let fresh = Candidate::new("1.1.1.2:3414".parse().unwrap(), false, now);
         pool.push(fresh);
