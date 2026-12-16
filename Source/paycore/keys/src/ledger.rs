@@ -172,10 +172,10 @@ impl BranchState {
     }
 
     /// The standard index the next issued path will get, if one may be
-    /// handed out now.
+    /// handed out now. An index that is the parent of a branch this journal
+    /// opened is stepped over, never handed out.
     pub fn peek_legacy(&self) -> Option<u32> {
-        let index = self.legacy_next?;
-        (index < LEGACY_RESERVED && self.check_legacy_index(index).is_ok()).then_some(index)
+        (self.legacy_next?..LEGACY_RESERVED).find(|index| self.check_legacy_index(*index).is_ok())
     }
 
     /// Check that `path` may be handed out now by a journal of `account`.
@@ -201,10 +201,13 @@ impl BranchState {
                 if next >= LEGACY_RESERVED {
                     return Err(IssueRefused::LegacyExhausted);
                 }
-                if index != next {
-                    return Err(IssueRefused::LegacyNotNext);
+                if self.peek_legacy() == Some(index) {
+                    return Ok(());
                 }
-                self.check_legacy_index(index)
+                if index == next {
+                    self.check_legacy_index(index)?;
+                }
+                Err(IssueRefused::LegacyNotNext)
             }
         }
     }
