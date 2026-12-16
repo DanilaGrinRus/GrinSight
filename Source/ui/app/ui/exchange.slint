@@ -653,7 +653,8 @@ export component DepositAddressSheet inherits Sheet {
         running: Marketplace.address-query != "";
         triggered => { Marketplace.address-select(root.asset, root.network); }
     }
-    MarketText { text: "OrkoSwap · " + @tr("Asset"); color: Theme.muted; }
+    MarketText { text: @tr("Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."); color: Theme.warn; font-size: 13px; }
+        MarketText { text: "OrkoSwap · " + @tr("Asset"); color: Theme.muted; }
     Segmented {
         Row {
             AssetOption { text: "BTC"; }

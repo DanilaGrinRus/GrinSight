@@ -10230,3 +10230,6 @@ msgstr "新しく追加するには、先にお気に入りを1件削除して�
 
 msgid "Remove extra hashtags to keep every photo."
 msgstr "すべての写真を残すには余分なハッシュタグを削除してください。"
+
+msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
+msgstr "実際の取引所口座でのアドレス取得は未検証です。OrkoSwap でアドレスとネットワークを確認してください。"

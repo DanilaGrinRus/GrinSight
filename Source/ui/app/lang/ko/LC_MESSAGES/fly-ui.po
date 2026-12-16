@@ -10230,3 +10230,6 @@ msgstr "새 게시물을 저장하려면 즐겨찾기 하나를 삭제하세요.
 
 msgid "Remove extra hashtags to keep every photo."
 msgstr "모든 사진을 유지하려면 초과한 해시태그를 지우세요."
+
+msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
+msgstr "실제 거래소 계정에서 주소 조회를 검증하지 않았습니다. OrkoSwap에서 주소와 네트워크를 확인하세요."

@@ -10230,3 +10230,6 @@ msgstr "Retirez une annonce des favoris pour en ajouter une autre."
 
 msgid "Remove extra hashtags to keep every photo."
 msgstr "Retirez les mots-dièse en trop pour conserver toutes les photos."
+
+msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
+msgstr "La récupération de l’adresse n’a pas été testée avec un compte réel. Vérifiez l’adresse et le réseau dans OrkoSwap."

@@ -10230,3 +10230,6 @@ msgstr "Entferne einen Eintrag aus der Merkliste, um einen neuen zu speichern."
 
 msgid "Remove extra hashtags to keep every photo."
 msgstr "Entferne überzählige Hashtags, um alle Fotos zu behalten."
+
+msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
+msgstr "Der Adressabruf wurde noch nicht mit einem echten Börsenkonto getestet. Prüfe Adresse und Netzwerk in OrkoSwap."

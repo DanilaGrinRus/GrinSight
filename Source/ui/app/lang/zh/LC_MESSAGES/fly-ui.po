@@ -10230,3 +10230,6 @@ msgstr "请先移除一条收藏再添加。"
 
 msgid "Remove extra hashtags to keep every photo."
 msgstr "请移除多余的话题标签以保留所有照片。"
+
+msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
+msgstr "尚未使用真实交易所账户验证地址获取功能。请在 OrkoSwap 核对地址和网络。"

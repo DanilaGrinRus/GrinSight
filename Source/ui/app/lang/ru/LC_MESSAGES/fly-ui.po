@@ -5605,3 +5605,6 @@ msgstr "В избранном уже 100 объявлений. Уберите о
 
 msgid "Remove extra hashtags to keep every photo."
 msgstr "Уберите лишние метки, чтобы сохранить все фотографии."
+
+msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
+msgstr "Получение адреса на реальном аккаунте ещё не проверяли. Сверьте адрес и сеть в OrkoSwap."
