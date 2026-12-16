@@ -90,7 +90,9 @@ fn discover(sources: &[String], route: &Route, stop: Arc<AtomicBool>) -> Vec<Str
         return expand(sources, |_| Vec::new());
     }
     let start = Instant::now();
-    let until = start.checked_add(std::time::Duration::from_secs(5)).unwrap_or(start);
+    let until = start
+        .checked_add(std::time::Duration::from_secs(5))
+        .unwrap_or(start);
     let (send, results) = std::sync::mpsc::channel();
     let cancel = stop.clone();
     let count = names.len();
@@ -200,6 +202,20 @@ fn verification(error: io::Error) -> &'static str {
     }
 }
 
+fn fetch_error(e: io::Error, old: bool, conflict: bool) -> &'static str {
+    match e.kind() {
+        io::ErrorKind::InvalidData => match e.to_string().as_str() {
+            "GSZKR wrong network" => "wrong_network",
+            "GSZKR unknown M3 program" | "GSZKR unknown M5 program" => "program",
+            "GSZKR file SHA-256 mismatch" => "digest",
+            _ => "framing",
+        },
+        io::ErrorKind::NotFound if conflict => "conflict",
+        io::ErrorKind::NotFound if old => "old",
+        _ => "no_source",
+    }
+}
+
 pub(super) fn authenticate(candidate: wire::Candidate, now: u64) -> ResultPair {
     let pair =
         VerifiedPair::verify_candidate(&candidate.m3, &candidate.m5, now).map_err(verification)?;
@@ -267,15 +283,11 @@ impl Job {
                 {
                     let mut old = false;
                     let mut conflict = false;
-                    let begin = std::cell::Cell::new(Instant::now());
-                    let mut previous = String::new();
-                    let end = begin.get().checked_add(wire::ROUND).unwrap_or(begin.get());
+                    let mut rejected = None;
+                    let begin = Instant::now();
+                    let end = begin.checked_add(wire::ROUND).unwrap_or(begin);
                     let sources = discover(&sources, &route, halt.clone());
                     let mut dial = |name: &str, within| {
-                        if previous != name {
-                            begin.set(Instant::now());
-                            previous = name.to_owned();
-                        }
                         let cancelled = || halt.load(Ordering::Acquire);
                         if let Some((host, port)) = onion(name) {
                             route.point_onion(host, port, within, &cancelled)
@@ -309,6 +321,34 @@ impl Job {
                         },
                         &halt,
                         &traffic,
+                        |origin, candidate, delay| {
+                            use crate::schedule::quality::Outcome;
+                            progress.store(1, Ordering::Release);
+                            let offer = candidate.offer;
+                            let bytes = candidate.payload_from_source;
+                            let checked = authenticate(candidate, super::now());
+                            if halt.load(Ordering::Acquire) || Instant::now() >= end {
+                                return None;
+                            }
+                            match checked {
+                                Ok(pair) => {
+                                    // Only a verified pair matching its catalog may suppress
+                                    // a later download with the same file digests.
+                                    if !traffic.remember(&offer) {
+                                        return None;
+                                    }
+                                    traffic.record(origin, Outcome::Valid { delay, bytes });
+                                    Some(pair)
+                                }
+                                Err(reason) => {
+                                    if reason != "clock" {
+                                        traffic.record(origin, Outcome::Invalid);
+                                    }
+                                    rejected.get_or_insert(reason);
+                                    None
+                                }
+                            }
+                        },
                     );
                     if found.is_err() && same && !have_range {
                         if let Some(base) = range_base {
@@ -317,38 +357,8 @@ impl Job {
                             return Ok(delivery(*base, range));
                         }
                     }
-                    let (origin, candidate) = found.map_err(|e| match e.kind() {
-                        io::ErrorKind::InvalidData => match e.to_string().as_str() {
-                            "GSZKR wrong network" => "wrong_network",
-                            "GSZKR unknown M3 program" | "GSZKR unknown M5 program" => "program",
-                            "GSZKR file SHA-256 mismatch" => "digest",
-                            _ => "framing",
-                        },
-                        io::ErrorKind::NotFound if conflict => "conflict",
-                        io::ErrorKind::NotFound if old => "old",
-                        _ => "no_source",
-                    })?;
-                    progress.store(1, Ordering::Release);
-                    if halt.load(Ordering::Acquire) {
-                        return Err("idle");
-                    }
-                    let bytes = candidate.payload_from_source;
-                    let result = authenticate(candidate, super::now());
-                    if !halt.load(Ordering::Acquire) {
-                        use crate::schedule::quality::Outcome;
-                        match &result {
-                            Ok(_) => traffic.record(
-                                &origin,
-                                Outcome::Valid {
-                                    delay: begin.get().elapsed(),
-                                    bytes,
-                                },
-                            ),
-                            Err("clock") => {}
-                            Err(_) => traffic.record(&origin, Outcome::Invalid),
-                        }
-                    }
-                    let pair = result?;
+                    let pair = found
+                        .map_err(|e| rejected.unwrap_or_else(|| fetch_error(e, old, conflict)))?;
                     if range_base.is_none() {
                         return Ok((pair, None, None));
                     }

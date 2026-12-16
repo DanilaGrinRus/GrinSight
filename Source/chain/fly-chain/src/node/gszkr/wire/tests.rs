@@ -135,10 +135,82 @@ fn failover_resumes_only_the_same_catalog_entry() -> io::Result<()> {
                 let mut altered = bytes.offer;
                 altered.work = u64::MAX;
                 altered.id = Offer::identifier(&altered.metadata());
-                assert!(traffic.recent(&altered));
+                // Transport checks alone cannot reserve the two file digests.
+                assert!(!traffic.recent(&altered));
             }
             Ok(())
         })
+    })
+}
+
+#[test]
+fn worker_retries_after_failed_authentication_without_poisoning_digests() -> io::Result<()> {
+    use crate::node::gszkr::client::{Job, Source};
+
+    let old = VerifiedPair::verify_candidate(OLD_M3, OLD_M5, NOW)?;
+    let current = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, NOW)?;
+    let genuine = Offer::new(&old)?;
+    sharing(&old, |backup, _| {
+        for (mixed, retry) in [(false, false), (true, true), (false, true)] {
+            let listener = listen()?;
+            listener.set_nonblocking(true)?;
+            let first = listener.local_addr()?.to_string();
+            let mut sources = vec![first.clone()];
+            if retry {
+                sources.push(backup.clone());
+            }
+            let traffic = Traffic::default();
+            let job = Job::start(Source::Remote {
+                sources,
+                route: crate::net::Route::Native,
+                minimum: (0, 0),
+                range_base: None,
+                have_range: false,
+                traffic: traffic.clone(),
+            })?;
+            // Both transfers pass the framing and digest checks. One has
+            // different boundaries, the other has the backup's exact bytes.
+            let mut claim = genuine;
+            if mixed {
+                claim.m5 = Offer::new(&current)?.m5;
+            } else {
+                claim.work = u64::MAX;
+            }
+            claim.id = Offer::identifier(&claim.metadata());
+            let mut catalog = header(CATALOG | REPLY);
+            catalog.push(1);
+            catalog.extend(entry(claim));
+            let stop = AtomicBool::new(false);
+            let server = Traffic::default();
+            let until = deadline(CONNECT)?;
+            for step in 0..3 {
+                let socket = loop {
+                    check(&stop, until)?;
+                    match listener.accept() {
+                        Ok((socket, _)) => break socket,
+                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => thread::sleep(POLL),
+                        Err(e) => return Err(e),
+                    }
+                };
+                let mut channel = Channel::new(socket, &stop, &server, until)?;
+                let bytes = if mixed && step == 2 { &current } else { &old };
+                respond(&mut channel, &claim, bytes, None, &catalog)?;
+            }
+            let result = job.finish().ok_or_else(|| io::Error::other("cancelled"))?;
+            if retry {
+                let (pair, _, _) = result.map_err(io::Error::other)?;
+                assert_eq!(pair.export_bytes(), old.export_bytes());
+                assert!(traffic.recent(&genuine));
+                assert_eq!(traffic.recent(&claim), !mixed);
+                let mut ranked = [&first, &backup];
+                traffic.prioritize(&mut ranked);
+                assert_eq!(ranked, [&backup, &first]);
+            } else {
+                assert_eq!(result.err(), Some("metadata"));
+                assert!(!traffic.recent(&genuine));
+            }
+        }
+        Ok(())
     })
 }
 

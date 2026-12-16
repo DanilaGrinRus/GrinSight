@@ -233,17 +233,29 @@ pub(super) fn fetch(
     stop: &AtomicBool,
     traffic: &Traffic,
 ) -> io::Result<(String, Candidate)> {
-    fetch_until(deadline(ROUND)?, sources, dial, accept, stop, traffic)
+    fetch_until(
+        deadline(ROUND)?,
+        sources,
+        dial,
+        accept,
+        stop,
+        traffic,
+        |source, candidate, _| Some((source.to_owned(), candidate)),
+    )
 }
 
-pub(super) fn fetch_until(
+// Keep one deadline, one slot and one pass over the approved endpoints.
+// Only the client can authenticate a complete download. A rejected pair
+// lets the next source try, even if its two file digests are identical.
+pub(super) fn fetch_until<T>(
     end: Instant,
     sources: &[String],
     mut dial: impl FnMut(&str, Duration) -> io::Result<TcpStream>,
     mut accept: impl FnMut(&Offer) -> bool,
     stop: &AtomicBool,
     traffic: &Traffic,
-) -> io::Result<(String, Candidate)> {
+    mut verify: impl FnMut(&str, Candidate, Duration) -> Option<T>,
+) -> io::Result<T> {
     let _slot = traffic.acquire_download()?;
     #[cfg(test)]
     let started = Instant::now();
@@ -258,6 +270,7 @@ pub(super) fn fetch_until(
     traffic.prioritize(&mut seen);
     for source in seen {
         check(stop, end)?;
+        let since = Instant::now();
         let mut query = |kind, id: Option<[u8; 32]>| {
             check(stop, end)?;
             let remaining = end.saturating_duration_since(Instant::now());
@@ -293,9 +306,6 @@ pub(super) fn fetch_until(
             let m5 = download(query(M5, Some(offer.id))?, offer.id, offer.m5)?;
             let (_, m3) = staged.take().ok_or_else(|| invalid("GSZKR missing M3"))?;
             check(stop, end)?;
-            if !traffic.remember(&offer) {
-                return Ok(None);
-            }
             #[cfg(test)]
             eprintln!(
                 "GSZKR catalog_us={} download_us={}",
@@ -311,7 +321,11 @@ pub(super) fn fetch_until(
             }))
         })();
         match attempt {
-            Ok(Some(candidate)) => return Ok((source.clone(), candidate)),
+            Ok(Some(candidate)) => {
+                if let Some(pair) = verify(source, candidate, since.elapsed()) {
+                    return Ok(pair);
+                }
+            }
             Ok(None) => (),
             Err(error) => {
                 use crate::schedule::quality::Outcome;
@@ -478,11 +492,15 @@ pub(super) fn serve_scoped(
         .transpose()?;
     fly_chain_headers::Net::Main.enter();
     let offer = Offer::new(pair)?;
+    let mut catalog_reply = header(CATALOG | REPLY);
+    catalog_reply.push(1);
+    catalog_reply.extend(offer.id);
+    catalog_reply.extend(offer.metadata());
     listener.set_nonblocking(true)?;
     while !stop.load(Ordering::Acquire) && lan.is_none_or(|l| l.alive()) {
-        if traffic.full() {
-            return Err(io::Error::other("GSZKR upload quota reached"));
-        }
+        // The catalog is the smallest complete response for a public pair.
+        // Stop accepting clients only when even that response cannot fit.
+        traffic.allow_reply(catalog_reply.len())?;
         match listener.accept() {
             Ok((socket, peer)) => {
                 if lan.is_some_and(|l| !l.allows(peer)) {
@@ -498,7 +516,7 @@ pub(super) fn serve_scoped(
                     }
                 }
                 // An invalid, slow or disconnected client cannot stop the listener.
-                let _ = respond(&mut stream, &offer, pair, range);
+                let _ = respond(&mut stream, &offer, pair, range, &catalog_reply);
             }
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => thread::sleep(POLL),
             Err(e)
@@ -519,16 +537,14 @@ fn respond(
     offer: &Offer,
     pair: &VerifiedPair,
     range: Option<(Part, &[u8])>,
+    catalog_reply: &[u8],
 ) -> io::Result<()> {
     let kind = read_header(stream)?;
+    if kind == CATALOG {
+        return stream.reply(catalog_reply, &[]);
+    }
     let mut reply = header(kind | REPLY);
     let body = match kind {
-        CATALOG => {
-            reply.push(1);
-            reply.extend(offer.id);
-            reply.extend(offer.metadata());
-            &[] as &[u8]
-        }
         M6 if fixed::<32>(stream)? == offer.id => {
             let (part, bytes) = range.ok_or_else(|| invalid("GSZKR no range"))?;
             reply.extend(part.size.to_be_bytes());
