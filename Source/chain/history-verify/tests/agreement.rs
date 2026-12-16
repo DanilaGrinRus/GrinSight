@@ -28,3 +28,17 @@ fn both_verifiers_name_the_same_endpoint() -> Result<(), Box<dyn std::error::Err
     assert!(gpu_point::resume::VerifiedPoint::open(&changed).is_err());
     Ok(())
 }
+
+#[test]
+fn both_verifiers_refuse_a_receipt_the_proof_system_stops_on() {
+    // A word of the control inclusion proof that is not a field element
+    // makes the proof system panic. Neither verifier may go down with it.
+    let container = u32::from_be_bytes(POINT[8..12].try_into().unwrap()) as usize;
+    let at = 12 + container - (8 + 264 + 32) - 8 * 32;
+    let mut changed = POINT.to_vec();
+    changed[at..at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    let here = std::panic::catch_unwind(|| VerifiedPoint::open(&changed).is_err());
+    let wallet = std::panic::catch_unwind(|| gpu_point::resume::VerifiedPoint::open(&changed).is_err());
+    assert_eq!(here.ok(), Some(true), "this verifier");
+    assert_eq!(wallet.ok(), Some(true), "the verifier of the wallet");
+}
