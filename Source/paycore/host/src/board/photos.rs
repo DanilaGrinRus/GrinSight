@@ -16,6 +16,47 @@ use std::time::{Duration, Instant};
 const QUEUE_WAIT: Duration = Duration::from_secs(46);
 const RESULT_TTL: Duration = Duration::from_secs(20);
 
+/// Upper bound before uploading anything. The host chooses a 16-byte hex
+/// identifier. Use the full decimal width for times and the mined nonce.
+/// Keep the final signed-event check in the transport as well.
+pub(super) fn fits_event(draft: &Draft, locale: &str, count: usize, host: &str) -> bool {
+    use fly_paycore_board_pipe::{listing_warning, location_tag, MAX_EVENT, PROOF_BITS};
+    let Some(board) = super::board_identity::identity() else {
+        return false;
+    };
+    let coordinate = format!("30078:{}:{}", board.public_key, board.identifier);
+    let wide = u64::MAX.to_string();
+    let mut tags = vec![
+        json!(["d", "0".repeat(32)]),
+        json!(["title", draft.title]),
+        json!(["published_at", wide]),
+        json!(["expiration", wide]),
+        json!(["a", coordinate]),
+        json!(["t", draft.category.tag()]),
+        json!(["t", "grin"]),
+    ];
+    if let Some(place) = &draft.location {
+        let Some(tag) = location_tag(place) else {
+            return false;
+        };
+        tags.push(json!(["location", place]));
+        tags.push(json!(["t", tag]));
+    }
+    tags.extend(draft.tags.iter().map(|tag| json!(["t", tag])));
+    if let Some(price) = &draft.price {
+        tags.push(json!(["price", price, "GRIN"]));
+    }
+    let photo = Photo { host: host.to_owned(), sha256: "0".repeat(64) };
+    tags.extend((0..count).map(|_| json!(["image", photo.url()])));
+    tags.push(json!(["nonce", wide, PROOF_BITS.to_string()]));
+    let event = json!({
+        "kind": 30402, "pubkey": "0".repeat(64), "created_at": u64::MAX,
+        "id": "0".repeat(64), "sig": "0".repeat(128), "tags": tags,
+        "content": format!("{}\n\n{}", draft.text, listing_warning(locale)),
+    });
+    serde_json::to_vec(&event).is_ok_and(|bytes| bytes.len() <= MAX_EVENT)
+}
+
 fn invalid() -> HostFail {
     module_error("board_photo")
 }

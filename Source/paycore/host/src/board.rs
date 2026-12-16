@@ -937,7 +937,9 @@ impl Service {
         // Run the same wallet-reference and capacity checks *before* the
         // first public photo PUT. No listing is created or reserved here.
         if check_only {
-            if !draft.photos.is_empty() || draft.category == fly_paycore_board_pipe::Category::People {
+            if !draft.photos.is_empty() || draft.category == fly_paycore_board_pipe::Category::People
+                || !photos::fits_event(&draft, &locale, photo_count, self.saved.photo_host())
+            {
                 return Err(bad_params("listing"));
             }
             if self.saved.own.values().filter(|entry| !entry.archived).count() >= MAX_ACTIVE {

@@ -226,7 +226,12 @@ def run(host_path, board_path):
                      direct_confirmed=True, publication_token=secrets.token_hex(16))
         check_refused(author, "check_listing", "board_private_reference",
                       **dict(draft, text="Message me at npub1-example"))
-        check = author.call("host.board.check_listing", draft)
+        # The same UTF-8 body fits alone, but five image tags take the signed
+        # event over 8 KiB. This must fail before even the first upload.
+        long_draft = dict(draft, text="📷" * 1800)
+        author.call("host.board.check_listing", long_draft)
+        check_refused(author, "check_listing", "invalid_params", **dict(long_draft, photo_count=5))
+        check = author.call("host.board.check_listing", dict(draft, photo_count=5))
         require(check["photo_host"] == PHOTO_HOST, "preflight returned another photo host")
         require(not relay.ids(LISTING), "preflight created a listing")
         require(not author.call("host.board.feed", {"view": "mine"})["my_listings"], "preflight saved a draft")

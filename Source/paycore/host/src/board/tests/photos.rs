@@ -3,6 +3,17 @@ use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use fly_paycore_board_pipe::{Photo, MAX_FRAME, MAX_PHOTOS, MAX_PHOTO_BYTES, PHOTO_HOSTS};
 
+#[test]
+fn photo_preflight_counts_json_bytes_and_all_image_tags() {
+    let [host, _] = PHOTO_HOSTS;
+    let mut item = draft();
+    item.text = "📷".repeat(1800);
+    assert!(super::super::photos::fits_event(&item, "en", 0, host));
+    assert!(!super::super::photos::fits_event(&item, "en", 5, host));
+    item.text = "я".repeat(1800);
+    assert!(super::super::photos::fits_event(&item, "ru", 5, host));
+}
+
 fn sample(host: &str) -> (Photo, String) {
     let data = [0xff, 0xd8, 0xff, 1, 2, 3, 0xff, 0xd9];
     (
