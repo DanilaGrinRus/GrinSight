@@ -70,6 +70,9 @@ for cfg in .cargo/config.toml ui/.cargo/config.toml transport/*/.cargo/config.to
 done
 
 export CARGO_TARGET_DIR="$ROOT/target-macos"
+path_check="$ROOT/tools-release/build-paths.py"
+CARGO_ENCODED_RUSTFLAGS=$(python3 "$path_check" encoded "$CARGO_TARGET_DIR")
+export CARGO_ENCODED_RUSTFLAGS
 build() { local what=$1 dir=$2 t=$3; shift 3; local s=$SECONDS; (cd "$dir" && cargo build --release --locked -q --target "$t" "$@"); say "$what $t built in $((SECONDS - s)) s"; }
 for t in "${targets[@]}"; do
   build host paycore/host "$t" --bin fly-paycore-host "${host_flags[@]}"
@@ -135,6 +138,8 @@ cp "$ROOT/dist-files/LICENSE-GPL-3.0.txt" "$APP/Contents/Resources/"
 for font in Onest Inter DejaVu WalletCJK; do
   cp "$ROOT/ui/app/fonts/LICENSE-$font.txt" "$APP/Contents/Resources/"
 done
+
+python3 "$path_check" check "$CARGO_TARGET_DIR" "$MACOS/grinsight" "$MACOS/bin/"*
 
 # ad-hoc signatures (no identity): macOS on Apple silicon runs nothing without one
 for b in "$MACOS/bin/"* "$MACOS/grinsight"; do codesign --force -s - "$b"; done

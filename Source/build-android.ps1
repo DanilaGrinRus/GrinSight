@@ -36,6 +36,7 @@ $inheritedKeyPass = $env:GRINSIGHT_ANDROID_KEY_PASS
 $skiaVariables = 'SKIA_BINARIES_URL', 'FORCE_SKIA_BINARIES_DOWNLOAD', 'FORCE_SKIA_BUILD',
                  'SKIA_SOURCE_DIR', 'SKIA_LIBRARY_SEARCH_PATH', 'SKIA_DEBUG', 'DOCS_RS'
 $inheritedSkia = @{}
+$previousEncodedFlags = $env:CARGO_ENCODED_RUSTFLAGS
 $xtKey = $null
 foreach ($name in $skiaVariables) { $inheritedSkia[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 try {
@@ -108,7 +109,6 @@ foreach ($t in $targets) {
     Set-Item "env:CXX_$lower" (Join-Path $llvm "$triple$api-clang++.cmd")
     Set-Item "env:AR_$lower" (Join-Path $llvm 'llvm-ar.exe')
     Set-Item "env:RANLIB_$lower" (Join-Path $llvm 'llvm-ranlib.exe')
-    Set-Item "env:CARGO_TARGET_${upper}_RUSTFLAGS" "-L native=$stub"
 }
 $env:ANDROID_NDK_HOME = $ndk; $env:ANDROID_NDK_ROOT = $ndk; $env:ANDROID_NDK = $ndk
 Say "NDK $ndk"
@@ -140,7 +140,13 @@ $coreJobs = @(
     @{name='board'; dir="$core\transport\board-nostr"; flags='--bin fly-board'}
 )
 if ($withExchange) { $coreJobs += @{name='exchange'; dir="$core\transport\exchange-orkoswap"; flags='--bin fly-exchange'} }
+$pathCheck = Join-Path $core 'tools-release\build-paths.py'
 if (-not $NoBuild) {
+    $encoded = & py -3 $pathCheck json $root
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare Android path mappings.' }
+    [string[]]$releaseFlags = ConvertFrom-Json -InputObject $encoded
+    # Encoded flags take priority over target flags. Keep the Android link stub.
+    $env:CARGO_ENCODED_RUSTFLAGS = ($releaseFlags + @('-L', "native=$stub")) -join [char]31
     foreach ($t in $targets) {
         $triple = $t.triple
         foreach ($job in $coreJobs) {
@@ -420,6 +426,8 @@ foreach ($t in $targets) {
     } finally { $zip.Dispose() }
     $c = Tool (Join-Path $bt 'zipalign.exe') @('-P', '16', '-f', '4', $unsigned, $aligned)
     if ($c -ne 0) { throw "APK alignment failed for $abi." }
+    & py -3 $pathCheck check $root $aligned
+    if ($LASTEXITCODE -ne 0) { throw "Android package contains build paths for $abi." }
     if ($UnsignedCandidate) {
         $apk = Join-Path $out "GrinSight-$version-android-$label-UNSIGNED.apk"
         Assert-ApkLyrebird $aligned @($abi) $libs
@@ -482,6 +490,7 @@ if (!$UnsignedCandidate) {
     & "$core\tools-release\write-sums.ps1" -ReleaseDirectory $destination -AssetName $releaseNames
 }
 } finally {
+    $env:CARGO_ENCODED_RUSTFLAGS = $previousEncodedFlags
     if ($LocalXT) {
         Remove-Item -LiteralPath 'env:GRINSIGHT_XT_SOCKET','env:GRINSIGHT_XT_TEMP_PASS' -ErrorAction SilentlyContinue
         if ($xtKey -and (Test-Path -LiteralPath $xtKey -PathType Leaf)) {
