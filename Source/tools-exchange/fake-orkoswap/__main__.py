@@ -179,7 +179,7 @@ class Handler(BaseHTTPRequestHandler):
                 {"asset": "BTC", "available": "0.0005", "locked": "0"},
             ]})
         elif method == "GET" and path == "/deposit-address/BTC" and not self.server.btc_paused:
-            self.reply(200, {"asset": "BTC", "address": "bc1q" + "a" * 38})
+            self.reply(200, {"asset": "BTC", "address": getattr(self.server, "btc_address", "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4")})
         elif method == "GET" and path in ("/deposit-address/XMR", "/deposit-address/WOW"):
             time.sleep(getattr(self.server, "address_delay", 0))
             asset = path.rsplit("/", 1)[1]

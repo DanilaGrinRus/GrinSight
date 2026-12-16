@@ -129,10 +129,22 @@ def check_rejected_lookup(host):
     after = host.ok("host.exchange.status", {"deposit_query": 105})
     assert not (after.get("deposit_result") or {}).get("address"), "old result survives rejected request"
 
+def check_invalid_btc(host, server):
+    server.btc_paused = False
+    server.btc_address = "bc1q" + "a" * 38
+    try:
+        host.ok("host.exchange.deposit_address", {"query": 107, "asset": "BTC", "network": ""})
+        result = await_status(host, lambda v: not v["busy"], {"deposit_query": 107})
+        assert not (result.get("deposit_result") or {}).get("address"), "checksum not verified"
+    finally:
+        server.btc_paused = True
+        del server.btc_address
+
 def check_deposit_addresses(host, server):
     """Only the requested address goes to the requesting view, never the general status."""
     check_busy_logout(host, server)
     check_rejected_lookup(host)
+    check_invalid_btc(host, server)
     start = len(server.requests)
     def lookup(query, asset, network=""):
         host.ok("host.exchange.deposit_address", {"query": query, "asset": asset, "network": network})
@@ -150,7 +162,7 @@ def check_deposit_addresses(host, server):
     assert ("GET", "/deposit-address/BTC") not in server.requests[start:]
     server.btc_paused = False
     btc = lookup(3, "BTC")
-    assert btc["address"] == "bc1q" + "a" * 38 and btc["minimum"] == "0.0001"
+    assert btc["address"] == "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4" and btc["minimum"] == "0.0001"
     wow = lookup(4, "WOW")
     assert wow["address"] == "W" + "w" * 96 and wow["minimum"] == "1"
     for query, (net, address, minimum) in enumerate((

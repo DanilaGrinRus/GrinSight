@@ -130,10 +130,41 @@ struct AddressLookup {
     result: Option<(String, Amount)>,
 }
 
+// The pipe also builds in the transport's separate offline dependency set.
+// Verify the checksum here, immediately before exposing an address to the UI.
+fn bitcoin_checksum(address: &str) -> bool {
+    if address.starts_with(['1', '3']) {
+        return bs58::decode(address).with_check(None).into_vec().is_ok_and(|bytes| {
+            matches!(bytes.first(), Some(0 | 5)) && bytes.len() == 21
+        });
+    }
+    use bech32::{FromBase32, Variant};
+    let Ok((prefix, data, variant)) = bech32::decode(address) else { return false };
+    let Some((version, words)) = data.split_first() else { return false };
+    let Ok(program) = Vec::<u8>::from_base32(words) else { return false };
+    prefix.eq_ignore_ascii_case("bc") && matches!(
+        (version.to_u8(), variant, program.len()),
+        (0, Variant::Bech32, 20 | 32) | (1, Variant::Bech32m, 32)
+    )
+}
+
+#[test]
+fn btc_address_checksums_and_network() {
+    for valid in ["1111111111111111111114oLvT2", "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"] {
+        assert!(bitcoin_checksum(valid));
+        let mut invalid = String::from(valid);
+        invalid.pop();
+        invalid.push('5');
+        assert!(!bitcoin_checksum(&invalid));
+    }
+    assert!(!bitcoin_checksum("tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"));
+}
+
 impl AddressLookup {
     fn accept(&mut self, asset: &str, network: &str, address: String, minimum: Amount) -> bool {
         if self.asset != asset || self.network != network || !minimum.is_positive()
             || !valid_deposit_address(asset, network, &address)
+            || (asset == "BTC" && !bitcoin_checksum(&address))
             || self.started.elapsed() >= Duration::from_secs(120)
         {
             return false;
