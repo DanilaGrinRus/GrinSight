@@ -1012,6 +1012,10 @@ pub(crate) fn prepare(
         let addrs = pool.lock().unwrap_or_else(|e| e.into_inner()).candidates();
         let mut usable = 0usize;
         let mut retry_immediately = false;
+        // The tip at which a node had nothing more to give. One node that is
+        // behind, or says so, does not end the check: the other candidates
+        // of this round are asked first, and any of them may move the tip.
+        let mut ended_at = None;
         for peer in addrs {
             if stop.load(Ordering::Relaxed) {
                 return Err(io::ErrorKind::Interrupted.into());
@@ -1054,8 +1058,11 @@ pub(crate) fn prepare(
                 }
                 let fork = batch.first().is_some_and(|first| first.height <= data.verifier.tip().height);
                 if batch.is_empty() || fork {
-                    if batch.is_empty() && floor.is_none_or(|w| data.verifier.tip().total_difficulty().to_num() > w) {
-                        ready = data.anchor().cloned();
+                    let ended = batch.is_empty()
+                        && floor.is_none_or(|w| data.verifier.tip().total_difficulty().to_num() > w)
+                        && data.anchor().is_some();
+                    if ended {
+                        ended_at = Some(hash_bytes(data.verifier.tip()));
                     }
                     pass.save(&dir, &mut index, &data, &mut rows, target)?;
                     let fork_start = match batch.first() {
@@ -1064,7 +1071,7 @@ pub(crate) fn prepare(
                         }
                         _ => ForkStart::UnknownParent,
                     };
-                    if ready.is_none() && (!fork || fork_start != ForkStart::UnknownParent) {
+                    if !ended && (!fork || fork_start != ForkStart::UnknownParent) {
                         let offer = (fork_start == ForkStart::AtParent).then_some(batch);
                         if let Some(history) = compete(&mut session, net, &dir, &data, &mut pass, offer, (&pool, peer))? {
                             drop(index);
@@ -1080,11 +1087,12 @@ pub(crate) fn prepare(
                 if !pass.apply_batch(&dir, &mut index, &mut data, &mut rows, &batch, target)? {
                     break;
                 }
-                if short && floor.is_none_or(|w| data.verifier.tip().total_difficulty().to_num() > w) {
-                    ready = data.anchor().cloned();
-                    if ready.is_some() {
-                        break;
-                    }
+                if short
+                    && floor.is_none_or(|w| data.verifier.tip().total_difficulty().to_num() > w)
+                    && data.anchor().is_some()
+                {
+                    ended_at = Some(hash_bytes(data.verifier.tip()));
+                    break;
                 }
                 if fallback_until.is_some_and(|height| data.verifier.tip().height >= height) {
                     // Close the ordinary session before restarting hinted downloads.
@@ -1106,9 +1114,12 @@ pub(crate) fn prepare(
             }
             pass.save(&dir, &mut index, &data, &mut rows, session.advertised_height())?;
             pass.active(false);
-            if ready.is_some() || retry_immediately {
+            if retry_immediately {
                 break;
             }
+        }
+        if !retry_immediately && ended_at == Some(hash_bytes(data.verifier.tip())) {
+            ready = data.anchor().cloned();
         }
         if ready.is_none() && !retry_immediately {
             pass.active(false);
@@ -1752,6 +1763,37 @@ mod tests {
         assert_eq!(chain.start().height(), 20);
         assert_eq!(chain.tip(), tip);
         assert_eq!(fs::read(&log).checked()?, raw);
+        Ok(())
+    }
+
+    /// Two nodes are named for the check from genesis. The first holds only
+    /// the beginning of the chain: its reply is short (it has 100 headers)
+    /// or, after one whole batch, empty (it has 512). Neither reply of one
+    /// node ends the check while another node is there to be asked.
+    #[test]
+    fn a_node_that_is_behind_does_not_end_the_check_from_genesis() -> TestResult {
+        use super::prefetch::tests::Node;
+        let net = Net::Automated;
+        let headers = fly_chain_state::testkit::Source::thin(530).headers();
+        let whole = Node::whole_batches(&headers)?;
+        let mut ended_early = Vec::new();
+        for (reply, held, asked_from) in [("a short reply", 100usize, vec![0u64]), ("an empty reply", 512, vec![0, 512])] {
+            let behind = Node::whole_batches(headers.get(..=held).checked()?)?;
+            let dir = Temp::new("genesis-behind");
+            let view = Arc::new(Mutex::new(View::default()));
+            let stop = AtomicBool::new(false);
+            let peers = [behind.addr.to_string(), whole.addr.to_string()];
+            let handoff = prepare(net, &dir.0, &peers, &crate::net::Route::Native, &view, &stop, Default::default()).checked()?;
+            let end = handoff.tail.back().checked()?.height;
+            let point = fly_chain_headers::checkpoint::check(&handoff.record, net).checked()?.height();
+            drop(handoff);
+            let asked = behind.requested.lock().checked()?.clone();
+            assert!(asked.starts_with(&asked_from), "{reply}: the node that is behind was asked from {asked:?}");
+            if end != 530 {
+                ended_early.push(format!("{reply} of the node with {held} headers of 530: checked to {end}, point {point}"));
+            }
+        }
+        assert!(ended_early.is_empty(), "the check from genesis ended at {ended_early:?}");
         Ok(())
     }
 }
