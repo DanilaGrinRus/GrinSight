@@ -1,57 +1,56 @@
 # Run on Windows with Windows PowerShell 5.1 after the three release builds.
+# -TorBundleStore: where get-tor-bridge-programs.ps1 keeps the checked Tor Expert Bundle.
+# -RetiredDirectory: where this run's build-<version>-<id> folder goes once the package is made
+#  (nothing is deleted); <folder above the checkout>\out\_to_delete by default.
 param(
-    [Parameter(Mandatory)][string]$BaseExe,
     [Parameter(Mandatory)][string]$WindowExe,
     [Parameter(Mandatory)][string]$ChainExe,
     [Parameter(Mandatory)][string]$HostExe,
     [Parameter(Mandatory)][string]$OutputDir,
-    [string]$MailboxExe,
-    [string]$OnionExe,
+    [Parameter(Mandatory)][string]$MailboxExe,
+    [Parameter(Mandatory)][string]$OnionExe,
     [string]$BoardExe,
-    [string]$ExchangeExe
+    [string]$ExchangeExe,
+    [string]$TorBundleStore = 'C:\DHW\dist\tor-expert-bundle',
+    [string]$RetiredDirectory
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
 $packageVersion = Get-GrinSightPackageVersion
 $version = $packageVersion.display
 $name = "GrinSight-$version-windows-x64-portable"
-$expected = '49ccfde95da8d5199761cbd0f48949cc6a05cb9d2cf4d3bfbb72028a10d7d7f8'
-$baseline = (Resolve-Path -LiteralPath $BaseExe).Path
-$baseBytes = [IO.File]::ReadAllBytes($baseline)
-$sha = [Security.Cryptography.SHA256]::Create()
-try { $baseHash = [BitConverter]::ToString($sha.ComputeHash($baseBytes)).Replace('-','') }
-finally { $sha.Dispose() }
-if ($baseHash -ne $expected) { throw 'Unexpected 0.4.6 executable.' }
+# The program for Tor bridges is not built here: it is the lyrebird of the official Tor Expert
+# Bundle, fetched and checked by get-tor-bridge-programs.ps1 (the archive's SHA-256 is pinned
+# there). The two files taken from it are pinned here as well: they are the very bytes every
+# Windows package has carried since 0.4.6. Change these together with the archive's pin.
+$torVersion = '16.0.1'
+$torPlatform = 'windows-x86_64'
+$torParts = @(
+    @{ from = 'tor\pluggable_transports\lyrebird.exe'; to = 'bin\lyrebird.exe'
+       sha256 = '9339fb4b7a41fab806e6a7961dc15afed29b8931291c4d2b756db74c471438ac' },
+    @{ from = 'docs\lyrebird.txt'; to = 'LICENSE-lyrebird.txt'
+       sha256 = '93cc0affdffdaed8abca7e19b74fe31c3268d8117ddc45506872a300f77d166b' })
+$torReport = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'get-tor-bridge-programs.ps1') `
+    -Version $torVersion -Platform $torPlatform -Store $TorBundleStore)
+if ($LASTEXITCODE -ne 0) { throw ('The Tor Expert Bundle was not accepted: ' + ($torReport -join ' | ')) }
+$torReport | ForEach-Object { Write-Host $_ }
+$torFiles = Join-Path (Join-Path (Join-Path $TorBundleStore $torVersion) $torPlatform) 'files'
+$project = Split-Path $PSScriptRoot -Parent
 $workName = 'build-' + $version + '-' + [guid]::NewGuid().ToString('N').Substring(0,20)
-$work = Join-Path (Split-Path $PSScriptRoot -Parent) $workName
+$work = Join-Path $project $workName
 $tree = Join-Path $work 'GrinSight'
 [void][IO.Directory]::CreateDirectory((Join-Path $tree 'bin'))
+try {
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$donorFiles = @('GrinSight.exe','README.txt','LICENSE-GPL-3.0.txt','SHA256SUMS.txt','bin\fly-chain.exe',
-    'bin\fly-mailbox.exe','bin\fly-paycore-host.exe','bin\fly-onion.exe','bin\lyrebird.exe','LICENSE-lyrebird.txt')
-$found = @{}
-if ([bool]$MailboxExe -ne [bool]$OnionExe) { throw 'Supply both transport programs together.' }
-$source = [Reflection.Assembly]::Load([byte[]]$baseBytes).GetManifestResourceStream('runtime.zip')
-$old = [IO.Compression.ZipArchive]::new($source,[IO.Compression.ZipArchiveMode]::Read)
-try {
-    foreach ($entry in $old.Entries) {
-        $pieces = $entry.FullName.Replace('/','\').Split(@([char]92),2)
-        if ($pieces.Count -ne 2) {throw 'Missing ZIP root'}
-        $rel = $pieces[1]
-        if ($rel -cnotin $donorFiles -or $found.ContainsKey($rel)) {throw 'Unexpected or duplicate component'}
-        $found[$rel] = $true
-        if ($rel -in @('GrinSight.exe','bin\fly-chain.exe','bin\fly-paycore-host.exe','SHA256SUMS.txt')) {continue}
-        if ($MailboxExe -and $rel -in @('bin\fly-mailbox.exe','bin\fly-onion.exe')) {continue}
-        $dest = switch ($rel) {
-            'bin\fly-mailbox.exe' { 'bin\grinsight-mailbox.exe' }
-            'bin\fly-onion.exe' { 'bin\grinsight-onion.exe' }
-            default { $rel }
-        }
-        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,(Join-Path $tree $dest))
+foreach ($part in $torParts) {
+    $dest = Join-Path $tree $part.to
+    [IO.File]::Copy((Join-Path $torFiles $part.from), $dest, $false)
+    if ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -ne $part.sha256) {
+        throw "The Tor Expert Bundle's $($part.from) differs from the pinned file."
     }
-} finally { $old.Dispose(); $source.Dispose() }
-foreach ($rel in $donorFiles) { if (!$found.ContainsKey($rel)) { throw "Missing $rel" } }
+}
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'dist-files\LICENSE-GPL-3.0.txt') -Destination (Join-Path $tree 'LICENSE-GPL-3.0.txt')
 $allowed = @('GrinSight.exe','README.txt','LICENSE-GPL-3.0.txt','SHA256SUMS.txt','bin\grinsight-chain.exe',
     'bin\grinsight-mailbox.exe','bin\grinsight-host.exe','bin\grinsight-onion.exe','bin\lyrebird.exe','LICENSE-lyrebird.txt')
 $licenses = foreach ($font in 'Onest','Inter','DejaVu','WalletCJK') {
@@ -62,10 +61,8 @@ $allowed += 'FONT-LICENSES.txt'
 Copy-Item -LiteralPath $WindowExe -Destination (Join-Path $tree 'GrinSight.exe')
 Copy-Item -LiteralPath $ChainExe -Destination (Join-Path $tree 'bin\grinsight-chain.exe')
 Copy-Item -LiteralPath $HostExe -Destination (Join-Path $tree 'bin\grinsight-host.exe')
-if ($MailboxExe) {
-    Copy-Item -LiteralPath $MailboxExe -Destination (Join-Path $tree 'bin\grinsight-mailbox.exe')
-    Copy-Item -LiteralPath $OnionExe -Destination (Join-Path $tree 'bin\grinsight-onion.exe')
-}
+Copy-Item -LiteralPath $MailboxExe -Destination (Join-Path $tree 'bin\grinsight-mailbox.exe')
+Copy-Item -LiteralPath $OnionExe -Destination (Join-Path $tree 'bin\grinsight-onion.exe')
 if ($BoardExe) {
     Copy-Item -LiteralPath $BoardExe -Destination (Join-Path $tree 'bin\grinsight-board.exe')
     $allowed += 'bin\grinsight-board.exe'
@@ -74,7 +71,7 @@ if ($ExchangeExe) {
     Copy-Item -LiteralPath $ExchangeExe -Destination (Join-Path $tree 'bin\grinsight-exchange.exe')
     $allowed += 'bin\grinsight-exchange.exe'
 }
-# README is specific to this candidate. Keep inherited notices and licenses in the package.
+# README is specific to this candidate.
 $readme = Join-Path $tree 'README.txt'
 $portableReadme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dist-files\README.txt'))
 [IO.File]::WriteAllText($readme,("GrinSight $version - Windows x64 portable wallet." + [Environment]::NewLine +
@@ -106,3 +103,17 @@ if ($result.Count -ne 1) { throw 'No unambiguous portable executable produced.' 
 $exe = Join-Path $OutputDir "$name.exe"
 [IO.File]::Copy($result[0].Substring(8),$exe,$false)
 Write-Output ("PACKAGED=" + $exe)
+} finally {
+    # The package is out of this folder by now (or the run failed): move the folder out of the
+    # checkout. A move, never a delete; a folder that cannot be moved stays where it is.
+    try {
+        if (!$RetiredDirectory) { $RetiredDirectory = Join-Path (Split-Path $project -Parent) 'out\_to_delete' }
+        $retired = Join-Path ([IO.Directory]::CreateDirectory($RetiredDirectory).FullName) $workName
+        $workItem = Get-Item -LiteralPath $work -Force
+        if ($workItem.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'The build folder is a reparse point.' }
+        [IO.Directory]::Move($workItem.FullName, $retired)
+        Write-Host "RETIRED_BUILD_FOLDER=$retired"
+    } catch {
+        Write-Warning "Could not move the build folder '$work' out of the checkout: $_" -WarningAction Continue
+    }
+}

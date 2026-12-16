@@ -1,6 +1,8 @@
 # Build and check the complete Windows release from the selected checkout.
+# -BaselinePortable is no longer read: the Tor bridge program and its license now come from the
+# pinned Tor Expert Bundle. The parameter stays so that existing command lines keep working.
 param([ValidateSet('Core','Portable','All')][string]$Phase = 'All',
-      [Parameter(Mandatory)][string]$BaselinePortable,
+      [string]$BaselinePortable,
       [Parameter(Mandatory)][string]$OutputDirectory,
       [string]$BuildCache = 'C:\DHW\dist',
       [string]$SmokeRoot = [IO.Path]::GetTempPath(),
@@ -68,7 +70,7 @@ try {
     }
     if ($Phase -eq 'Core') { return }
     $argsForPack = @{
-        BaseExe=$BaselinePortable; OutputDir=$stage
+        OutputDir=$stage
         WindowExe="$cargoRoot\target-ui\$windowsTarget\release\fly-ui.exe"
         HostExe="$cargoRoot\target-host\$windowsTarget\release\fly-paycore-host.exe"
         ChainExe="$cargoRoot\target-chain\$windowsTarget\release\fly-chain.exe"
