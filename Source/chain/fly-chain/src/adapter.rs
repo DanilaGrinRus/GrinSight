@@ -257,16 +257,17 @@ pub struct OurTip {
 /// few megabytes; more than were asked for are not kept waiting.
 pub const MAX_WAITING_SEGMENTS: usize = 64;
 
-/// Count one more, unless `limit` are counted already.
-fn count_up(counter: &AtomicUsize, limit: usize) -> bool {
+/// Return the new count from the successful increment, without a second load.
+fn count_up(counter: &AtomicUsize, limit: usize) -> Option<usize> {
     let mut seen = counter.load(Ordering::Relaxed);
     while seen < limit {
-        match counter.compare_exchange_weak(seen, seen.saturating_add(1), Ordering::Relaxed, Ordering::Relaxed) {
-            Ok(_) => return true,
+        let next = seen.saturating_add(1);
+        match counter.compare_exchange_weak(seen, next, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return Some(next),
             Err(now) => seen = now,
         }
     }
-    false
+    None
 }
 
 /// Count one less; never below nothing.
@@ -291,9 +292,32 @@ const MAX_OBSERVATIONS: usize = 16;
 // A full 512-header reply uses 16 frames. Leave room for another reply.
 const MAX_REPLIES: usize = 32;
 
+// Within the same 160 permits, protect one complete reply per control link
+// for four busy links plus two concurrent requests. A dropped difficulty
+// update also invalidates a header lane, so keep one per normal connection
+// even at the largest catch-up target. All excess competes with bulk traffic.
+const REPLY_FRAMES: usize = 16;
+const CONTROL_REPLIES: usize = 6 * REPLY_FRAMES;
+const CONTROL_NOTICES: usize = crate::node::BLOCK_PEERS;
+const SHARED_EVENTS: usize = MAX_PEER_EVENTS - CONTROL_REPLIES - CONTROL_NOTICES;
+
+#[derive(Clone, Default)]
+struct Pools {
+    shared: Arc<AtomicUsize>,
+    control_notices: Arc<AtomicUsize>,
+    control_replies: Arc<AtomicUsize>,
+}
+
+enum Lane {
+    Notice,
+    Announcement,
+    Observation,
+    Reply,
+}
+
 #[derive(Clone, Default)]
 struct Backlog {
-    total: Arc<AtomicUsize>,
+    pools: Pools,
     notices: Arc<AtomicUsize>,
     announcements: Arc<AtomicUsize>,
     observations: Arc<AtomicUsize>,
@@ -304,26 +328,40 @@ struct Backlog {
 /// release their permits, without blocking on a receiver.
 pub struct PeerSlot {
     link: Arc<AtomicUsize>,
-    total: Arc<AtomicUsize>,
+    pool: Arc<AtomicUsize>,
 }
 
 impl Drop for PeerSlot {
     fn drop(&mut self) {
+        count_down(&self.pool);
         count_down(&self.link);
-        count_down(&self.total);
     }
 }
 
 impl Backlog {
-    fn take(&self, lane: &Arc<AtomicUsize>, limit: usize) -> Option<PeerSlot> {
-        if !count_up(lane, limit) {
-            return None;
-        }
-        if !count_up(&self.total, MAX_PEER_EVENTS) {
-            count_down(lane);
-            return None;
-        }
-        Some(PeerSlot { link: lane.clone(), total: self.total.clone() })
+    fn take(&self, kind: Lane, bulk_only: bool) -> Option<PeerSlot> {
+        let (lane, limit) = match kind {
+            Lane::Notice => (&self.notices, MAX_NOTICES),
+            Lane::Announcement => (&self.announcements, MAX_ANNOUNCEMENTS),
+            Lane::Observation => (&self.observations, MAX_OBSERVATIONS),
+            Lane::Reply => (&self.replies, MAX_REPLIES),
+        };
+        let queued = count_up(lane, limit)?;
+        // Charge exactly one pool. Taking the reserved permit first leaves
+        // the same shared capacity regardless of which kind arrived first.
+        let pools = &self.pools;
+        let pool = match kind {
+            Lane::Reply if !bulk_only && queued <= REPLY_FRAMES
+                && count_up(&pools.control_replies, CONTROL_REPLIES).is_some() => &pools.control_replies,
+            Lane::Notice if !bulk_only && queued == 1
+                && count_up(&pools.control_notices, CONTROL_NOTICES).is_some() => &pools.control_notices,
+            _ if count_up(&pools.shared, SHARED_EVENTS).is_some() => &pools.shared,
+            _ => {
+                count_down(lane);
+                return None;
+            }
+        };
+        Some(PeerSlot { link: lane.clone(), pool: pool.clone() })
     }
 }
 
@@ -393,13 +431,13 @@ impl Adapter {
     }
     pub(crate) fn connection(&self, addr: SocketAddr, ticket: Arc<AtomicBool>, bulk_only: bool, local_fixture: bool) -> Adapter {
         let heard = Arc::new(AtomicU64::new(heard_clock()));
-        let backlog = Backlog { total: self.backlog.total.clone(), ..Default::default() };
+        let backlog = Backlog { pools: self.backlog.pools.clone(), ..Default::default() };
         Adapter { header_gap: Arc::default(), backlog, passive_budget: Default::default(), connection: Some((addr,ticket,local_fixture)), bulk_only, heard, ..self.clone() }
     }
     /// Pass a segment on, unless too many are waiting already: then it is
     /// dropped, and asked for again when its time is up.
     fn tell_segment(&self, peer: &PeerInfo, block: Hash, piece: Arrived) {
-        if !count_up(&self.waiting, MAX_WAITING_SEGMENTS) {
+        if count_up(&self.waiting, MAX_WAITING_SEGMENTS).is_none() {
             return;
         }
         let event = Event::Segment { ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
@@ -419,7 +457,7 @@ impl Adapter {
         self.heard.store(heard_clock(), Ordering::Relaxed);
     }
     fn announce(&self, peer: &PeerInfo, header: core::BlockHeader) {
-        if let Some(slot) = self.backlog.take(&self.backlog.announcements, MAX_ANNOUNCEMENTS) {
+        if let Some(slot) = self.backlog.take(Lane::Announcement, self.bulk_only) {
             self.tell(Event::Headers {
                 slot,
                 ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
@@ -484,7 +522,7 @@ impl ChainAdapter for Adapter {
             tx.validate(core::transaction::Weighting::AsTransaction)
                 .map_err(|_| chain::Error::Other("invalid transaction observation".to_string()))?;
             let source = self.connection.as_ref().map(|(addr, id, _)| (*addr, id.clone()));
-            if let Some(slot) = self.backlog.take(&self.backlog.observations, MAX_OBSERVATIONS) {
+            if let Some(slot) = self.backlog.take(Lane::Observation, self.bulk_only) {
                 self.tell(Event::Heard { slot, kernels, source, received });
             }
         }
@@ -513,7 +551,7 @@ impl ChainAdapter for Adapter {
         if !self.bulk_only {
             self.announce(peer, block.header.clone());
         }
-        if count_up(&self.waiting, MAX_WAITING_SEGMENTS) {
+        if count_up(&self.waiting, MAX_WAITING_SEGMENTS).is_some() {
             let event = Event::Block { ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
                 from: peer.addr.0,
                 block: Box::new(block),
@@ -546,7 +584,7 @@ impl ChainAdapter for Adapter {
         if self.header_gap.load(Ordering::Acquire) { return Ok(true); }
         for header in headers { self.count_payload(header, peer.version); }
         if let Some((_, ticket, _)) = &self.connection {
-            let Some(slot) = self.backlog.take(&self.backlog.replies, MAX_REPLIES) else {
+            let Some(slot) = self.backlog.take(Lane::Reply, self.bulk_only) else {
                 self.header_gap.store(true, Ordering::Release);
                 return Ok(true);
             };
@@ -650,7 +688,7 @@ impl NetAdapter for Adapter {
     }
     fn peer_difficulty(&self, addr: PeerAddr, work: Difficulty, height: u64) {
         self.hear();
-        let Some(slot) = self.backlog.take(&self.backlog.notices, MAX_NOTICES) else {
+        let Some(slot) = self.backlog.take(Lane::Notice, self.bulk_only) else {
             if !self.bulk_only {
                 self.header_gap.store(true, Ordering::Release);
             }
@@ -704,41 +742,53 @@ mod tests {
         assert!(inbox.try_recv().is_err());
     }
 
+    fn test_peer(port: u16) -> PeerInfo {
+        PeerInfo {
+            capabilities: Capabilities::UNKNOWN,
+            user_agent: String::new(),
+            version: ProtocolVersion::local(),
+            addr: PeerAddr(SocketAddr::from(([127, 0, 0, 1], port))),
+            direction: Direction::Outbound,
+            live_info: Arc::new(RwLock::new(PeerLiveInfo::new(Difficulty::min_dma()))),
+        }
+    }
+
+    impl Pools {
+        fn used(&self) -> usize {
+            self.shared.load(Ordering::Relaxed)
+                + self.control_notices.load(Ordering::Relaxed)
+                + self.control_replies.load(Ordering::Relaxed)
+        }
+    }
+
     #[test]
     fn peer_bursts_leave_room_for_payments_and_keep_header_replies_in_order() {
         Net::Automated.enter();
         let (events, inbox) = mpsc::sync_channel(256);
         let base = Adapter::new(Net::Automated, events.clone(), Arc::default(), Arc::default(), Arc::default());
-        let peer = PeerInfo {
-            capabilities: Capabilities::UNKNOWN,
-            user_agent: String::new(),
-            version: ProtocolVersion::local(),
-            addr: PeerAddr("127.0.0.1:9".parse().unwrap()),
-            direction: Direction::Outbound,
-            live_info: Arc::new(RwLock::new(PeerLiveInfo::new(Difficulty::min_dma()))),
-        };
+        let peer = test_peer(9);
         let link = base.connection(peer.addr.0, Arc::default(), false, true);
         for _ in 0..MAX_NOTICES {
             link.peer_difficulty(PeerAddr(peer.addr.0), Difficulty::min_dma(), 1);
         }
-        assert_eq!(link.backlog.total.load(Ordering::Relaxed), MAX_NOTICES);
-        // Even a full response must still fit behind announcements.
+        assert_eq!(link.backlog.pools.used(), MAX_NOTICES);
+        // Leave a full reply's last frame for after the bulk traffic.
         let chunk = vec![core::BlockHeader::default(); 32];
-        for _ in 0..16 {
+        for _ in 1..REPLY_FRAMES {
             link.headers_received(&chunk, &peer).unwrap();
         }
-        for port in 10..40 {
+        for port in 10..21 {
             let addr = SocketAddr::from(([127, 0, 0, 1], port));
             let other = base.connection(addr, Arc::default(), true, true);
             for _ in 0..512 {
                 other.peer_difficulty(PeerAddr(addr), Difficulty::min_dma(), 1);
             }
         }
-        assert_eq!(base.backlog.total.load(Ordering::Relaxed), MAX_PEER_EVENTS);
+        assert_eq!(base.backlog.pools.shared.load(Ordering::Relaxed), SHARED_EVENTS);
         assert!(!link.header_gap.load(Ordering::Acquire));
         link.headers_received(&chunk, &peer).unwrap();
-        assert!(link.header_gap.load(Ordering::Acquire));
-        assert_eq!(link.backlog.replies.load(Ordering::Relaxed), 16);
+        assert!(!link.header_gap.load(Ordering::Acquire));
+        assert_eq!(link.backlog.replies.load(Ordering::Relaxed), REPLY_FRAMES);
         for _ in 0..MAX_WAITING_SEGMENTS {
             events.try_send(Event::CheckedBodies(Arc::default())).unwrap();
         }
@@ -749,18 +799,109 @@ mod tests {
         for _ in 0..MAX_NOTICES {
             assert!(matches!(inbox.try_recv(), Ok(Event::Seen { .. })));
         }
-        for _ in 0..16 {
+        for _ in 1..REPLY_FRAMES {
             assert!(matches!(inbox.try_recv(), Ok(Event::HeaderReply { headers, .. }) if headers.len() == 32));
         }
-        for _ in MAX_NOTICES + 16..MAX_PEER_EVENTS {
+        for _ in (MAX_NOTICES - 1)..SHARED_EVENTS {
             assert!(matches!(inbox.try_recv(), Ok(Event::DataReply { .. })));
         }
+        assert!(matches!(inbox.try_recv(), Ok(Event::HeaderReply { headers, .. }) if headers.len() == 32));
         for _ in 0..MAX_WAITING_SEGMENTS {
             assert!(matches!(inbox.try_recv(), Ok(Event::CheckedBodies(_))));
         }
         assert!(matches!(inbox.try_recv(), Ok(Event::Post { .. })));
         assert!(matches!(inbox.try_recv(), Ok(Event::Tor { .. })));
-        assert_eq!(base.backlog.total.load(Ordering::Relaxed), 0);
+        assert_eq!(base.backlog.pools.used(), 0);
+    }
+
+    #[test]
+    fn recovery_header_replies_use_only_shared_capacity() {
+        Net::Automated.enter();
+        let (events, inbox) = mpsc::sync_channel(256);
+        let base = Adapter::new(Net::Automated, events, Arc::default(), Arc::default(), Arc::default());
+        let chunk = vec![core::BlockHeader::default(); 32];
+        for port in 10..13 {
+            let peer = test_peer(port);
+            let bulk = base.connection(peer.addr.0, Arc::default(), true, true);
+            for _ in 0..REPLY_FRAMES {
+                bulk.headers_received(&chunk, &peer).unwrap();
+            }
+            assert!(!bulk.header_gap.load(Ordering::Acquire));
+        }
+        let peer = test_peer(13);
+        let bulk = base.connection(peer.addr.0, Arc::default(), true, true);
+        for _ in 0..REPLY_FRAMES {
+            bulk.headers_received(&chunk, &peer).unwrap();
+        }
+        assert!(bulk.header_gap.load(Ordering::Acquire));
+        assert_eq!(base.backlog.pools.used(), SHARED_EVENTS);
+        let peer = test_peer(14);
+        let control = base.connection(peer.addr.0, Arc::default(), false, true);
+        control.peer_difficulty(PeerAddr(peer.addr.0), Difficulty::min_dma(), 1);
+        for _ in 0..REPLY_FRAMES {
+            control.headers_received(&chunk, &peer).unwrap();
+        }
+        assert!(!control.header_gap.load(Ordering::Acquire));
+        assert_eq!(inbox.try_iter().count(), SHARED_EVENTS + 1 + REPLY_FRAMES);
+        assert_eq!(base.backlog.pools.used(), 0);
+    }
+
+    #[test]
+    fn four_busy_links_leave_two_full_replies_and_a_notice_per_control_link() {
+        Net::Automated.enter();
+        for busy_first in [true, false] {
+            let (events, inbox) = mpsc::sync_channel(256);
+            let base = Adapter::new(Net::Automated, events.clone(), Arc::default(), Arc::default(), Arc::default());
+            let links: Vec<_> = (10..22).map(|port| {
+                let peer = test_peer(port);
+                (base.connection(peer.addr.0, Arc::default(), false, true), peer)
+            }).collect();
+            let chunk = vec![core::BlockHeader::default(); 32];
+            for busy in [busy_first, !busy_first] {
+                if busy {
+                    for (link, peer) in links.iter().take(4).cycle().take(4 * REPLY_FRAMES + SHARED_EVENTS) {
+                        link.headers_received(&chunk, peer).unwrap();
+                    }
+                } else {
+                    for (link, peer) in links.iter().skip(4).take(2) {
+                        for _ in 0..REPLY_FRAMES {
+                            link.headers_received(&chunk, peer).unwrap();
+                        }
+                        assert_eq!(link.backlog.replies.load(Ordering::Relaxed), REPLY_FRAMES);
+                    }
+                }
+            }
+            for (link, peer) in &links {
+                link.peer_difficulty(PeerAddr(peer.addr.0), Difficulty::min_dma(), 1);
+                assert!(!link.header_gap.load(Ordering::Acquire));
+            }
+            assert_eq!(base.backlog.pools.used(), MAX_PEER_EVENTS);
+            for _ in 0..MAX_WAITING_SEGMENTS {
+                events.try_send(Event::CheckedBodies(Arc::default())).unwrap();
+            }
+            let (reply, _answer) = mpsc::sync_channel(1);
+            events.try_send(Event::Post { tx: Vec::new(), direct: false, reply }).unwrap();
+            assert_eq!(inbox.try_iter().count(), MAX_PEER_EVENTS + MAX_WAITING_SEGMENTS + 1);
+            assert_eq!(base.backlog.pools.used(), 0);
+        }
+    }
+
+    #[test]
+    fn a_gap_on_one_link_still_requires_reconnecting() {
+        Net::Automated.enter();
+        let (events, inbox) = mpsc::sync_channel(256);
+        let base = Adapter::new(Net::Automated, events, Arc::default(), Arc::default(), Arc::default());
+        let peer = test_peer(9);
+        let link = base.connection(peer.addr.0, Arc::default(), false, true);
+        let chunk = vec![core::BlockHeader::default(); 32];
+        for _ in 0..MAX_REPLIES {
+            link.headers_received(&chunk, &peer).unwrap();
+        }
+        assert!(!link.header_gap.load(Ordering::Acquire));
+        link.headers_received(&chunk, &peer).unwrap();
+        assert!(link.header_gap.load(Ordering::Acquire));
+        assert_eq!(inbox.try_iter().count(), MAX_REPLIES);
+        assert_eq!(base.backlog.pools.used(), 0);
         // A late continuation cannot become a new response on this socket.
         link.headers_received(&chunk, &peer).unwrap();
         assert!(inbox.try_recv().is_err());
@@ -782,10 +923,20 @@ mod tests {
         assert_eq!(link.backlog.notices.load(Ordering::Relaxed), 1);
         assert!(inbox.try_recv().is_ok());
         send();
-        assert_eq!(link.backlog.total.load(Ordering::Relaxed), 1);
+        assert_eq!(link.backlog.pools.used(), 1);
+        let peer = test_peer(10);
+        let control = base.connection(peer.addr.0, Arc::default(), false, true);
+        control.headers_received(&[], &peer).unwrap();
+        assert!(control.header_gap.load(Ordering::Acquire));
+        assert_eq!(control.backlog.replies.load(Ordering::Relaxed), 0);
+        assert_eq!(control.backlog.pools.control_replies.load(Ordering::Relaxed), 0);
         drop(inbox);
         send();
-        assert_eq!(link.backlog.total.load(Ordering::Relaxed), 0);
+        let replacement = base.connection(peer.addr.0, Arc::default(), false, true);
+        replacement.peer_difficulty(PeerAddr(peer.addr.0), Difficulty::min_dma(), 1);
+        assert!(replacement.header_gap.load(Ordering::Acquire));
+        assert_eq!(replacement.backlog.notices.load(Ordering::Relaxed), 0);
+        assert_eq!(link.backlog.pools.used(), 0);
         assert_eq!(link.backlog.notices.load(Ordering::Relaxed), 0);
     }
 
