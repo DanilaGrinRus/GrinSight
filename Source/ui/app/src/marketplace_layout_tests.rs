@@ -104,6 +104,15 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
         assert_eq!(m.get_tab(), tab);
         if tab == 3 { assert!(button(&app, "Remove bookmark").is_ok()); }
     }
+    // This string is in fly-ui.po, not fly-ui-layout.po. Exercise the
+    // compiled Slint bundle, independently of Rust-side translations.
+    crate::set_language(&app, "ru");
+    paint(360);
+    assert!(button(&app, "Избранное").is_ok(), "fly-ui gettext domain missing");
+    assert!(button(&app, "Bookmarks").is_err());
+    crate::set_language(&app, "en");
+    paint(360);
+    assert!(button(&app, "Bookmarks").is_ok());
     app.hide()?;
     Ok(())
 }
