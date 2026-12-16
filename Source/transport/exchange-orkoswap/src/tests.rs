@@ -590,11 +590,11 @@ async fn money_calls_require_matching_reply_and_never_repeat_finish() -> io::Res
         finish_key: secret(key),
         slatepack: secret(TEST_SLATEPACK),
     };
+    // stopped before the POST: said as "nothing was sent", not as an error
     assert!(matches!(
         client.handle(finish("wrong")).await,
-        Response::Error {
-            code: ErrorCode::Invalid,
-            ..
+        Response::WithdrawalNotStarted {
+            code: ErrorCode::Invalid
         }
     ));
     client.api.lost_withdrawal_response = true;
@@ -607,9 +607,8 @@ async fn money_calls_require_matching_reply_and_never_repeat_finish() -> io::Res
     ));
     assert!(matches!(
         client.handle(finish(FINISH)).await,
-        Response::Error {
-            code: ErrorCode::Invalid,
-            ..
+        Response::WithdrawalNotStarted {
+            code: ErrorCode::Invalid
         }
     ));
     assert!(matches!(
@@ -661,9 +660,8 @@ async fn a_fee_above_fresh_grin_tariff_cancels_before_slate_exchange() -> io::Re
                     slatepack: secret(TEST_SLATEPACK),
                 })
                 .await,
-            Response::Error {
-                code: ErrorCode::Invalid,
-                ..
+            Response::WithdrawalNotStarted {
+                code: ErrorCode::Invalid
             }
         ));
         if !cancellation_known {
@@ -930,14 +928,15 @@ fn partial_order_recovery_never_uses_a_conflicting_quantity_or_timestamp() -> io
     let Request::PlaceOrder { order } = limit_order("0.00000027", "4")? else {
         return Err(io::Error::other("limit order"));
     };
-    let history = reply(r#"{"trades":[],"complete":true,"from":0,"through":221}"#, Some(221));
+    let history = reply(r#"{"trades":[],"complete":true,"from":0,"through":1421}"#, Some(1421));
     let trades = model::recovery_trades(&history, &order.market)
         .map_err(|_| io::Error::other("trade history"))?;
     let orders = |rows| {
-        let data = json!({"orders":rows, "complete":true, "checked_at":221});
-        model::recovery_orders(&reply(&data.to_string(), Some(221)), &order.market)
+        let data = json!({"orders":rows, "complete":true, "checked_at":1421});
+        model::recovery_orders(&reply(&data.to_string(), Some(1421)), &order.market)
     };
-    let check = |page| reconcile_submitted_order(&order, 100, &page, &trades, 221, true);
+    // absence needs a page well past the submission: the two clocks differ
+    let check = |page| reconcile_submitted_order(&order, 1000, &page, &trades, 1421, true);
     let row = json!({"id":7, "market":"GRIN-BTC", "side":"buy", "price":"0.00000027",
         "original_qty":"4", "qty":"4.0", "qty_remaining":"2", "time":101, "time_ms":101999});
     let partial = orders(vec![row.clone()]).map_err(|_| io::Error::other("partial"))?;
@@ -1329,5 +1328,89 @@ async fn sec_probe_refused_withdrawal_blocks_for_ten_minutes() -> io::Result<()>
         .handle(Request::Deposit { amount, slatepack: secret(TEST_SLATEPACK) })
         .await;
     println!("PROBE deposit 400: answer = {}", name(&deposit));
+    Ok(())
+}
+
+/// No Slatepack comes back with a plain refusal of a deposit or of the start
+/// of a withdrawal, so nothing can have been signed: that is a refusal.
+/// Finishing and cancelling a withdrawal stay in doubt.
+#[tokio::test]
+async fn a_refused_deposit_or_withdrawal_start_is_told_apart_on_the_wire() -> io::Result<()> {
+    let token = secret(TEST_TOKEN);
+    let totp = secret("123456");
+    let pack = secret(TEST_SLATEPACK);
+    let finish = secret(FINISH);
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    for code in [400u16, 403, 404, 409, 422] {
+        let wire = || sec_probe_refusal_wire(code);
+        let deposit = AccountCall::Deposit { token: &token, slatepack: &pack };
+        assert!(matches!(sec_probe_over_wire(deposit, wire()).await, Err(Failure::Rejected)), "deposit {code}");
+        let start = AccountCall::WithdrawStart { token: &token, amount, totp: &totp };
+        assert!(matches!(sec_probe_over_wire(start, wire()).await, Err(Failure::Rejected)), "start {code}");
+        let end = AccountCall::WithdrawFinish { token: &token, finish_key: &finish, slatepack: &pack };
+        assert!(matches!(sec_probe_over_wire(end, wire()).await, Err(Failure::InvalidResponse)), "finish {code}");
+        let cancel = AccountCall::WithdrawCancel { token: &token };
+        assert!(matches!(sec_probe_over_wire(cancel, wire()).await, Err(Failure::InvalidResponse)), "cancel {code}");
+    }
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_withdrawal_start_does_not_lock_the_next_one() -> io::Result<()> {
+    let mut client = Client::new(SecProbeRefusing { inner: SignedFixture::default(), code: 400 });
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    let start = || Request::WithdrawStart { amount, totp: secret("123456") };
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    for _ in 0..2 {
+        assert!(matches!(client.handle(start()).await, Response::Error { code: ErrorCode::Rejected, .. }));
+    }
+    assert_eq!(client.api.inner.posted, ["login", "withdraw_start", "withdraw_start"]);
+    let deposit = client.handle(Request::Deposit { amount, slatepack: secret(TEST_SLATEPACK) }).await;
+    assert!(matches!(deposit, Response::Error { code: ErrorCode::Rejected, .. }));
+    Ok(())
+}
+
+/// What stops a finish before its only POST is told apart from every answer
+/// after it: the signed Slatepack has not left this process.
+#[tokio::test(start_paused = true)]
+async fn a_finish_stopped_before_its_post_says_that_nothing_was_sent() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    let start = Request::WithdrawStart { amount, totp: secret("123456") };
+    assert!(matches!(client.handle(start).await, Response::Withdrawal { .. }));
+    let finish = |key| Request::WithdrawFinish { finish_key: secret(key), slatepack: secret(TEST_SLATEPACK) };
+    assert!(matches!(
+        client.handle(finish("wrong")).await,
+        Response::WithdrawalNotStarted { code: ErrorCode::Invalid }
+    ));
+    // the helper's own deadline of the offer passes
+    tokio::time::sleep(Duration::from_secs(601)).await;
+    assert!(matches!(
+        client.handle(finish(FINISH)).await,
+        Response::WithdrawalNotStarted { code: ErrorCode::Invalid }
+    ));
+    assert!(!client.api.posted.contains(&"withdraw_finish"));
+    Ok(())
+}
+
+/// The exchange stamps an offer with its own clock. A computer some seconds
+/// behind it must still be able to cancel its own offer.
+#[tokio::test(start_paused = true)]
+async fn an_offer_stamped_by_a_clock_ahead_of_ours_can_still_be_cancelled() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    let start = Request::WithdrawStart { amount, totp: secret("123456") };
+    assert!(matches!(client.handle(start).await, Response::Withdrawal { .. }));
+    client.api.offer_time = client.api.offer_time.saturating_add(30);
+    let cancel = client.handle(Request::WithdrawCancel { finish_key: secret(FINISH) }).await;
+    assert!(matches!(cancel, Response::Acknowledged));
+    client.api.offer_time = client.api.offer_time.saturating_add(600);
+    assert!(matches!(
+        model::current_offer(&reply(r#"{"offers":[{"slate_id":"2e601064-cd99-45fa-b594-aa2ed20300dd","amount":"2","time_ms":2000000}]}"#, None),
+            TEST_SLATE_ID, amount, 1000),
+        Ok(false)
+    ));
     Ok(())
 }

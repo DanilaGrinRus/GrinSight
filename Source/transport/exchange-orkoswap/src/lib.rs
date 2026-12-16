@@ -507,11 +507,13 @@ impl<A: Api> Client<A> {
         Ok(Response::Withdrawal { offer, fee_limit })
     }
 
-    async fn withdraw_finish(
+    /// The checks before the only POST of a finish. A failure here means the
+    /// signed Slatepack has not left this process.
+    async fn finish_ready(
         &mut self,
         finish_key: &Secret,
         slatepack: &Secret,
-    ) -> Result<Response, Failure> {
+    ) -> Result<ActiveOffer, Failure> {
         if !model::slatepack(slatepack) {
             return Err(Failure::InvalidCredentials);
         }
@@ -523,7 +525,9 @@ impl<A: Api> Client<A> {
         {
             return Err(Failure::InvalidCredentials);
         }
-        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        if self.session.is_none() {
+            return Err(Failure::SessionExpired);
+        }
         self.rate.wait().await?;
         let now = now_unix()?;
         if !self
@@ -533,7 +537,31 @@ impl<A: Api> Client<A> {
         {
             return Err(Failure::InvalidCredentials);
         }
-        let offer = self.offer.take().ok_or(Failure::InvalidCredentials)?;
+        self.offer.take().ok_or(Failure::InvalidCredentials)
+    }
+
+    async fn withdraw_finish(
+        &mut self,
+        finish_key: &Secret,
+        slatepack: &Secret,
+    ) -> Result<Response, Failure> {
+        let offer = match self.finish_ready(finish_key, slatepack).await {
+            Ok(offer) => offer,
+            Err(failure) => {
+                let code = match failure {
+                    Failure::SessionExpired => {
+                        self.session = None;
+                        self.offer = None;
+                        ErrorCode::SessionExpired
+                    }
+                    Failure::RateLimited(_) => ErrorCode::RateLimited,
+                    Failure::Unavailable => ErrorCode::Unavailable,
+                    _ => ErrorCode::Invalid,
+                };
+                return Ok(Response::WithdrawalNotStarted { code });
+            }
+        };
+        let token = self.session.as_ref().ok_or(Failure::OutcomeUnknown)?;
         let result = self
             .api
             .account(AccountCall::WithdrawFinish {

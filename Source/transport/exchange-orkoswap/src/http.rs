@@ -27,7 +27,8 @@ pub enum Failure {
     Unsupported,
     OutcomeUnknown,
     RateLimited(Option<u64>),
-    /// The exchange answered an order call with a plain refusal.
+    /// The exchange answered with a plain refusal: an order call, a deposit
+    /// or the start of a withdrawal.
     Rejected,
 }
 
@@ -295,7 +296,8 @@ pub async fn account_request_to(
             request_wire(stream, host, "GET", "/trades/mine", Some(token), None, false).await
         }
         AccountCall::Deposit { token, slatepack } => {
-            post(stream, host, "/grin/deposit", token, &Slatepack { slatepack }).await
+            // no Slatepack comes back with a refusal, so nothing can be finalized
+            post(stream, host, "/grin/deposit", token, &Slatepack { slatepack }, true).await
         }
         AccountCall::WithdrawStart {
             token,
@@ -308,6 +310,8 @@ pub async fn account_request_to(
                 "/grin/withdraw/start",
                 token,
                 &Withdrawal { amount, totp },
+                // no offer comes back with a refusal, so nothing can be signed
+                true,
             )
             .await
         }
@@ -325,6 +329,9 @@ pub async fn account_request_to(
                     finish_key,
                     slatepack,
                 },
+                // the signed Slatepack has been handed over: a refusal read
+                // here does not prove what the exchange did with it
+                false,
             )
             .await
         }
@@ -332,7 +339,7 @@ pub async fn account_request_to(
             request_wire(stream, host, "GET", "/withdrawals", Some(token), None, false).await
         }
         AccountCall::WithdrawCancel { token } => {
-            post(stream, host, "/grin/withdraw/cancel", token, &Empty {}).await
+            post(stream, host, "/grin/withdraw/cancel", token, &Empty {}, false).await
         }
     }
 }
@@ -371,10 +378,11 @@ async fn post(
     path: &str,
     token: &Secret,
     payload: &impl Serialize,
+    refusals: bool,
 ) -> Result<Reply, Failure> {
     let mut body = Zeroizing::new(Vec::new());
     serde_json::to_writer(&mut *body, payload).map_err(|_| Failure::InvalidResponse)?;
-    request_wire(stream, host, "POST", path, Some(token), Some(&body), false).await
+    request_wire(stream, host, "POST", path, Some(token), Some(&body), refusals).await
 }
 
 /// Uses an already connected stream. In production only TorApi and
@@ -396,8 +404,9 @@ pub async fn request_to(
     request_wire(stream, host, "GET", &path, None, None, false).await
 }
 
-/// `refusals`: an order call tells a plain refusal of the exchange apart
-/// from an answer that cannot be read.
+/// `refusals`: the call tells a plain refusal of the exchange apart from an
+/// answer that cannot be read. Only for calls where a refusal leaves nothing
+/// in doubt.
 async fn request_wire(
     mut stream: impl AsyncRead + AsyncWrite + Unpin,
     host: &'static str,
