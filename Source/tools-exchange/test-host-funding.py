@@ -182,7 +182,23 @@ def check_deposit_addresses(host, server):
     host.ok("host.exchange.logout")
     await_status(host, lambda v: not v["busy"] and not v["signed_in"])
     assert result["address"] not in json.dumps(host.ok("host.exchange.status", {"deposit_query": query}))
-    print("PASS BTC, XMR, WOW, six USDT networks, paused BTC, scoped status and logout", flush=True)
+    # A confirmed logout tears down the helper. Wait for the new channel.
+    await_status(host, lambda v: v["phase"] == "ready" and not v["busy"])
+    host.ok("host.exchange.login", {
+        "username": "synthetic", "password": "fixture", "totp": "123456", "remember": False,
+    })
+    await_status(host, lambda v: v["signed_in"] and not v["busy"] and v["balances"] is not None)
+    assert result["address"] not in json.dumps(host.ok("host.exchange.status", {"deposit_query": query}))
+    assert lookup(query, "XMR").get("address") == first["address"]
+    server.address_error = True
+    before = len(server.requests)
+    try:
+        assert not lookup(query, "XMR").get("address")
+        assert ("GET", "/deposit-address/XMR") in server.requests[before:]
+        assert first["address"] not in json.dumps(host.ok("host.exchange.status", {"deposit_query": query}))
+    finally:
+        server.address_error = False
+    print("PASS BTC, XMR, WOW, six USDT networks, busy logout, re-login and failed lookup", flush=True)
 
 def run(args):
     root = args.test_dir
