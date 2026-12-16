@@ -844,7 +844,8 @@ async fn an_order_is_sent_once_and_its_answer_is_read() -> io::Result<()> {
     assert!(matches!(client.handle(limit_order("0.00000027", "150")?).await,
         Response::Error { code: ErrorCode::OutcomeUnknown, .. }));
     // more traded than ordered is not believed
-    client.api.order_answer = Some(serde_json::json!({"order_id": "78", "trades": [{"qty": "151"}]}));
+    client.api.order_answer = Some(serde_json::json!({"id":77,"market":"GRIN-BTC","side":"buy",
+        "trades":[{"price":"0.00000027","qty":"151"}],"resting_qty":"0"}));
     assert!(matches!(client.handle(limit_order("0.00000027", "150")?).await,
         Response::Error { code: ErrorCode::OutcomeUnknown, .. }));
     for contradictory in [

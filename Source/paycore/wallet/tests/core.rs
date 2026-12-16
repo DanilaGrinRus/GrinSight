@@ -1418,10 +1418,12 @@ fn reanchor_between_draft_and_inclusion_prevents_binding() -> TestResult {
 }
 
 /// K195: the owner's mark "not to be spent" is kept in the wallet's file:
-/// it is there after the wallet is opened again, it outlives a gap in the
-/// blocks that takes away what the wallet knew of its outputs, and the
-/// wallet's own choice of inputs passes the marked output by in every way
-/// of paying. An output that is not there cannot be marked.
+/// it is there after the wallet is opened again, and the wallet's own
+/// choice of inputs passes the marked output by in an ordinary payment (the
+/// late lock, paying an invoice and gathering are not tried here). After a
+/// gap in the blocks only this is checked: the output is gone and the mark
+/// can be taken off; that the mark comes back with the output is not.
+/// An output that is not there cannot be marked.
 #[test]
 fn the_mark_not_to_be_spent_is_durable() -> TestResult {
     let Setup { sim, chain, mut core } = funded(7, &[5 * GRIN, 3 * GRIN])?;
@@ -1434,15 +1436,15 @@ fn the_mark_not_to_be_spent_is_durable() -> TestResult {
     assert!(matches!(core.output_keep(&[9; 33], true), Err(CoreError::NotFound)));
     assert_eq!(sim.ops(), ops, "a refused mark writes nothing");
     assert!(core.output_keep(&[9; 33], false).is_ok(), "taking a mark off what has none is nothing");
-    // the wallet's own choice, the ordinary way and the late lock
+    // the wallet's own choice, the ordinary way
     assert!(matches!(core.send_prepare(4 * GRIN, 0, None, false), Err(CoreError::InsufficientFunds)));
     drop(core);
     // opened again
     let (mut core, _) = open(&sim, 7)?;
     assert_eq!((core.balance().spendable, core.balance().kept), (3 * GRIN, 5 * GRIN));
     assert!((*core.outputs().get(0).checked()?).kept);
-    // a gap: what the wallet knew of its outputs goes, the mark stays for
-    // when the output is found again
+    // a gap: what the wallet knew of its outputs goes; taking the mark off
+    // afterwards is not an error
     core.chain_reanchor(chain.height + 50, [0xAA; 32]).checked()?;
     assert_eq!((core.balance().spendable, core.balance().kept), (0, 0));
     drop(core);
@@ -2675,8 +2677,9 @@ impl Xs {
 
 /// Section 15: hostile input. Thousands of damaged slates go through every
 /// entry point that parses one. Nothing panics; whatever is refused leaves
-/// no frame, no reserve and no signature behind; whatever is accepted is a
-/// transaction Grin's own validation accepts.
+/// no frame, no reserve and no signature behind; whatever is finalized is a
+/// transaction Grin's own validation accepts (what receiving and paying
+/// accept is only counted, its reply is not examined).
 #[test]
 fn damaged_slates_never_panic_or_leave_traces() -> TestResult {
     use grin_wallet_libwallet::IssueInvoiceTxArgs;

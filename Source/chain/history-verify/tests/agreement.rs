@@ -19,10 +19,12 @@ fn both_verifiers_name_the_same_endpoint() -> Result<(), Box<dyn std::error::Err
     assert_eq!(a.height(), 4_134_220);
     assert_eq!(here.tip(), wallet.tip());
 
-    // and they refuse the same changed context header
+    // and they both refuse the same changed byte near the end of the file
+    // (it lies in the proof receipt, before the context headers)
     let mut changed = POINT.to_vec();
     let at = changed.len() - 70_000 / 62 * 30;
     *changed.get_mut(at).ok_or("offset")? ^= 1;
-    assert_eq!(VerifiedPoint::open(&changed).is_ok(), gpu_point::resume::VerifiedPoint::open(&changed).is_ok());
+    assert!(VerifiedPoint::open(&changed).is_err());
+    assert!(gpu_point::resume::VerifiedPoint::open(&changed).is_err());
     Ok(())
 }

@@ -641,8 +641,9 @@ fn a_stored_reply_survives_a_restart() -> TestResult {
     assert_eq!(back.text, S2, "the reply was built again after the restart");
     assert_eq!(relay.stored()?.len(), 2);
 
-    // with another storage key the stored reply is unreadable: it is not
-    // replaced, and nothing is sent in its place
+    // with another storage key the stored reply is not found (the key is
+    // part of the file name) and asking to resend sends nothing; a new
+    // `reply` after that is not tried here
     let contacts = [alice.public_key().to_bytes()];
     let mut wrong = NostrMailbox::new(
         bob.clone(),

@@ -1421,8 +1421,10 @@ mod tests {
         Ok(())
     }
 
+    // This runs the test-only `replay_at`; the program reads an old journal
+    // through `migration::migrate_legacy`, which this test does not enter.
     #[test]
-    fn an_earlier_clock_retains_the_entire_valid_journal() -> TestResult {
+    fn test_replay_under_an_earlier_clock_leaves_the_journal_bytes_unchanged() -> TestResult {
         use fly_chain_state::testkit::Source;
         let dir = Temp::new("autonomous-earlier-clock");
         let path = dir.0.join(LOG);
@@ -1443,8 +1445,10 @@ mod tests {
         Ok(())
     }
 
+    // This runs the test-only `replay`; the program reads an old journal
+    // through `migration::migrate_legacy`, which this test does not enter.
     #[test]
-    fn a_wrong_genesis_journal_never_overwrites_the_other_network() -> TestResult {
+    fn test_replay_of_a_wrong_genesis_journal_leaves_the_file_unchanged() -> TestResult {
         let dir = Temp::new("autonomous-other-net");
         let path = dir.0.join(LOG);
         let mut f = File::create(&path).checked()?;
