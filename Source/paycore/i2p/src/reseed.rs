@@ -70,15 +70,31 @@ pub(crate) async fn reseed() -> Vec<Vec<u8>> {
     hosts.shuffle(&mut rand::rng());
     let mut deadline = Instant::now() + Duration::from_secs(40);
     let mut requests = stream::iter(hosts.into_iter().take(8))
-        .map(|host| timeout(Duration::from_secs(12), fetch(host, &connector)))
+        .map(|host| {
+            let connector = &connector;
+            async move {
+                (
+                    host,
+                    timeout(Duration::from_secs(12), fetch(host, connector)).await,
+                )
+            }
+        })
         .buffer_unordered(2);
     let mut found = BTreeMap::new();
-    while let Ok(Some(result)) = timeout_at(deadline, requests.next()).await {
+    while let Ok(Some((_host, result))) = timeout_at(deadline, requests.next()).await {
         let Ok(Some(body)) = result else { continue };
         let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) else {
             break;
         };
-        if let Some(entries) = verify_reseed(&body, now.as_secs()).and_then(unzip) {
+        let content = match check_reseed(&body, now.as_secs()) {
+            Ok(content) => content,
+            Err(_reason) => {
+                #[cfg(feature = "diagnostics")]
+                eprintln!("I2P reseed {_host} dropped: {_reason}");
+                continue;
+            }
+        };
+        if let Some(entries) = unzip(content) {
             found.extend(entries);
             if found.len() >= 100 {
                 deadline = deadline.min(Instant::now() + Duration::from_secs(4));
@@ -245,21 +261,111 @@ async fn read_chunks(mut reader: BufReader<impl AsyncRead + Unpin>) -> Option<Ve
     None
 }
 
-fn signer_key(id: &str, issued: u64, now: u64) -> Option<RsaPublicKey> {
-    let &(_, start, end, modulus) = certificates::SIGNERS.iter().find(|row| row.0 == id)?;
-    if !(start..=end).contains(&now) || !(start..=end).contains(&issued) {
-        return None;
+/// Why a downloaded bundle was dropped. Signer names come from the pinned
+/// table, never from the download. Times are Unix seconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rejected {
+    Malformed,
+    UnknownSigner,
+    KeyNotYetValid {
+        signer: &'static str,
+        not_before: u64,
+    },
+    KeyExpired {
+        signer: &'static str,
+        not_after: u64,
+    },
+    IssuedOutsideKeyValidity {
+        signer: &'static str,
+        issued: u64,
+    },
+    UnusableKey {
+        signer: &'static str,
+    },
+    BadSignature {
+        signer: &'static str,
+    },
+}
+
+impl std::fmt::Display for Rejected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            Self::Malformed => f.write_str("not an acceptable SU3 reseed file"),
+            Self::UnknownSigner => f.write_str("signer is not pinned"),
+            Self::KeyNotYetValid { signer, not_before } => {
+                write!(f, "pinned key of {signer} is not valid before {not_before}")
+            }
+            Self::KeyExpired { signer, not_after } => {
+                write!(f, "pinned key of {signer} expired at {not_after}")
+            }
+            Self::IssuedOutsideKeyValidity { signer, issued } => write!(
+                f,
+                "bundle issued at {issued}, outside the validity of the pinned key of {signer}"
+            ),
+            Self::UnusableKey { signer } => write!(f, "pinned key of {signer} is unusable"),
+            Self::BadSignature { signer } => write!(f, "signature of {signer} does not verify"),
+        }
     }
-    RsaPublicKey::new(
-        BigUint::parse_bytes(modulus.as_bytes(), 16)?,
-        BigUint::from(65_537_u32),
-    )
-    .ok()
+}
+
+fn pinned_key(id: &str, issued: u64, now: u64) -> Result<(&'static str, RsaPublicKey), Rejected> {
+    let &(signer, start, end, modulus) = certificates::SIGNERS
+        .iter()
+        .find(|row| row.0 == id)
+        .ok_or(Rejected::UnknownSigner)?;
+    if now > end {
+        return Err(Rejected::KeyExpired {
+            signer,
+            not_after: end,
+        });
+    }
+    if now < start {
+        return Err(Rejected::KeyNotYetValid {
+            signer,
+            not_before: start,
+        });
+    }
+    if !(start..=end).contains(&issued) {
+        return Err(Rejected::IssuedOutsideKeyValidity { signer, issued });
+    }
+    BigUint::parse_bytes(modulus.as_bytes(), 16)
+        .and_then(|modulus| RsaPublicKey::new(modulus, BigUint::from(65_537_u32)).ok())
+        .map(|key| (signer, key))
+        .ok_or(Rejected::UnusableKey { signer })
+}
+
+#[cfg(test)]
+fn signer_key(id: &str, issued: u64, now: u64) -> Option<RsaPublicKey> {
+    pinned_key(id, issued, now).ok().map(|(_, key)| key)
+}
+
+#[cfg(test)]
+fn verify_reseed(input: &[u8], now: u64) -> Option<&[u8]> {
+    check_reseed(input, now).ok()
 }
 
 /// Accept only format 0, RSA4096/SHA512, ZIP, reseed. Nothing enters the
 /// ZIP parser before the full header, signer ID and contents authenticate.
-fn verify_reseed(input: &[u8], now: u64) -> Option<&[u8]> {
+fn check_reseed(input: &[u8], now: u64) -> Result<&[u8], Rejected> {
+    su3_signer_and_issue_time(input)
+        .ok_or(Rejected::Malformed)
+        .and_then(|(id, issued, content, signature)| {
+            if issued > now.saturating_add(MAX_CLOCK_SKEW) || now.saturating_sub(issued) > MAX_AGE {
+                return Err(Rejected::Malformed);
+            }
+            let (signer, key) = pinned_key(id, issued, now)?;
+            let digest = Sha512::digest(&input[..signature]);
+            if valid_signature(&key, &digest, &input[signature..]) {
+                Ok(&input[content..signature])
+            } else {
+                Err(Rejected::BadSignature { signer })
+            }
+        })
+}
+
+/// Signer ID, issue time and the content and signature offsets of a
+/// structurally valid SU3 file. Nothing here is authenticated yet.
+fn su3_signer_and_issue_time(input: &[u8]) -> Option<(&str, u64, usize, usize)> {
     let header = input.get(..40)?;
     if input.len() > MAX_BUNDLE
         || &header[..8] != b"I2Psu3\0\0"
@@ -286,13 +392,8 @@ fn verify_reseed(input: &[u8], now: u64) -> Option<&[u8]> {
         return None;
     }
     let issued = version.parse::<u64>().ok()?;
-    if issued > now.saturating_add(MAX_CLOCK_SKEW) || now.saturating_sub(issued) > MAX_AGE {
-        return None;
-    }
     let id = std::str::from_utf8(&input[signer..content]).ok()?;
-    let key = signer_key(id, issued, now)?;
-    let digest = Sha512::digest(&input[..signature]);
-    valid_signature(&key, &digest, &input[signature..]).then_some(&input[content..signature])
+    Some((id, issued, content, signature))
 }
 
 fn valid_signature(key: &RsaPublicKey, digest: &[u8], signature: &[u8]) -> bool {
@@ -438,6 +539,101 @@ mod tests {
         }
         file[16..24].fill(255);
         assert!(verify_reseed(&file, now).is_none());
+    }
+
+    /// Well-formed SU3 header naming `signer`, with an all-zero signature.
+    fn unsigned_bundle(signer: &str, issued: u64) -> Vec<u8> {
+        let version = issued.to_string();
+        let mut file = vec![0_u8; 40 + 16 + signer.len() + 4 + 512];
+        file[..8].copy_from_slice(b"I2Psu3\0\0");
+        file[9] = 6;
+        file[10] = 2;
+        file[13] = 16;
+        file[15] = signer.len() as u8;
+        file[23] = 4;
+        file[27] = 3;
+        file[40..40 + version.len()].copy_from_slice(version.as_bytes());
+        file[56..56 + signer.len()].copy_from_slice(signer.as_bytes());
+        file[56 + signer.len()..60 + signer.len()].copy_from_slice(b"PK\x03\x04");
+        file
+    }
+
+    #[test]
+    fn expired_pinned_key_rejection_states_reason() {
+        let &(id, start, end, _) = certificates::SIGNERS
+            .iter()
+            .min_by_key(|row| row.2)
+            .unwrap();
+        // Issued while the key was valid, received one second after notAfter.
+        let now = end + 1;
+        let (stale, stranger) = (
+            unsigned_bundle(id, end),
+            unsigned_bundle("nobody@mail.i2p", end),
+        );
+        let expired = check_reseed(&stale, now);
+        let unknown = check_reseed(&stranger, now);
+        assert!(verify_reseed(&stale, now).is_none() && verify_reseed(&stranger, now).is_none());
+        assert_ne!(
+            format!("{expired:?}"),
+            format!("{unknown:?}"),
+            "expired pinned key is dropped without a reason"
+        );
+        assert_eq!(
+            expired,
+            Err(Rejected::KeyExpired {
+                signer: id,
+                not_after: end
+            })
+        );
+        assert_eq!(unknown, Err(Rejected::UnknownSigner));
+        let reason = expired.unwrap_err().to_string();
+        assert!(reason.contains(id) && reason.contains(&end.to_string()));
+        assert!(reason.contains("expired"), "{reason}");
+
+        // The other key rejections are named as well.
+        assert_eq!(
+            check_reseed(&unsigned_bundle(id, start), start - 1),
+            Err(Rejected::KeyNotYetValid {
+                signer: id,
+                not_before: start
+            })
+        );
+        assert_eq!(
+            check_reseed(&unsigned_bundle(id, start - 1), start),
+            Err(Rejected::IssuedOutsideKeyValidity {
+                signer: id,
+                issued: start - 1
+            })
+        );
+        // A valid key with a forged signature is still refused, with a reason.
+        assert_eq!(
+            check_reseed(&unsigned_bundle(id, end), end),
+            Err(Rejected::BadSignature { signer: id })
+        );
+        // The bundle text never reaches the reason: only pinned names do.
+        assert_eq!(
+            check_reseed(&unsigned_bundle("x\x1b[2J@mail.i2p", end), now),
+            Err(Rejected::UnknownSigner)
+        );
+    }
+
+    #[test]
+    fn pinned_keys_do_not_expire_within_90_days() {
+        const WARN_BEFORE: u64 = 90 * 24 * 60 * 60;
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let due: Vec<_> = certificates::SIGNERS
+            .iter()
+            .filter(|row| row.2 < now + WARN_BEFORE)
+            .map(|row| (row.0, row.2))
+            .collect();
+        assert!(
+            due.is_empty(),
+            "pinned reseed keys expired or expiring within 90 days \
+             (signer, notAfter in Unix seconds; now={now}): {due:?}"
+        );
     }
 
     #[test]
