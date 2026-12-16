@@ -6,7 +6,7 @@ const WINDOW: Duration = Duration::from_secs(10);
 const ATTEMPTS_PER_GROUP: usize = 24;
 const MAX_GROUPS: usize = 256;
 pub(super) const MAX_ACTIVE: usize = 8;
-const GENERAL_SLOTS: usize = 7;
+pub(super) const GENERAL_SLOTS: usize = 7;
 
 pub(super) fn group(ip: IpAddr) -> IpAddr {
     match ip.to_canonical() {

@@ -125,7 +125,21 @@ impl Service {
             Some("needs_approval") => {
                 if let Some((id, got)) = payment(event, false, now) {
                     if !self.waiting.contains_key(&id) && self.waiting.len() >= MAX_WAITING {
-                        self.waiting.clear();
+                        // Room is made at the cost of whoever holds the most
+                        // notes: the oldest of theirs leaves, nobody else's.
+                        let mut held = BTreeMap::<&str, usize>::new();
+                        for kept in self.waiting.values() {
+                            let count = held.entry(kept.from.as_str()).or_default();
+                            *count = count.saturating_add(1);
+                        }
+                        let most = held.into_iter().max_by_key(|(_, count)| *count).map(|(from, _)| from.to_owned());
+                        let oldest = self.waiting.iter()
+                            .filter(|(_, kept)| Some(&kept.from) == most.as_ref())
+                            .min_by_key(|(_, kept)| kept.at)
+                            .map(|(id, _)| id.clone());
+                        if let Some(oldest) = oldest {
+                            self.waiting.remove(&oldest);
+                        }
                     }
                     self.waiting.insert(id, got);
                 }
@@ -478,6 +492,32 @@ mod tests {
         // a reply to a message that was never shown notes nothing
         service.replied(&reply(4), &json!({"result": {"sent": true}}).to_string(), 2);
         assert!(service.decorate_history(&history()).is_none());
+        Ok(())
+    }
+
+    // A contact that floods the owner with payments to approve pushes out its own waiting
+    // notes, never the note of somebody else's payment that waits for the owner too.
+    #[test]
+    fn a_flood_of_requests_does_not_take_the_sender_from_another_waiting_payment() -> Checked {
+        let home = tempfile::tempdir()?;
+        let mut service = Service::open(home.path().join("senders"), &[5u8; 32]);
+        let note = |n: u32, from: u8| json!({"jsonrpc": "2.0", "method": "paycore.event", "params": {"source": "events", "event": {
+            "kind": "needs_approval", "id": format!("{n:064x}"), "from": format!("{from:02x}").repeat(32),
+            "slate_id": format!("{n:032x}"), "amount": "1000", "slate": "BEGINSLATEPACK."}}}).to_string();
+        let honest = format!("{:064x}", 1);
+        service.observe(&note(1, 0xaa), 100);
+        for n in 2..=600 {
+            service.observe(&note(n, 0xbb), 101);
+        }
+        assert!(service.waiting.len() <= MAX_WAITING);
+        assert!(service.waiting.contains_key(&honest), "the flood removed another contact's waiting payment");
+        // the newest of the flood are the ones kept
+        assert!(service.waiting.contains_key(&format!("{:064x}", 600)) && !service.waiting.contains_key(&format!("{:064x}", 2)));
+        // the owner approves the honest payment: it is shown with its sender
+        service.replied(&json!({"id": honest}).to_string(), &json!({"result": {"sent": true}}).to_string(), 200);
+        let raw = json!({"jsonrpc": "2.0", "id": 1, "result": {"incoming": [{"slate_id": format!("{:032x}", 1), "amount": "1000"}]}}).to_string();
+        let shown: Value = serde_json::from_str(&service.decorate_history(&raw).ok_or("no senders")?)?;
+        assert_eq!(shown.pointer("/result/incoming/0/from"), Some(&json!("aa".repeat(32))));
         Ok(())
     }
 }

@@ -57,7 +57,8 @@ impl Router {
     }
 
     fn listen(&self, shared: &Arc<Shared>, port: u16, dir: PathBuf) {
-        let mut serving: Vec<JoinHandle<()>> = Vec::new();
+        // Each incoming stream being served, and whether a current contact's address opened it.
+        let mut serving: Vec<(bool, JoinHandle<()>)> = Vec::new();
         let stop = &shared.closing;
         while !stop.load(Ordering::Acquire) {
             // Verify local storage before DNS, reseed or creating a new identity.
@@ -87,7 +88,7 @@ impl Router {
                     let session = Arc::new(session);
                     let mut lost_listener = false;
                     while !stop.load(Ordering::Acquire) && session.alive() {
-                        serving.retain(|job| !job.is_finished());
+                        serving.retain(|(_, job)| !job.is_finished());
                         if serving.len() >= admission::MAX_ACTIVE {
                             thread::park_timeout(Duration::from_millis(100));
                             continue;
@@ -98,7 +99,7 @@ impl Router {
                             lost_listener = false;
                             self.set(State::Ready(session.clone()));
                         });
-                        let Ok(stream) = stream else {
+                        let Ok((stream, caller)) = stream else {
                             // A dropped STREAM ACCEPT is not a lost session.
                             // Retry on the same ID before considering a cold start.
                             self.set(State::Unavailable);
@@ -112,6 +113,17 @@ impl Router {
                         if stop.load(Ordering::Acquire) {
                             break;
                         }
+                        // As for TCP: the last place is only for a current
+                        // contact. Streams from other destinations, which can
+                        // stay silent until the first-frame limit, never hold it.
+                        let contact = shared.peers.read().is_ok_and(|peers| {
+                            peers.values().any(|peer| peer.i2p.as_deref() == Some(caller.as_str()))
+                        });
+                        let others = serving.iter().filter(|(contact, _)| !contact).count();
+                        if !contact && others >= admission::GENERAL_SLOTS {
+                            drop(stream);
+                            continue;
+                        }
                         let state = shared.clone();
                         if let Ok(job) =
                             thread::Builder::new()
@@ -120,7 +132,7 @@ impl Router {
                                     let _ = receive(&state, stream);
                                 })
                         {
-                            serving.push(job);
+                            serving.push((contact, job));
                         }
                     }
                     self.set(State::Unavailable);
@@ -155,7 +167,7 @@ impl Router {
                 });
             }
         }
-        for job in serving {
+        for (_, job) in serving {
             let _ = job.join();
         }
     }

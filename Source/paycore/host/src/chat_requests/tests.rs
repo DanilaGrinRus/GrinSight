@@ -410,3 +410,39 @@ fn request_name_and_text_refuse_every_character_that_is_never_drawn() -> TestRes
     }
     Ok(())
 }
+
+// "From anyone" costs a stranger nothing but a new key for each request. Requests declined by the
+// owner stay as records for a week; strangers may not take every place there is with them. The
+// last places are kept for people the owner gave an invitation code to.
+#[test]
+fn requests_of_strangers_leave_room_for_an_invited_person() -> TestResult {
+    let owner = [2; 32];
+    let net = Network::Test;
+    let mut s = Saved { owner, mode: Mode::Any, ..Saved::default() };
+    let stranger = |n: u16| -> Key {
+        let mut key = [7; 32];
+        key[..2].copy_from_slice(&n.to_be_bytes());
+        key
+    };
+    for n in 0..512u16 {
+        let from = stranger(n);
+        let _ = s.receive(net, (from, request("", from, owner)?.encode().ok().checked()?), 100);
+        // the owner declines every one of them, a screen at a time
+        if s.items.iter().filter(|i| i.phase == Phase::Incoming).count() == 64 {
+            let shown: Vec<String> = s.items.iter().filter(|i| i.phase == Phase::Incoming).map(|i| i.handle.clone()).collect();
+            for handle in shown {
+                s.decide(&handle, "decline").ok().checked()?;
+            }
+        }
+    }
+    assert!(s.items.len() >= 448, "the strangers' requests were taken while there was room: {}", s.items.len());
+    // the owner has had enough: by invitation only from now on
+    let shown: Vec<Value> = s.items.iter().filter(|i| i.phase == Phase::Incoming).map(|i| json!(i.handle)).collect();
+    s.set_mode(Mode::Card, &Value::Array(shown), 100).ok().checked()?;
+    let code = issue_one(&mut s)?;
+    let invited = [9; 32];
+    let asked = s.receive(net, (invited, request(&code, invited, owner)?.encode().ok().checked()?), 100);
+    assert!(asked.is_some(), "the invited person's request was refused: {} records", s.items.len());
+    assert!(s.items.iter().any(|i| i.peer == invited && i.phase == Phase::Incoming));
+    Ok(())
+}

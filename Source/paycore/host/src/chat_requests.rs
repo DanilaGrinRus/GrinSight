@@ -37,6 +37,9 @@ impl Default for CardLimit {
 }
 
 const MAX_SEPARATE: usize = 128;
+// Of the 512 records, the last 64 are never given to a request that came
+// without an invitation code: a full screen of invited people still fits.
+const MAX_OPEN_ITEMS: usize = 448;
 
 #[derive(Clone, Serialize, Deserialize)]
 struct SeparateCard {
@@ -281,6 +284,9 @@ impl Saved {
             return None;
         }
         let admission = p.admits(self, net, from)?;
+        if matches!(admission, Admission::Open) && self.items.len() >= MAX_OPEN_ITEMS {
+            return None;
+        }
         let handle = random_id().ok()?;
         match admission {
             Admission::Open => (),
