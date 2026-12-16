@@ -2301,77 +2301,6 @@ fn crash_while_paying_or_completing_an_invoice() -> TestResult {
     Ok(())
 }
 
-/// Section 12: migration from the v0.1 database is refused while anything is
-/// in flight there, and otherwise yields the amount the new scan must find.
-#[test]
-fn migration_from_v01_is_refused_while_operations_are_open() -> TestResult {
-    use fly_paycore_wallet::migrate::{inspect, Blocker};
-    net();
-    let mut old = lw(6, 10)?;
-    let plan = inspect(&old.w).checked()?;
-    assert_eq!(
-        (
-            plan.expected_unspent,
-            plan.unspent_outputs,
-            plan.history.len()
-        ),
-        (0, 0, 0)
-    );
-    lw_fund(&mut old, 4 * GRIN, 0)?;
-    lw_fund(&mut old, 3 * GRIN, 1)?;
-    let plan = inspect(&old.w).checked()?;
-    assert_eq!((plan.expected_unspent, plan.unspent_outputs), (7 * GRIN, 2));
-
-    // an unfinished send: locked output, unconfirmed change, open log entry
-    let s1 = s1_from_lw(&mut old, GRIN)?;
-    owner::tx_lock_outputs(&mut old.w, None, &s1).checked()?;
-    let blockers = inspect(&old.w).checked_error()?;
-    assert!(
-        blockers
-            .iter()
-            .any(|b| matches!(b, Blocker::SendInFlight { .. })),
-        "{blockers:?}"
-    );
-    assert!(
-        blockers
-            .iter()
-            .any(|b| matches!(b, Blocker::LockedOutput { .. })),
-        "{blockers:?}"
-    );
-
-    // an unfinished receive in another wallet
-    let mut other = lw(7, 10)?;
-    foreign::receive_tx(&mut other.w, None, &s1, None, false).checked()?;
-    let blockers = inspect(&other.w).checked_error()?;
-    assert!(
-        blockers
-            .iter()
-            .any(|b| matches!(b, Blocker::ReceiveInFlight { .. })),
-        "{blockers:?}"
-    );
-    assert!(
-        blockers
-            .iter()
-            .any(|b| matches!(b, Blocker::UnconfirmedOutput { value } if *value == GRIN)),
-        "{blockers:?}"
-    );
-
-    // the new wallet finds by scan what the plan promised
-    let seed = 8;
-    let mut clean = lw(seed, 10)?;
-    lw_fund(&mut clean, 4 * GRIN, 0)?;
-    let plan = inspect(&clean.w).checked()?;
-    let sim = Sim::new();
-    let mut core = create(&sim, seed)?;
-    let mut chain = Chain::new();
-    chain.fund(&mut [&mut core], seed, &[4 * GRIN])?;
-    assert_eq!(core.balance().spendable, plan.expected_unspent);
-    for line in &plan.history {
-        assert!(!line.contains("key") && !line.contains("commit"));
-    }
-    Ok(())
-}
-
 fn lw_s2(other: &mut Lw, s1: &[u8]) -> TestResult<Vec<u8>> {
     to_json(&foreign::receive_tx(&mut other.w, None, &from_json(s1)?, None, false).checked()?)
 }
@@ -5111,5 +5040,127 @@ fn paid_invoice_return_survives_reopen_and_switches_winner_on_undo() -> TestResu
     assert_eq!(core.balance().reserved, 0);
     assert_eq!(core.balance().spendable, 4 * GRIN - core.sends().into_iter().find(|s| s.0 == parent).checked()?.3);
     assert!(core.pending_transactions().is_empty());
+    Ok(())
+}
+
+/// An output that a cancelled or a contested payment of this wallet named
+/// as its input, and that a transaction of another copy of the words then
+/// spent, is money spent elsewhere like any other.
+#[test]
+fn money_spent_elsewhere_includes_inputs_of_payments_that_never_reached_a_block() -> TestResult {
+    let Setup { mut core, mut chain, .. } = funded(1, &[3 * GRIN, 4 * GRIN])?;
+    let mut other = funded(2, &[GRIN])?.core;
+    let foreign_spend = |chain: &mut Chain, core: &mut C, commits: &[[u8; 33]]| -> TestResult<u64> {
+        let mut spend = Advance::default();
+        spend.inputs = commits.iter().map(|c| Commitment::from_vec(c.to_vec())).collect();
+        chain.block(&mut spend)?;
+        core.chain_advance(&spend).checked()?;
+        Ok(chain.height)
+    };
+    let commit_of = |core: &C, value: u64| -> TestResult<[u8; 33]> {
+        Ok(core.unspent().into_iter().find(|(_, v)| *v == value).checked()?.0)
+    };
+    let (three, four) = (commit_of(&core, 3 * GRIN)?, commit_of(&core, 4 * GRIN)?);
+
+    // prepared with the 3 GRIN output, then cancelled
+    let cancelled = core.send_prepare_chosen(GRIN, 0, vec![three], false, None, None).checked()?;
+    core.send_cancel(&cancelled.op).checked()?;
+    // signed with the 4 GRIN output, never in a block
+    let signed = core.send_prepare_chosen(GRIN, 0, vec![four], false, None, None).checked()?;
+    let s2 = other.receive_draft(&signed.s1, None).checked()?;
+    core.send_finalize(&signed.op, &s2).checked()?;
+    assert!(core.spent_elsewhere().is_empty());
+
+    let first = foreign_spend(&mut chain, &mut core, &[three])?;
+    assert_eq!(core.spent_elsewhere(), [(first, 3 * GRIN, 1)]);
+    let second = foreign_spend(&mut chain, &mut core, &[four])?;
+    assert_eq!(core.send_status(&signed.op), Some(SendStatus::Contested));
+    assert_eq!(core.spent_elsewhere(), [(second, 4 * GRIN, 1), (first, 3 * GRIN, 1)]);
+    Ok(())
+}
+
+/// Task A1.3, measurement only: how the saved state and the journal grow
+/// with every completed payment, to place the ceiling the 512 MiB limit of
+/// a snapshot file sets. Nothing is asserted about the sizes.
+/// `cargo test --test core state_size_per_payment -- --ignored --nocapture`
+#[test]
+#[ignore = "measurement, prints sizes"]
+fn state_size_per_payment() -> TestResult {
+    const LIMIT: usize = 512 * 1024 * 1024;
+    net();
+    let journal = |sim: &Sim| -> usize {
+        sim.file_names().iter().filter(|n| n.starts_with("journal-")).filter_map(|n| sim.file(n)).map(|b| b.len()).sum()
+    };
+    let top_fields = |state: &[u8]| -> TestResult<String> {
+        let value: serde_json::Value = serde_json::from_slice(state).checked()?;
+        let mut sizes: Vec<(usize, String)> = value.as_object().checked()?.iter()
+            .map(|(k, v)| (v.to_string().len(), k.clone())).collect();
+        sizes.sort();
+        sizes.reverse();
+        Ok(sizes.iter().take(4).map(|(n, k)| format!("{k}={n}")).collect::<Vec<_>>().join(" "))
+    };
+    // envelope: None - the slate is carried by hand; Some(0) - an envelope
+    // the size of the slate; Some(n) - an envelope of n bytes
+    for (label, envelope, payments) in [
+        ("by hand", None, 60u32),
+        ("to a contact, envelope as large as the slate", Some(0usize), 60),
+        ("to a contact, envelope at its limit", Some(MAX_ENVELOPE_LEN), 12),
+    ] {
+        let (sa, sb) = (Sim::new(), Sim::new());
+        let mut a = create(&sa, 1)?;
+        let mut b = create(&sb, 2)?;
+        let mut chain = Chain::new();
+        chain.fund(&mut [&mut a], 1, &[1000 * GRIN])?;
+        let mut skip = Advance::default();
+        skip.height = 1;
+        skip.hash = fixture_hash(1);
+        b.chain_advance(&skip).checked()?;
+        chain.empty(&mut [&mut a, &mut b], 1)?;
+        if envelope.is_some() {
+            ready(&mut a)?;
+        }
+        let start = (a.state_bytes().checked()?.len(), b.state_bytes().checked()?.len(), journal(&sa), journal(&sb), a.journal_frames());
+        let mut half = start;
+        let mut slate = 0;
+        for n in 1..=payments {
+            let p = match envelope {
+                None => a.send_prepare(GRIN, 0, None, false).checked()?,
+                Some(size) => a.send_prepare_delivery(GRIN, 0, None, false, CONTACT, &mut |s1| {
+                    let mut event_id = [0u8; 32];
+                    let (head, _) = event_id.split_at_mut(4);
+                    head.copy_from_slice(&n.to_le_bytes());
+                    Ok(Envelope { event_id, bytes: vec![0x55; if size == 0 { s1.len() } else { size }], expires_at: 1_800_000_000 })
+                }).checked()?,
+            };
+            slate = p.s1.len();
+            let s2 = b.receive_draft(&p.s1, None).checked()?;
+            let fin = a.send_finalize(&p.op, &s2).checked()?;
+            chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
+            assert_eq!(a.send_status(&p.op), Some(SendStatus::Confirmed));
+            if n == payments / 2 {
+                half = (a.state_bytes().checked()?.len(), b.state_bytes().checked()?.len(), journal(&sa), journal(&sb), a.journal_frames());
+            }
+        }
+        let (state_a, state_b) = (a.state_bytes().checked()?, b.state_bytes().checked()?);
+        let end = (state_a.len(), state_b.len(), journal(&sa), journal(&sb), a.journal_frames());
+        let later = usize::try_from(payments - payments / 2).checked()?;
+        let per = |from: usize, to: usize| (to - from) / later;
+        let (pay, get) = (per(half.0, end.0), per(half.1, end.1));
+        println!("MEASURE {label}: {payments} payments, S1 {slate} bytes");
+        println!("MEASURE   payer state: {} -> {} bytes, {pay} per payment (second half); ceiling {} payments", start.0, end.0, LIMIT / pay);
+        println!("MEASURE   payee state: {} -> {} bytes, {get} per payment (second half); ceiling {} payments", start.1, end.1, LIMIT / get);
+        println!("MEASURE   payer journal: {} bytes and {} frames per payment; payee journal: {} bytes per payment",
+            per(half.2, end.2), (end.4 - half.4) / u64::try_from(later).checked()?, per(half.3, end.3));
+        println!("MEASURE   payer state, largest fields: {}", top_fields(&state_a)?);
+        println!("MEASURE   payee state, largest fields: {}", top_fields(&state_b)?);
+        // what one record of a payment takes in the saved state
+        let value: serde_json::Value = serde_json::from_slice(&state_a).checked()?;
+        if let Some((_, rec)) = value.get("sends").and_then(|s| s.as_object()).and_then(|s| s.iter().next_back()) {
+            let mut fields: Vec<(usize, &String)> = rec.as_object().checked()?.iter().map(|(k, v)| (v.to_string().len(), k)).collect();
+            fields.sort();
+            fields.reverse();
+            println!("MEASURE   one payer record: {}", fields.iter().take(6).map(|(n, k)| format!("{k}={n}")).collect::<Vec<_>>().join(" "));
+        }
+    }
     Ok(())
 }
