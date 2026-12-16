@@ -612,17 +612,31 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     app.set_security_note("".into());
     run.close_to_main(&app);
 
-    // O70: a conversation open in a window of its own does not outlive the lock
+    // Only complete details can start a comparison automatically.
     app.global::<Settings>().set_compare_new(true);
     app.set_sheet(6);
     app.invoke_contact_add("Окно".into(), NPUB2.into(), "".into());
-    let again = run.pump(&app, QUICK, |a| a.get_contact_names().row_count() == 1 && a.get_contact_comparing());
-    run.check("new contact comparison asks for the missing address",
-        again && app.get_sheet() == 6 && app.get_contact_stored_key() == NPUB2
+    let listed = run.pump(&app, QUICK, |a| a.get_contact_names().row_count() == 1 && !a.get_sheet_busy() && !a.get_busy());
+    run.check("adding only a message key leaves automatic comparison closed",
+        listed && at(&app, "Окно") == 0 && app.get_sheet() == 0 && !app.get_contact_comparing(), "");
+    app.invoke_contact_compare(at(&app, "Окно"));
+    run.check("manual comparison asks for the missing address",
+        app.get_sheet() == 6 && app.get_contact_comparing() && app.get_contact_stored_key() == NPUB2
             && app.get_contact_stored_address().is_empty() && app.get_contact_code().is_empty()
-            && !app.get_sheet_error().is_empty(), &app.get_sheet_error());
+            && app.get_sheet_error() == "Сверять пока нечего: сначала сохраните адрес кошелька контакта", "");
     run.close_to_main(&app);
-    app.invoke_chat_apart(0);
+    app.set_sheet(6);
+    app.invoke_contact_add("Сверка".into(), NPUB3.into(), mine.clone().into());
+    let compared = run.pump(&app, QUICK, |a| a.get_contact_names().row_count() == 2
+        && a.get_contact_comparing() && !a.get_sheet_busy() && !a.get_contact_code().is_empty());
+    run.check("a new contact with both details automatically shows the six words",
+        compared && app.get_sheet() == 6 && app.get_contact_stored_key() == NPUB3
+            && app.get_contact_stored_address() == mine.as_str() && app.get_sheet_error().is_empty()
+            && app.get_contact_code().split(" – ").count() == 6, "");
+    run.close_to_main(&app);
+
+    // O70: a conversation open in a window of its own does not outlive the lock
+    app.invoke_chat_apart(at(&app, "Окно"));
     let open_before = live::apart::keys().len();
     // Delayed IPC completions use exactly the same session fence as spawn().
     let delayed_failure = |kind| live::scoped_callback(move |app: App| {
@@ -642,7 +656,9 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     run.check("leaving locks and shows the login", locked && app.get_page() == 0 && app.get_login_error().is_empty(), "");
     run.check("locking clears the report before another profile opens",
         app.get_problem_report_text().is_empty() && app.get_problem_report_rows().row_count() == 0, "");
-    run.check("locking closes the conversations in windows of their own", again && open_before == 1 && live::apart::keys().is_empty(), &format!("{again} {open_before}"));
+    let open_after = live::apart::keys().len();
+    run.check("locking closes the conversations in windows of their own",
+        locked && open_before == 1 && open_after == 0, &format!("{locked} {open_before} {open_after}"));
     app.invoke_enter(PASSWORD.into());
     run.pump(&app, SLOW, |a| !a.get_busy() && !a.get_login_error().is_empty());
     run.check("the old password no longer opens it", app.get_page() == 0 && app.get_login_error() == "Не удалось открыть профиль. Проверьте кошелёк, раскладку и пробелы в пароле. Возможно, файл профиля повреждён.", &app.get_login_error());
