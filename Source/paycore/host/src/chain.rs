@@ -9,7 +9,7 @@ use crate::connection::{Route, Way};
 use crate::transport::Phase;
 use fly_paycore_bridge::chain_pipe::{Config, PipeChain, Starting};
 use fly_paycore_bridge::chain_port::{bootstrap, kernel, ChainFeed, Level, OldOutputs, Posted, Status, Step, Tip, Unknown};
-use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, PaymentBasis, SigningWait};
+use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, Kept, PaymentBasis, SigningWait};
 use fly_paycore_wallet::{Broadcast, ChainState};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -59,8 +59,12 @@ pub struct ChainProgram {
 pub struct TorSet {
     /// Set: Tor is off.
     off: std::sync::atomic::AtomicBool,
-    /// Grows with every change of the bridges the host is told of.
+    /// Grows with every change of the bridges the host is told of. The Tor
+    /// of the address is started anew when it has moved.
     turn: std::sync::atomic::AtomicU64,
+    /// 0.5.4A: the same for the Nostr helpers, whose route can change
+    /// without the bridges and stay when the address's Tor does not.
+    nostr_turn: std::sync::atomic::AtomicU64,
     /// Service and chain restarts differ when a temporary feed is promoted.
     chain_turn: std::sync::atomic::AtomicU64,
     /// Native applications use an explicit route independently of old switches.
@@ -124,20 +128,27 @@ impl TorSet {
     }
 
     pub(crate) fn replace_route(&self, route: Route) {
-        self.install_route(route, false);
+        self.install_route(route, Kept::default());
     }
 
-    pub(crate) fn install_route(&self, route: Route, keep_chain: bool) {
+    /// 0.5.4A: a helper named in `kept` was started with settings this
+    /// route does not change: its turn stays, and it is not started anew.
+    pub(crate) fn install_route(&self, route: Route, kept: Kept) {
         let mut current = self.route.lock().unwrap_or_else(|error| error.into_inner());
         let refresh = current.as_ref().is_some_and(|saved| route.refreshes_check_of(saved));
         *current = Some(route);
         if !refresh {
-            if !keep_chain {
+            if !kept.chain {
                 self.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             }
-            self.up.store(false, std::sync::atomic::Ordering::SeqCst);
             *self.temporary_sync.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if !kept.onion {
+                self.up.store(false, std::sync::atomic::Ordering::SeqCst);
+                self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            if !kept.nostr {
+                self.nostr_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
         }
     }
 
@@ -156,6 +167,7 @@ impl TorSet {
         if was_allowed != allow {
             self.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.nostr_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
         was_allowed != allow
     }
@@ -217,12 +229,19 @@ pub fn bridges_turn(switch: &TorSwitch) -> u64 {
     switch.turn.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+/// 0.5.4A: which change of the Nostr route is the latest. It moves with
+/// the bridges and with every setting a Nostr helper is started with.
+pub(crate) fn nostr_turn(switch: &TorSwitch) -> u64 {
+    switch.nostr_turn.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// K201: the owner changed the bridges. Every process that uses Tor is
 /// let go and started anew, with the lines as they are now.
 pub fn bridges_changed(switch: &TorSwitch) {
     switch.up.store(false, std::sync::atomic::Ordering::SeqCst);
     switch.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     switch.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    switch.nostr_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 
 /// The chain program together with what the open profile adds.
@@ -949,6 +968,36 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         Ok(false)
+    }
+
+    /// 0.5.4A: a route change moves the turn of the helpers it names and
+    /// of no other; the same route again moves none. A check refresh moves
+    /// none whatever is named, and a replaced route moves them all.
+    #[test]
+    fn a_route_change_turns_only_the_helpers_it_names() -> TestResult {
+        let all = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+        let turns = |gate: &TorSwitch| (gate.chain_turn(), bridges_turn(gate), nostr_turn(gate), gate.tor_up());
+        let gate = TorSet::managed(Route::direct(1, 10, false).checked()?);
+        gate.set_tor_up(true);
+        let (chain, onion, nostr, _) = turns(&gate);
+        gate.install_route(Route::direct(2, 20, false).checked()?, all);
+        assert_eq!(turns(&gate), (chain, onion, nostr, true), "a repeated setting restarts a helper");
+        gate.install_route(Route::direct(3, 30, false).checked()?, Kept { nostr: false, ..all });
+        assert_eq!(turns(&gate), (chain, onion, nostr.wrapping_add(1), true), "only the Nostr helpers");
+        gate.install_route(Route::direct(4, 40, false).checked()?, Kept { onion: false, ..all });
+        assert_eq!(turns(&gate), (chain, onion.wrapping_add(1), nostr.wrapping_add(1), false), "only the Tor of the address");
+        gate.set_tor_up(true);
+        gate.install_route(Route::direct(5, 50, false).checked()?, Kept { chain: false, ..all });
+        assert_eq!(turns(&gate), (chain.wrapping_add(1), onion.wrapping_add(1), nostr.wrapping_add(1), true), "only the chain");
+        for other in [Kept { board: false, ..all }, Kept { exchange: false, ..all }, Kept { glaux: false, ..all }] {
+            gate.install_route(Route::direct(6, 60, false).checked()?, other);
+            assert_eq!(turns(&gate), (chain.wrapping_add(1), onion.wrapping_add(1), nostr.wrapping_add(1), true), "{other:?}");
+        }
+        gate.replace_route(Route::pending(7));
+        assert_eq!(turns(&gate), (chain.wrapping_add(2), onion.wrapping_add(2), nostr.wrapping_add(2), false), "no route: all of them");
+        bridges_changed(&gate);
+        assert_eq!(turns(&gate), (chain.wrapping_add(3), onion.wrapping_add(3), nostr.wrapping_add(3), false));
+        Ok(())
     }
 
     #[test]

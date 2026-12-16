@@ -205,33 +205,56 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
     }
 
-    pub(crate) fn reconfigure_network(
+    /// Close the network ports whose route changes, let the host install
+    /// the new route, and start them again on it. A port named in `kept`
+    /// was started with settings the change does not touch: it is left
+    /// alone, and so is whatever waits in it (0.5.4A). A change that could
+    /// not be saved selects no route: then nothing is kept.
+    pub fn reconfigure_network(
         &mut self,
-        keep_chain: bool,
-        keep_glaux: bool,
+        kept: ports::Kept,
         install: impl FnOnce() -> std::io::Result<()>,
     ) -> std::io::Result<()> {
-        if !keep_chain {
+        if !kept.chain {
             self.suspend_chain();
         }
-        self.stop_nostr();
-        self.suspend_onion_network();
-        if let Some(glaux) = self.mailboxes.glaux.as_mut() {
-            if keep_glaux { glaux.pause_signalling(); } else { glaux.suspend_network(); }
+        if !kept.nostr {
+            self.stop_nostr();
         }
-        let result = install();
-        if keep_glaux && result.is_err() {
-            if let Some(glaux) = self.mailboxes.glaux.as_mut() {
+        if !kept.onion {
+            self.suspend_onion_network();
+        }
+        if let Some(glaux) = self.mailboxes.glaux.as_mut() {
+            if !kept.glaux {
                 glaux.suspend_network();
+            } else if !kept.nostr {
+                // the signalling runs on the Nostr route
+                glaux.pause_signalling();
             }
         }
-        if result.is_ok() {
+        let result = install();
+        if result.is_err() {
+            if kept.glaux {
+                if let Some(glaux) = self.mailboxes.glaux.as_mut() {
+                    glaux.suspend_network();
+                }
+            }
+            if kept.chain {
+                self.suspend_chain();
+            }
+            if kept.nostr {
+                self.stop_nostr();
+            }
+            if kept.onion {
+                self.suspend_onion_network();
+            }
+        } else if !kept.onion {
             // As on unlock, the mailbox must see the address starting Tor.
             self.resume_onion_network();
-        } else if keep_chain {
-            self.suspend_chain();
         }
-        self.start_nostr();
+        if !kept.nostr || result.is_err() {
+            self.start_nostr();
+        }
         self.update_glaux_contacts();
         result
     }

@@ -125,7 +125,8 @@ pub struct HostMailbox {
     contacts_pending: bool,
     stage: Stage,
     report: SharedReport,
-    /// The change of the bridges the process was started under (K201).
+    /// The change of the bridges or of the Nostr route the process was
+    /// started under (K201, 0.5.4A).
     turn: u64,
 }
 
@@ -194,7 +195,7 @@ impl HostMailbox {
             self.launch();
             return;
         }
-        self.turn = crate::chain::bridges_turn(&self.launcher.off);
+        self.turn = crate::chain::nostr_turn(&self.launcher.off);
         self.stage = Stage::AfterTor(Instant::now());
         update(&self.report, |r| {
             r.phase = Phase::Starting;
@@ -213,7 +214,7 @@ impl HostMailbox {
             if route.nostr_direct() { self.config.tor_bridges.clear(); }
             self.config.socks_proxy.clear();
         }
-        self.turn = crate::chain::bridges_turn(&self.launcher.off);
+        self.turn = crate::chain::nostr_turn(&self.launcher.off);
         let started = if self.without_tor() {
             PipeMailbox::spawn_begin_without_tor(&self.launcher.program, &self.config, CALL_TIMEOUT)
         } else {
@@ -254,7 +255,7 @@ impl HostMailbox {
             (false, true) => self.begin(),
             // K201: the bridges were changed - a new process, on the new lines, at once
             (false, false) if (!self.without_tor() || self.launcher.off.way().is_some())
-                && crate::chain::bridges_turn(&self.launcher.off) != self.turn => {
+                && crate::chain::nostr_turn(&self.launcher.off) != self.turn => {
                 // the old one first, to its end: two at once would contend for the same files
                 self.stage = Stage::Down(Instant::now());
                 self.begin();
@@ -605,6 +606,75 @@ mod tests {
         off.replace_route(crate::connection::Route::pending_answered(4));
         mailbox.advance_launch();
         assert!(matches!(mailbox.stage, Stage::Off));
+        Ok(())
+    }
+    /// 0.5.4A: a saved route that leaves Nostr as it was starts no new
+    /// helper - not for the board, the exchange, the chain, the address's
+    /// Tor or the same setting again. Nostr's own route starts one at once,
+    /// on the new route: from Tor to direct and back to Tor.
+    #[test]
+    fn the_transport_is_started_anew_only_for_its_own_route() -> TestResult {
+        use fly_paycore_bridge::ports::Kept;
+        let all = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+        let tor = crate::connection::Route::tor(Way::Tor, String::new(), 1, None).checked()?;
+        let off = crate::chain::TorSet::managed(tor.clone());
+        let report = SharedReport::default();
+        let launcher = Launcher {
+            program: std::env::temp_dir().join("no-such-transport-program"),
+            relay: "wss://relay.example".to_string(),
+            chat_relay: "wss://relay.example".to_string(),
+            direct_chat: false,
+            payments_without_tor: false,
+            socks_proxy: String::new(),
+            invalid_preferences: false,
+            data_dir: String::new(),
+            retry: Duration::from_secs(3600),
+            off: off.clone(),
+        };
+        let spec = TransportSpec {
+            identity_secret: Zeroizing::new([1; 32]),
+            identity_public: [2; 32],
+            store_key: Zeroizing::new([3; 32]),
+            contacts: vec![[4; 32]],
+        };
+        const NOT_STARTED: &str = "the transport process could not be started";
+        let mut mailbox = HostMailbox::start(&launcher, &spec, report.clone());
+        let error = |r: &SharedReport| r.lock().map(|report| report.error.clone()).checked();
+        assert_eq!(error(&report)?.as_deref(), Some(NOT_STARTED), "tried at the start");
+        // whether the next step tries a new process
+        let tried = |mailbox: &mut HostMailbox| -> TestResult<bool> {
+            update(&report, |r| r.error = None);
+            mailbox.advance_launch();
+            Ok(error(&report)?.as_deref() == Some(NOT_STARTED))
+        };
+        assert!(!tried(&mut mailbox)?, "the pause between tries is kept");
+        let board = tor.clone().with_module_route(2, true, true);
+        for (route, kept) in [
+            (board.clone(), Kept { board: false, ..all }),
+            (board.clone().with_module_route(3, true, true), all),
+            (board.clone().with_module_route(4, false, true), Kept { exchange: false, ..all }),
+            (board.with_sync_over_tor(5, true), Kept { chain: false, ..all }),
+            (tor.clone(), Kept { onion: false, glaux: false, board: false, exchange: false, chain: false, ..all }),
+        ] {
+            off.install_route(route, kept);
+            assert!(!tried(&mut mailbox)?, "started anew for {kept:?}");
+        }
+        // Tor -> direct: a new helper at once, and it is told to go directly
+        let mut direct = tor.clone();
+        direct.nostr_direct_at = Some(1);
+        direct.revision = 6;
+        off.install_route(direct.clone(), Kept { nostr: false, ..all });
+        assert!(tried(&mut mailbox)?, "the Nostr route changed: at once");
+        assert!(mailbox.without_tor() && mailbox.config.direct_chat && mailbox.config.payments_without_tor);
+        assert!(!tried(&mut mailbox)?, "and once");
+        // the same exception again
+        direct.revision = 7;
+        off.install_route(direct, all);
+        assert!(!tried(&mut mailbox)?);
+        // direct -> Tor: the helper that ran directly must not go on
+        off.install_route(tor, Kept { nostr: false, ..all });
+        assert!(tried(&mut mailbox)?, "back through Tor: at once");
+        assert!(!mailbox.without_tor() && !mailbox.config.direct_chat && !mailbox.config.payments_without_tor);
         Ok(())
     }
 }

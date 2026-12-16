@@ -6,7 +6,10 @@ mod checked;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
 
 use fly_paycore_bridge::onion_pipe::{Event, Onion, Phase, State};
-use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, JsonCodec, PaymentBasis, Ports};
+use fly_paycore_bridge::chain_port::{ChainFeed, Posted, Step, Unknown};
+use fly_paycore_bridge::ports::{
+    Broadcaster, ChainView, Clock, Envelope, GlauxControl, Incoming, JsonCodec, Kept, Mailbox, PaymentBasis, Ports, Published,
+};
 use fly_paycore_bridge::{Bridge, ONION_MAX_ASKS, ONION_MIN_AMOUNT};
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::sim::{Sim, SimDir, SimGuard};
@@ -44,6 +47,9 @@ struct Tor {
     answers: Vec<String>,
     up: bool,
     refuse_reply: bool,
+    /// how often a wallet's Tor was retired and started again for a route change
+    suspends: u32,
+    resumes: u32,
 }
 
 struct Wire {
@@ -52,6 +58,14 @@ struct Wire {
 }
 
 impl Onion for Wire {
+    fn suspend_network(&mut self) {
+        let mut tor = self.tor.borrow_mut();
+        tor.suspends = tor.suspends.saturating_add(1);
+    }
+    fn resume_network(&mut self) {
+        let mut tor = self.tor.borrow_mut();
+        tor.resumes = tor.resumes.saturating_add(1);
+    }
     fn post(&mut self, ticket: &[u8; 16], to: &[u8; 32], body: &str) -> bool {
         let mut tor = self.tor.borrow_mut();
         if !tor.up {
@@ -913,5 +927,238 @@ fn a_reply_through_tor_is_signed_by_itself_only_where_the_host_allows() -> TestR
     b.approve_request()?;
     assert_eq!(a.pump()?, vec!["reply_held"]);
     assert_eq!((*send_state(&mut a, q.get("op").checked()?)?.get("state").checked()?), "prepared");
+    Ok(())
+}
+
+// ----- a change of the network settings (0.5.4A, security item 4) -----------
+
+/// What was started and stopped at wallet 2, counted by its stand-ins.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Seen {
+    nostr_starts: u32,
+    nostr_stops: u32,
+    onion_suspends: u32,
+    onion_resumes: u32,
+    glaux_suspends: u32,
+    glaux_pauses: u32,
+    chain_suspends: u32,
+}
+type Counts = Rc<RefCell<Seen>>;
+fn count(counts: &Counts, bump: impl FnOnce(&mut Seen) -> &mut u32) {
+    let mut seen = counts.borrow_mut();
+    let slot = bump(&mut seen);
+    *slot = slot.saturating_add(1);
+}
+
+struct QuietPost(Counts);
+impl Drop for QuietPost {
+    fn drop(&mut self) {
+        count(&self.0, |seen| &mut seen.nostr_stops);
+    }
+}
+impl Mailbox for QuietPost {
+    fn seal(&mut self, _: &[u8; 32], _: &str) -> Result<Envelope, String> {
+        Err("unused".into())
+    }
+    fn publish(&mut self, _: &Envelope) -> Published {
+        Published::Busy
+    }
+    fn next_incoming(&mut self) -> Option<Incoming> {
+        None
+    }
+    fn resend_reply(&mut self, _: &[u8; 32]) -> Option<Published> {
+        None
+    }
+    fn reply(&mut self, _: &[u8; 32], _: &str) -> Published {
+        Published::Busy
+    }
+    fn done(&mut self, _: &[u8; 32]) {}
+}
+
+struct QuietMail(Counts);
+impl Mailbox for QuietMail {
+    fn seal(&mut self, _: &[u8; 32], _: &str) -> Result<Envelope, String> {
+        Err("unused".into())
+    }
+    fn publish(&mut self, _: &Envelope) -> Published {
+        Published::Busy
+    }
+    fn next_incoming(&mut self) -> Option<Incoming> {
+        None
+    }
+    fn resend_reply(&mut self, _: &[u8; 32]) -> Option<Published> {
+        None
+    }
+    fn reply(&mut self, _: &[u8; 32], _: &str) -> Published {
+        Published::Busy
+    }
+    fn done(&mut self, _: &[u8; 32]) {}
+}
+impl GlauxControl for QuietMail {
+    fn suspend_network(&mut self) {
+        count(&self.0, |seen| &mut seen.glaux_suspends);
+    }
+    fn pause_signalling(&mut self) {
+        count(&self.0, |seen| &mut seen.glaux_pauses);
+    }
+    fn active(&self) -> bool {
+        true
+    }
+    fn status(&self) -> Value {
+        json!({})
+    }
+    fn configure(&mut self, _: bool, _: &str, _: &str) -> Result<(), String> {
+        Err("unused".into())
+    }
+    fn inspect_invite(&self, _: &str) -> Result<([u8; 32], Option<[u8; 32]>, String), String> {
+        Err("unused".into())
+    }
+    fn update_contacts(&mut self, _: &[([u8; 32], String)]) {}
+}
+
+struct QuietFeed(Counts);
+impl ChainFeed for QuietFeed {
+    fn suspend_network(&mut self) {
+        count(&self.0, |seen| &mut seen.chain_suspends);
+    }
+    fn status(&mut self) -> Option<fly_paycore_bridge::chain_port::Status> {
+        None
+    }
+    fn next(&mut self, _: Option<fly_paycore_bridge::chain_port::Tip>) -> Result<Step, Unknown> {
+        Ok(Step::Nothing)
+    }
+    fn post(&mut self, _: &[u8]) -> Posted {
+        Posted::Unknown
+    }
+}
+
+/// Wallet 2 with every network port the bridge owns, each a counting
+/// stand-in, and one payment to its address waiting for the owner's word.
+struct Routed {
+    tor: Rc<RefCell<Tor>>,
+    a: Wallet,
+    b: Wallet,
+    counts: Counts,
+}
+impl Routed {
+    fn new() -> TestResult<Routed> {
+        let World { tor, mut a, mut b, .. } = world()?;
+        let counts = Counts::default();
+        let mut identity = [0u8; 32];
+        identity[31] = 2;
+        b.b.core_mut().identity_import(&identity, false).checked()?;
+        let started = counts.clone();
+        b.b.set_mailbox_factory(Box::new(move |_| {
+            count(&started, |seen| &mut seen.nostr_starts);
+            Ok(Box::new(QuietPost(started.clone())))
+        }));
+        b.b.set_glaux_mailbox(Box::new(QuietMail(counts.clone())));
+        b.b.set_chain_feed(Box::new(QuietFeed(counts.clone())));
+        let mut routed = Routed { tor, a, b, counts };
+        assert_eq!(routed.seen(), Seen { nostr_starts: 1, ..Seen::default() }, "one Nostr helper, nothing restarted yet");
+        routed.ask()?;
+        Ok(routed)
+    }
+    /// A payment arrives at wallet 2 and waits for its owner.
+    fn ask(&mut self) -> TestResult {
+        let p = prepare(&mut self.a, &self.b.address, GRIN)?;
+        self.a.rpc("paycore.onion.send", json!({"op": (*p.get("op").checked()?)}))?.checked()?;
+        assert_eq!(self.b.pump()?, vec!["needs_approval"]);
+        assert_eq!(self.asks()?, 1);
+        Ok(())
+    }
+    fn seen(&self) -> Seen {
+        let tor = self.tor.borrow();
+        Seen { onion_suspends: tor.suspends, onion_resumes: tor.resumes, ..*self.counts.borrow() }
+    }
+    fn asks(&mut self) -> TestResult<usize> {
+        Ok((*self.b.status()?.get("asks").checked()?).as_array().checked()?.len())
+    }
+    /// The host saved a change that leaves `kept` on their routes.
+    fn change(&mut self, kept: Kept, saved: bool) -> bool {
+        self.b.b.reconfigure_network(kept, move || {
+            if saved { Ok(()) } else { Err(std::io::Error::other("the settings could not be saved")) }
+        }).is_ok()
+    }
+}
+const ALL_KEPT: Kept = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+
+/// The same setting sent again changes no route: no helper is stopped or
+/// started, and the payment that waits for the owner still waits and can
+/// still be answered in the connection its sender holds open.
+#[test]
+fn a_repeated_network_setting_restarts_nothing_and_keeps_the_waiting_payment() -> TestResult {
+    let mut w = Routed::new()?;
+    let before = w.seen();
+    for _ in 0..3 {
+        assert!(w.change(ALL_KEPT, true));
+    }
+    assert_eq!(w.seen(), before, "a repeated setting restarted a helper");
+    assert_eq!(w.asks()?, 1, "the waiting payment was lost without any restart");
+    let ask = (*(*w.b.status()?.get("asks").checked()?).get(0).checked()?).clone();
+    assert_eq!((*w.b.rpc("paycore.onion.accept", approval(&ask))?.checked()?.get("reply_queued").checked()?), true);
+    assert_eq!(w.a.pump()?, vec!["reply_held"]);
+    Ok(())
+}
+
+/// A change of one participant's route restarts that participant alone.
+/// The waiting payment is lost only with the Tor of the address itself.
+#[test]
+fn a_route_change_restarts_only_the_helper_it_names() -> TestResult {
+    // the board and the exchange are services of the host: nothing of the bridge moves
+    for kept in [Kept { board: false, ..ALL_KEPT }, Kept { exchange: false, ..ALL_KEPT }] {
+        let mut w = Routed::new()?;
+        let before = w.seen();
+        assert!(w.change(kept, true));
+        assert_eq!(w.seen(), before, "{kept:?}");
+        assert_eq!(w.asks()?, 1, "{kept:?}");
+    }
+    // the chain alone
+    let mut w = Routed::new()?;
+    let before = w.seen();
+    assert!(w.change(Kept { chain: false, ..ALL_KEPT }, true));
+    assert_eq!(w.seen(), Seen { chain_suspends: 1, ..before });
+    assert_eq!(w.asks()?, 1, "a chain route change lost the waiting payment");
+    // GlauxMail alone
+    let mut w = Routed::new()?;
+    let before = w.seen();
+    assert!(w.change(Kept { glaux: false, ..ALL_KEPT }, true));
+    assert_eq!(w.seen(), Seen { glaux_suspends: 1, ..before });
+    assert_eq!(w.asks()?, 1, "a GlauxMail route change lost the waiting payment");
+    // Nostr alone: its helper is replaced, and the signalling that runs on the same route with it
+    let mut w = Routed::new()?;
+    let before = w.seen();
+    assert!(w.change(Kept { nostr: false, ..ALL_KEPT }, true));
+    assert_eq!(w.seen(), Seen { nostr_starts: 2, nostr_stops: 1, glaux_pauses: 1, ..before });
+    assert_eq!(w.asks()?, 1, "a Nostr route change lost the payment that waits at the address");
+    // the Tor of the address alone: only here the sender's connection is gone
+    let mut w = Routed::new()?;
+    let before = w.seen();
+    assert!(w.change(Kept { onion: false, ..ALL_KEPT }, true));
+    assert_eq!(w.seen(), Seen { onion_suspends: 1, onion_resumes: 1, ..before });
+    assert_eq!(w.asks()?, 0);
+    // every route at once, as before
+    let mut w = Routed::new()?;
+    let before = w.seen();
+    assert!(w.change(Kept::default(), true));
+    assert_eq!(w.seen(), Seen {
+        nostr_starts: 2, nostr_stops: 1, onion_suspends: 1, onion_resumes: 1, glaux_suspends: 1, chain_suspends: 1, ..before
+    });
+    assert_eq!(w.asks()?, 0);
+    Ok(())
+}
+
+/// A change that could not be saved selects no route at all: whatever the
+/// host meant to keep is stopped, and the Tor of the address is not resumed.
+#[test]
+fn a_failed_save_stops_every_helper_whatever_was_kept() -> TestResult {
+    let mut w = Routed::new()?;
+    let before = w.seen();
+    assert!(!w.change(ALL_KEPT, false));
+    assert_eq!(w.seen(), Seen {
+        // the replacement is made at once and finds no route to use
+        nostr_starts: 2, nostr_stops: 1, onion_suspends: 1, onion_resumes: 0, glaux_suspends: 1, chain_suspends: 1, ..before
+    });
+    assert_eq!(w.asks()?, 0);
     Ok(())
 }

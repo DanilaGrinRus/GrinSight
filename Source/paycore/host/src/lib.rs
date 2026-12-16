@@ -46,7 +46,7 @@ mod app_layout;
 
 pub use session::{HostBridge, HostCore};
 
-use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock};
+use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, Kept};
 use fly_paycore_bridge::runner::{Runner, RunnerError};
 use fly_paycore_bridge::MAX_REQUEST_LEN;
 use fly_paycore_guard_os::Origin;
@@ -1351,19 +1351,19 @@ impl Host {
         }
         let gate = self.places.tor.clone();
         let refresh = gate.route().is_some_and(|saved| next.refreshes_check_of(&saved));
-        let keep_chain = gate.keeps_chain(&next);
-        let keep_glaux = gate.route().is_some_and(|old| same_glaux_policy(&old, &next));
+        // 0.5.4A: only a helper whose own route changes is started anew.
+        let kept = gate.route().map_or_else(Kept::default, |old| kept_helpers(&old, &next, gate.keeps_chain(&next)));
         let path_to_save = path.clone();
         let install = move || {
             let saved = connection::save(&path_to_save, &next);
             // A failed write never authorizes a new route or resumes the old
-            // direct route after the user requested a change.
-            let route = if saved.is_ok() {
-                next
+            // direct route after the user requested a change. Nothing is kept then.
+            let (route, kept) = if saved.is_ok() {
+                (next, kept)
             } else {
-                Route::pending(revision)
+                (Route::pending(revision), Kept::default())
             };
-            gate.install_route(route, keep_chain && saved.is_ok());
+            gate.install_route(route, kept);
             if saved.is_ok() && temporary_sync {
                 gate.set_temporary_sync(true);
             }
@@ -1375,12 +1375,8 @@ impl Host {
                 // A failed save selected Pending. Stop the old helpers as for a route change.
                 Err(error) => wallet.runner.reconfigure_network(move || Err(error))?,
             }
-        } else if keep_glaux {
-            wallet.runner.reconfigure_with_same_glaux_policy(keep_chain, install)?
-        } else if keep_chain {
-            wallet.runner.reconfigure_services(install)?
         } else {
-            wallet.runner.reconfigure_network(install)?
+            wallet.runner.reconfigure_changed(kept, install)?
         };
         self.connection_on_disk = Some(connection::load(&path));
         self.connection_revision = revision;
@@ -2138,6 +2134,175 @@ mod device_key_tests {
 fn same_glaux_policy(old: &connection::Route, new: &connection::Route) -> bool {
     (old.way == connection::Way::Direct && new.way == connection::Way::Direct)
         || (old.way.uses_tor() && new.way.uses_tor() && !old.glaux_paused() && !new.glaux_paused())
+}
+
+/// 0.5.4A: which helpers a saved change of the connection leaves running.
+/// A helper is kept only when everything it was started with is the same in
+/// both routes; whatever is in doubt starts it anew, for a helper that is
+/// kept goes on as it was started - directly, if that is how it ran.
+///
+/// Every helper that may use Tor is started with the way and the bridge
+/// lines, so a change of either keeps none of them. Beyond that:
+/// - Nostr (and the GlauxMail signalling on the same launcher): whether it
+///   connects directly, and the relays a connection check selected;
+/// - the Tor of the address: nothing more;
+/// - the board and the exchange: whether the route sends them directly or
+///   holds them to Tor (their grants live in their own stores and are not
+///   changed here; each also compares its own configuration at every step);
+/// - the chain: [`chain::TorSet::keeps_chain`], as before;
+/// - the GlauxMail listener: [`same_glaux_policy`], as before.
+fn kept_helpers(old: &connection::Route, new: &connection::Route, chain: bool) -> Kept {
+    let tor = old.way == new.way && old.bridges == new.bridges;
+    Kept {
+        chain,
+        glaux: same_glaux_policy(old, new),
+        nostr: tor && old.nostr_direct() == new.nostr_direct() && old.verified_relays == new.verified_relays,
+        onion: tor,
+        board: tor && old.board_direct() == new.board_direct() && old.board_forced_tor() == new.board_forced_tor(),
+        exchange: tor && old.exchange_direct() == new.exchange_direct()
+            && old.exchange_forced_tor() == new.exchange_forced_tor(),
+    }
+}
+
+#[cfg(test)]
+mod kept_helpers_tests {
+    use super::{chain, connection, kept_helpers, Kept};
+    use connection::{Route, RouteProfile, Way};
+
+    const ALL: Kept = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+
+    fn some<T>(value: Option<T>) -> std::io::Result<T> {
+        value.ok_or_else(|| std::io::Error::other("test route"))
+    }
+
+    fn edited(route: &Route, edit: impl FnOnce(&mut Route)) -> Route {
+        let mut next = route.clone();
+        edit(&mut next);
+        next
+    }
+
+    /// As `install_connection` decides it: against the route in force.
+    fn kept(old: &Route, new: &Route) -> Kept {
+        kept_helpers(old, new, chain::TorSet::managed(old.clone()).keeps_chain(new))
+    }
+
+    fn obfs4() -> std::io::Result<String> {
+        // any two lines the bridge check takes; only their text matters here
+        let line = |n: u8| format!("obfs4 192.0.2.{n}:443 {} cert=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefgh iat-mode=0", "A".repeat(40));
+        let text = format!("{}\n{}", line(1), line(2));
+        some(Route::tor(Way::Obfs4, text.clone(), 1, None)).map(|_| text)
+    }
+
+    /// (a) The same setting again, under a new revision and a new consent
+    /// time, keeps every helper - on Tor, with bridges, direct and offline.
+    #[test]
+    fn a_repeated_setting_keeps_every_helper() -> std::io::Result<()> {
+        let tor = some(Route::tor(Way::Tor, String::new(), 1, None))?;
+        let bridged = some(Route::tor(Way::Obfs4, obfs4()?, 1, None))?;
+        let address = some(tor.select_profile(RouteProfile::Address, 2, 10))?;
+        let custom = tor.clone().with_module_route(2, true, true);
+        for old in [tor.clone(), bridged, address.clone(), custom] {
+            assert_eq!(kept(&old, &edited(&old, |r| r.revision = 9)), ALL, "{old:?}");
+        }
+        // the same module route and the same Nostr exception, chosen again
+        assert_eq!(kept(&tor.clone().with_module_route(2, true, true), &tor.clone().with_module_route(3, true, true)), ALL);
+        assert_eq!(kept(&address, &edited(&address, |r| { r.nostr_direct_at = Some(99); r.revision = 9; })), ALL);
+        // direct again: a new consent time and nothing else
+        let direct = some(Route::direct(3, 10, false))?;
+        assert_eq!(kept(&direct, &some(Route::direct(4, 20, false))?), ALL);
+        // offline again: the helpers rest and stay as they are; the chain
+        // and the mail listener are never carried across "no route"
+        let offline = Route::pending_answered(5);
+        assert_eq!(kept(&offline, &Route::pending_answered(6)), Kept { chain: false, glaux: false, ..ALL });
+        // all through Tor again: the mail is paused before and after
+        let private = some(tor.select_profile(RouteProfile::AllTor, 2, 10))?;
+        assert_eq!(kept(&private, &edited(&private, |r| r.revision = 9)), Kept { glaux: false, ..ALL });
+        Ok(())
+    }
+
+    /// (b) One participant's route changes: that participant alone is
+    /// started anew, in both directions.
+    #[test]
+    fn one_participants_route_restarts_that_participant_alone() -> std::io::Result<()> {
+        let tor = some(Route::tor(Way::Tor, String::new(), 1, None))?;
+        // the board: Tor -> direct -> held to Tor -> direct
+        let board_direct = tor.clone().with_module_route(2, true, true);
+        let board_tor = board_direct.clone().with_module_route(3, true, false);
+        assert_eq!(kept(&tor, &board_direct), Kept { board: false, ..ALL });
+        assert_eq!(kept(&board_direct, &board_tor), Kept { board: false, ..ALL });
+        assert_eq!(kept(&board_tor, &board_direct), Kept { board: false, ..ALL });
+        // the exchange
+        let exchange_direct = board_tor.clone().with_module_route(4, false, true);
+        let exchange_tor = exchange_direct.clone().with_module_route(5, false, false);
+        assert_eq!(kept(&board_tor, &exchange_direct), Kept { exchange: false, ..ALL });
+        assert_eq!(kept(&exchange_direct, &exchange_tor), Kept { exchange: false, ..ALL });
+        assert_eq!(kept(&exchange_tor, &exchange_direct), Kept { exchange: false, ..ALL });
+        // the chain: direct sync -> through Tor -> direct
+        let synced = tor.with_sync_over_tor(6, true);
+        assert_eq!(kept(&tor, &synced), Kept { chain: false, ..ALL });
+        assert_eq!(kept(&synced, &synced.with_sync_over_tor(7, false)), Kept { chain: false, ..ALL });
+        // (c) Nostr: through Tor -> direct -> through Tor
+        let nostr_direct = edited(&tor, |r| { r.nostr_direct_at = Some(50); r.revision = 8; });
+        assert!(!tor.nostr_direct() && nostr_direct.nostr_direct());
+        assert_eq!(kept(&tor, &nostr_direct), Kept { nostr: false, ..ALL });
+        assert_eq!(kept(&nostr_direct, &edited(&tor, |r| r.revision = 9)), Kept { nostr: false, ..ALL });
+        // Nostr: other relays out of a connection check
+        let check = connection::Checked { at: 10, network: "test".into(), endpoints: [1; 32] };
+        let checked = edited(&tor, |r| r.checked = Some(check));
+        // two selections bound to different candidate lists
+        let picked = |candidates: &str| -> std::io::Result<Route> {
+            let relays = some(connection::RelaySelection::new(Vec::new(), candidates, ""))?;
+            Ok(edited(&checked, |r| { r.verified_relays = Some(relays); r.revision = 10; }))
+        };
+        let (first, second) = (picked("wss://a.example")?, picked("wss://b.example")?);
+        assert_ne!(first.verified_relays, second.verified_relays);
+        assert_eq!(kept(&checked, &first), Kept { nostr: false, ..ALL });
+        assert_eq!(kept(&first, &second), Kept { nostr: false, ..ALL });
+        assert_eq!(kept(&second, &checked), Kept { nostr: false, ..ALL });
+        assert_eq!(kept(&first, &edited(&first, |r| r.revision = 11)), ALL);
+        // GlauxMail: an explicit resume after "all through Tor" turned custom
+        let paused = some(tor.select_profile(RouteProfile::AllTor, 2, 10))?.with_module_route(3, true, false);
+        let resumed = some(paused.clone().resume_glaux(4))?;
+        assert_eq!(kept(&paused, &resumed), Kept { glaux: false, ..ALL });
+        Ok(())
+    }
+
+    /// (c) What every helper that may use Tor is started with: the way and
+    /// the bridge lines. A change of either starts all of them anew - most
+    /// of all from direct to Tor and back, where a kept helper would go on
+    /// outside Tor.
+    #[test]
+    fn the_way_and_the_bridges_restart_every_helper_that_may_use_tor() -> std::io::Result<()> {
+        let tor = some(Route::tor(Way::Tor, String::new(), 1, None))?;
+        let direct = some(Route::direct(2, 10, false))?;
+        let lines = obfs4()?;
+        let bridged = some(Route::tor(Way::Obfs4, lines.clone(), 3, None))?;
+        let own = some(Route::tor(Way::Own, lines.clone(), 4, None))?;
+        let other_lines = some(Route::tor(Way::Obfs4, some(lines.lines().next())?.to_string(), 5, None))?;
+        let offline = Route::pending_answered(6);
+        let none = Kept::default();
+        for (old, new) in [
+            (&tor, &direct), (&direct, &tor),
+            (&bridged, &direct), (&direct, &bridged),
+            (&tor, &offline), (&offline, &tor), (&direct, &offline), (&offline, &direct),
+        ] {
+            assert_eq!(kept(old, new), none, "{:?} -> {:?}", old.way, new.way);
+        }
+        // Tor stays Tor, so the mail listener's policy stands; the chain syncs
+        // directly here and follows the bridges all the same
+        for (old, new) in [(&tor, &bridged), (&bridged, &tor), (&bridged, &other_lines), (&other_lines, &bridged), (&bridged, &own), (&own, &bridged)] {
+            let after = kept(old, new);
+            assert_eq!(Kept { glaux: true, chain: false, ..after }, Kept { glaux: true, ..none }, "{:?} -> {:?}", old.way, new.way);
+            assert!(after.glaux, "the listener does not use Tor");
+        }
+        // a preset moves several participants at once, and only those
+        let address = some(tor.select_profile(RouteProfile::Address, 7, 10))?;
+        assert_eq!(kept(&tor, &address), Kept { onion: true, glaux: true, chain: true, ..none });
+        let private = some(address.select_profile(RouteProfile::AllTor, 8, 11))?;
+        assert_eq!(kept(&address, &private), Kept { onion: true, ..none });
+        assert_eq!(kept(&private, &address), Kept { onion: true, ..none });
+        Ok(())
+    }
 }
 
 #[cfg(test)]
