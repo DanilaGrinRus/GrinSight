@@ -176,7 +176,7 @@ impl State {
         self.reserved_by_except(commit, None)
     }
 
-    pub(super) fn reserved_by_except(&self, commit: &[u8], expired: Option<&OpId>) -> Option<&SendRec> {
+    pub(crate) fn reserved_by_except(&self, commit: &[u8], expired: Option<&OpId>) -> Option<&SendRec> {
         self.sends
             .values()
             .find(|s| expired != Some(&s.op) && Self::in_flight(s) && s.inputs.iter().any(|c| c == commit))
@@ -189,7 +189,24 @@ impl State {
 
     pub(crate) fn send_status(&self, op: &OpId) -> Option<SendStatus> {
         let s = self.sends.get(&hex(op))?;
-        Some(Self::status_for(s))
+        Some(self.effective_status(s))
+    }
+
+    /// A signed invoice and its local return spend identical inputs. Derive
+    /// the loser from current evidence so undo needs no extra journal frame.
+    pub(crate) fn effective_status(&self, s: &SendRec) -> SendStatus {
+        let status = Self::status_for(s);
+        if !matches!(status, SendStatus::Finalized | SendStatus::Contested) {
+            return status;
+        }
+        let lost = if s.invoice_return {
+            s.replaces.and_then(|op| self.sends.get(&hex(&op))).is_some_and(|p| p.kernel_height.is_some())
+        } else {
+            s.invoice && self.sends.values().any(|x| {
+                x.invoice_return && x.replaces == Some(s.op) && x.kernel_height.is_some()
+            })
+        };
+        if lost { SendStatus::Dead } else { status }
     }
 
     pub(crate) fn status_for(s: &SendRec) -> SendStatus {

@@ -4698,3 +4698,48 @@ fn group_retry_keeps_only_missing_copies_after_restart() -> TestResult {
     assert_eq!(wallet.messages(&c).len(), 1);
     Ok(())
 }
+
+#[test]
+fn paid_invoice_return_survives_reopen_and_switches_winner_on_undo() -> TestResult {
+    let Setup { sim, mut core, mut chain } = funded(1, &[5 * GRIN])?;
+    let mut issuer = funded(2, &[GRIN])?.core;
+    let (id, i1) = issuer.invoice_issue(GRIN, None).checked()?;
+    let (parent, i2) = core.invoice_pay(&i1, GRIN).checked()?;
+    assert!(core.send_prepare(GRIN, 0, Some(parent), false).is_err());
+    let (inputs, amount, fee) = core.invoice_return_plan(&parent).checked()?;
+    assert_eq!(inputs.len(), 1);
+    assert_eq!(amount + fee, 5 * GRIN);
+    let tip = core.tip();
+    assert!(core.invoice_return_if_current(&parent, (amount, fee), tip, || false).is_err());
+    assert_eq!(core.balance().reserved, 5 * GRIN);
+    let (child, returned) = core.invoice_return_if_current(&parent, (amount, fee), tip, || true).checked()?;
+    drop(core);
+    let (mut core, _) = open(&sim, 1)?;
+    assert_eq!(core.balance().reserved, 5 * GRIN);
+    assert_eq!(core.pending_transactions().get(&child), Some(&returned.tx.as_slice()));
+    assert!(core.invoice_return_plan(&parent).is_err());
+    let original = issuer.invoice_finalize(&id, &i2).checked()?;
+    let (height, pos) = (chain.height, chain.pos);
+    chain.mine(&mut [&mut core], &returned.tx)?;
+    assert_eq!(core.send_status(&parent), Some(SendStatus::Dead));
+    assert_eq!(core.send_status(&child), Some(SendStatus::Confirmed));
+    assert_eq!(core.balance().spendable, amount);
+    assert_eq!(core.balance().reserved, 0);
+    core.chain_rollback(height).checked()?;
+    chain.height = height;
+    chain.pos = pos;
+    drop(core);
+    let (mut core, _) = open(&sim, 1)?;
+    assert_eq!(core.balance().reserved, 5 * GRIN);
+    assert_eq!(core.balance().spendable, 0);
+    assert_eq!(core.pending_transactions().get(&child), Some(&returned.tx.as_slice()));
+    chain.mine(&mut [&mut core], &original.tx)?;
+    drop(core);
+    let (core, _) = open(&sim, 1)?;
+    assert_eq!(core.send_status(&parent), Some(SendStatus::Confirmed));
+    assert_eq!(core.send_status(&child), Some(SendStatus::Dead));
+    assert_eq!(core.balance().reserved, 0);
+    assert_eq!(core.balance().spendable, 4 * GRIN - core.sends().into_iter().find(|s| s.0 == parent).checked()?.3);
+    assert!(core.pending_transactions().is_empty());
+    Ok(())
+}

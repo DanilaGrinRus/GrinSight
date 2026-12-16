@@ -377,6 +377,8 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
                 contact: row.to.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default().into(),
                 kernel_excess: row.kernel_excess.as_deref().unwrap_or_default().into(),
                 operation_id: row.op.as_str().into(),
+                can_return: row.invoice && row.state == "finalized" && row.replaced_by.is_none()
+                    && row.kernel_height.is_none() && !history_catching_up,
                 slate_id: row.slate_id.as_str().into(),
                 fee: amount(row.fee).into(),
                 tor_failed,

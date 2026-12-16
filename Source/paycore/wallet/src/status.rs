@@ -39,7 +39,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.st
             .sends
             .values()
-            .map(|s| (s.op, State::status_for(s), s.amount, s.fee))
+            .map(|s| (s.op, self.st.effective_status(s), s.amount, s.fee))
             .collect()
     }
 
@@ -53,7 +53,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 continue;
             }
             replaced.extend(s.replaces);
-            if State::status_for(s) == SendStatus::Finalized {
+            if self.st.effective_status(s) == SendStatus::Finalized {
                 if let Some(fin) = s.fin.as_ref().filter(|fin| !fin.tx.is_empty()) {
                     pending.insert(s.op, fin.tx.as_slice());
                 }

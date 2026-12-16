@@ -10000,3 +10000,15 @@ msgstr "最終確認"
 
 msgid "This session"
 msgstr "今回のセッション"
+
+msgid "Return funds to this wallet"
+msgstr "このウォレットに資金を戻す"
+
+msgid "Only one payment can be confirmed. If the original payment wins, the recipient gets the money. Otherwise the funds return to you minus the fee."
+msgstr "確定する支払いは一つだけです。元の支払いが先に確定すると相手に届きます。それ以外は手数料を引いた金額が戻ります。"
+
+msgid "Sign self-payment"
+msgstr "自分への支払いに署名"
+
+msgid "Back to you"
+msgstr "戻る金額"

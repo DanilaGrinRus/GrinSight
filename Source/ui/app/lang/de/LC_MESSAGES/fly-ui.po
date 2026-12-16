@@ -10000,3 +10000,15 @@ msgstr "Zuletzt geprüft"
 
 msgid "This session"
 msgstr "Diese Sitzung"
+
+msgid "Return funds to this wallet"
+msgstr "Geld an diese Wallet zurücksenden"
+
+msgid "Only one payment can be confirmed. If the original payment wins, the recipient gets the money. Otherwise the funds return to you minus the fee."
+msgstr "Nur eine Zahlung kann bestätigt werden. Kommt die ursprüngliche zuerst in einen Block, erhält der Empfänger das Geld. Sonst erhalten Sie es abzüglich der Gebühr zurück."
+
+msgid "Sign self-payment"
+msgstr "Zahlung an mich signieren"
+
+msgid "Back to you"
+msgstr "Zurück an Sie"

@@ -312,7 +312,11 @@ export component App inherits Window {
     in property <bool> chat-can-write: true;
     in property <[OpLine]> all-ops;
     in-out property <int> op-detail: -1;
-    changed op-detail => { OpCancel.error = ""; }
+    in-out property <string> return-amount;
+    in-out property <string> return-fee;
+    in-out property <bool> return-busy;
+    callback return-payment(string, bool);
+    changed op-detail => { OpCancel.error = ""; root.return-amount = ""; }
     private property <bool> details-open: (root.page == 1 || root.page == 5) && (root.sheet == 0 || root.sheet == 21)
         && root.op-detail >= 0 && root.op-detail < root.all-ops.length;
     // Only signed, outgoing payments awaiting a block have a local report.
@@ -1167,6 +1171,26 @@ export component App inherits Window {
                     clicked => { root.op-show(root.op-detail); root.op-detail = -1; }
                 }
                 if root.page == 1 && root.sheet != 21: Btn { size: S; kind: text; text: @tr("All payments"); clicked => { root.op-detail = -1; root.sheet = 21; } }
+            }
+            if op-details.line.can-return && !root.history-stale: VerticalLayout {
+                spacing: 8px;
+                if root.return-amount == "": Btn {
+                    text: @tr("Return funds to this wallet");
+                    enabled: !root.return-busy;
+                    clicked => { root.return-payment(op-details.line.operation-id, false); }
+                }
+                if root.return-amount != "": VerticalLayout {
+                    spacing: 8px;
+                    OpFact { label: @tr("Back to you"); value: root.return-amount + " GRIN"; }
+                    OpFact { label: @tr("Network fee"); value: root.return-fee + " GRIN"; }
+                    Muted { color: Theme.warn; wrap: word-wrap; text: @tr("Only one payment can be confirmed. If the original payment wins, the recipient gets the money. Otherwise the funds return to you minus the fee."); }
+                    Btn {
+                        text: @tr("Sign self-payment");
+                        enabled: !root.return-busy;
+                        clicked => { root.return-payment(op-details.line.operation-id, true); }
+                    }
+                    Btn { kind: text; text: @tr("Cancel"); clicked => { root.return-amount = ""; } }
+                }
             }
             if op-details.line.cancel: OpCancelLine { index: root.op-detail; }
             if OpCancel.error != "": detail-cancel-refusal := Muted { text: OpCancel.error; color: Theme.warn; wrap: word-wrap; }

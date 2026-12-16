@@ -1909,3 +1909,53 @@ fn a_slate_is_read_before_deciding_without_changing_anything() -> TestResult {
     assert!(rpc(&mut b, "paycore.slate.read", json!({}))?.is_err());
     Ok(())
 }
+
+#[test]
+fn paid_invoice_return_keeps_the_reserve_until_one_kernel_wins() -> TestResult {
+    for invoice_wins in [false, true] {
+        let (mut payer, mut issuer, mut chain) = pair()?;
+        let issued = rpc(&mut issuer, "paycore.invoice.issue", json!({"amount": 6 * GRIN}))?.checked()?;
+        let review = rpc(&mut payer, "paycore.invoice.review", json!({"slate": issued["slate"]}))?.checked()?;
+        let paid = rpc(&mut payer, "paycore.invoice.pay", json!({
+            "slate": issued["slate"], "max_amount": 6 * GRIN, "max_fee": review["fee"]
+        }))?.checked()?;
+        let original = json!({"op": paid["op"]});
+        let status = |wallet: &mut Wallet, params: &Value| -> TestResult<Value> {
+            rpc(wallet, "paycore.send.status", params.clone())?.checked()
+        };
+        assert!(rpc(&mut payer, "paycore.send.cancel", original.clone())?.is_err());
+        let before = payer.b.core().journal_tail();
+        assert_eq!(status(&mut payer, &original)?["reserve"], true);
+        let request = json!({"op": paid["op"], "plan": true});
+        let quote = rpc(&mut payer, "paycore.invoice.return", request.clone())?;
+        assert!(quote.is_ok(), "signed invoice remains reserved with no self-payment available: {quote:?}");
+        let quote = quote.checked()?;
+        assert_eq!(quote["replaces"], paid["op"]);
+        assert_eq!(quote["inputs"], 2);
+        let mut stale = quote.clone();
+        stale["fee"] = json!("0");
+        assert!(rpc(&mut payer, "paycore.invoice.return", json!({"op": paid["op"], "quote": stale}))?.is_err());
+        assert_eq!(payer.b.core().journal_tail(), before);
+        let returned = rpc(&mut payer, "paycore.invoice.return", json!({"op": paid["op"], "quote": quote}))?.checked()?;
+        let replacement = json!({"op": returned["op"]});
+        assert!(rpc(&mut payer, "paycore.invoice.return", request.clone())?.is_err());
+        assert_eq!(status(&mut payer, &original)?["reserve"], true);
+        let tx = if invoice_wins {
+            let done = rpc(&mut issuer, "paycore.invoice.finalize", json!({
+                "slate_id": issued["slate_id"], "slate": paid["slate"]
+            }))?.checked()?;
+            unhex(done["tx"].as_str().checked()?)?
+        } else {
+            unhex(returned["tx"].as_str().checked()?)?
+        };
+        chain.mine(&tx, &mut [&mut payer, &mut issuer])?;
+        let (winner, loser) = if invoice_wins { (&original, &replacement) } else { (&replacement, &original) };
+        assert_eq!(status(&mut payer, winner)?["state"], "confirmed");
+        let lost = status(&mut payer, loser)?;
+        assert_eq!(lost["state"], "dead");
+        assert_eq!(lost["reserve"], false);
+        assert!(payer.b.core().pending_transactions().is_empty());
+        assert!(rpc(&mut payer, "paycore.invoice.return", request)?.is_err());
+    }
+    Ok(())
+}

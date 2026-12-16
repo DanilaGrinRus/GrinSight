@@ -419,6 +419,19 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         op: &OpId,
         s2: &[u8],
         selected: Option<(u64, [u8; 32])>,
+        still_current: impl FnMut() -> bool,
+    ) -> Result<Finalized, CoreError> {
+        if self.st.sends.get(&state::hex(op)).is_some_and(|s| s.invoice_return) {
+            return Err(CoreError::Refused("a return is local to this wallet"));
+        }
+        self.finalize_chosen_if_current(op, s2, selected, still_current)
+    }
+
+    pub(crate) fn finalize_chosen_if_current(
+        &mut self,
+        op: &OpId,
+        s2: &[u8],
+        selected: Option<(u64, [u8; 32])>,
         mut still_current: impl FnMut() -> bool,
     ) -> Result<Finalized, CoreError> {
         if s2.len() > MAX_SLATE_LEN {
@@ -430,6 +443,14 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .get(&state::hex(op))
             .ok_or(CoreError::NotFound)?
             .clone();
+        // A return can only use this wallet's own saved answer, including
+        // when the chain changes immediately before consuming the nonce.
+        if rec.invoice_return && !self.st.drafts.get(&state::hex(&rec.slate_id)).is_some_and(|d| {
+            !d.abandoned && !d.key_reused && d.invoice.is_none()
+                && d.s1 == rec.s1 && d.s2.as_slice() == s2 && d.value == rec.amount
+        }) {
+            return Err(CoreError::Conflict);
+        }
         let resuming = if let Some(chosen) = &rec.armed {
             if chosen.as_slice() != s2 {
                 return Err(CoreError::Conflict);

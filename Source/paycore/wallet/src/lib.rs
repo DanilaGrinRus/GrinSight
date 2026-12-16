@@ -641,6 +641,7 @@ struct How<'a> {
     /// marked "not to be spent" among them may be spent this once.
     chosen: Option<(Vec<[u8; 33]>, bool)>,
     replaces: Option<OpId>,
+    invoice_return: bool,
     not_a_repeat: bool,
     proof_to: Option<[u8; 32]>,
     late: bool,

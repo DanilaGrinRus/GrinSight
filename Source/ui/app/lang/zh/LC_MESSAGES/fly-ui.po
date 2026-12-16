@@ -10000,3 +10000,15 @@ msgstr "上次检查"
 
 msgid "This session"
 msgstr "本次会话"
+
+msgid "Return funds to this wallet"
+msgstr "将资金转回此钱包"
+
+msgid "Only one payment can be confirmed. If the original payment wins, the recipient gets the money. Otherwise the funds return to you minus the fee."
+msgstr "只能确认一笔付款。如果原付款先确认，收款人将收到资金。否则扣除手续费后资金将退回。"
+
+msgid "Sign self-payment"
+msgstr "签署给自己的付款"
+
+msgid "Back to you"
+msgstr "退回金额"

@@ -789,6 +789,7 @@ struct Flow {
     contact_mismatches: std::collections::BTreeMap<String, String>,
     phrase_checks: contact_phrase::Session,
     collect_preview: Option<CollectPreview>,
+    invoice_return: Option<Value>,
     spendable: u64,
     /// What each line of "All payments" can show again, in the order shown.
     op_rows: Vec<OpRef>,

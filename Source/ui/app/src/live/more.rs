@@ -2,7 +2,56 @@
 
 use super::*;
 
+fn reviewing_return(app: &App, op: &str) -> bool {
+    !app.get_history_stale() && usize::try_from(app.get_op_detail()).ok()
+        .and_then(|index| app.get_all_ops().row_data(index))
+        .is_some_and(|row| row.can_return && row.operation_id.as_str() == op)
+}
+
 pub(super) fn wire_more(app: &App) {
+    let weak = app.as_weak();
+    app.on_return_payment(move |id, confirm| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(client) = client() else { return };
+        if app.get_return_busy() || !reviewing_return(&app, &id) { return; }
+        let previous = with(|f| f.invoice_return.take());
+        app.global::<crate::ui::OpCancel>().set_error(SharedString::new());
+        let params = if confirm {
+            let Some(plan) = previous.filter(|quote| {
+                quote.get("replaces").and_then(Value::as_str) == Some(id.as_str())
+                    && !app.get_return_amount().is_empty()
+            }) else { return };
+            json!({"op": id.as_str(), "quote": plan})
+        } else {
+            json!({"op": id.as_str(), "plan": true})
+        };
+        app.set_return_busy(true);
+        let op = id.to_string();
+        spawn(&app, move || client.call("paycore.invoice.return", params, if confirm { SIGN } else { QUICK }), move |app, out| {
+            app.set_return_busy(false);
+            if reviewing_return(app, &op) {
+                app.set_return_amount(SharedString::new());
+                match out {
+                    Ok(_) if confirm => app.set_op_detail(-1),
+                    Ok(plan) => {
+                        let inputs = plan.get("commitments").and_then(Value::as_array)
+                            .and_then(|a| a.iter().map(|v| v.as_str().map(String::from)).collect::<Option<Vec<_>>>());
+                        if let Some(preview) = inputs.and_then(|items| CollectPreview::read(&plan, Some(items)))
+                            .filter(|p| p.quote.get("replaces").and_then(Value::as_str) == Some(op.as_str()))
+                        {
+                            app.set_return_amount(amount(preview.amount).into());
+                            app.set_return_fee(amount(preview.fee).into());
+                            with(|f| f.invoice_return = Some(preview.quote));
+                        } else {
+                            app.global::<crate::ui::OpCancel>().set_error(tr("The wallet did not return a collection plan.", "Кошелёк не вернул расчёт сбора выходов.").into());
+                        }
+                    }
+                    Err(err) => app.global::<crate::ui::OpCancel>().set_error(say(&err).into()),
+                }
+            }
+            refresh(app);
+        });
+    });
     wire_chat_reader(app);
     wire_files(app);
     wire_qr(app);

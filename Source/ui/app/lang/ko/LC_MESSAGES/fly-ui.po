@@ -10000,3 +10000,15 @@ msgstr "최근 확인"
 
 msgid "This session"
 msgstr "현재 세션"
+
+msgid "Return funds to this wallet"
+msgstr "이 지갑으로 자금 반환"
+
+msgid "Only one payment can be confirmed. If the original payment wins, the recipient gets the money. Otherwise the funds return to you minus the fee."
+msgstr "한 건만 확정됩니다. 원래 결제가 먼저 확정되면 수취인이 돈을 받습니다. 그렇지 않으면 수수료를 제외한 금액이 돌아옵니다."
+
+msgid "Sign self-payment"
+msgstr "내게 보내는 결제에 서명"
+
+msgid "Back to you"
+msgstr "반환 금액"

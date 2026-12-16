@@ -5367,3 +5367,15 @@ msgstr "Последняя проверка"
 
 msgid "This session"
 msgstr "За сеанс"
+
+msgid "Return funds to this wallet"
+msgstr "Вернуть средства в кошелёк"
+
+msgid "Only one payment can be confirmed. If the original payment wins, the recipient gets the money. Otherwise the funds return to you minus the fee."
+msgstr "В блок попадёт только один платёж. Если первым пройдёт исходный, деньги получит адресат. Иначе они вернутся вам за вычетом комиссии."
+
+msgid "Sign self-payment"
+msgstr "Подписать платёж себе"
+
+msgid "Back to you"
+msgstr "Вернётся вам"

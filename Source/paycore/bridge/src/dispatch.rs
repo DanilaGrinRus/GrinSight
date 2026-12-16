@@ -103,9 +103,24 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 };
                 Ok(json!({ "op": hex(&op), "amount": amount.to_string(), "fee": fee.to_string(), "inputs": count, "tx": done.get("tx").cloned().unwrap_or(Value::Null) }))
             }
-            // K197: the owner takes back a signed payment that is in no
-            // block: the wallet pays itself with the same inputs, and only
-            // one of the two can be in a block. `plan`: only what it comes to
+            "paycore.invoice.return" => {
+                let op = p.bytes::<16>("op")?;
+                let plan = p.flag("plan")?;
+                if !plan { self.require_signing_tip()?; }
+                if self.kernel_history.evidence(&op).is_some() {
+                    return Err(fail(-32011, "refused", "the original payment was found"));
+                }
+                let (inputs, amount, fee) = self.core.invoice_return_plan(&op)?;
+                let mut quote = self_payment_quote(&inputs, amount, fee, false);
+                quote["replaces"] = json!(hex(&op));
+                if plan { return Ok(quote); }
+                require_self_payment_quote(p, &quote)?;
+                let (replacement, fin) = self.with_signing_chain(|core, selected, current| {
+                    core.invoice_return_if_current(&op, (amount, fee), selected, current)
+                })?;
+                Ok(json!({ "op": hex(&replacement), "amount": amount.to_string(),
+                    "fee": fee.to_string(), "inputs": inputs.len(), "tx": hex(&fin.tx) }))
+            }
             "paycore.history" => {
                 let basis = self.wallet_basis();
                 let history_is_current = self.at_tip
