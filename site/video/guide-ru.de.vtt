@@ -1,0 +1,718 @@
+WEBVTT
+
+00:00:00.280 --> 00:00:02.494
+Wir richten die Wallet ein.
+
+00:00:02.494 --> 00:00:06.374
+Danach zeigen wir, wie du
+Zahlungen empfängst und sendest.
+
+00:00:07.113 --> 00:00:09.646
+Wähle im Downloadbereich dein System.
+
+00:00:09.646 --> 00:00:13.827
+Für die normale Windows-Installation
+nimmst du das Installationsprogramm.
+
+00:00:14.530 --> 00:00:19.017
+Öffne die Downloadprüfung und
+wähle die geladene Datei.
+
+00:00:19.017 --> 00:00:22.355
+Stimmt die Prüfsumme nicht, brich ab.
+
+00:00:23.072 --> 00:00:26.308
+Neue Versionen haben oft wenige Downloads.
+
+00:00:26.308 --> 00:00:31.517
+Ein unbekannter Herausgeber kann eine
+Warnung auslösen. Prüfe zuerst die Quelle.
+
+00:00:32.238 --> 00:00:36.395
+Gleiche die Datei mit den
+Angaben auf der Projektseite ab.
+
+00:00:36.395 --> 00:00:40.114
+Bei Abweichungen oder
+Bedrohungen nicht ausführen.
+
+00:00:40.822 --> 00:00:44.747
+Öffne Weitere Informationen nur bei
+einer reinen Reputationswarnung
+
+00:00:44.747 --> 00:00:48.803
+für eine geprüfte, vertraute Datei.
+Lass den Schutz bei Sperren aktiv.
+
+00:00:49.530 --> 00:00:53.401
+Öffne auf einem Mac mit
+Apple-Chip das geprüfte Image.
+
+00:00:53.401 --> 00:00:56.609
+Ziehe die App in Programme und starte sie.
+
+00:00:57.322 --> 00:01:01.200
+Das System erkennt eventuell
+den Entwickler nicht.
+
+00:01:01.200 --> 00:01:04.603
+Meldet es Schäden oder Gefahren, brich ab.
+
+00:01:05.322 --> 00:01:09.892
+Ist nur der Entwickler unbekannt
+und die Datei vertrauenswürdig,
+
+00:01:09.892 --> 00:01:13.972
+erlaube unter Datenschutz und
+Sicherheit nur diese App.
+
+00:01:14.697 --> 00:01:18.041
+Für Ubuntu nimm deb, für Fedora rpm.
+
+00:01:18.041 --> 00:01:22.504
+Prüfe das Paket und öffne
+es mit der Paketverwaltung.
+
+00:01:23.238 --> 00:01:26.247
+Prüfe die Android-Kompatibilität.
+
+00:01:26.247 --> 00:01:32.082
+Lade das Paket von der Projektseite, prüfe
+es, öffne es und folge den Anweisungen.
+
+00:01:32.822 --> 00:01:36.516
+Folge unter Windows dem
+Installationsassistenten und starte die App.
+
+00:01:36.516 --> 00:01:39.098
+Wähle deine Sprache und klicke auf Weiter.
+
+00:01:39.822 --> 00:01:46.916
+Neu bei Grin? Die zweite Option erklärt kurz,
+wie Zahlungen funktionieren.
+
+00:01:47.655 --> 00:01:50.552
+Am Ende siehst du drei Zahlungswege.
+
+00:01:50.552 --> 00:01:54.199
+Mit der Schaltfläche unten
+rechts geht es weiter.
+
+00:01:54.905 --> 00:02:00.914
+Es gibt drei Netzwerkeinstellungen.
+Die erste leitet alle Dienste über Tor.
+
+00:02:01.655 --> 00:02:04.497
+Die zweite nutzt Tor für Adresszahlungen.
+
+00:02:04.497 --> 00:02:07.744
+Synchronisierung und Nostr
+verbinden sich direkt.
+
+00:02:08.447 --> 00:02:11.467
+Die dritte legt den Weg je Dienst fest.
+
+00:02:11.467 --> 00:02:15.529
+Bei direkter Verbindung sieht
+der Server deine IP-Adresse.
+
+00:02:16.238 --> 00:02:19.688
+Wähle unten Wallet erstellen oder nutze deine
+
+00:02:19.688 --> 00:02:23.533
+Wiederherstellungswörter
+für eine vorhandene Wallet.
+
+00:02:24.238 --> 00:02:27.248
+Gib für eine neue Wallet
+zweimal das Passwort ein.
+
+00:02:27.248 --> 00:02:30.120
+Hier verwenden wir 24
+Wiederherstellungswörter.
+
+00:02:30.822 --> 00:02:33.744
+Schreibe jedes Wort mit seiner Nummer auf.
+
+00:02:33.744 --> 00:02:37.606
+Verwahre den Zettel sicher und
+gib die Wörter niemals weiter.
+
+00:02:38.322 --> 00:02:45.090
+Suche die abgefragten Nummern auf dem Zettel,
+trage die Wörter ein und wähle Prüfen.
+
+00:02:45.822 --> 00:02:49.507
+Wähle die Wortanzahl,
+gib alle Wörter der Reihe nach
+
+00:02:49.507 --> 00:02:52.978
+in die App ein und lege
+ein Gerätepasswort fest.
+
+00:02:53.697 --> 00:02:58.474
+Fehlen nach der Wiederherstellung ältere
+Münzen, prüfe die Synchronisierung.
+
+00:02:58.474 --> 00:03:02.022
+Starte die Münzsuche und warte,
+bis sie fertig ist.
+
+00:03:02.738 --> 00:03:05.586
+Warte nach der Anmeldung auf den Prüfstatus.
+
+00:03:05.586 --> 00:03:08.766
+Der Balken über dem Guthaben
+zeigt den Fortschritt.
+
+00:03:09.488 --> 00:03:12.571
+Kettenprüfung und Münzsuche laufen getrennt.
+
+00:03:12.571 --> 00:03:17.369
+Prüfe nach einer Wiederherstellung den
+Kontostand erst nach Abschluss der Suche.
+
+00:03:18.072 --> 00:03:21.465
+Die Münzverwaltung unter dem
+verfügbaren Betrag zeigt,
+
+00:03:21.465 --> 00:03:24.024
+wie sich dein Guthaben zusammensetzt.
+
+00:03:24.738 --> 00:03:27.607
+Jede Zeile zeigt Betrag und Status.
+
+00:03:27.607 --> 00:03:31.570
+Die letzte Münze ist hier
+für eine Zahlung reserviert.
+
+00:03:32.280 --> 00:03:36.546
+Wähle in der Zeile Nicht ausgeben,
+um eine Münze von der Automatik auszunehmen.
+
+00:03:36.546 --> 00:03:38.943
+Prüfe vor dem Zahlen die Markierung.
+
+00:03:39.655 --> 00:03:41.780
+Öffne das Sendeformular.
+
+00:03:41.780 --> 00:03:46.369
+Über Auswählen im unteren Bereich
+markierst du die gewünschten Münzen.
+
+00:03:47.072 --> 00:03:50.839
+Das Auge neben deinem Guthaben
+blendet den Betrag aus.
+
+00:03:50.839 --> 00:03:53.335
+Tippe erneut, um ihn zu zeigen.
+
+00:03:54.072 --> 00:03:59.208
+Um Geld zu erhalten, wähle rechts unter
+dem Guthaben auf der Startseite Empfangen.
+
+00:03:59.947 --> 00:04:03.687
+Kopiere im Adressreiter deine
+Adresse für den Absender.
+
+00:04:03.687 --> 00:04:06.799
+Du kannst auch den Code zum Scannen zeigen.
+
+00:04:07.530 --> 00:04:10.266
+Lass die Wallet beim Empfang per
+Adresse geöffnet und online,
+
+00:04:10.266 --> 00:04:12.764
+bis beide Wallets ihre
+Nachrichten ausgetauscht haben.
+
+00:04:13.488 --> 00:04:17.057
+Bei manueller Annahme findest du
+die Anfrage in den Mitteilungen.
+
+00:04:17.057 --> 00:04:19.590
+Wähle Annehmen, um die Details zu prüfen.
+
+00:04:20.322 --> 00:04:25.047
+Stimmt der vereinbarte Betrag,
+nimm die Zahlung an.
+
+00:04:25.047 --> 00:04:28.616
+Frag im Zweifel beim Absender nach.
+
+00:04:29.322 --> 00:04:33.055
+Warten auf einen Block bedeutet,
+dass die Zahlung noch aussteht.
+
+00:04:33.055 --> 00:04:35.591
+Verfolge sie in der Transaktionsliste.
+
+00:04:36.322 --> 00:04:40.971
+Jetzt sendest du selbst.
+Wähle Senden und dann den Zahlungsweg.
+
+00:04:41.697 --> 00:04:46.260
+Der erste Reiter zeigt Kontakte,
+der zweite sendet per Adresse über Tor.
+
+00:04:46.260 --> 00:04:49.266
+Der dritte dient dem manuellen Austausch.
+
+00:04:49.988 --> 00:04:52.432
+Füge die Adresse ein und gib den Betrag an.
+
+00:04:52.432 --> 00:04:55.757
+Vergleiche die eingefügte Adresse
+mit der Vorlage des Empfängers.
+
+00:04:56.488 --> 00:05:00.154
+Prüfe, ob die Gebühr vom
+eingegebenen Betrag abgeht.
+
+00:05:00.154 --> 00:05:02.767
+Davon hängt ab, wie viel ankommt.
+
+00:05:03.488 --> 00:05:06.446
+Sende die Anfrage und warte auf Antwort.
+
+00:05:06.446 --> 00:05:09.992
+Bei Bedarf erscheint Signieren
+in den Mitteilungen.
+
+00:05:10.697 --> 00:05:15.137
+Prüfe Empfänger, Betrag und Gebühr.
+Anna erhält hier 0,5 GRIN.
+
+00:05:15.137 --> 00:05:18.399
+Die Gebühr ist im Gesamtbetrag enthalten.
+
+00:05:19.113 --> 00:05:24.549
+Stimmt alles, wähle Signieren und senden.
+Bei Fehlern brich die Zahlung ab.
+
+00:05:25.280 --> 00:05:28.160
+Suche die Zahlung unter allen Transaktionen.
+
+00:05:28.160 --> 00:05:31.968
+Prüfe vor einem neuen Versuch den
+Status ausstehender Zahlungen.
+
+00:05:32.697 --> 00:05:36.001
+Beim manuellen Senden kopierst
+du die ganze Nachricht
+
+00:05:36.001 --> 00:05:38.826
+im oberen Feld und gibst sie dem Empfänger.
+
+00:05:39.530 --> 00:05:43.957
+Der Empfänger öffnet Empfangen,
+fügt die Nachricht ein und verarbeitet sie.
+
+00:05:43.957 --> 00:05:46.487
+Dann schickt er die Antwort zurück.
+
+00:05:47.197 --> 00:05:50.013
+Füge die Antwort unten ein und wähle Weiter.
+
+00:05:50.013 --> 00:05:52.926
+Prüfe vor dem Signieren
+noch einmal die Summe.
+
+00:05:53.655 --> 00:05:58.924
+Öffne zum Bezahlen einer Rechnung den
+mittleren Reiter unter Empfangen.
+
+00:05:58.924 --> 00:06:01.208
+Dabei sendest du Geld.
+
+00:06:01.947 --> 00:06:05.504
+Füge die Rechnung ein.
+Prüfe Empfänger und Betrag.
+
+00:06:05.504 --> 00:06:09.008
+Unbekannte Anfragen solltest
+du nicht bestätigen.
+
+00:06:09.738 --> 00:06:13.692
+Suche die vorbereitete,
+noch unsignierte Zahlung in der Liste.
+
+00:06:13.692 --> 00:06:17.007
+Öffne sie und prüfe,
+ob du sie stornieren kannst.
+
+00:06:17.738 --> 00:06:21.246
+Bei unklarem Status lass
+die Reservierung bestehen.
+
+00:06:21.246 --> 00:06:25.829
+Das Löschen eines Entwurfs macht keine
+abgeschlossene Zahlung rückgängig.
+
+00:06:26.530 --> 00:06:28.532
+Wähle das Plus bei den Kontakten.
+
+00:06:28.532 --> 00:06:31.536
+Füge eine Kontaktkarte ein
+oder lade sie aus einer Datei.
+
+00:06:32.238 --> 00:06:36.102
+Prüfe Name, öffentlichen
+Nachrichtenschlüssel und Zahlungsadresse.
+
+00:06:36.102 --> 00:06:38.116
+Speichere dann den Kontakt.
+
+00:06:38.822 --> 00:06:42.435
+Wähle einen Kontakt.
+Rechts öffnet sich der Chat,
+
+00:06:42.435 --> 00:06:45.826
+neben dem Namen findest du die Zahlungstaste.
+
+00:06:46.530 --> 00:06:49.807
+Speichere Adresse und öffentlichen Schlüssel.
+
+00:06:49.807 --> 00:06:54.265
+Vergleicht die sechs Prüfwörter auf
+vertrautem Weg, etwa am Telefon.
+
+00:06:54.988 --> 00:06:57.639
+Sechs Wörter prüfen den Kontakt.
+
+00:06:57.639 --> 00:07:02.577
+Deine Wiederherstellungswörter bleiben
+geheim, auch bei der Kontaktprüfung.
+
+00:07:03.280 --> 00:07:09.383
+Öffne den Chat, schreibe unten deine
+Nachricht und drücke daneben auf Senden.
+
+00:07:10.113 --> 00:07:16.557
+Die Taste neben dem Namen öffnet das
+Zahlungsformular für diesen Kontakt.
+
+00:07:17.280 --> 00:07:18.914
+Prüfe Name und Betrag.
+
+00:07:18.914 --> 00:07:22.544
+Mit Ändern kannst du vor dem Senden
+einen anderen Empfänger wählen.
+
+00:07:23.280 --> 00:07:26.229
+Relays vermitteln Nachrichten
+zwischen Wallets.
+
+00:07:26.229 --> 00:07:30.282
+Öffne unter deinen Angaben die
+Verbindungseinstellungen und wähle Nostr.
+
+00:07:30.988 --> 00:07:34.893
+Die erste Relay-Liste ist für Zahlungen,
+die zweite für Nachrichten.
+
+00:07:34.893 --> 00:07:37.857
+Notiere vor Änderungen
+die bisherigen Adressen.
+
+00:07:38.572 --> 00:07:41.141
+Wähle den Verbindungsweg zu den Relays,
+
+00:07:41.141 --> 00:07:44.462
+speichere und teste die
+Zustellung mit einer Nachricht.
+
+00:07:45.197 --> 00:07:48.514
+Öffne Gruppen unter Nachrichten
+und wähle Neue Gruppe.
+
+00:07:48.514 --> 00:07:51.215
+Füge Personen aus deinen Kontakten hinzu.
+
+00:07:51.947 --> 00:07:56.139
+Wähle mindestens zwei Kontakte.
+Ein Name ist optional.
+
+00:07:56.139 --> 00:08:00.732
+Gruppen sind nur für Text,
+Zahlungen laufen über Einzelchats.
+
+00:08:01.447 --> 00:08:08.474
+Öffne oben im Fenster den Einrichtungsassistenten
+und wähle den Bereich Zahlungen.
+
+00:08:09.197 --> 00:08:13.378
+Automatisch angenommen werden nur
+Zahlungen geprüfter Nostr-Kontakte.
+
+00:08:13.378 --> 00:08:15.862
+Andere erfordern deine Zustimmung.
+
+00:08:16.572 --> 00:08:19.528
+Hier ist automatisches Signieren aktiv.
+
+00:08:19.528 --> 00:08:23.604
+Schalte es aus, um jede ausgehende
+Zahlung selbst zu prüfen.
+
+00:08:24.322 --> 00:08:27.903
+Deine Wiederherstellungswörter ersetzen
+keine Sicherung von Nachrichtenschlüssel
+
+00:08:27.903 --> 00:08:30.792
+und Kontakten. Öffne Wiederherstellung
+in den Einstellungen.
+
+00:08:31.530 --> 00:08:35.491
+Speichere den Schlüssel mit Passwort.
+Exportiere Kontakte separat,
+
+00:08:35.491 --> 00:08:38.993
+wahlweise mit Chats,
+und schütze die Datei per Passwort.
+
+00:08:39.697 --> 00:08:45.230
+GlauxMail verbindet Wallets direkt ohne
+Relays. Öffne es unter dem Guthaben.
+
+00:08:45.947 --> 00:08:48.362
+Beginne mit dem Verbindungstest.
+
+00:08:48.362 --> 00:08:52.861
+Wähle die passende Netzoption und warte
+vor der Einladung auf das Ergebnis.
+
+00:08:53.572 --> 00:08:57.349
+Wähle die Gültigkeitsdauer
+und erstelle eine Einladung.
+
+00:08:57.349 --> 00:09:00.104
+Gib sie nur der vorgesehenen Person.
+
+00:09:00.822 --> 00:09:03.818
+Auch im Chat kannst du eine
+Direktverbindung anbieten.
+
+00:09:03.818 --> 00:09:07.061
+Lies vorher, welche Netzwerkadresse
+die andere Person sieht.
+
+00:09:07.780 --> 00:09:13.054
+Prüfe bei einer Einladung den Absender.
+Wähle im Zweifel Jetzt nicht.
+
+00:09:13.780 --> 00:09:17.901
+Stockt eine Zahlung, prüfe Tor
+und Nostr unter deinen Angaben.
+
+00:09:17.901 --> 00:09:20.928
+Dort findest du auch den Verbindungstest.
+
+00:09:21.655 --> 00:09:25.877
+Erreicht Tor das Netz nicht,
+öffne die Brücken-Einstellungen.
+
+00:09:25.877 --> 00:09:29.730
+Ändere die Verbindungsart,
+speichere und teste erneut.
+
+00:09:30.447 --> 00:09:33.406
+Öffne oben im Feed die Verbindungszentrale.
+
+00:09:33.406 --> 00:09:36.719
+Prüfe die Synchronisierung
+in der Grin-Peer-Liste.
+
+00:09:37.447 --> 00:09:41.412
+Vergleiche Downloadrate und Antwortzeit.
+Öffne die Schwellenwerte.
+
+00:09:41.412 --> 00:09:44.392
+Die Rate zählt nur bei anhaltenden Downloads.
+
+00:09:45.113 --> 00:09:51.690
+Wähle Langsame Peers ersetzen. Behalte
+die Verbindung, bis Ersatz bereitsteht.
+
+00:09:52.405 --> 00:09:55.833
+Öffne die Sitzungsprotokolle
+in der Verbindungszentrale.
+
+00:09:55.833 --> 00:09:58.694
+Suche den Eintrag über Probleme oder Routen.
+
+00:09:59.405 --> 00:10:02.848
+Wähle Exportieren.
+Lass unnötige Peer-Adressen weg
+
+00:10:02.848 --> 00:10:06.239
+und lies den Text vor dem
+Versand an den Support.
+
+00:10:06.947 --> 00:10:09.746
+Öffne unter Aktivitäten das Schwarze Brett.
+
+00:10:09.746 --> 00:10:12.691
+Beim ersten Mal musst du
+das Modul aktivieren.
+
+00:10:13.405 --> 00:10:17.374
+Lies die Bedingungen. Mitglieder
+veröffentlichen ihre Anzeigen selbst.
+
+00:10:17.374 --> 00:10:19.658
+Die Wallet prüft keine Verkäufer.
+
+00:10:20.363 --> 00:10:23.075
+Wähle eine Kategorie oder nutze die Suche.
+
+00:10:23.075 --> 00:10:26.071
+Öffne eine passende Anzeige
+und wähle Antworten.
+
+00:10:26.780 --> 00:10:30.854
+Schreibe dem Anbieter im Chat.
+Klärt die Bedingungen vor der Zahlung.
+
+00:10:30.854 --> 00:10:33.222
+Eine Antwort überweist kein Geld.
+
+00:10:33.947 --> 00:10:38.531
+Für ein Angebot wähle
+oben rechts Neue Anzeige.
+
+00:10:39.238 --> 00:10:42.618
+Wähle eine Kategorie.
+Ergänze Titel und Beschreibung.
+
+00:10:42.618 --> 00:10:45.254
+Setze einen Preis oder lass ihn offen.
+
+00:10:45.988 --> 00:10:48.246
+Entferne private Angaben.
+
+00:10:48.246 --> 00:10:52.807
+Lege fest, wer antworten darf,
+und bestätige die Veröffentlichung.
+
+00:10:53.530 --> 00:10:58.884
+Unter Meine Anzeigen kannst du Antworten
+lesen, Anzeigen verlängern oder entfernen.
+
+00:10:59.613 --> 00:11:03.820
+Im Verzeichnis stehen freiwillig
+veröffentlichte Kontakte.
+
+00:11:03.820 --> 00:11:07.640
+Öffne das Formular,
+um deinen Eintrag hinzuzufügen.
+
+00:11:08.363 --> 00:11:14.303
+Gib einen Namen und eine Kurzbeschreibung
+ein. Teile nur, was Fremde sehen dürfen.
+
+00:11:15.030 --> 00:11:17.401
+Öffne die Börse unter Aktivitäten.
+
+00:11:17.401 --> 00:11:20.656
+OrkoSwap ist ein eigener
+Dienst mit separatem Konto.
+
+00:11:21.363 --> 00:11:23.610
+Lies den Hinweis vor der Aktivierung.
+
+00:11:23.610 --> 00:11:26.423
+Börsenguthaben wird außerhalb
+der Wallet verwahrt.
+
+00:11:27.155 --> 00:11:30.456
+Nutze deine Börsenzugangsdaten
+und einen Einmalcode.
+
+00:11:30.456 --> 00:11:33.757
+Deine Wiederherstellungswörter
+brauchst du hier nie.
+
+00:11:34.488 --> 00:11:39.745
+Wähle oben links das Handelspaar.
+Prüfe die Währung der Preisangabe.
+
+00:11:40.447 --> 00:11:43.029
+Kauf und Verkauf stehen nebeneinander.
+
+00:11:43.029 --> 00:11:47.129
+Prüfe vor der Bestätigung Richtung,
+Limitpreis, Menge und Gesamtbetrag.
+
+00:11:47.863 --> 00:11:51.103
+Unter Meine Aufträge
+kannst du offene Aufträge
+
+00:11:51.103 --> 00:11:54.500
+zur Stornierung anmelden
+und das Ergebnis prüfen.
+
+00:11:55.238 --> 00:11:58.353
+Rechts siehst du Wallet- und Börsenguthaben.
+
+00:11:58.353 --> 00:12:01.677
+Wähle je nach Richtung
+Einzahlen oder Auszahlen.
+
+00:12:02.405 --> 00:12:04.800
+Prüfe Währung, Betrag und Gebühr.
+
+00:12:04.800 --> 00:12:09.207
+Sieh nach der Bestätigung vor einem
+neuen Versuch den Übertragungsstatus an.
+
+00:12:09.947 --> 00:12:13.361
+Atomic Swaps sind hier als
+demnächst verfügbar markiert.
+
+00:12:13.361 --> 00:12:15.968
+Ein Tausch ist dort noch nicht möglich.
+
+00:12:16.697 --> 00:12:20.821
+Wähle in den Sicherheitseinstellungen
+Passwort ändern.
+
+00:12:21.530 --> 00:12:25.062
+Gib das aktuelle und zweimal
+das neue Passwort ein.
+
+00:12:25.062 --> 00:12:29.441
+Bestätige die Änderung.
+Die Wiederherstellungswörter bleiben gleich.
+
+00:12:30.155 --> 00:12:33.514
+In den Anzeigeeinstellungen
+änderst du Design und Sprache
+
+00:12:33.514 --> 00:12:36.872
+und wechselst zwischen klassischer
+und adaptiver Ansicht.
+
+00:12:37.572 --> 00:12:41.062
+Unter den wartenden Zahlungen im Feed kannst
+
+00:12:41.062 --> 00:12:44.311
+du nach dem Namen eines Kontakts suchen.
+
+00:12:45.030 --> 00:12:47.746
+Auf dem Handy findest du unten die Reiter.
+
+00:12:47.746 --> 00:12:51.757
+Die Startseite dient zum Bezahlen,
+daneben siehst du die Transaktionen.
+
+00:12:52.488 --> 00:12:57.803
+Wähle unter Nachrichten einen Kontakt.
+Mit dem Pluszeichen fügst du jemanden hinzu.
+
+00:12:58.530 --> 00:13:03.024
+Unter Mehr findest du Einstellungen,
+Münzverwaltung und Hilfe.
+
+00:13:03.024 --> 00:13:06.444
+Jetzt bist du für die erste Zahlung bereit.

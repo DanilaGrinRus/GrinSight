@@ -23,6 +23,8 @@
 <title>GrinSight 0.5.4 — лёгкий кошелёк Grin, который проверяет баланс, прежде чем показать</title>
 <link rel="stylesheet" href="style.css?v=expedition1">
 <link rel="preload" as="image" href="expedition.png">
+<link rel="stylesheet" href="lessons.css?v=1">
+<link rel="stylesheet" href="stories.css?v=1">
 </head>
 <body id="top">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="icon-windows" viewBox="0 0 24 24" fill="currentColor"><path d="m1 4 9-1.3V11H1zm10.5-1.5L23 1v10H11.5zM1 12.5h9v8.3L1 19.6zm10.5 0H23V23l-11.5-1.8z"/></symbol>
@@ -86,7 +88,7 @@
 <header class="nav">
   <nav class="wrap nav-in" aria-label="Разделы">
     <a class="brand" href="#top"><img width="42" height="42" src="favicon.svg" alt="">GrinSight</a>
-    <div id="links"><a href="#views">Обзор</a><a href="#checks">Как работает</a><a href="#guide">Руководство</a><a href="#docs">Документы</a></div>
+    <div id="links"><a href="#views">Обзор</a><a href="#checks">Как работает</a><a href="#guide">Руководство</a><a href="#stories">Мультфильмы</a><a href="#docs">Документы</a></div>
     <div class="nav-end">
       <a class="git" title="GitHub" aria-label="GitHub" href="https://github.com/DanilaGrinRus/GrinSight"><svg class="icon" aria-hidden="true"><use href="#icon-github"/></svg></a>
       <a class="lang" href="en/index.html" hreflang="en" lang="en"><svg class="icon" aria-hidden="true"><use href="#icon-globe"/></svg>EN</a>
@@ -105,7 +107,7 @@
       <div class="split"><a class="btn primary" id="quick" href="#download"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg><span>Скачать GrinSight</span></a><button hidden id="toggle" aria-expanded="false" aria-label="Другие платформы" aria-controls="choices"><svg class="icon" aria-hidden="true"><use href="#icon-chevron-down"/></svg></button>
         <div class="popover" id="choices" hidden><a href="#download" data-os="0"><svg class="icon" aria-hidden="true"><use href="#icon-windows"/></svg>Windows</a><a href="#download" data-os="1"><svg class="icon" aria-hidden="true"><use href="#icon-apple"/></svg>macOS</a><a href="#download" data-os="2"><svg class="icon" aria-hidden="true"><use href="#icon-linux"/></svg>Linux</a><a href="#download" data-os="3"><svg class="icon" aria-hidden="true"><use href="#icon-android"/></svg>Android</a></div>
       </div>
-      <a class="watch" aria-label="Смотреть обзор" href="#video"><span><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></span>Смотреть обзор</a>
+      <a class="watch" aria-label="Видеоуроки" href="#video"><span><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></span>Видеоуроки</a>
     </div>
     <div class="systems"><a href="#download" data-os="0"><svg class="icon" aria-hidden="true"><use href="#icon-windows"/></svg>Windows</a><a href="#download" data-os="1"><svg class="icon" aria-hidden="true"><use href="#icon-apple"/></svg>macOS</a><a href="#download" data-os="2"><svg class="icon" aria-hidden="true"><use href="#icon-linux"/></svg>Linux</a><a href="#download" data-os="3"><svg class="icon" aria-hidden="true"><use href="#icon-android"/></svg>Android</a></div>
   </div>
@@ -193,13 +195,160 @@
 </div>
 </div></section>
 <section class="block wrap" id="video">
-  <div class="label">Смотреть</div><h2>Видео о кошельке</h2>
-  <p>Записано в версии 0.4.8. Расположение кнопок в новых выпусках изменилось.</p>
-  <div class="videos">
-    <figure class="vid"><video controls preload="none" playsinline poster="video/overview-ru.jpg" width="1920" height="1080"><source src="video/overview-ru.mp4" type="video/mp4"></video><figcaption><b>Обзор</b><span>2:32 · чем GrinSight особенный и первые шаги</span></figcaption></figure>
-    <figure class="vid"><video controls preload="none" playsinline poster="video/guide-ru.jpg" width="1920" height="1080"><source src="video/guide-ru.mp4" type="video/mp4"></video><figcaption><b>Руководство</b><span>6:01 · установка, платежи, контакты, Tor и настройки</span></figcaption></figure>
+  <div class="label">GrinSight · 0.5.4A</div><h2>Видеоуроки</h2>
+  <p>Выберите один из 36 уроков или смотрите всё подряд. В кадре учебные данные.</p>
+  <a class="film-jump" href="#stories"><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg> История и мультсериал ↓</a>
+  <div class="gs-grid">
+    <article>
+      <video controls playsinline preload="none" poster="video/guide-ru.jpg?v=36" width="1600" height="900" aria-label="Руководство GrinSight">
+        <source src="video/guide-ru.mp4?v=36" type="video/mp4">
+        <track kind="subtitles" srclang="ru" label="Русский" src="video/guide-ru.ru.vtt">
+        <track kind="subtitles" srclang="en" label="English" src="video/guide-ru.en.vtt">
+        <track kind="subtitles" srclang="zh" label="简体中文" src="video/guide-ru.zh.vtt">
+        <track kind="subtitles" srclang="ja" label="日本語" src="video/guide-ru.ja.vtt">
+        <track kind="subtitles" srclang="ko" label="한국어" src="video/guide-ru.ko.vtt">
+        <track kind="subtitles" srclang="de" label="Deutsch" src="video/guide-ru.de.vtt">
+        <track kind="subtitles" srclang="fr" label="Français" src="video/guide-ru.fr.vtt">
+      </video>
+      <div class="gs-tools" hidden>
+        <strong class="gs-current" aria-live="polite"></strong>
+        <div class="gs-row">
+          <button type="button" class="gs-all" aria-pressed="true">Смотреть целиком · 13:07</button>
+          <button type="button" class="gs-prev">← Назад</button>
+          <button type="button" class="gs-next">Далее →</button>
+          <a class="gs-link" href="#video">Ссылка на урок</a>
+        </div>
+        <div class="gs-row">
+          <label>Субтитры <select class="gs-captions"><option value="off">Выкл.</option><option value="ru">Русский</option><option value="en">English</option><option value="zh">简体中文</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="fr">Français</option></select></label>
+          <span class="gs-error" role="status"></span>
+        </div>
+      </div>
+    </article>
+    <aside class="gs-library" aria-label="Список уроков" hidden>
+      <input type="search" placeholder="Найти урок" aria-label="Поиск по урокам">
+      <div class="gs-list">
+        <button type="button" data-slug="download" data-start="0" data-end="547" data-tags="Первый перевод Выберите систему Проверьте файл download "><span>01</span><b>Где скачать и как проверить файл</b><small>0:23</small></button>
+        <button type="button" data-slug="windows" data-start="547" data-end="1182" data-tags="Почему SmartScreen? Сверьте файл Решение о запуске windows win виндовс винда майкрософт microsoft"><span>02</span><b>Windows и SmartScreen</b><small>0:26</small></button>
+        <button type="button" data-slug="mac" data-start="1182" data-end="1786" data-tags="Установка на Mac Прочтите сообщение Системные настройки mac macos apple эпл мак gatekeeper"><span>03</span><b>Проверка приложения на Mac</b><small>0:25</small></button>
+        <button type="button" data-slug="packages" data-start="1786" data-end="2221" data-tags="Выберите пакет Установка на телефон packages андроид ubuntu fedora apk"><span>04</span><b>Установка на Linux и Android</b><small>0:18</small></button>
+        <button type="button" data-slug="start" data-start="2221" data-end="2751" data-tags="Язык интерфейса Первый раз в Grin? Способы перевода start "><span>05</span><b>Первый запуск</b><small>0:22</small></button>
+        <button type="button" data-slug="routes" data-start="2751" data-end="3263" data-tags="Выберите маршрут Только по адресу По службам routes тор сеть маршруты"><span>06</span><b>Как выбрать маршруты Tor</b><small>0:21</small></button>
+        <button type="button" data-slug="create" data-start="3263" data-end="3973" data-tags="Новый или прежний? Создание кошелька Запишите на бумаге Проверка записи create "><span>07</span><b>Создание кошелька</b><small>0:30</small></button>
+        <button type="button" data-slug="restore" data-start="3973" data-end="4379" data-tags="Если есть слова Повторить поиск restore seed сид фраза"><span>08</span><b>Восстановление и поиск монет</b><small>0:17</small></button>
+        <button type="button" data-slug="sync" data-start="4379" data-end="5088" data-tags="Дождитесь проверки Где мои монеты? Состав баланса Список монет sync "><span>09</span><b>Проверка цепочки и баланс</b><small>0:30</small></button>
+        <button type="button" data-slug="coins" data-start="5088" data-end="5611" data-tags="Не тратить Выбор для оплаты Скрыть баланс coins "><span>10</span><b>Выбор монет и скрытие суммы</b><small>0:22</small></button>
+        <button type="button" data-slug="receive" data-start="5611" data-end="6625" data-tags="Получить перевод Скопируйте адрес Оставайтесь на связи Входящий запрос Проверьте сумму Ожидание блока receive "><span>11</span><b>Как принять платёж</b><small>0:42</small></button>
+        <button type="button" data-slug="send" data-start="6625" data-end="7978" data-tags="Отправить перевод Кому отправить Адрес и сумма Кто платит комиссию? После ответа Перед подписью Подпись История операций send "><span>12</span><b>Отправка и подпись</b><small>0:56</small></button>
+        <button type="button" data-slug="slatepack" data-start="7978" data-end="8481" data-tags="Обмен текстом На стороне получателя Верните ответ slatepack слейтпак"><span>13</span><b>Обмен через Slatepack</b><small>0:21</small></button>
+        <button type="button" data-slug="invoice" data-start="8481" data-end="8867" data-tags="Оплата счёта Сверьте условия invoice "><span>14</span><b>Оплата счёта</b><small>0:16</small></button>
+        <button type="button" data-slug="cancel" data-start="8867" data-end="9270" data-tags="Отмена платежа Если есть сомнения cancel "><span>15</span><b>Отмена и резерв монет</b><small>0:17</small></button>
+        <button type="button" data-slug="contacts" data-start="9270" data-end="10152" data-tags="Новый контакт Проверьте реквизиты Откройте беседу Шесть слов Две разные фразы contacts "><span>16</span><b>Карточка контакта и шесть слов</b><small>0:37</small></button>
+        <button type="button" data-slug="nostr" data-start="10152" data-end="10632" data-tags="Сообщение Оплата из чата Проверьте имя nostr ностр"><span>17</span><b>Nostr — чат и оплата</b><small>0:20</small></button>
+        <button type="button" data-slug="relays" data-start="10632" data-end="11158" data-tags="Где искать реле Два списка реле Проверьте маршрут relays ностр relay"><span>18</span><b>Реле Nostr</b><small>0:22</small></button>
+        <button type="button" data-slug="groups" data-start="11158" data-end="11548" data-tags="Групповой чат Участники groups "><span>19</span><b>Групповые чаты</b><small>0:16</small></button>
+        <button type="button" data-slug="auto" data-start="11548" data-end="12097" data-tags="Настройка по шагам Автоприём Автоподпись auto "><span>20</span><b>Автоприём и автоподпись</b><small>0:23</small></button>
+        <button type="button" data-slug="backup" data-start="12097" data-end="12466" data-tags="Что сохранить ещё Ключ и контакты backup "><span>21</span><b>Копия ключа, контактов и чатов</b><small>0:15</small></button>
+        <button type="button" data-slug="glaux" data-start="12466" data-end="12973" data-tags="Прямая связь Проверка связи Приглашение glaux глауксмейл глауксмайл"><span>22</span><b>GlauxMail — прямая связь</b><small>0:21</small></button>
+        <button type="button" data-slug="privacy" data-start="12973" data-end="13284" data-tags="Какой адрес виден? Ответ на приглашение privacy глауксмейл глауксмайл"><span>23</span><b>GlauxMail — приватность</b><small>0:13</small></button>
+        <button type="button" data-slug="bridges" data-start="13284" data-end="13684" data-tags="Если нет связи Мосты Tor bridges тор"><span>24</span><b>Tor — тест и мосты</b><small>0:17</small></button>
+        <button type="button" data-slug="peers" data-start="13684" data-end="14211" data-tags="Центр связи Медленные узлы Замена узлов peers nodes узлы узлов"><span>25</span><b>Проверка и замена пиров</b><small>0:22</small></button>
+        <button type="button" data-slug="logs" data-start="14211" data-end="14560" data-tags="Журнал связи Экспорт logs логи logs"><span>26</span><b>Как выгрузить журнал связи</b><small>0:15</small></button>
+        <button type="button" data-slug="board" data-start="14560" data-end="15208" data-tags="Где доска? Включение Поиск и отклик Обсуждение board "><span>27</span><b>Доска объявлений и отклики</b><small>0:27</small></button>
+        <button type="button" data-slug="post" data-start="15208" data-end="15824" data-tags="Новое объявление Что предлагаете? Перед публикацией Мои объявления post "><span>28</span><b>Публикация объявления</b><small>0:26</small></button>
+        <button type="button" data-slug="directory" data-start="15824" data-end="16194" data-tags="Адресная книга Публичный профиль directory "><span>29</span><b>Публичная адресная книга</b><small>0:15</small></button>
+        <button type="button" data-slug="exchange" data-start="16194" data-end="16661" data-tags="Где биржа? Условия сервиса Вход на биржу exchange орко своп биржа"><span>30</span><b>Биржа OrkoSwap — вход</b><small>0:19</small></button>
+        <button type="button" data-slug="orders" data-start="16661" data-end="17159" data-tags="Выбор пары Лимитная заявка Открытые заявки orders orkoswap биржа"><span>31</span><b>Заявки на бирже</b><small>0:21</small></button>
+        <button type="button" data-slug="funds" data-start="17159" data-end="17512" data-tags="Пополнить или вывести Проверьте направление funds orkoswap биржа"><span>32</span><b>Пополнение и вывод</b><small>0:15</small></button>
+        <button type="button" data-slug="swaps" data-start="17512" data-end="17674" data-tags="Статус функции swaps atomic"><span>33</span><b>Статус атомарных свопов</b><small>0:07</small></button>
+        <button type="button" data-slug="password" data-start="17674" data-end="17997" data-tags="Смена пароля Сохраните изменения password "><span>34</span><b>Смена пароля</b><small>0:13</small></button>
+        <button type="button" data-slug="layout" data-start="17997" data-end="18354" data-tags="Режим интерфейса Поиск в ленте layout "><span>35</span><b>Тема, язык и поиск</b><small>0:15</small></button>
+        <button type="button" data-slug="phone" data-start="18354" data-end="18885" data-tags="Навигация Переписка Настройки и помощь phone "><span>36</span><b>Навигация на телефоне</b><small>0:22</small></button>
+        <span class="gs-empty" hidden>Уроков не найдено. Попробуйте другое слово.</span>
+      </div>
+    </aside>
   </div>
-
+</section>
+<section class="block wrap" id="stories" aria-labelledby="story-title">
+  <div class="story-intro">
+    <a class="story-cover" href="video/stories/ru/history.mp4" data-title="История разработки GrinSight" data-poster="video/stories/ru/history.webp" data-track="video/stories/ru/history.vtt" aria-label="Смотреть историю GrinSight"><img loading="lazy" src="video/stories/ru/history.webp" alt="" width="450" height="800"></a>
+    <div>
+      <div class="label">Мультфильм · 3:39</div>
+      <h2 id="story-title">Как появился GrinSight</h2>
+      <p>Он просто хотел заплатить за лапшу. Через 25 релизов у него был собственный кошелёк.</p>
+      <a class="btn" href="video/stories/ru/history.mp4" data-title="История разработки GrinSight" data-poster="video/stories/ru/history.webp" data-track="video/stories/ru/history.vtt"><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg>Смотреть историю · 3:39</a>
+    </div>
+  </div>
+  <div class="story-toolbar">
+    <h3>GrinSight за 22 секунды</h3>
+    <div class="story-toggle" role="group" aria-label="Выбор сезона" hidden>
+      <button type="button" aria-pressed="true" aria-controls="stories-s1">Сезон 1 · 6</button>
+      <button type="button" aria-pressed="false" aria-controls="stories-s2">Сезон 2 · 9</button>
+    </div>
+  </div>
+  <div class="story-grid" id="stories-s1" aria-label="Сезон 1">
+      <a class="story-tile" href="video/stories/ru/s1e01.mp4" data-title="Борода — не доказательство" data-poster="video/stories/ru/s1e01.webp" data-track="video/stories/ru/s1e01.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s1e01.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 01 · 0:22</small><b>Борода — не доказательство</b>
+      </a>
+      <a class="story-tile" href="video/stories/ru/s1e02.mp4" data-title="Нажми на глаз" data-poster="video/stories/ru/s1e02.webp" data-track="video/stories/ru/s1e02.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s1e02.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 02 · 0:22</small><b>Нажми на глаз</b>
+      </a>
+      <a class="story-tile" href="video/stories/ru/s1e03.mp4" data-title="Без голубей" data-poster="video/stories/ru/s1e03.webp" data-track="video/stories/ru/s1e03.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s1e03.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 03 · 0:22</small><b>Без голубей</b>
+      </a>
+      <a class="story-tile" href="video/stories/ru/s1e04.mp4" data-title="С любовью, Кевин" data-poster="video/stories/ru/s1e04.webp" data-track="video/stories/ru/s1e04.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s1e04.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 04 · 0:22</small><b>С любовью, Кевин</b>
+      </a>
+      <a class="story-tile" href="video/stories/ru/s1e05.mp4" data-title="Последний пинг" data-poster="video/stories/ru/s1e05.webp" data-track="video/stories/ru/s1e05.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s1e05.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 05 · 0:22</small><b>Последний пинг</b>
+      </a>
+      <a class="story-tile" href="video/stories/ru/s1e06.mp4" data-title="Бесплатная нода" data-poster="video/stories/ru/s1e06.webp" data-track="video/stories/ru/s1e06.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s1e06.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 06 · 0:22</small><b>Бесплатная нода</b>
+      </a>
+    </div>
+  <div class="story-grid" id="stories-s2" aria-label="Сезон 2">
+      <a class="story-tile" href="video/stories/ru/s2e07.mp4" data-title="Древний кошелёк" data-poster="video/stories/ru/s2e07.webp" data-track="video/stories/ru/s2e07.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s2e07.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 07 · 0:22</small><b>Древний кошелёк</b>
+      </a>
+      <a class="story-tile" href="video/stories/ru/s2e08.mp4" data-title="Блокчейн на диете" data-poster="video/stories/ru/s2e08.webp" data-track="video/stories/ru/s2e08.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s2e08.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 08 · 0:22</small><b>Блокчейн на диете</b>
+      </a>
+      <a class="story-tile" href="video/stories/ru/s2e09.mp4" data-title="Честный лжец" data-poster="video/stories/ru/s2e09.webp" data-track="video/stories/ru/s2e09.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s2e09.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 09 · 0:22</small><b>Честный лжец</b>
+      </a>
+      <a class="story-tile" href="video/stories/ru/s2e10.mp4" data-title="Платёж Шрёдингера" data-poster="video/stories/ru/s2e10.webp" data-track="video/stories/ru/s2e10.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s2e10.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 10 · 0:22</small><b>Платёж Шрёдингера</b>
+      </a>
+      <a class="story-tile" href="video/stories/ru/s2e11.mp4" data-title="Великий файрвол" data-poster="video/stories/ru/s2e11.webp" data-track="video/stories/ru/s2e11.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s2e11.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 11 · 0:22</small><b>Великий файрвол</b>
+      </a>
+      <a class="story-tile" href="video/stories/ru/s2e12.mp4" data-title="Дата восстановления" data-poster="video/stories/ru/s2e12.webp" data-track="video/stories/ru/s2e12.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s2e12.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 12 · 0:22</small><b>Дата восстановления</b>
+      </a>
+      <a class="story-tile" href="video/stories/ru/s2e13.mp4" data-title="Центр связи" data-poster="video/stories/ru/s2e13.webp" data-track="video/stories/ru/s2e13.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s2e13.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 13 · 0:22</small><b>Центр связи</b>
+      </a>
+      <a class="story-tile" href="video/stories/ru/s2e14.mp4" data-title="Доска объявлений" data-poster="video/stories/ru/s2e14.webp" data-track="video/stories/ru/s2e14.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s2e14.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 14 · 0:22</small><b>Доска объявлений</b>
+      </a>
+      <a class="story-tile" href="video/stories/ru/s2e15.mp4" data-title="Ещё один фикс" data-poster="video/stories/ru/s2e15.webp" data-track="video/stories/ru/s2e15.vtt">
+        <span class="story-art"><img loading="lazy" alt="" width="450" height="800" src="video/stories/ru/s2e15.webp"><i><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></i></span>
+        <small>Серия 15 · 0:22</small><b>Ещё один фикс</b>
+      </a>
+    </div>
 </section>
 <div class="soft">
 <section class="block wrap pair" id="new">
@@ -250,7 +399,9 @@
       </div>
 </div></footer>
 <dialog id="viewer" aria-label="Просмотр"><button class="dismiss" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="#icon-x"/></svg></button><div class="media"></div></dialog>
-<script src="site.js?v=expedition1" defer></script>
+<script src="site.js?v=lessons1" defer></script>
+<script src="lessons.js?v=1" defer></script>
 <script src="release.js?v=expedition1" defer></script>
+<script src="stories.js?v=1" defer></script>
 </body>
 </html>

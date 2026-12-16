@@ -92,16 +92,6 @@
     all('.enlarge').forEach(b => b.addEventListener('click', () => {
       open(b.querySelector('img').cloneNode());
     }));
-    one('.watch').addEventListener('click', (e) => {
-      e.preventDefault();
-      const video = one('.videos video').cloneNode(true);
-      all('video').forEach(v => v.pause());
-      open(video);
-      video.play().catch(() => { /* controls remain available */ });
-    });
-    all('.videos video').forEach(v => v.addEventListener('play', () => {
-      all('.videos video').forEach(other => { if (other !== v) other.pause(); });
-    }));
   } else {
     all('.enlarge').forEach(b => b.onclick = () => { location.href = b.querySelector('img').src; });
   }
