@@ -10018,3 +10018,7 @@ msgstr "Abgebrochene Signatur schließen"
 
 msgid "The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice."
 msgstr "Das Signaturergebnis wurde nicht ausgegeben. Schließen gibt reserviertes Guthaben frei. Beginnen Sie für einen neuen Versuch eine neue Zahlung oder erstellen Sie eine neue Rechnung."
+
+#. runtime
+msgid "Could not verify this payment. Part of the kernel history is missing."
+msgstr "Die Zahlung konnte nicht geprüft werden. Ein Teil der Kernel-Historie fehlt."

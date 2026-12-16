@@ -380,6 +380,7 @@ struct SendRow {
     can_return_interrupted: bool,
     kernel_history_bytes: Option<u64>,
     kernel_history_reading: bool,
+    kernel_history_uncovered: bool,
     /// The wallet signed it and keeps the final text.
     signed: bool,
     /// The block the wallet stood at when it was prepared.
@@ -1225,6 +1226,9 @@ fn outgoing_words(row: &SendRow) -> (&'static str, i32) {
 }
 
 fn outgoing_caption(row: &SendRow, tip: Option<u64>) -> (String, i32) {
+    if row.kernel_history_uncovered && row.kernel_height.is_none() {
+        return (tr("Could not verify this payment. Part of the kernel history is missing.", "Не удалось проверить платёж. Часть истории ядер недоступна.").into(), 2);
+    }
     let (default, tone) = outgoing_words(row);
     let sub = match confirmations(row.kernel_height, tip).filter(|_| row.state == "confirmed") {
         Some(have) if row.kernel_from_history && row.kernel_height_bound =>

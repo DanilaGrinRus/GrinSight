@@ -10018,3 +10018,7 @@ msgstr "结束中断的签名"
 
 msgid "The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice."
 msgstr "签名结果未发出。关闭后将释放预留资金。若要重试，请重新付款或开具新账单。"
+
+#. runtime
+msgid "Could not verify this payment. Part of the kernel history is missing."
+msgstr "无法验证此付款。缺少部分内核历史记录。"

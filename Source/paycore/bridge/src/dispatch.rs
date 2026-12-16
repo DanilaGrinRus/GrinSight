@@ -162,6 +162,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "kernel_height_bound": self.core.send_kernel_height_bound(&op) || historical.is_some_and(|e| !e.exact),
                             "kernel_history_bytes": self.kernel_history.consent(&op),
                             "kernel_history_reading": self.kernel_history.working(&op),
+                            "kernel_history_uncovered": history_is_current && observed.is_none() && self.kernel_history.uncovered(&op),
                             // the payment's own number: an incoming payment
                             // with the same one is this wallet paying itself (K196)
                             "slate_id": self.core.send_slate_id(&op).map(|id| hex(&id)),
@@ -436,11 +437,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let op = p.bytes::<16>("op")?;
                 let st = self.core.send_status(&op).ok_or(CoreError::NotFound)?;
                 let observed = self.core.send_kernel_height(&op);
-                let historical = self.kernel_history.evidence(&op).filter(|_| {
-                    observed.is_none() && self.at_tip
-                        && self.core.old_search().is_none_or(|search| search.next.is_none())
-                        && self.wallet_basis().state == fly_paycore_wallet::ChainState::AtTip
-                });
+                let history_is_current = observed.is_none() && self.at_tip
+                    && self.core.old_search().is_none_or(|search| search.next.is_none())
+                    && self.wallet_basis().state == fly_paycore_wallet::ChainState::AtTip;
+                let historical = self.kernel_history.evidence(&op).filter(|_| history_is_current);
                 let (accepted, rejected, unknown) =
                     self.core.broadcast_attempts(&op).unwrap_or((0, 0, 0));
                 let obs = self.core.observe_send(&op).ok_or(CoreError::NotFound)?;
@@ -448,6 +448,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "state": if historical.is_some() { "confirmed" } else { self.outgoing_state(&op, st) },
                     "kernel_height": observed.or(historical.map(|e| e.height)),
                     "kernel_from_history": historical.is_some(),
+                    "kernel_history_uncovered": history_is_current && self.kernel_history.uncovered(&op),
                     "kernel_height_bound": self.core.send_kernel_height_bound(&op) || historical.is_some_and(|e| !e.exact),
                     "session_expired": self.core.send_session_expired(&op),
                     "proven_unsigned": historical.is_none() && self.core.send_proven_unsigned(&op),

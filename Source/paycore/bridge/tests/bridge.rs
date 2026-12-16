@@ -406,23 +406,37 @@ fn priced_prepare_refuses_a_stale_fee_before_holding_any_more_outputs() -> TestR
 
 #[test]
 fn a_signed_payment_without_change_gets_a_current_historical_confirmation() -> TestResult {
-    check_archive_publication(false, false)
+    check_archive_publication(false, false, KernelSearch::Complete)
 }
 
 #[test]
 fn reanchor_waits_for_the_archive_before_publishing_or_changing_route() -> TestResult {
-    check_archive_publication(true, false)?;
-    check_archive_publication(true, true)
+    check_archive_publication(true, false, KernelSearch::Complete)?;
+    check_archive_publication(true, true, KernelSearch::Complete)
 }
 
-fn check_archive_publication(reanchor: bool, unspent: bool) -> TestResult {
+#[test]
+fn partial_kernel_history_only_confirms_a_match_and_never_permits_rebroadcast() -> TestResult {
+    check_archive_publication(false, false, KernelSearch::PartialMatch)?;
+    check_archive_publication(false, false, KernelSearch::PartialMiss)
+}
+
+#[derive(Clone, Copy)]
+enum KernelSearch {
+    Complete,
+    PartialMatch,
+    PartialMiss,
+}
+
+fn check_archive_publication(reanchor: bool, unspent: bool, search: KernelSearch) -> TestResult {
     use fly_paycore_bridge::chain_port::{
-        kernel::{Action, Answer, Cursor, Leaf, Query, AUTOMATIC_BYTES},
+        kernel::{Action, Answer, Coverage, Cursor, Leaf, Query, AUTOMATIC_BYTES},
         ChainFeed, OldOutputs, Posted, Status, Step, Tip, Unknown,
     };
 
     struct KernelFeed {
         tip: Tip,
+        search: KernelSearch,
         reanchor: bool,
         unavailable_once: bool,
         live: Vec<fly_paycore_bridge::chain_port::OutputFact>,
@@ -448,14 +462,20 @@ fn check_archive_publication(reanchor: bool, unspent: bool) -> TestResult {
         }
         fn historical_kernel(&mut self, query: Query) -> Result<Answer, Unknown> {
             self.queries.borrow_mut().push(query);
-            let cursor = Cursor { archive: self.tip, index: 0 };
+            let (coverage, index, pos) = match self.search {
+                KernelSearch::Complete => (Coverage::Complete, 0, 42),
+                _ => (Coverage::MissingPrefix, 1, 4095),
+            };
+            let cursor = Cursor { archive: self.tip, index, coverage };
             let wanted = AUTOMATIC_BYTES.saturating_add(1);
             match query.action {
                 Action::Read { cursor: None, allowed_bytes } if allowed_bytes < wanted => Ok(Answer::Consent(wanted)),
                 Action::Read { cursor: None, .. } => Ok(Answer::Piece {
-                    cursor, leaves: vec![Leaf { pos: 42, excess: self.excess }], more: false,
+                    cursor, leaves: vec![Leaf { pos, excess: self.excess }], more: false,
                 }),
-                Action::Locate { cursor: want, pos: 42 } if want == cursor => Ok(Answer::Located { height: 17, exact: true }),
+                Action::Locate { cursor: want, pos: found } if want == cursor && found == pos => {
+                    Ok(Answer::Located { height: 17, exact: true })
+                }
                 _ => Err(Unknown),
             }
         }
@@ -502,9 +522,13 @@ fn check_archive_publication(reanchor: bool, unspent: bool) -> TestResult {
             commit: commit.0, proof: proof.proof.get(..proof.plen).checked()?.to_vec(), pos: 1, coinbase: false,
         });
     }
+    let excess = match search {
+        KernelSearch::PartialMiss => [0; 33],
+        _ => a.b.core().send_result(&op).checked()?.excess,
+    };
     a.b.set_chain_feed(Box::new(KernelFeed {
-        reanchor, unavailable_once: reanchor, live,
-        tip, excess: a.b.core().send_result(&op).checked()?.excess, queries: queries.clone(), pending: None,
+        search, reanchor, unavailable_once: reanchor, live,
+        tip, excess, queries: queries.clone(), pending: None,
     }));
     *a.selected.borrow_mut() = Some((tip.height, tip.hash));
     let assert_blocked = |wallet: &mut Wallet| -> TestResult {
@@ -543,8 +567,26 @@ fn check_archive_publication(reanchor: bool, unspent: bool) -> TestResult {
     rpc(&mut a, "paycore.history.download_kernel", json!({"op": op_field, "bytes": AUTOMATIC_BYTES.saturating_add(1)}))?.checked()?;
     rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
     rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
-    assert_eq!(queries.borrow().len(), 3);
     let status = rpc(&mut a, "paycore.send.status", json!({"op": op_field}))?.checked()?;
+    let history = rpc(&mut a, "paycore.history", json!({}))?.checked()?;
+    let row = history.pointer("/sends/0").checked()?;
+    let uncovered = matches!(search, KernelSearch::PartialMiss);
+    for result in [row, &status] {
+        assert_eq!(result.get("kernel_history_uncovered").and_then(Value::as_bool), Some(uncovered));
+    }
+    if uncovered {
+        assert_eq!(queries.borrow().len(), 2, "finished scanning the available suffix");
+        assert_eq!(row.get("kernel_history_reading"), Some(&json!(false)));
+        assert_eq!(row.get("kernel_history_bytes"), Some(&Value::Null));
+        assert_ne!(status.get("state").and_then(Value::as_str), Some("confirmed"));
+        assert_eq!(status.get("kernel_height"), Some(&Value::Null));
+        assert_blocked(&mut a)?;
+        *a.selected.borrow_mut() = Some((tip.height, [0x41; 32]));
+        let stale = rpc(&mut a, "paycore.send.status", json!({"op": op_field}))?.checked()?;
+        assert_eq!(stale.get("kernel_history_uncovered"), Some(&json!(false)));
+        return Ok(());
+    }
+    assert_eq!(queries.borrow().len(), 3);
     assert_eq!(status.get("state").and_then(Value::as_str), Some("confirmed"));
     assert_eq!(status.get("kernel_height").and_then(Value::as_u64), Some(17));
     assert_eq!(status.get("kernel_from_history").and_then(Value::as_bool), Some(true));

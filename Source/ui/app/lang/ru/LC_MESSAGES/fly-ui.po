@@ -5389,3 +5389,7 @@ msgstr "Результат подписи не выдавался. При зак
 #. runtime
 msgid "Reopen the wallet and open this payment in All payments. If available, close the interrupted signing or send the funds back to yourself."
 msgstr "Откройте кошелёк заново и выберите платёж во «Всех операциях». Если доступно, закройте прерванную операцию или верните средства себе."
+
+#. runtime
+msgid "Could not verify this payment. Part of the kernel history is missing."
+msgstr "Не удалось проверить платёж. Часть истории ядер недоступна."

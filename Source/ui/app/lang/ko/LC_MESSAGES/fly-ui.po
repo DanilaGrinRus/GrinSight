@@ -10018,3 +10018,7 @@ msgstr "중단된 서명 종료"
 
 msgid "The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice."
 msgstr "서명 결과를 전송하지 않았습니다. 닫으면 예약된 자금이 풀립니다. 다시 시도하려면 새 결제나 청구서를 만드세요."
+
+#. runtime
+msgid "Could not verify this payment. Part of the kernel history is missing."
+msgstr "결제를 확인할 수 없습니다. 커널 기록의 일부가 없습니다."

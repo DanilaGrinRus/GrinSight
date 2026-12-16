@@ -1,5 +1,5 @@
 use fly_paycore_chain_port::{
-    kernel::{Action, Cursor, Leaf, LEAVES_PER_SEGMENT},
+    kernel::{Action, Coverage, Cursor, Leaf, LEAVES_PER_SEGMENT},
     Tip,
 };
 use fly_paycore_pipe_link::Cut;
@@ -21,12 +21,21 @@ fn read_tip(cut: &mut Cut<'_>) -> Option<Tip> {
 fn put_cursor(bytes: &mut Vec<u8>, cursor: Cursor) {
     put_tip(bytes, cursor.archive);
     bytes.extend_from_slice(&cursor.index.to_le_bytes());
+    bytes.push(match cursor.coverage {
+        Coverage::Complete => 1,
+        Coverage::MissingPrefix => 2,
+    });
 }
 
 fn read_cursor(cut: &mut Cut<'_>) -> Option<Cursor> {
     Some(Cursor {
         archive: read_tip(cut)?,
         index: cut.u64()?,
+        coverage: match cut.u8()? {
+            1 => Coverage::Complete,
+            2 => Coverage::MissingPrefix,
+            _ => return None,
+        },
     })
 }
 
@@ -91,7 +100,7 @@ pub(super) fn encode_answer(answer: &Answer) -> Option<Vec<u8>> {
             leaves,
             more,
         } => {
-            if leaves.len() > LEAVES_PER_SEGMENT {
+            if leaves.is_empty() || leaves.len() > LEAVES_PER_SEGMENT {
                 return None;
             }
             bytes.push(4);
@@ -122,24 +131,13 @@ fn read_flag(cut: &mut Cut<'_>) -> Option<bool> {
 
 pub(super) fn decode_answer(query: Query, bytes: &[u8]) -> Option<Answer> {
     let mut cut = Cut(bytes);
-    let answer = match (cut.u8()?, query.action) {
-        (0, _) => Answer::NoRange,
-        (1, _) => Answer::Restart,
-        (2, Action::Read { .. }) => Answer::Pending,
-        (3, Action::Read { allowed_bytes, .. }) => {
-            let n = cut.u64()?;
-            if n <= allowed_bytes.max(fly_paycore_chain_port::kernel::AUTOMATIC_BYTES) {
-                return None;
-            }
-            Answer::Consent(n)
-        }
-        (4, Action::Read { cursor, .. }) => {
+    let answer = match cut.u8()? {
+        0 => Answer::NoRange,
+        1 => Answer::Restart,
+        2 => Answer::Pending,
+        3 => Answer::Consent(cut.u64()?),
+        4 => {
             let found = read_cursor(&mut cut)?;
-            if found.archive.height > query.at.height
-                || cursor.is_some_and(|expected| expected != found)
-            {
-                return None;
-            }
             let more = read_flag(&mut cut)?;
             let n = usize::from(cut.u16()?);
             if n > LEAVES_PER_SEGMENT {
@@ -151,9 +149,6 @@ pub(super) fn decode_answer(query: Query, bytes: &[u8]) -> Option<Answer> {
                     pos: cut.u64()?,
                     excess: cut.array()?,
                 };
-                if leaves.last().is_some_and(|old| old.pos >= leaf.pos) {
-                    return None;
-                }
                 leaves.push(leaf);
             }
             Answer::Piece {
@@ -162,20 +157,10 @@ pub(super) fn decode_answer(query: Query, bytes: &[u8]) -> Option<Answer> {
                 more,
             }
         }
-        (5, Action::Locate { cursor, .. }) => {
-            let height = cut.u64()?;
-            let exact = read_flag(&mut cut)?;
-            if height > query.at.height
-                || height > cursor.archive.height
-                || (!exact && height != cursor.archive.height)
-            {
-                return None;
-            }
-            Answer::Located { height, exact }
-        }
+        5 => Answer::Located { height: cut.u64()?, exact: read_flag(&mut cut)? },
         _ => return None,
     };
-    cut.done().then_some(answer)
+    (cut.done() && answer.answers(query)).then_some(answer)
 }
 
 #[cfg(test)]
@@ -191,6 +176,7 @@ mod tests {
         let cursor = Cursor {
             archive: tip,
             index: 9,
+            coverage: Coverage::Complete,
         };
         let query = Query {
             at: tip,
@@ -218,12 +204,38 @@ mod tests {
                 index: 10,
                 ..cursor
             },
-            leaves: Vec::new(),
+            leaves: vec![Leaf { pos: 110, excess: [2; 33] }],
             more: true,
         };
         assert_eq!(
             encode_answer(&wrong).and_then(|raw| decode_answer(query, &raw)),
             None
         );
+    }
+
+    #[test]
+    fn kernel_coverage_survives_paging_and_cannot_change_mid_search() {
+        let at = Tip { height: 50, hash: [1; 32] };
+        let cursor = Cursor { archive: at, index: 9, coverage: Coverage::MissingPrefix };
+        let read = |cursor| Query {
+            at,
+            made: 3,
+            action: Action::Read { cursor, allowed_bytes: 0 },
+        };
+        let answer = Answer::Piece {
+            cursor,
+            leaves: vec![Leaf { pos: 38_000, excess: [8; 33] }],
+            more: false,
+        };
+        let query = read(Some(cursor));
+        assert_eq!(decode_query(&encode_query(query)), Some(query));
+        let round_trip = |q| encode_answer(&answer).and_then(|raw| decode_answer(q, &raw));
+        assert_eq!(round_trip(read(None)), Some(answer.clone()));
+        assert_eq!(round_trip(query), Some(answer.clone()));
+        assert_eq!(round_trip(read(Some(Cursor { coverage: Coverage::Complete, ..cursor }))), None);
+        assert_eq!(decode_answer(query, &[0]), None);
+        let locate = Query { action: Action::Locate { cursor, pos: 38_000 }, ..query };
+        assert_eq!(decode_query(&encode_query(locate)), Some(locate));
+        assert_eq!(decode_answer(locate, &[0]), None);
     }
 }

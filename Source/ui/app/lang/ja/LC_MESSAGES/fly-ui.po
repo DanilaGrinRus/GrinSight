@@ -10018,3 +10018,7 @@ msgstr "中断した署名を終了"
 
 msgid "The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice."
 msgstr "署名結果は発行されていません。終了すると確保された資金が解放されます。再試行するには新しい支払いまたは請求書を作成してください。"
+
+#. runtime
+msgid "Could not verify this payment. Part of the kernel history is missing."
+msgstr "支払いを確認できません。カーネル履歴の一部がありません。"

@@ -388,6 +388,7 @@ pub(super) fn gather_from(
                 can_close_signing: send.get("can_close_signing").and_then(Value::as_bool) == Some(true),
                 can_return_interrupted: send.get("can_return_interrupted").and_then(Value::as_bool) == Some(true),
                 kernel_history_bytes: send.get("kernel_history_bytes").and_then(Value::as_u64),
+                kernel_history_uncovered: send.get("kernel_history_uncovered").and_then(Value::as_bool) == Some(true),
                 kernel_history_reading: send.get("kernel_history_reading").and_then(Value::as_bool) == Some(true),
                 signed: send.get("signed").and_then(Value::as_bool) == Some(true),
                 made: send.get("made_height").and_then(Value::as_u64),

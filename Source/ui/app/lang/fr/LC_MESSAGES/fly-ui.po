@@ -10018,3 +10018,7 @@ msgstr "Clore la signature interrompue"
 
 msgid "The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice."
 msgstr "Le résultat de la signature n’a pas été transmis. La clôture libère les fonds réservés. Pour réessayer, créez un nouveau paiement ou une nouvelle facture."
+
+#. runtime
+msgid "Could not verify this payment. Part of the kernel history is missing."
+msgstr "Vérification du paiement impossible. Une partie de l’historique des noyaux manque."

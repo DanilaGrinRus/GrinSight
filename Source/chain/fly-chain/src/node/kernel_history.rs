@@ -8,7 +8,8 @@ use crate::{old::ASKED_WITHIN, schedule::Schedule};
 use fly_chain_headers::{chain::HeaderChain, hash_bytes};
 use fly_paycore_chain_port::{
     kernel::{
-        Action, Answer, Cursor, Leaf, Query, AUTOMATIC_BYTES, LEAVES_PER_SEGMENT, SEGMENT_BYTES,
+        Action, Answer, Coverage, Cursor, Leaf, Query, AUTOMATIC_BYTES, LEAVES_PER_SEGMENT,
+        SEGMENT_BYTES,
     },
     Tip, Unknown,
 };
@@ -45,11 +46,10 @@ fn tip(header: &BlockHeader) -> Tip {
 struct Interval {
     first: u64,
     last: u64,
-    // A made-height header gives a strict bound within the first segment.
-    // If that header predates the retained chain, only the first whole
-    // overlap with the retained prefix can be searched.
-    after: Option<u64>,
+    // First PMMR position we actually search, inclusive.
+    lower: u64,
     before: u64,
+    coverage: Coverage,
 }
 
 impl Interval {
@@ -66,11 +66,21 @@ impl Interval {
         } else {
             lower_leaves.saturating_sub(1)
         };
+        let first = segment(first_leaf);
         Some(Self {
-            first: segment(first_leaf),
+            first,
             last: segment(upper_leaves.checked_sub(1)?),
-            after: made_end,
+            // Without a signing header we can search all of the segment
+            // overlapping the oldest retained header, including older leaves.
+            lower: made_end.unwrap_or_else(|| {
+                pmmr::insertion_to_pmmr_index(first << KERNEL_SEGMENT_HEIGHT)
+            }),
             before,
+            coverage: if made_end.is_some() || first == 0 {
+                Coverage::Complete
+            } else {
+                Coverage::MissingPrefix
+            },
         })
     }
 
@@ -79,7 +89,7 @@ impl Interval {
     }
 
     fn includes(&self, pos: u64) -> bool {
-        pos < self.before && self.after.is_none_or(|lower| pos >= lower)
+        (self.lower..self.before).contains(&pos)
     }
 
     fn estimate(&self) -> u64 {
@@ -491,15 +501,16 @@ impl Node {
         {
             return Err(Unknown);
         }
-        // Only the interval skipped by an archive jump. Later kernels are
-        // observed by following blocks, independently of the archive peers.
-        if query.made >= follow.base() {
-            return Ok(Answer::NoRange);
-        }
         let cursor = match query.action {
             Action::Read { cursor, .. } => cursor,
             Action::Locate { cursor, .. } => Some(cursor),
         };
+        // Only the interval skipped by an archive jump. Later kernels are
+        // observed by following blocks, independently of the archive peers.
+        let empty = || if cursor.is_none() { Answer::NoRange } else { Answer::Restart };
+        if query.made >= follow.base() {
+            return Ok(empty());
+        }
         let server_height = archive_height(self.chain.tip().height);
         let archive_height = cursor.map_or(server_height, |c| c.archive.height);
         if archive_height > server_height || archive_height > query.at.height {
@@ -521,11 +532,15 @@ impl Node {
             .map_err(|_| Unknown)?
             .ok_or(Unknown)?
             .kernel_mmr_size;
-        let made = self
-            .chain
-            .header_at(query.made)
-            .map_err(|_| Unknown)?
-            .map(|h| h.kernel_mmr_size);
+        // Below a compact start, m5_header verifies that the journal
+        // overlaps this exact branch before returning any older header.
+        let made = if query.made < self.chain.start().height() {
+            self.m5_header(query.made)
+        } else {
+            self.chain.header_at(query.made)
+        }
+        .map_err(|_| Unknown)?
+        .map(|h| h.kernel_mmr_size);
         let before = if follow.base() < archive.height {
             self.chain
                 .header_at(follow.base())
@@ -535,11 +550,12 @@ impl Node {
         } else {
             archive.kernel_mmr_size
         };
-        let Some(interval) = Interval::new(made, start_end, before) else {
-            return Ok(Answer::NoRange);
-        };
+        if made == Some(before) || (before == 0 && made.unwrap_or(start_end) == 0) {
+            return Ok(empty());
+        }
+        let interval = Interval::new(made, start_end, before).ok_or(Unknown)?;
         let index = cursor.map_or(interval.first, |c| c.index);
-        if !interval.valid_index(index) {
+        if !interval.valid_index(index) || cursor.is_some_and(|c| c.coverage != interval.coverage) {
             return Ok(Answer::Restart);
         }
         let checked = self
@@ -570,6 +586,7 @@ impl Node {
                         cursor: Cursor {
                             archive: tip(&archive),
                             index,
+                            coverage: interval.coverage,
                         },
                         leaves,
                         more: index < interval.last,
@@ -701,6 +718,41 @@ mod checked;
 mod tests {
     use super::checked::{Checked, TestResult};
     use super::*;
+
+    #[test]
+    fn missing_signing_header_does_not_cover_an_omitted_kernel_segment() -> TestResult {
+        let capacity = u64::try_from(LEAVES_PER_SEGMENT).checked()?;
+        let pos = pmmr::insertion_to_pmmr_index;
+        let before = pos(capacity.saturating_add(5));
+        let last_in_zero = pos(capacity.checked_sub(1).checked()?);
+
+        // The last retained prefix leaf still touches segment zero.
+        let complete = Interval::new(None, pos(capacity), before).checked()?;
+        assert_eq!((complete.first, complete.last), (0, 1));
+        assert_eq!(complete.coverage, Coverage::Complete);
+        assert!(complete.includes(last_in_zero));
+
+        // Move the retained prefix by one kernel. Only segment one is read.
+        let partial = Interval::new(None, pos(capacity.saturating_add(1)), before).checked()?;
+        assert_eq!((partial.first, partial.last), (1, 1));
+        assert_eq!(partial.coverage, Coverage::MissingPrefix);
+        assert!(!partial.valid_index(0));
+        assert!(partial.includes(pos(capacity)));
+        assert!(
+            !partial.includes(last_in_zero),
+            "the search cannot cover a kernel in a segment it never reads"
+        );
+        // A verified signing header binds the lower limit even if the
+        // interval legitimately starts after segment zero.
+        let bounded = Interval::new(Some(pos(capacity)), pos(capacity.saturating_add(1)), before)
+            .checked()?;
+        assert_eq!(bounded.first, 1);
+        assert_eq!(bounded.coverage, Coverage::Complete);
+        assert!(!bounded.includes(last_in_zero));
+        assert!(bounded.includes(pos(capacity)));
+        assert!(!bounded.includes(before));
+        Ok(())
+    }
 
     #[test]
     fn historical_kernel_never_requests_outside_the_range_or_without_consent() -> TestResult {

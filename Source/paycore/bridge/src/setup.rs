@@ -58,6 +58,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Give the bridge the chain layer to take verified blocks from. Without
     /// one, chain facts reach the core only through [`Bridge::core_mut`].
     pub fn set_chain_feed(&mut self, feed: Box<dyn ChainFeed>) {
+        self.kernel_history.clear();
         self.feed = Some(feed);
         self.awaiting_chain_anchor = false;
         self.chain_sync_tail = None;

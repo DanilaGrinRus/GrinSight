@@ -380,7 +380,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
                 can_close_signing: row.can_close_signing && row.state == "unknown" && row.kernel_height.is_none(),
                 can_return: (row.invoice && row.state == "finalized" || row.can_return_interrupted)
                     && row.replaced_by.is_none()
-                    && row.kernel_height.is_none() && !history_catching_up,
+                    && row.kernel_height.is_none() && !row.kernel_history_uncovered && !history_catching_up,
                 slate_id: row.slate_id.as_str().into(),
                 fee: amount(row.fee).into(),
                 tor_failed,
