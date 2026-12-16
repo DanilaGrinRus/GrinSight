@@ -115,6 +115,16 @@ mod tests {
         Ok(())
     }
 
+    // A plain `File::open` of a directory is refused on Windows, so the
+    // flush after a rename used to be skipped there without a word.
+    #[test]
+    fn directory_flush_after_rename_succeeds_on_this_platform() -> Result<(), Box<dyn std::error::Error>> {
+        let scratch = tempfile::tempdir()?;
+        let store = ReplyStore::open(&scratch.path().join("replies"), [27; 32])?;
+        sync_dir(&store.dir)?;
+        Ok(())
+    }
+
     #[cfg(windows)]
     #[test]
     fn reply_store_persists_under_deep_windows_directory() -> Result<(), Box<dyn std::error::Error>> {
@@ -165,6 +175,38 @@ pub struct ReplyStore {
 
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "stored reply cannot be read")
+}
+
+// The flush after a rename. On Windows a volume may refuse it (a removable
+// drive with another file system); the record is already complete there, so
+// a refusal does not stop the reply, as it did not before.
+fn settle_dir(dir: &Path) -> io::Result<()> {
+    let flushed = sync_dir(dir);
+    if cfg!(windows) {
+        return Ok(());
+    }
+    flushed
+}
+
+// Make a rename inside `dir` durable. Windows refuses a plain open of a
+// directory; the handle needs write access and backup semantics to be flushed.
+fn sync_dir(dir: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x02000000;
+        File::options()
+            .read(true)
+            .write(true)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(dir)?
+            .sync_all()?;
+    }
+    #[cfg(unix)]
+    File::open(dir)?.sync_all()?;
+    #[cfg(not(any(windows, unix)))]
+    let _ = dir;
+    Ok(())
 }
 
 impl ReplyStore {
@@ -218,6 +260,7 @@ impl ReplyStore {
         temp.write_all(&self.floor_mac(time)?.finalize().into_bytes())?;
         temp.as_file().sync_all()?;
         temp.persist(self.dir.join(FLOOR_FILE)).map_err(|error| error.error)?;
+        settle_dir(&self.dir)?;
         self.expiry_floor = time;
         Ok(())
     }
@@ -347,9 +390,7 @@ impl ReplyStore {
         } else {
             f.persist_noclobber(path).map_err(|error| io_err(error.error))?;
         }
-        if let Ok(d) = File::open(&self.dir) {
-            let _ = d.sync_all();
-        }
+        settle_dir(&self.dir).map_err(io_err)?;
         Ok(())
     }
 
