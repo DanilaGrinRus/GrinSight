@@ -1,0 +1,146 @@
+//! `Bridge::dispatch`, the message transport, GlauxMail and delivery through them.
+//! Arms of the one `match` in dispatch.rs, moved unchanged (0.5.4A).
+
+use super::*;
+
+impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
+    pub(super) fn rpc_transport_restart(&mut self) -> Result<Value, Fail> {
+        self.restart_transport();
+        Ok(json!({
+            "running": self.mailboxes.running(),
+            "error": self.transport_error,
+        }))
+    }
+
+    pub(super) fn rpc_glaux_issue(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
+        let days = match p.0.get("days") {
+            Some(value) => value.as_u64().ok_or_else(|| bad_params("days"))?,
+            None => 7,
+        };
+        let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
+        if p.0.contains_key("expected_route") && mailbox.status()["route"] != p.text("expected_route")? {
+            return Err(bad_params("GlauxMail route changed"));
+        }
+        mailbox.issue_invite(days)
+            .map_err(|why| fail(-32035, "glaux_refused", &why))
+    }
+
+    pub(super) fn rpc_glaux_invitations(&mut self) -> Result<Value, Fail> {
+        self.mailboxes.glaux.as_ref().ok_or_else(no_mailbox)?
+            .issued_invitations().map_err(|why| fail(-32035, "glaux_refused", &why))
+    }
+
+    pub(super) fn rpc_glaux_archive_damaged(&mut self) -> Result<Value, Fail> {
+        let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
+        let archived = mailbox.archive_damaged()
+            .map_err(|why| fail(-32035, "glaux_refused", &why))?;
+        Ok(json!({ "archived": archived, "status": mailbox.status() }))
+    }
+
+    pub(super) fn rpc_glaux_stun(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
+        let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
+        mailbox.set_stun(p.text("servers")?)
+            .map_err(|why| fail(-32035, "glaux_refused", &why))?;
+        Ok(mailbox.status())
+    }
+
+    pub(super) fn rpc_glaux_configure(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
+        let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
+        if !p.0.contains_key("enabled") { return Err(bad_params("enabled")); }
+        let advertise = if p.0.contains_key("advertise") { p.text("advertise")? } else { "" };
+        // 0.5.2: the owner's consent to run beside Tor comes with the request that needs it
+        let beside = p.0.contains_key("beside_tor").then(|| p.flag("beside_tor")).transpose()?;
+        let route = p.0.contains_key("route").then(|| p.text("route")).transpose()?;
+        mailbox.configure_route(p.flag("enabled")?, p.text("listen")?, advertise, beside, route)
+            .map_err(|why| fail(-32035, "glaux_refused", &why))?;
+        Ok(mailbox.status())
+    }
+
+    pub(super) fn rpc_glaux_add_or_preview(&mut self, method: &str, p: &Params<'_>) -> Result<Value, Fail> {
+        let invite = p.text("invite")?.trim();
+        let expected = p.bytes_opt::<32>("expected_key")?;
+        let mailbox = self.mailboxes.glaux.as_ref().ok_or_else(no_mailbox)?;
+        let (key, address, code) = mailbox.inspect_invite(invite)
+            .map_err(|why| fail(-32035, "glaux_refused", &why))?;
+        let previous = self.core.contacts().into_iter().find(|contact| contact.key == key);
+        let stored = match (expected, previous.as_ref()) {
+            (Some(expected), Some(contact)) if expected == key && contact.glaux_invite.is_some() => {
+                contact.glaux_invite.as_deref()
+            }
+            (None, None) => None,
+            (None, Some(_)) => return Err(fail(-32035, "glaux_refused", "Edit the existing GlauxMail contact to update its invitation")),
+            (Some(_), _) => return Err(fail(-32035, "glaux_refused", "GlauxMail invitation uses a different contact key")),
+        };
+        let (endpoint, previous_endpoint) = mailbox.invite_addresses(invite, stored, &key)
+            .map_err(|why| fail(-32035, "glaux_refused", &why))?;
+        if method == "host.glaux.add" {
+            if p.text("endpoint")? != endpoint.endpoint
+                || endpoint.direct.is_some_and(|addr| p.text("direct_endpoint").ok() != Some(addr.to_string().as_str()))
+            {
+                return Err(bad_params("confirm the address from the checked invitation"));
+            }
+            self.core.contact_set_glaux(key, p.text("name")?, invite, address)?;
+            self.update_glaux_contacts();
+        }
+        Ok(json!({
+            "key": hex(&key), "check_code": code, "endpoint": endpoint.endpoint,
+            "direct_endpoint": endpoint.direct,
+            "previous_direct_endpoint": previous_endpoint.as_ref().and_then(|addr| addr.direct),
+            "previous_endpoint": previous_endpoint.map(|addr| addr.endpoint),
+            "without_expiry": invite.starts_with("glaux2:"),
+        }))
+    }
+
+    pub(super) fn rpc_delivery_reply(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
+        // the user approved an incoming payment by hand; the reply
+        // goes back the way the payment came
+        let id = p.bytes::<32>("id")?;
+        let text = p.text("slate")?;
+        if fly_paycore_mailbox::reserved_invitation(text) {
+            return Err(bad_params("slate"));
+        }
+        if !self.mailboxes.running() { return Err(no_mailbox()); }
+        let unavailable = |reason: String| fail(-32035, "incoming_unavailable", &reason);
+        let approval = self.approvals.iter().find(|item| item.id == id);
+        let stored_reply = if approval.is_some_and(|item| item.relay_accepted) {
+            Some(Published::Accepted)
+        } else {
+            self.mailboxes.for_reply(&id).map_err(unavailable)?.resend_reply(&id)
+        };
+        let outcome = match stored_reply {
+            Some(o) => o,
+            None => {
+                let fingerprint = approval.ok_or_else(|| unavailable("Payment needs a fresh approval".into()))?.fingerprint;
+                let s2 = self.slate_in(p)?;
+                self.core.check_delivery_reply(&fingerprint, &s2)?;
+                self.mailboxes.for_reply(&id).map_err(unavailable)?.reply(&id, text)
+            }
+        };
+        let sent = outcome == Published::Accepted;
+        // A transport timeout does not say whether the envelope made it
+        // to disk. Read that independently, without publishing again.
+        let stored = if sent {
+            Some(true)
+        } else {
+            self.mailboxes.for_reply(&id).and_then(|m| m.incoming_info(&id)).ok().map(|(saved, _)| saved)
+        };
+        if sent {
+            self.finish_payment(&id)?;
+        }
+        Ok(json!({ "sent": sent, "stored": stored, "expired": outcome == Published::Expired }))
+    }
+
+    pub(super) fn rpc_delivery_ack(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
+        let id = p.bytes::<32>("id")?;
+        if !self.mailboxes.running() { return Err(no_mailbox()); }
+        self.mailboxes.decline_incoming(&id)
+            .map_err(|reason| fail(-32035, "incoming_unavailable", &reason))?;
+        self.approvals.retain(|item| item.id != id);
+        Ok(json!({}))
+    }
+
+    pub(super) fn rpc_onion_decline(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
+        self.onion_decline(p.amount("id")?);
+        Ok(json!({}))
+    }
+}
