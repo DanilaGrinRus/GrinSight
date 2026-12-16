@@ -257,6 +257,33 @@ fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() -> Result<(), B
     Ok(())
 }
 
+/// A3.9: a deposit that waits for the exchange stays waiting while the
+/// window's own request is in flight. Taken then, it would be dropped by the
+/// busy check without a word.
+#[test]
+fn a_waiting_deposit_is_not_taken_while_the_window_is_busy() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let m = app.global::<Marketplace>();
+    // the exchange is signed in and cannot take a deposit this moment
+    let mut status = json!({"available":true,"enabled":true,"phase":"ready","signed_in":true,
+        "actions":{"deposit":false},"free":{"GRIN":"4"}});
+    show_exchange(&app, &status);
+    assert!(m.get_signed_in() && !m.get_can_deposit());
+    exchange_action(&app, "deposit_prepare", "2", "", "");
+    assert_eq!(m.get_funding_pending(), "deposit");
+    // another request of the window (the orders, say) is on its way
+    m.set_exchange_requesting(true);
+    status["actions"]["deposit"] = json!(true);
+    show_exchange(&app, &status);
+    assert!(m.get_exchange_ready() && m.get_can_deposit() && m.get_exchange_busy());
+    assert_eq!(m.get_funding_pending(), "deposit", "the waiting deposit was dropped");
+    assert!(STATE.with_borrow(|s| matches!(s.pending_funding, Some(PendingFunding::Deposit { .. }))));
+    Ok(())
+}
+
 #[test]
 fn drafts_are_bounded_and_use_the_canonical_category_and_amount() -> TestResult {
     let draft = Draft {

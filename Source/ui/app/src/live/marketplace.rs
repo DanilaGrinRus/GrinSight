@@ -1663,7 +1663,9 @@ fn send_pending_funding(app: &App) {
         if !m.get_funding_pending().is_empty() { m.set_funding_pending(SharedString::new()); }
         return;
     }
-    let free = m.get_exchange_ready();
+    // A3.9: not while the window's own request is on its way: the busy
+    // check would drop what was taken here without a word
+    let free = m.get_exchange_ready() && !m.get_exchange_busy();
     let pending = STATE.with_borrow_mut(|state| match &state.pending_funding {
         Some(PendingFunding::Withdrawal { at, .. }) if at.elapsed().as_secs() > PENDING_CODE_SECS => {
             state.pending_funding = None;
