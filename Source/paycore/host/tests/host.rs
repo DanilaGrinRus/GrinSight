@@ -1406,8 +1406,6 @@ fn checkpoint_comparison_needs_an_open_profile_and_unambiguous_selection() -> Te
     let t = Temp::new("compare-checkpoint-files")?;
     let mut host = Proc::start(HOST_TEST, &t.0, "wallet", None)?;
     create(&mut host, "test password", &[])?;
-    assert_eq!(host.kind("host.preview_checkpoint", json!({}))?, "locked");
-    assert_eq!(host.kind("host.install_waypoint", json!({}))?, "locked");
     assert_eq!(host.kind("host.make_own_point", json!({}))?, "locked");
     assert_eq!(host.kind("host.export_checkpoint", json!({}))?, "locked");
     assert_eq!(host.kind("host.import_zerorisk", json!({}))?, "locked");
@@ -1416,18 +1414,6 @@ fn checkpoint_comparison_needs_an_open_profile_and_unambiguous_selection() -> Te
     let proof = t.0.join("another file");
     std::fs::write(&file, b"unused").checked()?;
     std::fs::write(&proof, b"unused").checked()?;
-    for params in [
-        json!({}),
-        json!({"checkpoint_path":file,"proof_path":"relative"}),
-        json!({"checkpoint_path":file,"proof_path":t.0}),
-        json!({"checkpoint_path":file,"proof_path":file}),
-        json!({"file_path":"relative"}),
-        json!({"file_path":t.0}),
-        json!({"checkpoint_path":file,"file_path":file}),
-        json!({"proof_path":file,"file_path":file}),
-    ] {
-        assert_eq!(host.kind("host.install_waypoint",params)?, "invalid_params");
-    }
     assert_eq!(host.kind("host.export_checkpoint",json!({"file_path":"relative"}))?, "invalid_params");
     let m3 = t.0.join("header.gsz");
     let m51 = t.0.join("history.gsk51");
@@ -4472,10 +4458,6 @@ fn checkpoint_requests_refuse_shares_and_parent_dirs() -> TestResult {
             ("export of a kept point", "host.export_preserved_checkpoint", json!({"file_path":file(root, "path-check.gshp")})),
             ("import", "host.import_zerorisk", json!({"file_path":file(root, "point.gsz"),
                 "kernel_path":file(root, "point.gsk51"),"expected_kind":"gspair51"})),
-            ("preview", "host.preview_checkpoint", json!({"file_path":file(root, "point.gsz")})),
-            ("preview of two files", "host.preview_checkpoint", json!({"checkpoint_path":file(root, "point.gsz"),
-                "proof_path":file(root, "point.gsk51")})),
-            ("install", "host.install_waypoint", json!({"file_path":file(root, "point.gsz"),"expected_kind":"extended","pair_id":"0".repeat(64)})),
         ] {
             all.push((name, host.kind(method, params)?));
         }
@@ -4497,12 +4479,6 @@ fn checkpoint_requests_refuse_shares_and_parent_dirs() -> TestResult {
         for (name, kind) in answers(&mut host, &root)? {
             assert_eq!(kind, "invalid_params", "{name} in {root}");
         }
-    }
-    // an existing file on the loopback share is refused like a missing one
-    for path in [r"\\127.0.0.1\C$\Windows\win.ini", r"\\?\UNC\127.0.0.1\C$\Windows\win.ini"] {
-        assert_eq!(host.kind("host.preview_checkpoint", json!({"file_path":path}))?, "invalid_params");
-        assert_eq!(host.kind("host.install_waypoint", json!({"file_path":path,"expected_kind":"extended","pair_id":"0".repeat(64)}))?,
-            "invalid_params");
     }
     Ok(())
 }

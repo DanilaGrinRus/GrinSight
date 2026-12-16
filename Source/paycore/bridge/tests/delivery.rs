@@ -1915,8 +1915,6 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
 
     // no identity: no transport, and nothing was started
     b.set_mailbox_factory(factory);
-    let st = rpc(&mut b, "paycore.transport.status", json!({}))?.checked()?;
-    assert_eq!(st, json!({"identity": false, "running": false, "error": null}));
     assert_eq!(rpc(&mut b, "paycore.identity.get", json!({}))?.checked()?, json!({"public": null}));
     assert!(rpc(&mut b, "paycore.identity.export", json!({}))?.is_err());
     assert!(seen.borrow().specs.is_empty());
@@ -1935,7 +1933,6 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
         assert_eq!((*s.specs.get(0).checked()?).0, *nsec_decode(&nsec).checked()?, "the transport got another key");
         assert!((*s.specs.get(0).checked()?).1 != (*s.specs.get(0).checked()?).0 && (*s.specs.get(0).checked()?).2.is_empty());
     }
-    assert_eq!((*rpc(&mut b, "paycore.transport.status", json!({}))?.checked()?.get("running").checked()?), true);
     assert_eq!((*(*rpc(&mut b, "paycore.identity.create", json!({}))?.checked_error()?.get("data").checked()?).get("kind").checked()?), "refused");
 
     // A contact key changes the subscriptions, a rename does not.

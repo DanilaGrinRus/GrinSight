@@ -179,19 +179,6 @@ pub(super) fn file_start_disabled() -> HostFail {
     fail(-32033, "checkpoint_start_import_disabled", "a starting point from a file is not accepted")
 }
 
-fn selection(p: &HostParams) -> Result<(&Path, Option<&Path>), HostFail> {
-    let valid = |p: &Path| local_import_path(p) && p.is_file();
-    match (&p.file_path, &p.checkpoint_path, &p.proof_path) {
-        (Some(file), None, None) if valid(file) => Ok((file, None)),
-        (None, Some(point), Some(proof)) if valid(point) && valid(proof) && point != proof => {
-            Ok((point, Some(proof)))
-        }
-        _ => Err(bad_params(
-            "select a checkpoint file or the separate checkpoint and proof files",
-        )),
-    }
-}
-
 fn preserved_destination(p: &HostParams) -> Result<&PathBuf, HostFail> {
     p.file_path.as_ref().filter(|path| {
         local_import_path(path) && path.extension().and_then(|e| e.to_str())
@@ -274,38 +261,6 @@ impl Host {
         Err(refused())
     }
 
-    fn comparison_request(
-        &self, p: &HostParams, action: &str, id: Option<&str>,
-    ) -> Result<Value, HostFail> {
-        if self.runner.is_none() {
-            return Err(fail(-32040, "locked", ""));
-        }
-        let (path, proof) = selection(p)?;
-        Ok(json!({"action":action,"file_path":path,"proof_path":proof,"id":id}))
-    }
-
-    fn checked_preview(&self, p: &HostParams) -> Result<Preview, HostFail> {
-        let refused = || fail(-32033, "checkpoint_preview_refused", "");
-        let request = self.comparison_request(p, "preview_waypoint", None)?;
-        let output = self.checkpoint_live(request).map_err(|err| {
-            if err.kind == "checkpoint_control_refused" { refused() } else { err }
-        })?;
-        let result: Preview = serde_json::from_value(output).map_err(|_| refused())?;
-        if result.kind != "extended"
-            || result.samples == 0
-            || !hex_digest(&result.hash)
-            || !hex_digest(&result.id)
-        {
-            return Err(refused());
-        }
-        Ok(result)
-    }
-
-    pub(super) fn preview_checkpoint(&self, p: &HostParams) -> Result<Value, HostFail> {
-        let r = self.checked_preview(p)?;
-        Ok(json!({"kind":r.kind,"height":r.height,"hash":r.hash,"samples":r.samples,"id":r.id}))
-    }
-
     pub(super) fn import_zerorisk(&self, p: &HostParams) -> Result<Value, HostFail> {
         let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
         let (request, files) = import_request(p)?;
@@ -355,24 +310,6 @@ impl Host {
                 fail(-32033, "checkpoint_control_refused", "")
             }
         })
-    }
-
-    pub(super) fn install_waypoint(&self, p: &HostParams) -> Result<Value, HostFail> {
-        let r = self.checked_preview(p)?;
-        if p.expected_kind.as_deref() != Some(&r.kind) || p.pair_id.as_deref() != Some(&r.id) {
-            return Err(fail(-32033, "checkpoint_preview_changed", ""));
-        }
-        let request = self.comparison_request(p, "install_waypoint", Some(&r.id))?;
-        let reply = self.checkpoint_live(request)?;
-        if reply.get("id") != Some(&json!(r.id))
-            || reply.get("height") != Some(&json!(r.height))
-            || reply.get("kind") != Some(&json!("extended"))
-            || reply.get("locked") != Some(&json!(false))
-        {
-            return Err(fail(-32033, "checkpoint_control_refused", ""));
-        }
-        Ok(json!({"installed":true,"locked":false,"height":r.height,"hash":r.hash,
-            "samples":r.samples,"kind":r.kind,"id":r.id}))
     }
 
     pub(super) fn make_own_point(&self) -> Result<Value, HostFail> {
@@ -681,13 +618,10 @@ mod receipt_tests {
         std::fs::create_dir(dir.path().join("sub"))?;
         let local = dir.path().join("point.gsz");
         std::fs::write(&local, b"abc")?;
-        std::fs::write(dir.path().join("proof.gsz"), b"defg")?;
-        let single = |path: &Path| selection(&HostParams { file_path: Some(path.into()), ..Default::default() }).is_ok();
         let export = |gsz: &Path| export_destination(&HostParams {
             file_path: Some(gsz.into()), expected_height: Some(100), expected_kind: Some("gspair51".into()),
             kernel_path: Some(gsz.with_extension("gsk51")), range_path: Some(gsz.with_extension("gsrpoint")),
             ..Default::default() }).is_ok();
-        assert!(single(&local));
         assert!(export(&local));
         assert!(preserved_destination(&HostParams { file_path: Some(local.with_extension("gshp")), ..Default::default() }).is_ok());
         for path in [
@@ -699,9 +633,6 @@ mod receipt_tests {
             PathBuf::from(r"\\server\share\point.gsz"),
         ] {
             let name = path.display().to_string();
-            assert!(!single(&path), "preview and install took {name}");
-            let pair = HostParams { checkpoint_path: Some(local.clone()), proof_path: Some(path.clone()), ..Default::default() };
-            assert!(selection(&pair).is_err(), "preview and install took the proof {name}");
             let gsz = path.with_extension("gsz");
             assert!(!export(&gsz), "export took {name}");
             assert!(preserved_destination(&HostParams { file_path: Some(path.with_extension("gshp")), ..Default::default() }).is_err(),
@@ -715,8 +646,6 @@ mod receipt_tests {
                 assert!(export_destination(&p).is_err(), "export took {name} as its path {field}");
             }
         }
-        let proof = dir.path().join("proof.gsz");
-        assert!(selection(&HostParams { checkpoint_path: Some(local), proof_path: Some(proof), ..Default::default() }).is_ok());
         Ok(())
     }
 }

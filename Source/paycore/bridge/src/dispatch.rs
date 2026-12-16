@@ -710,11 +710,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.update_nostr_contacts(before);
                 Ok(json!({}))
             }
-            "paycore.transport.status" => Ok(json!({
-                "identity": self.core.identity().is_some(),
-                "running": self.mailboxes.running(),
-                "error": self.transport_error,
-            })),
             "paycore.transport.restart" => {
                 self.restart_transport();
                 Ok(json!({
