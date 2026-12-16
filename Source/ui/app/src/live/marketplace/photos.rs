@@ -504,19 +504,9 @@ pub(super) fn auto_cover(app: &App) {
     {
         return;
     }
-    let feed = m.get_feed();
-    let category = m.get_category();
-    for row in feed
-        .iter()
-        .filter(|r| {
-            !r.sold
-                && !r.archived
-                && !r.expired
-                && r.photo_count > 0
-                && r.external == m.get_others()
-                && (category.is_empty() || r.category == category)
-        })
-        .take(5)
+    let feed = m.get_board_results();
+    for row in feed.iter().take(5)
+        .filter(|r| !r.sold && !r.archived && !r.expired && r.photo_count > 0)
     {
         let Some(url) = row.photos.split_whitespace().next() else {
             continue;

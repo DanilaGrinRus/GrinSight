@@ -1020,6 +1020,9 @@ pub(super) fn clear(app: &App) {
     m.set_feed_people(0);
     m.set_external_count(-1);
     m.set_category("".into());
+    m.set_board_search("".into());
+    m.set_board_place("".into());
+    m.set_board_sort(0);
     m.set_feed(model(Vec::new()));
     m.set_personal(model(Vec::new()));
     m.set_bookmarks(model(Vec::new()));

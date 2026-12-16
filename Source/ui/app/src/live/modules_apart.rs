@@ -62,6 +62,9 @@ struct Last {
     others: bool,
     external_count: i32,
     category: SharedString,
+    board_search: SharedString,
+    board_place: SharedString,
+    board_sort: i32,
     feed: ModelRc<Listing>,
     personal: ModelRc<Listing>,
     bookmarks: ModelRc<Listing>,
@@ -240,6 +243,9 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, others, get_others, set_others);
     meet!(m, a, last, external_count, get_external_count, set_external_count);
     meet!(m, a, last, category, get_category, set_category);
+    meet!(m, a, last, board_search, get_board_search, set_board_search);
+    meet!(m, a, last, board_place, get_board_place, set_board_place);
+    meet!(m, a, last, board_sort, get_board_sort, set_board_sort);
     meet!(m, a, last, feed, get_feed, set_feed);
     meet!(m, a, last, personal, get_personal, set_personal);
     meet!(m, a, last, bookmarks, get_bookmarks, set_bookmarks);

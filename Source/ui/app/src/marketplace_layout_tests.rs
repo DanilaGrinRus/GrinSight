@@ -87,6 +87,12 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
     paint(360);
     button(&app, "Highest price")?.invoke_accessible_default_action();
     paint(360);
+    assert_eq!(m.get_board_results().row_count(), 2);
+    assert_eq!(m.get_board_results().row_data(0).ok_or("missing sorted row")?.title, "Lamp");
+    m.set_board_search("chair".into());
+    paint(360);
+    assert_eq!(m.get_board_results().row_count(), 1);
+    assert_eq!(m.get_board_results().row_data(0).ok_or("missing searched row")?.title, "Chair");
     button(&app, "Reset filters")?.invoke_accessible_default_action();
     paint(360);
     assert!(m.get_category().is_empty());

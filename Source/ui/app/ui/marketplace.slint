@@ -269,6 +269,12 @@ export global Marketplace {
     in-out property <int> external-count: -1;
     in-out property <string> category;
     in-out property <[Listing]> feed;
+    in-out property <string> board-search;
+    in-out property <string> board-place;
+    in-out property <int> board-sort;
+    out property <[Listing]> board-results: root.board-rows(
+        root.tab == 3 ? root.bookmarks : root.feed, root.board-search, root.board-place, root.category,
+        root.people, root.others, root.tab == 3, root.board-sort);
     in-out property <[Listing]> personal;
     in-out property <[Listing]> bookmarks;
     in-out property <[Listing]> dialogs;
@@ -1275,14 +1281,12 @@ export component BoardPanel inherits Card {
     in property <bool> scrolls;
     // 0.5.2: in the block of the main page the board can go to a window of its own
     in property <bool> detachable;
-    private property <string> search;
-    private property <string> place;
-    private property <int> sort;
+    private property <string> search <=> Marketplace.board-search;
+    private property <string> place <=> Marketplace.board-place;
+    private property <int> sort <=> Marketplace.board-sort;
     private property <bool> history: root.personal || Marketplace.tab == 4;
     private property <bool> saved: Marketplace.tab == 3;
-    private property <[Listing]> results: Marketplace.board-rows(
-        root.saved ? Marketplace.bookmarks : Marketplace.feed, root.search, root.place, Marketplace.category,
-        Marketplace.people, Marketplace.others, root.saved, root.sort);
+    private property <[Listing]> results: Marketplace.board-results;
     private property <int> active-tab: Marketplace.tab;
     changed active-tab => { root.search = ""; root.place = ""; root.sort = 0; }
     in property <bool> wide;
