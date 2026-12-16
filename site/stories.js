@@ -130,7 +130,7 @@
       captions.label = label;
       captions.default = code === choice;
       captions.src = code === audio ? anchor.dataset.track :
-        anchor.dataset.track.replace(/\.vtt$/, '.' + code + '.vtt');
+        anchor.dataset.track.replace(/\.vtt(?=\?|$)/, '.' + code + '.vtt');
       captions.onerror = () => {
         if (active !== player || choice !== code) return;
         alert.textContent = ru ? 'Не удалось загрузить субтитры' : 'Subtitles could not be loaded';
