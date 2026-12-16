@@ -478,3 +478,19 @@ fn the_emoji_selector_stays_only_on_an_emoji() {
         assert!(shown.changed, "{input:?}");
     }
 }
+
+// Task 0.5.4A, item 18: one list of characters that are never drawn. The
+// table is what the other filters of the program are held to in their own
+// tests; here it is held equal to `invisible` over every code point.
+#[test]
+fn the_table_of_invisible_characters_is_the_list_of_this_filter() {
+    const TABLE: &[(u32, u32)] = include!("invisible_table.rs");
+    let listed = |code: u32| TABLE.iter().any(|&(first, last)| (first..=last).contains(&code));
+    for c in (0..=0x10FFFF_u32).filter_map(char::from_u32) {
+        assert_eq!(invisible(c), listed(u32::from(c)), "U+{:04X}", u32::from(c));
+    }
+    // the two line separators are line breaks: a space in a line, never a gap
+    for c in ['\u{2028}', '\u{2029}'] {
+        assert_eq!(foreign_line(&format!("a{c}b"), NAME_CHARS).text, "a b", "U+{:04X}", u32::from(c));
+    }
+}
