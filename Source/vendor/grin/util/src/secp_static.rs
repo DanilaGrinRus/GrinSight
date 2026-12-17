@@ -26,12 +26,23 @@ lazy_static! {
 		= Arc::new(Mutex::new(secp::Secp256k1::with_caps(secp::ContextFlag::Commit)));
 }
 
-/// Returns the static instance, but calls randomize on it as well
-/// (Recommended to avoid side channel attacks
+thread_local! {
+	static VERIFIER: std::cell::OnceCell<Arc<Mutex<secp::Secp256k1>>> = const { std::cell::OnceCell::new() };
+}
+
+/// Give a dedicated GrinSight block verification thread its own context.
+/// It is released on thread exit. Other threads still use the shared one.
+pub fn init_verification_thread() {
+	VERIFIER.with(|slot| {
+		slot.get_or_init(|| Arc::new(Mutex::new(secp::Secp256k1::with_caps(secp::ContextFlag::Commit))));
+	});
+}
+
+/// Randomize the selected instance on every call.
 pub fn static_secp_instance() -> Arc<Mutex<secp::Secp256k1>> {
-	let mut secp_inst = SECP256K1.lock();
-	secp_inst.randomize(&mut thread_rng());
-	SECP256K1.clone()
+	let instance = VERIFIER.with(|slot| slot.get().unwrap_or(&SECP256K1).clone());
+	instance.lock().randomize(&mut thread_rng());
+	instance
 }
 
 /// Convenient way to generate a commitment to zero.

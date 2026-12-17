@@ -9,12 +9,12 @@
 //! applied again to the state collected at the archive header, each under
 //! its header from the verified header chain: a block whose contents do
 //! not give the roots its header commits to - or whose header is no longer
-//! in the verified chain - ends the file there. What the roots cannot
-//! tell, whether the contents are a valid block, was checked when the
-//! block arrived and cannot have changed without the roots changing.
+//! in the verified chain - ends the file there. Grin's full body check
+//! runs again for each block, including on a clean restart.
 //! If a coinbase spend lacks its maturity header, opening fails without
 //! shortening the file.
 mod audit;
+mod replay;
 use crate::advance::{Applied, Check, Live, Maturity, Rejected};
 use crate::archive::State;
 use grin_core::core::hash::{Hash, Hashed, HashWriter};
@@ -153,6 +153,10 @@ pub struct BodyReceipt {
 impl BodyReceipt {
     /// Check the network block before it is eligible to wait for the archive.
     pub fn verify(bytes: &[u8], expected: &BlockHeader, previous: BlockHeader) -> Result<Self, Rejected> {
+        Self::check_body(bytes, expected, previous).map(|(_, receipt)| receipt)
+    }
+
+    fn check_body(bytes: &[u8], expected: &BlockHeader, previous: BlockHeader) -> Result<(Block, Self), Rejected> {
         let block = decode(bytes).ok_or(Rejected::Body)?;
         if block.header != *expected
             || block.header.prev_hash != previous.hash()
@@ -162,7 +166,7 @@ impl BodyReceipt {
         }
         block.validate(&previous.total_kernel_offset).map_err(|_| Rejected::Body)?;
         let digest = record_digest(bytes).map_err(|_| Rejected::Body)?;
-        Ok(Self { digest, previous })
+        Ok((block, Self { digest, previous }))
     }
 
 }
@@ -253,7 +257,9 @@ impl Blocks {
             crate::files::sync_directory(dir).map_err(BlocksError::Io)?;
             return Ok((blocks, Reopened { kept: 0, cut_bytes: 0 }));
         }
-        blocks.replay(verified)?;
+        if total > START_LEN {
+            blocks.replay(verified, replay::lanes())?;
+        }
         let len = blocks.len();
         let cut_bytes = total.saturating_sub(len);
         if cut_bytes > 0 {
@@ -280,44 +286,6 @@ impl Blocks {
     /// A captured map is specific to this generation and the entire header.
     pub fn range_bitmap(&self, header: &BlockHeader) -> Option<&crate::Bitmap> {
         self.range_maps.iter().find(|(h, _)| h == header).map(|(_, map)| map)
-    }
-
-    fn replay(&mut self, verified: impl Fn(u64) -> io::Result<Option<BlockHeader>>) -> Result<(), BlocksError> {
-        loop {
-            let mut head = [0u8; 4];
-            if read_up_to(&mut self.file, &mut head).map_err(BlocksError::Io)? != head.len() {
-                return Ok(());
-            }
-            let length = u32::from_be_bytes(head);
-            let Some(size) = usize::try_from(length).ok().filter(|_| length <= MAX_RECORD) else {
-                return Ok(());
-            };
-            let mut body = vec![0u8; size];
-            if read_up_to(&mut self.file, &mut body).map_err(BlocksError::Io)? != size {
-                return Ok(());
-            }
-            let next = self.live.header().height.saturating_add(1);
-            let Some(block) = decode(&body) else {
-                return Ok(());
-            };
-            let Some(header) = verified(next).map_err(BlocksError::Io)? else {
-                return Ok(());
-            };
-            // The block was checked when it arrived. Check the current
-            // state and roots again before exposing this record.
-            let maturity = Maturity::try_at(next, &verified).map_err(BlocksError::Io)?;
-            match self.live.apply(&block, &header, Check::Arrived, maturity) {
-                Ok(_) => {}
-                Err(Rejected::MaturityUnknown) => return Err(BlocksError::MaturityUnknown(next)),
-                Err(_) => return Ok(()),
-            }
-            self.capture_range();
-            self.live.forget_before(UNDO_KEPT);
-            self.records.push(Record {
-                end: self.len().saturating_add(4).saturating_add(u64::from(length)),
-                digest: record_digest(&body).map_err(BlocksError::Io)?,
-            });
-        }
     }
 
     /// The state.
