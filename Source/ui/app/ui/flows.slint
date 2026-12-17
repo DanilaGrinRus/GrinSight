@@ -1321,10 +1321,9 @@ export component RestorePage inherits Rectangle {
                 }
             }
             if root.own-keys: HorizontalLayout {
-                alignment: start;
                 spacing: 8px;
-                if root.entered.length >= root.count: Btn { size: S; enabled: !root.busy; text: @tr("Erase the last word"); clicked => { root.words = Words.fewer(root.words); } }
-                Btn { size: S; enabled: !root.busy; text: @tr("Type or paste with the phone's keyboard"); clicked => { root.typing = ""; root.own-keys = false; } }
+                if root.entered.length >= root.count: Btn { size: S; wrap-label: true; min-width: 0px; horizontal-stretch: 1; enabled: !root.busy; text: @tr("Erase the last word"); clicked => { root.words = Words.fewer(root.words); } }
+                Btn { size: S; wrap-label: true; min-width: 0px; horizontal-stretch: 1; enabled: !root.busy; text: @tr("Type or paste with the phone's keyboard"); clicked => { root.typing = ""; root.own-keys = false; } }
             }
             r1 := Field { label: @tr("New password"); hint: Device.phone ? @tr("Password for this phone") : @tr("Password for this computer"); password-field: true; text <=> root.pw1; accepted => { r2.focus-it(); } }
             r2 := Field { label: @tr("Once more"); hint: @tr("Repeat the password"); password-field: true; text <=> root.pw2; }
@@ -1608,6 +1607,9 @@ export component SendSheet inherits Sheet {
         route-contact := Segment {
             row: 0;
             col: 0;
+            inset: root.width < 360px ? 4px : 6px;
+            label-size: root.width < 360px ? 13px : 14px;
+            min-width: self.preferred-width;
             text: @tr("Contact");
             selected: (root.contact-chosen && !root.by-hand) || root.listing;
             enabled: !root.by-hand && !root.busy;
@@ -1616,6 +1618,10 @@ export component SendSheet inherits Sheet {
         if !root.by-hand && root.tor-address: route-address := Segment {
             row: 0;
             col: 1;
+            inset: root.width < 360px ? 4px : 6px;
+            label-size: root.width < 360px ? 13px : 14px;
+            min-width: 0px;
+            wrap-label: true;
             text: @tr("grin1 over Tor");
             selected: root.to == -2 && !root.listing;
             enabled: !root.busy;
@@ -1624,6 +1630,9 @@ export component SendSheet inherits Sheet {
         route-hand := Segment {
             row: 0;
             col: 2;
+            inset: root.width < 360px ? 4px : 6px;
+            label-size: root.width < 360px ? 13px : 14px;
+            min-width: self.preferred-width;
             text: @tr("By hand");
             selected: root.to == -1 && !root.listing;
             enabled: !root.busy;
@@ -1718,6 +1727,8 @@ export component SendSheet inherits Sheet {
             if !root.by-hand && root.tor-address: Segment {
                 row: 0;
                 col: 0;
+                min-width: 0px;
+                wrap-label: true;
                 text: @tr("To a grin1 address — the wallet sends it itself, over Tor");
                 selected: root.to == -2;
                 enabled: !root.busy;
@@ -1726,6 +1737,8 @@ export component SendSheet inherits Sheet {
             Segment {
                 row: 1;
                 col: 0;
+                min-width: 0px;
+                wrap-label: true;
                 text: @tr("By hand — I pass the Slatepack text on myself");
                 selected: root.to == -1;
                 enabled: !root.busy;
@@ -2449,6 +2462,8 @@ export component SlateSheet inherits Sheet {
 // Keep the three methods in one sheet. Switching methods does not lose a draft.
 component ReceiveMethod inherits Segment {
     min-width: 0px;
+    inset: 4px;
+    label-size: Device.phone ? 14px : 13px;
     wrap-label: true;
     background: root.selected ? Theme.card : root.hovered ? Theme.soft : transparent;
     border-color: root.focused ? Theme.accent : root.selected ? Theme.line : transparent;

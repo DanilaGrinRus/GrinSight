@@ -162,26 +162,44 @@ export component StatusStrip inherits Rectangle {
     in property <string> network;
     // a phone: the four marks only
     in property <bool> compact;
+    private property <bool> stacked: root.compact && root.width < 356px;
     callback connection();
     callback open(int);
-    height: root.compact ? 34px : 30px;
+    height: root.stacked ? 60px : root.compact ? 34px : 30px;
     background: Theme.glass;
     border-radius: Theme.corner(8px);
     border-width: 1px;
     border-color: Theme.line;
-    HorizontalLayout {
+    clip: true;
+    if root.compact: compact-strip := VerticalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        padding-top: root.stacked ? 4px : 0px;
+        padding-bottom: root.stacked ? 4px : 0px;
+        spacing: root.stacked ? 2px : 0px;
+        HorizontalLayout {
+            min-height: root.stacked ? 26px : 34px;
+            spacing: 2px;
+            // the two lamps: is Tor there, does Nostr get through
+            tor-lamp := StatusCell { flexible: true; horizontal-stretch: root.stacked ? 1 : 0; label: "Tor · " + Lamps.tor; says: Lamps.tor-hint; tone: Lamps.tor-tone; clicked => { root.connection(); } }
+            nostr-lamp := StatusCell { flexible: true; horizontal-stretch: root.stacked ? 1 : 0; label: "Nostr · " + Lamps.nostr; says: Lamps.nostr-hint; tone: Lamps.nostr-tone; clicked => { root.connection(); } }
+            if !root.stacked: Rectangle { horizontal-stretch: 1; }
+            if !root.stacked: StatusCell { label: @tr("Connection") + " ›"; tone: -1; clicked => { root.connection(); } }
+        }
+        if root.stacked: HorizontalLayout {
+            min-height: 24px;
+            alignment: end;
+            StatusCell { label: @tr("Connection") + " ›"; tone: -1; clicked => { root.connection(); } }
+        }
+    }
+    if !root.compact: HorizontalLayout {
         padding-left: 4px;
         padding-right: 4px;
         spacing: 2px;
-        // the two lamps: is Tor there, does Nostr get through
-        // 0.4.9A: on a computer the two lamps stand by Auto-receive
-        if root.compact: tor-lamp := StatusCell { label: "Tor · " + Lamps.tor; says: Lamps.tor-hint; tone: Lamps.tor-tone; clicked => { root.connection(); } }
-        if root.compact: nostr-lamp := StatusCell { label: "Nostr · " + Lamps.nostr; says: Lamps.nostr-hint; tone: Lamps.nostr-tone; clicked => { root.connection(); } }
         // Snowflake: said on the strip itself, so that a slow start is not taken for a fault
-        if !root.compact && root.network != "": VerticalLayout { alignment: center; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 22px; } }
-        if Lamps.snowflake && !root.compact: StatusCell { label: @tr("Snowflake: slower"); says: Lamps.tor-hint; tone: 3; clicked => { root.connection(); } }
+        if root.network != "": VerticalLayout { alignment: center; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 22px; } }
+        if Lamps.snowflake: StatusCell { label: @tr("Snowflake: slower"); says: Lamps.tor-hint; tone: 3; clicked => { root.connection(); } }
         Rectangle { horizontal-stretch: 1; }
-        if root.compact: StatusCell { label: @tr("Connection") + " ›"; tone: -1; clicked => { root.connection(); } }
         if !root.compact: StatusCell { label: @tr("Connection and synchronisation") + " ›"; tone: -1; clicked => { root.connection(); } }
         if !root.compact: StatusCell { label: root.verified-chip; tone: root.verified-good ? 1 : 3; clicked => { root.open(15); } }
         if !root.compact: Text { text: root.version; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
@@ -308,7 +326,11 @@ export component PhoneStatus inherits Rectangle {
     callback clicked();
     height: 36px;
     in property <length> limit;
-    width: min(root.limit, mark-row.preferred-width + 24px);
+    private property <bool> compact-pill: root.limit < 126px;
+    private property <length> side-pad: root.compact-pill ? 10px : 12px;
+    private property <length> gap: root.compact-pill ? 6px : 8px;
+    private property <bool> shorten: root.good && full-label.preferred-width + root.side-pad * 2 + 8px + root.gap > root.limit;
+    width: min(root.limit, mark-row.preferred-width + root.side-pad * 2);
     border-radius: Theme.corner(18px);
     border-width: 1px;
     border-color: Theme.line-strong;
@@ -316,15 +338,16 @@ export component PhoneStatus inherits Rectangle {
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
+    full-label := Text { visible: false; text: root.text; font-size: root.compact-pill ? 12px : 13px; font-weight: 600; }
     mark-touch := TouchArea { clicked => { root.clicked(); } }
     mark-row := HorizontalLayout {
-        x: 12px;
-        width: parent.width - 24px;
-        spacing: 8px;
+        x: root.side-pad;
+        width: parent.width - root.side-pad * 2;
+        spacing: root.gap;
         VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.good ? Theme.state-ok : Theme.warn; } }
-        Text {
-            text: root.good && root.limit < 180px && root.text.character-count > 11 ? @tr("Ready") : root.text;
-            color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center;
+        status-text := Text {
+            text: root.shorten ? @tr("Ready") : root.text;
+            color: Theme.text; font-size: root.compact-pill ? 12px : 13px; font-weight: 600; vertical-alignment: center;
             min-width: 0px; overflow: elide;
         }
     }
@@ -348,7 +371,7 @@ export component PhoneTop inherits HorizontalLayout {
         horizontal-stretch: 1;
         min-width: 0px;
         // 0.5.3: the name opens the wallet's menu, as on a computer
-        if root.wallet-name != "": WalletNameButton { text: root.wallet-name; ink: Theme.text; font-size: root.width < 390px ? 15px : 16px; font-weight: 700; tall: 30px; }
+        if root.wallet-name != "": WalletNameButton { text: root.wallet-name; ink: Theme.text; font-size: root.width < 340px ? 14px : root.width < 390px ? 15px : 16px; font-weight: 700; tall: 30px; }
         Text { text: root.network; color: Theme.muted; font-size: root.wallet-name != "" ? 12px : 14px; font-weight: 600; }
     }
     if root.active-problems > 0: VerticalLayout {
@@ -580,8 +603,8 @@ export component PhoneTile inherits Rectangle {
         alignment: start;
         spacing: 5px;
         padding-top: 8px;
-        padding-left: 4px;
-        padding-right: 4px;
+        padding-left: root.width < 76px ? 2px : 4px;
+        padding-right: root.width < 76px ? 2px : 4px;
         HorizontalLayout {
             alignment: center;
             Rectangle {
@@ -591,7 +614,7 @@ export component PhoneTile inherits Rectangle {
                 Icon { sign: root.sign; size: 20px; tint: Theme.accent; }
             }
         }
-        Text { text: root.width < 100px ? root.compact-label : root.label; horizontal-alignment: center; font-size: 12px; color: Theme.text; wrap: word-wrap; overflow: elide; }
+        tile-label := Text { text: root.width < 100px ? root.compact-label : root.label; horizontal-alignment: center; font-size: root.width < 76px ? 11px : 12px; color: Theme.text; wrap: word-wrap; overflow: elide; }
     }
     if root.count > 0: CountBadge { count: root.count; x: parent.width - self.width - 6px; y: 6px; }
 }
@@ -603,7 +626,7 @@ export component PhoneWays inherits HorizontalLayout {
     callback open(int);
     callback connection();
     callback board();
-    spacing: 8px;
+    spacing: root.width < 340px ? 6px : 8px;
     // not switched on yet: the press asks for the consent the module needs
     if Marketplace.exchange-available || Marketplace.exchange-enabled: PhoneTile {
         sign: Icons.swap;
