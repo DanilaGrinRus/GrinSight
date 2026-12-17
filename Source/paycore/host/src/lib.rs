@@ -1263,7 +1263,7 @@ impl Host {
             return Err(bad_params("resuming GlauxMail needs confirmation and a current revision"));
         }
         let next = current.resume_glaux(revision)
-            .ok_or_else(|| bad_params("only a paused custom profile can resume GlauxMail"))?;
+            .ok_or_else(|| bad_params("GlauxMail is not paused by the current route"))?;
         self.install_connection(next, revision, false)
     }
 

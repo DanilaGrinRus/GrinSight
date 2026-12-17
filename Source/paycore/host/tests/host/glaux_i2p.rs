@@ -1,5 +1,6 @@
-//! Two wallet processes with a synthetic chain. Only the SAM router is a
-//! stand-in. It joins pairs of sockets without decoding any GlauxMail data.
+//! Two wallet processes with a synthetic chain. The SAM fixture joins
+//! sockets without decoding GlauxMail. Nostr uses a file fixture or the
+//! real mailbox with a loopback relay.
 use super::*;
 use std::net::TcpListener;
 use std::thread;
@@ -51,7 +52,7 @@ fn add(host: &mut Proc, name: &str, card: &str, address: &str) -> TestResult<Val
 
 fn chat(from: &mut Proc, to: &mut Proc, dest: &Value, sender: &Value, text: &str) -> TestResult {
     from.ok("paycore.messages.send", json!({"key":dest,"text":text}))?;
-    wait_for("GlauxMail chat over SAM", || {
+    wait_for("message in the intended conversation", || {
         let items = to.ok("paycore.messages.list", json!({"key":sender}))?;
         Ok(items["messages"]
             .as_array()
@@ -59,6 +60,129 @@ fn chat(from: &mut Proc, to: &mut Proc, dest: &Value, sender: &Value, text: &str
             .iter()
             .any(|m| m["text"] == text))
     })
+}
+
+// The two entries share a Grin address but use independent delivery keys.
+// Run through the host and the relay fixture, including the invitation traffic.
+#[test]
+fn nostr_chat_and_payment_survive_a_glaux_exchange_and_restart() -> TestResult {
+    let t = Temp::new("dual-mail")?;
+    dual_mail(&t, STUB, &t.relay()?, None)
+}
+
+#[test]
+#[ignore = "run by mailbox-nostr with a loopback relay"]
+fn real_nostr_after_glaux_exchange() -> TestResult {
+    let t = Temp::new("real-dual-mail")?;
+    let mailbox = std::env::var("GRINSIGHT_AUDIT_MAILBOX").checked()?;
+    let relay = std::env::var("GRINSIGHT_AUDIT_RELAY").checked()?;
+    let port = relay.strip_prefix("ws://127.0.0.1:").checked()?.parse::<u16>().checked()?;
+    assert_ne!(port, 0);
+    let proxy = std::env::var("GRINSIGHT_AUDIT_SOCKS_PORT").ok()
+        .map(|port| port.parse::<u16>()).transpose().checked()?;
+    dual_mail(&t, &mailbox, &relay, proxy)
+}
+
+fn dual_mail(t: &Temp, mailbox: &str, relay: &str, socks: Option<u16>) -> TestResult {
+    std::fs::write(t.0.join("nostr-route.json"), json!({
+        "direct_chat":socks.is_none(),"relay":"","payments_without_tor":true,
+        "socks_proxy":socks.map_or_else(String::new, |port| format!("127.0.0.1:{port}"))
+    }).to_string()).checked()?;
+    let mut chain = Chain::new(&t.0)?;
+    chain.old(0, 1, vec![])?;
+    let peer = chain.peer()?;
+    let (port, router) = router()?;
+    let open = |name: &str| {
+        let mut command = Command::new(HOST_TEST);
+        command.arg("--profile").arg(t.0.join(name))
+            .arg("--guard-dir").arg(t.0.join(format!("{name}-guard")))
+            .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(&peer).arg("--chain-no-tor")
+            .arg("--transport").arg(mailbox).arg("--relay").arg(relay)
+            .env("GRINSIGHT_TEST_SAM_PORT", port.to_string());
+        Proc::spawn(command)
+    };
+    let mut a = open("a")?;
+    let mut b = open("b")?;
+    let phrase = create(&mut a, "synthetic alice", &[])?;
+    create(&mut b, "synthetic bob", &[])?;
+    a.ok("host.unlock", json!({"password":"synthetic alice"}))?;
+    b.ok("host.unlock", json!({"password":"synthetic bob"}))?;
+    wait_for("both anchors", || Ok(a.tip()? == Chain::ANCHOR && b.tip()? == Chain::ANCHOR))?;
+    chain.mine(11, BlockFacts { outputs: vec![coin(&phrase, 8 * GRIN, 0)?], ..BlockFacts::default() })?;
+    chain.empty(12)?;
+    wait_for("synthetic funds", || Ok(a.spendable()? == (8 * GRIN).to_string()))?;
+    let ka = a.ok("paycore.identity.create", json!({}))?["public"].clone();
+    let kb = b.ok("paycore.identity.create", json!({}))?["public"].clone();
+    let aa = a.ok("paycore.address", json!({}))?["address"].clone();
+    let ab = b.ok("paycore.address", json!({}))?["address"].clone();
+    a.ok("paycore.contacts.set", json!({"key":kb,"name":"Bob","address":ab}))?;
+    b.ok("paycore.contacts.set", json!({"key":ka,"name":"Alice","address":aa}))?;
+    wait_for("both mailboxes", || Ok(a.phase()? == "ready" && b.phase()? == "ready"))?;
+    chat(&mut a, &mut b, &kb, &ka, "before")?;
+    for host in [&mut a, &mut b] {
+        host.ok("host.glaux.configure", json!({"enabled":true,"route":"i2p","listen":""}))?;
+    }
+    let ga = ready(&mut a, &router)?;
+    let gb = ready(&mut b, &router)?;
+    let ca = a.ok("host.glaux.issue", json!({"days":7}))?;
+    let cb = b.ok("host.glaux.issue", json!({"days":7}))?;
+    let ia = ca["invite"].as_str().checked()?;
+    let ib = cb["invite"].as_str().checked()?;
+    chat(&mut a, &mut b, &kb, &ka, ia)?;
+    let to_a = add(&mut b, "Alice · GlauxMail", ia, &ga)?;
+    chat(&mut b, &mut a, &ka, &kb, ib)?;
+    let to_b = add(&mut a, "Bob · GlauxMail", ib, &gb)?;
+    assert_ne!(kb, to_b["key"]);
+    assert_ne!(ka, to_a["key"]);
+    chat(&mut a, &mut b, &to_b["key"], &to_a["key"], "over I2P")?;
+    chat(&mut a, &mut b, &kb, &ka, "after")?;
+    a.ok("host.glaux.configure", json!({"enabled":false,"route":"i2p","listen":""}))?;
+    assert_eq!(a.ok("host.glaux.status", json!({}))?["enabled"], false);
+    chat(&mut b, &mut a, &ka, &kb, "Nostr while GlauxMail is off")?;
+    a.ok("host.glaux.configure", json!({"enabled":true,"route":"i2p","listen":""}))?;
+    assert_eq!(ready(&mut a, &router)?, ga);
+    assert_eq!(b.end()?.0, 0);
+    wait_for("previous SAM session released", || Ok(router.lock().checked()?.sessions.len() == 1))?;
+    b = open("b")?;
+    b.ok("host.unlock", json!({"password":"synthetic bob"}))?;
+    assert_eq!(ready(&mut b, &router)?, gb);
+    wait_for("recipient back", || Ok(b.tip()? == 102 && b.phase()? == "ready"))?;
+    chat(&mut a, &mut b, &kb, &ka, "after restart")?;
+    chat(&mut b, &mut a, &ka, &kb, "back after restart")?;
+    let manual = socks.is_some();
+    b.ok("paycore.receive.set_auto", json!({"on":!manual}))?;
+    let send = a.ok("paycore.send.prepare", json!({
+        "amount":GRIN.to_string(),"deliver_to":kb,"proof_to":ab,"auto_finalize":true
+    }))?;
+    if manual {
+        let mut approval = None;
+        wait_for("Nostr payment waiting for manual approval", || {
+            approval = b.events.lock().checked()?.iter()
+                .filter_map(|e| e.pointer("/params/event"))
+                .find(|e| e["kind"] == "needs_approval").cloned();
+            Ok(approval.is_some())
+        })?;
+        let request = approval.checked()?;
+        assert_eq!(request["amount"], GRIN.to_string());
+        // Processing an unrelated GlauxMail message must not redirect the Nostr reply.
+        chat(&mut a, &mut b, &to_b["key"], &to_a["key"], "during payment")?;
+        assert!(chain.posted()?.is_empty());
+        let draft = b.ok("paycore.receive.draft", json!({"slate":request["slate"]}))?;
+        let reply = b.ok("paycore.delivery.reply", json!({"id":request["id"],"slate":draft["slate"]}))?;
+        assert!(reply["sent"] == true || reply["stored"] == true);
+    }
+    wait_for("Nostr reply and signature", || Ok(!chain.posted()?.is_empty()))?;
+    let posted = chain.posted()?;
+    assert_eq!(posted.len(), 1);
+    chain.mine(13, block_of(posted.first().checked()?)?)?;
+    wait_for("Nostr payment in block", || {
+        Ok(b.spendable()? == GRIN.to_string()
+            && a.ok("paycore.send.status", json!({"op":send["op"]}))?["state"] == "confirmed")
+    })?;
+    chat(&mut b, &mut a, &to_a["key"], &to_b["key"], "I2P after payment")?;
+    assert_eq!(a.end()?.0, 0);
+    assert_eq!(b.end()?.0, 0);
+    Ok(())
 }
 
 #[test]
@@ -328,5 +452,30 @@ fn glaux_i2p_module_changes_pause_disable_and_restart() -> TestResult {
     )?;
     assert_eq!(ready(&mut host, &router)?, addr);
     assert_eq!(router.lock().checked()?.generated, 1);
+    let private = host.ok("host.connection", json!({
+        "action":"route_profile","route_profile":1,"confirmed":true,"expected_revision":after["revision"]
+    }))?;
+    assert_eq!(private["glaux_paused"], true);
+    for params in [
+        json!({"action":"glaux_resume","expected_revision":private["revision"]}),
+        json!({"action":"glaux_resume","confirmed":true,"expected_revision":after["revision"]}),
+    ] {
+        assert!(host.call("host.connection", params)?.is_err());
+        assert_eq!(host.ok("host.glaux.status", json!({}))?["enabled"], false);
+    }
+    let allowed = host.ok("host.connection", json!({
+        "action":"glaux_resume","confirmed":true,"expected_revision":private["revision"]
+    }))?;
+    assert_eq!(allowed["route_profile"], 0);
+    assert_eq!(allowed["glaux_paused"], false);
+    for key in ["way", "sync_over_tor", "nostr_direct", "board_forced_tor", "exchange_forced_tor"] {
+        assert_eq!(allowed[key], private[key], "{key}");
+    }
+    assert_eq!(ready(&mut host, &router)?, addr);
+    assert_eq!(host.end()?.0, 0);
+    let mut host = start()?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    assert_eq!(host.ok("host.connection", json!({}))?["glaux_paused"], false);
+    assert_eq!(ready(&mut host, &router)?, addr);
     Ok(())
 }

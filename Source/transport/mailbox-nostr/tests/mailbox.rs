@@ -212,12 +212,23 @@ fn real_hosts_exchange_chat_on_a_loopback_relay() -> TestResult {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires the compiled host integration test with the test-chain feature"]
 async fn funded_payments_confirm_through_two_hosts_directly_and_over_socks5() -> TestResult {
+    check_host_relays("funded_contact_uses_the_real_mailbox_and_confirms_both_wallets", 2).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires the compiled host integration test with the test-chain feature"]
+async fn nostr_with_glaux_contacts_directly_and_over_socks5() -> TestResult {
+    // Seven Nostr messages plus payment and reply. No GlauxMail traffic on the relay.
+    check_host_relays("glaux_i2p::real_nostr_after_glaux_exchange", 9).await
+}
+
+async fn check_host_relays(scenario: &str, expected_events: usize) -> TestResult {
     let test_bin = std::env::var_os("GRINSIGHT_AUDIT_HOST_TEST").checked()?;
     for proxied in [false, true] {
         let relay = Relay::start()?;
         let (proxy, connections, proxy_task) = loopback_socks5(&relay).await?;
         let mut test = std::process::Command::new(&test_bin);
-        test.args(["--exact", "funded_contact_uses_the_real_mailbox_and_confirms_both_wallets", "--ignored", "--nocapture"])
+        test.args(["--exact", scenario, "--ignored", "--nocapture"])
             .env("GRINSIGHT_AUDIT_MAILBOX", env!("CARGO_BIN_EXE_fly-mailbox"))
             .env("GRINSIGHT_AUDIT_RELAY", &relay.url)
             .env_remove("GRINSIGHT_AUDIT_SOCKS_PORT");
@@ -228,9 +239,9 @@ async fn funded_payments_confirm_through_two_hosts_directly_and_over_socks5() ->
         assert_eq!(connections.load(Ordering::SeqCst) > 0, proxied);
         let events = relay.stored()?;
         let distinct: std::collections::HashSet<_> = events.iter().map(|event| event.id).collect();
-        assert_eq!(distinct.len(), 2, "one payment request and one reply");
+        assert_eq!(distinct.len(), expected_events, "{scenario}");
         assert!(events.iter().all(|event| event.kind == nostr_sdk::Kind::GiftWrap && event.verify().is_ok()));
-        println!("SOCKS5={proxied}: two signed envelopes, one posted transaction, confirmed by both synthetic wallets");
+        println!("SOCKS5={proxied}: {expected_events} signed envelopes, one posted transaction, confirmed by both synthetic wallets");
         proxy_task.abort();
     }
     Ok(())

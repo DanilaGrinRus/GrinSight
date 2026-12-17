@@ -282,13 +282,15 @@ impl Route {
 
     /// An individual edit of another service preserves the pause inherited from
     /// AllTor. Only an explicit, separate choice can resume mail in Custom.
-    pub(crate) fn resume_glaux(mut self, revision: u64) -> Option<Self> {
-        if self.route_profile != RouteProfile::Custom || !self.glaux_paused() {
+    pub(crate) fn resume_glaux(self, revision: u64) -> Option<Self> {
+        if !self.glaux_paused() {
             return None;
         }
-        self.services.as_mut()?.glaux_paused = false;
-        self.revision = revision;
-        self.valid().then_some(self)
+        // Copy the active preset. Restoring an older custom profile could
+        // accidentally put other services back on their direct routes.
+        let mut next = self.individual(revision);
+        next.services.as_mut()?.glaux_paused = false;
+        next.valid().then_some(next)
     }
 
     fn current_routes(&self) -> CustomRoutes {
@@ -724,7 +726,12 @@ mod tests {
         let path = dir.path().join(FILE);
         let tor = Route::tor(Way::Tor, String::new(), 1, None).ok_or_else(|| io::Error::other("tor"))?;
         let all = tor.select_profile(RouteProfile::AllTor, 2, 8).ok_or_else(|| io::Error::other("all"))?;
-        assert!(all.clone().resume_glaux(3).is_none());
+        let mail = all.clone().resume_glaux(3).ok_or_else(|| io::Error::other("resume from all"))?;
+        assert_eq!(mail.route_profile, RouteProfile::Custom);
+        assert!(mail.sync_over_tor && !mail.nostr_direct());
+        assert!(mail.board_forced_tor() && mail.exchange_forced_tor());
+        assert!(!mail.glaux_paused());
+        assert!(mail.select_profile(RouteProfile::AllTor, 4, 9).is_some_and(|r| r.glaux_paused()));
         assert!(Route::pending(3).resume_glaux(4).is_none());
         let custom = all.with_module_route(3, true, true);
         assert!(custom.glaux_paused());
