@@ -11,8 +11,26 @@ $digest = [ordered]@{
     'x86_64-linux-android' = 'CD3B7ED413DBAE1A3ACCBFED264F4D9594A5D18282BD7BF98F49CACC248DB93B'
 }
 $inputDirectory = Join-Path $CacheDirectory $tag
-$root = (New-Item -ItemType Directory -Path $StageDirectory).FullName
-$stage = (New-Item -ItemType Directory -Path (Join-Path $root $tag)).FullName
+function Get-SkiaDirectory([string]$Path) {
+    $dir = [IO.Directory]::CreateDirectory($Path)
+    if ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected Skia link: $Path" }
+    return $dir.FullName
+}
+function Assert-SkiaArchive([string]$Path, [string]$Expected) {
+    $file = Get-Item -LiteralPath $Path -Force
+    if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Unexpected Skia file: $Path"
+    }
+    if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -cne $Expected) {
+        throw "Skia archive checksum mismatch: $Path"
+    }
+}
+# A new pair of pins gets a new URL. The short directory name is only a cache
+# key. Both the input and the copy used by Cargo must pass the full check.
+$parent = Get-SkiaDirectory $StageDirectory
+$pins = ($digest.Values | ForEach-Object { $_.Substring(0, 16) }) -join '-'
+$root = Get-SkiaDirectory (Join-Path $parent "$tag-$pins")
+$stage = Get-SkiaDirectory (Join-Path $root $tag)
 foreach ($triple in $digest.Keys) {
     $name = "skia-binaries-30669978c3f39a73e8a7-$triple-ganesh-gl-jpegd-jpege-pdf-vulkan.tar.gz"
     $inputFile = Join-Path $inputDirectory $name
@@ -20,9 +38,14 @@ foreach ($triple in $digest.Keys) {
         throw "Missing pinned Skia archive: $name"
     }
     $outputFile = Join-Path $stage $name
-    Copy-Item -LiteralPath $inputFile -Destination $outputFile
-    if ((Get-FileHash -LiteralPath $outputFile -Algorithm SHA256).Hash -cne $digest[$triple]) {
-        throw "Skia archive checksum mismatch: $name"
+    Assert-SkiaArchive $inputFile $digest[$triple]
+    if (!(Test-Path -LiteralPath $outputFile)) {
+        # Publish only a complete, verified file. Never overwrite a shared entry.
+        $tmp = Join-Path $stage ([guid]::NewGuid().ToString('N') + '.tmp')
+        [IO.File]::Copy($inputFile, $tmp, $false)
+        Assert-SkiaArchive $tmp $digest[$triple]
+        [IO.File]::Move($tmp, $outputFile)
     }
+    Assert-SkiaArchive $outputFile $digest[$triple]
 }
 return ('file://' + $root.Replace('\', '/') + '/{tag}/skia-binaries-{key}.tar.gz')
