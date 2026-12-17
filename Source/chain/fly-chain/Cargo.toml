@@ -41,6 +41,8 @@ gs11 = ["fly-chain-state/gs11"]
 m51-acceptance = []
 # Isolated acceptance runs only. Suppresses both built-in and user Grin APIs.
 lab-no-grin-api = []
+# Opt-in Testnet benchmark of seed resolution during replay and an early reserve survey.
+lab-hybrid-discovery = []
 # 0.5.2: the sampled proof of history (GSHP1, 8.3 MB) is no longer part of a
 # product build. The wallet's tip is gated by the ZeroRisk receipt; the start
 # from genesis is split by points/main.hints. From 0.4.6 to 0.5.1 the proof

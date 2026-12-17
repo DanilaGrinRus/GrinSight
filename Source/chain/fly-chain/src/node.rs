@@ -1258,10 +1258,18 @@ fn run_generation(
     node.gpu_point.advance(&node.chain, clock_ms() / 1000);
     node.refresh_waypoint();
     node.publish();
-    // What earlier runs left - the state, the blocks - is taken up before
-    // any node is looked for. Applying the blocks again can take a minute,
-    // and this thread does nothing else meanwhile: a node connected during
-    // that time would hear nothing from here and go away.
+    // Resolve only the normal automatic seeds in the experiment. Keep offline
+    // inspection offline and defer P2P handshakes until we can service them.
+    #[cfg(feature = "lab-hybrid-discovery")]
+    {
+        let live = automatic && net == Net::Test && !stop.load(Ordering::Relaxed);
+        #[cfg(test)]
+        let live = live && inspect.is_none();
+        if live {
+            node.discover(Instant::now());
+            node.accept.race_first_tip = node.accept.api_enabled();
+        }
+    }
     let now = Instant::now();
     node.tend_state(now);
     node.tend_blocks(now);

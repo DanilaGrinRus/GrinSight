@@ -531,7 +531,7 @@ impl Node {
             self.history.tip().filter(|tip| target.matches(tip.said))
                 .map_or(Witness::Waiting, |tip| Witness::Matched(tip.said))
         } else if round.phase(now) == "checking" {
-            Witness::Waiting
+            Witness::CheckingSince(round.started)
         } else {
             Witness::Insufficient
         }
@@ -604,6 +604,8 @@ impl Node {
         let Some(fields) = status.as_object_mut() else { return status };
         #[cfg(feature = "lab-no-grin-api")]
         { fields.insert("lab_marker".into(), json!("GS_LAB_NO_GRIN_API_V1")); }
+        #[cfg(feature = "lab-hybrid-discovery")]
+        { fields.insert("early_api_started".into(), json!(self.accept.early_api_started)); }
         fields.insert("api_enabled".into(), json!(self.accept.api_enabled()));
         fields.insert("tip_source".into(), json!(selected.map(|_| if self.accept.peer_selected { "p2p" } else { "api" })));
         fields.insert("time_source".into(), json!(self.accept.confirmed_time(now, super::clock_ms()).map(|_| self.accept.independent_source.unwrap_or("api"))));
