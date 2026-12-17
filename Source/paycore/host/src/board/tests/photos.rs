@@ -274,6 +274,33 @@ fn only_known_visible_photos_on_an_allowed_host_can_be_requested() -> TestResult
 }
 
 #[test]
+fn tor_listing_photo_and_direct_inbox_need_separate_confirmation() -> TestResult {
+    let (_home, mut board) = tor_board()?;
+    let (photo, _) = sample(PHOTO_HOSTS[0]);
+    let mut item = draft();
+    item.photos.push(photo.clone());
+    let sent = success(board.publish_draft(item, "en".into(), None, true, false))?;
+    let id = sent.get("id").and_then(Value::as_str).checked()?.to_owned();
+    board.queued = None;
+    board.activity = None;
+    board.active_config.as_mut().checked()?.route = Route::Direct;
+    let get = json!({"photo":photo});
+    assert!(board.queue_photo("photo_download", get.clone(), false).is_err());
+    assert!(board.next_photo().is_none());
+    let _ = ticket(board.queue_photo("photo_download", get, true))?;
+    let (_, request) = board.next_photo().checked()?;
+    assert!(matches!(request, Request::DownloadPhoto { direct_confirmed: true, .. }));
+    let now = Instant::now();
+    board.next_inbox = now;
+    assert!(board.next_inbox_job(now).is_none());
+    success(board.queue_edit("retry", id.clone(), true))?;
+    board.next_inbox = now;
+    let (_, request) = board.next_inbox_job(now).checked()?;
+    assert!(matches!(request, Request::NextIncoming { listing, .. } if listing == id));
+    Ok(())
+}
+
+#[test]
 fn changes_to_route_or_auto_download_invalidate_queued_work() -> TestResult {
     let (_home, mut board) = tor_board()?;
     let [host, _] = PHOTO_HOSTS;

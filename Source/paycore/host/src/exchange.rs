@@ -1833,6 +1833,24 @@ mod status_tests {
     use crate::checked::{Checked, TestResult};
 
     #[test]
+    fn route_pause_discards_the_in_flight_deposit_address_query() -> TestResult {
+        let (_home, places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+        let mut service = Service::new(&places, &secrets);
+        service.active_route = Some(Path::Direct);
+        service.signed_in = true;
+        service.work = Some(Work::DepositAddress);
+        service.address_lookup = Some(AddressLookup {
+            query: 7, asset: "USDT".into(), network: "polygon".into(),
+            started: Instant::now(), result: None,
+        });
+        service.pause();
+        assert!(service.address_lookup.is_none());
+        assert!(service.work.is_none());
+        assert!(!service.signed_in && service.active_route.is_none());
+        Ok(())
+    }
+
+    #[test]
     fn session_end_discards_reviews_but_preserves_submitted_work() -> TestResult {
         let endings: [fn(&mut Service); 3] = [Service::session_expired, Service::connection_lost, Service::pause];
         for end in endings {
