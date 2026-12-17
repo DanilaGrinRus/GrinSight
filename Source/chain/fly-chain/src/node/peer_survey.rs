@@ -29,6 +29,7 @@ const HISTORY: u64 = 4;
 // Leave room for newly mined headers in the first 32-header reply.
 const FALLBACK_HISTORY: u64 = 24;
 const RETRY: Duration = Duration::from_secs(30);
+const NO_ATTEMPT_RETRY: Duration = Duration::from_millis(250);
 const MIN_GAP: Duration = Duration::from_secs(10);
 const FRESH: Duration = Duration::from_secs(90);
 // Leave enough time for a complete 40-second Tor round before expiry.
@@ -360,6 +361,11 @@ impl Survey {
     }
 
     fn replace(&mut self, round: Round, now: Instant) {
+        // Only a started round consumes the network budget. Keep this
+        // deadline even if a different verified tip cancels the round.
+        if round.attempted > 0 {
+            self.next = round.started.checked_add(MIN_GAP);
+        }
         // An unanswered renewal can neither erase nor extend an unexpired
         // decision about this exact header. Never combine votes across rounds.
         self.previous_until = self.matched_until(now).filter(|_| {
@@ -427,7 +433,9 @@ impl Survey {
         if self.next.is_some_and(|t| now < t) {
             return false;
         }
-        self.next = now.checked_add(MIN_GAP);
+        // During startup the local target is often ready before the first
+        // eligible link. Rate-limit preparation without delaying that link.
+        self.next = now.checked_add(NO_ATTEMPT_RETRY);
         true
     }
 

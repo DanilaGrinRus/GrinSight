@@ -415,6 +415,28 @@ fn addresses_wait_for_a_free_worker_instead_of_being_dropped() -> Result<(), Box
 }
 
 #[test]
+fn empty_survey_retries_soon_but_a_real_attempt_keeps_the_network_gap() {
+    let now = Instant::now();
+    let mut survey = Survey::default();
+    let mut target = request().target;
+    assert!(survey.due(Some(&target), now, false));
+    // No eligible addresses and no on-wire request. Avoid a busy loop,
+    // but let the next connected peer participate within one second.
+    assert!(!survey.due(Some(&target), now, false));
+    let connected = now + Duration::from_millis(500);
+    assert!(survey.due(Some(&target), connected, false));
+    survey.replace(Round {
+        request: Arc::new(request()), pending: Vec::new(), jobs: Vec::new(),
+        attempted: 1, started: connected, until: connected + MIN_GAP,
+        result: Observations::default(),
+    }, connected);
+    target.tip.height += 1;
+    assert!(!survey.due(Some(&target), connected + Duration::from_secs(1), false));
+    assert!(survey.round.is_none());
+    assert!(survey.due(Some(&target), connected + MIN_GAP, false));
+}
+
+#[test]
 fn completed_rounds_count_once_and_discard_expired_or_replaced_work() {
     let now = Instant::now();
     let target = request().target;
