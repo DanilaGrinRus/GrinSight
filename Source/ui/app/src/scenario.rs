@@ -520,6 +520,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     // ---- O61, 0.5.1: a QR code as a picture where the owner chooses (here: a folder of the run)
     let exports = std::env::temp_dir().join(format!("grinsight-scenario-exports-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&exports);
+    #[cfg(not(target_os = "android"))]
     crate::export::use_folder(exports.clone());
     files.invoke_export("qr".into(), mine.as_str().into());
     let said = files.get_export_note().to_string();

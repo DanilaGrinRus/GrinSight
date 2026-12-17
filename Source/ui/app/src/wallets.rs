@@ -140,7 +140,13 @@ pub(crate) fn free(first: &Path) -> Option<u32> {
 
 fn first_vacant(first: &Path, allow_lock: bool) -> Option<u32> {
     (1..=MOST).find(|number| folder(first, *number).is_some_and(|dir| {
-        vacant(&dir, allow_lock) && (*number != 1 || !crate::app_layout::ProfileSearch::is_collection_anchor(&dir))
+        if !vacant(&dir, allow_lock) { return false; }
+        // Only desktop installations can collect profiles in a shared folder.
+        #[cfg(not(target_os = "android"))]
+        if *number == 1 && crate::app_layout::ProfileSearch::is_collection_anchor(&dir) {
+            return false;
+        }
+        true
     }))
 }
 

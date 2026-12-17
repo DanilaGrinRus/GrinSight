@@ -71,6 +71,7 @@ mod release_news;
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
 mod relay_preferences;
 mod sync;
+#[cfg(not(target_os = "android"))]
 #[path = "../../../paycore/host/src/app_layout.rs"]
 mod app_layout;
 mod tor;
@@ -1395,6 +1396,7 @@ pub struct Args {
     host_args: Vec<String>,
     installed_layout: bool,
     saved_wallet: bool,
+    #[cfg(not(target_os = "android"))]
     layout_notice: Option<app_layout::Notice>,
     layout_error: bool,
     profile_choice_error: bool,
@@ -1446,6 +1448,7 @@ const DEFAULT_RELAY: &str = "wss://relay.floonet.dev";
 
 /// The file the Windows installer puts next to the program. With it the
 /// wallet's data are not kept in the program's folder.
+#[cfg(not(target_os = "android"))]
 const INSTALLED_MARK: &str = "installed.txt";
 
 #[cfg(windows)]
@@ -1467,6 +1470,7 @@ fn stop_previous_helpers(base: &Path) {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn guard_args(args: &mut Args, roots: app_layout::GuardRoots) {
     args.host_args.push("--guard-dir".into());
     args.host_args.push(roots.primary.to_string_lossy().into_owned());
@@ -1478,6 +1482,7 @@ fn guard_args(args: &mut Args, roots: app_layout::GuardRoots) {
 
 /// Find the bundled programs and decide where the profile and guard live
 /// before reading any preferences or starting the wallet process.
+#[cfg(not(target_os = "android"))]
 fn portable(args: &mut Args) {
     if args.snapshot.is_some() || args.scenario.is_some() {
         return;
@@ -1643,6 +1648,7 @@ pub fn desktop_main() {
         std::process::exit(1);
     }
     let saved_wallet = args.saved_wallet || !args.host_args.iter().any(|arg| arg == "--profile");
+    #[cfg(not(target_os = "android"))]
     portable(&mut args);
     if let Some(path) = settings_path(&args) {
         let _ = FAILURE_FILE.set(path.with_file_name("grinsight-last-failure.txt"));
@@ -1733,6 +1739,7 @@ fn run_window(args: &Args) {
     app.global::<Device>().set_phone(cfg!(target_os = "android"));
     // 0.5.2A: on the desktop too, so the keys of the line always reach it
     let _back_focus = Some(keep_back_focus(&app));
+    #[cfg(not(target_os = "android"))]
     crate::sync::set_layout_notice(args.layout_notice);
     let network_settings = wire_settings(&app, settings_path(args));
     // 0.5.2B-ref: the first window is armed by the creation or the restoring of

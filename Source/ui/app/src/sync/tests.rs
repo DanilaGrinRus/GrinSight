@@ -189,6 +189,7 @@ fn checkpoint_origin_and_archived_damage_are_visible_without_promoting_trust() {
 
 /// O67: the distance from the starting point is read from the chain
 /// process's own words, and what is said about a new point goes by it.
+#[cfg(not(target_os = "android"))]
 #[test]
 fn an_occupied_storage_root_has_an_explicit_details_row() {
     let detail = layout_notice_row(Notice::Occupied);

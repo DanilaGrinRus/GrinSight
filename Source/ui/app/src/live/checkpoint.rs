@@ -8,6 +8,7 @@ pub(super) mod imports;
 pub(super) mod receipts;
 mod summary;
 pub(crate) use summary::{show_status, Summary};
+#[cfg(any(windows, test))]
 use summary::Kind;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -51,9 +52,12 @@ fn suggested_name(testnet: Option<bool>, height: Option<u64>) -> String {
 
 #[derive(Debug, PartialEq, Eq)]
 enum ExportOutcome {
+    #[cfg(any(windows, test))]
     Saved(u64, Kind),
     Cancelled,
+    #[cfg(any(windows, test))]
     DialogFailed,
+    #[cfg(any(windows, test))]
     ExistingFile,
     FolderUnavailable,
     HostUnavailable,
@@ -66,9 +70,12 @@ enum ExportOutcome {
 impl ExportOutcome {
     fn words(&self) -> String {
         match self {
+            #[cfg(any(windows, test))]
             Self::Saved(height,kind) => fill(tr("{} saved at block {}.", "«{}». Файл сохранён для блока {}."), &[kind.words(), &height.to_string()]),
             Self::Cancelled => tr("Save cancelled.", "Сохранение отменено.").into(),
+            #[cfg(any(windows, test))]
             Self::DialogFailed => dialog_error().into(),
+            #[cfg(any(windows, test))]
             Self::ExistingFile => tr("The file already exists. Choose a new name.", "Файл уже существует. Выберите новое имя.").into(),
             Self::FolderUnavailable => tr("Could not check the destination. Choose a writable folder.", "Не удалось проверить путь. Выберите папку, доступную для записи.").into(),
             Self::HostUnavailable => tr("Wallet service is unavailable.", "Служба кошелька недоступна.").into(),
@@ -82,6 +89,7 @@ impl ExportOutcome {
     }
 }
 
+#[cfg(any(windows, test))]
 fn dialog_error() -> &'static str {
     tr("The Windows file dialog could not open. Try again.",
         "Не удалось открыть окно выбора файла Windows. Попробуйте ещё раз.")
@@ -118,7 +126,10 @@ pub(super) fn clear_export_result(app: &App) {
 
 fn finish_export(app: &App, result: ExportOutcome) {
     app.set_checkpoint_file_action(0);
+    #[cfg(any(windows, test))]
     app.set_checkpoint_export_success(matches!(result, ExportOutcome::Saved(_, _)));
+    #[cfg(not(any(windows, test)))]
+    app.set_checkpoint_export_success(false);
     app.set_checkpoint_export_result(result.words().into());
 }
 
