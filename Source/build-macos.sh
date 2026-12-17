@@ -81,7 +81,8 @@ for t in "${targets[@]}"; do
   build board transport/board-nostr "$t" --bin fly-board
   if [[ "$with_exchange" == 1 ]]; then build exchange transport/exchange-orkoswap "$t" --bin fly-exchange; fi
   build onion onion "$t" --bin fly-onion
-  build ui ui/app "$t" --bin fly-ui
+  build ui ui/app "$t" --jobs 1 --bin fly-ui
+  python3 "$ROOT/ui/app/layout/stages/check.py" --dep-info "$CARGO_TARGET_DIR/$t/release/fly-ui.d"
 done
 
 rm -rf "$OUT" && mkdir -p "$OUT"

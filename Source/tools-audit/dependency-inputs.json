@@ -40,7 +40,7 @@
   "Source/transport/vendor/goblin-bc62dd68/Cargo.lock": "79c8fa6459a7ffe136bd82f7955fb8051e28bec090ef88dfcdf956960f7f8f8b",
   "Source/transport/vendor/nostr-relay-pool-0.44.3-privacy/Cargo.lock": "cba77a27bcd705bf9c29de323a99ff386d12bdb1e9709e47946c91bad36960c0",
   "Source/transport/vendor/nostr-sdk-0.44.1-privacy/Cargo.lock": "11fe58da5f5b0068e8422a94ba508ba17829e378d4693bc1831a54cf2e65f147",
-  "Source/ui/app/Cargo.lock": "c1347d46aba098f1095cb9d65e6a58b64c7bfb2dac3722caccd9bc3a0f1efc16",
+  "Source/ui/app/Cargo.lock": "2785f669bcab1cdfe251325a7b5346325fd96a9e9f2a0c1b46090ea4c4a4bacd",
   "Source/ui/host-link/Cargo.lock": "cc76903c684805ecbb018c1ad8b8b975e185144ff7e488adcb10d060f715476d",
   "Source/ui/safe-display/Cargo.lock": "f28f804e1b32421d18865532c0e69948c59925cee8d9e0b1f5bc4f605d932b94",
   "Source/update/Cargo.lock": "91a731538c1530558b9e7c7245d0271ab7d519a5814ba644d8482a5b9792efee",

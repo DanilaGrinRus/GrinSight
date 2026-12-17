@@ -143,8 +143,16 @@ chroot "$OLD" bash -c 'set -e; export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_D
   if [[ $4 == 1 ]]; then b transport/exchange-orkoswap --bin fly-exchange; fi
   b onion --bin fly-onion
   if [[ $1 == core ]]; then exit 0; fi
-  CARGO_TARGET_DIR="$2/target-ui" b ui/app --bin fly-ui' bash "$PHASE" "$CHROOT_WORK" "$host_features_csv" "$with_exchange"
+  CARGO_TARGET_DIR="$2/target-ui" b ui/app --jobs 1 --bin fly-ui' bash "$PHASE" "$CHROOT_WORK" "$host_features_csv" "$with_exchange"
 if [[ $PHASE == core ]]; then say "core phase complete"; exit 0; fi
+
+layout_check="$SRC/ui/app/layout/stages/check.py"
+layout_deps="$WORK/target-ui/release/fly-ui.d"
+if command -v python3 >/dev/null; then
+  python3 "$layout_check" --dep-info "$layout_deps"
+else
+  py.exe -3 "$(wslpath -w "$layout_check")" --dep-info "$(wslpath -w "$layout_deps")"
+fi
 
 say "scenario on Debian 10 (the oldest system)"
 chroot "$OLD" bash -c 'set -euo pipefail; T=$(mktemp -d); trap '\''rm -rf "$T"'\'' EXIT

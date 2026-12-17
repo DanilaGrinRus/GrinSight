@@ -1,0 +1,4 @@
+# Keep code generation for the large Slint crates from overlapping when
+# invoking Cargo from ui/app. Packaging also passes --jobs 1 explicitly.
+[build]
+jobs = 1

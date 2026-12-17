@@ -59,8 +59,14 @@ try {
             try {
                 $env:CARGO_TARGET_DIR = Join-Path $cargoRoot $job.target
                 $features = if ($job.features) { @('--features', ($job.features -join ',')) } else { @() }
-                & cargo build --offline --locked --release --target $windowsTarget --bin $job.bin @features
+                $ui = $job.bin -eq 'fly-ui'
+                $limit = if ($ui) { @('--jobs', '1') } else { @() }
+                & cargo build --offline --locked --release --target $windowsTarget --bin $job.bin @features @limit
                 if ($LASTEXITCODE -ne 0) { throw "Build failed: $($job.bin)" }
+                if ($ui) {
+                    & py -3 "$source\ui\app\layout\stages\check.py" --dep-info "$env:CARGO_TARGET_DIR\$windowsTarget\release\fly-ui.d"
+                    if ($LASTEXITCODE -ne 0) { throw 'Slint layout check failed.' }
+                }
             } finally { Pop-Location }
         }
     } finally {

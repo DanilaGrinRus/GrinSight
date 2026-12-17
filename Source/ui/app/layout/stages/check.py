@@ -5,6 +5,22 @@ from pathlib import Path
 import re
 
 
+def from_deps(path):
+    """Use the actual Cargo artifact, even if older build directories coexist.
+
+    A Linux build can live under a chroot. Only resolve the suffix relative
+    to the artifact's release/debug directory, never the recorded root.
+    """
+    deps = path.read_text(encoding="utf-8").replace("\\", "/")
+    files = re.findall(
+        r"/build/(fly-ui-base-[0-9a-f]+)/out/(base|panels|sheets|windows)\.rs(?=\s|$)", deps)
+    if len({folder for folder, _ in files}) != 1 or {
+        name for _, name in files
+    } != {"base", "panels", "sheets", "windows"}:
+        raise ValueError(f"Missing or mixed Slint stages in {path}")
+    return path.parent / "build" / files[0][0] / "out"
+
+
 def components(source):
     for match in re.finditer(rb"(?m)^ *mod (sc_\w+) \{", source):
         name = match[1]
@@ -54,5 +70,8 @@ def check(directory):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("out_dir", type=Path, help="fly-ui-base build output directory")
-    check(parser.parse_args().out_dir)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("out_dir", nargs="?", type=Path, help="fly-ui-base build output directory")
+    source.add_argument("--dep-info", type=Path, help="Cargo .d file for the final UI")
+    args = parser.parse_args()
+    check(from_deps(args.dep_info) if args.dep_info else args.out_dir)
