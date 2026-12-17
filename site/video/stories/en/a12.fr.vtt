@@ -1,0 +1,74 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.696
+Grin contre bitcoin.
+Qui envoie en premier ?
+
+2
+00:00:03.708 --> 00:00:07.238
+À moi tous les deux.
+Je suis presque honnête.
+
+3
+00:00:07.250 --> 00:00:11.363
+Un échange atomique, deux
+personnes, deux chaînes.
+
+4
+00:00:11.375 --> 00:00:16.280
+Un modèle. Il faut un logiciel
+compatible avec les deux actifs.
+
+5
+00:00:16.292 --> 00:00:18.155
+L'astuce ?
+
+6
+00:00:18.167 --> 00:00:23.030
+Fixer montants, frais,
+délais et remboursements.
+
+7
+00:00:23.042 --> 00:00:27.696
+Deux coffres. Alice bloque
+les bitcoins plus longtemps.
+
+8
+00:00:27.708 --> 00:00:32.238
+Bob vérifie conditions et confirmations,
+puis bloque Grin moins longtemps.
+
+9
+00:00:32.250 --> 00:00:35.780
+Comment Alice
+ouvre-t-elle le second ?
+
+10
+00:00:35.792 --> 00:00:40.446
+Ici, sa signature de retrait
+révèle le secret à Bob.
+
+11
+00:00:40.458 --> 00:00:44.071
+Bob obtient ainsi les
+bitcoins avant l'échéance.
+
+12
+00:00:44.083 --> 00:00:46.238
+Et si Alice rentre
+chez elle ?
+
+13
+00:00:46.250 --> 00:00:50.946
+Si personne ne retire, chacun peut
+demander le remboursement à son échéance.
+
+14
+00:00:50.958 --> 00:00:55.988
+Surveille les deux chaînes. Un
+remboursement peut exiger une transaction.
+
+15
+00:00:56.000 --> 00:00:57.905
+Encore au chômage !

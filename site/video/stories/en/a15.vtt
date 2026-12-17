@@ -1,0 +1,76 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.530
+A remote node replies instantly.
+Why check anything myself?
+
+2
+00:00:04.542 --> 00:00:07.530
+Your lunch is paid for.
+I asked you myself.
+
+3
+00:00:07.542 --> 00:00:10.571
+A fast answer still needs
+a reason to trust it.
+
+4
+00:00:10.583 --> 00:00:13.571
+What can a remote
+server actually learn?
+
+5
+00:00:13.583 --> 00:00:17.738
+A direct connection exposes your
+network address and request times.
+
+6
+00:00:17.750 --> 00:00:22.363
+Ask about a specific kernel and the
+operator learns you're interested in it.
+
+7
+00:00:22.375 --> 00:00:24.488
+Does that reveal
+my whole balance?
+
+8
+00:00:24.500 --> 00:00:28.155
+No. It depends on the queries.
+Hidden amounts stay hidden.
+
+9
+00:00:28.167 --> 00:00:31.155
+What if the register is
+showing yesterday's data?
+
+10
+00:00:31.167 --> 00:00:34.988
+You might miss a payment or see
+an outdated confirmation count.
+
+11
+00:00:35.000 --> 00:00:38.655
+GrinSight gets data from peers
+and checks it on your device.
+
+12
+00:00:38.667 --> 00:00:42.655
+Output discovery is local too.
+There's no need to send your keys.
+
+13
+00:00:42.667 --> 00:00:45.905
+Can a node change the
+recipient of a signed payment?
+
+14
+00:00:45.917 --> 00:00:50.571
+Node access alone doesn't give it
+that power. Delivery can be delayed.
+
+15
+00:00:50.583 --> 00:00:53.321
+In that case, your lunch
+is still in transit.

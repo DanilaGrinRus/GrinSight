@@ -1,0 +1,75 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.613
+My balance dropped and the
+chef says he got nothing!
+
+2
+00:00:03.625 --> 00:00:05.488
+I even checked
+under the till.
+
+3
+00:00:05.500 --> 00:00:09.196
+Check the network and block height.
+Has the wallet caught up?
+
+4
+00:00:09.208 --> 00:00:13.071
+Open the payment in your transaction
+list and check its status.
+
+5
+00:00:13.083 --> 00:00:16.321
+It says we're
+waiting for a reply.
+
+6
+00:00:16.333 --> 00:00:19.696
+Some coins are reserved.
+Has the recipient replied?
+
+7
+00:00:19.708 --> 00:00:22.446
+Yes. The message
+is in my drafts.
+
+8
+00:00:22.458 --> 00:00:26.405
+Return it to the sender. They still
+need to finalize the payment.
+
+9
+00:00:26.417 --> 00:00:28.280
+Can I cancel and pay again?
+
+10
+00:00:28.292 --> 00:00:33.030
+You can cancel an unsigned draft.
+First check that nothing was sent.
+
+11
+00:00:33.042 --> 00:00:36.821
+If you have a kernel ID, check
+for inclusion. Don't pay twice.
+
+12
+00:00:36.833 --> 00:00:39.696
+What if old coins are
+missing after recovery?
+
+13
+00:00:39.708 --> 00:00:43.446
+Check the selected account. Scan
+from the start of the chain.
+
+14
+00:00:43.458 --> 00:00:47.863
+Let the scan finish. Don't rush
+to delete your original data.
+
+15
+00:00:47.875 --> 00:00:50.905
+Found it! This time
+I actually hit Send.

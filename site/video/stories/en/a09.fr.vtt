@@ -1,0 +1,73 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.613
+Mon solde baisse mais
+le chef n'a rien !
+
+2
+00:00:03.625 --> 00:00:05.488
+J'ai même regardé
+sous la caisse.
+
+3
+00:00:05.500 --> 00:00:09.196
+Vérifie réseau et hauteur.
+La synchro est finie ?
+
+4
+00:00:09.208 --> 00:00:13.071
+Ouvre le paiement dans la
+liste et lis son état.
+
+5
+00:00:13.083 --> 00:00:16.321
+En attente de réponse.
+
+6
+00:00:16.333 --> 00:00:19.696
+Une partie est réservée.
+Il a répondu ?
+
+7
+00:00:19.708 --> 00:00:22.446
+Oui, dans les brouillons.
+
+8
+00:00:22.458 --> 00:00:26.405
+Renvoie la réponse.
+L'expéditeur doit finaliser.
+
+9
+00:00:26.417 --> 00:00:28.280
+Annuler et repayer ?
+
+10
+00:00:28.292 --> 00:00:33.030
+Annule un brouillon non signé après
+avoir vérifié qu'il n'est pas parti.
+
+11
+00:00:33.042 --> 00:00:36.821
+Vérifie l'inclusion avec l'ID
+du noyau. Ne repaie pas.
+
+12
+00:00:36.833 --> 00:00:39.696
+Des pièces manquent
+après restauration ?
+
+13
+00:00:39.708 --> 00:00:43.446
+Vérifie le compte et
+scanne depuis le début.
+
+14
+00:00:43.458 --> 00:00:47.863
+Attends la fin, garde
+les données d'origine.
+
+15
+00:00:47.875 --> 00:00:50.905
+Trouvé ! Cette fois j'ai
+appuyé sur Envoyer.

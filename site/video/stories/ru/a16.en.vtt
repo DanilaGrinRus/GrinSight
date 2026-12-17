@@ -1,0 +1,76 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.030
+Amounts are hidden. How does the
+wallet know which coins are mine?
+
+2
+00:00:04.042 --> 00:00:06.613
+I can tell my dumplings
+by their shape.
+
+3
+00:00:06.625 --> 00:00:11.321
+The network holds outputs. Think
+of each as a sealed envelope.
+
+4
+00:00:11.333 --> 00:00:16.238
+An envelope has a mathematical
+commitment. It hides the amount.
+
+5
+00:00:16.250 --> 00:00:20.488
+I'll put negative
+one million in mine!
+
+6
+00:00:20.500 --> 00:00:26.446
+A range proof lets others check
+that the amount is within bounds.
+
+7
+00:00:26.458 --> 00:00:31.196
+The output creator can embed
+recovery data in the proof.
+
+8
+00:00:31.208 --> 00:00:33.863
+When I receive a payment,
+do I create my own output?
+
+9
+00:00:33.875 --> 00:00:39.571
+Yes. Your wallet uses its keys so
+it can recognize that output later.
+
+10
+00:00:39.583 --> 00:00:43.821
+During a scan it tries to recover
+the data and checks the commitment.
+
+11
+00:00:43.833 --> 00:00:47.238
+Why can't we just add up
+every amount we find?
+
+12
+00:00:47.250 --> 00:00:52.071
+Some outputs have been spent.
+Count only those that remain.
+
+13
+00:00:52.083 --> 00:00:55.988
+And some of that balance may be
+temporarily unavailable to spend.
+
+14
+00:00:56.000 --> 00:00:59.363
+Like change that's
+waiting for confirmation?
+
+15
+00:00:59.375 --> 00:01:03.155
+Or a dumpling that's
+already in your mouth.

@@ -1,0 +1,75 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.738
+You owe me three Grin. Why
+did you send half a payment?
+
+2
+00:00:03.750 --> 00:00:05.613
+I hit Send!
+
+3
+00:00:05.625 --> 00:00:09.571
+You're building one transaction
+together. Let's see what's ready.
+
+4
+00:00:09.583 --> 00:00:14.655
+The wallet has one output worth
+ten coins. It gets spent in full.
+
+5
+00:00:14.667 --> 00:00:18.363
+Three for the chef. Where
+did the other seven go?
+
+6
+00:00:18.375 --> 00:00:22.780
+The wallet makes change minus the
+fee. You get a new output back.
+
+7
+00:00:22.792 --> 00:00:26.655
+The sender prepares a proposal
+and passes it to the recipient.
+
+8
+00:00:26.667 --> 00:00:31.780
+I check the amount. My wallet adds
+my output and a partial signature.
+
+9
+00:00:31.792 --> 00:00:37.446
+The reply goes back. The sender's wallet
+finishes signing and broadcasts the transaction.
+
+10
+00:00:37.458 --> 00:00:41.071
+Do we both have to stare at
+the screen at the same time?
+
+11
+00:00:41.083 --> 00:00:44.863
+No. Exchange the messages
+as text and reply later.
+
+12
+00:00:44.875 --> 00:00:49.946
+That format is called Slatepack. The
+message alone doesn't prove payment.
+
+13
+00:00:49.958 --> 00:00:55.613
+The kernel carries the combined signature.
+Nodes check it and the transaction balance.
+
+14
+00:00:55.625 --> 00:00:59.946
+My output is in a confirmed
+block. Lunch is yours.
+
+15
+00:00:59.958 --> 00:01:02.196
+Could I get my
+change to go, too?

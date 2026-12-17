@@ -1,0 +1,75 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.738
+Drei Grin. Warum nur
+eine halbe Zahlung?
+
+2
+00:00:03.750 --> 00:00:05.613
+Ich habe auf Senden gedrückt!
+
+3
+00:00:05.625 --> 00:00:09.571
+Ihr baut gemeinsam eine
+Transaktion. Sehen wir nach.
+
+4
+00:00:09.583 --> 00:00:14.655
+Ein Ausgang mit zehn Münzen
+wird ganz verbraucht.
+
+5
+00:00:14.667 --> 00:00:18.363
+Drei für den Koch.
+Wo sind die übrigen sieben?
+
+6
+00:00:18.375 --> 00:00:22.780
+Wechselgeld abzüglich Gebühren
+kommt als neuer Ausgang zurück.
+
+7
+00:00:22.792 --> 00:00:26.655
+Der Sender bereitet seinen Teil
+vor und schickt das Angebot.
+
+8
+00:00:26.667 --> 00:00:31.780
+Ich prüfe den Betrag und ergänze
+Ausgang und Teilsignatur.
+
+9
+00:00:31.792 --> 00:00:37.446
+Mit der Antwort schließt der
+Sender die Signatur ab und sendet.
+
+10
+00:00:37.458 --> 00:00:41.071
+Müssen beide gleichzeitig
+online sein?
+
+11
+00:00:41.083 --> 00:00:44.863
+Nein. Text schicken und
+später antworten geht auch.
+
+12
+00:00:44.875 --> 00:00:49.946
+Eine Slatepack-Nachricht allein
+bestätigt noch keine Zahlung.
+
+13
+00:00:49.958 --> 00:00:55.613
+Knoten prüfen die gemeinsame
+Signatur im Kernel und die Bilanz.
+
+14
+00:00:55.625 --> 00:00:59.946
+Mein Ausgang ist im bestätigten
+Block. Guten Appetit!
+
+15
+00:00:59.958 --> 00:01:02.196
+Das Wechselgeld
+bitte zum Mitnehmen!

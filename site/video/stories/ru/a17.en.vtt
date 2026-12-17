@@ -1,0 +1,75 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.363
+I had one confirmation. Now it's
+zero. Where did the block go?
+
+2
+00:00:04.375 --> 00:00:08.405
+Two miners found different
+blocks at almost the same time.
+
+3
+00:00:08.417 --> 00:00:10.821
+Like two chefs
+working on one order?
+
+4
+00:00:10.833 --> 00:00:16.030
+Right. Some nodes saw one block
+first. Others saw the other one.
+
+5
+00:00:16.042 --> 00:00:18.988
+Now there are two
+endings to the story.
+
+6
+00:00:19.000 --> 00:00:23.238
+They share an ancestor. The
+chain split after that point.
+
+7
+00:00:23.250 --> 00:00:27.488
+Of the valid branches, the one
+with more cumulative work wins.
+
+8
+00:00:27.500 --> 00:00:29.363
+So we just count blocks?
+
+9
+00:00:29.375 --> 00:00:34.238
+Difficulty can vary.
+That's why we compare work.
+
+10
+00:00:34.250 --> 00:00:39.155
+On a switch the wallet rolls back the
+old tip and applies the new branch.
+
+11
+00:00:39.167 --> 00:00:41.196
+But my payment was
+on the old branch!
+
+12
+00:00:41.208 --> 00:00:46.780
+It may enter a later block.
+Check the kernel status first.
+
+13
+00:00:46.792 --> 00:00:50.821
+Don't pay again until
+you know what happened.
+
+14
+00:00:50.833 --> 00:00:54.530
+Is that why you wait for more
+confirmations on a big order?
+
+15
+00:00:54.542 --> 00:00:57.280
+Especially when they ordered
+the whole restaurant.

@@ -1,0 +1,517 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.196
+Master, all I did
+was pay for noodles!
+
+2
+00:00:03.208 --> 00:00:05.696
+And then you ordered
+three more bowls.
+
+3
+00:00:05.708 --> 00:00:07.196
+How does he know?!
+
+4
+00:00:07.208 --> 00:00:09.863
+Let's see what Bitcoin
+actually tells us.
+
+5
+00:00:09.875 --> 00:00:11.946
+Your name isn't on
+the blockchain.
+
+6
+00:00:11.958 --> 00:00:16.405
+But the amounts are public. So
+are the links between payments.
+
+7
+00:00:16.417 --> 00:00:18.613
+Once you know who
+owns an address…
+
+8
+00:00:18.625 --> 00:00:22.280
+You might learn a lot more about
+their money than they'd like.
+
+9
+00:00:22.292 --> 00:00:25.071
+Here's another reason
+privacy matters.
+
+10
+00:00:25.083 --> 00:00:29.363
+Imagine the chef looking into the
+history of every coin you hand him.
+
+11
+00:00:29.375 --> 00:00:33.613
+I won't take that one! It was at the
+noodle shop next door yesterday!
+
+12
+00:00:33.625 --> 00:00:36.530
+One Grin should be as
+good as any other.
+
+13
+00:00:36.542 --> 00:00:39.780
+Also, I'm the guy who
+sold you the noodles.
+
+14
+00:00:39.792 --> 00:00:43.488
+Can you check a payment without
+peeking into somebody's wallet?
+
+15
+00:00:43.500 --> 00:00:46.238
+That's where the
+story of Grin begins.
+
+16
+00:00:46.250 --> 00:00:48.780
+August first, twenty sixteen.
+
+17
+00:00:48.792 --> 00:00:52.113
+A stranger walks into a
+Bitcoin developers' chat room.
+
+18
+00:00:52.125 --> 00:00:55.530
+Drops a link to a text
+file. Then leaves.
+
+19
+00:00:55.542 --> 00:00:58.405
+Wait! Where's the pitch
+deck? The roadmap?!
+
+20
+00:00:58.417 --> 00:01:01.155
+He even named the
+protocol after a spell.
+
+21
+00:01:01.167 --> 00:01:04.488
+Mimblewimble. The one that
+ties your tongue in knots.
+
+22
+00:01:04.500 --> 00:01:07.488
+The author signed it with
+Tom Riddle's French name.
+
+23
+00:01:07.500 --> 00:01:08.988
+So who was it?
+
+24
+00:01:09.000 --> 00:01:11.196
+We still don't know for sure.
+
+25
+00:01:11.208 --> 00:01:14.738
+In October, Andrew Poelstra
+published a follow-up paper.
+
+26
+00:01:14.750 --> 00:01:18.738
+Ten days later, another developer
+shared the first Grin code.
+
+27
+00:01:18.750 --> 00:01:21.363
+His alias? Ignotus Peverell.
+
+28
+00:01:21.375 --> 00:01:25.280
+So the author used a fake
+name. The coder did too.
+
+29
+00:01:25.292 --> 00:01:27.613
+Did anyone actually
+see anything?!
+
+30
+00:01:27.625 --> 00:01:30.071
+The code. Anyone
+could read it.
+
+31
+00:01:30.083 --> 00:01:32.405
+Other developers joined in.
+
+32
+00:01:32.417 --> 00:01:36.530
+In July twenty eighteen, they
+launched their third test network.
+
+33
+00:01:36.542 --> 00:01:39.113
+They figured that
+would be the last one.
+
+34
+00:01:39.125 --> 00:01:41.738
+So what did they
+call the next one?
+
+35
+00:01:41.750 --> 00:01:43.738
+Testnet Four.
+
+36
+00:01:43.750 --> 00:01:47.405
+In December they rehearsed the
+launch on a new test network.
+
+37
+00:01:47.417 --> 00:01:50.696
+On January fifteenth,
+twenty nineteen…
+
+38
+00:01:50.708 --> 00:01:54.196
+The first block was mined
+on Grin's main network.
+
+39
+00:01:54.208 --> 00:01:56.488
+How many coins did
+the founders keep?
+
+40
+00:01:56.500 --> 00:02:00.613
+Up front? Zero. Nobody
+mined coins before launch.
+
+41
+00:02:00.625 --> 00:02:05.571
+No presale. No mandatory cut of
+the mining reward for the team.
+
+42
+00:02:05.583 --> 00:02:09.405
+Okay, Master. How do you check
+my bill if the amount is hidden?
+
+43
+00:02:09.417 --> 00:02:11.321
+Let's look at the
+numbers first.
+
+44
+00:02:11.333 --> 00:02:15.655
+You've got ten coins. Three
+for noodles. Six in change.
+
+45
+00:02:15.667 --> 00:02:17.321
+And one for delivery!
+
+46
+00:02:17.333 --> 00:02:20.696
+That's the fee. You
+never left the counter.
+
+47
+00:02:20.708 --> 00:02:23.780
+Now hide the numbers.
+Keep the equation.
+
+48
+00:02:23.792 --> 00:02:27.238
+The wallet uses a random
+number to mask each amount.
+
+49
+00:02:27.250 --> 00:02:29.613
+Think of it as a
+cryptographic seal.
+
+50
+00:02:29.625 --> 00:02:32.071
+You can add and
+subtract those seals.
+
+51
+00:02:32.083 --> 00:02:37.530
+A node can check that it all balances,
+fee included, without seeing the amounts.
+
+52
+00:02:37.542 --> 00:02:42.488
+What if I give myself a hundred coins
+and take negative ninety-one in change?
+
+53
+00:02:42.500 --> 00:02:45.946
+It balances! That's why
+we need a second check.
+
+54
+00:02:45.958 --> 00:02:50.696
+Each new output needs proof that its
+value falls within the allowed range.
+
+55
+00:02:50.708 --> 00:02:55.196
+No negative numbers. And the
+exact amount stays private.
+
+56
+00:02:55.208 --> 00:02:58.988
+Now you pay the chef. He turns
+around and pays the miller.
+
+57
+00:02:59.000 --> 00:03:02.238
+Say both payments land
+in the same block.
+
+58
+00:03:02.250 --> 00:03:05.905
+An output of the first payment
+becomes an input to the second.
+
+59
+00:03:05.917 --> 00:03:09.280
+It's on both sides.
+We can cancel it out!
+
+60
+00:03:09.292 --> 00:03:12.030
+Exactly. That's
+called cut-through.
+
+61
+00:03:12.042 --> 00:03:14.696
+The two lists become one.
+
+62
+00:03:14.708 --> 00:03:19.071
+The signed kernels stay.
+The matching pair disappears.
+
+63
+00:03:19.083 --> 00:03:21.488
+How many old receipts
+do we have to keep?
+
+64
+00:03:21.500 --> 00:03:26.363
+Spent outputs can be pruned. That
+leaves less data for a node to store.
+
+65
+00:03:26.375 --> 00:03:30.363
+There's a trade-off. Grin doesn't
+have Bitcoin's scripting language.
+
+66
+00:03:30.375 --> 00:03:33.863
+Some payment conditions have
+to be expressed differently.
+
+67
+00:03:33.875 --> 00:03:35.946
+Where did our addresses go?
+
+68
+00:03:35.958 --> 00:03:39.905
+They were never in the block. The
+wallets use them to get in touch.
+
+69
+00:03:39.917 --> 00:03:44.071
+The wallets build the payment
+together. Each signs its part.
+
+70
+00:03:44.083 --> 00:03:45.863
+What if the chef's asleep?
+
+71
+00:03:45.875 --> 00:03:48.905
+Leave him a message. He can
+reply when he wakes up.
+
+72
+00:03:48.917 --> 00:03:50.446
+I can hear you.
+
+73
+00:03:50.458 --> 00:03:52.946
+So now I'm completely
+untraceable?
+
+74
+00:03:52.958 --> 00:03:57.280
+Easy there. Someone may have seen the
+payments before they were combined.
+
+75
+00:03:57.292 --> 00:03:59.488
+And the chef still
+remembers you.
+
+76
+00:03:59.500 --> 00:04:02.238
+Three extra bowls.
+Hold the onions!
+
+77
+00:04:02.250 --> 00:04:05.405
+If the founder left,
+what keeps it all running?
+
+78
+00:04:05.417 --> 00:04:07.363
+The people who stayed.
+
+79
+00:04:07.375 --> 00:04:11.113
+Miners search a huge graph for
+a loop of forty-two edges.
+
+80
+00:04:11.125 --> 00:04:13.655
+Hard to find. Easy to check.
+
+81
+00:04:13.667 --> 00:04:18.238
+Nodes check every block themselves.
+Break the rules? Block rejected.
+
+82
+00:04:18.250 --> 00:04:23.988
+Miners earn sixty new coins per block. A
+block comes along roughly once a minute.
+
+83
+00:04:24.000 --> 00:04:27.905
+Bitcoin cuts the block subsidy
+in half. How about Grin?
+
+84
+00:04:27.917 --> 00:04:31.655
+Grin keeps it steady. One
+Grin a second, on average.
+
+85
+00:04:31.667 --> 00:04:35.030
+Each year adds roughly
+the same number of coins.
+
+86
+00:04:35.042 --> 00:04:38.821
+Over time, those new coins make
+up a smaller share of the total.
+
+87
+00:04:38.833 --> 00:04:43.280
+Miners keep getting a subsidy.
+And there's no cap on the supply.
+
+88
+00:04:43.292 --> 00:04:45.780
+Got it. So who pays
+the developers?
+
+89
+00:04:45.792 --> 00:04:49.988
+Some people volunteer. Donations
+pay for some of the work.
+
+90
+00:04:50.000 --> 00:04:55.071
+In November twenty nineteen, the
+fund received an anonymous donation.
+
+91
+00:04:55.083 --> 00:04:57.280
+Fifty bitcoin.
+
+92
+00:04:57.292 --> 00:04:59.571
+Bitcoin helped build Grin?!
+
+93
+00:04:59.583 --> 00:05:02.196
+What, did you think
+we were at war?
+
+94
+00:05:02.208 --> 00:05:05.446
+The developer behind the
+first version went quiet.
+
+95
+00:05:05.458 --> 00:05:10.571
+The community kept going. Four
+planned hard forks in two years.
+
+96
+00:05:10.583 --> 00:05:12.905
+What are they working on now?
+
+97
+00:05:12.917 --> 00:05:18.405
+For one thing, nodes can now download
+the network state, piece by piece.
+
+98
+00:05:18.417 --> 00:05:20.613
+Each piece can be
+checked on its own.
+
+99
+00:05:20.625 --> 00:05:23.571
+But everyone on the
+forum says Grin's dead!
+
+100
+00:05:23.583 --> 00:05:27.780
+Well, the node software got an
+update in March twenty twenty-six.
+
+101
+00:05:27.792 --> 00:05:31.321
+Another one?! Has anyone
+told Grin it's dead?
+
+102
+00:05:31.333 --> 00:05:34.405
+And all that, just to pay
+for a bowl of noodles…
+
+103
+00:05:34.417 --> 00:05:37.446
+Without telling the world
+how much you have left.
+
+104
+00:05:37.458 --> 00:05:39.738
+Master, did you
+pay for your bowl?
+
+105
+00:05:39.750 --> 00:05:41.738
+That's confidential.
+
+106
+00:05:41.750 --> 00:05:43.530
+I can see you didn't!
+
+107
+00:05:43.542 --> 00:05:46.196
+Two more bowls, please.
+Hold the onions!

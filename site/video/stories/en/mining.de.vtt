@@ -1,0 +1,246 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:05.155
+Meister, ich schürfe schon eine ganze
+Minute! Wo sind meine 60 Grin?!
+
+2
+00:00:05.167 --> 00:00:07.196
+Wo ist meine Steckdose?!
+
+3
+00:00:07.208 --> 00:00:11.696
+Ein Block pro Minute. Im
+Schnitt. Im ganzen Netzwerk.
+
+4
+00:00:11.708 --> 00:00:15.363
+Und wofür zahle ich
+dann den Strom?
+
+5
+00:00:15.375 --> 00:00:18.821
+Deine Zahlung fürs Mittagessen
+wartet auf Bestätigung.
+
+6
+00:00:18.833 --> 00:00:22.155
+Ein Knoten bündelt Zahlungen
+zu einem Blockkandidaten.
+
+7
+00:00:22.167 --> 00:00:25.405
+Dazu kommen die Belohnung und ein
+Verweis auf den vorigen Block.
+
+8
+00:00:25.417 --> 00:00:27.446
+Fehlt nur noch der Stempel?
+
+9
+00:00:27.458 --> 00:00:31.988
+Stemple ruhig. Deine Arbeit
+musst du trotzdem nachweisen.
+
+10
+00:00:32.000 --> 00:00:34.613
+Stell dir zwei Wände
+voller Haken vor.
+
+11
+00:00:34.625 --> 00:00:37.946
+Dazwischen sind Milliarden
+Fäden gespannt.
+
+12
+00:00:37.958 --> 00:00:41.571
+Ich wusste es! Schon wieder
+sind alle meine Nudeln weg!
+
+13
+00:00:41.583 --> 00:00:44.988
+Such einen geschlossenen
+Kreis aus genau 42 Fäden.
+
+14
+00:00:45.000 --> 00:00:47.821
+Kann ich die Enden
+nicht verknoten?
+
+15
+00:00:47.833 --> 00:00:50.321
+Nein. Jeder Faden
+hat eine Nummer.
+
+16
+00:00:50.333 --> 00:00:54.363
+Nummer und Blockheader
+bestimmen die beiden Endpunkte.
+
+17
+00:00:54.375 --> 00:00:58.363
+Ändere eine Zahl im Header und
+das ganze Netz sieht anders aus.
+
+18
+00:00:58.375 --> 00:01:01.155
+Die soll ich alle
+einzeln prüfen?!
+
+19
+00:01:01.167 --> 00:01:04.238
+Siehst du die Sackgasse?
+Die passt in keinen Kreis.
+
+20
+00:01:04.250 --> 00:01:07.780
+Schneid sie ab. Schau,
+die nächste Sackgasse.
+
+21
+00:01:07.792 --> 00:01:11.446
+Nach ein paar Runden sind
+die meisten Fäden weg.
+
+22
+00:01:11.458 --> 00:01:14.780
+Dafür liest und schreibt man ständig
+große Datenmengen im Speicher.
+
+23
+00:01:14.792 --> 00:01:19.321
+Gefunden! 42! Chef,
+deck den Tisch!
+
+24
+00:01:19.333 --> 00:01:22.946
+Klar. Er kriegt den Teller.
+Ich die Stromrechnung.
+
+25
+00:01:22.958 --> 00:01:27.196
+Moment. Der Kreis stimmt, aber
+die Schwierigkeit reicht nicht.
+
+26
+00:01:27.208 --> 00:01:29.780
+Noch schwieriger?!
+
+27
+00:01:29.792 --> 00:01:33.030
+Der Miner sortiert die Kantennummern
+und berechnet den Hash der Liste.
+
+28
+00:01:33.042 --> 00:01:37.155
+Hash und Graphgröße ergeben
+die Schwierigkeit der Lösung.
+
+29
+00:01:37.167 --> 00:01:39.863
+Unter der Netzwerkschwelle?
+Weitersuchen.
+
+30
+00:01:39.875 --> 00:01:42.696
+Und wenn es morgen doppelt
+so viele Miner gibt?
+
+31
+00:01:42.708 --> 00:01:46.738
+Kommen Blöcke schneller, erhöht
+das Netz die Schwierigkeit.
+
+32
+00:01:46.750 --> 00:01:49.863
+So bleibt es im Schnitt bei
+etwa einer Minute pro Block.
+
+33
+00:01:49.875 --> 00:01:53.571
+Geschafft! Schicke ich
+jetzt das ganze Netz?
+
+34
+00:01:53.583 --> 00:01:56.780
+Spar dir den Traffic. Der
+Header ist schon im Block.
+
+35
+00:01:56.792 --> 00:02:00.405
+Für den Kreis selbst
+reichen 42 Nummern.
+
+36
+00:02:00.417 --> 00:02:05.363
+Die Knoten prüfen Kreis, Schwierigkeit
+und den ganzen Block selbst.
+
+37
+00:02:05.375 --> 00:02:07.821
+Und wenn ich mir einen
+Grin extra eintrage?
+
+38
+00:02:07.833 --> 00:02:09.446
+Mir auch einen!
+
+39
+00:02:09.458 --> 00:02:11.780
+Dann wird euer
+Block abgelehnt.
+
+40
+00:02:11.792 --> 00:02:15.613
+Ein Block in der Hauptkette bringt
+60 neue Münzen plus Gebühren.
+
+41
+00:02:15.625 --> 00:02:21.405
+Nach 1.440 Blöcken ist die
+Belohnung verfügbar. Etwa ein Tag.
+
+42
+00:02:21.417 --> 00:02:24.196
+Und wenn ich allein
+nie einen Block finde?
+
+43
+00:02:24.208 --> 00:02:26.905
+Du kannst mit anderen
+Minern einen Pool bilden.
+
+44
+00:02:26.917 --> 00:02:31.363
+Ein Pool akzeptiert auch leichtere
+Lösungen. Die heißen Shares.
+
+45
+00:02:31.375 --> 00:02:37.405
+Daran schätzt der Pool deinen Beitrag
+ab. Er zahlt nach eigenen Regeln.
+
+46
+00:02:37.417 --> 00:02:40.780
+Ich hab doch schon 42 Shares!
+
+47
+00:02:40.792 --> 00:02:43.071
+Und kein einziges
+Mittagessen bezahlt.
+
+48
+00:02:43.083 --> 00:02:45.280
+Ich hab da einen
+Job für dich.
+
+49
+00:02:45.292 --> 00:02:47.571
+Wie viel gibt’s
+hier pro Block?
+
+50
+00:02:47.583 --> 00:02:51.321
+Pro Block? Hier zahlen
+wir pro sauberem Teller!

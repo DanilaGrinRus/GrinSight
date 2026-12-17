@@ -1,0 +1,244 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.280
+Master! I've been mining for a whole
+minute! Where's my sixty Grin?!
+
+2
+00:00:04.292 --> 00:00:07.113
+Where's my power outlet?!
+
+3
+00:00:07.125 --> 00:00:11.738
+One block a minute. On average.
+For the entire network.
+
+4
+00:00:11.750 --> 00:00:15.446
+So what am I paying for,
+besides a light show?
+
+5
+00:00:15.458 --> 00:00:19.363
+Here's your lunch payment.
+It's waiting for confirmation.
+
+6
+00:00:19.375 --> 00:00:22.696
+A node puts payments together
+into a candidate block.
+
+7
+00:00:22.708 --> 00:00:26.155
+It adds the reward and a
+link to the previous block.
+
+8
+00:00:26.167 --> 00:00:28.571
+So all I need is a stamp?
+
+9
+00:00:28.583 --> 00:00:32.780
+Stamp it all you want. You still
+have to prove you did the work.
+
+10
+00:00:32.792 --> 00:00:35.446
+Picture two walls
+covered in hooks.
+
+11
+00:00:35.458 --> 00:00:38.613
+Billions of threads stretch
+from one wall to the other.
+
+12
+00:00:38.625 --> 00:00:42.280
+I knew it! Somebody took
+all my noodles again!
+
+13
+00:00:42.292 --> 00:00:46.113
+Find a closed loop of
+exactly forty-two threads.
+
+14
+00:00:46.125 --> 00:00:48.488
+Can't I just tie
+the ends together?
+
+15
+00:00:48.500 --> 00:00:51.405
+No. Every thread
+has a number.
+
+16
+00:00:51.417 --> 00:00:55.530
+That number and the block header
+determine where both ends go.
+
+17
+00:00:55.542 --> 00:01:01.030
+Change one number in the header,
+and you get a whole new web.
+
+18
+00:01:01.042 --> 00:01:04.321
+You expect me to go
+through these one by one?!
+
+19
+00:01:04.333 --> 00:01:08.321
+See that dead end?
+It can't be part of a loop.
+
+20
+00:01:08.333 --> 00:01:12.238
+Trim it off. Look,
+another dead end.
+
+21
+00:01:12.250 --> 00:01:16.238
+A few rounds of trimming can
+clear away most of the threads.
+
+22
+00:01:16.250 --> 00:01:20.821
+That means reading and writing
+a lot of data in memory.
+
+23
+00:01:20.833 --> 00:01:24.196
+Got it! Forty-two!
+Chef, set the table!
+
+24
+00:01:24.208 --> 00:01:28.488
+Sure. He gets a plate.
+I get the power bill.
+
+25
+00:01:28.500 --> 00:01:32.946
+Hold on. The loop is valid.
+But the difficulty is too low.
+
+26
+00:01:32.958 --> 00:01:34.696
+How much harder can it get?!
+
+27
+00:01:34.708 --> 00:01:38.530
+The miner sorts the edge
+numbers and hashes the list.
+
+28
+00:01:38.542 --> 00:01:42.655
+The hash and the graph size tell us
+the difficulty of that solution.
+
+29
+00:01:42.667 --> 00:01:46.030
+Below the network
+threshold? Keep looking.
+
+30
+00:01:46.042 --> 00:01:49.196
+What if twice as many
+miners show up tomorrow?
+
+31
+00:01:49.208 --> 00:01:53.321
+If blocks start coming faster,
+the network raises the difficulty.
+
+32
+00:01:53.333 --> 00:01:56.780
+That keeps the average close
+to a minute per block.
+
+33
+00:01:56.792 --> 00:02:00.780
+Yes! This one made it!
+Do I send the whole web?
+
+34
+00:02:00.792 --> 00:02:04.571
+Save your bandwidth. The
+block already has a header.
+
+35
+00:02:04.583 --> 00:02:08.030
+For the loop itself,
+forty-two numbers will do.
+
+36
+00:02:08.042 --> 00:02:12.613
+Nodes check the loop, the difficulty
+and the entire block themselves.
+
+37
+00:02:12.625 --> 00:02:16.363
+What if I sneak in
+one extra Grin?
+
+38
+00:02:16.375 --> 00:02:18.571
+Make it two!
+
+39
+00:02:18.583 --> 00:02:21.238
+Then your block
+gets rejected.
+
+40
+00:02:21.250 --> 00:02:26.488
+A block on the main chain earns
+sixty new coins plus fees.
+
+41
+00:02:26.500 --> 00:02:32.446
+The reward matures after fourteen
+hundred and forty blocks. About a day.
+
+42
+00:02:32.458 --> 00:02:35.821
+What if I never find
+a block on my own?
+
+43
+00:02:35.833 --> 00:02:40.488
+You can team up with
+other miners in a pool.
+
+44
+00:02:40.500 --> 00:02:45.946
+The pool also accepts easier
+solutions. They're called shares.
+
+45
+00:02:45.958 --> 00:02:51.071
+Shares help the pool estimate your contribution.
+Each pool sets its own payout rules.
+
+46
+00:02:51.083 --> 00:02:53.738
+Wait! I've got forty-two
+shares right here!
+
+47
+00:02:53.750 --> 00:02:56.738
+And not a single paid lunch.
+
+48
+00:02:56.750 --> 00:02:59.530
+I think I've found you a job.
+
+49
+00:02:59.542 --> 00:03:02.113
+How much do I get per block?
+
+50
+00:03:02.125 --> 00:03:06.030
+Per block? Around here,
+you get paid per clean plate!

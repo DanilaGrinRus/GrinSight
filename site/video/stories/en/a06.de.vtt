@@ -1,0 +1,76 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:05.030
+Mein voller Knoten läuft.
+Wo ist der Lohn?
+
+2
+00:00:05.042 --> 00:00:08.821
+Auch meine Kasse füllt
+sich nicht von selbst.
+
+3
+00:00:08.833 --> 00:00:13.780
+Miner suchen den Arbeitsnachweis.
+Knoten prüfen Blöcke.
+
+4
+00:00:13.792 --> 00:00:17.530
+Zuerst prüfen, zu welcher
+Kette der neue Block gehört.
+
+5
+00:00:17.542 --> 00:00:21.238
+Header, Schwierigkeit und
+Arbeitsnachweis prüfen.
+
+6
+00:00:21.250 --> 00:00:24.905
+Und wenn der Miner sich
+eine Münze extra nimmt?
+
+7
+00:00:24.917 --> 00:00:27.905
+Die Prüfung von Lohn
+und Bilanz scheitert.
+
+8
+00:00:27.917 --> 00:00:32.405
+Auch Signaturen, Bereichsnachweise
+und verfügbare Eingänge zählen.
+
+9
+00:00:32.417 --> 00:00:35.405
+Zweimal mit demselben
+Ausgang zahlen geht nicht?
+
+10
+00:00:35.417 --> 00:00:39.988
+Genau, verbraucht
+ist verbraucht.
+
+11
+00:00:40.000 --> 00:00:44.363
+Und wenn acht Nachbarn den
+ungültigen Block wollen?
+
+12
+00:00:44.375 --> 00:00:49.405
+Stimmen ändern keine Regeln.
+Der Knoten lehnt ab.
+
+13
+00:00:49.417 --> 00:00:53.613
+Es zählt der gültige Zweig
+mit der meisten Gesamtarbeit.
+
+14
+00:00:53.625 --> 00:00:57.321
+Mein Lohn ist also
+die eigene Prüfung?
+
+15
+00:00:57.333 --> 00:01:00.696
+Ja. Und du machst
+den Kassenabschluss.
