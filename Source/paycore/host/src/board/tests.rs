@@ -318,6 +318,66 @@ fn sealed_reply_cannot_leave_the_host_after_snapshot_write_failure() -> TestResu
 }
 
 #[test]
+fn hidden_people_and_listings_share_one_reversible_wallet_filter() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let author = "b".repeat(64);
+    let ad = view(&"a".repeat(64), &author, now());
+    let mut card = view(&"c".repeat(64), &author, now());
+    card.category = Some(fly_paycore_board_pipe::Category::People);
+    card.title = "Alice".into();
+    let other = view(&"d".repeat(64), &"e".repeat(64), now());
+    let rows = vec![ad.clone(), card.clone(), other.clone()];
+    board.feed.first_mut().checked()?.clone_from(&rows);
+    success(board.bookmark(&json!({"id": ad.id, "enabled": true})))?;
+    success(board.hide(&json!({"id": card.id})))?;
+    assert!(board.saved.bookmarks.is_empty());
+    assert_eq!(success(board.feed(&json!({"view":"people"})))?["listings"], json!([]));
+    let public = success(board.feed(&json!({})))?;
+    assert_eq!(public["listings"].as_array().checked()?.len(), 1);
+    assert_eq!(public["listings"][0]["id"], other.id);
+    drop(board);
+    let mut board = Service::new(&places, &secrets);
+    let page = board.hidden_page(0);
+    assert_eq!(page["hidden"][0]["title"], "Alice");
+    assert_eq!(page["hidden"][0]["id"], author);
+    assert!(board.unhide(&json!({"id":other.author})).is_err());
+    assert_eq!(board.hidden_page(0), page);
+    assert!(serde_json::to_value(&board.saved).checked()?.get("hidden_titles").is_none());
+    let labels = board.hidden_titles.as_ref().checked()?.directory().join("state.bin");
+    assert!(!std::fs::read(&labels).checked()?.windows(5).any(|word| word == b"Alice"));
+    std::fs::write(labels, b"truncated").checked()?;
+    assert_eq!(board.hidden_page(0)["hidden"][0]["title"], author);
+    success(board.unhide(&json!({"id":author})))?;
+    drop(board);
+    let mut board = Service::new(&places, &secrets);
+    assert_eq!(board.hidden_page(0)["hidden"], json!([]));
+    *board.feed.first_mut().checked()? = rows;
+    assert_eq!(success(board.feed(&json!({"view":"people"})))?["listings"][0]["id"], card.id);
+    assert!(board.saved.bookmarks.is_empty());
+    assert!(board.activity.is_none());
+    Ok(())
+}
+
+#[test]
+fn legacy_hidden_keys_page_past_feed_limit_and_shrink_on_restore() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    for i in 0..=PAGE_SIZE * 32 {
+        board.saved.hidden.insert(format!("{i:064x}"));
+    }
+    let page = board.hidden_page(usize::MAX);
+    assert_eq!(page["offset"], PAGE_SIZE * 32);
+    assert_eq!(page["hidden"].as_array().checked()?.len(), 1);
+    let id = &page["hidden"][0]["id"];
+    assert_eq!(&page["hidden"][0]["title"], id);
+    let previous = success(board.unhide(&json!({"id":id,"offset":page["offset"]})))?;
+    assert_eq!(previous["offset"], PAGE_SIZE * 31);
+    assert_eq!(previous["hidden"].as_array().checked()?.len(), PAGE_SIZE);
+    Ok(())
+}
+
+#[test]
 fn local_bookmark_survives_restart_without_a_reply_or_a_key() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let mut board = Service::new(&places, &secrets);

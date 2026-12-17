@@ -305,6 +305,7 @@ pub(super) struct Service {
     profile: PathBuf,
     relays: Vec<String>,
     file: Option<ModuleFile>,
+    hidden_titles: Option<ModuleFile>,
     direct_grant: ModuleDirectGrant,
     direct_address: ModuleDirectGrant,
     direct_only: ModuleDirectGrant,
@@ -412,6 +413,9 @@ fn flag(p: &Value, name: &str) -> bool {
 }
 
 fn field(p: &Value, name: &str) -> Option<bool> { p.get(name).and_then(Value::as_bool) }
+fn page_offset(p: &Value) -> usize {
+    p.get("offset").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or_default()
+}
 
 fn route_name(config: &Option<Config>) -> &'static str {
     match config.as_ref().map(|config| &config.route) {
@@ -521,6 +525,12 @@ impl Service {
     pub(super) fn new(places: &Places, secrets: &Secrets) -> Self {
         let file = settings(places, secrets).ok();
         let loaded = file.as_ref().and_then(|file| file.load::<Saved>().ok());
+        // Older board readers reject unknown fields. Keep optional labels
+        // separate, under a distinct key, and read them only on user action.
+        let hidden_titles = file.as_ref().and_then(|file| ModuleFile::new(
+            file.directory().join("hidden-names"), &secrets.root,
+            b"GrinSight hidden board authors v1", 1024 * 1024,
+        ).ok());
         let direct_grant = ModuleDirectGrant::new(
             crate::session::guard_path(places, &secrets.instance),
             "board-direct", &secrets.root, b"GrinSight board direct grant v1",
@@ -542,7 +552,7 @@ impl Service {
         };
         Self {
             tor: places.tor.clone(), network: secrets.network, program: helper(), profile: places.profile.clone(),
-            relays: relays.into_iter().collect(), file, direct_grant, direct_address, direct_only,
+            relays: relays.into_iter().collect(), file, hidden_titles, direct_grant, direct_address, direct_only,
             saved: loaded.unwrap_or_default(), damaged, process: Process::Off, active_config: None,
             in_flight: None, queued: None, photos: photos::Transfers::default(), pending_done: VecDeque::new(), activity: None,
             feed: [Vec::new(), Vec::new()], feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
@@ -788,6 +798,59 @@ impl Service {
         Ok(self.status())
     }
 
+    fn hide(&mut self, params: &Value) -> Result<Value, HostFail> {
+        let id = text(params, "id")?;
+        let listing = self.lookup(id).filter(|_| !self.saved.own.contains_key(id))
+            .ok_or_else(|| bad_params("listing"))?;
+        if self.saved.hidden.len() >= MAX_HIDDEN && !self.saved.hidden.contains(&listing.author) {
+            return Err(module_error("board_hidden_full"));
+        }
+        let mut saved = self.saved.clone();
+        saved.hidden.insert(listing.author.clone());
+        let title = listing.title.chars().take(120).collect();
+        let author = listing.author.clone();
+        saved.bookmarks.retain(|_, row| row.author != author);
+        self.store(saved)?;
+        self.update_hidden_titles(Some((author.clone(), title)));
+        Ok(json!({"author":author}))
+    }
+
+    fn hidden_titles(&self) -> BTreeMap<String, String> {
+        self.hidden_titles.as_ref().and_then(|file| file.load().ok()).unwrap_or_default()
+    }
+
+    fn update_hidden_titles(&self, add: Option<(String, String)>) {
+        if let Some(file) = &self.hidden_titles {
+            let mut titles = self.hidden_titles();
+            titles.retain(|key, _| self.saved.hidden.contains(key));
+            if let Some((key, title)) = add { titles.insert(key, title); }
+            // The authoritative filter was committed first. A failed hint
+            // write must not change it or prevent recovery by key.
+            let _ = file.save(&titles);
+        }
+    }
+
+    // Local only. Do not start a relay query or change the public feed scope.
+    fn hidden_page(&self, offset: usize) -> Value {
+        let titles = self.hidden_titles();
+        let count = self.saved.hidden.len();
+        let offset = offset.min(count.saturating_sub(1)) / PAGE_SIZE * PAGE_SIZE;
+        let page: Vec<_> = self.saved.hidden.iter().skip(offset).take(PAGE_SIZE).map(|key| {
+            let title = titles.get(key).filter(|s| !s.trim().is_empty()).unwrap_or(key);
+            json!({"id": key, "title": title})
+        }).collect();
+        json!({"hidden":page, "offset":offset, "total":count})
+    }
+
+    fn unhide(&mut self, params: &Value) -> Result<Value, HostFail> {
+        let author = text(params, "id")?;
+        let mut saved = self.saved.clone();
+        if !saved.hidden.remove(author) { return Err(bad_params("author")); }
+        self.store(saved)?;
+        self.update_hidden_titles(None);
+        Ok(self.hidden_page(page_offset(params)))
+    }
+
     fn bookmark(&mut self, params: &Value) -> Result<Value, HostFail> {
         let id = text(params, "id")?;
         let enabled = field(params, "enabled").ok_or_else(|| bad_params("enabled"))?;
@@ -840,8 +903,7 @@ impl Service {
         // The book reads only native listings, without changing the visible board.
         let people = view == "people";
         let others = !people && flag(params, "others");
-        let offset = params.get("offset").and_then(Value::as_u64)
-            .and_then(|offset| usize::try_from(offset).ok()).unwrap_or_default().min(MAX_FEED);
+        let offset = page_offset(params).min(MAX_FEED);
         let index = usize::from(others);
         match view {
             "public" | "people" => {
@@ -1365,17 +1427,9 @@ impl Service {
             "extend" | "withdraw" | "retry" => self.edit(method, &params),
             "reply" | "contact_card" | "glaux_offer" => self.reply(bridge, method, &params),
             "accept_card" | "accept_glaux" | "done" if self.saved.enabled => self.review(bridge, method, &params),
-            "hide" if self.saved.enabled => {
-                let listing = self.lookup(text(&params, "id")?).ok_or_else(|| bad_params("listing"))?;
-                let mut saved = self.saved.clone();
-                if saved.hidden.len() >= MAX_HIDDEN && !saved.hidden.contains(&listing.author) {
-                    return Err(module_error("board_hidden_full"));
-                }
-                saved.hidden.insert(listing.author.clone());
-                saved.bookmarks.retain(|_, row| row.author != listing.author);
-                self.store(saved)?;
-                Ok(json!({}))
-            }
+            "hide" if self.saved.enabled => self.hide(&params),
+            "hidden" => Ok(self.hidden_page(page_offset(&params))),
+            "unhide" => self.unhide(&params),
             "forget" if self.saved.enabled => self.forget(&params),
             "contact_updates" if self.saved.enabled => self.contact_updates(bridge),
             "backup" => self.backup_call(bridge, &params),
