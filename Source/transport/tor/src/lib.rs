@@ -5,6 +5,7 @@
 //! by Tor. The Nostr transport verifies TLS on the resulting stream. This
 //! crate is unsupported on browser targets.
 
+#![forbid(unsafe_code)]
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 
