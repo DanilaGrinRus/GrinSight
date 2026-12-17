@@ -666,7 +666,7 @@ export component ChatPage inherits Rectangle {
                 }
                 if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); clicked => { root.ask(); } } }
                 if !root.apart && Glaux.available && root.width >= 1080px: VerticalLayout { alignment: center; Btn { text: "GlauxMail"; clicked => { Glaux.channel-open(); } } }
-                if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } } }
+                if !root.compact && root.phrase >= 0: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } } }
                 if !root.apart: VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); clicked => { menu.show(); } } }
                 if !root.apart: VerticalLayout {
                     alignment: center;
@@ -687,7 +687,7 @@ export component ChatPage inherits Rectangle {
                         spacing: 4px;
                         MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { menu.close(); root.pay(); } }
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { menu.close(); root.ask(); } }
-                        if root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(); menu.close(); } }
+                        if root.phrase >= 0 && root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(); menu.close(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { menu.close(); root.edit(); } }
                         if Glaux.available: MenuItem { sign: Icons.relay; text: "GlauxMail…"; clicked => { Glaux.channel-open(); menu.close(); } }
                         Rectangle { height: 1px; background: Theme.line; }
@@ -704,7 +704,7 @@ export component ChatPage inherits Rectangle {
             spacing: 6px;
             Rectangle { horizontal-stretch: 1; }
             Btn { size: S; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
-            ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } }
+            if root.phrase >= 0: ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } }
             if root.apart && !root.side-contacts: Btn {
                 size: S;
                 text: @tr("Contact list");
@@ -720,7 +720,7 @@ export component ChatPage inherits Rectangle {
             padding-right: root.small ? 10px : 16px;
             confirm => { root.compare(); }
         }
-        if root.phrase != 0 && !(root.phrase == 2 && root.checked) && !offer.shown: VerticalLayout {
+        if root.phrase > 0 && !(root.phrase == 2 && root.checked) && !offer.shown: VerticalLayout {
             padding-left: root.small ? 10px : 16px;
             padding-right: root.small ? 10px : 16px;
             padding-bottom: 7px;

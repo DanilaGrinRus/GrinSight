@@ -10,6 +10,8 @@ const MAX_ACTIVITY: usize = 256;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(i32)]
 pub(super) enum Phrase {
+    // The six-word Nostr comparison does not apply to a signed GlauxMail invitation.
+    NotApplicable = -1,
     #[default]
     Idle,
     Waiting,
@@ -323,6 +325,9 @@ impl Session {
 }
 
 pub(super) fn shown(app: &App, contact: &ContactRec, session: &Session) -> i32 {
+    if contact.glaux {
+        return Phrase::NotApplicable as i32;
+    }
     if !has_details(app, contact) {
         return Phrase::MissingDetails as i32;
     }

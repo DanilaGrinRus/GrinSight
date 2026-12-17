@@ -858,9 +858,8 @@ export component Dashboard inherits Rectangle {
                         VerticalLayout {
                             width: root.balance-width;
                             spacing: root.row-gap;
-                            // Прибор: both columns end at one line: the shorter one
-                            // lets its last cards grow instead of leaving a hole
-                            alignment: Theme.instrument ? LayoutAlignment.stretch : LayoutAlignment.start;
+                            // Payment steps on the right must not resize the contacts on the left.
+                            alignment: start;
                             balance-overview := BalanceCard {
                                 vertical-stretch: 0;
                                 balance: root.balance;
@@ -878,7 +877,7 @@ export component Dashboard inherits Rectangle {
                                 connection => { root.link-open = true; }
                             }
                             quick-cards := HorizontalLayout {
-                                vertical-stretch: Theme.instrument ? 1 : 0;
+                                vertical-stretch: 0;
                                 spacing: 12px;
                                 // 0.5.2: My details opened, or a QR code shown, scroll inside
                                 // the room the card had folded, so the row and the chat beside
@@ -894,7 +893,9 @@ export component Dashboard inherits Rectangle {
                                     init => { if Settings.requisites-collapsed { self.folded = requisites-card.preferred-height; } }
                                     // opened before it was ever folded here (it opened so): its whole height
                                     min-height: Settings.requisites-collapsed || self.folded <= 0px ? requisites-card.preferred-height : self.folded;
-                                    preferred-height: self.min-height;
+                                    preferred-height: Theme.instrument
+                                        ? max(self.min-height, min(wide-scroll.visible-height, 860px) - balance-overview.preferred-height - root.row-gap)
+                                        : self.min-height;
                                     horizontal-scrollbar-policy: always-off;
                                     content-width: self.visible-width;
                                     content-height: requisites-card.height;

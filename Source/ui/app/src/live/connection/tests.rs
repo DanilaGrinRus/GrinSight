@@ -50,7 +50,11 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     button("Allow GlauxMail outside Tor")?;
     check.set_route_profile(1);
     paint();
+    button("Allow GlauxMail outside Tor")?;
+    check.set_pending(true);
+    paint();
     assert!(button("Allow GlauxMail outside Tor").is_err());
+    check.set_pending(false);
     app.set_sheet(0);
     app.set_page(4);
     paint();
@@ -189,7 +193,10 @@ fn unconfirmed_direct_routes_never_reach_the_host() -> Result<(), Box<dyn std::e
     exercise(&|ok| market.invoke_configure("exchange-enable-direct".into(), true, ok), "host.exchange.configure", "direct_allowed")?;
     app.set_sheet(18);
     app.global::<Glaux>().set_known(true);
-    exercise(&|ok| check.invoke_resume_glaux(ok), "host.connection", "glaux_resume")?;
+    for profile in [1, 0] {
+        check.set_route_profile(profile);
+        exercise(&|ok| check.invoke_resume_glaux(ok), "host.connection", "glaux_resume")?;
+    }
     Ok(())
 }
 

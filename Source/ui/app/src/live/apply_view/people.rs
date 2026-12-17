@@ -103,6 +103,7 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
         seen_map.retain(|key, _| contacts.iter().any(|c| &c.key == key));
     }
     let mut activity = Vec::with_capacity(contacts.len());
+    let mixed_routes = contacts.iter().any(|contact| contact.glaux);
     let rows: Vec<_> = contacts.iter().enumerate().map(|(index, c)| {
         let shown = foreign_line(&c.raw_name, NAME_CHARS);
         let summary = summaries.and_then(|rows| rows.iter().find(|s| s.key == c.key));
@@ -126,9 +127,12 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
                 glaux::Route::Direct => "GlauxMail · IP",
             }.to_owned()
         } else if let Some(t) = talk {
-            t
+            if mixed_routes { format!("Nostr · {t}") } else { t }
         } else if c.address.is_none() {
-            tr("no address stored", "адрес не сохранён").to_string()
+            let note = tr("no address stored", "адрес не сохранён");
+            if mixed_routes { format!("Nostr · {note}") } else { note.to_string() }
+        } else if mixed_routes {
+            "Nostr".to_string()
         } else {
             String::new()
         };

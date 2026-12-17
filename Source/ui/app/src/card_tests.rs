@@ -2861,36 +2861,58 @@ fn the_journal_names_the_day_of_every_line_left_by_a_filter() -> Result<(), Box<
 }
 
 #[test]
-fn instrument_columns_end_on_one_line() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_columns_end_on_one_line")? {
+fn instrument_payments_do_not_stretch_details_and_contacts() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_payments_do_not_stretch_details_and_contacts")? {
         return Ok(());
     }
     let screen = Screen::new()?;
-    let app = screen.open(1280)?;
-    crate::set_language(&app, "en");
-    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
-    let bottom = |id: &str| -> TestResult<f32> {
-        let e = element(&app, id)?;
-        Ok(e.absolute_position().y + e.size().height)
-    };
-    // a payment waiting makes the right column the taller one; then none does
-    for waiting in [2usize, 0] {
-        app.set_waiting(crate::model((0..waiting).map(|i| crate::ui::Waiting {
-            who: format!("Chris {i}").into(),
-            what: "has sent you a payment".into(),
-            action: "Accept payment".into(),
-            second: "Decline payment".into(),
-        }).collect()));
-        screen.paint(1280);
-        let left = bottom("Dashboard::quick-cards")?;
-        // 0.4.9A: the communication block closes the right column
-        let right = bottom("Dashboard::comm-deck")?;
-        if waiting > 0 {
-            assert!(bottom("Dashboard::waiting-actions")? <= element(&app, "Dashboard::comm-deck")?.absolute_position().y);
+    for (width, height) in [(1100, 720), (1280, 900), (1600, HEIGHT)] {
+        let app = screen.open(width)?;
+        screen.window.set_size(PhysicalSize::new(u32::from(width), u32::from(height)));
+        crate::set_language(&app, "ru");
+        app.global::<crate::ui::Theme>().set_flow(false);
+        app.global::<Settings>().set_requisites_collapsed(true);
+        let market = app.global::<crate::ui::Marketplace>();
+        market.set_board_available(true);
+        market.set_board_enabled(true);
+        market.set_board_route("direct".into());
+        market.set_board_phase("consent".into());
+        screen.paint(width);
+        screen.paint(width);
+        let geometry = || -> TestResult<_> {
+            let left = element(&app, "Dashboard::quick-cards")?;
+            Ok((left.absolute_position(), left.size()))
+        };
+        let initial = geometry()?;
+        let button = element(&app, "RequisitesCard::publish-contact")?;
+        let wait = element(&app, "RequisitesCard::publish-wait")?;
+        assert!(wait.absolute_position().y >= button.absolute_position().y + button.size().height - 1.);
+        assert!(wait.size().width <= button.size().width + 1.);
+        assert_eq!(button.accessible_enabled(), Some(true));
+        for count in [1usize, 2, 0] {
+            app.set_waiting(crate::model((0..count).map(|i| crate::ui::Waiting {
+                who: format!("Chris {i}").into(),
+                what: "has sent you a payment".into(),
+                action: "Accept payment".into(),
+                second: "Decline payment".into(),
+            }).collect()));
+            app.set_contact_payments(crate::model((0..count).map(crate::live::sample_contact_payment).collect()));
+            screen.paint(width);
+            assert_eq!(geometry()?, initial, "{width}px with {count} active payments");
+            // The accessibility tree only contains the visible part of the
+            // scroll view. Check the lower edge on the full-height window.
+            if height == HEIGHT {
+                let pending = element(&app, "Dashboard::waiting-actions")?;
+                let chat = element(&app, "Dashboard::comm-deck")?;
+                assert!(pending.absolute_position().y + pending.size().height <= chat.absolute_position().y);
+            }
         }
-        assert!((left - right).abs() <= 1., "the columns end at {left} and {right} with {waiting} waiting");
+        button.invoke_accessible_default_action();
+        assert!(market.get_modules_open() && market.get_people());
+        assert_eq!(market.get_modules_view(), 1);
+        assert!(!market.get_direct_allowed() && market.get_own_contact() != "checking");
+        app.hide()?;
     }
-    app.hide()?;
     Ok(())
 }
 

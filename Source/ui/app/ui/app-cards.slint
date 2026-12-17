@@ -401,13 +401,13 @@ export component RequisitesCard inherits Card {
             publish-contact := Btn {
                 text: Marketplace.own-contact == "checking" ? @tr("Checking the board…")
                     : Marketplace.own-contact == "yes" ? @tr("Show my contact")
-                    : Marketplace.board-enabled && Marketplace.board-wait != "" ? @tr("Publish my contact") + " · " + Marketplace.board-wait
                     : @tr("Publish my contact");
-                // 0.5.3B: not while Tor or the Nostr relays are not up; with the board
-                // off it still leads to turning it on
-                enabled: Marketplace.board-available && Marketplace.own-contact != "checking"
-                    && (!Marketplace.board-enabled || Marketplace.board-wait == "" || Marketplace.own-contact == "yes");
+                wrap-label: true;
+                enabled: Marketplace.can-open-publication;
                 clicked => { Marketplace.publish-contact(); }
+            }
+            if Marketplace.show-publish-wait: publish-wait := Muted {
+                text: Marketplace.board-wait; font-size: 13px; wrap: word-wrap;
             }
         }
         if root.public-only && root.identity-made: Btn {
@@ -906,7 +906,7 @@ export component ConversationCard inherits Card {
                 }
                 // 0.4.9A: in a narrow block (the right column of Прибор) checking,
                 // editing and deleting stay in ⋯, so the own-window button keeps its place
-                if root.width >= 640px: VerticalLayout {
+                if root.width >= 640px && root.current.phrase >= 0: VerticalLayout {
                     alignment: center;
                     ContactCheckAction {
                         phrase: root.current.phrase;
@@ -945,7 +945,7 @@ export component ConversationCard inherits Card {
                         spacing: 4px;
                         MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { menu.close(); root.pay(root.picked); } }
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { menu.close(); InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); } }
-                        if root.current.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(root.picked); menu.close(); } }
+                        if root.current.phrase >= 0 && root.current.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(root.picked); menu.close(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { menu.close(); root.edit(root.picked); } }
                         if Glaux.available: MenuItem { sign: Icons.relay; text: "GlauxMail…"; clicked => { Glaux.channel-open(); menu.close(); } }
                         Rectangle { height: 1px; background: Theme.line; }
@@ -972,7 +972,7 @@ export component ConversationCard inherits Card {
             padding-right: 14px;
             confirm => { root.compare(root.picked); }
         }
-        if root.selected && root.current.phrase != 0 && root.current.phrase != 2: VerticalLayout {
+        if root.selected && root.current.phrase > 0 && root.current.phrase != 2: VerticalLayout {
             padding-left: 18px;
             padding-right: 14px;
             padding-bottom: 7px;
@@ -1077,7 +1077,7 @@ export component GlauxSheet inherits Sheet {
     property <int> step: 1;
     init => { root.step = Glaux.can-invite && !root.paused ? 2 : 1; }
     if root.paused: Muted {
-        text: ConnectionCheck.pending ? @tr("Offline") : ConnectionCheck.can-resume-glaux
+        text: ConnectionCheck.pending ? @tr("Offline") : ConnectionCheck.route-profile == 0
             ? @tr("GlauxMail is paused in Custom. Resuming allows connections outside Tor.") + " · " + Glaux.route-label
             : @tr("GlauxMail is paused while Everything through Tor is selected.");
         color: Theme.warn; wrap: word-wrap;
@@ -1195,7 +1195,7 @@ export component GlauxSheet inherits Sheet {
                 clicked => { Glaux.allow-beside-tor = !Glaux.allow-beside-tor; }
             }
         }
-        if Glaux.known && (!Glaux.enabled || root.changed-route) && (!root.paused || !Glaux.configured-enabled): Btn {
+        if Glaux.known && !root.paused && (!Glaux.enabled || root.changed-route): Btn {
             kind: primary; size: L;
             text: Glaux.enabled ? @tr("Apply listener settings") : @tr("Enable listener");
             enabled: root.may-enable;

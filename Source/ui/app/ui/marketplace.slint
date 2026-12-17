@@ -222,12 +222,22 @@ export global Marketplace {
     // 0.5.2: whether a contact of this wallet stands in the address book:
     // "" not asked yet, "checking", "yes", "no", "error"
     in-out property <string> own-contact;
+    out property <bool> show-publish-wait: root.board-available && root.board-enabled
+        && root.own-contact != "checking" && root.own-contact != "yes" && root.board-wait != "";
+    // Consent opens the board's existing permission screen. It never publishes directly.
+    out property <bool> can-open-publication: root.board-available && root.own-contact != "checking"
+        && (!root.show-publish-wait || root.board-phase == "consent");
     callback check-own-contact();
     // My details, "Publish my contact": the board is asked first, so that
     // a contact is not published twice
     public function publish-contact() {
         root.people = true;
         if root.own-contact == "yes" { root.pick(2); return; }
+        if root.board-enabled && root.board-phase == "consent" {
+            root.open-service(1);
+            root.people = true;
+            return;
+        }
         if !root.board-enabled || root.board-phase != "ready" || root.board-busy { root.pick(1); return; }
         root.own-contact = "checking";
         root.check-own-contact();
@@ -1907,6 +1917,9 @@ export component RouteConfirmation inherits Sheet {
     if root.enable-board || root.enable-exchange: MarketText {
         text: root.action == RouteChange.enable-board-direct || root.action == RouteChange.enable-exchange-direct
             ? @tr("Direct connection") : ConnectionCheck.pending ? @tr("Off") : @tr("through Tor");
+    }
+    if root.resume-glaux && ConnectionCheck.route-profile == 1: MarketText {
+        text: @tr("Tor profile") + " · " + @tr("Everything through Tor") + " → " + @tr("Custom");
     }
     if root.resume-glaux || ((root.address || root.custom) && ConnectionCheck.glaux-paused): MarketText {
         text: @tr("If enabled, GlauxMail may resume outside Tor. Your IP is visible to contacts you connect to directly or to the I2P routers you use.");

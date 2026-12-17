@@ -2009,8 +2009,7 @@ fn resume_glaux(app: &App, confirmed: bool) {
     let check = app.global::<ConnectionCheck>();
     let mail = app.global::<crate::ui::Glaux>();
     if !matches!(app.get_page(), 1 | 4) || app.get_sheet() != 18 || !mail.get_known() || mail.get_busy()
-        || !check.get_uses_tor() || check.get_pending() || check.get_busy()
-        || check.get_route_profile() != 0 || !check.get_glaux_paused() {
+        || check.get_busy() || !check.get_can_resume_glaux() {
         return;
     }
     let Some(revision) = STATE.with(|s| s.borrow().status.as_ref().and_then(|status| status.revision)) else { return };
