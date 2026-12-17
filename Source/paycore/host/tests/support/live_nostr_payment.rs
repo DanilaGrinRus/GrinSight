@@ -2,7 +2,7 @@
 //! The transaction and chain never leave the local synthetic chain process.
 use super::*;
 
-fn network_wait(what: &str, timeout: u64, mut check: impl FnMut() -> TestResult<bool>) -> TestResult {
+pub(super) fn network_wait(what: &str, timeout: u64, mut check: impl FnMut() -> TestResult<bool>) -> TestResult {
     let started = Instant::now();
     while !check()? {
         if started.elapsed() >= Duration::from_secs(timeout) {
