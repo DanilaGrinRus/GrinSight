@@ -9,7 +9,7 @@
 #[cfg(not(target_os = "android"))]
 mod desktop;
 #[cfg(not(target_os = "android"))]
-pub(crate) use desktop::{fixed_folder, run, use_folder, ON_MAIN_THREAD};
+pub(crate) use desktop::{downloads, fixed_folder, run, use_folder, ON_MAIN_THREAD};
 
 /// What one export writes.
 pub(crate) struct Export {
