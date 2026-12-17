@@ -2,7 +2,7 @@
 
 [First steps](HOW_IT_WORKS_EN.md) · [Math and assumptions](MATHEMATICS_EN.md) · [Run the checks](VERIFY_EN.md) · [Русский](PROOFS_RU.md)
 
-**GrinSight 0.5.4 · Mainnet.** Your wallet gets chain data from the network, checks it on your device and uses your keys to find your coins. It calculates your balance locally.
+**GrinSight 0.5.4A · Mainnet.** Your wallet gets chain data from the network, checks it on your device and uses your keys to find your coins. It calculates your balance locally.
 
 ## An example with two payments
 
@@ -20,7 +20,9 @@ Now imagine restoring the wallet on a new phone. You have the keys but no local 
 
 Each block has a compact summary called a **header**. It links to the previous block and commits to the chain data. Starting with the first header and checking millions of them on a new phone takes time.
 
-Version 0.5.4 includes a **ZeroRisk** file for Mainnet. It contains a RISC Zero receipt and the data needed to continue checking headers from block **4,134,220**. The receipt lets your wallet verify the result of a particular program that checked header history. The release pins the program identifier and the starting point of the network.
+Version 0.5.4A includes a **ZeroRisk** file for Mainnet. It contains a RISC Zero receipt and the data needed to continue checking headers from block **4,149,868**. The receipt lets your wallet verify the result of a particular program that checked header history. The release pins the program identifier and the starting point of the network.
+
+Two other proofs serve different purposes. Kernel history supplies the cumulative sum used to check the chain state. The range proof covers hidden amounts at a specific block and applies when the verified state matches. Your device still scans for outputs using your own keys.
 
 The receipt cannot tell you your balance, today's chain height or whether a specific payment went through. It also does not prove the validity of every old transaction. Each question needs different evidence.
 
@@ -50,7 +52,7 @@ flowchart TD
 1. **Headers.** The wallet checks each later header, including proof of work and difficulty. Among valid branches it compares total work. Counting blocks alone would not tell you which branch has more work.
 2. **Network state.** Ordinary Grin nodes, or peers, send pieces of an archive. The wallet checks these pieces against values in a header it has already verified. A mismatch can reveal altered data. Missing pieces have to be requested again.
 3. **Blocks.** The wallet applies changes after the archive and checks the result against the headers. The archive and the bundled proof can refer to different heights.
-4. **Tip.** A valid chain can still be out of date. In 0.5.4 the wallet also checks the end of the chain and the time with public nodes run by different operators over HTTPS. This is why peers can be online while the wallet is still waiting for tip confirmation.
+4. **Tip.** The wallet compares the tip across groups of connected peers. It can ask public Grin APIs if there is too little evidence. It checks time separately using NTS and HTTPS on a direct connection or HTTPS over Tor.
 5. **Wallet.** The wallet checks whether it has processed the selected block. When restoring, also check that the scan for older outputs has finished.
 
 An **anchor** stores the locally checked continuation of the header history. The wallet checks it again when you reopen the app. The network and the bundled proof can help rebuild an anchor. You still need your recovery words to regain access to your coins.
@@ -59,7 +61,7 @@ An **anchor** stores the locally checked continuation of the header history. The
 
 An output has a **range proof**. It lets someone check that the hidden amount falls within the permitted range. The output creator also embeds data that the right wallet can read using its keys. Checking the range and recognising an output are separate operations.
 
-An output created **before block 4,134,220** can still be in the current state if it remains unspent. During discovery the wallet fetches the relevant parts of the proof tree and tries to read them locally. It supports the earlier Grin format for old outputs. Already spent outputs do not count towards today's balance.
+An output created **before block 4,149,868** can still be in the current state if it remains unspent. During discovery the wallet fetches the relevant parts of the proof tree and tries to read them locally. It supports the earlier Grin format for old outputs. Already spent outputs do not count towards today's balance.
 
 Recovery words let you search for your coins again. Contact names, messages and a complete payment history need separate backups. [What to check if you see zero](HOW_IT_WORKS_EN.md#recovery).
 
@@ -69,8 +71,8 @@ Open **All payments** and select the payment. Message delivery means the communi
 
 ## What you still rely on
 
-- An authentic release, correct verification code and the cryptographic assumptions behind RISC Zero. You can check the receipt and inspect the pinned program ID. The 0.5.4 tag does not include a complete reproducible build from the zkVM guest source to that ID.
-- Access to current data and independent tip operators. An outage can delay readiness.
+- An authentic release, correct verification code and the cryptographic assumptions behind RISC Zero. You can check the receipt and inspect the pinned program ID. The 0.5.4A tag does not include a complete reproducible build from the zkVM guest source to that ID.
+- Access to current data from independent sources. Missing confirmations can delay readiness.
 - Keeping your recovery words safe. A checkpoint or payment proof cannot restore access to your coins.
 
 [Check the point file](VERIFY_EN.md#point) · [Fetching older outputs](../Source/chain/fly-chain/src/old.rs) · [Recognising an output](../Source/paycore/keys/src/scan.rs) · [Grin data trees](https://docs.grin.mw/wiki/chain-state/merkle-mountain-range/)

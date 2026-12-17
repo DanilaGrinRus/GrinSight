@@ -6,9 +6,13 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
-## 0.5.4A · Подготовка / In preparation
+## 0.5.4A · Синхронизация, фото и обменник / Sync, photos and exchange
 
-[Что изменится после 0.5.4](Documents/RELEASE-0.5.4A.md#ru) · [Candidate changes](Documents/RELEASE-0.5.4A.md#en)
+[Заметки к выпуску](Documents/RELEASE-0.5.4A.md#ru) · [Release notes](Documents/RELEASE-0.5.4A.md#en) · [v0.5.4 → v0.5.4A](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4...v0.5.4A) · [Все файлы / Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A)
+
+Точка Mainnet обновлена до блока 4 149 868. Кошелёк сверяет вершину у подключённых пиров и проверяет время отдельно. К объявлению можно прикрепить пять фото. Прямой опрос ответов требует согласия для конкретного объявления. Получение адресов пополнения других монет проверено на имитаторе OrkoSwap.
+
+The Mainnet checkpoint now covers block 4,149,868. The wallet checks the tip with connected peers and verifies time separately. Listings can include up to five photos. Direct reply polling requires consent for that listing. Other-coin deposit addresses were tested with a simulated OrkoSwap server.
 
 **При обновлении.** Если раньше вы скрыли историю, старые записи снова станут видны. Скрыть их можно заново для каждого кошелька. История платежей сохраняется.
 

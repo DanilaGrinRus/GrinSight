@@ -2,18 +2,18 @@
 
 [Первая установка](HOW_IT_WORKS_RU.md) · [Как работает проверка](PROOFS_RU.md) · [English](VERIFY_EN.md)
 
-**Для GrinSight 0.5.4.** Эти проверки отвечают на разные вопросы. Подпись относится к списку файлов выпуска. Доказательство внутри кошелька относится к истории заголовков Grin. Ни для одной проверки не нужны пароль, слова или настоящий кошелёк.
+**Для GrinSight 0.5.4A.** Эти проверки отвечают на разные вопросы. Подпись относится к списку файлов выпуска. Доказательство внутри кошелька относится к истории заголовков Grin. Ни для одной проверки не нужны пароль, слова или настоящий кошелёк.
 
 ## 1. Совпадает ли скачанный файл с выпущенным?
 
-На [странице 0.5.4](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4) скачайте пакет для вашей системы, `SHA256SUMS.txt` и `SHA256SUMS.txt.sig`. Откройте терминал в папке с ними.
+На [странице 0.5.4A](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A) скачайте пакет для вашей системы, `SHA256SUMS.txt` и `SHA256SUMS.txt.sig`. Откройте терминал в папке с ними.
 
 | Система | Пример для одного файла |
 | --- | --- |
-| Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.5.4-windows-x64-setup.exe` |
-| macOS | `shasum -a 256 GrinSight-0.5.4-macos-arm64.dmg` |
-| Linux | `sha256sum GrinSight-0.5.4-linux-amd64.deb` |
-| Android ARM64 (PowerShell) | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.5.4-android-arm64.apk` |
+| Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.5.4A-windows-x64-setup.exe` |
+| macOS | `shasum -a 256 GrinSight-0.5.4A-macos-arm64.dmg` |
+| Linux | `sha256sum GrinSight-0.5.4A-linux-amd64.deb` |
+| Android ARM64 (PowerShell) | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.5.4A-android-arm64.apk` |
 
 Если скачали другой пакет, подставьте его имя. Сравните все 64 знака результата со строкой **именно этого файла** в `SHA256SUMS.txt`. Регистр букв не важен. При несовпадении остановитесь и проверьте, что список и файл относятся к одному выпуску.
 
@@ -21,7 +21,7 @@
 
 Совпадение с подменённым списком не защищает от подмены файла. Подпись проверяется открытым ключом издателя. Сверьте ключ с ранее полученной доверенной копией. Если и ключ, и список впервые получены из одного места, остаётся доверие к этому источнику.
 
-Ниже открытый ключ Ed25519 из [исходников v0.5.4](https://github.com/DanilaGrinRus/GrinSight/blob/v0.5.4/Source/update/src/lib.rs). Сохраните три строки в текстовый файл `grinsight-release-ed25519.pem`. Оставьте скачанный список в исходном виде.
+Ниже открытый ключ Ed25519 из [исходников v0.5.4A](https://github.com/DanilaGrinRus/GrinSight/blob/v0.5.4A/Source/update/src/lib.rs). Сохраните три строки в текстовый файл `grinsight-release-ed25519.pem`. Оставьте скачанный список в исходном виде.
 
 ```text
 -----BEGIN PUBLIC KEY-----
@@ -40,10 +40,10 @@ openssl pkeyutl -verify -pubin -inkey grinsight-release-ed25519.pem -rawin -in S
 <a id="point"></a>
 ## 3. Можно ли проверить ZeroRisk отдельно?
 
-Да. Приложение делает это само. Для независимого запуска проверяющей программы понадобятся Rust, Cargo, средства сборки для вашей ОС и [исходники тега v0.5.4](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.4.zip). Распакуйте архив и откройте терминал в корне, **рядом с папкой Source**. При первой сборке Cargo может загрузить зависимости.
+Да. Приложение делает это само. Для независимого запуска проверяющей программы понадобятся Rust, Cargo, средства сборки для вашей ОС и [исходники тега v0.5.4A](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.4A.zip). Распакуйте архив и откройте терминал в корне, **рядом с папкой Source**. При первой сборке Cargo может загрузить зависимости.
 
 ```sh
-cargo run --locked --manifest-path Source/chain/history-verify/Cargo.toml -- Source/chain/fly-chain/src/node/GrinSight-Mainnet-4134220.gsz
+cargo run --locked --manifest-path Source/chain/history-verify/Cargo.toml -- Source/chain/fly-chain/src/node/GrinSight-Mainnet-4149868.gsz
 ```
 
 Начало ожидаемого ответа
@@ -51,10 +51,10 @@ cargo run --locked --manifest-path Source/chain/history-verify/Cargo.toml -- Sou
 ```text
 VALID point (receipt + context)
 image_id            8a6b7979c2d26e891a41c7fed254e5785f6421e21c406496266e7b4e7c277cf7
-height              4134220
-header_hash         000210900ccc555f91b593d23bf0dde0188ca31571280b3b996d680dc2fac3fb
+height              4149868
+header_hash         0002ffdfdaa5798397117efe944ec90325cbe38b6ef62806868ccf02bea6ec1f
 ```
 
-Программа проверяет квитанцию и данные, необходимые для продолжения проверки заголовков. Высота 4 134 220 остаётся прежней и сегодня. Это граница конкретного файла. Актуальную вершину, состояние сети и свои монеты проверяет уже кошелёк.
+Программа проверяет квитанцию и данные, необходимые для продолжения проверки заголовков. Высота 4 149 868 остаётся прежней и сегодня. Это граница конкретного файла. Актуальную вершину, состояние сети и свои монеты проверяет уже кошелёк.
 
 [Исходники проверяющей программы](../Source/chain/history-verify/) · [Подробные условия и ограничения](MATHEMATICS_RU.md)

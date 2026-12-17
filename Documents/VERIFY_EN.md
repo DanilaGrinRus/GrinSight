@@ -2,18 +2,18 @@
 
 [First steps](HOW_IT_WORKS_EN.md) · [How verification works](PROOFS_EN.md) · [Русский](VERIFY_RU.md)
 
-**GrinSight 0.5.4.** The publisher signs a list of release files. The proof inside GrinSight covers Grin header history. You can check both without a password, recovery words or a wallet.
+**GrinSight 0.5.4A.** The publisher signs a list of release files. The proof inside GrinSight covers Grin header history. You can check both without a password, recovery words or a wallet.
 
 ## 1. Did you download the expected file?
 
-From the [0.5.4 release](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4), download your package, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`. Open a terminal in that folder.
+From the [0.5.4A release](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A), download your package, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`. Open a terminal in that folder.
 
 | System | Example for one file |
 | --- | --- |
-| Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.5.4-windows-x64-setup.exe` |
-| macOS | `shasum -a 256 GrinSight-0.5.4-macos-arm64.dmg` |
-| Linux | `sha256sum GrinSight-0.5.4-linux-amd64.deb` |
-| Android ARM64 (PowerShell) | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.5.4-android-arm64.apk` |
+| Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.5.4A-windows-x64-setup.exe` |
+| macOS | `shasum -a 256 GrinSight-0.5.4A-macos-arm64.dmg` |
+| Linux | `sha256sum GrinSight-0.5.4A-linux-amd64.deb` |
+| Android ARM64 (PowerShell) | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.5.4A-android-arm64.apk` |
 
 Substitute the name of the package you downloaded. Compare all 64 characters with the line for **that exact file** in `SHA256SUMS.txt`. Letter case does not matter. If they differ, stop and check that the package and list are from the same release.
 
@@ -21,7 +21,7 @@ Substitute the name of the package you downloaded. Compare all 64 characters wit
 
 A matching checksum alone cannot protect you if the list was replaced too. Check the signature with a public key you trust. Compare the key below with a copy you obtained independently. If you get both the list and the key from one place for the first time, you still rely on that source.
 
-This is the public Ed25519 key from [the v0.5.4 source](https://github.com/DanilaGrinRus/GrinSight/blob/v0.5.4/Source/update/src/lib.rs). Save these three lines as plain text in `grinsight-release-ed25519.pem`. Keep the original downloaded list unchanged.
+This is the public Ed25519 key from [the v0.5.4A source](https://github.com/DanilaGrinRus/GrinSight/blob/v0.5.4A/Source/update/src/lib.rs). Save these three lines as plain text in `grinsight-release-ed25519.pem`. Keep the original downloaded list unchanged.
 
 ```text
 -----BEGIN PUBLIC KEY-----
@@ -40,10 +40,10 @@ Expect `Signature Verified Successfully`. If verification fails, do not run the 
 <a id="point"></a>
 ## 3. Can I check ZeroRisk separately?
 
-Yes. The app checks it automatically. To run the verifier yourself, get Rust, Cargo, your platform's build tools and [the v0.5.4 source archive](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.4.zip). Extract the archive. Open a terminal at the repository root, **next to the Source directory**. Cargo may download dependencies on the first build.
+Yes. The app checks it automatically. To run the verifier yourself, get Rust, Cargo, your platform's build tools and [the v0.5.4A source archive](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.4A.zip). Extract the archive. Open a terminal at the repository root, **next to the Source directory**. Cargo may download dependencies on the first build.
 
 ```sh
-cargo run --locked --manifest-path Source/chain/history-verify/Cargo.toml -- Source/chain/fly-chain/src/node/GrinSight-Mainnet-4134220.gsz
+cargo run --locked --manifest-path Source/chain/history-verify/Cargo.toml -- Source/chain/fly-chain/src/node/GrinSight-Mainnet-4149868.gsz
 ```
 
 The output should begin with
@@ -51,10 +51,10 @@ The output should begin with
 ```text
 VALID point (receipt + context)
 image_id            8a6b7979c2d26e891a41c7fed254e5785f6421e21c406496266e7b4e7c277cf7
-height              4134220
-header_hash         000210900ccc555f91b593d23bf0dde0188ca31571280b3b996d680dc2fac3fb
+height              4149868
+header_hash         0002ffdfdaa5798397117efe944ec90325cbe38b6ef62806868ccf02bea6ec1f
 ```
 
-This checks the receipt and the data needed to continue checking headers. Height 4,134,220 is the endpoint of this file and stays the same. The wallet separately checks the current tip, the network state and your outputs.
+This checks the receipt and the data needed to continue checking headers. Height 4,149,868 is the endpoint of this file and stays the same. The wallet separately checks the current tip, the network state and your outputs.
 
 [Verifier source](../Source/chain/history-verify/) · [Assumptions and limits](MATHEMATICS_EN.md)

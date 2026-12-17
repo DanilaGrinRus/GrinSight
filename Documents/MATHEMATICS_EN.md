@@ -1,24 +1,24 @@
-# GrinSight 0.5.4 · Verification and assumptions
+# GrinSight 0.5.4A · Verification and assumptions
 
 [Plain-language explanation](PROOFS_EN.md) · [Run the verifier](VERIFY_EN.md#point) · [All documents](README.md) · [Русский](MATHEMATICS_RU.md)
 
-## What each check establishes in 0.5.4
+## What each check establishes in 0.5.4A
 
 | Question | Evidence | Limit |
 | --- | --- | --- |
-| Where does the Mainnet history through block 4,134,220 come from? | A RISC Zero receipt binds the header verifier's result to the starting point. | You rely on the program and image ID selected for the release. The receipt contains no list of your coins. |
-| Which branch has more work? | The wallet checks the subsequent headers and compares accumulated work. | It also needs several operators to corroborate the tip and the time. |
+| Where does the Mainnet history through block 4,149,868 come from? | A RISC Zero receipt binds the header verifier's result to the starting point. | You rely on the program and image ID selected for the release. The receipt contains no list of your coins. |
+| Which branch has more work? | The wallet compares cumulative work across valid branches. | Peers may be behind. The wallet checks tip freshness and time separately. |
 | Which outputs remain unspent? | The wallet checks archive data against roots in a header, then applies recent blocks. | Missing data can leave the check incomplete. |
 | Which outputs belong to me? | The wallet tries to rewind each relevant range proof locally and checks what it recovered. | Recognising an output does not validate every historical transaction. |
 | Did my payment reach a block? | The wallet looks for the transaction kernel in the selected chain and counts confirmations. | Signing or delivering a message alone cannot establish inclusion. |
 
-The formulas and assumptions below apply to the published 0.5.4 release.
+The formulas and assumptions below apply to the published 0.5.4A release.
 
 Let $H_h$ denote the header at height $h$ and $S_h$ the chain state after that block. The header commits to outputs, range proofs and kernels through the corresponding tree roots. Write $\operatorname{work}(H_h)$ for the block work, $W_h = \sum_{i \le h} \operatorname{work}(H_i)$ for cumulative work and $r_h$ for the header tree (MMR) root in $H_h$.
 
 ## 1. Where the chain starts: the ZeroRisk receipt
 
-To avoid checking millions of old headers again at first launch, the wallet verifies a RISC Zero receipt. The program identified by $I^\*$ processed $H_0,\ldots,H_s$ and produced $E_s$. This release uses $s=4{,}134{,}220$ on Mainnet. The bundled file including context is 250,318 bytes.
+To avoid checking millions of old headers again at first launch, the wallet verifies a RISC Zero receipt. The program identified by $I^\*$ processed $H_0,\ldots,H_s$ and produced $E_s$. This release uses $s=4{,}149{,}868$ on Mainnet. The bundled file including context is 250,350 bytes.
 
 The receipt's journal is
 
@@ -34,7 +34,7 @@ $$
 
 The [release code](../Source/chain/gpu-point/src/receipt.rs) pins the 32-byte identifier $I^\*$ and the 112-byte record $G_{\text{Mainnet}}$. The file cannot choose its own verification program or starting record.
 
-Assuming a sound proof system, there is a sequence of headers from Mainnet genesis to $H_s$ that the program identified by $I^\*$ accepted. How thoroughly it checked linkage, difficulty, time, work and the header tree depends on that program. The v0.5.4 tag includes the [receipt verifier](../Source/chain/history-verify/README.md). The tag alone is insufficient to reproduce the guest program ID.
+Assuming a sound proof system, there is a sequence of headers from Mainnet genesis to $H_s$ that the program identified by $I^\*$ accepted. How thoroughly it checked linkage, difficulty, time, work and the header tree depends on that program. The v0.5.4A tag includes the [receipt verifier](../Source/chain/history-verify/README.md). The tag alone is insufficient to reproduce the guest program ID.
 
 The receipt says nothing about freshness: that $H_s$ lies on the best chain today is checked by sections 3 and 4.
 
@@ -67,13 +67,13 @@ Branches are compared by total work, not by height; a branch replaces the end of
 
 ## 4. Selecting the tip
 
-A valid chain of headers can still be out of date. Network conditions affect which peers are reachable. The wallet therefore asks public nodes run by different operators for their tip and time over HTTPS and compares the replies with its local view.
+The wallet compares the tip across groups of connected peers. It can ask public Grin APIs if there is too little evidence. It checks time separately using NTS and HTTPS on a direct connection or HTTPS over Tor.
 
 $$
-\operatorname{Selected}(H_n) = \operatorname{ValidChain}(H_s \ldots H_n) \;\wedge\; \operatorname{Confirmed}_{\text{operators}}(H_n) \;\wedge\; \operatorname{TimeConfirmed}.
+\operatorname{Selected}(H_n) = \operatorname{ValidChain}(H_s \ldots H_n) \;\wedge\; \operatorname{TipConfirmed}(H_n) \;\wedge\; \operatorname{TimeConfirmed}.
 $$
 
-Replies from operators can delay readiness. They cannot skip the local checks in section 3. The wallet calculates the balance on the device.
+Freshness evidence can delay readiness. Peers and APIs cannot override local checks.
 
 ## 5. State at the archive point
 
@@ -84,6 +84,8 @@ $$
 $$
 
 A peer can withhold data, forcing a retry. Under the hash function’s collision resistance assumption, a different set of outputs cannot pass the same root check.
+
+When a profile requires the paired header and kernel proofs, the wallet also checks the global balance. It subtracts the commitment to total issuance from the sum of all unspent output commitments. This must equal the sum of kernel excesses adjusted for the total kernel offset. A mismatch blocks spending. [Implementation notes in Russian](../Source/docs/adr/ADR-054A-history-sums.ru.md).
 
 ## 6. From the archive point to the tip
 

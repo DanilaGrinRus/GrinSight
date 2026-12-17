@@ -1,11 +1,10 @@
-# GrinSight 0.5.4A · Кандидат / Release candidate
+# GrinSight 0.5.4A
 
 [Русский](#ru) · [English](#en) · [0.5.4](RELEASE-0.5.4.md) · [История / Changelog](../CHANGELOG.md)
 
 <a id="ru"></a>
 ## Что меняется после 0.5.4
-
-**Идёт подготовка выпуска.** Эта страница описывает изменения в исходниках. Установочные файлы опубликованной версии находятся на [странице 0.5.4](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4).
+[Скачать для Windows, Linux, macOS и Android](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A) · [Проверить пакет](VERIFY_RU.md) · [Коммиты после 0.5.4](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4...v0.5.4A)
 
 ### Синхронизация
 
@@ -34,8 +33,21 @@
 
 - Доработаны ручной приём платежей через Nostr и повторные ответы после обрыва. Перед повторной оплатой проверьте исходную операцию.
 - Исправлены выбор сохранённого моста WebTunnel и проверка реле. GlauxMail получил встроенный маршрутизатор I2P.
-- Доска и биржа лучше обрабатывают прерванные запросы и запоздавшие ответы.
+- Доска сохраняет черновик при возврате с камеры и из галереи Android. Можно выбрать обложку и добавить до пяти фото. Число свободных меток видно до публикации. Это помогает уложиться в 16 тегов старых клиентов.
+- На компьютере и телефоне обновили окно OrkoSwap. Отдельные кнопки ведут ко входу и регистрации.
 - Обновлены значок приложения, ввод пароля и продолжение прерванной настройки подключения. На Android доработаны фоновая служба и экспорт файлов.
+
+### Перед публикацией объявления
+
+Фото загружаются на публичный сервер Blossom. Копии могут сохраниться даже после удаления объявления или отказа реле. При прямом подключении сервер видит ваш IP. Перед отправкой проверьте, что в кадре нет личных данных.
+
+**Если пропали ответы после выключения Tor**, снова включите Tor для доски. При прямом подключении кошелёк запрашивает ответы только для тех объявлений, для которых вы уже подтвердили прямую публикацию, изменение или ответ. Отдельное разрешение скачать фото не меняет это правило.
+
+После сохранения фотографий или первого подтверждённого прямого действия прежняя версия может перестать открывать данные доски. Для доступа вернитесь на 0.5.4A. Не удаляйте профиль.
+
+**Адреса пополнения OrkoSwap для других монет.** Функция экспериментальная. Формат ответа проверен только на тестовом сервере. Перед переводом отдельно сверьте монету, сеть и адрес в своём аккаунте на бирже. При расхождении остановитесь.
+
+### Перед обновлением
 
 **При обновлении.** Если раньше вы скрыли историю, старые записи снова станут видны. Скрыть их можно заново для каждого кошелька. История платежей сохраняется.
 
@@ -57,12 +69,20 @@
 | Старая точка и резерв | После обновления открылся якорь на блоке 4 149 869. Повреждение одной копии допускает восстановление из второй. С двумя повреждёнными копиями проверка остановилась. |
 | Старые монеты | На искусственном примере кошелёк нашёл выход до первого хардфорка, сохранил его при перезапуске и смог использовать в тестовой транзакции. |
 
-Проверяли код из дерева `Source` с идентификатором `b67a12dc561a76eeb4ea1dcb689917ddd211e844`. Установка поверх 0.5.4 и проверка готовых пакетов на устройствах — отдельный этап.
+Эти проверки относятся к дереву `Source` `b67a12dc561a76eeb4ea1dcb689917ddd211e844` до объединения веток.
+
+### После объединения веток
+
+В 22 запусках наборов тестов получили 2 591 успешное выполнение, 63 пропуска и ни одного сбоя. Часть тестов интерфейса повторяется в двух конфигурациях. Отдельно проверили 39 случаев обработки кодов завершения. Для сборки из дерева `Source` `b55c8c9c86032dc5a88de58e57a11796b9950c3c` обновили контрольные суммы трёх файлов зависимостей, изменённых при работе над фотографиями и интерфейсом.
+
+На локальном стенде с двумя тестовыми профилями проверили публикацию объявления, перезапуск и повтор после пропавшей квитанции. Дублей не возникло. На тестовом сервере обменника проверили повторный вход и запрос адресов пополнения. Этот прогон не проверяет ответ действующей биржи и переводы реальных средств.
+
+**Проверка пакетов.** На Windows и macOS, а также в двух прогонах Linux каждый сценарий завершился со счётом 136 из 136. Для обоих подписанных APK проверили установку на эмуляторе, выбор архитектуры, три запуска, защиту окна и восстановление процесса при повторном подключении к службе. Физический телефон в этой проверке не участвовал. [Проверка сборочных данных и тесты на чистом сервере](https://github.com/DanilaGrinRus/GrinSight/actions/runs/49962841923) завершились успешно.
 
 <a id="en"></a>
 ## Changes since 0.5.4
 
-**Release preparation is in progress.** This page describes the source changes. For published packages, see [0.5.4](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4).
+[Download for Windows, Linux, macOS and Android](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A) · [Verify a package](VERIFY_EN.md) · [Commits since 0.5.4](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4...v0.5.4A)
 
 ### Sync
 
@@ -91,8 +111,21 @@ You can save all available verified checkpoints or select individual ones. Keep 
 
 - Manual Nostr payment receipt and repeated responses after disconnection have been revised. Check the existing payment before paying again.
 - Saved WebTunnel bridge selection and relay checks have been fixed. GlauxMail includes an I2P router.
-- Classifieds and the exchange handle interrupted requests and late replies.
+- The board keeps the draft when you return from the Android camera or file picker. Add up to five photos, choose a cover and see how many tags still fit the 16-tag limit used by older clients.
+- OrkoSwap has a new layout on desktop and mobile, with separate sign-in and registration actions.
 - The app icon, password entry and resuming interrupted network setup have been updated. Android includes changes to background service behaviour and file exports.
+
+### Before posting a listing
+
+Photos go to a public Blossom server. Copies can remain even if you delete the listing or a relay rejects it. A direct upload shows your IP address to the server. Check the picture for personal details before you send it.
+
+**If replies stop after you turn off Tor**, switch the board back to Tor. Over a direct connection the wallet only checks replies for listings where you have confirmed a direct post, change or reply. Allowing a photo download is a separate choice.
+
+Once you save photos or confirm a direct board action, older releases may be unable to open the board data. Return to 0.5.4A to read it. Keep your profile.
+
+**OrkoSwap deposit addresses for other coins.** This feature is experimental. The response format was tested only against a simulated server. Independently check the coin, network and address in your exchange account before a transfer. Stop if they differ.
+
+### Before you upgrade
 
 **On upgrade.** Entries you previously hid will be visible again. You can hide them again for each wallet. Your payment history is preserved.
 
@@ -114,4 +147,12 @@ We checked the header and kernel history and range proofs against saved public M
 | Prior checkpoint and spare | The upgraded profile reopened its anchor at block 4,149,869. With one damaged copy it recovered from the other. Verification stopped when both copies were damaged. |
 | Older coins | In a synthetic test the wallet found a pre-fork output, retained it across restart and used it in a test transaction. |
 
-These checks cover the `Source` tree `b67a12dc561a76eeb4ea1dcb689917ddd211e844`. Upgrades from 0.5.4 and device checks of the final packages are separate steps.
+These earlier checks used the pre-merge `Source` tree `b67a12dc561a76eeb4ea1dcb689917ddd211e844`.
+
+### After the merge
+
+Across 22 runs, 2,591 test executions passed, 63 were skipped and none failed. Two UI configurations run some of the same tests. Another 39 checks covered process exit codes. For the release `Source` tree `b55c8c9c86032dc5a88de58e57a11796b9950c3c`, we refreshed three lockfile checksums after reviewing the photo and UI dependency changes.
+
+Two isolated test profiles on a local test network covered listing publication, restart and retry after a lost receipt. No duplicate was created. A mock exchange covered signing back in and requesting deposit addresses. This does not verify the live exchange response or real transfers.
+
+**Package checks.** The Windows and macOS scenarios and both Linux runs each passed 136 out of 136 checks. We tested installation, ABI selection, three launches, window protection and process recovery on service reattachment for both signed APKs on an emulator. No physical phone was used for this check. [Release input validation and tests on a clean runner](https://github.com/DanilaGrinRus/GrinSight/actions/runs/49962841923) also passed.

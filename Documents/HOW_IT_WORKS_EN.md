@@ -1,6 +1,6 @@
-# First steps with GrinSight 0.5.4
+# First steps with GrinSight 0.5.4A
 
-[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
+[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
 
 ## Where to start
 
@@ -61,6 +61,20 @@ Recovery words let you search for unspent coins again. To restore messaging, bac
 
 New wallets enable classifieds. Publishing requires your action. A name on a listing does not establish identity. GlauxMail supports direct delivery. Funds on the exchange are held by the exchange while you trade.
 
+### Listings with photos
+
+Open **Board → New listing**. Choose up to five photos from files or the Android camera. Select a picture and make it the cover. Preview the order, price and location. The number of tags available depends on the fields and photos you add. If the form is full, remove a tag. The wallet keeps every selected photo.
+
+Photos go to a public Blossom server. Copies can remain even if you delete the listing or a relay rejects it. A direct upload shows your IP address to the server. Check the picture for personal details before you send it.
+
+**If replies stop after you turn off Tor**, switch the board back to Tor. Over a direct connection the wallet only checks replies for listings where you have confirmed a direct post, change or reply. Allowing a photo download is a separate choice.
+
+Once you save photos or confirm a direct board action, older releases may be unable to open the board data. Return to 0.5.4A to read it. Keep your profile.
+
+### OrkoSwap
+
+**OrkoSwap deposit addresses for other coins.** This feature is experimental. The response format was tested only against a simulated server. Independently check the coin, network and address in your exchange account before a transfer. Stop if they differ.
+
 ## Where data lives
 
 | System | Place |
@@ -71,4 +85,4 @@ New wallets enable classifieds. Publishing requires your action. A name on a lis
 | macOS | `~/Library/Application Support/GrinSight` |
 | Android | the app's own storage |
 
-[Release checks](RELEASE-0.5.4.md) · [All documents](README.md)
+[Release checks](RELEASE-0.5.4A.md#en) · [All documents](README.md)

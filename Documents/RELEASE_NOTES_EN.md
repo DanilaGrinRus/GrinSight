@@ -1,8 +1,14 @@
 # GrinSight releases
 
-[0.5.4A candidate](RELEASE-0.5.4A.md#en) · [Compare source](../CHANGELOG.md) · [0.5.4 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+[0.5.4A](RELEASE-0.5.4A.md#en) · [Compare source](../CHANGELOG.md) · [0.5.4A guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
 
-Each section below describes the named release. The candidate has a separate page.
+## GrinSight 0.5.4A
+
+The bundled Mainnet checkpoint covers block **4,149,868**. The wallet verifies header and kernel history. The range proof applies to the state at that block when the branch and verification mode match. The wallet then checks newer blocks and finds your coins locally.
+
+The board supports up to five photos and the exchange has a new sign-in and registration screen. Previously hidden entries are visible again in 0.5.4A. Hide them again if needed. Manually importing a `.gsz` and `.gsk51` pair irreversibly changes the verification mode for that profile. A normal upgrade does not need this import.
+
+**OrkoSwap deposit addresses for other coins.** This feature is experimental. The response format was tested only against a simulated server. Independently check the coin, network and address in your exchange account before a transfer. Stop if they differ.
 
 ## GrinSight 0.5.4
 
