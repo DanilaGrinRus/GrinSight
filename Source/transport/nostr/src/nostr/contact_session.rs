@@ -360,7 +360,6 @@ impl ContactSession {
         // subscription is not relied on.
         let mut again: Option<(tokio::time::Instant, Duration)> = None;
         let mut auth_rounds = 0usize;
-        let me = keys.public_key();
         tokio::time::timeout(timeout, async {
             loop {
                 let received = match again {
