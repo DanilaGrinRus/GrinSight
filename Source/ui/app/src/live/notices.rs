@@ -167,6 +167,8 @@ pub(super) fn publication(app: &App) {
         (_, "extend", _) => tr("Extension not confirmed", "Продление объявления не подтверждено"),
         ("accepted", _, true) => tr("My contact is published in the address book of the board", "Мой контакт опубликован в адресной книге доски"),
         ("accepted", _, false) => tr("The listing is published", "Объявление опубликовано"),
+        ("unknown", _, true) => tr("Contact publication unconfirmed", "Публикация контакта не подтверждена"),
+        ("unknown", _, false) => tr("Publication unconfirmed", "Публикация не подтверждена"),
         (_, _, true) => tr("My contact was not published: send it again", "Мой контакт не опубликован: отправьте заново"),
         (_, _, false) => tr("The listing was not published: send it again", "Объявление не опубликовано: отправьте заново"),
     };
@@ -212,7 +214,7 @@ pub(super) fn wire(app: &App) {
                 m.set_people(false);
                 m.set_modules_view(1);
                 m.set_modules_open(true);
-                m.invoke_pick(2);
+                m.invoke_pick(4);
             }
         }
     });

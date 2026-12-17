@@ -36,7 +36,7 @@ pub(super) fn say(err: &CallError) -> String {
             "refused" => refused(message).into(),
             "not_found" => tr("No such payment", "Такого платежа нет").into(),
             "conflict" => tr("Another reply was already chosen for this payment", "На этот платёж уже выбран другой ответ").into(),
-            "unknown_outcome" => tr("The signature may have happened, there is no result. This payment is not signed again — follow it in the payments", "Подпись могла состояться, результата нет. Повторно этот платёж не подписывается — следите за ним в операциях").into(),
+            "unknown_outcome" => tr("Reopen the wallet and open this payment in All payments. If available, close the interrupted signing or send the funds back to yourself.", "Откройте кошелёк заново и выберите платёж во «Всех операциях». Если доступно, закройте прерванную операцию или верните средства себе.").into(),
             "no_mailbox" => tr("Delivery over Tor is not set up — send by hand", "Доставка через Tor не настроена — отправьте вручную").into(),
             "transport_starting" => tr("Message delivery is starting", "Связь для сообщений поднимается").into(),
             "no_chain" => tr("No connection to the chain", "Нет связи с цепью").into(),

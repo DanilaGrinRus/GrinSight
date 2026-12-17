@@ -7,6 +7,68 @@ pub(crate) fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// Audit 30 A4: a message the wallet was asked to send and did not answer
+/// about in time. The request cannot be taken back: the wallet may still
+/// send it. Sending the same words to the same contact again first reads
+/// the conversation; the wallet answers in the order it was asked, so by
+/// then the earlier request has been carried out or dropped.
+pub(super) struct Unanswered {
+    key: String,
+    text: String,
+    since: u64,
+}
+
+/// One press of «Send»: to whom, what, and since when the same words wait
+/// for the wallet's answer.
+pub(super) struct Asked {
+    key: String,
+    text: String,
+    pressed: u64,
+    waiting_since: Option<u64>,
+}
+
+impl Asked {
+    pub(super) fn new(key: &str, text: &str) -> Self {
+        let waiting_since = with(|f| f.unanswered_message.as_ref().filter(|u| u.key == key && u.text == text).map(|u| u.since));
+        Self { key: key.to_owned(), text: text.to_owned(), pressed: unix_now(), waiting_since }
+    }
+
+    /// Off the window's thread. The message is not sent a second time when
+    /// the conversation already holds it.
+    pub(super) fn send(&self, client: &Client) -> Result<Value, CallError> {
+        if let Some(since) = self.waiting_since {
+            let list = client.call("paycore.messages.list", json!({ "key": self.key }), QUICK)?;
+            if sent_since(&list, &self.text, since) {
+                return Ok(list);
+            }
+        }
+        client.call("paycore.messages.send", json!({ "key": self.key, "text": self.text }), QUICK)
+    }
+
+    /// On the window's thread, with the wallet's answer.
+    pub(super) fn answered(&self, out: &Result<Value, CallError>) {
+        let since = self.waiting_since.unwrap_or(self.pressed);
+        with(|f| match out {
+            Err(CallError::Timeout) => f.unanswered_message = Some(Unanswered { key: self.key.clone(), text: self.text.clone(), since }),
+            // the wallet's process is gone: what it did with the request is not known
+            Err(CallError::Gone) => {}
+            _ => if f.unanswered_message.as_ref().is_some_and(|u| u.key == self.key && u.text == self.text) {
+                f.unanswered_message = None;
+            },
+        });
+    }
+}
+
+/// Whether the conversation holds these words as a message of this wallet
+/// made at `since` or later.
+fn sent_since(list: &Value, text: &str, since: u64) -> bool {
+    list.get("messages").and_then(Value::as_array).is_some_and(|all| all.iter().any(|m| {
+        m.get("dir").and_then(Value::as_str) == Some("out")
+            && m.get("at").and_then(Value::as_u64).is_some_and(|at| at >= since)
+            && m.get("text").and_then(Value::as_str).is_some_and(|sent| sent.trim() == text.trim())
+    }))
+}
+
 /// When something happened, in words: minutes and hours while recent, the
 /// date (UTC) after a day.
 pub(crate) fn when(at: u64, now: u64) -> String {
@@ -105,14 +167,49 @@ pub(super) fn plaques(sends: &[SendRow], tip: Option<u64>, now: u64) -> std::col
     out
 }
 
-/// 0.5.0: the payments contacts delivered, per contact key, added to the
-/// payments made to them. One the wallet has a record of says where it
-/// stands; one taken by unattended receive has no record and says only that.
+fn automatic_status(receipt: Receipt, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (String, bool) {
+    if !catching_up && k_conf > 0 && tip.is_some() {
+        match receipt {
+            Receipt::Waiting => return (tr("Reply sent. Money not received yet.", "Ответ отправлен. Деньги ещё не поступили.").into(), false),
+            Receipt::Expired => return (tr("No payment received in seven days.", "За семь дней платёж не поступил.").into(), false),
+            Receipt::Observed { height, by_search } => {
+                if let Some(have) = confirmations(Some(height), tip) {
+                    if by_search {
+                        // Recovery provides an upper bound, not an exact block.
+                        let row = FoundRow { height, by_search, ..Default::default() };
+                        return (found_words(&row, tip, k_conf, false).0, have >= k_conf);
+                    }
+                    let state = if have >= k_conf {
+                        fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(height)])
+                    } else {
+                        fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(k_conf)])
+                    };
+                    return (state, have >= k_conf);
+                }
+            }
+            Receipt::Unknown | Receipt::Manual => {}
+        }
+    }
+    (tr("Reply sent. Receipt could not be verified.", "Ответ отправлен. Поступление проверить не удалось.").into(), false)
+}
+
+/// Add payments delivered by contacts to the conversation with each sender.
 /// A payment that was let go without reaching a block is not shown.
 pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<Plaque>>, received: &[ReceivedRow], incoming: &[IncomingRow],
     tip: Option<u64>, k_conf: u64, catching_up: bool, now: u64) {
     for got in received {
         if got.from.is_empty() || got.value == 0 {
+            continue;
+        }
+        if got.receipt != Receipt::Manual {
+            let (state, confirmed) = automatic_status(got.receipt, tip, k_conf, catching_up);
+            let title = if confirmed { tr("You received {} GRIN", "Вы получили {} GRIN") }
+                else { tr("Automatic reply · {} GRIN", "Автоответ · {} GRIN") };
+            out.entry(got.from.clone()).or_default().push(Plaque {
+                id: got.slate_id.clone(), at: if got.at == 0 { now } else { got.at.min(now) },
+                text: fill(title, &[&amount(got.value)]), state, warn: !confirmed,
+                incoming: true, value: got.value, confirmed,
+            });
             continue;
         }
         let row = incoming.iter().find(|row| row.slate_id == got.slate_id);
@@ -121,7 +218,6 @@ pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<
         }
         let (state, warn) = match row {
             Some(row) => (incoming_words(row, tip, k_conf, catching_up).0, row.kernel_height.is_none()),
-            None if got.auto => (tr("accepted automatically", "принят автоматически").to_string(), false),
             None => (String::new(), false),
         };
         // A later block records confirmation, not when this wallet answered.

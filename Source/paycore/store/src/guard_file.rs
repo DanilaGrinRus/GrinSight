@@ -113,6 +113,52 @@ impl Guard for FileGuard {
         if let Some(parent) = self.path.parent() {
             File::open(parent)?.sync_all()?;
         }
+        // Windows: the rename is flushed where the volume allows it. A refusal
+        // is not an error here: the value is already complete and readable,
+        // and failing would stop the wallet where it worked before.
+        #[cfg(windows)]
+        if let Some(parent) = self.path.parent() {
+            let _ = sync_dir_windows(parent);
+        }
+        Ok(())
+    }
+}
+
+// A directory handle can be flushed on Windows only when it was opened with
+// write access and backup semantics; a plain open is refused.
+#[cfg(windows)]
+fn sync_dir_windows(dir: &Path) -> io::Result<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(dir)?
+        .sync_all()
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    // Shows that the flush added to `store` really runs on an ordinary
+    // Windows volume instead of being refused and skipped.
+    #[test]
+    fn guard_directory_flush_succeeds_on_windows() -> io::Result<()> {
+        let mut salt = [0u8; 8];
+        getrandom::getrandom(&mut salt).map_err(|_| io::Error::other("random"))?;
+        let dir = std::env::temp_dir().join(format!("fly-guard-flush-{:016x}", u64::from_le_bytes(salt)));
+        fs::create_dir(&dir)?;
+        let guard = FileGuard::new(&dir.join("guard"), [9u8; 32])?;
+        let value = GuardValue { next_seq: 3, tail: [5u8; 32] };
+        guard.store(&value)?;
+        let flushed = sync_dir_windows(&dir);
+        let loaded = guard.load()?;
+        fs::remove_file(dir.join("guard"))?;
+        fs::remove_dir(&dir)?;
+        flushed?;
+        assert!(loaded.is_some_and(|v| v.next_seq == 3 && v.tail == [5u8; 32]));
         Ok(())
     }
 }

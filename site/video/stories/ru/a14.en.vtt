@@ -1,0 +1,74 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.446
+Here's a certificate that
+my kitchen is spotless.
+
+2
+00:00:03.458 --> 00:00:06.488
+Signed by the chef.
+What a surprise.
+
+3
+00:00:06.500 --> 00:00:12.113
+GrinSight's proof has a useful
+property. You can check it yourself.
+
+4
+00:00:12.125 --> 00:00:15.071
+What exactly does
+that receipt prove?
+
+5
+00:00:15.083 --> 00:00:20.405
+That a specific program accepted a
+header history up to a boundary.
+
+6
+00:00:20.417 --> 00:00:24.571
+The heavy computation ran in advance
+inside a special virtual machine.
+
+7
+00:00:24.583 --> 00:00:29.280
+The wallet knows which program
+fingerprint to expect.
+
+8
+00:00:29.292 --> 00:00:32.780
+What about a receipt for
+checking a soup recipe?
+
+9
+00:00:32.792 --> 00:00:38.655
+Wrong fingerprint. The result is checked
+too, including the chain boundary.
+
+10
+00:00:38.667 --> 00:00:41.780
+Nice name. Does that
+mean there's zero risk?
+
+11
+00:00:41.792 --> 00:00:47.196
+We still depend on correct
+code and a sound proof system.
+
+12
+00:00:47.208 --> 00:00:52.321
+A header receipt alone doesn't
+validate every old spend.
+
+13
+00:00:52.333 --> 00:00:57.196
+The wallet checks the recent
+tip and coin state separately.
+
+14
+00:00:57.208 --> 00:00:59.071
+And the kitchen?
+
+15
+00:00:59.083 --> 00:01:01.613
+Just don't open the fridge.

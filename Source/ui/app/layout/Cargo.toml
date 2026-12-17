@@ -1,0 +1,17 @@
+[package]
+name = "fly-ui-layout"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+description = "Generated Slint components for GrinSight"
+
+[features]
+layout-audit = []
+
+[dependencies]
+# The application selects the renderer and the platform backend.
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2"] }
+
+[build-dependencies]
+slint-build = "1.19"

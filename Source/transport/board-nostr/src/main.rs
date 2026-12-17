@@ -5,6 +5,7 @@
     clippy::arithmetic_side_effects, clippy::cast_possible_truncation
 )]
 
+mod blossom;
 mod listing;
 #[cfg(test)]
 mod tests;
@@ -13,12 +14,14 @@ mod tests;
 compile_error!("The board loopback test transport requires a debug build");
 
 use fly_nostr::nostr::{tor_transport, verified_unwrap::unwrap_verified_sender};
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use fly_paycore_board_pipe::{valid_photo_host, MAX_PHOTO_BYTES};
 use fly_paycore_board_pipe::{
     BackupCopy, Config, Delivery, Edit, ErrorCode, Key, Listing, Message, MessageKind, Request, Response, Route,
-    MAX_BACKUP, MAX_EVENT, MAX_FEED, PAGE_SIZE, REPLY_WINDOW, WIDE_SECS,
+    PrivateReply, MAX_BACKUP, MAX_EVENT, MAX_FEED, MAX_REPLY, MAX_REPLY_BYTES, PAGE_SIZE, REPLY_WINDOW, WIDE_SECS,
 };
 use nostr_sdk::prelude::*;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -37,7 +40,6 @@ const WRITE_BUDGET: Duration = Duration::from_secs(7);
 const PUBLISH_BUDGET: Duration = Duration::from_secs(38);
 /// 0.5.2B: how long a relay's last answer to the feed stands in for it.
 const ANSWER_KEPT: Duration = Duration::from_secs(3600);
-const MAX_REPLY: usize = 4096;
 const MAX_RELAYS: usize = 16;
 
 #[derive(Deserialize)]
@@ -45,14 +47,6 @@ struct Record {
     name: String,
     rules: String,
     relays: Vec<String>,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct PrivateReply {
-    version: u8,
-    listing: String,
-    message: Message,
 }
 
 struct Board {
@@ -72,7 +66,8 @@ struct Board {
     /// to those relays, more rarely each time, while the process runs.
     resend: Vec<Resend>,
     delivered: BTreeSet<String>,
-    inbox_before: BTreeMap<PublicKey, u64>,
+    delivery_order: std::collections::VecDeque<String>,
+    inbox_before: BTreeMap<PublicKey, (u64, usize)>,
     /// 0.5.2B: the copy of the contact book goes on a client of its own,
     /// through Tor streams isolated from the board's, made when first needed.
     tor: Option<fly_tor::SharedTor>,
@@ -132,7 +127,8 @@ fn client(tor: Option<&fly_tor::SharedTor>) -> Client {
     limits.messages.max_size = Some(32_768);
     limits.events.max_size = Some(16_384);
     limits.events.max_size_per_kind.insert(listing::KIND, Some(8192));
-    limits.events.max_num_tags_per_kind.insert(listing::KIND, Some(16));
+    // The SDK filters before listing::read separates image tags from the other 16.
+    limits.events.max_num_tags_per_kind.insert(listing::KIND, Some(listing_tag_limit()));
     let builder = ClientBuilder::new().opts(
         ClientOptions::new().automatic_authentication(false).relay_limits(limits),
     );
@@ -140,6 +136,51 @@ fn client(tor: Option<&fly_tor::SharedTor>) -> Client {
         Some(tor) => builder.websocket_transport(tor_transport::TorWebSocketTransport::new(tor.clone())).build(),
         None => builder.build(),
     }
+}
+
+fn listing_tag_limit() -> u16 {
+    u16::try_from(listing::MAX_EVENT_TAGS).unwrap_or(16)
+}
+
+// Nostr timestamps have one-second resolution. Revisit the boundary
+// inclusively, then widen a tied page within a fixed memory budget.
+fn next_page(cursor: Option<(u64, usize)>, oldest: u64, floor: u64) -> Option<(u64, usize)> {
+    if oldest < floor { return None; }
+    match cursor {
+        Some((until, limit)) if oldest == until && limit >= 256 =>
+            oldest.checked_sub(1).filter(|t| *t >= floor).map(|t| (t, 64)),
+        Some((until, limit)) if oldest == until => Some((oldest, limit.saturating_mul(2).min(256))),
+        _ => Some((oldest, 64)),
+    }
+}
+
+#[test]
+fn same_second_boundary_is_revisited_without_pinning_history() {
+    let boundary = next_page(None, 900, 800);
+    assert_eq!(boundary, Some((900, 64)));
+    assert_eq!(next_page(boundary, 900, 800), Some((900, 128)));
+    assert_eq!(next_page(Some((900,128)), 899, 800), Some((899,64)));
+    assert_eq!(next_page(Some((900,256)), 900, 800), Some((899,64)));
+    assert_eq!(next_page(Some((800,256)), 800, 800), None);
+}
+
+// IDs are hashes. Eviction by sorted ID can cycle on the same two wraps.
+fn remember_delivery(seen: &mut BTreeSet<String>, order: &mut std::collections::VecDeque<String>, id: String) {
+    if !seen.insert(id.clone()) { return; }
+    order.push_back(id);
+    if order.len() > 4096 {
+        if let Some(old) = order.pop_front() { seen.remove(&old); }
+    }
+}
+
+#[test]
+fn saturated_delivery_cache_advances_past_small_ids() {
+    let mut seen = BTreeSet::new();
+    let mut order = std::collections::VecDeque::new();
+    for i in 2..4098 { remember_delivery(&mut seen, &mut order, format!("{i:064x}")); }
+    for i in [0, 0, 1, 5000] { remember_delivery(&mut seen, &mut order, format!("{i:064x}")); }
+    assert_eq!((seen.len(), order.len()), (4096, 4096));
+    assert!([0, 1, 5000].iter().all(|i| seen.contains(&format!("{i:064x}"))));
 }
 
 impl Board {
@@ -205,7 +246,7 @@ impl Board {
         let now = Instant::now();
         Ok(Self {
             config, read, interact, record, coordinate, pages: Vec::new(),
-            page_others: false, answers: BTreeMap::new(), resend: Vec::new(), delivered: BTreeSet::new(), inbox_before:BTreeMap::new(),
+            page_others: false, answers: BTreeMap::new(), resend: Vec::new(), delivered: BTreeSet::new(), delivery_order:std::collections::VecDeque::new(), inbox_before:BTreeMap::new(),
             tor, relays, backup: None,
             last_record_lookup: now.checked_sub(Duration::from_secs(600)).unwrap_or(now),
         })
@@ -254,6 +295,7 @@ impl Board {
                     }
                 }
                 Self::add_relays(&self.read, &self.interact, &relays).await;
+                self.update_backup_relays(relays).await;
                 self.record = event;
             }
         }
@@ -350,7 +392,7 @@ impl Board {
             for attempt in 0..=2 {
                 if attempt > 0 {
                     let pause = Duration::from_secs(1 << attempt);
-                    if remaining(deadline) < pause + WRITE_BUDGET { break; }
+                    if remaining(deadline) < pause.saturating_add(WRITE_BUDGET) { break; }
                     tokio::time::sleep(pause).await;
                     self.interact.connect().await;
                     let wait = remaining(deadline).saturating_sub(WRITE_BUDGET).min(LOOK_BUDGET);
@@ -408,6 +450,7 @@ impl Board {
         let Ok(body) = serde_json::to_string(&PrivateReply { version: 1, listing, message }) else {
             return error(ErrorCode::BadRequest);
         };
+        if body.len() > MAX_REPLY { return error(ErrorCode::BadRequest); }
         let rumor = EventBuilder::private_msg_rumor(recipient, body).tag(Tag::identifier(ticket)).build(keys.public_key());
         let Ok(event) = EventBuilder::gift_wrap(&keys, &recipient, rumor, []).await else {
             return error(ErrorCode::BadRequest);
@@ -432,17 +475,21 @@ impl Board {
         let now = Timestamp::now().as_secs();
         let reader = keys.public_key();
         let floor = since.max(now.saturating_sub(REPLY_WINDOW)).saturating_sub(172_800);
+        let cursor = self.inbox_before.get(&reader).copied().filter(|(t, _)| *t >= floor);
+        let limit = cursor.map_or(64, |(_, cap)| cap);
         let mut filter = Filter::new().kind(Kind::GiftWrap).pubkey(reader)
-            .since(Timestamp::from_secs(floor)).limit(64);
-        if let Some(until) = self.inbox_before.get(&reader) {
-            filter = filter.until(Timestamp::from_secs(*until));
+            .since(Timestamp::from_secs(floor)).limit(limit);
+        if let Some((until, _)) = cursor {
+            filter = filter.until(Timestamp::from_secs(until));
         }
         self.interact.connect().await;
-        let Ok(events) = self.interact.fetch_events(filter, LOOK_BUDGET).await else {
+        // A failed pool read can look like an empty page and reset the cursor,
+        // so an intermittent relay would keep us on the newest replies.
+        let Some(events) = completed_page(&self.interact, filter, LOOK_BUDGET).await else {
             return error(ErrorCode::Unavailable);
         };
         let mut oldest = None;
-        let crowded = events.len() >= 64;
+        let crowded = events.len() >= limit;
         for event in events {
             let stamp = event.created_at.as_secs();
             oldest = Some(oldest.map_or(stamp, |old: u64| old.min(stamp)));
@@ -466,13 +513,24 @@ impl Board {
         }
         // A full page of already seen or irrelevant wraps must not pin the
         // reader to the newest page forever. Return to the head when caught up.
-        if let Some(until) = oldest.and_then(|t| t.checked_sub(1)).filter(|t| crowded && *t >= floor) {
-            if self.inbox_before.len() >= 256 { self.inbox_before.pop_first(); }
+        if let Some(until) = oldest.filter(|_| crowded).and_then(|t| next_page(cursor, t, floor)) {
+            if self.inbox_before.len() >= 256 && !self.inbox_before.contains_key(&reader) { self.inbox_before.pop_first(); }
             self.inbox_before.insert(reader,until);
         } else {
             self.inbox_before.remove(&reader);
         }
         Response::Empty
+    }
+
+    /// Retire the isolated pool when its directory changes. Recreate it
+    /// only on the next explicit backup request, with fresh Tor isolation.
+    async fn update_backup_relays(&mut self, relays: Vec<String>) {
+        if self.relays != relays {
+            self.relays = relays;
+            if let Some(old) = self.backup.take() {
+                old.shutdown().await;
+            }
+        }
     }
 
     /// 0.5.2B: the client of the copy, made on first use: its own relay
@@ -500,19 +558,9 @@ impl Board {
         let filter = Filter::new().kind(RECORD_KIND).author(author).identifier(d.to_owned()).limit(10);
         // As the feed: no copy is an answer only when a relay finished its
         // stored events; a pool fetch would take failures for no copy.
-        let mut reads = tokio::task::JoinSet::new();
-        for relay in client.relays().await.into_values() {
-            reads.spawn(read_relay_feed(relay, filter.clone(), FEED_BUDGET_TOR));
-        }
-        let mut events = Events::new(&filter);
-        let mut completed = false;
-        while let Some(result) = reads.join_next().await {
-            if let Ok(Some(page)) = result {
-                completed = true;
-                for event in page { events.insert(event); }
-            }
-        }
-        if !completed { return error(ErrorCode::Unavailable); }
+        let Some(events) = completed_page(&client, filter, FEED_BUDGET_TOR).await else {
+            return error(ErrorCode::Unavailable);
+        };
         let now = Timestamp::now().as_secs();
         let mut copies: Vec<BackupCopy> = events.into_iter()
             .filter(|event| backup_event(event, &author, d, now))
@@ -557,6 +605,40 @@ impl Board {
         }
         match request {
             Request::Feed { others, offset } => self.feed(others, offset).await,
+            Request::UploadPhoto { host, data, direct_confirmed } => {
+                if matches!(self.config.route, Route::Direct) && !direct_confirmed {
+                    return error(ErrorCode::DirectConsent);
+                }
+                if !valid_photo_host(&host) || data.len() > MAX_PHOTO_BYTES.saturating_mul(4).div_ceil(3).saturating_add(2) {
+                    return error(ErrorCode::BadRequest);
+                }
+                let Ok(jpeg) = BASE64.decode(data) else { return error(ErrorCode::BadRequest) };
+                if jpeg.len() > MAX_PHOTO_BYTES || !jpeg.starts_with(&[0xff,0xd8,0xff]) || !jpeg.ends_with(&[0xff,0xd9]) {
+                    return error(ErrorCode::BadRequest);
+                }
+                let tor = self.tor.as_ref().map(fly_tor::SharedTor::isolated);
+                if matches!(self.config.route, Route::Tor { .. }) && tor.is_none() {
+                    return error(ErrorCode::Unavailable);
+                }
+                match blossom::upload(tor.as_ref(), &host, &jpeg).await {
+                    Some(photo) if photo.valid() && photo.host == host => Response::UploadedPhoto { photo },
+                    _ => error(ErrorCode::Unavailable),
+                }
+            }
+            Request::DownloadPhoto { photo, direct_confirmed } => {
+                if matches!(self.config.route, Route::Direct) && !direct_confirmed {
+                    return error(ErrorCode::DirectConsent);
+                }
+                if !photo.valid() { return error(ErrorCode::BadRequest); }
+                let tor = self.tor.as_ref().map(fly_tor::SharedTor::isolated);
+                if matches!(self.config.route, Route::Tor { .. }) && tor.is_none() {
+                    return error(ErrorCode::Unavailable);
+                }
+                match blossom::download(tor.as_ref(), &photo).await {
+                    Some(jpeg) if jpeg.len() <= MAX_PHOTO_BYTES => Response::DownloadedPhoto { data: BASE64.encode(jpeg) },
+                    _ => error(ErrorCode::Unavailable),
+                }
+            }
             Request::Publish { edit, key, identifier, draft, locale, published_at, previous_created_at, direct_confirmed } => {
                 if matches!(self.config.route, Route::Direct) && !direct_confirmed {
                     return error(ErrorCode::DirectConsent);
@@ -574,10 +656,7 @@ impl Board {
             Request::NextIncoming { key, listing, since } => self.next(key, &listing, since).await,
             Request::Done { id } => {
                 if !hash(&id) { return error(ErrorCode::BadRequest); }
-                if self.delivered.len() >= 4096 {
-                    self.delivered.pop_first();
-                }
-                self.delivered.insert(id);
+                remember_delivery(&mut self.delivered, &mut self.delivery_order, id);
                 Response::Empty
             }
             Request::BoardRecord => {
@@ -603,6 +682,24 @@ fn listing_timestamp(edit: Edit, now: u64, previous: Option<u64>) -> Option<u64>
         }
         _ => None,
     }
+}
+
+/// Merge independently completed subscriptions. Only EOSE can establish
+/// an empty answer. A refusal or disconnection is not a successful read.
+async fn completed_page(client: &Client, filter: Filter, budget: Duration) -> Option<Events> {
+    let mut reads = tokio::task::JoinSet::new();
+    for relay in client.relays().await.into_values() {
+        reads.spawn(read_relay_feed(relay, filter.clone(), budget));
+    }
+    let mut events = Events::new(&filter);
+    let mut completed = false;
+    while let Some(result) = reads.join_next().await {
+        if let Ok(Some(page)) = result {
+            completed = true;
+            for event in page { events.insert(event); }
+        }
+    }
+    completed.then_some(events)
 }
 
 async fn read_relay_feed(relay: Relay, filter: Filter, budget: Duration) -> Option<Events> {
@@ -701,7 +798,7 @@ fn hash(text: &str) -> bool {
 }
 
 fn valid_message(message: &Message) -> bool {
-    !message.text.trim().is_empty() && message.text.len() <= 3000 && match message.kind {
+    !message.text.trim().is_empty() && message.text.len() <= MAX_REPLY_BYTES && match message.kind {
         MessageKind::Text => !listing::has_wallet_reference(&message.text) &&
             !listing::has_wallet_reference(&listing::display(&message.text, 3000)),
         MessageKind::ContactCard => message.text.starts_with("grinsight:contact?"),

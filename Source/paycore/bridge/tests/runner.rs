@@ -5,9 +5,9 @@ mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
 use fly_paycore_bridge::ports::{
-    Broadcaster, ChainView, Clock, Envelope, Incoming, JsonCodec, Mailbox, Ports, Published,
+    Broadcaster, ChainView, Clock, Envelope, Incoming, JsonCodec, Kept, Mailbox, Ports, Published,
 };
-use fly_paycore_bridge::runner::{Runner, RunnerError};
+use fly_paycore_bridge::runner::{ProfileServices, Runner, RunnerError};
 use fly_paycore_bridge::Bridge;
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::{FileGuard, FsDir, Identity, RootKey};
@@ -799,4 +799,107 @@ fn fresh_ports() -> Ports {
         codec: Box::new(JsonCodec),
         mailbox: None,
     }
+}
+
+// ----- a change of the network settings (0.5.4A, security item 4) -----------
+
+type Stops = Arc<Mutex<Vec<&'static str>>>;
+fn note_stop(stops: &Stops, what: &'static str) {
+    let locked = stops.lock();
+    assert!(locked.is_ok(), "test stop log lock");
+    if let Ok(mut log) = locked {
+        log.push(what);
+    }
+}
+fn take_stops(stops: &Stops) -> TestResult<Vec<&'static str>> {
+    Ok(std::mem::take(&mut *stops.lock().ok().checked()?))
+}
+
+/// Services that can tell their helpers apart.
+struct Helpers(Stops);
+impl ProfileServices<B> for Helpers {
+    fn call(&mut self, _: &mut B, _: &str) -> Option<String> {
+        None
+    }
+    fn poll(&mut self, _: &mut B) -> Vec<String> {
+        Vec::new()
+    }
+    fn pause_network(&mut self) {
+        note_stop(&self.0, "all");
+    }
+    fn pause_network_except(&mut self, kept: &Kept) {
+        if !kept.board {
+            note_stop(&self.0, "board");
+        }
+        if !kept.exchange {
+            note_stop(&self.0, "exchange");
+        }
+    }
+}
+
+/// Services written before 0.5.4A: one stop for everything.
+struct Coarse(Stops);
+impl ProfileServices<B> for Coarse {
+    fn call(&mut self, _: &mut B, _: &str) -> Option<String> {
+        None
+    }
+    fn poll(&mut self, _: &mut B) -> Vec<String> {
+        Vec::new()
+    }
+    fn pause_network(&mut self) {
+        note_stop(&self.0, "all");
+    }
+}
+
+const ALL_KEPT: Kept = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+
+/// The worker tells the profile services which helpers a change touches:
+/// the same setting again stops none, a board route stops the board alone,
+/// and a change that could not be saved stops them all. The Nostr mailbox
+/// of the profile lives through everything that does not name it.
+#[test]
+fn a_route_change_stops_only_the_services_it_names() -> TestResult {
+    let tmp = Temp::new("route-services")?;
+    let relay = Arc::new(Relay::default());
+    let stops = Stops::default();
+    let gone = Arc::new(AtomicBool::new(false));
+    let (base, r, g, log) = (tmp.0.clone(), relay.clone(), gone.clone(), stops.clone());
+    let runner = Runner::start_with_services(
+        move || open(&base, 1, r, g).map(|bridge| (bridge, Helpers(log))),
+        TICK,
+        Box::new(|_| {}),
+    )?;
+    for _ in 0..3 {
+        assert!(runner.reconfigure_changed(ALL_KEPT, || Ok(())).ok().checked()?.is_ok());
+    }
+    assert!(take_stops(&stops)?.is_empty(), "a repeated setting stopped a service");
+    assert!(!gone.load(Ordering::SeqCst), "a repeated setting stopped the Nostr mailbox");
+    assert!(runner.reconfigure_changed(Kept { board: false, ..ALL_KEPT }, || Ok(())).ok().checked()?.is_ok());
+    assert_eq!(take_stops(&stops)?, vec!["board"]);
+    assert!(runner.reconfigure_changed(Kept { exchange: false, ..ALL_KEPT }, || Ok(())).ok().checked()?.is_ok());
+    assert_eq!(take_stops(&stops)?, vec!["exchange"]);
+    assert!(runner.reconfigure_changed(Kept { chain: false, ..ALL_KEPT }, || Ok(())).ok().checked()?.is_ok());
+    assert!(take_stops(&stops)?.is_empty(), "a chain route stopped a service");
+    assert!(!gone.load(Ordering::SeqCst), "the Nostr mailbox was stopped for another participant's route");
+    // the older entry that keeps only the chain still stops both services and the mailbox
+    assert!(runner.reconfigure_services(|| Ok(())).ok().checked()?.is_ok());
+    assert_eq!(take_stops(&stops)?, vec!["board", "exchange"]);
+    assert!(gone.load(Ordering::SeqCst), "a full change left the Nostr mailbox running");
+    // nothing saved, no route: everything stops, whatever was to be kept
+    let failed = runner.reconfigure_changed(ALL_KEPT, || Err(std::io::Error::other("not saved"))).ok().checked()?;
+    assert!(failed.is_err());
+    assert_eq!(take_stops(&stops)?, vec!["all"]);
+    drop(runner);
+
+    // services that cannot tell their helpers apart stop all of them, always
+    let tmp = Temp::new("route-services-coarse")?;
+    let (base, r, g, log) = (tmp.0.clone(), relay, Arc::new(AtomicBool::new(false)), stops.clone());
+    let runner = Runner::start_with_services(
+        move || open(&base, 1, r, g).map(|bridge| (bridge, Coarse(log))),
+        TICK,
+        Box::new(|_| {}),
+    )?;
+    assert!(runner.reconfigure_changed(ALL_KEPT, || Ok(())).ok().checked()?.is_ok());
+    assert_eq!(take_stops(&stops)?, vec!["all"]);
+    Ok(())
 }

@@ -4,7 +4,10 @@ use super::*;
 
 /// The name of the local socket the Android service listens on.
 #[cfg(target_os = "android")]
-pub const SERVICE_SOCKET: &str = "org.grinsight.fly.core";
+pub const SERVICE_SOCKET: &str = match option_env!("GRINSIGHT_XT_SOCKET") {
+    Some(package_socket) => package_socket,
+    None => "org.grinsight.fly.core",
+};
 
 /// The wallet process: on Android the one the app's service keeps (the
 /// window only connects; the service may still be starting it), elsewhere

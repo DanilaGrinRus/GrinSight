@@ -115,7 +115,7 @@ pub(super) fn migrate_legacy(
                 Err(e) => return Err(e),
             }
             let header = checked.header();
-            if let Some(point) = committed.filter(|point| point.track.target() == header.height) {
+            if let Some(point) = committed.filter(|point| point.claimed_origin_height() == header.height) {
                 if header == &point.anchor {
                     original_record = replay.verifier.record(point.release_time);
                 } else if proof::includes_tracked(point, header) {

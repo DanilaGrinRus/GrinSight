@@ -1,0 +1,240 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.280
+Maître, ça fait une minute que je
+mine ! Ils sont où, mes 60 Grin ?
+
+2
+00:00:04.292 --> 00:00:07.113
+Et ma prise de courant ?!
+
+3
+00:00:07.125 --> 00:00:11.738
+Un bloc par minute. En moyenne.
+Pour tout le réseau.
+
+4
+00:00:11.750 --> 00:00:15.446
+Alors, à quoi sert
+tout ce courant ?
+
+5
+00:00:15.458 --> 00:00:19.363
+Voici le paiement de ton déjeuner.
+Il attend confirmation.
+
+6
+00:00:19.375 --> 00:00:22.696
+Un nœud regroupe des paiements
+dans un bloc candidat.
+
+7
+00:00:22.708 --> 00:00:26.155
+Il y ajoute la récompense et un
+lien vers le bloc précédent.
+
+8
+00:00:26.167 --> 00:00:28.571
+Il suffit de tamponner ?
+
+9
+00:00:28.583 --> 00:00:32.780
+Tamponne tant que tu veux. Il faut
+quand même prouver ton travail.
+
+10
+00:00:32.792 --> 00:00:35.446
+Imagine deux murs
+couverts de crochets.
+
+11
+00:00:35.458 --> 00:00:38.613
+Des milliards de fils
+relient les deux murs.
+
+12
+00:00:38.625 --> 00:00:42.280
+Je le savais ! On m’a encore
+piqué toutes mes nouilles !
+
+13
+00:00:42.292 --> 00:00:46.113
+Trouve une boucle formée
+d’exactement 42 fils.
+
+14
+00:00:46.125 --> 00:00:48.488
+Je peux pas nouer les bouts ?
+
+15
+00:00:48.500 --> 00:00:51.405
+Non. Chaque fil a un numéro.
+
+16
+00:00:51.417 --> 00:00:55.530
+Le numéro et l’en-tête du bloc
+déterminent les deux extrémités.
+
+17
+00:00:55.542 --> 00:01:01.030
+Change un nombre dans l’en-tête
+et toute la toile change.
+
+18
+00:01:01.042 --> 00:01:04.321
+Je dois les examiner
+un par un ?!
+
+19
+00:01:04.333 --> 00:01:08.321
+Tu vois cette impasse ? Elle ne
+peut pas faire partie d’une boucle.
+
+20
+00:01:08.333 --> 00:01:12.238
+Coupe-la. Regarde,
+une autre impasse.
+
+21
+00:01:12.250 --> 00:01:16.238
+En quelques passes, on
+élimine la plupart des fils.
+
+22
+00:01:16.250 --> 00:01:20.821
+Il faut lire et réécrire
+beaucoup de données en mémoire.
+
+23
+00:01:20.833 --> 00:01:24.196
+Trouvé ! 42 ! Chef, à table !
+
+24
+00:01:24.208 --> 00:01:28.488
+Bien sûr. À lui l’assiette. À
+moi la facture d’électricité.
+
+25
+00:01:28.500 --> 00:01:32.946
+Attends. La boucle est valide,
+mais la difficulté est trop faible.
+
+26
+00:01:32.958 --> 00:01:34.696
+Encore plus dur ?!
+
+27
+00:01:34.708 --> 00:01:38.530
+Le mineur trie les numéros des arêtes
+et calcule le hachage de la liste.
+
+28
+00:01:38.542 --> 00:01:42.655
+Le hachage et la taille du graphe
+donnent la difficulté de la solution.
+
+29
+00:01:42.667 --> 00:01:46.030
+Sous le seuil du réseau ?
+Continue à chercher.
+
+30
+00:01:46.042 --> 00:01:49.196
+Et si demain il y a deux
+fois plus de mineurs ?
+
+31
+00:01:49.208 --> 00:01:53.321
+Si les blocs arrivent plus vite,
+le réseau augmente la difficulté.
+
+32
+00:01:53.333 --> 00:01:56.780
+La moyenne reste ainsi proche
+d’une minute par bloc.
+
+33
+00:01:56.792 --> 00:02:00.780
+Ça y est ! J’envoie
+toute la toile ?
+
+34
+00:02:00.792 --> 00:02:04.571
+Économise ta bande passante.
+L’en-tête est déjà dans le bloc.
+
+35
+00:02:04.583 --> 00:02:08.030
+Pour la boucle,
+42 numéros suffisent.
+
+36
+00:02:08.042 --> 00:02:12.613
+Les nœuds vérifient la boucle,
+la difficulté et le bloc entier.
+
+37
+00:02:12.625 --> 00:02:16.363
+Et si je m’ajoute
+un Grin en douce ?
+
+38
+00:02:16.375 --> 00:02:18.571
+Un pour moi aussi !
+
+39
+00:02:18.583 --> 00:02:21.238
+Alors votre bloc sera rejeté.
+
+40
+00:02:21.250 --> 00:02:26.488
+Un bloc de la chaîne principale rapporte
+60 nouvelles pièces plus les frais.
+
+41
+00:02:26.500 --> 00:02:32.446
+La récompense est utilisable après
+1 440 blocs, soit environ un jour.
+
+42
+00:02:32.458 --> 00:02:35.821
+Et si je ne trouve jamais
+de bloc tout seul ?
+
+43
+00:02:35.833 --> 00:02:40.488
+Tu peux rejoindre d’autres
+mineurs dans un pool.
+
+44
+00:02:40.500 --> 00:02:45.946
+Le pool accepte aussi des solutions
+plus faciles, appelées « shares ».
+
+45
+00:02:45.958 --> 00:02:51.071
+Le pool s’en sert pour estimer ta
+contribution et paie selon ses règles.
+
+46
+00:02:51.083 --> 00:02:53.738
+Mais j’en ai déjà 42 !
+
+47
+00:02:53.750 --> 00:02:56.738
+Et pas un seul déjeuner payé.
+
+48
+00:02:56.750 --> 00:02:59.530
+Je crois que je t’ai
+trouvé du travail.
+
+49
+00:02:59.542 --> 00:03:02.113
+C’est payé combien par bloc ?
+
+50
+00:03:02.125 --> 00:03:06.030
+Par bloc ? Ici, on paie
+à l’assiette propre !

@@ -40,7 +40,7 @@ fn relay_urls(text: &str, timeout: Duration) -> Option<Vec<(u16, Url)>> {
     (!urls.is_empty()).then_some(urls)
 }
 
-async fn reach_relays(scratch: &Path, bridges: &str, urls: Vec<(u16, Url)>, timeout: Duration, all: bool) -> Result<u16, fly_tor::TorError> {
+async fn reach_relays(scratch: &Path, bridges: &str, urls: Vec<(u16, Url)>, timeout: Duration, policy: Policy) -> Result<u16, fly_tor::TorError> {
     let deadline = tokio::time::Instant::now() + timeout;
     let tor = fly_tor::SharedTor::bootstrap_through(scratch, timeout, bridges).await?;
     let mut attempts = tokio::task::JoinSet::new();
@@ -53,7 +53,17 @@ async fn reach_relays(scratch: &Path, bridges: &str, urls: Vec<(u16, Url)>, time
             (bit, result)
         });
     }
-    let mut mask = 0;
+    Ok(collect(attempts, deadline, policy).await)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Policy { First, Full, Quick }
+
+const GRACE: Duration = Duration::from_secs(4);
+type Attempts = tokio::task::JoinSet<(u16, Result<(), &'static str>)>;
+
+async fn collect(mut attempts: Attempts, mut deadline: tokio::time::Instant, policy: Policy) -> u16 {
+    let mut mask = 0u16;
     let mut failures = std::collections::BTreeSet::new();
     while let Ok(Some(result)) = tokio::time::timeout_at(deadline, attempts.join_next()).await {
         match result {
@@ -61,15 +71,18 @@ async fn reach_relays(scratch: &Path, bridges: &str, urls: Vec<(u16, Url)>, time
             Ok((_, Err(reason))) => { failures.insert(reason); }
             Err(_) => { failures.insert("relay task interrupted"); }
         }
-        if !all && mask != 0 {
-            break;
+        if policy == Policy::First && mask != 0 { break; }
+        // Allow other handshakes to finish. Never extend the original budget.
+        if policy == Policy::Quick && mask.count_ones() == 2 {
+            deadline = deadline.min(tokio::time::Instant::now() + GRACE);
         }
     }
     if mask == 0 {
         if !attempts.is_empty() { failures.insert("endpoint deadline"); }
         eprintln!("probe-relays: Tor ready, no WSS relay answered ({})", failures.into_iter().collect::<Vec<_>>().join(", "));
     }
-    Ok(mask)
+    // Dropping the set cancels any unfinished probes. Only real replies count.
+    mask
 }
 
 /// Only the TLS/WebSocket handshake is retried, on the same Tor client.
@@ -144,14 +157,14 @@ pub(super) fn measure(scratch: &Path, bridge_file: &Path, seconds: &OsStr, direc
     })
 }
 
-pub(super) fn run(scratch: &Path, bridge_file: &Path, seconds: &OsStr, all: bool) -> ExitCode {
+pub(super) fn run(scratch: &Path, bridge_file: &Path, seconds: &OsStr, policy: Policy) -> ExitCode {
     let Some((bridges, relays, timeout)) = configuration(scratch, bridge_file, seconds, std::io::stdin().lock()) else {
         return ExitCode::from(2);
     };
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() else {
         return ExitCode::from(2);
     };
-    let result = match runtime.block_on(reach_relays(scratch, &bridges, relays, timeout, all)) {
+    let result = match runtime.block_on(reach_relays(scratch, &bridges, relays, timeout, policy)) {
         Ok(result) => result,
         Err(error) => {
             eprintln!("probe-relays: {error}");
@@ -160,6 +173,7 @@ pub(super) fn run(scratch: &Path, bridge_file: &Path, seconds: &OsStr, all: bool
         }
     };
     let mut output = std::io::stdout().lock();
+    let all = policy != Policy::First;
     if (all && writeln!(output, "relay-mask {result}").is_ok())
         || (!all && result != 0 && output.write_all(b"relay-ready\n").is_ok())
     {
@@ -172,6 +186,34 @@ pub(super) fn run(scratch: &Path, bridge_file: &Path, seconds: &OsStr, all: bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn quick_check_needs_two_answers_and_keeps_late_receipts_in_grace() {
+        for (policy, initial, budget, expected, seconds) in [
+            (Policy::Quick, 2, 120, 7, 4),
+            (Policy::Quick, 2, 1, 3, 1),
+            (Policy::Quick, 0, 12, 0, 12),
+            (Policy::Quick, 1, 12, 1, 12),
+            (Policy::Full, 2, 20, 15, 20),
+        ] {
+            let start = tokio::time::Instant::now();
+            let mut jobs = Attempts::new();
+            jobs.spawn(std::future::pending());
+            for bit in 0..initial {
+                jobs.spawn(async move { (1 << bit, Ok(())) });
+            }
+            if initial == 2 {
+                for (bit, delay) in [(4, 2), (8, 9)] {
+                    jobs.spawn(async move {
+                        tokio::time::sleep(Duration::from_secs(delay)).await;
+                        (bit, Ok(()))
+                    });
+                }
+            }
+            assert_eq!(collect(jobs, start + Duration::from_secs(budget), policy).await, expected);
+            assert_eq!(start.elapsed(), Duration::from_secs(seconds));
+        }
+    }
 
     #[tokio::test]
     async fn a_relay_can_recover_once_and_cannot_extend_the_probe_budget() {

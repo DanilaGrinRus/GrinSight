@@ -5,7 +5,7 @@ use fly_paycore_pipe_link::Cut;
 /// Largest frame in either direction, checked before anything is allocated.
 pub const MAX_FRAME: usize = 256 * 1024;
 /// Version of this protocol; the two sides must agree exactly.
-pub const VERSION: u8 = 11;
+pub const VERSION: u8 = 12;
 
 // requests
 pub(crate) const SEAL: u8 = 0x01;
@@ -20,6 +20,8 @@ pub(crate) const OWNS: u8 = 0x09;
 pub(crate) const REPLY_EXPIRY_TIME: u8 = 0x0a;
 pub(crate) const CONTACTS: u8 = 0x0b;
 pub(crate) const INVITATION_STEP: u8 = 0x0c;
+pub(crate) const DECLINE: u8 = 0x0d;
+pub(crate) const INCOMING_INFO: u8 = 0x0e;
 // answers
 pub(crate) const SEALED: u8 = 0x81;
 pub(crate) const NOT_SEALED: u8 = 0x82;

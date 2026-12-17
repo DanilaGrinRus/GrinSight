@@ -34,10 +34,7 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
 
 impl Route {
     pub(crate) fn is_tor(&self) -> bool {
-        match self {
-            Self::Tor(_) => true,
-            _ => false,
-        }
+        matches!(self, Self::Tor(_))
     }
 
     pub(crate) fn tor(directory: PathBuf, bridges: String, bootstrap_within: Duration) -> Self {
@@ -59,12 +56,26 @@ impl Route {
         }))
     }
 
+    /// Dedicated GSZKR destination, on the selected Tor route only.
+    pub(crate) fn point_onion(&self, host: &str, port: u16, within: Duration, stop: &dyn Fn() -> bool) -> io::Result<TcpStream> {
+        let Self::Tor(route) = self else { return Err(io::ErrorKind::PermissionDenied.into()) };
+        let name = fly_chain_tor::onion_name(host).ok_or(io::ErrorKind::InvalidInput)?;
+        route.stream(&name, port, within, Some(stop))
+    }
+
+    pub(crate) fn connect_onion(&self, host: &str, port: u16) -> io::Result<TcpStream> {
+        let Self::Tor(route) = self else { return Err(io::ErrorKind::PermissionDenied.into()) };
+        let name = fly_chain_tor::onion_name(host).ok_or(io::ErrorKind::InvalidInput)?;
+        route.stream(&name, port, Duration::from_secs(45), None)
+    }
+
     pub(crate) fn connect(&self, to: &SocketAddr, within: Duration) -> io::Result<TcpStream> {
         self.connect_cancellable(to, within, None)
     }
 
     pub(crate) fn connect_cancellable(&self, to: &SocketAddr, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<TcpStream> {
         if cancelled.is_some_and(|check| check()) { return Err(io::ErrorKind::Interrupted.into()); }
+        if to.ip().is_unspecified() { return Err(io::ErrorKind::InvalidInput.into()); }
         match self {
             Self::Native => connect(to, within),
             #[cfg(feature = "test-net")]
@@ -83,6 +94,7 @@ impl Route {
     }
 
     pub(crate) fn lookup_within(&self, text: &str, default_port: Option<u16>, _within: Duration) -> Vec<SocketAddr> {
+        if is_onion(text) { return Vec::new(); }
         if let Self::Native = self {
             return lookup(text, default_port);
         }
@@ -97,6 +109,16 @@ impl Route {
             Self::Native => Vec::new(),
             #[cfg(feature = "test-net")]
             Self::Loopback if host.eq_ignore_ascii_case("localhost") => vec![std::net::Ipv4Addr::LOCALHOST.into()],
+            #[cfg(feature = "test-net")]
+            Self::Loopback if host == format!("xt-cache-{port}.invalid") => {
+                // Simulate losing DNS across wallet restarts with the same seed list.
+                // No system resolver or network outside loopback is involved.
+                use std::collections::BTreeSet;
+                use std::sync::OnceLock;
+                static RESOLVED: OnceLock<Mutex<BTreeSet<u16>>> = OnceLock::new();
+                let first = RESOLVED.get_or_init(Mutex::default).lock().is_ok_and(|mut ports| ports.insert(port));
+                if first { vec![std::net::Ipv4Addr::LOCALHOST.into()] } else { Vec::new() }
+            }
             #[cfg(feature = "test-net")]
             Self::Loopback => Vec::new(),
             Self::Tor(route) => route.resolve(host, _within, None).unwrap_or_default(),
@@ -139,7 +161,13 @@ impl Route {
             }
             return Err(error);
         }
-        let address = self.lookup(&source.host, Some(source.port)).into_iter().next()
+        let resolved = if matches!(self, Self::Native) {
+            // HTTPS sources have their own explicit owner policy.
+            fly_chain_tips::ask::addresses(source)
+        } else {
+            self.lookup(&source.host, Some(source.port))
+        };
+        let address = resolved.into_iter().next()
             .ok_or_else(|| io::Error::other("route found no address"))?;
         self.connect_cancellable(&address, remaining(deadline)?, cancelled).map(|stream| (stream, address))
     }
@@ -188,7 +216,10 @@ impl TorRoute {
         let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
         let tor = self.client(deadline, cancelled)?;
         let result = tor.stream_cancellable(host, port, remaining(deadline)?, cancelled);
-        self.record_result(&tor, result.as_ref().err().copied());
+        // A missing optional service is not evidence that the Tor route failed.
+        if !is_onion(host) {
+            self.record_result(&tor, result.as_ref().err().copied());
+        }
         result.map_err(io::Error::other)
     }
 
@@ -265,18 +296,50 @@ pub fn connect(to: &SocketAddr, within: Duration) -> io::Result<TcpStream> {
 /// port gets `default_port`. Nothing if there are none.
 pub fn lookup(text: &str, default_port: Option<u16>) -> Vec<SocketAddr> {
     use std::net::ToSocketAddrs;
+    if is_onion(text) { return Vec::new(); }
     let found = match (text.to_socket_addrs(), default_port) {
         (Ok(addrs), _) => addrs.collect(),
         (Err(_), Some(port)) => (text, port).to_socket_addrs().map(Iterator::collect).unwrap_or_default(),
         (Err(_), None) => Vec::new(),
     };
     let mut found: Vec<SocketAddr> = found;
+    filter_peer_addresses(text, default_port, &mut found);
     found.truncate(MAX_FOUND);
     found
 }
 
 
-/// `host:port` taken apart; a text without a usable port gets `default_port`.
+// Use a literal address for a home node. DNS discovery is public even
+// when a name came from a manual peer list.
+fn filter_peer_addresses(text: &str, port: Option<u16>, found: &mut Vec<SocketAddr>) {
+    let literal = text.parse::<SocketAddr>().map(|addr| addr.ip())
+        .or_else(|_| split(text, port).0.parse::<IpAddr>());
+    found.retain(|addr| match literal {
+        Ok(ip) => ip == addr.ip(),
+        Err(_) => fly_chain_tor::public(addr.ip()),
+    });
+}
+
+#[test]
+fn named_peers_and_seeds_are_public_but_literal_home_nodes_still_work() {
+    let local = SocketAddr::from(([127, 0, 0, 1], 3414));
+    let public = SocketAddr::from(([8, 8, 8, 8], 3414));
+    for name in ["manual.local", "GRINCOIN.ORG.:3414", "manual.example:3414"] {
+        let mut addresses = vec![local, public];
+        filter_peer_addresses(name, Some(3414), &mut addresses);
+        assert_eq!(addresses, [public]);
+    }
+    assert_eq!(lookup("127.0.0.1", Some(3414)), [local]);
+    assert_eq!(lookup("127.0.0.1:3414", None), [local]);
+    assert_eq!(lookup("[::1]:3414", None), [SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 3414))]);
+}
+
+/// Never send onion names to a DNS resolver.
+pub(crate) fn is_onion(text: &str) -> bool {
+    let host = text.split(':').next().unwrap_or("").trim().trim_end_matches('.');
+    host.to_ascii_lowercase().ends_with(".onion")
+}
+
 fn split(text: &str, default_port: Option<u16>) -> (&str, Option<u16>) {
     match text.rsplit_once(':') {
         Some((host, port)) if !host.is_empty() && !host.contains(':') => match port.parse::<u16>() {

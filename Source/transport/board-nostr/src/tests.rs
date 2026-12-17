@@ -10,6 +10,58 @@ const NOW: u64 = 1_700_000_000;
 
 fn err() -> std::io::Error { std::io::Error::other("board fixture") }
 
+#[tokio::test]
+async fn escaped_reply_is_checked_before_wrapping() {
+    let recipient = Keys::generate().public_key().to_hex();
+    for (size, accepted) in [(1985, true), (1986, false), (2000, false)] {
+        let message = Message { kind: MessageKind::Text, text: "\"".repeat(size) };
+        let response = Board::prepare_reply(Key([3; 32]), recipient.clone(), "a".repeat(64), message, "c".repeat(32)).await;
+        assert_eq!(matches!(response, Response::Prepared { .. }), accepted);
+    }
+}
+
+#[test]
+fn photo_overflow_preserves_signed_text() -> Result<(), Box<dyn std::error::Error>> {
+    use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS, PROOF_BITS};
+    let key = Keys::generate();
+    let mut tags = vec![
+        Tag::parse(["d","overflow"] )?, Tag::parse(["title","Six photos"])?,
+        Tag::parse(["a", BOARD])?, Tag::parse(["t","grin"])?,
+        Tag::parse(["expiration", &(NOW + LISTING_SECS).to_string()])?,
+    ];
+    for i in 0..=MAX_PHOTOS {
+        let photo = Photo { host: PHOTO_HOSTS[0].into(), sha256: format!("{i:064x}") };
+        tags.push(Tag::parse(["image", &photo.url()])?);
+    }
+    let event = EventBuilder::new(listing::KIND, "Keep this text").tags(tags)
+        .custom_created_at(Timestamp::from_secs(NOW)).pow(u8::try_from(PROOF_BITS)?).sign_with_keys(&key)?;
+    let item = listing::read(&event, BOARD, NOW).ok_or_else(err)?;
+    assert_eq!(item.text, "Keep this text");
+    assert_eq!(item.photos.len(), MAX_PHOTOS);
+    Ok(())
+}
+
+#[test]
+fn photo_listing_fits_previous_tag_limit() -> Result<(), Box<dyn std::error::Error>> {
+    use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS};
+    let key = Keys::generate();
+    let mut ad = draft();
+    ad.photos = (0..MAX_PHOTOS).map(|i| Photo {
+        host: PHOTO_HOSTS[0].into(), sha256: format!("{i:064x}"),
+    }).collect();
+    let build = |draft: &Draft| listing::build(listing::Publication {
+        key: &key, identifier: "compat", coordinate: BOARD, draft, locale: "ru",
+        created_at: NOW, published_at: NOW, sold: false,
+    }, &AtomicBool::new(false));
+    assert_eq!(fly_paycore_board_pipe::hashtag_limit(true, true, false, MAX_PHOTOS), 0);
+    assert!(build(&ad).is_none());
+    ad.tags.clear();
+    let event = build(&ad).ok_or_else(err)?;
+    assert_eq!(event.tags.len(), 16);
+    assert_eq!(listing::read(&event, BOARD, NOW).ok_or_else(err)?.photos, ad.photos);
+    Ok(())
+}
+
 #[test]
 fn optional_place_accepts_empty_absent_and_filled_values() -> Result<(), Box<dyn std::error::Error>> {
     let key = Keys::generate();
@@ -58,6 +110,59 @@ async fn local_board() -> Result<Board, std::io::Error> {
 }
 
 #[tokio::test]
+async fn inbox_keeps_cursor_on_refusal_and_resets_after_eose() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut board = local_board().await?;
+    let reader = keys(&Key([3; 32])).ok_or_else(err)?.public_key();
+    let page = (Timestamp::now().as_secs(), 64);
+    board.inbox_before.insert(reader, page);
+    for refuse in [true, false] {
+        let (listener, _, client) = open().await?;
+        board.interact = client;
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await?;
+            let mut ws = accept_async(stream).await?;
+            while let Some(frame) = ws.next().await {
+                let Frame::Text(raw) = frame? else { continue; };
+                let value: serde_json::Value = serde_json::from_str(&raw)?;
+                if value.get(0).and_then(serde_json::Value::as_str) != Some("REQ") { continue; }
+                let id = value.get(1).ok_or_else(err)?;
+                let answer = if refuse {
+                    serde_json::json!(["CLOSED", id, "restricted: test"])
+                } else {
+                    serde_json::json!(["EOSE", id])
+                };
+                ws.send(Frame::Text(answer.to_string().into())).await?;
+                return Ok::<_, Box<dyn std::error::Error + Send + Sync>>(());
+            }
+            Err(err().into())
+        });
+        let result = board.next(Key([3; 32]), &"a".repeat(64), 0).await;
+        tokio::time::timeout(LOOK_BUDGET, server).await???;
+        if refuse {
+            assert!(matches!(result, Response::Error { code: ErrorCode::Unavailable }));
+            assert_eq!(board.inbox_before.get(&reader), Some(&page));
+        } else {
+            assert!(matches!(result, Response::Empty));
+            assert!(!board.inbox_before.contains_key(&reader));
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn changed_directory_invalidates_only_the_obsolete_backup_pool() -> Result<(), std::io::Error> {
+    let mut board = local_board().await?;
+    board.backup = Some(backup_client(None));
+    board.update_backup_relays(board.relays.clone()).await;
+    assert!(board.backup.is_some());
+    let fresh = vec!["wss://new.invalid".to_string()];
+    board.update_backup_relays(fresh.clone()).await;
+    assert!(board.backup.is_none());
+    assert_eq!(board.relays, fresh);
+    Ok(())
+}
+
+#[tokio::test]
 async fn backup_mode_rejects_direct_start_and_classifieds_requests() -> Result<(), std::io::Error> {
     let mut board = local_board().await?;
     board.config.backup_only = true;
@@ -82,10 +187,11 @@ async fn silent_and_refusing_relays_keep_a_bounded_retry() -> Result<(), Box<dyn
                 // The SDK can send a WebSocket ping before the first EVENT.
                 let Frame::Text(raw) = frame? else { continue };
                 let value: serde_json::Value = serde_json::from_str(&raw)?;
-                if value[0] != "EVENT" { continue; }
+                if value.get(0).and_then(serde_json::Value::as_str) != Some("EVENT") { continue; }
                 attempts.push(Instant::now());
                 if !refuse { break; }
-                let no = serde_json::json!(["OK", value[1]["id"], false, "error: try later"]);
+                let id = value.get(1).and_then(|v| v.get("id")).ok_or("missing event id")?;
+                let no = serde_json::json!(["OK", id, false, "error: try later"]);
                 ws.send(Frame::Text(no.to_string().into())).await?;
                 if attempts.len() == 2 { break; }
             }
@@ -102,8 +208,8 @@ async fn silent_and_refusing_relays_keep_a_bounded_retry() -> Result<(), Box<dyn
         assert_eq!(board.resend.len(), 1);
         let attempts = tokio::time::timeout(Duration::from_secs(4), server).await???;
         if refuse {
-            assert_eq!(attempts.len(), 2);
-            assert!(attempts[1].duration_since(attempts[0]) >= Duration::from_millis(1900));
+            let [first, second] = attempts.as_slice() else { return Err("expected two attempts".into()); };
+            assert!(second.duration_since(*first) >= Duration::from_millis(1900));
         } else { assert_eq!(attempts.len(), 1); }
     }
     Ok(())
@@ -113,7 +219,7 @@ fn draft() -> Draft {
     Draft {
         title: "Synthetic listing".into(), text: "Test text".into(), category: Category::Sell,
         price: Some("0.35".into()), location: Some("Берлин".into()),
-        tags: vec!["furniture".into()],
+        tags: vec!["furniture".into()], photos: Vec::new(),
     }
 }
 
@@ -122,6 +228,34 @@ fn read_listing(keys: &Keys, d: &str, created_at: u64, sold: bool) -> Result<Eve
         key:keys,identifier:d,coordinate:BOARD,draft:&draft(),locale:"ru",
         created_at,published_at:NOW,sold,
     }, &AtomicBool::new(false)).ok_or_else(err)
+}
+
+#[test]
+fn photos_keep_cover_and_disappear_on_withdrawal() -> Result<(), Box<dyn std::error::Error>> {
+    use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS};
+    let key = Keys::generate();
+    let mut ad = draft();
+    ad.tags.clear();
+    ad.photos = (0..MAX_PHOTOS).rev().map(|i| Photo {
+        host: PHOTO_HOSTS[0].into(), sha256: format!("{i:064x}"),
+    }).collect();
+    let build = |d: &Draft, sold: bool| listing::build(listing::Publication {
+        key: &key, identifier: "gallery", coordinate: BOARD, draft: d, locale: "ru",
+        created_at: NOW, published_at: NOW, sold,
+    }, &AtomicBool::new(false));
+    let event = build(&ad, false).ok_or_else(err)?;
+    assert_eq!(event.tags.len(), 16);
+    assert!(event.tags.len() <= usize::from(super::listing_tag_limit()));
+    let view = listing::read(&event, BOARD, NOW).ok_or_else(err)?;
+    assert_eq!(view.photos, ad.photos);
+    let sold = build(&ad, true).ok_or_else(err)?;
+    assert!(listing::read(&sold, BOARD, NOW).ok_or_else(err)?.photos.is_empty());
+    ad.category = Category::People;
+    assert!(build(&ad, false).is_none());
+    ad.category = Category::Sell;
+    ad.photos.push(Photo { host: PHOTO_HOSTS[1].into(), sha256: "ff".repeat(32) });
+    assert!(build(&ad, false).is_none());
+    Ok(())
 }
 
 #[test]
@@ -358,7 +492,7 @@ fn a_published_contact_carries_grinsight_and_its_own_tags() -> Result<(), Box<dy
     let key = Keys::generate();
     let person = Draft {
         title: "Anna".into(), text: "Synthetic person".into(), category: Category::People,
-        price: None, location: Some("Berlin".into()), tags: vec!["design".into(), "tea".into()],
+        price: None, location: Some("Berlin".into()), tags: vec!["design".into(), "tea".into()], photos: Vec::new(),
     };
     let event = listing::build(listing::Publication {
         key:&key,identifier:"person",coordinate:BOARD,draft:&person,locale:"en",

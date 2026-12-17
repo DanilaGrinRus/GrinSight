@@ -36,6 +36,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             genesis: id.genesis,
             keychain,
             st: State::new(account),
+            reopened_arms: BTreeSet::new(),
+            local_returns: BTreeSet::new(),
             maturity: coinbase_maturity,
             signs: 0,
             send_contexts: BTreeMap::new(),
@@ -80,6 +82,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             network: id.network,
             genesis: id.genesis,
             keychain,
+            reopened_arms: st.interrupted_arms(),
+            local_returns: st.sends.values().filter(|s| s.invoice_return).map(|s| s.slate_id).collect(),
             st,
             maturity: coinbase_maturity,
             signs: 0,
@@ -147,10 +151,10 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Commit an event that unlocks a disclosure, then apply it.
     pub(crate) fn commit_sealed(&mut self, ev: Event) -> Result<Sealed, CoreError> {
         // reject before writing anything the state machine would not accept
-        self.st.clone_check(&ev)?;
+        let next = self.st.staged(&ev)?;
         let body = ev.encode()?;
         let sealed = self.store.commit_sealed(KIND_EVENT, &body)?;
-        self.st.apply(&ev)?;
+        self.st = next;
         fly_debug_log::dlog!(Wallet, Debug, "journal: {} (sealed)", ev.kind());
         Ok(sealed)
     }
@@ -220,12 +224,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Commit an event that unlocks nothing, then apply it.
     pub(crate) fn commit_plain(&mut self, ev: Event) -> Result<(), CoreError> {
         let began = std::time::Instant::now();
-        self.st.clone_check(&ev)?;
+        let next = self.st.staged(&ev)?;
         let checked = std::time::Instant::now();
         let body = ev.encode()?;
         self.store.commit(KIND_EVENT, &body)?;
         let written = std::time::Instant::now();
-        self.st.apply(&ev)?;
+        self.st = next;
         fly_debug_log::dlog!(Wallet, Trace, "journal: {}", ev.kind());
         let t = &mut self.timing;
         t.check = t.check.saturating_add(checked.saturating_duration_since(began));
@@ -251,6 +255,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// same atomic step as the wallet state.
     pub fn checkpoint(&mut self, v_snapshot: Option<Vec<u8>>) -> Result<(), CoreError> {
         let mut next = self.st.clone();
+        next.checkpoint_invoice_arms.append(&mut next.journal_invoice_arms);
         if let Some(v) = v_snapshot {
             let tip = next
                 .tip

@@ -4,7 +4,9 @@
 use super::*;
 
 impl Node {
-    /// No connected peer claims more work than is verified here.
+    /// No connected control peer claims more work than is verified here.
+    /// The address budget retires a stalled link, never a check. The gate
+    /// remains strict through the first rest and requires a live control peer.
     pub(super) fn caught_up(&self) -> bool {
         let ours = self.our_work();
         self.control_links().map(|l| l.work).max().is_some_and(|best| best <= ours)
@@ -159,7 +161,8 @@ impl Node {
                 retry_note = self.state_note.take();
                 continue;
             }
-            let Some(fetch) = &self.fetch else { continue };
+            let Some(fetch) = &mut self.fetch else { continue };
+            if marked { super::rolling::restore_local(fetch); }
             if fetch.complete() {
                 return Ok(result);
             }
@@ -251,7 +254,14 @@ impl Node {
     }
 
     pub(super) fn gpu_basis_ready(&self) -> bool {
-        self.gpu_point.ready_for(&self.chain) && self.gpu_archive_bound()
+        self.basis_before_range() && self.ranges.ready(&self.chain, self.follow.as_ref())
+    }
+
+    /// Only used for binding a verified M6 and composing the full gate.
+    pub(super) fn basis_before_range(&self) -> bool {
+        self.history_gate() && self.gpu_point.ready_for(&self.chain) && self.gpu_archive_bound()
+            && (self.chain.net() != Net::Main || self.native_status().ready)
+            && (!self.gpu_point.pair_required() || self.kernel_status().covers(self.chain.tip().height))
     }
 
     pub(super) fn refresh_post_gate(&mut self) -> bool {

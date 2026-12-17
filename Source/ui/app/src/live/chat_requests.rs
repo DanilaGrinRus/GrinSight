@@ -54,6 +54,23 @@ fn list<'a>(v: &'a Value, name: &str) -> impl Iterator<Item = &'a Value> {
     field(v, name).as_array().into_iter().flatten()
 }
 
+// The host validates UTF-8 byte length, including for a name filled in from a card.
+fn valid_sender(text: &str) -> bool {
+    let name = text.trim();
+    !name.is_empty() && name.len() <= 64 && !name.chars().any(char::is_control)
+}
+
+pub(super) fn apply_poll(app: &App, status: Option<Value>) {
+    match status {
+        Some(value) => apply(app, value),
+        None => {
+            // Keep the invitation identity and the one-issue latch, but suspend
+            // the QR and all exports of this code until its quota is known.
+            app.global::<ChatRequests>().set_quota_unavailable(true);
+        }
+    }
+}
+
 fn parse_limit(text: &str) -> Option<i32> {
     if !text.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -83,6 +100,7 @@ pub(super) fn apply(app: &App, status: Value) {
     if ui.get_busy() {
         return;
     }
+    ui.set_quota_unavailable(false);
     let mode = string(&status, "mode");
     ui.set_ready(field(&status, "ready").as_bool().unwrap_or_default());
     ui.set_mode(mode.into());
@@ -211,6 +229,9 @@ fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
             ui.set_busy(false);
             match result {
                 Ok(status) => {
+                    if let Some(key) = status.get("added_key").and_then(Value::as_str) {
+                        super::contact_phrase::after_add(app, key.to_owned());
+                    }
                     let saved = !ui.get_editing_limit() || select_card(app, &status);
                     apply(app, status);
                     if !saved {
@@ -234,7 +255,7 @@ fn start_default(app: &App) -> Option<(i32, SharedString)> {
     let epoch = ui.get_epoch();
     if app.get_page() != 1 || !matches!(app.get_sheet(), 23 | 27)
         || !app.get_identity_made() || app.get_phrase().is_empty()
-        || ui.get_attempted() || ui.get_busy() || ui.get_open()
+        || ui.get_quota_unavailable() || ui.get_attempted() || ui.get_busy() || ui.get_open()
         || ui.get_mode() != "card" || !ui.get_ready() || !token(&epoch)
         || !ui.get_card_id().is_empty()
     {
@@ -299,13 +320,14 @@ pub(super) fn wire(app: &App) {
         ui.set_composing(false);
         address_book::return_to_book(&app);
     });
+    ui.on_valid_sender(|name| valid_sender(&name));
     ui.on_valid_limit(|s| parse_limit(&s).is_some());
     let weak = app.as_weak();
     ui.on_save_limit(move |text, unlimited| {
         let Some(app) = weak.upgrade() else { return };
         let ui = app.global::<ChatRequests>();
         let epoch = ui.get_edit_epoch();
-        if epoch.is_empty() || ui.get_mode() != "card" || epoch != ui.get_epoch() {
+        if ui.get_quota_unavailable() || epoch.is_empty() || ui.get_mode() != "card" || epoch != ui.get_epoch() {
             return ui.set_failed(true);
         }
         let limit = if unlimited {
@@ -333,7 +355,14 @@ pub(super) fn wire(app: &App) {
             return;
         }
         let params = match action.as_str() {
-            "mode" => json!({"action":"mode","mode":value.as_str()}),
+            "mode" | "confirm-mode" => {
+                let mut p = json!({"action":"mode","mode":value.as_str()});
+                if action == "confirm-mode" {
+                    let incoming = app.global::<ChatRequests>().get_incoming();
+                    p["confirmed_incoming"] = Value::Array(incoming.iter().map(|row| json!(row.token.as_str())).collect());
+                }
+                p
+            }
             "rotate" => json!({"action":"rotate"}),
             "accept" | "decline" | "block" => json!({"action":action.as_str(),"id":value.as_str()}),
             "unblock" => json!({"action":"unblock","npub":value.as_str()}),
@@ -349,7 +378,7 @@ pub(super) fn wire(app: &App) {
         let key = ui.get_card_key();
         if !ui.get_composing() || app.get_sheet() != 6 || !app.get_contact_card_filled()
             || key.is_empty() || key != app.get_contact_edit_npub() || key == app.get_phrase()
-            || !ui.get_card_state().is_empty() || message.chars().count() > 200 || name.trim().is_empty() {
+            || !ui.get_card_state().is_empty() || message.chars().count() > 200 || !valid_sender(&name) {
             return ui.set_failed(true);
         }
         // The invitation stays with the imported key, never with an edited
@@ -375,6 +404,14 @@ mod tests {
         }
         assert_eq!(parse_limit("1"), Some(1));
         assert_eq!(parse_limit("2147483647"), Some(i32::MAX));
+    }
+
+    #[test]
+    fn sender_name_respects_the_wire_byte_limit() {
+        assert!(valid_sender(&"я".repeat(32)));
+        assert!(!valid_sender(&"я".repeat(33)));
+        assert!(valid_sender(&"a".repeat(64)));
+        assert!(!valid_sender("   "));
     }
 
     const OTHER: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
@@ -456,6 +493,12 @@ mod tests {
         finish_default(&app, generation, &epoch, &saved);
         assert_eq!(ui.get_card_code(), private);
         assert_eq!((ui.get_limit(), ui.get_remaining()), (1, 1));
+        apply_poll(&app, None);
+        assert!(ui.get_quota_unavailable() && ui.get_include_invite());
+        assert!(start_default(&app).is_none());
+        apply_poll(&app, Some(saved.clone()));
+        assert!(!ui.get_quota_unavailable());
+        assert_eq!(ui.get_card_code(), private);
         ui.set_include_invite(false);
         apply(&app, saved.clone());
         assert!(!ui.get_include_invite() && start_default(&app).is_none());

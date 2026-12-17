@@ -101,12 +101,19 @@ fn now() -> u64 {
 fn show(app: &App, log: &Log) {
     let rows: Vec<LogRow> = log.newest().map(|line| LogRow {
         when: when(line).into(),
-        source: line.source.as_str().into(),
+        source: line.source.as_str().into(), peers: Default::default(),
         text: line.text.as_str().into(),
         count: i32::try_from(line.count).unwrap_or(i32::MAX),
     }).collect();
     app.set_problem_log_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
     app.set_problem_log_text(text(log).into());
+}
+
+/// Drop both the source buffers and the rows already handed to the window.
+pub(crate) fn clear_session(app: &App) {
+    LOG.with_borrow_mut(|log| *log = Log::default());
+    show(app, &Log::default());
+    app.global::<crate::ui::BearJournal>().invoke_clear_session();
 }
 
 /// Notes an error of the window and shows the log.
@@ -117,7 +124,7 @@ pub(crate) fn note(app: &App, source: &str, text: &str) {
 }
 
 // Network history belongs to this window and is discarded on lock. Only
-// static labels, enumerated states and numeric counters cross the export boundary.
+// the explicit file export may append validated P2P addresses. Copy stays masked.
 fn network_view(app: &App, filter: i32) {
     let log = app.global::<crate::ui::BearJournal>();
     let rows: Vec<_> = log.get_history().iter().filter(|r| match filter {
@@ -127,7 +134,13 @@ fn network_view(app: &App, filter: i32) {
         _ => true,
     }).collect();
     let text = rows.iter().map(|r| format!("{}  {}  {}\n", r.when, r.source, r.text)).collect::<String>();
+    let detailed = rows.iter().map(|r| {
+        let suffix = if r.peers.is_empty() { String::new() } else { format!("  P2P [{}]", r.peers) };
+        format!("{}  {}  {}{suffix}
+", r.when, r.source, r.text)
+    }).collect::<String>();
     log.set_filter(filter);
+    log.set_export_text(detailed.into());
     log.set_text(text.into());
     log.set_rows(crate::model(rows));
 }
@@ -150,16 +163,24 @@ impl NetworkBatch {
     }
 
     fn record(&mut self, source: &str, label: &str, suffix: &str, flags: i32) {
+        self.record_with_peers(source, label, suffix, flags, "");
+    }
+
+    fn record_with_peers(&mut self, source: &str, label: &str, suffix: &str, flags: i32, peers: &str) {
         let text = format!("{label}{suffix}");
         if self.history.iter().find(|r| r.source.as_str() == source)
-            .is_some_and(|r| r.text.as_str() == text && r.count == flags) { return; }
+            .is_some_and(|r| r.text.as_str() == text && r.count == flags && r.peers.as_str() == peers) { return; }
         self.added.push(LogRow {
             when: format!("{} {} UTC", crate::live::civil_date(self.at), time(self.at)).into(),
-            source: source.into(), text: text.into(), count: flags,
+            source: source.into(), text: text.into(), count: flags, peers: peers.into(),
         });
     }
 
     fn push(&mut self, source: &str, tone: i32, category: i32, suffix: &str) {
+        self.push_with_peers(source, tone, category, suffix, "");
+    }
+
+    fn push_with_peers(&mut self, source: &str, tone: i32, category: i32, suffix: &str, peers: &str) {
         use crate::tr;
         let label = match tone {
             1 => tr("Ready", "Готово"),
@@ -168,7 +189,39 @@ impl NetworkBatch {
             -1 => tr("Off", "Выключено"),
             _ => return,
         };
-        self.record(source, label, suffix, category | if tone == 2 { 4 } else { 0 });
+        self.record_with_peers(source, label, suffix, category | if tone == 2 { 4 } else { 0 }, peers);
+    }
+
+    fn peers(&mut self, source: &str, peers: &crate::sync::PeerDiscovery) {
+        use crate::sync::PeerFailure;
+        use crate::{fill, tr};
+        let route = if peers.tor { "Tor" } else { "Direct" };
+        // The worker sorts addresses. Repeated polls of the same set do not
+        // contribute new rows when the pool of unconnected candidates grows.
+        let addresses = peers.addresses.join(", ");
+        let ready = peers.connected > 0;
+        if ready && self.history.iter().find(|r| r.source.as_str() == source)
+            .is_some_and(|r| r.text.starts_with(tr("Ready", "Готово")) && r.text.ends_with(route) && r.peers.as_str() == addresses) {
+            return;
+        }
+        let count = fill(tr("Connected {} of {} known peers", "Подключено {} из {} известных пиров"),
+            &[&peers.connected.to_string(), &peers.known.to_string()]);
+        let reason = if ready { None } else { peers.last_failure };
+        let detail = match reason {
+            Some(PeerFailure::Dns) if peers.known > 0 => "DNS",
+            Some(PeerFailure::Dns) => tr("no node address is known: the names of the network's nodes did not resolve", "адреса нод неизвестны: имена нод сети не нашлись"),
+            Some(PeerFailure::Timeout) => tr("Connection timed out", "Истекло время подключения"),
+            Some(PeerFailure::Refused) => tr("Connection refused", "Узел отклонил подключение"),
+            Some(PeerFailure::Unreachable) => tr("Network unreachable", "Сеть недоступна"),
+            Some(PeerFailure::Transport) => tr("Transport error", "Ошибка транспорта"),
+            Some(PeerFailure::Handshake) => tr("Grin handshake failed", "Не удалось согласовать соединение с узлом Grin"),
+            None if !ready && peers.resolving && peers.known == 0 => "DNS",
+            None if !ready && peers.pending > 0 => "P2P",
+            None => "",
+        };
+        let label = if detail.is_empty() { count } else { format!("{count} · {detail}") };
+        let tone = if ready { 1 } else if reason.is_some() { 2 } else { 3 };
+        self.push_with_peers(source, tone, 1, &format!(" · {label} · {route}"), &addresses);
     }
 
     fn finish(self, app: &App) {
@@ -192,7 +245,7 @@ pub(crate) fn wss(app: &App, passed: usize, tested: usize) {
 pub(crate) fn observe_network(app: &App, facts: &crate::sync::Facts) {
     use crate::tr;
     use crate::ui::{Lamps, ModuleHealth};
-    if app.get_page() != 1 { return; }
+    if !matches!(app.get_page(), 1 | 4 | 5) { return; }
     let lamps = app.global::<Lamps>();
     let mut batch = NetworkBatch::new(app);
     batch.push("Tor", if facts.tor_off { -1 } else { lamps.get_tor_tone() }, 2, "");
@@ -224,15 +277,26 @@ pub(crate) fn observe_network(app: &App, facts: &crate::sync::Facts) {
     }
     let mail = app.global::<crate::ui::Glaux>();
     if mail.get_known() {
-        let state = if !mail.get_enabled() || app.global::<crate::ui::ConnectionCheck>().get_route_profile() == 1 { -1 }
-            else if !mail.get_problem().is_empty() { 2 }
+        let state = if !mail.get_enabled() || app.global::<crate::ui::ConnectionCheck>().get_glaux_paused() { -1 }
+            else if mail.get_route() != "direct" && mail.get_i2p_ready() { 1 }
+            else if mail.get_route() == "i2p" && mail.get_i2p_state() == "starting" { 3 }
+            else if mail.get_route() == "i2p" || !mail.get_problem().is_empty() { 2 }
             else if !mail.get_advertise().is_empty() || mail.get_punch() == "ready" { 1 } else { 3 };
         batch.push("GlauxMail", state, 2, "");
     }
+    let nodes = tr("Nodes", "Ноды");
+    if let Some(peers) = &facts.peer_discovery {
+        batch.peers(nodes, peers);
+    }
     for stage in app.get_sync_stages().iter() {
-        // The stage label is localised by sync::stages. Never copy its value
-        // or a diagnostic from the process, even while addresses are visible.
-        batch.push(stage.label.as_str(), stage.tone, 1, "");
+        // Older cores only supply a negative Nodes stage. A missing stage
+        // cannot prove that a P2P connection has been established.
+        if facts.peer_discovery.is_some() && stage.label.as_str() == nodes { continue; }
+        // Never copy stage.value or a raw diagnostic, even with addresses visible.
+        let suffix = if stage.label.as_str() == tr("Tip", "Вершина") && stage.tone == 2 {
+            crate::sync::tip_log_reason(facts).map(|reason| format!(" · {reason}"))
+        } else { None };
+        batch.push(stage.label.as_str(), stage.tone, 1, suffix.as_deref().unwrap_or(""));
     }
     batch.finish(app);
 }
@@ -311,7 +375,103 @@ mod tests {
         assert!(!journal.get_text().contains("private.example"));
         assert!(journal.get_text().contains("Nostr · WSS  Unavailable"));
         assert!(!journal.get_text().contains("Nostr · WSS  Ready"));
+
+        // Old cores only report failures. An absent stage cannot imply success.
+        app.set_sync_stages(crate::model(vec![crate::ui::SyncRow {
+            label: "Nodes".into(), value: "private.example".into(), tone: 2,
+        }]));
+        observe_network(&app, &facts);
+        app.set_sync_stages(crate::model(Vec::new()));
+        observe_network(&app, &facts);
+        assert_eq!(latest("Nodes"), "Unavailable");
+
+        let mut facts = facts;
+        let mut peers = serde_json::json!({
+            "connected":0, "known":4, "pending":0, "resolving":false,
+            "tor":false, "last_failure":"timeout"
+        });
+        facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
+        observe_network(&app, &facts);
+        assert!(latest("Nodes").contains("Connection timed out"));
+        network_view(&app, 3);
+        assert!(journal.get_text().contains("Connection timed out"));
+
+        peers["last_failure"] = serde_json::json!("private.example");
+        peers["pending"] = serde_json::json!(1);
+        facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
+        observe_network(&app, &facts);
+        assert!(latest("Nodes").starts_with("In progress"));
+
+        // An actual connection must clear the transient status even on the
+        // same route. Subsequent fluctuations should not flood the export.
+        peers["connected"] = serde_json::json!(1);
+        facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
+        observe_network(&app, &facts);
+        assert_eq!(latest("Nodes"), "Ready · Connected 1 of 4 known peers · Direct");
+        let node_rows = || journal.get_history().iter().filter(|row| row.source.as_str() == "Nodes").count();
+        for page in [4, 5] {
+            let before = node_rows();
+            app.set_page(page);
+            for connected in [0, 1] {
+                peers["connected"] = serde_json::json!(connected);
+                facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
+                observe_network(&app, &facts);
+                observe_network(&app, &facts);
+            }
+            app.set_page(1);
+            observe_network(&app, &facts);
+            assert_eq!(node_rows(), before.saturating_add(2));
+        }
+        let count = journal.get_history().row_count();
+        peers["connected"] = serde_json::json!(2);
+        facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
+        observe_network(&app, &facts);
+        assert_eq!(journal.get_history().row_count(), count);
+        peers["tor"] = serde_json::json!(true);
+        facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
+        observe_network(&app, &facts);
+        assert_eq!(latest("Nodes"), "Ready · Connected 2 of 4 known peers · Tor");
+        app.set_sync_stages(crate::model(vec![crate::ui::SyncRow {
+            label: "Tip".into(), value: "private.example".into(), tone: 2,
+        }]));
+        facts.chain.phase = "ready".into();
+        facts.selected_height = None;
+        facts.chain.problem = "public nodes did not confirm the tip (2 answered, 3 needed, 1 named it)".into();
+        observe_network(&app, &facts);
+        assert!(latest("Tip").contains("2 answered, 3 needed, 1 named it"));
+        facts.chain.problem = "public node private.example: no tip is confirmed".into();
+        observe_network(&app, &facts);
+        assert_eq!(latest("Tip"), "Unavailable");
+        network_view(&app, 1);
+        assert!(journal.get_include_peers());
+        peers["addresses"] = serde_json::json!(["192.0.2.1:3414","[2001:db8::9]:3414"]);
+        facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
+        observe_network(&app, &facts);
+        assert!(journal.get_export_text().contains("192.0.2.1:3414, [2001:db8::9]:3414"));
+        assert!(!journal.get_text().contains("192.0.2.1"));
+        peers["addresses"] = serde_json::json!(["private.example","192.0.2.1:3414\nsecret"]);
+        facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
+        observe_network(&app, &facts);
+        peers["connected"] = serde_json::json!(0);
+        peers["last_failure"] = serde_json::json!("timeout");
+        peers["failed_address"] = serde_json::json!("192.0.2.2:3414");
+        facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
+        observe_network(&app, &facts);
+        let exported = crate::export::prepare("network", &journal.get_export_text()).ok_or("network export")?;
+        let text = std::str::from_utf8(&exported.bytes)?;
+        assert!(text.contains("192.0.2.2:3414") && text.contains("[2001:db8::9]:3414"));
+        assert!(!text.contains("private.example") && !text.contains("secret"));
+        network_view(&app, 3);
+        assert!(journal.get_export_text().contains("192.0.2.2:3414"));
+        assert!(!journal.get_export_text().contains("[2001:db8::9]:3414"));
+        network_view(&app, 1);
+        assert!(!journal.get_text().contains("private.example"));
         app.set_page(0);
+        let before = node_rows();
+        peers["connected"] = serde_json::json!(1);
+        facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);
+        observe_network(&app, &facts);
+        assert_eq!(node_rows(), before);
         wss(&app, 2, 2);
         assert_ne!(latest("Nostr · WSS"), "Ready · 2/2");
         Ok(())

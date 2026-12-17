@@ -3,7 +3,27 @@
 
 use super::*;
 
+// A reorg can trigger a restart from genesis with the challenger inserted
+// into the seed list. A fallback link may only extend the selected chain.
+fn recovery_extends(height: u64, hash: [u8; 32], first: &BlockHeader) -> bool {
+    height.checked_add(1) == Some(first.height) && first.prev_hash.as_bytes() == hash
+}
+
 impl Node {
+    pub(super) fn survey_candidates(&self, now: Instant, wanted: usize) -> Vec<SocketAddr> {
+        self.book.survey(&self.candidates, &self.route, now, wanted)
+    }
+
+    /// Only a requested response on an active data-only connection from a
+    /// formerly named source can supply fallback headers. No tip or posting role.
+    pub(super) fn recovery_headers(&self, from: SocketAddr) -> bool {
+        self.control_links().next().is_none()
+            && self.asked.iter().any(|r| r.addr == from && !r.superseded
+                && r.verdict(Instant::now()) == Verdict::Wait)
+            && self.book.recovery_source(from, unix_now())
+            && self.links.iter().any(|l| l.addr == from && l.bulk_only && l.peer.is_connected())
+    }
+
     pub(super) fn control_links(&self) -> impl Iterator<Item = &Link> {
         self.links.iter().filter(|link| !link.bulk_only)
     }
@@ -22,12 +42,20 @@ impl Node {
             .map_or(0, |q| q.outstanding(addr));
         let state = self.fetch.as_ref().map_or(0, |f| f.outstanding(addr))
             .saturating_add(self.rolling.as_ref().map_or(0, |rolling| rolling.outstanding(addr)));
-        let discovery = usize::from(link.discovery_ticket.load(Ordering::Acquire));
-        let headers = usize::from(self.requested_headers(addr)
+        let discovery = usize::from(link.discovery_ticket.load(Ordering::Acquire)
+            && link.addresses_after.is_some_and(|end| Instant::now() < end));
+        let headers = usize::from(self.peer_survey.busy(addr) || self.requested_headers(addr)
             || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr)));
         bodies.saturating_add(state).saturating_add(self.old.outstanding(addr))
             .saturating_add(self.history_kernels.outstanding(addr))
             .saturating_add(discovery).saturating_add(headers)
+    }
+
+    pub(super) fn note_header_request(&mut self, addr: SocketAddr) {
+        if let Some(link) = self.links.iter_mut().find(|link| link.addr == addr) {
+            link.survey_lane.request();
+            link.last_bulk = Some(Instant::now());
+        }
     }
 
     pub(super) fn note_bulk_request(&mut self, addr: SocketAddr) {
@@ -48,12 +76,17 @@ impl Node {
     pub(super) fn leave(&mut self, addr: SocketAddr, for_good: bool, why: &str) {
         fly_debug_log::dlog!(Chain, Info, "node {addr} left{}: {why}", if for_good { " for good" } else { "" });
         self.history_link_lost(addr);
+        self.peer_survey.disconnected(addr);
         if self.fork_probe.as_ref().is_some_and(|(peer, _)| *peer == addr) {
             self.fork_probe = None;
         }
         if let Some(at) = self.links.iter().position(|l| l.addr == addr) {
             let link = self.links.swap_remove(at);
+            self.book.observe(&link, Instant::now());
             link.peer.stop(why);
+        }
+        if for_good {
+            self.book.reject(addr);
         }
         self.asked.retain(|request| request.addr != addr);
         if let Some(fetch) = &mut self.fetch {
@@ -85,8 +118,30 @@ impl Node {
         self.asked.iter().any(|request| request.addr == addr)
     }
 
+    // Use the same priority after a full batch and on a scheduler tick.
+    // Otherwise a fast continuous download can starve other control peers
+    // until their verification windows expire without having been asked.
+    pub(super) fn next_header_source(&self, now: Instant, continuing: Option<SocketAddr>) -> Option<SocketAddr> {
+        let ours = self.our_work();
+        self.control_links()
+            .filter(|l| l.work > ours && l.rest_until <= now && !self.requested_headers(l.addr)
+                && !self.peer_survey.busy(l.addr)
+                && !self.transfer_run.as_ref().is_some_and(|run| run.uses(l.addr))
+                && self.bulk_available(l.addr, now))
+            .filter_map(|l| {
+                let deadline = self.candidates.iter().find(|c| c.addr == l.addr)
+                    .and_then(|c| c.claim.priority(now));
+                // Keep the current stream (including recovery) unless a
+                // waiting control source needs its turn.
+                (continuing.is_none() || deadline.is_some()).then_some((l, deadline))
+            })
+            .min_by_key(|(link, deadline)| (deadline.is_none(), *deadline, link.meter.headers.rank(now)))
+            .map(|(link, _)| link.addr)
+            .or(continuing)
+    }
+
     pub(super) fn ask(&mut self, addr: SocketAddr) {
-        if self.requested_headers(addr) || !headers_due(&self.asked, Instant::now())
+        if self.peer_survey.busy(addr) || self.requested_headers(addr) || !headers_due(&self.asked, Instant::now())
             || !self.bulk_available(addr, Instant::now())
             || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr))
         {
@@ -113,7 +168,7 @@ impl Node {
         match sent {
             Some(true) => {
                 let now = Instant::now();
-                self.note_bulk_request(addr);
+                self.note_header_request(addr);
                 let backup = self.asked.iter().any(|p| !p.superseded);
                 for request in &mut self.asked {
                     request.hedged = true;
@@ -133,12 +188,68 @@ impl Node {
         }
     }
 
+    pub(super) fn retire_header_source(&mut self, addr: SocketAddr, why: &str) {
+        let unsupported = !self.file_trouble && !self.chain.switch_pending()
+            && self.control_links().any(|link| link.addr == addr && link.work > self.our_work());
+        self.leave(addr, false, why);
+        if unsupported {
+            // The standard reconnect delay is very short after a good handshake.
+            // Let other sources take the slot before trying this address again.
+            self.book.failed(addr);
+            if let Some(c) = self.candidate(addr) {
+                c.next_try = c.claim.pause(Instant::now());
+            }
+        }
+    }
+
+    // The ordinary response timer starts when we ask. This second bound
+    // also covers connections lost before the scheduler can send a request.
+    pub(super) fn expire_header_claims(&mut self, now: Instant, interrupted: bool) {
+        let ours = self.our_work();
+        let paused = interrupted || self.file_trouble || self.chain.switch_pending();
+        let mut expired = Vec::new();
+        for c in &mut self.candidates {
+            if c.bulk_only || c.dropped || !c.claim.expired(ours, now, paused) {
+                continue;
+            }
+            match c.state {
+                Try::Idle => c.next_try = c.claim.pause(now),
+                Try::Connected => expired.push(c.addr),
+                Try::Pending => {} // Already dialing. Evaluate after the handshake.
+            }
+        }
+        for addr in expired {
+            self.retire_header_source(addr, "no verified progress for the advertised work");
+        }
+    }
+
+    // Only an interrupted, active request counts as a miss on remote close.
+    // Local cancellation, congestion and planned rotation use leave() directly.
+    pub(super) fn disconnected(&mut self, addr: SocketAddr, why: &str) {
+        let unfinished = self.asked.iter().any(|p| p.addr == addr && !p.progress && !p.superseded);
+        if unfinished && self.missed_claim(addr) {
+            self.retire_header_source(addr, "connection lost before supporting headers arrived");
+        } else {
+            self.leave(addr, false, why);
+        }
+    }
+
+    fn missed_claim(&mut self, addr: SocketAddr) -> bool {
+        let ours = self.our_work();
+        !self.file_trouble && !self.chain.switch_pending()
+            && self.candidate(addr).is_some_and(|c| !c.bulk_only && c.claim.miss(ours))
+    }
+
     /// The answer to the request that is out has ended: note what it was
     /// worth, and let the peer rest if it was worth nothing.
     pub(super) fn close_request(&mut self, addr: SocketAddr) {
         let Some(index) = self.asked.iter().position(|p| p.addr == addr) else { return };
         let pending = self.asked.swap_remove(index);
-        if pending.superseded && !pending.progress {
+        if !pending.progress && (pending.superseded || self.file_trouble || self.chain.switch_pending()) {
+            return;
+        }
+        if !pending.progress && self.missed_claim(addr) {
+            self.retire_header_source(addr, "higher work not backed by requested headers");
             return;
         }
         if let Some(link) = self.links.iter_mut().find(|l| l.addr == pending.addr) {
@@ -182,9 +293,24 @@ impl Node {
         Ok(true)
     }
 
-    pub(super) fn take(&mut self, from: SocketAddr, headers: &[BlockHeader]) {
-        if !self.control_links().any(|l| l.addr == from) {
-            return;
+    pub(super) fn take(&mut self, from: SocketAddr, headers: &[BlockHeader], reply: bool) {
+        // Single announcements are validated too, but cannot answer GetHeaders.
+        let requested = reply && self.asked.iter().any(|p| p.addr == from && !p.superseded);
+        // A request may time out while validating or writing the batch. Its
+        // expiry must never promote a recovery source to a control peer.
+        let is_control = self.control_links().any(|l| l.addr == from);
+        if !is_control {
+            if !requested || !self.recovery_headers(from) || self.chain.switch_pending() {
+                return;
+            }
+            // Match offer_before_switch's handling of an overlapping prefix.
+            let tip = self.chain.tip();
+            let first = headers.iter().take(MAX_BATCH).find(|h|
+                self.chain.hash_at(h.height) != Some(fly_chain_headers::hash_bytes(h)));
+            if first.is_some_and(|h| !recovery_extends(tip.height, tip.hash, h)) {
+                self.close_request(from);
+                return;
+            }
         }
         let previous_work = self.our_work();
         let follow = self.follow.as_ref();
@@ -198,6 +324,7 @@ impl Node {
                 self.file_trouble = true;
                 // A local write can fail after the peer has answered.
                 if let Some(pending) = self.asked.iter_mut().find(|pending| pending.addr == from) {
+                    pending.superseded = true;
                     pending.got = pending.got.saturating_add(headers.len());
                     pending.last = Instant::now();
                     if pending.got >= MAX_BATCH {
@@ -222,8 +349,9 @@ impl Node {
         }
         let mut probe_progress = false;
         if self.point.autonomous()
+            && is_control
             && matches!(offered.outcome, Outcome::TooDeep { .. } | Outcome::Detached)
-            && self.requested_headers(from)
+            && requested
         {
             match self.investigate_fork(from, headers) {
                 Ok(progress) => probe_progress = progress,
@@ -254,15 +382,47 @@ impl Node {
         let selected_progress = matches!(offered.outcome, Outcome::Extended { .. } | Outcome::Switched { .. });
         if selected_progress {
             self.fork_probe = None;
-            if self.requested_headers(from) {
-                for request in &mut self.asked {
-                    request.superseded = request.addr != from;
+        }
+        if selected_progress && requested {
+            // Score only the first verified advance for this request. Neither
+            // announced work nor speculative forks are positive samples.
+            if let Some(request) = self.asked.iter().find(|r| r.addr == from && !r.progress && !r.superseded) {
+                if request.hedged && self.asked.iter().any(|r| r.addr != from && !r.superseded && r.at < request.at) {
+                    self.peer_swap.recovered("headers", "stalled");
+                }
+                if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
+                    let now = Instant::now();
+                    let bytes = headers.iter().map(crate::schedule::payload_bytes).sum();
+                    link.meter.headers.record(now, crate::schedule::quality::Outcome::Valid {
+                        delay: now.saturating_duration_since(request.at), bytes,
+                    });
                 }
             }
+            for request in &mut self.asked {
+                request.superseded = request.addr != from;
+            }
         }
-        let progress = selected_progress || probe_progress;
+        let mut progress = selected_progress || probe_progress;
+        let complete_batch = requested && self.asked.iter().any(|request| {
+            request.addr == from && !request.superseded
+                && request.got.saturating_add(headers.len()) >= MAX_BATCH
+        });
         let mut strikes = 0;
         if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
+            // Continue a growing, verified side branch only when the reply
+            // filled the batch. A short, lighter fork must still take the
+            // normal rest before another request, even on its first sighting.
+            if selected_progress {
+                link.side_height = 0;
+            } else if let Outcome::Side { height } = offered.outcome {
+                if complete_batch && height > link.side_height {
+                    link.side_height = height;
+                    progress = true;
+                }
+            }
+            if requested && progress {
+                link.fruitless = 0;
+            }
             link.detached = if detached { link.detached.saturating_add(1) } else { 0 };
             strikes = link.detached;
         }
@@ -271,19 +431,27 @@ impl Node {
             return;
         }
         let now = Instant::now();
+        if requested && progress {
+            let ours = self.our_work();
+            if let Some(c) = self.candidate(from) {
+                c.claim.advanced(ours, now);
+            }
+        }
         let mut full = false;
-        if let Some(pending) = self.asked.iter_mut().find(|p| p.addr == from) {
-            pending.got = pending.got.saturating_add(headers.len());
-            pending.last = now;
-            pending.progress = pending.progress || progress;
-            full = pending.verdict(now) == Verdict::Full;
+        if reply {
+            if let Some(pending) = self.asked.iter_mut().find(|p| p.addr == from) {
+                pending.received(headers.len(), requested && progress, now);
+                full = pending.verdict(now) == Verdict::Full;
+            }
         }
         if full {
             // a full answer has more behind it
             let worth = self.asked.iter().any(|p| p.addr == from && p.progress);
             self.close_request(from);
             if worth && !offered.held {
-                self.ask(from);
+                if let Some(next) = self.next_header_source(now, Some(from)) {
+                    self.ask(next);
+                }
             }
         } else if detached && self.asked.is_empty() {
             // news that hangs in the air: ask where it comes from
@@ -330,19 +498,34 @@ impl Node {
     }
 
     pub(super) fn connect(&mut self, addr: SocketAddr) {
-        let Some(bulk_only) = self.candidate(addr).map(|c| c.bulk_only) else { return };
+        let Some((bulk_only, onion)) = self.candidate(addr).map(|c| (c.bulk_only, c.onion.clone())) else { return };
         fly_debug_log::dlog!(Chain, Debug, "connecting to {addr}{}", if bulk_only { " (bulk only)" } else { "" });
         let ticket = Arc::new(AtomicBool::new(false));
         let local_fixture = cfg!(feature = "test-net") && self.chain.net() == Net::Automated;
         let adapter = Arc::new(self.adapter.connection(addr, ticket.clone(), bulk_only, local_fixture));
         let heard = adapter.heard.clone();
+        let header_gap = adapter.header_gap.clone();
         let (events, handshake) = (self.events.clone(), self.handshake.clone());
         let route = self.route.clone();
         let origin = self.discovery.origin.clone();
         let work = self.our_work().max(1);
+        let slot = onion.as_ref().map(|_| self.onion_dials.clone());
         let spawned = thread::Builder::new().name("fly-chain-connect".into()).spawn(move || {
-            let peer = route.connect(&addr, CONNECT_TIMEOUT)
-                .map_err(|_| "no connection".to_string())
+            let _slot = slot;
+            let stream = match onion {
+                Some(host) => route.connect_onion(&host, addr.port()),
+                None => route.connect(&addr, CONNECT_TIMEOUT),
+            };
+            let peer = stream
+                .map_err(|err| {
+                    use std::io::ErrorKind::*;
+                    match err.kind() {
+                        TimedOut | WouldBlock => "no answer in time",
+                        ConnectionRefused => "connection refused",
+                        NetworkUnreachable | HostUnreachable => "network unreachable",
+                        _ => "no connection",
+                    }.to_string()
+                })
                 .and_then(|conn| {
                     // this process listens nowhere; it says so
                     let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
@@ -350,11 +533,29 @@ impl Node {
                         .map(Arc::new)
                         .map_err(|e| handshake_error(&e).to_string())
                 });
-            let _ = events.send(Event::Connected { origin, addr, peer, ticket, heard });
+            let _ = events.send(Event::Connected { origin, addr, peer, ticket, heard, header_gap });
         });
         if let Some(c) = self.candidate(addr) {
             c.dialing_since = spawned.is_ok().then(Instant::now);
             c.state = if spawned.is_ok() { Try::Pending } else { Try::Idle };
         }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recovery_only_extends_the_current_tip_and_cannot_start_a_branch_challenge() {
+        Net::Automated.enter();
+        let hash = [5u8; 32];
+        let first = BlockHeader { height: 41, prev_hash: Hash::from_vec(&hash), ..Default::default() };
+        assert!(recovery_extends(40, hash, &first));
+        assert!(!recovery_extends(40, [6; 32], &first));
+        assert!(!recovery_extends(41, hash, &first));
+        assert!(!recovery_extends(39, hash, &first));
+        assert!(!recovery_extends(u64::MAX, hash, &first));
     }
 }

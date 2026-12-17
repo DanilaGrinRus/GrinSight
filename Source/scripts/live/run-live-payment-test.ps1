@@ -27,7 +27,10 @@
 # It takes as long as restoring the wallet does, and then some minutes for the payment to get into a block.
 # Builds the chain program and the host first; uses the vendored crates; downloads no code. Writes one log
 # in the Source folder.
-param([Parameter(Mandatory = $true)][ValidateSet('test', 'main')][string]$Network, [string[]]$Peer = @(), [long]$Amount = 100000000, [switch]$Fresh, [switch]$Release)
+param([Parameter(Mandatory = $true)][ValidateSet('test', 'main')][string]$Network, [string[]]$Peer = @(), [long]$Amount = 100000000, [switch]$Fresh, [switch]$Release, [switch]$BurnRealCoins)
+# The money paid in this test is destroyed. On the main network that is real money: refuse unless asked twice.
+if ($Network -eq 'main' -and -not $BurnRealCoins) { Write-Host 'Refused: -Network main destroys real coins. Use -Network test, or add -BurnRealCoins to insist.'; exit 2 }
+if ($Amount -le 0) { Write-Host 'Refused: -Amount must be positive.'; exit 2 }
 $ErrorActionPreference = 'Continue'
 # started with -File, PowerShell hands "a,b" over as one text: take it apart
 $Peer = @($Peer | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -124,6 +127,8 @@ if (($code -eq 0) -and (Test-Path -LiteralPath $program)) {
     Pop-Location
 } else {
     $summary += "live payment test not run: the chain program was not built"
+    # built without an error but not there: still a failure for the caller
+    if ($code -eq 0) { $code = 1 }
 }
 # read the log to the end first: writing into it while it is being read would never finish
 $lines = @(Select-String -Path $log -Pattern '^test result:|^profile restored|^files of an earlier run put|^chain files kept| PAYMENT |^PAYMENT |^BALANCE |^test .* FAILED$|panicked at|^error' | Select-Object -First 30 | ForEach-Object { $_.Line })
@@ -133,3 +138,5 @@ $lines | ForEach-Object { Say $_ }
 Say "finished $(Get-Date -Format s)"
 Write-Host ""
 Write-Host "Log: $log"
+# the caller gets the result: of the test, or of the step that kept it from running
+exit $code

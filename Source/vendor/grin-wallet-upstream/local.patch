@@ -76,6 +76,15 @@ diff -ruN a2/grin-wallet-upstream/config/Cargo.toml b2/grin-wallet-upstream/conf
 diff -ruN a2/grin-wallet-upstream/libwallet/Cargo.toml b2/grin-wallet-upstream/libwallet/Cargo.toml
 --- a2/grin-wallet-upstream/libwallet/Cargo.toml
 +++ b2/grin-wallet-upstream/libwallet/Cargo.toml
+@@ -32,7 +32,7 @@
+ regex = "1.3"
+ sha2 = "0.10.0"
+ bs58 = "0.3"
+-age = "0.8"
++age = { version = "=0.10.1", default-features = false }
+ curve25519-dalek = "5"
+ bech32 = "0.7"
+ byteorder = "1.3"
 @@ -47,9 +47,9 @@
  
  ##### Grin Imports
@@ -93,10 +102,14 @@ diff -ruN a2/grin-wallet-upstream/libwallet/Cargo.toml b2/grin-wallet-upstream/l
 diff -ruN a2/grin-wallet-upstream/libwallet/src/api_impl/foreign.rs b2/grin-wallet-upstream/libwallet/src/api_impl/foreign.rs
 --- a2/grin-wallet-upstream/libwallet/src/api_impl/foreign.rs
 +++ b2/grin-wallet-upstream/libwallet/src/api_impl/foreign.rs
-@@ -140,6 +140,98 @@
- 	Ok(ret_slate)
- }
+@@ -136,6 +136,98 @@
  
+ 	ret_slate.state = SlateState::Standard2;
+ 	update_tx_slate_state(w, keychain_mask, &parent_key_id, &ret_slate)?;
++
++	Ok(ret_slate)
++}
++
 +/// Receive a tx as recipient without persisting anything.
 +///
 +/// Builds the same Standard2 response as [`receive_tx`], but the wallet
@@ -185,13 +198,9 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/api_impl/foreign.rs b2/grin-wall
 +	ret_slate.remove_other_sigdata(&keychain, &context.sec_nonce, &context.sec_key)?;
 +
 +	ret_slate.state = SlateState::Standard2;
-+
-+	Ok(ret_slate)
-+}
-+
- /// Receive a tx that this wallet has issued
- pub fn finalize_tx<C, K>(
- 	w: &mut WalletBackend<C, K>,
+ 
+ 	Ok(ret_slate)
+ }
 diff -ruN a2/grin-wallet-upstream/libwallet/src/api_impl/types.rs b2/grin-wallet-upstream/libwallet/src/api_impl/types.rs
 --- a2/grin-wallet-upstream/libwallet/src/api_impl/types.rs
 +++ b2/grin-wallet-upstream/libwallet/src/api_impl/types.rs
@@ -212,10 +221,11 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/api_impl/types.rs b2/grin-wallet
 diff -ruN a2/grin-wallet-upstream/libwallet/src/error.rs b2/grin-wallet-upstream/libwallet/src/error.rs
 --- a2/grin-wallet-upstream/libwallet/src/error.rs
 +++ b2/grin-wallet-upstream/libwallet/src/error.rs
-@@ -289,6 +289,15 @@
+@@ -288,6 +288,15 @@
+ 	/// Transaction has expired it's TTL
  	#[error("Transaction Expired")]
  	TransactionExpired,
- 
++
 +	/// Amount is below the minimum this wallet accepts in a stateless receive
 +	#[error("Amount {amount} is below the minimum of {minimum} accepted by this wallet")]
 +	ReceiveAmountTooLow {
@@ -224,10 +234,9 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/error.rs b2/grin-wallet-upstream
 +		/// Configured minimum
 +		minimum: u64,
 +	},
-+
+ 
  	/// Kernel features args don't exist
  	#[error("Kernel Features Arg {0} missing")]
- 	KernelFeaturesMissing(String),
 diff -ruN a2/grin-wallet-upstream/libwallet/src/internal/keys.rs b2/grin-wallet-upstream/libwallet/src/internal/keys.rs
 --- a2/grin-wallet-upstream/libwallet/src/internal/keys.rs
 +++ b2/grin-wallet-upstream/libwallet/src/internal/keys.rs
@@ -465,10 +474,12 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/internal/scan.rs b2/grin-wallet-
 diff -ruN a2/grin-wallet-upstream/libwallet/src/internal/selection.rs b2/grin-wallet-upstream/libwallet/src/internal/selection.rs
 --- a2/grin-wallet-upstream/libwallet/src/internal/selection.rs
 +++ b2/grin-wallet-upstream/libwallet/src/internal/selection.rs
-@@ -312,6 +312,38 @@
- 	Ok((key_id, context, t))
- }
+@@ -310,6 +310,38 @@
+ 	batch.commit()?;
  
+ 	Ok((key_id, context, t))
++}
++
 +/// Stateless counterpart of [`build_recipient_output`].
 +///
 +/// Adds a recipient output to the slate using a key from the stateless
@@ -499,18 +510,20 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/internal/selection.rs b2/grin-wa
 +	context.fee = slate.fee_fields.as_opt();
 +
 +	Ok((key_id, context))
-+}
-+
+ }
+ 
  /// Builds a transaction to send to someone from the HD seed associated with the
- /// wallet and the amount to send. Handles reading through the wallet data file,
- /// selecting outputs to spend and building the change.
 diff -ruN a2/grin-wallet-upstream/libwallet/src/internal/tx.rs b2/grin-wallet-upstream/libwallet/src/internal/tx.rs
 --- a2/grin-wallet-upstream/libwallet/src/internal/tx.rs
 +++ b2/grin-wallet-upstream/libwallet/src/internal/tx.rs
-@@ -241,6 +241,31 @@
- 	Ok(context)
- }
- 
+@@ -237,6 +237,31 @@
+ 		batch.save_tx_log_entry(tx.clone(), &parent_key_id)?;
+ 		batch.commit()?;
+ 	}
++
++	Ok(context)
++}
++
 +/// Add receiver output to the slate and sign, without touching the wallet
 +/// database. Stateless counterpart of [`add_output_to_slate`] for the
 +/// recipient of a standard (non-invoice) transaction.
@@ -532,13 +545,9 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/internal/tx.rs b2/grin-wallet-up
 +
 +	// perform partial sig
 +	slate.fill_round_2(keychain, &context.sec_key, &context.sec_nonce)?;
-+
-+	Ok(context)
-+}
-+
- /// Create context, without adding inputs to slate
- pub fn create_late_lock_context<C, K>(
- 	wallet: &mut WalletBackend<C, K>,
+ 
+ 	Ok(context)
+ }
 diff -ruN a2/grin-wallet-upstream/libwallet/src/lib.rs b2/grin-wallet-upstream/libwallet/src/lib.rs
 --- a2/grin-wallet-upstream/libwallet/src/lib.rs
 +++ b2/grin-wallet-upstream/libwallet/src/lib.rs
@@ -554,6 +563,49 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/lib.rs b2/grin-wallet-upstream/l
  pub use internal::scan::scan;
  pub use internal::updater::{
  	map_wallet_outputs, refresh_outputs, retrieve_info, retrieve_outputs, retrieve_txs,
+diff -ruN a2/grin-wallet-upstream/libwallet/src/slatepack/types.rs b2/grin-wallet-upstream/libwallet/src/slatepack/types.rs
+--- a2/grin-wallet-upstream/libwallet/src/slatepack/types.rs
++++ b2/grin-wallet-upstream/libwallet/src/slatepack/types.rs
+@@ -159,7 +159,7 @@
+ 			.into_iter()
+ 			.map(|addr| {
+ 				let recp_key: age::x25519::Recipient = addr.to_age_pubkey_str()?.parse()?;
+-				Ok(Box::new(recp_key) as Box<dyn age::Recipient>)
++				Ok(Box::new(recp_key) as Box<dyn age::Recipient + Send>)
+ 			})
+ 			.collect();
+ 
+@@ -168,7 +168,8 @@
+ 			Err(e) => return Err(e),
+ 		};
+ 
+-		let encryptor = age::Encryptor::with_recipients(keys);
++		let encryptor = age::Encryptor::with_recipients(keys)
++			.ok_or_else(|| Error::Age("Missing Slatepack recipients".into()))?;
+ 		let mut encrypted = vec![];
+ 		let mut writer = encryptor.wrap_output(&mut encrypted)?;
+ 		writer.write_all(&to_encrypt)?;
+@@ -201,7 +202,7 @@
+ 
+ 		let decryptor = match age::Decryptor::new(&self.payload[..])? {
+ 			age::Decryptor::Recipients(d) => d,
+-			_ => unreachable!(),
++			_ => return Err(Error::Age("Expected recipient-encrypted Slatepack".into())),
+ 		};
+ 		let mut decrypted = vec![];
+ 		let mut reader = decryptor.decrypt(std::iter::once(&key as &dyn age::Identity))?;
+@@ -881,8 +882,9 @@
+ 	plaintext: &[u8],
+ ) -> Result<Vec<u8>, Error> {
+ 	let recp_key: age::x25519::Recipient = recipient.to_age_pubkey_str()?.parse()?;
+-	let keys = vec![Box::new(recp_key) as Box<dyn age::Recipient>];
+-	let encryptor = age::Encryptor::with_recipients(keys);
++	let keys = vec![Box::new(recp_key) as Box<dyn age::Recipient + Send>];
++	let encryptor = age::Encryptor::with_recipients(keys)
++		.ok_or_else(|| Error::Age("Missing Slatepack recipients".into()))?;
+ 	let mut encrypted = vec![];
+ 	let mut writer = encryptor.wrap_output(&mut encrypted)?;
+ 	writer.write_all(plaintext)?;
 diff -ruN a2/grin-wallet-upstream/util/Cargo.toml b2/grin-wallet-upstream/util/Cargo.toml
 --- a2/grin-wallet-upstream/util/Cargo.toml
 +++ b2/grin-wallet-upstream/util/Cargo.toml

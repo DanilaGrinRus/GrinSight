@@ -1,0 +1,73 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.571
+I'm trading Grin for
+Bitcoin. Who sends first?
+
+2
+00:00:03.583 --> 00:00:07.071
+Both of you send to me.
+I'm honest. Mostly.
+
+3
+00:00:07.083 --> 00:00:11.946
+Let's look at an atomic swap.
+Two people, two chains.
+
+4
+00:00:11.958 --> 00:00:17.863
+This is a model. You need compatible
+software for both assets.
+
+5
+00:00:17.875 --> 00:00:19.738
+What's the trick?
+
+6
+00:00:19.750 --> 00:00:26.030
+Before funding, agree on amounts,
+fees, deadlines and refunds.
+
+7
+00:00:26.042 --> 00:00:31.821
+Picture two safes. Alice locks
+bitcoin for the longer period.
+
+8
+00:00:31.833 --> 00:00:37.613
+Bob checks terms and confirmations,
+then locks Grin for a shorter time.
+
+9
+00:00:37.625 --> 00:00:41.030
+Alice checks the second safe.
+How does she open it?
+
+10
+00:00:41.042 --> 00:00:46.405
+In our example, her claim
+signature reveals a secret to Bob.
+
+11
+00:00:46.417 --> 00:00:50.238
+Bob uses it to claim bitcoin
+before his deadline.
+
+12
+00:00:50.250 --> 00:00:52.821
+What if Alice just goes home?
+
+13
+00:00:52.833 --> 00:00:58.238
+If neither claims, each can request
+a refund when their timer expires.
+
+14
+00:00:58.250 --> 00:01:04.196
+Watch both chains. A refund may
+require a separate transaction.
+
+15
+00:01:04.208 --> 00:01:06.738
+And there goes my job again.

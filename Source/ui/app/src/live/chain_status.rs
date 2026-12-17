@@ -221,7 +221,7 @@ pub(crate) fn chain_chip(chain: Option<(&str, Option<u64>, Option<u64>)>, config
             false,
             fill(tr("block {} · looking for earlier money · sending after that", "блок {} · ищем прежние деньги · отправка после поиска"), &[&block(tip)]),
         ),
-        Some(("at_tip", tip, _)) => (tr("VERIFIED", "ПРОВЕРЕНО"), true, fill(tr("Block {} confirmed by public nodes", "Блок {} подтверждён публичными нодами"), &[&block(tip)])),
+        Some(("at_tip", tip, _)) => (tr("VERIFIED", "ПРОВЕРЕНО"), true, fill(tr("Block {} verified", "Блок {} проверен"), &[&block(tip)])),
         // behind, and the tip to catch up with is not chosen yet
         Some(("behind", tip, None)) => (
             tr("CATCHING UP", "ДОГОНЯЕТ"),
@@ -293,6 +293,15 @@ pub(crate) fn show_money(app: &App, parts: Option<(u64, u64, u64, u64, bool)>) {
         m.set_has_maturing(immature > 0);
         m.set_has_kept(kept > 0);
         m.set_searching(searching);
+    } else {
+        m.set_reserved(SharedString::new());
+        m.set_maturing(SharedString::new());
+        m.set_kept(SharedString::new());
+        m.set_total(SharedString::new());
+        m.set_has_reserved(false);
+        m.set_has_maturing(false);
+        m.set_has_kept(false);
+        m.set_searching(false);
     }
 }
 

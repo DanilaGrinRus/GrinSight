@@ -192,6 +192,20 @@ fn price_requires_fresh_trade_or_proven_empty_window() -> io::Result<()> {
 }
 
 #[test]
+fn future_trade_cannot_hide_a_valid_trade_or_prove_an_empty_day() -> io::Result<()> {
+    let future = serde_json::json!({"id":9,"price":"0.3","qty":"1","side":"sell","time":100001});
+    let valid = serde_json::json!({"id":8,"price":"0.2","qty":"1","side":"sell","time":99999});
+    let page = |rows| reply(&serde_json::json!({"trades":rows, "complete_since":0}).to_string(), Some(100_000));
+    let mixed = page(vec![future.clone(), valid]);
+    assert!(matches!(model::price(&mixed, 100_000), Ok((PriceStatus::Recent, Some(99_999), _))));
+    let shown = model::recent_trades(&mixed).map_err(|_| io::Error::other("trades"))?;
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown.first().map(|row| row.time), Some(99_999));
+    assert_eq!(model::price(&page(vec![future]), 100_000), Ok((PriceStatus::Unknown, None, None)));
+    Ok(())
+}
+
+#[test]
 fn recent_trades_come_newest_first_with_their_side() -> io::Result<()> {
     let list = reply(
         r#"{"trades":[{"id":3,"price":"0.2","qty":"1","side":"sell","time":50},{"id":5,"price":"0.3","qty":"2.5","side":"buy","time":70},{"id":4,"price":"0.25","qty":"4","side":"buy","time":70}]}"#,
@@ -305,14 +319,24 @@ impl Api for SignedFixture {
         let json = match endpoint {
             Endpoint::Status => {
                 self.checked.push("status");
-                r#"{"kill_switch":false,"assets":{"GRIN":{"deposits":"ok","withdrawals":"ok"}}}"#
+                r#"{"kill_switch":false,"assets":{
+                    "GRIN":{"deposits":"ok","withdrawals":"ok"},
+                    "BTC":{"deposits":"ok","withdrawals":"ok"},
+                    "USDT-ETH":{"deposits":"ok","withdrawals":"ok","networks":{
+                        "ethereum":{"deposits":"ok"},"bsc":{"deposits":"paused"}
+                    }}
+                }}"#
             }
             Endpoint::Fees => {
                 self.checked.push("fees");
                 if self.missing_withdrawal_fee {
                     r#"{"min_deposit":{"GRIN":"1"},"min_withdrawal":{"GRIN":"1"},"zero_fee_trading":false}"#
                 } else {
-                    r#"{"min_deposit":{"GRIN":"1"},"min_withdrawal":{"GRIN":"1"},"zero_fee_trading":false,"withdraw_fixed":{"GRIN":"0.02","BTC":null},"withdraw_percent":{"GRIN":"0.3","BTC":"0.3"}}"#
+                    r#"{"min_deposit":{"GRIN":"1","BTC":"0.0001","USDT-ETH":"5"},
+                        "min_withdrawal":{"GRIN":"1"},"zero_fee_trading":false,
+                        "withdraw_fixed":{"GRIN":"0.02","BTC":null},"withdraw_percent":{"GRIN":"0.3","BTC":"0.3"},
+                        "usdt_networks":[{"network":"ethereum","deposits":"ok","min_deposit":"10"},
+                            {"network":"bsc","deposits":"ok","min_deposit":"5"}]}"#
                 }
             }
             _ => return Err(Failure::Unsupported),
@@ -344,6 +368,21 @@ impl Api for SignedFixture {
                     return Err(Failure::SessionExpired);
                 }
                 serde_json::json!({"balances": [{"asset":"GRIN", "available":"4", "locked":"1"}]})
+            }
+            AccountCall::DepositAddress { token, asset, network } => {
+                assert_eq!(token.expose(), TEST_TOKEN);
+                self.checked.push("deposit_address");
+                if self.expired {
+                    return Err(Failure::SessionExpired);
+                }
+                match (asset, network) {
+                    ("BTC", "") => serde_json::json!({"asset":"BTC", "address":format!("bc1q{}", "q".repeat(38))}),
+                    ("USDT", "ethereum") => serde_json::json!({
+                        "asset":"USDT", "address":format!("0x{}", "a".repeat(40)),
+                        "network":"ethereum", "network_label":"Ethereum (ERC20)"
+                    }),
+                    _ => return Err(Failure::Unsupported),
+                }
             }
             AccountCall::Logout { token } => {
                 assert_eq!(token.expose(), TEST_TOKEN);
@@ -457,6 +496,70 @@ fn login(remember: bool) -> Request {
         password: secret("synthetic"),
         totp: secret("012345"),
         remember,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn deposit_address_checks_the_session_asset_network_and_fresh_minimum() {
+    let read = |asset: &str, network: &str| Request::DepositAddress {
+        asset: asset.into(),
+        network: network.into(),
+    };
+    let mut client = Client::new(SignedFixture::default());
+    assert!(matches!(client.handle(read("BTC", "")).await,
+        Response::Error { code: ErrorCode::SessionExpired, .. }));
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    for request in [read("GRIN", ""), read("USDT", ""), read("BTC", "ethereum")] {
+        assert!(matches!(client.handle(request).await,
+            Response::Error { code: ErrorCode::Unsupported, .. }));
+    }
+    assert!(client.api.checked.is_empty());
+    assert!(matches!(client.handle(read("USDT", "bsc")).await,
+        Response::Error { code: ErrorCode::Unavailable, .. }));
+    assert_eq!(client.api.checked, ["status", "fees"]);
+    client.api.checked.clear();
+    for (coin, chain, limit) in [("BTC", "", "0.0001"), ("USDT", "ethereum", "10")] {
+        assert!(matches!(client.handle(read(coin, chain)).await,
+            Response::DepositAddress { asset, network, address, minimum }
+            if asset == coin && network == chain && minimum.to_string() == limit
+                && fly_paycore_exchange_pipe::valid_deposit_address(coin, chain, &address)));
+    }
+    assert_eq!(client.api.checked, ["status", "fees", "deposit_address", "status", "fees", "deposit_address"]);
+    client.api.expired = true;
+    assert!(matches!(client.handle(read("BTC", "")).await,
+        Response::Error { code: ErrorCode::SessionExpired, .. }));
+    assert!(client.session.is_none());
+    assert_eq!(client.api.posted, ["login"]);
+}
+
+#[test]
+fn ambiguous_or_paused_networks_never_use_the_global_usdt_minimum() {
+    let status = r#"{"kill_switch":false,"assets":{"USDT-ETH":{"deposits":"ok","networks":{"tron":{"deposits":"ok"}}}}}"#;
+    let network = r#"{"network":"tron","deposits":"ok","min_deposit":"20"}"#;
+    let check = |state: &str, rows: &str| {
+        let fees = format!(r#"{{"min_deposit":{{"USDT-ETH":"5"}},"usdt_networks":[{rows}]}}"#);
+        model::deposit_minimum(&reply(state, None), &reply(&fees, None), "USDT", "tron")
+    };
+    assert!(matches!(check(status, network), Ok(amount) if amount.to_string() == "20"));
+    assert!(check(&status.replace("false", "true"), network).is_err());
+    assert!(check(&status.replacen("ok", "paused", 1), network).is_err());
+    assert!(check(status, &network.replace("ok", "paused")).is_err());
+    assert!(check(status, &network.replace("20", "0")).is_err());
+    assert!(check(status, "").is_err());
+    assert!(check(status, &format!("{network},{network}")).is_err());
+}
+
+#[test]
+fn a_deposit_address_cannot_change_the_asset_or_require_an_unshown_memo() {
+    let address = format!("0x{}", "a".repeat(40));
+    for invalid in [
+        serde_json::json!({"asset":"BTC","network":"polygon","address":address}),
+        serde_json::json!({"asset":"USDT","network":"ethereum","address":address}),
+        serde_json::json!({"asset":"USDT","address":address}),
+        serde_json::json!({"asset":"USDT","network":"polygon","address":address,"memo":"required"}),
+        serde_json::json!({"asset":"USDT","network":"polygon","address":"https://example.invalid"}),
+    ] {
+        assert!(model::deposit_address(&reply(&invalid.to_string(), None), "USDT", "polygon").is_err());
     }
 }
 
@@ -576,11 +679,11 @@ async fn money_calls_require_matching_reply_and_never_repeat_finish() -> io::Res
         finish_key: secret(key),
         slatepack: secret(TEST_SLATEPACK),
     };
+    // stopped before the POST: said as "nothing was sent", not as an error
     assert!(matches!(
         client.handle(finish("wrong")).await,
-        Response::Error {
-            code: ErrorCode::Invalid,
-            ..
+        Response::WithdrawalNotStarted {
+            code: ErrorCode::Invalid
         }
     ));
     client.api.lost_withdrawal_response = true;
@@ -593,9 +696,8 @@ async fn money_calls_require_matching_reply_and_never_repeat_finish() -> io::Res
     ));
     assert!(matches!(
         client.handle(finish(FINISH)).await,
-        Response::Error {
-            code: ErrorCode::Invalid,
-            ..
+        Response::WithdrawalNotStarted {
+            code: ErrorCode::Invalid
         }
     ));
     assert!(matches!(
@@ -647,9 +749,8 @@ async fn a_fee_above_fresh_grin_tariff_cancels_before_slate_exchange() -> io::Re
                     slatepack: secret(TEST_SLATEPACK),
                 })
                 .await,
-            Response::Error {
-                code: ErrorCode::Invalid,
-                ..
+            Response::WithdrawalNotStarted {
+                code: ErrorCode::Invalid
             }
         ));
         if !cancellation_known {
@@ -791,6 +892,22 @@ fn limit_order(price: &str, qty: &str) -> io::Result<Request> {
 }
 
 #[tokio::test(start_paused = true)]
+async fn local_order_cooldown_never_posts_or_reports_a_remote_outcome() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    let _ = client.rate.note(Err(Failure::RateLimited(Some(9))));
+    let order = || limit_order("0.00000027", "150");
+    assert!(matches!(client.handle(order()?).await, Response::OrderDeferred {
+        retry_after_secs: 9, server_retry_known: true
+    }));
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!(client.api.posted, ["login"]);
+    assert!(matches!(client.handle(order()?).await, Response::OrderPlaced { .. }));
+    assert_eq!(client.api.posted, ["login", "order"]);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_order_is_sent_once_and_its_answer_is_read() -> io::Result<()> {
     let mut client = Client::new(SignedFixture::default());
     // nothing is sent without a session, or with more digits than the exchange takes
@@ -816,7 +933,8 @@ async fn an_order_is_sent_once_and_its_answer_is_read() -> io::Result<()> {
     assert!(matches!(client.handle(limit_order("0.00000027", "150")?).await,
         Response::Error { code: ErrorCode::OutcomeUnknown, .. }));
     // more traded than ordered is not believed
-    client.api.order_answer = Some(serde_json::json!({"order_id": "78", "trades": [{"qty": "151"}]}));
+    client.api.order_answer = Some(serde_json::json!({"id":77,"market":"GRIN-BTC","side":"buy",
+        "trades":[{"price":"0.00000027","qty":"151"}],"resting_qty":"0"}));
     assert!(matches!(client.handle(limit_order("0.00000027", "150")?).await,
         Response::Error { code: ErrorCode::OutcomeUnknown, .. }));
     for contradictory in [
@@ -894,6 +1012,104 @@ async fn open_orders_and_own_trades_are_listed_and_an_order_is_cancelled() -> io
 }
 
 #[test]
+fn partial_order_recovery_never_uses_a_conflicting_quantity_or_timestamp() -> io::Result<()> {
+    use fly_paycore_exchange_pipe::{reconcile_submitted_order, Recovery};
+    use serde_json::json;
+    let Request::PlaceOrder { order } = limit_order("0.00000027", "4")? else {
+        return Err(io::Error::other("limit order"));
+    };
+    let history = reply(r#"{"trades":[],"complete":true,"from":0,"through":1421}"#, Some(1421));
+    let trades = model::recovery_trades(&history, &order.market)
+        .map_err(|_| io::Error::other("trade history"))?;
+    let orders = |rows| {
+        let data = json!({"orders":rows, "complete":true, "checked_at":1421});
+        model::recovery_orders(&reply(&data.to_string(), Some(1421)), &order.market)
+    };
+    // absence needs a page well past the submission: the two clocks differ
+    let check = |page| reconcile_submitted_order(&order, 1000, &page, &trades, 1421, true);
+    let row = json!({"id":7, "market":"GRIN-BTC", "side":"buy", "price":"0.00000027",
+        "original_qty":"4", "qty":"4.0", "qty_remaining":"2", "time":101, "time_ms":101999});
+    let partial = orders(vec![row.clone()]).map_err(|_| io::Error::other("partial"))?;
+    assert!(matches!(check(partial), Recovery::Recognized(s) if s.filled.to_string() == "2"));
+    let empty = orders(vec![]).map_err(|_| io::Error::other("empty"))?;
+    assert_eq!(check(empty), Recovery::Absent);
+    for (field, value) in [
+        ("qty", json!("2")), ("qty", json!(null)), ("qty_remaining", json!("5")),
+        ("time_ms", json!(100999)), ("time", json!("101")),
+    ] {
+        let mut bad = row.clone();
+        bad.as_object_mut().ok_or_else(|| io::Error::other("order row"))?.insert(field.into(), value);
+        assert!(matches!(orders(vec![bad]), Err(Failure::InvalidResponse)));
+    }
+    Ok(())
+}
+
+#[test]
+fn failed_or_truncated_history_never_proves_absence() {
+    for body in [
+        r#"{"orders":[],"trades":[],"complete":true,"error":"failure"}"#,
+        r#"{"orders":[],"trades":[],"complete":true,"success":false}"#,
+    ] {
+        let page = reply(body, Some(221));
+        assert!(model::recovery_orders(&page, "GRIN-BTC").is_err());
+        assert!(model::recovery_trades(&page, "GRIN-BTC").is_err());
+    }
+    for body in [
+        r#"{"orders":[],"trades":[],"complete":true,"from":0,"through":221,"next_cursor":"abc"}"#,
+        r#"{"orders":[],"trades":[],"complete":true,"from":0,"through":221,"has_more":true}"#,
+    ] {
+        let page = reply(body, Some(221));
+        assert!(model::recovery_orders(&page, "GRIN-BTC").is_ok_and(|p| !p.complete));
+        assert!(model::recovery_trades(&page, "GRIN-BTC").is_ok_and(|p| !p.complete));
+    }
+    let mixed_time = reply(r#"{"complete":true,"from":0,"through":221,"trades":[
+        {"id":1,"market":"GRIN-BTC","side":"buy","price":"0.00000027","qty":"2","time":101,"time_ms":99000}
+    ]}"#, Some(221));
+    assert!(model::recovery_trades(&mixed_time, "GRIN-BTC").is_err());
+}
+
+#[test]
+fn receipt_counts_only_distinct_executions() -> io::Result<()> {
+    use serde_json::json;
+    let Request::PlaceOrder { order } = limit_order("0.00000027", "4")? else {
+        return Err(io::Error::other("limit order"));
+    };
+    let receipt = |second: serde_json::Value| {
+        let data = json!({"id":24,"market":"GRIN-BTC","side":"buy","price":"0.00000027",
+            "original_qty":"4","resting_qty":"0","trades":[
+            {"id":71,"price":"0.00000027","qty":"2"},second]});
+        reply(&data.to_string(), None)
+    };
+    for repeated in [
+        json!({"id":71,"price":"0.00000027","qty":"2"}),
+        json!({"id":"71","price":"0.00000026","qty":"2"}),
+        json!({"trade_id":71,"price":"0.00000027","qty":"2"}),
+        json!({"id":72,"trade_id":71,"price":"0.00000027","qty":"2"}),
+    ] {
+        let bad = receipt(repeated);
+        assert!(matches!(model::placed(&bad, &order), Err(Failure::OutcomeUnknown)));
+        assert_eq!(model::order_reference(&bad, &order).as_deref(), Some("24"));
+    }
+    let two = receipt(json!({"id":"72","price":"0.00000027","qty":"2"}));
+    assert!(model::placed(&two, &order).is_ok_and(|placed| placed.filled == order.qty));
+    Ok(())
+}
+
+#[test]
+fn cancellation_ack_checks_the_body_and_order_id() {
+    for body in ["", "{}", r#"{"ok":true,"order_id":77}"#, r#"{"status":"cancelled","id":"77"}"#] {
+        assert_eq!(model::cancel_ack(&reply(body, None), "77"), Ok(()));
+    }
+    for body in [
+        r#"{"error":"not cancelled"}"#, r#"{"success":false}"#, r#"{"status":"failed"}"#,
+        r#"{"ok":true,"id":78}"#, r#"{"success":true,"id":77,"order_id":78}"#,
+        r#"{"message":"unknown"}"#, "null", "not JSON",
+    ] {
+        assert_eq!(model::cancel_ack(&reply(body, None), "77"), Err(Failure::OutcomeUnknown));
+    }
+}
+
+#[test]
 fn an_order_list_with_an_unreadable_entry_is_refused_whole() {
     let broken = reply(
         r#"{"orders":[{"order_id":1,"market":"GRIN-BTC","side":"buy","price":"0.1","qty_remaining":"1"},{"order_id":2,"market":"GRIN-BTC","side":"hold","price":"0.1","qty_remaining":"1"}]}"#,
@@ -904,6 +1120,35 @@ fn an_order_list_with_an_unreadable_entry_is_refused_whole() {
     assert!(matches!(model::open_orders(&missing), Err(Failure::InvalidResponse)));
     let empty = reply(r#"{"orders":[]}"#, Some(1));
     assert!(matches!(model::open_orders(&empty), Ok(list) if list.is_empty()));
+}
+
+#[tokio::test]
+async fn deposit_address_get_names_only_the_selected_network() -> io::Result<()> {
+    let token = secret(TEST_TOKEN);
+    for (asset, network, path) in [
+        ("BTC", "", "/deposit-address/BTC"),
+        ("USDT", "tron", "/deposit-address/USDT?network=tron"),
+    ] {
+        let (client, mut server) = tokio::io::duplex(4096);
+        server.write_all(
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",
+        ).await?;
+        server.shutdown().await?;
+        let call = AccountCall::DepositAddress { token: &token, asset, network };
+        assert!(account_request(client, call).await.is_ok());
+        let mut request = String::new();
+        server.read_to_string(&mut request).await?;
+        assert!(request.starts_with(&format!("GET {path} HTTP/1.1\r\nHost: {ONION}\r\n")));
+        assert!(request.contains("\r\nAuthorization: Bearer synthetic-session-only\r\n"));
+        assert!(request.ends_with("\r\n\r\n"));
+    }
+    let (client, mut server) = tokio::io::duplex(4096);
+    let invalid = AccountCall::DepositAddress {
+        token: &token, asset: "USDT", network: "tron&network=polygon",
+    };
+    assert!(matches!(account_request(client, invalid).await, Err(Failure::Unsupported)));
+    assert_eq!(server.read_to_end(&mut Vec::new()).await?, 0);
+    Ok(())
 }
 
 #[tokio::test]
@@ -963,5 +1208,235 @@ async fn live_direct_route_reads_the_public_markets() -> io::Result<()> {
         .map_err(|failure| io::Error::other(format!("{failure:?}")))?;
     let markets = model::markets(&reply).map_err(|_| io::Error::other("markets"))?;
     assert!(markets.iter().any(|market| market.name == "GRIN-BTC"));
+    Ok(())
+}
+
+// Which chunk-size lines the chunked-body parser (`http::chunks`, reached
+// through `http::decode`) accepts. RFC 9112 7.1: chunk-size = 1*HEXDIG, no
+// sign, no prefix, no surrounding blanks.
+#[test]
+fn chunk_size_is_hex_digits_only() {
+    let now = SystemTime::now();
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n";
+    let show = |name: &str, tail: Vec<u8>, accepted: bool| {
+        let mut wire = head.as_bytes().to_vec();
+        wire.extend_from_slice(&tail);
+        let result = http::decode(&wire, true, now);
+        assert_eq!(result.is_ok(), accepted, "chunk {name}");
+        if let Err(failure) = result {
+            assert_eq!(failure, Failure::InvalidResponse, "chunk {name}");
+        }
+    };
+    let payload = "x".repeat(0x1f);
+    let sized = |size: &str| format!("{size}\r\n{payload}\r\n0\r\n\r\n").into_bytes();
+    for (name, size, accepted) in [
+        ("plain '1f'", "1f", true),
+        ("upper '1F'", "1F", true),
+        ("plus '+1f'", "+1f", false),
+        ("prefix '0x1f'", "0x1f", false),
+        ("blanks ' 1f '", " 1f ", false),
+        ("trailing blank '1f '", "1f ", false),
+        ("tab before ext '1f\\t;x'", "1f\t;x", false),
+        ("extension '1F;ext'", "1F;ext", true),
+        ("extension with value '1f;a=b;c=\"d\"'", "1f;a=b;c=\"d\"", true),
+        ("leading zeros '000000000000000000001f'", "000000000000000000001f", true),
+        ("negative '-1f'", "-1f", false),
+        ("empty ''", "", false),
+        ("only extension ';ext'", ";ext", false),
+        ("underscore '1_f'", "1_f", false),
+    ] {
+        show(name, sized(size), accepted);
+    }
+    show("last chunk '+0'", b"2\r\n{}\r\n+0\r\n\r\n".to_vec(), false);
+    show("last chunk '-0'", b"2\r\n{}\r\n-0\r\n\r\n".to_vec(), false);
+    show("last chunk '0;ext'", b"2\r\n{}\r\n0;ext\r\n\r\n".to_vec(), true);
+    show("last chunk '000'", b"2\r\n{}\r\n000\r\n\r\n".to_vec(), true);
+    show("huge 'ffffffffffffffff'", b"ffffffffffffffff\r\n{}\r\n0\r\n\r\n".to_vec(), false);
+    show("overflow '1ffffffffffffffff'", b"1ffffffffffffffff\r\n{}\r\n0\r\n\r\n".to_vec(), false);
+    show("size larger than data '5' + 2 bytes", b"5\r\n{}\r\n0\r\n\r\n".to_vec(), false);
+    show("no CRLF after chunk data", b"2\r\n{}0\r\n\r\n".to_vec(), false);
+    show("LF only after chunk data", b"2\r\n{}\n0\r\n\r\n".to_vec(), false);
+    show("LF only after size", b"2\n{}\r\n0\r\n\r\n".to_vec(), false);
+    show("no final CRLF", b"2\r\n{}\r\n0\r\n".to_vec(), false);
+    show("trailer field after last chunk", b"2\r\n{}\r\n0\r\nX-T: 1\r\n\r\n".to_vec(), false);
+    show("bytes after the end", b"2\r\n{}\r\n0\r\n\r\nHTTP/1.1 200 OK\r\n".to_vec(), false);
+    show("missing last chunk (cut off)", b"2\r\n{}\r\n".to_vec(), false);
+    // body limit: 512 KiB exactly and one byte more, in 64 KiB chunks
+    let big = |total: usize| {
+        let mut tail = Vec::new();
+        let mut left = total;
+        while left > 0 {
+            let part = left.min(64 * 1024);
+            tail.extend_from_slice(format!("{part:x}\r\n").as_bytes());
+            tail.extend(std::iter::repeat(b'x').take(part));
+            tail.extend_from_slice(b"\r\n");
+            left -= part;
+        }
+        tail.extend_from_slice(b"0\r\n\r\n");
+        tail
+    };
+    show("body 512 KiB", big(512 * 1024), true);
+    show("body 512 KiB + 1", big(512 * 1024 + 1), false);
+    // size line longer than the 128-byte search window
+    let long_ext = format!("2;{}\r\n{{}}\r\n0\r\n\r\n", "e".repeat(200));
+    show("extension 200 bytes long", long_ext.into_bytes(), false);
+    // many one-byte chunks
+    let mut tiny = Vec::new();
+    for _ in 0..50_000 {
+        tiny.extend_from_slice(b"1\r\nx\r\n");
+    }
+    tiny.extend_from_slice(b"0\r\n\r\n");
+    show("50000 one-byte chunks", tiny, true);
+}
+
+fn sec_probe_refusal_wire(code: u16) -> Vec<u8> {
+    let body = r#"{"error":"invalid 2fa code"}"#;
+    format!(
+        "HTTP/1.1 {code} Refused\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .into_bytes()
+}
+
+async fn sec_probe_over_wire(call: AccountCall<'_>, wire: Vec<u8>) -> Result<Reply, Failure> {
+    let (client, mut server) = tokio::io::duplex(64 * 1024);
+    let fixture = tokio::spawn(async move {
+        let mut raw = Vec::new();
+        // read until the header ends; bodies here are small and arrive right after
+        loop {
+            let mut part = [0; 4096];
+            let count = server.read(&mut part).await.unwrap_or(0);
+            if count == 0 {
+                break;
+            }
+            raw.extend_from_slice(part.get(..count).unwrap_or(&[]));
+            if let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(raw.get(..at).unwrap_or(&[])).to_string();
+                let want = head
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Content-Length: "))
+                    .and_then(|n| n.parse::<usize>().ok())
+                    .unwrap_or(0);
+                if raw.len() >= at + 4 + want {
+                    break;
+                }
+            }
+        }
+        let _ = server.write_all(&wire).await;
+        let _ = server.shutdown().await;
+    });
+    let answer = crate::account_request_to(client, "orkoswap.io", call).await;
+    let _ = fixture.await;
+    answer
+}
+
+/// The signed fixture, except that withdrawal start and deposit are answered
+/// by a plain HTTP refusal that passes through the real wire decoder.
+struct SecProbeRefusing {
+    inner: SignedFixture,
+    code: u16,
+}
+
+impl Api for SecProbeRefusing {
+    async fn fetch(&mut self, endpoint: Endpoint) -> Result<Reply, Failure> {
+        self.inner.fetch(endpoint).await
+    }
+
+    async fn account(&mut self, call: AccountCall<'_>) -> Result<Reply, Failure> {
+        match call {
+            AccountCall::WithdrawStart { .. } => {
+                self.inner.posted.push("withdraw_start");
+                sec_probe_over_wire(call, sec_probe_refusal_wire(self.code)).await
+            }
+            AccountCall::Deposit { .. } => {
+                self.inner.posted.push("deposit");
+                sec_probe_over_wire(call, sec_probe_refusal_wire(self.code)).await
+            }
+            other => self.inner.account(other).await,
+        }
+    }
+}
+
+/// No Slatepack comes back with a plain refusal of a deposit or of the start
+/// of a withdrawal, so nothing can have been signed: that is a refusal.
+/// Finishing and cancelling a withdrawal stay in doubt.
+#[tokio::test]
+async fn a_refused_deposit_or_withdrawal_start_is_told_apart_on_the_wire() -> io::Result<()> {
+    let token = secret(TEST_TOKEN);
+    let totp = secret("123456");
+    let pack = secret(TEST_SLATEPACK);
+    let finish = secret(FINISH);
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    for code in [400u16, 403, 404, 409, 422] {
+        let wire = || sec_probe_refusal_wire(code);
+        let deposit = AccountCall::Deposit { token: &token, slatepack: &pack };
+        assert!(matches!(sec_probe_over_wire(deposit, wire()).await, Err(Failure::Rejected)), "deposit {code}");
+        let start = AccountCall::WithdrawStart { token: &token, amount, totp: &totp };
+        assert!(matches!(sec_probe_over_wire(start, wire()).await, Err(Failure::Rejected)), "start {code}");
+        let end = AccountCall::WithdrawFinish { token: &token, finish_key: &finish, slatepack: &pack };
+        assert!(matches!(sec_probe_over_wire(end, wire()).await, Err(Failure::InvalidResponse)), "finish {code}");
+        let cancel = AccountCall::WithdrawCancel { token: &token };
+        assert!(matches!(sec_probe_over_wire(cancel, wire()).await, Err(Failure::InvalidResponse)), "cancel {code}");
+    }
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_withdrawal_start_does_not_lock_the_next_one() -> io::Result<()> {
+    let mut client = Client::new(SecProbeRefusing { inner: SignedFixture::default(), code: 400 });
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    let start = || Request::WithdrawStart { amount, totp: secret("123456") };
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    for _ in 0..2 {
+        assert!(matches!(client.handle(start()).await, Response::Error { code: ErrorCode::Rejected, .. }));
+    }
+    assert_eq!(client.api.inner.posted, ["login", "withdraw_start", "withdraw_start"]);
+    let deposit = client.handle(Request::Deposit { amount, slatepack: secret(TEST_SLATEPACK) }).await;
+    assert!(matches!(deposit, Response::Error { code: ErrorCode::Rejected, .. }));
+    Ok(())
+}
+
+/// What stops a finish before its only POST is told apart from every answer
+/// after it: the signed Slatepack has not left this process.
+#[tokio::test(start_paused = true)]
+async fn a_finish_stopped_before_its_post_says_that_nothing_was_sent() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    let start = Request::WithdrawStart { amount, totp: secret("123456") };
+    assert!(matches!(client.handle(start).await, Response::Withdrawal { .. }));
+    let finish = |key| Request::WithdrawFinish { finish_key: secret(key), slatepack: secret(TEST_SLATEPACK) };
+    assert!(matches!(
+        client.handle(finish("wrong")).await,
+        Response::WithdrawalNotStarted { code: ErrorCode::Invalid }
+    ));
+    // the helper's own deadline of the offer passes
+    tokio::time::sleep(Duration::from_secs(601)).await;
+    assert!(matches!(
+        client.handle(finish(FINISH)).await,
+        Response::WithdrawalNotStarted { code: ErrorCode::Invalid }
+    ));
+    assert!(!client.api.posted.contains(&"withdraw_finish"));
+    Ok(())
+}
+
+/// The exchange stamps an offer with its own clock. A computer some seconds
+/// behind it must still be able to cancel its own offer.
+#[tokio::test(start_paused = true)]
+async fn an_offer_stamped_by_a_clock_ahead_of_ours_can_still_be_cancelled() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    let start = Request::WithdrawStart { amount, totp: secret("123456") };
+    assert!(matches!(client.handle(start).await, Response::Withdrawal { .. }));
+    client.api.offer_time = client.api.offer_time.saturating_add(30);
+    let cancel = client.handle(Request::WithdrawCancel { finish_key: secret(FINISH) }).await;
+    assert!(matches!(cancel, Response::Acknowledged));
+    client.api.offer_time = client.api.offer_time.saturating_add(600);
+    assert!(matches!(
+        model::current_offer(&reply(r#"{"offers":[{"slate_id":"2e601064-cd99-45fa-b594-aa2ed20300dd","amount":"2","time_ms":2000000}]}"#, None),
+            TEST_SLATE_ID, amount, 1000),
+        Ok(false)
+    ));
     Ok(())
 }

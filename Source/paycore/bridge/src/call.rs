@@ -127,10 +127,14 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(crate) fn automatic_reply(&self, slate: &[u8], minimum: u64) -> Result<Vec<u8>, CoreError> {
+        self.automatic_reply_with_output(slate, minimum).map(|(reply, _)| reply)
+    }
+
+    pub(crate) fn automatic_reply_with_output(&self, slate: &[u8], minimum: u64) -> Result<(Vec<u8>, [u8; 33]), CoreError> {
         if !self.ports.chain.unattended_receive_allowed() {
             return Err(CoreError::Refused(AUTO_RECEIVE_CHAIN));
         }
-        let reply = self.core.receive_stateless(slate, minimum)?;
+        let reply = self.core.receive_stateless_with_output(slate, minimum)?;
         // An unpublished stateless reply can be discarded if policy changed
         // during signing. A saved transport envelope follows its own retry rules.
         if !self.ports.chain.unattended_receive_allowed() {
@@ -181,7 +185,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }))
     }
 
-    pub(crate) fn balance_json(&self) -> Value {
+    pub(crate) fn balance_json(&self, basis: &ports::PaymentBasis) -> Value {
         let b = self.core.balance();
         // While the search for old outputs is under way the sums
         // are what the wallet knows, not all the seed holds: an
@@ -189,6 +193,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // The sums are given as they are, with that said.
         let incomplete = self.core.old_search().is_some_and(|search| search.next.is_some());
         json!({
+            "current": !incomplete && basis.signing_tip().is_some(),
+            "as_of_height": self.core.tip_height(),
             "spendable": b.spendable.to_string(),
             "reserved": b.reserved.to_string(),
             "immature": b.immature.to_string(),

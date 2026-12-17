@@ -46,12 +46,13 @@ export component ContactCardFace inherits Rectangle {
     private property <bool> unkept: root.link != "" && root.card-name != root.wallet-name
         && root.card-name != Settings.card-name;
     private property <string> plain-link: root.key != "" ? root.make-link(root.card-name, root.key, root.address) : "";
-    private property <bool> prepare: root.can-invite && root.plain-link != "" && !ChatRequests.attempted
+    private property <bool> prepare: root.can-invite && !ChatRequests.quota-unavailable && root.plain-link != "" && !ChatRequests.attempted
         && !ChatRequests.busy && !ChatRequests.open && ChatRequests.card-id == "";
     init => { if root.prepare { ChatRequests.prepare-card(); } }
     changed prepare => { if root.prepare { ChatRequests.prepare-card(); } }
     private property <bool> can-invite: ChatRequests.mode == "card" && ChatRequests.ready && ChatRequests.epoch != "";
-    private property <string> link: root.plain-link == "" || !ChatRequests.include-invite || !root.can-invite
+    private property <bool> suspended: ChatRequests.quota-unavailable && ChatRequests.include-invite;
+    private property <string> link: root.suspended ? "" : root.plain-link == "" || !ChatRequests.include-invite || !root.can-invite
         ? root.plain-link : ChatRequests.card-code == "" ? "" : root.plain-link + "&invite=" + ChatRequests.card-code;
     private property <bool> exhausted: ChatRequests.include-invite && root.can-invite && ChatRequests.exhausted;
     private property <bool> copied: false;
@@ -94,6 +95,10 @@ export component ContactCardFace inherits Rectangle {
                 }
             }
 
+            if Settings.previous-card-name != "": Btn {
+                text: @tr("Use the former shared name «{}» for this wallet", Settings.previous-card-name);
+                clicked => { Settings.adopt-previous-name(); root.card-name = Settings.card-name; }
+            }
             // the card itself
             Rectangle {
                 border-radius: Theme.corner(20px);
@@ -153,7 +158,7 @@ export component ContactCardFace inherits Rectangle {
                                 horizontal-stretch: 1;
                                 min-width: 0px;
                                 Text { text: root.copied-part == 1 ? @tr("Public Nostr key") + " · " + @tr("Copied") : @tr("Public Nostr key"); color: root.copied-part == 1 ? Theme.state-ok : Theme.muted; font-size: 11px; font-weight: 600; }
-                                Text { text: root.key; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; accessible-label: root.key; }
+                                Text { text: root.key; color: Theme.text; font-size: 12px; overflow: elide; accessible-label: root.key; }
                             }
                             VerticalLayout { alignment: center; IconBtn {
                                 sign: root.copied-part == 1 ? Icons.tick : Icons.copy;
@@ -168,7 +173,7 @@ export component ContactCardFace inherits Rectangle {
                                 horizontal-stretch: 1;
                                 min-width: 0px;
                                 Text { text: root.copied-part == 2 ? @tr("Grin address") + " · " + @tr("Copied") : @tr("Grin address"); color: root.copied-part == 2 ? Theme.state-ok : Theme.muted; font-size: 11px; font-weight: 600; }
-                                Text { text: root.address; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; overflow: elide; accessible-label: root.address; }
+                                Text { text: root.address; color: Theme.text; font-size: 12px; overflow: elide; accessible-label: root.address; }
                             }
                             VerticalLayout { alignment: center; IconBtn {
                                 sign: root.copied-part == 2 ? Icons.tick : Icons.copy;
@@ -189,14 +194,14 @@ export component ContactCardFace inherits Rectangle {
                                 height: self.width;
                                 background: white;
                                 border-radius: Theme.corner(14px);
-                                if !root.exhausted: QrView {
+                                if !root.exhausted && !root.suspended: QrView {
                                     x: 10px; y: (parent.height - self.height) / 2;
                                     width: parent.width - 20px;
                                     text: root.link; max-side: parent.width - 20px; allow-save: false;
                                 }
-                                if root.exhausted: Text {
+                                if root.exhausted || root.suspended: Text {
                                     x: 14px; width: parent.width - 28px; height: parent.height;
-                                    text: @tr("Invitation limit reached");
+                                    text: root.suspended ? @tr("Checking invitation limit…") : @tr("Invitation limit reached");
                                     color: #151515; wrap: word-wrap;
                                     vertical-alignment: center; horizontal-alignment: center;
                                 }
@@ -210,7 +215,7 @@ export component ContactCardFace inherits Rectangle {
                 spacing: 2px;
                 WalletCheckBox {
                     checked <=> ChatRequests.include-invite;
-                    enabled: !ChatRequests.busy && (!ChatRequests.exhausted || ChatRequests.include-invite);
+                    enabled: !ChatRequests.busy && ((!ChatRequests.quota-unavailable && !ChatRequests.exhausted) || ChatRequests.include-invite);
                     toggled(on) => {
                         ChatRequests.attempted = true;
                         if on && ChatRequests.card-code == "" {
@@ -225,9 +230,9 @@ export component ContactCardFace inherits Rectangle {
                     Btn {
                         size: S; kind: outline;
                         leading-icon: Icons.edit;
-                        text: ChatRequests.limit-label;
+                        text: ChatRequests.quota-unavailable ? @tr("Checking invitation limit…") : ChatRequests.limit-label;
                         horizontal-stretch: 1;
-                        enabled: !ChatRequests.busy;
+                        enabled: !ChatRequests.busy && !ChatRequests.quota-unavailable;
                         clicked => { ChatRequests.edit-limit(); }
                     }
                     Btn {

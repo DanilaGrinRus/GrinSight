@@ -159,7 +159,7 @@ impl Slatepack {
 			.into_iter()
 			.map(|addr| {
 				let recp_key: age::x25519::Recipient = addr.to_age_pubkey_str()?.parse()?;
-				Ok(Box::new(recp_key) as Box<dyn age::Recipient>)
+				Ok(Box::new(recp_key) as Box<dyn age::Recipient + Send>)
 			})
 			.collect();
 
@@ -168,7 +168,8 @@ impl Slatepack {
 			Err(e) => return Err(e),
 		};
 
-		let encryptor = age::Encryptor::with_recipients(keys);
+		let encryptor = age::Encryptor::with_recipients(keys)
+			.ok_or_else(|| Error::Age("Missing Slatepack recipients".into()))?;
 		let mut encrypted = vec![];
 		let mut writer = encryptor.wrap_output(&mut encrypted)?;
 		writer.write_all(&to_encrypt)?;
@@ -201,7 +202,7 @@ impl Slatepack {
 
 		let decryptor = match age::Decryptor::new(&self.payload[..])? {
 			age::Decryptor::Recipients(d) => d,
-			_ => unreachable!(),
+			_ => return Err(Error::Age("Expected recipient-encrypted Slatepack".into())),
 		};
 		let mut decrypted = vec![];
 		let mut reader = decryptor.decrypt(std::iter::once(&key as &dyn age::Identity))?;
@@ -881,8 +882,9 @@ fn encrypt_plaintext_to_slatepack_recipient(
 	plaintext: &[u8],
 ) -> Result<Vec<u8>, Error> {
 	let recp_key: age::x25519::Recipient = recipient.to_age_pubkey_str()?.parse()?;
-	let keys = vec![Box::new(recp_key) as Box<dyn age::Recipient>];
-	let encryptor = age::Encryptor::with_recipients(keys);
+	let keys = vec![Box::new(recp_key) as Box<dyn age::Recipient + Send>];
+	let encryptor = age::Encryptor::with_recipients(keys)
+		.ok_or_else(|| Error::Age("Missing Slatepack recipients".into()))?;
 	let mut encrypted = vec![];
 	let mut writer = encryptor.wrap_output(&mut encrypted)?;
 	writer.write_all(plaintext)?;

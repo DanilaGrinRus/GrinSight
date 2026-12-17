@@ -840,9 +840,15 @@ fn more_nodes_are_asked_while_a_wallet_reads() -> TestResult {
 
     // the same data directory, six fresh nodes
     let nodes = (0..6).map(|_| Node::with_state(&source)).collect::<TestResult<Vec<_>>>()?;
-    let connected = |nodes: &[Node]| nodes.iter().try_fold(0usize, |count, node| {
-        count.checked_add(node.peers.lock().checked()?.len()).checked()
-    });
+    // The fixture keeps all past handshakes, including completed tip
+    // surveys. Measure the actual live pool seen by the wallet.
+    let connected = |chain: &mut PipeChain| -> TestResult<u64> {
+        let raw = chain.checkpoint_control(
+            r#"{"action":"peers","min_kib":32,"max_ms":350,"replace":false}"#
+        ).checked()?;
+        let panel: serde_json::Value = serde_json::from_str(&raw).checked()?;
+        panel["peer_discovery"]["connected"].as_u64().checked()
+    };
     let config = Config {
         network: 3,
         genesis: Net::Automated.genesis_hash(),
@@ -856,11 +862,11 @@ fn more_nodes_are_asked_while_a_wallet_reads() -> TestResult {
     let mut chain = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
     wait_for("the blocks from the files", || Ok(chain.status().is_some_and(|s| s.level == Level::AtTip)))?;
     std::thread::sleep(Duration::from_secs(2));
-    assert_eq!(connected(&nodes)?, 3, "nothing to fetch");
+    assert_eq!(connected(&mut chain)?, 3, "nothing to fetch");
     // the wallet reads
     wait_for("more nodes", || Ok({
         let _ = chain.old_outputs(0);
-        connected(&nodes)? == 6
+        connected(&mut chain)? == 6
     }))?;
     Ok(())
 }

@@ -9,6 +9,7 @@ set -eu
 DIR=${1:?usage: check-vendor-crate.sh <dir> <crate file>}
 CRATE=${2:?usage: check-vendor-crate.sh <dir> <crate file>}
 case "$DIR" in
+  emissary-core-0.4.0-p256) NAME=emissary-core-0.4.0; SHA=e692804ee14aabec450229057249c72e05c99c078fbaac36c611e583bad83312; EXTRA="BASE.md" ;;
   ring-0.17.14-page) NAME=ring-0.17.14; SHA=a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7; EXTRA=".cargo-ok" ;;
   lmdb-master-sys-0.2.6) NAME=lmdb-master-sys-0.2.6; SHA=aaeb9bd22e73bd1babffff614994b341e9b2008de7bb73bf1f7e9154f1978f8b; EXTRA=".cargo-checksum.json" ;;
   scrypt-0.9-research) NAME=scrypt-0.9.0; SHA=ba0aaf3911fff0d942c10a49779de7754699810fc7dbe3df515613b2ecc8195a; EXTRA="FLY_RESEARCH_ORIGIN.md" ;;

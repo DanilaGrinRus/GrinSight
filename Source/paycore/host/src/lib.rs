@@ -46,7 +46,7 @@ mod app_layout;
 
 pub use session::{HostBridge, HostCore};
 
-use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock};
+use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, Kept};
 use fly_paycore_bridge::runner::{Runner, RunnerError};
 use fly_paycore_bridge::MAX_REQUEST_LEN;
 use fly_paycore_guard_os::Origin;
@@ -185,7 +185,9 @@ struct Head {
     id: Option<Value>,
 }
 
+// A name the host does not know is refused: a misspelt name is never read as an absent parameter.
 #[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 struct HostParams {
     #[serde(default)]
     password: Option<Secret>,
@@ -224,8 +226,10 @@ struct HostParams {
     checkpoint_path: Option<PathBuf>,
     proof_path: Option<PathBuf>,
     file_path: Option<PathBuf>,
+    kernel_path: Option<PathBuf>,
+    range_path: Option<PathBuf>,
+    expected_height: Option<u64>,
     expected_kind: Option<String>,
-    pair_id: Option<String>,
     confirmed: Option<bool>,
     action: Option<String>,
     way: Option<connection::Way>,
@@ -273,6 +277,20 @@ fn profile_io(error: std::io::Error) -> HostFail {
 
 fn bad_params(reason: &str) -> HostFail {
     fail(-32602, "invalid_params", reason)
+}
+
+/// Why a request's parameters were not read. Only an unknown name is told, as
+/// a short plain word; nothing else of the request, which can hold a password.
+fn unread_params(error: &serde_json::Error) -> HostFail {
+    let text = error.to_string();
+    let name = text.strip_prefix("unknown field `")
+        .and_then(|rest| rest.rsplit_once("`, expected ").or_else(|| rest.rsplit_once("`, there are no fields")))
+        .map(|(name, _)| name.chars().take(64)
+            .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '?' }).collect::<String>());
+    match name {
+        Some(name) => bad_params(&format!("unknown parameter: {name}")),
+        None => bad_params("params"),
+    }
 }
 
 impl From<RunnerError> for HostFail {
@@ -362,6 +380,12 @@ enum Line {
 /// to its end and thrown away.
 fn read_line<R: BufRead>(input: &mut R, buf: &mut Vec<u8>, max: usize) -> std::io::Result<Line> {
     buf.zeroize();
+    // The whole room at once, while the buffer is empty and wiped. A buffer
+    // that grows while it holds part of a request (the password, the words)
+    // leaves that part behind in memory that is freed and never wiped.
+    if buf.capacity() < max {
+        buf.reserve_exact(max);
+    }
     let mut too_long = false;
     let mut any = false;
     loop {
@@ -728,6 +752,9 @@ struct Host {
     places: Places,
     out: Out,
     runner: Option<OpenWallet>,
+    // The Android service may keep the worker alive without an authorised window.
+    // The flag belongs to this process only. A fresh process always starts locked.
+    window_suspended: bool,
     report: SharedReport,
     chain_report: chain::SharedChainReport,
     /// The last saved value we observed while holding the profile lease.
@@ -922,7 +949,9 @@ impl Host {
     }
 
     fn status(&self) -> Value {
-        let state = if self.runner.is_some() {
+        let state = if self.window_suspended {
+            "locked"
+        } else if self.runner.is_some() {
             "unlocked"
         } else if profile::exists(&self.places.profile) {
             "locked"
@@ -942,6 +971,8 @@ impl Host {
         json!({
             "api_version": HOST_API_VERSION,
             "profile": state,
+            "ui_scope": self.runner.as_ref().filter(|_| state == "unlocked")
+                .map(|wallet| session::ui_directory(&wallet.instance)),
             "network": network,
             // what a copy of the profile and its guard would have to come
             // with to pass for the original
@@ -1070,38 +1101,119 @@ impl Host {
         Sha256::digest(endpoints.to_string()).into()
     }
 
+    fn stop_temporary_sync(&mut self) -> Result<(), HostFail> {
+        // Close the temporary gate before waiting for a busy worker. The
+        // Pending route cannot restart payment services. A permanent route
+        // has no lease, so suspending its window leaves its workers alone.
+        if !self.places.tor.set_temporary_sync(false) { return Ok(()); }
+        self.connection_revision = self.connection_revision.saturating_add(1);
+        if let Some(wallet) = &self.runner {
+            let stopped = wallet.runner.reconfigure_network(|| Ok(())).map_err(HostFail::from)
+                .and_then(|r| r.map_err(profile_io));
+            if stopped.is_err() { self.lock(); }
+            return stopped;
+        }
+        Ok(())
+    }
+
     fn configure_connection(&mut self, p: &HostParams) -> Result<Value, HostFail> {
-        use connection::Route;
         self.reload_locked_connection(None);
         let current = self.places.tor.route().ok_or_else(|| bad_params("unified connection is not available"))?;
         let action = p.action.as_deref().unwrap_or("status");
         if action == "status" {
             return Ok(self.connection_status());
         }
-        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
-        if p.expected_revision.is_some_and(|revision| revision != self.connection_revision)
-            || p.expected_way.is_some_and(|way| way != current.way)
-        {
-            return Err(fail(-32049, "connection_changed", "the connection was changed before applying this result"));
+        self.require_unchanged_connection(p, &current)?;
+        if action == "renew_temporary_sync" {
+            return self.renew_temporary_sync(p);
         }
         let revision = self.connection_revision.checked_add(1).ok_or_else(|| bad_params("connection revision exhausted"))?;
         if action == "stop_temporary_sync" {
-            if self.places.tor.temporary_sync() {
-                let gate = self.places.tor.clone();
-                wallet.runner.reconfigure_network(move || {
-                    gate.set_temporary_sync(false);
-                    Ok(())
-                })?.map_err(profile_io)?;
-                self.connection_revision = revision;
-            }
+            self.stop_temporary_sync()?;
             return Ok(self.connection_status());
         }
         let temporary_sync = p.temporary_sync == Some(true);
         if temporary_sync && (action != "checking" || current.way != connection::Way::Pending || p.consent != Some(true)) {
             return Err(bad_params("temporary direct chain sync needs explicit consent and a pending route"));
         }
-        let now = || connection::timestamp().ok_or_else(|| bad_params("the connection needs a usable device clock"));
-        let checked = if action == "tor" && p.checked == Some(true) {
+        let checked = self.applied_connection_check(p, action)?;
+        if temporary_sync && p.sync_over_tor.unwrap_or(current.sync_over_tor) && p.temporary_only != Some(true) {
+            return Err(bad_params("direct startup is not allowed with Tor-only sync"));
+        }
+        if p.nostr_direct.is_some() && !matches!(action, "checking" | "nostr_route") {
+            return Err(bad_params("unexpected Nostr route"));
+        }
+        let profile = Self::requested_route_profile(p, action)?;
+        if action == "route_profile" {
+            return self.select_route_profile(p, &current, profile, revision);
+        }
+        let nostr_direct_at = Self::requested_nostr_direct(p, &current)?;
+        let explicit = current.way.uses_tor() && p.expected_revision.is_some() && p.confirmed == Some(true);
+        if matches!(action, "checking" | "tor") && current.sync_over_tor && p.sync_over_tor == Some(false)
+            && (p.expected_revision.is_none() || p.confirmed != Some(true))
+        {
+            return Err(bad_params("direct sync needs explicit consent and a current revision"));
+        }
+        if action == "glaux_resume" {
+            return self.resume_glaux_route(current, explicit, revision);
+        }
+        if matches!(action, "board_route" | "exchange_route") {
+            return self.set_module_route(p, action, current, explicit, revision);
+        }
+        let current = if matches!(action, "nostr_route" | "sync_over_tor") && current.route_profile != connection::RouteProfile::Custom {
+            if !explicit { return Err(bad_params("select custom routing before editing individual routes")); }
+            current.individual(revision)
+        } else { current };
+        if action == "nostr_route" {
+            return self.set_nostr_route(p, current, nostr_direct_at, revision);
+        }
+        if action == "sync_over_tor" {
+            return self.set_sync_over_tor(p, &current, explicit, revision);
+        }
+        let mut next = Self::route_for_action(p, action, &current, revision, checked)?;
+        self.bind_verified_relays(p, &mut next)?;
+        // Persist the wizard choice before starting any chain worker. In particular,
+        // never publish a Tor route with the old default while waiting for a second RPC.
+        next.inherit_profile(&current);
+        if matches!(action, "checking" | "tor") {
+            next.sync_over_tor = p.sync_over_tor.unwrap_or(next.sync_over_tor);
+            if p.nostr_direct.is_some() {
+                next.nostr_direct_at = nostr_direct_at;
+            }
+        }
+        let next = Self::settle_route_profile(next, profile, revision)?;
+        self.install_connection(next, revision, temporary_sync)
+    }
+
+    /// The clock a connection change is stamped with.
+    fn connection_clock() -> Result<u64, HostFail> {
+        connection::timestamp().ok_or_else(|| bad_params("the connection needs a usable device clock"))
+    }
+
+    /// A change needs an open wallet and the connection the caller saw.
+    fn require_unchanged_connection(&self, p: &HostParams, current: &connection::Route) -> Result<(), HostFail> {
+        self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
+        if p.expected_revision.is_some_and(|revision| revision != self.connection_revision)
+            || p.expected_way.is_some_and(|way| way != current.way)
+        {
+            return Err(fail(-32049, "connection_changed", "the connection was changed before applying this result"));
+        }
+        Ok(())
+    }
+
+    fn renew_temporary_sync(&mut self, p: &HostParams) -> Result<Value, HostFail> {
+        if p.expected_revision.is_none() {
+            return Err(bad_params("renewing temporary sync requires the current revision"));
+        }
+        if !self.places.tor.renew_temporary_sync() {
+            return Err(fail(-32049, "connection_changed", "temporary sync is no longer active"));
+        }
+        Ok(self.connection_status())
+    }
+
+    /// The result of a connection check that a "tor" action applies, if any.
+    fn applied_connection_check(&self, p: &HostParams, action: &str) -> Result<Option<connection::Checked>, HostFail> {
+        if action == "tor" && p.checked == Some(true) {
             let network = p.network.as_deref().or(self.connection_network().map(Network::name)).unwrap_or("main");
             if !matches!(network, "main" | "test") || self.connection_network().is_some_and(|active| active.name() != network) {
                 return Err(bad_params("the connection check used a different Grin network"));
@@ -1111,55 +1223,86 @@ impl Host {
             }) {
                 return Err(fail(-32049, "connection_changed", "the relay settings changed before applying this result"));
             }
-            Some(connection::Checked { at: now()?, network: network.to_string(), endpoints: self.connection_endpoints(network) })
+            Ok(Some(connection::Checked { at: Self::connection_clock()?, network: network.to_string(), endpoints: self.connection_endpoints(network) }))
         } else {
-            None
-        };
-        if temporary_sync && p.sync_over_tor.unwrap_or(current.sync_over_tor) && p.temporary_only != Some(true) {
-            return Err(bad_params("direct startup is not allowed with Tor-only sync"));
+            Ok(None)
         }
-        if p.nostr_direct.is_some() && !matches!(action, "checking" | "nostr_route") {
-            return Err(bad_params("unexpected Nostr route"));
-        }
-        let profile = match p.route_profile {
+    }
+
+    fn requested_route_profile(p: &HostParams, action: &str) -> Result<Option<connection::RouteProfile>, HostFail> {
+        match p.route_profile {
             Some(id) if matches!(action, "checking" | "route_profile") && p.expected_revision.is_some() =>
-                Some(connection::RouteProfile::from_id(id).ok_or_else(|| bad_params("unknown route profile"))?),
-            Some(_) => return Err(bad_params("unexpected route profile")),
-            None => None,
-        };
-        if action == "route_profile" {
-            let selected = profile.filter(|_| p.confirmed == Some(true))
-                .ok_or_else(|| bad_params("route profile needs confirmation"))?;
-            let next = current.select_profile(selected, revision, now()?)
-                .ok_or_else(|| bad_params("choose a Tor route before setting a profile"))?;
-            return self.install_connection(next, revision, false);
+                Ok(Some(connection::RouteProfile::from_id(id).ok_or_else(|| bad_params("unknown route profile"))?)),
+            Some(_) => Err(bad_params("unexpected route profile")),
+            None => Ok(None),
         }
-        let nostr_direct_at = match p.nostr_direct {
-            Some(true) if p.expected_revision.is_some() && p.confirmed == Some(true) => Some(now()?),
-            Some(true) => return Err(bad_params("direct Nostr needs explicit consent and a current revision")),
-            Some(false) => None,
-            None => current.nostr_direct_at,
-        };
-        if matches!(action, "nostr_route" | "sync_over_tor") && current.route_profile != connection::RouteProfile::Custom {
-            return Err(bad_params("select custom routing before editing individual routes"));
+    }
+
+    fn select_route_profile(
+        &mut self, p: &HostParams, current: &connection::Route, profile: Option<connection::RouteProfile>, revision: u64,
+    ) -> Result<Value, HostFail> {
+        let selected = profile.filter(|_| p.confirmed == Some(true))
+            .ok_or_else(|| bad_params("route profile needs confirmation"))?;
+        let next = current.select_profile(selected, revision, Self::connection_clock()?)
+            .ok_or_else(|| bad_params("choose a Tor route before setting a profile"))?;
+        self.install_connection(next, revision, false)
+    }
+
+    /// When the direct Nostr exception was granted: now, never, or as saved.
+    fn requested_nostr_direct(p: &HostParams, current: &connection::Route) -> Result<Option<u64>, HostFail> {
+        match p.nostr_direct {
+            Some(true) if p.expected_revision.is_some() && p.confirmed == Some(true) => Ok(Some(Self::connection_clock()?)),
+            Some(true) => Err(bad_params("direct Nostr needs explicit consent and a current revision")),
+            Some(false) => Ok(None),
+            None => Ok(current.nostr_direct_at),
         }
-        if action == "nostr_route" {
-            if !current.way.uses_tor() || p.nostr_direct.is_none() || p.expected_revision.is_none() {
-                return Err(bad_params("choose a Tor route before setting a Nostr exception"));
-            }
-            let mut next = current;
-            next.revision = revision;
-            next.nostr_direct_at = nostr_direct_at;
-            next.route_profile = connection::RouteProfile::Custom;
-            return self.install_connection(next, revision, false);
+    }
+
+    fn resume_glaux_route(&mut self, current: connection::Route, explicit: bool, revision: u64) -> Result<Value, HostFail> {
+        if !explicit {
+            return Err(bad_params("resuming GlauxMail needs confirmation and a current revision"));
         }
-        if action == "sync_over_tor" {
-            let on = p.enabled.ok_or_else(|| bad_params("enabled: missing"))?;
-            let next = current.with_sync_over_tor(revision, on);
-            return self.install_connection(next, revision, false);
+        let next = current.resume_glaux(revision)
+            .ok_or_else(|| bad_params("only a paused custom profile can resume GlauxMail"))?;
+        self.install_connection(next, revision, false)
+    }
+
+    fn set_module_route(
+        &mut self, p: &HostParams, action: &str, current: connection::Route, explicit: bool, revision: u64,
+    ) -> Result<Value, HostFail> {
+        let direct = p.enabled.filter(|_| explicit).ok_or_else(|| bad_params("choose a current module route"))?;
+        let next = current.with_module_route(revision, action == "board_route", direct);
+        self.install_connection(next, revision, false)
+    }
+
+    fn set_nostr_route(
+        &mut self, p: &HostParams, current: connection::Route, nostr_direct_at: Option<u64>, revision: u64,
+    ) -> Result<Value, HostFail> {
+        if !current.way.uses_tor() || p.nostr_direct.is_none() || p.expected_revision.is_none() {
+            return Err(bad_params("choose a Tor route before setting a Nostr exception"));
         }
-        let mut next = match action {
-            "direct" if p.consent == Some(true) => Route::direct(revision, now()?, p.decline_automatic == Some(true)),
+        let mut next = current;
+        next.revision = revision;
+        next.nostr_direct_at = nostr_direct_at;
+        next.route_profile = connection::RouteProfile::Custom;
+        self.install_connection(next, revision, false)
+    }
+
+    fn set_sync_over_tor(
+        &mut self, p: &HostParams, current: &connection::Route, explicit: bool, revision: u64,
+    ) -> Result<Value, HostFail> {
+        let on = p.enabled.filter(|_| explicit).ok_or_else(|| bad_params("choose a current Tor sync route"))?;
+        let next = current.with_sync_over_tor(revision, on);
+        self.install_connection(next, revision, false)
+    }
+
+    /// The route the wizard actions ("direct", "checking", "offline", "tor") ask for.
+    fn route_for_action(
+        p: &HostParams, action: &str, current: &connection::Route, revision: u64, checked: Option<connection::Checked>,
+    ) -> Result<connection::Route, HostFail> {
+        use connection::Route;
+        match action {
+            "direct" if p.consent == Some(true) => Route::direct(revision, Self::connection_clock()?, p.decline_automatic == Some(true)),
             "checking" if current.way == connection::Way::Pending => Some(Route::pending_answered(revision)),
             "offline" => Some(Route::pending_answered(revision)),
             "tor" => Route::tor(
@@ -1169,7 +1312,10 @@ impl Host {
                 checked,
             ),
             _ => None,
-        }.ok_or_else(|| bad_params("invalid route or missing direct connection consent"))?;
+        }.ok_or_else(|| bad_params("invalid route or missing direct connection consent"))
+    }
+
+    fn bind_verified_relays(&self, p: &HostParams, next: &mut connection::Route) -> Result<(), HostFail> {
         if let Some(relays) = &p.verified_relays {
             let launcher = self.places.nostr.as_ref().filter(|n| n.enabled && !n.launcher.invalid_preferences)
                 .map(|n| &n.launcher)
@@ -1178,21 +1324,21 @@ impl Host {
             next.verified_relays = Some(connection::RelaySelection::new(relays.clone(), &launcher.relay, &launcher.chat_relay)
                 .ok_or_else(|| bad_params("verified relays differ from the connection check candidates"))?);
         }
-        // Persist the wizard choice before starting any chain worker. In particular,
-        // never publish a Tor route with the old default while waiting for a second RPC.
-        if matches!(action, "checking" | "tor") {
-            next.nostr_direct_at = nostr_direct_at;
-        }
-        next.sync_over_tor = match action {
-            "checking" | "tor" => p.sync_over_tor.unwrap_or(current.sync_over_tor),
-            _ => current.sync_over_tor,
-        };
-        next.inherit_profile(&current);
+        Ok(())
+    }
+
+    fn settle_route_profile(
+        mut next: connection::Route, profile: Option<connection::RouteProfile>, revision: u64,
+    ) -> Result<connection::Route, HostFail> {
         if let Some(profile) = profile {
             next.route_profile = profile;
             if !next.profile_matches() { return Err(bad_params("profile does not match routes")); }
+        } else if !next.profile_matches() {
+            // Editing just sync or Nostr while returning to Tor must keep the
+            // preset's policy for every other service, including GlauxMail.
+            next = next.individual(revision);
         }
-        self.install_connection(next, revision, temporary_sync)
+        Ok(next)
     }
 
     fn install_connection(&mut self, next: connection::Route, revision: u64, temporary_sync: bool) -> Result<Value, HostFail> {
@@ -1205,18 +1351,19 @@ impl Host {
         }
         let gate = self.places.tor.clone();
         let refresh = gate.route().is_some_and(|saved| next.refreshes_check_of(&saved));
-        let keep_chain = gate.keeps_chain(&next);
+        // 0.5.4A: only a helper whose own route changes is started anew.
+        let kept = gate.route().map_or_else(Kept::default, |old| kept_helpers(&old, &next, gate.keeps_chain(&next)));
         let path_to_save = path.clone();
         let install = move || {
             let saved = connection::save(&path_to_save, &next);
             // A failed write never authorizes a new route or resumes the old
-            // direct route after the user requested a change.
-            let route = if saved.is_ok() {
-                next
+            // direct route after the user requested a change. Nothing is kept then.
+            let (route, kept) = if saved.is_ok() {
+                (next, kept)
             } else {
-                Route::pending(revision)
+                (Route::pending(revision), Kept::default())
             };
-            gate.install_route(route, keep_chain && saved.is_ok());
+            gate.install_route(route, kept);
             if saved.is_ok() && temporary_sync {
                 gate.set_temporary_sync(true);
             }
@@ -1228,10 +1375,8 @@ impl Host {
                 // A failed save selected Pending. Stop the old helpers as for a route change.
                 Err(error) => wallet.runner.reconfigure_network(move || Err(error))?,
             }
-        } else if keep_chain {
-            wallet.runner.reconfigure_services(install)?
         } else {
-            wallet.runner.reconfigure_network(install)?
+            wallet.runner.reconfigure_changed(kept, install)?
         };
         self.connection_on_disk = Some(connection::load(&path));
         self.connection_revision = revision;
@@ -1367,6 +1512,16 @@ impl Host {
     }
 
     fn unlock(&mut self, p: &HostParams) -> Result<Value, HostFail> {
+        if self.window_suspended && self.runner.is_some() {
+            let pass = password(&p.password, "password")?;
+            let secrets = self.profile_for_session(&pass)?;
+            if p.setup_pending == Some(true) || p.reset_guard == Some(true) {
+                // A setup or guard reset needs an ordinary, fully closed session.
+                return Err(fail(-32045, "already_unlocked", ""));
+            }
+            self.window_suspended = false;
+            return Ok(json!({"resumed": true, "word_count": word_count(&secrets.seed)}));
+        }
         if self.runner.is_some() {
             return Err(fail(-32045, "already_unlocked", ""));
         }
@@ -1385,7 +1540,7 @@ impl Host {
                 .ok_or_else(|| bad_params("connection revision exhausted"))?;
             // We hold the profile lease. No helper has started. A failed save
             // aborts unlock, and a crash after it leaves the wallet offline.
-            let mut pending = connection::Route::pending(revision).with_sync_over_tor(revision, current.sync_over_tor);
+            let mut pending = connection::Route::pending(revision);
             pending.inherit_profile(&current);
             connection::save(&path, &pending)
                 .map_err(|_| fail(-32049, "connection_io", "the connection settings could not be saved"))?;
@@ -1442,6 +1597,7 @@ impl Host {
     }
 
     fn lock(&mut self) {
+        self.window_suspended = false;
         if let Some(wallet) = self.runner.take() {
             // returns when the worker, the core and the transport are gone
             wallet.runner.stop();
@@ -1490,10 +1646,15 @@ impl Host {
     fn host_call(&mut self, method: &str, id: &Value, line: &str) -> Zeroizing<String> {
         let request: HostRequest = match serde_json::from_str(line) {
             Ok(r) => r,
-            Err(_) => return answer(id, Err(bad_params("params"))),
+            Err(error) => return answer(id, Err(unread_params(&error))),
         };
         let p = request.params.unwrap_or_default();
         let result = match method {
+            #[cfg(any(target_os = "android", feature = "test-chain"))]
+            "host.window.suspend" => {
+                self.window_suspended = self.runner.is_some();
+                self.stop_temporary_sync().map(|()| self.status())
+            }
             "host.status" => {
                 self.reload_locked_connection(None);
                 Ok(self.status())
@@ -1555,9 +1716,8 @@ impl Host {
             "host.previous_chain" => self.previous_chain(),
             "host.delete_previous_chain" => self.delete_previous_chain(&p),
             "host.export_preserved_checkpoint" => self.export_preserved_checkpoint(&p),
-            "host.preview_checkpoint" => self.preview_checkpoint(&p),
             "host.import_checkpoint" => Err(checkpoints::file_start_disabled()),
-            "host.install_waypoint" => self.install_waypoint(&p),
+            "host.import_zerorisk" => self.import_zerorisk(&p),
             "host.make_own_point" => self.make_own_point(),
             "host.remove_waypoint" => self.checkpoint_live(json!({"action":"remove_waypoint"})),
             "host.decline_genesis_transfer" => self.decline_genesis_transfer(),
@@ -1673,6 +1833,11 @@ impl Host {
         let (Some(method), true, Some("2.0")) = (head.method.as_deref(), valid_id, head.jsonrpc.as_deref()) else {
             return answer(&Value::Null, Err(fail(-32600, "invalid_request", "")));
         };
+        // All external dispatch paths must pass this gate. The worker continues
+        // processing previously approved operations independently of window RPC.
+        if self.window_suspended && !background_request(method, &id, line) {
+            return answer(&id, Err(fail(-32040, "locked", "")));
+        }
         if method.starts_with("other_coins.") {
             return other_coins::call(method, &id, line,
                 self.runner.as_ref().map(|wallet| wallet.other_addresses.as_ref()),
@@ -1692,6 +1857,22 @@ impl Host {
                 Err(RunnerError::Stopped) => answer(&id, Err(fail(-32040, "locked", ""))),
             },
         }
+    }
+}
+
+/// Numeric IDs belong to the UI. The foreground service has three read-only
+/// probes with string IDs. Never pass arbitrary checkpoint actions through.
+fn background_request(method: &str, id: &Value, line: &str) -> bool {
+    let marker = id.as_str().unwrap_or_default();
+    match method {
+        "host.status" | "host.window.suspend" | "host.unlock" | "host.lock" => true,
+        "paycore.send.status" => marker.starts_with("core-payment-notice-"),
+        "host.glaux.discovery_active" => marker.starts_with("core-lan-discovery-"),
+        "paycore.chain.checkpoint_control" if marker.starts_with("core-genesis-power-") => {
+            serde_json::from_str::<Value>(line).ok().and_then(|v| v.get("params").cloned())
+                == Some(json!({"request":{"action":"status"}}))
+        }
+        _ => false,
     }
 }
 
@@ -1790,6 +1971,7 @@ where
         places,
         out: Out { lines, dropped },
         runner: None,
+        window_suspended: false,
         report: Arc::new(Mutex::new(Report::default())),
         chain_report: Arc::new(Mutex::new(chain::ChainReport::default())),
         connection_on_disk,
@@ -1840,6 +2022,21 @@ mod note_tests {
     use super::{answer, fail, refusal_code};
     use serde_json::{json, Value};
 
+    #[test]
+    fn background_service_can_only_poll_observations() {
+        use super::background_request;
+        let marker = json!("core-genesis-power-test");
+        let method = "paycore.chain.checkpoint_control";
+        let status = r#"{"params":{"request":{"action":"status"}}}"#;
+        assert!(background_request(method, &marker, status));
+        assert!(!background_request(method, &json!(1), status));
+        assert!(!background_request(method, &marker, r#"{"params":{"request":{"action":"remove_waypoint"}}}"#));
+        assert!(!background_request(method, &marker, r#"{"params":{"request":{"action":"status","replace":true}}}"#));
+        assert!(background_request("paycore.send.status", &json!("core-payment-notice-test"), ""));
+        assert!(background_request("host.glaux.discovery_active", &json!("core-lan-discovery-test"), ""));
+        assert!(!background_request("paycore.send.prepare", &json!("core-payment-notice-test"), ""));
+    }
+
     /// The debug log reads the code of a refusal from the answer as the host
     /// writes it, and nothing from an answer with a result.
     #[test]
@@ -1849,6 +2046,36 @@ mod note_tests {
         let words = answer(&json!(8), Ok(json!({"error": {"code": 1}, "words": "\"error\":{\"code\":1"})));
         assert_eq!(refusal_code(&words), None, "a result is not read, even one that looks like an error");
         assert_eq!(refusal_code(&answer(&Value::Null, Ok(json!(true)))), None);
+    }
+}
+
+#[cfg(test)]
+mod request_buffer_tests {
+    use super::checked::{Checked, TestResult};
+    use super::{read_line, Line};
+    use std::io::BufReader;
+
+    /// A request with the password or the words can reach the host in several pieces. The
+    /// buffer that collects it has its whole room from the start: a buffer that grows leaves the
+    /// earlier pieces behind in memory nobody wipes. It is the same memory for every line.
+    #[test]
+    fn a_request_arriving_in_pieces_never_moves_the_buffer_that_is_wiped() -> TestResult {
+        let max = 4096;
+        let first = format!("{{\"method\":\"host.unlock\",\"params\":{{\"password\":\"{}\"}}}}", "p".repeat(300));
+        let second = "s".repeat(3000);
+        // seven bytes at a time, as a slow pipe gives them
+        let mut input = BufReader::with_capacity(7, std::io::Cursor::new(format!("{first}\n{second}\n")));
+        let mut buf = Vec::new();
+        assert!(matches!(read_line(&mut input, &mut buf, max).checked()?, Line::Text));
+        assert_eq!(buf, first.as_bytes());
+        assert!(buf.capacity() >= max, "the buffer grew with the line: room for {} bytes of {max}", buf.capacity());
+        let (place, room) = (buf.as_ptr(), buf.capacity());
+        assert!(matches!(read_line(&mut input, &mut buf, max).checked()?, Line::Text));
+        assert_eq!(buf, second.as_bytes());
+        assert_eq!((buf.as_ptr(), buf.capacity()), (place, room));
+        assert!(matches!(read_line(&mut input, &mut buf, max).checked()?, Line::End));
+        assert!(buf.is_empty());
+        Ok(())
     }
 }
 
@@ -1900,4 +2127,194 @@ mod device_key_tests {
         }
         Ok(())
     }
+}
+
+// A Tor exception may authorize direct mail only under the same saved consent.
+// Never preserve a listener across Pending, an all-Tor pause or a change of class.
+fn same_glaux_policy(old: &connection::Route, new: &connection::Route) -> bool {
+    (old.way == connection::Way::Direct && new.way == connection::Way::Direct)
+        || (old.way.uses_tor() && new.way.uses_tor() && !old.glaux_paused() && !new.glaux_paused())
+}
+
+/// 0.5.4A: which helpers a saved change of the connection leaves running.
+/// A helper is kept only when everything it was started with is the same in
+/// both routes; whatever is in doubt starts it anew, for a helper that is
+/// kept goes on as it was started - directly, if that is how it ran.
+///
+/// Every helper that may use Tor is started with the way and the bridge
+/// lines, so a change of either keeps none of them. Beyond that:
+/// - Nostr (and the GlauxMail signalling on the same launcher): whether it
+///   connects directly, and the relays a connection check selected;
+/// - the Tor of the address: nothing more;
+/// - the board and the exchange: whether the route sends them directly or
+///   holds them to Tor (their grants live in their own stores and are not
+///   changed here; each also compares its own configuration at every step);
+/// - the chain: [`chain::TorSet::keeps_chain`], as before;
+/// - the GlauxMail listener: [`same_glaux_policy`], as before.
+fn kept_helpers(old: &connection::Route, new: &connection::Route, chain: bool) -> Kept {
+    let tor = old.way == new.way && old.bridges == new.bridges;
+    Kept {
+        chain,
+        glaux: same_glaux_policy(old, new),
+        nostr: tor && old.nostr_direct() == new.nostr_direct() && old.verified_relays == new.verified_relays,
+        onion: tor,
+        board: tor && old.board_direct() == new.board_direct() && old.board_forced_tor() == new.board_forced_tor(),
+        exchange: tor && old.exchange_direct() == new.exchange_direct()
+            && old.exchange_forced_tor() == new.exchange_forced_tor(),
+    }
+}
+
+#[cfg(test)]
+mod kept_helpers_tests {
+    use super::{chain, connection, kept_helpers, Kept};
+    use connection::{Route, RouteProfile, Way};
+
+    const ALL: Kept = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+
+    fn some<T>(value: Option<T>) -> std::io::Result<T> {
+        value.ok_or_else(|| std::io::Error::other("test route"))
+    }
+
+    fn edited(route: &Route, edit: impl FnOnce(&mut Route)) -> Route {
+        let mut next = route.clone();
+        edit(&mut next);
+        next
+    }
+
+    /// As `install_connection` decides it: against the route in force.
+    fn kept(old: &Route, new: &Route) -> Kept {
+        kept_helpers(old, new, chain::TorSet::managed(old.clone()).keeps_chain(new))
+    }
+
+    fn obfs4() -> std::io::Result<String> {
+        // any two lines the bridge check takes; only their text matters here
+        let line = |n: u8| format!("obfs4 192.0.2.{n}:443 {} cert=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefgh iat-mode=0", "A".repeat(40));
+        let text = format!("{}\n{}", line(1), line(2));
+        some(Route::tor(Way::Obfs4, text.clone(), 1, None)).map(|_| text)
+    }
+
+    /// (a) The same setting again, under a new revision and a new consent
+    /// time, keeps every helper - on Tor, with bridges, direct and offline.
+    #[test]
+    fn a_repeated_setting_keeps_every_helper() -> std::io::Result<()> {
+        let tor = some(Route::tor(Way::Tor, String::new(), 1, None))?;
+        let bridged = some(Route::tor(Way::Obfs4, obfs4()?, 1, None))?;
+        let address = some(tor.select_profile(RouteProfile::Address, 2, 10))?;
+        let custom = tor.clone().with_module_route(2, true, true);
+        for old in [tor.clone(), bridged, address.clone(), custom] {
+            assert_eq!(kept(&old, &edited(&old, |r| r.revision = 9)), ALL, "{old:?}");
+        }
+        // the same module route and the same Nostr exception, chosen again
+        assert_eq!(kept(&tor.clone().with_module_route(2, true, true), &tor.clone().with_module_route(3, true, true)), ALL);
+        assert_eq!(kept(&address, &edited(&address, |r| { r.nostr_direct_at = Some(99); r.revision = 9; })), ALL);
+        // direct again: a new consent time and nothing else
+        let direct = some(Route::direct(3, 10, false))?;
+        assert_eq!(kept(&direct, &some(Route::direct(4, 20, false))?), ALL);
+        // offline again: the helpers rest and stay as they are; the chain
+        // and the mail listener are never carried across "no route"
+        let offline = Route::pending_answered(5);
+        assert_eq!(kept(&offline, &Route::pending_answered(6)), Kept { chain: false, glaux: false, ..ALL });
+        // all through Tor again: the mail is paused before and after
+        let private = some(tor.select_profile(RouteProfile::AllTor, 2, 10))?;
+        assert_eq!(kept(&private, &edited(&private, |r| r.revision = 9)), Kept { glaux: false, ..ALL });
+        Ok(())
+    }
+
+    /// (b) One participant's route changes: that participant alone is
+    /// started anew, in both directions.
+    #[test]
+    fn one_participants_route_restarts_that_participant_alone() -> std::io::Result<()> {
+        let tor = some(Route::tor(Way::Tor, String::new(), 1, None))?;
+        // the board: Tor -> direct -> held to Tor -> direct
+        let board_direct = tor.clone().with_module_route(2, true, true);
+        let board_tor = board_direct.clone().with_module_route(3, true, false);
+        assert_eq!(kept(&tor, &board_direct), Kept { board: false, ..ALL });
+        assert_eq!(kept(&board_direct, &board_tor), Kept { board: false, ..ALL });
+        assert_eq!(kept(&board_tor, &board_direct), Kept { board: false, ..ALL });
+        // the exchange
+        let exchange_direct = board_tor.clone().with_module_route(4, false, true);
+        let exchange_tor = exchange_direct.clone().with_module_route(5, false, false);
+        assert_eq!(kept(&board_tor, &exchange_direct), Kept { exchange: false, ..ALL });
+        assert_eq!(kept(&exchange_direct, &exchange_tor), Kept { exchange: false, ..ALL });
+        assert_eq!(kept(&exchange_tor, &exchange_direct), Kept { exchange: false, ..ALL });
+        // the chain: direct sync -> through Tor -> direct
+        let synced = tor.with_sync_over_tor(6, true);
+        assert_eq!(kept(&tor, &synced), Kept { chain: false, ..ALL });
+        assert_eq!(kept(&synced, &synced.with_sync_over_tor(7, false)), Kept { chain: false, ..ALL });
+        // (c) Nostr: through Tor -> direct -> through Tor
+        let nostr_direct = edited(&tor, |r| { r.nostr_direct_at = Some(50); r.revision = 8; });
+        assert!(!tor.nostr_direct() && nostr_direct.nostr_direct());
+        assert_eq!(kept(&tor, &nostr_direct), Kept { nostr: false, ..ALL });
+        assert_eq!(kept(&nostr_direct, &edited(&tor, |r| r.revision = 9)), Kept { nostr: false, ..ALL });
+        // Nostr: other relays out of a connection check
+        let check = connection::Checked { at: 10, network: "test".into(), endpoints: [1; 32] };
+        let checked = edited(&tor, |r| r.checked = Some(check));
+        // two selections bound to different candidate lists
+        let picked = |candidates: &str| -> std::io::Result<Route> {
+            let relays = some(connection::RelaySelection::new(Vec::new(), candidates, ""))?;
+            Ok(edited(&checked, |r| { r.verified_relays = Some(relays); r.revision = 10; }))
+        };
+        let (first, second) = (picked("wss://a.example")?, picked("wss://b.example")?);
+        assert_ne!(first.verified_relays, second.verified_relays);
+        assert_eq!(kept(&checked, &first), Kept { nostr: false, ..ALL });
+        assert_eq!(kept(&first, &second), Kept { nostr: false, ..ALL });
+        assert_eq!(kept(&second, &checked), Kept { nostr: false, ..ALL });
+        assert_eq!(kept(&first, &edited(&first, |r| r.revision = 11)), ALL);
+        // GlauxMail: an explicit resume after "all through Tor" turned custom
+        let paused = some(tor.select_profile(RouteProfile::AllTor, 2, 10))?.with_module_route(3, true, false);
+        let resumed = some(paused.clone().resume_glaux(4))?;
+        assert_eq!(kept(&paused, &resumed), Kept { glaux: false, ..ALL });
+        Ok(())
+    }
+
+    /// (c) What every helper that may use Tor is started with: the way and
+    /// the bridge lines. A change of either starts all of them anew - most
+    /// of all from direct to Tor and back, where a kept helper would go on
+    /// outside Tor.
+    #[test]
+    fn the_way_and_the_bridges_restart_every_helper_that_may_use_tor() -> std::io::Result<()> {
+        let tor = some(Route::tor(Way::Tor, String::new(), 1, None))?;
+        let direct = some(Route::direct(2, 10, false))?;
+        let lines = obfs4()?;
+        let bridged = some(Route::tor(Way::Obfs4, lines.clone(), 3, None))?;
+        let own = some(Route::tor(Way::Own, lines.clone(), 4, None))?;
+        let other_lines = some(Route::tor(Way::Obfs4, some(lines.lines().next())?.to_string(), 5, None))?;
+        let offline = Route::pending_answered(6);
+        let none = Kept::default();
+        for (old, new) in [
+            (&tor, &direct), (&direct, &tor),
+            (&bridged, &direct), (&direct, &bridged),
+            (&tor, &offline), (&offline, &tor), (&direct, &offline), (&offline, &direct),
+        ] {
+            assert_eq!(kept(old, new), none, "{:?} -> {:?}", old.way, new.way);
+        }
+        // Tor stays Tor, so the mail listener's policy stands; the chain syncs
+        // directly here and follows the bridges all the same
+        for (old, new) in [(&tor, &bridged), (&bridged, &tor), (&bridged, &other_lines), (&other_lines, &bridged), (&bridged, &own), (&own, &bridged)] {
+            let after = kept(old, new);
+            assert_eq!(Kept { glaux: true, chain: false, ..after }, Kept { glaux: true, ..none }, "{:?} -> {:?}", old.way, new.way);
+            assert!(after.glaux, "the listener does not use Tor");
+        }
+        // a preset moves several participants at once, and only those
+        let address = some(tor.select_profile(RouteProfile::Address, 7, 10))?;
+        assert_eq!(kept(&tor, &address), Kept { onion: true, glaux: true, chain: true, ..none });
+        let private = some(address.select_profile(RouteProfile::AllTor, 8, 11))?;
+        assert_eq!(kept(&address, &private), Kept { onion: true, ..none });
+        assert_eq!(kept(&private, &address), Kept { onion: true, ..none });
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn glaux_listener_survives_module_changes_but_not_policy_revocation() -> std::io::Result<()> {
+    use connection::{Route, RouteProfile, Way};
+    let tor = Route::tor(Way::Tor, String::new(), 1, None).ok_or_else(|| std::io::Error::other("tor"))?;
+    let board = tor.clone().with_module_route(2, true, true);
+    assert!(same_glaux_policy(&tor, &board));
+    assert!(!same_glaux_policy(&board, &Route::pending(3)));
+    let paused = board.select_profile(RouteProfile::AllTor, 3, 15).ok_or_else(|| std::io::Error::other("profile"))?;
+    assert!(!same_glaux_policy(&board, &paused));
+    assert!(!same_glaux_policy(&paused, &board));
+    Ok(())
 }

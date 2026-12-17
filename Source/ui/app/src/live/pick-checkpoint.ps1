@@ -13,10 +13,17 @@ try {
         $dialog.OverwritePrompt = $true
     } else {
         $dialog.CheckFileExists = $true
-        $dialog.Filter = 'GSHP / JSON (*.gshp, *.json)|*.gshp;*.json|*.*|*.*'
+        $dialog.Multiselect = $true
+        $dialog.Filter = 'M3 + M5.1 (*.gsz, *.gsk51)|*.gsz;*.gsk51'
     }
     if ($dialog.ShowDialog() -ne 'OK') { [Console]::Write('null'); return }
-    [Console]::Write((ConvertTo-Json -Compress -InputObject $dialog.FileName))
+    if ($saving) {
+        [Console]::Write((ConvertTo-Json -Compress -InputObject $dialog.FileName))
+    } elseif ($dialog.FileNames.Count -eq 2) {
+        [Console]::Write((ConvertTo-Json -Compress -InputObject $dialog.FileNames))
+    } else {
+        [Console]::Write('[]')
+    }
 } finally {
     $dialog.Dispose()
 }

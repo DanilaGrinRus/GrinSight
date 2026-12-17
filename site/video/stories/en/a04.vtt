@@ -1,0 +1,76 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.238
+Master, which coin
+is the most private?
+
+2
+00:00:03.250 --> 00:00:06.488
+The one you stop yelling
+about across the restaurant.
+
+3
+00:00:06.500 --> 00:00:11.113
+Four registers. One order. What
+can a blockchain observer see?
+
+4
+00:00:11.125 --> 00:00:16.988
+Bitcoin exposes amounts and links between
+inputs and outputs. An address isn't a name.
+
+5
+00:00:17.000 --> 00:00:20.738
+But if I put my name next to
+the address, there's a link.
+
+6
+00:00:20.750 --> 00:00:26.446
+Grin hides amounts and aggregates payments.
+The delivery address stays outside the block.
+
+7
+00:00:26.458 --> 00:00:29.905
+For a regular payment, our
+wallets exchange messages.
+
+8
+00:00:29.917 --> 00:00:34.821
+Monero creates a one-time output for the
+recipient. The amount is hidden too.
+
+9
+00:00:34.833 --> 00:00:38.530
+A ring signature hides the real
+spend among other candidates.
+
+10
+00:00:38.542 --> 00:00:41.238
+Why does Zcash
+get two counters?
+
+11
+00:00:41.250 --> 00:00:45.988
+There are transparent and shielded transfers.
+Check what your wallet supports.
+
+12
+00:00:46.000 --> 00:00:51.280
+A fully shielded payment hides both parties
+and the amount. The fee is visible.
+
+13
+00:00:51.292 --> 00:00:55.571
+When you cross between modes, the
+transparent side reveals an amount.
+
+14
+00:00:55.583 --> 00:00:59.530
+Got it. First decide what I
+want to hide and from whom.
+
+15
+00:00:59.542 --> 00:01:02.530
+You can't hide your order
+from me. Who's cooking?

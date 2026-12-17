@@ -81,15 +81,18 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         self.awaiting_chain_anchor = true;
                     } else {
                         self.core.chain_rollback(to)?;
+                        self.kernel_history.clear();
                         rolled_back = rolled_back.saturating_add(1);
                     }
                 }
                 Ok(Step::ReanchorExtending(tip)) => {
                     self.core.chain_reanchor_extending(tip.height, tip.hash)?;
+                    self.kernel_history.clear();
                     reanchored = true;
                 }
                 Ok(Step::Reanchor(tip)) => {
                     self.core.chain_reanchor(tip.height, tip.hash)?;
+                    self.kernel_history.clear();
                     reanchored = true;
                 }
             }
@@ -179,9 +182,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 Some(released) => self.old_cache_released = released,
                 None => self.chain_sync_tail = Some(SyncTail::OldCleanup),
             }
-        }
-        if reanchored || rolled_back > 0 {
-            self.kernel_history.clear();
         }
         let mut more_kernels = false;
         let budget = remaining();

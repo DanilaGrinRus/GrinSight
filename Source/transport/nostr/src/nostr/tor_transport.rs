@@ -63,7 +63,8 @@ pub fn destination(url: &Url, timeout: Duration) -> Result<(&str, u16), Transpor
 /// Build the client with the Tor-only transport installed before any relay
 /// is added. Keep SDK default builders away from network-capable app code.
 pub fn client(tor: SharedTor, keys: Keys) -> Client {
-    ClientBuilder::new().signer(keys).websocket_transport(TorWebSocketTransport { tor }).build()
+    ClientBuilder::new().signer(keys).opts(super::contact_session::session_options())
+        .websocket_transport(TorWebSocketTransport { tor }).build()
 }
 
 impl WebSocketTransport for TorWebSocketTransport {

@@ -167,6 +167,63 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Ok((prepared, amount, fee, count))
     }
 
+    /// Preview a self-payment spending exactly the inputs of an outstanding
+    /// I2 or a recovered arm with a possibly lost signed result.
+    pub fn invoice_return_plan(&self, parent: &OpId) -> Result<(Vec<[u8; 33]>, u64, u64), CoreError> {
+        self.require_complete_for_spend()?;
+        let s = self.st.sends.get(&state::hex(parent)).ok_or(CoreError::NotFound)?;
+        let paid = s.invoice && self.st.send_status(parent) == Some(SendStatus::Finalized);
+        if !(paid || self.send_can_return_interrupted(parent))
+            || self.st.replaced_by(parent).is_some() || s.inputs.is_empty()
+        {
+            return Err(CoreError::Refused("no outstanding invoice to return"));
+        }
+        self.require_signable_inputs(s.inputs.iter())?;
+        if s.inputs.iter().any(|c| self.st.is_kept(c) || self.st.reserved_by_except(c, Some(parent)).is_some()) {
+            return Err(CoreError::Refused("a reserved invoice input is unavailable"));
+        }
+        let inputs = s.inputs.iter().map(|c| state::arr33(c)).collect::<Result<Vec<_>, _>>()?;
+        self.st.collect_plan(Some(&inputs), self.maturity, inputs.len())
+    }
+
+    /// Keep both intermediate slates private. No caller can choose an external
+    /// recipient, release the parent's inputs, or add unrelated coins.
+    pub fn invoice_return_if_current(
+        &mut self,
+        parent: &OpId,
+        expected: (u64, u64),
+        selected: Option<(u64, [u8; 32])>,
+        mut current: impl FnMut() -> bool,
+    ) -> Result<(OpId, Finalized), CoreError> {
+        self.require_signing_tip(selected)?;
+        let (inputs, amount, fee) = self.invoice_return_plan(parent)?;
+        if expected != (amount, fee) {
+            return Err(CoreError::SendQuoteChanged);
+        }
+        Self::require_current(&mut current)?;
+        let prepared = self.prepare(amount, 0, How {
+            chosen: Some((inputs, false)),
+            replaces: Some(*parent),
+            invoice_return: true,
+            expected: Some(expected),
+            ..How::default()
+        })?;
+        let op = prepared.op;
+        let result = self.receive_draft(&prepared.s1, None).and_then(|reply| {
+            self.finalize_chosen_if_current(&op, &reply, selected, current)
+        });
+        if result.is_err() && self.send_status(&op) == Some(SendStatus::Prepared) {
+            self.send_cancel(&op)?;
+            // A tip change before arming leaves an unused local receive
+            // draft. Give up this exact reply as well as the sender side.
+            let id = self.send_slate_id(&op).ok_or(CoreError::Corrupt)?;
+            if self.st.drafts.get(&state::hex(&id)).is_some_and(|d| d.s1 == prepared.s1 && !d.bound) {
+                self.draft_abandon(&id)?;
+            }
+        }
+        result.map(|fin| (op, fin))
+    }
+
     /// K198: the owner agrees that this one signed payment may go to the
     /// network from this device's own address when Tor fails to send it.
     /// Written with the payment: it outlives a restart. Said again, it
@@ -337,6 +394,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             return Err(CoreError::Refused("time-to-live already passed"));
         }
         match how.replaces {
+            Some(_) if how.invoice_return => {}
             Some(old) => {
                 if self.st.send_status(&old) != Some(SendStatus::Contested) {
                     return Err(CoreError::Refused(
@@ -353,7 +411,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             }
         }
         let (branch, index, change_path) = self.next_key_path()?;
-        let (quote, mut picked) = self.price_send(amount, &how, None)?;
+        let except = if how.invoice_return { how.replaces.as_ref() } else { None };
+        let (quote, mut picked) = self.price_send(amount, &how, except)?;
         if how.expected.is_some_and(|shown| shown != (quote.amount, quote.fee)) {
             return Err(CoreError::SendQuoteChanged);
         }
@@ -411,6 +470,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             s1: built.s1.clone(),
             legacy_context: (),
             session_expired: false,
+            ended_unsigned: false,
             inputs: picked.inputs.iter().map(|i| i.commit.clone()).collect(),
             change: built.change,
             amount,
@@ -418,7 +478,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             r_height: tip,
             binding_interrupted: false,
             replaces,
-            invoice_return: false,
+            invoice_return: how.invoice_return,
             branch,
             index,
             locked: false,
@@ -440,6 +500,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             direct: false,
         };
         let sealed = self.commit_sealed(Event::Prepared(Box::new(rec)))?;
+        if how.invoice_return {
+            self.local_returns.insert(built.slate_id);
+        }
         self.send_contexts.insert(op, built.context);
         Ok(Prepared {
             op,

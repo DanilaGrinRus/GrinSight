@@ -24,11 +24,14 @@
 )]
 
 pub mod advance;
+pub mod files;
 pub mod archive;
 pub mod blocks;
 pub mod chunks;
+pub mod compact;
 pub mod mmr;
 pub mod store;
+pub mod tally;
 #[cfg(all(test, feature = "testkit"))]
 #[path = "../../../test-support/checked.rs"]
 mod checked;

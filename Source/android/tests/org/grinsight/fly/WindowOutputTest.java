@@ -7,14 +7,17 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /** Checks unrelated window output and queued frame selection without an Android socket. */
 public final class WindowOutputTest {
     public static void main(String[] args) throws Exception {
         ByteArrayOutputStream fresh = new ByteArrayOutputStream();
-        WindowOutput previous = new WindowOutput(new ByteArrayOutputStream());
-        WindowOutput current = new WindowOutput(fresh);
+        ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1);
+        java.util.concurrent.atomic.AtomicBoolean aborted = new java.util.concurrent.atomic.AtomicBoolean();
+        WindowOutput previous = new WindowOutput(new ByteArrayOutputStream(), timer, () -> aborted.set(true), 5000);
+        WindowOutput current = new WindowOutput(fresh, timer, () -> aborted.set(true), 5000);
         CountDownLatch writing = new CountDownLatch(1);
         CountDownLatch finish = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -44,9 +47,20 @@ public final class WindowOutputTest {
             }
             finish.countDown();
             old.get(5, TimeUnit.SECONDS);
+            CountDownLatch interrupted = new CountDownLatch(1);
+            WindowOutput stalled = new WindowOutput(new ByteArrayOutputStream(), timer, interrupted::countDown, 50);
+            stalled.write(out -> {
+                try {
+                    if (!interrupted.await(2, TimeUnit.SECONDS)) throw new AssertionError("write not interrupted");
+                } catch (InterruptedException e) {
+                    throw new IOException(e);
+                }
+            }, () -> true);
+            assert !aborted.get();
         } finally {
             finish.countDown();
             pool.shutdownNow();
+            timer.shutdownNow();
         }
         System.out.println("independent window outputs and stale frame selection: passed");
     }

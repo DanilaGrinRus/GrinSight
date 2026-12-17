@@ -73,7 +73,7 @@ fn targets(scratch: &Path) -> io::Result<Targets> {
     Ok(Targets {
         chain: helper.clone(), transport: Some(helper), scratch: scratch.to_path_buf(),
         network: "test", relays: vec!["wss://first.invalid".into(), "wss://second.invalid".into(), "wss://third.invalid".into()],
-        peers: "192.0.2.1:13414".into(), nostr: true, webtunnel_route: None, allow_bridge_download: false,
+        peers: "192.0.2.1:13414".into(), nostr: true, quick_relays: false, webtunnel_route: None, allow_bridge_download: false,
     })
 }
 
@@ -82,6 +82,19 @@ fn probe_route(targets: &Targets, route: &str) -> Result<Probe, Box<dyn Error>> 
     let bridges = tor::file_text(Mode::WebTunnel, &line).map_err(|_| "invalid test recipe")?;
     let attempt = Attempt { mode: Mode::WebTunnel, seconds: 45 };
     Ok(start_probe(targets.clone(), attempt, bridges.into())?)
+}
+
+#[test]
+fn missing_helper_and_no_download_permission_finish_without_waiting_for_tor() -> Result<(), Box<dyn Error>> {
+    let scratch = tempfile::tempdir()?;
+    let mut targets = targets(scratch.path())?;
+    targets.chain = scratch.path().join("unavailable");
+    let probe = probe_route(&targets, "stable")?;
+    assert_eq!(probe.reply.recv_timeout(Duration::from_secs(5))?, Err(ProbeStart));
+    let attempt = Attempt { mode: Mode::WebTunnel, seconds: 180 };
+    let empty = start_probe_with(targets, attempt, Arc::from(""), true)?;
+    assert_eq!(empty.reply.recv_timeout(Duration::from_secs(5))?, Err(ProbeError::Download));
+    Ok(())
 }
 
 #[test]

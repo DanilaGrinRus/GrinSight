@@ -117,36 +117,18 @@ impl Drop for SigningContext {
     }
 }
 
-pub(crate) struct BuiltS1 {
-    pub slate_id: SlateId,
-    pub s1: Vec<u8>,
-    pub context: SigningContext,
-    pub change: Option<(Vec<u8>, u64, Vec<u8>)>,
-}
+type Change = (Vec<u8>, u64, Vec<u8>);
 
-/// Sender, round 1: inputs, change, public nonce and excess.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn build_s1<K: Keychain>(
+// Both standard payments and invoice payments fund the same transaction
+// elements. Keep nonce handling and the round transitions in the caller.
+fn add_payer_elements<K: Keychain>(
     keychain: &K,
-    parent: &Identifier,
-    amount: u64,
-    ttl_cutoff_height: u64,
+    slate: &mut Slate,
+    context: &mut Context,
     picked: &Picked,
     change_id: &Identifier,
-    tip_height: u64,
-    proof_to: Option<[u8; 32]>,
-) -> Result<BuiltS1, CoreError> {
-    let mut slate = Slate::blank(2, false);
-    slate.amount = amount;
-    slate.ttl_cutoff_height = ttl_cutoff_height;
-    slate.version_info.block_header_version = grin_core::consensus::header_version(tip_height).0;
-    slate.kernel_features = 0;
-    slate.fee_fields = FeeFields::new(0, picked.fee).map_err(|_| CoreError::Build)?;
-
-    let mut context = Context::new(keychain.secp(), parent, false, true);
-    context.fee = Some(slate.fee_fields);
-    context.amount = amount;
-    let mut parts = Vec::new();
+) -> Result<Option<Change>, CoreError> {
+    let mut parts = Vec::with_capacity(picked.inputs.len().saturating_add(1));
     for i in &picked.inputs {
         let id = key_id(&i.key_id);
         parts.push(if i.coinbase {
@@ -173,7 +155,41 @@ pub(crate) fn build_s1<K: Keychain>(
     slate
         .add_transaction_elements(keychain, &ProofBuilder::new(keychain), parts)
         .map_err(bad)?;
-    slate.fill_round_1(keychain, &mut context).map_err(bad)?;
+    Ok(change)
+}
+
+pub(crate) struct BuiltS1 {
+    pub slate_id: SlateId,
+    pub s1: Vec<u8>,
+    pub context: SigningContext,
+    pub change: Option<Change>,
+}
+
+/// Sender, round 1: inputs, change, public nonce and excess.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_s1<K: Keychain>(
+    keychain: &K,
+    parent: &Identifier,
+    amount: u64,
+    ttl_cutoff_height: u64,
+    picked: &Picked,
+    change_id: &Identifier,
+    tip_height: u64,
+    proof_to: Option<[u8; 32]>,
+) -> Result<BuiltS1, CoreError> {
+    let mut slate = Slate::blank(2, false);
+    slate.amount = amount;
+    slate.ttl_cutoff_height = ttl_cutoff_height;
+    slate.version_info.block_header_version = grin_core::consensus::header_version(tip_height).0;
+    slate.kernel_features = 0;
+    slate.fee_fields = FeeFields::new(0, picked.fee).map_err(|_| CoreError::Build)?;
+
+    let mut signer = SigningContext(Context::new(keychain.secp(), parent, false, true));
+    let context = &mut signer.0;
+    context.fee = Some(slate.fee_fields);
+    context.amount = amount;
+    let change = add_payer_elements(keychain, &mut slate, context, picked, change_id)?;
+    slate.fill_round_1(keychain, context).map_err(bad)?;
     context.initial_sec_key = context.sec_key.clone();
     slate.compact().map_err(bad)?;
     if let Some(to) = proof_to {
@@ -196,7 +212,7 @@ pub(crate) fn build_s1<K: Keychain>(
     Ok(BuiltS1 {
         slate_id: *slate.id.as_bytes(),
         s1: to_json(&slate)?,
-        context: SigningContext(context),
+        context: signer,
         change,
     })
 }
@@ -468,7 +484,7 @@ pub(crate) fn finalize<K: Keychain>(
     keychain: &K,
     signer: &mut SigningContext,
     inputs: &[OutputRec],
-    change: Option<&(Vec<u8>, u64, Vec<u8>)>,
+    change: Option<&Change>,
     s2: &[u8],
     late: bool,
     before_nonce: impl FnOnce() -> Result<(), CoreError>,
@@ -487,7 +503,7 @@ pub(crate) fn finalize<K: Keychain>(
         }
     }
     let mut slate = from_json(s2)?;
-    slate.adjust_offset(keychain, &context).map_err(bad)?;
+    slate.adjust_offset(keychain, context).map_err(bad)?;
     // restore amount, fee and our side of the transaction (the compact S2
     // carries only the recipient's)
     slate.amount = context.amount;
@@ -604,16 +620,17 @@ pub(crate) fn build_s2<K: Keychain>(
             vec![build::output(s1.amount, output_id.clone())],
         )
         .map_err(bad)?;
-    let mut context = Context::new(keychain.secp(), parent, false, false);
+    let mut signer = SigningContext(Context::new(keychain.secp(), parent, false, false));
+    let context = &mut signer.0;
     context.add_output(output_id, &None, s1.amount);
     context.amount = s1.amount;
     context.fee = slate.fee_fields.as_opt();
-    slate.fill_round_1(keychain, &mut context).map_err(bad)?;
+    slate.fill_round_1(keychain, context).map_err(bad)?;
     context.initial_sec_key = context.sec_key.clone();
     slate
         .fill_round_2(keychain, &context.sec_key, &context.sec_nonce)
         .map_err(bad)?;
-    slate.adjust_offset(keychain, &context).map_err(bad)?;
+    slate.adjust_offset(keychain, context).map_err(bad)?;
     let excess = slate.calc_excess(keychain.secp()).map_err(bad)?;
 
     if let Some(p) = slate.payment_proof.as_mut() {
@@ -674,10 +691,11 @@ pub(crate) fn build_i1<K: Keychain>(
             vec![build::output(amount, output_id.clone())],
         )
         .map_err(bad)?;
-    let mut context = Context::new(keychain.secp(), parent, false, true);
+    let mut signer = SigningContext(Context::new(keychain.secp(), parent, false, true));
+    let context = &mut signer.0;
     context.add_output(output_id, &None, amount);
     context.amount = amount;
-    slate.fill_round_1(keychain, &mut context).map_err(bad)?;
+    slate.fill_round_1(keychain, context).map_err(bad)?;
     context.initial_sec_key = context.sec_key.clone();
     slate.compact().map_err(bad)?;
     let commit = keychain
@@ -686,7 +704,7 @@ pub(crate) fn build_i1<K: Keychain>(
     Ok(BuiltI1 {
         slate_id: *slate.id.as_bytes(),
         i1: to_json(&slate)?,
-        context: SigningContext(context),
+        context: signer,
         commit: commit.0,
     })
 }
@@ -722,7 +740,7 @@ pub(crate) fn parse_i1(i1: &[u8]) -> Result<ParsedI1, CoreError> {
 pub(crate) struct BuiltI2 {
     pub i2: Vec<u8>,
     pub excess: [u8; 33],
-    pub change: Option<(Vec<u8>, u64, Vec<u8>)>,
+    pub change: Option<Change>,
 }
 
 /// Payer: pay an invoice. This is the payer's one signature.
@@ -741,33 +759,7 @@ pub(crate) fn build_i2<K: Keychain>(
     let context = &mut signer.0;
     context.fee = Some(slate.fee_fields);
     context.amount = i1.amount;
-    let mut parts = Vec::new();
-    for i in &picked.inputs {
-        let id = key_id(&i.key_id);
-        parts.push(if i.coinbase {
-            build::coinbase_input(i.value, id.clone())
-        } else {
-            build::input(i.value, id.clone())
-        });
-        context.add_input(&id, &None, i.value);
-    }
-    let change = if picked.change > 0 {
-        parts.push(build::output(picked.change, change_id.clone()));
-        context.add_output(change_id, &None, picked.change);
-        let commit = keychain
-            .commit(picked.change, change_id, SwitchCommitmentType::Regular)
-            .map_err(|_| CoreError::Build)?;
-        Some((
-            change_id.to_bytes().to_vec(),
-            picked.change,
-            commit.0.to_vec(),
-        ))
-    } else {
-        None
-    };
-    slate
-        .add_transaction_elements(keychain, &ProofBuilder::new(keychain), parts)
-        .map_err(bad)?;
+    let change = add_payer_elements(keychain, &mut slate, context, picked, change_id)?;
     slate.fill_round_1(keychain, context).map_err(bad)?;
     context.initial_sec_key = context.sec_key.clone();
     before_nonce()?;
@@ -860,7 +852,7 @@ pub(crate) fn finalize_i2<K: Keychain>(
 ) -> Result<Finalized, CoreError> {
     let context = &signer.0;
     let mut slate = from_json(i2)?;
-    slate.adjust_offset(keychain, &context).map_err(bad)?;
+    slate.adjust_offset(keychain, context).map_err(bad)?;
     slate.amount = context.amount;
     slate
         .add_participant_info(keychain, &context, None)

@@ -120,8 +120,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     }
 
     /// Find the open operation an incoming S2 answers. The reply must carry
-    /// the slate id of an operation that is still open and, for a delivered
-    /// operation, come from the contact it was sent to. Reads only.
+    /// the slate id and come from the designated delivery contact.
+    /// Manual Slatepack import does not go through this mailbox lookup.
     pub fn send_find_for_reply(&self, s2: &[u8], from: &[u8; 32]) -> Result<OpId, CoreError> {
         let slate_id = slates::slate_id_of(s2)?;
         let s = self
@@ -130,12 +130,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .values()
             .find(|s| s.slate_id == slate_id && !s.invoice)
             .ok_or(CoreError::NotFound)?;
-        if let Some(d) = &s.delivery {
-            if d.contact.as_slice() != from.as_slice() {
-                return Err(CoreError::Refused(
-                    "reply does not come from the recipient",
-                ));
-            }
+        if !s.delivery.as_ref().is_some_and(|d| d.contact.as_slice() == from.as_slice()) {
+            return Err(CoreError::Refused("reply does not come from the recipient"));
         }
         match self.st.send_status(&s.op) {
             Some(SendStatus::Prepared) if !s.locked => Ok(s.op),
@@ -213,6 +209,33 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Ok(())
     }
 
+    /// A private interruption is provable only after replay of an intact
+    /// journal. A live deferred arm must still be able to finish normally.
+    pub fn send_can_close_interrupted(&self, op: &OpId) -> bool {
+        let interrupted = Interrupted::Send(*op);
+        self.reopened_arms.contains(&interrupted)
+            && !self.deferred_arms.contains_key(op) && !self.send_contexts.contains_key(op)
+            && self.st.can_close_interrupted(interrupted)
+    }
+
+    /// Give up a recovered arm without signing it or reclaiming its key path.
+    pub fn send_close_interrupted(&mut self, op: &OpId) -> Result<(), CoreError> {
+        if !self.send_can_close_interrupted(op) {
+            return Err(CoreError::Refused("this signing attempt cannot be closed"));
+        }
+        let interrupted = Interrupted::Send(*op);
+        self.commit_sealed(Event::InterruptedClosed(interrupted))?;
+        self.reopened_arms.remove(&interrupted);
+        Ok(())
+    }
+
+    /// A lost suffix may contain the signed transaction. The only recovery
+    /// offered for its unspent reserve is an exact-input local replacement.
+    pub fn send_can_return_interrupted(&self, op: &OpId) -> bool {
+        self.reopened_arms.contains(&Interrupted::Send(*op))
+            && self.st.interrupted_send(op).is_some_and(|s| s.locked)
+    }
+
     /// Whether the operation is prepared and locked after a detected
     /// rollback: it cannot be signed, and its reserve stays until the user
     /// gives it up.
@@ -225,6 +248,17 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     pub fn send_session_expired(&self, op: &OpId) -> bool {
         self.st.sends.get(&state::hex(op)).is_some_and(|s| s.session_expired)
             && self.st.send_status(op) == Some(SendStatus::Prepared)
+    }
+
+    /// The protected journal saw a normal session end before this ordinary
+    /// send could sign. This remains queryable after explicit release. It
+    /// grants no right to sign, cancel or release the reserve.
+    pub fn send_proven_unsigned(&self, op: &OpId) -> bool {
+        self.st.sends.get(&state::hex(op)).is_some_and(|s| {
+            s.ended_unsigned && s.locked && s.session_expired
+                && s.armed.is_none() && s.fin.is_none() && s.kernel_height.is_none()
+                && matches!(state::State::status_for(s), SendStatus::Prepared | SendStatus::Released)
+        })
     }
 
     /// Give up an operation locked after a detected rollback: its inputs
@@ -254,6 +288,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// by hand again. Nothing once the operation is no longer prepared.
     pub fn prepared_s1(&self, op: &OpId) -> Result<Vec<u8>, CoreError> {
         let record = self.st.sends.get(&state::hex(op)).ok_or(CoreError::NotFound)?;
+        if record.invoice_return {
+            return Err(CoreError::Refused("a return is local to this wallet"));
+        }
         if record.locked {
             return Err(CoreError::Refused(if record.session_expired {
                 SESSION_ENDED
@@ -314,6 +351,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .get(&state::hex(op))
             .ok_or(CoreError::NotFound)?
             .clone();
+        if rec.invoice_return {
+            return Err(CoreError::Refused("a return is local to this wallet"));
+        }
         if rec.cancelled {
             return Err(CoreError::Refused("operation was cancelled"));
         }
@@ -352,7 +392,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         still_current: impl FnMut() -> bool,
     ) -> Result<Finalized, CoreError> {
         let s2 = self.held_or_chosen(op)?;
-        self.send_finalize_if_current(op, &s2, selected, still_current)
+        self.finalize_chosen_if_current(op, &s2, selected, still_current)
     }
 
     pub(crate) fn held_or_chosen(&self, op: &OpId) -> Result<Vec<u8>, CoreError> {
@@ -412,6 +452,19 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         op: &OpId,
         s2: &[u8],
         selected: Option<(u64, [u8; 32])>,
+        still_current: impl FnMut() -> bool,
+    ) -> Result<Finalized, CoreError> {
+        if self.st.sends.get(&state::hex(op)).is_some_and(|s| s.invoice_return) {
+            return Err(CoreError::Refused("a return is local to this wallet"));
+        }
+        self.finalize_chosen_if_current(op, s2, selected, still_current)
+    }
+
+    pub(crate) fn finalize_chosen_if_current(
+        &mut self,
+        op: &OpId,
+        s2: &[u8],
+        selected: Option<(u64, [u8; 32])>,
         mut still_current: impl FnMut() -> bool,
     ) -> Result<Finalized, CoreError> {
         if s2.len() > MAX_SLATE_LEN {
@@ -423,6 +476,17 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .get(&state::hex(op))
             .ok_or(CoreError::NotFound)?
             .clone();
+        if rec.cancelled {
+            return Err(CoreError::Refused("operation was cancelled"));
+        }
+        // A return can only use this wallet's own saved answer, including
+        // when the chain changes immediately before consuming the nonce.
+        if rec.invoice_return && !self.st.drafts.get(&state::hex(&rec.slate_id)).is_some_and(|d| {
+            !d.abandoned && !d.key_reused && d.invoice.is_none()
+                && d.s1 == rec.s1 && d.s2.as_slice() == s2 && d.value == rec.amount
+        }) {
+            return Err(CoreError::Conflict);
+        }
         let resuming = if let Some(chosen) = &rec.armed {
             if chosen.as_slice() != s2 {
                 return Err(CoreError::Conflict);

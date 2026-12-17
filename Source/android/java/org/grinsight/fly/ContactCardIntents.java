@@ -52,18 +52,16 @@ final class ContactCardIntents {
         }
     }
 
-    void resume() {
+    void resume(FileObserver shared) {
         discard(SHARE);
-        observer = new FileObserver(files.getAbsolutePath(), FileObserver.MOVED_TO) {
-            @Override public void onEvent(int event, String path) {
-                if (SHARE.equals(path)) activity.runOnUiThread(() -> share(this));
-            }
-        };
-        observer.startWatching();
+        observer = shared;
+    }
+
+    void moved(String path) {
+        if (observer != null && SHARE.equals(path)) share(observer);
     }
 
     void pause() {
-        if (observer != null) observer.stopWatching();
         observer = null;
         discard(SHARE);
     }

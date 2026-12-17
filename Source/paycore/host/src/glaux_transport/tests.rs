@@ -5,6 +5,111 @@ use checked::{Checked, CheckedError, TestFailure, TestResult};
 use super::*;
 use tempfile::tempdir;
 
+#[path = "../../tests/host/sam_fixture.rs"]
+mod sam_fixture;
+
+fn listening(m: &GlauxMailbox, state: &Arc<Mutex<sam_fixture::Router>>) -> TestResult<String> {
+    let start = Instant::now();
+    loop {
+        let (status, address) = m.i2p_status();
+        if status == "ready" {
+            let id = sam_fixture::NAMES.iter().position(|&s| s == address).checked()?;
+            if state.lock().checked()?.pending.contains_key(&id) { return Ok(address); }
+        }
+        assert!(start.elapsed() < Duration::from_secs(8), "SAM did not accept streams: {status}");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn i2p_reconnects_with_the_same_destination_after_listener_loss() -> TestResult {
+    let (port, state) = sam_fixture::router()?;
+    let home = tempdir().checked()?;
+    let mailbox = GlauxMailbox::start_routed(
+        identity(105)?, &[], vec![], home.path(), None, None, Some(port),
+    ).checked()?;
+    let original = listening(&mailbox, &state)?;
+    let session_id = state.lock().checked()?.sessions.keys().next().cloned().checked()?;
+    drop(state.lock().checked()?.pending.remove(&0).checked()?);
+    let start = Instant::now();
+    while mailbox.i2p_status().0 == "ready" {
+        assert!(start.elapsed() < Duration::from_secs(4));
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(mailbox.i2p_status().1.is_empty());
+    assert_eq!(listening(&mailbox, &state)?, original);
+    assert!(state.lock().checked()?.sessions.contains_key(&session_id));
+    assert_eq!(state.lock().checked()?.generated, 1);
+    Ok(())
+}
+
+#[test]
+fn i2p_first_mixed_fallback_and_no_direct_retry_after_stream_accepted() -> TestResult {
+    let (port, state) = sam_fixture::router()?;
+    let (a, b) = (identity(103)?, identity(104)?);
+    let (ad, bd) = (tempdir().checked()?, tempdir().checked()?);
+    let ax = reserve()?;
+    let mut sender = GlauxMailbox::start_routed(
+        a.clone(), &[ax], vec![], ad.path(), None, None, Some(port),
+    ).checked()?;
+    let mut alice = peer(&a, ax);
+    alice.i2p = Some(listening(&sender, &state)?);
+    let bx = reserve()?;
+    let mut receiver = GlauxMailbox::start_routed(
+        b.clone(), &[bx], vec![alice], bd.path(), None, None, Some(port),
+    ).checked()?;
+    let mut bob = peer(&b, bx);
+    bob.i2p = Some(listening(&receiver, &state)?);
+    sender.update_peers(vec![bob.clone()]).checked()?;
+    let first = sender.seal(&b.key(), "first").checked()?;
+    assert_eq!(receipt(|| Ok(sender.publish_chat(&first)))?, Published::Accepted);
+    assert_eq!(state.lock().checked()?.connected, 1);
+    assert_eq!(receiver.next_incoming().checked()?.id, first.event_id);
+    receiver.finish_incoming(&first.event_id).checked()?;
+    // End the current ordered scan. The next envelope can have a lower
+    // hash and will be seen only in the next scan.
+    assert!(receiver.next_incoming().is_none());
+
+    // Failure before STREAM STATUS OK allows an explicitly shared IP.
+    state.lock().checked()?.refuse = true;
+    let second = sender.seal(&b.key(), "second").checked()?;
+    assert_eq!(receipt(|| Ok(sender.publish_chat(&second)))?, Published::Accepted);
+    assert_eq!(state.lock().checked()?.attempts, 2);
+    assert_eq!(receiver.next_incoming().checked()?.id, second.event_id);
+    receiver.finish_incoming(&second.event_id).checked()?;
+    assert!(receiver.next_incoming().is_none());
+
+    // A card without an IP must keep waiting for SAM even in mixed mode.
+    bob.endpoint = None;
+    sender.update_peers(vec![bob.clone()]).checked()?;
+    let private = sender.seal(&b.key(), "private").checked()?;
+    assert_eq!(receipt(|| Ok(sender.publish_chat(&private)))?, Published::Unknown);
+    assert!(receiver.next_incoming().is_none());
+    bob.endpoint = Some(bx);
+    sender.update_peers(vec![bob.clone()]).checked()?;
+    state.lock().checked()?.refuse = false;
+    state.lock().checked()?.drop_receipt = true;
+    let lost = sender.seal(&b.key(), "lost").checked()?;
+    assert_eq!(receipt(|| Ok(sender.publish_chat(&lost)))?, Published::Unknown);
+    assert!(receiver.next_incoming().is_none());
+    drop(sender);
+
+    // Reopen with strict local policy and a dual contact. The signed IP
+    // remains available in the book but must never be dialled here.
+    state.lock().checked()?.refuse = true;
+    state.lock().checked()?.drop_receipt = false;
+    let mut strict = GlauxMailbox::start_routed(
+        a, &[], vec![bob], ad.path(), None, None, Some(port),
+    ).checked()?;
+    listening(&strict, &state)?;
+    assert_eq!(receipt(|| Ok(strict.publish_chat(&lost)))?, Published::Unknown);
+    assert!(receiver.next_incoming().is_none());
+    assert_eq!(state.lock().checked()?.generated, 2);
+    strict.update_peers(vec![peer(&b, bx)]).checked()?;
+    assert!(strict.seal(&b.key(), "no route").is_err());
+    Ok(())
+}
+
 fn identity(n: u8) -> TestResult<GlauxIdentity> {
     GlauxIdentity::from_profile_root(&[n; 32]).checked()
 }
@@ -18,7 +123,8 @@ fn peer(i: &GlauxIdentity, endpoint: SocketAddr) -> GlauxPeer {
     GlauxPeer {
         key: i.key(),
         recipient: i.recipient(),
-        endpoint,
+        endpoint: Some(endpoint),
+        i2p: None,
         also: Vec::new(),
         signal: None,
     }
@@ -430,6 +536,65 @@ fn first_frame_deadline_is_measured_from_accept_even_when_a_worker_starts_late()
 }
 
 #[test]
+fn replacing_an_invitation_revokes_the_old_plan_even_if_the_key_returns() -> TestResult {
+    let (a, b) = (identity(111)?, identity(112)?);
+    let dir = tempdir().checked()?;
+    let trap = TcpListener::bind("127.0.0.1:0").checked()?;
+    trap.set_nonblocking(true).checked()?;
+    let contact = peer(&b, trap.local_addr().checked()?);
+    let mut sender = GlauxMailbox::start(a, reserve()?, vec![contact.clone()], dir.path()).checked()?;
+    let e = sender.seal(&b.key(), "old route").checked()?;
+    let plan = GlauxMailbox::peer_route(&sender.shared, &e).checked()?;
+    sender.update_peers(vec![contact.clone()]).checked()?;
+    assert!(!plan.revoked.load(Ordering::Acquire));
+    sender.update_peers(vec![]).checked()?;
+    sender.update_peers(vec![contact]).checked()?;
+    assert!(GlauxMailbox::connect(None, plan).is_err());
+    assert_eq!(trap.accept().checked_error()?.kind(), io::ErrorKind::WouldBlock);
+    Ok(())
+}
+
+#[test]
+fn expiry_while_dialing_stops_both_chat_and_reply_before_the_first_byte() -> TestResult {
+    let (a, b) = (identity(113)?, identity(114)?);
+    let dir = tempdir().checked()?;
+    let trap = TcpListener::bind("127.0.0.1:0").checked()?;
+    let contact = peer(&b, trap.local_addr().checked()?);
+    let mut sender = GlauxMailbox::start(a, reserve()?, vec![contact], dir.path()).checked()?;
+    let e = sender.seal(&b.key(), "expired").checked()?;
+    for payment in [false, true] {
+        let plan = GlauxMailbox::peer_route(&sender.shared, &e).checked()?;
+        let ready = GlauxMailbox::connect(None, plan).checked()?;
+        let (mut sink, _) = trap.accept().checked()?;
+        sink.set_read_timeout(Some(Duration::from_secs(1))).checked()?;
+        sender.confirmed_time(e.expires_at);
+        let failure = GlauxMailbox::write_frame(&sender.shared, &e, ready, payment).err().checked()?;
+        assert_eq!(failure.kind(), io::ErrorKind::TimedOut);
+        assert_eq!(sink.read(&mut [0u8; 1]).checked()?, 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn damaged_destination_stops_before_connecting_and_preserves_the_file() -> TestResult {
+    let dir = tempdir().checked()?;
+    let key = dir.path().join("i2p-destination-v1");
+    std::fs::write(&key, b"broken").checked()?;
+    let trap = TcpListener::bind("127.0.0.1:0").checked()?;
+    trap.set_nonblocking(true).checked()?;
+    let port = trap.local_addr().checked()?.port();
+    let m = GlauxMailbox::start_routed(identity(115)?, &[], vec![], dir.path(), None, None, Some(port)).checked()?;
+    let start = Instant::now();
+    while m.i2p_status().0 != "key_error" {
+        assert!(start.elapsed() < Duration::from_secs(3));
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(trap.accept().checked_error()?.kind(), io::ErrorKind::WouldBlock);
+    assert_eq!(std::fs::read(key).checked()?, b"broken");
+    Ok(())
+}
+
+#[test]
 fn removed_contact_cannot_send_a_first_frame_to_the_same_listener() -> TestResult {
     let (alice, bob, carol) = (identity(46)?, identity(47)?, identity(48)?);
     let (ad, bd, cd) = (tempdir().checked()?, tempdir().checked()?, tempdir().checked()?);
@@ -468,8 +633,11 @@ fn a_contact_is_reached_where_it_was_heard_then_at_every_signed_address() -> Tes
     let known = peers.get(&b.key()).checked()?;
     assert_eq!(mailbox.shared.routes(&b.key(), known), vec![dead, alive]);
     // The first address is silent: the next one answers.
-    let dialed = GlauxMailbox::connect(None, b.key(), mailbox.shared.routes(&b.key(), known), b.recipient()).checked()?;
-    assert_eq!(dialed.endpoint, alive);
+    let dialed = GlauxMailbox::connect(None, Plan {
+        to: b.key(), routes: mailbox.shared.routes(&b.key(), known), recipient: b.recipient(),
+        sam: None, closing: mailbox.shared.closing.clone(), revoked: known.revoked.clone(),
+    }).checked()?;
+    assert!(matches!(dialed.via, Via::Tcp(addr) if addr == alive));
     assert!(mailbox.shared.may_use(&b.key(), known, alive));
     let heard = SocketAddr::from(([192, 168, 7, 9], 4100));
     assert!(!mailbox.shared.may_use(&b.key(), known, heard));
@@ -490,8 +658,24 @@ fn a_contact_is_reached_where_it_was_heard_then_at_every_signed_address() -> Tes
 fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestResult {
     let (a, b) = (identity(51)?, identity(52)?);
     let (ad, bd) = (tempdir().checked()?, tempdir().checked()?);
-    let (ax, bx, dead) = (reserve()?, reserve()?, reserve()?);
+    // The TCP listener and UDP hub need the same port. A free TCP
+    // port can already have a UDP owner, especially during parallel tests.
+    fn dual_port() -> TestResult<SocketAddr> {
+        for _ in 0..32 {
+            let tcp = TcpListener::bind("127.0.0.1:0").checked()?;
+            let addr = tcp.local_addr().checked()?;
+            match std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, addr.port())) {
+                Ok(_) => return Ok(addr),
+                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => continue,
+                Err(e) => return Err(TestFailure::new(e)),
+            }
+        }
+        Err(TestFailure::new("no free TCP/UDP port for the local fixture"))
+    }
+    let dead = reserve()?;
+    let ax = dual_port()?;
     let mut sender = GlauxMailbox::start_on(a.clone(), &[ax], vec![peer(&b, dead)], ad.path(), None, Some(Vec::new())).checked()?;
+    let bx = dual_port()?;
     let mut receiver = GlauxMailbox::start_on(b.clone(), &[bx], vec![peer(&a, dead)], bd.path(), None, Some(Vec::new())).checked()?;
     let (to_a, to_b) = (sender.punch().checked()?, receiver.punch().checked()?);
     // Both "outside" addresses are this computer's loopback, UDP on the listener's port.
@@ -625,5 +809,141 @@ fn exchange_funded_slatepacks_over_udp() -> TestResult {
     recipient.done(&received.id);
     sender.done(&arrived.id);
     assert!(sender.next_incoming().is_none() && recipient.next_incoming().is_none());
+    Ok(())
+}
+
+// One admitted contact sends more than anybody reads in a quarter of an hour. Its messages, read
+// and marked done, stay until confirmed time passes their deadline. They may take that contact's
+// share of the inbox and no more: another contact's message is still stored and acknowledged.
+#[test]
+fn one_contact_cannot_fill_the_inbox_for_the_others() -> TestResult {
+    let (flooder, receiver, honest) = (identity(41)?, identity(42)?, identity(43)?);
+    let (rd, hd) = (tempdir().checked()?, tempdir().checked()?);
+    let (fx, rx, hx) = (reserve()?, reserve()?, reserve()?);
+    let time = now();
+    let deadline = time.saturating_add(600);
+    {
+        let to = contacts(&flooder, vec![peer(&receiver, rx)]).checked()?;
+        let from = contacts(&receiver, vec![peer(&flooder, fx)]).checked()?;
+        let mut store = Store::open(rd.path(), receiver.clone()).checked()?;
+        let message = |n: u32, until: u64| flooder.data_at(to.get(&receiver.key()).checked()?, until, format!("GSTEXT1\n{n}").as_bytes()).checked();
+        let mut refused_at = None;
+        // the same calls the listener makes for a frame it has authenticated
+        for n in 0..513u32 {
+            let cipher = message(n, deadline)?;
+            receiver.open_at(&from, &cipher, false, time).checked()?;
+            let id = hash(&cipher);
+            if store.accept(&id, deadline, &cipher).is_err() {
+                refused_at = Some(n);
+                break;
+            }
+            store.done(&id).checked()?;
+        }
+        assert!(refused_at.is_some_and(|n| n < 512), "one contact was given the whole inbox: first refusal at {refused_at:?}");
+        // its own share comes back as confirmed time passes the deadline of what it sent
+        store.note_time(deadline);
+        let later = message(1000, deadline.saturating_add(300))?;
+        store.accept(&hash(&later), deadline.saturating_add(300), &later).checked()?;
+    }
+    let mut inbox = GlauxMailbox::start(receiver.clone(), rx, vec![peer(&flooder, fx), peer(&honest, hx)], rd.path()).checked()?;
+    let mut sender = GlauxMailbox::start(honest.clone(), hx, vec![peer(&receiver, rx)], hd.path()).checked()?;
+    let payment = sender.seal(&receiver.key(), "GSTEXT1\nfrom another contact").checked()?;
+    assert_eq!(receipt(|| Ok(sender.publish_chat(&payment)))?, Published::Accepted);
+    let mut seen = false;
+    while let Some(incoming) = inbox.next_incoming() {
+        seen |= incoming.id == payment.event_id;
+    }
+    assert!(seen, "the other contact's message is in the inbox");
+    Ok(())
+}
+
+// A damaged `admission-floor` file must not switch GlauxMail off until somebody repairs the file
+// by hand, and must not be read as "no floor" either: the floor is what refuses a replay of mail
+// whose record was already reclaimed. With the floor unknown the mailbox starts and admits
+// nothing; the first confirmed chain time is the new floor, on disk again.
+#[test]
+fn a_damaged_admission_floor_admits_nothing_until_confirmed_time_returns() -> TestResult {
+    let (a, b) = (identity(44)?, identity(45)?);
+    let dir = tempdir().checked()?;
+    let to = contacts(&a, vec![peer(&b, reserve()?)]).checked()?;
+    let old = a.data_at(to.get(&b.key()).checked()?, 900, b"reclaimed long ago").checked()?;
+    let fresh = a.data_at(to.get(&b.key()).checked()?, 5000, b"fresh").checked()?;
+    let floor = dir.path().join("glaux-mail-v1/admission-floor");
+    {
+        let mut store = Store::open(dir.path(), b.clone()).checked()?;
+        store.note_time(1001);
+        assert!(store.terminal_expiry(900).checked()?);
+    }
+    let original = std::fs::read(&floor).checked()?;
+    assert_eq!(original.len(), 40);
+    let mut flipped = original.clone();
+    *flipped.last_mut().checked()? ^= 1;
+    let damages = [flipped, original.get(..10).checked()?.to_vec(), Vec::new(), [original.as_slice(), &[0]].concat()];
+    for damaged in damages {
+        std::fs::write(&floor, &damaged).checked()?;
+        // the mailbox starts, and so does the repair of the inbox while locked
+        drop(GlauxMailbox::start(b.clone(), reserve()?, vec![], dir.path()).checked()?);
+        GlauxMailbox::offline_inbox(dir.path(), &b, true).checked()?;
+        let mut store = Store::open(dir.path(), b.clone()).checked()?;
+        assert!(store.accept(&hash(&old), 900, &old).is_err(), "what the lost floor refused is not admitted");
+        assert!(store.accept(&hash(&fresh), 5000, &fresh).is_err(), "nothing is admitted while the floor is unknown");
+        assert!(!store.owns(&hash(&fresh)).checked()? && !store.confirmed_expiry(900));
+        assert_eq!(std::fs::read(&floor).checked()?, damaged, "no guess is written over the file");
+        // confirmed time returns: it is the floor, and it is on disk again
+        store.note_time(1001);
+        assert!(store.accept(&hash(&old), 900, &old).is_err());
+        drop(store);
+        assert_eq!(std::fs::read(&floor).checked()?, original);
+        let store = Store::open(dir.path(), b.clone()).checked()?;
+        assert!(store.confirmed_expiry(900) && store.accept(&hash(&old), 900, &old).is_err());
+    }
+    let store = Store::open(dir.path(), b).checked()?;
+    store.accept(&hash(&fresh), 5000, &fresh).checked()?;
+    Ok(())
+}
+
+// Anybody who knows the I2P address can open streams to it and say nothing. Such streams may hold
+// every general place for the fifteen seconds a first frame is given; the place kept for the
+// addresses of current contacts stays free, and a contact's message arrives meanwhile.
+#[test]
+fn silent_i2p_streams_of_a_stranger_leave_a_place_for_a_contact() -> TestResult {
+    let (port, state) = sam_fixture::router()?;
+    let (a, b) = (identity(141)?, identity(142)?);
+    let (ad, bd) = (tempdir().checked()?, tempdir().checked()?);
+    let mut sender = GlauxMailbox::start_routed(a.clone(), &[], vec![], ad.path(), None, None, Some(port)).checked()?;
+    let mut alice = peer(&a, reserve()?);
+    alice.endpoint = None;
+    alice.i2p = Some(listening(&sender, &state)?);
+    let mut receiver = GlauxMailbox::start_routed(b.clone(), &[], vec![alice], bd.path(), None, None, Some(port)).checked()?;
+    let mut bob = peer(&b, reserve()?);
+    bob.endpoint = None;
+    bob.i2p = Some(listening(&receiver, &state)?);
+    let slot = sam_fixture::NAMES.iter().position(|name| Some(*name) == bob.i2p.as_deref()).checked()?;
+    sender.update_peers(vec![bob]).checked()?;
+    let wait_listening = |limit: Duration| -> TestResult<bool> {
+        let start = Instant::now();
+        loop {
+            if state.lock().checked()?.pending.contains_key(&slot) { return Ok(true); }
+            if start.elapsed() >= limit { return Ok(false); }
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    // a destination no contact has
+    let stranger = format!("{}BQAEAAcAAA==", "AAAD".repeat(128));
+    let started = Instant::now();
+    let mut held = Vec::new();
+    for _ in 0..12 {
+        if !wait_listening(Duration::from_secs(2))? { break; }
+        let mut stream = state.lock().checked()?.pending.remove(&slot).checked()?;
+        writeln!(stream, "{stranger}").checked()?;
+        held.push(stream);
+    }
+    assert!(held.len() >= admission::MAX_ACTIVE, "the stranger opened {} streams", held.len());
+    assert!(wait_listening(Duration::from_secs(2))?, "the receiver still asks for the next stream");
+    let message = sender.seal(&b.key(), "GSTEXT1\nfrom a contact").checked()?;
+    assert_eq!(receipt(|| Ok(sender.publish_chat(&message)))?, Published::Accepted);
+    assert_eq!(receiver.next_incoming().checked()?.id, message.event_id);
+    assert!(started.elapsed() < i2p::FIRST, "delivered while the silent streams were still held");
+    drop(held);
     Ok(())
 }

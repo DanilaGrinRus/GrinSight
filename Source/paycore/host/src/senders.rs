@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 const DOMAIN: &[u8] = b"GrinSight payment senders v1";
+const OUTPUT_DOMAIN: &[u8] = b"GrinSight automatic reply outputs v1";
 const MAX_STORE: usize = 1024 * 1024;
 /// The newest notes are kept; an older one leaves when the list is full.
 const MAX_KEPT: usize = 4000;
@@ -41,10 +42,25 @@ struct Saved {
     got: Vec<Got>,
 }
 
+/// Local evidence for an unattended S2, including a sealed reply awaiting
+/// delivery. Keep this outside Saved so older versions can read sender notes.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AutoOutput {
+    id: String,
+    note: Got,
+    commit: String,
+    pending: bool,
+    /// Confirmed network time only. The device timestamp in Got is for display.
+    since: Option<u64>,
+}
+
 pub(super) struct Service {
     file: Option<ModuleFile>,
     saved: Saved,
     waiting: BTreeMap<String, Got>,
+    output_file: Option<ModuleFile>,
+    outputs: Vec<AutoOutput>,
 }
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
@@ -83,7 +99,14 @@ impl Service {
             Some(Ok(saved)) => (file, saved),
             _ => (None, Saved::default()),
         };
-        Self { file, saved, waiting: BTreeMap::new() }
+        let output_file = file.as_ref().and_then(|file| {
+            ModuleFile::new(file.directory().join("auto-outputs"), root, OUTPUT_DOMAIN, 2 * MAX_STORE).ok()
+        });
+        let (output_file, outputs) = match output_file.as_ref().map(|file| file.load::<Vec<AutoOutput>>()) {
+            Some(Ok(outputs)) => (output_file, outputs),
+            _ => (None, Vec::new()),
+        };
+        Self { file, saved, waiting: BTreeMap::new(), output_file, outputs }
     }
 
     /// A notification of the wallet's own round, before the interface sees it.
@@ -102,20 +125,74 @@ impl Service {
             Some("needs_approval") => {
                 if let Some((id, got)) = payment(event, false, now) {
                     if !self.waiting.contains_key(&id) && self.waiting.len() >= MAX_WAITING {
-                        self.waiting.clear();
+                        // Room is made at the cost of whoever holds the most
+                        // notes: the oldest of theirs leaves, nobody else's.
+                        let mut held = BTreeMap::<&str, usize>::new();
+                        for kept in self.waiting.values() {
+                            let count = held.entry(kept.from.as_str()).or_default();
+                            *count = count.saturating_add(1);
+                        }
+                        let most = held.into_iter().max_by_key(|(_, count)| *count).map(|(from, _)| from.to_owned());
+                        let oldest = self.waiting.iter()
+                            .filter(|(_, kept)| Some(&kept.from) == most.as_ref())
+                            .min_by_key(|(_, kept)| kept.at)
+                            .map(|(id, _)| id.clone());
+                        if let Some(oldest) = oldest {
+                            self.waiting.remove(&oldest);
+                        }
                     }
                     self.waiting.insert(id, got);
                 }
             }
-            // answered by unattended receive, and a relay took the reply
-            Some("payment_answered") => {
+            // A stored envelope is retried without building another output.
+            // It is not shown in the conversation until a relay accepts it.
+            Some("reply_pending") if event.get("stored").and_then(Value::as_bool) == Some(true) => {
                 if let Some((id, got)) = payment(event, true, now) {
-                    self.waiting.remove(&id);
+                    self.link_output(event, id, &got, true);
+                }
+            }
+            // A background receipt may settle a saved manual reply, including
+            // after restart. The bridge checks the durable draft for this S1.
+            Some("payment_answered") => {
+                if let Some((id, mut got)) = payment(event, true, now) {
+                    let waiting = self.waiting.remove(&id);
+                    got.auto = event.get("auto").and_then(Value::as_bool)
+                        .unwrap_or_else(|| !waiting.is_some_and(|prior| prior.slate_id == got.slate_id && prior.from == got.from));
+                    if got.auto {
+                        self.link_output(event, id, &got, false);
+                    }
                     self.keep(got);
                 }
             }
             _ => {}
         }
+    }
+
+    fn link_output(&mut self, event: &Value, id: String, got: &Got, pending: bool) {
+        let Some(file) = &self.output_file else { return };
+        if self.saved.got.iter().any(|old| old.slate_id == got.slate_id) {
+            return;
+        }
+        let since = event.get("reply_time").and_then(Value::as_u64).filter(|&t| t != 0);
+        if let Some(saved) = self.outputs.iter_mut().find(|out| out.id == id) {
+            if pending || !saved.pending || saved.note.from != got.from
+                || saved.note.slate_id != got.slate_id || saved.note.amount != got.amount
+                || event.get("auto_output").is_some_and(|c| c.as_str() != Some(saved.commit.as_str()))
+            {
+                return;
+            }
+            saved.pending = false;
+            saved.note.at = got.at;
+            saved.since = since;
+        } else {
+            let Some(commit) = event.get("auto_output").and_then(Value::as_str).filter(|c| lower_hex(c, 33))
+                else { return };
+            self.outputs.push(AutoOutput { id, note: got.clone(), commit: commit.to_owned(), pending, since });
+            let extra = self.outputs.len().saturating_sub(MAX_KEPT + MAX_WAITING);
+            self.outputs.drain(..extra);
+        }
+        // Losing this optional evidence must never turn an answer into a payment.
+        let _ = file.save(&self.outputs);
     }
 
     /// The owner's reply to a delivered payment (`paycore.delivery.reply`)
@@ -150,7 +227,7 @@ impl Service {
 
     /// `paycore.history` with the senders: `from` on the incoming payments
     /// the wallet has a record of, and the list of every noted payment.
-    pub(super) fn decorate_history(&self, raw: &str) -> Option<String> {
+    pub(super) fn decorate_history(&mut self, raw: &str) -> Option<String> {
         if self.saved.got.is_empty() {
             return None;
         }
@@ -159,15 +236,67 @@ impl Service {
         if let Some(entries) = result.get_mut("incoming").and_then(Value::as_array_mut) {
             for entry in entries {
                 let from = entry.get("slate_id").and_then(Value::as_str)
-                    .and_then(|id| self.saved.got.iter().find(|got| got.slate_id == id))
+                    .and_then(|id| self.saved.got.iter().find(|got| !got.auto && got.slate_id == id))
                     .map(|got| got.from.clone());
                 if let (Some(from), Some(fields)) = (from, entry.as_object_mut()) {
                     fields.insert("from".into(), Value::String(from));
                 }
             }
         }
-        result.insert("received_from".into(), serde_json::to_value(&self.saved.got).ok()?);
+        let mut notes = serde_json::to_value(&self.saved.got).ok()?;
+        // The bridge supplies this clock only for current, fully searched history.
+        if let (Some(now), Some(tip), Some(found)) = (
+            result.get("receipt_time").and_then(Value::as_u64).filter(|&t| t != 0),
+            result.get("tip_height").and_then(Value::as_u64),
+            result.get("found").and_then(Value::as_array),
+        ) {
+            self.match_outputs(notes.as_array_mut()?, found, tip, now);
+        }
+        result.insert("received_from".into(), notes);
         Some(data.to_string())
+    }
+
+    /// Recompute on every snapshot, before history pagination. An output already
+    /// spent still proves receipt, and a rollback removes that evidence again.
+    fn match_outputs(&mut self, notes: &mut [Value], found: &[Value], tip: u64, now: u64) {
+        let mut started = false;
+        for out in &mut self.outputs {
+            if !out.pending && out.since.is_none() {
+                // A reply without a trusted clock starts its wait conservatively.
+                out.since = Some(now);
+                started = true;
+            }
+        }
+        if started {
+            if let Some(file) = &self.output_file { let _ = file.save(&self.outputs); }
+        }
+        let sent: BTreeMap<_, _> = self.outputs.iter().filter(|out| !out.pending)
+            .map(|out| (out.note.slate_id.as_str(), out)).collect();
+        let mut wanted = BTreeMap::new();
+        for (note, row) in self.saved.got.iter().zip(notes) {
+            let Some(out) = sent.get(note.slate_id.as_str()).filter(|out| &out.note == note) else { continue };
+            let late = out.since.is_some_and(|start| now.saturating_sub(start) >= fly_paycore_wallet::DRAFT_TTL_SECS);
+            if let Some(fields) = row.as_object_mut() {
+                fields.insert("auto_state".into(), if late { "expired" } else { "waiting" }.into());
+                wanted.insert((out.commit.as_str(), note.amount.as_str()), fields);
+            }
+        }
+        if wanted.is_empty() { return; }
+        for coin in found {
+            let (Some(commit), Some(amount), Some(height), Some(by_search), Some(false)) = (
+                coin.get("commit").and_then(Value::as_str),
+                coin.get("amount").and_then(Value::as_str),
+                coin.get("height").and_then(Value::as_u64),
+                coin.get("by_search").and_then(Value::as_bool),
+                coin.get("coinbase").and_then(Value::as_bool),
+            ) else { continue };
+            if height == 0 || height > tip { continue; }
+            if let Some(fields) = wanted.remove(&(commit, amount)) {
+                fields.insert("auto_state".into(), "observed".into());
+                fields.insert("output_height".into(), height.into());
+                fields.insert("by_search".into(), by_search.into());
+            }
+        }
     }
 }
 
@@ -176,7 +305,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    type Checked = Result<(), Box<dyn std::error::Error>>;
+    type Checked<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
     fn event(kind: &str, id: u8, from: u8, slate: u8, amount: &str) -> String {
         json!({"jsonrpc": "2.0", "method": "paycore.event", "params": {"source": "events", "event": {
@@ -192,6 +321,115 @@ mod tests {
         json!({"jsonrpc": "2.0", "id": 1, "result": {"sends": [], "found": [], "incoming": [
             {"slate_id": "07".repeat(16), "amount": "1000000000"},
             {"slate_id": "09".repeat(16), "amount": "5"}]}}).to_string()
+    }
+
+    fn auto_event(pending: bool, output: Option<&str>, time: Option<u64>) -> Checked<String> {
+        let kind = if pending { "reply_pending" } else { "payment_answered" };
+        let mut note: Value = serde_json::from_str(&event(kind, 1, 0xaa, 7, "250"))?;
+        let fields = note.pointer_mut("/params/event").and_then(Value::as_object_mut).ok_or("no event")?;
+        fields.insert("stored".into(), json!(true));
+        fields.insert("auto".into(), json!(true));
+        fields.insert("reply_time".into(), json!(time));
+        if let Some(commit) = output { fields.insert("auto_output".into(), json!(commit)); }
+        Ok(note.to_string())
+    }
+
+    fn auto_row(service: &mut Service, now: Option<u64>, coins: Value) -> Checked<Value> {
+        let raw = json!({"result": {"found": coins, "tip_height": 120, "receipt_time": now,
+            "incoming": [{"slate_id": "07".repeat(16), "amount": "250", "kernel_height": 100}] }});
+        let snapshot: Value = serde_json::from_str(&service.decorate_history(&raw.to_string()).ok_or("no history")?)?;
+        assert!(snapshot.pointer("/result/incoming/0/from").is_none(), "a matching slate is not the automatic reply");
+        snapshot.pointer("/result/received_from/0").cloned().ok_or_else(|| "missing sender".into())
+    }
+
+    #[test]
+    fn auto_reply_matches_only_its_output_after_restart_rollback_and_late_delivery() -> Checked {
+        let home = tempfile::tempdir()?;
+        let open = || Service::open(home.path().join("senders"), &[5u8; 32]);
+        let commit = "08".repeat(33);
+        let mut service = open();
+        service.observe(&auto_event(false, Some(&commit), Some(100))?, 1_800_000_000);
+        assert_eq!(auto_row(&mut service, Some(101), json!([]))?.get("auto_state"), Some(&json!("waiting")));
+        drop(service);
+        let mut service = open();
+        let wrong = json!([
+            {"commit":"09".repeat(33),"amount":"250","height":90,"coinbase":false,"by_search":false},
+            {"commit":commit,"amount":"251","height":90,"coinbase":false,"by_search":false},
+            {"commit":commit,"amount":"250","height":90,"coinbase":true,"by_search":false},
+            {"commit":commit,"amount":"250","height":121,"coinbase":false,"by_search":false}
+        ]);
+        assert_eq!(auto_row(&mut service, Some(102), wrong)?.get("auto_state"), Some(&json!("waiting")));
+        let found = json!([{"commit":commit,"amount":"250","height":90,"coinbase":false,"by_search":true,"spent_height":114}]);
+        let row = auto_row(&mut service, Some(103), found.clone())?;
+        assert_eq!(row.get("auto_state"), Some(&json!("observed")));
+        assert_eq!(row.get("output_height"), Some(&json!(90)));
+        assert_eq!(row.get("by_search"), Some(&json!(true)));
+        assert!(row.get("commit").is_none());
+        assert!(auto_row(&mut service, None, found.clone())?.get("auto_state").is_none());
+        let end = 100_u64.saturating_add(fly_paycore_wallet::DRAFT_TTL_SECS);
+        assert_eq!(auto_row(&mut service, Some(end.saturating_sub(1)), json!([]))?.get("auto_state"), Some(&json!("waiting")));
+        assert_eq!(auto_row(&mut service, Some(end), json!([]))?.get("auto_state"), Some(&json!("expired")));
+        assert_eq!(auto_row(&mut service, Some(end), found)?.get("auto_state"), Some(&json!("observed")));
+        Ok(())
+    }
+
+    #[test]
+    fn auto_reply_reuses_only_the_saved_envelope_and_waits_for_a_trusted_clock() -> Checked {
+        let home = tempfile::tempdir()?;
+        let commit = "08".repeat(33);
+        for changed in [None, Some("id"), Some("slate_id"), Some("from"), Some("amount")] {
+            let open = || Service::open(home.path().join(changed.unwrap_or("same")), &[6u8; 32]);
+            let mut service = open();
+            service.observe(&auto_event(true, Some(&commit), None)?, 1);
+            assert!(service.decorate_history(&history()).is_none());
+            drop(service);
+            let mut service = open();
+            let mut accepted: Value = serde_json::from_str(&auto_event(false, None, None)?)?;
+            if let Some(key) = changed {
+                let fields = accepted.pointer_mut("/params/event").and_then(Value::as_object_mut).ok_or("no event")?;
+                let replacement = match key { "amount" => "251".into(), "slate_id" => "15".repeat(16), _ => "15".repeat(32) };
+                fields.insert(key.into(), json!(replacement));
+            }
+            service.observe(&accepted.to_string(), 2);
+            drop(service);
+            let mut service = open();
+            assert!(auto_row(&mut service, None, json!([]))?.get("auto_state").is_none());
+            let row = auto_row(&mut service, Some(1_800_000_000), json!([]))?;
+            if changed.is_some() {
+                assert!(row.get("auto_state").is_none());
+            } else {
+                assert_eq!(row.get("auto_state"), Some(&json!("waiting")));
+                drop(service);
+                assert_eq!(auto_row(&mut open(), Some(1_801_000_000), json!([]))?.get("auto_state"), Some(&json!("expired")));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_delayed_manual_receipt_keeps_its_origin_across_restart() -> Checked {
+        let home = tempfile::tempdir()?;
+        let root = [5u8; 32];
+        for restart in [false, true] {
+            let path = home.path().join(format!("senders-{restart}"));
+            let mut service = Service::open(path.clone(), &root);
+            service.observe(&event("needs_approval", 1, 0xaa, 7, "1000000000"), 100);
+            service.replied(&reply(1), &json!({"result": {"sent": false, "stored": true}}).to_string(), 150);
+            assert!(service.saved.got.is_empty());
+            let mut receipt: Value = serde_json::from_str(&event("payment_answered", 1, 0xaa, 7, "1000000000"))?;
+            if restart {
+                drop(service);
+                service = Service::open(path.clone(), &root);
+                receipt.pointer_mut("/params/event").and_then(Value::as_object_mut)
+                    .ok_or("missing event")?.insert("auto".into(), json!(false));
+            }
+            service.observe(&receipt.to_string(), 180);
+            drop(service);
+            let service = Service::open(path, &root);
+            assert_eq!(service.saved.got.len(), 1);
+            assert!(!service.saved.got.first().ok_or("missing receipt")?.auto);
+        }
+        Ok(())
     }
 
     /// A payment the owner approved is noted when the reply has gone back,
@@ -215,7 +453,7 @@ mod tests {
         service.observe(&event("payment_answered", 2, 0xbb, 8, "250"), 300);
         // said again by a later round: one note
         service.observe(&event("payment_answered", 2, 0xbb, 8, "250"), 400);
-        let check = |service: &Service| -> Checked {
+        let check = |service: &mut Service| -> Checked {
             let shown: Value = serde_json::from_str(&service.decorate_history(&history()).ok_or("no senders")?)?;
             let incoming = shown.pointer("/result/incoming").and_then(Value::as_array).ok_or("no incoming")?;
             assert_eq!(incoming.first().and_then(|row| row.get("from")), Some(&Value::String("aa".repeat(32))));
@@ -225,14 +463,14 @@ mod tests {
                 {"slate_id": "08".repeat(16), "from": "bb".repeat(32), "amount": "250", "at": 300, "auto": true}])));
             Ok(())
         };
-        check(&service)?;
+        check(&mut service)?;
         drop(service);
-        check(&Service::open(home.path().join("senders"), &root))?;
+        check(&mut Service::open(home.path().join("senders"), &root))?;
         // another wallet's key reads nothing and writes nothing over it
         let mut other = Service::open(home.path().join("senders"), &[6u8; 32]);
         other.observe(&event("payment_answered", 3, 0xcc, 9, "5"), 500);
         assert!(other.decorate_history(&history()).is_none());
-        check(&Service::open(home.path().join("senders"), &root))
+        check(&mut Service::open(home.path().join("senders"), &root))
     }
 
     /// What does not look like a payment of a contact is not noted.
@@ -254,6 +492,32 @@ mod tests {
         // a reply to a message that was never shown notes nothing
         service.replied(&reply(4), &json!({"result": {"sent": true}}).to_string(), 2);
         assert!(service.decorate_history(&history()).is_none());
+        Ok(())
+    }
+
+    // A contact that floods the owner with payments to approve pushes out its own waiting
+    // notes, never the note of somebody else's payment that waits for the owner too.
+    #[test]
+    fn a_flood_of_requests_does_not_take_the_sender_from_another_waiting_payment() -> Checked {
+        let home = tempfile::tempdir()?;
+        let mut service = Service::open(home.path().join("senders"), &[5u8; 32]);
+        let note = |n: u32, from: u8| json!({"jsonrpc": "2.0", "method": "paycore.event", "params": {"source": "events", "event": {
+            "kind": "needs_approval", "id": format!("{n:064x}"), "from": format!("{from:02x}").repeat(32),
+            "slate_id": format!("{n:032x}"), "amount": "1000", "slate": "BEGINSLATEPACK."}}}).to_string();
+        let honest = format!("{:064x}", 1);
+        service.observe(&note(1, 0xaa), 100);
+        for n in 2..=600 {
+            service.observe(&note(n, 0xbb), 101);
+        }
+        assert!(service.waiting.len() <= MAX_WAITING);
+        assert!(service.waiting.contains_key(&honest), "the flood removed another contact's waiting payment");
+        // the newest of the flood are the ones kept
+        assert!(service.waiting.contains_key(&format!("{:064x}", 600)) && !service.waiting.contains_key(&format!("{:064x}", 2)));
+        // the owner approves the honest payment: it is shown with its sender
+        service.replied(&json!({"id": honest}).to_string(), &json!({"result": {"sent": true}}).to_string(), 200);
+        let raw = json!({"jsonrpc": "2.0", "id": 1, "result": {"incoming": [{"slate_id": format!("{:032x}", 1), "amount": "1000"}]}}).to_string();
+        let shown: Value = serde_json::from_str(&service.decorate_history(&raw).ok_or("no senders")?)?;
+        assert_eq!(shown.pointer("/result/incoming/0/from"), Some(&json!("aa".repeat(32))));
         Ok(())
     }
 }

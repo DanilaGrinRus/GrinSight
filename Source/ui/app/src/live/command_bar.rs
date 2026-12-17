@@ -118,13 +118,6 @@ pub(super) fn pick_place(app: &App, id: &str) {
 /// 0.5.2A «Лента»: the line of plain commands and the wallets on the rail.
 pub(crate) fn wire_commands(app: &App) {
     let commands = app.global::<crate::ui::Commands>();
-    commands.on_guess(|text| {
-        let names = contact_names();
-        crate::commands::parse(&text, &names)
-            .map(|command| crate::commands::describe(&command, &names, |en, ru| tr(en, ru).to_string()))
-            .unwrap_or_default()
-            .into()
-    });
     commands.on_printable(|text| crate::commands::printable(&text));
     commands.on_search(|text| model(command_hits(&text)));
     let weak = app.as_weak();

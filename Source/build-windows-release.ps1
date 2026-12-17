@@ -1,6 +1,8 @@
 # Build and check the complete Windows release from the selected checkout.
+# -BaselinePortable is no longer read: the Tor bridge program and its license now come from the
+# pinned Tor Expert Bundle. The parameter stays so that existing command lines keep working.
 param([ValidateSet('Core','Portable','All')][string]$Phase = 'All',
-      [Parameter(Mandatory)][string]$BaselinePortable,
+      [string]$BaselinePortable,
       [Parameter(Mandatory)][string]$OutputDirectory,
       [string]$BuildCache = 'C:\DHW\dist',
       [string]$SmokeRoot = [IO.Path]::GetTempPath(),
@@ -30,13 +32,9 @@ if ($WithExchange) { $jobs += @{crate='transport\exchange-orkoswap'; target='tar
 if ($Phase -ne 'Core') { $jobs += @{crate='ui\app'; target='target-ui'; bin='fly-ui'} }
 $previousTargetDir = $env:CARGO_TARGET_DIR
 $previousEncodedFlags = $env:CARGO_ENCODED_RUSTFLAGS
+$previousNativeFlags = $env:_CL_
 $flagSeparator = [string][char]31
-$flags = @()
-if ($null -ne $previousEncodedFlags) {
-    $flags = @($previousEncodedFlags -split $flagSeparator | Where-Object { $_ })
-} elseif ($env:RUSTFLAGS) {
-    $flags = @($env:RUSTFLAGS -split '\s+' | Where-Object { $_ })
-}
+$pathCheck = Join-Path $source 'tools-release\build-paths.py'
 $stage = $null
 $cargoRoot = $BuildCache
 if ($Phase -ne 'Core') {
@@ -48,6 +46,12 @@ if ($Phase -ne 'Core') {
 }
 # An explicit target keeps these flags out of host build scripts and proc macros.
 try {
+    $encoded = & py -3 $pathCheck json $cargoRoot
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare release path mappings.' }
+    [string[]]$flags = ConvertFrom-Json -InputObject $encoded
+    $native = & py -3 $pathCheck msvc $cargoRoot
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare MSVC path mappings.' }
+    $env:_CL_ = ($previousNativeFlags + ' ' + (ConvertFrom-Json -InputObject $native)).Trim()
     $env:CARGO_ENCODED_RUSTFLAGS = ($flags + @('-C', 'target-feature=+crt-static')) -join $flagSeparator
     try {
         foreach ($job in $jobs) {
@@ -62,10 +66,11 @@ try {
     } finally {
         $env:CARGO_TARGET_DIR = $previousTargetDir
         $env:CARGO_ENCODED_RUSTFLAGS = $previousEncodedFlags
+        $env:_CL_ = $previousNativeFlags
     }
     if ($Phase -eq 'Core') { return }
     $argsForPack = @{
-        BaseExe=$BaselinePortable; OutputDir=$stage
+        OutputDir=$stage
         WindowExe="$cargoRoot\target-ui\$windowsTarget\release\fly-ui.exe"
         HostExe="$cargoRoot\target-host\$windowsTarget\release\fly-paycore-host.exe"
         ChainExe="$cargoRoot\target-chain\$windowsTarget\release\fly-chain.exe"
@@ -96,7 +101,8 @@ try {
         }
     }
 }
-$portableName = "GrinSight-$version-windows-x64-portable.exe"
+$mark = Get-GrinSightPackageMark
+$portableName = "GrinSight-$version$mark-windows-x64-portable.exe"
 $portable = Join-Path $stage $portableName
 $smokeLog = @(& "$source\test-autonomous-portable.ps1" -Executable $portable -TestRoot $SmokeRoot)
 $smokeLog | ForEach-Object { Write-Output $_ }
@@ -115,6 +121,12 @@ if ($prepared.Count -ne 1) { throw 'Expected one prepared portable runtime path'
 $runtime = $prepared[0].Substring('PORTABLE_RUNTIME='.Length)
 & py -3 "$source\tools-release\check-webtunnel.py" "$runtime\bin\lyrebird.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Packaged WebTunnel helper failed its startup check' }
+# Both the installer and portable use these exact payload files.
+$payload = @(Get-ChildItem -LiteralPath $runtime -Recurse -File |
+    Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object FullName)
+if (!$payload.Count) { throw 'No Windows runtime binaries to check.' }
+& py -3 $pathCheck check $cargoRoot $portable @payload
+if ($LASTEXITCODE -ne 0) { throw 'Windows runtime contains build paths.' }
 $verifyRuntime = "$source\tools-release\verify-windows-runtime.ps1"
 if ($Phase -eq 'Portable') {
     & $verifyRuntime -RuntimeDirectory $runtime -BinaryPath $portable
@@ -131,8 +143,10 @@ $log | ForEach-Object { Write-Output $_ }
 if ($LASTEXITCODE -ne 0) { throw 'Windows setup check failed' }
 $passed = @($log | Where-Object { $_ -like 'BUILT_SETUP=*' })
 if ($passed.Count -ne 1) { throw 'Setup compilation did not report one installer' }
-$setupName = "GrinSight-$version-windows-x64-setup.exe"
+$setupName = "GrinSight-$version$mark-windows-x64-setup.exe"
 $setup = $passed[0].Substring('BUILT_SETUP='.Length)
+& py -3 $pathCheck check $cargoRoot $setup
+if ($LASTEXITCODE -ne 0) { throw 'Setup contains build paths.' }
 & $verifyRuntime -RuntimeDirectory $runtime -BinaryPath $portable,$setup
 Deliver $portable $portableName
 Deliver $setup $setupName

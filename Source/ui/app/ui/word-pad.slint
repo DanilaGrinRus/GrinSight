@@ -27,7 +27,6 @@ component PadKey inherits Rectangle {
     if root.glyph == "": Text {
         text: root.sign;
         color: Theme.text;
-        font-family: root.offered ? "DejaVu Sans Mono" : "Inter";
         font-size: root.offered ? 15px : 19px;
         font-weight: 600;
         horizontal-alignment: center;
@@ -121,7 +120,6 @@ export component WordSlot inherits VerticalLayout {
             Text {
                 text: root.text == "" && !root.active ? root.hint : root.text;
                 color: root.text == "" ? Theme.muted : Theme.text;
-                font-family: "DejaVu Sans Mono";
                 font-size: 15px;
                 vertical-alignment: center;
             }

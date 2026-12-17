@@ -46,6 +46,8 @@ if (($code -eq 0) -and (Test-Path -LiteralPath $program)) {
     $summary += ("live chain host test exit=$code seconds=" + [int]((Get-Date) - $started).TotalSeconds)
 } else {
     $summary += "live chain host test not run: the chain program was not built"
+    # built without an error but not there: still a failure for the caller
+    if ($code -eq 0) { $code = 1 }
 }
 # read the log to the end first: writing into it while it is being read would never finish
 $lines = @(Select-String -Path $log -Pattern '^test result:|^files of an earlier run put|^chain process at the tip|^wallet at|^chain status:|^balance:|^test .* FAILED$|panicked at|^error' | Select-Object -First 30 | ForEach-Object { $_.Line })
@@ -55,3 +57,5 @@ $lines | ForEach-Object { Say $_ }
 Say "finished $(Get-Date -Format s)"
 Write-Host ""
 Write-Host "Log: $log"
+# the caller gets the result: of the test, or of the step that kept it from running
+exit $code

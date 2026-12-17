@@ -1,0 +1,265 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.780
+Master, I'm ready to mine!
+Where do I put my address?
+
+2
+00:00:03.792 --> 00:00:08.238
+On the power bill.
+Right here, under my name.
+
+3
+00:00:08.250 --> 00:00:13.196
+One step at a time. Hardware, wallet,
+pool. Then we'll check the payout.
+
+4
+00:00:13.208 --> 00:00:19.905
+Already have a graphics card? Check that the
+miner supports your card and this algorithm.
+
+5
+00:00:19.917 --> 00:00:26.321
+For Grin, look for this label. Skip
+the old guides for C twenty-nine.
+
+6
+00:00:26.333 --> 00:00:30.071
+Will any mining rig do? My
+neighbor has one for Bitcoin.
+
+7
+00:00:30.083 --> 00:00:34.571
+Different algorithm. Here are
+two models designed for Grin.
+
+8
+00:00:34.583 --> 00:00:37.821
+The smaller model is rated at
+a hundred and twenty watts.
+
+9
+00:00:37.833 --> 00:00:43.238
+The larger one draws almost three kilowatts.
+Check power and ventilation first.
+
+10
+00:00:43.250 --> 00:00:48.655
+Do the math! Kilowatts times twenty-four
+hours times your electricity rate.
+
+11
+00:00:48.667 --> 00:00:51.113
+So that's why you
+remember my address.
+
+12
+00:00:51.125 --> 00:00:56.571
+We'll use a shared pool. It
+has a separate page for Grin.
+
+13
+00:00:56.583 --> 00:01:02.613
+Check the fee and minimum payout.
+Make sure you're in the shared pool.
+
+14
+00:01:02.625 --> 00:01:06.655
+Get your wallet ready first.
+This pool recommends Grim.
+
+15
+00:01:06.667 --> 00:01:12.821
+Create a mainnet wallet. Write down your
+recovery words and keep them somewhere safe.
+
+16
+00:01:12.833 --> 00:01:18.905
+In Transport, turn on Tor. Wait until
+it connects, then copy your address.
+
+17
+00:01:18.917 --> 00:01:21.113
+What if I already
+use GrinSight?
+
+18
+00:01:21.125 --> 00:01:26.280
+Open Receive, then My Address.
+Copy the whole address.
+
+19
+00:01:26.292 --> 00:01:31.738
+Check your Tor connection. You'll need to
+approve a direct incoming payment yourself.
+
+20
+00:01:31.750 --> 00:01:37.196
+Wait for a successful first payout
+before moving your whole farm over.
+
+21
+00:01:37.208 --> 00:01:40.321
+Do I put the
+recovery words here?
+
+22
+00:01:40.333 --> 00:01:44.030
+No! Just the public
+wallet address.
+
+23
+00:01:44.042 --> 00:01:47.488
+Now connect the miner to your
+router with an Ethernet cable.
+
+24
+00:01:47.500 --> 00:01:53.863
+Find your miner in the router's device list.
+Open its local address in your browser.
+
+25
+00:01:53.875 --> 00:02:00.321
+Sign in to the miner. Open Pool
+Configuration and choose Grin thirty-two.
+
+26
+00:02:00.333 --> 00:02:06.613
+On the pool's help page, pick a nearby
+server. We'll use Europe as an example.
+
+27
+00:02:06.625 --> 00:02:13.155
+If there's one field, paste this entire
+line. You can copy it below the video.
+
+28
+00:02:13.167 --> 00:02:19.696
+If there are two fields, enter
+the host and port separately.
+
+29
+00:02:19.708 --> 00:02:22.321
+Do I put my name in
+the worker field?
+
+30
+00:02:22.333 --> 00:02:29.113
+For this pool, paste the full wallet address
+here. The pool password is a lowercase x.
+
+31
+00:02:29.125 --> 00:02:35.696
+Compare the address with your wallet. Check backup
+pools too, or you could mine for somebody else.
+
+32
+00:02:35.708 --> 00:02:39.113
+Save and apply the settings,
+then open the dashboard.
+
+33
+00:02:39.125 --> 00:02:41.280
+Did you forget about
+my graphics card?
+
+34
+00:02:41.292 --> 00:02:47.446
+On a computer, it's a different route.
+Get a compatible miner from its developer.
+
+35
+00:02:47.458 --> 00:02:53.988
+Open Command Prompt in the extracted
+folder. Here's a Windows example.
+
+36
+00:02:54.000 --> 00:03:01.196
+Replace the highlighted text with your address.
+Keep a short rig name after the dot.
+
+37
+00:03:01.208 --> 00:03:05.696
+Press Enter. Wait for the pool
+to accept the first share.
+
+38
+00:03:05.708 --> 00:03:07.655
+Accepted! Where's the money?
+
+39
+00:03:07.667 --> 00:03:11.238
+I accepted your order too.
+Have you eaten it yet?
+
+40
+00:03:11.250 --> 00:03:18.946
+Paste your wallet address into the pool
+search box. Leave off the dot and rig name.
+
+41
+00:03:18.958 --> 00:03:23.280
+Check that your miner is online and
+the accepted share count is rising.
+
+42
+00:03:23.292 --> 00:03:29.655
+If rejections climb, check the algorithm,
+server and port. Read the reason in the log.
+
+43
+00:03:29.667 --> 00:03:35.905
+Here, rewards depend on your recent
+shares when the pool finds a block.
+
+44
+00:03:35.917 --> 00:03:39.863
+Your pool balance and your wallet
+balance are two different things.
+
+45
+00:03:39.875 --> 00:03:46.071
+Once you reach the threshold, the pool
+will try to pay the address you entered.
+
+46
+00:03:46.083 --> 00:03:52.113
+Keep your wallet open. Tor needs to
+be connected when the pool pays out.
+
+47
+00:03:52.125 --> 00:03:58.446
+If the wallet asks for approval, check that
+you're receiving funds. Verify the amount.
+
+48
+00:03:58.458 --> 00:04:05.738
+Match the pool payout to the incoming transaction
+in your wallet. Wait for confirmations.
+
+49
+00:04:05.750 --> 00:04:07.905
+What if the payment
+doesn't arrive?
+
+50
+00:04:07.917 --> 00:04:15.571
+Check the threshold, payment status and wallet
+availability. Contact pool support if needed.
+
+51
+00:04:15.583 --> 00:04:19.946
+Changing the address won't
+move your existing balance.
+
+52
+00:04:19.958 --> 00:04:22.613
+Finally! My miner's
+putting food on the table!
+
+53
+00:04:22.625 --> 00:04:27.155
+So far, you're feeding the
+miner. Who's paying for lunch?

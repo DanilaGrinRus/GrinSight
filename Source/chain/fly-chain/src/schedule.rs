@@ -12,10 +12,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+pub(crate) mod quality;
+pub(crate) use quality::payload_bytes;
+use quality::{Outcome, Quality};
+
 /// 0.5.2: what the requests of one kind of work came to, for the measurements
 /// of the stages of synchronisation: how many were repeated to a second peer
-/// and which peers answered. Counted for the life of the process; a stage
-/// takes the difference.
+/// and which peers answered. Retain at most HISTORY_LIMIT recent senders
+/// even when discovery replaces the entire pool over and over.
 pub struct Stats {
     hedged: AtomicU64,
     answered: Mutex<Vec<(SocketAddr, Instant)>>,
@@ -40,8 +44,16 @@ impl Stats {
     fn answer(&self, from: SocketAddr, now: Instant) {
         let mut list = self.answered.lock().unwrap_or_else(|e| e.into_inner());
         match list.iter_mut().find(|(addr, _)| *addr == from) {
-            Some(known) => known.1 = now,
-            None => list.push((from, now)),
+            Some(known) => known.1 = known.1.max(now),
+            None => {
+                if list.len() >= HISTORY_LIMIT {
+                    if let Some(oldest) = list.iter_mut().min_by_key(|(_, at)| *at) {
+                        *oldest = (from, now);
+                    }
+                } else {
+                    list.push((from, now));
+                }
+            }
         }
     }
 }
@@ -55,6 +67,9 @@ pub static OLD: Stats = Stats::new();
 
 /// Requests out to one peer at a time.
 pub const PER_PEER: usize = 4;
+// Enough to remember a full request window even if all candidates are
+// connected. Only historical bookkeeping is evicted, never live requests.
+const HISTORY_LIMIT: usize = crate::node::MAX_CANDIDATES.saturating_mul(PER_PEER);
 /// Between two requests to the same peer. A node drops a peer that sends
 /// it more than 500 messages a minute; this is under half of that.
 pub const ASK_GAP: Duration = Duration::from_millis(250);
@@ -88,11 +103,19 @@ struct Out<K> {
     at: Instant,
 }
 
+#[derive(Clone, Copy)]
+enum Failure {
+    Timeout(Instant),
+    Invalid,
+    Unreadable,
+}
+
 #[derive(Default)]
 struct Use {
     last: Option<Instant>,
     last_reply: Option<Instant>,
     responses: std::collections::VecDeque<Duration>,
+    quality: Quality,
     silent: u32,
     stray: u32,
 }
@@ -101,9 +124,13 @@ struct Use {
 /// what is asked for: a piece of the state, or a block by its height.
 pub struct Schedule<K> {
     out: Vec<Out<K>>,
+    // A timed-out reply may arrive after the backup has already won.
+    retired: std::collections::VecDeque<(K, SocketAddr)>,
+    recovered: Option<&'static str>,
     peers: HashMap<SocketAddr, Use>,
-    /// The last source that timed out or gave an unreadable copy of a piece.
-    failed: Vec<(K, SocketAddr)>,
+    /// Keep the reason until the piece is recovered or withdrawn. Leaving
+    /// an invalid sender must not erase the reason for using a replacement.
+    failed: Vec<(K, SocketAddr, Failure)>,
     /// A source whose answer we could not use. Only this piece waits.
     deferred: Vec<Out<K>>,
     /// Every unreadable copy of a piece not taken yet, by its source.
@@ -134,6 +161,8 @@ impl<K: Copy + PartialEq> Schedule<K> {
     pub fn new() -> Schedule<K> {
         Schedule {
             out: Vec::new(),
+            retired: Default::default(),
+            recovered: None,
             peers: HashMap::new(),
             failed: Vec::new(),
             deferred: Vec::new(),
@@ -162,6 +191,10 @@ impl<K: Copy + PartialEq> Schedule<K> {
         self.out.iter().any(|request| request.piece == piece)
     }
 
+    pub(crate) fn retrying(&self, piece: K) -> bool {
+        self.failed.iter().any(|(failed, ..)| *failed == piece)
+    }
+
     /// Whether this peer has been asked for this piece and has not answered yet.
     pub(crate) fn asked(&self, from: SocketAddr, piece: K) -> bool {
         self.out.iter().any(|request| request.addr == from && request.piece == piece)
@@ -174,23 +207,21 @@ impl<K: Copy + PartialEq> Schedule<K> {
     /// last left this piece unanswered if there is another peer at all.
     pub fn plan(&mut self, now: Instant, wanted: &[K], peers: &[SocketAddr]) -> Vec<(SocketAddr, K)> {
         let mut plan: Vec<(SocketAddr, K)> = Vec::new();
+        let ready: Vec<_> = peers.iter().copied()
+            .filter_map(|addr| self.rank(addr, now).map(|rank| (addr, rank)))
+            .collect();
         for piece in wanted {
-            if self.out.iter().any(|o| o.piece == *piece) {
+            if self.pending(*piece) || plan.iter().any(|(_, planned)| planned == piece) {
                 continue;
             }
-            let avoid = self.failed.iter().find(|(failed, _)| failed == piece).map(|(_, addr)| *addr);
-            let eligible = peers.iter().filter(|addr| self.can_retry(*piece, **addr, now));
-            let others = eligible.clone().any(|addr| Some(*addr) != avoid);
-            let choice = eligible
-                .filter(|addr| !(others && Some(**addr) == avoid))
-                .filter(|addr| !plan.iter().any(|(taken, _)| taken == *addr))
-                .filter(|addr| self.out_to(**addr) < PER_PEER)
-                .filter(|addr| {
-                    let last = self.peers.get(*addr).and_then(|peer| peer.last);
-                    last.is_none_or(|last| now.saturating_duration_since(last) >= ASK_GAP)
-                })
-                .min_by_key(|addr| self.out_to(**addr))
-                .copied();
+            let avoid = self.failed.iter().find(|(failed, ..)| failed == piece).map(|(_, addr, _)| *addr);
+            let others = peers.iter().any(|addr| Some(*addr) != avoid && self.can_retry(*piece, *addr, now));
+            let choice = ready.iter()
+                .filter(|(addr, _)| !(others && Some(*addr) == avoid))
+                .filter(|(addr, _)| self.can_retry(*piece, *addr, now))
+                .filter(|(addr, _)| !plan.iter().any(|(taken, _)| taken == addr))
+                .min_by_key(|(_, rank)| *rank)
+                .map(|(addr, _)| *addr);
             let Some(addr) = choice else {
                 continue;
             };
@@ -208,6 +239,43 @@ impl<K: Copy + PartialEq> Schedule<K> {
         plan
     }
 
+    fn rank(&self, addr: SocketAddr, now: Instant) -> Option<(u32, usize, u128)> {
+        let outstanding = self.out_to(addr);
+        let history = self.peers.get(&addr);
+        if outstanding >= PER_PEER || history.and_then(|p| p.last)
+            .is_some_and(|sent| now.saturating_duration_since(sent) < ASK_GAP)
+        {
+            return None;
+        }
+        let (penalty, service) = history.map(|p| p.quality.rank(now)).unwrap_or_default();
+        Some((penalty, outstanding, service))
+    }
+
+    /// Hedge only the first missing unit, reserving its second connection
+    /// before handing out the rest of the window.
+    pub(crate) fn plan_with_backup(&mut self, now: Instant, wanted: &[K], peers: &[SocketAddr]) -> Vec<(SocketAddr, K)> {
+        let mut plan = Vec::new();
+        if let Some(&head) = wanted.first() {
+            if let Some(addr) = self.hedge(now, head, self.backup_after(head), peers) {
+                plan.push((addr, head));
+            }
+        }
+        plan.extend(self.plan(now, wanted, peers));
+        plan
+    }
+
+    pub(crate) fn backup_after(&self, piece: K) -> Duration {
+        self.hedge_after(piece).min(SEGMENT_TIMEOUT.checked_div(2).unwrap_or(SEGMENT_TIMEOUT))
+    }
+
+    fn remember_failure(&mut self, piece: K, addr: SocketAddr, reason: Failure) {
+        self.failed.retain(|(failed, ..)| *failed != piece);
+        if self.failed.len() >= HISTORY_LIMIT {
+            self.failed.remove(0);
+        }
+        self.failed.push((piece, addr, reason));
+    }
+
     /// Retry a checked but unreadable answer elsewhere. A sole source can
     /// serve this piece again after a timeout and other pieces immediately.
     /// False when the piece has come unreadable too often to ask again.
@@ -216,8 +284,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
         if self.unreadable.iter().filter(|(p, _)| *p == piece).count() >= UNREADABLE_LIMIT {
             return false;
         }
-        self.failed.retain(|(failed, _)| *failed != piece);
-        self.failed.push((piece, addr));
+        self.remember_failure(piece, addr, Failure::Unreadable);
         self.deferred.retain(|o| (o.piece != piece || o.addr != addr) && now.saturating_duration_since(o.at) < SEGMENT_TIMEOUT);
         self.deferred.push(Out { redundant: false, piece, addr, at: now });
         true
@@ -231,16 +298,19 @@ impl<K: Copy + PartialEq> Schedule<K> {
         !self.deferred.iter().any(|o| o.piece == piece && o.addr == addr && now.saturating_duration_since(o.at) < SEGMENT_TIMEOUT)
     }
 
-    pub(crate) fn elapsed(&self, from: SocketAddr, piece: K, now: Instant) -> Option<Duration> {
-        self.out.iter().find(|o| o.addr == from && o.piece == piece)
-            .map(|o| now.saturating_duration_since(o.at))
-    }
-
     pub(crate) fn consume_duplicate(&mut self, from: SocketAddr, piece: K) -> bool {
-        let Some(at) = self.out.iter().position(|o| o.redundant && o.addr == from && o.piece == piece)
-        else { return false };
-        self.out.swap_remove(at);
-        true
+        if let Some(at) = self.out.iter().position(|o| o.addr == from && o.piece == piece) {
+            if self.out.get(at).is_some_and(|o| o.redundant) {
+                self.out.swap_remove(at);
+                return true;
+            }
+            return false;
+        }
+        if let Some(at) = self.retired.iter().position(|entry| *entry == (piece, from)) {
+            self.retired.remove(at);
+            return true;
+        }
+        false
     }
 
     pub(crate) fn accepted(&mut self, piece: K) {
@@ -259,7 +329,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
     pub fn hedge(&mut self, now: Instant, piece: K, after: Duration, peers: &[SocketAddr]) -> Option<SocketAddr> {
         let mut asked = self.out.iter().filter(|o| o.piece == piece);
         let first = asked.next()?;
-        if asked.next().is_some() || now.saturating_duration_since(first.at) < after {
+        if first.redundant || asked.next().is_some() || now.saturating_duration_since(first.at) < after {
             return None;
         }
         let first = first.addr;
@@ -267,13 +337,9 @@ impl<K: Copy + PartialEq> Schedule<K> {
             .iter()
             .filter(|addr| **addr != first)
             .filter(|addr| self.can_retry(piece, **addr, now))
-            .filter(|addr| self.out_to(**addr) < PER_PEER)
-            .filter(|addr| {
-                let last = self.peers.get(*addr).and_then(|peer| peer.last);
-                last.is_none_or(|last| now.saturating_duration_since(last) >= ASK_GAP)
-            })
-            .min_by_key(|addr| self.out_to(**addr))
-            .copied()?;
+            .filter_map(|addr| self.rank(*addr, now).map(|rank| (*addr, rank)))
+            .min_by_key(|(_, rank)| *rank)
+            .map(|(addr, _)| addr)?;
         self.out.push(Out {
             redundant: false,
             piece,
@@ -304,11 +370,54 @@ impl<K: Copy + PartialEq> Schedule<K> {
     }
 
     fn answered_at(&mut self, from: SocketAddr, piece: K, now: Instant) -> bool {
-        let Some(at) = self.out.iter().position(|o| o.addr == from && o.piece == piece) else {
+        let Some(sent) = self.take_reply(from, piece) else {
             return false;
         };
-        let sent = self.out.swap_remove(at).at;
-        self.failed.retain(|(failed, _)| *failed != piece);
+        self.note_answer(from, piece, sent, now);
+        true
+    }
+
+    /// Return the request timestamp and release only this sender's slot.
+    /// Reading a frame alone is not evidence of a useful reply.
+    pub(crate) fn take_reply(&mut self, from: SocketAddr, piece: K) -> Option<Instant> {
+        let at = self.out.iter().position(|o| o.addr == from && o.piece == piece)?;
+        let request = self.out.swap_remove(at);
+        (!request.redundant).then_some(request.at)
+    }
+
+    pub(crate) fn verified(&mut self, from: SocketAddr, piece: K, sent: Instant, bytes: usize, now: Instant) {
+        if let Some((_, _, reason)) = self.failed.iter().find(|(p, addr, _)| *p == piece && *addr != from) {
+            match reason {
+                Failure::Timeout(_) => self.recovered = Some("timeout"),
+                Failure::Invalid => self.recovered = Some("invalid"),
+                Failure::Unreadable => {}
+            }
+        } else if self.out.iter().any(|o| o.piece == piece && o.addr != from && o.at < sent) {
+            self.recovered = Some("stalled");
+        }
+        self.accepted(piece);
+        if bytes == 0 || !self.peers.contains_key(&from) {
+            self.failed.retain(|(failed, ..)| *failed != piece);
+            return;
+        }
+        self.note_answer(from, piece, sent, now);
+        let delay = now.saturating_duration_since(sent);
+        self.peers.entry(from).or_default().quality.record(now, Outcome::Valid { delay, bytes });
+    }
+
+    pub(crate) fn take_recovery(&mut self) -> Option<&'static str> {
+        self.recovered.take()
+    }
+
+    pub(crate) fn invalid(&mut self, from: SocketAddr, piece: K, now: Instant) {
+        if let Some(peer) = self.peers.get_mut(&from) {
+            peer.quality.record(now, Outcome::Invalid);
+        }
+        self.remember_failure(piece, from, Failure::Invalid);
+    }
+
+    fn note_answer(&mut self, from: SocketAddr, piece: K, sent: Instant, now: Instant) {
+        self.failed.retain(|(failed, ..)| *failed != piece);
         let peer = self.peers.entry(from).or_default();
         if peer.responses.len() == 9 {
             peer.responses.pop_front();
@@ -320,7 +429,6 @@ impl<K: Copy + PartialEq> Schedule<K> {
         if let Some(stats) = self.stats {
             stats.answer(from, now);
         }
-        true
     }
 
     /// A segment came from `from` that it was not asked for. Whether that
@@ -340,6 +448,10 @@ impl<K: Copy + PartialEq> Schedule<K> {
     }
 
     pub(crate) fn expire_after(&mut self, now: Instant, timeout: Duration) -> Vec<SocketAddr> {
+        self.expire_except(now, timeout, |_| false)
+    }
+
+    pub(crate) fn expire_except(&mut self, now: Instant, timeout: Duration, checking: impl Fn(&K) -> bool) -> Vec<SocketAddr> {
         self.observe_clock(now);
         let mut leave = Vec::new();
         let (late, waiting): (Vec<Out<K>>, Vec<Out<K>>) = std::mem::take(&mut self.out)
@@ -347,10 +459,14 @@ impl<K: Copy + PartialEq> Schedule<K> {
             .partition(|o| now.saturating_duration_since(o.at) > timeout);
         self.out = waiting;
         for o in late {
-            if o.redundant { continue; }
-            self.failed.retain(|(failed, _)| *failed != o.piece);
-            self.failed.push((o.piece, o.addr));
+            if self.retired.len() >= 64 {
+                self.retired.pop_front();
+            }
+            self.retired.push_back((o.piece, o.addr));
+            if o.redundant || checking(&o.piece) { continue; }
+            self.remember_failure(o.piece, o.addr, Failure::Timeout(now));
             let peer = self.peers.entry(o.addr).or_default();
+            peer.quality.record(now, Outcome::Timeout);
             peer.silent = peer.silent.saturating_add(1);
             if peer.silent >= MAX_SILENT && !leave.contains(&o.addr) {
                 leave.push(o.addr);
@@ -386,7 +502,17 @@ impl<K: Copy + PartialEq> Schedule<K> {
     /// no faster for it.
     pub fn withdraw(&mut self, which: impl Fn(&K) -> bool) {
         self.out.retain(|o| !which(&o.piece));
-        self.failed.retain(|(piece, _)| !which(piece));
+        self.failed.retain(|(piece, addr, failure)| {
+            if !which(piece) {
+                return true;
+            }
+            if let (Failure::Timeout(at), Some(peer)) = (failure, self.peers.get_mut(addr)) {
+                if peer.quality.withdraw_timeout(*at) && peer.last_reply.is_none_or(|reply| reply <= *at) {
+                    peer.silent = peer.silent.saturating_sub(1);
+                }
+            }
+            false
+        });
         self.deferred.retain(|o| !which(&o.piece));
         self.unreadable.retain(|(piece, _)| !which(piece));
     }
@@ -401,8 +527,8 @@ impl<K: Copy + PartialEq> Schedule<K> {
     /// A peer is gone: what it was asked is free to be asked of others.
     pub fn forget(&mut self, addr: SocketAddr) {
         self.out.retain(|o| o.addr != addr);
+        self.retired.retain(|(_, peer)| *peer != addr);
         self.peers.remove(&addr);
-        self.failed.retain(|(_, failed)| *failed != addr);
     }
 }
 
@@ -504,6 +630,114 @@ mod tests {
     }
     fn addr(n: u16) -> SocketAddr {
         format!("127.0.0.1:{n}").parse().unwrap()
+    }
+
+    #[test]
+    fn churn_and_abandoned_windows_have_bounded_history() {
+        let mut q = Schedule::new();
+        let stats = Stats::new();
+        let start = Instant::now();
+        for i in 0..HISTORY_LIMIT * 4 {
+            let peer = addr(u16::try_from(i).unwrap());
+            let now = start + Duration::from_millis(u64::try_from(i).unwrap());
+            stats.answer(peer, now);
+            assert_eq!(q.plan(now, &[i], &[peer]), [(peer, i)]);
+            q.take_reply(peer, i).unwrap();
+            q.invalid(peer, i, now);
+            q.forget(peer);
+        }
+        assert_eq!(stats.answered_since(start), HISTORY_LIMIT);
+        assert_eq!(q.failed.len(), HISTORY_LIMIT);
+        assert!(q.peers.is_empty());
+        assert_eq!(q.out(), 0);
+        q.withdraw(|_| true);
+        assert!(q.failed.is_empty());
+    }
+
+    #[test]
+    fn local_verification_and_network_return_do_not_penalize_waiting_peers() {
+        let mut q = Schedule::new();
+        let (a, b) = (addr(1), addr(2));
+        let start = Instant::now();
+        q.plan(start, &[1, 2], &[a, b]);
+        let wake = start + SEGMENT_TIMEOUT;
+        q.restart_waits(wake);
+        assert!(q.expire(wake + ASK_GAP).is_empty());
+        assert!(q.plan_with_backup(wake + ASK_GAP, &[1], &[b]).is_empty());
+        assert_eq!(q.out(), 2);
+        let due = wake + SEGMENT_TIMEOUT + ASK_GAP;
+        assert!(q.expire_except(due, SEGMENT_TIMEOUT, |piece| *piece == 1).is_empty());
+        assert_eq!(q.out(), 0);
+        assert_eq!(q.peers[&a].silent, 0);
+        assert_eq!(q.peers[&b].silent, 1);
+        assert!(q.consume_duplicate(a, 1));
+        assert_eq!(q.plan(due, &[2], &[a, b]), [(a, 2)]);
+        let sent = q.take_reply(a, 2).unwrap();
+        q.verified(a, 2, sent, 200, due + ASK_GAP);
+        assert_eq!(q.take_recovery(), Some("timeout"));
+    }
+
+    #[test]
+    fn a_failed_fast_reply_does_not_win_the_race_or_train_the_clock() {
+        let (a, b, c) = (addr(1), addr(2), addr(3));
+        let mut q = Schedule::new();
+        let start = Instant::now();
+        assert_eq!(q.plan(start, &[7, 7, 7], &[a, b, c]), [(a, 7)]);
+        let now = start + Duration::from_secs(1);
+        assert_eq!(q.plan_with_backup(now, &[7], &[a, b, c]), [(b, 7)]);
+        assert!(q.plan_with_backup(now + ASK_GAP, &[7], &[c]).is_empty());
+        q.take_reply(a, 7).unwrap();
+        q.invalid(a, 7, now);
+        assert_eq!(q.peers[&a].median(), None);
+        assert_eq!(q.out(), 1);
+        let sent = q.take_reply(b, 7).unwrap();
+        q.verified(b, 7, sent, 10, now + ASK_GAP);
+        assert_eq!(q.take_recovery(), Some("invalid"));
+        assert_eq!(q.take_recovery(), None);
+        assert_eq!(q.out(), 0);
+        assert_eq!(q.plan(now + ASK_GAP, &[8], &[a, b]), [(b, 8)]);
+        // A failed peer remains usable alone and gets another chance later.
+        assert_eq!(q.plan(now + ASK_GAP, &[9], &[a]), [(a, 9)]);
+        q.withdraw(|_| true);
+        assert_eq!(q.plan(now + SEGMENT_TIMEOUT * 2, &[10], &[a, b]), [(a, 10)]);
+    }
+
+    #[test]
+    fn useful_speed_is_local_to_the_work_and_new_peers_get_a_trial() {
+        let (a, b, c) = (addr(1), addr(2), addr(3));
+        let start = Instant::now();
+        for (small, best) in [(true, a), (false, b)] {
+            let mut q = Schedule::new();
+            for i in 0..3 {
+                let now = start + Duration::from_secs(i);
+                for (peer, delay, size) in [(a, 100, 64 * 1024), (b, 300, 1024 * 1024)] {
+                    assert_eq!(q.plan(now, &[i], &[peer]), [(peer, i)]);
+                    let sent = q.take_reply(peer, i).unwrap();
+                    q.verified(peer, i, sent, if small { 100 } else { size }, now + Duration::from_millis(delay));
+                }
+            }
+            let now = start + Duration::from_secs(3);
+            assert_eq!(q.plan(now, &[7], &[a, b]), [(best, 7)]);
+            assert_eq!(q.plan(now, &[8], &[a, b, c]), [(c, 8)]);
+        }
+    }
+
+    #[test]
+    fn a_late_loser_neither_starts_another_hedge_nor_consumes_a_new_slot() {
+        let (a, b, c) = (addr(1), addr(2), addr(3));
+        let mut q = Schedule::new();
+        let start = Instant::now();
+        q.plan(start, &[7], &[a]);
+        let now = start + Duration::from_secs(1);
+        assert_eq!(q.plan_with_backup(now, &[7], &[a, b]), [(b, 7)]);
+        let sent = q.take_reply(b, 7).unwrap();
+        q.verified(b, 7, sent, 123, now + ASK_GAP);
+        assert!(q.plan_with_backup(now + Duration::from_secs(1), &[7], &[c]).is_empty());
+        assert!(q.expire(start + SEGMENT_TIMEOUT + ASK_GAP).is_empty());
+        assert_eq!(q.out(), 0);
+        assert!(q.consume_duplicate(a, 7));
+        assert_eq!(q.peers[&a].silent, 0);
+        assert_eq!(q.peers[&a].median(), None);
     }
 
     /// One node is asked one thing at a time, a quarter second apart, and

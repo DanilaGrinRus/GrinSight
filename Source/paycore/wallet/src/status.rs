@@ -12,6 +12,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// The original S1 of a prepared operation, for review before signing.
     pub fn prepared_slate(&self, op: &OpId) -> Result<SlateSummary, CoreError> {
         let record = self.st.sends.get(&state::hex(op)).ok_or(CoreError::NotFound)?;
+        if record.invoice_return {
+            return Err(CoreError::Refused("a return is local to this wallet"));
+        }
         if self.st.send_status(op) != Some(SendStatus::Prepared) && !self.send_waiting_for_chain(op) {
             return Err(CoreError::Refused("payment is not prepared"));
         }
@@ -39,7 +42,38 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.st
             .sends
             .values()
-            .filter_map(|s| Some((s.op, self.st.send_status(&s.op)?, s.amount, s.fee)))
+            .map(|s| (s.op, self.st.effective_status(s), s.amount, s.fee))
+            .collect()
+    }
+
+    /// Borrow only publishable transactions. Rebuild from current evidence after
+    /// reorgs, without cloning old results or scanning the history once per send.
+    pub fn pending_transactions(&self) -> BTreeMap<OpId, &[u8]> {
+        let mut pending = BTreeMap::new();
+        let mut replaced = Vec::new();
+        for s in self.st.sends.values() {
+            if s.cancelled || s.dead || s.kernel_height.is_some() {
+                continue;
+            }
+            replaced.extend(s.replaces);
+            if self.st.effective_status(s) == SendStatus::Finalized {
+                if let Some(fin) = s.fin.as_ref().filter(|fin| !fin.tx.is_empty()) {
+                    pending.insert(s.op, fin.tx.as_slice());
+                }
+            }
+        }
+        for op in replaced {
+            pending.remove(&op);
+        }
+        pending
+    }
+
+    /// Invoice issuers own the transaction. A payer's I2 has no transaction.
+    pub fn pending_invoice_transactions(&self) -> BTreeMap<SlateId, &[u8]> {
+        self.st.drafts.values()
+            .filter(|d| d.invoice.is_some() && !d.abandoned && d.kernel_height.is_none())
+            .filter_map(|d| Some((d.slate_id, d.fin.as_ref()?.tx.as_slice())))
+            .filter(|(_, tx)| !tx.is_empty())
             .collect()
     }
 
@@ -132,7 +166,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// record and so no text. Reads only.
     pub fn incoming_request(&self, slate_id: &SlateId) -> Option<Vec<u8>> {
         let d = self.st.drafts.get(&state::hex(slate_id))?;
-        (!d.s1.is_empty()).then(|| d.s1.clone())
+        (!d.s1.is_empty() && !self.local_returns.contains(slate_id)).then(|| d.s1.clone())
     }
 
     /// 0.5.2B: an invoice this wallet issued (I1), as it is kept, while it
@@ -146,7 +180,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// kept: to be handed to the sender again (K191). Reads only.
     pub fn incoming_reply(&self, slate_id: &SlateId) -> Option<Vec<u8>> {
         let d = self.st.drafts.get(&state::hex(slate_id))?;
-        (!d.s2.is_empty()).then(|| d.s2.clone())
+        (!d.s2.is_empty() && !self.local_returns.contains(slate_id)).then(|| d.s2.clone())
     }
 
     /// Receive drafts and issued invoices: slate id, value, abandoned.
@@ -225,12 +259,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// one who issued the invoice completes it, and it is theirs to hand
     /// to the network. An invoice that was given up is not among them.
     pub fn invoices_to_broadcast(&self) -> Vec<(SlateId, Vec<u8>)> {
-        self.st
-            .drafts
-            .values()
-            .filter(|d| d.invoice.is_some() && !d.abandoned && d.kernel_height.is_none())
-            .filter_map(|d| Some((d.slate_id, d.fin.as_ref().map(|fin| fin.tx.clone()).filter(|tx| !tx.is_empty())?)))
-            .collect()
+        self.pending_invoice_transactions().into_iter()
+            .map(|(id, tx)| (id, tx.to_vec())).collect()
     }
 
     /// Record the outcome of handing the finalized transaction to a node. An

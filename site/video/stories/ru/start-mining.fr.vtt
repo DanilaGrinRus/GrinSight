@@ -1,0 +1,263 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.780
+Maître, prêt à miner !
+Où je mets mon adresse ?
+
+2
+00:00:03.792 --> 00:00:08.238
+Sur la facture d’électricité.
+Juste sous mon nom.
+
+3
+00:00:08.250 --> 00:00:13.196
+Dans l’ordre. Matériel, portefeuille,
+pool. Puis on vérifie le versement.
+
+4
+00:00:13.208 --> 00:00:19.905
+Déjà une carte graphique ? Vérifie que le
+logiciel gère ta carte et cet algorithme.
+
+5
+00:00:19.917 --> 00:00:26.321
+Cherche cette mention pour Grin. Les
+anciens guides C29 sont dépassés.
+
+6
+00:00:26.333 --> 00:00:30.071
+N’importe quel ASIC ? Mon
+voisin en a un pour Bitcoin.
+
+7
+00:00:30.083 --> 00:00:34.571
+Autre algorithme. Voici deux
+modèles conçus pour Grin.
+
+8
+00:00:34.583 --> 00:00:37.821
+Le petit modèle est
+donné pour 120 watts.
+
+9
+00:00:37.833 --> 00:00:43.238
+Le grand consomme près de 3 kW. Vérifie
+l’alimentation et la ventilation.
+
+10
+00:00:43.250 --> 00:00:48.655
+Fais le calcul ! Kilowatts fois
+24 heures fois le prix du kWh.
+
+11
+00:00:48.667 --> 00:00:51.113
+Voilà pourquoi tu
+connais mon adresse.
+
+12
+00:00:51.125 --> 00:00:56.571
+Prenons un pool de minage collectif.
+Il a une page dédiée à Grin.
+
+13
+00:00:56.583 --> 00:01:02.613
+Vérifie les frais, le seuil de
+paiement et le mode collectif.
+
+14
+00:01:02.625 --> 00:01:06.655
+Prépare ton portefeuille.
+Ce pool recommande GRIM.
+
+15
+00:01:06.667 --> 00:01:12.821
+Crée un portefeuille sur le réseau principal. Note
+les mots de récupération et garde-les en lieu sûr.
+
+16
+00:01:12.833 --> 00:01:18.905
+Active Tor dans « Transport ». Une
+fois connecté, copie l’adresse.
+
+17
+00:01:18.917 --> 00:01:21.113
+Et si j’utilise
+déjà GrinSight ?
+
+18
+00:01:21.125 --> 00:01:26.280
+Ouvre « Recevoir », puis « Mon
+adresse ». Copie-la en entier.
+
+19
+00:01:26.292 --> 00:01:31.738
+Vérifie Tor. Tu dois approuver
+toi-même un paiement direct entrant.
+
+20
+00:01:31.750 --> 00:01:37.196
+Attends un premier versement réussi
+avant de basculer toutes tes machines.
+
+21
+00:01:37.208 --> 00:01:40.321
+Je mets les mots de
+récupération ici ?
+
+22
+00:01:40.333 --> 00:01:44.030
+Non ! Seulement l’adresse
+publique du portefeuille.
+
+23
+00:01:44.042 --> 00:01:47.488
+Relie le mineur au routeur
+avec un câble Ethernet.
+
+24
+00:01:47.500 --> 00:01:53.863
+Repère le mineur dans la liste du routeur.
+Ouvre son adresse locale dans le navigateur.
+
+25
+00:01:53.875 --> 00:02:00.321
+Connecte-toi au mineur. Dans « Pool
+Configuration », choisis Grin32.
+
+26
+00:02:00.333 --> 00:02:06.613
+Choisis un serveur proche sur la
+page d’aide. Ici, on prend l’Europe.
+
+27
+00:02:06.625 --> 00:02:13.155
+Un seul champ ? Colle la ligne entière.
+Tu peux la copier sous la vidéo.
+
+28
+00:02:13.167 --> 00:02:19.696
+Deux champs ? Sépare
+l’hôte et le port.
+
+29
+00:02:19.708 --> 00:02:22.321
+Je mets mon nom
+dans « Worker » ?
+
+30
+00:02:22.333 --> 00:02:29.113
+Ici, colle l’adresse complète du portefeuille.
+Le mot de passe du pool est un x minuscule.
+
+31
+00:02:29.125 --> 00:02:35.696
+Compare l’adresse au portefeuille. Vérifie aussi
+les pools de secours pour ne pas miner pour autrui.
+
+32
+00:02:35.708 --> 00:02:39.113
+Enregistre, applique et
+ouvre le tableau de bord.
+
+33
+00:02:39.125 --> 00:02:41.280
+Et ma carte graphique ?
+
+34
+00:02:41.292 --> 00:02:47.446
+Sur PC, télécharge un logiciel
+compatible chez son développeur.
+
+35
+00:02:47.458 --> 00:02:53.988
+Ouvre l’invite de commandes dans le
+dossier extrait. Voici un exemple Windows.
+
+36
+00:02:54.000 --> 00:03:01.196
+Remplace le texte en couleur par ton adresse.
+Garde un nom court après le point.
+
+37
+00:03:01.208 --> 00:03:05.696
+Appuie sur Entrée. Attends que le
+pool accepte ta première part.
+
+38
+00:03:05.708 --> 00:03:07.655
+Acceptée ! Et l’argent ?
+
+39
+00:03:07.667 --> 00:03:11.238
+J’ai accepté ta commande
+aussi. Tu as déjà mangé ?
+
+40
+00:03:11.250 --> 00:03:18.946
+Dans la recherche du pool, colle l’adresse
+sans le point ni le nom de machine.
+
+41
+00:03:18.958 --> 00:03:23.280
+Vérifie que le mineur est en ligne et
+que les parts acceptées augmentent.
+
+42
+00:03:23.292 --> 00:03:29.655
+Si les refus augmentent, vérifie algorithme,
+serveur et port. Consulte le journal.
+
+43
+00:03:29.667 --> 00:03:35.905
+Quand le pool trouve un bloc, tes parts
+récentes déterminent ta récompense.
+
+44
+00:03:35.917 --> 00:03:39.863
+Le solde du pool et celui du
+portefeuille sont distincts.
+
+45
+00:03:39.875 --> 00:03:46.071
+Au seuil atteint, le pool tente
+automatiquement de payer l’adresse indiquée.
+
+46
+00:03:46.083 --> 00:03:52.113
+Garde le portefeuille ouvert et
+Tor connecté lors du paiement.
+
+47
+00:03:52.125 --> 00:03:58.446
+Si une validation est demandée, vérifie qu’il s’agit
+d’un paiement entrant et contrôle le montant.
+
+48
+00:03:58.458 --> 00:04:05.738
+Compare le versement du pool à l’entrée du
+portefeuille. Attends les confirmations.
+
+49
+00:04:05.750 --> 00:04:07.905
+Et si rien n’arrive ?
+
+50
+00:04:07.917 --> 00:04:15.571
+Vérifie le seuil, le statut et la connexion
+du portefeuille. Au besoin, contacte le pool.
+
+51
+00:04:15.583 --> 00:04:19.946
+Changer d’adresse ne transfère
+pas le solde accumulé.
+
+52
+00:04:19.958 --> 00:04:22.613
+Enfin, mon mineur
+me nourrit !
+
+53
+00:04:22.625 --> 00:04:27.155
+Pour l’instant, c’est toi qui nourris
+le mineur. Qui paie le déjeuner ?

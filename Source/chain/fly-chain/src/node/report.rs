@@ -3,22 +3,73 @@
 
 use super::*;
 
+impl View {
+    /// An unselected but otherwise checked view still permits a manual draft.
+    /// Withdraw both the draft basis and the selected tip until revalidation.
+    fn withdraw_basis(&mut self) {
+        self.gpu_basis_pending = true;
+        self.selected = false;
+        self.clock = None;
+        if let Some(blocks) = self.blocks.as_mut() {
+            blocks.at_tip = false;
+        }
+    }
+}
+
+/// Keep the same lock as Feed::status for a header change that can revoke a
+/// wallet basis. During bootstrap with no usable blocks the next publish suffices.
+fn guard_header_change(shared: &SharedView, waypoint: bool) -> Option<std::sync::MutexGuard<'_, View>> {
+    let mut slot = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if !waypoint && (slot.blocks.is_none() || slot.gpu_basis_pending) {
+        return None;
+    }
+    slot.withdraw_basis();
+    Some(slot)
+}
+
 impl Node {
+    pub(super) fn update_headers(&mut self, apply: impl FnOnce(&mut Self)) {
+        let shared = Arc::clone(&self.published);
+        let slot = guard_header_change(&shared, self.waypoint.tip().is_some());
+        let old_tip = self.chain.tip();
+        apply(self);
+        if self.chain.switch_pending() || self.chain.tip() != old_tip {
+            self.invalidate_history_import();
+        }
+        self.drop_noncanonical_archive();
+        self.revoke_changed_generation();
+        if let Some(mut slot) = slot {
+            self.refresh_waypoint();
+            let mut fresh = self.current_view();
+            fresh.genesis_metrics = slot.genesis_metrics.take();
+            *slot = fresh;
+        }
+    }
+
+    /// Called only from housekeeping before changing the proof or archive.
+    /// Release the lock before any disk I/O. publish() restores the new view.
+    pub(super) fn invalidate_published_basis(&self) {
+        self.published.lock().unwrap_or_else(|e| e.into_inner()).withdraw_basis();
+    }
+
     pub(super) fn discover(&mut self, now: Instant) {
         let events = &self.events;
         let route = &self.route;
-        let named_connected = self.control_links().next().is_some();
+        let goal = self.discovery.names.iter()
+            .filter(|name| !crate::net::is_onion(name)).take(TARGET_PEERS).count();
+        if goal == 0 { return; }
+        let named_connected = self.control_links().take(goal).count() >= goal;
         self.discovery.lookup_if_needed(now, named_connected, |names, port, origin| {
             let events = events.clone();
             let route = route.clone();
-            thread::Builder::new().name("fly-chain-names".into()).spawn(move || {
-                for text in names {
-                    let addrs = route.lookup(&text, port);
-                    if events.send(Event::Resolved { origin: origin.clone(), addrs }).is_err() {
-                        return;
-                    }
-                }
-            }).is_ok()
+            let round = Arc::downgrade(&origin);
+            parallel_dns::start(names, move |text| {
+                if round.strong_count() == 0 { return false; }
+                // Use the same route for every seed, including retries.
+                let addrs = route.lookup(text, port);
+                let Some(origin) = round.upgrade() else { return false };
+                events.send(Event::Resolved { origin, addrs }).is_ok()
+            })
         });
     }
 
@@ -51,6 +102,22 @@ impl Node {
     /// Whether the tip is called selected; starts an asking if one is due.
     pub(super) fn tend_accept(&mut self, now: Instant) {
         self.refresh_history();
+        if self.chain.net() != Net::Automated {
+            let wall = clock_ms();
+            if self.accept.clock_evidence().is_some() && self.accept.confirmed_time(now,wall).is_none() {
+                self.independent.reset();
+            }
+            if let Some(stamps) = self.independent.poll(&self.route, now) {
+                let source = match (self.independent.nts_count, self.independent.web_count) {
+                    (0, _) => "https", (_, 0) => "nts", _ => "nts+https",
+                };
+                if self.accept.observe_clock(&stamps, source, now, wall) {
+                    self.independent.confirmed(now);
+                }
+            }
+            self.accept.tried_clock = self.independent.tried;
+            self.accept.witness = self.witness(now);
+        }
         let peers: Vec<std::net::IpAddr> = self.control_links().map(|l| l.addr.ip()).collect();
         let facts = Facts {
             history: &self.history,
@@ -96,6 +163,28 @@ impl Node {
         }
         if self.fetch.is_some() && !self.gpu_archive_bound() {
             return Some("waiting for a checked archive and its coinbase maturity window on the ZeroRisk chain".into());
+        }
+        if self.chain.net() == Net::Main {
+            let history = self.native_status();
+            if !history.ready {
+                return Some(format!("ZeroRisk: historical kernel check pending ({})", history.reason));
+            }
+        }
+        if !self.ranges.ready(&self.chain, self.follow.as_ref()) {
+            let progress = self.ranges.status(&self.chain, self.follow.as_ref());
+            return Some(format!("ZeroRisk: waiting for range proofs ({})", progress.reason));
+        }
+        if self.gpu_point.pair_required() {
+            let m5 = self.kernel_status();
+            if m5.reason == "sum_failed" {
+                return Some("ZeroRisk: global UTXO and kernel sum verification failed. Payments paused.".into());
+            }
+            if m5.phase == "blocked" {
+                let label = |h: Option<u64>| h.map_or_else(|| "-".into(), |n| n.to_string());
+                return Some(format!("ZeroRisk M5: {} (proof {}, archive {}, kernels through {}, network tip {})",
+                    m5.reason, label(m5.height), label(m5.archive_height),
+                    label(m5.verified_height), self.chain.tip().height));
+            }
         }
         if let Some(height) = self.maturity_failure {
             return Some(format!("could not check the maturity of a mining reward in block {height}; block application stopped due to a wallet error"));
@@ -213,7 +302,6 @@ impl Node {
 
     pub(super) fn current_view(&self) -> View {
         let tip = self.chain.tip();
-        let best = self.control_links().map(|l| l.work).max();
         let gpu_basis_ready = self.gpu_basis_ready();
         View {
             gpu_basis_pending: !gpu_basis_ready,
@@ -234,7 +322,7 @@ impl Node {
             header_recovery: self.opened_headers.tail,
             peers: self.links.len(),
             best_seen: self.control_links().map(|l| l.height).max().unwrap_or(0),
-            caught_up: best.is_some_and(|work| work <= tip.total_work),
+            caught_up: self.caught_up(),
             problem: self.problem(),
             bootstrap_progress: None,
             bootstrap_space: None,
@@ -246,17 +334,13 @@ impl Node {
             blocks: self.blocks_view(),
             maturity_unknown_refusals: u64::from(self.maturity_failure.is_some()),
             selected: gpu_basis_ready && self.accept.selected().is_some_and(|said| said.height == tip.height && said.hash == tip.hash),
+            peer_deadline: self.selection_deadline(Instant::now()),
             generation: self.accept.generation(),
             clock: self.accept.clock_evidence(),
             caveat: self.accept.caveat(),
             unselected: self.accept.note(),
             signs: self.accept.signs_note(),
-            unsent: self.outbox.trouble().map(|why| {
-                format!(
-                    "a transaction is not sent: {why}; tried again{}",
-                    if self.outbox.direct() { "" } else { ", never from this computer's address without your agreement" }
-                )
-            }),
+            unsent: self.outbox.trouble().map(|why| unsent_line(why, self.outbox.tor_trouble(), self.outbox.direct())),
         }
     }
 
@@ -282,7 +366,10 @@ impl Node {
         self.stages.old_search(active, &look);
     }
 
-    pub(super) fn publish(&mut self, view: &SharedView) {
+    pub(super) fn publish(&mut self) {
+        if self.gpu_point.pair_required() {
+            self.kernel_stage.observe(self.kernel_status(), self.chain.tip().height);
+        }
         let mut fresh = self.current_view();
         let look = self.stage_look(Instant::now());
         self.stages.observe(&fresh, &look);
@@ -294,7 +381,7 @@ impl Node {
                 self.tip.sync_samples_done.store(true, Ordering::Relaxed);
             }
         }
-        let mut slot = view.lock().unwrap_or_else(|e| e.into_inner());
+        let mut slot = self.published.lock().unwrap_or_else(|e| e.into_inner());
         fresh.genesis_metrics = slot.genesis_metrics.clone();
         // the debug log (`GRINSIGHT_LOG=chain=...`): a problem when it changes,
         // and each stage line once, when it first appears
@@ -310,5 +397,66 @@ impl Node {
             }
         }
         *slot = fresh;
+    }
+}
+
+#[cfg(test)]
+mod payment_view_tests {
+    use super::*;
+    use fly_paycore_chain_port::Level;
+
+    #[test]
+    fn header_change_withdraws_draft_basis_without_quorum() {
+        for at_tip in [false, true] {
+            let view = View {
+                ready: true,
+                point: crate::PointKind::ZeroRisk,
+                blocks: Some(BlocksView { at_tip, height: 40, hash: [4; 32], ..Default::default() }),
+                height: 40,
+                hash: [4; 32],
+                ..Default::default()
+            };
+            let status = view.wallet_status();
+            assert!(status.selected.is_none() && !status.provisional);
+            assert!(matches!(status.level, Level::Behind | Level::AtTip));
+            let shared = Arc::new(Mutex::new(view));
+            let slot = guard_header_change(&shared, false).expect("draft was possible");
+            assert!(matches!(shared.try_lock(), Err(std::sync::TryLockError::WouldBlock)));
+            drop(slot);
+            let after = shared.lock().unwrap().wallet_status();
+            assert!(after.provisional && after.tip.is_none() && after.selected.is_none());
+            assert!(matches!(after.level, Level::Unknown));
+            assert!(guard_header_change(&shared, false).is_none());
+            assert!(guard_header_change(&shared, true).is_some());
+        }
+    }
+}
+
+/// The words about a transaction that is not out. Only a failure of Tor is
+/// said with the words the window answers by asking about the direct way;
+/// a node's refusal or this program's own hold is said apart, because the
+/// direct way would not be taken for it.
+fn unsent_line(why: &str, tor: bool, direct: bool) -> String {
+    if !tor {
+        return format!("a transaction waits: {why}; tried again");
+    }
+    format!(
+        "a transaction is not sent: {why}; tried again{}",
+        if direct { "" } else { ", never from this computer's address without your agreement" }
+    )
+}
+
+#[cfg(test)]
+mod unsent_words {
+    use super::unsent_line;
+
+    #[test]
+    fn only_a_failure_of_tor_is_said_as_not_sent() {
+        assert!(unsent_line("no connection", true, false).starts_with("a transaction is not sent: no connection; tried again, never"));
+        assert_eq!(unsent_line("no connection", true, true), "a transaction is not sent: no connection; tried again");
+        for direct in [false, true] {
+            let held = unsent_line("the node would not take it", false, direct);
+            assert_eq!(held, "a transaction waits: the node would not take it; tried again");
+        }
     }
 }

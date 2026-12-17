@@ -49,6 +49,7 @@ export component WalletNameButton inherits Rectangle {
             border-color: Theme.line;
             VerticalLayout {
                 padding: 6px;
+                spacing: 4px;
                 MenuItem { sign: Icons.edit; text: @tr("Rename the wallet"); clicked => { Wallets.renaming = true; menu.close(); } }
                 if Wallets.available && (Wallets.list.length > 1 || Wallets.can-add): Rectangle { height: 1px; background: Theme.line; }
                 for slot in Wallets.available ? Wallets.list : []: VerticalLayout {

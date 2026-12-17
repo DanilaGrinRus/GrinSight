@@ -6,7 +6,7 @@
 $ErrorActionPreference = 'Continue'
 # the script lives in Source\scripts\live: the root is Source, two folders up
 $root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
-$stamp = Get-Date -Format 'yyyyMMdd-HHmm'
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $log = Join-Path $root "transport-tests-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target-transport'
 $env:RUST_BACKTRACE = '0'
@@ -34,10 +34,10 @@ Say ("rustc: " + (cmd /c "rustc -V 2>&1"))
 $summary = @()
 $anyFailed = $false
 # The two GrinSight interop tests run in nostr. The snapshot owns its upstream tests.
-foreach ($crate in 'tor', 'nostr', 'vendor/goblin-bc62dd68', 'mailbox-nostr') {
+foreach ($crate in 'tor', 'nostr', 'vendor/goblin-bc62dd68', 'mailbox-nostr', 'board-nostr', 'exchange-orkoswap') {
     $dir = Join-Path $root "transport\$crate"
     Say "=== transport/$crate ==="
-    Push-Location $dir
+    Push-Location $dir -ErrorAction Stop
     $started = Get-Date
     cmd /c "cargo test --locked --offline --all-targets --all-features --no-fail-fast 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
     $code = $LASTEXITCODE

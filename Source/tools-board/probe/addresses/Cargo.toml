@@ -12,7 +12,7 @@ grin_util = { path = "../../../vendor/grin/util" }
 hex = "=0.4.3"
 hmac = "=0.12.1"
 ripemd160 = "=0.9.1"
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 sha2 = "=0.10.9"
 sha3 = "=0.8.2"
 zeroize = "=1.9.2"

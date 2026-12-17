@@ -244,6 +244,8 @@ pub(super) fn wire_wallets(app: &App, notes: Notes) {
 pub(super) fn wire_options(app: &App, notes: Notes) {
     checkpoint::wire(app);
     super::peers::wire(app);
+    super::tx_observation::wire(app);
+    super::gszkr::wire(app);
     previous_chain::wire(app);
     wire_relay_route(app);
     let weak = app.as_weak();
@@ -426,6 +428,8 @@ pub(super) fn new_password_minimum() -> &'static str {
 }
 
 pub(super) fn wipe_words(app: &App) {
+    // O74: words copied from the page leave the clipboard with them
+    app.invoke_clear_copied_words();
     app.set_words(model(Vec::new()));
     app.set_words_line(SharedString::new());
     with(|f| {
@@ -472,7 +476,7 @@ pub(super) fn show_backup(app: &App, words: Zeroizing<String>, password: Zeroizi
 }
 
 pub(super) enum LoginOutcome {
-    Unlocked(Option<connection::HostStatus>),
+    Unlocked(Option<Value>),
     ChainOptionsBlocked,
     ShowBackup(Zeroizing<String>, Zeroizing<String>),
 }
@@ -488,7 +492,8 @@ pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bo
             Err(e) => Err(e),
         };
     }
-    let opened = enter_after_lock(retry_lock,
+    // A suspended host may still own the previous session. Redo cannot resume it.
+    let opened = enter_after_lock(retry_lock || redo,
         || client.call("host.lock", json!({}), SLOW).map(|_| ()),
         || {
             // Notes left in the reader by the previous opening cannot start a new check.
@@ -500,8 +505,7 @@ pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bo
             client.call_secret("host.unlock", json!({"setup_pending":redo}), "password", &password, SLOW)
         });
     match opened {
-        Ok(_) => { Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok()
-            .and_then(|receipt| receipt.get("connection").and_then(connection::HostStatus::read)))) }
+        Ok(_) => Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok())),
         Err(CallError::Rpc { name, .. }) if name == "backup_pending" => resume()
             .map(|answer| LoginOutcome::ShowBackup(take_mnemonic(answer), password)),
         Err(e) => Err(e),
@@ -570,7 +574,11 @@ pub(super) fn wire_create(app: &App) {
             move |app, out| {
                 app.set_busy(false);
                 match out {
-                    Ok((words, password)) => show_backup(app, words, password),
+                    Ok((words, password)) if app.get_page() == 2 && app.get_create_step() == 0 => show_backup(app, words, password),
+                    // The page was closed meanwhile (Android took the screen
+                    // away): the words do not come to a page nobody asked for.
+                    // The wallet is made; its password shows them again.
+                    Ok(_) => app.set_has_profile(true),
                     Err(e) => app.set_flow_error(say(&e).into()),
                 }
             },
@@ -583,7 +591,8 @@ pub(super) fn wire_create(app: &App) {
         if app.get_page() != 2 || app.get_busy() { return; }
         if app.get_create_step() == 1 {
             app.set_flow_error(SharedString::new());
-            // the words leave the window with their page
+            // the words leave the window with their page, and the clipboard too (O74)
+            app.invoke_clear_copied_words();
             app.set_words_line(SharedString::new());
             app.set_create_step(2);
             return;

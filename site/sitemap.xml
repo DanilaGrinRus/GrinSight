@@ -10,4 +10,44 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/"/>
   </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/grin-history/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/grin-history/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/grin-history/"/>
+  </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/en/grin-history/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/grin-history/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/grin-history/"/>
+  </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/grin-mining/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/grin-mining/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/grin-mining/"/>
+  </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/en/grin-mining/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/grin-mining/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/grin-mining/"/>
+  </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/start-mining/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/start-mining/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/start-mining/"/>
+  </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/en/start-mining/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/start-mining/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/start-mining/"/>
+  </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/academy/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/academy/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/academy/"/>
+  </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/en/academy/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/academy/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/academy/"/>
+  </url>
 </urlset>

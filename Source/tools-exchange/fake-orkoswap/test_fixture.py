@@ -73,6 +73,21 @@ class TestFixture(unittest.TestCase):
         self.assertEqual(401, status)
         self.assertEqual({"error": "missing or invalid session"}, reply)
 
+    def test_deposit_address_requires_session_and_explicit_usdt_network(self):
+        port = self.start("normal")
+        endpoint = "/deposit-address/USDT?network=polygon"
+        status, _, reply = self.fetch(port, "GET", endpoint, authenticated=False)
+        self.assertEqual(401, status)
+        self.assertNotIn("address", reply)
+        status, _, result = self.fetch(port, "GET", endpoint)
+        self.assertEqual(200, status)
+        self.assertEqual("polygon", result["network"])
+        self.assertEqual("0x" + "a" * 40, result["address"])
+        for path in ("/deposit-address/USDT", endpoint + "&network=ethereum", "/balances?network=polygon"):
+            status, _, reply = self.fetch(port, "GET", path)
+            self.assertIn(status, (400, 404))
+            self.assertNotIn("address", reply)
+
     def test_failure_scenarios(self):
         port = self.start("rate-limit")
         status, delay, _ = self.fetch(port, "GET", "/status", authenticated=False)

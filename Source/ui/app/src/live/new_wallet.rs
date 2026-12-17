@@ -40,6 +40,8 @@ pub(super) fn close(app: &App) {
         std::thread::spawn(move || drop(making));
     }
     MADE.with(|m| m.borrow_mut().take());
+    // O74: words copied from this window leave the clipboard with it
+    app.invoke_clear_copied_words();
     let window = global(app);
     window.set_words(model(Vec::new()));
     window.set_line(SharedString::new());
@@ -51,6 +53,28 @@ pub(super) fn close(app: &App) {
     if !app.get_words_line().is_empty() && app.get_page() == 1 && app.get_sheet() != 8 && app.get_sheet() != 25 {
         app.set_words_line(SharedString::new());
     }
+}
+
+/// The words of the wallet being made, on their step of the window.
+fn show_words(window: &crate::ui::NewWallet<'_>, phrase: &str) {
+    let words: Vec<SharedString> = phrase.split_whitespace().map(SharedString::from).collect();
+    window.set_line(words.iter().map(SharedString::as_str).collect::<Vec<_>>().join(" ").into());
+    window.set_words(model(words));
+    window.set_step(1);
+}
+
+/// The wallet is made: its process and words are kept until the three
+/// words come back, and the words are shown.
+pub(super) fn made(app: &App, host: Host, number: u32, phrase: Zeroizing<String>, password: Zeroizing<String>, name: String) {
+    let window = global(app);
+    let count = phrase.split_whitespace().count();
+    if !crate::words::whole(count) {
+        return window.set_error(tr("The wallet sent no words", "Кошелёк не прислал слова").into());
+    }
+    let ask = three_of(count);
+    window.set_ask(model(ask.iter().map(|n| i32::try_from(*n).unwrap_or(1)).collect()));
+    show_words(&window, &phrase);
+    MAKING.with(|m| *m.borrow_mut() = Some(Making { host, number, password, phrase, ask, name }));
 }
 
 /// Whether "another wallet" opens the small window here (not on a phone).
@@ -132,18 +156,7 @@ pub(super) fn wire(app: &App) {
             window.set_busy(false);
             if !window.get_open() { return; }
             match out {
-                Ok((host, phrase, password)) => {
-                    let words: Vec<SharedString> = phrase.split_whitespace().map(SharedString::from).collect();
-                    if !crate::words::whole(words.len()) {
-                        return window.set_error(tr("The wallet sent no words", "Кошелёк не прислал слова").into());
-                    }
-                    let ask = three_of(words.len());
-                    window.set_line(words.iter().map(SharedString::as_str).collect::<Vec<_>>().join(" ").into());
-                    window.set_words(model(words));
-                    window.set_ask(model(ask.iter().map(|n| i32::try_from(*n).unwrap_or(1)).collect()));
-                    MAKING.with(|m| *m.borrow_mut() = Some(Making { host, number, password, phrase, ask, name }));
-                    window.set_step(1);
-                }
+                Ok((host, phrase, password)) => made(app, host, number, phrase, password, name),
                 Err(why) => window.set_error(why.into()),
             }
         });
@@ -152,11 +165,22 @@ pub(super) fn wire(app: &App) {
     window.on_written(move || {
         let Some(app) = weak.upgrade() else { return };
         let window = global(&app);
-        // the words leave the window with their step
+        // the words leave the window with their step, and the clipboard too (O74)
+        app.invoke_clear_copied_words();
         window.set_words(model(Vec::new()));
         window.set_line(SharedString::new());
         window.set_error(SharedString::new());
         window.set_step(2);
+    });
+    let weak = app.as_weak();
+    window.on_again(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let window = global(&app);
+        if window.get_busy() || window.get_step() != 2 { return; }
+        // the words are kept for the check of the three; they are shown from there
+        let Some(phrase) = MAKING.with(|m| m.borrow().as_ref().map(|making| making.phrase.clone())) else { return };
+        window.set_error(SharedString::new());
+        show_words(&window, &phrase);
     });
     let weak = app.as_weak();
     window.on_check(move |a, b, c| {

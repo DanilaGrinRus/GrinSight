@@ -10,13 +10,14 @@
 )]
 
 mod amount;
+mod deposit;
 mod orders;
 mod trading;
 
 pub use amount::Amount;
+pub use deposit::{deposit_target, valid_deposit_address};
 pub use orders::{
-    check_order_result, prepare_order, reconcile_order, reconcile_submitted_order, CancelCandidate, Fill, OrderFill,
-    OrderIntent, OrderPage, OrderStatus, Precision, PrepareOrder, Recovery, Side, TradePage,
+    reconcile_submitted_order, CancelCandidate, Fill, OrderPage, OrderStatus, Recovery, Side, TradePage,
 };
 
 pub use trading::{order_id, order_places, LimitOrder, OpenOrder, OwnTrade, Placed};
@@ -31,7 +32,16 @@ use std::{
 };
 use zeroize::{Zeroize, Zeroizing};
 
-const VERSION: u8 = 2;
+const VERSION: u8 = 3;
+
+#[test]
+fn deposit_address_request_does_not_negotiate_the_old_protocol() {
+    let mut reply = Vec::new();
+    assert!(wire::write_ready(&mut reply, VERSION, MAX_FRAME).is_ok());
+    let mut previous = Vec::new();
+    assert!(wire::write_ready(&mut previous, 2, MAX_FRAME).is_ok());
+    assert_ne!(reply, previous, "v2 has no DepositAddress request");
+}
 const REQUEST: u8 = 0x20;
 const RESPONSE: u8 = 0xa0;
 const MAX_FRAME: usize = 256 * 1024;
@@ -129,6 +139,11 @@ pub enum Request {
     },
     Logout,
     Balances,
+    /// Account-specific read only. GRIN continues to use the Slatepack flow.
+    DepositAddress {
+        asset: String,
+        network: String,
+    },
     Deposit {
         amount: Amount,
         slatepack: Secret,
@@ -150,17 +165,11 @@ pub enum Request {
         address: Secret,
         totp: Secret,
     },
-    SubmitOrder {
-        order: OrderIntent,
-    },
     OpenOrders {
         market: String,
     },
     OwnTrades {
         market: String,
-    },
-    CancelOrder {
-        order: CancelCandidate,
     },
     /// A limit order the owner confirmed. Sent once, never repeated.
     PlaceOrder {
@@ -248,7 +257,8 @@ pub enum ErrorCode {
     ResponseInvalid,
     OutcomeUnknown,
     Busy,
-    /// The exchange refused an order or its cancellation.
+    /// The exchange plainly refused: an order, its cancellation, a deposit
+    /// or the start of a withdrawal. Never said of a withdrawal's finish.
     Rejected,
 }
 
@@ -285,11 +295,19 @@ pub enum Response {
         #[serde(default)]
         available: BTreeMap<String, Amount>,
     },
+    DepositAddress {
+        asset: String,
+        network: String,
+        address: String,
+        minimum: Amount,
+    },
     OrderPlaced {
         placed: Placed,
     },
     /// The POST named this exact order, but supplied insufficient evidence of its fills.
     OrderReference { id: String, order: LimitOrder },
+    /// Only a local cooldown before invoking the API, never an HTTP response.
+    OrderDeferred { retry_after_secs: u64, server_retry_known: bool },
     Orders {
         orders: Vec<OpenOrder>,
         checked_at: u64,
@@ -301,7 +319,8 @@ pub enum Response {
         amount: Amount,
         slatepack: Secret,
     },
-    /// The helper stopped during the read-only checks, before withdraw/start.
+    /// The helper stopped during the read-only checks, before withdraw/start,
+    /// or before the only POST of withdraw/finish: nothing was written.
     WithdrawalNotStarted { code: ErrorCode },
     Withdrawal {
         offer: WithdrawalOffer,
@@ -317,9 +336,6 @@ pub enum Response {
         status: String,
         fee: Amount,
         receive: Amount,
-    },
-    Order {
-        status: OrderStatus,
     },
     OpenOrders {
         page: OrderPage,

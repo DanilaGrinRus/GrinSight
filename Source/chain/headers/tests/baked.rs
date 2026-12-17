@@ -66,7 +66,7 @@ fn a_point_made_above_the_starting_point_of_mainnet_keeps_its_proof() {
     assert_eq!(chain.tip().height, 4_115_600);
     let own = checkpoint::check(&chain.record_at(4_115_590, 1).unwrap().unwrap(), Net::Main).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(own.track.target(), start.height());
+    assert_eq!(own.claimed_origin_height(), start.height());
     let history = proof::history_of(&own);
     if cfg!(feature = "history-proof") {
         let History::Extended(passed) = history else { panic!("{history:?}") };

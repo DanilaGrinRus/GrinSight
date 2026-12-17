@@ -1,5 +1,5 @@
-//! The little of HTTP that wallets speak to each other: one POST with a
-//! body of known length, one answer, then the connection ends.
+//! The little of HTTP/1.x that wallets speak to each other. A second POST
+//! may follow the version check on the same buffered connection.
 //!
 //! Everything read here comes from whoever is at the other end. Every
 //! length is bounded before anything is kept.
@@ -75,6 +75,7 @@ fn length(head: &str, max: usize) -> Result<Option<usize>, Bad> {
     match header(head, "content-length") {
         None => Ok(None),
         Some(text) => {
+            if !text.bytes().all(|byte| byte.is_ascii_digit()) { return Err(Bad::Form); }
             let n: usize = text.parse().map_err(|_| Bad::Form)?;
             if n > max {
                 Err(Bad::Large)
@@ -102,11 +103,13 @@ pub async fn read<R: AsyncBufRead + Unpin>(
     let mut head_room = MAX_HEAD;
     while line(reader, head, &mut head_room).await? != 2 {}
     let head = std::str::from_utf8(head).map_err(|_| Bad::Form)?;
-    let mut first = head.lines().next().unwrap_or_default().split(' ');
-    let (first, second) = (first.next().unwrap_or_default(), first.next().unwrap_or_default());
+    let mut start = head.lines().next().unwrap_or_default().split(' ');
+    let (first, second) = (start.next().unwrap_or_default(), start.next().unwrap_or_default());
+    let http_version = |word: &str| matches!(word, "HTTP/1.0" | "HTTP/1.1");
     match message {
         Message::Request if first != "POST" || !is_wallet_path(second) => return Err(Bad::Other),
-        Message::Response if !first.starts_with("HTTP/1.") => return Err(Bad::Form),
+        Message::Request if !start.next().is_some_and(http_version) || start.next().is_some() => return Err(Bad::Form),
+        Message::Response if !http_version(first) => return Err(Bad::Form),
         Message::Response if second == "429" => return Err(Bad::RateLimited(retry_after(head))),
         Message::Response if second == "503" => return Err(Bad::Busy(retry_after(head))),
         Message::Response if second != "200" => return Err(Bad::Other),
@@ -313,6 +316,20 @@ mod tests {
         let to_the_end = b"HTTP/1.0 200 OK\r\n\r\n{}";
         assert_eq!(answer_body(to_the_end, 100), Ok("{}".to_string()));
         Ok(())
+    }
+
+    #[test]
+    fn both_directions_require_http_version_and_unsigned_length() {
+        for start in ["POST /v2/foreign", "POST /v2/foreign HTTP/1.1 extra", "POST /v2/foreign unknown"] {
+            let wire = format!("{start}\r\nContent-Length: 2\r\n\r\n{{}}");
+            assert_eq!(request_body(wire.as_bytes(), 2), Err(Bad::Form));
+        }
+        assert_eq!(answer_body(b"HTTP/1.invalid 200 OK\r\nContent-Length: 2\r\n\r\n{}", 2), Err(Bad::Form));
+        for (side, start) in [(Message::Request, "POST /v2/foreign HTTP/1.0"), (Message::Response, "HTTP/1.1 200 OK")] {
+            let wire = format!("{start}\r\nContent-Length: +2\r\n\r\n{{}}");
+            assert_eq!(message_body(wire.as_bytes(), 2, side), Err(Bad::Form));
+            assert_eq!(message_body(wire.replace("+2", "2").as_bytes(), 2, side).as_deref(), Ok("{}"));
+        }
     }
 
     #[test]

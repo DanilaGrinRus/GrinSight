@@ -3,82 +3,8 @@ import { Btn, BtnKind, Card, Heading, Muted } from "parts.slint";
 import { Sheet, WalletCheckBox } from "flows.slint";
 import { CopyLink } from "wallet-header.slint";
 
-export enum ConnectionStage { idle, question, running, result, partial, failed, confirm-direct, applying }
-export enum SetupStage { hidden, automatic, sync, running, success, failed, direct-notice, offline }
-
-export global ConnectionCheck {
-    in property <SetupStage> setup-stage;
-    in-out property <bool> setup-help;
-    // Pending profiles have no active route. Keep this selection separate
-    // from sync-over-tor, which is refreshed from the running host.
-    in-out property <bool> setup-chain-tor: !Device.phone;
-    in property <bool> setup-interrupted;
-    in property <string> setup-way;
-    in property <int> relay-answered;
-    in property <int> relay-total;
-    out property <bool> asking: setup-stage == SetupStage.automatic || setup-stage == SetupStage.sync;
-    out property <bool> has-card: setup-stage != SetupStage.hidden && !asking;
-    callback automatic(bool);
-    callback sync-during-check(bool);
-    callback work-offline();
-    callback dismiss-notice();
-    callback details();
-    in property <bool> available;
-    in property <bool> managed;
-    in-out property <bool> open;
-    in-out property <bool> return-after-bridges;
-    in property <bool> blocked;
-    in property <bool> busy;
-    in property <bool> direct-active;
-    in property <bool> pending;
-    in property <bool> migrated-without-tor;
-    in property <bool> no-ask;
-    in property <ConnectionStage> stage;
-    in property <string> error;
-    in property <string> attempt;
-    in property <string> elapsed;
-    in property <string> result;
-    in property <string> status;
-    in property <string> offer;
-    in property <float> progress;
-    in property <bool> skipping;
-    callback begin();
-    callback choose(bool, bool);
-    callback skip();
-    callback stop();
-    callback open-bridges();
-    callback ask-direct();
-    callback confirm-direct();
-    callback return-tor();
-    callback not-now();
-    callback remember-direct(bool);
-    // the Grin chain through Tor too; otherwise only payments and messages
-    in-out property <bool> sync-over-tor;
-    in property <bool> uses-tor;
-    callback set-sync-over-tor(bool);
-    in property <int> route-profile;
-    callback set-route-profile(int);
-    in property <bool> nostr-direct;
-    callback set-nostr-direct(bool);
-    in-out property <bool> allow-bridge-download;
-    // 0.5.3: the ways to check; all unless the owner takes some away
-    in-out property <bool> try-direct: true;
-    in-out property <bool> try-obfs4: true;
-    in-out property <bool> try-snowflake: true;
-    in-out property <bool> try-webtunnel: true;
-    out property <bool> try-all: try-direct && try-obfs4 && try-snowflake && try-webtunnel;
-    out property <bool> try-any: try-direct || try-obfs4 || try-snowflake || try-webtunnel;
-    // 0.5.3B: WebTunnel bridges asked for at once from the network center,
-    // and what the last asking gave
-    in property <string> webtunnel-note;
-    in property <bool> webtunnel-busy;
-    callback fetch-webtunnel();
-    in property <bool> has-webtunnel;
-    callback saved-webtunnel(string) -> string;
-    // 0.5.3B: the network center is open, and a window opened from it leads back
-    in-out property <bool> center-open;
-    in-out property <bool> back-to-center;
-}
+import { ConnectionCheck, ConnectionStage, SetupStage } from "connection-state.slint";
+export { ConnectionCheck, ConnectionStage, SetupStage }
 
 // 0.5.3: which ways to reach Tor are checked: «Check all», or ticks
 export component WaysToCheck inherits VerticalLayout {
@@ -153,7 +79,7 @@ export component LoginConnectionQuestion inherits VerticalLayout {
             : @tr("Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes.");
         color: Theme.warn; wrap: word-wrap;
     }
-    if ConnectionCheck.error != "": Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
+    if ConnectionCheck.failed(""): Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
     if root.first: WaysToCheck {}
     if root.first: HorizontalLayout {
         spacing: 8px;
@@ -214,6 +140,21 @@ export component ConnectionSetupCard inherits Card {
         if ConnectionCheck.setup-stage == SetupStage.failed && !ConnectionCheck.setup-interrupted: Heading {
             text: ConnectionCheck.result != "" ? ConnectionCheck.result : @tr("The Tor connection check failed."); wrap: word-wrap;
         }
+        if ConnectionCheck.can-resume-direct-sync: VerticalLayout {
+            spacing: 6px;
+            Muted { text: @tr("Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."); wrap: word-wrap; }
+            Btn {
+                kind: primary;
+                enabled: !ConnectionCheck.busy && ConnectionCheck.try-any;
+                text: @tr("Sync directly and check Tor");
+                clicked => { ConnectionCheck.resume-direct-sync(); }
+            }
+        }
+        if ConnectionCheck.setup-stage == SetupStage.failed: Btn {
+            enabled: !ConnectionCheck.busy && ConnectionCheck.try-any;
+            text: ConnectionCheck.can-resume-direct-sync ? @tr("Check Tor first") : @tr("Check again");
+            clicked => { ConnectionCheck.begin(); }
+        }
         if ConnectionCheck.setup-stage == SetupStage.failed: FreshBridge {}
         if ConnectionCheck.setup-stage == SetupStage.failed: Muted {
             text: @tr("Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."); wrap: word-wrap;
@@ -230,11 +171,15 @@ export component ConnectionSetupCard inherits Card {
         if ConnectionCheck.setup-stage == SetupStage.direct-notice: Btn {
             size: S; text: @tr("Got it"); clicked => { ConnectionCheck.dismiss-notice(); }
         }
-        if ConnectionCheck.setup-stage == SetupStage.offline: Muted { text: @tr("No connection"); wrap: word-wrap; }
-        if ConnectionCheck.setup-stage == SetupStage.offline: Btn {
-            size: S; text: @tr("Try again"); clicked => { ConnectionCheck.begin(); }
+        if ConnectionCheck.setup-stage == SetupStage.offline && !ConnectionCheck.can-resume-direct-sync: Muted {
+            text: @tr("No connection"); wrap: word-wrap;
         }
-        if ConnectionCheck.error != "": Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
+        if ConnectionCheck.setup-stage == SetupStage.offline: Btn {
+            size: S; enabled: !ConnectionCheck.busy && ConnectionCheck.try-any;
+            text: ConnectionCheck.can-resume-direct-sync ? @tr("Check Tor first") : @tr("Try again");
+            clicked => { ConnectionCheck.begin(); }
+        }
+        if ConnectionCheck.failed(""): Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
     }
 }
 
@@ -267,7 +212,7 @@ export component ConnectionCheckSheet inherits Sheet {
         else { ConnectionCheck.stop(); }
     }
 
-    if ConnectionCheck.error != "": Text {
+    if ConnectionCheck.failed(""): Text {
         text: ConnectionCheck.error;
         color: Theme.warn;
         wrap: word-wrap;

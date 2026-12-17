@@ -39,6 +39,7 @@ const MAX_EVENTS: usize = 16;
 const MAX_REQUEST: usize = 96 * 1024;
 /// Failed sends remembered for showing, in memory only.
 const MAX_FAILED: usize = 64;
+const OUTCOME_UNKNOWN: &str = "Tor gave no outcome; whether the wallet at this address got the payment is not known";
 
 /// Starts the Tor process for the address key it is given: the secret
 /// half, which is the only secret that leaves the payment core for it,
@@ -47,7 +48,7 @@ pub type OnionFactory = Box<dyn FnMut(&zeroize::Zeroizing<[u8; 32]>, &[u8; 32]) 
 
 enum Sending {
     /// Posted, no outcome yet.
-    Posted(Instant),
+    Posted { at: Instant, ticket: [u8; 16] },
     /// It did not get through; the words say why. The payment itself is
     /// as it was: prepared, the money reserved.
     Failed(String),
@@ -87,6 +88,19 @@ impl Default for Side {
             min_amount: ONION_MIN_AMOUNT,
             hold: ONION_HOLD,
             post_within: ONION_POST_WITHIN,
+        }
+    }
+}
+
+impl Side {
+    /// The old Tor process cannot report the outcome once its port is gone.
+    /// Leave the reserve untouched and let the owner retry the same operation.
+    fn disconnect(&mut self) {
+        self.asks.clear();
+        for sending in self.sends.values_mut() {
+            if matches!(sending, Sending::Posted { .. }) {
+                *sending = Sending::Failed(OUTCOME_UNKNOWN.into());
+            }
         }
     }
 }
@@ -144,8 +158,8 @@ fn posted_slate(body: &str) -> Result<Vec<u8>, String> {
 }
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
-    /// The wallet has durably cancelled this operation. Ignore any late
-    /// answer on the already posted Tor request.
+    /// The wallet has cancelled this operation or accepted a reply by hand.
+    /// Ignore any late answer on the already posted Tor request.
     pub(crate) fn forget_onion_send(&mut self, op: &[u8; 16]) {
         self.onion.sends.remove(op);
     }
@@ -154,7 +168,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if let Some(port) = &mut self.onion.port {
             port.suspend_network();
         }
-        self.onion.asks.clear();
+        self.onion.disconnect();
     }
 
     pub(crate) fn resume_onion_network(&mut self) {
@@ -167,7 +181,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// themselves and for tests.
     pub fn set_onion(&mut self, port: Box<dyn Onion>) {
         self.onion.port = Some(port);
-        self.onion.asks.clear();
+        self.onion.disconnect();
         self.onion.error = None;
     }
 
@@ -176,7 +190,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub fn set_onion_factory(&mut self, factory: OnionFactory) {
         self.onion.factory = Some(factory);
         self.onion.port = None;
-        self.onion.asks.clear();
+        self.onion.disconnect();
         self.onion.error = None;
         let Some(factory) = self.onion.factory.as_mut() else {
             return;
@@ -225,7 +239,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .sends
             .iter()
             .map(|(op, sending)| match sending {
-                Sending::Posted(_) => json!({ "op": hex(op), "state": "posted" }),
+                Sending::Posted { .. } => json!({ "op": hex(op), "state": "posted" }),
                 Sending::Failed(why) => json!({ "op": hex(op), "state": "failed", "reason": why }),
             })
             .collect();
@@ -272,21 +286,25 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if self.core.send_held(op).is_some() {
             return Err(CoreError::Refused("a reply is already here").into());
         }
-        if matches!(self.onion.sends.get(op), Some(Sending::Posted(_))) {
+        if matches!(self.onion.sends.get(op), Some(Sending::Posted { .. })) {
             // the same request again: nothing is posted twice
             return Ok(json!({ "op": hex(op), "state": "posted" }));
         }
         let s1 = self.core.prepared_s1(op)?;
         let slate: Value = serde_json::from_slice(&s1).map_err(|_| CoreError::Build)?;
         let body = json!({"jsonrpc": "2.0", "id": 1, "method": "receive_tx", "params": [slate, null, null]}).to_string();
-        let taken = self.onion.port.as_mut().is_some_and(|port| port.post(op, &to, &body));
+        // The operation survives a timeout. The individual attempt does not:
+        // a delayed refusal from it must never settle the next request.
+        let mut ticket = [0; 16];
+        getrandom::getrandom(&mut ticket).map_err(|_| CoreError::Rng)?;
+        let taken = self.onion.port.as_mut().is_some_and(|port| port.post(&ticket, &to, &body));
         if !taken {
             return Err(CoreError::Refused("Tor is not ready yet").into());
         }
         if self.onion.sends.len() >= MAX_FAILED {
-            self.onion.sends.retain(|_, sending| matches!(sending, Sending::Posted(_)));
+            self.onion.sends.retain(|_, sending| matches!(sending, Sending::Posted { .. }));
         }
-        self.onion.sends.insert(*op, Sending::Posted(Instant::now()));
+        self.onion.sends.insert(*op, Sending::Posted { at: Instant::now(), ticket });
         Ok(json!({ "op": hex(op), "state": "posted" }))
     }
 
@@ -303,7 +321,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             };
             match event {
                 Event::Posted { ticket, result } => {
-                    if let Some(note) = self.onion_posted(&ticket, result)? {
+                    let op = self.onion.sends.iter().find_map(|(op, sending)| match sending {
+                        Sending::Posted { ticket: current, .. } if *current == ticket => Some(*op),
+                        _ => None,
+                    });
+                    let Some(op) = op else { continue };
+                    if let Some(note) = self.onion_posted(&op, result)? {
                         events.push(note);
                     }
                 }
@@ -330,8 +353,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // a post whose outcome never came
         let within = self.onion.post_within;
         for (op, sending) in self.onion.sends.iter_mut() {
-            if matches!(sending, Sending::Posted(at) if at.elapsed() >= within) {
-                *sending = Sending::Failed("Tor gave no outcome; whether the wallet at this address got the payment is not known".to_string());
+            if matches!(sending, Sending::Posted { at, .. } if at.elapsed() >= within) {
+                *sending = Sending::Failed(OUTCOME_UNKNOWN.into());
                 events.push(json!({ "kind": "tor_failed", "op": hex(op) }));
             }
         }
@@ -341,8 +364,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// The outcome of a post: the reply is held for the user (K152), or
     /// the words of the failure are kept for showing.
     fn onion_posted(&mut self, op: &[u8; 16], result: Result<String, String>) -> Result<Option<Value>, Fail> {
-        if !matches!(self.onion.sends.get(op), Some(Sending::Posted(_))) {
-            // an outcome nobody waits for
+        if self.core.send_held(op).is_some() || self.core.send_status(op) != Some(fly_paycore_wallet::SendStatus::Prepared) {
+            // The owner may have imported and signed a manual reply meanwhile.
+            self.onion.sends.remove(op);
             return Ok(None);
         }
         let held = match result.and_then(|body| posted_slate(&body)) {

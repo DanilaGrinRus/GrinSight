@@ -47,13 +47,20 @@ export RUSTUP_TOOLCHAIN=$TOOLCHAIN
 # lock files.
 disabled_cfgs=()
 restore_configs() {
+  ((${#disabled_cfgs[@]})) || return 0
   for cfg in "${disabled_cfgs[@]}"; do mv "$cfg.offline-set-missing" "$cfg"; done
 }
 trap restore_configs EXIT
-for cfg in .cargo/config.toml ui/.cargo/config.toml transport/*/.cargo/config.toml; do
+for cfg in .cargo/config.toml ui/.cargo/config.toml transport/*/.cargo/config.toml transport/.cargo/config.toml; do
   [ -f "$cfg" ] || continue
-  dir=$(sed -n 's/^directory *= *"\(.*\)"/\1/p' "$cfg" | head -1)
-  base=$(dirname "$(dirname "$cfg")")
+  # Transport children enable offline mode but inherit their directory.
+  # Inspect all children before moving the shared file.
+  source_cfg=$cfg
+  if [[ "$cfg" == transport/*/.cargo/config.toml ]] && grep -q '^replace-with *= *"nostr-vendored-sources"' "$cfg"; then
+    source_cfg=transport/.cargo/config.toml
+  fi
+  dir=$(sed -n 's/^directory *= *"\(.*\)"/\1/p' "$source_cfg" | head -1)
+  base=$(dirname "$(dirname "$source_cfg")")
   if [ -n "$dir" ] && [ ! -d "$base/$dir" ]; then
     [ ! -e "$cfg.offline-set-missing" ] || { say "leftover backup at $cfg.offline-set-missing"; exit 1; }
     say "no $base/$dir: $cfg set aside for this build"
@@ -63,6 +70,9 @@ for cfg in .cargo/config.toml ui/.cargo/config.toml transport/*/.cargo/config.to
 done
 
 export CARGO_TARGET_DIR="$ROOT/target-macos"
+path_check="$ROOT/tools-release/build-paths.py"
+CARGO_ENCODED_RUSTFLAGS=$(python3 "$path_check" encoded "$CARGO_TARGET_DIR")
+export CARGO_ENCODED_RUSTFLAGS
 build() { local what=$1 dir=$2 t=$3; shift 3; local s=$SECONDS; (cd "$dir" && cargo build --release --locked -q --target "$t" "$@"); say "$what $t built in $((SECONDS - s)) s"; }
 for t in "${targets[@]}"; do
   build host paycore/host "$t" --bin fly-paycore-host "${host_flags[@]}"
@@ -91,6 +101,9 @@ universal fly-mailbox "$MACOS/bin/grinsight-mailbox"
 universal fly-board "$MACOS/bin/grinsight-board"
 if [[ "$with_exchange" == 1 ]]; then universal fly-exchange "$MACOS/bin/grinsight-exchange"; fi
 universal fly-onion "$MACOS/bin/grinsight-onion"
+# The symbol tables are not needed to run a program: cut them from our own programs, as
+# build-linux.sh does. The pinned lyrebird is staged after this and stays as it came.
+strip "$MACOS/grinsight" "$MACOS/bin/"*
 bash "$ROOT/tools-release/macos-lyrebird.sh" "$APP" "${archs[@]}"
 
 # the icon, from the app's own picture
@@ -125,9 +138,11 @@ PLIST
 [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist") == "$bundle_version" ]]
 [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") == "$numeric_version" ]]
 cp "$ROOT/dist-files/LICENSE-GPL-3.0.txt" "$APP/Contents/Resources/"
-for font in Inter DejaVu WalletCJK; do
+for font in Onest Inter DejaVu WalletCJK; do
   cp "$ROOT/ui/app/fonts/LICENSE-$font.txt" "$APP/Contents/Resources/"
 done
+
+python3 "$path_check" check "$CARGO_TARGET_DIR" "$MACOS/grinsight" "$MACOS/bin/"*
 
 # ad-hoc signatures (no identity): macOS on Apple silicon runs nothing without one
 for b in "$MACOS/bin/"* "$MACOS/grinsight"; do codesign --force -s - "$b"; done
@@ -150,7 +165,11 @@ for program in "$MACOS/grinsight" "$MACOS/bin/"*; do
   lipo "$program" -verify_arch "${archs[@]}"
   [[ $(lipo -archs "$program" | wc -w) -eq ${#archs[@]} ]] || { say "Unexpected architecture count: $program"; exit 1; }
 done
-DMG="$OUT/GrinSight-$VER-$mac_target.dmg"
+# Without the release tree the host uses the test board, whose key is public:
+# the image says so in its name and never carries the name of a release.
+package_mark=
+[[ -n "${GRINSIGHT_RELEASE_SOURCE_TREE:-}" ]] || package_mark=-testboard
+DMG="$OUT/GrinSight-$VER$package_mark-$mac_target.dmg"
 mkdir "$OUT/image"
 ditto "$APP" "$OUT/image/GrinSight.app"
 hdiutil create -quiet -volname GrinSight -srcfolder "$OUT/image" -ov -format UDZO "$DMG"

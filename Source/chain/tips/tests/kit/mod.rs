@@ -167,9 +167,7 @@ pub fn serve_after(wait: Duration, cert: &str, then: Then) -> TestResult<Server>
 }
 
 pub fn local(port: u16) -> TestResult<Source> {
-    let mut source = Source::own(&format!("https://localhost:{port}")).checked()?;
-    source.group = "Test".to_string();
-    Ok(source)
+    Ok(Source::own(&format!("https://localhost:{port}")).checked()?)
 }
 
 
@@ -200,4 +198,12 @@ pub fn gone() -> TestResult<u16> {
         }
     });
     Ok(port)
+}
+
+// These fixture operators intentionally all listen on the loopback interface.
+pub fn fixture_asker() -> TestResult<fly_chain_tips::Asker> {
+    Ok(asker()?.with_connector(|source, within| {
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], source.port));
+        std::net::TcpStream::connect_timeout(&addr, within).map(|s| (s, addr))
+    }))
 }

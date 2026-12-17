@@ -9,7 +9,7 @@ use crate::connection::{Route, Way};
 use crate::transport::Phase;
 use fly_paycore_bridge::chain_pipe::{Config, PipeChain, Starting};
 use fly_paycore_bridge::chain_port::{bootstrap, kernel, ChainFeed, Level, OldOutputs, Posted, Status, Step, Tip, Unknown};
-use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, PaymentBasis, SigningWait};
+use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, Kept, PaymentBasis, SigningWait};
 use fly_paycore_wallet::{Broadcast, ChainState};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -21,6 +21,8 @@ use std::time::{Duration, Instant};
 const START_TIMEOUT_SECS: u32 = 180;
 /// Longest wait for the answer to one call.
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+/// Release the temporary reader if the window running the Tor check disappears.
+const TEMPORARY_SYNC_LEASE: Duration = Duration::from_secs(120);
 /// Confirmations asked for while the chain layer cannot name its own number.
 const DEFAULT_K_CONF: u64 = 10;
 
@@ -57,8 +59,12 @@ pub struct ChainProgram {
 pub struct TorSet {
     /// Set: Tor is off.
     off: std::sync::atomic::AtomicBool,
-    /// Grows with every change of the bridges the host is told of.
+    /// Grows with every change of the bridges the host is told of. The Tor
+    /// of the address is started anew when it has moved.
     turn: std::sync::atomic::AtomicU64,
+    /// 0.5.4A: the same for the Nostr helpers, whose route can change
+    /// without the bridges and stay when the address's Tor does not.
+    nostr_turn: std::sync::atomic::AtomicU64,
     /// Service and chain restarts differ when a temporary feed is promoted.
     chain_turn: std::sync::atomic::AtomicU64,
     /// Native applications use an explicit route independently of old switches.
@@ -122,20 +128,27 @@ impl TorSet {
     }
 
     pub(crate) fn replace_route(&self, route: Route) {
-        self.install_route(route, false);
+        self.install_route(route, Kept::default());
     }
 
-    pub(crate) fn install_route(&self, route: Route, keep_chain: bool) {
+    /// 0.5.4A: a helper named in `kept` was started with settings this
+    /// route does not change: its turn stays, and it is not started anew.
+    pub(crate) fn install_route(&self, route: Route, kept: Kept) {
         let mut current = self.route.lock().unwrap_or_else(|error| error.into_inner());
         let refresh = current.as_ref().is_some_and(|saved| route.refreshes_check_of(saved));
         *current = Some(route);
         if !refresh {
-            if !keep_chain {
+            if !kept.chain {
                 self.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             }
-            self.up.store(false, std::sync::atomic::Ordering::SeqCst);
             *self.temporary_sync.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if !kept.onion {
+                self.up.store(false, std::sync::atomic::Ordering::SeqCst);
+                self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            if !kept.nostr {
+                self.nostr_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
         }
     }
 
@@ -143,16 +156,33 @@ impl TorSet {
         self.temporary_sync.lock().ok().and_then(|end| *end).is_some_and(|end| end > std::time::Instant::now())
     }
 
-    pub(crate) fn set_temporary_sync(&self, allow: bool) {
+    /// Return whether a lease was installed or removed, including a stale
+    /// deadline whose chain worker may still be running.
+    pub(crate) fn set_temporary_sync(&self, allow: bool) -> bool {
         let allow = allow && self.way() == Some(Way::Pending);
         // The UI can disappear while Android keeps the service alive.
         let mut end = self.temporary_sync.lock().unwrap_or_else(|e| e.into_inner());
         let was_allowed = end.is_some();
-        *end = allow.then(|| std::time::Instant::now() + std::time::Duration::from_secs(120));
+        *end = allow.then(|| Instant::now() + TEMPORARY_SYNC_LEASE);
         if was_allowed != allow {
             self.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.nostr_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
+        was_allowed != allow
+    }
+
+    /// Only an explicit heartbeat from the running check may extend a live
+    /// lease. A status poll, a late heartbeat or a new window cannot grant it.
+    /// Keep the same lock order as install_route and leave both worker turns alone.
+    pub(crate) fn renew_temporary_sync(&self) -> bool {
+        let Ok(route) = self.route.lock() else { return false };
+        if !route.as_ref().is_some_and(|r| r.way == Way::Pending) { return false; }
+        let Ok(mut end) = self.temporary_sync.lock() else { return false };
+        let now = Instant::now();
+        if !end.is_some_and(|deadline| deadline > now) { return false; }
+        *end = Some(now + TEMPORARY_SYNC_LEASE);
+        true
     }
 
     fn payments_allowed(&self) -> bool {
@@ -199,12 +229,19 @@ pub fn bridges_turn(switch: &TorSwitch) -> u64 {
     switch.turn.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+/// 0.5.4A: which change of the Nostr route is the latest. It moves with
+/// the bridges and with every setting a Nostr helper is started with.
+pub(crate) fn nostr_turn(switch: &TorSwitch) -> u64 {
+    switch.nostr_turn.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// K201: the owner changed the bridges. Every process that uses Tor is
 /// let go and started anew, with the lines as they are now.
 pub fn bridges_changed(switch: &TorSwitch) {
     switch.up.store(false, std::sync::atomic::Ordering::SeqCst);
     switch.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     switch.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    switch.nostr_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 
 /// The chain program together with what the open profile adds.
@@ -497,6 +534,20 @@ impl Drop for HostChain {
     }
 }
 
+/// The peer panel also accepts edits and replacement requests. During a Tor
+/// check only forward the two known report formats, including the wallet
+/// cursor supplied by the bridge. Future control fields must opt in.
+fn temporary_sync_report(request: &str) -> bool {
+    use serde_json::Value;
+    let Ok(Value::Object(fields)) = serde_json::from_str(request) else { return false };
+    match fields.get("action").and_then(Value::as_str) {
+        Some("status") => fields.keys().all(|k| matches!(k.as_str(), "action" | "wallet_ready_at" | "peer_addresses")),
+        Some("peers") => fields.get("replace") == Some(&Value::Bool(false))
+            && fields.keys().all(|k| matches!(k.as_str(), "action" | "replace" | "reveal" | "min_kib" | "max_ms")),
+        _ => false,
+    }
+}
+
 impl ChainFeed for HostChain {
     fn suspend_network(&mut self) {
         self.down("the network connection is changing".into());
@@ -583,9 +634,28 @@ impl ChainFeed for HostChain {
         }
     }
     fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
-        if !self.launcher.tor_off.payments_allowed() && request != r#"{"action":"old_search_committed"}"# {
+        if serde_json::from_str::<serde_json::Value>(request)
+            .is_ok_and(|v| v.get("action").and_then(serde_json::Value::as_str) == Some("tx_observation"))
+        {
+            // This optional report must never start or reconnect a worker,
+            // apply a Tor change or consult a worker from the previous route.
+            let route = &self.launcher.tor_off;
+            if route.payments_allowed() && route.chain_turn() == self.turn
+                && (route.way().is_some() || tor_is_off(route) == self.told_off)
+            {
+                if let Stage::Ready(chain) = &mut self.stage {
+                    return chain.checkpoint_control(request);
+                }
+            }
             return Err(NO_CHAIN_NOW.into());
         }
+        if !self.launcher.tor_off.payments_allowed()
+            && request != r#"{"action":"old_search_committed"}"#
+            && !temporary_sync_report(request)
+        {
+            return Err(NO_CHAIN_NOW.into());
+        }
+        // live() rechecks the temporary deadline and drops an expired reader.
         self.live().ok_or_else(|| NO_CHAIN_NOW.to_string())?.checkpoint_control(request)
     }
     fn schedule_genesis(&mut self) -> Result<(), String> {
@@ -720,9 +790,17 @@ fn payment_state(status: &Status) -> ChainState {
 }
 
 impl ChainView for Link {
+    fn draft_allowed(&self) -> bool {
+        // A missing quorum can delay signing while a checked local wallet
+        // still prepares a manual draft. No such allowance for unverified history.
+        self.now().is_some_and(|status| !status.provisional
+            && matches!(status.level, Level::AtTip | Level::Behind))
+    }
     fn unattended_receive_allowed(&self) -> bool {
         if !self.payments_allowed() { return false; }
-        match self.now().map(|s| s.level) {
+        let status = self.now();
+        if status.as_ref().is_some_and(|s| s.provisional) { return false; }
+        match status.map(|s| s.level) {
             Some(Level::WaypointConflict) => return false,
             Some(Level::AtTip | Level::Behind) => return true,
             Some(Level::Unknown) | None => {}
@@ -821,6 +899,9 @@ mod tests {
 
     struct Fixed;
     impl ChainFeed for Fixed {
+        fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
+            Ok(request.to_string())
+        }
         fn status(&mut self) -> Option<Status> {
             Some(Status { level: Level::Behind, tip: None, selected: None, confirmed_time: None, k_conf: 12, rangeproofs_authenticated: false, provisional: true })
         }
@@ -889,6 +970,36 @@ mod tests {
         Ok(false)
     }
 
+    /// 0.5.4A: a route change moves the turn of the helpers it names and
+    /// of no other; the same route again moves none. A check refresh moves
+    /// none whatever is named, and a replaced route moves them all.
+    #[test]
+    fn a_route_change_turns_only_the_helpers_it_names() -> TestResult {
+        let all = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+        let turns = |gate: &TorSwitch| (gate.chain_turn(), bridges_turn(gate), nostr_turn(gate), gate.tor_up());
+        let gate = TorSet::managed(Route::direct(1, 10, false).checked()?);
+        gate.set_tor_up(true);
+        let (chain, onion, nostr, _) = turns(&gate);
+        gate.install_route(Route::direct(2, 20, false).checked()?, all);
+        assert_eq!(turns(&gate), (chain, onion, nostr, true), "a repeated setting restarts a helper");
+        gate.install_route(Route::direct(3, 30, false).checked()?, Kept { nostr: false, ..all });
+        assert_eq!(turns(&gate), (chain, onion, nostr.wrapping_add(1), true), "only the Nostr helpers");
+        gate.install_route(Route::direct(4, 40, false).checked()?, Kept { onion: false, ..all });
+        assert_eq!(turns(&gate), (chain, onion.wrapping_add(1), nostr.wrapping_add(1), false), "only the Tor of the address");
+        gate.set_tor_up(true);
+        gate.install_route(Route::direct(5, 50, false).checked()?, Kept { chain: false, ..all });
+        assert_eq!(turns(&gate), (chain.wrapping_add(1), onion.wrapping_add(1), nostr.wrapping_add(1), true), "only the chain");
+        for other in [Kept { board: false, ..all }, Kept { exchange: false, ..all }, Kept { glaux: false, ..all }] {
+            gate.install_route(Route::direct(6, 60, false).checked()?, other);
+            assert_eq!(turns(&gate), (chain.wrapping_add(1), onion.wrapping_add(1), nostr.wrapping_add(1), true), "{other:?}");
+        }
+        gate.replace_route(Route::pending(7));
+        assert_eq!(turns(&gate), (chain.wrapping_add(2), onion.wrapping_add(2), nostr.wrapping_add(2), false), "no route: all of them");
+        bridges_changed(&gate);
+        assert_eq!(turns(&gate), (chain.wrapping_add(3), onion.wrapping_add(3), nostr.wrapping_add(3), false));
+        Ok(())
+    }
+
     #[test]
     fn only_matching_chain_settings_can_keep_the_worker() -> TestResult {
         let gate = TorSet::managed(Route::pending(0));
@@ -909,6 +1020,105 @@ mod tests {
         let mut changed = mixed;
         changed.bridges = "different bridge".into();
         assert!(!gate.keeps_chain(&changed));
+        Ok(())
+    }
+
+    #[test]
+    fn temporary_sync_heartbeat_never_grants_or_restarts_a_reader() -> TestResult {
+        let gate = TorSet::managed(Route::pending_answered(3));
+        assert!(!gate.renew_temporary_sync());
+        gate.set_temporary_sync(true);
+        let turns = (gate.chain_turn(), bridges_turn(&gate));
+        let prior = Instant::now() + Duration::from_secs(30);
+        *gate.temporary_sync.lock().checked()? = Some(prior);
+        assert!(gate.temporary_sync());
+        assert_eq!(*gate.temporary_sync.lock().checked()?, Some(prior));
+        assert!(gate.renew_temporary_sync());
+        assert!((*gate.temporary_sync.lock().checked()?).is_some_and(|end| end > prior));
+        assert_eq!((gate.chain_turn(), bridges_turn(&gate)), turns);
+        assert!(gate.sync_allowed());
+        assert!(!gate.payments_allowed() && !gate.onion_allowed());
+        *gate.temporary_sync.lock().checked()? = Some(Instant::now());
+        assert!(!gate.renew_temporary_sync());
+        assert!(!gate.sync_allowed());
+        gate.set_temporary_sync(false);
+        assert!(!gate.renew_temporary_sync());
+        gate.replace_route(Route::tor(Way::Tor, String::new(), 4, None).checked()?);
+        assert!(!gate.renew_temporary_sync());
+        Ok(())
+    }
+
+    #[test]
+    fn tx_observation_never_restarts_a_worker_or_changes_routes() -> TestResult {
+        let root = tempfile::tempdir().checked()?;
+        let mut launcher = inside(3);
+        launcher.inside = Some(|config, timeout| serve_inside(config, timeout, |_| Ok(Fixed), || {}));
+        launcher.data_dir = root.path().to_string_lossy().to_string();
+        launcher.retry = Duration::ZERO;
+        let report = SharedChainReport::default();
+        let mut link = Link::start(launcher, report.clone());
+        let request = serde_json::json!({"action":"tx_observation","kernel":"09".repeat(33)}).to_string();
+        assert!(until(|| Ok(link.status().is_some()))?);
+        assert_eq!(link.checkpoint_control(&request), Ok(request.clone()));
+        let starts = report.lock().checked()?.starts;
+        let mut worker = link.0.borrow_mut();
+        let turn = worker.turn;
+        worker.turn = turn.wrapping_add(1);
+        assert_eq!(worker.checkpoint_control(&request), Err(NO_CHAIN_NOW.into()));
+        worker.turn = turn;
+        worker.stage = Stage::Down(Instant::now());
+        assert_eq!(worker.checkpoint_control(&request), Err(NO_CHAIN_NOW.into()));
+        assert_eq!(report.lock().checked()?.starts, starts);
+        Ok(())
+    }
+
+    #[test]
+    fn temporary_sync_allows_reports_but_not_peer_or_checkpoint_changes() -> TestResult {
+        fn fixed(config: &Config, timeout: Duration) -> Result<Starting, String> {
+            serve_inside(config, timeout, |_| Ok(Fixed), || {})
+        }
+        let root = tempfile::tempdir().checked()?;
+        let route = TorSet::managed(Route::pending_answered(0));
+        let mut launcher = inside(3);
+        launcher.inside = Some(fixed);
+        launcher.data_dir = root.path().to_string_lossy().to_string();
+        launcher.tor_off = route.clone();
+        let mut link = Link::start(launcher, SharedChainReport::default());
+        let reports = [
+            r#"{"action":"status","wallet_ready_at":null}"#,
+            r#"{"action":"status","wallet_ready_at":[3,[]],"peer_addresses":true}"#,
+            r#"{"action":"peers","replace":false,"reveal":true,"min_kib":32,"max_ms":350}"#,
+        ];
+        for report in reports {
+            assert_eq!(link.checkpoint_control(report), Err(NO_CHAIN_NOW.into()));
+        }
+        route.set_temporary_sync(true);
+        assert!(until(|| Ok(link.status().is_some()))?);
+        let deadline = *route.temporary_sync.lock().checked()?;
+        for report in reports {
+            assert_eq!(link.checkpoint_control(report), Ok(report.to_string()));
+        }
+        for denied in [
+            r#"{"action":"tx_observation","kernel":"09"}"#,
+            r#"{"action":"peers","replace":true,"min_kib":32,"max_ms":350}"#,
+            r#"{"action":"peers","replace":false,"onions":""}"#,
+            r#"{"action":"peers","replace":false,"onions":null}"#,
+            r#"{"action":"peers","replace":"false"}"#,
+            r#"{"action":"peers"}"#,
+            r#"{"action":"status","replace":true}"#,
+            r#"{"action":"export"}"#,
+            r#"{"action":"retry_genesis_transfer"}"#,
+            r#"{"action":"apply"}"#,
+            r#"{"action":"old_search_committed","extra":true}"#,
+            "invalid",
+        ] {
+            assert_eq!(link.checkpoint_control(denied), Err(NO_CHAIN_NOW.into()), "{denied}");
+        }
+        assert_eq!(*route.temporary_sync.lock().checked()?, deadline);
+        *route.temporary_sync.lock().checked()? = Some(Instant::now());
+        for report in reports {
+            assert_eq!(link.checkpoint_control(report), Err(NO_CHAIN_NOW.into()));
+        }
         Ok(())
     }
 

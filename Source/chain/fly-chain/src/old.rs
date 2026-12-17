@@ -28,6 +28,9 @@
 //! asked for is only where something can be found; which stretches those
 //! are follows from the public state, not from the wallet.
 mod cache;
+#[cfg(test)]
+#[path = "../../../paycore/wallet/tests/support/v1_archive.rs"]
+mod v1_archive;
 use crate::schedule::Schedule;
 use fly_chain_headers::hash_bytes;
 use fly_chain_state::advance::Live;
@@ -114,6 +117,38 @@ struct At {
 impl At {
     fn needs(&self, piece: u64) -> bool {
         usize::try_from(piece).ok().and_then(|i| self.needed.get(i)).copied().unwrap_or(true)
+    }
+
+    /// A checked segment and a valid frame do not in themselves prove the
+    /// join was complete. Each answer must enumerate exactly the live
+    /// leaves inside this piece of the archive. Later spends are absent
+    /// from the current bitmap, later creations are beyond the upper bound.
+    fn covers(&self, piece: u64, live: &Live, outputs: &[OutputFact]) -> bool {
+        let capacity = 1u64 << SEGMENT_HEIGHT;
+        let first = piece.saturating_mul(capacity);
+        let end = first.saturating_add(capacity).min(self.header.output_mmr_count());
+        let (Ok(first), Ok(end)) = (u32::try_from(first), u32::try_from(end)) else {
+            return false;
+        };
+        if first >= end || u64::try_from(outputs.len()).ok() != Some(live.bitmap().range_cardinality(first..end)) {
+            return false;
+        }
+        let mut previous = None;
+        for output in outputs {
+            let Some(index) = pmmr::pmmr_leaf_to_insertion_index(output.pos).and_then(|i| u32::try_from(i).ok()) else {
+                return false;
+            };
+            if !(first..end).contains(&index) || previous.is_some_and(|p| p >= index)
+                || !self.bitmap.contains(index) || !live.bitmap().contains(index)
+                || !live.unspent(&output.commit).is_some_and(|u| {
+                    u.pos == output.pos && (u.features == grin_core::core::OutputFeatures::Coinbase) == output.coinbase
+                })
+            {
+                return false;
+            }
+            previous = Some(index);
+        }
+        true
     }
 }
 
@@ -364,6 +399,10 @@ impl Old {
             .collect()
     }
 
+    pub(crate) fn renew_deadlines(&mut self, now: Instant) {
+        self.schedule.restart_waits(now);
+    }
+
     /// Give up on requests that have waited too long. Returns the peers
     /// that have left too many unanswered.
     pub fn expire(&mut self, now: Instant) -> Vec<SocketAddr> {
@@ -434,20 +473,26 @@ impl Old {
         // 0.5.2: the unspent outputs in MMR order, worked out once for each
         // block applied rather than once for each segment that comes
         let unspent = self.sorted_unspent(live).between(first, last);
+        if !proofs.iter().zip(proofs.iter().skip(1)).all(|(a, b)| a.0 < b.0) {
+            return Came::Invalid;
+        }
         let mut proofs = proofs.into_iter().peekable();
         let mut outputs = Vec::new();
         for (pos, commit, coinbase) in unspent {
             while proofs.next_if(|(proof_pos, _)| *proof_pos < pos).is_some() {}
-            if let Some((_, proof)) = proofs.next_if(|(proof_pos, _)| *proof_pos == pos) {
-                outputs.push(Kept {
-                    pos,
-                    commit,
-                    coinbase,
-                    proof: proof.proof.get(..proof.plen).map(<[u8]>::to_vec).unwrap_or_default(),
-                });
+            // [first, last] was cut at the archive header. Even its last
+            // partial piece cannot contain a younger output.
+            let Some((_, proof)) = proofs.next_if(|(proof_pos, _)| *proof_pos == pos) else {
+                self.unspent = None;
+                return Came::Invalid;
+            };
+            if proof.plen != grin_util::secp::constants::SINGLE_BULLET_PROOF_SIZE {
+                return Came::Invalid;
             }
-            // an unspent output without a proof here is younger than the
-            // archive header: the wallet has it from its block
+            let Some(bytes) = proof.proof.get(..proof.plen) else {
+                return Came::Invalid;
+            };
+            outputs.push(Kept { pos, commit, coinbase, proof: bytes.to_vec() });
         }
         let first_piece = if id.height == 12 { id.idx.saturating_mul(2) } else { id.idx };
         let count = if id.height == 12 { 2 } else { 1 };
@@ -556,7 +601,19 @@ impl Old {
             pieces,
         };
         // a piece that is not an answer in the terms of the port is not handed over
-        old.answers(piece).then_some(old).ok_or(Unknown)
+        if !old.answers(piece) || !self.at.as_ref().is_some_and(|at| at.covers(piece, live, &old.outputs)) {
+            // A stale partial piece or an incorrect empty hint must not
+            // make recovery finish, nor prevent retrying this same piece.
+            self.held.remove(&piece);
+            self.unspent = None;
+            if let (Some(at), Ok(index)) = (&mut self.at, usize::try_from(piece)) {
+                if let Some(needed) = at.needed.get_mut(index) {
+                    *needed = true;
+                }
+            }
+            return Err(Unknown);
+        }
+        Ok(old)
     }
 
     /// Piece `piece` without range proofs: everything in its stretch that
@@ -593,7 +650,11 @@ impl Old {
             next: piece.checked_add(1).filter(|next| *next < pieces),
             pieces,
         };
-        old.answers_since(piece).then_some(old).ok_or(Unknown)
+        if !old.answers_since(piece) || !self.at.as_ref().is_some_and(|at| at.covers(piece, live, &old.outputs)) {
+            self.unspent = None;
+            return Err(Unknown);
+        }
+        Ok(old)
     }
 }
 
@@ -601,6 +662,102 @@ impl Old {
 #[allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
 mod tests {
     use super::*;
+
+    // Three public pre-HF1 outputs with real proofs. Build Grin's PMMR and
+    // bitmap directly, without mining a chain or reading any profile.
+    fn archive_sample() -> (Live, Segment<RangeProof>) {
+        use fly_chain_state::{archive::State, mmr::Builder};
+        use grin_chain::txhashset::BitmapAccumulator;
+        use grin_core::core::{pmmr::ReadablePMMR, OutputFeatures, OutputIdentifier};
+        use grin_core::ser::PMMRIndexHashable;
+        use grin_util::secp::pedersen::Commitment;
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::AutomatedTesting);
+        let mut backend = pmmr::VecBackend::new();
+        let mut mmr = pmmr::PMMR::new(&mut backend);
+        let mut outputs = Builder::new();
+        let mut rangeproofs = Builder::new();
+        let mut unspent = Vec::new();
+        for (pos, coinbase, data) in v1_archive::OUTPUTS {
+            let (commitment, bytes) = data.split_at(33);
+            let commit = Commitment(commitment.try_into().unwrap());
+            let features = if coinbase { OutputFeatures::Coinbase } else { OutputFeatures::Plain };
+            let id = OutputIdentifier::new(features, &commit);
+            let mut proof = RangeProof {
+                proof: [0; grin_util::secp::constants::MAX_PROOF_SIZE],
+                plen: bytes.len(),
+            };
+            proof.proof.get_mut(..proof.plen).unwrap().copy_from_slice(bytes);
+            assert_eq!(outputs.push_leaf(&id).unwrap(), pos);
+            assert_eq!(rangeproofs.push_leaf(&proof).unwrap(), pos);
+            mmr.push(&proof).unwrap();
+            unspent.push((pos, id));
+        }
+        let mut bitmap = BitmapAccumulator::new();
+        bitmap.init(0..3, 3).unwrap();
+        let header = BlockHeader {
+            height: v1_archive::HEIGHT,
+            output_mmr_size: mmr.unpruned_size(),
+            range_proof_root: mmr.root().unwrap(),
+            output_root: (outputs.root(), bitmap.root()).hash_with_index(outputs.size()),
+            ..BlockHeader::default()
+        };
+        let live = Live::new(State {
+            header, bitmap, unspent, outputs, rangeproofs, kernels: Builder::new(),
+        }).unwrap();
+        let id = SegmentIdentifier { height: SEGMENT_HEIGHT, idx: 0 };
+        let segment = Segment::from_pmmr(id, &mmr.readonly_pmmr(), false).unwrap();
+        (live, segment)
+    }
+
+    #[test]
+    fn archive_handoff_requires_every_live_position_before_delivery() {
+        use fly_paycore_chain_pipe::wire;
+        let (live, segment) = archive_sample();
+        let mut old = Old::new();
+        let now = Instant::now();
+        old.serve_at(live.header(), &live);
+        assert_eq!(old.ask(0, None, now, &live), Err(Unknown));
+        assert_eq!(old.accept(segment.clone(), &live), Came::Taken);
+        let complete = old.ask(0, None, now, &live).unwrap();
+        assert!(wire::encode_old(&complete, 0, false).unwrap() == v1_archive::frame());
+
+        // Fault between verification and handoff. The successor remains
+        // valid, but omitting its neighbour cannot give a complete answer.
+        old.held.get_mut(&0).unwrap().outputs.retain(|o| o.pos != 1);
+        assert!(old.ask(0, None, now, &live).is_err(), "missing live position was silently dropped");
+        assert_eq!(old.held(), 0, "drop the incomplete piece so it can be requested again");
+        assert_eq!(old.accept(segment, &live), Came::Taken);
+        assert_eq!(old.ask(0, None, now, &live).unwrap(), complete);
+    }
+
+    #[test]
+    fn archive_handoff_cannot_use_an_empty_hint_over_the_bitmap_and_live_state() {
+        let (live, segment) = archive_sample();
+        let mut old = Old::new();
+        let now = Instant::now();
+        old.serve_at(live.header(), &live);
+        old.at.as_mut().unwrap().needed.fill(false);
+        assert!(old.ask(0, None, now, &live).is_err(), "incomplete lookup advanced the search");
+        let peer = "127.0.0.1:12345".parse().unwrap();
+        assert_eq!(old.plan(now, &[peer]).len(), 1);
+        assert_eq!(old.arrived(peer, live.header().hash(), segment, &live), Came::Taken);
+        assert_eq!(old.ask(0, None, now, &live).unwrap().outputs.len(), 3);
+    }
+
+    #[test]
+    fn archive_handoff_rejects_a_join_hole_before_caching() {
+        let (live, segment) = archive_sample();
+        let mut old = Old::new();
+        old.serve_at(live.header(), &live);
+        // Simulate an index mismatch during the position join. Neighbour
+        // proofs and the header still verify.
+        let mut all = live.unspent_between(0, u64::MAX);
+        all.get_mut(1).unwrap().0 = 2;
+        old.unspent = Some(Unspent { at: live.header().hash(), all });
+        assert_eq!(old.accept(segment.clone(), &live), Came::Invalid);
+        assert_eq!(old.held(), 0);
+        assert_eq!(old.accept(segment, &live), Came::Taken);
+    }
 
     /// Pieces are asked for from the one the wallet wants, a window ahead,
     /// never past the last, and not those already held.

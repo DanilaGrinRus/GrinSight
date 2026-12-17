@@ -34,6 +34,10 @@ pub(super) fn event(event: &slint::android::android_activity::PollEvent<'_>) {
         MainEvent::Destroy => *activity = Activity::default(),
         _ => (),
     });
+    // Release the Activity borrow before invoking any window callback.
+    if matches!(event, MainEvent::Pause | MainEvent::Stop | MainEvent::Destroy) {
+        crate::live::suspend_android_window();
+    }
 }
 
 #[cfg(all(target_os = "android", test))]

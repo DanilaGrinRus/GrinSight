@@ -23,7 +23,6 @@
     clippy::cast_possible_truncation
 )]
 
-pub mod migrate;
 pub mod request;
 mod slates;
 mod state;
@@ -51,8 +50,8 @@ use fly_paycore_store::{
 use grin_keychain::{ExtKeychain, Identifier, Keychain, SwitchCommitmentType, IDENTIFIER_SIZE};
 use grin_util::secp::pedersen::{Commitment, RangeProof};
 use sha2::{Digest, Sha256};
-use state::{DraftRec, Event, FoundOut, SendRec, State};
-use std::collections::BTreeMap;
+use state::{DraftRec, Event, FoundOut, Interrupted, SendRec, State};
+use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
 const SESSION_ENDED: &str = "signing session ended; start a new exchange";
@@ -383,8 +382,14 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     /// Arm frames written by this session whose sole context has not been used.
     deferred_arms: BTreeMap<OpId, Sealed>,
     invoice_contexts: BTreeMap<SlateId, slates::SigningContext>,
-    /// Incoming messages committed during this opening, including messages trimmed from the history.
-    received_in_session: BTreeMap<[u8; 32], u64>,
+    /// Only a completed reopen can distinguish a missing Final from a
+    /// durable one whose guard update failed. Never infer this in-session.
+    reopened_arms: BTreeSet<Interrupted>,
+    /// Local replacements must not expose their intermediate S1/S2 via
+    /// the incoming payment history. Rebuilt from sends on every open.
+    local_returns: BTreeSet<SlateId>,
+    /// Per-contact private counter and retained group arrivals for this opening.
+    received_in_session: BTreeMap<[u8; 32], messages::Arrivals>,
     timing: Timing,
     /// K196: how many of its smallest outputs a payment takes along on
     /// the owner's standing word; 0: none. In memory only.
@@ -641,6 +646,7 @@ struct How<'a> {
     /// marked "not to be spent" among them may be spent this once.
     chosen: Option<(Vec<[u8; 33]>, bool)>,
     replaces: Option<OpId>,
+    invoice_return: bool,
     not_a_repeat: bool,
     proof_to: Option<[u8; 32]>,
     late: bool,

@@ -1,6 +1,6 @@
 //! The chain owner supplies one consistent snapshot. Sorting stays local.
 use super::*;
-use crate::ui::PeerRow;
+use crate::ui::{PeerRow, PeerTools};
 
 fn sorted(rows: &[Value], sort: i32) -> Vec<PeerRow> {
     // Columns 0..5 use their natural direction. A repeated click reverses
@@ -20,6 +20,7 @@ fn sorted(rows: &[Value], sort: i32) -> Vec<PeerRow> {
             (
                 addr.strip_prefix('#').and_then(|s| s.parse::<usize>().ok()),
                 addr.parse::<std::net::SocketAddr>().ok(),
+                addr.to_owned(),
             )
         });
         if sort >= 6 {
@@ -39,7 +40,7 @@ fn sorted(rows: &[Value], sort: i32) -> Vec<PeerRow> {
     let total_up = SharedString::from(format!("{:.1}", total("up")));
     let can_replace = rows
         .iter()
-        .any(|v| matches!(v["state"].as_str(), Some("delay" | "rate")));
+        .any(|v| v["onion"] != true && matches!(v["state"].as_str(), Some("delay" | "rate")));
     values
         .into_iter()
         .map(|v| {
@@ -51,7 +52,15 @@ fn sorted(rows: &[Value], sort: i32) -> Vec<PeerRow> {
                 total_up: total_up.clone(),
                 can_replace,
                 volume: format!(
-                    "↓ {}   ↑ {} KiB / {} s",
+                    "{}{}  ·  ↓ {}   ↑ {} KiB / {} s",
+                    if v["onion"] == true {
+                        "Tor · .onion"
+                    } else if v["tor"] == true {
+                        "Tor · IP"
+                    } else {
+                        "IP"
+                    },
+                    if v["pibd"] == true { " · PIBD" } else { "" },
                     rate("received"),
                     rate("sent"),
                     nano(&v["window"])
@@ -81,74 +90,144 @@ fn sorted(rows: &[Value], sort: i32) -> Vec<PeerRow> {
 pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     app.on_peer_refresh(move |replace, reveal| {
-        let Some(app) = weak.upgrade() else {
-            return;
-        };
-        if app.get_page() != 1 || app.get_peer_busy() {
-            return;
+        if let Some(app) = weak.upgrade() {
+            refresh(&app, replace, reveal, None);
         }
-        let Some(host) = client() else {
-            return;
-        };
-        let request = json!({"action":"peers","replace":replace,"reveal":reveal,
+    });
+    let weak = app.as_weak();
+    app.global::<PeerTools>().on_apply(move |input| {
+        if let Some(app) = weak.upgrade() {
+            if !input.is_empty() && input.trim().is_empty() {
+                return;
+            }
+            refresh(&app, false, true, Some(input));
+        }
+    });
+}
+
+fn refresh(app: &App, replace: bool, reveal: bool, onions: Option<SharedString>) {
+    if app.get_page() != 1 || app.get_peer_busy() || app.get_private_screen() {
+        return;
+    }
+    let Some(host) = client() else {
+        return;
+    };
+    let mut request = json!({"action":"peers","replace":replace,"reveal":reveal,
             "min_kib":app.get_peer_min_rate(),"max_ms":app.get_peer_max_delay()});
-        app.set_peer_busy(true);
-        spawn(
-            &app,
-            move || {
-                host.call(
-                    "paycore.chain.checkpoint_control",
-                    json!({"request":request}),
-                    QUICK,
-                )
-            },
-            move |app, out| {
-                app.set_peer_busy(false);
-                if app.get_page() != 1 {
-                    return;
-                }
-                let Ok(data) = out else {
-                    app.set_peer_rows(model(vec![]));
-                    app.set_peer_status(
+    let editing = onions.is_some();
+    if let Some(input) = onions {
+        request["onions"] = json!(input.as_str());
+        app.global::<PeerTools>().set_error("".into());
+    }
+    app.set_peer_busy(true);
+    spawn(
+        app,
+        move || {
+            host.call(
+                "paycore.chain.checkpoint_control",
+                json!({"request":request}),
+                QUICK,
+            )
+        },
+        move |app, out| {
+            app.set_peer_busy(false);
+            if app.get_page() != 1 {
+                return;
+            }
+            let tools = app.global::<PeerTools>();
+            let Ok(data) = out else {
+                if editing {
+                    tools.set_error(
                         tr(
-                            "Peer information is unavailable.",
-                            "Данные об узлах недоступны.",
+                            "Check the Tor route and v3 addresses.",
+                            "Проверьте маршрут Tor и адреса v3.",
                         )
                         .into(),
                     );
                     return;
-                };
-                let rows = data["rows"]
-                    .as_array()
-                    .map(Vec::as_slice)
-                    .unwrap_or_default();
-                app.set_peer_rows(model(sorted(rows, app.get_peer_sort_key())));
-                let requested = nano(&data["requested"]);
-                let pending = nano(&data["pending"]);
-                let done = nano(&data["done"]);
-                let status = if pending > 0 {
-                    format!(
-                        "{} {pending}",
-                        tr("Looking for replacements ·", "Ищем замену ·")
-                    )
-                } else if requested > 0 {
-                    format!(
-                        "{} {done}/{requested}",
-                        tr("Peers replaced ·", "Заменено узлов ·")
-                    )
-                } else if replace {
+                }
+                tools.set_route("".into());
+                tools.set_phase("".into());
+                tools.set_work("".into());
+                tools.set_survey("".into());
+                tools.set_recovery("".into());
+                tools.set_summary("".into());
+                app.set_peer_rows(model(vec![]));
+                app.set_peer_status(
                     tr(
-                        "No persistently slow peers.",
-                        "Устойчиво медленных узлов нет.",
+                        "Peer information is unavailable.",
+                        "Данные об узлах недоступны.",
                     )
-                    .to_owned()
-                } else {
-                    String::new()
-                };
-                app.set_peer_status(status.into());
-            },
-        );
-    });
+                    .into(),
+                );
+                return;
+            };
+            let ru = app.global::<crate::ui::Settings>().get_language() == "ru";
+            let (work, recovery) = crate::sync::peer_work(&data, ru);
+            tools.set_work(work.into());
+            tools.set_survey(survey_text(&data["peer_discovery"]["survey"], ru).into());
+            tools.set_recovery(recovery.into());
+            tools.set_route(
+                match data["tor"].as_bool() {
+                    Some(true) => "Tor",
+                    Some(false) => "IP",
+                    None => "",
+                }
+                .into(),
+            );
+            if data["stem"].is_u64() && data["fluff"].is_u64() {
+                tools.set_phase(
+                    format!(
+                        "Dandelion++  ·  {}  ·  Stem {}  ·  Fluff {}",
+                        tr("local stages", "локальные этапы"),
+                        nano(&data["stem"]),
+                        nano(&data["fluff"])
+                    )
+                    .into(),
+                );
+            } else {
+                tools.set_phase("".into());
+            }
+            let rejected = nano(&data["onion_rejected"]);
+            let mut summary = format!(
+                ".onion  {}/{}",
+                nano(&data["onion_live"]),
+                nano(&data["onions"])
+            );
+            if rejected > 0 {
+                summary.push_str(&format!("  ·  ⚠ {rejected}"));
+            }
+            tools.set_summary(summary.into());
+            let rows = data["rows"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            app.set_peer_rows(model(sorted(rows, app.get_peer_sort_key())));
+            let requested = nano(&data["requested"]);
+            let pending = nano(&data["pending"]);
+            let done = nano(&data["done"]);
+            let status = if pending > 0 {
+                format!(
+                    "{} {pending}",
+                    tr("Looking for replacements ·", "Ищем замену ·")
+                )
+            } else if requested > 0 {
+                format!(
+                    "{} {done}/{requested}",
+                    tr("Peers replaced ·", "Заменено узлов ·")
+                )
+            } else if replace {
+                tr(
+                    "No persistently slow peers.",
+                    "Устойчиво медленных узлов нет.",
+                )
+                .to_owned()
+            } else {
+                String::new()
+            };
+            app.set_peer_status(status.into());
+        },
+    );
 }
 
 #[cfg(test)]
@@ -173,4 +252,73 @@ mod tests {
         }
         assert!(!sorted(&rows[..1], 0)[0].can_replace);
     }
+}
+
+// Closed status vocabulary. Do not expose peer addresses or link text
+// supplied by a worker. Neither API silence nor a lone peer is a conflict.
+fn survey_text(s: &Value, ru: bool) -> String {
+    let say = |en, russian| if ru { russian } else { en };
+    let phase = match s["phase"].as_str() {
+        Some("waiting") => say("Waiting for local verification", "Ждём локальной проверки"),
+        Some("idle") => say("Waiting for more peers", "Ищем дополнительных пиров"),
+        Some("checking") => say("Checking headers", "Сверяем заголовки"),
+        Some("ahead") => say("Peer reports a newer tip", "Пир сообщил о продвижении цепи"),
+        Some("conflict") => say("Headers differ", "Заголовки расходятся"),
+        Some("insufficient") => say("Too few networks", "Мало разных сетей"),
+        Some("matched") => say("Headers match", "Заголовки совпали"),
+        Some("expired") => say("Result expired", "Данные устарели"),
+        _ => return String::new(),
+    };
+    let mut result = format!("P2P · {phase}");
+    if let Some(h) = s["checked"].as_u64() {
+        result.push_str(&format!(" · #{h}"));
+    }
+    if let (Some(peers), Some(groups)) = (s["peers"].as_u64(), s["groups"].as_u64()) {
+        if groups <= peers && peers > 0 && peers <= 128 {
+            result.push_str(&if ru {
+                format!(" · пиров {peers}, сетей {groups}")
+            } else {
+                format!(" · {peers} peers, {groups} networks")
+            });
+        }
+    }
+    match s["api_selected"].as_bool() {
+        Some(true) if s["api_exact"] == true =>
+            result.push_str(say(" · API confirmed this tip", " · API подтвердили вершину")),
+        Some(true) => result.push_str(say(" · API confirmed an ancestor", " · API подтвердили предыдущий участок цепи")),
+        Some(false) => result.push_str(say(" · API unconfirmed", " · без подтверждения API")),
+        None => {}
+    }
+    let counts = ["both", "peers_only", "policy_only", "neither"]
+        .map(|key| s[key].as_u64().filter(|n| *n <= u32::MAX as u64));
+    if let [Some(both), Some(peers), Some(policy), Some(neither)] = counts {
+        if both + peers + policy + neither > 0 {
+            result.push_str(&if ru {
+                format!("\nЗа сеанс · оба {both} · только P2P {peers} · только штатная проверка {policy} · ни один {neither}")
+            } else {
+                format!("\nSession · both {both} · P2P only {peers} · standard check only {policy} · neither {neither}")
+            });
+        }
+    }
+    result
+}
+
+#[test]
+fn peer_survey_text_distinguishes_missing_api_from_disagreement() {
+    let mut sample = serde_json::json!({"phase":"matched","checked":87,"peers":4,"groups":3,
+        "api_selected":false,"address":"sensitive","both":2,"peers_only":1,"policy_only":0,"neither":1});
+    let shown = survey_text(&sample, true);
+    assert!(shown.contains("#87") && shown.contains("сетей 3") && shown.contains("без подтверждения API"));
+    assert!(shown.contains("только P2P 1"));
+    assert!(!shown.contains("sensitive") && !shown.contains("готов"));
+    sample["api_selected"] = serde_json::json!(true);
+    sample["api_exact"] = serde_json::json!(false);
+    assert!(survey_text(&sample, true).contains("предыдущий участок"));
+    sample["api_exact"] = serde_json::json!(true);
+    assert!(survey_text(&sample, false).contains("this tip"));
+    sample["phase"] = serde_json::json!("conflict");
+    assert!(survey_text(&sample, false).contains("differ"));
+    sample["phase"] = serde_json::json!("sensitive");
+    assert!(survey_text(&sample, true).is_empty());
+    assert!(survey_text(&Value::Null, false).is_empty());
 }

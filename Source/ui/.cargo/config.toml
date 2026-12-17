@@ -8,3 +8,7 @@ directory = "vendor-crates"
 
 [net]
 offline = true
+
+# Local UI review only. Packaging keeps its own build settings.
+[alias]
+test-layout = "test --locked --offline --jobs 1 --lib --features layout-audit -- --test-threads=1 --include-ignored"

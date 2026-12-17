@@ -83,7 +83,7 @@ fn assert_window(app: &App, wallet: Wallet) -> TestResult {
         assert!(app.get_sync_readiness().starts_with(app.get_verified_chip().as_str()));
     }
     assert_eq!(
-        app.get_verified().contains(&fill(tr("Block {} confirmed by public nodes", "Блок {} подтверждён публичными нодами"), &[&HEIGHT.to_string()])),
+        app.get_verified().contains(&fill(tr("Block {} verified", "Блок {} проверен"), &[&HEIGHT.to_string()])),
         verified,
         "the readiness message must disappear as soon as verification is lost"
     );
@@ -108,23 +108,11 @@ fn assert_window(app: &App, wallet: Wallet) -> TestResult {
     );
     let tip = stage(tr("Tip", "Вершина"))?;
     assert_eq!(tip.tone == 1, verified, "{wallet:?}: tip: {}", tip.value);
-    if verified {
-        assert_ne!(
-            tip.value,
-            tr(
-                NEGATIVE_REPORT,
-                "время не подтверждено: ответило слишком мало публичных нод"
-            )
-        );
-    } else {
-        assert_ne!(
-            tip.value,
-            tr(
-                "confirmed by public nodes",
-                "подтверждена публичными нодами"
-            )
-        );
-    }
+    assert_eq!(
+        tip.value == tr("verified against the network", "сверена с сетью"),
+        verified,
+        "{wallet:?}: tip text must follow the wallet snapshot, even with a stale host report"
+    );
     let chosen = detail(tr("Chosen tip", "Выбранная вершина"))?;
     assert_eq!(
         chosen.tone == 1,
@@ -221,6 +209,28 @@ fn fresh_and_returning_profiles_show_local_blocks_separately_from_quorum_and_tim
         let tip = app.get_sync_stages().iter().find(|s| s.label == tr("Tip", "Вершина")).checked()?;
         assert!(tip.value.starts_with(tr("public nodes did not confirm the tip", "публичные ноды не подтвердили вершину")));
         assert!(tip.value.contains('3'));
+        // The wallet's last positive snapshot may outlive the chain process.
+        // Test a short transition as well as a complete loss of host status.
+        for phase in ["starting", "down", ""] {
+            refresh_balance_fixture(&app, true);
+            assert!(app.get_verified_good());
+            let view = gather_from(None, Some(false), false, |method, _| {
+                Ok(match method {
+                    "host.status" if phase.is_empty() => return Err(CallError::Timeout),
+                    "host.status" => json!({"chain":{"configured":true,"phase":phase}}),
+                    "paycore.wallet.chain_status" => json!({
+                        "state":"at_tip","tip_height":10,"selected_height":10,
+                        "confirmed_time":CONFIRMED_TIME,
+                        "balance":{"spendable":"0","reserved":"0","immature":"0","incomplete":false}
+                    }),
+                    _ => Value::Null,
+                })
+            });
+            apply(&app, view);
+            assert!(!app.get_verified_good(), "phase={phase}");
+            assert_ne!(app.get_sync_readiness(), tr("Ready to use", "Готово к работе"));
+            assert_eq!(app.get_balance(), "—");
+        }
         // Selection alone cannot mark the wallet ready when the balance reply is missing.
         refresh_balance_fixture(&app, false);
         assert_eq!(app.get_balance(), "—");

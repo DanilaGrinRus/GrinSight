@@ -1,12 +1,37 @@
 use super::*;
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
 use std::path::PathBuf;
 
+#[cfg(test)]
+thread_local! { static FAIL_SYNC: Cell<bool> = const { Cell::new(false) }; }
+
+// File::sync_all protects the bytes. The directory entry must also survive
+// reboot before we acknowledge admission, including retries of a failed sync.
+fn sync_dir(dir: &Path) -> io::Result<()> {
+    #[cfg(test)]
+    if FAIL_SYNC.get() {
+        return Err(io::Error::other("directory sync failed"));
+    }
+    #[cfg(unix)]
+    File::open(if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    })?
+    .sync_all()?;
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
+}
+
 const LIMIT: usize = 512;
+// Records of one sender, waiting or already read. A contact that sends faster than confirmed
+// time frees its records is refused at this number; the rest of the inbox stays for the others.
+const SENDER_LIMIT: usize = 128;
 const RECORD_MAX: usize = MAX_FRAME + 128;
 
 pub(super) struct Store {
@@ -15,6 +40,10 @@ pub(super) struct Store {
     identity: GlauxIdentity,
     confirmed: u64,
     persisted: Cell<u64>,
+    // The floor file is there and cannot be read. See `note_time`.
+    floor_lost: bool,
+    // Who sent each stored record, found once per record by authenticating it.
+    senders: RefCell<BTreeMap<[u8; 32], [u8; 32]>>,
     damaged: BTreeSet<[u8; 32]>,
     retry_bad: VecDeque<[u8; 32]>,
     retry_pending: BTreeSet<[u8; 32]>,
@@ -42,6 +71,8 @@ impl Store {
             identity,
             confirmed: 0,
             persisted: Cell::new(0),
+            floor_lost: false,
+            senders: RefCell::new(BTreeMap::new()),
             damaged: BTreeSet::new(),
             retry_bad: VecDeque::new(),
             retry_pending: BTreeSet::new(),
@@ -59,23 +90,21 @@ impl Store {
                 }
             }
         }
+        sync_dir(&store.inbox)?;
+        sync_dir(&store.replies)?;
+        sync_dir(&base)?;
+        sync_dir(base.parent().ok_or_else(bad)?)?;
         let floor = base.join("admission-floor");
         match File::open(floor) {
-            Ok(mut f) => {
-                let mut buf = [0u8; 40];
-                f.read_exact(&mut buf)?;
-                if f.read(&mut [0u8; 1])? != 0 {
-                    return Err(bad());
+            Ok(mut f) => match store.read_floor(&mut f) {
+                Ok(time) => {
+                    store.confirmed = time;
+                    store.persisted.set(time);
                 }
-                let (time, tag) = buf.split_first_chunk::<8>().ok_or_else(bad)?;
-                let time = u64::from_be_bytes(*time);
-                store
-                    .floor_mac(time)?
-                    .verify_slice(tag)
-                    .map_err(|_| bad())?;
-                store.confirmed = time;
-                store.persisted.set(time);
-            }
+                // Neither an error for ever nor "no floor": the mailbox opens
+                // and admits nothing until confirmed time is known again.
+                Err(_) => store.floor_lost = true,
+            },
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(e),
         }
@@ -84,7 +113,28 @@ impl Store {
         }
         Ok(store)
     }
+    fn read_floor(&self, f: &mut File) -> io::Result<u64> {
+        let mut buf = [0u8; 40];
+        f.read_exact(&mut buf)?;
+        if f.read(&mut [0u8; 1])? != 0 {
+            return Err(bad());
+        }
+        let (time, tag) = buf.split_first_chunk::<8>().ok_or_else(bad)?;
+        let time = u64::from_be_bytes(*time);
+        self.floor_mac(time)?.verify_slice(tag).map_err(|_| bad())?;
+        Ok(time)
+    }
     pub fn note_time(&mut self, time: u64) {
+        if self.floor_lost {
+            // The lost floor was an earlier reading of this same confirmed
+            // time. The next reading replaces it, and admission resumes only
+            // once that reading is on disk in place of the damaged file.
+            if time > 0 {
+                self.confirmed = self.confirmed.max(time);
+                self.floor_lost = self.persist_floor().is_err();
+            }
+            return;
+        }
         self.confirmed = self.confirmed.max(time);
     }
     pub fn confirmed_expiry(&self, expires: u64) -> bool {
@@ -131,6 +181,7 @@ impl Store {
         tmp.as_file().sync_all()?;
         tmp.persist(base.join("admission-floor"))
             .map_err(|e| e.error)?;
+        sync_dir(base)?;
         self.persisted.set(self.confirmed);
         Ok(())
     }
@@ -177,7 +228,54 @@ impl Store {
             if self.confirmed > 0 && self.reclaimable(&path).unwrap_or(false) {
                 self.persist_floor()?;
                 fs::remove_file(path)?;
+                sync_dir(dir)?;
                 return Ok(());
+            }
+        }
+        Err(io::Error::other("GlauxMail queue full"))
+    }
+    // Room for one more record of this sender. As in `room`, a record leaves
+    // only when confirmed time has passed its deadline and the floor is saved.
+    fn sender_room(&self, from: &[u8; 32]) -> io::Result<()> {
+        let mut held = Vec::new();
+        {
+            let mut senders = self.senders.borrow_mut();
+            let mut present = BTreeSet::new();
+            for entry in fs::read_dir(&self.inbox)? {
+                let path = entry?.path();
+                if !matches!(path.extension().and_then(|s| s.to_str()), Some("pending" | "done")) {
+                    continue;
+                }
+                let Some(id) = path.file_stem().and_then(|s| s.to_str()).and_then(parse_id) else {
+                    continue;
+                };
+                present.insert(id);
+                let sender = match senders.get(&id) {
+                    Some(sender) => *sender,
+                    None => {
+                        // A record that cannot be read now is nobody's here.
+                        // The limit of the whole inbox still counts it.
+                        let Ok(mail) = Self::read(&path).and_then(|(_, bytes)| self.identity.authenticate(&bytes, false)) else {
+                            continue;
+                        };
+                        senders.insert(id, mail.from);
+                        mail.from
+                    }
+                };
+                if sender == *from {
+                    held.push(path);
+                }
+            }
+            senders.retain(|id, _| present.contains(id));
+        }
+        if held.len() < SENDER_LIMIT {
+            return Ok(());
+        }
+        for path in held {
+            if self.confirmed > 0 && self.reclaimable(&path).unwrap_or(false) {
+                self.persist_floor()?;
+                fs::remove_file(path)?;
+                return sync_dir(&self.inbox);
             }
         }
         Err(io::Error::other("GlauxMail queue full"))
@@ -195,7 +293,7 @@ impl Store {
         t.write_all(bytes)?;
         t.as_file().sync_all()?;
         t.persist_noclobber(path).map_err(|e| e.error)?;
-        Ok(())
+        sync_dir(dir)
     }
     fn read(path: &Path) -> io::Result<(u64, Vec<u8>)> {
         let mut file = File::open(path)?;
@@ -212,7 +310,7 @@ impl Store {
         self.inbox.join(hex(id)).with_extension(ext)
     }
     pub fn accept(&self, id: &[u8; 32], expires: u64, cipher: &[u8]) -> io::Result<()> {
-        if expires <= self.confirmed || self.record(id, "bad").try_exists()? {
+        if self.floor_lost || expires <= self.confirmed || self.record(id, "bad").try_exists()? {
             return Err(bad());
         }
         for ext in ["pending", "done"] {
@@ -220,13 +318,17 @@ impl Store {
             if path.try_exists()? {
                 let (stored_until, data) = Self::read(&path)?;
                 return if data == cipher && stored_until == expires {
-                    Ok(())
+                    sync_dir(&self.inbox)
                 } else {
                     Err(bad())
                 };
             }
         }
-        self.write(&self.record(id, "pending"), expires, cipher)
+        let from = self.identity.authenticate(cipher, false)?.from;
+        self.sender_room(&from)?;
+        self.write(&self.record(id, "pending"), expires, cipher)?;
+        self.senders.borrow_mut().insert(*id, from);
+        Ok(())
     }
     fn ids_with_extension(&self, ext: &str) -> io::Result<BTreeSet<[u8; 32]>> {
         let mut ids = BTreeSet::new();
@@ -268,7 +370,8 @@ impl Store {
                 "GlauxMail inbox record already exists",
             ));
         }
-        fs::rename(self.record(id, from), target)
+        fs::rename(self.record(id, from), target)?;
+        sync_dir(&self.inbox)
     }
     fn review_bad(&mut self, id: [u8; 32]) {
         let result = self.checked_inbox(&id, "bad").and_then(|entry| {
@@ -326,13 +429,17 @@ impl Store {
         fs::create_dir_all(&dir)?;
         let archived = tempfile::Builder::new()
             .prefix("copy-")
-            .tempdir_in(dir)?
+            .tempdir_in(&dir)?
             .keep();
         let moved = fs::rename(self.record(id, "bad"), archived.join("record.bad"));
         if moved.is_err() {
-            let _ = fs::remove_dir(archived);
+            let _ = fs::remove_dir(&archived);
         }
-        moved
+        moved?;
+        sync_dir(&archived)?;
+        sync_dir(&dir)?;
+        sync_dir(dir.parent().ok_or_else(bad)?)?;
+        sync_dir(&self.inbox)
     }
     pub fn archive_damaged(&mut self) -> io::Result<usize> {
         // Recheck even records that failed an older build. Never archive an
@@ -379,9 +486,9 @@ impl Store {
     }
     pub fn done(&self, id: &[u8; 32]) -> io::Result<()> {
         if self.record(id, "done").try_exists()? {
-            return Ok(());
+            return sync_dir(&self.inbox);
         }
-        fs::rename(self.record(id, "pending"), self.record(id, "done"))
+        self.move_record(id, "pending", "done")
     }
     fn reply_mac(&self, id: &[u8; 32], expires: u64, bytes: &[u8]) -> io::Result<Hmac<Sha256>> {
         let mut mac = Hmac::<Sha256>::new_from_slice(self.identity.storage_key.as_ref())
@@ -405,6 +512,7 @@ impl Store {
             .strip_prefix(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC)
             .and_then(|b| b.split_first_chunk::<32>())
             .ok_or_else(bad)?;
+        sync_dir(&self.replies)?;
         Ok(Some(Envelope {
             event_id: hash(cipher),
             bytes: bytes.to_vec(),
@@ -446,7 +554,8 @@ mod inbox_recovery_tests {
         let peer = GlauxPeer {
             key: receiver.key(),
             recipient: receiver.recipient(),
-            endpoint: SocketAddr::from(([127, 0, 0, 1], 1234)),
+            endpoint: Some(SocketAddr::from(([127, 0, 0, 1], 1234))),
+            i2p: None,
             also: Vec::new(),
             signal: None,
         };
@@ -456,6 +565,26 @@ mod inbox_recovery_tests {
             500,
             b"original reply",
         )
+    }
+
+    #[test]
+    fn a_visible_record_after_failed_directory_sync_is_not_yet_acknowledged() -> io::Result<()> {
+        let base = tempfile::tempdir()?;
+        let receiver = GlauxIdentity::from_profile_root(&[18; 32])?;
+        let body = message(&receiver)?;
+        let id = hash(&body);
+        let store = Store::open(base.path(), receiver)?;
+        FAIL_SYNC.set(true);
+        let first = store.accept(&id, 500, &body);
+        let retry = store.accept(&id, 500, &body);
+        FAIL_SYNC.set(false);
+        assert!(first.is_err() && retry.is_err());
+        assert_eq!(store.pending(&id)?, body);
+        store.accept(&id, 500, &body)?;
+        store.done(&id)?;
+        store.accept(&id, 500, &body)?;
+        assert!(!store.record(&id, "pending").try_exists()?);
+        Ok(())
     }
 
     #[test]

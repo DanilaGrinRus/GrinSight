@@ -3,6 +3,12 @@
 
 use super::*;
 
+#[derive(Default)]
+pub(super) struct Arrivals {
+    private: u64,
+    groups: std::collections::BTreeSet<[u8; 32]>,
+}
+
 impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Send a text message to a contact (K121): the text is sealed for the
     /// contact without the network and written to the journal with its
@@ -15,9 +21,39 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         at: u64,
         seal: &mut dyn FnMut(&str) -> Result<Envelope, String>,
     ) -> Result<[u8; 32], CoreError> {
+        self.send_with_group_choice(to, text, at, false, seal)
+    }
+
+    /// Only group creation, a deliberate edit or an exit may change the
+    /// recipients. A draft must still match the choice when it is sealed.
+    pub fn send_with_group_choice(
+        &mut self,
+        to: [u8; 32],
+        text: &str,
+        at: u64,
+        group_choice: bool,
+        seal: &mut dyn FnMut(&str) -> Result<Envelope, String>,
+    ) -> Result<[u8; 32], CoreError> {
+        self.send_group_copy(to, text, at, group_choice, Vec::new(), seal)
+    }
+
+    /// The target snapshot is local journal metadata. Never add it to the wire.
+    pub fn send_group_copy(
+        &mut self, to: [u8; 32], text: &str, at: u64, group_choice: bool,
+        targets: Vec<String>, seal: &mut dyn FnMut(&str) -> Result<Envelope, String>,
+    ) -> Result<[u8; 32], CoreError> {
         self.st.outbound_contact(&to, "not a contact")?;
         if text.is_empty() || text.len() > MAX_MESSAGE_LEN {
             return Err(CoreError::Refused("message is not usable"));
+        }
+        self.st.check_group_send(text, &to, group_choice)?;
+        if !targets.is_empty() {
+            if let Some(m) = self.st.conversations.0.get(&state::hex(&to))
+                .and_then(|rows| rows.iter().find(|m| m.out && m.state != state::ARCHIVED && m.text == text))
+            {
+                return m.id.as_slice().try_into().map_err(|_| CoreError::Corrupt);
+            }
+            self.st.check_targets(text, &to, &targets)?;
         }
         let waiting = self
             .st
@@ -35,6 +71,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             to: to.to_vec(),
             at,
             text: text.to_string(),
+            group_choice,
+            group_targets: targets,
             envelope: envelope.bytes,
             expires_at: envelope.expires_at,
         })?;
@@ -53,8 +91,15 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             text: text.to_string(),
         }) {
             Ok(()) => {
-                let count = self.received_in_session.entry(from).or_default();
-                *count = count.saturating_add(1);
+                let arrivals = self.received_in_session.entry(from).or_default();
+                if state::groups::GroupText::read(text, &from).is_some() {
+                    if let Some(rows) = self.st.conversations.0.get(&state::hex(&from)) {
+                        arrivals.groups.retain(|key| rows.iter().any(|m| m.id.as_slice() == key));
+                    }
+                    arrivals.groups.insert(id);
+                } else {
+                    arrivals.private = arrivals.private.saturating_add(1);
+                }
                 Ok(true)
             }
             Err(CoreError::Conflict) => Ok(false),
@@ -66,7 +111,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// owner's contact book. `Ok(false)`: a message with this id is kept
     /// already. It is never sent and never counted as received now.
     pub fn message_archive(&mut self, with: [u8; 32], id: [u8; 32], out: bool, text: &str, at: u64) -> Result<bool, CoreError> {
-        match self.commit_plain(Event::MessageArchived { with: with.to_vec(), id: id.to_vec(), out, at, text: text.to_string() }) {
+        self.archive_with_exit(with, id, out, text, at, false)
+    }
+
+    /// A last member may leave locally. Ordinary book imports never opt in.
+    pub fn archive_with_exit(&mut self, with: [u8; 32], id: [u8; 32], out: bool, text: &str, at: u64, local_exit: bool) -> Result<bool, CoreError> {
+        match self.commit_plain(Event::MessageArchived { with: with.to_vec(), id: id.to_vec(), out, at, text: text.to_string(), local_exit }) {
             Ok(()) => Ok(true),
             Err(CoreError::Conflict) => Ok(false),
             Err(e) => Err(e),
@@ -154,9 +204,35 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .collect()
     }
 
-    /// Incoming messages committed since opening, regardless of history trimming.
+    /// Private messages committed since opening, regardless of history trimming.
     pub fn received_in_session(&self, contact: &[u8; 32]) -> u64 {
-        self.received_in_session.get(contact).copied().unwrap_or_default()
+        self.received_in_session.get(contact).map_or(0, |a| a.private)
+    }
+
+    pub fn group_arrival(&self, contact: &[u8; 32], id: &[u8; 32]) -> bool {
+        self.received_in_session.get(contact).is_some_and(|a| a.groups.contains(id))
+    }
+
+    /// Includes delivery transitions and same-second replacements after trim.
+    pub fn conversation_revision(&self, contact: &[u8; 32]) -> String {
+        use sha2::{Digest, Sha256};
+        let mut revision = Sha256::new();
+        if let Some(rows) = self.st.conversations.0.get(&state::hex(contact)) {
+            for m in rows {
+                revision.update(&m.id);
+                revision.update([m.state, u8::from(m.out)]);
+            }
+        }
+        state::hex(&revision.finalize())
+    }
+
+    /// Never return the choices of a different transport identity.
+    pub fn group_choices(&self) -> serde_json::Value {
+        let Some(owner) = self.st.identity.as_ref() else { return serde_json::Value::Null };
+        let prefix = format!("{}:", state::hex(&owner.public));
+        let selected: BTreeMap<_, _> = self.st.group_choices.iter()
+            .filter_map(|(key, choice)| Some((key.strip_prefix(&prefix)?, choice))).collect();
+        serde_json::to_value(selected).unwrap_or_default()
     }
 
     /// The secret behind the receive address. Lives only for one call.

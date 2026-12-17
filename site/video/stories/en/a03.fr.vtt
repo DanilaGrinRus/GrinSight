@@ -1,0 +1,74 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.738
+Trois grins. Pourquoi
+ce demi-paiement ?
+
+2
+00:00:03.750 --> 00:00:05.613
+J'ai appuyé sur Envoyer !
+
+3
+00:00:05.625 --> 00:00:09.571
+Vous construisez la
+transaction à deux. Regardons.
+
+4
+00:00:09.583 --> 00:00:14.655
+Une sortie de dix pièces
+se dépense en entier.
+
+5
+00:00:14.667 --> 00:00:18.363
+Trois au chef. Où sont
+les sept autres ?
+
+6
+00:00:18.375 --> 00:00:22.780
+La monnaie, frais déduits,
+revient dans une nouvelle sortie.
+
+7
+00:00:22.792 --> 00:00:26.655
+L'expéditeur prépare sa part
+et envoie la proposition.
+
+8
+00:00:26.667 --> 00:00:31.780
+Je vérifie le montant et ajoute
+sortie et signature partielle.
+
+9
+00:00:31.792 --> 00:00:37.446
+Avec la réponse,
+l'expéditeur signe et diffuse.
+
+10
+00:00:37.458 --> 00:00:41.071
+Il faut être
+connectés ensemble ?
+
+11
+00:00:41.083 --> 00:00:44.863
+Non. Un texte suffit,
+la réponse peut attendre.
+
+12
+00:00:44.875 --> 00:00:49.946
+Un message Slatepack ne
+confirme pas le paiement.
+
+13
+00:00:49.958 --> 00:00:55.613
+Les nœuds vérifient la signature
+du noyau et l'équilibre.
+
+14
+00:00:55.625 --> 00:00:59.946
+Ma sortie est dans le bloc
+confirmé. Bon appétit !
+
+15
+00:00:59.958 --> 00:01:02.196
+La monnaie à emporter aussi !

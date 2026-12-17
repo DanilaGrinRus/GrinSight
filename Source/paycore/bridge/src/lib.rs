@@ -43,6 +43,7 @@ pub mod runner;
 mod setup;
 mod call;
 mod dispatch;
+mod tx_observation;
 mod chain_sync;
 mod delivery;
 
@@ -56,7 +57,7 @@ use fly_paycore_chain_port::{ChainFeed, Step, Tip};
 use fly_paycore_wallet::{Advance, OldPiece};
 use ports::{Incoming, Mailbox, Ports, Published};
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 
 /// Version of the method set. Raised when a method changes incompatibly.
@@ -461,6 +462,9 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     auto_finalize: BTreeMap<[u8; 16], Instant>,
     /// Pasted or claimed replies wait for the owner for this signing session.
     manual_finalize: BTreeSet<[u8; 16]>,
+    /// The mailbox authenticates the envelope ID and sender. Bind each
+    /// approval to the decoded S1 until it is answered, declined or reoffered.
+    approvals: VecDeque<delivery::Approval>,
     /// Smallest amount answered by unattended receive through the mailbox.
     min_auto_amount: u64,
     auto_reply_budget: AutoReplyBudget,
@@ -470,12 +474,13 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     pump_cursor: usize,
     /// First and longest pause between publications of one envelope.
     publish_retry: (Duration, Duration),
-    /// When each waiting envelope may be offered again, and the pause that
-    /// led there. In memory only: after a restart everything is due.
-    publish_wait: BTreeMap<[u8; 16], (Instant, Duration)>,
+    /// Polling and retry schedules live only in memory. After a restart everything is due.
+    publish_wait: BTreeMap<[u8; 16], delivery::PublishWait>,
     glaux_dials: BTreeMap<[u8; 16], [u8;32]>,
     /// The same for text messages, by message id.
-    message_wait: BTreeMap<[u8; 32], (Instant, Duration)>,
+    message_wait: BTreeMap<[u8; 32], delivery::PublishWait>,
+    /// Resume after the last attempted chat envelope, even if it is still busy.
+    last_message_attempt: Option<[u8; 32]>,
     phrases: contact_phrase::Phrases,
     /// Slates cross the bridge as Slatepack text instead of going through
     /// the `SlateCodec` port.

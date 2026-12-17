@@ -474,7 +474,7 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
     app.set_sheet(14);
     let contact = |key: &str| ContactRec {
         key: key.into(), npub: String::new(), shown: key.into(), raw_name: key.into(),
-        glaux: false, needs_signed_invite: false, address: None, checked: false,
+        glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
         phrase: contact_phrase::Phrase::Unavailable,
     };
     let view = |summaries| View {
@@ -483,7 +483,7 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
         summaries, chat: Some(("Alice".into(), Vec::new())), ..View::default()
     };
     let summary = |key: &str, count, last_at, received| ConversationSummary {
-        key: key.into(), count, last_at, received: Some(received),
+        key: key.into(), count, last_at, received: Some(received), revision: None,
     };
     with(|f| f.chat = Some("Alice".into()));
     apply(&app, view(Some(vec![summary("Alice", 100, 1, 0)])));
@@ -560,6 +560,84 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
 }
 
 #[test]
+fn contact_confirmations_and_invoice_target_do_not_cross_refresh_or_lock() -> Result<(), Box<dyn std::error::Error>> {
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let view = |key: &str| View {
+        contacts_known: true,
+        contacts: vec![ContactRec {
+            key: key.into(), npub: String::new(), shown: "Same name".into(), raw_name: "Same name".into(),
+            glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: None,
+            checked: false, phrase: contact_phrase::Phrase::Unavailable,
+        }],
+        ..View::default()
+    };
+    apply(&app, view("first"));
+    app.set_menu_for(0);
+    app.set_remove_asking(0);
+    app.set_clear_asking(0);
+    app.set_clear_notify(true);
+    apply(&app, View::default());
+    apply(&app, view("first"));
+    assert_eq!((app.get_menu_for(), app.get_remove_asking(), app.get_clear_asking()), (0, 0, 0));
+    apply(&app, view("second"));
+    assert_eq!((app.get_menu_for(), app.get_remove_asking(), app.get_clear_asking()), (-1, -1, -1));
+    assert!(!app.get_clear_notify());
+
+    payment_request::wire(&app);
+    let selected = app.global::<crate::ui::InvoiceFor>();
+    app.set_sheet(4);
+    app.set_identity_made(true);
+    assert!(payment_request::for_contact(&app, "second"));
+    assert!(selected.get_by_chat());
+    app.set_identity_made(false);
+    selected.invoke_issue("1".into());
+    assert!(!app.get_sheet_error().is_empty() && !app.get_sheet_busy());
+    assert!(!payment_request::for_contact(&app, "removed"));
+    assert!(selected.get_contact_key().is_empty() && selected.get_name().is_empty());
+    assert!(payment_request::for_contact(&app, "second"));
+    assert!(!selected.get_by_chat());
+    app.set_identity_made(true);
+    selected.invoke_issue("1".into());
+    assert_eq!(app.get_sheet_error(), tr("Add a wallet address to this contact or choose Slatepack.", "Добавьте контакту адрес кошелька или выберите Slatepack."));
+    assert!(payment_request::for_contact(&app, "second"));
+    selected.invoke_issue("1".into());
+    assert!(!app.get_sheet_busy(), "no host must not leave the request spinning");
+    app.set_clear_asking(0);
+    app.set_chat_name("second".into());
+    app.set_address_full("previous".into());
+    app.set_verified_good(true);
+    end_session(Some(&app));
+    assert_eq!(app.get_clear_asking(), -1);
+    assert!(app.get_chat_name().is_empty() && app.get_address_full().is_empty());
+    assert!(selected.get_contact_key().is_empty() && selected.get_name().is_empty());
+    assert!(!app.get_verified_good() && !app.get_identity_made());
+    Ok(())
+}
+
+#[test]
+fn hidden_zero_keeps_current_search_progress_without_previous_totals() -> Result<(), Box<dyn std::error::Error>> {
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let money = app.global::<crate::ui::Money>();
+    money.set_concealed(true);
+    apply(&app, View { balance: Some((1, 2, 3, false)), ..View::default() });
+    assert!(money.get_known() && money.get_has_reserved());
+    apply(&app, View { balance: Some((0, 0, 0, true)), ..View::default() });
+    assert!(money.get_searching() && !money.get_known());
+    assert!(money.get_total().is_empty() && !money.get_has_reserved());
+    apply(&app, View::default());
+    assert!(!money.get_searching() && money.get_concealed());
+    Ok(())
+}
+
+#[test]
 fn a_changed_proof_address_invalidates_the_contact_payment() -> Result<(), Box<dyn std::error::Error>> {
     let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
         slint::platform::software_renderer::RepaintBufferType::NewBuffer,
@@ -570,7 +648,7 @@ fn a_changed_proof_address_invalidates_the_contact_payment() -> Result<(), Box<d
         contacts_known: true,
         contacts: vec![ContactRec {
             key: "Alice".into(), npub: String::new(), shown: "Alice".into(), raw_name: "Alice".into(),
-            glaux: false, needs_signed_invite: false, address: Some(address.into()), checked: false,
+            glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: Some(address.into()), checked: false,
             phrase: contact_phrase::Phrase::Unavailable,
         }],
         ..View::default()
@@ -608,7 +686,7 @@ fn embedded_chat_shows_confirmed_payment_on_the_same_refresh() -> Result<(), Box
             contacts_known: true,
             contacts: vec![ContactRec {
                 key: key.into(), npub: String::new(), shown: key.into(), raw_name: key.into(),
-                glaux: false, needs_signed_invite: false, address: None, checked: false,
+                glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
                 phrase: contact_phrase::Phrase::Unavailable,
             }],
             chat: Some((key.into(), Vec::new())),
@@ -619,7 +697,7 @@ fn embedded_chat_shows_confirmed_payment_on_the_same_refresh() -> Result<(), Box
                 kernel_height: Some(990), ..Default::default()
             }],
             received: vec![ReceivedRow {
-                slate_id: "incoming".into(), from: key.into(), value: 250_000_000, at: 1, auto: false,
+                slate_id: "incoming".into(), from: key.into(), value: 250_000_000, at: 1, receipt: Receipt::Manual,
             }],
             incoming: vec![IncomingRow {
                 slate_id: "incoming".into(), kernel_height: Some(995), ..Default::default()
@@ -634,6 +712,61 @@ fn embedded_chat_shows_confirmed_payment_on_the_same_refresh() -> Result<(), Box
         assert!(payments.next().is_none(), "refreshing again must not duplicate either payment");
     }
     Ok(())
+}
+
+#[test]
+fn auto_reply_without_a_block_does_not_claim_money_received() {
+    let value = 1_250_000_000;
+    let received = [ReceivedRow {
+        slate_id: "auto".into(), from: "alice".into(), value, at: 100, receipt: Receipt::Waiting,
+    }];
+    let mut all = Default::default();
+    received_plaques(&mut all, &received, &[], Some(1000), 10, false, 130);
+    let sent_as_received = fill(tr("You received {} GRIN", "Вы получили {} GRIN"), &[&amount(value)]);
+    let rows = all.get("alice").map(Vec::as_slice).unwrap_or_default();
+    assert_eq!(rows.len(), 1);
+    let plaque = rows.first().cloned().unwrap_or_default();
+    assert_ne!(plaque.text, sent_as_received, "an automatic reply is not proof of receipt");
+    assert!(plaque.incoming && plaque.warn && !plaque.confirmed);
+    assert_eq!(plaque.state, tr("Reply sent. Money not received yet.", "Ответ отправлен. Деньги ещё не поступили."));
+}
+
+#[test]
+fn auto_reply_needs_current_output_evidence_and_keeps_its_time_across_reorg() {
+    let payment = |receipt, tip| {
+        let row = ReceivedRow { from: "alice".into(), slate_id: "s".into(), value: 250_000_000, at: 88, receipt };
+        let mut rows = Default::default();
+        received_plaques(&mut rows, &[row], &[], tip, 10, false, 200);
+        rows.get("alice").and_then(|list| list.first()).cloned().unwrap_or_default()
+    };
+    let found = Receipt::read(&json!({"slate_id":"s","auto":true,"auto_state":"observed","output_height":91,"by_search":false}));
+    let confirmed = payment(found, Some(100));
+    assert!(confirmed.confirmed && !confirmed.warn);
+    assert_eq!(confirmed.text, fill(tr("You received {} GRIN", "Вы получили {} GRIN"), &[&amount(250_000_000)]));
+    assert_eq!(confirmed.at, 88);
+    for (receipt, tip) in [
+        (found, None), (found, Some(90)), (found, Some(99)), (Receipt::Waiting, Some(100)),
+        (Receipt::Expired, Some(100)), (Receipt::read(&json!({"slate_id":"s","auto":true})), Some(100)),
+        (Receipt::read(&json!({"slate_id":"s","auto":true,"auto_state":"observed"})), Some(100)),
+    ] {
+        let pending = payment(receipt, tip);
+        assert_eq!(pending.at, confirmed.at);
+        assert!(pending.warn && !pending.confirmed);
+        assert_ne!(pending.text, confirmed.text);
+    }
+    let restored = payment(Receipt::Observed { height: 91, by_search: true }, Some(100));
+    assert!(restored.confirmed && !restored.warn);
+    assert_ne!(restored.state, confirmed.state, "a recovery height is an upper bound");
+    let mut cache = None;
+    let mut view = View { history_loaded: true, history_at_tip: Some(true), history_tip: Some(100),
+        received: vec![ReceivedRow { receipt: found, ..Default::default() }], ..Default::default() };
+    view.sync.state = Some("at_tip".into());
+    view.sync.selected_height = Some(100);
+    HistoryCache::update(&mut cache, &mut view);
+    assert_eq!(view.received.first().map(|r| r.receipt), Some(found));
+    let mut stale = View::default();
+    HistoryCache::update(&mut cache, &mut stale);
+    assert_eq!(stale.received.first().map(|r| r.receipt), Some(Receipt::Unknown));
 }
 
 /// O75: a payment to the contact stands among the messages by its time,
@@ -663,7 +796,8 @@ fn payments_and_days_stand_among_the_messages() {
     assert_eq!(chat_time(2 * day, 1_796_540_000).len(), 16);
 
     // 0.5.0: what the contact sent stands in the same conversation, on the contact's side
-    let got = |slate: &str, from: &str, at: u64, auto: bool| ReceivedRow { slate_id: slate.into(), from: from.into(), value: 1_250_000_000, at, auto };
+    let got = |slate: &str, from: &str, at: u64, auto: bool| ReceivedRow { slate_id: slate.into(), from: from.into(), value: 1_250_000_000, at,
+        receipt: if auto { Receipt::Unknown } else { Receipt::Manual } };
     let kept = |slate: &str, kernel: Option<u64>, abandoned: bool| IncomingRow { slate_id: slate.into(), value: 1_250_000_000, kernel_height: kernel, abandoned, ..IncomingRow::default() };
     let mut all = plaques(&[send(Some("k"), "confirmed", Some(990))], Some(1000), now);
     received_plaques(&mut all,
@@ -675,7 +809,7 @@ fn payments_and_days_stand_among_the_messages() {
     assert_eq!((in_block.at, in_block.warn), (now - 5_000, false), "confirmation preserves the time we answered");
     assert!(in_block.text.contains("1.25"), "{}", in_block.text);
     let auto = pays.get(2).cloned().unwrap_or_default();
-    assert_eq!((auto.at, auto.warn, auto.state.as_str()), (now - 30, false, tr("accepted automatically", "принят автоматически")));
+    assert_eq!((auto.at, auto.warn, auto.state.as_str()), (now - 30, true, tr("Reply sent. Receipt could not be verified.", "Ответ отправлен. Поступление проверить не удалось.")));
     assert!(all.get("j").is_some_and(|p| p.first().is_some_and(|p| p.incoming && p.warn)), "answered, not in a block yet");
     assert!(!all.contains_key(""));
     let view = chat_view(&lines, &pays, now, false);
@@ -691,7 +825,7 @@ fn payment_status_changes_do_not_reorder_the_open_conversation() {
         made: Some(100), amount: 500_000_000, ..Default::default()
     };
     let received = [ReceivedRow {
-        slate_id: "a".into(), from: "contact".into(), value: 500_000_000, at: now - 15, auto: false,
+        slate_id: "a".into(), from: "contact".into(), value: 500_000_000, at: now - 15, receipt: Receipt::Manual,
     }];
     let lines: Vec<Said> = vec![
         (false, now - 10, "before".into(), String::new()),

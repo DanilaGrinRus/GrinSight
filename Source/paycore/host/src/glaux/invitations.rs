@@ -30,7 +30,9 @@ struct Entry {
 #[serde(deny_unknown_fields)]
 struct ManualCard {
     wire: String,
-    endpoint: SocketAddr,
+    endpoint: Option<SocketAddr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    i2p: Option<String>,
     expires: u64,
 }
 
@@ -56,11 +58,11 @@ impl Issued {
         Ok(Self { key, journal })
     }
 
-    pub(super) fn latest_manual(&self, endpoint: Option<SocketAddr>, now: u64) -> &str {
+    pub(super) fn latest_manual(&self, endpoint: Option<SocketAddr>, i2p: Option<&str>, now: u64) -> &str {
         self.journal
             .as_ref()
             .and_then(|journal| journal.manual.as_ref())
-            .filter(|card| Some(card.endpoint) == endpoint && card.expires > now)
+            .filter(|card| card.endpoint == endpoint && card.i2p.as_deref() == i2p && card.expires > now)
             .map_or("", |card| card.wire.as_str())
     }
 
@@ -80,7 +82,7 @@ impl Issued {
         &mut self,
         dir: &Path,
         wire: &str,
-        endpoint: SocketAddr,
+        addresses: (Option<SocketAddr>, Option<String>),
         issued_at: u64,
         expires: u64,
         listing: Option<[u8; 32]>,
@@ -92,7 +94,7 @@ impl Issued {
             listing: listing.as_ref().map(|id| super::hex(id)),
         });
         if listing.is_none() {
-            next.manual = Some(ManualCard { wire: wire.into(), endpoint, expires });
+            next.manual = Some(ManualCard { wire: wire.into(), endpoint: addresses.0, i2p: addresses.1, expires });
         }
         write(dir, &self.key, &mut next, issued_at).map_err(|error| {
             if error.kind() == io::ErrorKind::FileTooLarge {
@@ -174,13 +176,13 @@ mod tests {
         write(dir.path(), &issued.key, &mut journal, 1)?;
         issued.journal = Some(journal);
         let wire = "synthetic manual card".repeat(40);
-        assert!(issued.add(dir.path(), &wire, endpoint, 2, 100, None).is_err());
+        assert!(issued.add(dir.path(), &wire, (Some(endpoint), None), 2, 100, None).is_err());
         let on_disk = read(dir.path(), &issued.key)?;
         assert!(on_disk.entries.len() > 100);
         assert!(on_disk.manual.is_none());
-        issued.add(dir.path(), &wire, endpoint, 8, 100, None).map_err(io::Error::other)?;
+        issued.add(dir.path(), &wire, (Some(endpoint), None), 8, 100, None).map_err(io::Error::other)?;
         let restored = Issued::new(dir.path(), &root)?;
-        assert_eq!(restored.latest_manual(Some(endpoint), 11), wire);
+        assert_eq!(restored.latest_manual(Some(endpoint), None, 11), wire);
         let entries = read(dir.path(), &restored.key)?.entries;
         assert_eq!(entries.iter().map(|entry| entry.expires).collect::<Vec<_>>(), [9, 100]);
         Ok(())

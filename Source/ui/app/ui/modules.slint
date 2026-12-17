@@ -2,11 +2,29 @@
 // by tabs, where the wallet cannot make a window of its own. 0.5.2: a window
 // of its own on a computer is the board alone; it opens from the board's tab
 // beside the chat and from anything that opens the board (a listing, a reply).
+import { ConnectionCheck } from "connection-state.slint";
 import { PrivacyNotice } from "privacy.slint";
 import { Theme, Device, Settings } from "theme.slint";
 import { Btn, Card, Segment, Muted } from "parts.slint";
-import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, GlauxOfferConfirmation, ModuleConsent } from "marketplace.slint";
+import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, BoardPhotos } from "marketplace.slint";
 import { ExchangePanel } from "exchange.slint";
+import { ScrollView } from "std-widgets.slint";
+
+component ExchangeOverview inherits ScrollView {
+    in property <string> wallet;
+    min-height: 0px;
+    vertical-stretch: 1;
+    horizontal-scrollbar-policy: always-off;
+    content-width: self.visible-width;
+    content-height: max(self.visible-height, panel.preferred-height);
+    panel := ExchangePanel {
+        x: 0px;
+        y: 0px;
+        width: root.visible-width;
+        height: self.preferred-height;
+        wallet: root.wallet;
+    }
+}
 
 export component ModulesWindow inherits Rectangle {
     in property <string> wallet;
@@ -26,7 +44,7 @@ export component ModulesWindow inherits Rectangle {
     function choose(view: int) {
         Marketplace.modules-view = view;
         if view == 1 {
-            if Marketplace.board-enabled { Marketplace.reload-board(); } else { Marketplace.consent = 1; }
+            if Marketplace.board-enabled { Marketplace.reload-board(); }
         }
     }
     // 0.5.2: in a window of its own only the board, in a column of a readable
@@ -40,7 +58,7 @@ export component ModulesWindow inherits Rectangle {
         padding: 12px;
         HorizontalLayout {
             Rectangle { horizontal-stretch: 1; }
-            ExchangePanel { max-width: 1000px; horizontal-stretch: 1000; vertical-stretch: 1; wallet: Marketplace.wallet-balance; }
+            ExchangeOverview { max-width: 1000px; horizontal-stretch: 1000; wallet: Marketplace.wallet-balance; }
             Rectangle { horizontal-stretch: 1; }
         }
     }
@@ -54,12 +72,12 @@ export component ModulesWindow inherits Rectangle {
             // the panel grows to its widest first; what is left goes to the sides
             Rectangle { horizontal-stretch: 1; }
             BoardPanel {
-                // 0.5.2A «Лента»: a wide window gets the filters at the side
+                // The window width controls the toolbar. The theme only controls the card columns.
                 max-width: Theme.flow ? 1400px : 1000px;
                 horizontal-stretch: 1000;
                 vertical-stretch: 1;
                 scrolls: true;
-                wide: Theme.flow && root.width >= 900px;
+                wide: root.width >= 900px;
                 personal: Marketplace.tab == 2;
             }
             Rectangle { horizontal-stretch: 1; }
@@ -123,11 +141,7 @@ export component ModulesWindow inherits Rectangle {
                 wide: modules-card.width >= 820px;
                 personal: Marketplace.tab == 2;
             }
-            if Marketplace.modules-shown == 2: VerticalLayout {
-                vertical-stretch: 1;
-                alignment: start;
-                ExchangePanel { wallet: Marketplace.wallet-balance; }
-            }
+            if Marketplace.modules-shown == 2: ExchangeOverview { wallet: Marketplace.wallet-balance; }
             if Marketplace.modules-shown == 3: SwapsPanel { vertical-stretch: 1; }
         }
     }
@@ -147,13 +161,20 @@ export component ModulesApart inherits Window {
     default-font-family: Settings.font-family;
     background: Theme.bg;
     // a thread counts as read here only when nothing covers it
-    out property <bool> board-thread-visible: !root.private-screen && !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.thread-listing != ""
-        && !Marketplace.glaux-confirm && Marketplace.pending-action == "" && Marketplace.consent == 0;
+    out property <bool> board-thread-visible: !root.private-screen && !ConnectionCheck.reviewing && !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.thread-listing != ""
+        && !Marketplace.glaux-confirm && Marketplace.pending-action == "";
     FocusScope {
         visible: !root.private-screen;
         enabled: !root.private-screen;
         focus-on-click: false;
         focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            if ConnectionCheck.reviewing && (event.text == Key.Escape || event.text == Key.Back) {
+                ConnectionCheck.cancel-review();
+                return accept;
+            }
+            return reject;
+        }
         ModulesWindow { apart: true; }
         // The listing fields live in this component. Keep them while viewing the exchange.
         if Marketplace.board-enabled && Marketplace.compose: BoardCompose { visible: !Marketplace.apart-exchange; }
@@ -163,13 +184,8 @@ export component ModulesApart inherits Window {
         }
         if !Marketplace.apart-exchange && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
         if !Marketplace.apart-exchange && Marketplace.pending-action != "": BoardActionConfirmation {}
-        // 0.5.2: the board's consents (1, 3) here; the exchange and its consents
-        // (2, 4) are in the main window
-        if !Marketplace.apart-exchange && (Marketplace.consent == 1 || Marketplace.consent == 3): ModuleConsent {}
-        // 0.5.3 «Лента»: the exchange opened into this window asks here too, in
-        // front of it, and not behind it in the main window
-        if Marketplace.apart-exchange
-            && (Marketplace.consent == 2 || Marketplace.consent == 4 || Marketplace.consent == 5): ModuleConsent {}
+        if !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.photo-panel != "": BoardPhotos {}
+        if ConnectionCheck.reviewing: RouteConfirmation {}
     }
     if root.private-screen: PrivacyNotice {}
 }

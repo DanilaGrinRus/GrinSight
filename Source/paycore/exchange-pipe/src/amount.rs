@@ -25,11 +25,6 @@ impl Amount {
         Some(Self(self.0.checked_sub(other.0)?))
     }
 
-    pub fn checked_mul(self, other: Self) -> Option<Self> {
-        let product = self.0.checked_mul(other.0)?;
-        Self::bounded(product.checked_div(SCALE)?)
-    }
-
     pub fn checked_mul_up(self, other: Self) -> Option<Self> {
         let product = self
             .0
@@ -75,15 +70,6 @@ impl Amount {
 
     pub(crate) fn steps(step: Self, count: u128) -> Option<Self> {
         Self::bounded(step.0.checked_mul(count)?)
-    }
-
-    pub(crate) fn net_after_trade_fee(self, zero_fee: bool) -> Option<Self> {
-        if zero_fee {
-            return Some(self);
-        }
-        // Subtract a 0.2% fee by rounding the net amount down.
-        let net = self.0.checked_mul(998)?.checked_div(1_000)?;
-        Some(Self(net))
     }
 
     fn bounded(units: u128) -> Option<Self> {

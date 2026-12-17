@@ -126,6 +126,19 @@ impl Client {
         self.link.state.lock().map_or(true, |state| state.outbox.is_none())
     }
 
+    /// Withdraw the window's authority without terminating the service. If the
+    /// barrier is not acknowledged, retire every clone of this window's link.
+    #[cfg(any(target_os = "android", test))]
+    pub fn suspend_window(&self, wait: Duration) -> Result<Value, CallError> {
+        let result = self.call("host.window.suspend", json!({}), wait);
+        if matches!(result.as_ref().ok().and_then(|v| v.get("profile")).and_then(Value::as_str), Some("locked" | "none")) {
+            return result;
+        }
+        self.link.close();
+        self.link.interrupt();
+        Err(CallError::Gone)
+    }
+
     /// Starts a reader and an independent writer for the JSON-RPC streams.
     pub fn start(reader: Box<dyn Read + Send>, writer: Box<dyn Write + Send>, on_note: Box<dyn Fn(Value) + Send>) -> Arc<Client> {
         Self::start_with_interrupt(reader, writer, on_note, None)

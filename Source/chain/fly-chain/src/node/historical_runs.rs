@@ -1,5 +1,6 @@
 //! Download a historical header run on the regular P2P connections.
-//! Historical replies never enter chain selection. The export worker binds
+//! Historical replies never enter chain selection. For repair we check a
+//! disposable chain against the retained start. The export worker binds
 //! every header it uses to its already-verified index.
 use super::{later, Node, MAX_BATCH, REPLY_IDLE};
 use grin_core::core::{hash::Hash, BlockHeader};
@@ -11,8 +12,11 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
+mod overlap;
+pub(super) use overlap::Overlap;
+
 const DEADLINE: Duration = Duration::from_secs(12);
-const P2P_HEADERS_PER_CHUNK: usize = 32;
+pub(super) const P2P_HEADERS_PER_CHUNK: usize = 32;
 
 type Answer = Option<(SocketAddr, Vec<BlockHeader>)>;
 
@@ -35,6 +39,17 @@ struct Receiving {
 }
 
 impl TransferRun {
+    // Native history uses the ordinary quota and chunk accounting, but
+    // has no dependency on an autonomous checkpoint export being active.
+    pub(super) fn native(
+        locator: Hash, avoid: Vec<SocketAddr>, reply: SyncSender<Answer>, now: Instant,
+    ) -> Self {
+        Self {
+            locator, avoid, reply, bytes: Default::default(), rows: Default::default(),
+            queued: now, deadline: later(now, DEADLINE), receiving: None,
+        }
+    }
+
     pub(super) fn uses(&self, address: SocketAddr) -> bool {
         self.receiving
             .as_ref()
@@ -198,6 +213,7 @@ impl Node {
             .filter(|link| {
                 !run.avoid.contains(&link.addr)
                     && !self.requested_headers(link.addr)
+                    && !self.peer_survey.busy(link.addr)
                     && self.bulk_available(link.addr, now)
             })
             .min_by_key(|link| self.history_rates.rank(link.addr))
@@ -216,7 +232,7 @@ impl Node {
                 );
                 return;
             }
-            self.note_bulk_request(address);
+            self.note_header_request(address);
             if let Some(run) = &mut self.transfer_run {
                 run.deadline = later(now, DEADLINE);
                 run.receiving = Some(Receiving {

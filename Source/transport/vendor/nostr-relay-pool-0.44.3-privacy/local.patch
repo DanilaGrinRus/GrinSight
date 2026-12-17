@@ -1,0 +1,374 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -64,7 +64,7 @@
+ default-features = false
+ 
+ [dependencies.lru]
+-version = "0.16"
++version = "=0.18.5"
+ default-features = false
+ 
+ [dependencies.negentropy]
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -44,3 +44,7 @@
+     #[doc(hidden)]
+     pub use super::shared::{SharedState, SharedStateError};
+ }
++
++// Fly privacy boundary: never format upstream SDK diagnostics, which may include secrets.
++macro_rules! fly_private_log { ($($arg:tt)*) => {{}}; }
++pub(crate) use fly_private_log;
+--- a/src/pool/mod.rs
++++ b/src/pool/mod.rs
+@@ -986,7 +986,7 @@
+         // Remove subscription from relays
+         for relay in relays.values() {
+             if let Err(e) = relay.unsubscribe(id).await {
+-                tracing::error!("{e}");
++                crate::fly_private_log!("{e}");
+             }
+         }
+     }
+@@ -1004,7 +1004,7 @@
+         // Unsubscribe relays
+         for relay in relays.values() {
+             if let Err(e) = relay.unsubscribe_all().await {
+-                tracing::error!("{e}");
++                crate::fly_private_log!("{e}");
+             }
+         }
+     }
+@@ -1260,7 +1260,7 @@
+         for (url, stream) in iter {
+             match stream {
+                 Ok(stream) => streams.push((url, stream)),
+-                Err(e) => tracing::error!(url = %url, error = %e, "Failed to stream events."),
++                Err(e) => crate::fly_private_log!(url = %url, error = %e, "Failed to stream events."),
+             }
+         }
+ 
+@@ -1295,7 +1295,7 @@
+                                 }
+                             }
+                             Err(e) => {
+-                                tracing::error!(url = %url, error = %e, "Failed to stream events.")
++                                crate::fly_private_log!(url = %url, error = %e, "Failed to stream events.")
+                             }
+                         }
+                     }
+--- a/src/relay/inner.rs
++++ b/src/relay/inner.rs
+@@ -212,16 +212,16 @@
+         // Log
+         if log {
+             match status {
+-                RelayStatus::Initialized => tracing::trace!(url = %self.url, "Relay initialized."),
+-                RelayStatus::Pending => tracing::trace!(url = %self.url, "Relay is pending."),
+-                RelayStatus::Connecting => tracing::debug!("Connecting to '{}'", self.url),
+-                RelayStatus::Connected => tracing::info!("Connected to '{}'", self.url),
+-                RelayStatus::Disconnected => tracing::info!("Disconnected from '{}'", self.url),
++                RelayStatus::Initialized => crate::fly_private_log!(url = %self.url, "Relay initialized."),
++                RelayStatus::Pending => crate::fly_private_log!(url = %self.url, "Relay is pending."),
++                RelayStatus::Connecting => crate::fly_private_log!("Connecting to '{}'", self.url),
++                RelayStatus::Connected => crate::fly_private_log!("Connected to '{}'", self.url),
++                RelayStatus::Disconnected => crate::fly_private_log!("Disconnected from '{}'", self.url),
+                 RelayStatus::Terminated => {
+-                    tracing::info!("Completely disconnected from '{}'", self.url)
+-                }
+-                RelayStatus::Banned => tracing::info!(url = %self.url, "Relay banned."),
+-                RelayStatus::Sleeping => tracing::info!("Relay '{}' went to sleep.", self.url),
++                    crate::fly_private_log!("Completely disconnected from '{}'", self.url)
++                }
++                RelayStatus::Banned => crate::fly_private_log!(url = %self.url, "Relay banned."),
++                RelayStatus::Sleeping => crate::fly_private_log!("Relay '{}' went to sleep.", self.url),
+             }
+         }
+ 
+@@ -491,7 +491,7 @@
+             return;
+         }
+ 
+-        tracing::debug!(url = %self.url, "Waking up sleeping relay.");
++        crate::fly_private_log!(url = %self.url, "Waking up sleeping relay.");
+ 
+         // Update status to pending
+         // TODO: is this needed here?
+@@ -508,7 +508,7 @@
+         // Check if the connection task is already running
+         // This is checked also later, but it's checked also here to avoid a full-clone if we know that is already running.
+         if self.is_running() {
+-            tracing::warn!(url = %self.url, "Connection task is already running.");
++            crate::fly_private_log!(url = %self.url, "Connection task is already running.");
+             return;
+         }
+ 
+@@ -528,7 +528,7 @@
+         // This is required because may happen that two tasks are spawned at the exact same moment.
+         // Not use the "assert" macro since will cause the task to panic.
+         if is_running {
+-            tracing::warn!(url = %self.url, "Connection task is already running.");
++            crate::fly_private_log!(url = %self.url, "Connection task is already running.");
+             return;
+         }
+ 
+@@ -547,7 +547,7 @@
+                     // Connection rejected, update status and break the loop.
+                     if let AdmitStatus::Rejected { reason } = status {
+                         if let Some(reason) = reason {
+-                            tracing::warn!(reason = %reason, "Connection rejected by admission policy.");
++                            crate::fly_private_log!(reason = %reason, "Connection rejected by admission policy.");
+                         }
+ 
+                         // Set the status to "terminated" and break loop.
+@@ -555,7 +555,7 @@
+                         break;
+                     }
+                 }
+-                Err(e) => tracing::error!(error = %e, "Impossible to check connection policy."),
++                Err(e) => crate::fly_private_log!(error = %e, "Impossible to check connection policy."),
+             }
+ 
+             // Connect and run message handler
+@@ -581,7 +581,7 @@
+ 
+                 // Sleep before retry to connect
+                 let interval: Duration = self.calculate_retry_interval();
+-                tracing::debug!(
++                crate::fly_private_log!(
+                     "Reconnecting to '{}' relay in {} secs",
+                     self.url,
+                     interval.as_secs()
+@@ -600,7 +600,7 @@
+                 self.set_status(RelayStatus::Terminated, true);
+ 
+                 // Break loop and exit
+-                tracing::debug!(url = %self.url, "Reconnection disabled, breaking loop.");
++                crate::fly_private_log!(url = %self.url, "Reconnection disabled, breaking loop.");
+                 break;
+             }
+         }
+@@ -608,7 +608,7 @@
+         // Mark the connection task as stopped.
+         self.atomic.running.store(false, Ordering::SeqCst);
+ 
+-        tracing::debug!(url = %self.url, "Auto connect loop terminated.");
++        crate::fly_private_log!(url = %self.url, "Auto connect loop terminated.");
+     }
+ 
+     /// Depending on attempts and success, use default or incremental retry interval
+@@ -730,7 +730,7 @@
+ 
+                     // Log error and update the last error
+                     if to_log {
+-                        tracing::error!(url = %self.url, error= %e, "Connection failed.");
++                        crate::fly_private_log!(url = %self.url, error= %e, "Connection failed.");
+                         *last_ws_error = Some(e);
+                     }
+                 }
+@@ -749,7 +749,7 @@
+         // (Re)subscribe to relay
+         if self.flags.can_read() {
+             if let Err(e) = self.resubscribe().await {
+-                tracing::error!(url = %self.url, error = %e, "Impossible to subscribe.")
++                crate::fly_private_log!(url = %self.url, error = %e, "Impossible to subscribe.")
+             }
+         }
+ 
+@@ -763,18 +763,18 @@
+         tokio::select! {
+             // Message sender handler
+             res = self.sender_message_handler(&mut ws_tx, rx_nostr, &ping) => match res {
+-                Ok(()) => tracing::trace!(url = %self.url, "Relay sender exited."),
+-                Err(e) => tracing::error!(url = %self.url, error = %e, "Relay sender exited with error.")
++                Ok(()) => crate::fly_private_log!(url = %self.url, "Relay sender exited."),
++                Err(e) => crate::fly_private_log!(url = %self.url, error = %e, "Relay sender exited with error.")
+             },
+             // Message receiver handler
+             res = self.receiver_message_handler(ws_rx, &ping, ingester_tx) => match res {
+-                Ok(()) => tracing::trace!(url = %self.url, "Relay receiver exited."),
+-                Err(e) => tracing::error!(url = %self.url, error = %e, "Relay receiver exited with error.")
++                Ok(()) => crate::fly_private_log!(url = %self.url, "Relay receiver exited."),
++                Err(e) => crate::fly_private_log!(url = %self.url, error = %e, "Relay receiver exited with error.")
+             },
+             // Ingester: perform actions
+             res = self.ingester(ingester_rx) => match res {
+-                Ok(()) => tracing::trace!(url = %self.url, "Relay ingester exited."),
+-                Err(e) => tracing::error!(url = %self.url, error = %e, "Relay ingester exited with error.")
++                Ok(()) => crate::fly_private_log!(url = %self.url, "Relay ingester exited."),
++                Err(e) => crate::fly_private_log!(url = %self.url, error = %e, "Relay ingester exited with error.")
+             },
+             // Monitor when the relay can go to sleep
+             _ = self.sleep_when_idle_monitor() => {},
+@@ -786,8 +786,8 @@
+ 
+         // Always try to close the WebSocket connection
+         match close_ws(&mut ws_tx).await {
+-            Ok(..) => tracing::debug!("WebSocket connection closed."),
+-            Err(e) => tracing::error!(error = %e, "Can't close WebSocket connection."),
++            Ok(..) => crate::fly_private_log!("WebSocket connection closed."),
++            Err(e) => crate::fly_private_log!(error = %e, "Can't close WebSocket connection."),
+         }
+     }
+ 
+@@ -817,9 +817,9 @@
+                     // Log
+                     if len == 1 {
+                         let json = &msgs[0]; // SAFETY: len checked above (len == 1)
+-                        tracing::debug!("Sending '{json}' to '{}' (size: {size} bytes)", self.url);
++                        crate::fly_private_log!("Sending '{json}' to '{}' (size: {size} bytes)", self.url);
+                     } else {
+-                        tracing::debug!("Sending {len} messages to '{}' (size: {size} bytes)", self.url);
++                        crate::fly_private_log!("Sending {len} messages to '{}' (size: {size} bytes)", self.url);
+                     };
+ 
+                     // Send WebSocket messages
+@@ -853,7 +853,7 @@
+                         ping.just_sent().await;
+ 
+                         #[cfg(debug_assertions)]
+-                        tracing::debug!(url = %self.url, nonce = %nonce, "Ping sent.");
++                        crate::fly_private_log!(url = %self.url, nonce = %nonce, "Ping sent.");
+                     }
+                 }
+                 else => break
+@@ -876,7 +876,7 @@
+             match msg? {
+                 Message::Text(json) => self.handle_relay_message(&json, &ingester_tx).await,
+                 Message::Binary(_) => {
+-                    tracing::warn!(url = %self.url, "Binary messages aren't supported.");
++                    crate::fly_private_log!(url = %self.url, "Binary messages aren't supported.");
+                 }
+                 #[cfg(not(target_arch = "wasm32"))]
+                 Message::Pong(bytes) => {
+@@ -914,7 +914,7 @@
+                 Message::Close(None) => break,
+                 #[cfg(not(target_arch = "wasm32"))]
+                 Message::Close(Some(frame)) => {
+-                    tracing::info!(code = %frame.code, reason = %frame.reason, "Connection closed by peer.");
++                    crate::fly_private_log!(code = %frame.code, reason = %frame.reason, "Connection closed by peer.");
+                     break;
+                 }
+                 #[cfg(not(target_arch = "wasm32"))]
+@@ -935,11 +935,11 @@
+                 Ok(..) => {
+                     self.send_notification(RelayNotification::Authenticated, false);
+ 
+-                    tracing::info!(url = %self.url, "Authenticated to relay.");
++                    crate::fly_private_log!(url = %self.url, "Authenticated to relay.");
+ 
+                     // TODO: ?
+                     if let Err(e) = self.resubscribe().await {
+-                        tracing::error!(
++                        crate::fly_private_log!(
+                             url = %self.url,
+                             error = %e,
+                             "Impossible to resubscribe."
+@@ -949,7 +949,7 @@
+                 Err(e) => {
+                     self.send_notification(RelayNotification::AuthenticationFailed, false);
+ 
+-                    tracing::error!(
++                    crate::fly_private_log!(
+                         url = %self.url,
+                         error = %e,
+                         "Can't authenticate to relay."
+@@ -1035,7 +1035,7 @@
+                                 self.subscription_closed(subscription_id).await;
+                             }
+                             HandleClosedMsg::Remove => {
+-                                tracing::debug!(
++                                crate::fly_private_log!(
+                                     url = %self.url,
+                                     id = %subscription_id,
+                                     "Removing subscription."
+@@ -1061,7 +1061,7 @@
+                 self.send_notification(RelayNotification::Message { message }, true);
+             }
+             Ok(None) => (),
+-            Err(e) => tracing::error!(
++            Err(e) => crate::fly_private_log!(
+                 url = %self.url,
+                 msg = %msg,
+                 error = %e,
+@@ -1080,7 +1080,7 @@
+         // Get message size
+         let size: usize = msg.len();
+ 
+-        tracing::debug!("Received '{msg}' from '{}' (size: {size} bytes)", self.url);
++        crate::fly_private_log!("Received '{msg}' from '{}' (size: {size} bytes)", self.url);
+ 
+         // Update bytes received
+         self.stats.add_bytes_received(size);
+@@ -1403,7 +1403,7 @@
+             if !filters.is_empty() && self.should_resubscribe(&id).await {
+                 self.send_msg(ClientMessage::req(id, filters))?;
+             } else {
+-                tracing::debug!("Skip re-subscription of '{id}'");
++                crate::fly_private_log!("Skip re-subscription of '{id}'");
+             }
+         }
+ 
+@@ -1438,7 +1438,7 @@
+                 }
+                 // Timeout
+                 None => {
+-                    tracing::warn!(id = %id, "Timeout reached for subscription, auto-closing.");
++                    crate::fly_private_log!(id = %id, "Timeout reached for subscription, auto-closing.");
+                     true
+                 }
+             };
+@@ -1448,7 +1448,7 @@
+ 
+             // Close subscription
+             let send_result = if to_close {
+-                tracing::debug!(id = %id, "Auto-closing subscription.");
++                crate::fly_private_log!(id = %id, "Auto-closing subscription.");
+                 relay.send_msg(ClientMessage::Close(Cow::Borrowed(&id)))
+             } else {
+                 Ok(())
+@@ -1796,7 +1796,7 @@
+                     Ok(None) => {
+                         // Event not found
+                     }
+-                    Err(e) => tracing::error!(
++                    Err(e) => crate::fly_private_log!(
+                         url = %self.url,
+                         error = %e,
+                         "Can't upload event."
+@@ -1813,7 +1813,7 @@
+         }
+ 
+         if num_sent > 0 {
+-            tracing::info!(
++            crate::fly_private_log!(
+                 "Negentropy UP for '{}': {} events ({} remaining)",
+                 self.url,
+                 num_sent,
+@@ -1846,7 +1846,7 @@
+             }
+         }
+ 
+-        tracing::info!(
++        crate::fly_private_log!(
+             "Negentropy DOWN for '{}': {} events ({} remaining)",
+             self.url,
+             ids.len(),
+@@ -1897,7 +1897,7 @@
+             if status {
+                 output.sent.insert(event_id);
+             } else {
+-                tracing::error!(
++                crate::fly_private_log!(
+                     url = %self.url,
+                     id = %event_id,
+                     msg = %message,
+@@ -2076,7 +2076,7 @@
+             }
+         }
+ 
+-        tracing::info!(url = %self.url, "Negentropy reconciliation terminated.");
++        crate::fly_private_log!(url = %self.url, "Negentropy reconciliation terminated.");
+ 
+         Ok(())
+     }

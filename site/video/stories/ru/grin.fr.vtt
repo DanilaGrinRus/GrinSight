@@ -1,0 +1,520 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:02.571
+Maître, j’ai juste
+payé mes nouilles !
+
+2
+00:00:02.583 --> 00:00:05.030
+Et tu en as repris
+trois bols.
+
+3
+00:00:05.042 --> 00:00:06.363
+Comment il sait ça ?!
+
+4
+00:00:06.375 --> 00:00:09.988
+Voyons ce que révèle Bitcoin.
+
+5
+00:00:10.000 --> 00:00:12.821
+Ton nom ne figure pas
+sur la blockchain.
+
+6
+00:00:12.833 --> 00:00:16.196
+Mais les montants et les liens
+entre paiements sont publics.
+
+7
+00:00:16.208 --> 00:00:19.238
+Si on sait à qui
+appartient une adresse…
+
+8
+00:00:19.250 --> 00:00:23.155
+… on peut en apprendre bien plus sur
+ses finances qu’il ne le voudrait.
+
+9
+00:00:23.167 --> 00:00:26.905
+La confidentialité compte
+aussi pour une autre raison.
+
+10
+00:00:26.917 --> 00:00:31.530
+Imagine que le cuisinier examine l’historique
+de chaque pièce que tu lui donnes.
+
+11
+00:00:31.542 --> 00:00:35.571
+Celle-là, j’en veux pas ! Hier, elle
+était chez le concurrent d’à côté !
+
+12
+00:00:35.583 --> 00:00:39.613
+Un Grin doit en
+valoir un autre.
+
+13
+00:00:39.625 --> 00:00:43.030
+Et puis, c’est moi qui
+t’ai vendu les nouilles.
+
+14
+00:00:43.042 --> 00:00:46.780
+Peut-on vérifier un paiement sans fouiller
+dans le portefeuille des autres ?
+
+15
+00:00:46.792 --> 00:00:50.655
+C’est là que commence
+l’histoire de Grin.
+
+16
+00:00:50.667 --> 00:00:54.280
+Le 1er août 2016.
+
+17
+00:00:54.292 --> 00:00:57.988
+Un inconnu entre sur le canal de
+discussion des développeurs de Bitcoin.
+
+18
+00:00:58.000 --> 00:01:01.571
+Il laisse un lien vers un
+fichier texte. Puis il s’en va.
+
+19
+00:01:01.583 --> 00:01:04.446
+Attendez ! Et la présentation
+? La feuille de route ?!
+
+20
+00:01:04.458 --> 00:01:07.446
+Il a même donné au
+protocole le nom d’un sort.
+
+21
+00:01:07.458 --> 00:01:11.613
+Mimblewimble. Le sort
+qui noue la langue.
+
+22
+00:01:11.625 --> 00:01:15.488
+L’auteur a signé du nom
+français de Tom Riddle.
+
+23
+00:01:15.500 --> 00:01:16.946
+Alors, c’était qui ?
+
+24
+00:01:16.958 --> 00:01:19.613
+On ne le sait toujours
+pas avec certitude.
+
+25
+00:01:19.625 --> 00:01:24.321
+En octobre, Andrew Poelstra publie un
+article pour approfondir le sujet.
+
+26
+00:01:24.333 --> 00:01:28.363
+Dix jours plus tard, un autre développeur
+publie le premier code de Grin.
+
+27
+00:01:28.375 --> 00:01:31.280
+Son pseudo ?
+Ignotus Peverell.
+
+28
+00:01:31.292 --> 00:01:34.738
+L’auteur sous pseudo.
+Le développeur aussi.
+
+29
+00:01:34.750 --> 00:01:38.030
+Quelqu’un a vu quelque
+chose, au moins ?!
+
+30
+00:01:38.042 --> 00:01:41.280
+Le code. Tout le monde
+pouvait le lire.
+
+31
+00:01:41.292 --> 00:01:44.446
+D’autres développeurs
+les ont rejoints.
+
+32
+00:01:44.458 --> 00:01:49.821
+En juillet 2018, ils lancent
+leur troisième réseau de test.
+
+33
+00:01:49.833 --> 00:01:52.238
+Ils pensaient en rester là.
+
+34
+00:01:52.250 --> 00:01:54.613
+Et le suivant, ils
+l’ont appelé comment ?
+
+35
+00:01:54.625 --> 00:01:57.488
+Réseau de test numéro quatre.
+
+36
+00:01:57.500 --> 00:02:01.405
+En décembre, ils répètent le lancement
+sur un nouveau réseau de test.
+
+37
+00:02:01.417 --> 00:02:05.113
+Le 15 janvier 2019…
+
+38
+00:02:05.125 --> 00:02:08.655
+… le premier bloc du réseau
+principal de Grin est miné.
+
+39
+00:02:08.667 --> 00:02:11.280
+Les fondateurs ont gardé
+combien de pièces ?
+
+40
+00:02:11.292 --> 00:02:15.155
+D’avance ? Zéro. Personne
+n’a miné avant le lancement.
+
+41
+00:02:15.167 --> 00:02:19.363
+Ni prévente ni part obligatoire des
+récompenses de minage pour l’équipe.
+
+42
+00:02:19.375 --> 00:02:23.280
+Maître, comment vérifier l’addition
+si le montant est masqué ?
+
+43
+00:02:23.292 --> 00:02:25.946
+Regardons d’abord
+les chiffres.
+
+44
+00:02:25.958 --> 00:02:30.196
+Tu as dix pièces. Trois pour
+les nouilles, six de monnaie.
+
+45
+00:02:30.208 --> 00:02:31.946
+Et une pour la livraison !
+
+46
+00:02:31.958 --> 00:02:35.696
+Ce sont les frais. Tu n’as
+pas bougé du comptoir.
+
+47
+00:02:35.708 --> 00:02:39.363
+Cache les nombres.
+Garde l’égalité.
+
+48
+00:02:39.375 --> 00:02:43.446
+Le portefeuille masque chaque
+montant avec un nombre aléatoire.
+
+49
+00:02:43.458 --> 00:02:46.905
+Imagine un sceau
+cryptographique.
+
+50
+00:02:46.917 --> 00:02:50.071
+On peut additionner et
+soustraire ces sceaux.
+
+51
+00:02:50.083 --> 00:02:55.238
+Le nœud vérifie l’équilibre, frais
+compris, sans voir les montants.
+
+52
+00:02:55.250 --> 00:02:59.780
+Et si je m’en donne cent
+avec moins 91 de monnaie ?
+
+53
+00:02:59.792 --> 00:03:03.821
+Le compte est bon ! D’où
+la deuxième vérification.
+
+54
+00:03:03.833 --> 00:03:08.696
+Pour chaque nouvelle sortie, il faut prouver
+que sa valeur est dans la plage autorisée.
+
+55
+00:03:08.708 --> 00:03:13.655
+Pas de valeurs négatives.
+Le montant exact reste privé.
+
+56
+00:03:13.667 --> 00:03:18.113
+Tu paies le cuisinier, qui
+paie à son tour le meunier.
+
+57
+00:03:18.125 --> 00:03:21.196
+Disons que les deux paiements
+sont dans le même bloc.
+
+58
+00:03:21.208 --> 00:03:24.446
+Une sortie du premier paiement
+devient une entrée du second.
+
+59
+00:03:24.458 --> 00:03:27.363
+Des deux côtés !
+On peut le simplifier !
+
+60
+00:03:27.375 --> 00:03:30.321
+Exact. C’est le
+« cut-through ».
+
+61
+00:03:30.333 --> 00:03:34.530
+Les deux listes fusionnent.
+
+62
+00:03:34.542 --> 00:03:39.280
+Les noyaux signés restent. La
+paire correspondante disparaît.
+
+63
+00:03:39.292 --> 00:03:42.405
+Combien de vieux reçus
+doit-on garder ?
+
+64
+00:03:42.417 --> 00:03:47.738
+On peut élaguer les sorties dépensées.
+Le nœud stocke moins de données.
+
+65
+00:03:47.750 --> 00:03:53.613
+Il y a une contrepartie. Grin n’a
+pas le langage de script de Bitcoin.
+
+66
+00:03:53.625 --> 00:03:57.530
+Certaines conditions de paiement
+doivent s’exprimer autrement.
+
+67
+00:03:57.542 --> 00:03:59.571
+Et nos adresses,
+elles sont où ?
+
+68
+00:03:59.583 --> 00:04:03.863
+Elles n’ont jamais été dans le bloc. Les
+portefeuilles s’en servent pour se contacter.
+
+69
+00:04:03.875 --> 00:04:08.488
+Les portefeuilles construisent le
+paiement ensemble. Chacun signe sa part.
+
+70
+00:04:08.500 --> 00:04:10.405
+Et si le cuisinier dort ?
+
+71
+00:04:10.417 --> 00:04:14.363
+Laisse-lui un message.
+Il répondra à son réveil.
+
+72
+00:04:14.375 --> 00:04:15.821
+Je vous entends.
+
+73
+00:04:15.833 --> 00:04:18.655
+Alors je suis intraçable ?
+
+74
+00:04:18.667 --> 00:04:23.363
+Doucement. Quelqu’un a pu voir les
+paiements avant leur regroupement.
+
+75
+00:04:23.375 --> 00:04:25.988
+Et le cuisinier se
+souvient de toi.
+
+76
+00:04:26.000 --> 00:04:29.405
+Trois bols de plus,
+sans oignons !
+
+77
+00:04:29.417 --> 00:04:31.988
+Si le fondateur est parti,
+qui fait tourner tout ça ?
+
+78
+00:04:32.000 --> 00:04:34.696
+Ceux qui sont restés.
+
+79
+00:04:34.708 --> 00:04:40.113
+Les mineurs cherchent un cycle de
+42 arêtes dans un immense graphe.
+
+80
+00:04:40.125 --> 00:04:42.946
+Difficile à trouver.
+Facile à vérifier.
+
+81
+00:04:42.958 --> 00:04:47.780
+Les nœuds vérifient eux-mêmes chaque bloc.
+Une règle enfreinte ? Bloc rejeté.
+
+82
+00:04:47.792 --> 00:04:54.738
+Les mineurs gagnent 60 nouvelles pièces
+par bloc. Un bloc par minute environ.
+
+83
+00:04:54.750 --> 00:04:59.071
+Bitcoin divise la subvention
+par bloc par deux. Et Grin ?
+
+84
+00:04:59.083 --> 00:05:03.780
+Elle reste constante. En
+moyenne, un Grin par seconde.
+
+85
+00:05:03.792 --> 00:05:07.946
+Chaque année, on crée à
+peu près autant de pièces.
+
+86
+00:05:07.958 --> 00:05:11.946
+Avec le temps, ces nouvelles pièces
+représentent une part plus faible du total.
+
+87
+00:05:11.958 --> 00:05:17.113
+Les mineurs gardent une subvention. Le
+nombre total de pièces n’est pas plafonné.
+
+88
+00:05:17.125 --> 00:05:20.363
+Compris. Et qui paie
+les développeurs ?
+
+89
+00:05:20.375 --> 00:05:25.946
+Il y a des bénévoles. Les dons
+financent une partie du travail.
+
+90
+00:05:25.958 --> 00:05:31.946
+En novembre 2019, le fonds
+reçoit un don anonyme.
+
+91
+00:05:31.958 --> 00:05:34.488
+Cinquante bitcoins.
+
+92
+00:05:34.500 --> 00:05:36.821
+Bitcoin a aidé
+à créer Grin ?!
+
+93
+00:05:36.833 --> 00:05:39.530
+Quoi, tu nous
+croyais en guerre ?
+
+94
+00:05:39.542 --> 00:05:43.280
+Le développeur de la première version
+a cessé de donner des nouvelles.
+
+95
+00:05:43.292 --> 00:05:49.530
+La communauté a continué. Quatre
+hard forks planifiés en deux ans.
+
+96
+00:05:49.542 --> 00:05:51.571
+Sur quoi travaillent-ils
+en ce moment ?
+
+97
+00:05:51.583 --> 00:05:55.821
+Par exemple, les nœuds peuvent télécharger
+l’état du réseau par morceaux.
+
+98
+00:05:55.833 --> 00:05:58.905
+Chaque morceau se
+vérifie séparément.
+
+99
+00:05:58.917 --> 00:06:02.030
+Mais sur le forum, tout le
+monde dit que Grin est mort !
+
+100
+00:06:02.042 --> 00:06:07.571
+Pourtant, le logiciel du nœud
+a été mis à jour en mars 2026.
+
+101
+00:06:07.583 --> 00:06:11.613
+Encore une ?! Quelqu’un a
+prévenu Grin qu’il était mort ?
+
+102
+00:06:11.625 --> 00:06:15.238
+Et tout ça pour payer
+un bol de nouilles…
+
+103
+00:06:15.250 --> 00:06:18.655
+… sans dire au monde entier
+combien il te reste.
+
+104
+00:06:18.667 --> 00:06:22.196
+Maître, vous avez
+payé votre bol ?
+
+105
+00:06:22.208 --> 00:06:25.446
+C’est confidentiel.
+
+106
+00:06:25.458 --> 00:06:27.155
+Je vois bien que non !
+
+107
+00:06:27.167 --> 00:06:30.196
+Deux autres bols, s’il
+vous plaît. Sans oignons !

@@ -206,6 +206,12 @@ export global Gauge {
 // 0.4.9A: the parts of the money under the large amount, as numbers in
 // cells. `known` is false while the balance is unavailable.
 export global Money {
+    // Presentation only. Preserve the choice when the dashboard changes layout
+    // or the wallet refreshes. Payment forms always get the original strings.
+    in-out property <bool> concealed;
+    public pure function display(value: string) -> string {
+        return root.concealed && value != "" ? "••••••" : value;
+    }
     in-out property <bool> known: false;
     in-out property <string> reserved;
     in-out property <string> maturing;
@@ -260,7 +266,6 @@ export global Session {
 // elsewhere. Set once at start.
 export global Device {
     in-out property <bool> phone: false;
-    in property <bool> windows-font;
 }
 
 // The user's choices that outlive the window: the language (English unless
@@ -276,6 +281,11 @@ export global Files {
     callback export(string, string);
     in-out property <string> export-kind;
     in-out property <string> export-note;
+    in-out property <int> export-id;
+    public function clear-export() {
+        root.export-kind = "";
+        root.export-note = "";
+    }
     // the files a text can be taken from, the newest first
     pure callback list() -> [string];
     // the text of file number N of the last list, or nothing
@@ -354,7 +364,8 @@ export global Help {
 export global Settings {
     in-out property <string> language: "en";
     in-out property <string> font-license;
-    out property <string> font-family: language == "ja" || language == "ko" || language == "zh" ? "Wallet CJK" : Device.windows-font ? "Segoe UI" : "Inter";
+    out property <string> primary-font: "Onest GrinSight";
+    out property <string> font-family: language == "ja" || language == "ko" || language == "zh" ? "Wallet CJK" : root.primary-font;
     in-out property <bool> choose-language: false;
     public function select-language(code: string) {
         root.language = code;
@@ -393,6 +404,8 @@ export global Settings {
     // launches ("" until chosen), and whether to stop asking for one
     in-out property <string> card-name;
     in-out property <bool> card-name-no-ask: false;
+    in-out property <string> previous-card-name;
+    callback adopt-previous-name();
     in-out property <bool> direct-chat: false;
     in-out property <bool> payments-without-tor: false;
     in-out property <string> active-payment-route;
@@ -425,6 +438,29 @@ export global Glaux {
     in-out property <bool> available;
     in-out property <bool> known;
     in-out property <bool> enabled;
+    in-out property <bool> configured-enabled;
+    // The transport policy is independent of automatic IP discovery ("auto" below).
+    in-out property <string> route: "direct";
+    in-out property <string> i2p;
+    in-out property <string> i2p-state: "off";
+    in-out property <[bool]> blocked;
+    out property <bool> i2p-ready: root.route != "direct" && root.i2p-state == "ready" && root.i2p != "";
+    out property <bool> can-invite: root.known && root.enabled && (root.i2p-ready || (root.route != "i2p" && root.advertise != ""));
+    out property <string> i2p-status: root.i2p-ready ? @tr("Ready")
+        : root.i2p-state == "starting" ? @tr("Connecting…")
+        : root.i2p-state == "error" || root.i2p-state == "key_error" ? @tr("Check status")
+        : root.i2p-state == "off" ? @tr("Off") : @tr("Unavailable");
+    out property <string> route-label: root.route == "i2p" ? @tr("I2P only")
+        : root.route == "auto" ? @tr("I2P, then direct") : @tr("Direct only");
+    out property <string> i2p-help: @tr("When enabled, the built-in router connects to I2P without Tor. The first connection may take a while.");
+    out property <bool> i2p-failed: root.i2p-state == "unavailable" || root.i2p-state == "error" || root.i2p-state == "key_error";
+    out property <string> i2p-note: root.i2p-state == "key_error"
+        ? @tr("Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key.")
+        : root.i2p-state == "error" ? @tr("The built-in I2P router reported a protocol error.")
+        : root.i2p-failed ? @tr("The built-in router could not connect to I2P. Check your internet connection.") : root.i2p-help;
+    out property <string> invite-format: root.i2p-ready ? (root.advertise == "" ? "I2P" : "I2P + IP")
+        : root.advertise != "" ? @tr("IP only") : "";
+    out property <string> auto-warning: @tr("Direct fallback can reveal your IP. Invitations can include your IP even when I2P is ready.");
     // The wallet finds the invitation address itself; `reach` names how:
     // searching, public, router, ipv6, local, none.
     in-out property <bool> auto;
@@ -442,6 +478,7 @@ export global Glaux {
     in-out property <string> listen;
     in-out property <string> advertise;
     in-out property <string> invite;
+    in-out property <string> invite-destinations;
     in-out property <string> invite-expiry;
     in-out property <[string]> invitations;
     in-out property <string> problem;
@@ -451,14 +488,16 @@ export global Glaux {
     in-out property <string> feedback;
     in-out property <int> added;
     callback open();
-    callback configure(bool, string, string);
+    callback configure(bool, string, string, string);
     callback archive-damaged();
     in-out property <string> initial-name;
     in-out property <string> expected-key;
     in-out property <string> reviewed-invite;
     in-out property <string> reviewed-key;
     in-out property <string> reviewed-endpoint;
+    in-out property <string> reviewed-direct-endpoint;
     in-out property <string> previous-endpoint;
+    in-out property <string> previous-direct-endpoint;
     in-out property <bool> reviewed-without-expiry;
     in-out property <string> check-code;
     callback preview(string);
@@ -483,6 +522,7 @@ export global Glaux {
     in-out property <string> offer-name;
     in-out property <string> offer-key;
     in-out property <string> offer-endpoint;
+    in-out property <string> offer-direct-endpoint;
     in-out property <bool> offer-known;
     in-out property <string> offer-save-name;
     in-out property <bool> offer-reply;

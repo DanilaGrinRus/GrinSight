@@ -17,16 +17,29 @@ use std::{io, path::Path, time::Duration};
 use zeroize::{Zeroize, Zeroizing};
 
 mod places;
+mod photos;
+pub use photos::{valid_photo_host, valid_photos, Photo, MAX_PHOTOS, MAX_PHOTO_BYTES, PHOTO_HOSTS};
 pub use places::{has_wallet_reference, location_tag, place_suggestions, valid_listing_tag};
 
 pub const MAX_FRAME: usize = 256 * 1024;
 pub const MAX_EVENT: usize = 8 * 1024;
+
+/// Seven fixed tags plus nonce. Price, two place tags, the people marker
+/// and individual image URLs share the remaining eight slots with hashtags.
+pub fn hashtag_limit(price: bool, place: bool, people: bool, images: usize) -> usize {
+    8usize.saturating_sub(usize::from(price))
+        .saturating_sub(if place { 2 } else { 0 })
+        .saturating_sub(usize::from(people)).saturating_sub(images).min(5)
+}
 pub const MAX_LISTING_TEXT: usize = 2_000;
 pub const MAX_FEED: usize = 500;
 pub const PAGE_SIZE: usize = 16;
 pub const PROOF_BITS: u16 = 16;
 pub const LISTING_SECS: u64 = 30 * 86_400;
 pub const REPLY_WINDOW: u64 = 7 * 86_400;
+pub const MAX_REPLY_CHARS: usize = 2_000;
+pub const MAX_REPLY_BYTES: usize = 3_000;
+pub const MAX_REPLY: usize = 4_096;
 pub const WIDE_SECS: u64 = 7 * 86_400;
 const VERSION: u8 = 2;
 const REQUEST: u8 = 0x20;
@@ -36,7 +49,7 @@ const CALL_BUDGET: Duration = Duration::from_secs(45);
 
 /// Envelope versions the classifieds may carry; the recipient verifies the signed invitation.
 pub fn board_invite_format(text: &str) -> bool {
-    text.len() <= 3000 && (text.starts_with("glaux3:") || text.starts_with("glaux4:"))
+    text.len() <= 3000 && (text.starts_with("glaux3:") || text.starts_with("glaux4:") || text.starts_with("glaux5:"))
 }
 
 pub fn listing_warning(locale: &str) -> &'static str {
@@ -125,6 +138,8 @@ impl Category {
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Draft {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub photos: Vec<Photo>,
     pub title: String,
     pub text: String,
     pub category: Category,
@@ -139,6 +154,8 @@ pub struct Draft {
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Listing {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub photos: Vec<Photo>,
     /// Stable local identifier derived from the author and the NIP-01 d tag.
     pub id: String,
     pub event_id: String,
@@ -179,10 +196,41 @@ pub struct Message {
     pub text: String,
 }
 
+/// Serialized inside the encrypted rumor. Measure the same representation
+/// at composition, before wrapping and on receipt (including JSON escapes).
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PrivateReply {
+    pub version: u8,
+    pub listing: String,
+    pub message: Message,
+}
+
+pub fn reply_fits(text: &str) -> bool {
+    text.len() <= MAX_REPLY_BYTES && text.chars().count() <= MAX_REPLY_CHARS
+        && serde_json::to_vec(&PrivateReply {
+            version: 1,
+            listing: "0".repeat(64),
+            message: Message { kind: MessageKind::Text, text: text.to_owned() },
+        }).is_ok_and(|bytes| bytes.len() <= MAX_REPLY)
+}
+
+#[test]
+fn reply_limits_include_utf8_and_escaped_json() {
+    assert!(reply_fits(&"x".repeat(2000)));
+    assert!(!reply_fits(&"x".repeat(2001)));
+    assert!(reply_fits(&"я".repeat(1500)));
+    assert!(!reply_fits(&"я".repeat(1501)));
+    assert!(reply_fits(&"\"".repeat(1985)));
+    assert!(!reply_fits(&"\"".repeat(1986)));
+}
+
 /// Only per-listing and per-reply signing keys cross this boundary.
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
+    UploadPhoto { host: String, data: String, direct_confirmed: bool },
+    DownloadPhoto { photo: Photo, direct_confirmed: bool },
     Feed {
         others: bool,
         offset: Option<usize>,
@@ -257,6 +305,8 @@ pub enum Delivery {
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Response {
+    UploadedPhoto { photo: Photo },
+    DownloadedPhoto { data: String },
     Feed {
         listings: Vec<Listing>,
         next: Option<usize>,

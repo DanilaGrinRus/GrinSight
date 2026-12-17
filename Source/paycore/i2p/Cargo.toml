@@ -1,0 +1,25 @@
+[package]
+name = "fly-i2p"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Embedded, client-only I2P router for GlauxMail"
+
+[features]
+diagnostics = []
+
+[dependencies]
+# sha3 0.11-rc uses the pre-release KeccakP1600 API.
+keccak = "=0.2.0-rc.2"
+emissary-core = { path = "../../vendor/emissary-core-0.4.0-p256", version = "=0.4.0" }
+flate2 = "1"
+futures = "0.3"
+futures-rustls = { version = "=0.26.0", default-features = false, features = ["ring", "tls12"] }
+httparse = "=1.10.1"
+rand = "0.10"
+rsa = "=0.9.10"
+sha2 = "=0.10.9"
+tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync", "macros"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+webpki-roots = "=1.0.12"
+zip = { version = "=0.5.13", default-features = false, features = ["deflate"] }

@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -44,12 +45,12 @@ import org.json.JSONObject;
  * Keeps the wallet process (libfly_paycore_host.so) running in its own
  * Android process (":core"), so an open wallet keeps receiving payments and
  * messages while the window is closed. The window talks to it over the
- * abstract local socket "org.grinsight.fly.core"; only this app's own
+ * abstract local socket "<applicationId>.core"; only this app's own
  * processes are let through (the caller's uid is checked on every
  * connection). Lines go through unchanged, except service requests such as
  * restarting the host and tracking contact payment notifications.
- * Locking stays the window's "Lock"; the service forwards window messages
- * without interpreting their contents. The one thing it gives the wallet
+ * Each attachment first suspends access to a running session. Only the
+ * host verifies the password. The one thing the service gives the wallet
  * process itself is the device's key for the rollback guard (DeviceKey),
  * as the first line of its input.
  */
@@ -81,7 +82,6 @@ public class CoreService extends Service {
         }
     };
 
-    private static final String SOCKET = "org.grinsight.fly.core";
     private static final String CHANNEL = "core";
     private static final String PAYMENT_CHANNEL = "contact-payments";
     // 0.5.0: a reply about a listing; one notice, replaced by the next
@@ -113,7 +113,12 @@ public class CoreService extends Service {
         thread.setDaemon(true);
         return thread;
     });
-    /** Bound and closed on the service's lifecycle thread. */
+    private final ScheduledThreadPoolExecutor windowTimer = new ScheduledThreadPoolExecutor(1, work -> {
+        Thread timer = new Thread(work, "core-window-deadline");
+        timer.setDaemon(true);
+        return timer;
+    });
+    private final Object listenerLock = new Object();
     private LocalServerSocket server;
     private volatile boolean stopping;
 
@@ -121,9 +126,9 @@ public class CoreService extends Service {
         final LocalSocket socket;
         final WindowOutput output;
 
-        Window(LocalSocket socket) throws IOException {
+        Window(LocalSocket socket, ScheduledExecutorService timer) throws IOException {
             this.socket = socket;
-            output = new WindowOutput(socket.getOutputStream());
+            output = new WindowOutput(socket.getOutputStream(), timer, () -> closeWindow(this), 5000);
         }
     }
 
@@ -140,14 +145,9 @@ public class CoreService extends Service {
         startHost();
         genesisPoll.scheduleWithFixedDelay(this::pollGenesisProgress, 0, GenesisPower.POLL_MILLIS, TimeUnit.MILLISECONDS);
         genesisPoll.scheduleWithFixedDelay(this::pollContactPayment, 1, 2, TimeUnit.SECONDS);
-        LocalServerSocket listener;
-        try {
-            listener = new LocalServerSocket(SOCKET);
-        } catch (IOException unavailable) {
-            return;
-        }
-        server = listener;
-        Thread accept = new Thread(() -> acceptLoop(listener), "core-accept");
+        windowTimer.setRemoveOnCancelPolicy(true);
+        Thread accept = new Thread(() -> HostAttachment.listen(
+                () -> stopping, this::listen, SystemClock::sleep), "core-accept");
         accept.setDaemon(true);
         accept.start();
     }
@@ -170,20 +170,22 @@ public class CoreService extends Service {
             catch (RuntimeException ignored) {}
         }
         genesisPoll.shutdownNow();
-        LocalServerSocket listener = server;
-        server = null;
-        if (listener != null) {
-            // Wake any accept already waiting on the descriptor before closing it.
-            try { Os.shutdown(listener.getFileDescriptor(), OsConstants.SHUT_RDWR); } catch (ErrnoException ignored) {}
-            try { listener.close(); } catch (IOException ignored) {}
-        }
-        synchronized (lock) {
-            Window old;
-            synchronized (windowLock) {
-                old = client;
-                client = null;
+        synchronized (listenerLock) {
+            if (server != null) {
+                // Wake an accept waiting on the descriptor before closing it.
+                try { Os.shutdown(server.getFileDescriptor(), OsConstants.SHUT_RDWR); } catch (ErrnoException ignored) {}
+                try { server.close(); } catch (IOException ignored) {}
+                server = null;
             }
-            closeWindow(old);
+        }
+        Window old;
+        synchronized (windowLock) {
+            old = client;
+            client = null;
+        }
+        closeWindow(old);
+        windowTimer.shutdownNow();
+        synchronized (lock) {
             stopHost();
         }
         super.onDestroy();
@@ -214,7 +216,7 @@ public class CoreService extends Service {
             }
         }
         return b.setContentTitle("GrinSight")
-                .setContentText(GenesisNotice.text(noticeLanguage(), progress))
+                .setContentText(GenesisNotice.text(noticeLanguage(false), progress))
                 .setSmallIcon(progress == null ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_sys_download)
                 .setContentIntent(open)
                 .setOnlyAlertOnce(true)
@@ -222,18 +224,17 @@ public class CoreService extends Service {
                 .build();
     }
 
-    private String noticeLanguage() {
+    private String noticeLanguage(boolean optional) {
         java.nio.file.Path settings = new File(getFilesDir(), "ui.txt").toPath();
         try {
             if (Files.size(settings) <= 4096) {
-                for (String line : Files.readAllLines(settings, StandardCharsets.UTF_8)) {
-                    String word = line.trim();
-                    if (word.startsWith("lang=")) return word.substring("lang=".length());
-                }
+                return PaymentNoticeText.preference(Files.readAllLines(settings, StandardCharsets.UTF_8), optional);
             }
-        } catch (IOException ignored) {
+        } catch (java.nio.file.NoSuchFileException defaults) {
+            return "en";
+        } catch (IOException | SecurityException ignored) {
         }
-        return "en";
+        return optional ? null : "en";
     }
 
     private void updateForegroundNotice(GenesisPower.Progress progress) {
@@ -244,7 +245,8 @@ public class CoreService extends Service {
         if (notice == null || stopping) return;
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager == null || !manager.areNotificationsEnabled()) return;
-        String language = noticeLanguage();
+        String language = noticeLanguage(true);
+        if (language == null) return;
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, FlyActivity.class), PendingIntent.FLAG_IMMUTABLE);
         int icon = notice.sent ? android.R.drawable.stat_sys_upload_done : android.R.drawable.stat_notify_more;
         if (Build.VERSION.SDK_INT >= 26) {
@@ -274,7 +276,8 @@ public class CoreService extends Service {
         if (stopping) return;
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager == null || !manager.areNotificationsEnabled()) return;
-        String language = noticeLanguage();
+        String language = noticeLanguage(true);
+        if (language == null) return;
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, FlyActivity.class), PendingIntent.FLAG_IMMUTABLE);
         int icon = android.R.drawable.stat_notify_chat;
         if (Build.VERSION.SDK_INT >= 26) {
@@ -381,7 +384,7 @@ public class CoreService extends Service {
             synchronized (windowLock) { if (client != window) return true; }
             if (payment != null && hostIn != null && !stopping) {
                 synchronized (paymentNotices) {
-                    tracked = paymentNotices.track(payment.optString("op"), payment.optString("name"), payment.optString("amount"));
+                    tracked = paymentNotices.track(payment.optString("op"));
                 }
             }
         }
@@ -594,7 +597,7 @@ public class CoreService extends Service {
     // Called under lock, after selecting a window and before its first call.
     private void writeFence(String marker) throws IOException {
         if (hostIn == null) throw new IOException("core unavailable");
-        String request = "{\"jsonrpc\":\"2.0\",\"method\":\"host.status\",\"id\":\"" + marker + "\"}\n";
+        String request = "{\"jsonrpc\":\"2.0\",\"method\":\"host.window.suspend\",\"id\":\"" + marker + "\"}\n";
         hostIn.write(request.getBytes(StandardCharsets.UTF_8));
         hostIn.flush();
     }
@@ -699,14 +702,27 @@ public class CoreService extends Service {
         try { window.socket.close(); } catch (IOException ignored) {}
     }
 
-    private void acceptLoop(LocalServerSocket listener) {
-        while (true) {
-            LocalSocket s;
-            try {
-                s = listener.accept();
-            } catch (IOException e) {
-                return;
+    private void listen() throws IOException {
+        LocalServerSocket listener;
+        synchronized (listenerLock) {
+            if (stopping) return;
+            server = listener = new LocalServerSocket(getPackageName() + ".core");
+        }
+        try {
+            acceptLoop(listener);
+        } finally {
+            synchronized (listenerLock) {
+                if (server == listener) {
+                    server = null;
+                    listener.close();
+                }
             }
+        }
+    }
+
+    private void acceptLoop(LocalServerSocket listener) throws IOException {
+        while (!stopping) {
+            LocalSocket s = listener.accept();
             try {
                 // only this app's own processes
                 if (s.getPeerCredentials().getUid() != Process.myUid()) {
@@ -725,12 +741,13 @@ public class CoreService extends Service {
 
     /** One window at a time; a new one takes the place of the old, whose socket is closed. */
     private void serve(LocalSocket s) throws IOException {
-        Window window = new Window(s);
+        Window window = new Window(s, windowTimer);
         synchronized (lock) {
             if (stopping) throw new IOException("service stopping");
             Window old;
             String marker = "window-" + UUID.randomUUID();
             synchronized (windowLock) {
+                if (stopping) throw new IOException("service stopping");
                 fence.replace(marker);
                 old = client;
                 client = window;

@@ -46,6 +46,11 @@
 ///   and `U+061C` (ARABIC LETTER MARK).
 /// - **Zero-width / invisible joiners and the BOM**: `U+200B` (ZWSP),
 ///   `U+200C` (ZWNJ), `U+200D` (ZWJ), `U+FEFF` (ZWNBSP / BOM).
+/// - **The rest of what is never drawn** (GrinSight 0.5.4A): the list of
+///   `fly-safe-display` — soft hyphen, word joiner and invisible operators
+///   `U+2060..=U+206F`, fillers, tags, variation selectors other than
+///   `U+FE0F` — and the line separators `U+2028`/`U+2029`. A test holds the
+///   set to that list.
 ///
 /// Deliberately NOT flagged: ordinary letters of any script and standalone
 /// emoji. Arabic and Hebrew LETTERS render right-to-left on their own and are
@@ -64,6 +69,23 @@ pub fn is_display_dangerous(c: char) -> bool {
 		| 0x2066..=0x2069 // LRI, RLI, FSI, PDI
 		| 0x200B..=0x200D // ZWSP, ZWNJ, ZWJ
 		| 0xFEFF          // ZWNBSP / BOM
+		// GrinSight 0.5.4A: the rest of the list of `fly-safe-display`
+		// (characters that are never drawn) and the two line separators.
+		// U+FE0F is left: after an emoji it asks for the picture form.
+		| 0x2028 | 0x2029 // LINE and PARAGRAPH SEPARATOR
+		| 0x2060..=0x2065 | 0x206A..=0x206F // word joiner, invisible operators, deprecated format
+		| 0x00AD | 0x034F // soft hyphen, combining grapheme joiner
+		| 0x115F | 0x1160 | 0x3164 | 0xFFA0 // Hangul fillers
+		| 0x17B4 | 0x17B5 // Khmer inherent vowels
+		| 0x180B..=0x180F // Mongolian variation selectors and vowel separator
+		| 0xFFF9..=0xFFFC // interlinear annotation, object replacement
+		| 0x1D173..=0x1D17A | 0x1D159 // musical format, empty note head
+		| 0xE0000..=0xE007F // tags
+		| 0x0600..=0x0605 | 0x06DD | 0x08E2 | 0x110BD // signs that span their neighbours
+		| 0x13430..=0x1343F // Egyptian hieroglyph format
+		| 0x1BCA0..=0x1BCA3 // shorthand format
+		| 0xFE00..=0xFE0E // variation selectors, but for U+FE0F
+		| 0xE0100..=0xE01EF // variation selectors supplement
 	)
 }
 
@@ -168,6 +190,39 @@ mod tests {
 				Some(s.trim()),
 				"{s:?} must survive sanitization unchanged"
 			);
+		}
+	}
+
+	/// Task 0.5.4A, item 18: the classifier is held to the list of characters
+	/// that are never drawn of `fly-safe-display` (no dependency: the table
+	/// is read by the test), and to the two line separators.
+	#[test]
+	fn flags_every_character_that_is_never_drawn() {
+		const TABLE: &[(u32, u32)] = include!("../../../../ui/safe-display/src/invisible_table.rs");
+		let codes = TABLE.iter().flat_map(|&(first, last)| first..=last).chain([0x2028, 0x2029]);
+		for c in codes.filter_map(char::from_u32) {
+			// U+FE0F asks for the picture form of the emoji before it; the
+			// window's filter keeps it there and drops it anywhere else.
+			if c == '\u{FE0F}' {
+				assert!(!is_display_dangerous(c));
+				continue;
+			}
+			assert!(is_display_dangerous(c), "U+{:04X} must be flagged", c as u32);
+			assert_eq!(
+				sanitize_name(&format!("go{c}blin"), 64).as_deref(),
+				Some("goblin"),
+				"U+{:04X}",
+				c as u32
+			);
+		}
+		// a name or a note of two lines for the eye is one line
+		assert_eq!(
+			crate::nostr::protocol::sanitize_note("paid\u{2028}refund 5\u{2060}0"),
+			Some("paid refund 5 0".to_string())
+		);
+		// what people write stays as written
+		for s in ["❤\u{FE0F} thanks", "grin1qqexample", "npub1example", "Ünïcödé 名前 이름"] {
+			assert_eq!(sanitize_name(s, 64).as_deref(), Some(s));
 		}
 	}
 

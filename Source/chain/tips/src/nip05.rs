@@ -95,11 +95,12 @@ fn config() -> Result<Arc<ClientConfig>, Nip05Error> {
     let mut roots = RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let config = ClientConfig::builder_with_provider(provider)
+    let mut config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|_| Nip05Error::Connect)?
         .with_root_certificates(roots)
         .with_no_client_auth();
+    config.resumption = rustls::client::Resumption::disabled();
     Ok(Arc::new(config))
 }
 
@@ -133,11 +134,9 @@ pub fn lookup(socket: TcpStream, name: &Name, deadline: Instant) -> Result<Found
             Err(e) => return Err(failure(e)),
         }
     }
-    let end = answer.windows(4).position(|w| w == b"\r\n\r\n").ok_or(Nip05Error::Answer)?;
-    let head = std::str::from_utf8(answer.get(..end).ok_or(Nip05Error::Answer)?).map_err(|_| Nip05Error::Answer)?;
-    match head.split_whitespace().nth(1) {
-        Some("200") => read(answer.get(end.saturating_add(4)..).unwrap_or_default(), name),
-        Some("404") => Err(Nip05Error::Unknown),
+    match crate::http::close_response(&answer) {
+        Some((200, body)) => read(body, name),
+        Some((404, _)) => Err(Nip05Error::Unknown),
         _ => Err(Nip05Error::Answer),
     }
 }

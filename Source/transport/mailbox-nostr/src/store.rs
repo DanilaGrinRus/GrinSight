@@ -14,7 +14,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
-/// Replies kept at once; more are refused, never replaced.
+/// Maximum number of active replies. Retired request IDs are replay guards.
 pub const MAX_REPLIES: usize = 512;
 /// Largest stored reply: two keys, a deadline and one envelope.
 pub const MAX_REPLY_LEN: usize = 72 + fly_nostr::nostr::contact_session::MAX_ENVELOPE_JSON;
@@ -24,6 +24,7 @@ const SUFFIX: &str = ".reply";
 const AAD_V2: &[u8] = b"fly stored reply v2";
 const AAD: &[u8] = b"fly stored reply v3";
 const FLOOR_FILE: &str = "confirmed-expiry";
+const RETIRED: &str = "expired";
 
 /// Why a reply could not be stored.
 #[derive(Debug)]
@@ -37,6 +38,32 @@ pub enum StoreError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expired_replies_to_unlimited_requests_do_not_exhaust_live_capacity() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = tempfile::tempdir()?;
+        let key = [23; 32];
+        let mut store = ReplyStore::open(directory.path(), key)?;
+        let record = StoredReply { contact: [24; 32], deadline: 80, envelope: "synthetic".into() };
+        for n in 0..MAX_REPLIES {
+            let mut id = [0; 32];
+            id[..8].copy_from_slice(&u64::try_from(n)?.to_le_bytes());
+            store.put_for_request(&id, &record, None).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        }
+        assert!(store.is_full()?);
+        store.reclaim_confirmed(81)?;
+        drop(store);
+        let reopened = ReplyStore::open(directory.path(), key)?;
+        assert!(!reopened.is_full()?, "expired answers still occupy every active reply slot");
+        assert_eq!(reopened.expiry_floor(), 81);
+        let marker = reopened.get(&[0; 32])?.ok_or_else(invalid)?;
+        assert_eq!((marker.contact, marker.deadline, marker.envelope.as_str()), (record.contact, 0, RETIRED));
+        assert!(matches!(reopened.put(&[0; 32], &record), Err(StoreError::Io(io::ErrorKind::AlreadyExists))));
+        let new = StoredReply { deadline: 130, ..record };
+        reopened.put_for_request(&[9; 32], &new, Some(115)).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        assert_eq!(reopened.get(&[9; 32])?, Some(new));
+        Ok(())
+    }
 
     #[test]
     fn confirmed_expiry_requires_both_deadlines_and_survives_reopen() -> Result<(), Box<dyn std::error::Error>> {
@@ -88,6 +115,16 @@ mod tests {
         Ok(())
     }
 
+    // A plain `File::open` of a directory is refused on Windows, so the
+    // flush after a rename used to be skipped there without a word.
+    #[test]
+    fn directory_flush_after_rename_succeeds_on_this_platform() -> Result<(), Box<dyn std::error::Error>> {
+        let scratch = tempfile::tempdir()?;
+        let store = ReplyStore::open(&scratch.path().join("replies"), [27; 32])?;
+        sync_dir(&store.dir)?;
+        Ok(())
+    }
+
     #[cfg(windows)]
     #[test]
     fn reply_store_persists_under_deep_windows_directory() -> Result<(), Box<dyn std::error::Error>> {
@@ -118,6 +155,17 @@ pub struct StoredReply {
     pub envelope: String,
 }
 
+impl StoredReply {
+    // A zero publication deadline can never be sent, including by older readers.
+    pub(crate) fn refusal(contact: [u8; 32]) -> Self {
+        Self { contact, deadline: 0, envelope: "declined".into() }
+    }
+
+    pub(crate) fn declined(&self) -> bool {
+        self.deadline == 0 && self.envelope == "declined"
+    }
+}
+
 /// Encrypted, create-only storage of replies in one directory.
 pub struct ReplyStore {
     dir: PathBuf,
@@ -127,6 +175,36 @@ pub struct ReplyStore {
 
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "stored reply cannot be read")
+}
+
+// The flush after a rename. The record itself is already written and
+// flushed; some volumes refuse to flush a folder (a removable drive with
+// another file system, some network mounts). A refusal does not stop the
+// reply, as it did not before: failing here would leave a stored reply
+// that is never sent.
+fn settle_dir(dir: &Path) {
+    let _ = sync_dir(dir);
+}
+
+// Make a rename inside `dir` durable. Windows refuses a plain open of a
+// directory; the handle needs write access and backup semantics to be flushed.
+fn sync_dir(dir: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x02000000;
+        File::options()
+            .read(true)
+            .write(true)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(dir)?
+            .sync_all()?;
+    }
+    #[cfg(unix)]
+    File::open(dir)?.sync_all()?;
+    #[cfg(not(any(windows, unix)))]
+    let _ = dir;
+    Ok(())
 }
 
 impl ReplyStore {
@@ -180,6 +258,7 @@ impl ReplyStore {
         temp.write_all(&self.floor_mac(time)?.finalize().into_bytes())?;
         temp.as_file().sync_all()?;
         temp.persist(self.dir.join(FLOOR_FILE)).map_err(|error| error.error)?;
+        settle_dir(&self.dir);
         self.expiry_floor = time;
         Ok(())
     }
@@ -230,7 +309,20 @@ impl ReplyStore {
     pub(crate) fn is_full(&self) -> io::Result<bool> {
         let mut n = 0usize;
         for entry in fs::read_dir(&self.dir)? {
-            if entry?.file_name().to_string_lossy().ends_with(SUFFIX) {
+            let entry = entry?;
+            if entry.file_name().to_string_lossy().ends_with(SUFFIX) {
+                // Only authenticated terminal records are exempt. Avoid
+                // opening full envelopes on the ordinary admission path.
+                if entry.metadata()?.len() <= 128 {
+                    let path = entry.path();
+                    if let Ok((id, reply, None)) = self.open_file(&path) {
+                        if self.path(&id) == path && reply.deadline == 0
+                            && (reply.declined() || reply.envelope == RETIRED)
+                        {
+                            continue;
+                        }
+                    }
+                }
                 n = n.saturating_add(1);
                 if n >= MAX_REPLIES {
                     return Ok(true);
@@ -270,6 +362,12 @@ impl ReplyStore {
         if self.is_full().map_err(io_err)? {
             return Err(StoreError::Full);
         }
+        self.write_record(incoming, reply, request_deadline, false)
+    }
+
+    fn write_record(&self, incoming: &[u8; 32], reply: &StoredReply, request_deadline: Option<u64>, retire: bool) -> Result<(), StoreError> {
+        let io_err = |e: io::Error| StoreError::Io(e.kind());
+        let path = self.path(incoming);
         let mut nonce = [0u8; NONCE_LEN];
         getrandom::getrandom(&mut nonce).map_err(|_| StoreError::Io(io::ErrorKind::Other))?;
         let mut plain = Zeroizing::new(incoming.to_vec());
@@ -285,27 +383,40 @@ impl ReplyStore {
         f.write_all(&nonce).map_err(io_err)?;
         f.write_all(&sealed).map_err(io_err)?;
         f.as_file().sync_all().map_err(io_err)?;
-        f.persist_noclobber(path).map_err(|error| io_err(error.error))?;
-        if let Ok(d) = File::open(&self.dir) {
-            let _ = d.sync_all();
+        if retire {
+            f.persist(path).map_err(|error| io_err(error.error))?;
+        } else {
+            f.persist_noclobber(path).map_err(|error| io_err(error.error))?;
         }
+        settle_dir(&self.dir);
         Ok(())
     }
 
     /// Forget a reply only when both authenticated lifetimes have ended.
     /// Save the admission floor before unlinking to reject stale redelivery
-    /// even after restart. Old replies without a request deadline stay.
+    /// even after restart. An unlimited request keeps a durable replay guard.
     pub(crate) fn reclaim_confirmed(&mut self, time: u64) -> io::Result<()> {
+        let pressure = self.is_full()?;
         for entry in fs::read_dir(&self.dir)? {
             let path = entry?.path();
             if !path.to_string_lossy().ends_with(SUFFIX) {
                 continue;
             }
-            if let Ok((incoming, reply, Some(request_deadline))) = self.open_file(&path) {
-                if self.path(&incoming) == path && time >= reply.deadline.max(request_deadline) {
+            let Ok((id, reply, deadline)) = self.open_file(&path) else { continue };
+            if self.path(&id) != path || time < reply.deadline { continue; }
+            match deadline {
+                Some(end) if time >= end => {
                     self.persist_floor(time)?;
                     fs::remove_file(path)?;
                 }
+                None if pressure && time > 0 && reply.deadline > 0 => {
+                    // Preserve the ID even if the original never expires.
+                    // A zero deadline also makes old readers refuse publication.
+                    self.persist_floor(time)?;
+                    let marker = StoredReply { contact: reply.contact, deadline: 0, envelope: RETIRED.into() };
+                    self.write_record(&id, &marker, None, true).map_err(|_| io::Error::other("could not retire stored reply"))?;
+                }
+                _ => {}
             }
         }
         Ok(())

@@ -74,11 +74,11 @@ def install_endpoint(host, server):
     path.mkdir(parents=True)
     (path / "fixture-port.txt").write_text(str(server.server_port), encoding="ascii")
 
-def await_status(host, predicate):
+def await_status(host, predicate, params=None):
     deadline = time.monotonic() + 100
     value = {}
     while time.monotonic() < deadline:
-        value = host.ok("host.exchange.status")
+        value = host.ok("host.exchange.status", params)
         if predicate(value):
             return value
         time.sleep(0.1)
@@ -100,6 +100,105 @@ def confirm_consent(host):
 def verify_history(host, group):
     entries = host.ok("paycore.history")[group]
     assert any(entry.get("service") == "OrkoSwap" for entry in entries), "exchange label is missing"
+
+def check_busy_logout(host, server):
+    server.address_delay = 0.6
+    try:
+        host.ok("host.exchange.deposit_address", {"query": 104, "asset": "XMR", "network": ""})
+        try:
+            host.ok("host.exchange.logout")
+        except RpcError:
+            pass
+        else:
+            raise AssertionError("logout succeeded while busy")
+        status = await_status(host, lambda v: not v["busy"], {"deposit_query": 104})
+        assert status["signed_in"] and (status.get("deposit_result") or {}).get("address"), "active lookup lost"
+    finally:
+        server.address_delay = 0
+
+def check_rejected_lookup(host):
+    host.ok("host.exchange.deposit_address", {"query": 105, "asset": "XMR", "network": ""})
+    result = await_status(host, lambda v: not v["busy"], {"deposit_query": 105})
+    assert result["deposit_result"]["address"]
+    try:
+        host.ok("host.exchange.deposit_address", {"query": 106, "asset": "BTC", "network": "polygon"})
+    except RpcError:
+        pass
+    else:
+        raise AssertionError("invalid network accepted")
+    after = host.ok("host.exchange.status", {"deposit_query": 105})
+    assert not (after.get("deposit_result") or {}).get("address"), "old result survives rejected request"
+
+def check_invalid_btc(host, server):
+    server.btc_paused = False
+    server.btc_address = "bc1q" + "a" * 38
+    try:
+        host.ok("host.exchange.deposit_address", {"query": 107, "asset": "BTC", "network": ""})
+        result = await_status(host, lambda v: not v["busy"], {"deposit_query": 107})
+        assert not (result.get("deposit_result") or {}).get("address"), "checksum not verified"
+    finally:
+        server.btc_paused = True
+        del server.btc_address
+
+def check_deposit_addresses(host, server):
+    """Only the requested address goes to the requesting view, never the general status."""
+    check_busy_logout(host, server)
+    check_rejected_lookup(host)
+    check_invalid_btc(host, server)
+    start = len(server.requests)
+    def lookup(query, asset, network=""):
+        host.ok("host.exchange.deposit_address", {"query": query, "asset": asset, "network": network})
+        status = await_status(host, lambda v: not v["busy"], {"deposit_query": query})
+        return status.get("deposit_result") or {}
+
+    first = lookup(1, "XMR")
+    assert first["query"] == 1 and first["asset"] == "XMR" and first["network"] == ""
+    assert first["address"] == "4" + "x" * 94 and first["minimum"] == "0.01"
+    for params in ({}, {"deposit_query": 2}):
+        assert first["address"] not in json.dumps(host.ok("host.exchange.status", params))
+
+    # BTC is paused. No request for an address or fallback to the last successful result.
+    assert not lookup(2, "BTC").get("address")
+    assert ("GET", "/deposit-address/BTC") not in server.requests[start:]
+    server.btc_paused = False
+    btc = lookup(3, "BTC")
+    assert btc["address"] == "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4" and btc["minimum"] == "0.0001"
+    wow = lookup(4, "WOW")
+    assert wow["address"] == "W" + "w" * 96 and wow["minimum"] == "1"
+    for query, (net, address, minimum) in enumerate((
+        ("polygon", "0x" + "a" * 40, "5"),
+        ("ethereum", "0x" + "b" * 40, "10"),
+        ("avalanche", "0x" + "c" * 40, "5"),
+        ("bsc", "0x" + "d" * 40, "5"),
+        ("solana", "s" * 44, "5"),
+        ("tron", "T" + "t" * 33, "20"),
+    ), start=5):
+        result = lookup(query, "USDT", net)
+        assert result["query"] == query and result["asset"] == "USDT" and result["network"] == net
+        assert result["address"] == address and result["minimum"] == minimum
+        assert server.requests[start:].count(("GET", f"/deposit-address/USDT?network={net}")) == 1
+    assert not (host.ok("host.exchange.status", {"deposit_query": 3}).get("deposit_result") or {}).get("address")
+    assert all(method == "GET" for method, _ in server.requests[start:])
+    host.ok("host.exchange.logout")
+    await_status(host, lambda v: not v["busy"] and not v["signed_in"])
+    assert result["address"] not in json.dumps(host.ok("host.exchange.status", {"deposit_query": query}))
+    # A confirmed logout tears down the helper. Wait for the new channel.
+    await_status(host, lambda v: v["phase"] == "ready" and not v["busy"])
+    host.ok("host.exchange.login", {
+        "username": "synthetic", "password": "fixture", "totp": "123456", "remember": False,
+    })
+    await_status(host, lambda v: v["signed_in"] and not v["busy"] and v["balances"] is not None)
+    assert result["address"] not in json.dumps(host.ok("host.exchange.status", {"deposit_query": query}))
+    assert lookup(query, "XMR").get("address") == first["address"]
+    server.address_error = True
+    before = len(server.requests)
+    try:
+        assert not lookup(query, "XMR").get("address")
+        assert ("GET", "/deposit-address/XMR") in server.requests[before:]
+        assert first["address"] not in json.dumps(host.ok("host.exchange.status", {"deposit_query": query}))
+    finally:
+        server.address_error = False
+    print("PASS BTC, XMR, WOW, six USDT networks, busy logout, re-login and failed lookup", flush=True)
 
 def run(args):
     root = args.test_dir
@@ -160,15 +259,40 @@ def run(args):
             prepared = owner.ok("host.exchange.deposit_prepare", {"amount": "2"})
             assert stage(prepared) == "review"
             assert prepared["operation"]["fee"]
-            owner.ok("host.exchange.deposit_confirm")
+            old = {"draft_id": prepared["operation"]["draft_id"]}
+            owner.ok("host.exchange.deposit_cancel", old)
+            second = owner.ok("host.exchange.deposit_prepare", {"amount": "3"})
+            current = {"draft_id": second["operation"]["draft_id"]}
+            assert old != current
+            def reject_stale(method, params):
+                try:
+                    owner.ok("host.exchange." + method, params)
+                except RpcError as exc:
+                    assert "exchange_review_required" in str(exc), str(exc)
+                else:
+                    raise AssertionError("accepted stale " + method)
+            for stale in (old, {}, {"amount": "2"}):
+                reject_stale("deposit_confirm", stale)
+                reject_stale("deposit_cancel", stale)
+            assert server.requests.count(("POST", "/grin/deposit")) == 0
+            owner.ok("host.exchange.deposit_cancel", current)
+            prepared = owner.ok("host.exchange.deposit_prepare", {"amount": "2"})
+            review = {"draft_id": prepared["operation"]["draft_id"]}
+            owner.ok("host.exchange.deposit_confirm", review)
             await_status(owner, lambda value: stage(value) == "awaiting_chain")
+            reject_stale("deposit_confirm", review)
+            assert server.requests.count(("POST", "/grin/deposit")) == 1
+            print("PASS stale, absent and repeated deposit confirmations rejected", flush=True)
             verify_history(owner, "sends")
             print("PASS GRIN deposit quote, matching S2, chain-checked finalization and history label", flush=True)
 
             owner.ok("host.exchange.withdraw_prepare", {"asset": "GRIN", "amount": "2", "totp": "123456"})
             offer = await_status(owner, lambda value: value["actions"]["confirm_withdraw"])
             assert stage(offer) == "review" and offer["operation"]["receive"] and offer["operation"]["fee"]
-            owner.ok("host.exchange.withdraw_confirm")
+            reject_stale("withdraw_confirm", review)
+            reject_stale("withdraw_cancel", {})
+            assert server.requests.count(("POST", "/grin/withdraw/finish")) == 0
+            owner.ok("host.exchange.withdraw_confirm", {"draft_id": offer["operation"]["draft_id"]})
             await_status(owner, lambda value: stage(value) == "submitted")
             verify_history(owner, "incoming")
             print("PASS GRIN withdrawal quote, matching S1, receive draft and history label", flush=True)
@@ -252,8 +376,8 @@ def run(args):
             await_status(owner, lambda v: not v["busy"] and (v.get("placed") or {}).get("state") == "unknown")
             assert refused(sell)
             server.scenario = "wrong-amount"
-            owner.ok("host.exchange.deposit_prepare", {"amount": "2"})
-            owner.ok("host.exchange.deposit_confirm")
+            prepared = owner.ok("host.exchange.deposit_prepare", {"amount": "2"})
+            owner.ok("host.exchange.deposit_confirm", {"draft_id": prepared["operation"]["draft_id"]})
             await_status(owner, lambda value: stage(value) == "unknown")
             history = owner.ok("paycore.history")["sends"]
             assert any(row.get("service") == "OrkoSwap" and row.get("state") == "prepared" for row in history)
@@ -273,6 +397,7 @@ def run(args):
             assert server.requests.count(("POST", "/orders")) == 4
             print("PASS order survives lock, ambiguous account history stays pending, core cancellation resolves the deposit", flush=True)
             print("PASS wrong amount refused before signature, no token after lock without remember", flush=True)
+            check_deposit_addresses(owner, server)
         finally:
             owner.close()
             peer.close()

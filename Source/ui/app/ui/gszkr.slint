@@ -1,0 +1,209 @@
+import { Theme } from "theme.slint";
+import { Btn, Muted, Icons } from "parts.slint";
+import { TextBox, Field } from "flows.slint";
+
+// The chain worker owns the session and the listener. Never display its raw
+// response or put the owner's source and bind addresses in a status report.
+export global Gszkr {
+    in-out property <bool> available;
+    in-out property <bool> main;
+    in-out property <bool> tor;
+    in-out property <bool> can-share;
+    in-out property <bool> serving;
+    in-out property <bool> can-retry;
+    in-out property <bool> cooling;
+    in-out property <bool> changing;
+    in-out property <bool> stopping;
+    in-out property <int> mode;
+    in-out property <int> reset;
+    in-out property <string> phase;
+    in-out property <bool> warning;
+    in-out property <string> candidate;
+    in-out property <string> source;
+    in-out property <string> proof;
+    in-out property <string> archive;
+    in-out property <string> tip;
+    in-out property <string> hash;
+    in-out property <string> checked;
+    in-out property <string> traffic;
+    in-out property <string> error;
+    in-out property <bool> can-lan;
+    in-out property <string> lan-address;
+    callback keep-lan();
+    callback refresh();
+    callback configure(int, string, string);
+    callback retry();
+}
+
+component Height inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 4px;
+    horizontal-stretch: 1;
+    Muted { text: root.label; horizontal-alignment: center; }
+    Text { text: root.value; font-weight: 600; color: Theme.text; font-size: 15px; horizontal-alignment: center; wrap: char-wrap; }
+}
+
+export component GszkrPanel inherits VerticalLayout {
+    private property <int> draft;
+    private property <string> sources;
+    private property <string> listen;
+    private property <bool> wide: root.width >= 640px;
+    private property <int> reset: Gszkr.reset;
+    private property <bool> share: Gszkr.available && Gszkr.can-share;
+    private property <bool> active: Gszkr.mode != 0 || Gszkr.serving;
+    private property <string> local: @tr("Local only");
+    private property <string> receive: @tr("Receive only");
+    private property <string> share-name: @tr("Receive and share");
+    function clear() {
+        root.draft = 0;
+        root.sources = "";
+        root.listen = "";
+    }
+    changed reset => { root.clear(); }
+    changed share => { if !root.share && root.draft == 2 { root.clear(); } }
+    init => { Gszkr.available = false; Gszkr.refresh(); }
+    Timer { interval: 3s; running: true; triggered => { if Gszkr.mode == 3 { Gszkr.keep-lan(); } else { Gszkr.refresh(); } } }
+    spacing: 12px;
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: @tr("GSZKR checkpoints");
+            font-weight: 600; font-size: 19px; color: Theme.text; wrap: word-wrap;
+            horizontal-stretch: 1; vertical-alignment: center;
+        }
+        if Gszkr.available: Muted {
+            text: Gszkr.tor ? "Tor" : @tr("Direct");
+            color: Theme.accent; vertical-alignment: center;
+        }
+    }
+    if root.active || Gszkr.changing: HorizontalLayout {
+        spacing: 8px;
+        Muted {
+            text: Gszkr.serving ? (@tr("Sharing is on"))
+                : Gszkr.changing ? (@tr("Changing mode…"))
+                : Gszkr.mode == 2 ? root.share-name : root.receive;
+            color: Theme.text; horizontal-stretch: 1; vertical-alignment: center;
+        }
+        Btn {
+            size: S; wrap-label: true; kind: tonal;
+            enabled: !Gszkr.stopping;
+            text: @tr("Stop transfers");
+            clicked => { root.clear(); Gszkr.configure(0, "", ""); }
+        }
+    }
+    if Gszkr.error != "": Muted { text: Gszkr.error; color: Theme.warn; }
+    if !Gszkr.available && Gszkr.error == "": Muted { text: @tr("Checking availability…"); }
+    if Gszkr.available: VerticalLayout {
+        spacing: 10px;
+        if !Gszkr.main: Muted {
+            text: @tr("Checkpoint transfers are available on Mainnet only.");
+        }
+        if Gszkr.main: VerticalLayout {
+            spacing: 8px;
+            Muted {
+                text: @tr("This mode lasts until you leave the session or change routes.");
+            }
+            GridLayout {
+                spacing: 6px;
+                Btn {
+                    row: 0; col: 0; horizontal-stretch: 1; size: S; wrap-label: true;
+                    text: root.local; kind: Gszkr.mode == 0 ? tonal : outline;
+                    enabled: !Gszkr.stopping;
+                    clicked => {
+                        root.clear();
+                        if root.active || Gszkr.changing { Gszkr.configure(0, "", ""); }
+                    }
+                }
+                Btn {
+                    row: 0; col: 1; horizontal-stretch: 1; size: S; wrap-label: true;
+                    text: root.receive; kind: Gszkr.mode == 1 ? tonal : outline;
+                    enabled: !Gszkr.changing;
+                    clicked => { root.draft = 1; root.listen = ""; Gszkr.error = ""; }
+                }
+                if root.share: Btn {
+                    row: root.wide ? 0 : 1; col: root.wide ? 2 : 0; colspan: root.wide ? 1 : 2;
+                    horizontal-stretch: 1; size: S; wrap-label: true;
+                    text: root.share-name; kind: Gszkr.mode == 2 ? tonal : outline;
+                    enabled: !Gszkr.changing;
+                    clicked => { root.draft = 2; Gszkr.error = ""; }
+                }
+            }
+            if Gszkr.tor: Muted {
+                text: @tr("Tor supports receiving only.");
+            }
+            if Gszkr.can-lan && !root.active && root.draft == 0: VerticalLayout {
+                spacing: 6px;
+                Muted {
+                    text: @tr("Use a trusted network. Devices matching the first three IPv4 numbers can fetch public checkpoints. Keep this tab open.");
+                }
+                Btn {
+                    text: @tr("Enable local network sharing");
+                    enabled: !Gszkr.changing; kind: tonal; size: S; wrap-label: true;
+                    clicked => { Gszkr.configure(3, "", ""); }
+                }
+            }
+            if Gszkr.mode == 3 && Gszkr.serving && Gszkr.lan-address != "": VerticalLayout {
+                spacing: 4px;
+                Muted { text: @tr("Choose Receive only on the other device and enter this address. Keep this tab open."); }
+                Text { text: Gszkr.lan-address; font-size: 17px; font-weight: 600; color: Theme.accent; wrap: char-wrap; }
+            }
+            if root.draft != 0: VerticalLayout {
+                spacing: 8px;
+                TextBox {
+                    label: @tr("GSZKR sources · up to 8 addresses, one per line");
+                    hint: Gszkr.tor ? "IP:port / ….onion:port" : "IP:port / dns:host:port";
+                    box-height: 86px;
+                    text <=> root.sources;
+                }
+                if root.draft == 2: VerticalLayout {
+                    spacing: 6px;
+                    Field {
+                        label: @tr("This device’s IP address and port from 1024 to 65535");
+                        hint: "IP:port"; plain: true; text <=> root.listen;
+                    }
+                    Muted {
+                        text: @tr("This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty.");
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Btn {
+                        kind: primary; size: S; wrap-label: true;
+                        enabled: !Gszkr.changing && (root.draft == 2 ? root.listen != "" : root.sources != "");
+                        text: root.draft == 2 ? (@tr("Enable sharing")) : (@tr("Get checkpoints"));
+                        clicked => { Gszkr.configure(root.draft, root.sources, root.listen); }
+                    }
+                    Btn { kind: text; size: S; text: @tr("Cancel"); clicked => { root.clear(); } }
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            spacing: 8px;
+            Muted {
+                text: Gszkr.phase;
+                color: Gszkr.warning ? Theme.warn : Theme.text;
+                font-size: 14px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center;
+            }
+            if Gszkr.can-retry: Btn {
+                text: @tr("Get again");
+                size: S; wrap-label: true; enabled: !Gszkr.changing && !Gszkr.cooling;
+                leading-icon: Icons.retry; clicked => { Gszkr.retry(); }
+            }
+        }
+        if Gszkr.candidate != "": Muted { text: Gszkr.candidate; }
+        HorizontalLayout {
+            spacing: 6px;
+            Height { label: @tr("Proof"); value: Gszkr.proof; }
+            Height { label: @tr("Archive"); value: Gszkr.archive; }
+            Height { label: @tr("Tip"); value: Gszkr.tip; }
+        }
+        Muted { text: (@tr("Active headers and kernels") + " · ") + Gszkr.source; }
+        if Gszkr.hash != "": Text {
+            text: Gszkr.hash; color: Theme.text; font-size: 13px; wrap: char-wrap;
+        }
+        Muted { text: (@tr("Last checked") + " · ") + Gszkr.checked; }
+        Muted { text: (@tr("This session") + " · ") + Gszkr.traffic; }
+    }
+}

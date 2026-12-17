@@ -22,6 +22,8 @@ pub(crate) struct Summary {
     /// 0.5.1G: the height the zero-knowledge proof of the header history
     /// reaches, and whether the selected chain was already matched with it.
     gpu_proof: Option<(u64, bool)>,
+    coverage: Option<coverage::Coverage>,
+    receipt: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +85,14 @@ impl Summary {
             .map(|(s, h)| (s.into(), h));
         Self {
             offer,
+            coverage: coverage::Coverage::read(v),
+            // The timestamp is optional after pruning the receipt header.
+            receipt: v.get("height").and_then(Value::as_u64).filter(|height| {
+                reason.is_empty() && *height > 0
+                    && v.get("export_kind").and_then(Value::as_str) == Some("gspoint")
+                    && v.pointer("/gpu_point/state").and_then(Value::as_str) == Some("current")
+                    && v.pointer("/gpu_point/proof_height").and_then(Value::as_u64) == Some(*height)
+            }),
             origin: v
                 .get("origin")
                 .and_then(Value::as_str)
@@ -262,8 +272,8 @@ impl Summary {
                 "Точка ещё не готова. Дождитесь окончания проверки от первого блока.",
             )),
             _ => tr(
-                "Waiting for a tip confirmed by public nodes and verified time.",
-                "Ожидаем подтверждения вершины публичными нодами и проверки времени.",
+                "Waiting for chain tip and time verification.",
+                "Ждём проверки вершины цепи и времени.",
             ),
         }
         .into()
@@ -277,8 +287,24 @@ impl Summary {
         ), &[&crate::sync::spaced(anchor), &crate::sync::spaced(first)]))
     }
 
+    pub(crate) fn kernels_cover(&self, tip: Option<u64>) -> bool {
+        self.coverage.as_ref().is_none_or(|info| info.covers(tip))
+    }
+
+    fn can_export_pair(&self) -> bool {
+        self.receipt.zip(self.coverage.as_ref()).is_some_and(|(height, info)| info.legacy_export(height))
+    }
+
+    fn history_export(&self) -> Option<u64> {
+        self.receipt?;
+        self.coverage.as_ref()?.history_export()
+    }
+
     pub(crate) fn rows(&self) -> Vec<crate::sync::Row> {
         let mut rows = Vec::new();
+        if let Some(info) = &self.coverage {
+            info.rows(&mut rows);
+        }
         if self.gpu_header_gap.is_some() || matches!(self.reason.as_str(), "gpu_pending" | "gpu_rejected") {
             rows.push(crate::sync::Row {
                 label: "ZeroRisk".into(), value: self.header_gap_note().unwrap_or_else(|| self.note()),
@@ -308,7 +334,7 @@ impl Summary {
                 tone,
             });
         }
-        if self.offer.is_some() || self.transfer_note().is_some() || self.transfer == "ready" {
+        if (self.offer.is_some() && self.coverage.is_none()) || self.transfer_note().is_some() || self.transfer == "ready" {
             rows.push(crate::sync::Row {
                 label: tr("Transferable checkpoint", "Точка для переноса").into(),
                 value: match (self.transfer.as_str(), self.published) {
@@ -336,6 +362,10 @@ impl Summary {
 }
 
 pub(crate) fn show_status(app: &App, info: &Summary) {
+    app.set_zerorisk_height(info.receipt.map(|height| height.to_string()).unwrap_or_default().into());
+    app.set_zerorisk_pair(info.can_export_pair());
+    app.set_zerorisk_range(info.receipt.is_some() && info.coverage.as_ref().is_some_and(|c| c.range_export()));
+    app.set_zerorisk_history(info.history_export().map(|h| h.to_string()).unwrap_or_default().into());
     app.set_checkpoint_has_waypoint(info.waypoint.is_some());
     app.set_checkpoint_can_decline(matches!(info.transfer.as_str(), "preparing" | "retry"));
     app.set_checkpoint_can_retry(info.transfer == "retry");
@@ -353,6 +383,200 @@ pub(crate) fn show_status(app: &App, info: &Summary) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn m51_sheet_shows_verified_history_and_independent_sync_status_in_both_languages() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        const NAME: &str = "live::checkpoint::summary::tests::m51_sheet_shows_verified_history_and_independent_sync_status_in_both_languages";
+        // Slint and Rust locale are process-wide. Isolate this rendering
+        // test from readers of the default English language.
+        const CHILD: &str = "GRINSIGHT_M51_RENDER_TEST";
+        if std::env::var_os(CHILD).is_none() {
+            let run = std::process::Command::new(std::env::current_exe()?)
+                .args(["--exact", NAME, "--nocapture"]).env(CHILD, "1").output()?;
+            assert!(run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+                "{} {}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+            return Ok(());
+        }
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+        let app = App::new()?;
+        let status = json!({"height":4149868,"export_kind":"gspoint",
+            "gpu_point":{"state":"current","proof_height":4149868,"selected_height":4149869,
+                "proof_kind":"m3_m5","pair_required":true,"pair_height":4149868,
+                "kernel_history_required":true,"kernel_history_height":4149868,"kernel_history_error":null,
+                "m5":{"required":true,"height":4149868,"phase":"ready","verified_height":4149869,
+                    "kernels":6487075,"archive_height":4146480,"excess_height":4149868,
+                    "sum_height":4149869,"carried_excess_height":4149869,
+                    "sum_status":"verified","sum_hash":"a".repeat(64),"selected_hash":"a".repeat(64)}},
+            "ranges":{"required":true,"ready":true,"receipt_height":4149868}});
+        let summary = Summary::read(&status);
+        assert_eq!(summary.history_export(), Some(4149868));
+        assert!(!summary.can_export_pair());
+        app.set_live(true);
+        app.set_page(1);
+        app.set_zerorisk_import(true);
+        app.set_sheet(15);
+        app.show()?;
+        window.set_size(slint::PhysicalSize::new(870, 1040));
+        for lang in ["en","ru"] {
+            crate::set_language(&app, lang);
+            show_status(&app, &summary);
+            let rows = summary.rows();
+            let label = if lang == "ru" { "История корней ядер проверена до блока 4 149 868" }
+                else { "Kernel root history verified through block 4 149 868" };
+            assert!(rows.iter().any(|row| row.label == tr("Kernel history", "История ядер") && row.value == label));
+            assert!(rows.iter().any(|row| row.value == "1 / 1"));
+            app.set_sync_rows(model(rows.into_iter().map(|row| crate::ui::SyncRow {
+                label: row.label.into(), value: row.value.into(), tone: row.tone,
+            }).collect()));
+            assert!(!app.get_verified_good());
+            if let Some(dir) = std::env::var_os("GRINSIGHT_M51_SHOTS") {
+                crate::snapshot::draw(&window, &Path::new(&dir).join(format!("m51-fixture-{lang}.bmp")))?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn m51_follows_the_active_pair_and_reports_the_tail_separately() {
+        let mut status = json!({"height":100,"export_kind":"gspoint",
+            "gpu_point":{"state":"current","proof_height":100,"selected_height":130,
+                "proof_kind":"m3_m5","pair_required":true,"pair_height":120,
+                "kernel_history_required":true,"kernel_history_height":120,"kernel_history_error":null,
+                "m5":{"required":true,"height":120,"phase":"checking","verified_height":123,
+                    "kernels":400,"sum_height":130,"carried_excess_height":130,
+                    "sum_status":"verified","sum_hash":"a".repeat(64),"selected_hash":"a".repeat(64)}}});
+        let partial = Summary::read(&status);
+        assert!(!partial.kernels_cover(Some(130)));
+        assert!(partial.history_export().is_none());
+        assert!(partial.rows().iter().any(|r| r.label == tr("Kernel history", "История ядер") && r.value.ends_with("120")));
+        assert!(partial.rows().iter().any(|r| r.value == "3 / 10"));
+        status["gpu_point"]["m5"]["phase"] = json!("ready");
+        status["gpu_point"]["m5"]["verified_height"] = json!(130);
+        let ready = Summary::read(&status);
+        assert!(ready.kernels_cover(Some(130)));
+        assert_eq!(ready.history_export(), Some(120));
+        for (height, allowed) in [(None, false), (Some(100), false), (Some(120), true)] {
+            let mut offered = status.clone();
+            offered["ranges"] = json!({"required":true,"ready":true,"receipt_height":height});
+            let view = Summary::read(&offered);
+            assert_eq!(view.coverage.as_ref().unwrap().range_export(), allowed);
+        }
+        assert!(!ready.can_export_pair());
+        for (key,value) in [("kernel_history_height", Value::Null), ("kernel_history_height", json!(100)),
+            ("pair_height", json!(110)), ("kernel_history_error", json!("private diagnostic")),
+            ("proof_kind", json!("awaiting_pair_overlap"))] {
+            let mut bad = status.clone();
+            bad["gpu_point"][key] = value;
+            let model = Summary::read(&bad);
+            assert!(!model.kernels_cover(Some(130)));
+            assert!(model.history_export().is_none());
+            assert!(!model.rows().iter().any(|r| r.value.contains("private diagnostic")));
+        }
+        status["gpu_point"] = json!({"state":"error","kernel_history_required":true,
+            "kernel_history_height":null,"kernel_history_error":"history_required"});
+        let blocked = Summary::read(&status);
+        assert!(!blocked.kernels_cover(Some(130)));
+        assert!(blocked.rows().iter().any(|r| r.label == tr("Kernel history", "История ядер") && r.value.contains(".gsk51")));
+    }
+
+    #[test]
+    fn m5_displays_receipt_archive_tip_and_excess_independently() {
+        let mut status = json!({"height":4149868, "created":null, "export_kind":"gspoint",
+            "gpu_point":{"state":"current","proof_height":4149868,"selected_height":4149869,
+                "m5":{"phase":"ready","required":true,"height":4149868,"verified_height":4149869,
+                      "kernels":6487075,"archive_height":4146480,"excess_height":4149868,"reason":"ready",
+                      "sum_height":4149869,"carried_excess_height":4149869,"sum_status":"verified",
+                      "sum_hash":"a".repeat(64),"selected_hash":"a".repeat(64)}}});
+        let model = Summary::read(&status);
+        assert!(model.can_export_pair());
+        assert!(model.history_export().is_none());
+        assert!(!model.rows().iter().any(|r| r.label == tr("Kernel history", "История ядер")));
+        assert!(model.kernels_cover(Some(4149869)));
+        let rows = model.rows();
+        for (label, value) in [
+            ("Proof through block", "4 149 868"), ("Kernels checked through", "4 149 869"),
+            ("Checked kernels", "6 487 075"), ("Excess sum through", "4 149 868"),
+            ("Archive", "4 146 480"), ("Network tip", "4 149 869"),
+        ] {
+            assert!(rows.iter().any(|r| r.label == label && r.value == value), "{label}");
+        }
+        let mut pending = status.clone();
+        pending["ranges"] = json!({"required":true,"ready":false,"receipt_height":null});
+        assert!(!Summary::read(&pending).kernels_cover(Some(4149869)));
+        let mut partial = status.clone();
+        partial["native_history"] = json!({"required":true,"complete":false,"roots_height":1604});
+        assert!(!Summary::read(&partial).kernels_cover(Some(4149869)));
+        for (key, bad) in [
+            ("sum_hash", json!("b".repeat(64))),
+            ("sum_status", json!("waiting")),
+            ("sum_height", json!(4149868)),
+            ("carried_excess_height", json!(4149868)),
+            ("sum_hash", Value::Null),
+        ] {
+            let mut damaged = status.clone();
+            damaged["gpu_point"]["m5"][key] = bad;
+            let view = Summary::read(&damaged);
+            assert!(!view.kernels_cover(Some(4149869)));
+            assert!(!view.can_export_pair());
+        }
+        status["gpu_point"]["m5"]["height"] = json!(4134220);
+        assert!(!Summary::read(&status).can_export_pair());
+        status["gpu_point"]["m5"] = json!({"phase":"legacy","required":false,"reason":"m3_only"});
+        let legacy = Summary::read(&status);
+        assert_eq!(legacy.receipt, Some(4149868));
+        assert!(!legacy.can_export_pair());
+        assert!(legacy.kernels_cover(Some(4149869)));
+        assert!(legacy.rows().iter().any(|r| r.value.contains("Block headers only")));
+    }
+
+    #[test]
+    fn missing_or_conflicting_m5_cannot_downgrade_a_mandatory_profile() {
+        let mut status = json!({"height":100, "export_kind":"gspoint",
+            "gpu_point":{"state":"current","proof_height":100,"selected_height":104,
+                "proof_kind":"m3_m5","pair_required":true,"pair_height":100}});
+        assert!(!Summary::read(&status).kernels_cover(Some(104)));
+        status["gpu_point"]["m5"] = json!({"phase":"legacy","required":false});
+        assert!(!Summary::read(&status).kernels_cover(Some(104)));
+        status["gpu_point"]["m5"] = json!({"phase":"ready","required":true,"height":100,
+            "verified_height":104,"kernels":240});
+        // A legacy "ready" report lacks proof that U/K reached the selected tip.
+        assert!(!Summary::read(&status).can_export_pair());
+        assert!(!Summary::read(&status).kernels_cover(Some(104)));
+        status["gpu_point"]["m5"]["sum_status"] = json!("verified");
+        status["gpu_point"]["m5"]["sum_height"] = json!(104);
+        status["gpu_point"]["m5"]["carried_excess_height"] = json!(104);
+        status["gpu_point"]["m5"]["sum_hash"] = json!("a".repeat(64));
+        status["gpu_point"]["m5"]["selected_hash"] = json!("a".repeat(64));
+        assert!(Summary::read(&status).can_export_pair());
+        status["gpu_point"]["pair_height"] = json!(101);
+        assert!(!Summary::read(&status).can_export_pair());
+        assert!(!Summary::read(&status).kernels_cover(Some(104)));
+    }
+
+    #[test]
+    fn incomplete_kernel_coverage_never_implies_a_verified_tip() {
+        let mut status = json!({"height":100, "export_kind":"gspoint",
+            "gpu_point":{"state":"current","proof_height":100,"selected_height":104,
+                "m5":{"phase":"ready","required":true,"height":100,"verified_height":103,
+                      "kernels":240,"archive_height":102,"excess_height":104,"reason":"ready"}}});
+        let stale = Summary::read(&status);
+        assert!(!stale.can_export_pair());
+        assert!(!stale.kernels_cover(Some(104)));
+        assert!(!stale.rows().iter().any(|r| r.label == "Excess sum through"));
+        for (phase, reason, message) in [("checking", "m5_segments", "Checking archive segments"),
+            ("waiting", "waiting_headers", "Waiting for headers"),
+            ("blocked", "m5_signature", "Kernel verification failed"),
+            ("blocked", "private diagnostic", "The proof pair is unverified")] {
+            status["gpu_point"]["m5"]["phase"] = json!(phase);
+            status["gpu_point"]["m5"]["reason"] = json!(reason);
+            let model = Summary::read(&status);
+            assert!(!model.can_export_pair());
+            assert!(!model.kernels_cover(Some(104)));
+            assert!(model.rows().iter().any(|r| r.label == tr("Transaction kernels", "Ядра транзакций") && r.value.contains(message)));
+        }
+    }
 
     #[test]
     fn the_zero_knowledge_proof_is_said_once_the_chain_matches_it() {
@@ -375,7 +599,7 @@ mod tests {
             "transfer":{"state":"ready","height":720,"created_at":86400}}));
         assert_eq!(model.export_height(),None);
         assert!(model.rows().iter().any(|r| r.value.contains("720") && r.value.contains("1970")));
-        assert!(model.note().contains("public nodes"));
+        assert!(model.note().contains("chain tip"));
     }
 
     #[test]

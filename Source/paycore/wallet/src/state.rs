@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 // 0.5.3: the methods of `State`, by what they do; each file holds one `impl State`.
 mod query;
+pub(crate) mod groups;
 mod coins;
 mod apply;
 mod chain;
@@ -145,6 +146,10 @@ pub(crate) struct SendRec {
     pub legacy_context: (),
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub session_expired: bool,
+    /// An ordinary session end observed this send before Armed. Older
+    /// snapshots only recorded a lock, which can also survive a recovery.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ended_unsigned: bool,
     pub inputs: Vec<Vec<u8>>,
     /// Change output: key id, value, commitment.
     pub change: Option<(Vec<u8>, u64, Vec<u8>)>,
@@ -280,6 +285,13 @@ pub(crate) struct DraftRec {
     pub fin: Option<FinalRec>,
 }
 
+/// A sending operation and a received invoice have different ID namespaces.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(crate) enum Interrupted {
+    Send(OpId),
+    Invoice(SlateId),
+}
+
 /// Everything that can happen to a wallet. Each event is one journal frame.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -303,6 +315,7 @@ pub(crate) enum Event {
     },
     /// A contact payment that lost its unarmed signer in an ordinary session end.
     ExpiredContactCancelled { op: OpId },
+    InterruptedClosed(Interrupted),
     Armed {
         op: OpId,
         s2: Vec<u8>,
@@ -345,6 +358,11 @@ pub(crate) enum Event {
         to: Vec<u8>,
         at: u64,
         text: String,
+        /// Explicit local choice, never inferred from ordinary text on replay.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        group_choice: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_targets: Vec<String>,
         envelope: Vec<u8>,
         expires_at: u64,
     },
@@ -371,6 +389,8 @@ pub(crate) enum Event {
         out: bool,
         at: u64,
         text: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        local_exit: bool,
     },
     /// 0.5.2: the owner cleared the conversation with a contact here. The
     /// contact, its check mark and payments stay.
@@ -503,6 +523,7 @@ impl Event {
             Event::Prepared(..) => "prepared",
             Event::Cancelled { .. } => "cancelled",
             Event::ExpiredContactCancelled { .. } => "expired_contact_cancelled",
+            Event::InterruptedClosed(_) => "interrupted_closed",
             Event::Armed { .. } => "armed",
             Event::Delivery { .. } => "delivery",
             Event::ReplyHeld { .. } => "reply_held",
@@ -641,6 +662,14 @@ pub(crate) struct State {
     pub outputs: BTreeMap<String, OutputRec>,
     pub sends: BTreeMap<String, SendRec>,
     pub drafts: BTreeMap<String, DraftRec>,
+    /// Prior snapshots have no proof that an invoice arm survived without
+    /// a subsequent Recovery. Preserve only evidence seen since the last gap.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub checkpoint_invoice_arms: BTreeSet<SlateId>,
+    /// Derived from the frames. Do not change old replay bytes. Fold this
+    /// evidence into the snapshot only when a new checkpoint is written.
+    #[serde(skip)]
+    pub journal_invoice_arms: BTreeSet<SlateId>,
     pub tip: Option<(u64, Vec<u8>)>,
     /// Height from which the verified state advanced without a gap.
     pub continuous_since: u64,
@@ -681,6 +710,8 @@ pub(crate) struct State {
     /// Text messages by contact key (hex), oldest first (K120–K122).
     #[serde(default)]
     pub conversations: Conversations,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_choices: BTreeMap<String, groups::Choice>,
 }
 
 /// One text message of a conversation.

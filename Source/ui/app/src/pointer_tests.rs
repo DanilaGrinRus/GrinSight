@@ -1,0 +1,433 @@
+//! Pointer regression tests. Accessibility actions alone cannot detect a covered target.
+use crate::checked::{TestFailure, TestResult};
+use crate::ui::{App, ConnectionCheck, Device, Theme};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+use slint::platform::{PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
+use std::rc::Rc;
+
+type UiResult = std::result::Result<(), Box<dyn std::error::Error>>;
+
+fn window() -> std::result::Result<Rc<MinimalSoftwareWindow>, Box<dyn std::error::Error>> {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    Ok(window)
+}
+
+fn control(app: &App, name: &str) -> TestResult<ElementHandle> {
+    ElementHandle::find_by_accessible_label(app, name)
+        .filter(|it| {
+            matches!(
+                it.accessible_role(),
+                Some(AccessibleRole::Button | AccessibleRole::RadioButton)
+            )
+        })
+        .last()
+        .ok_or_else(|| TestFailure::new(format_args!("missing button {name:?}")))
+}
+
+fn tap(app: &App, target: ElementHandle) {
+    tap_in(app, target, LogicalPosition::new(0., 0.));
+}
+
+// On the software backend the children of a PopupWindow use popup-local coordinates.
+fn tap_in(app: &App, target: ElementHandle, offset: LogicalPosition) {
+    slint::platform::update_timers_and_animations();
+    let mut origin = target.absolute_position();
+    origin.x += offset.x;
+    origin.y += offset.y;
+    let size = target.size();
+    let viewport = app.window().size();
+    assert!(
+        size.width >= 24.
+            && size.height >= 24.
+            && origin.x >= -1.
+            && origin.y >= -1.
+            && origin.x + size.width <= viewport.width as f32 + 1.
+            && origin.y + size.height <= viewport.height as f32 + 1.,
+        "{:?} at {origin:?} {size:?} in {viewport:?}",
+        target.accessible_label()
+    );
+    let position = LogicalPosition::new(origin.x + size.width / 2., origin.y + size.height / 2.);
+    let button = PointerEventButton::Left;
+    app.window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    app.window()
+        .dispatch_event(WindowEvent::PointerPressed { position, button });
+    app.window()
+        .dispatch_event(WindowEvent::PointerReleased { position, button });
+    slint::platform::update_timers_and_animations();
+}
+
+fn click(app: &App, name: &str) -> TestResult<()> {
+    tap(app, control(app, name)?);
+    Ok(())
+}
+
+fn dismiss(app: &App, parent: i32) -> TestResult<()> {
+    let close = ElementHandle::find_by_element_id(app, "Sheet::dismiss")
+        .next()
+        .ok_or_else(|| TestFailure::new("missing close button"))?;
+    tap(app, close);
+    assert_eq!(app.get_sheet(), parent);
+    Ok(())
+}
+
+fn by_id(app: &App, name: &str) -> TestResult<ElementHandle> {
+    ElementHandle::find_by_element_id(app, name)
+        .next()
+        .ok_or_else(|| TestFailure::new(format_args!("missing {name}")))
+}
+
+#[test]
+fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
+    if !crate::package01_tests::in_layout_test_process(
+        "pointer_tests::phone_tabs_payments_and_settings_by_pointer",
+    )? {
+        return Ok(());
+    }
+    let window = window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.global::<Device>().set_phone(true);
+    app.set_page(1);
+    app.set_testnet(true);
+    app.set_live(true);
+    app.show()?;
+    window.set_size(PhysicalSize::new(360, 800));
+    for (name, sheet) in [("Send", 1), ("Receive", 4), ("Find coins", 22)] {
+        click(&app, name)?;
+        assert_eq!(app.get_sheet(), sheet, "{name}");
+        if sheet == 4 {
+            for method in ["Invoice", "Paste a text", "My address"] {
+                click(&app, method)?;
+                assert_eq!(
+                    control(&app, method)?.accessible_checked(),
+                    Some(true),
+                    "{method}"
+                );
+            }
+        }
+        dismiss(&app, 0)?;
+    }
+    for (action, sheet) in [("Manage coins", 13), ("Rescan old wallet outputs", 22)] {
+        click(&app, "Sync details")?;
+        assert_eq!(app.get_sheet(), 15);
+        click(&app, action)?;
+        assert_eq!(app.get_sheet(), sheet);
+        dismiss(&app, 15)?;
+        dismiss(&app, 0)?;
+    }
+    click(&app, "Payments")?;
+    assert_eq!(app.get_sheet(), 21);
+    tap(&app, by_id(&app, "OpsPage::history-close")?);
+    assert_eq!(app.get_sheet(), 0);
+    for (name, tab) in [("Contacts", 2), ("Wallet", 0), ("More", 3)] {
+        click(&app, name)?;
+        assert_eq!(app.get_phone_tab(), tab, "{name}");
+    }
+    click(&app, "Settings")?;
+    assert_eq!(app.get_sheet(), 16);
+    for category in [
+        "Security",
+        "Connection",
+        "Payments",
+        "Recovery",
+        "Updates",
+        "Appearance",
+        "Security",
+    ] {
+        let button = ElementHandle::find_by_element_id(&app, "SettingsSheet::category-button")
+            .find(|it| it.accessible_label().as_deref() == Some(category))
+            .ok_or_else(|| TestFailure::new(format_args!("missing category {category}")))?;
+        assert!(button.size().height >= 44.);
+        tap(&app, button.clone());
+        assert_eq!(button.accessible_checked(), Some(true), "{category}");
+        assert_eq!(app.get_phone_tab(), 3);
+    }
+    click(&app, "Password and words")?;
+    assert_eq!(app.get_sheet(), 7);
+    tap(&app, by_id(&app, "SecuritySheet::name-section")?);
+    control(&app, "Save the name")?;
+    dismiss(&app, 16)?;
+    dismiss(&app, 0)?;
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn network_submenus_by_pointer() -> UiResult {
+    if !crate::package01_tests::in_layout_test_process("pointer_tests::network_submenus_by_pointer")? {
+        return Ok(());
+    }
+    let window = window()?;
+    for (width, height, phone) in [(320, 568, true), (760, 540, false), (1280, 720, false)] {
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        app.global::<Device>().set_phone(phone);
+        app.global::<Theme>().set_flow(!phone);
+        app.set_page(1);
+        app.set_testnet(true);
+        app.set_live(true);
+        app.show()?;
+        window.set_size(PhysicalSize::new(width, height));
+        let center = app.global::<ConnectionCheck>();
+        if phone {
+            click(&app, "More")?;
+            click(&app, "Connection")?;
+        } else {
+            click(&app, "Network center")?;
+        }
+        assert!(center.get_center_open());
+        click(&app, "Tor bridges")?;
+        control(&app, "WebTunnel")?;
+        click(&app, "Nostr relays")?;
+        click(&app, "Add relay")?;
+        click(&app, "Cancel")?;
+        control(&app, "Add relay")?;
+        click(&app, "Nodes")?;
+        click(&app, "Thresholds")?;
+        let rate = app.get_peer_min_rate();
+        let delay = app.get_peer_max_delay();
+        let plus = ElementHandle::find_by_accessible_label(&app, "+")
+            .filter(|it| it.accessible_role() == Some(AccessibleRole::Button))
+            .min_by(|a, b| a.absolute_position().y.total_cmp(&b.absolute_position().y))
+            .ok_or_else(|| TestFailure::new("missing threshold increment"))?;
+        tap(&app, plus);
+        assert_eq!(app.get_peer_min_rate(), rate + 8);
+        assert_eq!(app.get_peer_max_delay(), delay);
+        click(&app, "Logs")?;
+        control(&app, "Export .txt")?;
+        click(&app, "GSZKR")?;
+        assert!(control(&app, "Export .txt").is_err());
+        click(&app, "Back")?;
+        control(&app, "Export .txt")?;
+        click(&app, "Map")?;
+        by_id(&app, "Dashboard::center-map")?;
+        click(&app, "Close")?;
+        assert!(!center.get_center_open());
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn narrow_amount_shortcuts_only_fill_the_input() -> UiResult {
+    if !crate::package01_tests::in_layout_test_process(
+        "pointer_tests::narrow_amount_shortcuts_only_fill_the_input",
+    )? {
+        return Ok(());
+    }
+    let window = window()?;
+    let app = App::new()?;
+    app.global::<Device>().set_phone(true);
+    app.set_testnet(true);
+    app.set_page(1);
+    app.set_sheet(1);
+    app.set_balance("8.312879942".into());
+    crate::live::wire_test_send_amounts(&app);
+    app.show()?;
+    window.set_size(PhysicalSize::new(320, 640));
+    for lang in ["ru", "en", "de", "fr", "ja", "ko", "zh"] {
+        crate::set_language(&app, lang);
+        let field = by_id(&app, "SendSheet::send-share-field")?;
+        let mut right = field.absolute_position().x + field.size().width;
+        for (id, amount) in [
+            ("send-share-ten", "0.831287994"),
+            ("send-share-twenty-five", "2.078219985"),
+            ("send-all-funds", "8.312879942"),
+        ] {
+            let btn = by_id(&app, &format!("SendSheet::{id}"))?;
+            let left = btn.absolute_position().x;
+            assert!(
+                left >= right + 5. && btn.size().width >= 44. && btn.size().height >= 44.,
+                "{lang} {id}"
+            );
+            right = left + btn.size().width;
+            tap(&app, btn);
+            assert_eq!(app.get_send_amount().as_str(), amount, "{lang} {id}");
+            assert_eq!(app.get_sheet(), 1);
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn wallet_and_chat_popups_hand_off_to_one_dialog() -> UiResult {
+    if !crate::package01_tests::in_layout_test_process(
+        "pointer_tests::wallet_and_chat_popups_hand_off_to_one_dialog",
+    )? {
+        return Ok(());
+    }
+    let window = window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_testnet(true);
+    app.set_live(true);
+    app.set_page(1);
+    app.set_wallet_name("Test wallet".into());
+    app.global::<Theme>().set_flow(true);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1024, 720));
+    let owner = control(&app, "Test wallet")?;
+    let mut origin = owner.absolute_position();
+    origin.y += owner.size().height + 4.;
+    tap(&app, owner);
+    let rename = control(&app, "Rename the wallet")?;
+    tap_in(&app, rename, origin);
+    assert!(app.global::<crate::ui::Wallets>().get_renaming());
+    assert!(control(&app, "Rename the wallet").is_err());
+    dismiss(&app, 0)?;
+    assert!(!app.global::<crate::ui::Wallets>().get_renaming());
+
+    app.set_page(4);
+    app.set_chat_name("Ana".into());
+    app.set_contacts(crate::model(vec![crate::ui::Contact {
+        name: "Ana".into(),
+        ..Default::default()
+    }]));
+    app.set_chat_index(0);
+    window.set_size(PhysicalSize::new(416, 680));
+    let calls = Rc::new(std::cell::Cell::new(0u32));
+    let count = calls.clone();
+    app.on_chat_pay(move || count.set(count.get().saturating_add(1)));
+    let edited = Rc::new(std::cell::Cell::new(-1));
+    let target = edited.clone();
+    app.on_contact_edit(move |index| target.set(index));
+    let menu = |action: &str| -> TestResult {
+        click(&app, "More")?;
+        let item = ElementHandle::find_by_accessible_label(&app, action)
+            .find(|it| it.type_name().as_deref() == Some("MenuItem"))
+            .ok_or_else(|| TestFailure::new(format_args!("missing menu item {action}")))?;
+        tap_in(&app, item, LogicalPosition::new(416. - 282., 58.));
+        assert!(
+            !ElementHandle::find_by_accessible_label(&app, action)
+                .any(|it| it.type_name().as_deref() == Some("MenuItem")),
+            "{action} remained open"
+        );
+        Ok(())
+    };
+    menu("Change the contact's details")?;
+    assert_eq!(edited.get(), 0);
+    menu("Ask for GRIN")?;
+    assert_eq!(app.get_sheet(), 4);
+    dismiss(&app, 0)?;
+    menu("Delete the contact…")?;
+    assert_eq!(app.get_remove_asking(), 0);
+    click(&app, "Cancel")?;
+    assert_eq!(app.get_remove_asking(), -1);
+    assert_eq!(app.get_page(), 4);
+    assert_eq!(calls.get(), 0);
+    menu("Send GRIN to the contact")?;
+    assert_eq!(calls.get(), 1);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn connection_and_bridges_are_separate_login_targets() -> UiResult {
+    if !crate::package01_tests::in_layout_test_process(
+        "pointer_tests::connection_and_bridges_are_separate_login_targets",
+    )? {
+        return Ok(());
+    }
+    let window = window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_has_profile(true);
+    app.global::<Device>().set_phone(true);
+    app.show()?;
+    let bridges = Rc::new(std::cell::Cell::new(false));
+    let called = bridges.clone();
+    let weak = app.as_weak();
+    app.on_open_tor(move || {
+        called.set(true);
+        if let Some(app) = weak.upgrade() {
+            app.set_sheet(12);
+        }
+    });
+    for (lang, caption) in [("ru", "Мосты Tor"), ("en", "Tor bridges")] {
+        crate::set_language(&app, lang);
+        app.set_options_open(true);
+        window.set_size(PhysicalSize::new(320, 568));
+        let setup = by_id(&app, "Login::login-tor")?;
+        let tor = control(&app, caption)?;
+        let gap = tor.absolute_position().y - setup.absolute_position().y - setup.size().height;
+        assert!(gap >= 7., "{lang}: {gap}px");
+        bridges.set(false);
+        tap(&app, tor);
+        assert!(bridges.get(), "{lang}");
+        assert_eq!(app.get_sheet(), 12);
+        for (method, mode) in [("obfs4", 1), ("Snowflake", 2), ("WebTunnel", 4)] {
+            let tab = control(&app, method)?;
+            assert!(tab.size().width >= 44.);
+            tap(&app, tab);
+            assert_eq!(app.get_tor_mode(), mode);
+        }
+        let custom = by_id(&app, "TorSheet::custom-mode")?;
+        assert!(custom.size().width >= 44.);
+        tap(&app, custom);
+        assert_eq!(app.get_tor_mode(), 3);
+        dismiss(&app, 0)?;
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
+    if !crate::package01_tests::in_layout_test_process(
+        "pointer_tests::adaptive_rail_and_module_tabs_route_one_click",
+    )? {
+        return Ok(());
+    }
+    let window = window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    app.set_live(true);
+    app.set_testnet(true);
+    app.global::<Theme>().set_flow(true);
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_exchange_available(true);
+    let groups = app.global::<crate::ui::Groups>();
+    let book = Rc::new(std::cell::Cell::new(0u32));
+    let count = book.clone();
+    app.on_address_book(move || count.set(count.get().saturating_add(1)));
+    app.show()?;
+    window.set_size(PhysicalSize::new(1024, 720));
+    for (id, sheet) in [
+        ("flow-add-contact", 6),
+        ("flow-card", 23),
+        ("flow-receive", 4),
+        ("flow-send", 1),
+    ] {
+        tap(&app, by_id(&app, &format!("Dashboard::{id}"))?);
+        assert_eq!(app.get_sheet(), sheet);
+        dismiss(&app, 0)?;
+    }
+    tap(&app, by_id(&app, "FlowRail::rail-groups")?);
+    assert!(groups.get_open());
+    control(&app, "New group")?;
+    dismiss(&app, 0)?;
+    assert!(!groups.get_open());
+    click(&app, "Address book")?;
+    assert_eq!(book.get(), 1);
+    for (id, initial) in [("rail-board", 1), ("rail-exchange", 2)] {
+        tap(&app, by_id(&app, &format!("FlowRail::{id}"))?);
+        assert!(market.get_modules_open());
+        assert_eq!(market.get_modules_shown(), initial);
+        for (tab, view) in [("swaps", 3), ("exchange", 2), ("board", 1)] {
+            tap(&app, by_id(&app, &format!("ModulesWindow::modules-{tab}"))?);
+            assert_eq!(market.get_modules_shown(), view);
+        }
+        tap(&app, by_id(&app, "ModulesWindow::modules-close")?);
+        assert!(!market.get_modules_open());
+    }
+    assert_eq!(book.get(), 1);
+    app.hide()?;
+    Ok(())
+}

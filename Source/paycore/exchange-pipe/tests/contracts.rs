@@ -9,27 +9,14 @@
 )]
 
 use fly_paycore_exchange_pipe::{
-    check_order_result, order_id, order_places, prepare_order, reconcile_order, Amount,
-    CancelCandidate, Config, Fill, Level, LimitOrder, OrderFill, OrderIntent, OrderPage,
-    OrderStatus, Precision, PrepareOrder, Recovery, Request, Response, Secret, Side, TradePage,
+    order_id, order_places, reconcile_submitted_order, Amount, CancelCandidate, Config, Fill,
+    LimitOrder, OrderPage, OrderStatus, Recovery, Request, Response, Secret, Side, TradePage,
     WithdrawalOffer,
 };
 use std::{io, path::PathBuf};
 
 fn amount(value: &str) -> io::Result<Amount> {
     value.parse().map_err(io::Error::other)
-}
-
-fn intent() -> io::Result<OrderIntent> {
-    Ok(OrderIntent {
-        market: "GRIN-BTC".into(),
-        side: Side::Sell,
-        price: amount("3")?,
-        qty: amount("4.000000014")?,
-        minimum_received: amount("11.97600004")?,
-        expires_at: 500,
-        submitted_at: 100,
-    })
 }
 
 #[test]
@@ -54,135 +41,46 @@ fn decimal_and_config_do_not_silently_coerce() -> io::Result<()> {
 }
 
 #[test]
-fn order_requires_rules_depth_and_step_before_showing_exact_terms() -> io::Result<()> {
-    let params = PrepareOrder {
-        market: "GRIN-BTC",
-        side: Side::Sell,
-        limit_price: amount("3")?,
-        requested_qty: amount("4.000000017")?,
-        zero_fee_trading: false,
-        deadline: 500,
-    };
-    let rules = Precision {
-        price_step: amount("0.00000001")?,
-        quantity_step: amount("0.000000001")?,
-        received_step: amount("0.00000001")?,
-    };
-    let depth = [Level {
-        price: amount("3.5")?,
-        qty: amount("5")?,
-    }];
-    assert!(prepare_order(&params, None, 14, 100, &depth, &[]).is_none());
-    assert!(prepare_order(&params, Some(rules), 14, 100, &[], &depth).is_none());
-    let checked = prepare_order(&params, Some(rules), 14, 100, &depth, &[])
-        .ok_or_else(|| io::Error::other("order"))?;
-    assert_eq!(checked.qty, amount("4.000000014")?);
-    assert_eq!(checked.minimum_received, amount("11.97600004")?);
-    let buy = PrepareOrder {
-        side: Side::Buy,
-        zero_fee_trading: true,
-        ..params
-    };
-    let asks = [Level {
-        price: amount("2.9")?,
-        qty: amount("5")?,
-    }];
-    let checked = prepare_order(&buy, Some(rules), 14, 100, &[], &asks)
-        .ok_or_else(|| io::Error::other("order"))?;
-    assert_eq!(checked.minimum_received, amount("4.00000001")?);
-    Ok(())
-}
-
-#[test]
-fn verifies_partial_execution_and_rejects_changed_terms() -> io::Result<()> {
-    let intent = intent()?;
-    let mut fill = OrderFill {
-        id: Some(42),
-        market: intent.market.clone(),
-        side: intent.side,
-        price: intent.price,
-        original_qty: intent.qty,
-        resting_qty: amount("2.000000014")?,
-        trades: vec![Fill {
-            id: 10,
-            market: intent.market.clone(),
-            side: Side::Sell,
-            price: amount("3.1")?,
-            qty: amount("2")?,
-            time: 302,
-        }],
-    };
-    assert_eq!(
-        check_order_result(&intent, &fill),
-        Some(OrderStatus {
-            id: Some(42),
-            filled: amount("2")?,
-            remaining: amount("2.000000014")?,
-        })
-    );
-    fill.side = Side::Buy;
-    assert!(check_order_result(&intent, &fill).is_none());
-    fill.side = Side::Sell;
-    fill.price = amount("2.9")?;
-    assert!(check_order_result(&intent, &fill).is_none());
-    fill.price = intent.price;
-    fill.original_qty = amount("4")?;
-    assert!(check_order_result(&intent, &fill).is_none());
-    fill.original_qty = intent.qty;
-    fill.resting_qty = amount("2")?;
-    assert!(check_order_result(&intent, &fill).is_none());
-    Ok(())
-}
-
-#[test]
 fn unknown_order_stays_unknown_without_complete_post_deadline_pages() -> io::Result<()> {
-    let intent = intent()?;
+    let order = LimitOrder { market: "GRIN-BTC".into(), side: Side::Sell, price: amount("3")?,
+        qty: amount("4.000000014")? };
+    let check = |orders: &OrderPage, trades: &TradePage, exclusive| {
+        reconcile_submitted_order(&order, 1000, orders, trades, 1430, exclusive)
+    };
     let mut orders = OrderPage {
         complete: true,
-        checked_at: 219,
+        checked_at: 1419,
         orders: Vec::new(),
     };
     let mut trades = TradePage {
         complete: true,
-        from: 100,
-        through: 230,
+        from: 700,
+        through: 1430,
         trades: Vec::new(),
     };
-    assert_eq!(
-        reconcile_order(&intent, &orders, &trades, 230, false),
-        Recovery::Unknown
-    );
-    orders.checked_at = 220;
-    assert_eq!(
-        reconcile_order(&intent, &orders, &trades, 230, false),
-        Recovery::Absent
-    );
+    assert_eq!(check(&orders, &trades, false), Recovery::Unknown);
+    orders.checked_at = 1420;
+    assert_eq!(check(&orders, &trades, false), Recovery::Absent);
     orders.complete = false;
-    assert_eq!(
-        reconcile_order(&intent, &orders, &trades, 230, false),
-        Recovery::Unknown
-    );
+    assert_eq!(check(&orders, &trades, false), Recovery::Unknown);
     orders.complete = true;
-    trades.through = 219;
-    assert_eq!(
-        reconcile_order(&intent, &orders, &trades, 230, false),
-        Recovery::Unknown
-    );
-    trades.through = 230;
+    trades.through = 1419;
+    assert_eq!(check(&orders, &trades, false), Recovery::Unknown);
+    trades.through = 1430;
+    trades.from = 701;
+    assert_eq!(check(&orders, &trades, false), Recovery::Unknown);
+    trades.from = 700;
     trades.trades.push(Fill {
         id: 1,
-        market: intent.market.clone(),
-        side: intent.side,
-        price: intent.price,
-        qty: intent.qty,
-        time: 112,
+        market: order.market.clone(),
+        side: order.side,
+        price: order.price,
+        qty: order.qty,
+        time: 1012,
     });
-    assert_eq!(
-        reconcile_order(&intent, &orders, &trades, 230, false),
-        Recovery::Unknown
-    );
+    assert_eq!(check(&orders, &trades, false), Recovery::Unknown);
     assert!(matches!(
-        reconcile_order(&intent, &orders, &trades, 230, true),
+        check(&orders, &trades, true),
         Recovery::Recognized(OrderStatus {
             id: None,
             remaining: Amount::ZERO,
@@ -191,14 +89,12 @@ fn unknown_order_stays_unknown_without_complete_post_deadline_pages() -> io::Res
     ));
     let candidate = CancelCandidate {
         id: 42,
-        market: intent.market.clone(),
-        side: intent.side,
-        price: intent.price,
-        original_qty: intent.qty,
+        market: order.market.clone(),
+        side: order.side,
+        price: order.price,
+        original_qty: order.qty,
         qty_remaining: amount("1")?,
     };
-    assert!(candidate.matches(&intent, 42));
-    assert!(!candidate.matches(&intent, 43));
     orders.orders = vec![
         candidate.clone(),
         CancelCandidate {
@@ -206,10 +102,7 @@ fn unknown_order_stays_unknown_without_complete_post_deadline_pages() -> io::Res
             ..candidate
         },
     ];
-    assert_eq!(
-        reconcile_order(&intent, &orders, &trades, 230, true),
-        Recovery::Unknown
-    );
+    assert_eq!(check(&orders, &trades, true), Recovery::Unknown);
     Ok(())
 }
 
@@ -311,5 +204,43 @@ fn balances_from_an_older_helper_carry_no_available_part() -> io::Result<()> {
     };
     assert_eq!(assets.get("GRIN"), Some(&amount("5")?));
     assert!(available.is_empty());
+    Ok(())
+}
+
+fn sell_four() -> io::Result<LimitOrder> {
+    LimitOrder::checked("GRIN-BTC", Side::Sell, amount("0.0000003")?, amount("4")?)
+        .ok_or_else(|| io::Error::other("order"))
+}
+
+/// The submission is stamped by the computer's clock; pages and trades by
+/// the exchange's. A computer 30 seconds ahead placed the order at its own
+/// 1000, which the exchange filled at its 972.
+#[test]
+fn a_clock_ahead_of_the_exchange_never_proves_a_filled_order_absent() -> io::Result<()> {
+    let order = sell_four()?;
+    let fill = Fill { id: 1, market: order.market.clone(), side: order.side, price: order.price,
+        qty: order.qty, time: 972 };
+    let orders = OrderPage { complete: true, checked_at: 1470, orders: Vec::new() };
+    let listed = TradePage { complete: true, from: 600, through: 1470, trades: vec![fill] };
+    assert_eq!(reconcile_submitted_order(&order, 1000, &orders, &listed, 1500, false), Recovery::Unknown);
+    // the same fill just before a history that starts at the local submission time
+    let cut = TradePage { complete: true, from: 990, through: 1470, trades: Vec::new() };
+    assert_eq!(reconcile_submitted_order(&order, 1000, &orders, &cut, 1500, false), Recovery::Unknown);
+    Ok(())
+}
+
+/// A computer some seconds behind the exchange still gets an answer; clocks
+/// too far apart to compare give none.
+#[test]
+fn a_clock_behind_the_exchange_does_not_hold_the_answer_for_ever() -> io::Result<()> {
+    let order = sell_four()?;
+    let orders = OrderPage { complete: true, checked_at: 1528, orders: Vec::new() };
+    let trades = TradePage { complete: true, from: 600, through: 1528, trades: Vec::new() };
+    assert_eq!(reconcile_submitted_order(&order, 1000, &orders, &trades, 1500, false), Recovery::Absent);
+    for apart in [1000u64, 2000] {
+        let orders = OrderPage { complete: true, checked_at: apart, orders: Vec::new() };
+        let trades = TradePage { complete: true, from: 0, through: apart, trades: Vec::new() };
+        assert_eq!(reconcile_submitted_order(&order, 1000, &orders, &trades, 1500, false), Recovery::Unknown);
+    }
     Ok(())
 }

@@ -13,6 +13,7 @@ use fly_chain_headers::chain::HeaderChain;
 use fly_chain_headers::hash_bytes;
 use fly_chain_state::advance::{Live, Rejected};
 use fly_chain_state::archive::State;
+use fly_chain_state::tally::{Basis, Failure};
 use fly_chain_state::blocks::{AddError, Blocks, BlocksError, Reopened};
 use fly_paycore_chain_port::{BlockFacts, OutputFact, Step, Tip, Unknown};
 use grin_core::core::{pmmr, Block, BlockHeader, CommitWrapper, OutputFeatures};
@@ -48,6 +49,12 @@ pub enum Got {
 
 /// The state, the blocks that led to it, and the requests for more.
 pub struct Follow {
+    generation: u64,
+    pub(crate) sum_error: Option<Failure>,
+    sum_retry_at: Option<Instant>,
+    // Failure at L+1 is independent of the replay result at L.
+    failed_extension: Option<(Box<BlockHeader>, Option<Basis>)>,
+    pub(crate) sum_settled: bool,
     blocks: Blocks,
     pub(crate) queue: BodyQueue,
     reopened: Reopened,
@@ -109,24 +116,95 @@ impl Follow {
     /// A file for another archive header is started over: its blocks lead
     /// to a state that is not this one.
     pub fn open(dir: &Path, state: State, chain: &HeaderChain) -> Result<Follow, BlocksError> {
-        Self::open_with_state(dir, || Ok(state), chain)
+        Self::open_with_state(dir, || Ok(state), chain, [None; 3])
     }
 
     pub(crate) fn open_with_state(
         dir: &Path,
         state: impl FnOnce() -> Result<State, BlocksError>,
         chain: &HeaderChain,
+        range_heights: [Option<u64>; 3],
     ) -> Result<Follow, BlocksError> {
-        let (blocks, reopened) = Blocks::open_with_state(dir, state, true, |height| chain.header_at(height))?;
+        Self::open_by(dir, state, chain.net(), |height| chain.header_at(height), range_heights)
+    }
+
+    pub(crate) fn open_by(
+        dir: &Path,
+        state: impl FnOnce() -> Result<State, BlocksError>,
+        net: fly_chain_headers::Net,
+        verified: impl Fn(u64) -> std::io::Result<Option<BlockHeader>>,
+        range_heights: [Option<u64>; 3],
+    ) -> Result<Follow, BlocksError> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let workers = (net == fly_chain_headers::Net::Main).then(|| {
+            std::thread::available_parallelism().map_or(1, |n| n.get().min(4))
+        });
+        let (blocks, reopened) = Blocks::open_with_ranges(dir, state, true, verified, workers, range_heights)?;
         Ok(Follow {
+            generation: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            sum_error: None,
+            sum_retry_at: None,
+            failed_extension: None,
+            sum_settled: false,
             blocks,
-            queue: BodyQueue::new(dir, chain.net()),
+            queue: BodyQueue::new(dir, net),
             reopened,
             rewind_failed: false,
             sync_failed: false,
             read_retry_at: None,
             refused: None,
         })
+    }
+
+    pub(crate) fn range_bitmap(&self, header: &BlockHeader) -> Option<&fly_chain_state::Bitmap> {
+        self.blocks.range_bitmap(header)
+    }
+
+    pub(crate) fn generation(&self) -> u64 { self.generation }
+
+    pub(crate) fn native_block(&mut self, height: u64) -> std::io::Result<Option<Block>> {
+        self.blocks.read(height)
+    }
+
+    pub(crate) fn durable(&self) -> bool { self.blocks.durable() && !self.file_trouble() }
+
+    pub(crate) fn sum_failure(&self) -> Option<Failure> {
+        self.sum_error.or_else(|| self.failed_extension.as_ref().map(|_| Failure::Mismatch))
+    }
+
+    pub(crate) fn failed_sum_header(&self) -> Option<&BlockHeader> {
+        self.failed_extension.as_ref().map(|(header, _)| header.as_ref())
+    }
+
+    pub(crate) fn check_sums(&mut self, basis: &Basis) -> bool {
+        let now = Instant::now();
+        if self.sum_retry_at.is_some_and(|retry| now < retry) {
+            return false;
+        }
+        let result = self.blocks.check_sums(basis, 128);
+        self.sum_error = result.as_ref().err().copied();
+        self.sum_retry_at = match self.sum_error {
+            Some(Failure::Storage) => now.checked_add(crate::state::STORAGE_RETRY),
+            _ => None,
+        };
+        result == Ok(true) && self.failed_extension.is_none()
+    }
+
+    fn extension_blocked(&mut self, chain: &HeaderChain) -> bool {
+        let Some((header, basis)) = &self.failed_extension else {
+            return false;
+        };
+        // A read failure is not proof of a reorg. Keep the fault visible.
+        match chain.header_at(header.height) {
+            Err(_) => true,
+            Ok(selected) if selected.as_ref() == Some(header.as_ref()) => {
+                self.live().sum_basis() == basis.as_ref()
+            }
+            Ok(_) => {
+                self.failed_extension = None;
+                false
+            }
+        }
     }
 
     /// The header the state is at.
@@ -211,6 +289,9 @@ impl Follow {
             }
         }
         if undone > 0 {
+            self.sum_error = None;
+            self.sum_retry_at = None;
+            self.failed_extension = None;
             // what waited was for the branch that is gone
             self.queue.discard_except(chain, self.blocks.live().header().height);
         }
@@ -268,7 +349,7 @@ impl Follow {
         if let Some(height) = self.maturity_failure() {
             return Got::MaturityUnknown(height);
         }
-        if self.rewind_failed {
+        if self.rewind_failed || self.extension_blocked(chain) {
             return Got::Taken;
         }
         if self.read_retry_at.is_some_and(|next| now < next) {
@@ -292,7 +373,8 @@ impl Follow {
             let height = body.header.height;
             match self.blocks.add_received(&body.bytes, body.receipt, &body.header, body.maturity) {
                 Ok(_) => {
-                    self.queue.finish(height);
+                    self.failed_extension = None;
+                    self.queue.applied(height);
                     self.queue.set_write_stalled(false, now);
                 }
                 Err(AddError::Rejected(Rejected::NotNext) | AddError::StagingCorrupt) => {
@@ -301,12 +383,18 @@ impl Follow {
                     break;
                 }
                 Err(AddError::Rejected(why)) => {
-                    self.queue.finish(height);
                     self.queue.set_write_stalled(false, now);
                     self.refused = Some((height, why));
+                    if why == Rejected::Sums {
+                        // The peer cannot repair an inconsistent local aggregate.
+                        self.failed_extension = Some((Box::new(body.header), self.live().sum_basis().cloned()));
+                        return Got::Taken;
+                    }
                     if why == Rejected::MaturityUnknown {
+                        self.queue.finish(height);
                         return Got::MaturityUnknown(height);
                     }
+                    self.queue.rejected(height);
                     return Got::Invalid(body.from);
                 }
                 Err(AddError::Io(_)) => {
@@ -428,6 +516,59 @@ impl CursorRecovery {
 #[allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sum_fault_on_next_body_survives_prefix_checks_and_releases_on_new_basis() -> Result<(), String> {
+        use fly_chain_headers::{testkit::TestChain, Net};
+        use fly_chain_state::testkit::{Source, Temp};
+
+        let source = Source::thin(40);
+        let dir = Temp::new("sum-extension");
+        let headers = source.headers();
+        let record = TestChain::from_headers(headers.clone()).record(14);
+        let (mut chain, _) = HeaderChain::open(&dir.0, Net::Automated, &record).map_err(|e| format!("{e:?}"))?;
+        chain.offer(headers.get(15..).ok_or("headers")?, 2_000_000_000).map_err(|e| format!("{e:?}"))?;
+        let mut follow = Follow::open(&dir.0, source.collect(), &chain).map_err(|e| format!("{e:?}"))?;
+        let dir2 = Temp::new("sum-extension-journal");
+        follow.blocks = Blocks::open_checking(
+            &dir2.0, || Ok(source.collect()), false, |h| chain.header_at(h), Some(1),
+        ).map_err(|e| format!("{e:?}"))?.0;
+        let basis_at = |h: usize| -> Result<Basis, String> {
+            let b = source.blocks.get(h).ok_or("basis")?;
+            let k = b.kernels().first().ok_or("kernel")?.excess;
+            Basis::new(&b.header, k, &b.header, k).map_err(|e| format!("{e:?}"))
+        };
+        // H=21 deliberately triggers a real global-sum rejection because
+        // the test chain cannot be attested by a Mainnet basis.
+        let basis = basis_at(21)?;
+        let peer = SocketAddr::from(([127, 0, 0, 1], 1000));
+        let now = Instant::now();
+        while follow.live().sum_basis().is_none() {
+            assert!(!follow.check_sums(&basis));
+            assert_eq!(follow.sum_failure(), None);
+            assert!(now.elapsed().as_secs() < 30);
+            std::thread::yield_now();
+        }
+        assert_eq!(follow.plan(now, &chain, &[peer]).first().map(|a| a.1), Some(21));
+        let body = source.blocks.get(21).ok_or("body")?;
+        assert_eq!(follow.arrived(peer, body.clone(), &chain), Got::Taken);
+        for _ in 0..3 {
+            assert!(!follow.check_sums(&basis));
+            assert_eq!(follow.sum_failure(), Some(Failure::Mismatch));
+            assert_eq!(follow.failed_sum_header(), Some(&body.header));
+            assert!(follow.extension_blocked(&chain));
+            assert!(!follow.body_read_pending());
+        }
+        // A new basis may retry the retained block, without losing the fault
+        // until this exact extension has actually been accepted.
+        assert!(!follow.check_sums(&basis_at(22)?));
+        assert_eq!(follow.sum_failure(), Some(Failure::Mismatch));
+        assert_eq!(follow.apply_ready(&chain), Got::Taken);
+        assert_eq!(follow.header(), &body.header);
+        assert_eq!(follow.sum_failure(), None);
+        assert!(follow.live().tally().is_none());
+        Ok(())
+    }
 
     #[test]
     fn failed_final_body_write_recovers_without_peers_and_survives_reopen() -> Result<(), String> {

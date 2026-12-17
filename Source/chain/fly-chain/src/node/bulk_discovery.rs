@@ -1,4 +1,4 @@
-//! P2P discovery scoped to heavy data transfers. Named peers keep their own provenance.
+//! Background data source discovery and bounded header recovery without DNS.
 use super::{Candidate, Node, Try, BLOCK_PEERS, BULK_PEERS};
 
 /// Addresses nodes advertised that are remembered for bulk data. 0.5.2: on
@@ -27,12 +27,12 @@ fn discovery_due(next: &mut Option<Instant>, now: Instant, usable: usize) -> boo
 // A refused connection is not a protocol rejection. Only the former
 // can yield its slot. Keep rejected addresses so they cannot be reintroduced.
 fn replaceable(c: &Candidate) -> bool {
-    c.bulk_only && c.state == Try::Idle && !c.dropped && c.wait > super::RETRY_FIRST
+    c.onion.is_none() && c.bulk_only && c.state == Try::Idle && !c.dropped && c.wait > super::RETRY_FIRST
 }
 
 fn room(pool: &[Candidate]) -> bool {
-    pool.iter().filter(|c| c.bulk_only && !c.dropped).count() < REMEMBERED
-        && pool.iter().filter(|c| c.bulk_only).count() < REMEMBERED + super::MAX_CANDIDATES
+    pool.iter().filter(|c| c.onion.is_none() && c.bulk_only && !c.dropped).count() < REMEMBERED
+        && pool.iter().filter(|c| c.onion.is_none() && c.bulk_only).count() < REMEMBERED + super::MAX_CANDIDATES
 }
 
 // A long catch-up can leave eleven data-only links when the last named
@@ -41,7 +41,7 @@ fn connection_slots(target: usize, busy: usize, needs_named: bool) -> usize {
     target.saturating_sub(busy).max(usize::from(needs_named && busy < BLOCK_PEERS))
 }
 
-fn remember(pool: &mut Vec<Candidate>, addr: SocketAddr, now: Instant) {
+pub(super) fn remember(pool: &mut Vec<Candidate>, addr: SocketAddr, now: Instant) {
     if pool.iter().any(|c| c.addr == addr) {
         return;
     }
@@ -55,6 +55,42 @@ fn remember(pool: &mut Vec<Candidate>, addr: SocketAddr, now: Instant) {
     pool.push(Candidate::new(addr, true, now));
 }
 
+/// One response cannot fill even the smallest (Android) pool. Take
+/// distinct networks first. Never revive exclusions or reset existing retries.
+fn referrals(
+    pool: &[Candidate], addrs: impl Iterator<Item = SocketAddr>, local: bool,
+) -> Vec<SocketAddr> {
+    use std::collections::HashSet;
+    let mut ips = HashSet::new();
+    let mut prefixes = HashSet::new();
+    let mut selected = Vec::new();
+    let mut rest = Vec::new();
+    for addr in addrs.take(crate::bulk_peers::LIMIT) {
+        if !crate::bulk_peers::permitted(addr, local)
+            || pool.iter().any(|c| c.addr == addr || (!local && c.addr.ip() == addr.ip()))
+            || (!local && !ips.insert(addr.ip()))
+        {
+            continue;
+        }
+        let network = super::book::prefix(addr.ip());
+        if !local {
+            let old = pool.iter().filter(|c| c.bulk_only
+                && super::book::prefix(c.addr.ip()) == network).count();
+            let new = selected.iter().chain(&rest).filter(|a: &&SocketAddr|
+                super::book::prefix(a.ip()) == network).count();
+            if old.saturating_add(new) >= 4 { continue; }
+        }
+        if prefixes.insert(network) {
+            selected.push(addr);
+        } else {
+            rest.push(addr);
+        }
+    }
+    selected.extend(rest);
+    selected.truncate(4);
+    selected
+}
+
 impl Node {
     pub(super) fn advertised(
         &mut self,
@@ -63,29 +99,63 @@ impl Node {
         addrs: Vec<SocketAddr>,
     ) {
         let now = Instant::now();
-        if self.target_peers(now) < BULK_PEERS
-            || !self.links.iter().any(|link| {
+        if !self.book.automatic() || !self.links.iter().any(|link| {
                 !link.bulk_only && link.addr == from && Arc::ptr_eq(&link.discovery_ticket, ticket)
+                    && link.addresses_after.is_some_and(|end| now < end)
+                    && link.peer.is_connected()
             })
         {
             return;
         }
-        for addr in addrs {
+        let local = cfg!(feature = "test-net") && self.chain.net() == super::Net::Automated;
+        let addresses = referrals(&self.candidates, addrs.into_iter()
+            .filter(|&a| self.book.permitted(a, &self.route)), local);
+        for addr in addresses {
+            self.book.referred(addr);
             remember(&mut self.candidates, addr, now);
         }
     }
     pub(super) fn connect_available(&mut self, now: Instant) {
+        self.book.tick(&self.links, now);
+        self.dial_onions(now);
+        let recovering = self.book.automatic() && self.control_links().next().is_none();
+        if recovering {
+            // Do not pin both fallback slots forever to responsive but
+            // outdated sources. Never cancel a transfer to rotate them.
+            let wall = super::unix_now();
+            let retire: Vec<_> = self.links.iter()
+                .filter(|l| l.bulk_only && self.book.recovery_source(l.addr, wall)
+                    && now.saturating_duration_since(l.meter.since) >= super::REQUEST_TIMEOUT
+                    && (l.work <= self.our_work() || l.fruitless != 0)
+                    && self.bulk_outstanding(l) == 0)
+                .map(|l| l.addr).collect();
+            for addr in retire {
+                self.leave(addr, false, "rotating idle recovery source");
+            }
+            for addr in self.book.recovery_dials(&self.candidates, &self.route, now) {
+                self.connect(addr);
+            }
+            let next = self.links.iter()
+                .filter(|l| l.bulk_only && self.book.recovery_source(l.addr, wall)
+                    && l.rest_until <= now && l.work > self.our_work()
+                    && !self.requested_headers(l.addr) && self.bulk_available(l.addr, now))
+                .min_by_key(|l| l.meter.headers.rank(now))
+                .map(|l| l.addr);
+            if let Some(addr) = next {
+                self.ask(addr);
+            }
+        }
         // more peers, if there are too few
         let bulk_wanted =
             self.target_peers(now) >= BULK_PEERS && self.control_links().next().is_some();
         if bulk_wanted {
             self.discover_bulk(now);
-            if self.links.len() >= self.target_peers(now)
+            if self.links.iter().filter(|l| self.onion(l.addr).is_none()).count() >= self.target_peers(now)
                 && self.control_links().count() > 1
                 && self
                     .candidates
                     .iter()
-                    .any(|c| c.bulk_only && c.state == Try::Idle && !c.dropped && c.next_try <= now)
+                    .any(|c| c.onion.is_none() && c.bulk_only && c.state == Try::Idle && !c.dropped && c.next_try <= now)
             {
                 let replace = self.control_links().find(|l| !l.pibd).map(|l| l.addr);
                 if let Some(addr) = replace {
@@ -97,19 +167,27 @@ impl Node {
             let idle: Vec<_> = self
                 .links
                 .iter()
-                .filter(|l| l.bulk_only)
+                .filter(|l| l.bulk_only && self.onion(l.addr).is_none()
+                    && !(recovering && self.book.recovery_source(l.addr, super::unix_now())))
                 .map(|l| l.addr)
                 .collect();
             for addr in idle {
                 self.leave(addr, false, "bulk transfer finished");
             }
         }
+        // Even a full PIBD pool may need independent observation addresses.
+        // Reuse the low-rate budget and only an otherwise idle peer.
+        if now >= self.idle_discovery_at && self.asked.is_empty() && !self.outbox.waiting()
+            && self.fork_probe.is_none() && self.rolling.is_none()
+        {
+            self.request_sources(now, true);
+        }
         // A phone need not keep all of the extra named connections alive.
         // Keep the original control set. Never retire a link during posting,
         // fork investigation, archive rotation or outstanding data requests.
         #[cfg(target_os = "android")]
         if self.links.len() > super::TARGET_PEERS && !bulk_wanted && self.at_tip()
-            && self.outbox.is_empty() && self.fork_probe.is_none() && self.rolling.is_none()
+            && !self.outbox.waiting() && self.fork_probe.is_none() && self.rolling.is_none()
             && self.asked.is_empty() && !self.bulk_still_in_use(now)
         {
             let idle: Vec<_> = self.control_links().skip(super::TARGET_PEERS)
@@ -127,7 +205,7 @@ impl Node {
         let busy = self
             .candidates
             .iter()
-            .filter(|c| c.state != Try::Idle)
+            .filter(|c| c.onion.is_none() && c.state != Try::Idle)
             .count();
         let needs_named = !self
             .candidates
@@ -136,27 +214,31 @@ impl Node {
         let wanted = connection_slots(self.target_peers(now), busy, needs_named);
         // Race one more named address only if every initial handshake is stuck.
         // Keep the normal target for established connections.
-        let rescue = wanted == 0 && busy == super::TARGET_PEERS && self.links.is_empty()
+        let rescue = wanted == 0 && busy == super::TARGET_PEERS && self.links.iter().all(|l| self.onion(l.addr).is_some())
             && now >= self.extra_dial_after && self.candidates.iter()
-                .filter(|c| c.state != Try::Idle)
+                .filter(|c| c.onion.is_none() && c.state != Try::Idle)
                 .all(|c| !c.bulk_only && c.dialing_since.is_some_and(|sent|
                     now.saturating_duration_since(sent) >= super::BACKUP_AFTER));
-        let wanted = wanted + usize::from(rescue);
+        let wanted = wanted.saturating_add(usize::from(rescue));
         // A named source is already connected whenever bulk_wanted holds.
-        let next: Vec<SocketAddr> = self
-            .candidates
-            .iter()
-            .filter(|c| bulk_wanted && c.bulk_only)
-            .chain(self.candidates.iter().filter(|c| !c.bulk_only))
-            .filter(|c| c.state == Try::Idle && !c.dropped && c.next_try <= now)
-            .take(wanted)
-            .map(|c| c.addr)
-            .collect();
+        let next = self.book.select(&self.candidates, now, bulk_wanted, wanted);
         if rescue && !next.is_empty() {
             self.extra_dial_after = super::later(now, super::BACKUP_AFTER);
         }
         for addr in next {
             self.connect(addr);
+        }
+        #[cfg(target_os = "android")]
+        if self.network.probe.due(now) && wanted == 0 && busy == self.target_peers(now)
+            && self.links.len() >= busy {
+            let heard = self.control_links().map(|l| l.heard.load(Ordering::Relaxed)).max();
+            let candidate = self.book.select(&self.candidates, now, false, 1).first().copied();
+            if let Some(addr) = self.network.probe.start(now, heard, candidate) {
+                self.connect(addr);
+                if !self.candidates.iter().any(|c| c.addr == addr && c.state == Try::Pending) {
+                    self.network.probe.finish(addr);
+                }
+            }
         }
     }
     fn bulk_still_in_use(&self, now: Instant) -> bool {
@@ -179,14 +261,25 @@ impl Node {
         {
             return;
         }
+        self.request_sources(now, false);
+    }
+
+    fn request_sources(&mut self, now: Instant, idle: bool) {
+        if !self.book.automatic() { return; }
         let candidate = self
             .control_links()
+            .filter(|l| !idle || (now.saturating_duration_since(l.meter.since) >= Duration::from_secs(3)
+                && self.bulk_outstanding(l) == 0))
             .filter(|l| l.addresses_after.is_none_or(|retry| now >= retry)
                 && self.bulk_available(l.addr, now))
             .min_by_key(|l| l.addresses_after)
             .map(|l| l.addr);
         if let Some(addr) = candidate {
-            self.bulk_discovery_at = Some(super::later(now, DISCOVERY_INTERVAL));
+            let interval = if cfg!(feature = "test-net") { 5 } else { 30 };
+            self.idle_discovery_at = super::later(now, Duration::from_secs(interval));
+            if !idle {
+                self.bulk_discovery_at = Some(super::later(now, DISCOVERY_INTERVAL));
+            }
             if let Some(link) = self.links.iter_mut().find(|l| l.addr == addr) {
                 link.discovery_ticket.store(true, Ordering::Release);
                 link.addresses_after = Some(super::later(now, super::REQUEST_TIMEOUT));
@@ -209,6 +302,23 @@ impl Node {
 mod tests {
     use super::*;
     use crate::node::Names;
+
+    #[test]
+    fn referrals_keep_a_slot_for_other_sources_and_never_revive_a_rejected_ip() {
+        let addr = |first, last| SocketAddr::from(([first, 1, 1, last], 3414));
+        let now = Instant::now();
+        let mut excluded = Candidate::new(addr(8, 1), false, now);
+        excluded.dropped = true;
+        let mut pool = vec![excluded];
+        let mut repeated = addr(8, 1);
+        repeated.set_port(8888);
+        let offers = [repeated, addr(10, 1), addr(8, 2), addr(8, 3), addr(8, 4),
+            addr(8, 5), addr(9, 1), addr(1, 1), addr(2, 1)];
+        let got = referrals(&pool, offers.into_iter(), false);
+        assert_eq!(got, [addr(8, 2), addr(9, 1), addr(1, 1), addr(2, 1)]);
+        for last in 2..=4 { remember(&mut pool, addr(8, last), now); }
+        assert_eq!(referrals(&pool, (5..=30).map(|n| addr(8, n)), false), [addr(8, 5)]);
+    }
 
     #[test]
     fn shrinking_target_keeps_a_slot_for_the_last_named_peer() {

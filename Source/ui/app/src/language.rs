@@ -30,6 +30,15 @@ pub(crate) fn tr(en: &'static str, ru: &'static str) -> &'static str {
 }
 
 #[cfg(test)]
+pub(crate) const PALETTES: [(crate::ui::Tint, &str, &str); 5] = [
+    (crate::ui::Tint::Honey, "honey", "Мёд"),
+    (crate::ui::Tint::Mono, "mono", "Ч/Б"),
+    (crate::ui::Tint::Cyan, "cyan", "Бирюза"),
+    (crate::ui::Tint::Emerald, "emerald", "Изумруд"),
+    (crate::ui::Tint::Aurora, "aurora", "Сияние"),
+];
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -42,6 +51,25 @@ mod tests {
                 assert_ne!(translate(i, "not set", "не задана"), "not set");
             }
         }
+    }
+
+    /// Audit 26 A2: what the window says about a sent transaction (who has
+    /// seen it, that this confirms nothing, the block and its confirmations)
+    /// is said in German, French, Chinese, Korean and Japanese too.
+    #[test]
+    fn the_words_about_a_sent_transaction_are_in_every_language() {
+        for en in [
+            "Block left the selected chain. Checking again", "Checking the block", "No new observations.",
+            "Observation ended. Waiting for a block", "Sent to the network. Waiting for a block",
+            "A lack of observations does not mean the payment was rejected.",
+            "Transaction received from 1 peer", "Transaction received from {} peers", "First", "Last new peer",
+            "The wallet received a copy of the transaction from these peers. This does not confirm the payment. A lack of observations does not mean the payment was rejected.",
+            "{} of {} confirmations", "{} confirmation", "{} confirmations", "In block",
+        ] {
+            assert!(MESSAGES.iter().any(|(source, said)| *source == en && said.iter().all(|words| !words.is_empty())), "{en}");
+        }
+        assert_eq!(translate(2, "Checking the block", "Проверяем блок"), "Block wird geprüft");
+        assert_eq!(translate(1, "Checking the block", "Проверяем блок"), "Проверяем блок");
     }
 
     #[test]
@@ -89,12 +117,23 @@ mod tests {
         // 0.4.9A: an older theme comes back as Прибор in its colour
         for (look, tint) in [("honey", crate::ui::Tint::Honey), ("mono", crate::ui::Tint::Mono),
             ("emerald", crate::ui::Tint::Emerald), ("ice", crate::ui::Tint::Cyan)] {
-            std::fs::write(&path, format!("lang=ru\ntheme=ice\nlook={look}\ntint=cyan\n"))?;
+            std::fs::write(&path, format!("lang=ru\ntheme=ice\nlook={look}\n"))?;
             let picked = App::new()?;
             crate::wire_settings(&picked, Some(path.clone()));
             assert_eq!(picked.global::<crate::Theme>().get_name(), crate::ThemeName::Instrument);
             assert_eq!(picked.global::<crate::Theme>().get_tint(), tint, "look={look}");
         }
+        // An explicit palette wins even if an old layout was left behind.
+        std::fs::write(&path, "look=ice\ntint=mono\n")?;
+        let upgraded = App::new()?;
+        crate::wire_settings(&upgraded, Some(path.clone()));
+        assert_eq!(upgraded.global::<crate::Theme>().get_tint(), crate::ui::Tint::Mono);
+        upgraded.global::<crate::Theme>().set_tint(crate::ui::Tint::Aurora);
+        assert!(upgraded.global::<Settings>().invoke_save());
+        assert!(std::fs::read_to_string(&path)?.contains("look=instrument"));
+        let reopened = App::new()?;
+        crate::wire_settings(&reopened, Some(path.clone()));
+        assert_eq!(reopened.global::<crate::Theme>().get_tint(), crate::ui::Tint::Aurora);
         // the colour of Прибор is kept; the ice colour is gone
         std::fs::write(&path, "look=instrument\ntint=emerald\n")?;
         let tinted = App::new()?;
@@ -111,7 +150,7 @@ mod tests {
             crate::wire_settings(&fresh, Some(path.clone()));
             let palette = fresh.global::<crate::Theme>();
             assert_eq!(palette.get_tint(), crate::ui::Tint::Honey);
-            for (tint, name, _) in crate::card_tests::PALETTES {
+            for (tint, name, _) in crate::language::PALETTES {
                 palette.set_tint(tint);
                 assert!(fresh.global::<Settings>().invoke_save());
                 let again = App::new()?;

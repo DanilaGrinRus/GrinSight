@@ -52,7 +52,7 @@ const SETTING_LINE: &str = "set ";
 struct Save {
     contacts: bool,
     messages: bool,
-    own: bool,
+    include_address: bool,
     password: Zeroizing<String>,
     verify_wallet: bool,
     key: bool,
@@ -192,27 +192,42 @@ fn read_for_import(text: &str, testnet: bool, import_settings: bool) -> Result<B
     Ok(book)
 }
 
-/// Text cut into pieces of whole lines, none over [`PIECE`].
+/// Text cut into pieces of whole lines, none over [`PIECE`]. A piece is
+/// given its room at once and never grows: the text may hold the message key.
 fn pieces(text: &str) -> Vec<String> {
-    let mut out = vec![String::new()];
+    let mut out: Vec<String> = Vec::new();
     for line in text.lines() {
-        let last = out.last_mut().filter(|piece| piece.len().saturating_add(line.len()).saturating_add(1) <= PIECE);
-        match last {
-            Some(piece) => { piece.push_str(line); piece.push('\n'); }
-            None => out.push(format!("{line}\n")),
+        let whole = line.len().saturating_add(1);
+        if !out.last().is_some_and(|piece| piece.len().saturating_add(whole) <= PIECE) {
+            out.push(String::with_capacity(PIECE.min(text.len().saturating_add(1)).max(whole)));
         }
+        if let Some(piece) = out.last_mut() { piece.push_str(line); piece.push('\n'); }
     }
-    out.retain(|piece| !piece.is_empty());
     out
 }
 
+/// `part` added to a text that may hold the message key. A `String` that
+/// grows hands its old bytes back to the allocator as they were; here the
+/// old text is wiped before it is let go.
+fn add(text: &mut Zeroizing<String>, part: &str) {
+    let need = text.len().saturating_add(part.len());
+    if need > text.capacity() {
+        let mut grown = Zeroizing::new(String::with_capacity(need.max(text.capacity().saturating_mul(2))));
+        grown.push_str(text);
+        std::mem::swap(text, &mut grown);
+    }
+    text.push_str(part);
+}
+
 fn seal(client: &Client, text: &str, password: &str) -> Result<String, CallError> {
-    let parts = pieces(text);
+    // 0.5.4A (audit 23 A5): the text may hold the message key. Its pieces
+    // are wiped, and each goes into the request line as a secret does.
+    let parts: Vec<Zeroizing<String>> = pieces(text).into_iter().map(Zeroizing::new).collect();
     let mut out = String::from(SEALED);
     out.push('\n');
     for (index, part) in parts.iter().enumerate() {
         let last = index.saturating_add(1) == parts.len();
-        let reply = client.call_secret("host.book.seal", json!({ "text": part, "index": index, "last": last }), "password", password, SLOW)?;
+        let reply = client.call_secrets("host.book.seal", json!({ "index": index, "last": last }), &[("text", part), ("password", password)], SLOW)?;
         out.push_str(reply.get("piece").and_then(Value::as_str).ok_or(CallError::Gone)?);
         out.push('\n');
     }
@@ -221,13 +236,17 @@ fn seal(client: &Client, text: &str, password: &str) -> Result<String, CallError
 
 fn unseal(client: &Client, text: &str, password: &str) -> Result<String, CallError> {
     let parts: Vec<&str> = text.lines().map(str::trim).filter(|line| !line.is_empty()).skip(1).collect();
-    let mut out = String::new();
+    // 0.5.4A (audit 23 A5): the opened text may hold the message key. It
+    // is wiped in each answer, and if it is let go here.
+    let mut out = Zeroizing::new(String::with_capacity(text.len()));
     for (index, part) in parts.iter().enumerate() {
         let last = index.saturating_add(1) == parts.len();
-        let reply = client.call_secret("host.book.open", json!({ "piece": part, "index": index, "last": last }), "password", password, SLOW)?;
-        out.push_str(reply.get("text").and_then(Value::as_str).ok_or(CallError::Gone)?);
+        let mut reply = client.call_secret("host.book.open", json!({ "piece": part, "index": index, "last": last }), "password", password, SLOW)?;
+        let Some(Value::String(opened)) = reply.get_mut("text") else { return Err(CallError::Gone) };
+        add(&mut out, opened);
+        opened.zeroize();
     }
-    Ok(out)
+    Ok(std::mem::take(&mut *out))
 }
 
 fn book_words(error: &CallError) -> String {
@@ -290,6 +309,18 @@ fn prepare_contacts(
     Ok(status)
 }
 
+/// Why an import stopped, and, when the wallet's message key was replaced
+/// before it stopped, that it was and how many contacts came in.
+fn after_key(replaced: bool, why: String, added: usize) -> String {
+    if !replaced {
+        return why;
+    }
+    format!("{why} {}", fill(
+        tr("The message key from the book has already replaced this wallet's message key. Contacts added: {}.",
+            "Ключ сообщений этого кошелька уже заменён ключом из книги. Контактов добавлено: {}."),
+        &[&added.to_string()]))
+}
+
 fn fail(app: &App, why: String) {
     app.set_contact_book_busy(false);
     app.set_contact_book_good(false);
@@ -320,6 +351,13 @@ fn archive(key: &str, items: &[&Kept], mut call: impl FnMut(Value) -> Result<Val
     Ok(added)
 }
 
+/// A key-only backup still needs the public key binding for restore.
+/// Never pass the payment address to the encoder without an explicit selection.
+fn owner_card(name: &str, npub: &str, address: &str, testnet: bool, include_address: bool, key: bool) -> Option<String> {
+    if !include_address && !key { return None; }
+    card_text(name, npub, if include_address { address } else { "" }, testnet)
+}
+
 /// The book written and offered to be saved where the owner chooses.
 fn save(app: &App, save: Save) {
     if app.get_contact_book_busy() { return; }
@@ -327,7 +365,7 @@ fn save(app: &App, save: Save) {
     let Some(testnet) = with(|f| f.testnet) else { return fail(&app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into()) };
     // 0.5.3 (D3): the message key goes only into a sealed file, and only
     // for the wallet's password
-    let Save { contacts: with_contacts, messages: with_messages, own: with_self, password, verify_wallet, key: with_key, wallet_password, settings } = save;
+    let Save { contacts: with_contacts, messages: with_messages, include_address, password, verify_wallet, key: with_key, wallet_password, settings } = save;
     if with_key && (password.is_empty() || wallet_password.is_empty()) {
         return fail(&app, tr("To carry the message key, give the file a password and enter the wallet's password", "Чтобы перенести ключ сообщений, задайте пароль файла и введите пароль кошелька").into());
     }
@@ -352,8 +390,11 @@ fn save(app: &App, save: Save) {
     let Some(contacts) = contacts else {
         return fail(app, tr("A contact could not be saved. Check the names and addresses.", "Не удалось сохранить контакт. Проверьте имена и адреса.").into());
     };
-    let own = with_self.then(|| card_text(&crate::card_name(&app), &app.get_phrase(), &app.get_address_full(), testnet)).flatten()
+    let own = owner_card(&crate::card_name(app), &app.get_phrase(), &app.get_address_full(), testnet, include_address, with_key)
         .filter(|_| app.get_identity_made());
+    if with_key && own.is_none() {
+        return fail(app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into());
+    }
     if contacts.is_empty() && own.is_none() && !with_key && settings.is_empty() {
         return fail(&app, tr("There is nothing to save", "Сохранять нечего").into());
     }
@@ -371,17 +412,17 @@ fn save(app: &App, save: Save) {
             let Some(Value::String(nsec)) = answer.get_mut("nsec").map(Value::take) else { return Err(CallError::Gone) };
             let nsec = Zeroizing::new(nsec);
             if !nsec.starts_with("nsec1") { return Err(CallError::Gone); }
-            text.push_str(KEY_LINE);
-            text.push_str(&nsec);
-            text.push('\n');
+            add(&mut text, KEY_LINE);
+            add(&mut text, &nsec);
+            add(&mut text, "\n");
         }
         if let Some(own) = own {
-            text.push_str(&format!("self {own}\n"));
+            add(&mut text, "self "); add(&mut text, &own); add(&mut text, "\n");
         }
         for setting in &settings {
-            text.push_str(SETTING_LINE);
-            text.push_str(setting);
-            text.push('\n');
+            add(&mut text, SETTING_LINE);
+            add(&mut text, setting);
+            add(&mut text, "\n");
         }
         // Never turn a chat-only introduction into an ordinary contact on
         // restore. A check mark and the invitation code are never exported.
@@ -395,9 +436,9 @@ fn save(app: &App, save: Save) {
             }
         }
         for (key, _, card) in &contacts {
-            if *origins.get(key).ok_or(CallError::Gone)? { text.push_str("chat-only "); }
-            text.push_str(card);
-            text.push('\n');
+            if *origins.get(key).ok_or(CallError::Gone)? { add(&mut text, "chat-only "); }
+            add(&mut text, card);
+            add(&mut text, "\n");
         }
         if with_messages {
             for (key, npub, _) in &contacts {
@@ -408,11 +449,11 @@ fn save(app: &App, save: Save) {
                     // what was never delivered is not part of the conversation
                     if m.get("state").and_then(Value::as_str) == Some("expired") { continue; }
                     let kept = Kept { npub: npub.clone(), out: dir == "out", at, id: id.to_owned(), text: words.to_owned() };
-                    if let Some(line) = kept_line('m', &kept) { text.push_str(&line); text.push('\n'); }
+                    if let Some(line) = kept_line('m', &kept) { add(&mut text, &line); add(&mut text, "\n"); }
                 }
             }
             for p in &payments {
-                if let Some(line) = kept_line('p', p) { text.push_str(&line); text.push('\n'); }
+                if let Some(line) = kept_line('p', p) { add(&mut text, &line); add(&mut text, "\n"); }
             }
         }
         let out = if password.is_empty() { Ok(text.to_string()) } else { seal(&client, &text, &password) };
@@ -432,7 +473,7 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     app.on_contacts_save_book(move |with_messages, with_self, password, with_key, wallet_password| {
         let Some(app) = weak.upgrade() else { return };
-        save(&app, Save { contacts: true, messages: with_messages, own: with_self, password: Zeroizing::new(password.to_string()), verify_wallet: false,
+        save(&app, Save { contacts: true, messages: with_messages, include_address: with_self, password: Zeroizing::new(password.to_string()), verify_wallet: false,
             key: with_key, wallet_password: Zeroizing::new(wallet_password.to_string()), settings: Vec::new() });
     });
     // 0.5.3B «My»: a backup of what the 24 words do not bring back: the
@@ -444,7 +485,7 @@ pub(super) fn wire(app: &App) {
         if sealed && wallet_password.is_empty() { return fail(&app, tr("Enter the wallet password", "Введите пароль кошелька").into()); }
         let password = Zeroizing::new(if sealed { wallet_password.to_string() } else { String::new() });
         let settings = if with_settings { crate::backup_settings(&app) } else { Vec::new() };
-        save(&app, Save { contacts: with_contacts, messages: false, own: with_address || with_key, password, verify_wallet: sealed,
+        save(&app, Save { contacts: with_contacts, messages: false, include_address: with_address, password, verify_wallet: sealed,
             key: with_key, wallet_password: Zeroizing::new(wallet_password.to_string()), settings });
     });
     let weak = app.as_weak();
@@ -473,12 +514,16 @@ pub(super) fn wire(app: &App) {
             let open = Zeroizing::new(open?);
             let mut book = read_for_import(&open, testnet, import_settings)?;
             drop(open);
+            // Set once the wallet has put the key of the book in place of its
+            // own: a failure after that must say so.
+            let replaced = std::cell::Cell::new(false);
             let key_came = prepare_contacts(&mut book, sealed, !wallet_password.is_empty(), |key| match key {
-                Some(nsec) => client.call_secrets("host.identity.import", json!({}), &[("password", &wallet_password), ("nsec", nsec)], SLOW),
+                Some(nsec) => client.call_secrets("host.identity.import", json!({}), &[("password", &wallet_password), ("nsec", nsec)], SLOW)
+                    .inspect(|_| replaced.set(true)),
                 None => client.call("paycore.identity.get", json!({}), QUICK),
             });
             wallet_password.zeroize();
-            let key_came = key_came?;
+            let key_came = key_came.map_err(|why| after_key(replaced.get(), why, 0))?;
             let (mut added, mut had) = (0usize, 0usize);
             for (index, mut params) in book.cards.into_iter().enumerate() {
                 if let Some(fields) = params.as_object_mut() {
@@ -489,7 +534,8 @@ pub(super) fn wire(app: &App) {
                 }
                 let result = client.call("paycore.contacts.add", params, QUICK).map_err(|e| fill(
                     tr("Contact {} of the list: {} Added before it: {}", "Контакт {} из списка: {} Добавлено до него: {}"),
-                    &[&index.saturating_add(1).to_string(), &say(&e), &added.to_string()]))?;
+                    &[&index.saturating_add(1).to_string(), &say(&e), &added.to_string()]))
+                    .map_err(|why| after_key(replaced.get(), why, added))?;
                 if result.get("added") == Some(&Value::Bool(true)) { added = added.saturating_add(1); } else { had = had.saturating_add(1); }
             }
             // the conversations: by contact, to the contacts the wallet has now
@@ -508,7 +554,7 @@ pub(super) fn wire(app: &App) {
             for (npub, items) in &by_contact {
                 let Some((_, key)) = nostr_public_key(npub) else { continue };
                 let count = archive(&hex(&key), items, |params| client.call("paycore.messages.archive", params, SLOW))
-                    .map_err(|e| book_words(&e))?;
+                    .map_err(|e| after_key(replaced.get(), book_words(&e), added))?;
                 messages = messages.saturating_add(count);
             }
             Ok((added, had, messages, key_came, std::mem::take(&mut book.settings)))
@@ -537,7 +583,12 @@ pub(super) fn wire(app: &App) {
                     if !settings.is_empty() {
                         let taken = crate::restore_settings(app, &settings);
                         note.push(' ');
-                        note.push_str(&fill(tr("Settings taken from the file: {}.", "Настроек взято из файла: {}."), &[&taken.to_string()]));
+                        if app.global::<crate::ui::Settings>().get_save_failed() {
+                            note.push_str(tr("Settings applied in memory. Saving could not be verified. Try saving again.",
+                                "Настройки применены в памяти. Сохранение не подтверждено. Повторите сохранение."));
+                        } else {
+                            note.push_str(&fill(tr("Settings taken from the file: {}.", "Настроек взято из файла: {}."), &[&taken.to_string()]));
+                        }
                     }
                     app.set_contact_book_note(note.into());
                 }
@@ -592,6 +643,62 @@ mod tests {
     use super::*;
     const KEY: &str = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
     const OTHER: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
+
+    #[test]
+    fn key_backup_keeps_the_binding_without_exporting_the_payment_address() -> Result<(), String> {
+        let grin = fly_safe_display::address_of_key(&[1; 32], false);
+        let card = owner_card("Owner", KEY, &grin, false, false, true).ok_or("missing binding")?;
+        let text = format!("{HEADER}\nkey nsec1fixture\nself {card}\n");
+        assert!(!text.contains(&grin));
+        let mut book = read_for_import(&text, true, false)?;
+        assert_eq!(book.cards[0]["npub"], KEY);
+        assert!(book.cards[0].get("address").is_none());
+        prepare_contacts(&mut book, true, true, |_| Ok(json!({"npub":KEY})))?;
+        assert!(book.cards.is_empty());
+        assert!(owner_card("Owner", KEY, &grin, false, false, false).is_none());
+        for with_key in [false, true] {
+            let old = owner_card("Owner", KEY, &grin, false, true, with_key).ok_or("full")?;
+            assert_eq!(Some(old.clone()), card_text("Owner", KEY, &grin, false));
+            assert!(read(&format!("self {old}"), false)?.cards[0].get("address").is_some());
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires a locally compiled isolated test host"]
+    fn sealed_key_only_round_trip_with_host() -> Result<(), String> {
+        let program = std::env::var_os("GRINSIGHT_TEST_HOST").ok_or("missing isolated host")?;
+        let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let host_path = temp.path().join(std::path::Path::new(&program).file_name().ok_or("host")?);
+        std::fs::copy(&program, &host_path).map_err(|e| e.to_string())?;
+        let args = ["--profile".to_owned(), temp.path().join("profile").display().to_string(),
+            "--guard-dir".to_owned(), temp.path().join("guard").display().to_string()];
+        let host = Host::spawn(&host_path, &args, Box::new(|_| {})).map_err(|e| e.to_string())?;
+        let client = host.client();
+        let password = "temporary fixture only";
+        let secret = |method: &str, params: Value| client.call_secret(method, params, "password", password, SLOW)
+            .map_err(|e| format!("{method}: {e}"));
+        let mut created = secret("host.profile.create", json!({"network":"test"}))?;
+        if let Some(Value::String(words)) = created.get_mut("mnemonic") { words.zeroize(); }
+        secret("host.unlock", json!({}))?;
+        let identity = client.call("paycore.identity.create", json!({}), SLOW).map_err(|e| format!("identity: {e}"))?;
+        let public = identity["npub"].as_str().ok_or("missing public key")?;
+        let address = client.call("paycore.address", json!({}), QUICK).map_err(|e| format!("address: {e}"))?;
+        let grin = address["slatepack"].as_str().filter(|s| !s.is_empty()).ok_or("no address")?;
+        let card = owner_card("Owner", public, grin, true, false, true).ok_or("binding")?;
+        let mut exported = secret("host.identity.export", json!({}))?;
+        let Some(Value::String(key)) = exported.get_mut("nsec").map(Value::take) else { return Err("no key".into()) };
+        let key = Zeroizing::new(key);
+        let plain = Zeroizing::new(format!("{HEADER}\nkey {}\nself {card}\n", key.as_str()));
+        let encoded = seal(&client, &plain, password).map_err(|e| format!("seal: {e}"))?;
+        let decoded = Zeroizing::new(unseal(&client, &encoded, password).map_err(|e| format!("open: {e}"))?);
+        assert!(decoded == plain && !decoded.contains(grin));
+        let book = read_for_import(&decoded, false, false)?;
+        assert_eq!(book.cards[0]["npub"], public);
+        assert!(book.cards[0].get("address").is_none());
+        assert!(book.key.as_deref().is_some_and(|restored| restored == key.as_str()));
+        Ok(())
+    }
 
     #[test]
     fn sealed_restore_uses_the_installed_identity_and_defers_its_card_with_the_key() -> Result<(), String> {
@@ -759,5 +866,149 @@ mod tests {
         assert!(parts.iter().all(|part| part.len() <= PIECE && part.ends_with('\n')));
         assert_eq!(parts.concat(), text);
         assert!(pieces("").is_empty());
+    }
+
+    /// Task 0.5.4A, item 8 (audit 23 A5): what the thread that seals or opens
+    /// a book hands back to the allocator. Every block freed by a watched
+    /// thread is searched for a mark that stands for the message key.
+    #[allow(unsafe_code)]
+    mod freed {
+        use std::alloc::{GlobalAlloc, Layout, System};
+        use std::cell::Cell;
+
+        /// Stands for a message key in the text of a book.
+        pub(super) const MARK: &str = "nsec1markofafixturekeyq7x2";
+
+        thread_local! {
+            static WATCHED: Cell<bool> = const { Cell::new(false) };
+            static LEFT: Cell<usize> = const { Cell::new(0) };
+        }
+
+        struct Watch;
+
+        // SAFETY: every request goes to the system allocator unchanged. Memory
+        // is asked for zeroed, so a freed block is initialized over its whole
+        // length and may be read before it is given back.
+        unsafe impl GlobalAlloc for Watch {
+            unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+                unsafe { System.alloc_zeroed(layout) }
+            }
+
+            unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+                if layout.size() >= MARK.len() && WATCHED.try_with(Cell::get).unwrap_or(false) {
+                    let block = unsafe { std::slice::from_raw_parts(ptr, layout.size()) };
+                    if block.windows(MARK.len()).any(|part| part == MARK.as_bytes()) {
+                        let _ = LEFT.try_with(|left| left.set(left.get().saturating_add(1)));
+                    }
+                }
+                unsafe { System.dealloc(ptr, layout) }
+            }
+        }
+
+        #[global_allocator]
+        static WATCH: Watch = Watch;
+
+        /// Runs `work` on this thread and counts the blocks it freed with
+        /// the mark still in them.
+        pub(super) fn watch<T>(work: impl FnOnce() -> T) -> (T, usize) {
+            LEFT.with(|left| left.set(0));
+            WATCHED.with(|watched| watched.set(true));
+            let out = work();
+            WATCHED.with(|watched| watched.set(false));
+            (out, LEFT.with(Cell::get))
+        }
+    }
+
+    type Asked = Arc<Mutex<Vec<Value>>>;
+
+    /// A wallet process that is not one, on two pipes: it keeps the
+    /// parameters it was asked with and answers what `answer` says.
+    fn pipe_host(answer: impl Fn(&Value) -> Value + Send + 'static) -> Result<(Arc<Client>, Asked), String> {
+        use std::io::{BufRead, Write};
+        let (asked_r, asked_w) = std::io::pipe().map_err(|e| e.to_string())?;
+        let (said_r, mut said_w) = std::io::pipe().map_err(|e| e.to_string())?;
+        let asked = Asked::default();
+        let seen = asked.clone();
+        std::thread::spawn(move || {
+            let mut lines = std::io::BufReader::new(asked_r);
+            let mut line = Vec::new();
+            while lines.read_until(b'\n', &mut line).unwrap_or(0) > 0 {
+                if let Ok(mut request) = serde_json::from_slice::<Value>(&line) {
+                    let params = request.get_mut("params").map(Value::take).unwrap_or(Value::Null);
+                    let reply = json!({"jsonrpc": "2.0", "id": request.get("id").cloned().unwrap_or(Value::Null), "result": answer(&params)});
+                    if let Ok(mut seen) = seen.lock() { seen.push(params); }
+                    let _ = writeln!(said_w, "{reply}");
+                    let _ = said_w.flush();
+                }
+                line.clear();
+            }
+        });
+        Ok((Client::start(Box::new(said_r), Box::new(asked_w), Box::new(|_| {})), asked))
+    }
+
+    /// A book with a message key in its second line, long enough for three pieces.
+    fn book_with_a_key() -> String {
+        let line = "x".repeat(1000);
+        let mut text = String::with_capacity(210_000);
+        text.push_str(&format!("{HEADER}\n{KEY_LINE}{}\n", freed::MARK));
+        for _ in 0..200 { text.push_str(&line); text.push('\n'); }
+        text
+    }
+
+    #[test]
+    fn the_watch_sees_a_text_that_grows_and_not_one_wiped_first() {
+        let (_, left) = freed::watch(|| {
+            let mut text = String::from(freed::MARK);
+            text.push_str(&"x".repeat(4096));
+            Zeroizing::new(text)
+        });
+        assert!(left > 0, "a String that grows frees its old bytes as they were");
+        let (_, left) = freed::watch(|| {
+            let mut text = Zeroizing::new(String::from(freed::MARK));
+            add(&mut text, &"x".repeat(4096));
+            add(&mut text, "\n");
+            assert!(text.starts_with(freed::MARK) && text.len() == freed::MARK.len() + 4097);
+        });
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn sealing_a_book_frees_no_memory_with_the_message_key_in_it() -> Result<(), String> {
+        let plain = book_with_a_key();
+        let (client, asked) = pipe_host(|_| json!({"piece": "sealed"}))?;
+        let (sealed, left) = freed::watch(|| seal(&client, &plain, "the password of the file"));
+        let sealed = sealed.map_err(|e| e.to_string())?;
+        // the wallet process was asked as before: the same text, in order
+        let asked = asked.lock().map_err(|e| e.to_string())?;
+        assert_eq!(asked.len(), 3);
+        let text: String = asked.iter().filter_map(|params| params.get("text").and_then(Value::as_str)).collect();
+        assert!(text == plain, "the pieces are the book");
+        for (index, params) in asked.iter().enumerate() {
+            assert_eq!(params.get("index").and_then(Value::as_u64), u64::try_from(index).ok());
+            assert_eq!(params.get("last").and_then(Value::as_bool), Some(index == 2));
+            assert_eq!(params.get("password").and_then(Value::as_str), Some("the password of the file"));
+            assert_eq!(params.as_object().map(serde_json::Map::len), Some(4));
+        }
+        assert_eq!(sealed, format!("{SEALED}\nsealed\nsealed\nsealed\n"));
+        assert_eq!(left, 0, "blocks freed with the message key still in them");
+        Ok(())
+    }
+
+    #[test]
+    fn opening_a_book_frees_no_memory_with_the_message_key_in_it() -> Result<(), String> {
+        let plain = book_with_a_key();
+        let parts = pieces(&plain);
+        assert_eq!(parts.len(), 3);
+        let (client, asked) = pipe_host(move |params| {
+            let index = params.get("index").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
+            json!({"text": index.and_then(|n| parts.get(n)).cloned().unwrap_or_default()})
+        })?;
+        let sealed = format!("{SEALED}\nsealed\nsealed\nsealed\n");
+        let (opened, left) = freed::watch(|| unseal(&client, &sealed, "the password of the file"));
+        let opened = Zeroizing::new(opened.map_err(|e| e.to_string())?);
+        assert!(*opened == plain, "the book is the pieces");
+        assert_eq!(asked.lock().map_err(|e| e.to_string())?.len(), 3);
+        assert_eq!(left, 0, "blocks freed with the message key still in them");
+        Ok(())
     }
 }

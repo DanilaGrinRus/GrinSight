@@ -13,7 +13,7 @@ pub(super) fn outgoing(
         "cancelled" => Phase::Cancelled,
         "confirmed" if catching_up => Phase::Syncing,
         "confirmed" => Phase::Recorded,
-        _ if row.replaced_by.is_some() => Phase::Review,
+        _ if row.kernel_history_uncovered || row.replaced_by.is_some() => Phase::Review,
         "prepared" if row.session_expired || row.locked => Phase::Review,
         "prepared" if row.manual_reply => Phase::Sign,
         "prepared" if row.held && signing_wait != SigningWait::Ready => Phase::Syncing,

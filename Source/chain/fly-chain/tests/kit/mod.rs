@@ -29,7 +29,13 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
+pub mod traffic;
+
+#[cfg(not(target_os = "android"))]
 pub const FLY: &str = env!("CARGO_BIN_EXE_fly-chain");
+// Installed beside the test runner, independent of the cross-compile host.
+#[cfg(target_os = "android")]
+pub const FLY: &str = "./fly-chain";
 
 pub struct Temp(pub PathBuf);
 impl Temp {
@@ -301,6 +307,10 @@ impl ChainAdapter for Served {
     fn get_rangeproof_segment(&self, hash: Hash, id: SegmentIdentifier) -> Result<Segment<RangeProof>, chain::Error> {
         self.proofs_asked.fetch_add(1, Ordering::Relaxed);
         let segment = self.segmenter(hash)?.rangeproof_segment(id)?;
+        if std::env::var_os("GS11_MEASURE").is_some() {
+            let bytes = ser::ser_vec(&segment, ProtocolVersion::local()).map_err(|_| fixture_failure("range size"))?.len();
+            println!("range_response_body_bytes={}", bytes + 32);
+        }
         if !self.bend_proofs.load(Ordering::Relaxed) {
             return Ok(segment);
         }

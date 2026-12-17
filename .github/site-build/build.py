@@ -1,0 +1,168 @@
+"""Render the static Pages artifact from a signed GrinSight release."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import time
+import urllib.request
+
+SITE = Path(__file__).resolve().parents[2] / "site"
+REPO = "DanilaGrinRus/GrinSight"
+BASE = f"https://github.com/{REPO}"
+# Same Ed25519 public key as Source/update/src/lib.rs. Rotate by reviewed commit only.
+KEY = bytes.fromhex("a58e7e2953b6c71c0cfa27e82d0f6193c18b49efa78f8948ab13cba5cc3d0160")
+SUMS = "SHA256SUMS.txt"
+SIG = SUMS + ".sig"
+SUFFIXES = (
+    "windows-x64-setup.exe", "windows-x64-portable.exe", "macos-arm64.dmg",
+    "linux-amd64.deb", "linux-x86_64.rpm", "linux-x86_64.tar.gz",
+    "android-arm64.apk", "android-x86_64.apk",
+)
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def version(value):
+    match = re.fullmatch(r"([0-9]+)\.([0-9]+)\.([0-9]+)([A-Z]?)", value)
+    require(match, "Unexpected version")
+    return (*map(int, match.groups()[:3]), match[4])
+
+
+def download(url, limit):
+    request = urllib.request.Request(url, headers={"User-Agent": "GrinSight-Pages"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        data = response.read(limit + 1)
+        require(response.status == 200 and 0 < len(data) <= limit, "Bad release response")
+        return data
+
+
+def latest():
+    endpoint = f"repos/{REPO}/releases/latest"
+    if os.environ.get("GH_TOKEN"):
+        return json.loads(subprocess.check_output(["gh", "api", endpoint], timeout=40))
+    return json.loads(download(f"https://api.github.com/{endpoint}", 1024 * 1024))
+
+
+def authenticate(data, signature):
+    require(len(signature) == 64, "Invalid signature length")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        # DER SubjectPublicKeyInfo for Ed25519 (RFC 8410).
+        (root / "public.der").write_bytes(bytes.fromhex("302a300506032b6570032100") + KEY)
+        (root / SUMS).write_bytes(data)
+        (root / SIG).write_bytes(signature)
+        subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-keyform", "DER",
+                        "-inkey", "public.der", "-rawin", "-in", SUMS, "-sigfile", SIG],
+                       cwd=root, check=True, timeout=15)
+
+
+def verified(release, read=download):
+    tag = release["tag_name"]
+    ver = tag.removeprefix("v")
+    version(ver)
+    require(not release["draft"] and not release["prerelease"] and tag == "v" + ver
+            and release["html_url"] == f"{BASE}/releases/tag/{tag}", "Unexpected release")
+    prefix = f"{BASE}/releases/download/{tag}/"
+    names = {f"GrinSight-{ver}-{suffix}" for suffix in SUFFIXES} | {"PKGBUILD"}
+    files = {}
+    for asset in release["assets"]:
+        name = asset["name"]
+        require(name not in files, "Duplicate release asset")
+        files[name] = asset
+    for name in names | {SUMS, SIG}:
+        asset = files.get(name)
+        require(asset and asset["state"] == "uploaded" and
+                asset["browser_download_url"] == prefix + name and
+                0 < asset["size"] <= 180 * 1024 * 1024, "Missing or invalid asset: " + name)
+    manifest = read(prefix + SUMS, 65536)
+    signature = read(prefix + SIG, 64)
+    authenticate(manifest, signature)
+    for name, content in [(SUMS, manifest), (SIG, signature)]:
+        require(files[name]["digest"] == "sha256:" + hashlib.sha256(content).hexdigest(),
+                "Stale signature or manifest metadata")
+    hashes = {}
+    for line in manifest.decode("utf-8").splitlines():
+        match = re.fullmatch(r"([0-9a-f]{64})  ([a-zA-Z0-9_.-]+)", line)
+        require(match, "Invalid checksum record")
+        digest, name = match.groups()
+        require(name not in hashes, "Duplicate checksum")
+        hashes[name] = digest
+    for name in names:
+        require(name in hashes and files[name]["digest"] == "sha256:" + hashes[name],
+                "Signed SHA-256 mismatch: " + name)
+    return ver, {name: (hashes[name], files[name]["size"]) for name in names}
+
+
+def size_label(size, ru):
+    if size < 1048576:
+        return str(size) + (" Б" if ru else " B")
+    number = f"{size / 1048576:.1f}"
+    return number.replace(".", ",") + " МБ" if ru else number + " MB"
+
+
+def render(html, ver, packages, ru):
+    old = re.search(r'<meta name="gs-version" content="([^"]+)">', html)[1]
+    require(version(ver) >= version(old), "Latest release is older than the site")
+    tag_url = f"{BASE}/releases/tag/v{ver}"
+    before = f"{BASE}/releases/download/v{old}/"
+    after = f"{BASE}/releases/download/v{ver}/"
+    seen = set()
+
+    def replace_package(match):
+        url, middle, tail = match.groups()
+        require(url.startswith(before), "Unexpected download location")
+        name = url[len(before):].replace(f"GrinSight-{old}-", f"GrinSight-{ver}-")
+        require(name in packages and name not in seen, "Unexpected package: " + name)
+        seen.add(name)
+        digest, size = packages[name]
+        return (f'<a class="asset" href="{after}{name}" data-sha="{digest}"' +
+                middle + size_label(size, ru) + tail)
+
+    pattern = (r'<a class="asset" href="([^"]+)" data-sha="[a-f0-9]{64}"'
+               r'((?:(?!</a>).)*?<span class="file-meta"><span>)[^<]*(</span>)')
+    html = re.sub(pattern, replace_package, html, flags=re.S)
+    require(seen == set(packages) and html.count('class="asset"') == len(seen),
+            "Download template and release disagree")
+    for name in (SUMS, SIG):
+        require(html.count(f'href="{before}{name}"') == 1, "Missing checksum link")
+        html = html.replace(f'href="{before}{name}"', f'href="{after}{name}"')
+    html = html.replace(f'name="gs-version" content="{old}"',
+                        f'name="gs-version" content="{ver}"')
+    html = re.sub(r'<span data-release-version>[^<]+',
+                  lambda m: m[0].replace(old, ver), html)
+    for tail in (f"releases/tag/v{old}", f"archive/refs/tags/v{old}.zip", f"blob/v{old}/NOTICE.md"):
+        html = html.replace(BASE + "/" + tail, BASE + "/" + tail.replace(old, ver))
+    if ver != old:
+        # Only the download UI tracks latest. Preserve dated lessons and changelog.
+        html = html.replace('href="#new" class="version"', f'href="{tag_url}" class="version"')
+    require(html.count(after) == len(packages) + 2 and tag_url in html, "Bad release links")
+    return html
+
+
+def build():
+    for attempt in range(3):
+        try:
+            ver, packages = verified(latest())
+            break
+        except (OSError, KeyError, ValueError, subprocess.SubprocessError) as exc:
+            if attempt == 2:
+                raise
+            print(f"Release not ready ({exc}), retrying", flush=True)
+            time.sleep(15 * (attempt + 1))
+    pages = {}
+    for rel in ("index.html", "en/index.html"):
+        path = SITE / rel
+        pages[path] = render(path.read_text(encoding="utf-8"), ver, packages, rel == "index.html")
+    for path, html in pages.items():
+        path.write_text(html, encoding="utf-8", newline="\n")
+    print(f"Verified Ed25519 and {len(packages)} SHA-256 digests for v{ver}. Rendered RU and EN.")
+
+
+if __name__ == "__main__":
+    build()

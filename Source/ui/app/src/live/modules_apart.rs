@@ -8,7 +8,7 @@
 //! winning; every action of the window is passed to the main window's
 //! handler after the two have met, so the handler reads what the owner just
 //! did. Locking the wallet closes the window like the conversations.
-use crate::ui::{App, Device, Marketplace, ModulesApart, Settings, Theme};
+use crate::ui::{App, ConnectionCheck, Device, Marketplace, ModulesApart, Settings, Theme};
 use crate::ui::{BoardMessage, BookLevel, ExchangeLine, ExchangeQuote, Listing, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
@@ -17,6 +17,22 @@ use std::time::Duration;
 /// What both copies held at their last meeting.
 #[derive(Default)]
 struct Last {
+    post_photos: ModelRc<slint::Image>,
+    photo_version: i32,
+    camera_available: bool,
+    photo_picking: bool,
+    photo_progress: i32,
+    photo_error: SharedString,
+    photo_panel: SharedString,
+    photo_host: SharedString,
+    photo_servers: ModelRc<SharedString>,
+    auto_photos: bool,
+    photo_saving: bool,
+    gallery_image: slint::Image,
+    gallery_index: i32,
+    gallery_count: i32,
+    gallery_host: SharedString,
+    gallery_loading: bool,
     board_available: bool,
     board_enabled: bool,
     unseen: i32,
@@ -25,6 +41,7 @@ struct Last {
     board_route: SharedString,
     board_reason: SharedString,
     direct_allowed: bool,
+    board_direct_only: bool,
     board_requesting: bool,
     board_worker_busy: bool,
     board_error: SharedString,
@@ -45,8 +62,13 @@ struct Last {
     others: bool,
     external_count: i32,
     category: SharedString,
+    board_search: SharedString,
+    board_place: SharedString,
+    board_sort: i32,
     feed: ModelRc<Listing>,
     personal: ModelRc<Listing>,
+    bookmarks: ModelRc<Listing>,
+    dialogs: ModelRc<Listing>,
     detail_id: SharedString,
     compose: bool,
     pending_action: SharedString,
@@ -58,10 +80,14 @@ struct Last {
     thread_choices: ModelRc<SharedString>,
     messages: ModelRc<BoardMessage>,
     thread_has_older: bool,
+    waiting_count: i32,
+    waiting_full: bool,
+    next_request: SharedString,
     glaux_ready: bool,
+    glaux_route: SharedString,
+    glaux_format: SharedString,
     glaux_available: bool,
     glaux_confirm: bool,
-    consent: i32,
     exchange_available: bool,
     exchange_enabled: bool,
     exchange_ready: bool,
@@ -70,6 +96,7 @@ struct Last {
     exchange_open: bool,
     exchange_code_form: bool,
     login_open: bool,
+    register_open: bool,
     explain_open: bool,
     wallet_balance: SharedString,
     exchange_focus: i32,
@@ -126,6 +153,7 @@ struct Last {
     withdraw_open: bool,
     funding_reason: SharedString,
     funding_form: i32,
+    funding_pending: SharedString,
     can_order: bool,
     minimum_deposit: SharedString,
     withdraw_fee: SharedString,
@@ -146,6 +174,7 @@ struct Open {
     window: ModulesApart,
     main: slint::Weak<App>,
     last: Last,
+    behind_exchange: bool,
 }
 
 thread_local! {
@@ -172,6 +201,22 @@ macro_rules! meet {
 }
 
 fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
+    meet!(m, a, last, post_photos, get_post_photos, set_post_photos);
+    meet!(m, a, last, photo_version, get_photo_version, set_photo_version);
+    meet!(m, a, last, camera_available, get_camera_available, set_camera_available);
+    meet!(m, a, last, photo_picking, get_photo_picking, set_photo_picking);
+    meet!(m, a, last, photo_progress, get_photo_progress, set_photo_progress);
+    meet!(m, a, last, photo_error, get_photo_error, set_photo_error);
+    meet!(m, a, last, photo_panel, get_photo_panel, set_photo_panel);
+    meet!(m, a, last, photo_host, get_photo_host, set_photo_host);
+    meet!(m, a, last, photo_servers, get_photo_servers, set_photo_servers);
+    meet!(m, a, last, auto_photos, get_auto_photos, set_auto_photos);
+    meet!(m, a, last, photo_saving, get_photo_saving, set_photo_saving);
+    meet!(m, a, last, gallery_image, get_gallery_image, set_gallery_image);
+    meet!(m, a, last, gallery_index, get_gallery_index, set_gallery_index);
+    meet!(m, a, last, gallery_count, get_gallery_count, set_gallery_count);
+    meet!(m, a, last, gallery_host, get_gallery_host, set_gallery_host);
+    meet!(m, a, last, gallery_loading, get_gallery_loading, set_gallery_loading);
     meet!(m, a, last, board_available, get_board_available, set_board_available);
     meet!(m, a, last, board_enabled, get_board_enabled, set_board_enabled);
     meet!(m, a, last, unseen, get_unseen, set_unseen);
@@ -180,6 +225,7 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, board_route, get_board_route, set_board_route);
     meet!(m, a, last, board_reason, get_board_reason, set_board_reason);
     meet!(m, a, last, direct_allowed, get_direct_allowed, set_direct_allowed);
+    meet!(m, a, last, board_direct_only, get_board_direct_only, set_board_direct_only);
     meet!(m, a, last, board_requesting, get_board_requesting, set_board_requesting);
     meet!(m, a, last, board_worker_busy, get_board_worker_busy, set_board_worker_busy);
     meet!(m, a, last, board_error, get_board_error, set_board_error);
@@ -200,8 +246,13 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, others, get_others, set_others);
     meet!(m, a, last, external_count, get_external_count, set_external_count);
     meet!(m, a, last, category, get_category, set_category);
+    meet!(m, a, last, board_search, get_board_search, set_board_search);
+    meet!(m, a, last, board_place, get_board_place, set_board_place);
+    meet!(m, a, last, board_sort, get_board_sort, set_board_sort);
     meet!(m, a, last, feed, get_feed, set_feed);
     meet!(m, a, last, personal, get_personal, set_personal);
+    meet!(m, a, last, bookmarks, get_bookmarks, set_bookmarks);
+    meet!(m, a, last, dialogs, get_dialogs, set_dialogs);
     meet!(m, a, last, detail_id, get_detail_id, set_detail_id);
     meet!(m, a, last, compose, get_compose, set_compose);
     meet!(m, a, last, pending_action, get_pending_action, set_pending_action);
@@ -213,10 +264,15 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, thread_choices, get_thread_choices, set_thread_choices);
     meet!(m, a, last, messages, get_messages, set_messages);
     meet!(m, a, last, thread_has_older, get_thread_has_older, set_thread_has_older);
+    // the queue of new conversations of an advertisement (audit 25 A1)
+    meet!(m, a, last, waiting_count, get_waiting_count, set_waiting_count);
+    meet!(m, a, last, waiting_full, get_waiting_full, set_waiting_full);
+    meet!(m, a, last, next_request, get_next_request, set_next_request);
     meet!(m, a, last, glaux_ready, get_glaux_ready, set_glaux_ready);
+    meet!(m, a, last, glaux_route, get_glaux_route, set_glaux_route);
+    meet!(m, a, last, glaux_format, get_glaux_format, set_glaux_format);
     meet!(m, a, last, glaux_available, get_glaux_available, set_glaux_available);
     meet!(m, a, last, glaux_confirm, get_glaux_confirm, set_glaux_confirm);
-    meet!(m, a, last, consent, get_consent, set_consent);
     meet!(m, a, last, exchange_available, get_exchange_available, set_exchange_available);
     meet!(m, a, last, exchange_enabled, get_exchange_enabled, set_exchange_enabled);
     meet!(m, a, last, exchange_ready, get_exchange_ready, set_exchange_ready);
@@ -225,6 +281,7 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, exchange_open, get_exchange_open, set_exchange_open);
     meet!(m, a, last, exchange_code_form, get_exchange_code_form, set_exchange_code_form);
     meet!(m, a, last, login_open, get_login_open, set_login_open);
+    meet!(m, a, last, register_open, get_register_open, set_register_open);
     meet!(m, a, last, explain_open, get_explain_open, set_explain_open);
     meet!(m, a, last, wallet_balance, get_wallet_balance, set_wallet_balance);
     meet!(m, a, last, exchange_focus, get_exchange_focus, set_exchange_focus);
@@ -281,6 +338,9 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, withdraw_open, get_withdraw_open, set_withdraw_open);
     meet!(m, a, last, funding_reason, get_funding_reason, set_funding_reason);
     meet!(m, a, last, funding_form, get_funding_form, set_funding_form);
+    meet!(m, a, last, funding_pending, get_funding_pending, set_funding_pending);
+    // The funding review and its identifier originate in the host.
+    a.set_funding_draft_id(m.get_funding_draft_id());
     meet!(m, a, last, can_order, get_can_order, set_can_order);
     meet!(m, a, last, minimum_deposit, get_minimum_deposit, set_minimum_deposit);
     meet!(m, a, last, withdraw_fee, get_withdraw_fee, set_withdraw_fee);
@@ -305,18 +365,46 @@ fn sync() {
         let m = app.global::<Marketplace>();
         let a = open.window.global::<Marketplace>();
         meet(&m, &a, &mut open.last);
+        // The terminal and protected login/2FA sheets belong to the main
+        // window. Keep the detached overview from covering those sheets.
+        let sheet = a.get_apart_exchange() && m.get_exchange_dialog();
+        if sheet && !open.behind_exchange && open.window.window().is_visible() {
+            if app.window().is_minimized() { app.window().set_minimized(false); }
+            open.behind_exchange = open.window.hide().is_ok();
+        } else if !sheet && open.behind_exchange && !app.get_private_screen() && app.get_page() == 1 {
+            open.behind_exchange = open.window.show().is_err();
+        }
+        // Route choices come from the main window only. The label and the
+        // corresponding enable action must agree even after a profile switch.
+        let source = app.global::<ConnectionCheck>();
+        let target = open.window.global::<ConnectionCheck>();
+        if target.get_route_revision() != source.get_route_revision() {
+            target.invoke_cancel_review();
+            target.set_route_revision(source.get_route_revision());
+        }
+        target.set_busy(source.get_busy());
+        target.set_pending(source.get_pending());
+        target.set_uses_tor(source.get_uses_tor());
+        target.set_error_target(source.get_error_target());
+        target.set_error(source.get_error());
+        target.set_board_forced_tor(source.get_board_forced_tor());
+        target.set_exchange_forced_tor(source.get_exchange_forced_tor());
+        target.set_board_wants_direct(source.get_board_wants_direct());
+        target.set_exchange_wants_direct(source.get_exchange_wants_direct());
         // the look and the language follow the main window
         let theme = app.global::<Theme>();
         let ours = open.window.global::<Theme>();
         if ours.get_name() != theme.get_name() { ours.set_name(theme.get_name()); }
         if ours.get_tint() != theme.get_tint() { ours.set_tint(theme.get_tint()); }
         if ours.get_flow() != theme.get_flow() { ours.set_flow(theme.get_flow()); }
+        let name = app.global::<Settings>().get_card_name();
+        if open.window.global::<Settings>().get_card_name() != name {
+            open.window.global::<Settings>().set_card_name(name);
+        }
         let language = app.global::<Settings>().get_language();
         if open.window.global::<Settings>().get_language() != language {
             open.window.global::<Settings>().set_language(language);
         }
-        let device = app.global::<Device>();
-        open.window.global::<Device>().set_windows_font(device.get_windows_font());
     });
 }
 
@@ -342,6 +430,13 @@ pub(crate) fn close_all() {
         let m = app.global::<Marketplace>();
         m.set_apart_open(false);
         m.set_modules_open(false);
+        if !m.get_photo_panel().is_empty() {
+            m.invoke_photo_action("close".into(), 0);
+        }
+        if m.get_compose() {
+            m.invoke_photo_action("discard".into(), 0);
+            m.set_compose(false);
+        }
         if m.get_tab() != 0 { m.set_tab(0); }
     }
 }
@@ -356,6 +451,7 @@ fn open(app: &App) {
         a.set_modules_view(m.get_modules_view());
         a.set_modules_open(true);
         sync();
+        if OPEN.with_borrow(|entry| entry.as_ref().is_some_and(|o| o.behind_exchange)) { return; }
         if window.window().is_minimized() { window.window().set_minimized(false); }
         // A second show() on an already visible winit window does nothing.
         // Reuse the same component, including its forms and unsent drafts.
@@ -390,7 +486,7 @@ fn open(app: &App) {
         slint::CloseRequestResponse::HideWindow
     });
     OPEN.with_borrow_mut(|open| {
-        *open = Some(Open { window: window.clone_strong(), main: app.as_weak(), last: Last::default() })
+        *open = Some(Open { window: window.clone_strong(), main: app.as_weak(), last: Last::default(), behind_exchange: false })
     });
     sync();
     m.set_apart_open(true);
@@ -406,9 +502,25 @@ fn forward(window: &ModulesApart) {
         if let Some(app) = main_app() { app.global::<Marketplace>().invoke_open_apart(); }
         sync();
     });
-    a.on_configure(move |p0, p1| {
+    let current_main = {
+        let weak = window.as_weak();
+        move || {
+            let revision = weak.upgrade()?.global::<ConnectionCheck>().get_route_revision();
+            sync();
+            main_app().filter(|app| app.global::<ConnectionCheck>().get_route_revision() == revision)
+        }
+    };
+    let route_main = current_main.clone();
+    window.global::<ConnectionCheck>().on_set_module_route(move |module, direct, accepted| {
+        if let Some(app) = route_main() {
+            app.global::<ConnectionCheck>().invoke_set_module_route(module, direct, accepted);
+        }
         sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_configure(p0, p1); }
+    });
+    a.on_configure(move |which, enabled, accepted| {
+        if let Some(app) = current_main() {
+            app.global::<Marketplace>().invoke_configure(which, enabled, accepted);
+        }
         sync();
     });
     a.on_reload_board(move || {
@@ -419,6 +531,29 @@ fn forward(window: &ModulesApart) {
     a.on_ask_relays(move || {
         sync();
         if let Some(app) = main_app() { app.global::<Marketplace>().invoke_ask_relays(); }
+        sync();
+    });
+    a.on_cover(super::marketplace::cover);
+    super::marketplace::wire_board_rows(&a);
+    a.on_valid_price(|value| fly_safe_display::parse_amount(value.trim()).is_ok_and(|v| v > 0));
+    a.on_photo_action(move |what, index| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_photo_action(what, index); }
+        sync();
+    });
+    a.on_pick_photo(move |camera, form| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_pick_photo(camera, form); }
+        sync();
+    });
+    a.on_open_photos(move |row| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_open_photos(row); }
+        sync();
+    });
+    a.on_save_photos(move |server, auto| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_save_photos(server, auto); }
         sync();
     });
     a.on_publish(move |p0, p1, p2, p3, p4, p5, p6, p7| {
@@ -446,6 +581,12 @@ fn forward(window: &ModulesApart) {
     });
     a.on_char_count(move |p0| {
         main_app().map_or(0, |app| app.global::<Marketplace>().invoke_char_count(p0))
+    });
+    a.on_reply_fits(move |text| {
+        main_app().is_some_and(|app| app.global::<Marketplace>().invoke_reply_fits(text))
+    });
+    a.on_reply_size(move |text| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_reply_size(text))
     });
     a.on_body_limit(move |p0| {
         main_app().map_or(0, |app| app.global::<Marketplace>().invoke_body_limit(p0))
@@ -507,6 +648,12 @@ fn forward(window: &ModulesApart) {
         sync();
         if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_pick(p0); }
         sync();
+    });
+    a.on_funding_share(move |kind, value| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_funding_share(kind, value))
+    });
+    a.on_funding_all(move |value| {
+        main_app().is_some_and(|app| app.global::<Marketplace>().invoke_funding_all(value))
     });
     a.on_order_total(move |p0, p1, p2| {
         main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_order_total(p0, p1, p2))
@@ -652,6 +799,7 @@ mod tests {
         app.set_page(1);
         app.set_live(true);
         app.set_network("TESTNET".into());
+        super::super::chat_requests::wire(&app);
         let ui = app.global::<ChatRequests>();
         ui.set_mode("card".into());
         ui.set_ready(true);
@@ -762,6 +910,178 @@ mod tests {
         toggle("Исходящие")?.invoke_accessible_default_action();
         frames(2);
         assert!(!has("Ничего не найдено") && has("Аня +2.00"));
+        app.hide()?;
+        Ok(())
+    }
+
+    #[test]
+    fn gszkr_session_panel() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::gszkr_session_panel")? {
+            return Ok(());
+        }
+        use crate::ui::Gszkr;
+        use i_slint_backend_testing::ElementHandle;
+        use serde_json::json;
+        use std::cell::Cell;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        for (lang, phone) in [("ru", false), ("en", false), ("ru", true), ("en", true)] {
+            let app = App::new()?;
+            crate::set_language(&app, lang);
+            app.global::<Theme>().set_flow(true);
+            app.global::<Device>().set_phone(phone);
+            app.set_page(1);
+            app.set_live(true);
+            app.set_verified_good(true);
+            app.show()?;
+            app.window().set_size(slint::PhysicalSize::new(if phone { 360 } else { 1280 }, 850));
+            let center = app.global::<ConnectionCheck>();
+            center.set_available(true);
+            center.set_center_open(true);
+            let ui = app.global::<Gszkr>();
+            // The panel refreshes every three seconds. A slow render must
+            // re-read the latest fixture, not restore the initial route.
+            let report = Rc::new(RefCell::new((json!({
+                "mode":"receive","tor":false,"main":true,"serving":false,"can_share":true,
+                "height":4149868,"hash":"b17e".repeat(16),"source":"peer","phase":"linked",
+                "candidate":4150200,"archive":4149000,"tip":4155123,"ready":false,
+                "sent":512,"received":1115244,"checked":1797201600
+            }), 1)));
+            let current = report.clone();
+            let weak = app.as_weak();
+            ui.on_refresh(move || {
+                if let Some(app) = weak.upgrade() {
+                    let state = current.borrow();
+                    crate::live::gszkr::render(&app, &state.0, state.1);
+                    app.global::<Gszkr>().set_can_retry(true);
+                }
+            });
+            let changes = Rc::new(Cell::new(None));
+            let change = changes.clone();
+            ui.on_configure(move |mode, _, _| change.set(Some(mode)));
+            frames(3);
+            press(&app, "GSZKR")?;
+            frames(3);
+            assert_eq!(changes.get(), None, "opening a tab only reads the worker");
+            assert_eq!(ui.get_can_share(), !phone);
+            let ru = lang == "ru";
+            let words = if ru { "Связь с выбранной цепью подтверждена" } else { "Link to the selected chain verified" };
+            assert!(ElementHandle::find_by_accessible_label(&app, words).next().is_some());
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                let main = MADE.with_borrow(|made| made.last().cloned()).ok_or("main window")?;
+                let width = if phone { 360 } else { 1280 };
+                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("gszkr-{width}-{lang}.bmp")))?;
+            }
+            let share = if ru { "Получать и раздавать" } else { "Receive and share" };
+            if phone {
+                assert!(press(&app, share).is_err());
+            } else {
+                press(&app, share)?;
+                frames(2);
+                assert_eq!(changes.get(), None, "a draft cannot start a server");
+                *report.borrow_mut() = (json!({
+                    "tor":true,"main":true,"can_share":true,"phase":"idle","serving":false
+                }), 1);
+                ui.invoke_refresh();
+                frames(2);
+                assert!(!ui.get_can_share() && press(&app, share).is_err());
+            }
+            let lan = if ru { "Включить раздачу в локальной сети" } else { "Enable local network sharing" };
+            assert!(press(&app, lan).is_err());
+            *report.borrow_mut() = (json!({
+                "mode":"local","tor":false,"main":true,"serving":false,"can_lan":true,"phase":"idle"
+            }), 0);
+            ui.invoke_refresh();
+            ui.set_reset(ui.get_reset().wrapping_add(1));
+            ui.invoke_refresh();
+            frames(2);
+            assert_eq!(changes.get(), None);
+            press(&app, lan)?;
+            assert_eq!(changes.get(), Some(3));
+            ui.set_changing(true);
+            frames(2);
+            press(&app, if ru { "Отключить обмен" } else { "Stop transfers" })?;
+            assert_eq!(changes.get(), Some(0));
+            app.hide()?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn tx_observation_card() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::tx_observation_card")? {
+            return Ok(());
+        }
+        use crate::live::{apply_view::apply_with_history_cutoff, tx_observation, SendRow, View};
+        use i_slint_backend_testing::ElementHandle;
+        use serde_json::json;
+        use std::cell::Cell;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        app.global::<Theme>().set_flow(true);
+        app.set_page(1);
+        app.set_live(true);
+        app.show()?;
+        app.window().set_size(slint::PhysicalSize::new(1280, 850));
+        let poll = |state: &str| apply_with_history_cutoff(&app, View {
+            history_loaded: true, history_at_tip: Some(true), history_tip: Some(4_150_123), k_conf: 10,
+            sends: vec![SendRow {
+                op: "demo".into(), amount: 1_000_000_000, fee: 23_000_000, state: state.into(),
+                signed: state != "prepared", broadcast_accepted: state == "finalized",
+                kernel_height: (state == "confirmed").then_some(4_150_123),
+                kernel_excess: Some("09".repeat(33)), ..Default::default()
+            }], ..Default::default()
+        }, 0);
+        let requests = Rc::new(Cell::new(0u32));
+        let counter = requests.clone();
+        let weak = app.as_weak();
+        app.on_refresh_observation(move || {
+            let Some(app) = weak.upgrade() else { return };
+            assert_eq!(app.get_observation_kernel().as_str(), "09".repeat(33));
+            counter.set(counter.get().saturating_add(1));
+            tx_observation::show(&app, &json!({"phase":"observing","count":3,"saturated":false,
+                "first_minute":730,"last_minute":732}));
+        });
+        let shot = |name: &str| -> Result<(), Box<dyn std::error::Error>> {
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
+                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("payment-{name}.bmp")))?;
+            }
+            Ok(())
+        };
+        for (language, peers, block) in [
+            ("ru", "Транзакцию прислали 3 пира", "В блоке 4 150 123 · 1 из 10 подтверждений"),
+            ("en", "Transaction received from 3 peers", "In block 4,150,123 · 1 of 10 confirmations"),
+        ] {
+            crate::set_language(&app, language);
+            let before = requests.get();
+            poll("finalized");
+            frames(2);
+            assert_eq!(requests.get(), before, "card closed");
+            poll("prepared");
+            app.set_op_detail(0);
+            frames(3);
+            assert_eq!(requests.get(), before, "unsigned preparation");
+            poll("finalized");
+            frames(3);
+            assert!(requests.get() > before);
+            assert!(ElementHandle::find_by_accessible_label(&app, peers).next().is_some());
+            shot(&format!("peers-{language}"))?;
+            let at_block = requests.get();
+            poll("confirmed");
+            frames(3);
+            assert_eq!(requests.get(), at_block);
+            assert!(app.get_observation_message().is_empty());
+            assert!(ElementHandle::find_by_accessible_label(&app, block).next().is_some());
+            shot(&format!("block-{language}"))?;
+            poll("finalized");
+            frames(3);
+            assert!(requests.get() > at_block, "rollback restarts observation");
+            app.set_op_detail(-1);
+            frames(2);
+            assert!(app.get_observation_kernel().is_empty());
+            assert!(app.get_observation_message().is_empty());
+            assert!(app.get_observation_hint().is_empty());
+        }
         app.hide()?;
         Ok(())
     }
@@ -1090,7 +1410,32 @@ mod tests {
         let window = apart().ok_or("off exchange")?;
         let a = window.global::<Marketplace>();
         assert!(a.get_apart_exchange() && !a.get_exchange_enabled());
-        assert_eq!(a.get_consent(), 0);
+        assert!(!a.get_exchange_open());
+        let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let recorded = calls.clone();
+        m.on_configure(move |name, enabled, accepted| {
+            assert!(accepted);
+            recorded.borrow_mut().push((name.to_string(), enabled));
+        });
+        app.global::<ConnectionCheck>().set_exchange_wants_direct(true);
+        sync();
+        assert!(a.get_exchange_enable_direct());
+        assert!(!a.get_board_enable_direct());
+        assert!(calls.borrow().is_empty());
+        a.invoke_set_exchange(true);
+        assert!(calls.borrow().is_empty());
+        assert!(window.global::<ConnectionCheck>().get_reviewing());
+        app.global::<ConnectionCheck>().set_route_revision("2".into());
+        sync();
+        assert!(!window.global::<ConnectionCheck>().get_reviewing());
+        assert!(calls.borrow().is_empty());
+        a.invoke_set_exchange(true);
+        frames(3);
+        press(&window, "Применить")?;
+        assert_eq!(calls.borrow().as_slice(), &[("exchange-enable-direct".to_owned(), true)]);
+        app.global::<ConnectionCheck>().set_pending(true);
+        sync();
+        assert!(!a.get_exchange_enable_direct());
         close_all();
         Ok(())
     }
@@ -1130,17 +1475,26 @@ mod tests {
             frames(8);
             assert_eq!(m.get_modules_view(), view);
         }
+        app.global::<Theme>().set_flow(true);
+        sync();
+        assert!(a.get_apart_exchange());
+        a.set_register_open(true);
+        sync();
+        assert!(m.get_register_open());
+        assert!(!window.window().is_visible());
+        m.set_register_open(false);
+        sync();
+        assert!(window.window().is_visible());
         for (what, set) in [
             ("sign in", (|a: &Marketplace<'_>| a.set_login_open(true)) as fn(&Marketplace<'_>)),
             ("how it works", |a| { a.set_login_open(false); a.set_explain_open(true); }),
             ("terminal", |a| { a.set_explain_open(false); a.set_exchange_open(true); }),
-            ("consent", |a| { a.set_exchange_open(false); a.set_consent(1); }),
         ] {
             eprintln!("sheet {what}");
             set(&a);
             frames(8);
         }
-        a.set_consent(0);
+        a.set_exchange_open(false);
         a.set_modules_open(false);
         frames(5);
         assert!(apart().is_none() && !m.get_apart_open());
@@ -1189,7 +1543,8 @@ mod tests {
         ]));
         app.show()?;
         frames(3);
-        m.set_modules_view(2);
+        // View 2 is the exchange in Flow. Keep the same board when switching themes.
+        m.set_modules_view(1);
         m.invoke_open_apart();
         frames(10);
         let window = apart().ok_or("no window of its own")?;
@@ -1212,6 +1567,10 @@ mod tests {
             Ok(())
         };
         shoot("board-window-feed")?;
+        app.global::<Theme>().set_flow(true);
+        frames(6);
+        shoot("board-window-columns")?;
+        assert_eq!(count(&["Reply", "Откликнуться"]), 3);
         // a search narrows it in the window too
         m.set_category("sell".into());
         frames(6);
@@ -1292,6 +1651,52 @@ mod tests {
         assert!(apart().is_none());
         assert!(!m.get_apart_open() && !m.get_modules_open());
         assert_eq!(m.get_tab(), 0);
+        Ok(())
+    }
+
+    /// Audit 25 A1: the replies of the 51st person and later wait in a queue;
+    /// the board's own window shows the queue and opens its next
+    /// conversation, as the main window does.
+    #[test]
+    fn the_board_window_gets_the_queue_of_new_conversations() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::the_board_window_gets_the_queue_of_new_conversations")? {
+            return Ok(());
+        }
+        slint::platform::set_platform(Box::new(Windows))?;
+        let app = App::new()?;
+        wire(&app);
+        app.set_page(1);
+        let m = app.global::<Marketplace>();
+        m.set_board_available(true);
+        m.set_board_enabled(true);
+        m.invoke_open_apart();
+        slint::platform::update_timers_and_animations();
+        let window = apart().checked()?;
+        let a = window.global::<Marketplace>();
+        // what the wallet's answer about a conversation puts into the main window
+        m.set_thread_listing("advert".into());
+        m.set_waiting_count(3);
+        m.set_waiting_full(true);
+        m.set_next_request("next-reply".into());
+        sync();
+        assert_eq!((a.get_waiting_count(), a.get_waiting_full(), a.get_next_request().as_str()), (3, true, "next-reply"));
+        // «Open next conversation» in the window reaches the main window's handler with the same reply
+        let asked = Rc::new(RefCell::new(Vec::<(String, String)>::new()));
+        let heard = asked.clone();
+        let weak = app.as_weak();
+        m.on_thread_action(move |action, value, _| {
+            if let Some(app) = weak.upgrade() {
+                let known = app.global::<Marketplace>().get_next_request() == value;
+                heard.borrow_mut().push((action.to_string(), if known { value.to_string() } else { String::new() }));
+            }
+        });
+        a.invoke_thread_action("admit_thread".into(), a.get_next_request(), false);
+        assert_eq!(asked.borrow().as_slice(), [("admit_thread".to_owned(), "next-reply".to_owned())]);
+        // closing the conversation in the window empties the queue in both
+        a.invoke_close_thread();
+        sync();
+        assert_eq!((m.get_waiting_count(), m.get_waiting_full(), m.get_next_request().as_str()), (0, false, ""));
+        close_all();
         Ok(())
     }
 }

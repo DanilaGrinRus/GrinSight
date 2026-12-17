@@ -5,7 +5,7 @@
 //! key a contact's own invitation names.
 
 use crate::glaux_transport::Signal;
-use bip32::secp256k1::{elliptic_curve::sec1::ToEncodedPoint, SecretKey};
+use bip32::secp256k1::{elliptic_curve::sec1::ToSec1Point, SecretKey};
 use fly_paycore_bridge::ports::{Envelope, Mailbox, Published, TransportSpec};
 use fly_paycore_mailbox::MESSAGE_PREFIX;
 use hkdf::Hkdf;
@@ -35,7 +35,7 @@ pub(crate) fn keys(root: &[u8; 32]) -> Option<Keys> {
         let mut secret = Zeroizing::new([0u8; 32]);
         kdf.expand(&[b"Nostr secret ".as_slice(), &[counter]].concat(), &mut secret[..]).ok()?;
         let Ok(key) = SecretKey::from_slice(secret.as_ref()) else { continue };
-        let point = key.public_key().to_encoded_point(true);
+        let point = key.public_key().to_sec1_point(true);
         let public: [u8; 32] = point.x()?.as_slice().try_into().ok()?;
         return Some(Keys { secret, public, store });
     }

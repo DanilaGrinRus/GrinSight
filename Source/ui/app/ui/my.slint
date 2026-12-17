@@ -66,7 +66,7 @@ export component MySheet inherits Sheet {
     if root.backing: Choice { text: @tr("Encrypt the file with the wallet password"); chosen: root.sealed; clicked => { root.sealed = !root.sealed; } }
     if root.backing && !root.sealed && root.with-key: Text { text: @tr("The message key is saved only into an encrypted file."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.backing && !root.sealed: Text { text: @tr("Without encryption whoever gets the file reads everything in it."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-    if root.backing && (root.sealed || root.with-key): Field { label: @tr("Wallet password"); secret: true; text <=> root.wallet-password; input-height: 42px; }
+    if root.backing && (root.sealed || root.with-key): Field { label: @tr("Wallet password"); password-field: true; text <=> root.wallet-password; input-height: 42px; }
     if root.backing: HorizontalLayout {
         spacing: 8px;
         Btn {

@@ -1,5 +1,4 @@
 //! Amount and Slatepack checks used by the OrkoSwap host workflows.
-use crate::board::through_bridge;
 use crate::session::HostBridge;
 use crate::{bad_params, HostFail};
 use fly_paycore_exchange_pipe::{Amount, WithdrawalOffer};
@@ -7,6 +6,26 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 const NANOGRIN: u64 = 1_000_000_000;
+
+/// The wallet as these workflows reach it. Tests answer in its place.
+pub(super) trait Wallet {
+    fn call(&mut self, request: &str) -> String;
+    fn through(&mut self, method: &str, params: Value) -> Result<Value, HostFail>;
+}
+
+impl Wallet for HostBridge {
+    fn call(&mut self, request: &str) -> String {
+        HostBridge::call(self, request)
+    }
+
+    fn through(&mut self, method: &str, params: Value) -> Result<Value, HostFail> {
+        crate::board::through_bridge(self, method, params)
+    }
+}
+
+pub(super) fn through_bridge(bridge: &mut dyn Wallet, method: &str, params: Value) -> Result<Value, HostFail> {
+    bridge.through(method, params)
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct Deposit {
@@ -45,7 +64,14 @@ pub(super) struct Movement {
     pub fee: Option<Amount>,
     pub receive: Option<Amount>,
     pub wallet_id: Option<String>,
-    // Exists only for a verified S1 review which has never been signed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withdrawal_id: Option<u64>,
+    // Durable before send.prepare. Cleared before the first external request.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub preparing: bool,
+    // Only while no signature could have been sent.
     #[serde(default)]
     pub unsigned_expires: Option<u64>,
 }
@@ -56,14 +82,21 @@ impl Movement {
     }
 
     pub fn public(&self) -> Value {
-        json!({"kind":self.kind,"stage":self.stage,"amount":self.amount,"fee":self.fee,"receive":self.receive})
+        json!({"kind":self.kind,"stage":self.stage,"amount":self.amount,"fee":self.fee,"receive":self.receive,
+               "withdrawal_id":self.withdrawal_id,"unsigned_expires":self.unsigned_expires})
     }
 
-    pub fn reconcile(&self, bridge: &mut HostBridge, now: u64) -> Option<Stage> {
-        if self.stage == Stage::Offered {
-            return self.unsigned_expires.filter(|end| now >= *end).map(|_| Stage::Cancelled);
+    pub fn unsigned_expired(&self, now: u64) -> bool {
+        self.kind == Kind::Withdrawal && self.awaiting()
+            && self.unsigned_expires.is_some_and(|end| now >= end)
+    }
+
+    pub fn reconcile(&self, bridge: &mut dyn Wallet, now: u64) -> Option<Stage> {
+        if matches!(self.stage, Stage::Confirmed | Stage::Cancelled) { return None; }
+        if self.kind == Kind::Withdrawal && self.awaiting() && self.unsigned_expires.is_some() {
+            return self.unsigned_expired(now).then_some(Stage::Cancelled);
         }
-        if !matches!(self.stage, Stage::Unknown | Stage::Starting) { return None; }
+        if self.preparing { return None; }
         let id = self.wallet_id.as_ref()?;
         let (method, params) = match self.kind {
             Kind::Deposit => ("paycore.send.status", json!({"op":id})),
@@ -81,6 +114,7 @@ fn reconcile_wallet_status(kind: Kind, status: &Value) -> Option<Stage> {
             // The core refuses ordinary cancellation after signing. A manually
             // released reservation is inconclusive about the fate of its payment.
             "cancelled" => Some(Stage::Cancelled),
+            "released" if status.get("proven_unsigned") == Some(&Value::Bool(true)) => Some(Stage::Cancelled),
             _ => None,
         },
         Kind::Withdrawal => (status.get("known").and_then(Value::as_bool) == Some(true)
@@ -113,7 +147,7 @@ pub(super) fn amount(nano: u64) -> Option<Amount> {
     format!("{whole}.{tail:09}").parse().ok()
 }
 
-pub(super) fn quote(bridge: &mut HostBridge, entered: Amount, all: bool) -> Result<Deposit, HostFail> {
+pub(super) fn quote(bridge: &mut dyn Wallet, entered: Amount, all: bool) -> Result<Deposit, HostFail> {
     let request = nano(entered)
         .filter(|amount| *amount > 0)
         .ok_or_else(|| bad_params("amount"))?;
@@ -150,14 +184,34 @@ pub(super) fn quote(bridge: &mut HostBridge, entered: Amount, all: bool) -> Resu
     })
 }
 
+pub(super) fn intent(bridge: &mut dyn Wallet) -> Result<String, HostFail> {
+    through_bridge(bridge, "paycore.send.intent", json!({}))?
+        .get("intent_id").and_then(Value::as_str).filter(|id| valid_id(id))
+        .map(str::to_owned).ok_or_else(|| super::error("exchange_deposit_unavailable"))
+}
+
+// Only a locally recorded preparation intent can take this path. The network
+// request cannot begin until preparing=false has been saved successfully.
+pub(super) fn recover_preparation(bridge: &mut dyn Wallet, id: &str) -> Option<Stage> {
+    let request = json!({"jsonrpc":"2.0","id":1,"method":"paycore.send.status","params":{"op":id}});
+    let reply: Value = serde_json::from_str(&bridge.call(&request.to_string())).ok()?;
+    if reply.pointer("/error/code").and_then(Value::as_i64) == Some(-32012) {
+        return Some(Stage::Cancelled);
+    }
+    let status = reply.get("result")?;
+    through_bridge(bridge, "paycore.send.ack", json!({"op":id})).ok()?;
+    reconcile_wallet_status(Kind::Deposit, status).or(Some(Stage::Unknown))
+}
+
 pub(super) fn prepare(
-    bridge: &mut HostBridge,
+    bridge: &mut dyn Wallet,
     quote: Deposit,
-) -> Result<(String, String), HostFail> {
+    intent: &str,
+) -> Result<String, HostFail> {
     let request = nano(quote.amount)
         .ok_or_else(|| bad_params("amount"))?
         .to_string();
-    let params = if quote.all {
+    let mut params = if quote.all {
         json!({
             "amount":quote.debit.to_string(), "amount_includes_fee":true,
             "expected_amount":request, "expected_fee":quote.fee.to_string(),
@@ -167,6 +221,7 @@ pub(super) fn prepare(
             "amount":request, "expected_amount":request, "expected_fee":quote.fee.to_string(),
         })
     };
+    params["intent_id"] = json!(intent);
     let reply = through_bridge(bridge, "paycore.send.prepare", params)?;
     let op = reply
         .get("op")
@@ -177,11 +232,15 @@ pub(super) fn prepare(
         .get("slate")
         .and_then(Value::as_str)
         .ok_or_else(|| bad_params("Slatepack"))?;
-    Ok((op.into(), slate.into()))
+    if op != intent || reply.get("replayed") == Some(&Value::Bool(true)) {
+        return Err(super::error("exchange_review_required"));
+    }
+    through_bridge(bridge, "paycore.send.ack", json!({"op":op}))?;
+    Ok(slate.into())
 }
 
 pub(super) fn finalize_deposit(
-    bridge: &mut HostBridge,
+    bridge: &mut dyn Wallet,
     movement: &Movement,
     claimed: Amount,
     slate: &str,
@@ -215,7 +274,7 @@ pub(super) fn finalize_deposit(
 }
 
 pub(super) fn check_offer(
-    bridge: &mut HostBridge,
+    bridge: &mut dyn Wallet,
     offer: &WithdrawalOffer,
     expected: Amount,
     fee_limit: Amount,
@@ -246,7 +305,7 @@ pub(super) fn check_offer(
 }
 
 pub(super) fn receive(
-    bridge: &mut HostBridge,
+    bridge: &mut dyn Wallet,
     offer: &WithdrawalOffer,
 ) -> Result<String, HostFail> {
     let result = through_bridge(
@@ -273,6 +332,8 @@ mod tests {
         use serde_json::json;
         assert!(check(Kind::Deposit, &json!({"state":"cancelled"})) == Some(Stage::Cancelled));
         assert!(check(Kind::Deposit, &json!({"state":"confirmed"})) == Some(Stage::Confirmed));
+        assert!(check(Kind::Deposit, &json!({"state":"released","proven_unsigned":true})) == Some(Stage::Cancelled));
+        assert!(check(Kind::Deposit, &json!({"state":"prepared","proven_unsigned":true})).is_none());
         for state in ["released", "prepared", "broadcast", "failed"] {
             assert!(check(Kind::Deposit, &json!({"state":state})).is_none());
         }
@@ -282,6 +343,22 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn unsigned_timeout_is_not_a_signature_timeout() -> Result<(), Box<dyn std::error::Error>> {
+        let mut movement: Movement = serde_json::from_value(json!({
+            "kind":"withdrawal","stage":"unknown","amount":"1","wallet_id":null,
+            "unsigned_expires":700
+        }))?;
+        assert!(!movement.unsigned_expired(699));
+        assert!(movement.unsigned_expired(700));
+        movement.stage = Stage::Submitted;
+        assert!(!movement.unsigned_expired(701));
+        movement.stage = Stage::Unknown;
+        movement.unsigned_expires = None;
+        assert!(!movement.unsigned_expired(u64::MAX));
+        Ok(())
+    }
 
     #[test]
     fn exchange_amounts_require_exact_nanogrin() -> Result<(), Box<dyn std::error::Error>> {

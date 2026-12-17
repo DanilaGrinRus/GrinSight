@@ -130,7 +130,7 @@ struct Permit {
 impl Quota {
     fn reserve(self: &Arc<Self>, bytes: u64) -> Option<Permit> {
         self.used
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
                 used.checked_add(bytes).filter(|&next| next <= self.limit)
             })
             .ok()?;
@@ -413,12 +413,16 @@ fn fetch_batches(
     Ok(Attempt::Bad)
 }
 
-fn fetch(shared: &Arc<Shared>, job: &Job, connection: &mut Option<Connection>) -> Option<Reader> {
-    let mut file = BufWriter::new(SpoolFile {
+fn spool(shared: &Shared) -> Option<BufWriter<SpoolFile>> {
+    Some(BufWriter::new(SpoolFile {
         file: tempfile::tempfile_in(&shared.dir).ok()?,
         total: Arc::clone(&shared.spool_bytes),
         bytes: 0,
-    });
+    }))
+}
+
+fn fetch(shared: &Arc<Shared>, job: &Job, connection: &mut Option<Connection>) -> Option<Reader> {
+    let mut file = spool(shared)?;
     let mut at = job.span.from;
     let mut tried = Vec::new();
     while !shared.canceled(job) {
@@ -442,7 +446,15 @@ fn fetch(shared: &Arc<Shared>, job: &Job, connection: &mut Option<Connection>) -
             Ok(Attempt::Retry) => {
                 *connection = None;
             }
-            Ok(Attempt::Bad) | Err(_) => {
+            Ok(Attempt::Bad) => {
+                // What was read does not lead to the hinted end. None of it
+                // is kept: the range is asked again from its start, of a
+                // node not yet tried for it. With no such node it fails.
+                *connection = None;
+                file = spool(shared)?;
+                at = job.span.from;
+            }
+            Err(_) => {
                 *connection = None;
                 return None;
             }
@@ -715,4 +727,4 @@ impl Drop for Prefetch {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

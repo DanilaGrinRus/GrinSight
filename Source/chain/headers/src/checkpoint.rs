@@ -89,13 +89,19 @@ pub struct Start {
     /// K202: the earlier point this one came from, followed through the
     /// range that ends with S: the point itself when the record names none.
     /// That the followed leaf is really that point is not checked here.
-    pub track: Track,
+    pub(crate) track: Track,
     /// Membership of this exact anchor for another device that uses it as
     /// its sampled starting point, even when the record also tracks an ancestor.
     pub(crate) anchor_track: Track,
 }
 
 impl Start {
+    /// Locator hint only. To establish origin, use [`crate::proof::includes_tracked`]
+    /// with the verified earlier header, or compare the anchor itself.
+    pub fn claimed_origin_height(&self) -> u64 {
+        self.track.target()
+    }
+
     /// Height of the starting header.
     pub fn height(&self) -> u64 {
         self.anchor.height
@@ -115,11 +121,18 @@ pub fn check(bytes: &[u8], net: Net) -> Result<Start, CheckError> {
     read_record(bytes, net, true)
 }
 
-/// Restore an anchor from a locally authenticated genesis snapshot.
-/// The caller must also bind the anchor and its predecessor to the verified index.
-/// Use [`check`] for release records and any file supplied by another device.
-pub fn read_local_anchor(bytes: &[u8], net: Net) -> Result<Start, CheckError> {
-    read_record(bytes, net, false)
+/// Verify a snapshot anchor against the caller's authenticated genesis index.
+/// Both index lookups are mandatory. No unchecked Start can escape this path.
+pub fn check_local_anchor(
+    bytes: &[u8],
+    net: Net,
+    mut verify_entry: impl FnMut(&BlockHeader) -> std::io::Result<()>,
+) -> std::io::Result<u64> {
+    let point = read_record(bytes, net, false)
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid genesis snapshot anchor"))?;
+    verify_entry(&point.anchor)?;
+    verify_entry(&point.prev)?;
+    Ok(point.height())
 }
 
 fn read_record(bytes: &[u8], net: Net, verify_pow: bool) -> Result<Start, CheckError> {

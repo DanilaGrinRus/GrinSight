@@ -259,7 +259,7 @@ fn recipient_and_chat_keep_foreign_text_notices() {
         ("DeskЯ\t3", tr("Text adjusted · look-alike letters", "Текст изменён · похожие буквы")),
     ] {
         let mut f = Flow::default();
-        f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, npub: String::new(), key: String::new(), shown: foreign_text(words, 80).text,
+        f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, glaux_route: Default::default(), npub: String::new(), key: String::new(), shown: foreign_text(words, 80).text,
             raw_name: words.into(), address: Some(addr.clone()), checked: false, phrase: contact_phrase::Phrase::Idle });
         let (_, note, groups) = who_of(&f, Some(&addr));
         assert_eq!(note, expected);
@@ -278,7 +278,7 @@ fn resumed_signing_displays_the_persisted_recipient() {
     let key = [7u8; 32];
     let addr = address_of_key(&key, true);
     let mut f = Flow::default();
-    f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, npub: String::new(), key: String::new(), shown: "Alice".into(),
+    f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, glaux_route: Default::default(), npub: String::new(), key: String::new(), shown: "Alice".into(),
         raw_name: "Alice".into(), address: Some(addr.clone()), checked: false, phrase: contact_phrase::Phrase::Idle });
     let flow = SendFlow { op: "fixture".into(), slate_id: None };
     let review = json!({"op": "fixture", "receiver_address": hex(&key)});

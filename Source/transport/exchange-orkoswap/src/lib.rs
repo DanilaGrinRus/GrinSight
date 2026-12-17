@@ -202,6 +202,7 @@ impl<A: Api> Client<A> {
             Request::RestoreSession { token } => self.restore(token).await,
             Request::Logout => self.logout().await,
             Request::Balances => self.balances().await,
+            Request::DepositAddress { asset, network } => self.deposit_address(asset, network).await,
             Request::Deposit { amount, slatepack } => self.deposit(amount, &slatepack).await,
             Request::WithdrawStart { amount, totp } => self.withdraw_start(amount, &totp).await,
             Request::WithdrawFinish {
@@ -322,6 +323,28 @@ impl<A: Api> Client<A> {
         })
     }
 
+    async fn deposit_address(&mut self, asset: String, network: String) -> Result<Response, Failure> {
+        if !fly_paycore_exchange_pipe::deposit_target(&asset, &network) {
+            return Err(Failure::Unsupported);
+        }
+        if self.session.is_none() {
+            return Err(Failure::SessionExpired);
+        }
+        // Never reuse a market snapshot or an address from another request.
+        // A pause can apply to just one USDT network.
+        let status = self.fetch(Endpoint::Status).await?;
+        let fees = self.fetch(Endpoint::Fees).await?;
+        let minimum = model::deposit_minimum(&status, &fees, &asset, &network)?;
+        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        let reply = account(
+            &mut self.api,
+            &mut self.rate,
+            AccountCall::DepositAddress { token, asset: &asset, network: &network },
+        ).await?;
+        let address = model::deposit_address(&reply, &asset, &network)?;
+        Ok(Response::DepositAddress { asset, network, address, minimum })
+    }
+
     /// Sends a confirmed limit order once. A lost or unreadable connection
     /// after that leaves the outcome unknown; nothing is sent again.
     async fn place_order(&mut self, order: &LimitOrder) -> Result<Response, Failure> {
@@ -329,7 +352,13 @@ impl<A: Api> Client<A> {
             return Err(Failure::InvalidCredentials);
         }
         let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
-        self.rate.wait().await?;
+        match self.rate.wait().await {
+            Err(Failure::RateLimited(seconds)) => return Ok(Response::OrderDeferred {
+                retry_after_secs: self.rate.cooldown.and_then(|(until, _)| until).map_or(u64::MAX, left),
+                server_retry_known: seconds.is_some(),
+            }),
+            result => result?,
+        }
         let result = self
             .api
             .account(AccountCall::PlaceOrder { token, order })
@@ -363,7 +392,8 @@ impl<A: Api> Client<A> {
             .api
             .account(AccountCall::CancelOrder { token, id })
             .await;
-        write_result(self.rate.note(result))?;
+        let reply = write_result(self.rate.note(result))?;
+        model::cancel_ack(&reply, id)?;
         Ok(Response::Acknowledged)
     }
 
@@ -500,11 +530,13 @@ impl<A: Api> Client<A> {
         Ok(Response::Withdrawal { offer, fee_limit })
     }
 
-    async fn withdraw_finish(
+    /// The checks before the only POST of a finish. A failure here means the
+    /// signed Slatepack has not left this process.
+    async fn finish_ready(
         &mut self,
         finish_key: &Secret,
         slatepack: &Secret,
-    ) -> Result<Response, Failure> {
+    ) -> Result<ActiveOffer, Failure> {
         if !model::slatepack(slatepack) {
             return Err(Failure::InvalidCredentials);
         }
@@ -516,7 +548,9 @@ impl<A: Api> Client<A> {
         {
             return Err(Failure::InvalidCredentials);
         }
-        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        if self.session.is_none() {
+            return Err(Failure::SessionExpired);
+        }
         self.rate.wait().await?;
         let now = now_unix()?;
         if !self
@@ -526,7 +560,31 @@ impl<A: Api> Client<A> {
         {
             return Err(Failure::InvalidCredentials);
         }
-        let offer = self.offer.take().ok_or(Failure::InvalidCredentials)?;
+        self.offer.take().ok_or(Failure::InvalidCredentials)
+    }
+
+    async fn withdraw_finish(
+        &mut self,
+        finish_key: &Secret,
+        slatepack: &Secret,
+    ) -> Result<Response, Failure> {
+        let offer = match self.finish_ready(finish_key, slatepack).await {
+            Ok(offer) => offer,
+            Err(failure) => {
+                let code = match failure {
+                    Failure::SessionExpired => {
+                        self.session = None;
+                        self.offer = None;
+                        ErrorCode::SessionExpired
+                    }
+                    Failure::RateLimited(_) => ErrorCode::RateLimited,
+                    Failure::Unavailable => ErrorCode::Unavailable,
+                    _ => ErrorCode::Invalid,
+                };
+                return Ok(Response::WithdrawalNotStarted { code });
+            }
+        };
+        let token = self.session.as_ref().ok_or(Failure::OutcomeUnknown)?;
         let result = self
             .api
             .account(AccountCall::WithdrawFinish {

@@ -8,6 +8,11 @@
 //! any confirmation. Nothing but the block itself settles it: not silence,
 //! not a timeout, not what other sources say.
 //!
+//! The source itself may take its claim back: when it later names exactly
+//! the program's tip, and that tip is no less than what it claimed, the
+//! claim expires at once instead of after the half hour. It is not
+//! settled: the caveat follows as for any expired claim.
+//!
 //! A claim nobody could settle does not stand for ever. After half an hour
 //! it *expires*: it no longer blocks, but for another half hour it remains
 //! as a caveat on whatever is confirmed. Both spans are measured on
@@ -37,7 +42,8 @@ pub struct Claim {
     /// first seen with the time confirmed; nothing until then.
     pub seen_ms: Option<u64>,
     /// The latest the confirmed time can have been when the claim
-    /// expired; nothing while it is open.
+    /// expired or the warning was renewed by a stronger report.
+    /// Nothing while it is open.
     pub expired_ms: Option<u64>,
 }
 
@@ -46,7 +52,7 @@ pub struct Claim {
 pub enum Noted {
     /// It is a new open claim.
     New,
-    /// The same source already has this claim open.
+    /// An existing observation already covers this source.
     Known,
     /// There is no room; everything is blocked until there is.
     Full,
@@ -73,8 +79,27 @@ impl Claims {
     /// Takes in that `host` named `said`, which is more than the program
     /// has verified. `now` is the confirmed time, if it is confirmed.
     pub fn note(&mut self, host: &str, said: Said, now: Option<(u64, u64)>) -> Noted {
-        let open = |claim: &Claim| claim.expired_ms.is_none() && claim.host == host && claim.said == said;
-        if self.list.iter().any(open) {
+        // One outstanding observation per source. A stronger report may
+        // replace the target, but must never restart the original timer.
+        if let Some(previous) = self.list.iter_mut().find(|claim| {
+            claim.expired_ms.is_none() && claim.host.eq_ignore_ascii_case(host)
+        }) {
+            if said.total_difficulty > previous.said.total_difficulty {
+                previous.said = said;
+                return Noted::New;
+            }
+            return Noted::Known;
+        }
+        // A new tip from a source still under a caveat is evidence to
+        // follow up, not a second blocking period. Preserve the strongest
+        // target for settlement, and keep the warning for that observation.
+        if let Some(old) = self.list.iter_mut().find(|c| c.host.eq_ignore_ascii_case(host)) {
+            if said.total_difficulty > old.said.total_difficulty {
+                old.said = said;
+                if let (Some(expired), Some((_, high))) = (&mut old.expired_ms, now) {
+                    *expired = (*expired).max(high);
+                }
+            }
             return Noted::Known;
         }
         if self.list.len() >= MAX_CLAIMS {
@@ -97,6 +122,24 @@ impl Claims {
         self.list.retain(|claim| !held(&claim.said));
         self.room();
         before.saturating_sub(self.list.len())
+    }
+
+    /// `host` named exactly the program's verified `tip`. Its open claim of
+    /// no more height and no more work than that tip expires now. Returns
+    /// whether a claim did.
+    pub fn withdraw(&mut self, host: &str, tip: &Said, now: (u64, u64)) -> bool {
+        let mut any = false;
+        for claim in &mut self.list {
+            if claim.expired_ms.is_none()
+                && claim.host.eq_ignore_ascii_case(host)
+                && claim.said.height <= tip.height
+                && claim.said.total_difficulty <= tip.total_difficulty
+            {
+                claim.expired_ms = Some(now.1);
+                any = true;
+            }
+        }
+        any
     }
 
     /// Preserve only the age already established before a gap in confirmed
@@ -167,24 +210,60 @@ mod tests {
     const T: u64 = 1_795_392_000_000;
 
     #[test]
+    fn stronger_observation_keeps_the_original_deadline() {
+        let mut claims = Claims::default();
+        claims.note("a.example", more(1), Some((T, T)));
+        let next = Said { total_difficulty: 1020, ..more(2) };
+        claims.note("A.example", next, Some((T + 1000, T + 1000)));
+        assert_eq!(claims.parts().0.len(), 1);
+        assert_eq!(claims.parts().0.first().map(|c| c.said), Some(next));
+        claims.tick((T + TTL_MS, T + TTL_MS));
+        assert!(!claims.blocks() && claims.caveat());
+    }
+
+    #[test]
+    fn only_a_distinct_source_or_a_fresh_period_can_block_again() {
+        let mut claims = Claims::default();
+        claims.note("a.example", more(1), Some((T, T)));
+        let expired = T + TTL_MS;
+        claims.tick((expired, expired));
+        let next = Said { total_difficulty: 1020, ..more(2) };
+        let renewed = expired + 1;
+        assert_eq!(claims.note("A.example", next, Some((renewed, renewed))), Noted::Known);
+        assert_eq!(claims.note("a.example", more(1), None), Noted::Known);
+        assert_eq!(claims.parts().0.len(), 1);
+        assert!(!claims.blocks() && claims.caveat());
+        assert_eq!(claims.settle(|said| *said == more(1)), 0);
+        let at = expired + CAVEAT_MS;
+        claims.tick((at, at));
+        assert!(!claims.blocks() && claims.caveat());
+        let mut independent = claims.clone();
+        assert_eq!(independent.note("b.example", next, None), Noted::New);
+        assert!(independent.blocks());
+        assert_eq!(independent.settle(|said| *said == next), 2);
+        claims.tick((at + 1, at + 1));
+        assert!(!claims.caveat());
+        assert_eq!(claims.note("a.example", next, None), Noted::New);
+        assert!(claims.blocks());
+    }
+
+    #[test]
     fn a_claim_blocks_until_its_block_is_held() {
         let mut claims = Claims::default();
         assert!(!claims.blocks() && !claims.caveat());
         assert_eq!(claims.note("a.example", more(1), Some((T, T + 500))), Noted::New);
         assert!(claims.blocks() && !claims.caveat());
-        // The same word from the same source is the same claim; from
-        // another source, or another block, it is another.
+        // Distinct sources count independently.
         assert_eq!(claims.note("a.example", more(1), Some((T, T + 500))), Noted::Known);
         assert_eq!(claims.note("b.example", more(1), Some((T, T + 500))), Noted::New);
-        assert_eq!(claims.note("a.example", more(2), Some((T, T + 500))), Noted::New);
-        assert_eq!(claims.parts().0.len(), 3);
+        assert_eq!(claims.note("a.example", more(2), Some((T, T + 500))), Noted::Known);
+        assert_eq!(claims.parts().0.len(), 2);
         // Holding another block settles nothing.
         assert_eq!(claims.settle(|said| *said == more(3)), 0);
         assert!(claims.blocks());
         // The block of two of them arrives.
         assert_eq!(claims.settle(|said| *said == more(1)), 2);
-        assert!(claims.blocks());
-        assert_eq!(claims.settle(|said| *said == more(2)), 1);
+        assert_eq!(claims.settle(|said| *said == more(2)), 0);
         assert!(!claims.blocks() && !claims.caveat());
     }
 
@@ -214,11 +293,29 @@ mod tests {
         claims.note("a.example", more(1), Some((T, T)));
         claims.tick((T + TTL_MS, T + TTL_MS));
         assert!(!claims.blocks() && claims.caveat());
-        // The source says it again: an open claim again, beside the caveat.
-        assert_eq!(claims.note("a.example", more(1), Some((T + TTL_MS, T + TTL_MS))), Noted::New);
-        assert!(claims.blocks() && claims.caveat());
-        // The block arrives after all: both are gone, caveat included.
-        assert_eq!(claims.settle(|said| *said == more(1)), 2);
+        // Repeating an expired observation cannot restart its deadline.
+        assert_eq!(claims.note("a.example", more(1), Some((T + TTL_MS, T + TTL_MS))), Noted::Known);
+        assert!(!claims.blocks() && claims.caveat());
+        assert_eq!(claims.settle(|said| *said == more(1)), 1);
+        assert!(!claims.blocks() && !claims.caveat());
+    }
+
+    #[test]
+    fn only_the_claimant_naming_no_less_takes_a_claim_back() {
+        let mut claims = Claims::default();
+        claims.note("a.example", more(1), Some((T, T)));
+        let now = (T + 60_000, T + 60_001);
+        let tip = |height, work| Said { height, hash: [7; 32], total_difficulty: work };
+        assert!(!claims.withdraw("b.example", &tip(101, 1010), now));
+        assert!(!claims.withdraw("a.example", &tip(100, 1010), now));
+        assert!(!claims.withdraw("a.example", &tip(101, 1009), now));
+        assert!(claims.blocks() && !claims.caveat());
+        assert!(claims.withdraw("A.example", &tip(101, 1010), now));
+        assert!(!claims.blocks() && claims.caveat());
+        assert_eq!(claims.parts().0[0].expired_ms, Some(now.1));
+        // an expired claim is not expired a second time
+        assert!(!claims.withdraw("a.example", &tip(102, 1020), (T + CAVEAT_MS, T + CAVEAT_MS)));
+        claims.tick((now.1 + CAVEAT_MS, now.1 + CAVEAT_MS));
         assert!(!claims.blocks() && !claims.caveat());
     }
 

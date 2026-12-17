@@ -24,6 +24,7 @@
 )]
 
 pub mod ask;
+pub mod nts;
 pub mod asked;
 pub mod claims;
 pub mod date;
@@ -40,6 +41,7 @@ pub mod signs;
 pub mod source;
 pub mod survey;
 pub mod time;
+mod tls;
 pub mod verdict;
 
 pub use ask::{Answer, Asker, Failure};

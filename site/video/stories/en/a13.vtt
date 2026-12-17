@@ -1,0 +1,76 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.030
+How did the entire history of
+Grin fit inside this phone?
+
+2
+00:00:04.042 --> 00:00:06.821
+I'd like to pack my yearly
+accounts like that.
+
+3
+00:00:06.833 --> 00:00:10.363
+Imagine a library. Each
+volume has a short cover.
+
+4
+00:00:10.375 --> 00:00:14.071
+A block header links to the
+previous one and commits to data.
+
+5
+00:00:14.083 --> 00:00:17.280
+Who checks the first
+few million covers?
+
+6
+00:00:17.292 --> 00:00:20.988
+GrinSight uses a special receipt
+for the early header checks.
+
+7
+00:00:21.000 --> 00:00:24.988
+The wallet checks newer headers
+itself, including proof of work.
+
+8
+00:00:25.000 --> 00:00:27.530
+I can't pay for soup
+with book covers.
+
+9
+00:00:27.542 --> 00:00:31.155
+That's why nodes also send
+chunks of the network state.
+
+10
+00:00:31.167 --> 00:00:35.321
+The wallet checks those chunks
+against roots in a verified header.
+
+11
+00:00:35.333 --> 00:00:38.488
+Three more blocks arrived
+while we were downloading!
+
+12
+00:00:38.500 --> 00:00:42.571
+From the snapshot to the tip, the
+wallet catches up block by block.
+
+13
+00:00:42.583 --> 00:00:46.571
+It finds your coins locally.
+Recovery takes more scanning.
+
+14
+00:00:46.583 --> 00:00:49.821
+So a daily check can
+focus on the new pages?
+
+15
+00:00:49.833 --> 00:00:52.655
+Great. Who's filing
+my yearly accounts?

@@ -20,6 +20,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             auto_sign: false,
             auto_finalize: BTreeMap::new(),
             manual_finalize: BTreeSet::new(),
+            approvals: VecDeque::new(),
             min_auto_amount: 0,
             auto_reply_budget: AutoReplyBudget::default(),
             strikes: BTreeMap::new(),
@@ -28,6 +29,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             publish_wait: BTreeMap::new(),
             glaux_dials: BTreeMap::new(),
             message_wait: BTreeMap::new(),
+            last_message_attempt: None,
             phrases: contact_phrase::Phrases::default(),
             slatepack: false,
             auto_receive_default: false,
@@ -56,6 +58,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Give the bridge the chain layer to take verified blocks from. Without
     /// one, chain facts reach the core only through [`Bridge::core_mut`].
     pub fn set_chain_feed(&mut self, feed: Box<dyn ChainFeed>) {
+        self.kernel_history.clear();
         self.feed = Some(feed);
         self.awaiting_chain_anchor = false;
         self.chain_sync_tail = None;
@@ -189,8 +192,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.mailboxes.drop_nostr();
         self.transport_error = None;
         // a new transport has not been asked anything yet
-        self.publish_wait.clear();
-        self.message_wait.clear();
+        self.publish_wait.retain(|_, wait| wait.draining_since.is_some());
+        self.message_wait.retain(|_, wait| wait.draining_since.is_some());
     }
 
     fn suspend_chain(&mut self) {
@@ -202,27 +205,56 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
     }
 
-    pub(crate) fn reconfigure_network(
+    /// Close the network ports whose route changes, let the host install
+    /// the new route, and start them again on it. A port named in `kept`
+    /// was started with settings the change does not touch: it is left
+    /// alone, and so is whatever waits in it (0.5.4A). A change that could
+    /// not be saved selects no route: then nothing is kept.
+    pub fn reconfigure_network(
         &mut self,
-        keep_chain: bool,
+        kept: ports::Kept,
         install: impl FnOnce() -> std::io::Result<()>,
     ) -> std::io::Result<()> {
-        if !keep_chain {
+        if !kept.chain {
             self.suspend_chain();
         }
-        self.stop_nostr();
-        self.suspend_onion_network();
+        if !kept.nostr {
+            self.stop_nostr();
+        }
+        if !kept.onion {
+            self.suspend_onion_network();
+        }
         if let Some(glaux) = self.mailboxes.glaux.as_mut() {
-            glaux.suspend_network();
+            if !kept.glaux {
+                glaux.suspend_network();
+            } else if !kept.nostr {
+                // the signalling runs on the Nostr route
+                glaux.pause_signalling();
+            }
         }
         let result = install();
-        if result.is_ok() {
+        if result.is_err() {
+            if kept.glaux {
+                if let Some(glaux) = self.mailboxes.glaux.as_mut() {
+                    glaux.suspend_network();
+                }
+            }
+            if kept.chain {
+                self.suspend_chain();
+            }
+            if kept.nostr {
+                self.stop_nostr();
+            }
+            if kept.onion {
+                self.suspend_onion_network();
+            }
+        } else if !kept.onion {
             // As on unlock, the mailbox must see the address starting Tor.
             self.resume_onion_network();
-        } else if keep_chain {
-            self.suspend_chain();
         }
-        self.start_nostr();
+        if !kept.nostr || result.is_err() {
+            self.start_nostr();
+        }
         self.update_glaux_contacts();
         result
     }

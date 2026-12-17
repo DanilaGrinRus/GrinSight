@@ -14,14 +14,10 @@ final class PaymentNotices {
     static final class Payment {
         final String op;
         final String notificationTag = "contact-" + UUID.randomUUID();
-        final String name;
-        final String amount;
         private boolean requestedSignature;
 
-        Payment(String op, String name, String amount) {
+        Payment(String op) {
             this.op = op;
-            this.name = name;
-            this.amount = amount;
         }
     }
 
@@ -50,14 +46,11 @@ final class PaymentNotices {
     private final LinkedHashSet<String> sent = new LinkedHashSet<>();
     private Query inFlight;
 
-    boolean track(String op, String name, String amount) {
-        if (!op.matches("[0-9a-f]{32}") || name.isEmpty() || name.codePointCount(0, name.length()) > 33
-                || name.codePoints().anyMatch(Character::isISOControl) || !amount.matches("[0-9]{1,11}\\.[0-9]{2,9}")) {
-            return false;
-        }
+    boolean track(String op) {
+        if (!op.matches("[0-9a-f]{32}")) return false;
         if (payments.containsKey(op) || sent.contains(op)) return true;
         if (payments.size() >= MAX_PAYMENTS) return false;
-        payments.put(op, new Payment(op, name, amount));
+        payments.put(op, new Payment(op));
         return true;
     }
 

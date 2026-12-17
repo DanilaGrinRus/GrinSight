@@ -127,6 +127,43 @@ fn checked(check: impl FnOnce() -> bool) -> bool {
     catch_unwind(AssertUnwindSafe(check)).unwrap_or(false)
 }
 
+/// Grin includes the parent of a completely pruned subtree instead of
+/// its contents. This is the only hash allowed outside the segment.
+/// Validate before Grin traverses positions or we copy/serialize the proof.
+fn segment_shape<T>(segment: &Segment<T>, size: u64) -> bool {
+    let id = segment.id();
+    if size == 0 || size > i64::MAX as u64 || id.height >= 63
+        || id.idx >= segments_for(size, id.height)
+        || id.idx.checked_mul(1u64 << id.height).is_none_or(|offset| offset >= pmmr::n_leaves(size))
+    {
+        return false;
+    }
+    let (first, last) = segment.segment_pos_range(size);
+    if first > last || last >= size {
+        return false;
+    }
+    let family = pmmr::family_branch(last, size);
+    let peak = family.last().map_or(last, |&(parent, _)| parent);
+    let peaks = pmmr::peaks(size);
+    let left = peaks.iter().filter(|&&p| p < first).count();
+    let right = usize::from(peaks.iter().any(|&p| p > peak));
+    let mut siblings = family.len();
+    let mut hashes = segment.hash_iter().map(|(pos, _)| pos).peekable();
+    if let Some(pos) = hashes.peek().copied().filter(|&p| p > last) {
+        if pos >= size || hashes.nth(1).is_some() || segment.leaf_iter().next().is_some() {
+            return false;
+        }
+        let Some(index) = family.iter().position(|&(parent, _)| parent == pos) else {
+            return false;
+        };
+        siblings = siblings.saturating_sub(index.saturating_add(1));
+    } else if !hashes.all(|p| (first..=last).contains(&p)) {
+        return false;
+    }
+    segment.proof().size() == siblings.saturating_add(left).saturating_add(right)
+        && segment.leaf_iter().all(|(p, _)| (first..=last).contains(&p) && pmmr::is_leaf(p))
+}
+
 /// The hashes of a segment's proof. The proof keeps them to itself; its
 /// serialized form is a count and the hashes.
 fn proof_hashes<T>(segment: &Segment<T>) -> Option<Vec<Hash>> {
@@ -220,6 +257,38 @@ struct Taken {
     hashes: Vec<usize>,
     leaves: Vec<usize>,
 }
+
+#[cfg(feature = "testkit")]
+std::thread_local! {
+    static RETAINED: std::cell::Cell<(u64,u64)> = const { std::cell::Cell::new((0,0)) };
+}
+
+/// Counts of reused and independently reverified segments on this test thread.
+#[cfg(feature = "testkit")]
+pub fn take_retained_counts() -> (u64,u64) {
+    RETAINED.with(|cell| cell.replace((0,0)))
+}
+
+impl Taken {
+    fn is_identity(&self, hashes: usize, leaves: usize) -> bool {
+        self.hashes.iter().copied().eq(0..hashes) && self.leaves.iter().copied().eq(0..leaves)
+    }
+}
+
+#[test]
+fn output_reuse_requires_both_exact_sequences() {
+    let mut t = Taken { hashes: vec![0, 1], leaves: vec![0, 1] };
+    assert!(t.is_identity(2, 2));
+    assert!(!t.is_identity(3, 2));
+    assert!(!t.is_identity(2, 3));
+    t.leaves.reverse();
+    assert!(!t.is_identity(2, 2));
+    t.leaves.reverse();
+    t.hashes[1] = 0;
+    assert!(!t.is_identity(2, 2));
+    assert!(Taken { hashes: vec![], leaves: vec![0] }.is_identity(0, 1));
+}
+
 
 /// Keep the items at the given ascending indexes.
 fn pick<X>(all: Vec<X>, which: &[usize]) -> Vec<X> {
@@ -328,7 +397,7 @@ pub fn tail_peaks<T: PMMRIndexHashable>(segment: Segment<T>, mmr_size: u64, bitm
 /// [`tail_peaks`], and the segment with only the pieces that were read.
 fn tail<T: PMMRIndexHashable>(segment: Segment<T>, mmr_size: u64, bitmap: Option<&Bitmap>, root: Hash) -> Result<(Builder, Segment<T>), Refused> {
     let id = segment.id();
-    if mmr_size == 0 || id.idx.checked_add(1) != Some(segments_for(mmr_size, id.height)) {
+    if !segment_shape(&segment, mmr_size) || id.idx.checked_add(1) != Some(segments_for(mmr_size, id.height)) {
         return Err(Refused::NotWanted);
     }
     // for a segment with all its leaves, `last` is the root of its subtree;
@@ -395,7 +464,7 @@ pub fn rangeproofs_of(segment: Segment<RangeProof>, header: &BlockHeader, bitmap
     if !matches!(id.height, 11 | 12) || id.idx >= segments_for(header.output_mmr_size, id.height) {
         return Err(Refused::NotWanted);
     }
-    if !checked(|| segment.validate(header.output_mmr_size, Some(bitmap), header.range_proof_root).is_ok()) {
+    if !segment_shape(&segment, header.output_mmr_size) || !checked(|| segment.validate(header.output_mmr_size, Some(bitmap), header.range_proof_root).is_ok()) {
         return Err(Refused::Invalid);
     }
     let (first, last) = segment.segment_pos_range(header.output_mmr_size);
@@ -412,7 +481,7 @@ pub fn rangeproofs_of(segment: Segment<RangeProof>, header: &BlockHeader, bitmap
 /// one this program asks for - holds under `header`, with `bitmap` the
 /// verified bitmap of unspent outputs there. For trying what nodes give.
 pub fn rangeproof_segment_holds(segment: &Segment<RangeProof>, header: &BlockHeader, bitmap: &Bitmap) -> bool {
-    segment.id().idx < segments_for(header.output_mmr_size, segment.id().height)
+    segment_shape(segment, header.output_mmr_size)
         && checked(|| segment.validate(header.output_mmr_size, Some(bitmap), header.range_proof_root).is_ok())
 }
 
@@ -420,7 +489,7 @@ pub fn rangeproof_segment_holds(segment: &Segment<RangeProof>, header: &BlockHea
 /// the bitmap's accumulator as the node gave it with the segment: the
 /// header commits to the two roots together, so a wrong one fails here.
 pub fn output_segment_holds(segment: &Segment<OutputIdentifier>, header: &BlockHeader, bitmap: &Bitmap, bitmap_root: Hash) -> bool {
-    segment.id().idx < segments_for(header.output_mmr_size, segment.id().height)
+    segment_shape(segment, header.output_mmr_size)
         && checked(|| {
             segment
                 .validate_with(header.output_mmr_size, Some(bitmap), header.output_root, header.output_mmr_size, bitmap_root, false)
@@ -566,7 +635,7 @@ impl Collector {
         }
         let header = &self.header;
         let size = self.bitmap_mmr_size;
-        if !checked(|| {
+        if !segment_shape(&segment, size) || !checked(|| {
             segment
                 .validate_with(size, None, header.output_root, header.output_mmr_size, output_root, true)
                 .is_ok()
@@ -623,7 +692,7 @@ impl Collector {
         }
         let header = &self.header;
         let bitmap_root = self.accumulator.root();
-        checked(|| {
+        segment_shape(segment, header.output_mmr_size) && checked(|| {
             segment
                 .validate_with(header.output_mmr_size, Some(bitmap), header.output_root, header.output_mmr_size, bitmap_root, false)
                 .is_ok()
@@ -675,10 +744,26 @@ impl Collector {
         }
         // what is kept must pass the check by itself, or the file would
         // not be taken back
-        let kept = slim(id, hash_pos, hashes, leaf_pos, leaves, proof, &taken);
-        if !self.verifies_output(&kept) {
-            return Err(Refused::Unreadable);
-        }
+        // feed checked pair lengths and strict position order. Reuse the
+        // original authenticated parts only for both identity selections.
+        let unchanged = taken.is_identity(hash_pos.len(), leaf_pos.len());
+        #[cfg(feature = "testkit")]
+        RETAINED.with(|cell| {
+            let (whole, slimmed) = cell.get();
+            cell.set((
+                whole.saturating_add(u64::from(unchanged)),
+                slimmed.saturating_add(u64::from(!unchanged)),
+            ));
+        });
+        let kept = if unchanged {
+            Segment::from_parts(id, hash_pos, hashes, leaf_pos, leaves, proof)
+        } else {
+            let kept = slim(id, hash_pos, hashes, leaf_pos, leaves, proof, &taken);
+            if !self.verifies_output(&kept) {
+                return Err(Refused::Unreadable);
+            }
+            kept
+        };
         self.outputs = outputs;
         self.unspent.extend(found);
         self.next_output = self.next_output.saturating_add(1);
@@ -696,7 +781,7 @@ impl Collector {
         }
         let header = &self.header;
         let bitmap = self.bitmap.as_ref();
-        if !checked(|| segment.validate(header.output_mmr_size, bitmap, header.range_proof_root).is_ok()) {
+        if !segment_shape(&segment, header.output_mmr_size) || !checked(|| segment.validate(header.output_mmr_size, bitmap, header.range_proof_root).is_ok()) {
             return Err(Refused::Invalid);
         }
         let (peaks, kept) = tail(segment, header.output_mmr_size, bitmap, header.range_proof_root)?;
@@ -714,7 +799,7 @@ impl Collector {
             return Err(Refused::NotWanted);
         }
         let header = &self.header;
-        if !checked(|| segment.validate(header.kernel_mmr_size, None, header.kernel_root).is_ok()) {
+        if !segment_shape(&segment, header.kernel_mmr_size) || !checked(|| segment.validate(header.kernel_mmr_size, None, header.kernel_root).is_ok()) {
             return Err(Refused::Invalid);
         }
         let (peaks, kept) = tail(segment, header.kernel_mmr_size, None, header.kernel_root)?;

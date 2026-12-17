@@ -4,6 +4,33 @@
 use super::*;
 
 impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
+    /// Fingerprint an incoming S1 and check whether it already has a manual
+    /// reply. A different request with the same slate ID cannot use that draft.
+    pub fn delivery_request(&self, s1: &[u8]) -> Result<([u8; 32], bool), CoreError> {
+        let id = slates::slate_id_of(s1)?;
+        let fingerprint = sha(s1);
+        let Some(draft) = self.st.drafts.get(&state::hex(&id)) else {
+            return Ok((fingerprint, false));
+        };
+        if draft.invoice.is_some() || draft.s1_fp.as_slice() != fingerprint || draft.s2.is_empty() {
+            return Err(CoreError::Conflict);
+        }
+        Ok((fingerprint, true))
+    }
+
+    /// Only the exact S2 saved for the request offered for approval may
+    /// be put in a new envelope. Previously sealed replies use the mailbox.
+    pub fn check_delivery_reply(&self, fingerprint: &[u8; 32], s2: &[u8]) -> Result<(), CoreError> {
+        let id = slates::slate_id_of(s2)?;
+        let draft = self.st.drafts.get(&state::hex(&id)).ok_or(CoreError::NotFound)?;
+        if draft.abandoned || draft.invoice.is_some() || draft.s1_fp.as_slice() != fingerprint
+            || draft.s2.as_slice() != s2
+        {
+            return Err(CoreError::Conflict);
+        }
+        Ok(())
+    }
+
     /// Receive with a draft (the user approved this payment): the record,
     /// the height R and a fresh branch path are durable before S2 is returned.
     /// `confirmed_time` is seconds of confirmed time, if the clock is confirmed.
@@ -101,6 +128,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Receive without state (unattended receive, grin-wallet issue 844).
     /// Writes nothing. Only available while unattended receive is switched on.
     pub fn receive_stateless(&self, s1: &[u8], min_amount: u64) -> Result<Vec<u8>, CoreError> {
+        self.receive_stateless_with_output(s1, min_amount).map(|(reply, _)| reply)
+    }
+
+    /// A local delivery service can follow this exact output after replying.
+    /// Only the S2 goes to the sender. No draft is created for this path.
+    pub fn receive_stateless_with_output(&self, s1: &[u8], min_amount: u64) -> Result<(Vec<u8>, [u8; 33]), CoreError> {
         if self.st.auto_receive.is_none() {
             return Err(CoreError::Refused("unattended receive is off"));
         }
@@ -114,13 +147,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .check_issue(self.st.account, &path)
             .map_err(|_| CoreError::Refused("this key path may not be handed out"))?;
         self.refuse_known_commitment(&path.to_identifier(), parsed.amount)?;
-        Ok(slates::build_s2(
+        let built = slates::build_s2(
             &self.keychain,
             &self.account_id(),
             &parsed,
             &path.to_identifier(),
-        )?
-        .s2)
+        )?;
+        Ok((built.s2, built.commit))
     }
 
     /// Switch unattended receive on or off. Switching on records the height

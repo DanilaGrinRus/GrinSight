@@ -263,27 +263,36 @@ fn choose(app: &App, id: &Arc<()>, key: &str) {
         return;
     }
     let Some(contact) = with(|f| f.contacts.iter().find(|c| c.key == key).cloned()) else { return };
+    // The list of windows is held only to look into it and to write into it:
+    // nothing of a window is called meanwhile (audit, report-cross).
+    let (existing, current) = OPEN.with(|o| {
+        let open = o.borrow();
+        (
+            open.iter().find(|w| w.key == key).map(|w| w.window.clone_strong()),
+            open.iter().find(|w| Arc::ptr_eq(&w.id, id)).map(|w| w.window.clone_strong()),
+        )
+    });
+    if let Some(existing) = existing {
+        let _ = existing.show();
+        return;
+    }
+    let Some(window) = current else { return };
+    // Let the existing message send finish before moving to another contact.
+    if window.get_busy() { return; }
     let changed = OPEN.with(|o| {
         let mut open = o.borrow_mut();
-        if let Some(existing) = open.iter().find(|w| w.key == key) {
-            let _ = existing.window.show();
-            return false;
-        }
         let Some(current) = open.iter_mut().find(|w| Arc::ptr_eq(&w.id, id)) else { return false };
-        // Let the existing message send finish before moving to another contact.
-        if current.window.get_busy() { return false; }
         // The same window can return to this contact before an older read completes.
         current.applied_read = current.issued_read;
-        current.window.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
         current.key = contact.key.clone();
-        current.window.set_lines(model(Vec::new()));
-        current.window.set_error(SharedString::new());
-        show_contact(app, &current.window, &contact);
         true
     });
-    if changed {
-        read(app);
-    }
+    if !changed { return; }
+    window.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
+    window.set_lines(model(Vec::new()));
+    window.set_error(SharedString::new());
+    show_contact(app, &window, &contact);
+    read(app);
 }
 
 fn forget_where(matches: impl Fn(&Open) -> bool) {
@@ -364,10 +373,12 @@ fn send(app: &App, window: &ChatWindow, key: String, words: String) {
     window.set_busy(true);
     window.set_error(SharedString::new());
     let target_window = window.as_weak();
+    let asked = super::chat::Asked::new(&key, &words);
     spawn(
         app,
-        move || client.call("paycore.messages.send", json!({ "key": key, "text": words }), QUICK),
-        move |app, out: Result<Value, CallError>| {
+        move || { let out = asked.send(&client); (asked, out) },
+        move |app, (asked, out): (super::chat::Asked, Result<Value, CallError>)| {
+            asked.answered(&out);
             super::note_command(app, crate::sync::Kind::MessageSend, &out);
             if let Some(window) = target_window.upgrade() {
                 match &out {
@@ -461,7 +472,7 @@ impl MessageList {
             Some((out, m.get("at")?.as_u64()?, super::text(m, "text")?, super::text(m, "state").unwrap_or_default()))
         }).collect::<Option<Vec<_>>>()?;
         let received = list.get("received_in_session").and_then(Value::as_u64)
-            .filter(|_| lines.iter().any(|(out, ..)| !*out));
+            .filter(|_| lines.iter().any(|(out, _, words, _)| !*out && !super::groups::is_group(words)));
         Some(Self { lines, received })
     }
 }
@@ -500,6 +511,12 @@ mod tests {
         assert!(MessageList::read(&list).is_none());
         assert!(MessageList::read(&json!({})).is_none());
         assert_eq!(MessageList::read(&json!({"messages": [], "received_in_session": 7})).ok_or("empty list")?.received, None);
+        let group = super::super::groups::Wire {
+            group: "ab".repeat(16), name: "Friends".into(), members: vec!["01".repeat(32), "02".repeat(32)],
+            id: "ef".repeat(16), text: "group text".into(), kind: String::new(),
+        }.text().ok_or("group text")?;
+        let group_only = json!({"messages":[{"dir":"in","at":8,"text":group}],"received_in_session":7});
+        assert_eq!(MessageList::read(&group_only).ok_or("group only")?.received, None);
         Ok(())
     }
 
@@ -556,7 +573,7 @@ mod tests {
         use super::super::{ContactRec, contact_phrase};
         ["Alice","Bob"].into_iter().map(|name| ContactRec {
             key: name.into(), npub: String::new(), shown: name.into(), raw_name: name.into(),
-            glaux: false, needs_signed_invite: false, address: None, checked: false,
+            glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
             phrase: contact_phrase::Phrase::Unavailable,
         }).collect()
     }
@@ -675,7 +692,7 @@ mod tests {
             contacts_known: true,
             contacts: contacts(),
             summaries: Some(vec![ConversationSummary {
-                key: "Alice".into(), count: received, last_at: 123, received: Some(received),
+                key: "Alice".into(), count: received, last_at: 123, received: Some(received), revision: None,
             }]),
             ..Default::default()
         };

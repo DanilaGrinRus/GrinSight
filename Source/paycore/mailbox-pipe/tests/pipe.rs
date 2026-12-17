@@ -447,6 +447,8 @@ fn the_server_stops_on_requests_it_does_not_understand() -> TestResult {
         ("invalid invitation switch", frame(0x0c, &[2, 0])?),
         ("trailing invitation bytes", frame(0x0c, &[1, 0, 0])?),
         ("a key cut short", frame(0x06, &[1; 31])?),
+        ("a refusal with a tail", frame(0x0d, &[1; 33])?),
+        ("an incomplete status key", frame(0x0e, &[1; 31])?),
         ("a key with a tail", frame(0x04, &[1; 33])?),
         ("\"next\" with a payload", frame(0x03, &[1])?),
         ("\"problem\" with a payload", frame(0x07, &[1])?),

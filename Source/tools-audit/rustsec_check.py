@@ -3,7 +3,6 @@
 cargo-audit does: a version is affected unless it matches one of the
 advisory's `patched` or `unaffected` requirements (Cargo semver rules)."""
 import json, os, re, sys, tomllib
-DB, LOCKS = sys.argv[1], sys.argv[2]
 
 def parse(v):
     m = re.match(r'^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$', v.strip())
@@ -59,6 +58,33 @@ def comparator(c, v):
 def matches(req, v):
     return all(comparator(c, v) for c in req.split(','))
 
+def accepted_entries(filename):
+    """Accept only an explicit advisory, package, exact version and origin."""
+    with open(filename, encoding="utf-8") as source:
+        entries = json.load(source)
+    keys = ("id", "package", "version", "source")
+    if not isinstance(entries, list):
+        raise ValueError("expected an array")
+    result = set()
+    for item in entries:
+        if (not isinstance(item, dict) or set(item) != {*keys, "reason"}
+                or not all(isinstance(v, str) and v.strip() for v in item.values())
+                or not re.fullmatch(r"RUSTSEC-\d{4}-\d{4}", item["id"])):
+            raise ValueError("each exception requires id, package, version, source and reason")
+        parse(item["version"])
+        result.add(tuple(item[k] for k in keys))
+    return result
+
+
+if len(sys.argv) not in (3, 4):
+    sys.exit("Usage: rustsec_check.py DB LOCKS.json [ACCEPTED.json]")
+DB, LOCKS = sys.argv[1:3]
+try:
+    accepted = accepted_entries(sys.argv[3]) if len(sys.argv) == 4 else set()
+except (OSError, ValueError) as error:
+    print(f"Invalid exception file: {error}", file=sys.stderr)
+    sys.exit(2)
+
 adv = {}
 for root, _, files in os.walk(os.path.join(DB, 'crates')):
     for f in files:
@@ -88,6 +114,18 @@ for kind, p, a in hits:
     where = sorted({l.split('/')[1] + '/' + l.split('/')[2] for l in p['locks']})
     src = 'crates.io' if p['source'].startswith('registry') else ('local' if not p['source'] else p['source'][:30])
     print(f"{kind.upper():13} {a['id']} {p['name']} {p['version']} [{src}] patched: {a['patched'] or 'none'} — {a['title'][:90]}\n              in: {', '.join(where)}")
-json.dump([{'kind': k, 'package': p, 'advisory': a} for k, p, a in hits], open('hits.json', 'w'), ensure_ascii=False, indent=1)
+json.dump([{'kind': k, 'package': p, 'advisory': a} for k, p, a in hits], open('hits.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 from collections import Counter
 print(Counter(h[0] for h in hits))
+
+# Retain all entries in the report, even if an exception was supplied.
+if not adv or not data["packages"]:
+    print("Missing advisory database or package inventory", file=sys.stderr)
+    sys.exit(2)
+blocking = [
+    (a["id"], p["name"], p["version"], p["source"])
+    for kind, p, a in hits if kind in ("vulnerability", "unsound")
+]
+unaccepted = set(blocking) - accepted
+print(f"Unaccepted: {len(unaccepted)} of {len(set(blocking))}")
+sys.exit(1 if unaccepted else 0)

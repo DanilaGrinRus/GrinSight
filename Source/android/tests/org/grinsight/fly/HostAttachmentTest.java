@@ -22,6 +22,18 @@ public final class HostAttachmentTest {
         } catch (IOException expected) {
             if (generation[0] != 3) throw new AssertionError("unbounded restart");
         }
-        System.out.println("live, exited, replaced and unavailable child attachment: passed");
+        int[] attempt = {0};
+        long[] delay = {0};
+        HostAttachment.listen(() -> false, () -> {
+            if (++attempt[0] == 1) throw new IOException("bind");
+            if (attempt[0] == 2) throw new IOException("accept");
+        }, ms -> delay[0] += ms);
+        assert attempt[0] == 3 && delay[0] == 750;
+        HostAttachment.listen(() -> attempt[0] == 10, () -> {
+            attempt[0]++;
+            throw new IOException("stopping");
+        }, ms -> { assert ms > 0 && ms <= 2000; });
+        assert attempt[0] == 10;
+        System.out.println("listener recovery and child attachment: passed");
     }
 }

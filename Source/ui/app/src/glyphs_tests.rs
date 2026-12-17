@@ -7,6 +7,7 @@ use slint::{ComponentHandle, PhysicalSize, SharedString};
 
 slint::slint! {
     #[edition = "1.19"]
+    import "../fonts/Onest-Regular.ttf";
     import "../fonts/Inter-Regular.otf";
     import "../fonts/WalletCJK.otf";
     import "../fonts/DejaVuSansMono.ttf";
@@ -19,7 +20,8 @@ slint::slint! {
         height: 120px;
         background: #ffffff;
         default-font-family: root.family;
-        Text { x: 0px; y: 0px; width: 400px; height: 60px; text: root.shown; color: #000000; font-size: 30px; }
+        out property <length> text-width: sample.preferred-width;
+        sample := Text { x: 0px; y: 0px; width: 400px; height: 60px; text: root.shown; color: #000000; font-size: 30px; }
         field := TextInput { x: 0px; y: 60px; width: 400px; height: 60px; text <=> root.typed; color: #000000; font-size: 30px; }
         public function focus-field() { field.focus(); }
         out property <string> app-family: Settings.font-family;
@@ -44,6 +46,18 @@ fn signs_typed_with_alt_are_kept_and_drawn() -> Result<(), Box<dyn std::error::E
     let probe = GlyphProbe::new()?;
     window.set_size(PhysicalSize::new(400, 120));
     probe.show()?;
+    assert_eq!(probe.get_app_family().as_str(), "Onest GrinSight");
+    probe.set_family(probe.get_app_family());
+    let width_of = |text: &str| {
+        probe.set_shown(text.into());
+        probe.get_text_width()
+    };
+    let zeros = width_of("0.000000000");
+    assert!(zeros > 0.0);
+    for amount in ["1.111111111", "9.876543210", "8.888888888"] {
+        assert!((width_of(amount) - zeros).abs() < 1.0, "unstable amount width for {amount}");
+    }
+    assert!(width_of("iii") < width_of("WWW"), "letters must remain proportional");
     let mut report = Vec::new();
     let mut fine = true;
     for family in [probe.get_app_family().to_string(), "Inter".into(), "Segoe UI".into(), "Wallet CJK".into()] {

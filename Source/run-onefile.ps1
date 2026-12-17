@@ -1,6 +1,8 @@
 # Wrap the published Windows portable ZIP without rebuilding the wallet.
 # -Release: the folder that holds the ZIP and its SHA256SUMS.txt (the stable 0.4.3 stays in 'releases').
-param([ValidatePattern('^\d+\.\d+\.\d+[A-Z]?$')][string]$Version, [ValidatePattern('^[\w.-]{1,40}$')][string]$Release)
+# -Mark: the mark the packager put in the ZIP's name (Get-GrinSightPackageMark); none for a published ZIP.
+param([ValidatePattern('^\d+\.\d+\.\d+[A-Z]?$')][string]$Version, [ValidatePattern('^[\w.-]{1,40}$')][string]$Release,
+      [ValidatePattern('^(-testboard)?$')][string]$Mark = '')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
 $packageVersion = Get-GrinSightPackageVersion
@@ -9,7 +11,7 @@ if ($Version -cne $packageVersion.display) { throw 'Requested package version di
 if (!$Release) { $Release = "releases-$Version" }
 $project = Split-Path $PSScriptRoot -Parent
 $releaseDir = Join-Path $project $Release
-$baseName = "GrinSight-$Version-windows-x64-portable"
+$baseName = "GrinSight-$Version$Mark-windows-x64-portable"
 $source = Join-Path $releaseDir "$baseName.zip"
 $zipHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
 $pin = @(Get-Content -LiteralPath (Join-Path $releaseDir 'SHA256SUMS.txt') |
