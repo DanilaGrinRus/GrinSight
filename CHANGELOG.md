@@ -1,24 +1,14 @@
-# GrinSight changelog
+# GrinSight · История изменений / Changelog
 
-## 0.5.4A · In review / На проверке
+[Русский](README.ru.md) · [English](README.md)
 
-[Changes since v0.5.4](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4...release/0.5.4A) · [Commit history](https://github.com/DanilaGrinRus/GrinSight/commits/release/0.5.4A) · [Build input checks](https://github.com/DanilaGrinRus/GrinSight/actions/workflows/check-release-inputs.yml)
+Ссылки ведут на исходные теги, коммиты и сравнения соседних версий. Число коммитов включает изменения документации и сайта.
 
-### English
+Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
-**On upgrade.** Entries you previously hid will be visible again. You can hide them again for each wallet. Your payment history is preserved.
+## 0.5.4A · Подготовка / In preparation
 
-**Before importing M5.1.** Manually importing the pair of header and kernel tree history files (.gsz and .gsk51) is irreversible for that profile. Once activated, the wallet cannot fall back to M5 on an error. Keep both original files together for recovery. A regular upgrade needs no import.
-
-The wallet checks candidate outputs against its keys. An accidental match on someone else’s output no longer interrupts discovery. You can cancel before enabling a direct connection that discloses your IP. The wallet starts the next tip check while the previous result is still valid.
-
-- **Sync.** GrinSight tries recent peers while discovering new ones. Connected peers can corroborate the tip. The clock check uses independent sources and keeps the Grin API as a fallback. The wallet waits for a current chain and a completed output search before showing a verified balance. [Tip selection](Source/docs/adr/P2P-tip-observation.ru.md) · [Time](Source/docs/adr/Independent-clock.ru.md)
-- **Recovery.** With the required M3/M5 pair, the wallet checks the global sum of unspent outputs, kernels, issuance and kernel offset. Old outputs, including those created before the first hard fork, still need discovery. [Chain checks and recovery](Source/docs/GS-054A-history.md)
-- **Payments and messages.** Updated manual Nostr receipt, retries after an interruption and relay handling. GlauxMail adds an embedded I2P router. The board and exchange handle interrupted requests and delayed replies. [Delivery](Source/docs/adr/ADR-054A-delivery.ru.md) · [I2P](Source/docs/adr/ADR-0.5.3B-I2P-GlauxMail.ru.md) · [Exchange](Source/docs/adr/ADR-054A-exchange.ru.md)
-- **Android and Tor.** Revised bridge selection and connection checks, background service behaviour and the size of the launcher artwork. [Network settings](Source/docs/adr/ADR-bear-center.ru.md)
-- **Builds.** Refreshed locked dependencies. The release branch records the source tree, package versions and Cargo dependency fingerprint in GitHub Actions. [Dependency decisions](Source/docs/adr/Dependency-refresh-054A.ru.md) · [Reproduction](Documents/OFFLINE-RELEASE-INPUTS.md)
-
-### Русский
+[Что изменится после 0.5.4](Documents/RELEASE-0.5.4A.md#ru) · [Candidate changes](Documents/RELEASE-0.5.4A.md#en)
 
 **При обновлении.** Если раньше вы скрыли историю, старые записи снова станут видны. Скрыть их можно заново для каждого кошелька. История платежей сохраняется.
 
@@ -26,18 +16,88 @@ The wallet checks candidate outputs against its keys. An accidental match on som
 
 При поиске монет кошелёк сверяет найденный выход с ключами. Случайное совпадение у чужого выхода больше не прерывает поиск. Для прямого маршрута вернулось предупреждение о передаче IP с возможностью отмены. Обновление сверки вершины начинается заранее, пока действует предыдущий результат.
 
-- **Синхронизация.** Кошелёк подключается к недавно проверенным пирам одновременно с поиском новых. Вершину можно сверить у подключённых пиров. Для проверки времени есть независимые источники и резервный Grin API. Статус «Проверено» ждёт актуальной цепи и окончания поиска выходов.
-- **Восстановление.** При обязательной паре M3/M5 кошелёк сверяет общую сумму непотраченных выходов с ядрами, эмиссией и суммарным смещением. Сохраняется поиск старых выходов, включая созданные до первого хардфорка.
-- **Платежи и переписка.** Доработаны ручной приём через Nostr, повторы после обрыва и работа с релеями. В GlauxMail встроен маршрутизатор I2P. Доска и биржа учитывают прерванные запросы и запоздалые ответы.
-- **Android и Tor.** Изменены выбор и проверка мостов, работа фоновой службы. Увеличен рисунок значка в меню приложений.
-- **Сборка.** Обновлены закреплённые версии зависимостей. Результаты проверки исходного дерева, номеров пакетов и отпечатка зависимостей доступны в GitHub Actions.
+**On upgrade.** Entries you previously hid will be visible again. You can hide them again for each wallet. Your payment history is preserved.
 
-### Defaults / Штатные настройки
+**Before importing M5.1.** Manually importing the pair of header and kernel tree history files (.gsz and .gsk51) is irreversible for that profile. Once activated, the wallet cannot fall back to M5 on an error. Keep both original files together for recovery. A regular upgrade needs no import.
 
-The standard build uses M3/M5 at height 4,149,868. It includes M6 and respects the profile's verification policy. Automatic startup with the embedded M5.1 pair and GS-11 archive builder are opt-in test features.
+The wallet checks candidate outputs against its keys. An accidental match on someone else’s output no longer interrupts discovery. You can cancel before enabling a direct connection that discloses your IP. The wallet starts the next tip check while the previous result is still valid.
 
-Штатная сборка использует M3/M5 на высоте 4 149 868. Встроенная M6 учитывает политику проверки профиля. [Автоматический запуск со встроенной M5.1](Source/docs/ADR-M51.ru.md) и [локальное обновление архива GS-11](Source/docs/ADR-GS11.ru.md) включаются отдельно для испытаний.
+## 0.5.4 · Центр связи и диагностика
 
-## 0.5.4
+Центр связи показывает маршруты, мосты, реле и пиры. В деталях платежа виден текущий этап. Обновлены режим конфиденциальности и главный экран.
 
-[Release notes / Заметки к выпуску](Documents/RELEASE-0.5.4.md) · [Published packages / Опубликованные пакеты](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4)
+The connection centre shows routes, bridges, relays and peers. Payment details show the current stage. The privacy controls and home screen have been updated.
+
+[v0.5.4](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.4) · [75489f5](https://github.com/DanilaGrinRus/GrinSight/commit/75489f5854833a4bb6ec534c3d01382d82bb1fc2) · [v0.5.3B → v0.5.4 · 2 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.3B...v0.5.4) · [Подробности / Notes](Documents/RELEASE-0.5.4.md)
+
+## 0.5.3B · Приглашения и сетевые маршруты
+
+Визитки поддерживают приглашения с отдельными лимитами. Для служб доступны разные маршруты. На Android ускорили загрузку блоков при медленных пирах.
+
+Each contact card can carry an invitation with its own limit. Services can use separate routes. Android handles slow peers during catch-up.
+
+[v0.5.3B](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.3B) · [8b7df96](https://github.com/DanilaGrinRus/GrinSight/commit/8b7df9624d4c663c70b692ec8fde88a0471425d6) · [v0.5.3A → v0.5.3B · 69 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.3A...v0.5.3B) · [Подробности / Notes](Documents/RELEASE-0.5.3B.md)
+
+## 0.5.3A · Группы и мосты Tor
+
+Добавили текстовые группы и получение мостов WebTunnel. Способы подключения к Tor можно проверять по выбору.
+
+Added group text chats and WebTunnel bridge retrieval. Choose which Tor connection methods to test.
+
+[v0.5.3A](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.3A) · [b4a8c66](https://github.com/DanilaGrinRus/GrinSight/commit/b4a8c668938cc738ca72ee3ba1216bb128734054) · [v0.5.3 → v0.5.3A · 21 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.3...v0.5.3A) · [Подробности / Notes](Documents/RELEASE-0.5.3A.md)
+
+## 0.5.3 · Первый запуск и синхронизация
+
+При первом запуске можно выбрать язык и подключения. Виден ход проверки цепи и время до готовности. Профилям можно давать имена.
+
+Choose language and connections at first launch. Follow chain checks and the time to readiness. Profiles can be named.
+
+[v0.5.3](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.3) · [bc7873f](https://github.com/DanilaGrinRus/GrinSight/commit/bc7873f9d6a82bef77da97692b582f905c65d524) · [v0.5.2C → v0.5.3 · 42 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.2C...v0.5.3) · [Подробности / Notes](Documents/RELEASE-0.5.3.md)
+
+## 0.5.2C · Совместимость выходов и лента
+
+Новые выходы используют стандартный путь grin-wallet m/0/0/n. В ленте видны траты в других программах. Сюда вошли изменения промежуточной 0.5.2B, отдельного публичного тега для неё нет.
+
+New outputs use the standard grin-wallet path m/0/0/n. The feed shows spending from other apps. This includes the work on 0.5.2B, which has no separate public tag.
+
+[v0.5.2C](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.2C) · [d3acf08](https://github.com/DanilaGrinRus/GrinSight/commit/d3acf0865f0084218066b0a2b9c82962330d1c07) · [v0.5.2A → v0.5.2C · 45 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.2A...v0.5.2C) · [Подробности / Notes](Documents/RELEASE-0.5.2C.md)
+
+## 0.5.2A · Прибор и входящие
+
+В главном окне появились отдельный блок входящих и четыре цветовые темы. Доска и обмен открываются отдельно от переписки.
+
+The dashboard gained an inbox and four colour schemes. The board and exchange open separately from the conversation.
+
+[v0.5.2A](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.2A) · [4ca1aa0](https://github.com/DanilaGrinRus/GrinSight/commit/4ca1aa03d0be21d8bf076497646504bf49248ece) · [v0.5.2 → v0.5.2A · 5 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.2...v0.5.2A) · [Подробности / Notes](Documents/RELEASE-0.5.2A.md)
+
+## 0.5.2 · Проверка истории и обмен
+
+Убрали прежнюю выборочную проверку истории. Пополнение и вывод на OrkoSwap доступны из главного окна.
+
+Removed the previous sampling path for historical headers. OrkoSwap deposits and withdrawals are available from the home screen.
+
+[v0.5.2](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.2) · [e687089](https://github.com/DanilaGrinRus/GrinSight/commit/e687089c4c06d7f4f1d9c3c6d02fd14985beced3) · [v0.5.1G → v0.5.2 · 25 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.1G...v0.5.2) · [Подробности / Notes](Documents/RELEASE-0.5.2.md)
+
+## 0.5.1G · Проверка истории заголовков
+
+В Mainnet встроена точка на высоте 4 134 220. Кошелёк проверяет доказательство RISC Zero для истории заголовков до этой точки.
+
+Mainnet includes a starting point at height 4,134,220. The wallet verifies a RISC Zero receipt for the header history up to that point.
+
+[v0.5.1G](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.1G) · [3f0c040](https://github.com/DanilaGrinRus/GrinSight/commit/3f0c0405c27033d5a68e9734faba4141621b5f80) · [v0.5.1 → v0.5.1G · 12 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.1...v0.5.1G) · [Подробности / Notes](Documents/archive/RELEASE-0.5.1G.md)
+
+## 0.5.1 · Автоприём и GlauxMail
+
+Включили автоприём по умолчанию и добавили прямое подключение GlauxMail. На телефоне приём может продолжаться со свёрнутым окном.
+
+Automatic receipt is on by default. GlauxMail can connect directly. On a phone, payments can arrive while the window is in the background.
+
+[v0.5.1](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.1) · [7499c05](https://github.com/DanilaGrinRus/GrinSight/commit/7499c0549892c538ba75649900473e18ff8ded1d) · [v0.5.0 → v0.5.1 · 16 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.0...v0.5.1) · [Подробности / Notes](Documents/archive/RELEASE-0.5.1.md)
+
+## 0.5.0 · Платежи в переписке
+
+В чате с контактом появились входящие платежи. Визитку можно передать текстом, файлом или QR-кодом. Доска сообщает об откликах.
+
+Incoming payments appear in the conversation. Share a contact card as text, a file or a QR code. The board reports replies.
+
+[v0.5.0](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.0) · [7ed011b](https://github.com/DanilaGrinRus/GrinSight/commit/7ed011b8984e1a44095df531137548fb71abca0e) · [v0.4.9C → v0.5.0 · 14 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.4.9C...v0.5.0) · [Подробности / Notes](Documents/archive/RELEASE-0.5.0.md)

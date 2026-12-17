@@ -1,60 +1,67 @@
-# GrinSight — "Revelio for your coins" 🐻
+# First steps with GrinSight 0.5.4
 
-This text describes version 0.5.2.
+[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
 
-## What is it?
+## Where to start
 
-GrinSight is a light wallet for Grin. It does not run a full node and does not ask a server for your balance. It takes headers, state and blocks from Grin nodes, verifies them on your device and shows a balance only on a tip it has verified itself and public nodes of different operators have confirmed. Grin's consensus is not changed.
+**Already using the wallet on this device?** Keep the app data and install the update over the existing version. For Windows portable, keep the `data` folder next to the program. Starting the program in an empty folder may look like a first launch.
 
-## How does it work?
+| Your situation | What to do |
+| --- | --- |
+| This is your first Grin wallet | Create a wallet. Choose a password and record all 24 words in order offline, away from the device. |
+| You have the words for an existing wallet | Restore from your words. Check the network. Use Mainnet for real coins. Testnet is a separate network for testing. |
+| You only remember the password | The password opens a local profile. Keep your app data and check which profile is selected before reinstalling anything. |
 
-Separate programs start when you open the wallet, each with its own job:
+**Keep recovery words private.** Contact verification uses six different words. To receive a payment, share your address or use a delivery method below.
 
-- **the window** — what you see; it holds no keys;
-- **the wallet process** — keeps the keys, signs, keeps a journal encrypted with your password; GlauxMail goes through it too;
-- **the chain process** — checks where the chain starts, every header up to the tip, the state your coins depend on and every new block; asks public nodes for the tip and the time, and sends transactions;
-- **the mailbox** — delivers payments and messages between contacts over Nostr through Tor;
-- **the address process** — announces your `grin1…` address on Tor while the wallet is open and carries payments to and from it. It decides nothing: the wallet process does;
-- **the board** and **the exchange** — start only if you turned those modules on (they are off by default).
+## Connect to the network
 
-### Where the chain check starts
+Open the diagram in the **Connection Centre**. Look at sync, address payments and Nostr separately. Each can use a different route.
 
-A new Mainnet wallet starts at height 4,134,220. A ZeroRisk receipt ships with the program: a zero-knowledge proof (RISC Zero) of the whole header history from the first block to that height. The wallet checks the receipt itself, on the device, and does not accept the point without it. After that every header up to the tip is checked for its proof of work and the difficulty rule, and the starting point (the "anchor") moves forward with verified headers and survives restarts.
+- **Direct.** The peer or relay sees your IP address.
+- **Tor.** The selected service uses Tor. If it cannot connect, open Tor bridges and check your connection method.
+- **Nostr.** Relays carry messages between contacts. Relay availability and chain readiness are checked separately.
 
-The receipt does not say that the chain is the best or the freshest one now: that comes from the headers between the point and the tip and from the public nodes' answers.
+Wait for **Verified**. On the first run the wallet downloads and checks network data. Your words and the bundled proof do not contain your current balance.
 
-The earlier method, a sampled proof of history by accumulated work (GSHP1), left the program in 0.5.2. The mathematics of the check and its trust boundaries: [MATHEMATICS_EN.md](MATHEMATICS_EN.md).
+<a id="recovery"></a>
+## I restored my wallet and see zero
 
-### State and blocks
+1. Check your profile name or number and the network. One phone can hold several wallets.
+2. In sync details, check whether the wallet has reached the selected tip and finished scanning for old coins. If the scan is still running, keep the wallet open and online.
+3. If needed, select **Find coins**. An older unspent output can still be found even if it predates the bundled checkpoint.
+4. Open **Outputs** and **All payments**. Some funds may be awaiting confirmations, maturing or reserved for a payment.
 
-The wallet collects the state of the coins in pieces (PIBD) at the nodes' archive point and checks it against the header; it checks every block after it itself. The search for old money goes over the same verified pieces and skips the stretches where your outputs cannot be. While the blocks catch up with the tip a computer keeps up to twelve peers, a phone eight.
+If the amount still looks wrong, keep your profile. Note the version, network, block height and scan status. Remove personal details, wallet addresses and IP addresses before sharing a screenshot or log. Keep your wallet files private.
 
-The main screen shows where this path is now: the check scale above the balance, Sync details in My details, and Problems with the session's error log.
+<a id="payments"></a>
+## Receive or send GRIN
 
-## Your keys
+| Method | Recipient | Sender |
+| --- | --- | --- |
+| Grin address | Open **Receive** and share the `grin1…` address or QR code. For automatic receipt, keep your wallet open and check Tor. | Open **Send**, paste the address and verify it with the recipient. |
+| Contact | Exchange cards. To verify a contact, save both the Nostr key and Grin address. | Compare the six verification words through another channel, such as a call. If they differ, pause and check the details. |
+| Manual | Open **Receive**, read the Slatepack text and return the response to the sender. | Share the payment text, get the response and finish **the same payment**. This also works if the recipient comes online later. |
 
-The 24 words are created on your device and shown once. They restore the wallet anywhere; without them and without the password the money is lost. The wallet file is encrypted with your password. One device can hold several wallets, each with its own password and its own 24 words.
+Before signing, check the amount the recipient gets and the total leaving your wallet. For example, with a hypothetical 0.02 GRIN fee deducted from 1 GRIN, the recipient gets 0.98 GRIN. If the fee is on top of 1 GRIN, you spend 1.02 GRIN. Check the actual fee in the wallet.
 
-The message key (Nostr) and the contact book do not come back from the 24 words: save them in Recovery — the key under a password, the contact book as a file (with or without the conversations, with or without a file password).
+## My connection dropped during payment
 
-If the wallet file is replaced by an older copy of itself, the wallet notices and does not sign payments prepared before that copy was taken.
+Open **All payments** and select the payment. A delivered message alone cannot tell you if the payment reached a block.
 
-## How to use it
+| What you see | What to do |
+| --- | --- |
+| Waiting for a reply | Check the delivery channel and continue the existing payment. A manual payment needs the recipient’s response. |
+| Signed, no block yet | Let sync finish and check the payment again. Starting a new payment for the same amount could pay twice. |
+| Block and confirmations shown | The payment is in the selected chain. The funds may take more blocks to become available. |
 
-1. **Check the download** against `SHA256SUMS.txt` of the release. The list is signed with the author's Ed25519 key (`SHA256SUMS.txt.sig`); the APK has the same signature as earlier releases.
-2. **Create or restore a wallet**, set a password, write down the 24 words. On a computer the words go into numbered cells and a pasted list falls into place by itself; on a phone they are typed on the wallet's own keys.
-3. **Choose how to connect.** The wallet offers to find a connection: Tor directly, obfs4 bridges, Snowflake or WebTunnel. Your own bridges and working without Tor are in the Network window.
-4. **Wait for VERIFIED** above the balance. The first check takes longer; reopening is quick. Until then the mark says the wallet is catching up or searching.
-5. **Receive.** Your `grin1…` address from Receive (or its QR code): a payment over Tor arrives by itself. Unattended receive is on by default. A Slatepack text is pasted in the same place.
-6. **Send.** An amount or a share of it ("Send all", a percentage, 10 %, 25 %) and the recipient: a contact, a `grin1…` address or By hand (a Slatepack text). Before signing the wallet shows the amount, the fee and the recipient.
-7. **Contacts.** A contact is added by its card (`grinsight:contact?…`, as text, a file or a QR code). A payment to a contact is delivered by itself. After the automatic check of the details you confirm the identity yourself: compare the six check words. A conversation can be cleared on this device.
-8. **GlauxMail** — direct delivery without relays: a port on the router, IPv6, the local network or NAT punching. It is turned on in three steps; a direct channel can be offered from a conversation, and the wallet shows beforehand which address the contact will learn.
-9. **Coins.** Manage coins next to the balance: mark outputs "do not spend", pay with chosen ones, gather them into one. Find coins runs the search for old money again.
-10. **Invoices and cancelling.** An invoice is paid from Receive. A prepared payment that is not signed is cancelled from its row in All payments; any row opens a card with the kernel ID, the slate ID and the fee.
-11. **Classifieds board** (a module, off by default). Listings over Nostr, each signed by a new key, with proof of work. The address book lists people who chose to be found: a name and a few words, no keys and no addresses. We do not check listings or people.
-12. **OrkoSwap exchange** (a module, off by default). 2FA sign-in, an order book, limit orders. Add funds and Withdraw funds open a small window from the main screen; a request made while the exchange is busy goes at the first chance, and you confirm it. The exchange is reached over Tor; Direct connection without Tor is for the exchange only and only after you confirm it. During a deal the funds are held by the exchange: this is not an atomic swap.
+## What to keep separately
 
-## Where the wallet lives
+Recovery words let you search for unspent coins again. To restore messaging, back up your Nostr messaging key and export your address book with the conversations you need. Protect backups with a password. Before uninstalling, check that the copies are available on another device. Removing the app from a phone may erase local data.
+
+New wallets enable classifieds. Publishing requires your action. A name on a listing does not establish identity. GlauxMail supports direct delivery. Funds on the exchange are held by the exchange while you trade.
+
+## Where data lives
 
 | System | Place |
 |---|---|
@@ -64,8 +71,4 @@ If the wallet file is replaced by an older copy of itself, the wallet notices an
 | macOS | `~/Library/Application Support/GrinSight` |
 | Android | the app's own storage |
 
-The wallet finds the folders of earlier versions (`GrinSightLight`, `grinsight-light`) by itself. Removing or updating the program does not touch the wallet: install the new version over the old one.
-
-## Status
-
-Every release passes automated tests of the core, the chain process, delivery, the board and the exchange, window tests with a layout audit, and the wallet scenario in the built packages; what exactly was checked for 0.5.2 is in the [release notes](RELEASE-0.5.2.md), the dependencies in the [0.5.2 security check](RELEASE-0.5.2-SECURITY.md). There has been no independent human cryptographic audit. The packages carry no Microsoft or Apple certificate.
+[Release checks](RELEASE-0.5.4.md) · [All documents](README.md)

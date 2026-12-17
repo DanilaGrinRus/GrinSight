@@ -1,4 +1,22 @@
-# GrinSight 0.5.3A
+# GrinSight releases
+
+[0.5.4A candidate](RELEASE-0.5.4A.md#en) · [Compare source](../CHANGELOG.md) · [0.5.4 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+
+Each section below describes the named release. The candidate has a separate page.
+
+## GrinSight 0.5.4
+
+[Compare versions and commits](../CHANGELOG.md) · [Release checks](RELEASE-0.5.4.md) · [Guide](HOW_IT_WORKS_EN.md)
+
+The Connection Centre shows routes, peers and relays. Payment details show progress. On desktop, Ctrl+Shift+H hides personal data. New wallets enable classifieds and the owner decides whether to publish. Both home layouts and the receive screen have been updated.
+
+## GrinSight 0.5.3B
+
+[Full release notes](RELEASE-0.5.3B.md)
+
+Contact cards can invite someone to chat. Each card has its own request limit. You can choose routes for individual services. The release includes the changes from the 0.5.3T test builds.
+
+## GrinSight 0.5.3A
 
 Group conversations of your contacts (text only); a new wallet made in a small window over the open one; WebTunnel bridges fetched by themselves through a CDN; "Check all" or ticks for the ways to reach Tor; wallets brought back from the archive of a clean installation; the name on the contact card asked once; the message key carried in a sealed address book; Alt signs on Windows; the fixes of a review of the onion service, Tor and the store.
 
@@ -6,7 +24,7 @@ Group conversations of your contacts (text only); a new wallet made in a small w
 
 ---
 
-# GrinSight 0.5.3
+## GrinSight 0.5.3
 
 A first start before any wallet: the language, three short cards about Grin for a newcomer and one window of choices — Tor, bridges, a Nostr key, loading blocks; after the first unlock, the three ways to pay on the wallet itself. Wallets with names and a menu on the name in the header, deleting with the password, the first check step by step with a clock to VERIFIED, a board that waits for Tor and can ask the relays again, a clean installation in the Windows installer. The browser version left the code.
 
@@ -14,7 +32,7 @@ A first start before any wallet: the language, three short cards about Grin for 
 
 ---
 
-# GrinSight 0.5.2C
+## GrinSight 0.5.2C
 
 The first public release after 0.5.2A, with everything prepared as 0.5.2B. New outputs take the standard grin-wallet path `m/0/0/n`, so the same words show the same coins in both wallets; older outputs can be moved there in one transaction to yourself. The feed shows money spent by the same words in another program. A new first window opens once, after a wallet is created or restored.
 
@@ -22,7 +40,7 @@ The first public release after 0.5.2A, with everything prepared as 0.5.2B. New o
 
 ---
 
-# GrinSight 0.5.2B
+## GrinSight 0.5.2B · intermediate version included in 0.5.2C
 
 Two approaches in one program: the Instrument panel, stable and on by default, and the Feed, a compact, smart design in active testing. Requests for GRIN in the conversation, Notifications with a payment's steps, giving up an unsigned incoming payment. Keys never repeat after a restore or on a second device, and invoices issued during the search for earlier coins are checked again. Contacts on Nostr with #grinsight, renewal and a sealed copy of the contact book. The node names itself GrinSight over Tor.
 
@@ -30,7 +48,7 @@ Two approaches in one program: the Instrument panel, stable and on by default, a
 
 ---
 
-# GrinSight 0.5.2A
+## GrinSight 0.5.2A
 
 One main screen, the Instrument design in four tints with black and white by default: the conversation on the right, the exchange and the board in windows of their own, and an Incoming block that is always under the payments. Wallets of 12, 18 or 24 words; the wallet offers to publish your contact on the board after a message key; Ctrl+S, Ctrl+R and Esc. The chain and the keys are those of 0.5.2.
 
@@ -38,7 +56,7 @@ One main screen, the Instrument design in four tints with black and white by def
 
 ---
 
-# GrinSight 0.5.2
+## GrinSight 0.5.2
 
 Deposits and withdrawals on OrkoSwap from a small window of the main screen, with shares and "Deposit all"; the buttons no longer vanish, and a request made while the exchange is busy goes at the first chance. A tidier terminal with a list of deposits and withdrawals and a Direct connection for the exchange alone. An address book on the board; a direct GlauxMail channel from a conversation; contact books saved with their conversations. Twelve peers while the blocks catch up; the search for old money skips empty stretches; the sampled history proof (GSHP1) left the program.
 
@@ -46,7 +64,7 @@ Deposits and withdrawals on OrkoSwap from a small window of the main screen, wit
 
 ---
 
-# GrinSight 0.5.1G
+## GrinSight 0.5.1G
 
 A new Mainnet wallet starts at point 4,134,220. The whole header history to it is covered by a RISC Zero proof, which the wallet checks itself. Added: WebTunnel bridges, bridges on macOS (Apple silicon only), a card for every payment with its kernel ID, a separate "Board and exchange" window, entering the 24 words in cells, and Logs in Problems.
 
@@ -54,7 +72,7 @@ A new Mainnet wallet starts at point 4,134,220. The whole header history to it i
 
 ---
 
-# GrinSight 0.5.1
+## GrinSight 0.5.1
 
 Unattended receive is on by default, so payments arrive with the window closed on a phone. GlauxMail is a direct way without Tor: the wallet finds its own address - a router port, IPv6, the local network - and can punch through NAT after agreeing over Nostr. The chat and the exchange are tabs of one block on the main screen, with the modules in a window of their own. The send form has "Send all" and percentages; an unreadable piece of the archive and a sleeping computer no longer stop the sync.
 
@@ -62,7 +80,7 @@ Unattended receive is on by default, so payments arrive with the window closed o
 
 ---
 
-# GrinSight 0.5.0
+## GrinSight 0.5.0
 
 A payment a contact sent stands in the conversation with them. A contact card is passed as text, a file or a QR code without the website, and the message key can be carried to another wallet for the password. The board counts the replies not yet seen and, on Android, says when one came. Text on the computer is sharper. The last release for Intel Macs.
 
@@ -70,7 +88,7 @@ A payment a contact sent stands in the conversation with them. A contact card is
 
 ---
 
-# GrinSight 0.4.9C
+## GrinSight 0.4.9C
 
 The phone has a new layout with four sections at the bottom, and the 24 words are typed on the wallet's own keys, so the phone's keyboard never sees them. Several wallets live side by side, each with its own password. The exchange has an order book and limit orders, and is reached without Tor only with a permission of its own. An unfinished payment is cancelled from its own line, a new block is a calm state of the mark, and screenshots on the phone are allowed except on the pages of the password and of the words.
 
@@ -78,7 +96,7 @@ The phone has a new layout with four sections at the bottom, and the 24 words ar
 
 ---
 
-# GrinSight 0.4.9B
+## GrinSight 0.4.9B
 
 The chain state is collected anew about once a week, so the file of blocks and the start no longer grow without end. The main window opens at once with the last known balance and does not wait for the chain process to apply its kept blocks; sending still waits for the check. "Cancel the payment" asks first. There is a macOS package again.
 
@@ -86,7 +104,7 @@ The chain state is collected anew about once a week, so the file of blocks and t
 
 ---
 
-# GrinSight 0.4.9A
+## GrinSight 0.4.9A
 
 The chain syncs directly again while payments and messages stay on Tor, the connection check is patient with Snowflake, and sign-in no longer stalls. The Instrument theme in four colours, chat and board side by side in the main window, a lighter start, a two-tap payment to a contact, and Linux packages again.
 
@@ -94,7 +112,7 @@ The chain syncs directly again while payments and messages stay on Tor, the conn
 
 ---
 
-# GrinSight 0.4.9
+## GrinSight 0.4.9
 
 Windows and Android. A classifieds board over Nostr, an exchange module for OrkoSwap over Tor, and TRON and Solana receiving addresses, all off until enabled.
 
@@ -102,7 +120,7 @@ Windows and Android. A classifieds board over Nostr, an exchange module for Orko
 
 ---
 
-# GrinSight 0.4.8A
+## GrinSight 0.4.8A
 
 Nostr can be enabled without locking the wallet. Chats keep the draft if sending fails, and two wallets can compare their six check words from the conversation.
 
@@ -110,13 +128,13 @@ Nostr can be enabled without locking the wallet. Chats keep the draft if sending
 
 ---
 
-# GrinSight 0.4.8
+## GrinSight 0.4.8
 
 [Release notes](archive/RELEASE-0.4.8.md) · [Packages and signed manifest](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8)
 
 ---
 
-# GrinSight 0.4.7A
+## GrinSight 0.4.7A
 
 GrinSight checks Grin headers, unspent outputs and the selected chain tip on your device. It works with standard public nodes. Verification from genesis also produces a local checkpoint you can export with its proof.
 
