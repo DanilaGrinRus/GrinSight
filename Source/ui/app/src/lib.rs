@@ -61,6 +61,8 @@ mod card_tests;
 mod send_contact_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod marketplace_layout_tests;
+#[cfg(all(test, feature = "layout-audit"))]
+mod narrow_layout_tests;
 mod language;
 #[cfg(windows)]
 mod alt_codes;

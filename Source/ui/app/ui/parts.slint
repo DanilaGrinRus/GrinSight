@@ -105,6 +105,8 @@ export component Btn inherits Rectangle {
     // The legacy dotted layout retains its original focus treatment.
     private property <bool> hot: Theme.dots && root.interactive && (touch.has-hover || focus.has-focus);
     in property <length> inset: root.compact ? 10px : 12px;
+    in property <length> label-size: root.large ? 16px : root.compact ? 13px : 15px;
+    private property <bool> icon-only: !root.busy && root.leading-icon != "" && root.text == "" && root.detail == "";
     private property <length> icon-room: root.busy || root.leading-icon != "" ? 22px : 0px;
     private property <length> arrow-room: root.link-arrow ? 18px : 0px;
     private property <duration> held-since;
@@ -118,9 +120,10 @@ export component Btn inherits Rectangle {
 
     min-height: max(root.large ? 52px : root.compact ? 36px : 44px, caption.preferred-height + 8px);
     min-width: Device.phone || root.elide-label ? 0px : root.preferred-width;
-    preferred-width: max(idle-label.preferred-width + (root.leading-icon != "" ? 22px : 0px),
-        root.busy-text == "…" ? 0px : working-label.preferred-width + 22px,
-        detail-width.preferred-width) + root.inset * 2 + root.arrow-room;
+    preferred-width: root.icon-only ? max(root.large ? 52px : root.compact ? 36px : 44px, 18px + root.inset * 2)
+        : max(idle-label.preferred-width + (root.leading-icon != "" ? 22px : 0px),
+            root.busy-text == "…" ? 0px : working-label.preferred-width + 22px,
+            detail-width.preferred-width) + root.inset * 2 + root.arrow-room;
     private property <bool> depressed: root.raised && root.interactive && touch.pressed && !root.holding;
     private property <length> travel: root.depressed ? 1px : 0px;
     private property <bool> bright: root.kind == BtnKind.primary && !root.hot;
@@ -173,7 +176,7 @@ export component Btn inherits Rectangle {
             text: root.busy ? root.busy-text : root.text;
             font-family: root.font-family;
             color: root.foreground;
-            font-size: root.large ? 16px : root.compact ? 13px : 15px;
+            font-size: root.label-size;
             font-weight: root.kind == BtnKind.primary || root.large ? 700 : 600;
             min-width: 0px;
             // Compact network controls may grow vertically in longer translations.
@@ -190,7 +193,8 @@ export component Btn inherits Rectangle {
         }
     }
     if root.busy || root.leading-icon != "": Icon {
-        x: max(root.inset, caption.x + (caption.width - label.preferred-width) / 2 - self.width - 6px);
+        x: root.icon-only ? (parent.width - self.width) / 2
+            : max(root.inset, caption.x + (caption.width - label.preferred-width) / 2 - self.width - 6px);
         y: (parent.height - self.height) / 2 + root.travel;
         sign: root.busy ? Icons.spinner : root.leading-icon;
         tint: root.foreground;

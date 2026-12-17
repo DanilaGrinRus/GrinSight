@@ -448,18 +448,26 @@ export component RequisitesCard inherits Card {
             }
         }
         // Прибор: the connection the delivery depends on, in words, with its two actions named
-        if !root.public-only && Theme.instrument: HorizontalLayout {
-            spacing: 6px;
+        if !root.public-only && Theme.instrument: GridLayout {
+            spacing: root.narrow ? 8px : 6px;
             VerticalLayout {
+                row: 0;
+                col: 0;
+                colspan: root.narrow ? 2 : 1;
                 horizontal-stretch: 1;
+                min-width: 0px;
                 alignment: center;
                 Text { text: @tr("Connection"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
-                if !root.collapsed && (root.narrow || !Theme.instrument): requisites-lamps := Muted { text: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr; font-size: 13px; wrap: word-wrap; }
+                if !root.collapsed && (root.narrow || !Theme.instrument): requisites-lamps := Muted { text: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr; font-size: 13px; wrap: word-wrap; min-width: 0px; }
             }
             VerticalLayout {
+                row: root.narrow ? 1 : 0;
+                col: root.narrow ? 0 : 1;
+                horizontal-stretch: root.narrow ? 1 : 0;
                 alignment: center;
                 requisites-check := Btn {
                     size: S;
+                    wrap-label: true;
                     text: @tr("Check");
                     accessible-label: @tr("Check the connection");
                     enabled: ConnectionCheck.available;
@@ -467,9 +475,13 @@ export component RequisitesCard inherits Card {
                 }
             }
             VerticalLayout {
+                row: root.narrow ? 1 : 0;
+                col: root.narrow ? 1 : 2;
+                horizontal-stretch: root.narrow ? 1 : 0;
                 alignment: center;
                 requisites-network := Btn {
                     size: S;
+                    wrap-label: true;
                     text: @tr("Settings");
                     accessible-label: @tr("Network: Tor and Nostr");
                     clicked => { root.network-settings(); }
@@ -2231,7 +2243,7 @@ export component OpsCard inherits Card {
                             if op.show: preview-slatepack := IconBtn { sign: Icons.copy; says: @tr("Show the Slatepack text"); clicked => { root.show(i); } }
                             Text { text: op.amount; font-size: 14px; font-weight: 700; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; vertical-alignment: center; }
                         }
-                        Text { text: op.sub; color: op.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; accessible-role: text; accessible-label: op.sub; }
+                        Text { text: op.sub; color: op.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; min-width: 0px; accessible-role: text; accessible-label: op.sub; }
                     }
                 }
                 if op.cancel && !root.carded[i]: HorizontalLayout { padding-left: 38px; alignment: start; OpCancelLine { index: i; } }
