@@ -25,7 +25,6 @@ use grin_core::core::pmmr;
 use grin_core::core::{BlockHeader, OutputIdentifier, Segment, SegmentIdentifier, SegmentProof, TxKernel};
 use grin_core::ser::{self, PMMRIndexHashable, ProtocolVersion};
 use grin_util::secp::pedersen::RangeProof;
-use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// Bits in one chunk of the bitmap accumulator.
@@ -237,14 +236,14 @@ struct Within<'a> {
 /// which an earlier segment has already brought: the hash the node's check
 /// reads from this one - the lowest hash sent on the way from the segment's
 /// root up, through subtrees that hold no unspent output.
-fn covering_hash(hash_pos: &[u64], within: Within<'_>) -> Option<usize> {
+fn covering_hash<T>(segment: &Segment<T>, within: Within<'_>) -> Option<usize> {
     let Within { bitmap, segment_last, mmr_size } = within;
     let above = pmmr::family_branch(segment_last, mmr_size).into_iter().map(|(parent, _)| parent);
     for pos in std::iter::once(segment_last).chain(above) {
         if !subtree_spent(bitmap, pos, mmr_size) {
             return None;
         }
-        if let Ok(index) = hash_pos.binary_search(&pos) {
+        if let Some(index) = segment.hash_iter().position(|(p, _)| p == pos) {
             return Some(index);
         }
     }
@@ -313,32 +312,21 @@ fn pick<X>(all: Vec<X>, which: &[usize]) -> Vec<X> {
 /// there.
 fn feed<T: PMMRIndexHashable>(
     builder: &mut Builder,
-    hash_pos: &[u64],
-    hashes: &[Hash],
-    leaf_pos: &[u64],
-    leaves: &[T],
+    segment: &Segment<T>,
     within: Within<'_>,
 ) -> Result<Taken, MmrError> {
     let Within { bitmap, segment_last, mmr_size } = within;
-    let ascending = |positions: &[u64]| positions.is_sorted_by(|a, b| a < b);
-    if hash_pos.len() != hashes.len() || leaf_pos.len() != leaves.len() || !ascending(hash_pos) || !ascending(leaf_pos) {
+    // Grin exposes zipped iterators. Both callers also check the lengths
+    // on extraction, before publishing any change to the builder.
+    if !segment.hash_iter().is_sorted_by(|a, b| a.0 < b.0)
+        || !segment.leaf_iter().is_sorted_by(|a, b| a.0 < b.0)
+    {
         return Err(MmrError::Order);
     }
-    let mut by_pos: BTreeMap<u64, (usize, &T)> = BTreeMap::new();
-    for (index, (pos, leaf)) in leaf_pos.iter().zip(leaves).enumerate() {
-        // an entry at a place where no leaf can be is one more piece the
-        // check does not read
-        if pmmr::bintree_postorder_height(*pos) == 0 {
-            by_pos.insert(*pos, (index, leaf));
-        }
-    }
-    // the hashes by the first position of their subtree
-    let mut by_start: BTreeMap<u64, Vec<(u64, usize, Hash)>> = BTreeMap::new();
-    for (index, (pos, hash)) in hash_pos.iter().zip(hashes).enumerate() {
-        if pmmr::bintree_postorder_height(*pos) != 0 {
-            by_start.entry(pmmr::bintree_leftmost(*pos)).or_default().push((*pos, index, *hash));
-        }
-    }
+    // The builder always moves past the chosen position. No later leaf or
+    // subtree can need an earlier entry, including on an unpruned node.
+    let mut leaves = segment.leaf_iter().enumerate();
+    let mut hashes = segment.hash_iter().enumerate();
     let mut taken = Taken {
         hashes: Vec::new(),
         leaves: Vec::new(),
@@ -349,7 +337,7 @@ fn feed<T: PMMRIndexHashable>(
         // same hash, of the subtree around them, for every segment in it.
         // There is nothing to add - but the check read that hash from this
         // segment too, and whoever keeps the segment must keep it.
-        taken.hashes.push(covering_hash(hash_pos, within).ok_or(MmrError::Order)?);
+        taken.hashes.push(covering_hash(segment, within).ok_or(MmrError::Order)?);
         return Ok(taken);
     }
     loop {
@@ -358,19 +346,22 @@ fn feed<T: PMMRIndexHashable>(
             return Ok(taken);
         }
         if leaf_needed(bitmap, at, mmr_size) {
-            let (index, leaf) = by_pos.get(&at).ok_or(MmrError::Order)?;
-            builder.push_leaf(*leaf)?;
-            taken.leaves.push(*index);
+            let (index, (_, leaf)) = leaves.find(|(_, (pos, _))| *pos == at).ok_or(MmrError::Order)?;
+            builder.push_leaf(leaf)?;
+            taken.leaves.push(index);
             continue;
         }
         let largest = largest_spent_from(bitmap, at, mmr_size).ok_or(MmrError::Order)?;
         let lowest = largest.min(segment_last);
-        let (pos, index, hash) = by_start
-            .get(&at)
-            .and_then(|sent| sent.iter().filter(|(pos, _, _)| *pos >= lowest && *pos <= largest).min_by_key(|(pos, _, _)| *pos))
+        let (index, (pos, hash)) = hashes
+            .find(|(_, (pos, _))| {
+                (lowest..=largest).contains(pos)
+                    && pmmr::bintree_postorder_height(*pos) != 0
+                    && pmmr::bintree_leftmost(*pos) == at
+            })
             .ok_or(MmrError::Order)?;
-        builder.push_subtree(*pos, *hash)?;
-        taken.hashes.push(*index);
+        builder.push_subtree(pos, hash)?;
+        taken.hashes.push(index);
     }
 }
 
@@ -404,9 +395,12 @@ fn tail<T: PMMRIndexHashable>(segment: Segment<T>, mmr_size: u64, bitmap: Option
     // for a shorter one, the last node of the range
     let (first, last) = segment.segment_pos_range(mmr_size);
     let proof = proof_hashes(&segment).ok_or(Refused::Unreadable)?;
-    let (_, hash_pos, hashes, leaf_pos, leaves, whole_proof) = segment.parts();
     let mut local = Builder::starting_at(first);
-    let taken = feed(&mut local, &hash_pos, &hashes, &leaf_pos, &leaves, Within { bitmap, segment_last: last, mmr_size }).map_err(|_| Refused::Unreadable)?;
+    let taken = feed(&mut local, &segment, Within { bitmap, segment_last: last, mmr_size }).map_err(|_| Refused::Unreadable)?;
+    let (_, hash_pos, hashes, leaf_pos, leaves, whole_proof) = segment.parts();
+    if hash_pos.len() != hashes.len() || leaf_pos.len() != leaves.len() {
+        return Err(Refused::Unreadable);
+    }
     let mut proof = proof.into_iter();
     let mut tail: Vec<(u64, Hash)> = local.peaks().to_vec();
     // a full segment is one node; its left siblings up to the peak of its
@@ -490,11 +484,15 @@ pub fn rangeproof_segment_holds(segment: &Segment<RangeProof>, header: &BlockHea
 /// header commits to the two roots together, so a wrong one fails here.
 pub fn output_segment_holds(segment: &Segment<OutputIdentifier>, header: &BlockHeader, bitmap: &Bitmap, bitmap_root: Hash) -> bool {
     segment_shape(segment, header.output_mmr_size)
-        && checked(|| {
-            segment
-                .validate_with(header.output_mmr_size, Some(bitmap), header.output_root, header.output_mmr_size, bitmap_root, false)
-                .is_ok()
-        })
+        && output_proof_holds(segment, header, bitmap, bitmap_root)
+}
+
+fn output_proof_holds(segment: &Segment<OutputIdentifier>, header: &BlockHeader, bitmap: &Bitmap, bitmap_root: Hash) -> bool {
+    checked(|| {
+        segment
+            .validate_with(header.output_mmr_size, Some(bitmap), header.output_root, header.output_mmr_size, bitmap_root, false)
+            .is_ok()
+    })
 }
 
 /// How many segments of the given height an MMR of `mmr_size` has.
@@ -690,13 +688,7 @@ impl Collector {
         if segment.id().height != self.output_height || segment.id().idx >= self.output_segments {
             return false;
         }
-        let header = &self.header;
-        let bitmap_root = self.accumulator.root();
-        segment_shape(segment, header.output_mmr_size) && checked(|| {
-            segment
-                .validate_with(header.output_mmr_size, Some(bitmap), header.output_root, header.output_mmr_size, bitmap_root, false)
-                .is_ok()
-        })
+        output_segment_holds(segment, &self.header, bitmap, self.accumulator.root())
     }
 
     /// Take the next segment of the output MMR.
@@ -705,21 +697,48 @@ impl Collector {
     }
 
     pub(crate) fn take_output(&mut self, segment: Segment<OutputIdentifier>) -> Result<Segment<OutputIdentifier>, Refused> {
+        self.collect_output(segment, false)
+    }
+
+    pub(crate) fn replay_output(&mut self, segment: Segment<OutputIdentifier>, parallel: bool) -> Result<(), Refused> {
+        self.collect_output(segment, parallel).map(|_| ())
+    }
+
+    fn collect_output(&mut self, segment: Segment<OutputIdentifier>, parallel: bool) -> Result<Segment<OutputIdentifier>, Refused> {
         if self.wanted() != Wanted::Output(segment.id()) {
             return Err(Refused::NotWanted);
         }
         let Some(bitmap) = &self.bitmap else {
             return Err(Refused::NotWanted);
         };
-        if !self.verifies_output(&segment) {
+        let header = &self.header;
+        let mmr_size = header.output_mmr_size;
+        if !segment_shape(&segment, mmr_size) {
             return Err(Refused::Invalid);
         }
-        let header = &self.header;
-        let (_, last) = segment.segment_pos_range(header.output_mmr_size);
-        let (id, hash_pos, hashes, leaf_pos, leaves, proof) = segment.parts();
-        // on a copy: a segment that cannot be read leaves nothing behind
+        let bitmap_root = self.accumulator.root();
+        let verify = || output_proof_holds(&segment, header, bitmap, bitmap_root);
+        let (_, last) = segment.segment_pos_range(mmr_size);
+        // No data from the speculative builder escapes before the independent
+        // proof is checked. Both computations borrow exactly the same segment.
         let mut outputs = self.outputs.clone();
-        let taken = feed(&mut outputs, &hash_pos, &hashes, &leaf_pos, &leaves, Within { bitmap: Some(bitmap), segment_last: last, mmr_size: header.output_mmr_size }).map_err(|_| Refused::Unreadable)?;
+        let mut build = || feed(&mut outputs, &segment, Within { bitmap: Some(bitmap), segment_last: last, mmr_size });
+        let taken = if parallel {
+            std::thread::scope(|scope| {
+                let worker = std::thread::Builder::new().name("output-proof".into()).spawn_scoped(scope, verify);
+                let Ok(worker) = worker else {
+                    return verify().then(&mut build);
+                };
+                let result = build();
+                worker.join().unwrap_or_else(|_| verify()).then_some(result)
+            })
+        } else {
+            verify().then(build)
+        }.ok_or(Refused::Invalid)?.map_err(|_| Refused::Unreadable)?;
+        let (id, hash_pos, hashes, leaf_pos, leaves, proof) = segment.parts();
+        if hash_pos.len() != hashes.len() || leaf_pos.len() != leaves.len() {
+            return Err(Refused::Unreadable);
+        }
         // a leaf is read if it or its sibling is unspent; the unspent ones
         // are those the bitmap names
         let found: Vec<(u64, OutputIdentifier)> = taken
@@ -821,4 +840,47 @@ impl Collector {
             kernels: self.kernels?,
         })
     }
+}
+
+#[cfg(all(test, feature = "testkit"))]
+#[test]
+fn replay_checks_every_segment_before_advancing() -> crate::checked::TestResult {
+    use crate::checked::Checked;
+    let source = crate::testkit::Source::mine(236);
+    let expected = source.collect();
+    let segmenter = source.chain.segmenter().checked()?;
+    for parallel in [false, true] {
+        let mut collector = Collector::new(source.archive());
+        let mut count = 0usize;
+        while collector.wanted() != Wanted::Nothing {
+            let Wanted::Output(id) = collector.wanted() else {
+                source.serve(&mut collector).checked()?;
+                continue;
+            };
+            let (segment, _) = segmenter.output_segment(id).checked()?;
+            let (sid, hp, hashes, lp, mut leaves, proof) = segment.clone().parts();
+            let old = collector.outputs.clone();
+            let before = collector.unspent.len();
+            // Change the actual data without changing any positions.
+            for leaf in &mut leaves {
+                let byte = leaf.commit.0.last_mut().checked()?;
+                *byte ^= 1;
+            }
+            let damaged = Segment::from_parts(sid, hp, hashes, lp, leaves, proof);
+            assert_eq!(collector.replay_output(damaged, parallel), Err(Refused::Invalid));
+            assert_eq!(collector.outputs, old);
+            assert_eq!(collector.unspent.len(), before);
+            assert_eq!(collector.wanted(), Wanted::Output(id));
+            collector.replay_output(segment, parallel).checked()?;
+            count = count.saturating_add(1);
+        }
+        assert!(count >= 2);
+        let got = collector.finish().checked()?;
+        assert_eq!(got.unspent, expected.unspent);
+        assert_eq!(got.bitmap.root(), expected.bitmap.root());
+        assert_eq!(got.outputs, expected.outputs);
+        assert_eq!(got.rangeproofs, expected.rangeproofs);
+        assert_eq!(got.kernels, expected.kernels);
+    }
+    Ok(())
 }

@@ -252,6 +252,9 @@ impl Store {
     /// Put the records through the collector, as far as they pass.
     fn replay(&mut self) -> io::Result<u64> {
         let mut kept = 0u64;
+        // Amortize starting a verifier over a large record. No read-ahead,
+        // second copy of the segment or overlap with block journal workers.
+        let parallel = std::thread::available_parallelism().is_ok_and(|n| n.get() > 1);
         loop {
             let mut head = [0u8; 5];
             if read_up_to(&mut self.file, &mut head)? != head.len() {
@@ -282,7 +285,7 @@ impl Store {
                     if s.id().height != self.collector.output_height() && !self.collector.set_output_height(s.id().height) {
                         return None;
                     }
-                    self.collector.add_output(s).ok()
+                    self.collector.replay_output(s, parallel && size >= 64 * 1024).ok()
                 }),
                 KIND_RANGEPROOF_TAIL => decode::<Segment<RangeProof>>(&body).and_then(|s| self.collector.add_rangeproof_tail(s).ok()),
                 KIND_KERNEL_TAIL => decode::<Segment<TxKernel>>(&body).and_then(|s| self.collector.add_kernel_tail(s).ok()),
