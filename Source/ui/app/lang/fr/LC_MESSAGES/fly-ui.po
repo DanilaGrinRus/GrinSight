@@ -1610,6 +1610,7 @@ msgstr "Le point de contrôle actuel est à {} blocs du sommet vérifié. En cr�
 msgid "The recipient gets"
 msgstr "Le destinataire reçoit"
 
+#. runtime
 msgid "The recipient's reply"
 msgstr "La réponse du destinataire"
 
@@ -4353,8 +4354,8 @@ msgid "sending · {}"
 msgstr "envoi · {}"
 
 #. runtime
-msgid "{} is replying"
-msgstr "{} répond"
+msgid "Waiting for a reply from {}"
+msgstr "En attente de la réponse de {}"
 
 #. runtime
 msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
@@ -8620,6 +8621,7 @@ msgstr "Historique des notifications"
 msgid "Synced in {}"
 msgstr "Synchronisé en {}"
 
+#. runtime
 msgid "Accepted by relay"
 msgstr "Acceptée par le relais"
 

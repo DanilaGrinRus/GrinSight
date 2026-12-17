@@ -1610,6 +1610,7 @@ msgstr "当前检查点比已验证的链尖早 {} 个区块。创建新检查�
 msgid "The recipient gets"
 msgstr "收款人收到："
 
+#. runtime
 msgid "The recipient's reply"
 msgstr "收款人的回复"
 
@@ -4353,8 +4354,8 @@ msgid "sending · {}"
 msgstr "发送 · {}"
 
 #. runtime
-msgid "{} is replying"
-msgstr "{} 正在回复"
+msgid "Waiting for a reply from {}"
+msgstr "正在等待 {} 回复"
 
 #. runtime
 msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
@@ -8620,6 +8621,7 @@ msgstr "通知记录"
 msgid "Synced in {}"
 msgstr "同步用时 {}"
 
+#. runtime
 msgid "Accepted by relay"
 msgstr "中继已接收"
 

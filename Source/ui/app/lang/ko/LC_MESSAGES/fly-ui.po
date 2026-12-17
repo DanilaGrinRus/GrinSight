@@ -1610,6 +1610,7 @@ msgstr "현재 체크포인트는 검증된 최신 블록보다 {}블록 이전�
 msgid "The recipient gets"
 msgstr "받는 사람이 받는 금액:"
 
+#. runtime
 msgid "The recipient's reply"
 msgstr "받는 사람의 답장"
 
@@ -4353,8 +4354,8 @@ msgid "sending · {}"
 msgstr "보내기 · {}"
 
 #. runtime
-msgid "{} is replying"
-msgstr "{} 응답 중"
+msgid "Waiting for a reply from {}"
+msgstr "{} 님의 답장 대기 중"
 
 #. runtime
 msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
@@ -8620,6 +8621,7 @@ msgstr "알림 기록"
 msgid "Synced in {}"
 msgstr "동기화 소요 시간 {}"
 
+#. runtime
 msgid "Accepted by relay"
 msgstr "릴레이 수신 완료"
 

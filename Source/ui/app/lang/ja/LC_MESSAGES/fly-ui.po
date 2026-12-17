@@ -1610,6 +1610,7 @@ msgstr "現在のチェックポイントは検証済みの先端より {} ブ�
 msgid "The recipient gets"
 msgstr "受取人の受取額："
 
+#. runtime
 msgid "The recipient's reply"
 msgstr "受取人の返信"
 
@@ -4353,7 +4354,7 @@ msgid "sending · {}"
 msgstr "送金 · {}"
 
 #. runtime
-msgid "{} is replying"
+msgid "Waiting for a reply from {}"
 msgstr "{} からの返信を待機中"
 
 #. runtime
@@ -8620,6 +8621,7 @@ msgstr "通知履歴"
 msgid "Synced in {}"
 msgstr "{} で同期完了"
 
+#. runtime
 msgid "Accepted by relay"
 msgstr "リレーが受信済み"
 

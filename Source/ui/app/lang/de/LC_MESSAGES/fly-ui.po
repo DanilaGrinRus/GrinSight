@@ -1610,6 +1610,7 @@ msgstr "Der aktuelle Checkpoint liegt {} Blöcke hinter der geprüften Kettenspi
 msgid "The recipient gets"
 msgstr "Der Empfänger bekommt"
 
+#. runtime
 msgid "The recipient's reply"
 msgstr "Die Antwort des Empfängers"
 
@@ -4353,8 +4354,8 @@ msgid "sending · {}"
 msgstr "Versand · {}"
 
 #. runtime
-msgid "{} is replying"
-msgstr "{} antwortet"
+msgid "Waiting for a reply from {}"
+msgstr "Warten auf Antwort von {}"
 
 #. runtime
 msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
@@ -8620,6 +8621,7 @@ msgstr "Benachrichtigungsverlauf"
 msgid "Synced in {}"
 msgstr "Synchronisiert in {}"
 
+#. runtime
 msgid "Accepted by relay"
 msgstr "Vom Relay angenommen"
 
