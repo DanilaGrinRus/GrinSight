@@ -452,12 +452,31 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
     assert!(place.absolute_position().x + place.size().width <= 440.);
     place.invoke_accessible_default_action();
     assert_eq!(m.invoke_canonical_location("Bangkok".into()), "bangkok");
+    // The fixed price, Bangkok and five pictures fill all 16 Nostr tags.
+    assert_eq!(m.invoke_hashtag_limit(true, true, false, 5), 0);
+    assert_eq!(in_scroll(&app, "Add", button, &paint)?.accessible_enabled(), Some(false));
+    assert_eq!(m.get_post_photos().row_count(), 5);
+    assert!(sent.borrow().is_empty());
+    // Simulate the user removing one photo. One hashtag now fits.
+    let five = m.get_post_photos();
+    m.set_post_photos(crate::model(five.iter().take(4).collect()));
+    paint();
+    assert_eq!(m.invoke_hashtag_limit(true, true, false, 4), 1);
     in_scroll(&app, "Add a hashtag", input, &paint)?.set_accessible_value("#Optics");
     paint();
     in_scroll(&app, "Add", button, &paint)?.invoke_accessible_default_action();
     paint();
     let tag = in_scroll(&app, "Remove #optics", button, &paint)?;
     assert!(tag.absolute_position().x + tag.size().width <= 440.);
+    // Adding the fifth picture back must retain the hashtag and prevent
+    // publishing until the owner chooses what to remove.
+    let four = m.get_post_photos();
+    m.set_post_photos(five);
+    paint();
+    assert_eq!(button(&app, "Preview")?.accessible_enabled(), Some(false));
+    in_scroll(&app, "Remove #optics", button, &paint)?;
+    m.set_post_photos(four);
+    paint();
     in_scroll(&app, "Reply notifications", button, &paint)?.invoke_accessible_default_action();
     button(&app, "Preview")?.invoke_accessible_default_action();
     paint();
