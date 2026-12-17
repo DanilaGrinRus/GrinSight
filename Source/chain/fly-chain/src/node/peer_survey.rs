@@ -30,6 +30,7 @@ const HISTORY: u64 = 4;
 const FALLBACK_HISTORY: u64 = 24;
 const RETRY: Duration = Duration::from_secs(30);
 const NO_ATTEMPT_RETRY: Duration = Duration::from_millis(250);
+const FIRST_LINK_GRACE: Duration = Duration::from_millis(1500);
 const MIN_GAP: Duration = Duration::from_secs(10);
 const FRESH: Duration = Duration::from_secs(90);
 // Leave enough time for a complete 40-second Tor round before expiry.
@@ -343,11 +344,19 @@ pub(super) struct Survey {
     counted: bool,
     round: Option<Round>,
     previous_until: Option<Instant>,
+    first_target: Option<Instant>,
     offset: usize,
     next: Option<Instant>,
 }
 
 impl Survey {
+    // Start with connections that sync is already opening. Never hold a
+    // request on a usable link or renew this allowance on a tip change.
+    fn prefer_existing_links(&mut self, now: Instant, attempted: usize) -> bool {
+        let first = *self.first_target.get_or_insert(now);
+        attempted == 0 && now.saturating_duration_since(first) < FIRST_LINK_GRACE
+    }
+
     fn matched_until(&self, now: Instant) -> Option<Instant> {
         let round = self.round.as_ref()?;
         if round.result.ahead > 0 || round.result.conflicts > 0 {
@@ -568,6 +577,9 @@ impl Node {
             result: Observations::default(),
         };
         self.reuse(&mut round, now);
+        if self.peer_survey.prefer_existing_links(now, round.attempted) {
+            return;
+        }
         round.launch(now, &self.route, &pool);
         if round.attempted == 0 {
             return;

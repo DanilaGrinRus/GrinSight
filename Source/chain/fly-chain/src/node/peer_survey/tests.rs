@@ -415,6 +415,16 @@ fn addresses_wait_for_a_free_worker_instead_of_being_dropped() -> Result<(), Box
 }
 
 #[test]
+fn first_link_grace_never_delays_reuse_or_restarts() {
+    let now = Instant::now();
+    let mut survey = Survey::default();
+    assert!(survey.prefer_existing_links(now, 0));
+    assert!(!survey.prefer_existing_links(now + NO_ATTEMPT_RETRY, 1));
+    assert!(!survey.prefer_existing_links(now + FIRST_LINK_GRACE, 0));
+    assert!(!survey.prefer_existing_links(now + MIN_GAP, 0));
+}
+
+#[test]
 fn empty_survey_retries_soon_but_a_real_attempt_keeps_the_network_gap() {
     let now = Instant::now();
     let mut survey = Survey::default();
