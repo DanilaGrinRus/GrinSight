@@ -1258,17 +1258,13 @@ fn run_generation(
     node.gpu_point.advance(&node.chain, clock_ms() / 1000);
     node.refresh_waypoint();
     node.publish();
-    // Resolve only the normal automatic seeds in the experiment. Keep offline
-    // inspection offline and defer P2P handshakes until we can service them.
-    #[cfg(feature = "lab-hybrid-discovery")]
-    {
-        let live = automatic && net == Net::Test && !stop.load(Ordering::Relaxed);
-        #[cfg(test)]
-        let live = live && inspect.is_none();
-        if live {
-            node.discover(Instant::now());
-            node.accept.race_first_tip = node.accept.api_enabled();
-        }
+    // Only resolve automatic seeds while checking the local archive.
+    // Handshakes wait for the event loop. Offline inspection never resolves.
+    let early_dns = automatic && matches!(net, Net::Main | Net::Test);
+    #[cfg(test)]
+    let early_dns = early_dns && inspect.is_none();
+    if early_dns && !stop.load(Ordering::Relaxed) {
+        node.discover(Instant::now());
     }
     let now = Instant::now();
     node.tend_state(now);
@@ -1280,7 +1276,14 @@ fn run_generation(
         inspect(&mut node);
         return None;
     }
-    node.discover(Instant::now());
+    if stop.load(Ordering::Relaxed) {
+        return None;
+    }
+    // Drain queued DNS answers before considering a retry, even when
+    // replay itself outlasted DNS_ROUND. Manual targets start here.
+    if !early_dns {
+        node.discover(Instant::now());
+    }
     node.connect_available(Instant::now());
     let mut last_round = now;
     let mut last_service = Instant::now();

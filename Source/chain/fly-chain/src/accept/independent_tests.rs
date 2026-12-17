@@ -79,6 +79,7 @@ fn exact_fresh_witness_and_time_are_both_required() -> std::io::Result<()> {
     assert!(a.tend(&f).is_none());
     assert_eq!(id, a.generation());
     for w in [
+        Witness::Preparing,
         Witness::Waiting,
         Witness::Conflict,
         Witness::Insufficient,
@@ -173,6 +174,9 @@ fn reserve_waits_for_failure_and_cannot_override_conflicting_time() -> std::io::
     );
     b.witness = Witness::Matched(TIP);
     b.tried_clock = true;
+    // Missing time alone must not contact a Grin API for a healthy peer quorum.
+    assert!(b.tend(&f).is_none() && b.selected().is_none());
+    b.witness = Witness::Insufficient;
     assert!(b.tend(&f).is_some());
     Ok(())
 }
@@ -220,53 +224,56 @@ fn clock_drift_invalidates_a_pending_write() -> std::io::Result<()> {
 }
 
 #[test]
-fn first_tip_race_requires_a_real_round_and_does_not_wait_for_api() -> std::io::Result<()> {
+fn slow_peers_keep_priority_until_the_stall_deadline() -> std::io::Result<()> {
     let dir = tempfile::tempdir()?;
     let h = history();
     let now = Instant::now();
     let f = facts(&h, now);
     let mut a = Accept::open(Setup::listed(fly_chain_headers::Net::Test, dir.path()), dir.path());
-    let slow = Witness::CheckingSince(now - Duration::from_secs(2));
-    a.witness = slow;
-    assert!(a.observe_clock(&samples(now), "nts", now, f.clock_ms));
-    assert!(a.tend(&f).is_none()); // default remains P2P first
-    a.race_first_tip = true;
-    for witness in [Witness::Waiting, Witness::CheckingSince(now - Duration::from_millis(1999)), Witness::Conflict] {
-        a.witness = witness;
-        assert!(a.tend(&f).is_none() && a.selected().is_none());
+    assert!(a.observe_clock(&samples(now), "https", now, f.clock_ms));
+    a.witness = Witness::Waiting;
+    for sec in [0, 2, 59] {
+        assert!(a.tend(&Facts { now: now + Duration::from_secs(sec), ..f }).is_none());
+        assert!(a.selected().is_none());
     }
-    a.witness = slow;
-    assert!(a.tend(&Facts { caught_up: false, ..f }).is_none());
-    assert!(a.tend(&f).is_some());
-    assert!(!a.race_first_tip && a.selected().is_none());
-    assert!(a.tend(&f).is_none());
-    a.witness = Witness::Matched(TIP);
-    assert!(a.tend(&f).is_none());
-    assert!(a.peer_selected && a.round.is_some());
-    assert_eq!(a.selected(), Some(TIP));
+    let timeout = Facts { now: now + Duration::from_secs(60), ..f };
+    assert!(a.tend(&timeout).is_some());
+    assert!(a.tend(&timeout).is_none());
+    assert!(a.selected().is_none());
     Ok(())
 }
 
 #[test]
-fn startup_race_respects_no_api_time_and_a_fast_peer_quorum() -> std::io::Result<()> {
+fn waiting_without_a_control_peer_does_not_start_the_timeout() -> std::io::Result<()> {
     let dir = tempfile::tempdir()?;
     let h = history();
     let now = Instant::now();
     let f = facts(&h, now);
-    for setup in [no_api(), Setup::listed(fly_chain_headers::Net::Test, dir.path())] {
-        let mut a = Accept::open(setup, dir.path());
-        a.race_first_tip = true;
-        a.witness = Witness::CheckingSince(now - Duration::from_secs(3));
-        assert!(a.tend(&f).is_none() && a.selected().is_none());
-        assert!(a.observe_clock(&samples(now), "https", now, f.clock_ms));
-        if !a.api_enabled() {
-            assert!(a.tend(&f).is_none() && a.selected().is_none());
-        }
-        a.witness = Witness::Matched(TIP);
-        assert!(a.tend(&f).is_none() && a.peer_selected && !a.race_first_tip);
-        a.witness = Witness::CheckingSince(now - Duration::from_secs(3));
-        assert!(a.tend(&f).is_none());
+    let mut a = Accept::open(Setup::listed(fly_chain_headers::Net::Test, dir.path()), dir.path());
+    a.witness = Witness::Waiting;
+    a.tried_clock = true;
+    assert!(a.tend(&Facts { caught_up: false, ..f }).is_none());
+    assert!(a.tend(&Facts { now: now + Duration::from_secs(90), ..f }).is_none());
+    assert!(a.selected().is_none());
+    Ok(())
+}
+
+#[test]
+fn local_replay_does_not_use_the_peer_timeout() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let h = history();
+    let now = Instant::now();
+    let f = facts(&h, now);
+    let mut a = Accept::open(Setup::listed(fly_chain_headers::Net::Test, dir.path()), dir.path());
+    a.witness = Witness::Preparing;
+    a.tried_clock = true;
+    for sec in [0, 60, 300] {
+        assert!(a.tend(&Facts { now: now + Duration::from_secs(sec), ..f }).is_none());
+        assert!(a.waiting_since.is_none() && a.selected().is_none());
     }
+    a.witness = Witness::Waiting;
+    assert!(a.tend(&Facts { now: now + Duration::from_secs(301), ..f }).is_none());
+    assert!(a.tend(&Facts { now: now + Duration::from_secs(361), ..f }).is_some());
     Ok(())
 }
 

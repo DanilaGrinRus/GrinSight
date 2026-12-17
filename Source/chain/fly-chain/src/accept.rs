@@ -347,8 +347,9 @@ enum Why {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Witness {
     Legacy,
+    /// Local replay or proof verification has not produced a survey target.
+    Preparing,
     Waiting,
-    CheckingSince(Instant),
     Matched(Said),
     Insufficient,
     Conflict,
@@ -368,10 +369,6 @@ pub struct Accept {
     setup: Setup,
     pub(crate) witness: Witness,
     pub(crate) tried_clock: bool,
-    /// Optional one-shot overlap with a slow first P2P round.
-    pub(crate) race_first_tip: bool,
-    #[cfg(feature = "lab-hybrid-discovery")]
-    pub(crate) early_api_started: bool,
     pub(crate) peer_selected: bool,
     pub(crate) independent_source: Option<&'static str>,
     clock_conflict: bool,
@@ -401,9 +398,6 @@ impl Accept {
             setup,
             witness: Witness::Legacy,
             tried_clock: false,
-            race_first_tip: false,
-            #[cfg(feature = "lab-hybrid-discovery")]
-            early_api_started: false,
             peer_selected: false,
             independent_source: None,
             clock_conflict: false,
@@ -647,7 +641,6 @@ impl Accept {
             }
         };
         if self.why.is_none() {
-            self.race_first_tip = false;
             if peer_ok {
                 self.waiting_since = None;
                 if previous != Some(tip.said) {
@@ -663,22 +656,19 @@ impl Accept {
             self.selected = Some(tip.said);
         }
 
-        // An experimental overlap changes scheduling only. The existing
-        // route, quorum, verified time and conflicting-claim gates still apply.
-        let slow_first = self.race_first_tip && matches!(self.witness,
-            Witness::CheckingSince(start) if facts.now.saturating_duration_since(start) >= Duration::from_secs(2));
+        // Give the peer survey the full deadline. Lack of independent time
+        // alone is never permission to contact Grin APIs.
         if self.witness != Witness::Legacy {
-            let waiting = matches!(self.witness, Witness::Waiting | Witness::CheckingSince(_));
-            let stalled = if facts.caught_up && waiting {
+            let stalled = if facts.caught_up && self.witness == Witness::Waiting {
                 let since = *self.waiting_since.get_or_insert(facts.now);
-                slow_first || facts.now.saturating_duration_since(since) >= Duration::from_secs(60)
+                facts.now.saturating_duration_since(since) >= Duration::from_secs(60)
             } else {
                 self.waiting_since = None;
                 false
             };
-            let fallback = (bounds.is_none() && self.tried_clock)
-                || (bounds.is_some() && (stalled || blocked || self.witness == Witness::Insufficient
-                    || (matched && fired)));
+            let need_reserve = stalled || blocked || self.witness == Witness::Insufficient
+                || (bounds.is_some() && matched && fired);
+            let fallback = need_reserve && (bounds.is_some() || self.tried_clock);
             if veto || !fallback || self.setup.sources.is_empty() || self.setup.asker.is_none() {
                 return None;
             }
@@ -697,11 +687,6 @@ impl Accept {
                 return None;
             }
         };
-        #[cfg(feature = "lab-hybrid-discovery")]
-        if slow_first && bounds.is_some() {
-            self.early_api_started = true;
-        }
-        self.race_first_tip = false;
         let generation = Generation::open(
             id,
             tip.said,
