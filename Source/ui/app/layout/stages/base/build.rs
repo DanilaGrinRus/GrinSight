@@ -3,6 +3,7 @@
 use i_slint_compiler::generator::rust_code_formatter::write_formatted;
 use proc_macro2::{Delimiter, Group, TokenStream, TokenTree};
 use quote::ToTokens;
+use std::collections::HashSet;
 use std::{env, error::Error, fs, path::Path, str::FromStr};
 use syn::{parse_quote, ImplItem, Item};
 
@@ -115,6 +116,7 @@ fn split(dir: &Path) -> Result<()> {
         return Err("missing global implementations".into());
     }
 
+    let mut seen = HashSet::new();
     let mut previous = "";
     let mut chunks = components;
     for (i, name) in ["base", "panels", "sheets"].into_iter().enumerate() {
@@ -131,10 +133,25 @@ fn split(dir: &Path) -> Result<()> {
             if !module.starts_with("     mod sc_") || !import.ends_with(" :: * ") {
                 return Err("unrecognized Slint component".into());
             }
-            let tokens = TokenStream::from_str(module)?;
+            let name = module
+                .trim_start()
+                .strip_prefix("mod ")
+                .and_then(|m| m.split_whitespace().next())
+                .ok_or("missing Slint component name")?;
+            if !seen.insert(name) || import.trim() != format!("use {name} :: *") {
+                return Err(format!("duplicate or mismatched Slint component {name}").into());
+            }
+            let tokens = expose(TokenStream::from_str(module)?);
+            let start = out.len();
             // Keep Slint's short lines. Very long source lines make rustc
             // repeatedly scan megabytes when computing panic locations.
-            write_formatted(&expose(tokens), &mut out)?;
+            write_formatted(&tokens, &mut out)?;
+            // Verify the formatted Rust one component at a time, without
+            // keeping another copy of the entire syntax tree in memory.
+            let rendered = std::str::from_utf8(&out[start..])?;
+            if TokenStream::from_str(rendered)?.to_string() != tokens.to_string() {
+                return Err(format!("Slint component changed while formatting {name}").into());
+            }
             out.extend_from_slice(b"\npub ");
             out.extend_from_slice(import.trim().as_bytes());
             out.extend_from_slice(b";\n");

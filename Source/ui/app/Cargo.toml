@@ -15,6 +15,7 @@ name = "fly-ui"
 path = "src/main.rs"
 
 [features]
+default = ["staged-layout"]
 layout-audit = ["fly-ui-layout/layout-audit"]
 staged-layout = ["fly-ui-layout/staged-layout"]
 
@@ -85,6 +86,21 @@ debug = "line-tables-only"
 # The test profile inherits these settings. Slint's layout-audit metadata
 # is independent of rustc's debug symbols.
 [profile.dev.package.fly-ui-layout]
+incremental = false
+debug = 0
+codegen-units = 256
+
+[profile.dev.package.fly-ui-base]
+incremental = false
+debug = 0
+codegen-units = 256
+
+[profile.dev.package.fly-ui-panels]
+incremental = false
+debug = 0
+codegen-units = 256
+
+[profile.dev.package.fly-ui-sheets]
 incremental = false
 debug = 0
 codegen-units = 256
