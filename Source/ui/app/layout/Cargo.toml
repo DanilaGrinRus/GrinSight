@@ -7,9 +7,11 @@ publish = false
 description = "Generated Slint components for GrinSight"
 
 [features]
-layout-audit = []
+layout-audit = ["fly-ui-sheets?/layout-audit"]
+staged-layout = ["dep:fly-ui-sheets"]
 
 [dependencies]
+fly-ui-sheets = { path = "stages/sheets", optional = true }
 # The application selects the renderer and the platform backend.
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2"] }
 

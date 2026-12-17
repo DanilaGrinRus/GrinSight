@@ -16,6 +16,7 @@ path = "src/main.rs"
 
 [features]
 layout-audit = ["fly-ui-layout/layout-audit"]
+staged-layout = ["fly-ui-layout/staged-layout"]
 
 [dev-dependencies]
 fly-update = { path = "../../update", features = ["testkit"] }

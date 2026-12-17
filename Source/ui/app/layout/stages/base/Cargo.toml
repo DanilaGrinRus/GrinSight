@@ -1,0 +1,24 @@
+[package]
+name = "fly-ui-base"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-only"
+links = "fly_ui_base"
+build = "build.rs"
+
+[lib]
+path = "../lib.rs"
+
+[features]
+layout-audit = []
+
+[dependencies]
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2"] }
+
+[build-dependencies]
+slint-build = "1.19"
+i-slint-compiler = { version = "=1.19.0", default-features = false, features = ["rust"] }
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }

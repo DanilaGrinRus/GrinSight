@@ -11,6 +11,7 @@
 # Local peer prototype: -LocalXT -PackageOnly [-WithX86_64]. Both APKs share
 # a one-use test certificate. A later XT build requires a fresh test install.
 # Add -M51Acceptance only to that local prototype to start with the M5.1 pair.
+# -StagedLayout compiles the UI in four ordered crates with one Cargo job.
 # -WorkRoot (or GRINSIGHT_ANDROID_WORK) is the folder with android-link-stub,
 # probe-debug.keystore, the Android targets and out; C:\DHW\ui-probe by default.
 param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX86_64, [switch]$UnsignedCandidate,
@@ -18,7 +19,10 @@ param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX8
       [string]$SkiaCacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE,
       [string]$OutputDirectory,
       [string]$WorkRoot = $(if ($env:GRINSIGHT_ANDROID_WORK) { $env:GRINSIGHT_ANDROID_WORK } else { 'C:\DHW\ui-probe' }),
-      [switch]$LocalXT, [switch]$M51Acceptance)
+      [switch]$LocalXT, [switch]$M51Acceptance, [switch]$StagedLayout)
+if ($StagedLayout -and ($NoBuild -or $CoreOnly)) {
+    throw 'StagedLayout requires a UI build. Omit -NoBuild and -CoreOnly.'
+}
 if ($M51Acceptance -and !$LocalXT) {
     throw 'M5.1 acceptance is limited to a separate -LocalXT -PackageOnly build.'
 }
@@ -121,8 +125,9 @@ $uiTarget = Join-Path $root 'target-android-ui'
 foreach ($t in $targets) {
     $marker = Join-Path $root ('android-ui-variant-' + $t.abi + '.txt')
     if ($LocalXT) { [IO.File]::WriteAllText($marker, 'XT') }
+    elseif ($StagedLayout) { [IO.File]::WriteAllText($marker, 'staged-layout') }
     if ($NoBuild -and !$CoreOnly -and (Test-Path -LiteralPath $marker) -and [IO.File]::ReadAllText($marker) -cne 'standard') {
-        throw "Rebuild the standard Android UI after XT for $($t.abi). Omit -NoBuild."
+        throw "Rebuild the standard Android UI for $($t.abi). Omit -NoBuild."
     }
 }
 $withExchange = $env:GRINSIGHT_WITH_EXCHANGE -eq '1'
@@ -168,13 +173,14 @@ if (-not $NoBuild) {
         $started = Get-Date
         $part = Join-Path $out "build-ui-$triple.log"
         Push-Location "$core\ui\app"
-        cmd /c "cargo build --release --locked --offline --lib --target $triple 2>&1" | Out-File -FilePath $part -Encoding utf8
+        $uiFlags = if ($StagedLayout) { '--jobs 1 --features staged-layout' } else { '' }
+        cmd /c "cargo build --release --locked --offline --lib --target $triple $uiFlags 2>&1" | Out-File -FilePath $part -Encoding utf8
         $code = $LASTEXITCODE
         Pop-Location
         Say "ui $triple build exit=$code seconds=$([int]((Get-Date) - $started).TotalSeconds)"
         if ($code -ne 0) { Select-String -Path $part -Pattern 'error' | Select-Object -First 15 | ForEach-Object { Say ("   " + $_.Line) }; exit 1 }
         $marker = Join-Path $root ('android-ui-variant-' + $t.abi + '.txt')
-        if (!$LocalXT -and (Test-Path -LiteralPath $marker)) { [IO.File]::WriteAllText($marker, 'standard') }
+        if (!$LocalXT -and !$StagedLayout -and (Test-Path -LiteralPath $marker)) { [IO.File]::WriteAllText($marker, 'standard') }
     }
 }
 
