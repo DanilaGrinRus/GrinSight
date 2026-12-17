@@ -296,6 +296,32 @@ mod tests {
         assert_eq!(blocks.live.header().height, 25);
         drop(blocks);
         assert_eq!(fs::read(&path)?, full.get(..start).ok_or("prefix")?);
+
+        // A record beyond the queue budget runs alone. Pad a real body so
+        // it fails decoding. All earlier jobs must commit, and opening
+        // must stop before requesting the next header.
+        let large = LANE_BYTES.saturating_add(1);
+        let body_start = start.checked_add(4).ok_or("body offset")?;
+        let mut padded = full.get(..start).ok_or("prefix")?.to_vec();
+        padded.extend_from_slice(&large.to_be_bytes());
+        padded.extend_from_slice(full.get(body_start..end).ok_or("body")?);
+        padded.resize(body_start.checked_add(usize::try_from(large)?).ok_or("size")?, 0);
+        padded.extend_from_slice(full.get(end..).ok_or("suffix")?);
+        fs::write(&path, &padded)?;
+        let (blocks, status) = Blocks::open_with_state(
+            &dir.0,
+            || Ok(source.collect()),
+            false,
+            |h| {
+                assert!(h <= 26, "read ahead past a large invalid record");
+                Ok(header(h))
+            },
+        )
+        .map_err(|err| format!("{err:?}"))?;
+        assert_eq!(status.kept, 5);
+        assert_eq!(blocks.live.header().height, 25);
+        drop(blocks);
+        assert_eq!(fs::read(&path)?, full.get(..start).ok_or("prefix")?);
         Ok(())
     }
 }
