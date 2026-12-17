@@ -275,6 +275,31 @@ mod tests {
             .ok_or_else(|| "no access list saved".to_owned())
     }
 
+    // icacls may append the SACL (e.g. a mandatory integrity label). Only
+    // the DACL grants file access. Match the entire single allow entry.
+    #[cfg(windows)]
+    fn owner_only(sddl: &str, sid: &str) -> bool {
+        let dacl = sddl.split_once("S:").map_or(sddl, |(access, _)| access);
+        dacl.split_once('(').is_some_and(|(flags, entry)| {
+            matches!(flags, "D:P" | "D:PAI" | "D:PAR" | "D:PARAI")
+                && entry == format!("A;;FA;;;{sid})")
+        })
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn integrity_label_is_separate_from_access_grants() {
+        let sid = "S-1-5-21-1-2-3-1001";
+        let only = format!("D:PAI(A;;FA;;;{sid})");
+        let label = "S:AI(ML;ID;NW;;;ME)";
+        assert!(owner_only(&only, sid));
+        assert!(owner_only(&format!("{only}{label}"), sid));
+        assert!(!owner_only(&format!("{only}(A;;FR;;;WD){label}"), sid));
+        assert!(!owner_only(&format!("D:P(A;;FR;;;{sid}){label}"), sid));
+        assert!(!owner_only(&format!("D:AI(A;;FA;;;{sid}){label}"), sid));
+        assert!(!owner_only(&only, "S-1-5-21-1-2-3-1002"));
+    }
+
     // The folder is open to every local user, as a shared folder would be. The
     // key file made there must be open to the current user alone.
     #[cfg(windows)]
@@ -306,11 +331,7 @@ mod tests {
             list.starts_with("D:P"),
             "inherits the folder access: {list}"
         );
-        assert_eq!(list.matches('(').count(), 1, "more than one entry: {list}");
-        assert!(
-            list.ends_with(&format!(";;;{})", current_user_sid()?)),
-            "not the current user: {list}"
-        );
+        assert!(owner_only(&list, &current_user_sid()?), "unexpected access list");
         let text = text.map_err(|error| error.to_string())?;
         assert_eq!(text.trim_end(), keys.secret_key().to_secret_hex());
         Ok(())
