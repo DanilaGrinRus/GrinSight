@@ -197,6 +197,26 @@ fn unconfirmed_direct_routes_never_reach_the_host() -> Result<(), Box<dyn std::e
         check.set_route_profile(profile);
         exercise(&|ok| check.invoke_resume_glaux(ok), "host.connection", "glaux_resume")?;
     }
+    crate::live::glaux::wire(&app);
+    app.set_sheet(16);
+    let mail = app.global::<Glaux>();
+    mail.set_known(true);
+    mail.set_configured_enabled(true);
+    mail.set_route("i2p".into());
+    let (reader, _replies) = io::pipe()?;
+    let (writes, sent) = mpsc::channel();
+    let host = fly_host_link::Client::start(Box::new(reader), Box::new(Requests(writes)), Box::new(|_| {}));
+    with(|f| f.client = Some(host.clone()));
+    for (enabled, route) in [(true, "i2p"), (false, "direct")] {
+        mail.invoke_configure(enabled, "".into(), "".into(), route.into());
+        assert_eq!(Arc::strong_count(&host), 2);
+    }
+    mail.invoke_configure(false, "".into(), "".into(), "i2p".into());
+    let request: Value = serde_json::from_slice(&sent.recv_timeout(Duration::from_secs(5))?)?;
+    assert_eq!(request["method"], "host.glaux.configure");
+    assert_eq!(request["params"]["enabled"], false);
+    assert_eq!(request["params"]["route"], "i2p");
+    with(|f| f.client = None);
     Ok(())
 }
 

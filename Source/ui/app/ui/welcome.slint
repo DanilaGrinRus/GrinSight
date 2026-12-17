@@ -279,7 +279,7 @@ export component WelcomeSheet inherits Rectangle {
                                 detail: ConnectionCheck.pending ? @tr("Offline") : root.through-tor ? @tr("Transaction broadcast and address payments use Tor.")
                                     : @tr("Tor is off: payments go to nodes directly, and they see the address of your device.");
                                 on: root.tor-on;
-                                toggled(v) => { if v { root.switch-tor(true); } else { root.ask-off = 1; } }
+                                toggled(v) => { if v || ConnectionCheck.managed { root.switch-tor(v); } else { root.ask-off = 1; } }
                             }
                             WelcomeSwitch {
                                 title: "Nostr";

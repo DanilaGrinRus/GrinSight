@@ -24,6 +24,12 @@ Open the diagram in the **Connection Centre**. Look at sync, address payments an
 
 Wait for **Verified**. On the first run the wallet downloads and checks network data. Your words and the bundled proof do not contain your current balance.
 
+### Connection controls in the test build
+
+Use **Settings → Connection** to control Tor, Nostr for chats and contact payments, GlauxMail reception, the board and the exchange separately where available. Switching Tor off connects the wallet directly. Receiving at a Grin address requires Tor. There is no separate switch to pause chain sync.
+
+The wallet remembers your first acknowledgement that direct connections expose your IP. Choose **Settings → Connection → Ask again before connecting directly** to restore the question. This leaves current connections unchanged. Other wallets and networks ask separately.
+
 <a id="recovery"></a>
 ## I restored my wallet and see zero
 
@@ -70,6 +76,12 @@ Photos go to a public Blossom server. Copies can remain even if you delete the l
 **If replies stop after you turn off Tor**, switch the board back to Tor. Over a direct connection the wallet only checks replies for listings where you have confirmed a direct post, change or reply. Allowing a photo download is a separate choice.
 
 Once you save photos or confirm a direct board action, older releases may be unable to open the board data. Return to 0.5.4A to read it. Keep your profile.
+
+### Restore hidden authors in the test build
+
+The crossed-out eye on a card hides all listings and public contact cards signed with the same author key. Saved contacts stay in your address book.
+
+Open **Hidden authors** on the board or in the address book. On a phone, tap the crossed-out eye at the top of the board. The list is available even when the board is off. Find the author by title or shortened key and select **Unhide**. Listings return to the feed if they are still available. Old bookmarks stay removed.
 
 ### OrkoSwap
 

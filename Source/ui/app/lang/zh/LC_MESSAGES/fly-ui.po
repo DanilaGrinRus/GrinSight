@@ -888,6 +888,42 @@ msgstr "新密码"
 msgid "New wallet"
 msgstr "新建钱包"
 
+msgid "Ask again before connecting directly"
+msgstr "直接连接前再次询问"
+
+msgid "Hide this author's listings and contact cards"
+msgstr "隐藏此作者的广告和名片"
+
+msgid "GlauxMail reception"
+msgstr "通过 GlauxMail 接收"
+
+msgid "No hidden authors"
+msgstr "没有已隐藏的作者"
+
+msgid "Hidden authors"
+msgstr "已隐藏的作者"
+
+msgid "Turning Tor off switches the wallet to a direct connection. Receiving by address requires Tor."
+msgstr "关闭 Tor 后钱包将直接连接。通过地址收款需要 Tor。"
+
+msgid "This wallet will remember your choice for direct connections. Nodes, relays and services can see your IP. Reset in Settings."
+msgstr "此钱包会记住您对直接连接的同意。节点、中继和服务可以看到您的 IP。可在设置中重置。"
+
+msgid "Reset the IP warning for this wallet. Current routes stay unchanged."
+msgstr "恢复此钱包的 IP 提醒。当前路由不变。"
+
+msgid "Hiding an author hides their listings and public contact cards. Your saved contacts are unchanged."
+msgstr "隐藏作者会隐藏其所有广告和公开名片。已保存的联系人不受影响。"
+
+msgid "Unhide"
+msgstr "恢复显示"
+
+msgid "Stop suggesting a return to Tor"
+msgstr "不再建议切回 Tor"
+
+msgid "The hidden list is full. Unhide an author to make room."
+msgstr "隐藏列表已满。请恢复显示一位作者以腾出空间。"
+
 msgid "Next"
 msgstr "下一步"
 

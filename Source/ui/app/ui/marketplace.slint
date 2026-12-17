@@ -5,6 +5,7 @@ import { Ask, Btn, BtnKind, Card, Icon, Choice, CountBadge, FilterChip, FilterCh
 import { Field, Sheet, TextBox } from "flows.slint";
 
 export struct Listing {
+    author: string,
     photos: string,
     photo-count: int,
     id: string,
@@ -287,6 +288,10 @@ export global Marketplace {
         root.people, root.others, root.tab == 3, root.board-sort);
     in-out property <[Listing]> personal;
     in-out property <[Listing]> bookmarks;
+    in-out property <bool> hidden-open;
+    in-out property <[Listing]> hidden-authors;
+    in-out property <int> hidden-offset;
+    in-out property <int> hidden-total;
     in-out property <[Listing]> dialogs;
     pure callback board-rows([Listing], string, string, string, bool, bool, bool, int) -> [Listing];
     // The listing opened from the compact My listings list.
@@ -458,19 +463,27 @@ export global Marketplace {
     out property <bool> board-direct-selected: ConnectionCheck.board-wants-direct || (!ConnectionCheck.board-forced-tor && root.board-direct-only);
     out property <bool> exchange-direct-selected: ConnectionCheck.exchange-wants-direct || (!ConnectionCheck.exchange-forced-tor && root.exchange-direct-only);
     public function set-board(on: bool) {
-        if on { ConnectionCheck.review(root.board-enable-direct ? RouteChange.enable-board-direct : RouteChange.enable-board); }
+        if on && root.board-enable-direct && ConnectionCheck.known-direct && !ConnectionCheck.busy && !ConnectionCheck.reviewing {
+            root.configure("board-enable-direct", true, ConnectionCheck.ip-acknowledged);
+        } else if on { ConnectionCheck.review(root.board-enable-direct ? RouteChange.enable-board-direct : RouteChange.enable-board); }
         else { root.configure("board", false, false); }
     }
     public function set-exchange(on: bool) {
-        if on { ConnectionCheck.review(root.exchange-enable-direct ? RouteChange.enable-exchange-direct : RouteChange.enable-exchange); }
+        if on && root.exchange-enable-direct && ConnectionCheck.known-direct && !ConnectionCheck.busy && !ConnectionCheck.reviewing {
+            root.configure("exchange-enable-direct", true, ConnectionCheck.ip-acknowledged);
+        } else if on { ConnectionCheck.review(root.exchange-enable-direct ? RouteChange.enable-exchange-direct : RouteChange.enable-exchange); }
         else { root.configure("exchange", false, false); }
     }
     public function allow-board(on: bool) {
-        if on { ConnectionCheck.review(RouteChange.allow-board); }
+        if on && ConnectionCheck.known-direct && !ConnectionCheck.busy && !ConnectionCheck.reviewing {
+            root.configure("direct", true, ConnectionCheck.ip-acknowledged);
+        } else if on { ConnectionCheck.review(RouteChange.allow-board); }
         else { root.configure("direct", false, false); }
     }
     public function allow-exchange(on: bool) {
-        if on { ConnectionCheck.review(RouteChange.allow-exchange); }
+        if on && ConnectionCheck.known-direct && !ConnectionCheck.busy && !ConnectionCheck.reviewing {
+            root.configure("exchange-direct", true, ConnectionCheck.ip-acknowledged);
+        } else if on { ConnectionCheck.review(RouteChange.allow-exchange); }
         else { root.configure("exchange-direct", false, false); }
     }
     callback reload-board();
@@ -591,11 +604,11 @@ export global Marketplace {
     }
 
     public function confirm-board(action: string, id: string) {
-        if root.board-route == "direct" {
+        if root.board-route == "direct" && !ConnectionCheck.known-direct {
             root.pending-action = action;
             root.pending-id = id;
         } else {
-            root.board-action(action, id, false);
+            root.board-action(action, id, root.board-route == "direct" && ConnectionCheck.known-direct);
         }
     }
 
@@ -606,13 +619,13 @@ export global Marketplace {
     }
 
     public function send-private(action: string, value: string) {
-        if root.board-route == "direct" {
+        if root.board-route == "direct" && !ConnectionCheck.known-direct {
             root.confirm-listing = root.thread-listing;
             root.confirm-thread = root.thread-id;
             root.pending-action = action;
             root.pending-id = value;
         } else {
-            root.thread-action(action, value, false);
+            root.thread-action(action, value, root.board-route == "direct" && ConnectionCheck.known-direct);
             root.glaux-confirm = false;
         }
     }
@@ -632,6 +645,7 @@ export global Marketplace {
         if code == "board_reply_length" { return @tr("Reply is too long. Shorten the text."); }
         if code == "board_listings_full" { return @tr("The active listings limit has been reached."); }
         if code == "board_favorites_full" { return @tr("The saved listings limit has been reached."); }
+        if code == "board_hidden_full" { return @tr("The hidden list is full. Unhide an author to make room."); }
         if code == "board_bookmarks_full" { return @tr("Remove a bookmark to save another listing."); }
         if code == "rejected" { return @tr("The exchange did not accept the order."); }
         if code == "order_precision" { return @tr("Check the price and the quantity: the exchange takes fewer digits."); }
@@ -694,10 +708,11 @@ component ModuleSwitch inherits HorizontalLayout {
 }
 
 export component ModuleSettings inherits VerticalLayout {
+    in property <bool> heading: true;
     spacing: 4px;
     min-width: 0px;
-    Rectangle { height: 1px; background: Theme.line; }
-    MarketHeading { text: @tr("Modules"); }
+    if root.heading: Rectangle { height: 1px; background: Theme.line; }
+    if root.heading: MarketHeading { text: @tr("Modules"); }
     if Marketplace.board-available: ModuleSwitch {
         title: @tr("Classifieds") + (!Marketplace.board-enabled && Marketplace.board-enable-direct ? " · Direct" : "");
         help: @tr("Listings and replies use their own keys. You decide when to share your contact details.");
@@ -1054,7 +1069,7 @@ component ListingCard inherits Rectangle {
             }
             IconBtn {
                 sign: Icons.eye-off;
-                says: @tr("Hide");
+                says: @tr("Hide this author's listings and contact cards");
                 enabled: !Marketplace.board-busy && !root.listing.own;
                 clicked => { Marketplace.board-action("hide", root.listing.id, false); }
             }
@@ -1321,6 +1336,11 @@ export component BoardPanel inherits Card {
                 sign: Icons.person; says: @tr("People");
                 clicked => { Marketplace.people = true; Marketplace.pick(1); }
             }
+            if root.stacked && Marketplace.board-available: IconBtn {
+                sign: Icons.eye-off; says: @tr("Hidden authors");
+                enabled: !Marketplace.board-requesting;
+                clicked => { Marketplace.board-action("hidden", "", false); }
+            }
             if !root.history && !root.saved: IconBtn {
                 sign: Icons.retry;
                 says: Marketplace.relays-asked ? @tr("Asking the relays…") : @tr("Ask the relays again");
@@ -1345,6 +1365,15 @@ export component BoardPanel inherits Card {
             }
         }
         if Marketplace.board-enabled: BoardTabs { compact: root.stacked; }
+        if Marketplace.board-available && (!Marketplace.board-enabled || !root.stacked): HorizontalLayout {
+            alignment: start;
+            Btn {
+                size: S; kind: BtnKind.text; leading-icon: Icons.eye-off;
+                text: @tr("Hidden authors");
+                enabled: !Marketplace.board-requesting;
+                clicked => { Marketplace.board-action("hidden", "", false); }
+            }
+        }
         if Marketplace.board-enabled && Marketplace.people: MarketHeading { text: @tr("People"); }
         if Marketplace.board-enabled && Marketplace.board-wait != "": MarketText {
             text: Marketplace.board-wait; color: Theme.muted; font-size: 12px;
@@ -1403,7 +1432,7 @@ export component BoardPanel inherits Card {
         }
         if Marketplace.board-enabled && Marketplace.board-route == "direct": GridLayout {
             spacing: 8px;
-            MarketText { row: 0; col: 0; text: @tr("Without Tor, the relay sees your device's address."); color: Theme.warn; horizontal-stretch: 1; vertical-alignment: center; }
+            MarketText { row: 0; col: 0; text: ConnectionCheck.known-direct ? @tr("Direct connection") : @tr("Without Tor, the relay sees your device's address."); color: ConnectionCheck.known-direct ? Theme.muted : Theme.warn; horizontal-stretch: 1; vertical-alignment: center; }
             Btn {
                 row: Device.phone ? 1 : 0; col: Device.phone ? 0 : 1;
                 text: !Marketplace.direct-allowed ? @tr("Allow direct classifieds")
@@ -1469,6 +1498,41 @@ export component BoardPanel inherits Card {
     }
 }
 
+export component HiddenAuthors inherits Sheet {
+    title: @tr("Hidden authors") + (Marketplace.hidden-total > 0 ? " · " + Marketplace.hidden-total : "");
+    close => { Marketplace.hidden-open = false; }
+    MarketText {
+        text: @tr("Hiding an author hides their listings and public contact cards. Your saved contacts are unchanged.");
+        color: Theme.muted;
+    }
+    if Marketplace.board-error != "": MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
+    if Marketplace.board-requesting: MarketText { text: @tr("Loading…"); }
+    if !Marketplace.board-requesting && Marketplace.board-error == "" && Marketplace.hidden-total == 0: MarketText {
+        text: @tr("No hidden authors");
+    }
+    if Marketplace.hidden-offset > 0 || Marketplace.hidden-offset + Marketplace.hidden-authors.length < Marketplace.hidden-total: HorizontalLayout {
+        spacing: 8px;
+        Btn { size: S; text: @tr("Back"); enabled: !Marketplace.board-requesting && Marketplace.hidden-offset > 0;
+            clicked => { Marketplace.board-action("hidden", "" + (Marketplace.hidden-offset - 1), false); }
+        }
+        MarketText { text: (Marketplace.hidden-offset + 1) + "–" + (Marketplace.hidden-offset + Marketplace.hidden-authors.length); vertical-alignment: center; }
+        Btn { size: S; text: @tr("Next"); enabled: !Marketplace.board-requesting && Marketplace.hidden-offset + Marketplace.hidden-authors.length < Marketplace.hidden-total;
+            clicked => { Marketplace.board-action("hidden", "" + (Marketplace.hidden-offset + Marketplace.hidden-authors.length), false); }
+        }
+    }
+    for author in Marketplace.hidden-authors: HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1; min-width: 0px;
+            MarketHeading { text: author.title; wrap: no-wrap; overflow: elide; }
+            if author.title != author.description: MarketText { text: author.description; font-size: 12px; color: Theme.muted; wrap: no-wrap; overflow: elide; }
+        }
+        Btn { text: @tr("Unhide"); size: S; enabled: !Marketplace.board-requesting;
+            clicked => { Marketplace.board-action("unhide", author.id, false); }
+        }
+    }
+}
+
 export component BoardPhotos inherits Sheet {
     private property <bool> setup: Marketplace.photo-panel == "settings";
     private property <string> domain;
@@ -1525,7 +1589,7 @@ export component BoardPhotos inherits Sheet {
                 }
             }
         }
-        if Marketplace.gallery-image.width == 0 && root.direct: MarketText {
+        if Marketplace.gallery-image.width == 0 && root.direct && !ConnectionCheck.known-direct: MarketText {
             text: @tr("Loading this photo directly reveals your IP to the server."); color: Theme.warn; font-size: 13px;
         }
         if Marketplace.gallery-image.width == 0 && !Marketplace.gallery-loading && Marketplace.photo-error != "blocked": Btn {
@@ -1665,7 +1729,7 @@ export component BoardCompose inherits Sheet {
         && Marketplace.char-count(root.listing-title) <= 120
         && root.description-count > 0 && root.description-count <= root.description-limit
         && (root.person || root.negotiable || Marketplace.valid-price(root.price)) && (root.place == "" || root.place-tag != "")
-        && root.tag-items.length <= root.tag-limit && root.tag-entry == "" && (!(root.review || root.person) || !root.direct || root.confirmed));
+        && root.tag-items.length <= root.tag-limit && root.tag-entry == "" && (!(root.review || root.person) || !root.direct || root.confirmed || ConnectionCheck.known-direct));
     footer-action => {
         if root.uploading { Marketplace.photo-action("stop", 0); return; }
         if !root.person && !root.review {
@@ -1676,7 +1740,8 @@ export component BoardCompose inherits Sheet {
             return;
         }
         Marketplace.publish(root.listing-title, root.description, root.category,
-            root.negotiable || root.person ? "" : root.price, root.place, root.tags, root.notifications, root.direct && root.confirmed);
+            root.negotiable || root.person ? "" : root.price, root.place, root.tags, root.notifications, root.direct && (root.confirmed || ConnectionCheck.known-direct));
+        if root.direct && root.confirmed { ConnectionCheck.remember-ip(true); }
         root.confirmed = false;
     }
     // 0.5.3B: the form opens before the board is connected; Publish waits, and says why
@@ -1847,7 +1912,7 @@ export component BoardCompose inherits Sheet {
             spacing: 6px;
             MarketText { text: @tr("Publish photos on") + " · " + Marketplace.photo-host; wrap: char-wrap; }
             MarketText { text: @tr("Photos become public when uploaded. Copies can remain even if the listing fails or is removed."); color: Theme.warn; font-size: 13px; }
-            if root.direct: MarketText { text: @tr("The photo server will see your IP address."); color: Theme.warn; font-size: 13px; }
+            if root.direct && !ConnectionCheck.known-direct: MarketText { text: @tr("The photo server will see your IP address."); color: Theme.warn; font-size: 13px; }
         }
     }
     if root.editing && (root.person || root.review) && !root.uploading: VerticalLayout {
@@ -1870,10 +1935,11 @@ export component BoardCompose inherits Sheet {
                     + (Marketplace.board-route == "tor" ? "\n\n" + @tr("Publishing via Tor hides your device address from the relay.") : "");
             }
         }
-        if root.direct: VerticalLayout {
+        if root.direct && !ConnectionCheck.known-direct: VerticalLayout {
             spacing: 6px;
             MarketText { text: @tr("Without Tor, the relay will see your device's address next to the listing and its replies."); color: Theme.warn; }
             Choice { text: @tr("Publish this listing directly"); chosen: root.confirmed; clicked => { root.confirmed = !root.confirmed; } }
+            MarketText { text: ConnectionCheck.ip-notice; color: Theme.muted; font-size: 12px; }
         }
     }
 }
@@ -1889,6 +1955,7 @@ export component BoardListingSheet inherits Sheet {
 // The acknowledgement belongs to this window and this route revision.
 export component RouteConfirmation inherits Sheet {
     private property <RouteChange> action: ConnectionCheck.request;
+    private property <bool> direct: root.action != RouteChange.enable-board && root.action != RouteChange.enable-exchange;
     private property <bool> enable-board: root.action == RouteChange.enable-board || root.action == RouteChange.enable-board-direct;
     private property <bool> enable-exchange: root.action == RouteChange.enable-exchange || root.action == RouteChange.enable-exchange-direct;
     private property <bool> board: root.enable-board || root.action == RouteChange.board-route || root.action == RouteChange.allow-board;
@@ -1925,13 +1992,14 @@ export component RouteConfirmation inherits Sheet {
         text: @tr("If enabled, GlauxMail may resume outside Tor. Your IP is visible to contacts you connect to directly or to the I2P routers you use.");
         color: Theme.warn;
     }
-    if !root.resume-glaux: MarketText {
+    if root.direct && !root.resume-glaux: MarketText {
         text: root.exchange ? "IP · " + @tr("Without Tor, OrkoSwap and your internet provider see your device's address.")
             : root.board ? "IP · " + @tr("Without Tor, the relay sees your device's address.")
             : root.action == RouteChange.nostr ? @tr("Connect Nostr directly? Relays will see your IP for chats and contact payments.")
             : @tr("Direct connections reveal your IP to the selected nodes or relays.");
         color: Theme.warn;
     }
+    if root.direct: MarketText { text: ConnectionCheck.ip-notice; color: Theme.muted; font-size: 13px; }
     HorizontalLayout {
         spacing: 8px;
         Btn { text: @tr("Cancel"); clicked => { ConnectionCheck.cancel-review(); } }
@@ -1946,16 +2014,13 @@ export component RouteConfirmation inherits Sheet {
         }
     }
     function answer(action: RouteChange, accepted: bool) {
-        if !accepted || !ConnectionCheck.review-current || action != ConnectionCheck.request { return; }
+        if !accepted || !ConnectionCheck.review-current || ConnectionCheck.busy || action != ConnectionCheck.request { return; }
+        if root.direct { ConnectionCheck.remember-ip(accepted); }
+        // Saving from a detached window can synchronise a newer revision.
+        if !ConnectionCheck.review-current || ConnectionCheck.busy || action != ConnectionCheck.request { return; }
         ConnectionCheck.cancel-review();
-        if action == RouteChange.custom { ConnectionCheck.set-route-profile(0, accepted); }
-        else if action == RouteChange.address { ConnectionCheck.set-route-profile(2, accepted); }
-        else if action == RouteChange.nostr { ConnectionCheck.set-nostr-direct(true, accepted); }
-        else if action == RouteChange.sync { ConnectionCheck.set-sync-over-tor(false, accepted); }
-        else if action == RouteChange.glaux-resume && ConnectionCheck.can-resume-glaux { ConnectionCheck.resume-glaux(accepted); }
-        else if action == RouteChange.board-route { ConnectionCheck.set-module-route(5, true, accepted); }
-        else if action == RouteChange.exchange-route { ConnectionCheck.set-module-route(2, true, accepted); }
-        else if action == RouteChange.allow-board { Marketplace.configure("direct", true, accepted); }
+        if ConnectionCheck.apply-route(action, accepted) { return; }
+        if action == RouteChange.allow-board { Marketplace.configure("direct", true, accepted); }
         else if action == RouteChange.allow-exchange { Marketplace.configure("exchange-direct", true, accepted); }
         else if action == RouteChange.enable-board-direct && Marketplace.board-enable-direct { Marketplace.configure("board-enable-direct", true, accepted); }
         else if action == RouteChange.enable-exchange-direct && Marketplace.exchange-enable-direct { Marketplace.configure("exchange-enable-direct", true, accepted); }
@@ -1966,6 +2031,7 @@ export component RouteConfirmation inherits Sheet {
 
 export component BoardActionConfirmation inherits Sheet {
     private property <bool> forgetting: Marketplace.pending-action == "forget";
+    if !root.forgetting: MarketText { text: ConnectionCheck.ip-notice; color: Theme.muted; font-size: 13px; }
     title: root.forgetting ? @tr("Delete saved listing?") : @tr("Publish through a direct connection?");
     close => { Marketplace.pending-action = ""; Marketplace.pending-id = ""; Marketplace.glaux-confirm = false; }
     MarketText {
@@ -1978,6 +2044,7 @@ export component BoardActionConfirmation inherits Sheet {
         kind: BtnKind.primary;
         enabled: (root.forgetting || (Marketplace.board-route == "direct" && Marketplace.direct-allowed)) && !Marketplace.board-busy;
         clicked => {
+            if !root.forgetting { ConnectionCheck.remember-ip(true); }
             if Marketplace.pending-action == "reply" || Marketplace.pending-action == "contact_card" || Marketplace.pending-action == "glaux_offer" {
                 Marketplace.confirm-private();
             } else {

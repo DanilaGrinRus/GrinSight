@@ -239,7 +239,7 @@ pub(super) fn attach(app: &App) {
             3 if card.bridges => app.invoke_sign_try_bridges(),
             4 if card.nostr_direct => {
                 if super::connection::managed() {
-                    super::connection::request_direct(&app);
+                    super::connection::review_wallet_route_from_payment(&app);
                 } else {
                     app.set_relay_draft_for_payment(true);
                     app.set_sheet(20);

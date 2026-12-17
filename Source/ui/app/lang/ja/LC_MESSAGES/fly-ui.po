@@ -888,6 +888,42 @@ msgstr "新しいパスワード"
 msgid "New wallet"
 msgstr "新規ウォレット"
 
+msgid "Ask again before connecting directly"
+msgstr "直接接続の前にもう一度確認する"
+
+msgid "Hide this author's listings and contact cards"
+msgstr "この投稿者の広告と連絡先カードを非表示にする"
+
+msgid "GlauxMail reception"
+msgstr "GlauxMail の受信"
+
+msgid "No hidden authors"
+msgstr "非表示の投稿者はいません"
+
+msgid "Hidden authors"
+msgstr "非表示の投稿者"
+
+msgid "Turning Tor off switches the wallet to a direct connection. Receiving by address requires Tor."
+msgstr "Tor をオフにすると直接接続に切り替わります。アドレスでの受け取りには Tor が必要です。"
+
+msgid "This wallet will remember your choice for direct connections. Nodes, relays and services can see your IP. Reset in Settings."
+msgstr "このウォレットは直接接続への同意を記憶します。ノード、リレー、サービスには IP が見えます。設定からリセットできます。"
+
+msgid "Reset the IP warning for this wallet. Current routes stay unchanged."
+msgstr "このウォレットの IP 警告を元に戻します。現在の経路は変わりません。"
+
+msgid "Hiding an author hides their listings and public contact cards. Your saved contacts are unchanged."
+msgstr "投稿者のすべての広告と公開連絡先カードを非表示にします。保存済みの連絡先は変わりません。"
+
+msgid "Unhide"
+msgstr "再表示"
+
+msgid "Stop suggesting a return to Tor"
+msgstr "Tor への切り替えを提案しない"
+
+msgid "The hidden list is full. Unhide an author to make room."
+msgstr "非表示リストがいっぱいです。投稿者を再表示して空きを作ってください。"
+
 msgid "Next"
 msgstr "次へ"
 

@@ -521,7 +521,7 @@ export component OnboardingWindow inherits Rectangle {
                         }
                         if Onboarding.mode == 3: Text { text: @tr("Transaction broadcast and address payments use Tor."); color: Theme.muted; font-size: 13px; wrap: word-wrap; }
                         if Onboarding.direct || Onboarding.mode == 3 || (Onboarding.mode == 2 && (!Onboarding.chain || !Onboarding.nostr-tor)): Text {
-                            text: @tr("Direct connections reveal your IP to the selected nodes or relays.");
+                            text: ConnectionCheck.ip-notice;
                             font-size: 13px; color: Theme.warn; wrap: word-wrap;
                         }
                         if !Onboarding.direct: HorizontalLayout {

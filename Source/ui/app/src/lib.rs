@@ -398,7 +398,7 @@ fn save_settings(path: &Path, text: &str) -> std::io::Result<()> {
 type UiPreferences = std::collections::BTreeMap<&'static str, String>;
 
 const UI_FIELDS: &[&str] = &[
-    "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
+    "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden", "ip-notice",
     "gather", "requisites", "problems", "tor_blocked", "inactive_relays", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
@@ -621,6 +621,9 @@ fn ui_preferences(app: &App) -> UiPreferences {
     ]);
     if confirmations() != 0 { values.insert("received", confirmations().to_string()); }
     if history_hidden() != 0 { values.insert("history-hidden", history_hidden().to_string()); }
+    if app.global::<ui::ConnectionCheck>().get_ip_acknowledged() {
+        values.insert("ip-notice", "accepted-v1".into());
+    }
     values.insert("gather", if gather() { "on" } else { "off" }.into());
     values.insert("problems", if settings.get_problems_collapsed() { "collapsed" } else { "expanded" }.into());
     values.insert("other-coins", if settings.get_other_coins_enabled() { "on" } else { "off" }.into());
@@ -1012,6 +1015,12 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     set_language(app, language.unwrap_or("en"));
     app.global::<Settings>().set_choose_language(language.is_none());
     profile_settings::clear(Some(app));
+    let weak = app.as_weak();
+    app.global::<ui::ConnectionCheck>().on_remember_ip(move |remember| {
+        if let Some(app) = weak.upgrade() {
+            profile_settings::remember_ip(&app, remember);
+        }
+    });
     let mut initial = profile_settings::shared(ui_preferences(app));
     if language.is_none() { initial.remove("lang"); }
     let saved = std::cell::RefCell::new(initial);

@@ -40,6 +40,7 @@ struct State {
     feed_invalidated: bool,
     people_pending: bool,
     people_again: bool,
+    people_invalidated: bool,
     feed_loaded_at: u64,
     thread_pending: bool,
     thread_ids: Vec<String>,
@@ -157,6 +158,7 @@ fn listing(value: &Value) -> Option<Listing> {
         .filter(|v| fly_paycore_board_pipe::valid_photos(v)).unwrap_or_default();
     Some(Listing {
         id: id.into(),
+        author: field(value, "author").into(),
         title: title.into(),
         photos: photos.iter().map(fly_paycore_board_pipe::Photo::url).collect::<Vec<_>>().join(" ").into(),
         photo_count: i32::try_from(photos.len()).unwrap_or_default(),
@@ -209,6 +211,8 @@ fn status_code(error: &CallError) -> &'static str {
         CallError::Rpc { name, .. } if name == "board_reply_length" => "board_reply_length",
         CallError::Rpc { name, .. } if name == "board_listings_full" => "board_listings_full",
         CallError::Rpc { name, .. } if name == "board_favorites_full" => "board_favorites_full",
+        CallError::Rpc { name, .. } if name == "board_hidden_full" => "board_hidden_full",
+        CallError::Rpc { name, .. } if name == "board_storage" => "board_storage",
         CallError::Rpc { name, .. } if name == "board_busy" || name == "exchange_busy" => "busy",
         CallError::Rpc { name, .. } if name == "exchange_needs_tor" || name == "board_offline" => {
             "unavailable"
@@ -492,13 +496,15 @@ pub(super) fn book_people(app: &App, ask: bool) {
             Ok(people)
         },
         |app, reply| {
-            let again = STATE.with_borrow_mut(|s| {
+            let (again, stale) = STATE.with_borrow_mut(|s| {
                 s.people_pending = false;
-                std::mem::take(&mut s.people_again)
+                (std::mem::take(&mut s.people_again), std::mem::take(&mut s.people_invalidated))
             });
             if app.global::<Marketplace>().get_board_enabled() {
-                if let Ok(people) = reply { super::address_book::set_people(app, people); }
-                if again { book_people(app, true); }
+                if !stale {
+                    if let Ok(people) = reply { super::address_book::set_people(app, people); }
+                }
+                if again || stale { book_people(app, again); }
             }
         },
     );
@@ -1000,6 +1006,10 @@ pub(super) fn clear(app: &App) {
     let m = app.global::<Marketplace>();
     photos::clear(&m);
     m.set_board_available(false);
+    m.set_hidden_open(false);
+    m.set_hidden_authors(model(Vec::new()));
+    m.set_hidden_offset(0);
+    m.set_hidden_total(0);
     m.set_board_enabled(false);
     m.set_own_contact("".into());
     m.set_reply_notice("".into());
@@ -1045,14 +1055,46 @@ pub(super) fn clear(app: &App) {
     show_exchange(app, &Value::Null);
 }
 
+fn show_hidden(m: &Marketplace<'_>, reply: &Value) {
+    let mut authors = rows(reply, "hidden", fly_paycore_board_pipe::PAGE_SIZE);
+    for author in &mut authors {
+        // listing() has already checked the 32-byte hex key.
+        let key = author.id.as_str();
+        author.description = format!("{}…{}", &key[..12], &key[56..]).into();
+        if author.title == author.id { author.title = author.description.clone(); }
+    }
+    m.set_hidden_authors(model(authors));
+    m.set_hidden_offset(count(reply, "offset"));
+    m.set_hidden_total(count(reply, "total"));
+}
+
+fn visibility_changed(app: &App, author: &str) {
+    let m = app.global::<Marketplace>();
+    STATE.with_borrow_mut(|s| {
+        s.feed_invalidated = s.feed_pending;
+        s.people_invalidated = s.people_pending;
+    });
+    if !author.is_empty() {
+        let feed = m.get_feed().iter().filter(|r| r.author != author).collect::<Vec<_>>();
+        m.set_feed_people(i32::try_from(feed.iter().filter(|r| r.category == "people").count()).unwrap_or_default());
+        m.set_feed(model(feed));
+        m.set_bookmarks(model(m.get_bookmarks().iter().filter(|r| r.author != author).collect()));
+        m.set_detail_id("".into());
+        super::address_book::hide_author(app, author);
+    }
+    load_feed(app);
+    if super::address_book::is_open() { book_people(app, false); }
+}
+
 fn board_call(app: &App, method: &'static str, params: Value, publication: bool) {
     let Some(c) = client() else { return };
     let m = app.global::<Marketplace>();
     let admission = field(&params, "id").to_owned();
     let previous_thread = m.get_thread_id();
     let cancel = method == "host.board.cancel";
+    let local = matches!(method, "host.board.hidden" | "host.board.hide" | "host.board.unhide");
     if m.get_board_requesting()
-        || (!cancel && (m.get_board_busy() || m.get_publish_state() == "working"))
+        || (!local && !cancel && (m.get_board_busy() || m.get_publish_state() == "working"))
     {
         return;
     }
@@ -1091,18 +1133,22 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
             m.set_board_requesting(false);
             match reply {
                 Ok(reply) => {
-                    if method == "host.board.bookmark" || method == "host.board.hide" {
+                    if method == "host.board.hidden" || method == "host.board.unhide" {
+                        show_hidden(&m, &reply);
+                        if method == "host.board.unhide" { visibility_changed(app, ""); }
+                        return;
+                    }
+                    if method == "host.board.hide" {
+                        visibility_changed(app, field(&reply, "author"));
+                        return;
+                    }
+                    if method == "host.board.bookmark" {
                         // A previous page may still contain the pre-write flag.
                         STATE.with_borrow_mut(|state| state.feed_invalidated = state.feed_pending);
-                        let updating = method == "host.board.bookmark";
                         let enabled = flag(&reply, "bookmarked");
                         let mut rows = m.get_feed().iter().collect::<Vec<_>>();
-                        if updating {
-                            for row in rows.iter_mut().filter(|r| r.id == admission) {
-                                row.bookmarked = enabled;
-                            }
-                        } else {
-                            rows.retain(|r| r.id != admission);
+                        for row in rows.iter_mut().filter(|r| r.id == admission) {
+                            row.bookmarked = enabled;
                         }
                         m.set_feed(model(rows));
                         if !enabled {
@@ -1230,6 +1276,17 @@ fn configure(app: &App, which: &str, enabled: bool, accepted: bool) {
 
 fn board_action(app: &App, action: &str, id: &str, confirmed: bool) {
     let m = app.global::<Marketplace>();
+    if action == "hidden" && !m.get_board_requesting() {
+        let offset = id.parse::<u32>().unwrap_or_default();
+        m.set_hidden_open(true);
+        board_call(app, "host.board.hidden", json!({"offset":offset}), false);
+        return;
+    }
+    if action == "unhide" && m.get_hidden_open() && stable_id(id)
+        && m.get_hidden_authors().iter().any(|a| a.id == id) {
+        board_call(app, "host.board.unhide", json!({"id":id,"offset":m.get_hidden_offset()}), false);
+        return;
+    }
     if !m.get_board_enabled() {
         return;
     }

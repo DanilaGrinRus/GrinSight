@@ -888,6 +888,42 @@ msgstr "Neues Passwort"
 msgid "New wallet"
 msgstr "Neue Wallet"
 
+msgid "Ask again before connecting directly"
+msgstr "Vor direkter Verbindung erneut fragen"
+
+msgid "Hide this author's listings and contact cards"
+msgstr "Anzeigen und Kontaktkarten dieses Autors ausblenden"
+
+msgid "GlauxMail reception"
+msgstr "Empfang über GlauxMail"
+
+msgid "No hidden authors"
+msgstr "Keine ausgeblendeten Autoren"
+
+msgid "Hidden authors"
+msgstr "Ausgeblendete Autoren"
+
+msgid "Turning Tor off switches the wallet to a direct connection. Receiving by address requires Tor."
+msgstr "Ohne Tor verbindet sich die Wallet direkt. Für den Empfang per Adresse ist Tor erforderlich."
+
+msgid "This wallet will remember your choice for direct connections. Nodes, relays and services can see your IP. Reset in Settings."
+msgstr "Diese Wallet merkt sich die Zustimmung zu direkten Verbindungen. Knoten, Relays und Dienste sehen Ihre IP. In den Einstellungen zurücksetzbar."
+
+msgid "Reset the IP warning for this wallet. Current routes stay unchanged."
+msgstr "IP-Warnung für diese Wallet zurücksetzen. Aktuelle Routen bleiben erhalten."
+
+msgid "Hiding an author hides their listings and public contact cards. Your saved contacts are unchanged."
+msgstr "Alle Anzeigen und öffentlichen Kontaktkarten des Autors werden ausgeblendet. Gespeicherte Kontakte bleiben erhalten."
+
+msgid "Unhide"
+msgstr "Einblenden"
+
+msgid "Stop suggesting a return to Tor"
+msgstr "Rückkehr zu Tor nicht mehr vorschlagen"
+
+msgid "The hidden list is full. Unhide an author to make room."
+msgstr "Die Liste ist voll. Blenden Sie einen Autor wieder ein, um Platz zu schaffen."
+
 msgid "Next"
 msgstr "Weiter"
 

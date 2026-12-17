@@ -72,6 +72,42 @@ msgstr "Готовлю…"
 msgid "Done"
 msgstr "Готово"
 
+msgid "Ask again before connecting directly"
+msgstr "Снова спрашивать перед прямым подключением"
+
+msgid "Hide this author's listings and contact cards"
+msgstr "Скрыть объявления и визитки автора"
+
+msgid "GlauxMail reception"
+msgstr "Приём через GlauxMail"
+
+msgid "No hidden authors"
+msgstr "Скрытых авторов нет"
+
+msgid "Hidden authors"
+msgstr "Скрытые авторы"
+
+msgid "Turning Tor off switches the wallet to a direct connection. Receiving by address requires Tor."
+msgstr "При отключении Tor кошелёк подключится напрямую. Для приёма по адресу нужен Tor."
+
+msgid "This wallet will remember your choice for direct connections. Nodes, relays and services can see your IP. Reset in Settings."
+msgstr "Кошелёк запомнит согласие на прямые подключения. Узлы, реле и сервисы увидят ваш IP. Вернуть вопрос можно в настройках."
+
+msgid "Reset the IP warning for this wallet. Current routes stay unchanged."
+msgstr "Вернуть вопрос о раскрытии IP для этого кошелька. Текущие маршруты сохранятся."
+
+msgid "Hiding an author hides their listings and public contact cards. Your saved contacts are unchanged."
+msgstr "Вы скрываете все объявления и публичные визитки автора. Сохранённые контакты остаются в адресной книге."
+
+msgid "Unhide"
+msgstr "Показать снова"
+
+msgid "Stop suggesting a return to Tor"
+msgstr "Не предлагать вернуться к Tor"
+
+msgid "The hidden list is full. Unhide an author to make room."
+msgstr "Список скрытых авторов заполнен. Верните одного автора, чтобы скрыть другого."
+
 msgid "Next"
 msgstr "Дальше"
 

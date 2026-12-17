@@ -314,6 +314,11 @@ export component SettingsSaveError inherits VerticalLayout {
 export enum SettingsCategory { appearance, security, network, payments, recovery, updates }
 
 export component SettingsSheet inherits Sheet {
+    in property <bool> wallet-page;
+    in property <bool> tor-on;
+    in property <bool> nostr-on;
+    callback switch-tor(bool);
+    callback switch-nostr(bool);
     in property <bool> auto-on;
     in property <bool> auto-known;
     callback open(int);
@@ -551,12 +556,28 @@ export component SettingsSheet inherits Sheet {
                 spacing: 16px;
                 RowGroup {
                     caption: "Tor";
+                    if root.wallet-page && ConnectionCheck.managed: SwitchRow {
+                        sign: Icons.shield;
+                        title: "Tor";
+                        on: root.tor-on;
+                        enabled: !ConnectionCheck.busy && !ConnectionCheck.pending;
+                        detail: @tr("Turning Tor off switches the wallet to a direct connection. Receiving by address requires Tor.");
+                        toggled(v) => { root.switch-tor(v); }
+                    }
+                    if root.wallet-page && ConnectionCheck.managed: RowLine { }
                     if ConnectionCheck.available: LinkRow {
                         sign: RowSigns.network;
                         title: @tr("Check the connection");
                         detail: ConnectionCheck.status;
                         busy: ConnectionCheck.busy;
                         clicked => { ConnectionCheck.begin(); }
+                    }
+                    if ConnectionCheck.ip-acknowledged: RowLine { }
+                    if ConnectionCheck.ip-acknowledged: LinkRow {
+                        sign: Icons.shield;
+                        title: @tr("Ask again before connecting directly");
+                        detail: @tr("Reset the IP warning for this wallet. Current routes stay unchanged.");
+                        clicked => { ConnectionCheck.remember-ip(false); }
                     }
                     if ConnectionCheck.available && ConnectionCheck.direct-active: RowLine { }
                     if ConnectionCheck.available && ConnectionCheck.direct-active: LinkRow {
@@ -568,7 +589,7 @@ export component SettingsSheet inherits Sheet {
                     }
                     if ConnectionCheck.available && ConnectionCheck.direct-active: RowLine { }
                     if ConnectionCheck.available && ConnectionCheck.direct-active: SwitchRow {
-                        title: @tr("Don't ask again, work directly");
+                        title: @tr("Stop suggesting a return to Tor");
                         on: ConnectionCheck.no-ask;
                         warn: true;
                         toggled(v) => { ConnectionCheck.remember-direct(v); }
@@ -592,6 +613,14 @@ export component SettingsSheet inherits Sheet {
                 if ConnectionCheck.available && ConnectionCheck.failed(""): Text { text: ConnectionCheck.error; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
                 RowGroup {
                     caption: "Nostr";
+                    if root.wallet-page: SwitchRow {
+                        sign: Icons.relay; title: "Nostr";
+                        detail: @tr("Nostr · chats and contact payments") + " · " + (ConnectionCheck.pending ? @tr("Offline") : ConnectionCheck.nostr-direct ? @tr("Directly") : @tr("through Tor"));
+                        on: root.nostr-on;
+                        enabled: !ConnectionCheck.busy;
+                        toggled(v) => { root.switch-nostr(v); }
+                    }
+                    if root.wallet-page: RowLine { }
                     LinkRow {
                         sign: Icons.relay;
                         title: @tr("Nostr relays");
@@ -606,10 +635,26 @@ export component SettingsSheet inherits Sheet {
                         clicked => { root.open(15); }
                     }
                 }
-                // the Classic interface switches the modules here too
-                if Theme.instrument && (Marketplace.board-available || Marketplace.exchange-available): RowGroup {
+                if root.wallet-page && Glaux.available: RowGroup {
+                    caption: "GlauxMail";
+                    SwitchRow {
+                        sign: Icons.shield; title: @tr("GlauxMail reception");
+                        detail: ConnectionCheck.glaux-paused ? @tr("Paused by profile") : !Glaux.known ? @tr("Listener state unknown")
+                            : Glaux.enabled ? @tr("Listening") : Glaux.configured-enabled ? @tr("Reception is enabled but inactive.") : @tr("Listener off");
+                        on: Glaux.configured-enabled || Glaux.enabled;
+                        enabled: Glaux.known && !Glaux.busy && !ConnectionCheck.busy;
+                        toggled(v) => {
+                            if v { Glaux.open(); }
+                            else { Glaux.configure(false, Glaux.auto ? "" : Glaux.listen, Glaux.auto ? "" : Glaux.advertise, Glaux.route); }
+                        }
+                    }
+                    RowLine { }
+                    LinkRow { sign: RowSigns.network; title: @tr("GlauxMail settings"); clicked => { Glaux.open(); } }
+                    if Glaux.feedback != "": Text { text: Glaux.feedback; color: Theme.warn; wrap: word-wrap; font-size: 13px; }
+                }
+                if Marketplace.board-available || Marketplace.exchange-available: RowGroup {
                     caption: @tr("Modules");
-                    VerticalLayout { padding: 12px; ModuleSettings {} }
+                    VerticalLayout { padding: 12px; ModuleSettings { heading: false; } }
                 }
             }
 

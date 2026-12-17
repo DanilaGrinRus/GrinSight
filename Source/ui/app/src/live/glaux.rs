@@ -527,7 +527,12 @@ pub(super) fn wire(app: &App) {
     g.on_configure(move |enabled, listen, advertised, route| {
         let Some(app) = weak.upgrade() else { return };
         let g = app.global::<Glaux>();
-        if !g.get_available() || g.get_busy() || !matches!(app.get_page(), 1 | 4) || app.get_sheet() != 18 {
+        // Network settings may only stop the current listener. Starting or
+        // changing its route still belongs to the full GlauxMail dialog.
+        let stopping = app.get_sheet() == 16 && !enabled && g.get_known() && route == g.get_route()
+            && (g.get_configured_enabled() || g.get_enabled());
+        if !g.get_available() || g.get_busy() || !matches!(app.get_page(), 1 | 4)
+            || (app.get_sheet() != 18 && !stopping) {
             return;
         }
         if enabled && (!g.get_known() || paused(&app)) {

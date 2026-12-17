@@ -799,7 +799,7 @@ pub(super) fn wire_sheets(app: &App) {
     app.on_sign_direct(move || {
         let Some(app) = weak.upgrade() else { return };
         if connection::direct() == Some(false) {
-            connection::request_direct(&app);
+            connection::review_wallet_route_from_payment(&app);
             return;
         }
         sign_now(&app, true);

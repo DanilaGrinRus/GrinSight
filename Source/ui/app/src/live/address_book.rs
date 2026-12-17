@@ -34,6 +34,9 @@ fn show_board_state(app: &App, w: &AddressBookWindow) {
         w.set_own_published(false);
     }
     w.set_board_on(m.get_board_enabled());
+    w.set_board_available(m.get_board_available());
+    w.set_board_writing(m.get_board_requesting());
+    w.set_board_issue(m.get_board_error());
     w.set_board_ready(m.get_board_phase() == "ready" && !m.get_board_busy());
     w.set_board_wait(m.get_board_wait());
 }
@@ -43,6 +46,13 @@ pub(super) fn set_people(app: &App, people: Vec<crate::ui::Listing>) {
     READ.with(|read| *read.borrow_mut() = people);
     refresh(app);
 }
+
+pub(super) fn hide_author(app: &App, author: &str) {
+    READ.with_borrow_mut(|people| people.retain(|row| row.author != author));
+    refresh(app);
+}
+
+pub(super) fn is_open() -> bool { visible_book().is_some() }
 
 /// 0.5.3B: the people of the board (published contacts), and its state:
 /// those the window read, then those of the board's feed, each once.
@@ -314,6 +324,21 @@ pub(crate) fn open(app: &App) -> bool {
             }
             show_goblins(w);
         });
+    });
+    let hidden = handoff(app, &window, Child::Board);
+    window.on_hidden_authors(move || {
+        let Some(app) = hidden() else { return };
+        open_board(&app, false);
+        app.global::<Marketplace>().invoke_board_action("hidden".into(), "".into(), false);
+    });
+    let main = app.as_weak();
+    let own = window.as_weak();
+    window.on_hide_author(move |id| {
+        let (Some(app), Some(w)) = (main.upgrade(), own.upgrade().filter(current)) else { return };
+        if w.get_people().iter().any(|p| !p.own && p.id == id) {
+            app.global::<Marketplace>().invoke_board_action("hide".into(), id, false);
+            show_board_state(&app, &w);
+        }
     });
     let connect = handoff(app, &window, Child::Board);
     window.on_connect(move |id, title| {
@@ -711,6 +736,26 @@ mod tests {
         assert!(market.get_modules_open() && !book.window().is_visible());
         return_to_book(&app);
         assert!(!book.window().is_visible());
+        market.set_modules_open(false);
+        return_to_book(&app);
+        assert!(book.window().is_visible());
+        market.set_board_available(true);
+        market.set_board_enabled(true);
+        let key = "b".repeat(64);
+        let own = "a".repeat(64);
+        set_people(&app, vec![
+            crate::ui::Listing { id: key.clone().into(), title: "Alice".into(), ..Default::default() },
+            crate::ui::Listing { id: own.clone().into(), title: "Me".into(), own: true, ..Default::default() },
+        ]);
+        let actions = std::rc::Rc::new(RefCell::new(Vec::new()));
+        let sent = actions.clone();
+        market.on_board_action(move |kind, id, _| sent.borrow_mut().push((kind.to_string(), id.to_string())));
+        book.invoke_hide_author(own.into());
+        book.invoke_hide_author(key.clone().into());
+        assert_eq!(actions.take(), vec![("hide".to_owned(), key)]);
+        book.invoke_hidden_authors();
+        assert_eq!(actions.take(), vec![("hidden".to_owned(), String::new())]);
+        assert!(market.get_modules_open() && !book.window().is_visible());
         market.set_modules_open(false);
         return_to_book(&app);
         assert!(book.window().is_visible());

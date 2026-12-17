@@ -72,7 +72,7 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
     };
     for width in [320, 360, 390] {
         paint(width);
-        for name in ["Bookmarks", "Mine", "Replies", "Selling", "Buying", "Trading",
+        for name in ["Hidden authors", "Bookmarks", "Mine", "Replies", "Selling", "Buying", "Trading",
             "Services", "Jobs", "Newest first", "Place: any", "Reset filters"] {
             let target = button(&app, name)?;
             let x = target.absolute_position().x;

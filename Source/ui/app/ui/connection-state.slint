@@ -12,6 +12,10 @@ export enum RouteChange {
 
 export global ConnectionCheck {
     in property <string> route-revision;
+    in property <bool> ip-acknowledged;
+    callback remember-ip(bool);
+    out property <bool> known-direct: root.ip-acknowledged && root.route-revision != "";
+    out property <string> ip-notice: @tr("This wallet will remember your choice for direct connections. Nodes, relays and services can see your IP. Reset in Settings.");
     private property <string> reviewed-revision;
     out property <RouteChange> request;
     out property <bool> reviewing: root.request != RouteChange.none;
@@ -19,9 +23,23 @@ export global ConnectionCheck {
     public function cancel-review() { root.request = RouteChange.none; }
     public function review(action: RouteChange) {
         if !root.reviewing && !root.busy {
+            if root.known-direct && root.apply-route(action, root.ip-acknowledged) { return; }
             root.reviewed-revision = root.route-revision;
             root.request = action;
         }
+    }
+    // Called only for an explicit route choice, never by recovery or a status refresh.
+    public function apply-route(action: RouteChange, accepted: bool) -> bool {
+        if !accepted || root.busy { return false; }
+        if action == RouteChange.custom { root.set-route-profile(0, accepted); }
+        else if action == RouteChange.address { root.set-route-profile(2, accepted); }
+        else if action == RouteChange.nostr { root.set-nostr-direct(true, accepted); }
+        else if action == RouteChange.sync { root.set-sync-over-tor(false, accepted); }
+        else if action == RouteChange.glaux-resume && root.can-resume-glaux { root.resume-glaux(accepted); }
+        else if action == RouteChange.board-route { root.set-module-route(5, true, accepted); }
+        else if action == RouteChange.exchange-route { root.set-module-route(2, true, accepted); }
+        else { return false; }
+        return true;
     }
     public function choose-profile(id: int) {
         if id == 1 { root.set-route-profile(id, false); }

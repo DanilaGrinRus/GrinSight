@@ -11,7 +11,7 @@ import { FlowSigns } from "flow.slint";
 import { Field } from "flows.slint";
 import { Contact } from "app-types.slint";
 import { Avatar, ContactState } from "app-cards.slint";
-import { Listing } from "marketplace.slint";
+import { Listing, Marketplace } from "marketplace.slint";
 
 // 0.5.3B: a contact of this wallet found by its Goblin name (NIP-05)
 export struct GoblinRow {
@@ -38,6 +38,11 @@ export component AddressBookWindow inherits Window {
     // the board's tabs for here): «Connect» opens the private reply there
     in property <[Listing]> people;
     in property <bool> board-ready;
+    in property <bool> board-available;
+    in property <bool> board-writing;
+    in property <string> board-issue;
+    callback hide-author(string);
+    callback hidden-authors();
     in property <bool> board-on;
     // 0.5.3B: why the board cannot take a contact now ("" when it can)
     in property <string> board-wait;
@@ -185,6 +190,12 @@ export component AddressBookWindow inherits Window {
                                 clicked => { root.ask(); }
                             }
                         }
+                        if root.board-available: Btn {
+                            size: BtnSize.S; leading-icon: Icons.eye-off; text: @tr("Hidden authors");
+                            enabled: !root.board-writing;
+                            clicked => { root.hidden-authors(); }
+                        }
+                        if root.board-issue != "": Muted { text: Marketplace.error-text(root.board-issue); color: Theme.warn; wrap: word-wrap; }
                         if root.board-on && root.board-wait != "": Muted { text: root.board-wait; wrap: word-wrap; }
                         if !root.board-on: VerticalLayout {
                             spacing: 8px;
@@ -218,6 +229,10 @@ export component AddressBookWindow inherits Window {
                                     if p.description != "": Text { text: p.description; color: Theme.muted; font-size: 12px; overflow: elide; wrap: no-wrap; }
                                 }
                                 if !p.own: VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.tonal; text: @tr("Connect"); enabled: root.board-ready; clicked => { root.connect(p.id, p.title); } } }
+                                if !p.own: VerticalLayout { alignment: center; IconBtn {
+                                    sign: Icons.eye-off; says: @tr("Hide this author's listings and contact cards");
+                                    enabled: !root.board-writing; clicked => { root.hide-author(p.id); }
+                                } }
                             }
                         }
                     }

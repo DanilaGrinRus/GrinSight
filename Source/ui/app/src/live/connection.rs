@@ -1571,6 +1571,11 @@ fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, Strin
             }
             return;
         }
+        // A first-run choice is applied only after the host has accepted it
+        // for this unlocked wallet. A temporary sync or retry is not consent.
+        if matches!(decision, Decision::Direct { .. }) || (onboarding && confirmed) {
+            global.invoke_remember_ip(true);
+        }
         if onboarding {
             let wizard = app.global::<crate::ui::Onboarding>();
             wizard.set_pending(false);
@@ -1961,6 +1966,16 @@ fn activate(app: &App, proof: Success) {
 }
 
 pub(super) fn request_direct(app: &App) {
+    select_direct(app, true);
+}
+
+// A button labelled for one payment is not a request to change every route.
+// Keep the wallet-wide choice visible even after the IP notice was read.
+pub(super) fn review_wallet_route_from_payment(app: &App) {
+    select_direct(app, false);
+}
+
+fn select_direct(app: &App, wallet_choice: bool) {
     let check = app.global::<ConnectionCheck>();
     if !available() || check.get_busy() { return; }
     if STATE.with(|state| {
@@ -1970,11 +1985,16 @@ pub(super) fn request_direct(app: &App) {
     stop(app);
     check.set_open(true);
     STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::ConfirmDirect));
+    if wallet_choice && check.get_known_direct() {
+        confirm_direct(app);
+        return;
+    }
     show(app);
 }
 
 fn confirm_direct(app: &App) {
     if let Some(params) = STATE.with(|state| direct_params(&state.borrow())) {
+        app.global::<ConnectionCheck>().invoke_remember_ip(true);
         set_route(app, Route::Direct, params, None);
     }
 }

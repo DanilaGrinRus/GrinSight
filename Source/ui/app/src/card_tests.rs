@@ -2444,6 +2444,81 @@ fn instrument_network_window_has_tor_and_nostr_as_tabs() -> Result<(), Box<dyn s
 }
 
 #[test]
+fn hidden_authors_can_be_restored_from_a_narrow_or_wide_window() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::hidden_authors_can_be_restored_from_a_narrow_or_wide_window")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [360, 1280] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        let m = app.global::<crate::ui::Marketplace>();
+        m.set_board_available(true);
+        m.set_board_enabled(false);
+        let key = "a".repeat(64);
+        m.set_hidden_open(true);
+        m.set_hidden_total(17);
+        m.set_hidden_offset(16);
+        m.set_hidden_authors(crate::model(vec![crate::ui::Listing {
+            id: key.clone().into(), title: "A long title ".repeat(9).into(),
+            description: "aaaaaaaaaaaa…aaaaaaaa".into(), ..Default::default()
+        }]));
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        let sent = calls.clone();
+        m.on_board_action(move |kind, id, ok| sent.borrow_mut().push((kind.to_string(), id.to_string(), ok)));
+        screen.paint(width);
+        button(&app, "Unhide")?.invoke_accessible_default_action();
+        assert_eq!(calls.take(), vec![("unhide".to_owned(), key, false)]);
+        assert!(!m.get_board_enabled());
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn one_ip_question_covers_explicit_choices_until_reset() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::one_ip_question_covers_explicit_choices_until_reset")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    crate::set_language(&app, "en");
+    let check = app.global::<crate::ui::ConnectionCheck>();
+    check.set_uses_tor(true);
+    check.set_route_revision("7".into());
+    let weak = app.as_weak();
+    check.on_remember_ip(move |v| {
+        if let Some(app) = weak.upgrade() { app.global::<crate::ui::ConnectionCheck>().set_ip_acknowledged(v); }
+    });
+    let market = app.global::<crate::ui::Marketplace>();
+    check.set_board_wants_direct(true);
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let sent = calls.clone();
+    check.on_set_nostr_direct(move |on, ok| sent.borrow_mut().push(("nostr".to_owned(), on, ok)));
+    let sent = calls.clone();
+    market.on_configure(move |name, on, ok| sent.borrow_mut().push((name.to_string(), on, ok)));
+    screen.paint(1280);
+    check.invoke_choose_nostr(true);
+    screen.paint(1280);
+    button(&app, "Cancel")?.invoke_accessible_default_action();
+    assert!(!check.get_known_direct() && calls.borrow().is_empty());
+    check.invoke_choose_nostr(true);
+    screen.paint(1280);
+    button(&app, "Direct connection")?.invoke_accessible_default_action();
+    assert!(check.get_known_direct());
+    assert_eq!(calls.take(), vec![("nostr".to_owned(), true, true)]);
+    market.invoke_set_board(true);
+    market.invoke_set_board(false);
+    assert!(!check.get_reviewing());
+    assert_eq!(calls.take(), vec![("board-enable-direct".to_owned(), true, true), ("board".to_owned(), false, false)]);
+    check.invoke_remember_ip(false);
+    market.invoke_set_board(true);
+    assert!(check.get_review_current() && calls.borrow().is_empty());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn cancelling_a_route_in_the_main_window_never_dispatches_it() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::cancelling_a_route_in_the_main_window_never_dispatches_it")? {
         return Ok(());

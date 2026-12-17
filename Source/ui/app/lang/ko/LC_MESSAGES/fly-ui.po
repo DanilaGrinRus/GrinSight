@@ -888,6 +888,42 @@ msgstr "새 비밀번호"
 msgid "New wallet"
 msgstr "새 지갑"
 
+msgid "Ask again before connecting directly"
+msgstr "직접 연결 전에 다시 묻기"
+
+msgid "Hide this author's listings and contact cards"
+msgstr "이 작성자의 광고 및 연락처 카드 숨기기"
+
+msgid "GlauxMail reception"
+msgstr "GlauxMail 수신"
+
+msgid "No hidden authors"
+msgstr "숨긴 작성자가 없습니다"
+
+msgid "Hidden authors"
+msgstr "숨긴 작성자"
+
+msgid "Turning Tor off switches the wallet to a direct connection. Receiving by address requires Tor."
+msgstr "Tor를 끄면 지갑이 직접 연결됩니다. 주소로 받으려면 Tor가 필요합니다."
+
+msgid "This wallet will remember your choice for direct connections. Nodes, relays and services can see your IP. Reset in Settings."
+msgstr "이 지갑은 직접 연결 동의를 기억합니다. 노드, 릴레이 및 서비스에서 IP를 볼 수 있습니다. 설정에서 초기화할 수 있습니다."
+
+msgid "Reset the IP warning for this wallet. Current routes stay unchanged."
+msgstr "이 지갑의 IP 경고를 다시 표시합니다. 현재 경로는 유지됩니다."
+
+msgid "Hiding an author hides their listings and public contact cards. Your saved contacts are unchanged."
+msgstr "작성자의 모든 광고와 공개 연락처 카드가 숨겨집니다. 저장한 연락처는 유지됩니다."
+
+msgid "Unhide"
+msgstr "다시 표시"
+
+msgid "Stop suggesting a return to Tor"
+msgstr "Tor 재사용 제안 끄기"
+
+msgid "The hidden list is full. Unhide an author to make room."
+msgstr "숨긴 목록이 가득 찼습니다. 작성자 한 명을 다시 표시해 공간을 확보하세요."
+
 msgid "Next"
 msgstr "다음"
 

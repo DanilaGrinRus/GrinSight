@@ -47,7 +47,7 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     wizard.set_step(3);
     paint();
     assert!(shown(&app, "Address payments only"));
-    assert!(shown(&app, "Direct connections reveal your IP to the selected nodes or relays."));
+    assert!(shown(&app, "This wallet will remember your choice for direct connections. Nodes, relays and services can see your IP. Reset in Settings."));
     wizard.set_pending(true);
     let immediate = crate::first_start_word(&app).ok_or("missing direct setup")?;
     wizard.set_sync_now(false);
