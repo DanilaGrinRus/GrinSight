@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use fly_tor::SharedTor;
 use futures_util::{SinkExt, StreamExt};
 use nostr::prelude::*;

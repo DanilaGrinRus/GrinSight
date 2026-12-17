@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use gpu_point::{
     anchor::MAX_BATCH_HEADERS,
     pack,
