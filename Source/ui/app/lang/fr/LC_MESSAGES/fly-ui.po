@@ -15,8 +15,8 @@ msgstr "Avec des contacts"
 msgid "Payment details"
 msgstr "Détails du paiement"
 
-msgid "Off in this version. New versions: the «Updates» button at the top."
-msgstr "Désactivé dans cette version. Nouvelles versions : le bouton « Mises à jour » en haut."
+msgid "Asks GitHub at most once a day, over the connection chosen for the wallet: Tor or direct. Only a notice is shown; nothing is downloaded."
+msgstr "Interroge GitHub au plus une fois par jour, par la connexion choisie pour le portefeuille : Tor ou directe. Seul un avis est affiché ; rien n’est téléchargé."
 
 #. runtime
 msgid "{} of about {} headers"
@@ -1211,9 +1211,6 @@ msgstr "Enregistrez d’abord l’adresse modifiée. Le code correspond à l’a
 msgid "Save checkpoint to a new .gshp file"
 msgstr "Enregistrer le point de contrôle dans un nouveau fichier .gshp"
 
-msgid "Save checkpoint to one file…"
-msgstr "Enregistrer le point de contrôle dans un fichier…"
-
 #. runtime
 msgid "Saved. It is used from the next unlock."
 msgstr "Enregistré. Il est utilisé à partir du prochain déverrouillage."
@@ -2163,9 +2160,6 @@ msgstr "VÉRIFIÉ"
 msgid "Verified header work"
 msgstr "Travail des en-têtes vérifié"
 
-msgid "Verify from the first block myself"
-msgstr "Vérifier moi-même depuis le premier bloc"
-
 #. runtime
 msgid "Wait a few seconds. If it stays, lock the wallet and open it again."
 msgstr "Attendez quelques secondes. Si le message persiste, verrouillez le portefeuille et rouvrez-le."
@@ -2247,9 +2241,6 @@ msgstr "Mot n° "
 #. runtime
 msgid "Word No. {} does not match. Check your copy or look at the words again."
 msgstr "Le mot n° {} ne correspond pas. Vérifiez votre copie ou regardez à nouveau les mots."
-
-msgid "Word number "
-msgstr "Mot numéro "
 
 msgid "Write them on paper in order. Close this window when done."
 msgstr "Écrivez-les sur du papier dans l'ordre. Fermez cette fenêtre lorsque vous avez terminé."
@@ -2969,8 +2960,8 @@ msgstr "Les réglages du relais sont illisibles. Vérifiez l’adresse et enregi
 msgid "This choice could not be saved."
 msgstr "Impossible d’enregistrer ce choix."
 
-msgid "Check for new versions at startup"
-msgstr "Rechercher une nouvelle version au démarrage"
+msgid "Check for new versions after sync"
+msgstr "Rechercher une nouvelle version après la synchronisation"
 
 msgid "Dismiss"
 msgstr "Masquer"
@@ -2982,9 +2973,6 @@ msgstr "Le relais a accepté le message"
 #. runtime
 msgid "Updates"
 msgstr "Mises à jour"
-
-msgid "Return to the release checkpoint"
-msgstr "Revenir au point de contrôle intégré"
 
 #. runtime
 msgid "Damaged imported checkpoint archived. Using the release checkpoint."
@@ -3683,9 +3671,6 @@ msgstr "Ouvrir"
 msgid "Help"
 msgstr "Aide"
 
-msgid "Choose a comparison point"
-msgstr "Choisir un point de comparaison"
-
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "Les points de départ fournis par fichier sont désactivés. Le portefeuille démarre depuis le point intégré, le premier bloc ou un point qu’il a créé. L’ancien point de départ a été déplacé dans ce dossier."
 
@@ -3727,9 +3712,6 @@ msgstr "Le point de contrôle intégré est utilisé après archivage de l’anc
 #. runtime
 msgid "Checkpoint made by this wallet from its verified chain."
 msgstr "Point créé par ce portefeuille à partir de sa chaîne vérifiée."
-
-msgid "Make a starting point"
-msgstr "Créer son point de départ"
 
 #. runtime
 msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
@@ -7247,9 +7229,6 @@ msgstr "La facture telle que vous l'avez émise. Transmettez-la à celui qui pai
 msgid "Interface"
 msgstr "Interface"
 
-msgid "Stream"
-msgstr "Flux"
-
 #. runtime
 msgid "Under way"
 msgstr "En cours"
@@ -7809,6 +7788,10 @@ msgstr "Le carnet contient une clé de messages : pour la mettre dans ce portefe
 #. runtime
 msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
 msgstr "La clé de messages du carnet est maintenant dans ce portefeuille. Ne l’utilisez plus sur l’autre appareil."
+
+#. runtime
+msgid "The message key from the book has already replaced this wallet's message key. Contacts added: {}."
+msgstr "La clé de messages de ce portefeuille a déjà été remplacée par celle du carnet. Contacts ajoutés : {}."
 
 msgid "The wallet is made"
 msgstr "Le portefeuille est créé"
@@ -10239,3 +10222,79 @@ msgstr "Photo trop grande. Maximum 16 Mio, 16 777 216 pixels et 8192 pixels par 
 
 msgid "Photo picker is busy. Try again shortly."
 msgstr "Le sélecteur de photos est occupé. Réessayez dans un instant."
+
+msgid "Retry missing copies only"
+msgstr "Renvoyer seulement les copies manquantes"
+
+msgid "Messages waiting for a new conversation — {}"
+msgstr "Messages en attente d'une nouvelle conversation — {}"
+
+msgid "The queue filled up. Some replies may not have been saved."
+msgstr "La file d'attente était pleine. Certaines réponses n'ont peut-être pas été enregistrées."
+
+msgid "Open next conversation"
+msgstr "Ouvrir la conversation suivante"
+
+#. runtime
+msgid "The settings file {} cannot be read, so the wallet does not open as usual. Repair the file or remove it: the settings then start anew."
+msgstr "Le fichier de réglages {} est illisible, le portefeuille ne s'ouvre donc pas comme d'habitude. Réparez le fichier ou supprimez-le : les réglages repartiront de zéro."
+
+#. runtime
+msgid "Block left the selected chain. Checking again"
+msgstr "Le bloc ne fait plus partie de la chaîne retenue. Nouvelle vérification"
+
+#. runtime
+msgid "Checking the block"
+msgstr "Vérification du bloc"
+
+#. runtime
+msgid "No new observations."
+msgstr "Aucune nouvelle observation."
+
+#. runtime
+msgid "Observation ended. Waiting for a block"
+msgstr "Observation terminée. En attente d'un bloc"
+
+#. runtime
+msgid "Sent to the network. Waiting for a block"
+msgstr "Transmis au réseau. En attente d'un bloc"
+
+#. runtime
+msgid "A lack of observations does not mean the payment was rejected."
+msgstr "L'absence d'observations ne signifie pas que le paiement a été rejeté."
+
+#. runtime
+msgid "Transaction received from 1 peer"
+msgstr "Transaction reçue de 1 pair"
+
+#. runtime
+msgid "Transaction received from {} peers"
+msgstr "Transaction reçue de {} pairs"
+
+#. runtime
+msgid "First"
+msgstr "Première fois"
+
+#. runtime
+msgid "Last new peer"
+msgstr "Dernier nouveau pair"
+
+#. runtime
+msgid "The wallet received a copy of the transaction from these peers. This does not confirm the payment. A lack of observations does not mean the payment was rejected."
+msgstr "Le portefeuille a reçu une copie de la transaction de la part de ces pairs. Cela ne confirme pas le paiement. L'absence d'observations ne signifie pas que le paiement a été rejeté."
+
+#. runtime
+msgid "{} of {} confirmations"
+msgstr "{} confirmations sur {}"
+
+#. runtime
+msgid "{} confirmation"
+msgstr "{} confirmation"
+
+#. runtime
+msgid "{} confirmations"
+msgstr "{} confirmations"
+
+#. runtime
+msgid "In block"
+msgstr "Dans le bloc"

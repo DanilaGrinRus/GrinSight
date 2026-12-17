@@ -40,20 +40,32 @@ pub(super) struct Job {
 }
 
 impl Job {
+    #[cfg(test)]
     pub(super) fn start(
         route: Route,
         addr: SocketAddr,
         request: Arc<Request>,
         until: Instant,
     ) -> Option<Self> {
+        Self::try_start(route, addr, request, until).ok()
+    }
+
+    // `Err(true)`: every worker is still taken and the address was not
+    // tried. The caller keeps it for a later pass.
+    pub(super) fn try_start(
+        route: Route,
+        addr: SocketAddr,
+        request: Arc<Request>,
+        until: Instant,
+    ) -> Result<Self, bool> {
         if !route.allowed(addr.ip()) || Instant::now() >= until {
-            return None;
+            return Err(false);
         }
         // Even across branch changes or a slow Tor bootstrap only PARALLEL
         // survey workers may still own resources.
         if ACTIVE.fetch_add(1, Ordering::Relaxed) >= PARALLEL {
             ACTIVE.fetch_sub(1, Ordering::Relaxed);
-            return None;
+            return Err(true);
         }
         let permit = Permit;
         let cancel = Arc::new(Cancel::default());
@@ -70,8 +82,8 @@ impl Job {
                     answer
                 }
             })
-            .ok()?;
-        Some(Self {
+            .map_err(|_| false)?;
+        Ok(Self {
             cancel,
             thread: Some(thread),
             until,

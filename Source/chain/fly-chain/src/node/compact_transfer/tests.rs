@@ -22,7 +22,9 @@ fn explicit_sources_only_no_shared_grin_or_gszkr_configuration() {
 }
 
 #[test]
-fn vanished_compact_source_leaves_fresh_pibd_scheduled_on_ordinary_peer() -> io::Result<()> {
+// `acquire` and `Fetch::plan` are called directly; the node's own step from
+// a failed compact source to PIBD (`tend_compact`) is not entered here.
+fn failed_compact_acquire_leaves_no_cache_and_a_fresh_fetch_plans_pibd_on_ordinary_peer() -> io::Result<()> {
     Net::Test.enter();
     let dir = tempfile::tempdir()?;
     let header = grin_core::genesis::genesis_test().header;

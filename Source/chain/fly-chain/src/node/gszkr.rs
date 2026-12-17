@@ -81,8 +81,10 @@ impl Session {
         if let Some(job) = self.job.as_ref().filter(|j| !j.disk) {
             job.cancel()
         }
-        if self.pending.as_ref().is_some_and(|(_, disk)| !*disk) {
-            self.pending = None
+        if let Some((pair, _)) = self.pending.take_if(|(_, disk)| !*disk) {
+            if let Ok(offer) = wire::Offer::new(&pair) {
+                self.traffic.forget(&offer)
+            }
         }
         self.staged = None;
         self.phase = None;

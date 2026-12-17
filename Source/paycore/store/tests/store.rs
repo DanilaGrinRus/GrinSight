@@ -821,3 +821,113 @@ fn random_damage_never_panics_or_forges() -> Result<(), Box<dyn std::error::Erro
     assert!(ok > 100 && err > 100, "ok {ok} err {err}");
     Ok(())
 }
+
+fn two_generations() -> TestResult<Sim> {
+    let sim = Sim::new();
+    let mut s = create(&sim).checked()?;
+    s.commit_sealed(2, b"a").checked()?;
+    s.checkpoint(b"state").checked()?;
+    s.commit_sealed(2, b"b").checked()?;
+    s.commit(1, b"c").checked()?;
+    drop(s);
+    Ok(sim)
+}
+
+fn damage_previous_tail(sim: &Sim) -> TestResult {
+    let name = "journal-0000000000000000.fly";
+    let mut b = sim.file(name).checked()?;
+    *b.last_mut().checked()? ^= 1;
+    sim.set_file(name, &b);
+    Ok(())
+}
+
+fn files(sim: &Sim) -> Vec<(String, Option<Vec<u8>>)> {
+    let mut names = sim.file_names();
+    names.sort();
+    names.into_iter().map(|n| (n.clone(), sim.file(&n))).collect()
+}
+
+/// A damaged rotate frame at the end of the previous generation looks like a
+/// checkpoint that never committed. The guard knows the journal went past it:
+/// the current journal and snapshot are intact and must not be deleted.
+#[test]
+fn damaged_tail_of_previous_generation_keeps_the_current_journal() -> TestResult {
+    let sim = two_generations()?;
+    damage_previous_tail(&sim)?;
+    let before = files(&sim);
+    let guard = sim.guard_value();
+    assert!(matches!(open(&sim), Err(OpenError::Corrupt)));
+    assert_eq!(files(&sim), before, "open changed the directory");
+    assert_eq!(sim.guard_value(), guard);
+    Ok(())
+}
+
+/// Same on a device that holds no guard: a journal file that already carries
+/// frames was in use, so its checkpoint did commit.
+#[test]
+fn damaged_tail_of_previous_generation_keeps_a_used_journal_without_guard() -> TestResult {
+    let sim = two_generations()?;
+    damage_previous_tail(&sim)?;
+    sim.set_guard_value(None);
+    let before = files(&sim);
+    assert!(matches!(open(&sim), Err(OpenError::Corrupt)));
+    assert_eq!(files(&sim), before, "open changed the directory");
+    Ok(())
+}
+
+/// The directory as a copy taken in the middle of the checkpoint to
+/// generation 2 holds it - the snapshot and the header-only journal of the
+/// new generation written, the rotate frame not yet - beside the guard of
+/// the device, which went on to finish that checkpoint.
+fn copy_taken_mid_checkpoint() -> TestResult<(Sim, S)> {
+    let sim = Sim::new();
+    let mut s = create(&sim).checked()?;
+    s.commit_sealed(2, b"a").checked()?;
+    s.checkpoint(b"one").checked()?;
+    s.commit_sealed(2, b"b").checked()?;
+    s.commit(1, b"c").checked()?;
+    let name = "journal-0000000000000001.fly";
+    let before_rotate = sim.file(name).checked()?;
+    let reached = s.tail().next_seq;
+    s.checkpoint(b"two").checked()?;
+    let whole = sim.file(name).checked()?;
+    assert!(whole.len() > before_rotate.len() && whole.starts_with(&before_rotate));
+    assert_eq!(sim.guard_value().checked()?.next_seq, reached + 1, "the guard is the one rotate frame ahead");
+    sim.set_file(name, &before_rotate);
+    Ok((sim, s))
+}
+
+/// A restored copy taken in the middle of a checkpoint, on a device whose
+/// guard recorded the end of that checkpoint: the previous file holds all of
+/// the state, the leftover of the new generation goes, and the guard says
+/// that the journal was rolled back. It is not a damaged journal.
+#[test]
+fn a_copy_taken_mid_checkpoint_opens_as_rolled_back() -> TestResult {
+    let (sim, s) = copy_taken_mid_checkpoint()?;
+    drop(s);
+    let guard = sim.guard_value();
+    let mut o = match open(&sim) {
+        Ok(o) => o,
+        Err(e) => return Err(format!("a copy taken mid-checkpoint did not open: {e:?}").into()),
+    };
+    assert_eq!(o.guard, GuardCheck::RolledBack);
+    assert_eq!(
+        view(&o),
+        View { snapshot: Some(b"one".to_vec()), frames: vec![(2, b"b".to_vec()), (1, b"c".to_vec())] }
+    );
+    assert_eq!(o.store.generation(), 1);
+    assert_eq!(sim.guard_value(), guard);
+    let mut names = sim.file_names();
+    names.sort();
+    assert_eq!(
+        names.iter().filter(|n| n.ends_with(".fly")).collect::<Vec<_>>(),
+        ["journal-0000000000000001.fly", "snapshot-0000000000000001.fly"],
+        "the leftover of the interrupted checkpoint was not removed"
+    );
+    assert_eq!(o.store.commit(1, b"x").checked_error()?, CommitError::RecoveryRequired);
+    o.store.commit_recovery(b"recovered").checked()?;
+    o.store.commit_sealed(2, b"d").checked()?;
+    drop(o);
+    assert_eq!(open(&sim).checked()?.guard, GuardCheck::Match);
+    Ok(())
+}

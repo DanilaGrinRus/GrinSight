@@ -1,0 +1,168 @@
+//! The contacts: the payments in their conversations, what was chosen for them, and their list.
+
+use super::*;
+
+/// Returns whether the history still catches up, and the payments of each conversation.
+pub(super) fn chat_payments(app: &App, view: &View, coming: bool, now: u64) -> (bool, std::collections::BTreeMap<String, Vec<Plaque>>) {
+    // 0.5.3: the lines of payments follow the chain line of the instrument
+    // panel. A block on its way in (`coming`: one or two blocks behind just
+    // after the tip) is not "catching up", and a round whose history could not
+    // be read keeps what the lines said before: otherwise every received
+    // payment turned grey and back again with each block.
+    let history_catching_up = with(|f| {
+        if view.history_loaded {
+            f.history_catching_up = !view.history_at_tip.unwrap_or(view.sync.state.as_deref() == Some("at_tip")) && !coming;
+        }
+        f.history_catching_up
+    });
+    let mut payments = plaques(&view.sends, view.history_tip, now);
+    received_plaques(&mut payments, &view.received, &view.incoming, view.history_tip, view.k_conf, history_catching_up, now);
+    // A cached history keeps the row visible, but cannot certify an ask as paid.
+    if !view.history_loaded || history_catching_up {
+        for row in payments.values_mut().flatten() { row.confirmed = false; }
+    }
+    with(|f| keep_chat_positions(&mut payments, &f.plaques));
+    if let Some((key, lines)) = &view.chat {
+        let open = with(|f| f.chat.as_deref() == Some(key.as_str()));
+        if open {
+            let pays = payments.get(key).map(Vec::as_slice).unwrap_or_default();
+            let glaux = view.contacts.iter().any(|c| c.key == *key && c.glaux);
+            app.set_chat_lines(model(chat_view(lines, pays, now, glaux)));
+            pending_read(&app.global::<crate::ui::ChatRead>(), key, view.chat_received);
+        }
+    }
+    (history_catching_up, payments)
+}
+
+pub(super) fn keep_choices(app: &App, f: &mut Flow, view: &View, full: String) {
+    f.testnet = view.testnet;
+    f.my_address = full;
+    if let Ok(index) = usize::try_from(app.get_send_to()) {
+        // A refresh must not silently change the proof address or
+        // turn a reviewed contact payment into a manual payment.
+        fn destination(c: &ContactRec) -> (&str, Option<&str>, bool, bool, glaux::Route) {
+            (&c.key, c.address.as_deref(), c.glaux, c.needs_signed_invite, c.glaux_route)
+        }
+        if app.get_sheet() == 1
+            && f.contacts.get(index).map(destination) != view.contacts.get(index).map(destination)
+        {
+            app.set_send_to(-1);
+            app.set_send_amount(SharedString::new());
+            app.set_send_quote_ready(false);
+            if !app.get_sheet_busy() {
+                app.set_sheet_error(tr("Choose the original contact to send this payment again.", "Чтобы отправить платёж заново, выберите того же получателя.").into());
+            }
+        }
+    }
+    if view.contacts_known {
+        // Confirmations carry a list index. Never transfer one to a
+        // different contact after imports, removals or reordering.
+        let replaced = |index: i32| usize::try_from(index).is_ok_and(|i| {
+            f.contacts.get(i).is_none_or(|old| view.contacts.get(i).is_none_or(|new| new.key != old.key))
+        });
+        if replaced(app.get_menu_for()) { app.set_menu_for(-1); }
+        if replaced(app.get_remove_asking()) { app.set_remove_asking(-1); }
+        if replaced(app.get_clear_asking()) {
+            app.set_clear_asking(-1);
+            app.set_clear_notify(false);
+        }
+        f.phrase_checks.reconcile(&f.contacts, &view.contacts,
+            app.get_nostr_on() && contact_phrase::has_self_details(app), Instant::now());
+    }
+    f.contacts = view.contacts.clone();
+    if app.get_sheet() == 6 {
+        let stored = app.get_contact_stored_address();
+        let editing = f.contacts.iter().find(|c| f.edit_key.as_deref() == Some(c.key.as_str())
+            && c.address.as_deref().unwrap_or_default() == stored.as_str());
+        contact_phrase::show_editor(app, editing, &f.phrase_checks);
+    }
+    if let Some(c) = f.chat.as_ref().and_then(|key| f.contacts.iter().find(|c| &c.key == key)) {
+        let ready = glaux::can_chat(app, c);
+        app.set_chat_can_write(ready);
+        app.set_chat_note(name_note(c, ready).into());
+    }
+}
+
+/// Returns the unread counts of the conversations, when the contacts are known.
+pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std::collections::BTreeMap<String, Vec<Plaque>>, now: u64) -> Option<Vec<(String, String, i32, String)>> {
+    let mut fresh_unread: Option<Vec<(String, String, i32, String)>> = None;
+    app.set_glaux_contacts(model(f.contacts.iter().map(|c| c.glaux).collect()));
+    app.global::<crate::ui::Glaux>().set_blocked(model(
+        f.contacts.iter().map(|c| c.glaux && !glaux::can_chat(app, c)).collect(),
+    ));
+    app.set_needs_signed_invite(model(f.contacts.iter().map(|c| c.needs_signed_invite).collect()));
+    app.set_contact_names(model(f.contacts.iter().map(|c| SharedString::from(c.shown.as_str())).collect()));
+    // O63: the contacts a payment to whom is in a block
+    let paid: std::collections::BTreeSet<String> = view.sends.iter().filter(|row| row.state == "confirmed").filter_map(|row| row.to.clone()).collect();
+    f.plaques = payments;
+    if let Some(summaries) = view.summaries.take() {
+        f.summaries = Some(summaries);
+    }
+    let (contacts, seen_map, open_chat, summaries) = (&f.contacts, &mut f.seen, &f.chat, f.summaries.as_deref());
+    if view.contacts_known {
+        seen_map.retain(|key, _| contacts.iter().any(|c| &c.key == key));
+    }
+    let mut activity = Vec::with_capacity(contacts.len());
+    let rows: Vec<_> = contacts.iter().enumerate().map(|(index, c)| {
+        let shown = foreign_line(&c.raw_name, NAME_CHARS);
+        let summary = summaries.and_then(|rows| rows.iter().find(|s| s.key == c.key));
+        let received = summary.map_or_else(|| summaries.map(|_| 0), |s| s.received);
+        let unread = received.map_or(0, |count| unread(seen_map, &c.key, count));
+        if let Ok(index) = i32::try_from(index) {
+            activity.push((unread == 0, std::cmp::Reverse(summary.map(|s| s.last_at)), index));
+        }
+        let talk = summary.map(|s| fill(tr("{} messages", "сообщений: {}"), &[&s.count.to_string()]));
+        let time = summary.map(|s| when(s.last_at, now)).unwrap_or_default();
+        let last = if c.needs_signed_invite {
+            glaux::renew_note().to_owned()
+        } else if shown.changed {
+            tr("name changed: it had hidden characters", "имя изменено: в нём были скрытые знаки").to_string()
+        } else if shown.mixed_scripts {
+            tr("look-alike letters in the name", "похожие буквы в имени").to_string()
+        } else if c.glaux {
+            match c.glaux_route {
+                glaux::Route::I2p => "GlauxMail · I2P",
+                glaux::Route::Auto => "GlauxMail · I2P + IP",
+                glaux::Route::Direct => "GlauxMail · IP",
+            }.to_owned()
+        } else if let Some(t) = talk {
+            t
+        } else if c.address.is_none() {
+            tr("no address stored", "адрес не сохранён").to_string()
+        } else {
+            String::new()
+        };
+        Contact {
+            initial: c.shown.chars().next().map(|ch| ch.to_string()).unwrap_or_default().into(),
+            name: c.shown.clone().into(),
+            last: last.into(),
+            attention: shown.changed || shown.mixed_scripts || c.needs_signed_invite,
+            traded: paid.contains(&c.key),
+            checked: c.checked,
+            mismatch: contact_phrase_mismatch(&f.contact_mismatches, c),
+            phrase: contact_phrase::shown(app, c, &f.phrase_checks),
+            peer_check_hint: f.phrase_checks.hint(c),
+            time: time.into(),
+            unread,
+        }
+    }).collect();
+    app.set_unread_contacts(rows.iter().map(|c| c.unread).fold(0, i32::saturating_add));
+    // 0.5.3B: a conversation with more unread than before is a notice
+    if view.contacts_known {
+        let seen: Vec<(String, String, i32, String)> = contacts.iter().zip(rows.iter())
+            .map(|(c, row)| (c.key.clone(), row.name.to_string(), row.unread, row.last.to_string())).collect();
+        fresh_unread = Some(seen);
+    }
+    app.set_contacts(model(rows));
+    // 0.5.3B: the keys go with the list: the window must not read the state again from here
+    address_book::set_keys(contacts);
+    activity.sort_unstable();
+    // More than ever fit: the card shows as many as it has room for.
+    app.set_recent_contacts(model(activity.into_iter().take(8).map(|(_, _, index)| index).collect()));
+    let chat_index = open_chat.as_ref()
+        .and_then(|key| contacts.iter().position(|contact| &contact.key == key))
+        .and_then(|index| i32::try_from(index).ok())
+        .unwrap_or(-1);
+    app.set_chat_index(chat_index);
+    fresh_unread
+}

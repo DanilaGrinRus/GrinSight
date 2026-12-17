@@ -308,7 +308,7 @@ fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> 
         // 0.5.3B: no tabs and no updates here; «Connection» opens the window
         // of choices of the first start, the network is chosen inside it
         assert!(button(&app, "Updates").is_err());
-        assert!(ElementHandle::find_by_accessible_label(&app, "Check for new versions at startup").next().is_none());
+        assert!(ElementHandle::find_by_accessible_label(&app, "Check for new versions after sync").next().is_none());
         button(&app, "Own nodes")?;
         let setup = button(&app, "Connection")
             .map_err(|_| TestFailure::new(format_args!("the connection row is missing from the login options at {width}x{height}")))?;
@@ -329,7 +329,7 @@ fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> 
         paint();
         assert!(!onboarding.get_open() && !onboarding.get_setup_only());
         assert!(onboarding.get_pending());
-        assert!(ElementHandle::find_by_accessible_label(&app, "Check for new versions at startup").next().is_none());
+        assert!(ElementHandle::find_by_accessible_label(&app, "Check for new versions after sync").next().is_none());
 
         // The first-run default used direct sync, but this wallet now has
         // Everything through Tor. A second setup must start from that choice.

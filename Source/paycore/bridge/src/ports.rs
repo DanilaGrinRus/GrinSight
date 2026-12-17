@@ -167,6 +167,27 @@ pub struct GlauxAddress {
     pub direct: Option<std::net::SocketAddr>,
 }
 
+/// What a saved change of the network settings leaves on the route it
+/// already uses. Nothing by default: every port is closed before the new
+/// route is installed. The host sets a field only when nothing its helper
+/// was started with has changed; in doubt it leaves the field unset, for a
+/// helper that is kept goes on exactly as it was started.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Kept {
+    /// The chain feed.
+    pub chain: bool,
+    /// The GlauxMail listener.
+    pub glaux: bool,
+    /// The Nostr helper, and the GlauxMail signalling that shares its route.
+    pub nostr: bool,
+    /// The Tor of the wallet's address.
+    pub onion: bool,
+    /// The board helper of the profile services.
+    pub board: bool,
+    /// The exchange helper of the profile services.
+    pub exchange: bool,
+}
+
 /// Local controls for the independent GlauxMail transport.
 pub trait GlauxControl: Mailbox {
     /// Replace the Nostr signalling route, keeping direct GlauxMail available.

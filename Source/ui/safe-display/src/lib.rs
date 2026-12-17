@@ -27,8 +27,11 @@ pub const NAME_CHARS: usize = 32;
 pub const NOTE_CHARS: usize = 140;
 /// Longest message shown in a conversation, in characters (О5).
 pub const MESSAGE_CHARS: usize = 2000;
-/// Most combining marks kept on one letter (О3).
+/// Most combining marks kept on one letter (О3). Scripts that spell ordinary
+/// words with more are named in `marks_allowed`.
 pub const MARKS_PER_LETTER: usize = 2;
+
+mod marks;
 
 /// Text from someone else, ready to be drawn.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,18 +71,71 @@ fn invisible(c: char) -> bool {
         | '\u{202A}'..='\u{202E}'
         | '\u{2060}'..='\u{206F}'
         | '\u{3164}' | '\u{FEFF}' | '\u{FFA0}'
-        | '\u{FFF9}'..='\u{FFFB}'
+        | '\u{FFF9}'..='\u{FFFC}'
         | '\u{1D173}'..='\u{1D17A}'
-        | '\u{E0000}'..='\u{E007F}')
+        | '\u{E0000}'..='\u{E007F}'
+        // signs that span or join their neighbours, and an empty note head
+        | '\u{0600}'..='\u{0605}' | '\u{06DD}' | '\u{08E2}' | '\u{110BD}'
+        | '\u{13430}'..='\u{1343F}'
+        | '\u{1BCA0}'..='\u{1BCA3}'
+        | '\u{1D159}'
+        // variation selectors; U+FE0F right after an emoji is kept by `clean`
+        | '\u{FE00}'..='\u{FE0F}'
+        | '\u{E0100}'..='\u{E01EF}')
 }
 
+/// Any combining mark: general categories Mn, Mc and Me.
 fn combining(c: char) -> bool {
+    let c = u32::from(c);
+    marks::MARKS
+        .binary_search_by(|&(first, last)| {
+            if last < c {
+                core::cmp::Ordering::Less
+            } else if first > c {
+                core::cmp::Ordering::Greater
+            } else {
+                core::cmp::Ordering::Equal
+            }
+        })
+        .is_ok()
+}
+
+/// How many marks in a row one letter may carry when this mark comes next.
+/// Two everywhere, except where ordinary words need more: Hindi «घोड़ों»
+/// and Arabic «ٱللَّٰهِ» carry three, pointed Hebrew with an accent four,
+/// Kannada taken apart four, Lao «ຫຼິ້ນ» three, Tibetan «བསྒྲུབས» three,
+/// Burmese «လျှို့ဝှက်» five. Thai needs two.
+fn marks_allowed(mark: char) -> usize {
+    match mark {
+        // Myanmar and its extensions
+        '\u{1000}'..='\u{109F}' | '\u{A9E0}'..='\u{A9FF}' | '\u{AA60}'..='\u{AA7F}' => 6,
+        // Hebrew, Arabic, Syriac
+        '\u{0591}'..='\u{05C7}'
+        | '\u{0610}'..='\u{061A}' | '\u{064B}'..='\u{065F}' | '\u{0670}' | '\u{06D6}'..='\u{06ED}'
+        | '\u{08CA}'..='\u{08FF}'
+        | '\u{0711}' | '\u{0730}'..='\u{074A}'
+        // Devanagari to Sinhala, Lao, Tibetan, Khmer
+        | '\u{0900}'..='\u{0DFF}'
+        | '\u{0E80}'..='\u{0EFF}'
+        | '\u{0F00}'..='\u{0FFF}'
+        | '\u{1780}'..='\u{17DD}' => 4,
+        _ => MARKS_PER_LETTER,
+    }
+}
+
+/// A character U+FE0F may follow to ask for its picture form.
+fn emoji(c: char) -> bool {
     matches!(c,
-        '\u{0300}'..='\u{036F}'
-        | '\u{1AB0}'..='\u{1AFF}'
-        | '\u{1DC0}'..='\u{1DFF}'
-        | '\u{20D0}'..='\u{20FF}'
-        | '\u{FE20}'..='\u{FE2F}')
+        '\u{00A9}' | '\u{00AE}' | '\u{203C}' | '\u{2049}' | '\u{2122}' | '\u{2139}'
+        | '\u{2194}'..='\u{21AA}'
+        | '\u{231A}'..='\u{23FF}'
+        | '\u{24C2}'
+        | '\u{25AA}'..='\u{25FE}'
+        | '\u{2600}'..='\u{27BF}'
+        | '\u{2934}' | '\u{2935}'
+        | '\u{2B05}'..='\u{2B55}'
+        | '\u{3030}' | '\u{303D}' | '\u{3297}' | '\u{3299}'
+        | '\u{1F000}'..='\u{1FAFF}')
 }
 
 fn line_break(c: char) -> bool {
@@ -97,12 +153,24 @@ fn clean(input: &str, max_chars: usize, keep_lines: bool) -> Shown {
         if c == '\r' && chars.peek() == Some(&'\n') {
             continue;
         }
+        // U+FE0F is kept right after an emoji, and after a digit, # or *
+        // when the keycap mark follows; anywhere else it is invisible.
+        if c == '\u{FE0F}'
+            && !space
+            && breaks == 0
+            && text.chars().next_back().is_some_and(|before| {
+                emoji(before) || (matches!(before, '0'..='9' | '#' | '*') && chars.peek() == Some(&'\u{20E3}'))
+            })
+        {
+            text.push(c);
+            continue;
+        }
         if invisible(c) {
             changed = true;
             continue;
         }
         if combining(c) {
-            if text.is_empty() || space || breaks > 0 || marks >= MARKS_PER_LETTER {
+            if text.is_empty() || space || breaks > 0 || marks >= marks_allowed(c) {
                 changed = true;
                 continue;
             }
@@ -129,7 +197,8 @@ fn clean(input: &str, max_chars: usize, keep_lines: bool) -> Shown {
             }
             continue;
         }
-        if c.is_control() || c.is_whitespace() {
+        // U+2800, the blank braille cell, draws as a space.
+        if c.is_control() || c.is_whitespace() || c == '\u{2800}' {
             if c != ' ' {
                 changed = true;
             }
@@ -250,18 +319,6 @@ pub struct Address {
     pub testnet: bool,
     /// `grin1`, then the rest in groups of four; the last group may be shorter.
     pub groups: Vec<String>,
-}
-
-impl Address {
-    /// Short form for lists only: six characters after `grin1`, «…», the
-    /// last six. Never in the window where a payment is signed (О7).
-    pub fn short(&self) -> String {
-        let prefix = if self.testnet { TEST_ADDRESS_PREFIX } else { ADDRESS_PREFIX };
-        let data: Vec<char> = self.full.chars().skip(prefix.len().saturating_add(1)).collect();
-        let head: String = data.iter().take(6).collect();
-        let tail: String = data.iter().skip(data.len().saturating_sub(6)).collect();
-        format!("{prefix}1{head}…{tail}")
-    }
 }
 
 /// Why an address is not shown as an address.

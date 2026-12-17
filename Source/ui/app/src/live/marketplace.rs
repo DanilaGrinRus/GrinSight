@@ -1009,6 +1009,9 @@ pub(super) fn clear(app: &App) {
     m.set_board_direct_only(false);
     m.set_board_requesting(false);
     m.set_board_worker_busy(false);
+    // a question still on its way is not answered to this session: its buttons come back (audit 25 A2)
+    m.set_relays_asked(false);
+    m.set_names_busy(false);
     m.set_board_reason("".into());
     m.set_board_error("".into());
     m.set_publish_state("".into());
@@ -1777,7 +1780,9 @@ fn send_pending_funding(app: &App) {
         if !m.get_funding_pending().is_empty() { m.set_funding_pending(SharedString::new()); }
         return;
     }
-    let free = m.get_exchange_ready();
+    // A3.9: not while the window's own request is on its way: the busy
+    // check would drop what was taken here without a word
+    let free = m.get_exchange_ready() && !m.get_exchange_busy();
     let pending = STATE.with_borrow_mut(|state| match &state.pending_funding {
         Some(PendingFunding::Withdrawal { at, .. }) if at.elapsed().as_secs() > PENDING_CODE_SECS => {
             state.pending_funding = None;

@@ -19,6 +19,8 @@ export global NewWallet {
     // name, password twice, 12, 18 or 24 words, and a short password allowed (0.5.3B)
     callback make(string, string, string, int, bool);
     callback written();
+    // from the three words back to the words (audit 29 A1)
+    callback again();
     callback check(string, string, string);
     callback go();
     callback stay();
@@ -43,6 +45,13 @@ export component NewWalletSheet inherits Sheet {
     card-width: 520px;
     can-close: !NewWallet.busy;
     close => { root.first = ""; root.second = ""; NewWallet.cancel(); }
+    // 0.5.4A (audit 29 A2): the passwords leave the window once the wallet is
+    // made, and the three words typed back once they are checked
+    property <int> step: NewWallet.step;
+    changed step => {
+        if root.step != 0 { root.first = ""; root.second = ""; }
+        if root.step == 0 || root.step == 3 { root.a = ""; root.b = ""; root.c = ""; }
+    }
     if NewWallet.step == 0: VerticalLayout {
         spacing: 10px;
         Muted { text: @tr("The wallet you have open stays open while the new one is made."); wrap: word-wrap; }
@@ -107,7 +116,7 @@ export component NewWalletSheet inherits Sheet {
                 text: @tr("Check");
                 clicked => { if !NewWallet.busy { NewWallet.check(root.a, root.b, root.c); } }
             }
-            Btn { text: @tr("Show the words again"); horizontal-stretch: 1; enabled: !NewWallet.busy; clicked => { NewWallet.step = 1; } }
+            Btn { text: @tr("Show the words again"); horizontal-stretch: 1; enabled: !NewWallet.busy; clicked => { NewWallet.again(); } }
         }
     }
     if NewWallet.step == 3: VerticalLayout {

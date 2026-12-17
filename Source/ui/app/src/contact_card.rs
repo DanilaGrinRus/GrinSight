@@ -287,6 +287,32 @@ mod tests {
         assert!(card_text("\u{202E}", KEY, "", false).is_none());
     }
 
+    // Task 0.5.4A, item 18: the name of a card is held to the list of
+    // characters that are never drawn of `fly-safe-display`: none of them is
+    // left in a name taken from a card, and the line separators refuse it.
+    #[test]
+    fn no_character_that_is_never_drawn_is_left_in_the_name_of_a_card() {
+        const TABLE: &[(u32, u32)] = include!("../../safe-display/src/invisible_table.rs");
+        for c in TABLE.iter().flat_map(|&(first, last)| first..=last).filter_map(char::from_u32) {
+            let purposes: [fn() -> Purpose; 2] = [|| Purpose::Public, || Purpose::Book];
+            for purpose in purposes {
+                assert_eq!(card_name(&format!("Па{c}вел"), purpose()).as_deref(), Ok("Павел"), "U+{:04X}", u32::from(c));
+                assert_eq!(card_name(&c.to_string(), purpose()), Err(Error::Invalid), "U+{:04X}", u32::from(c));
+            }
+            let mut bytes = [0u8; 4];
+            let coded: String = c.encode_utf8(&mut bytes).bytes().map(|b| format!("%{b:02X}")).collect();
+            let card = paste(&format!("{APP}v=1&n=A{coded}B&k={KEY}"), false);
+            assert_eq!(card.ok().and_then(|card| card.name).as_deref(), Some("AB"), "U+{:04X}", u32::from(c));
+        }
+        for c in ['\u{2028}', '\u{2029}', '\u{85}', '\u{9b}'] {
+            assert_eq!(card_name(&format!("Па{c}вел"), Purpose::Public), Err(Error::Invalid), "U+{:04X}", u32::from(c));
+        }
+        // a name as people write it stays as written
+        for name in ["Миша & 李+", "José Ñoño", "한국어", "مرحبا", "A\u{2764}\u{FE0F}"] {
+            assert_eq!(card_name(name, Purpose::Public).as_deref(), Ok(name));
+        }
+    }
+
     #[test]
     fn plain_paste_requires_exactly_one_public_key_and_at_most_one_address() {
         let grin = fly_safe_display::address_of_key(&[2; 32], false);

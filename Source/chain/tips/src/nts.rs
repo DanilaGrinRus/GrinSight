@@ -4,8 +4,7 @@ mod wire;
 
 use crate::deadline::Socket;
 use rustls::{
-    client::Resumption, pki_types::ServerName, ClientConfig, ClientConnection, RootCertStore,
-    StreamOwned,
+    client::Resumption, pki_types::ServerName, ClientConfig, ClientConnection, StreamOwned,
 };
 use std::{
     io::{Read, Write},
@@ -45,8 +44,7 @@ pub fn sample(host: &str, within: Duration) -> N<u64> {
         }
     }
     let (stream, ip) = tcp.ok_or("nts-connect")?;
-    let mut roots = RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let roots = crate::tls::roots();
     let mut cfg =
         ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
             .with_protocol_versions(&[&rustls::version::TLS13])

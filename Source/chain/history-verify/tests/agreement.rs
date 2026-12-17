@@ -19,10 +19,26 @@ fn both_verifiers_name_the_same_endpoint() -> Result<(), Box<dyn std::error::Err
     assert_eq!(a.height(), 4_134_220);
     assert_eq!(here.tip(), wallet.tip());
 
-    // and they refuse the same changed context header
+    // and they both refuse the same changed byte near the end of the file
+    // (it lies in the proof receipt, before the context headers)
     let mut changed = POINT.to_vec();
     let at = changed.len() - 70_000 / 62 * 30;
     *changed.get_mut(at).ok_or("offset")? ^= 1;
-    assert_eq!(VerifiedPoint::open(&changed).is_ok(), gpu_point::resume::VerifiedPoint::open(&changed).is_ok());
+    assert!(VerifiedPoint::open(&changed).is_err());
+    assert!(gpu_point::resume::VerifiedPoint::open(&changed).is_err());
     Ok(())
+}
+
+#[test]
+fn both_verifiers_refuse_a_receipt_the_proof_system_stops_on() {
+    // A word of the control inclusion proof that is not a field element
+    // makes the proof system panic. Neither verifier may go down with it.
+    let container = u32::from_be_bytes(POINT[8..12].try_into().unwrap()) as usize;
+    let at = 12 + container - (8 + 264 + 32) - 8 * 32;
+    let mut changed = POINT.to_vec();
+    changed[at..at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    let here = std::panic::catch_unwind(|| VerifiedPoint::open(&changed).is_err());
+    let wallet = std::panic::catch_unwind(|| gpu_point::resume::VerifiedPoint::open(&changed).is_err());
+    assert_eq!(here.ok(), Some(true), "this verifier");
+    assert_eq!(wallet.ok(), Some(true), "the verifier of the wallet");
 }

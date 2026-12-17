@@ -1320,6 +1320,37 @@ fn a_confirmation_by_search_holds_while_what_was_read_holds() -> TestResult {
     Ok(())
 }
 
+/// A payment the search of old outputs confirmed spent its inputs itself.
+/// A search begun anew takes the block of its kernel away until the pieces
+/// are read again; all that time its inputs are this wallet's own spending,
+/// not money spent outside GrinSight.
+#[test]
+fn inputs_of_a_payment_confirmed_by_search_are_not_spent_elsewhere_while_the_search_runs_anew() -> TestResult {
+    let (mut world, _sim, mut w, op, tx) = sent()?;
+    world.empty(4)?;
+    world.mine_tx(&tx)?;
+    world.empty(2)?;
+    w.chain_reanchor_extending(10, world.hash(10)?).checked()?;
+    world.feed(&mut w)?;
+    world.search_since(&mut w, 12)?;
+    assert_eq!(w.send_status(&op), Some(SendStatus::Confirmed));
+    assert!(w.send_kernel_height(&op).is_some());
+    assert!(w.outputs().iter().all(|o| !o.reserved), "the search saw the inputs gone");
+    assert!(w.spent_elsewhere().is_empty(), "confirmed by the search: its own payment");
+
+    // The search is begun anew: the height of the kernel is unknown again.
+    w.old_search_start().checked()?;
+    assert!(w.old_search_running());
+    assert_eq!(w.send_kernel_height(&op), None);
+    assert_eq!(w.send_status(&op), Some(SendStatus::Finalized));
+    assert!(w.spent_elsewhere().is_empty(), "its own payment while the search runs anew");
+
+    world.search(&mut w, 12)?;
+    assert_eq!(w.send_status(&op), Some(SendStatus::Confirmed));
+    assert!(w.spent_elsewhere().is_empty());
+    Ok(())
+}
+
 #[test]
 fn a_repeated_leaf_across_a_gap_replaces_the_instance_and_keeps_the_reservation() -> TestResult {
     for in_archive in [true, false] {

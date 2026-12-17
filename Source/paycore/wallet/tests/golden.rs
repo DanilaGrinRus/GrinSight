@@ -413,8 +413,8 @@ fn restored() -> TestResult<Sim> {
     Ok(sim)
 }
 
-/// A gap in the blocks with a marked output, and the search for old
-/// outputs asked for.
+/// A gap in the blocks with a marked output. The gap itself starts the
+/// search for old outputs, so the journal holds no `OldSearch` frame.
 fn gap() -> TestResult<Sim> {
     net();
     let sim = Sim::new();

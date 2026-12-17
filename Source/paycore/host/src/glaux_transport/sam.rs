@@ -112,6 +112,11 @@ fn address_of(private: &str, public: Option<&str>) -> io::Result<String> {
             return Err(invalid());
         }
     }
+    name_of(dest)
+}
+
+/// The `.b32.i2p` name of a public destination.
+fn name_of(dest: &[u8]) -> io::Result<String> {
     let mut address = String::with_capacity(60);
     for digit in Sha256::digest(dest).to_base32() {
         address.push(char::from(
@@ -484,7 +489,8 @@ impl Session {
         Ok(stream)
     }
 
-    pub(crate) fn accept(&self, listening: impl FnOnce()) -> io::Result<TcpStream> {
+    /// The next incoming stream and the address of the destination that opened it.
+    pub(crate) fn accept(&self, listening: impl FnOnce()) -> io::Result<(TcpStream, String)> {
         let active = || self.alive();
         let mut stream = hello(&self.channel, &active)?;
         let request = format!("STREAM ACCEPT ID={} SILENT=false\n", self.id);
@@ -496,10 +502,11 @@ impl Session {
         if destination(&public)? != public.as_slice() {
             return Err(invalid());
         }
+        let caller = name_of(&public)?;
         running(active())?;
         stream.set_read_timeout(None)?;
         stream.set_write_timeout(None)?;
-        Ok(stream)
+        Ok((stream, caller))
     }
 
     pub(crate) fn alive(&self) -> bool {

@@ -27,7 +27,7 @@ use grin_core::core::hash::Hashed;
 use grin_core::core::Transaction;
 use grin_core::global::{self, ChainTypes};
 use fly_chain::accept::{TEST_ROOTS_FILE, TEST_SOURCES_FILE};
-use fly_chain::send::TEST_NO_TOR_FILE;
+use fly_chain::send::{Failed, TEST_NO_TOR_FILE};
 use kit::{wait_for, Node, Temp, FLY};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
@@ -258,7 +258,7 @@ fn a_sent_transaction_is_followed() -> TestResult {
     outbox.block(61, &[excess(&tx)?]);
     assert!(outbox.tend(t0 + STEM_FOR * 10, &peers).is_empty());
     // an answer for a transaction it does not know changes nothing
-    assert!(outbox.sent(&[[9u8; 33]], Err("x".into()), t0, &peers).is_none());
+    assert!(outbox.sent(&[[9u8; 33]], Err(Failed::tor("x")), t0, &peers).is_none());
     Ok(())
 }
 
@@ -280,7 +280,7 @@ fn when_tor_fails() -> TestResult {
     let mut outbox = Outbox::new(false);
     let (_, todo) = outbox.post(&bytes(&tx)?, t0, Some(live), true);
     let Some(Do::Send { key, turn: first, .. }) = todo else { return Err(TestFailure::new("expected a queued send")) };
-    assert!(outbox.sent(&key, Err("Tor did not come up".into()), t0, &peers).is_none(), "not over the program's own connections");
+    assert!(outbox.sent(&key, Err(Failed::tor("Tor did not come up")), t0, &peers).is_none(), "not over the program's own connections");
     assert_eq!(outbox.trouble(), Some("Tor did not come up"));
     assert!(outbox.tend(t0 + RETRY_AFTER - Duration::from_millis(1), &peers).is_empty());
     let due = outbox.tend(t0 + RETRY_AFTER, &peers);
@@ -294,12 +294,12 @@ fn when_tor_fails() -> TestResult {
     // the stem's time is up; the announcement fails and is tried again as one
     let due = outbox.tend(t1 + STEM_FOR, &peers);
     assert!(matches!(&due[..], [Do::Send { fluff: true, .. }]));
-    outbox.sent(&key, Err("Tor did not reach the node".into()), t1 + STEM_FOR, &peers);
+    outbox.sent(&key, Err(Failed::tor("Tor did not reach the node")), t1 + STEM_FOR, &peers);
     let due = outbox.tend(t1 + STEM_FOR + RETRY_AFTER, &peers);
     assert!(matches!(&due[..], [Do::Send { fluff: true, .. }]), "{due:?}");
     assert!(outbox.announced().is_empty());
     // a transaction in a block needs no more tries, and has no trouble
-    outbox.sent(&key, Err("Tor did not come up".into()), t1 + STEM_FOR, &peers);
+    outbox.sent(&key, Err(Failed::tor("Tor did not come up")), t1 + STEM_FOR, &peers);
     outbox.block(61, &[excess(&tx)?]);
     assert_eq!(outbox.trouble(), None);
     assert!(outbox.tend(t1 + STEM_FOR * 10, &peers).is_empty());
@@ -310,10 +310,10 @@ fn when_tor_fails() -> TestResult {
     let (_, todo) = outbox.post(&bytes(&tx)?, t0, Some(live), true);
     let Some(Do::Send { key, .. }) = todo else { return Err(TestFailure::new("expected a queued send")) };
     // with nobody connected it stays with Tor
-    assert!(outbox.sent(&key, Err("Tor did not come up".into()), t0, &[]).is_none());
+    assert!(outbox.sent(&key, Err(Failed::tor("Tor did not come up")), t0, &[]).is_none());
     let due = outbox.tend(t0 + RETRY_AFTER, &peers);
     assert!(matches!(&due[..], [Do::Send { fluff: false, .. }]));
-    let todo = outbox.sent(&key, Err("Tor did not come up".into()), t0 + RETRY_AFTER, &peers);
+    let todo = outbox.sent(&key, Err(Failed::tor("Tor did not come up")), t0 + RETRY_AFTER, &peers);
     let Some(Do::Stem { to, tx: sent }) = todo else { return Err(TestFailure::new(format_args!("unexpected next action: {todo:?}"))) };
     assert!(peers.contains(&to) && sent.hash() == tx.hash());
     assert_eq!(outbox.trouble(), None, "it went");
@@ -346,7 +346,7 @@ fn when_tor_fails() -> TestResult {
     let Some(Do::Send { key, .. }) = todo else { return Err(TestFailure::new("expected a queued send")) };
     outbox.sent(&key, Ok(()), t0, &peers);
     assert!(matches!(&outbox.tend(t0 + STEM_FOR, &peers)[..], [Do::Send { fluff: true, .. }]));
-    let todo = outbox.sent(&key, Err("Tor did not reach the node".into()), t0 + STEM_FOR, &peers);
+    let todo = outbox.sent(&key, Err(Failed::tor("Tor did not reach the node")), t0 + STEM_FOR, &peers);
     assert!(matches!(&todo, Some(Do::Announce { to, .. }) if *to == peers), "{todo:?}");
     assert_eq!(outbox.announced().len(), 1);
     Ok(())
@@ -750,7 +750,7 @@ fn paused_outbox_keeps_results_and_uses_current_route_permission() -> TestResult
         keys.push(key);
     }
     let [failed, granted, success] = keys.as_slice() else { return Err(TestFailure::new("expected three jobs")); };
-    let fail = || Err("Tor unavailable".to_string());
+    let fail = || Err(Failed::tor("Tor unavailable"));
     assert!(outbox.sent(failed, fail(), now, &peers).is_none());
     outbox.set_delivery_ready(false);
     assert!(outbox.tor_switched(true, now, &peers).is_empty());
@@ -896,7 +896,7 @@ fn the_agreement_to_the_direct_way_for_one() -> TestResult {
     let (_, live) = shared()?;
     let (t0, peers) = (Instant::now(), peers());
     let (first, second) = (Source::spend_paid(41, FEE), Source::spend_paid(42, FEE));
-    let fail = || Err("Tor did not come up".to_string());
+    let fail = || Err(Failed::tor("Tor did not come up"));
 
     // a transaction never handed over is not agreed to
     let mut outbox = Outbox::new(false);
@@ -944,6 +944,32 @@ fn the_agreement_to_the_direct_way_for_one() -> TestResult {
     Ok(())
 }
 
+/// A4.13: a stem that went out directly while Tor was off, and that nobody
+/// handed back, is not left with no one once Tor is on again and the direct
+/// way is not agreed to: when the stem's time is up it is sent through Tor
+/// to be announced. Nothing more goes out directly.
+#[test]
+fn a_direct_stem_is_followed_up_through_tor_once_tor_is_back() -> TestResult {
+    let (_, live) = shared()?;
+    let (t0, peers) = (Instant::now(), peers());
+    let first = Source::spend_paid(41, FEE);
+    let mut outbox = Outbox::with_tor(false, true);
+    let (_, todo) = outbox.post(&bytes(&first)?, t0, Some(live), true);
+    let Some(Do::Send { key, .. }) = todo else { return Err(TestFailure::new("expected a queued send")) };
+    assert!(matches!(outbox.sent(&key, Err(Failed::tor("Tor is off")), t0, &peers), Some(Do::Stem { .. })));
+    assert!(outbox.tor_switched(false, t0, &peers).is_empty());
+    assert!(!outbox.direct());
+    let expired = t0.checked_add(STEM_FOR).unwrap_or(t0);
+    assert!(outbox.tend(expired - Duration::from_millis(1), &peers).is_empty(), "the stem's time is not up");
+    let due = outbox.tend(expired, &[]);
+    assert!(matches!(&due[..], [Do::Send { key: again, fluff: true, .. }] if *again == key), "{due:?}");
+    assert!(outbox.announced().is_empty());
+    assert!(outbox.tend(expired, &peers).is_empty(), "the try is under way");
+    assert!(outbox.sent(&key, Ok(()), expired, &peers).is_none());
+    assert!(outbox.announced().is_empty());
+    Ok(())
+}
+
 /// K193: the owner's Tor switch, turned while transactions are kept track
 /// of. Off: what a try through Tor has failed for goes over the program's
 /// own connections at once, what a try is under way for goes when that
@@ -955,7 +981,7 @@ fn the_tor_switch_turned_while_transactions_wait() -> TestResult {
     let (_, live) = shared()?;
     let (t0, peers) = (Instant::now(), peers());
     let (first, second, third) = (Source::spend_paid(41, FEE), Source::spend_paid(42, FEE), Source::spend_paid(43, FEE));
-    let fail = || Err("Tor did not come up".to_string());
+    let fail = || Err(Failed::tor("Tor did not come up"));
 
     let mut outbox = Outbox::new(false);
     let (_, todo) = outbox.post(&bytes(&first)?, t0, Some(live), true);
@@ -985,19 +1011,24 @@ fn the_tor_switch_turned_while_transactions_wait() -> TestResult {
     assert!(matches!(&due[..], [Do::Send { key, .. }] if *key == c), "only the one that has not gone out: {due:?}");
 
     // Old direct routing describes what went out while Tor was off.
-    // An automatic follow-up needs current permission to go directly.
+    // An automatic follow-up needs current permission to go directly:
+    // without it the two stems whose time is up go through Tor.
     let expired = t0.checked_add(STEM_FOR).unwrap_or(t0);
-    assert!(outbox.tend(expired, &peers).is_empty(), "Tor is on and neither has direct permission");
+    let due = outbox.tend(expired, &peers);
+    assert!(
+        matches!(&due[..], [Do::Send { key: x, fluff: true, .. }, Do::Send { key: y, fluff: true, .. }] if *x == a && *y == b),
+        "Tor is on and neither has direct permission: {due:?}"
+    );
     assert!(outbox.announced().is_empty());
     assert!(matches!(outbox.agree_direct(&bytes(&first)?, expired, &peers), (true, None)));
-    let due = outbox.tend(expired, &peers);
-    assert!(matches!(&due[..], [Do::Announce { tx, .. }] if tx.hash() == first.hash()));
+    let todo = outbox.sent(&a, fail(), expired, &peers);
+    assert!(matches!(&todo, Some(Do::Announce { tx, .. }) if tx.hash() == first.hash()), "{todo:?}");
 
     // While Tor is off both can go out. Turning it on afterwards also
     // withdraws the entries from which the node answers direct requests.
     assert!(outbox.tor_switched(true, expired, &peers).is_empty());
-    let due = outbox.tend(expired, &peers);
-    assert!(matches!(&due[..], [Do::Announce { tx, .. }] if tx.hash() == second.hash()));
+    let todo = outbox.sent(&b, fail(), expired, &peers);
+    assert!(matches!(&todo, Some(Do::Announce { tx, .. }) if tx.hash() == second.hash()), "{todo:?}");
     assert_eq!(outbox.announced().len(), 2);
     assert!(outbox.tor_switched(false, expired, &peers).is_empty());
     let visible: Vec<_> = outbox.announced().iter().map(|(_, tx)| tx.hash()).collect();

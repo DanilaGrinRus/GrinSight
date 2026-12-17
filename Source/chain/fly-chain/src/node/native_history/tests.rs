@@ -460,7 +460,6 @@ fn early_replay(target: Boundary, source: &Blocks) -> Test {
         if phase == 2 {
             fs::write(root.join("headers/1.headers"), [0, 1, 4])?;
             fs::write(&path, [0])?;
-            fs::write(root.join("prefix.json"), b"invalid")?;
         }
         let (send, inbox) = mpsc::sync_channel(1);
         let status = Arc::new(Mutex::new(Status::waiting(Policy::Native {
@@ -558,9 +557,6 @@ fn early_replay(target: Boundary, source: &Blocks) -> Test {
         assert_eq!(downloads, usize::from(phase != 1));
         assert_eq!(asked == 0, phase == 1);
         assert_eq!(tail, 1604usize.saturating_sub(arch));
-        let prefix: Value = serde_json::from_slice(&fs::read(root.join("prefix.json"))?)?;
-        assert_eq!(prefix["prefix"]["height"], 1604);
-        assert_eq!(prefix["archive"]["height"], arch);
     }
     Ok(())
 }

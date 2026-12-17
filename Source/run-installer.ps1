@@ -10,7 +10,8 @@ $dist = 'C:\DHW\dist'
 $packageVersion = Get-GrinSightPackageVersion
 $version = $packageVersion.display
 $appId = '{5C098D7D-3200-4C3C-8D58-419A276DC6CF}'
-$name = "GrinSight-$version-windows-x64-setup"
+$mark = Get-GrinSightPackageMark
+$name = "GrinSight-$version$mark-windows-x64-setup"
 
 if ($RuntimeDirectory) {
     $src = (Get-Item -LiteralPath $RuntimeDirectory -ErrorAction Stop).FullName

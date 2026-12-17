@@ -1199,8 +1199,9 @@ fn main() -> ExitCode {
         // 0.5.3B: the key of a Nostr name (Goblin's names)
         Some("nip05") => nip05_fetch::run(&args),
         Some("latest-stable-release") => {
-            let [_, state, bridges] = args.as_slice() else { return ExitCode::from(2) };
-            match release_check::latest(state.as_ref(), bridges.as_ref()) {
+            let Some((state, bridges, direct)) = release_check::chosen_route(&args) else { return ExitCode::from(2) };
+            let found = if direct { release_check::latest_direct() } else { release_check::latest(state.as_ref(), bridges.as_ref()) };
+            match found {
                 Some(version) => { println!("{version}"); ExitCode::SUCCESS }
                 None => ExitCode::FAILURE,
             }

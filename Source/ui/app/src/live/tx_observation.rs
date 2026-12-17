@@ -47,11 +47,12 @@ pub(super) fn show(app: &App, data: &Value) {
 }
 
 fn words(data: &Value, ru: bool) -> Option<(String, String)> {
-    let phrase = |en: &str, russian: &str| {
+    // the other languages of the window take the words from their catalogues (audit 26 A2)
+    let tr = |en: &'static str, russian: &'static str| {
         if ru {
             russian.to_string()
         } else {
-            en.to_string()
+            crate::tr(en, russian).to_string()
         }
     };
     let phase = data.get("phase")?.as_str()?;
@@ -63,7 +64,7 @@ fn words(data: &Value, ru: bool) -> Option<(String, String)> {
     let mut message = match phase {
         "reorg" => {
             return Some((
-                phrase(
+                tr(
                     "Block left the selected chain. Checking again",
                     "Блок больше не в выбранной цепи. Проверяем снова",
                 ),
@@ -73,21 +74,21 @@ fn words(data: &Value, ru: bool) -> Option<(String, String)> {
         // Wait for the wallet's own verified history to supply the height.
         "block" => {
             return Some((
-                phrase("Checking the block", "Проверяем блок"),
+                tr("Checking the block", "Проверяем блок"),
                 String::new(),
             ))
         }
         "unavailable" => {
             return Some((
                 String::new(),
-                phrase("No new observations.", "Новых наблюдений нет."),
+                tr("No new observations.", "Новых наблюдений нет."),
             ))
         }
-        "ended" => phrase(
+        "ended" => tr(
             "Observation ended. Waiting for a block",
             "Наблюдение завершено. Ждём включения в блок",
         ),
-        "observing" if count == 0 => phrase(
+        "observing" if count == 0 => tr(
             "Sent to the network. Waiting for a block",
             "Передано в сеть. Ждём включения в блок",
         ),
@@ -97,7 +98,7 @@ fn words(data: &Value, ru: bool) -> Option<(String, String)> {
     if count == 0 {
         return Some((
             message,
-            phrase(
+            tr(
                 "A lack of observations does not mean the payment was rejected.",
                 "Отсутствие наблюдений не означает отказ.",
             ),
@@ -108,8 +109,8 @@ fn words(data: &Value, ru: bool) -> Option<(String, String)> {
         (true, 1) => "Транзакцию прислал 1 пир".to_string(),
         (true, 2..=4) => format!("Транзакцию прислали {count} пира"),
         (true, _) => format!("Транзакцию прислали {count}{plus} пиров"),
-        (false, 1) => "Transaction received from 1 peer".to_string(),
-        (false, _) => format!("Transaction received from {count}{plus} peers"),
+        (false, 1) => tr("Transaction received from 1 peer", "Транзакцию прислал 1 пир"),
+        (false, _) => crate::fill(&tr("Transaction received from {} peers", "Транзакцию прислали {} пиров"), &[&format!("{count}{plus}")]),
     };
     if !message.is_empty() {
         message.push('\n');
@@ -123,13 +124,13 @@ fn words(data: &Value, ru: bool) -> Option<(String, String)> {
         let time = |n: u64| format!("{:02}:{:02}", n / 60 % 24, n % 60);
         hint = format!(
             "{} {} · {} {} UTC\n",
-            phrase("First", "Впервые"),
+            tr("First", "Впервые"),
             time(first),
-            phrase("Last new peer", "Последний новый пир"),
+            tr("Last new peer", "Последний новый пир"),
             time(last)
         );
     }
-    hint.push_str(&phrase(
+    hint.push_str(&tr(
         "The wallet received a copy of the transaction from these peers. This does not confirm the payment. A lack of observations does not mean the payment was rejected.",
         "Кошелёк получил копию транзакции от этих пиров. Это не подтверждение платежа. Отсутствие наблюдений не означает отказ.",
     ));
@@ -164,7 +165,7 @@ pub(super) fn block_progress(
         if ru {
             format!("{} из {} подтверждений", number(have), number(target))
         } else {
-            format!("{} of {} confirmations", number(have), number(target))
+            crate::fill(crate::tr("{} of {} confirmations", "{} из {} подтверждений"), &[&number(have), &number(target)])
         }
     } else if ru {
         let noun = match (have % 100, have % 10) {
@@ -175,19 +176,18 @@ pub(super) fn block_progress(
         };
         format!("{} {noun}", number(have))
     } else {
-        format!(
-            "{} {}",
-            number(have),
+        crate::fill(
             if have == 1 {
-                "confirmation"
+                crate::tr("{} confirmation", "{} подтверждение")
             } else {
-                "confirmations"
-            }
+                crate::tr("{} confirmations", "{} подтверждений")
+            },
+            &[&number(have)],
         )
     };
     format!(
         "{} {} · {progress}",
-        if ru { "В блоке" } else { "In block" },
+        if ru { "В блоке" } else { crate::tr("In block", "В блоке") },
         number(height)
     )
 }

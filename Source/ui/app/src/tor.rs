@@ -165,7 +165,10 @@ pub(crate) fn save(path: &Path, mode: Mode, own: &str) -> Result<Result<(), OwnE
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(path, text)?;
+    // a write that fails leaves the choice made before whole (audit 27 A2):
+    // an emptied file would mean «directly»
+    let directory = crate::replace_settings(path, &text)?;
+    crate::sync_settings_directory(&directory)?;
     Ok(Ok(()))
 }
 
@@ -297,5 +300,33 @@ mod tests {
         assert!(matches!(save(&path, Mode::Direct, ""), Ok(Ok(()))));
         assert_eq!(std::fs::read_to_string(&path).unwrap_or_else(|_| "?".into()), "");
         assert_eq!(load(&path), (Mode::Direct, String::new()));
+    }
+
+    /// Audit 27 A2: a new choice is written beside the file and put in its
+    /// place whole. The file is never emptied first: a write that fails
+    /// half-way (a full disk) leaves the bridges chosen before, not «directly».
+    #[test]
+    fn a_new_choice_takes_the_place_of_the_file_without_emptying_it() -> std::io::Result<()> {
+        use std::io::Read;
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join(FILE);
+        assert!(matches!(save(&path, Mode::Own, PLAIN), Ok(Ok(()))));
+        // the file as it was, held open: writing into it would show here
+        let mut earlier = std::fs::File::open(&path)?;
+        let saved = save(&path, Mode::Snowflake, "");
+        let mut text = String::new();
+        earlier.read_to_string(&mut text)?;
+        assert_eq!(read_text(&text), (Mode::Own, PLAIN.to_string()), "the earlier file was written into");
+        match saved {
+            Ok(Ok(())) => assert_eq!(load(&path), (Mode::Snowflake, String::new())),
+            // a system that does not replace a file held open: the choice made before stays whole
+            _ => assert_eq!(load(&path), (Mode::Own, PLAIN.to_string())),
+        }
+        drop(earlier);
+        assert!(matches!(save(&path, Mode::Snowflake, ""), Ok(Ok(()))));
+        assert_eq!(load(&path), (Mode::Snowflake, String::new()));
+        // nothing is left beside it
+        assert_eq!(std::fs::read_dir(dir.path())?.count(), 1);
+        Ok(())
     }
 }

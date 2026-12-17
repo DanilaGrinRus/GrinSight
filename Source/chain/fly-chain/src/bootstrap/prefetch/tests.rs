@@ -34,9 +34,9 @@ fn frame(stream: &mut TcpStream, ty: Type, body: impl Writeable) -> TestResult {
     Ok(())
 }
 
-struct Node {
-    addr: SocketAddr,
-    requested: Arc<Mutex<Vec<u64>>>,
+pub(in crate::bootstrap) struct Node {
+    pub(in crate::bootstrap) addr: SocketAddr,
+    pub(in crate::bootstrap) requested: Arc<Mutex<Vec<u64>>>,
     connections: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
     thread: Option<thread::JoinHandle<()>>,
@@ -53,6 +53,20 @@ impl Node {
         headers: &[BlockHeader],
         drop_second: bool,
         gate: Option<Arc<AtomicBool>>,
+    ) -> TestResult<Self> {
+        Self::replying(headers, drop_second, gate, 4)
+    }
+
+    /// A node that gives as many headers in a reply as a Grin node does.
+    pub(in crate::bootstrap) fn whole_batches(headers: &[BlockHeader]) -> TestResult<Self> {
+        Self::replying(headers, false, None, crate::bootstrap::MAX_BATCH)
+    }
+
+    fn replying(
+        headers: &[BlockHeader],
+        drop_second: bool,
+        gate: Option<Arc<AtomicBool>>,
+        batch: usize,
     ) -> TestResult<Self> {
         let listen = TcpListener::bind("127.0.0.1:0").checked()?;
         let addr = listen.local_addr().checked()?;
@@ -73,7 +87,7 @@ impl Node {
                     break;
                 };
                 accepted.fetch_add(1, Ordering::Relaxed);
-                let _done = serve(&mut conn, &headers, &seen, drop_second, gate.as_deref());
+                let _done = serve(&mut conn, &headers, &seen, drop_second, gate.as_deref(), batch);
             }
         });
         Ok(Self {
@@ -102,6 +116,7 @@ fn serve(
     requested: &Mutex<Vec<u64>>,
     drop_second: bool,
     gate: Option<&AtomicBool>,
+    batch: usize,
 ) -> TestResult {
     conn.set_nodelay(true).checked()?;
     conn.set_read_timeout(Some(Duration::from_secs(3)))
@@ -159,7 +174,7 @@ fn serve(
                     headers
                         .iter()
                         .filter(|h| h.height > from.height)
-                        .take(4)
+                        .take(batch)
                         .cloned()
                         .collect()
                 } else {
@@ -497,7 +512,10 @@ fn a_peer_with_a_different_branch_cannot_supply_the_hinted_span() -> TestResult 
     let root = tempfile::tempdir().checked()?;
     let stop = AtomicBool::new(false);
     let mut stage = open(root.path(), &nodes, first, vec![end], 1, MAX_AHEAD)?;
-    assert!(stage.next_batch(first, &stop).is_none());
+    // 0.5.4A: the span is asked again of another node. What is given is the
+    // hinted chain, never the other branch.
+    let got = stage.next_batch(first, &stop).checked()?;
+    assert_eq!(got.as_slice(), headers.get(1..).checked()?);
     stage.pause();
     assert_eq!(lock(&nodes.first().checked()?.requested).as_slice(), &[0]);
     let mut normal = Session::connect(
@@ -509,6 +527,97 @@ fn a_peer_with_a_different_branch_cannot_supply_the_hinted_span() -> TestResult 
     .checked()?;
     let got = normal.request_headers(&[first.hash]).checked()?.checked()?;
     assert_eq!(got.headers.as_slice(), headers.get(1..).checked()?);
+    Ok(())
+}
+
+/// The first of three nodes serves the same chain with the header at every
+/// hinted end changed, as a node on another branch at those points would.
+/// A range a worker asked of it is asked again of another node: none is left
+/// to the sequential session, and nothing of the other branch is given.
+/// Each range is one reply long, so that no node is set back for its speed.
+#[test]
+fn a_peer_with_a_different_branch_leaves_no_range_to_the_sequential_session() -> TestResult {
+    let headers = fly_chain_state::testkit::Source::thin(40).headers();
+    let first = point(headers.first().checked()?);
+    let last = point(headers.last().checked()?);
+    let ends = (4usize..=40).step_by(4);
+    let hints = ends
+        .clone()
+        .map(|h| headers.get(h).map(Hint::from).checked())
+        .collect::<TestResult<Vec<_>>>()?;
+    let mut branch = headers.clone();
+    for end in ends {
+        let header = branch.get_mut(end).checked()?;
+        *header.pow.proof.nonces.first_mut().checked()? ^= 1;
+    }
+    // With two workers a third node is free at once; with three the range
+    // waits until a worker lets go of a node it no longer uses.
+    for workers in [2usize, 3] {
+        // A fixture node that is slow to greet is passed over like any other
+        // unreachable node; such a run shows nothing and is made again.
+        let mut shown = false;
+        for _ in 0..3 {
+            let nodes = [
+                Node::new(&branch, false)?,
+                Node::new(&headers, false)?,
+                Node::new(&headers, false)?,
+            ];
+            let root = tempfile::tempdir().checked()?;
+            let stop = AtomicBool::new(false);
+            let mut stage = open(root.path(), &nodes, first, hints.clone(), workers, MAX_AHEAD)?;
+            let mut cursor = first;
+            let mut given = Vec::new();
+            let mut sequential = Vec::new();
+            while cursor.height < last.height {
+                if let Some(batch) = stage.next_batch(cursor, &stop) {
+                    cursor = point(batch.last().checked()?);
+                    given.extend(batch);
+                    continue;
+                }
+                // as the caller does: the range goes to the ordinary session
+                let until = stage.fallback_until();
+                stage.pause();
+                let until = until.checked()?;
+                sequential.push((cursor.height, until));
+                let from = usize::try_from(cursor.height).checked()?.saturating_add(1);
+                let to = usize::try_from(until).checked()?;
+                given.extend_from_slice(headers.get(from..=to).checked()?);
+                cursor = point(headers.get(to).checked()?);
+            }
+            stage.pause();
+            let asked = nodes.iter().map(|node| lock(&node.requested).clone()).collect::<Vec<_>>();
+            if asked.first().checked()?.is_empty() {
+                continue;
+            }
+            shown = true;
+            assert!(
+                sequential.is_empty(),
+                "{workers} workers: the first node is on another branch (the nodes were asked from {asked:?}); left to the sequential session: {sequential:?}"
+            );
+            assert_eq!(given.as_slice(), headers.get(1..).checked()?);
+            break;
+        }
+        assert!(shown, "{workers} workers: the node on another branch was never asked");
+    }
+    Ok(())
+}
+
+/// With no other node to ask, the range is not given at all.
+#[test]
+fn a_lone_peer_with_a_different_branch_supplies_nothing() -> TestResult {
+    let headers = fly_chain_state::testkit::Source::thin(4).headers();
+    let first = point(headers.first().checked()?);
+    let end = Hint::from(headers.last().checked()?);
+    let mut branch = headers.clone();
+    *branch.last_mut().checked()?.pow.proof.nonces.first_mut().checked()? ^= 1;
+    let nodes = [Node::new(&branch, false)?];
+    let root = tempfile::tempdir().checked()?;
+    let stop = AtomicBool::new(false);
+    let mut stage = open(root.path(), &nodes, first, vec![end], 1, MAX_AHEAD)?;
+    assert!(stage.next_batch(first, &stop).is_none());
+    assert_eq!(stage.fallback_until(), Some(end.height));
+    stage.pause();
+    assert_eq!(lock(&nodes.first().checked()?.requested).as_slice(), &[0]);
     Ok(())
 }
 

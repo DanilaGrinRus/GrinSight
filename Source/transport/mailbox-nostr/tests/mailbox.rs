@@ -641,8 +641,9 @@ fn a_stored_reply_survives_a_restart() -> TestResult {
     assert_eq!(back.text, S2, "the reply was built again after the restart");
     assert_eq!(relay.stored()?.len(), 2);
 
-    // with another storage key the stored reply is unreadable: it is not
-    // replaced, and nothing is sent in its place
+    // with another storage key the stored reply is not found (the key is
+    // part of the file name) and asking to resend sends nothing; a new
+    // `reply` after that is not tried here
     let contacts = [alice.public_key().to_bytes()];
     let mut wrong = NostrMailbox::new(
         bob.clone(),
@@ -1743,5 +1744,45 @@ fn quick_primary_failure_waits_for_a_connecting_alternate() -> TestResult {
     assert_eq!(a.publish(&envelope), Published::Accepted);
     assert!(started.elapsed() < budget);
     assert_eq!(alternate.stored()?.len(), 1);
+    Ok(())
+}
+
+fn sec_probe_wait_for(m: &mut impl Mailbox, id: &[u8; 32]) -> Option<fly_paycore_mailbox::Incoming> {
+    let until = std::time::Instant::now() + Duration::from_secs(20);
+    while std::time::Instant::now() < until {
+        match m.next_incoming() {
+            Some(found) if found.id == *id => return Some(found),
+            Some(_) => {}
+            None => std::thread::sleep(Duration::from_millis(5)),
+        }
+    }
+    None
+}
+
+// A delivery window longer than the week the sealing code allows is refused
+// when the mailbox starts, in words; it is not left to fail every sealing
+// later. A week exactly starts, seals and replies.
+#[test]
+fn a_delivery_window_over_a_week_is_refused_at_start() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    for secs in [7 * 86_400u64, 7 * 86_400 + 1, 30 * 86_400] {
+        let (da, db) = (Temp::new("window-a")?, Temp::new("window-b")?);
+        let long = Timing { delivery_window: Duration::from_secs(secs), ..timing() };
+        let started = NostrMailbox::new(bob.clone(), &[alice.public_key().to_bytes()], Loopback::one(&relay.url),
+            ReplyStore::open(&db.0, [9; 32]).checked()?, long);
+        if secs > 7 * 86_400 {
+            assert_eq!(started.err().as_deref(), Some("the delivery window is longer than a week"), "{secs}s");
+            continue;
+        }
+        let mut b = started.checked()?;
+        assert!(b.seal(&alice.public_key().to_bytes(), S1).is_ok(), "{secs}s");
+        // an incoming request from a normally configured contact, then the reply
+        let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
+        let request = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
+        assert_eq!(a.publish(&request), Published::Accepted);
+        assert!(sec_probe_wait_for(&mut b, &request.event_id).is_some(), "{secs}s");
+        assert_eq!((b.reply(&request.event_id, S2), b.problem()), (Published::Accepted, None), "{secs}s");
+    }
     Ok(())
 }

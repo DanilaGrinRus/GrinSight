@@ -497,10 +497,17 @@ pub(super) fn serve_scoped(
     catalog_reply.extend(offer.id);
     catalog_reply.extend(offer.metadata());
     listener.set_nonblocking(true)?;
+    // Both files of the pair with their reply framing.
+    let (m3, m5) = pair.export_bytes();
+    let whole = m3
+        .len()
+        .saturating_add(m5.len())
+        .saturating_add(header(M3 | REPLY).len().saturating_add(40).saturating_mul(2));
     while !stop.load(Ordering::Acquire) && lan.is_none_or(|l| l.alive()) {
-        // The catalog is the smallest complete response for a public pair.
-        // Stop accepting clients only when even that response cannot fit.
-        traffic.allow_reply(catalog_reply.len())?;
+        // A catalog that names a pair the quota can no longer carry would
+        // only lead receivers to a closed connection. Stop accepting clients
+        // then: the ended listener is what the panel reports.
+        traffic.allow_reply(whole)?;
         match listener.accept() {
             Ok((socket, peer)) => {
                 if lan.is_some_and(|l| !l.allows(peer)) {

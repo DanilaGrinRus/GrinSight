@@ -120,3 +120,24 @@ fn random_single_byte_damage_never_verifies() {
     }
     assert!(accepted.is_empty(), "damaged points accepted at {accepted:?}");
 }
+
+#[test]
+fn a_receipt_the_proof_system_stops_on_is_refused() {
+    // The receipt ends with the journal (8 + 264 bytes) and the verifier
+    // parameters (32); before them lie the eight digests of the control
+    // inclusion proof. A word there that is not a field element makes the
+    // proof system panic while hashing instead of returning an error. Such
+    // a receipt is refused like any other that fails, by both entries.
+    let digests = container_len() - (8 + 264 + 32) - 8 * 32;
+    assert_eq!(container()[digests - 8..digests], 8u64.to_le_bytes(), "layout of the real receipt");
+    for word in [0, 3, 7, 8, 63] {
+        let at = CONTAINER + digests + 4 * word;
+        let mut point = POINT.to_vec();
+        point[at..at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        let bare = point[CONTAINER..CONTAINER + container_len()].to_vec();
+        let outcome = std::panic::catch_unwind(|| verify(&bare));
+        assert_eq!(outcome.ok(), Some(Err(VerifyError::Proof)), "receipt with word {word} out of the field");
+        let outcome = std::panic::catch_unwind(|| proof_error(&point));
+        assert_eq!(outcome.ok(), Some(Some(VerifyError::Proof)), "point with word {word} out of the field");
+    }
+}

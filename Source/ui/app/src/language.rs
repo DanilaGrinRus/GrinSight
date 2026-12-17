@@ -53,6 +53,25 @@ mod tests {
         }
     }
 
+    /// Audit 26 A2: what the window says about a sent transaction (who has
+    /// seen it, that this confirms nothing, the block and its confirmations)
+    /// is said in German, French, Chinese, Korean and Japanese too.
+    #[test]
+    fn the_words_about_a_sent_transaction_are_in_every_language() {
+        for en in [
+            "Block left the selected chain. Checking again", "Checking the block", "No new observations.",
+            "Observation ended. Waiting for a block", "Sent to the network. Waiting for a block",
+            "A lack of observations does not mean the payment was rejected.",
+            "Transaction received from 1 peer", "Transaction received from {} peers", "First", "Last new peer",
+            "The wallet received a copy of the transaction from these peers. This does not confirm the payment. A lack of observations does not mean the payment was rejected.",
+            "{} of {} confirmations", "{} confirmation", "{} confirmations", "In block",
+        ] {
+            assert!(MESSAGES.iter().any(|(source, said)| *source == en && said.iter().all(|words| !words.is_empty())), "{en}");
+        }
+        assert_eq!(translate(2, "Checking the block", "Проверяем блок"), "Block wird geprüft");
+        assert_eq!(translate(1, "Checking the block", "Проверяем блок"), "Проверяем блок");
+    }
+
     #[test]
     fn first_open_offers_languages_and_remembers_each_selection() -> Result<(), Box<dyn std::error::Error>> {
         // Slint's event loop and bundled translation are process-wide.

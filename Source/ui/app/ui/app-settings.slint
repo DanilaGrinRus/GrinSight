@@ -5,7 +5,8 @@ import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find,
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { WalletCheckBox, NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
-import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
+import { ReleaseNews, ReleaseFlag, ReleaseOption, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
+export { ReleaseOption }
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
 import { MyContactCard } from "contact-card.slint";
@@ -216,18 +217,6 @@ export component SyncSheet inherits Sheet {
         spacing: 6px;
         for w in root.words: Text { text: w; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
     }
-}
-
-export component ReleaseOption inherits HorizontalLayout {
-    in property <bool> enabled: true;
-    spacing: 8px;
-    VerticalLayout {
-        horizontal-stretch: 1;
-        Text { text: @tr("Check for new versions at startup"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
-        // 0.4.9A: off in this version; the switch says so and cannot be pressed
-        Muted { text: @tr("Off in this version. New versions: the «Updates» button at the top."); }
-    }
-    VerticalLayout { alignment: center; ToggleChip { enabled: false; text: @tr("Off"); selected: false; accessible-label: @tr("Check for new versions at startup"); } }
 }
 
 // O73: what belongs to the program rather than to a payment, in one window.

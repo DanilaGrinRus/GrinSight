@@ -1,6 +1,8 @@
 # Build and check the complete Windows release from the selected checkout.
+# -BaselinePortable is no longer read: the Tor bridge program and its license now come from the
+# pinned Tor Expert Bundle. The parameter stays so that existing command lines keep working.
 param([ValidateSet('Core','Portable','All')][string]$Phase = 'All',
-      [Parameter(Mandatory)][string]$BaselinePortable,
+      [string]$BaselinePortable,
       [Parameter(Mandatory)][string]$OutputDirectory,
       [string]$BuildCache = 'C:\DHW\dist',
       [string]$SmokeRoot = [IO.Path]::GetTempPath(),
@@ -68,7 +70,7 @@ try {
     }
     if ($Phase -eq 'Core') { return }
     $argsForPack = @{
-        BaseExe=$BaselinePortable; OutputDir=$stage
+        OutputDir=$stage
         WindowExe="$cargoRoot\target-ui\$windowsTarget\release\fly-ui.exe"
         HostExe="$cargoRoot\target-host\$windowsTarget\release\fly-paycore-host.exe"
         ChainExe="$cargoRoot\target-chain\$windowsTarget\release\fly-chain.exe"
@@ -99,7 +101,8 @@ try {
         }
     }
 }
-$portableName = "GrinSight-$version-windows-x64-portable.exe"
+$mark = Get-GrinSightPackageMark
+$portableName = "GrinSight-$version$mark-windows-x64-portable.exe"
 $portable = Join-Path $stage $portableName
 $smokeLog = @(& "$source\test-autonomous-portable.ps1" -Executable $portable -TestRoot $SmokeRoot)
 $smokeLog | ForEach-Object { Write-Output $_ }
@@ -140,7 +143,7 @@ $log | ForEach-Object { Write-Output $_ }
 if ($LASTEXITCODE -ne 0) { throw 'Windows setup check failed' }
 $passed = @($log | Where-Object { $_ -like 'BUILT_SETUP=*' })
 if ($passed.Count -ne 1) { throw 'Setup compilation did not report one installer' }
-$setupName = "GrinSight-$version-windows-x64-setup.exe"
+$setupName = "GrinSight-$version$mark-windows-x64-setup.exe"
 $setup = $passed[0].Substring('BUILT_SETUP='.Length)
 & py -3 $pathCheck check $cargoRoot $setup
 if ($LASTEXITCODE -ne 0) { throw 'Setup contains build paths.' }

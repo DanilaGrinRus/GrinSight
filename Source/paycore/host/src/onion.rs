@@ -340,4 +340,50 @@ mod tests {
         assert!(onion.next().is_none());
         assert_eq!(onion.tries, 3, "and not again while it is off");
     }
+    /// 0.5.4A: a saved route that leaves the address's Tor as it was starts
+    /// no new process - not for the board's route, not for Nostr's, not for
+    /// the same setting again. Its own route starts one at once, and so does
+    /// the way from direct back to Tor.
+    #[test]
+    fn the_tor_process_is_started_anew_only_for_its_own_route() -> TestResult {
+        use crate::connection::{Route, Way};
+        use fly_paycore_bridge::ports::Kept;
+        let all = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+        let tor = Route::tor(Way::Tor, String::new(), 1, None).checked()?;
+        let off = crate::chain::TorSet::managed(tor.clone());
+        let given = OnionProgram {
+            program: std::env::temp_dir().join("no-such-tor-program"),
+            data_dir: String::new(),
+            retry: Duration::from_secs(3600),
+            off: off.clone(),
+        };
+        let mut onion = HostOnion::start(&given, &Zeroizing::new([1; 32]), &[2; 32]);
+        assert_eq!(onion.tries, 1);
+        let board = tor.clone().with_module_route(2, true, true);
+        for (route, kept) in [
+            (board.clone(), Kept { board: false, ..all }),
+            (board.clone().with_module_route(3, true, true), all),
+            (board.clone().with_module_route(4, false, true), Kept { exchange: false, ..all }),
+            (board.with_sync_over_tor(5, true), Kept { chain: false, ..all }),
+            (tor.clone(), Kept { nostr: false, glaux: false, board: false, exchange: false, chain: false, ..all }),
+        ] {
+            off.install_route(route, kept);
+            assert!(onion.next().is_none());
+            assert_eq!(onion.state().phase, Phase::Failed);
+            assert_eq!(onion.tries, 1, "started anew for {kept:?}");
+        }
+        off.install_route(tor.clone(), Kept { onion: false, ..all });
+        assert!(onion.next().is_none());
+        assert_eq!(onion.tries, 2, "its own route: at once");
+        assert!(onion.next().is_none());
+        assert_eq!(onion.tries, 2, "and once");
+        // direct: no Tor of the address at all; back to Tor: a new one at once
+        off.install_route(Route::direct(6, 10, false).checked()?, Kept::default());
+        assert_eq!(onion.state().problem, TOR_OFF);
+        assert_eq!(onion.tries, 2);
+        off.install_route(tor, Kept::default());
+        assert!(onion.next().is_none());
+        assert_eq!(onion.tries, 3, "from direct back to Tor");
+        Ok(())
+    }
 }

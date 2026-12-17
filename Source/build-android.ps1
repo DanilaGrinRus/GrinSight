@@ -204,10 +204,32 @@ foreach ($l in $libs) {
     if (-not (Test-Path $l.path)) { Say "missing $($l.path)"; exit 1 }
     Say ("{0,-12} {1,-24} {2,12:N0} bytes" -f $l.abi, $l.name, (Get-Item $l.path).Length)
 }
+# The symbol tables are not needed to run a program: the package takes copies of our own
+# programs without them, as build-linux.sh does. What Android loads a library by (.dynsym)
+# stays. The pinned lyrebird is packed as it came.
+$strip = Join-Path $llvm 'llvm-strip.exe'
+$readelf = Join-Path $llvm 'llvm-readelf.exe'
+foreach ($l in $libs) {
+    if ($l.name -eq 'liblyrebird.so') { continue }
+    $bare = Join-Path $out "stripped\$($l.abi)"
+    New-Item -ItemType Directory -Force -Path $bare | Out-Null
+    $bare = Join-Path $bare $l.name
+    $c = Tool $strip @('--strip-unneeded', '-o', $bare, $l.path)
+    if ($c -ne 0 -or !(Test-Path -LiteralPath $bare -PathType Leaf) -or !(Get-Item -LiteralPath $bare).Length) {
+        Say "llvm-strip failed for $($l.abi) $($l.name)"; exit 1
+    }
+    if ($l.name -eq 'libfly_ui.so' -and !(@(& $readelf --dyn-syms $bare) -match '\sANativeActivity_onCreate$')) {
+        Say "the stripped $($l.abi) $($l.name) lost the entry Android starts the window by"; exit 1
+    }
+    Say ("{0,-12} {1,-24} {2,12:N0} bytes without symbol tables" -f $l.abi, $l.name, (Get-Item -LiteralPath $bare).Length)
+    $l.path = $bare
+}
 $res = Join-Path $out 'res'
 New-Item -ItemType Directory -Force -Path "$res\drawable-nodpi" | Out-Null
 Copy-Item -Path "$core\android\res\*" -Destination $res -Recurse
-Copy-Item "$core\ui\app\images\icon.png" "$res\drawable-nodpi\grinsight_mark.png"
+# The window's 1254 px picture scaled to 768 px: the largest the launcher and the splash screen
+# draw it is 668 px (xxxhdpi). Remake dist-files\grinsight-icon-768.png when images\icon.png changes.
+Copy-Item "$core\dist-files\grinsight-icon-768.png" "$res\drawable-nodpi\grinsight_mark.png"
 # ---- Java: the window's activity and the core service (core-v0.2\android\java)
 $bt36 = $bt
 $obj = Join-Path $out 'obj'; $dex = Join-Path $out 'dex'

@@ -304,12 +304,7 @@ impl Asker {
         cancelled: &impl Fn() -> bool,
         sink: impl FnMut(u64, u64, &[u8]) -> Result<(), AssetError>,
     ) -> Result<(), AssetError> {
-        if request.version.is_empty()
-            || request.version.len() > 32
-            || !request
-                .version
-                .bytes()
-                .all(|b| b.is_ascii_digit() || b.is_ascii_uppercase() || b == b'.')
+        if !super::version_ok(request.version)
             || request.filename.is_empty()
             || request.filename.len() > 128
             || !request

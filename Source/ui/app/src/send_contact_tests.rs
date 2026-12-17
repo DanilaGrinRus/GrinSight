@@ -36,8 +36,7 @@ impl Screen {
 
     fn show(&self, phone: bool, width: u16, height: u16) -> Result<App, Box<dyn std::error::Error>> {
         let app = App::new()?;
-        // the delivery choices of the older themes; Прибор puts them in one row
-        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
         app.set_page(4);
         app.set_sheet(1);
         app.set_tor_on(true);
@@ -78,6 +77,8 @@ fn contact_picker_shows_routes_and_reasons_and_keeps_indices_when_filtered() -> 
     let screen = Screen::new()?;
     for (phone, width, height) in [(false, 1280, 960), (true, 360, 720)] {
         let app = screen.show(phone, width, height)?;
+        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         slint::select_bundled_translation("")?;
         let draw = || screen.draw(width, height);
         draw();
@@ -142,6 +143,8 @@ fn by_hand_prevents_opening_the_contact_picker() -> Result<(), Box<dyn std::erro
     let screen = Screen::new()?;
     let (width, height) = (360, 720);
     let app = screen.show(true, width, height)?;
+    // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
     app.set_nostr_on(true);
     screen.draw(width, height);
     element(&app, CONTACT_OPTION)?.invoke_accessible_default_action();
@@ -166,6 +169,8 @@ fn contact_search_accepts_text_from_the_picker_field() -> Result<(), Box<dyn std
     let screen = Screen::new()?;
     for (phone, width, height) in [(false, 1280, 960), (true, 360, 720)] {
         let app = screen.show(phone, width, height)?;
+        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         slint::select_bundled_translation("")?;
         screen.draw(width, height);
         element(&app, CONTACT_OPTION)?.invoke_accessible_default_action();
@@ -201,6 +206,8 @@ fn contact_picker_and_its_controls_fit_a_phone_in_seven_languages() -> Result<()
     let screen = Screen::new()?;
     let (width, height) = (360, 720);
     let app = screen.show(true, width, height)?;
+    // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
     for language in ["", "ru", "de", "fr", "zh", "ja", "ko"] {
         slint::select_bundled_translation(language)?;
         app.global::<Settings>().set_language(if language.is_empty() { "en" } else { language }.into());
@@ -226,6 +233,8 @@ fn automatic_contact_signing_follows_settings_and_can_be_changed_per_payment() -
     use std::cell::Cell;
     let screen = Screen::new()?;
     let app = screen.show(true, 390, 930)?;
+    // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
     app.set_nostr_on(true);
     app.set_send_to(0);
     app.set_contact_tor_wait(true);

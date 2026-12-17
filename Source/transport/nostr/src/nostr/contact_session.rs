@@ -5,7 +5,7 @@
 use std::{collections::{HashSet, VecDeque}, time::Duration};
 use fly_tor::SharedTor;
 use nostr_sdk::{Client, Event, EventId, EventBuilder, Filter, Keys, Kind, PublicKey, RelayMessage,
-    SubscriptionId, Tag, Timestamp, UnsignedEvent, Url, pool::RelayPoolNotification};
+    SubscriptionId, Tag, Timestamp, UnsignedEvent, Url, nostr::util::BoxedFuture, pool::RelayPoolNotification};
 use tokio::sync::broadcast;
 use super::{protocol, tor_transport, verified_unwrap::unwrap_from_contact};
 
@@ -24,14 +24,25 @@ pub async fn measure_direct_wss(url: &Url, budget: Duration) -> bool {
 const MAX_WAIT: Duration = Duration::from_secs(120);
 const DELIVERY_TTL_SECS: u64 = 15 * 60;
 /// Longest delivery window a message may ask for: a week.
-pub(crate) const MAX_DELIVERY_TTL: u64 = 7 * 24 * 60 * 60;
+pub const MAX_DELIVERY_TTL: u64 = 7 * 24 * 60 * 60;
 const MAX_PENDING: usize = 256;
 const MAX_SEEN: usize = 4096;
 /// Maximum number of unacknowledged deliveries transferred to the mailbox per contact.
 pub const MAX_DEFERRED: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SessionError { InvalidInput, Expired, ConnectionFailed, SubscriptionFailed, Timeout, Closed, EncryptionFailed }
+pub enum SessionError { InvalidInput, Expired, ConnectionFailed, SubscriptionFailed, Timeout, Closed, EncryptionFailed,
+    /// The reader fell behind the relay's notifications and some were dropped
+    /// unread. The connection may be alive; what was missed is not known, so
+    /// the caller opens the session again.
+    Lagged }
+
+fn recv_error(error: broadcast::error::RecvError) -> SessionError {
+    match error {
+        broadcast::error::RecvError::Lagged(_) => SessionError::Lagged,
+        broadcast::error::RecvError::Closed => SessionError::Closed,
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Publication { RelayAccepted, Unknown }
@@ -47,6 +58,81 @@ pub type Note = std::sync::Mutex<String>;
 /// the connection attempt lasts.
 const AUTH_RESUBSCRIBE: Duration = Duration::from_millis(300);
 const AUTH_RESUBSCRIBE_MAX: Duration = Duration::from_secs(3);
+/// The relay does not set the pace of proving the key (NIP-42). A session's
+/// client signs at most this many authentication events within
+/// [`AUTH_WINDOW`], whatever the relay asks; an honest relay asks once or
+/// twice per connection.
+const MAX_AUTH_ANSWERS: usize = 4;
+const AUTH_WINDOW: Duration = Duration::from_secs(60);
+/// How many times a relay may close the subscription asking for
+/// authentication while a session opens. One more and the session fails.
+/// With the pauses above this leaves a slow relay over ten seconds to take
+/// the proof.
+const MAX_AUTH_ROUNDS: usize = 8;
+
+/// The profile's key as the session's client sees it: it signs as the key
+/// does, but authentication events only [`MAX_AUTH_ANSWERS`] times within
+/// [`AUTH_WINDOW`]. The SDK answers every challenge a relay sends by itself;
+/// this is where that is bounded.
+#[derive(Debug)]
+struct MeteredSigner { keys: Keys, answered: std::sync::Mutex<VecDeque<std::time::Instant>> }
+
+impl MeteredSigner {
+    fn new(keys: Keys) -> Self { Self { keys, answered: std::sync::Mutex::new(VecDeque::new()) } }
+
+    fn may_answer(&self) -> bool {
+        let Ok(mut answered) = self.answered.lock() else { return false };
+        let now = std::time::Instant::now();
+        while answered.front().is_some_and(|at| now.duration_since(*at) >= AUTH_WINDOW) { answered.pop_front(); }
+        if answered.len() >= MAX_AUTH_ANSWERS { return false; }
+        answered.push_back(now);
+        true
+    }
+}
+
+impl nostr_sdk::NostrSigner for MeteredSigner {
+    fn backend(&self) -> nostr_sdk::nostr::signer::SignerBackend<'_> { self.keys.backend() }
+    fn get_public_key(&self) -> BoxedFuture<'_, Result<PublicKey, nostr_sdk::SignerError>> { self.keys.get_public_key() }
+    fn sign_event(&self, unsigned: UnsignedEvent) -> BoxedFuture<'_, Result<Event, nostr_sdk::SignerError>> {
+        if unsigned.kind == Kind::Authentication && !self.may_answer() {
+            return Box::pin(async { Err(nostr_sdk::SignerError::from("too many authentication requests")) });
+        }
+        self.keys.sign_event(unsigned)
+    }
+    fn nip04_encrypt<'a>(&'a self, public_key: &'a PublicKey, content: &'a str) -> BoxedFuture<'a, Result<String, nostr_sdk::SignerError>> {
+        self.keys.nip04_encrypt(public_key, content)
+    }
+    fn nip04_decrypt<'a>(&'a self, public_key: &'a PublicKey, encrypted_content: &'a str) -> BoxedFuture<'a, Result<String, nostr_sdk::SignerError>> {
+        self.keys.nip04_decrypt(public_key, encrypted_content)
+    }
+    fn nip44_encrypt<'a>(&'a self, public_key: &'a PublicKey, content: &'a str) -> BoxedFuture<'a, Result<String, nostr_sdk::SignerError>> {
+        self.keys.nip44_encrypt(public_key, content)
+    }
+    fn nip44_decrypt<'a>(&'a self, public_key: &'a PublicKey, payload: &'a str) -> BoxedFuture<'a, Result<String, nostr_sdk::SignerError>> {
+        self.keys.nip44_decrypt(public_key, payload)
+    }
+}
+
+/// Limits of a session's client, so that the SDK drops what a session would
+/// never take before it is queued anywhere: an event larger than the largest
+/// envelope ([`MAX_ENVELOPE_JSON`], the size `verified_unwrap` refuses
+/// above) and a frame larger than such an event with its frame around it.
+pub(super) fn session_options() -> nostr_sdk::ClientOptions {
+    let mut limits = nostr_sdk::pool::RelayLimits::default();
+    limits.messages.max_size = Some(MAX_ENVELOPE_JSON as u32 + 1024);
+    limits.events.max_size = Some(MAX_ENVELOPE_JSON as u32);
+    nostr_sdk::ClientOptions::new().relay_limits(limits)
+}
+
+/// Whether an event sent under the session's subscription is what was asked
+/// for and of a size a real envelope can have: a gift wrap that names this
+/// key, with content `verified_unwrap` would look at. Anything else is
+/// dropped before it is queued and counts for nothing.
+fn wanted(event: &Event, me: &PublicKey) -> bool {
+    use nostr_sdk::JsonUtil;
+    event.kind == Kind::GiftWrap && event.content.len() <= protocol::MAX_WRAP_CONTENT
+        && event.tags.public_keys().any(|key| key == me) && event.as_json().len() <= MAX_ENVELOPE_JSON
+}
 
 /// Longest part of a relay's own words kept in a [`Note`].
 pub const MAX_RELAY_WORDS: usize = 120;
@@ -208,11 +294,11 @@ impl ContactSession {
             || !(url.scheme() == "wss" || (url.scheme() == "ws" && loopback)) {
             return Err(SessionError::InvalidInput);
         }
-        let mut builder = nostr_sdk::ClientBuilder::new().signer(keys.clone());
+        let mut builder = nostr_sdk::ClientBuilder::new().signer(keys.clone()).opts(session_options());
         if let Some(addr) = proxy {
             let connection = nostr_sdk::client::Connection::new().proxy(addr)
                 .target(nostr_sdk::client::ConnectionTarget::All);
-            builder = builder.opts(nostr_sdk::ClientOptions::default().connection(connection));
+            builder = builder.opts(session_options().connection(connection));
         }
         Self::connect_client_noted(builder.build(), keys, contact, url, timeout, Some(note)).await
     }
@@ -251,6 +337,8 @@ impl ContactSession {
     async fn connect_client_noted(client: Client, keys: Keys, contact: PublicKey, relay: Url, timeout: Duration,
         note: Option<&Note>) -> Result<Self, SessionError> {
         let mut incoming = client.notifications();
+        // every constructor gives the client the profile's key or no signer at all
+        if client.has_signer().await { client.set_signer(MeteredSigner::new(keys.clone())).await; }
         client.add_relay(relay.clone()).await.map_err(|_| SessionError::ConnectionFailed)?;
         set_note(note, "connecting to the relay", "");
         tokio::time::timeout(timeout, client.try_connect_relay(relay.clone(), timeout)).await
@@ -271,6 +359,8 @@ impl ContactSession {
         // answers the challenge by itself; whether it also repeats the
         // subscription is not relied on.
         let mut again: Option<(tokio::time::Instant, Duration)> = None;
+        let mut auth_rounds = 0usize;
+        let me = keys.public_key();
         tokio::time::timeout(timeout, async {
             loop {
                 let received = match again {
@@ -287,7 +377,7 @@ impl ContactSession {
                         }
                     },
                 };
-                match received.map_err(|_| SessionError::Closed)? {
+                match received.map_err(recv_error)? {
                     RelayPoolNotification::Message { message: RelayMessage::EndOfStoredEvents(id), .. }
                         if id.as_ref() == &subscription => return Ok(()),
                     RelayPoolNotification::Message { message: RelayMessage::Event { subscription_id, event }, .. }
@@ -297,6 +387,11 @@ impl ContactSession {
                     RelayPoolNotification::Message { message: RelayMessage::Closed { subscription_id, message }, .. }
                         if subscription_id.as_ref() == &subscription => {
                         if message.starts_with("auth-required:") {
+                            auth_rounds += 1;
+                            if auth_rounds > MAX_AUTH_ROUNDS {
+                                set_note(note, "the relay keeps asking for authentication", &message);
+                                return Err(SessionError::SubscriptionFailed);
+                            }
                             set_note(note, "the relay asked for authentication and has not reopened the subscription", &message);
                             if again.is_none() {
                                 again = Some((tokio::time::Instant::now().checked_add(AUTH_RESUBSCRIBE).ok_or(SessionError::Timeout)?, AUTH_RESUBSCRIBE));
@@ -366,9 +461,10 @@ impl ContactSession {
                     }
                     continue;
                 }
-                match self.incoming.recv().await.map_err(|_| SessionError::Closed)? {
+                match self.incoming.recv().await.map_err(recv_error)? {
                     RelayPoolNotification::Message { message: RelayMessage::Event { subscription_id, event }, .. }
                         if subscription_id.as_ref() == &self.subscription => {
+                        if !wanted(&event, &self.keys.public_key()) { continue; }
                         self.pending.push_back(event.into_owned());
                     },
                     RelayPoolNotification::Message { message: RelayMessage::Closed { subscription_id, .. }, .. }
@@ -547,7 +643,7 @@ impl ContactSession {
         let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
         let loopback = relay.host_str().and_then(|h| h.parse::<std::net::IpAddr>().ok()).is_some_and(|ip| ip.is_loopback());
         if relay.scheme() != "ws" || !loopback { return Err(SessionError::InvalidInput); }
-        let client = nostr_sdk::ClientBuilder::new().build();
+        let client = nostr_sdk::ClientBuilder::new().opts(session_options()).build();
         Self::connect_client(client, keys, contact, relay, timeout).await
     }
 
@@ -561,7 +657,7 @@ impl ContactSession {
         let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
         let loopback = relay.host_str().and_then(|h| h.parse::<std::net::IpAddr>().ok()).is_some_and(|ip| ip.is_loopback());
         if relay.scheme() != "ws" || !loopback { return Err(SessionError::InvalidInput); }
-        let client = nostr_sdk::ClientBuilder::new().signer(keys.clone()).build();
+        let client = nostr_sdk::ClientBuilder::new().signer(keys.clone()).opts(session_options()).build();
         Self::connect_client_noted(client, keys, contact, relay, timeout, Some(note)).await
     }
 }
@@ -1010,6 +1106,335 @@ mod tests {
         assert!(bobs.accept_event(&Event::from_json(&short).checked()?).await.is_none(), "a message past its deadline was taken");
         bobs.close().await;
         assert_eq!(published.lock().checked()?.len(), before, "a refused envelope reached the relay");
+        session.close().await;
+        Ok(())
+    }
+
+    // ---- Audit 16.12.2026: a hostile relay for the tests below ----
+    // A relay whose answer to every REQ is scripted by the test. It also
+    // counts the REQ and AUTH frames it receives and keeps the way to push
+    // frames later ("live").
+    type SecProbeScript = Arc<dyn Fn(&str, &UnboundedSender<Message>, usize) + Send + Sync>;
+    #[derive(Clone)]
+    struct SecProbeHostile {
+        script: SecProbeScript,
+        reqs: Arc<std::sync::atomic::AtomicUsize>,
+        auths: Arc<std::sync::atomic::AtomicUsize>,
+        live: Arc<Mutex<Option<(String, UnboundedSender<Message>)>>>,
+    }
+    impl SecProbeHostile {
+        fn new(script: impl Fn(&str, &UnboundedSender<Message>, usize) + Send + Sync + 'static) -> Self {
+            Self { script: Arc::new(script), reqs: Arc::default(), auths: Arc::default(), live: Arc::default() }
+        }
+    }
+    impl fmt::Debug for SecProbeHostile { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str("SecProbeHostile") } }
+    struct SecProbeSink { relay: SecProbeHostile, tx: UnboundedSender<Message> }
+    impl Sink<Message> for SecProbeSink {
+        type Error = TransportError;
+        fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> { Poll::Ready(Ok(())) }
+        fn start_send(self: Pin<&mut Self>, item: Message) -> Result<(), Self::Error> {
+            if let Message::Text(text) = item {
+                match ClientMessage::from_json(&text) {
+                    Ok(ClientMessage::Req { subscription_id, .. }) => {
+                        let number = self.relay.reqs.fetch_add(1, Ordering::SeqCst) + 1;
+                        let sub = subscription_id.to_string();
+                        if let Ok(mut live) = self.relay.live.lock() { *live = Some((sub.clone(), self.tx.clone())); }
+                        (self.relay.script)(&sub, &self.tx, number);
+                    },
+                    Ok(ClientMessage::Auth(event)) => {
+                        self.relay.auths.fetch_add(1, Ordering::SeqCst);
+                        let _ = self.tx.send(Message::Text(format!("[\"OK\",\"{}\",true,\"\"]", event.id)));
+                    },
+                    _ => (),
+                }
+            }
+            Ok(())
+        }
+        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> { Poll::Ready(Ok(())) }
+        fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> { Poll::Ready(Ok(())) }
+    }
+    impl WebSocketTransport for SecProbeHostile {
+        fn support_ping(&self) -> bool { false }
+        fn connect<'a>(&'a self, _: &'a Url, _: &'a ConnectionMode, _: Duration)
+            -> BoxedFuture<'a, Result<(WebSocketSink, WebSocketStream), TransportError>> {
+            Box::pin(async move {
+                let (tx, rx) = mpsc::unbounded_channel();
+                let sink: WebSocketSink = Box::new(SecProbeSink { relay: self.clone(), tx });
+                let stream: WebSocketStream = Box::pin(futures_util::stream::unfold(rx, |mut rx| async {
+                    rx.recv().await.map(|message| (Ok(message), rx))
+                }));
+                Ok((sink, stream))
+            })
+        }
+    }
+    fn sec_probe_frame(sub: &str, event: &Event) -> Message { Message::Text(format!("[\"EVENT\",\"{sub}\",{}]", event.as_json())) }
+    fn sec_probe_eose(sub: &str) -> Message { Message::Text(format!("[\"EOSE\",\"{sub}\"]")) }
+    /// A correctly signed kind-1059 event addressed to `to` by a throwaway key.
+    fn sec_probe_wrap_shell(to: &PublicKey, content: &str) -> TestResult<Event> {
+        Ok(EventBuilder::new(Kind::GiftWrap, content).tag(Tag::public_key(*to)).sign_with_keys(&Keys::generate()).checked()?)
+    }
+    async fn sec_probe_connect(relay: SecProbeHostile, me: &Keys, contact: &Keys, wait: Duration)
+        -> (Result<ContactSession, SessionError>, Duration, String) {
+        let note = Note::default();
+        let client = ClientBuilder::new().signer(me.clone()).websocket_transport(relay).build();
+        let began = std::time::Instant::now();
+        let result = match Url::parse("wss://relay.example") {
+            Ok(url) => ContactSession::connect_client_noted(client, me.clone(), contact.public_key(), url, wait, Some(&note)).await,
+            Err(_) => Err(SessionError::InvalidInput),
+        };
+        let words = note.lock().map(|text| text.clone()).unwrap_or_default();
+        (result, began.elapsed(), words)
+    }
+
+    // What a relay sends under or beside our subscription that is not what
+    // was asked for (another subscription, another kind, another addressee)
+    // is neither handed on nor queued nor counted against the backlog limit.
+    #[tokio::test]
+    async fn events_outside_the_subscription_filter_are_not_queued_or_counted() -> TestResult {
+        let alice = Keys::generate(); let bob = Keys::generate(); let carol = Keys::generate();
+        let wait = Duration::from_secs(3);
+        let good = |text: &str| super::super::wrapv3::wrap(&alice, &bob.public_key(), text.to_owned(), vec![]).checked();
+        // 1. the contact's real message, but under a subscription id that is not ours
+        let foreign = good("under a foreign subscription")?;
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            let _ = tx.send(sec_probe_frame("somebody-elses-subscription", &foreign));
+            let _ = tx.send(sec_probe_eose(sub));
+        });
+        let (result, _, _) = sec_probe_connect(relay, &bob, &alice, wait).await;
+        let mut session = result.checked()?;
+        assert_eq!(session.pending.len(), 0);
+        assert_eq!(session.receive(Duration::from_millis(300)).await, Err(SessionError::Timeout));
+        session.close().await;
+        // 2. under our subscription: a text note, a wrap addressed to somebody else, then a real message
+        let note = EventBuilder::new(Kind::TextNote, "not a gift wrap").tag(Tag::public_key(bob.public_key())).sign_with_keys(&alice).checked()?;
+        let elsewhere = super::super::wrapv3::wrap(&alice, &carol.public_key(), "for carol".to_owned(), vec![]).checked()?;
+        let control = good("control")?;
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            for event in [&note, &elsewhere, &control] { let _ = tx.send(sec_probe_frame(sub, event)); }
+            let _ = tx.send(sec_probe_eose(sub));
+        });
+        let live = relay.live.clone();
+        let (result, _, _) = sec_probe_connect(relay, &bob, &alice, wait).await;
+        let mut session = result.checked()?;
+        assert_eq!(session.pending.len(), 1, "only the wrap that names our key is held");
+        assert_eq!(session.receive(Duration::from_millis(500)).await.as_deref(), Ok("control"));
+        // the same after the stored events: a note and a wrap for another key are not queued
+        let note = EventBuilder::new(Kind::TextNote, "live note").tag(Tag::public_key(bob.public_key())).sign_with_keys(&alice).checked()?;
+        let elsewhere = super::super::wrapv3::wrap(&alice, &carol.public_key(), "for carol, live".to_owned(), vec![]).checked()?;
+        let (sub, tx) = live.lock().checked()?.clone().checked()?;
+        for event in [&note, &elsewhere] { let _ = tx.send(sec_probe_frame(&sub, event)); }
+        let _ = tx.send(sec_probe_frame(&sub, &good("live control")?));
+        assert_eq!(session.receive(Duration::from_secs(2)).await.as_deref(), Ok("live control"));
+        assert_eq!(session.receive(Duration::from_millis(300)).await, Err(SessionError::Timeout));
+        session.close().await;
+        // 3. more than a backlog of events that do not match our filter, then a real message
+        let mut others = Vec::new();
+        for n in 0..=MAX_PENDING {
+            others.push(EventBuilder::new(Kind::TextNote, format!("note {n}")).sign_with_keys(&carol).checked()?);
+        }
+        for n in 0..=MAX_PENDING {
+            others.push(EventBuilder::new(Kind::GiftWrap, format!("wrap {n}")).tag(Tag::public_key(carol.public_key())).sign_with_keys(&Keys::generate()).checked()?);
+        }
+        let control = good("after the flood")?;
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            for event in &others { let _ = tx.send(sec_probe_frame(sub, event)); }
+            let _ = tx.send(sec_probe_frame(sub, &control));
+            let _ = tx.send(sec_probe_eose(sub));
+        });
+        let (result, _, _) = sec_probe_connect(relay, &bob, &alice, wait).await;
+        let mut session = result.checked()?;
+        assert_eq!(session.pending.len(), 1);
+        assert_eq!(session.receive(Duration::from_millis(500)).await.as_deref(), Ok("after the flood"));
+        session.close().await;
+        Ok(())
+    }
+
+    // One event sent many times before the stored events end is held once
+    // and counts once against the backlog limit.
+    #[tokio::test]
+    async fn a_repeated_event_is_held_and_counted_once() -> TestResult {
+        let alice = Keys::generate(); let bob = Keys::generate();
+        let event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "once".to_owned(), vec![]).checked()?;
+        let again = event.clone();
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            for _ in 0..=MAX_PENDING { let _ = tx.send(sec_probe_frame(sub, &again)); }
+            let _ = tx.send(sec_probe_eose(sub));
+        });
+        let (result, _, _) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(3)).await;
+        let mut session = result.checked()?;
+        assert_eq!(session.pending.len(), 1);
+        assert_eq!(session.receive(Duration::from_secs(1)).await.as_deref(), Ok("once"));
+        assert_eq!(session.receive(Duration::from_millis(300)).await, Err(SessionError::Timeout));
+        session.close().await;
+        Ok(())
+    }
+
+    // When more notifications arrive between two reads than the queue holds,
+    // some are dropped unread. That is said as `Lagged`, not as a closed
+    // connection: the relay is still there, and the caller reconnects to ask
+    // again for what it missed.
+    #[tokio::test]
+    async fn an_overrun_notification_queue_is_reported_as_lagged_not_closed() -> TestResult {
+        let alice = Keys::generate(); let bob = Keys::generate();
+        let event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "once".to_owned(), vec![]).checked()?;
+        let relay = SecProbeHostile::new(move |sub, tx, _| { let _ = tx.send(sec_probe_eose(sub)); });
+        let live = relay.live.clone();
+        let (result, _, _) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(3)).await;
+        let mut session = result.checked()?;
+        let (sub, tx) = live.lock().checked()?.clone().checked()?;
+        for _ in 0..20_000 { let _ = tx.send(sec_probe_frame(&sub, &event)); }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert!(session.connected());
+        assert_eq!(session.receive_pending(Duration::from_millis(500)).await.map(|message| message.rumor.content),
+            Err(SessionError::Lagged));
+        session.close().await;
+        Ok(())
+    }
+
+    // A relay that answers every subscription with auth-required, whatever
+    // proof it is given, does not set the pace: the profile's key signs a
+    // bounded number of proofs, a bounded number of subscriptions is sent,
+    // and the session then fails.
+    #[tokio::test]
+    async fn a_relay_demanding_authentication_forever_gets_a_bounded_number_of_answers() -> TestResult {
+        let alice = Keys::generate(); let bob = Keys::generate();
+        let relay = SecProbeHostile::new(|sub, tx, _| {
+            let _ = tx.send(Message::Text(format!("[\"CLOSED\",\"{sub}\",\"auth-required: prove it again\"]")));
+            let _ = tx.send(Message::Text("[\"AUTH\",\"a-probe-challenge\"]".to_owned()));
+        });
+        let (reqs, auths) = (relay.reqs.clone(), relay.auths.clone());
+        let (result, took, words) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(12)).await;
+        assert_eq!(result.err(), Some(SessionError::SubscriptionFailed), "after {took:?}");
+        assert!(took < Duration::from_secs(10), "the session gave up by itself, not by the time limit: {took:?}");
+        assert_eq!(words, "the relay keeps asking for authentication: auth-required: prove it again");
+        let (reqs, auths) = (reqs.load(Ordering::SeqCst), auths.load(Ordering::SeqCst));
+        assert!((1..=MAX_AUTH_ANSWERS).contains(&auths), "signed authentication events: {auths}");
+        assert!(reqs <= MAX_AUTH_ROUNDS + 1, "subscriptions sent: {reqs}");
+        // nothing more is signed or sent once the session has failed
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        Ok(())
+    }
+
+    // The budget of proofs is per time window, not per relay demand, and
+    // nothing but authentication events is metered.
+    #[tokio::test]
+    async fn the_session_signer_meters_authentication_events_only() -> TestResult {
+        use nostr_sdk::NostrSigner;
+        let keys = Keys::generate();
+        let signer = MeteredSigner::new(keys.clone());
+        let relay = nostr_sdk::RelayUrl::parse("wss://relay.example").checked()?;
+        for n in 0..MAX_AUTH_ANSWERS + 3 {
+            let unsigned = EventBuilder::auth(format!("challenge {n}"), relay.clone()).build(keys.public_key());
+            assert_eq!(signer.sign_event(unsigned).await.is_ok(), n < MAX_AUTH_ANSWERS, "answer {n}");
+        }
+        for n in 0..MAX_AUTH_ANSWERS + 3 {
+            let unsigned = EventBuilder::text_note(format!("note {n}")).build(keys.public_key());
+            assert!(signer.sign_event(unsigned).await.is_ok());
+        }
+        Ok(())
+    }
+
+    // Wraps whose content is damaged or cannot be opened and broken frames
+    // do not break the session: the real message arrives.
+    #[tokio::test]
+    async fn corrupt_wraps_and_broken_frames_do_not_break_the_session() -> TestResult {
+        let alice = Keys::generate(); let bob = Keys::generate(); let carol = Keys::generate();
+        let wait = Duration::from_secs(5);
+        let real = super::super::wrapv3::wrap(&alice, &bob.public_key(), "from the contact".to_owned(), vec![]).checked()?;
+        let for_carol = super::super::wrapv3::wrap(&alice, &carol.public_key(), "for carol".to_owned(), vec![]).checked()?;
+        let mut damaged = real.content.clone();
+        let middle = damaged.len() / 2;
+        damaged.replace_range(middle..middle + 1, if &damaged[middle..middle + 1] == "A" { "B" } else { "A" });
+        let mut bad_signature = super::super::wrapv3::wrap(&alice, &bob.public_key(), "bad signature".to_owned(), vec![]).checked()?;
+        bad_signature.content.push('x');
+        let junk = vec![
+            sec_probe_wrap_shell(&bob.public_key(), "this is not a ciphertext")?,
+            sec_probe_wrap_shell(&bob.public_key(), "")?,
+            sec_probe_wrap_shell(&bob.public_key(), &for_carol.content)?,
+            sec_probe_wrap_shell(&bob.public_key(), &damaged)?,
+        ];
+        let control = super::super::wrapv3::wrap(&alice, &bob.public_key(), "control".to_owned(), vec![]).checked()?;
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            for event in &junk { let _ = tx.send(sec_probe_frame(sub, event)); }
+            let _ = tx.send(sec_probe_frame(sub, &bad_signature));
+            let _ = tx.send(Message::Text(format!("[\"EVENT\",\"{sub}\",{{\"id\":\"zz\"")));
+            let _ = tx.send(Message::Text("not json at all".to_owned()));
+            let _ = tx.send(Message::Binary(vec![0, 159, 146, 150]));
+            let _ = tx.send(sec_probe_frame(sub, &control));
+            let _ = tx.send(sec_probe_eose(sub));
+        });
+        let (result, _, words) = sec_probe_connect(relay, &bob, &alice, wait).await;
+        let mut session = result.checked()?;
+        assert_eq!((session.pending.len(), words.as_str()), (5, ""), "the event with a bad signature is not held");
+        assert_eq!(session.receive(Duration::from_secs(1)).await.as_deref(), Ok("control"));
+        assert_eq!(session.receive(Duration::from_millis(300)).await, Err(SessionError::Timeout));
+        assert!(session.connected() && session.pending.is_empty());
+        session.close().await;
+        Ok(())
+    }
+
+    // A wrap larger than any real envelope is dropped before it is queued
+    // and does not count against the backlog limit, whatever the client's
+    // own limits are (this client has the SDK's defaults: frames up to 5 MB).
+    #[tokio::test]
+    async fn oversized_wraps_are_dropped_before_the_backlog_and_not_counted() -> TestResult {
+        let alice = Keys::generate(); let bob = Keys::generate();
+        for (count, size) in [(1usize, 4_000_000usize), (MAX_PENDING + 1, protocol::MAX_WRAP_CONTENT + 1), (MAX_PENDING, 400_000)] {
+            let mut big = Vec::new();
+            for _ in 0..count { big.push(sec_probe_wrap_shell(&bob.public_key(), &"A".repeat(size))?); }
+            // large by its tags, not by its content
+            let mut tagged = EventBuilder::new(Kind::GiftWrap, "small").tag(Tag::public_key(bob.public_key()));
+            for n in 0..1900 { tagged = tagged.tag(Tag::hashtag(format!("{n}-{}", "t".repeat(80)))); }
+            big.push(tagged.sign_with_keys(&Keys::generate()).checked()?);
+            let control = super::super::wrapv3::wrap(&alice, &bob.public_key(), "control".to_owned(), vec![]).checked()?;
+            let largest = sec_probe_wrap_shell(&bob.public_key(), &"A".repeat(protocol::MAX_WRAP_CONTENT))?;
+            let relay = SecProbeHostile::new(move |sub, tx, _| {
+                for event in &big { let _ = tx.send(sec_probe_frame(sub, event)); }
+                let _ = tx.send(sec_probe_frame(sub, &largest));
+                let _ = tx.send(sec_probe_frame(sub, &control));
+                let _ = tx.send(sec_probe_eose(sub));
+            });
+            let live = relay.live.clone();
+            let (result, _, _) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(30)).await;
+            let mut session = result.checked()?;
+            assert_eq!(session.pending.len(), 2, "{count} x {size}: a wrap of the largest allowed content and the real one are held");
+            assert!(session.pending.iter().all(|event| event.content.len() <= protocol::MAX_WRAP_CONTENT));
+            assert_eq!(session.receive(Duration::from_secs(5)).await.as_deref(), Ok("control"), "{count} x {size}");
+            // and after the stored events
+            let (sub, tx) = live.lock().checked()?.clone().checked()?;
+            let _ = tx.send(sec_probe_frame(&sub, &sec_probe_wrap_shell(&bob.public_key(), &"A".repeat(size))?));
+            assert_eq!(session.receive(Duration::from_secs(2)).await, Err(SessionError::Timeout));
+            session.close().await;
+        }
+        Ok(())
+    }
+
+    // A client built for a session makes the SDK itself drop an oversized
+    // frame or event, so that it is not kept in the notification queue either.
+    #[tokio::test]
+    async fn a_session_client_drops_oversized_events_inside_the_sdk() -> TestResult {
+        use nostr_sdk::JsonUtil;
+        let alice = Keys::generate(); let bob = Keys::generate();
+        let big = [sec_probe_wrap_shell(&bob.public_key(), &"A".repeat(MAX_ENVELOPE_JSON))?,
+            sec_probe_wrap_shell(&bob.public_key(), &"A".repeat(4_000_000))?];
+        let small = sec_probe_wrap_shell(&bob.public_key(), "small")?;
+        let small_id = small.id;
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            for event in &big { let _ = tx.send(sec_probe_frame(sub, event)); }
+            let _ = tx.send(sec_probe_frame(sub, &small));
+            let _ = tx.send(sec_probe_eose(sub));
+        });
+        let client = ClientBuilder::new().signer(bob.clone()).opts(session_options()).websocket_transport(relay).build();
+        let mut watch = client.notifications();
+        let session = ContactSession::connect_client(client, bob.clone(), alice.public_key(),
+            Url::parse("wss://relay.example").checked()?, Duration::from_secs(10)).await.checked()?;
+        let mut seen = Vec::new();
+        while let Ok(notification) = watch.try_recv() {
+            if let RelayPoolNotification::Message { message: RelayMessage::Event { event, .. }, .. } = notification {
+                seen.push((event.id, event.as_json().len()));
+            }
+        }
+        assert_eq!(seen.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![small_id], "{seen:?}");
         session.close().await;
         Ok(())
     }

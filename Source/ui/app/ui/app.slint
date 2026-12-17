@@ -256,6 +256,8 @@ export component App inherits Window {
     callback contact-add(string, string, string);
     callback contact-paste-card(string);
     pure callback contact-card-link(string, string, string) -> string;
+    // the journal under a filter: whether this line is the first seen one of its day
+    pure callback op-heads-day(int, int, string, string) -> bool;
     callback contact-card-share(string);
     in property <bool> contact-card-filled;
     in property <bool> contact-card-name-shortened;
@@ -1113,6 +1115,7 @@ export component App inherits Window {
                 back => { root.sheet = 0; root.page = 1; }
                 show(i) => { root.op-show(i); }
                 retry(i) => { root.op-tor-retry(i); }
+                heads-day(i, filter, who, query) => { root.op-heads-day(i, filter, who, query) }
                 came: root.ops-came;
                 went: root.ops-went;
                 under-way: root.ops-under-way;

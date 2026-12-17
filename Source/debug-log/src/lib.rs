@@ -253,15 +253,34 @@ fn open(sink: &mut Sink) {
     sink.file = OpenOptions::new().create(true).append(true).open(dir.join(name)).ok();
 }
 
+/// Characters that are never drawn: they change direction, hide, join, tag
+/// or break text. The list of `fly-safe-display` and the two line
+/// separators; a test holds it to that list.
+fn never_drawn(c: char) -> bool {
+    matches!(c,
+        '\u{00ad}' | '\u{034f}' | '\u{061c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+        | '\u{180b}'..='\u{180f}'
+        | '\u{200b}'..='\u{200f}'
+        | '\u{2028}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}'
+        | '\u{3164}' | '\u{feff}' | '\u{ffa0}'
+        | '\u{fff9}'..='\u{fffc}'
+        | '\u{1d173}'..='\u{1d17a}'
+        | '\u{e0000}'..='\u{e007f}'
+        | '\u{0600}'..='\u{0605}' | '\u{06dd}' | '\u{08e2}' | '\u{110bd}'
+        | '\u{13430}'..='\u{1343f}'
+        | '\u{1bca0}'..='\u{1bca3}'
+        | '\u{1d159}'
+        | '\u{fe00}'..='\u{fe0f}'
+        | '\u{e0100}'..='\u{e01ef}')
+}
+
 /// Keep one physical and visual line even if a dependency returns terminal
 /// escapes or text-direction controls in an error. Callers still omit secrets.
 fn record_text(value: &str) -> String {
     let mut chars = value.chars();
     let mut text: String = chars.by_ref().take(LONGEST).map(|c| {
-        if c.is_control() || matches!(c,
-            '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-            | '\u{2060}'..='\u{206f}' | '\u{feff}'
-        ) {
+        if c.is_control() || never_drawn(c) {
             ' '
         } else {
             c
@@ -328,6 +347,21 @@ mod tests {
         for c in ['\0', '\t', '\u{7f}', '\u{85}', '\u{61c}', '\u{200f}', '\u{2028}',
                   '\u{2029}', '\u{202e}', '\u{2066}', '\u{2069}', '\u{feff}'] {
             assert_eq!(record_text(&format!("a{c}b")), "a b");
+        }
+    }
+
+    // Task 0.5.4A, item 18: the log is held to the list of characters that
+    // are never drawn of `fly-safe-display`, without depending on it.
+    #[test]
+    fn records_keep_no_character_that_is_never_drawn() {
+        const TABLE: &[(u32, u32)] = include!("../../ui/safe-display/src/invisible_table.rs");
+        let codes = TABLE.iter().flat_map(|&(first, last)| first..=last).chain([0x2028, 0x2029]);
+        for c in codes.filter_map(char::from_u32) {
+            assert_eq!(record_text(&format!("a{c}b")), "a b", "U+{:04X}", u32::from(c));
+        }
+        // what people write stays as written
+        for text in ["Grüße, café", "Привет", "日本語 한국어", "مرحبا שלום", "grin1qqexample tgrin1 npub1"] {
+            assert_eq!(record_text(text), text);
         }
     }
 

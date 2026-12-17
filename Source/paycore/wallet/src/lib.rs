@@ -23,7 +23,6 @@
     clippy::cast_possible_truncation
 )]
 
-pub mod migrate;
 pub mod request;
 mod slates;
 mod state;

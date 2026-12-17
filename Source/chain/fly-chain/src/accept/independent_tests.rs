@@ -238,7 +238,7 @@ fn peer_confirmation_can_precede_reserve_api_but_later_claims_still_block() -> s
     let newer = Said { height: 43, hash: [6; 32], total_difficulty: 101 };
     a.took(&Surveyed {
         id, verdict: Verdict::Ahead, claims: vec![("example.org".into(), newer)],
-        stamps: Vec::new(), late: false, over: true,
+        confirms: Vec::new(), stamps: Vec::new(), late: false, over: true,
     }, &f);
     assert!(a.selected().is_none());
     a.tend(&f);

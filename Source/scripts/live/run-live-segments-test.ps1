@@ -79,3 +79,5 @@ $lines | ForEach-Object { Say $_ }
 Say "finished $(Get-Date -Format s)"
 Write-Host ""
 Write-Host "Log: $log"
+# the caller gets the result of the run
+exit $code

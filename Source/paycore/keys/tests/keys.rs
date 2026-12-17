@@ -8,7 +8,7 @@ use fly_paycore_keys::ledger::{
     LEGACY_MARGIN, LEGACY_RESERVED, MAX_BRANCHES, MAX_TAG_LEN,
 };
 use fly_paycore_keys::path::{classify, KeyPath, RngError, STATELESS_MARKER};
-use fly_paycore_keys::scan::{origin, rewind, Origin};
+use fly_paycore_keys::scan::rewind;
 use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim, SimDir, SimGuard};
 use fly_paycore_store::{GuardCheck, Identity, RootKey};
 use grin_core::libtx::proof::{self, ProofBuilder};
@@ -273,50 +273,6 @@ fn real_range_proofs_rewind_to_their_path() -> TestResult {
     .checked()?;
     let found = rewind(&owner, commit, rp).checked()?.checked()?;
     assert_eq!((found.amount, found.path), (5, None));
-    Ok(())
-}
-
-#[test]
-fn origin_follows_the_branch_history() -> TestResult {
-    let sim = Sim::new();
-    let mut l = create(&sim).checked()?;
-    let first = l.issue(0, b"").checked()?.path;
-    let backup = sim.disk_image();
-    l.issue(0, b"").checked()?;
-    drop(l);
-    sim.restore_disk(&backup);
-    let (mut l, report) = open(&sim).checked()?;
-    assert_eq!(report.guard, GuardCheck::RolledBack);
-    assert!(report.new_branch);
-    let second = l.issue(0, b"").checked()?.path;
-    let st = l.state();
-    assert_eq!(origin(&second, st), Origin::CurrentBranch);
-    assert_eq!(origin(&first, st), Origin::EarlierBranch);
-    let KeyPath::Branch { branch, .. } = second else {
-        return Err(TestFailure::new("expected a branch path"));
-    };
-    let foreign = KeyPath::Branch {
-        account: 0,
-        branch: branch.wrapping_add(1) ^ 0x5555,
-        index: 0,
-    };
-    if !st.branches().contains(&(branch.wrapping_add(1) ^ 0x5555)) {
-        assert_eq!(origin(&foreign, st), Origin::ForeignBranch);
-    }
-    assert_eq!(
-        origin(&KeyPath::stateless(0, 1, 2, 3).checked()?, st),
-        Origin::Stateless
-    );
-    assert_eq!(
-        origin(
-            &KeyPath::Legacy {
-                account: 0,
-                index: 4
-            },
-            st
-        ),
-        Origin::Legacy
-    );
     Ok(())
 }
 
@@ -858,9 +814,11 @@ fn standard_counter_ceiling_and_branch_parents() -> TestResult {
         st.check_issue(0, &KeyPath::Legacy { account: 0, index: 5 }),
         Err(IssueRefused::LegacyIsBranchParent)
     );
-    assert_eq!(st.peek_legacy(), None);
+    assert_eq!(st.peek_legacy(), Some(6));
     assert!(st.note_legacy_issued(5).is_err());
-    assert!(st.note_legacy_issued(6).is_err(), "only the next index is recorded");
+    assert!(st.note_legacy_issued(7).is_err(), "only the next index is recorded");
+    st.note_legacy_issued(6).checked()?;
+    assert_eq!(st.legacy_next(), Some(7));
     Ok(())
 }
 
@@ -983,5 +941,45 @@ fn no_standard_path_is_issued_twice_across_crashes() -> TestResult {
         }
     }
     println!("standard path crash matrix: {runs} runs over {total} operations");
+    Ok(())
+}
+
+/// A journal of an earlier version may hold a branch below the reserved
+/// range. The standard counter steps over that index, the parent of the
+/// branch, and goes on handing out the keys above it.
+#[test]
+fn standard_counter_steps_over_the_parent_of_an_old_branch() -> TestResult {
+    let mut st = BranchState::default();
+    st.note_branch(5).checked()?;
+    st.note_branch(6).checked()?;
+    st.legacy_raise(4).checked()?;
+    assert_eq!(st.peek_legacy(), Some(4));
+    st.note_legacy_issued(4).checked()?;
+    // 5 and 6 are parents of branches: the next key is 7
+    assert_eq!(st.peek_legacy(), Some(7));
+    for index in [5, 6] {
+        assert_eq!(
+            st.check_issue(0, &KeyPath::Legacy { account: 0, index }),
+            if index == 5 { Err(IssueRefused::LegacyIsBranchParent) } else { Err(IssueRefused::LegacyNotNext) }
+        );
+        assert!(st.clone().note_legacy_issued(index).is_err());
+    }
+    assert_eq!(st.check_issue(0, &KeyPath::Legacy { account: 0, index: 7 }), Ok(()));
+    assert_eq!(st.check_issue(0, &KeyPath::Legacy { account: 0, index: 8 }), Err(IssueRefused::LegacyNotNext));
+    st.note_legacy_issued(7).checked()?;
+    assert_eq!(st.legacy_next(), Some(8));
+    assert_eq!(st.peek_legacy(), Some(8));
+    // the snapshot carries the counter as before
+    assert_eq!(BranchState::decode(&st.encode()).checked()?, st);
+
+    // a parent at the very end of the range leaves nothing to hand out
+    let mut last = BranchState::default();
+    last.note_branch(LEGACY_RESERVED - 1).checked()?;
+    last.legacy_raise(LEGACY_RESERVED - 1).checked()?;
+    assert_eq!(last.peek_legacy(), None);
+    assert_eq!(
+        last.check_issue(0, &KeyPath::Legacy { account: 0, index: LEGACY_RESERVED - 1 }),
+        Err(IssueRefused::LegacyIsBranchParent)
+    );
     Ok(())
 }

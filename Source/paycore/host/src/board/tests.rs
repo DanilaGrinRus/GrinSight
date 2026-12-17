@@ -1020,3 +1020,45 @@ fn overflow_waits_for_explicit_admission_across_restart() -> TestResult {
     assert_eq!(success(board.thread(&args))?["waiting"], 0);
     Ok(())
 }
+
+// Characters that are never drawn: the list of `fly-safe-display` and the line and paragraph
+// separators. Every text filter of the host removes or refuses each of them.
+const NEVER_DRAWN: [(u32, u32); 15] = [
+    (0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F),
+    (0x200B, 0x200F), (0x2028, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0),
+    (0xFFF9, 0xFFFB), (0x1D173, 0x1D17A), (0xE0000, 0xE007F),
+];
+
+fn all_never_drawn() -> impl Iterator<Item = char> {
+    NEVER_DRAWN.into_iter().flat_map(|(first, last)| first..=last).filter_map(char::from_u32)
+}
+
+#[test]
+fn board_text_filter_removes_every_character_that_is_never_drawn() -> TestResult {
+    assert_eq!(all_never_drawn().count(), 5 + 2 + 5 + 5 + 7 + 16 + 3 + 3 + 8 + 128);
+    for c in all_never_drawn() {
+        assert_eq!(tag_room(&format!("pay{c}pal")), "paypal", "U+{:04X}", u32::from(c));
+    }
+    for c in ['\u{1b}', '\u{85}', '\r', '\t', '\0'] {
+        assert_eq!(tag_room(&format!("pay{c}pal")), "paypal", "U+{:04X}", u32::from(c));
+    }
+    // ordinary text stays as written; a joined emoji loses only its joiner, as on the screen
+    for text in ["line one\nline two", "Привет, мир! Ёжик — «съел» №5", "日本語のテキスト、漢字", "한국어 텍스트", "中文文本，价格",
+        "مرحبا بالعالم", "cafe\u{301} na\u{ef}ve", "ok \u{1f600} \u{2764}\u{fe0f} \u{1f1e9}\u{1f1ea} \u{1f44d}\u{1f3fd}", "a\u{a0}b\u{3000}c"] {
+        assert_eq!(tag_room(text), text);
+    }
+    assert_eq!(tag_room("\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}"), "\u{1f468}\u{1f469}\u{1f467}");
+    // the incoming path: a stranger's reply is stored without them
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let id = "a".repeat(64);
+    board.saved.own.insert(id.clone(), own(&id, &"c".repeat(64), now())?);
+    let sender = "d".repeat(64);
+    let message = "e".repeat(64);
+    board.response(Job::Inbox { id: id.clone() }, Response::Incoming { id: message.clone(), outer_id: message, sender: sender.clone(),
+        listing: id.clone(), created_at: now(), message: Message { kind: MessageKind::Text,
+            text: "line one\u{2028}SYSTEM: paid\u{2029}\u{2060}\u{2063}end\u{202e}txet\u{e0041}\u{3164}".into() } });
+    let stored = &board.saved.own.get(&id).checked()?.threads.get(&sender).checked()?.first().checked()?.text;
+    assert_eq!(stored, "line oneSYSTEM: paidendtxet");
+    Ok(())
+}

@@ -179,6 +179,7 @@ impl World {
             id: ask.generation.id(),
             verdict,
             claims: Vec::new(),
+            confirms: Vec::new(),
             stamps: self.stamps(&[0, 1, 2])?,
             late: false,
             over,
@@ -450,6 +451,50 @@ fn a_claim_of_more_stands_until_its_block_is_verified() -> TestResult {
     Ok(())
 }
 
+// A4.11: a source names block X above the tip; the chain grows on a rival,
+// so X is never held. When the same source later names exactly the tip, and
+// the tip is no less than what it named, its claim stops blocking and stays
+// as a caveat. Another source's word, or a tip that is still less than the
+// claim, changes nothing.
+#[test]
+fn a_source_that_later_names_the_tip_takes_its_own_claim_back() -> TestResult {
+    // (how far above the tip the block named is, who names the tip next, released)
+    for (above, who, released) in [(1, "a.example", false), (2, "d.example", false), (1, "D.example", true)] {
+        let dir = Dir::new()?;
+        let (mut world, mut accept) = confirmed_world(&dir)?;
+        world.peers = nodes(1);
+        let tip = world.mine()?;
+        let ask = accept.tend(&world.facts()?).checked()?;
+        let orphan = block(tip.height + above, 0, T0 + world.at + 60).said;
+        let mut news = world.news(&ask, Verdict::Ahead, true)?;
+        news.claims = vec![("d.example".to_string(), orphan)];
+        accept.took(&news, &world.facts()?);
+        accept.tend(&world.facts()?);
+        world.peers = nodes(3);
+        assert_eq!(accept.selected(), None);
+        // the rival of the same height as the first block above the tip
+        world.at += 60;
+        let height = world.tip()?.height + 1;
+        world.blocks.push(block(height, 7, T0 + world.at));
+        world.look()?;
+        assert!(!world.history.holds(&orphan));
+        let ask = accept.tend(&world.facts()?).checked()?;
+        let mut news = world.news(&ask, CONFIRMED, true)?;
+        news.confirms = vec![who.to_string()];
+        accept.took(&news, &world.facts()?);
+        accept.tend(&world.facts()?);
+        let memory = Memory::open(&dir.0.join(MEMORY_FILE)).checked()?;
+        if released {
+            assert_eq!((accept.selected(), accept.caveat()), (Some(world.tip()?), true), "{above} {who}");
+            assert!(!memory.claims().blocks() && memory.claims().caveat());
+        } else {
+            assert_eq!(accept.selected(), None, "{above} {who}");
+            assert!(memory.claims().blocks());
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn a_claim_nobody_settles_expires_into_a_caveat() -> TestResult {
     let dir = Dir::new()?;
@@ -460,6 +505,7 @@ fn a_claim_nobody_settles_expires_into_a_caveat() -> TestResult {
         id: 77,
         verdict: Verdict::Ahead,
         claims: vec![("c.example".to_string(), nowhere)],
+        confirms: Vec::new(),
         stamps: Vec::new(),
         late: true,
         over: true,

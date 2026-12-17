@@ -229,7 +229,7 @@ pub enum Event {
         /// The kernels of the transaction.
         key: Vec<[u8; 33]>,
         /// Which way it went, or why it did not.
-        result: Result<crate::send::Way, String>,
+        result: Result<crate::send::Way, crate::send::Failed>,
     },
     /// A name was looked up.
     Resolved {

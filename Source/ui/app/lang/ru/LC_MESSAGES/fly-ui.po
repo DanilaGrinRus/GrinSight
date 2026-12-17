@@ -573,9 +573,6 @@ msgstr "Кошелёк и всё, что он хранит, будет удал�
 msgid "My 24 words are written down and I can find them"
 msgstr "Мои 24 слова записаны, и я знаю, где они"
 
-msgid "Word number "
-msgstr "Слово номер "
-
 msgid "Delete the wallet for good"
 msgstr "Удалить кошелёк насовсем"
 
@@ -903,12 +900,6 @@ msgstr "Удалить контакт «{}»?"
 msgid "The conversation with them is deleted too. Payments stay in the list of payments."
 msgstr "Переписка с ним тоже удалится. Платежи останутся в списке операций."
 
-msgid "Verify from the first block myself"
-msgstr "Проверить самостоятельно от первого блока"
-
-msgid "Save checkpoint to one file…"
-msgstr "Сохранить точку в один файл…"
-
 msgid "Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details."
 msgstr "Найти в архиве выходы этого кошелька, в том числе со старыми форматами доказательств. Стартовая точка цепи сохраняется. Объём загрузки может составить сотни МБ и больше. Оставьте кошелёк разблокированным. Ход поиска виден в разделе «Подробнее»."
 
@@ -972,8 +963,8 @@ msgstr "Не удалось прочитать настройки релея. П
 msgid "This choice could not be saved."
 msgstr "Не удалось сохранить выбор."
 
-msgid "Check for new versions at startup"
-msgstr "Проверять новые версии при запуске"
+msgid "Check for new versions after sync"
+msgstr "Проверять новые версии после синхронизации"
 
 msgid "Dismiss"
 msgstr "Скрыть"
@@ -983,9 +974,6 @@ msgstr "Релей принял сообщение"
 
 msgid "Updates"
 msgstr "Обновления"
-
-msgid "Return to the release checkpoint"
-msgstr "Вернуться к точке выпуска"
 
 msgid "SOCKS5 proxy (IP:port)"
 msgstr "Прокси SOCKS5 (IP:порт)"
@@ -1263,17 +1251,11 @@ msgstr "Открыть"
 msgid "Help"
 msgstr "Помощь"
 
-msgid "Choose a comparison point"
-msgstr "Выбрать точку сверки"
-
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "Стартовые точки из файлов больше не принимаются. Кошелёк начинает со встроенной точки, с первого блока или с точки, которую сделал сам. Прежняя точка перенесена в эту папку."
 
 msgid "Open folder"
 msgstr "Открыть папку"
-
-msgid "Make a starting point"
-msgstr "Сделать свою стартовую точку"
 
 msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
 msgstr "Не удалось собрать состояние архива. Собираем заново (попытка {} из {})."
@@ -2505,8 +2487,8 @@ msgstr "С контактами"
 msgid "Payment details"
 msgstr "Подробности операции"
 
-msgid "Off in this version. New versions: the «Updates» button at the top."
-msgstr "В этой версии отключено. Новые версии — кнопка «Обновления» сверху."
+msgid "Asks GitHub at most once a day, over the connection chosen for the wallet: Tor or direct. Only a notice is shown; nothing is downloaded."
+msgstr "Спрашивает GitHub не чаще раза в сутки, по выбранному для кошелька подключению: через Tor или напрямую. Только показывает сообщение, ничего не скачивает."
 
 msgid "Cancel this payment?"
 msgstr "Отменить этот платёж?"
@@ -3614,9 +3596,6 @@ msgstr "Уведомлений нет. Здесь появятся платеж�
 
 msgid "Interface"
 msgstr "Интерфейс"
-
-msgid "Stream"
-msgstr "Лента"
 
 msgid "The open wallet locks first. Then this one opens with its password."
 msgstr "Сначала запирается открытый кошелёк. Затем этот открывается своим паролем."
@@ -5614,3 +5593,15 @@ msgstr "Слишком большое фото. Пределы — 16 МиБ, 16
 
 msgid "Photo picker is busy. Try again shortly."
 msgstr "Выбор фото уже открыт. Повторите через несколько секунд."
+
+msgid "Retry missing copies only"
+msgstr "Повторить только для пропущенных"
+
+msgid "Messages waiting for a new conversation — {}"
+msgstr "Сообщений в очереди новых диалогов — {}"
+
+msgid "The queue filled up. Some replies may not have been saved."
+msgstr "Очередь была заполнена. Часть ответов могла не сохраниться."
+
+msgid "Open next conversation"
+msgstr "Открыть следующий диалог"

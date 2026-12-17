@@ -15,8 +15,8 @@ msgstr "連絡先との支払い"
 msgid "Payment details"
 msgstr "支払いの詳細"
 
-msgid "Off in this version. New versions: the «Updates» button at the top."
-msgstr "このバージョンではオフです。新しいバージョンは上部の「更新」ボタンで確認します。"
+msgid "Asks GitHub at most once a day, over the connection chosen for the wallet: Tor or direct. Only a notice is shown; nothing is downloaded."
+msgstr "ウォレットで選んだ接続（Tor または直接）で、1 日 1 回まで GitHub に問い合わせます。通知を表示するだけで、何もダウンロードしません。"
 
 #. runtime
 msgid "{} of about {} headers"
@@ -1211,9 +1211,6 @@ msgstr "変更したアドレスを先に保存してください。コードは
 msgid "Save checkpoint to a new .gshp file"
 msgstr "チェックポイントを新しい .gshp ファイルに保存"
 
-msgid "Save checkpoint to one file…"
-msgstr "チェックポイントを 1 つのファイルに保存…"
-
 #. runtime
 msgid "Saved. It is used from the next unlock."
 msgstr "保存しました。次のロック解除時に使用します。"
@@ -2163,9 +2160,6 @@ msgstr "検証済み"
 msgid "Verified header work"
 msgstr "検証済みのヘッダー作業量"
 
-msgid "Verify from the first block myself"
-msgstr "最初のブロックから自分で確認"
-
 #. runtime
 msgid "Wait a few seconds. If it stays, lock the wallet and open it again."
 msgstr "数秒お待ちください。表示が変わらなければ、ウォレットをロックして開き直してください。"
@@ -2247,9 +2241,6 @@ msgstr "単語 No. "
 #. runtime
 msgid "Word No. {} does not match. Check your copy or look at the words again."
 msgstr "{} 番目の単語が一致しません。メモを確認するか、単語をもう一度表示してください。"
-
-msgid "Word number "
-msgstr "単語番号 "
 
 msgid "Write them on paper in order. Close this window when done."
 msgstr "単語を順番どおり紙に書いてください。終わったらこのウィンドウを閉じてください。"
@@ -2969,8 +2960,8 @@ msgstr "リレー設定を読み込めません。アドレスを確認して保
 msgid "This choice could not be saved."
 msgstr "設定を保存できませんでした。"
 
-msgid "Check for new versions at startup"
-msgstr "起動時に新しいバージョンを確認"
+msgid "Check for new versions after sync"
+msgstr "同期後に新しいバージョンを確認"
 
 msgid "Dismiss"
 msgstr "非表示"
@@ -2982,9 +2973,6 @@ msgstr "リレーがメッセージを受け付けました"
 #. runtime
 msgid "Updates"
 msgstr "更新"
-
-msgid "Return to the release checkpoint"
-msgstr "同梱のチェックポイントに戻る"
 
 #. runtime
 msgid "Damaged imported checkpoint archived. Using the release checkpoint."
@@ -3683,9 +3671,6 @@ msgstr "開く"
 msgid "Help"
 msgstr "ヘルプ"
 
-msgid "Choose a comparison point"
-msgstr "照合点を選ぶ"
-
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "ファイルから取得した開始点は無効になりました。ウォレットは内蔵のチェックポイント、最初のブロック、または自分で作った点から開始します。以前の開始点はこのフォルダーに移動しました。"
 
@@ -3727,9 +3712,6 @@ msgstr "以前の開始点を保存しました。内蔵チェックポイント
 #. runtime
 msgid "Checkpoint made by this wallet from its verified chain."
 msgstr "このウォレットが検証済みのチェーンから作ったチェックポイントです。"
-
-msgid "Make a starting point"
-msgstr "自分の開始点を作成"
 
 #. runtime
 msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
@@ -7247,9 +7229,6 @@ msgstr "発行したままの請求書です。支払う人に渡し、その返
 msgid "Interface"
 msgstr "インターフェース"
 
-msgid "Stream"
-msgstr "ストリーム"
-
 #. runtime
 msgid "Under way"
 msgstr "進行中"
@@ -7809,6 +7788,10 @@ msgstr "アドレス帳にメッセージ鍵が含まれています。このウ
 #. runtime
 msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
 msgstr "アドレス帳のメッセージ鍵がこのウォレットに入りました。もう一方の端末では使わないでください。"
+
+#. runtime
+msgid "The message key from the book has already replaced this wallet's message key. Contacts added: {}."
+msgstr "このウォレットのメッセージ鍵は、すでにアドレス帳の鍵に置き換えられています。追加した連絡先：{}。"
 
 msgid "The wallet is made"
 msgstr "ウォレットを作成しました"
@@ -10239,3 +10222,79 @@ msgstr "写真が大きすぎます。16 MiB、16,777,216 画素、各辺 8192 �
 
 msgid "Photo picker is busy. Try again shortly."
 msgstr "写真の選択中です。少し待ってから再試行してください。"
+
+msgid "Retry missing copies only"
+msgstr "届いていない分だけ再送する"
+
+msgid "Messages waiting for a new conversation — {}"
+msgstr "新しい会話を待っているメッセージ — {}"
+
+msgid "The queue filled up. Some replies may not have been saved."
+msgstr "待ち行列がいっぱいになりました。一部の返信は保存されなかった可能性があります。"
+
+msgid "Open next conversation"
+msgstr "次の会話を開く"
+
+#. runtime
+msgid "The settings file {} cannot be read, so the wallet does not open as usual. Repair the file or remove it: the settings then start anew."
+msgstr "設定ファイル {} を読み取れないため、ウォレットを通常どおり開けません。ファイルを修復するか削除してください。設定は最初からやり直しになります。"
+
+#. runtime
+msgid "Block left the selected chain. Checking again"
+msgstr "ブロックが選択されたチェーンから外れました。再確認しています"
+
+#. runtime
+msgid "Checking the block"
+msgstr "ブロックを確認しています"
+
+#. runtime
+msgid "No new observations."
+msgstr "新しい観測はありません。"
+
+#. runtime
+msgid "Observation ended. Waiting for a block"
+msgstr "観測は終了しました。ブロックを待っています"
+
+#. runtime
+msgid "Sent to the network. Waiting for a block"
+msgstr "ネットワークに送信しました。ブロックを待っています"
+
+#. runtime
+msgid "A lack of observations does not mean the payment was rejected."
+msgstr "観測がなくても、支払いが拒否されたわけではありません。"
+
+#. runtime
+msgid "Transaction received from 1 peer"
+msgstr "1 個のピアからトランザクションを受信しました"
+
+#. runtime
+msgid "Transaction received from {} peers"
+msgstr "{} 個のピアからトランザクションを受信しました"
+
+#. runtime
+msgid "First"
+msgstr "最初"
+
+#. runtime
+msgid "Last new peer"
+msgstr "最後の新しいピア"
+
+#. runtime
+msgid "The wallet received a copy of the transaction from these peers. This does not confirm the payment. A lack of observations does not mean the payment was rejected."
+msgstr "ウォレットはこれらのピアからトランザクションのコピーを受信しました。これは支払いの確認ではありません。観測がなくても、支払いが拒否されたわけではありません。"
+
+#. runtime
+msgid "{} of {} confirmations"
+msgstr "{} / {} 承認"
+
+#. runtime
+msgid "{} confirmation"
+msgstr "{} 承認"
+
+#. runtime
+msgid "{} confirmations"
+msgstr "{} 承認"
+
+#. runtime
+msgid "In block"
+msgstr "ブロック"

@@ -101,6 +101,9 @@ universal fly-mailbox "$MACOS/bin/grinsight-mailbox"
 universal fly-board "$MACOS/bin/grinsight-board"
 if [[ "$with_exchange" == 1 ]]; then universal fly-exchange "$MACOS/bin/grinsight-exchange"; fi
 universal fly-onion "$MACOS/bin/grinsight-onion"
+# The symbol tables are not needed to run a program: cut them from our own programs, as
+# build-linux.sh does. The pinned lyrebird is staged after this and stays as it came.
+strip "$MACOS/grinsight" "$MACOS/bin/"*
 bash "$ROOT/tools-release/macos-lyrebird.sh" "$APP" "${archs[@]}"
 
 # the icon, from the app's own picture
@@ -162,7 +165,11 @@ for program in "$MACOS/grinsight" "$MACOS/bin/"*; do
   lipo "$program" -verify_arch "${archs[@]}"
   [[ $(lipo -archs "$program" | wc -w) -eq ${#archs[@]} ]] || { say "Unexpected architecture count: $program"; exit 1; }
 done
-DMG="$OUT/GrinSight-$VER-$mac_target.dmg"
+# Without the release tree the host uses the test board, whose key is public:
+# the image says so in its name and never carries the name of a release.
+package_mark=
+[[ -n "${GRINSIGHT_RELEASE_SOURCE_TREE:-}" ]] || package_mark=-testboard
+DMG="$OUT/GrinSight-$VER$package_mark-$mac_target.dmg"
 mkdir "$OUT/image"
 ditto "$APP" "$OUT/image/GrinSight.app"
 hdiutil create -quiet -volname GrinSight -srcfolder "$OUT/image" -ov -format UDZO "$DMG"

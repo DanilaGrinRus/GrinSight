@@ -17,8 +17,7 @@ mod trading;
 pub use amount::Amount;
 pub use deposit::{deposit_target, valid_deposit_address};
 pub use orders::{
-    check_order_result, prepare_order, reconcile_order, reconcile_submitted_order, CancelCandidate, Fill, OrderFill,
-    OrderIntent, OrderPage, OrderStatus, Precision, PrepareOrder, Recovery, Side, TradePage,
+    reconcile_submitted_order, CancelCandidate, Fill, OrderPage, OrderStatus, Recovery, Side, TradePage,
 };
 
 pub use trading::{order_id, order_places, LimitOrder, OpenOrder, OwnTrade, Placed};
@@ -166,17 +165,11 @@ pub enum Request {
         address: Secret,
         totp: Secret,
     },
-    SubmitOrder {
-        order: OrderIntent,
-    },
     OpenOrders {
         market: String,
     },
     OwnTrades {
         market: String,
-    },
-    CancelOrder {
-        order: CancelCandidate,
     },
     /// A limit order the owner confirmed. Sent once, never repeated.
     PlaceOrder {
@@ -264,7 +257,8 @@ pub enum ErrorCode {
     ResponseInvalid,
     OutcomeUnknown,
     Busy,
-    /// The exchange refused an order or its cancellation.
+    /// The exchange plainly refused: an order, its cancellation, a deposit
+    /// or the start of a withdrawal. Never said of a withdrawal's finish.
     Rejected,
 }
 
@@ -325,7 +319,8 @@ pub enum Response {
         amount: Amount,
         slatepack: Secret,
     },
-    /// The helper stopped during the read-only checks, before withdraw/start.
+    /// The helper stopped during the read-only checks, before withdraw/start,
+    /// or before the only POST of withdraw/finish: nothing was written.
     WithdrawalNotStarted { code: ErrorCode },
     Withdrawal {
         offer: WithdrawalOffer,
@@ -341,9 +336,6 @@ pub enum Response {
         status: String,
         fee: Amount,
         receive: Amount,
-    },
-    Order {
-        status: OrderStatus,
     },
     OpenOrders {
         page: OrderPage,

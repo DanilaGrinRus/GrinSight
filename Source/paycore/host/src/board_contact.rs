@@ -134,3 +134,28 @@ pub(super) fn accept_card(
     )?;
     Ok(json!({"accepted":true,"key":key,"added":result["added"] == true}))
 }
+
+#[cfg(test)]
+mod name_tests {
+    // The list of `fly-safe-display` and the line and paragraph separators.
+    const NEVER_DRAWN: [(u32, u32); 15] = [
+        (0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F),
+        (0x200B, 0x200F), (0x2028, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0),
+        (0xFFF9, 0xFFFB), (0x1D173, 0x1D17A), (0xE0000, 0xE007F),
+    ];
+
+    #[test]
+    fn card_name_holds_no_character_that_is_never_drawn() {
+        let never_drawn = || NEVER_DRAWN.into_iter().flat_map(|(first, last)| first..=last).filter_map(char::from_u32);
+        for c in never_drawn() {
+            assert_eq!(super::name(&format!("pay{c}pal")).as_deref(), Some("paypal"), "U+{:04X}", u32::from(c));
+            assert_eq!(super::name(&c.to_string()), None, "U+{:04X}", u32::from(c));
+        }
+        assert_eq!(super::name("\u{2060}\u{2063}\u{3164}"), None);
+        assert_eq!(super::name(&never_drawn().collect::<String>()), None);
+        assert_eq!(super::name(" \u{3164}\u{200b} \n\u{feff}"), None);
+        for text in ["Алиса Ёлкина", "山田太郎", "김철수", "Zoe\u{308} \u{1f600}\u{fe0f}", "أحمد"] {
+            assert_eq!(super::name(text).as_deref(), Some(text));
+        }
+    }
+}

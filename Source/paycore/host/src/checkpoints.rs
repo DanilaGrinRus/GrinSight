@@ -40,7 +40,7 @@ impl Receipt {
     fn requested(p: &HostParams, file: &Path) -> Result<Option<Self>, HostFail> {
         let invalid = || bad_params("select a matching receipt type, height and file extensions");
         if let Some(path) = p.range_path.as_deref() {
-            if !extension(path, "gsrpoint") || !path.is_absolute() || path.parent() != file.parent()
+            if !extension(path, "gsrpoint") || !local_import_path(path) || path.parent() != file.parent()
                 || p.kernel_path.is_none() || p.expected_height.is_none()
             {
                 return Err(invalid());
@@ -122,7 +122,8 @@ impl PairFiles {
     }
 }
 
-// Validate both selections lexically before even querying their metadata.
+// Validate every path that comes from the window lexically, before even
+// querying its metadata: a local disk only, no share, no device and no `..`.
 // The chain checks the same boundary again when installing the pair.
 fn local_import_path(path: &Path) -> bool {
     use std::path::Component;
@@ -178,17 +179,34 @@ pub(super) fn file_start_disabled() -> HostFail {
     fail(-32033, "checkpoint_start_import_disabled", "a starting point from a file is not accepted")
 }
 
-fn selection(p: &HostParams) -> Result<(&Path, Option<&Path>), HostFail> {
-    let valid = |p: &Path| p.is_absolute() && p.is_file();
-    match (&p.file_path, &p.checkpoint_path, &p.proof_path) {
-        (Some(file), None, None) if valid(file) => Ok((file, None)),
-        (None, Some(point), Some(proof)) if valid(point) && valid(proof) && point != proof => {
-            Ok((point, Some(proof)))
-        }
-        _ => Err(bad_params(
-            "select a checkpoint file or the separate checkpoint and proof files",
-        )),
+fn preserved_destination(p: &HostParams) -> Result<&PathBuf, HostFail> {
+    p.file_path.as_ref().filter(|path| {
+        local_import_path(path) && path.extension().and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("gshp"))
+    }).ok_or_else(|| bad_params("select a .gshp destination"))
+}
+
+fn export_destination(p: &HostParams) -> Result<(&PathBuf, Option<Receipt>), HostFail> {
+    let file = p
+        .file_path
+        .as_ref()
+        .ok_or_else(|| bad_params("select a destination"))?;
+    if !local_import_path(file)
+        || file.file_name().is_none()
+        || p.checkpoint_path.is_some()
+        || p.proof_path.is_some()
+    {
+        return Err(bad_params("select a destination"));
     }
+    let receipt = Receipt::requested(p, file)?;
+    if let Some(path) = &p.kernel_path {
+        if p.expected_height.is_none() || !local_import_path(path) || path == file
+            || path.file_name().is_none() || path.parent() != file.parent()
+        {
+            return Err(bad_params("choose two different files in the same directory"));
+        }
+    }
+    Ok((file, receipt))
 }
 
 impl Host {
@@ -216,10 +234,7 @@ impl Host {
 
     pub(super) fn export_preserved_checkpoint(&self, p: &HostParams) -> Result<Value, HostFail> {
         let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
-        let destination = p.file_path.as_ref().filter(|path| {
-            path.is_absolute() && path.extension().and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("gshp"))
-        }).ok_or_else(|| bad_params("select a .gshp destination"))?;
+        let destination = preserved_destination(p)?;
         let refused = || fail(-32033, "checkpoint_export_refused", "");
         let parent = destination.parent().ok_or_else(refused)?.canonicalize()
             .map_err(|_| refused())?;
@@ -244,38 +259,6 @@ impl Host {
             return Err(refused());
         }
         Err(refused())
-    }
-
-    fn comparison_request(
-        &self, p: &HostParams, action: &str, id: Option<&str>,
-    ) -> Result<Value, HostFail> {
-        if self.runner.is_none() {
-            return Err(fail(-32040, "locked", ""));
-        }
-        let (path, proof) = selection(p)?;
-        Ok(json!({"action":action,"file_path":path,"proof_path":proof,"id":id}))
-    }
-
-    fn checked_preview(&self, p: &HostParams) -> Result<Preview, HostFail> {
-        let refused = || fail(-32033, "checkpoint_preview_refused", "");
-        let request = self.comparison_request(p, "preview_waypoint", None)?;
-        let output = self.checkpoint_live(request).map_err(|err| {
-            if err.kind == "checkpoint_control_refused" { refused() } else { err }
-        })?;
-        let result: Preview = serde_json::from_value(output).map_err(|_| refused())?;
-        if result.kind != "extended"
-            || result.samples == 0
-            || !hex_digest(&result.hash)
-            || !hex_digest(&result.id)
-        {
-            return Err(refused());
-        }
-        Ok(result)
-    }
-
-    pub(super) fn preview_checkpoint(&self, p: &HostParams) -> Result<Value, HostFail> {
-        let r = self.checked_preview(p)?;
-        Ok(json!({"kind":r.kind,"height":r.height,"hash":r.hash,"samples":r.samples,"id":r.id}))
     }
 
     pub(super) fn import_zerorisk(&self, p: &HostParams) -> Result<Value, HostFail> {
@@ -329,24 +312,6 @@ impl Host {
         })
     }
 
-    pub(super) fn install_waypoint(&self, p: &HostParams) -> Result<Value, HostFail> {
-        let r = self.checked_preview(p)?;
-        if p.expected_kind.as_deref() != Some(&r.kind) || p.pair_id.as_deref() != Some(&r.id) {
-            return Err(fail(-32033, "checkpoint_preview_changed", ""));
-        }
-        let request = self.comparison_request(p, "install_waypoint", Some(&r.id))?;
-        let reply = self.checkpoint_live(request)?;
-        if reply.get("id") != Some(&json!(r.id))
-            || reply.get("height") != Some(&json!(r.height))
-            || reply.get("kind") != Some(&json!("extended"))
-            || reply.get("locked") != Some(&json!(false))
-        {
-            return Err(fail(-32033, "checkpoint_control_refused", ""));
-        }
-        Ok(json!({"installed":true,"locked":false,"height":r.height,"hash":r.hash,
-            "samples":r.samples,"kind":r.kind,"id":r.id}))
-    }
-
     pub(super) fn make_own_point(&self) -> Result<Value, HostFail> {
         let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
         let owner = wallet.own_point.as_ref().ok_or_else(|| fail(-32033, "no_point", ""))?;
@@ -369,25 +334,7 @@ impl Host {
         if self.runner.is_none() {
             return Err(fail(-32040, "locked", ""));
         }
-        let file = p
-            .file_path
-            .as_ref()
-            .ok_or_else(|| bad_params("select a destination"))?;
-        if !file.is_absolute()
-            || file.file_name().is_none()
-            || p.checkpoint_path.is_some()
-            || p.proof_path.is_some()
-        {
-            return Err(bad_params("select a destination"));
-        }
-        let receipt = Receipt::requested(p, file)?;
-        if let Some(path) = &p.kernel_path {
-            if p.expected_height.is_none() || !path.is_absolute() || path == file
-                || path.file_name().is_none() || path.parent() != file.parent()
-            {
-                return Err(bad_params("choose two different files in the same directory"));
-            }
-        }
+        let (file, receipt) = export_destination(p)?;
         let offered = self
             .checkpoint_live(json!({"action":"status"}))
             .map_err(|_| fail(-32033, "checkpoint_export_unavailable", ""))?;
@@ -659,5 +606,46 @@ mod receipt_tests {
             changed[field] = replacement;
             assert!(import_reply(&changed, &files).is_err(), "{field}");
         }
+    }
+
+    // Every checkpoint input that takes a path from the window refuses a share, a device
+    // namespace and `..` lexically, before anything is opened. The only UNC host an unfixed
+    // build would open here is the loopback address of this machine.
+    #[cfg(windows)]
+    #[test]
+    fn checkpoint_inputs_refuse_shares_and_parent_dirs_without_opening_them() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        std::fs::create_dir(dir.path().join("sub"))?;
+        let local = dir.path().join("point.gsz");
+        std::fs::write(&local, b"abc")?;
+        let export = |gsz: &Path| export_destination(&HostParams {
+            file_path: Some(gsz.into()), expected_height: Some(100), expected_kind: Some("gspair51".into()),
+            kernel_path: Some(gsz.with_extension("gsk51")), range_path: Some(gsz.with_extension("gsrpoint")),
+            ..Default::default() }).is_ok();
+        assert!(export(&local));
+        assert!(preserved_destination(&HostParams { file_path: Some(local.with_extension("gshp")), ..Default::default() }).is_ok());
+        for path in [
+            dir.path().join("sub").join("..").join("point.gsz"),
+            PathBuf::from(r"\\127.0.0.1\C$\Windows\win.ini"),
+            PathBuf::from("//127.0.0.1/C$/Windows/win.ini"),
+            PathBuf::from(r"\\?\UNC\127.0.0.1\C$\Windows\win.ini"),
+            PathBuf::from(r"\\.\C:\Windows\win.ini"),
+            PathBuf::from(r"\\server\share\point.gsz"),
+        ] {
+            let name = path.display().to_string();
+            let gsz = path.with_extension("gsz");
+            assert!(!export(&gsz), "export took {name}");
+            assert!(preserved_destination(&HostParams { file_path: Some(path.with_extension("gshp")), ..Default::default() }).is_err(),
+                "the export of a kept point took {name}");
+            // each of the three export paths is checked on its own
+            for field in 0..2 {
+                let mut p = HostParams { file_path: Some(local.clone()), expected_height: Some(100),
+                    expected_kind: Some("gspair51".into()), kernel_path: Some(local.with_extension("gsk51")),
+                    range_path: Some(local.with_extension("gsrpoint")), ..Default::default() };
+                if field == 0 { p.kernel_path = Some(gsz.with_extension("gsk51")); } else { p.range_path = Some(gsz.with_extension("gsrpoint")); }
+                assert!(export_destination(&p).is_err(), "export took {name} as its path {field}");
+            }
+        }
+        Ok(())
     }
 }

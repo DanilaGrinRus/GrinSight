@@ -847,6 +847,17 @@ impl NetworkSettings {
         NetworkConfiguration { policy, relay }
     }
 
+    /// Audit 22 A2: the settings file when it is there and cannot be read
+    /// (not text, or no access). Nothing is opened as usual then, and
+    /// nothing is saved; the owner is told which file it is.
+    pub(crate) fn unreadable(&self) -> Option<String> {
+        let path = self.path.as_ref()?;
+        match std::fs::read_to_string(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Some(path.display().to_string()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn read(&self) -> std::io::Result<LockedNetwork> {
         let Some(path) = &self.path else {
             return Ok(LockedNetwork { configuration: self.configuration(NetworkPolicy::default()), _lock: None });
@@ -897,6 +908,27 @@ fn a_checked_network_policy_excludes_other_writes_until_unlock_finishes() -> std
     appearance.insert("theme", "honey".into());
     merge_ui_preferences(&path, &before, &appearance)?;
     assert!(!first.read()?.configuration.policy.direct);
+    Ok(())
+}
+
+/// Audit 22 A2: a settings file that is not text is refused by every reader
+/// and by saving; the owner is told its name.
+#[test]
+fn a_settings_file_that_is_not_text_is_refused_and_named() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("ui.txt");
+    let settings = NetworkSettings { path: Some(path.clone()), relay_directory: None };
+    assert_eq!(settings.unreadable(), None, "no file is a first start");
+    std::fs::write(&path, b"lang=de\nnostr=off\n")?;
+    assert_eq!(settings.unreadable(), None);
+    assert!(settings.read()?.configuration.policy.nostr_off);
+    std::fs::write(&path, b"lang=de\ncard-name=\xc0\xed\xff\nnostr=off\n")?;
+    assert!(settings.read().is_err(), "the choices about the network are not guessed");
+    let before = parse_ui_preferences("lang=de");
+    let mut wanted = before.clone();
+    wanted.insert("lang", "fr".into());
+    assert!(merge_ui_preferences(&path, &before, &wanted).is_err());
+    assert_eq!(settings.unreadable(), Some(path.display().to_string()));
     Ok(())
 }
 
@@ -1760,7 +1792,7 @@ fn run_window(args: &Args) {
     let weak = app.as_weak();
     app.window().on_close_requested(move || {
         if let Some(app) = weak.upgrade() {
-            app.global::<crate::ui::ReleaseNews>().invoke_update_cancel();
+            main_window_closing(&app);
         }
         // O70: the conversations in windows of their own go with the main one
         live::apart::close_all();
@@ -1778,6 +1810,8 @@ fn run_window(args: &Args) {
         #[cfg(windows)]
         alt_codes::start();
         let result = slint::run_event_loop();
+        // O74: however the program ends, what it copied does not stay behind
+        app.invoke_clear_copied_words();
         app.hide()?;
         result
     });
@@ -1786,6 +1820,13 @@ fn run_window(args: &Args) {
         run.failed();
         std::process::exit(1);
     }
+}
+
+/// What the main window lets go of when it is closed.
+pub(crate) fn main_window_closing(app: &ui::App) {
+    app.global::<crate::ui::ReleaseNews>().invoke_update_cancel();
+    // O74: words or a message key copied and still on the clipboard do not outlive the window
+    app.invoke_clear_copied_words();
 }
 
 /// How long the program may go on after its window is closed (O56).

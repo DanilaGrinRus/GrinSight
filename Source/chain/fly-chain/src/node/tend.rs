@@ -173,7 +173,7 @@ impl Node {
                     let queued = self.sender.as_ref().is_some_and(|sender| sender.enqueue(job));
                     if !queued {
                         let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
-                        let more = self.outbox.sent(&key, Err("the transaction could not be handed to the sending thread".to_string()), Instant::now(), &peers);
+                        let more = self.outbox.sent(&key, Err(crate::send::Failed::held("the transaction could not be handed to the sending thread")), Instant::now(), &peers);
                         self.carry_out(more.into_iter().collect());
                     }
                 }

@@ -511,29 +511,33 @@ pub(crate) fn bring_back(first: &Path, wallet: &Path) -> std::io::Result<u32> {
         // an empty folder of a free number goes, so that the rename lands
         std::fs::remove_dir(&target)?;
     }
+    // The guards go first (audit 27 A4): a wallet whose guard cannot be moved
+    // stays in its archive, where bringing it back can be tried again.
+    move_guards(first, wallet)?;
     std::fs::rename(wallet, &target)?;
-    move_guards(first, wallet);
     Ok(number)
 }
 
 /// The rollback guards a wallet of the archive was kept with, moved beside
 /// the data folder's own (`guard`, by the wallet's id), without replacing
 /// one that is there; without its guard the wallet does not open.
-fn move_guards(first: &Path, wallet: &Path) {
-    let Some(root) = data_root(first) else { return };
-    let Some(archive) = archives(first).into_iter().find(|archive| wallet.starts_with(archive)) else { return };
+fn move_guards(first: &Path, wallet: &Path) -> std::io::Result<()> {
+    let Some(root) = data_root(first) else { return Ok(()) };
+    let Some(archive) = archives(first).into_iter().find(|archive| wallet.starts_with(archive)) else { return Ok(()) };
     let (from, to) = (archive.join("guard"), root.join("guard"));
-    let Ok(entries) = std::fs::read_dir(&from) else { return };
+    let Ok(entries) = std::fs::read_dir(&from) else { return Ok(()) };
     for entry in entries.filter_map(Result::ok) {
         if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             continue;
         }
         let target = to.join(entry.file_name());
-        if target.exists() || std::fs::create_dir_all(&to).is_err() {
+        if target.exists() {
             continue;
         }
-        let _ = std::fs::rename(entry.path(), target);
+        std::fs::create_dir_all(&to)?;
+        std::fs::rename(entry.path(), target)?;
     }
+    Ok(())
 }
 
 /// The data folder the first wallet lives in (`GrinSight`).
@@ -580,6 +584,31 @@ mod archive_tests {
         assert!(!archive_guard.exists());
         assert_eq!(network_of(&folder(&first, 2).ok_or(std::io::ErrorKind::NotFound)?).as_deref(), Some("test"));
         assert_eq!(archived(&first).len(), 1);
+        Ok(())
+    }
+
+    /// Audit 27 A4: without its rollback guard a wallet does not open. When
+    /// the guard cannot be moved the wallet is not reported as brought back:
+    /// it stays in the archive with its guard, and the next try brings both.
+    #[test]
+    fn a_wallet_is_not_brought_back_without_its_guard() -> std::io::Result<()> {
+        let base = tempfile::tempdir()?;
+        let first = base.path().join("GrinSight").join("data").join("profile");
+        profile(&first, "main")?;
+        let archive = base.path().join("GrinSight-old-20261201-101010");
+        let wallet = archive.join("data").join("profile");
+        profile(&wallet, "main")?;
+        let archive_guard = archive.join("guard").join("instance-a");
+        std::fs::create_dir_all(&archive_guard)?;
+        // the place of the guards cannot be made: a file stands there
+        let guards = base.path().join("GrinSight").join("guard");
+        std::fs::write(&guards, b"in the way")?;
+        assert!(bring_back(&first, &wallet).is_err(), "said to be brought back, without its guard");
+        assert!(wallet.is_dir() && archive_guard.is_dir(), "the wallet and its guard stay in the archive");
+        assert_eq!(archived(&first).len(), 1);
+        std::fs::remove_file(&guards)?;
+        assert_eq!(bring_back(&first, &wallet)?, 2);
+        assert!(guards.join("instance-a").is_dir() && !archive_guard.exists());
         Ok(())
     }
 }

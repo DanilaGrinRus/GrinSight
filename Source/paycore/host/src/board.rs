@@ -73,6 +73,10 @@ struct Saved {
     /// was never switched on.
     #[serde(default, skip_serializing_if = "BackupState::untouched")]
     backup: BackupState,
+    /// 0.5.4A: reply keys the owner confirmed for a direct connection, see
+    /// `direct_inbox`. Not written while empty: a file without it reads as before.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    direct_inbox: BTreeSet<String>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -417,10 +421,26 @@ fn route_name(config: &Option<Config>) -> &'static str {
     }
 }
 
+/// Characters that are never drawn: they change direction, hide, join, tag
+/// or break text, so what is seen is not what is there. The one list for
+/// every text filter of the host; not weaker than `fly-safe-display`.
+pub(crate) fn never_drawn(c: char) -> bool {
+    matches!(c,
+        '\u{00ad}' | '\u{034f}' | '\u{061c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+        | '\u{180b}'..='\u{180f}'
+        | '\u{200b}'..='\u{200f}'
+        | '\u{2028}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}'
+        | '\u{3164}' | '\u{feff}' | '\u{ffa0}'
+        | '\u{fff9}'..='\u{fffb}'
+        | '\u{1d173}'..='\u{1d17a}'
+        | '\u{e0000}'..='\u{e007f}')
+}
+
 pub(super) fn tag_room(text: &str) -> String {
     text.chars()
         .filter(|&c| !c.is_control() || c == '\n')
-        .filter(|&c| !matches!(c, '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}'))
+        .filter(|&c| !never_drawn(c))
         .collect()
 }
 
@@ -988,6 +1008,7 @@ impl Service {
         let mut saved = self.saved.clone();
         saved.own.insert(id.clone(), new);
         self.store(saved)?;
+        self.confirm_direct_inbox(&id, direct_confirmed);
         let request = Request::Publish {
             edit:Edit::Publish,key,identifier,draft,locale,published_at:Some(created_at),
             previous_created_at:None,direct_confirmed,
@@ -1019,6 +1040,7 @@ impl Service {
             saved.own.get_mut(&id).ok_or_else(|| bad_params("listing"))?.pending_change = Some(edit);
             self.store(saved)?;
         }
+        self.confirm_direct_inbox(&id, direct_confirmed);
         Ok(self.queue(id.clone(), action, Job::Edit { id, edit }, request))
     }
 
@@ -1213,6 +1235,7 @@ impl Service {
     }
 
     fn deliver(&mut self, id: String, thread: String, event_id: String, envelope: String, ticket: String, direct_confirmed: bool) -> Value {
+        self.confirm_direct_inbox(&id, direct_confirmed);
         let request = Request::DeliverReply { recipient:thread.clone(), event_id:event_id.clone(), envelope, direct_confirmed };
         self.queue(id.clone(), "reply", Job::DeliverReply { id, thread, event_id, ticket }, request)
     }
@@ -1419,6 +1442,7 @@ impl Service {
             group.push((id, &item.key));
         }
         groups[1].extend(self.saved.favorites.iter().map(|(id, item)| (id, &item.key)));
+        for group in &mut groups { group.retain(|(_, key)| self.inbox_key_allowed(key)); }
         // Four slots for live listings, two for favorites and one for archives.
         // Empty groups give their slots back. Each group keeps its own cursor.
         const SLOTS: [usize; 7] = [0, 1, 0, 2, 0, 1, 0];
@@ -1954,5 +1978,6 @@ impl Service {
     }
 }
 
+mod direct_inbox;
 #[cfg(test)]
 mod tests;

@@ -997,7 +997,7 @@ fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() -> Resul
     let app = App::new()?;
     crate::set_language(&app, "en");
     let theme = app.global::<Theme>();
-    theme.set_name(ThemeName::Ice);
+    theme.set_name(ThemeName::Instrument);
     app.set_page(1);
     app.set_live(true);
     app.set_checkpoint_files_available(true);

@@ -15,8 +15,8 @@ msgstr "연락처와의 결제"
 msgid "Payment details"
 msgstr "결제 상세"
 
-msgid "Off in this version. New versions: the «Updates» button at the top."
-msgstr "이 버전에서는 꺼져 있습니다. 새 버전은 위쪽의 \"업데이트\" 버튼으로 확인하세요."
+msgid "Asks GitHub at most once a day, over the connection chosen for the wallet: Tor or direct. Only a notice is shown; nothing is downloaded."
+msgstr "지갑에서 선택한 연결(Tor 또는 직접 연결)로 하루에 한 번까지만 GitHub에 확인합니다. 알림만 표시하며 아무것도 내려받지 않습니다."
 
 #. runtime
 msgid "{} of about {} headers"
@@ -1211,9 +1211,6 @@ msgstr "먼저 변경한 주소를 저장하세요. 코드는 저장된 주소�
 msgid "Save checkpoint to a new .gshp file"
 msgstr "새로운 .gshp 파일에 체크포인트 저장"
 
-msgid "Save checkpoint to one file…"
-msgstr "체크포인트를 하나의 파일로 저장…"
-
 #. runtime
 msgid "Saved. It is used from the next unlock."
 msgstr "저장되었습니다. 다음 잠금 해제 시 사용됩니다."
@@ -2163,9 +2160,6 @@ msgstr "검증 완료"
 msgid "Verified header work"
 msgstr "검증된 헤더 작업량"
 
-msgid "Verify from the first block myself"
-msgstr "첫 블록부터 직접 확인"
-
 #. runtime
 msgid "Wait a few seconds. If it stays, lock the wallet and open it again."
 msgstr "몇 초 기다리세요. 상태가 계속되면 지갑을 잠갔다가 다시 여세요."
@@ -2247,9 +2241,6 @@ msgstr "단어 번호 "
 #. runtime
 msgid "Word No. {} does not match. Check your copy or look at the words again."
 msgstr "{}번 단어가 일치하지 않습니다. 적어 둔 내용이나 화면의 단어를 다시 확인하세요."
-
-msgid "Word number "
-msgstr "단어 번호 "
 
 msgid "Write them on paper in order. Close this window when done."
 msgstr "단어를 순서대로 종이에 적으세요. 다 적으면 이 창을 닫으세요."
@@ -2969,8 +2960,8 @@ msgstr "릴레이 설정을 읽을 수 없습니다. 주소를 확인하고 다�
 msgid "This choice could not be saved."
 msgstr "설정을 저장할 수 없습니다."
 
-msgid "Check for new versions at startup"
-msgstr "시작 시 새 버전 확인"
+msgid "Check for new versions after sync"
+msgstr "동기화 후 새 버전 확인"
 
 msgid "Dismiss"
 msgstr "닫기"
@@ -2982,9 +2973,6 @@ msgstr "릴레이가 메시지를 수락했습니다"
 #. runtime
 msgid "Updates"
 msgstr "업데이트"
-
-msgid "Return to the release checkpoint"
-msgstr "릴리스 체크포인트로 돌아가기"
 
 #. runtime
 msgid "Damaged imported checkpoint archived. Using the release checkpoint."
@@ -3683,9 +3671,6 @@ msgstr "열기"
 msgid "Help"
 msgstr "도움말"
 
-msgid "Choose a comparison point"
-msgstr "대조 지점 선택"
-
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "파일에서 가져온 시작점은 이제 사용할 수 없습니다. 지갑은 내장 체크포인트, 첫 블록 또는 직접 만든 지점에서 시작합니다. 이전 시작점은 이 폴더로 이동했습니다."
 
@@ -3727,9 +3712,6 @@ msgstr "이전 시작점을 보관했습니다. 이제 내장 체크포인트를
 #. runtime
 msgid "Checkpoint made by this wallet from its verified chain."
 msgstr "이 지갑이 검증한 체인에서 만든 체크포인트입니다."
-
-msgid "Make a starting point"
-msgstr "내 시작점 만들기"
 
 #. runtime
 msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
@@ -7247,9 +7229,6 @@ msgstr "발행한 그대로의 청구서입니다. 지불하는 사람에게 전
 msgid "Interface"
 msgstr "인터페이스"
 
-msgid "Stream"
-msgstr "스트림"
-
 #. runtime
 msgid "Under way"
 msgstr "진행 중"
@@ -7809,6 +7788,10 @@ msgstr "주소록에 메시지 키가 들어 있습니다. 이 지갑에 넣으�
 #. runtime
 msgid "The message key from the book is in this wallet now. Do not keep using it on the other device."
 msgstr "주소록의 메시지 키가 이제 이 지갑에 있습니다. 다른 기기에서는 더 이상 사용하지 마세요."
+
+#. runtime
+msgid "The message key from the book has already replaced this wallet's message key. Contacts added: {}."
+msgstr "이 지갑의 메시지 키는 이미 주소록의 키로 교체되었습니다. 추가된 연락처: {}."
 
 msgid "The wallet is made"
 msgstr "지갑이 만들어졌습니다"
@@ -10239,3 +10222,79 @@ msgstr "사진이 너무 큽니다. 최대 16 MiB, 16,777,216픽셀, 한 변 819
 
 msgid "Photo picker is busy. Try again shortly."
 msgstr "사진 선택기가 사용 중입니다. 잠시 후 다시 시도하세요."
+
+msgid "Retry missing copies only"
+msgstr "빠진 사본만 다시 보내기"
+
+msgid "Messages waiting for a new conversation — {}"
+msgstr "새 대화를 기다리는 메시지 — {}"
+
+msgid "The queue filled up. Some replies may not have been saved."
+msgstr "대기열이 가득 찼습니다. 일부 답장은 저장되지 않았을 수 있습니다."
+
+msgid "Open next conversation"
+msgstr "다음 대화 열기"
+
+#. runtime
+msgid "The settings file {} cannot be read, so the wallet does not open as usual. Repair the file or remove it: the settings then start anew."
+msgstr "설정 파일 {} 을(를) 읽을 수 없어 지갑이 평소처럼 열리지 않습니다. 파일을 고치거나 제거하세요. 설정은 처음부터 다시 시작됩니다."
+
+#. runtime
+msgid "Block left the selected chain. Checking again"
+msgstr "블록이 선택된 체인에서 빠졌습니다. 다시 확인하는 중"
+
+#. runtime
+msgid "Checking the block"
+msgstr "블록 확인 중"
+
+#. runtime
+msgid "No new observations."
+msgstr "새로운 관찰이 없습니다."
+
+#. runtime
+msgid "Observation ended. Waiting for a block"
+msgstr "관찰이 끝났습니다. 블록을 기다리는 중"
+
+#. runtime
+msgid "Sent to the network. Waiting for a block"
+msgstr "네트워크로 보냈습니다. 블록을 기다리는 중"
+
+#. runtime
+msgid "A lack of observations does not mean the payment was rejected."
+msgstr "관찰이 없다고 해서 결제가 거부된 것은 아닙니다."
+
+#. runtime
+msgid "Transaction received from 1 peer"
+msgstr "피어 1곳에서 거래를 받았습니다"
+
+#. runtime
+msgid "Transaction received from {} peers"
+msgstr "피어 {}곳에서 거래를 받았습니다"
+
+#. runtime
+msgid "First"
+msgstr "처음"
+
+#. runtime
+msgid "Last new peer"
+msgstr "마지막 새 피어"
+
+#. runtime
+msgid "The wallet received a copy of the transaction from these peers. This does not confirm the payment. A lack of observations does not mean the payment was rejected."
+msgstr "지갑이 이 피어들에게서 거래 사본을 받았습니다. 이것은 결제 확인이 아닙니다. 관찰이 없다고 해서 결제가 거부된 것도 아닙니다."
+
+#. runtime
+msgid "{} of {} confirmations"
+msgstr "확인 {} / {}"
+
+#. runtime
+msgid "{} confirmation"
+msgstr "확인 {}회"
+
+#. runtime
+msgid "{} confirmations"
+msgstr "확인 {}회"
+
+#. runtime
+msgid "In block"
+msgstr "블록"

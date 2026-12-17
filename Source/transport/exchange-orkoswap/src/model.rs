@@ -467,6 +467,9 @@ struct ExistingOffer {
     time_ms: u64,
 }
 
+/// How far the exchange's clock may run ahead of the computer's.
+const OFFER_CLOCK_SLACK: u64 = 120;
+
 pub fn current_offer(
     reply: &Reply,
     expected: &str,
@@ -481,8 +484,10 @@ pub fn current_offer(
         let Some(created) = offer.time_ms.checked_div(1000) else {
             return false;
         };
+        // `created` is the exchange's clock, `now` the computer's: an offer
+        // stamped a little ahead of the computer is still this offer
         (offer.status.is_none() || offer.status.as_deref() == Some("open"))
-            && created <= now
+            && created <= now.saturating_add(OFFER_CLOCK_SLACK)
             && now < created.saturating_add(600)
     });
     let Some(offer) = open.next() else {

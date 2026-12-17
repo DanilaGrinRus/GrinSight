@@ -430,11 +430,7 @@ mod tests {
         Ok(())
     }
 
-    fn committed(dir: &Path) -> TestResult<Vec<u8>> {
-        committed_from(dir, &fly_chain_state::testkit::Source::thin(40).headers())
-    }
-
-    /// The same, from headers the test keeps: the test kit makes another
+    /// A committed journal from headers the test keeps: the test kit makes another
     /// chain at every call, and a source that is to serve this history has
     /// to be given these headers and no others.
     fn committed_from(dir: &Path, h: &[BlockHeader]) -> TestResult<Vec<u8>> {
@@ -458,8 +454,11 @@ mod tests {
         let root = tempfile::tempdir().checked()?;
         let dir = root.path();
         let net = Net::Automated;
-        let record = committed(dir)?;
-        let (events, peer, _) = source(fly_chain_state::testkit::Source::thin(40).headers(), false);
+        // one history for the journal and for the source: with two the worker
+        // could never publish and only the decline was ever seen
+        let history = fly_chain_state::testkit::Source::thin(40).headers();
+        let record = committed_from(dir, &history)?;
+        let (events, peer, _) = source(history, false);
         let view = Arc::default();
         let worker = Worker::start(net, dir, dir, record.clone(), events, &view);
         let decision = decline_genesis_transfer(net, dir);

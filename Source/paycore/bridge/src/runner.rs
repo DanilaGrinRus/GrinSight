@@ -38,7 +38,7 @@ pub enum RunnerError {
 enum Job {
     Call(Zeroizing<String>, mpsc::Sender<String>),
     Nostr(Option<NostrFactory>, Option<NostrFactory>, Box<dyn FnOnce() -> bool + Send>, mpsc::Sender<bool>),
-    Network(bool, bool, Box<dyn FnOnce() -> std::io::Result<()> + Send>, mpsc::Sender<std::io::Result<()>>),
+    Network(ports::Kept, Box<dyn FnOnce() -> std::io::Result<()> + Send>, mpsc::Sender<std::io::Result<()>>),
     Stop,
 }
 
@@ -70,6 +70,12 @@ pub trait ProfileServices<B>: Send + 'static {
 
     /// Stop helpers before the owner changes the effective network route.
     fn pause_network(&mut self);
+
+    /// 0.5.4A: stop only the helpers whose route the change touches. A
+    /// service that cannot tell them apart stops all of them.
+    fn pause_network_except(&mut self, _kept: &ports::Kept) {
+        self.pause_network();
+    }
 }
 
 impl<B> ProfileServices<B> for () {
@@ -244,9 +250,14 @@ impl Runner {
                             let _ = answer.send(applied);
                             next_round = Instant::now();
                         }
-                        Ok(Job::Network(keep_chain, keep_glaux, install, answer)) => {
-                            services.pause_network();
-                            let _ = answer.send(bridge.reconfigure_network(keep_chain, keep_glaux, install));
+                        Ok(Job::Network(kept, install, answer)) => {
+                            services.pause_network_except(&kept);
+                            let installed = bridge.reconfigure_network(kept, install);
+                            if installed.is_err() {
+                                // no route was selected: nothing is kept
+                                services.pause_network();
+                            }
+                            let _ = answer.send(installed);
                             next_round = Instant::now();
                         }
                         Ok(Job::Stop) | Err(RecvTimeoutError::Disconnected) => break,
@@ -352,7 +363,7 @@ impl Runner {
         &self,
         install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
     ) -> Result<std::io::Result<()>, RunnerError> {
-        self.apply_network(false, false, install)
+        self.apply_network(ports::Kept::default(), install)
     }
 
     /// Only for an unchanged chain configuration. A failed install must
@@ -361,7 +372,7 @@ impl Runner {
         &self,
         install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
     ) -> Result<std::io::Result<()>, RunnerError> {
-        self.apply_network(true, false, install)
+        self.apply_network(ports::Kept { chain: true, ..ports::Kept::default() }, install)
     }
 
     /// Only retain an existing listener when its effective policy is unchanged.
@@ -369,17 +380,26 @@ impl Runner {
         &self, keep_chain: bool,
         install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
     ) -> Result<std::io::Result<()>, RunnerError> {
-        self.apply_network(keep_chain, true, install)
+        self.apply_network(ports::Kept { chain: keep_chain, glaux: true, ..ports::Kept::default() }, install)
+    }
+
+    /// 0.5.4A: close and start again only what is not named in `kept`.
+    /// The host names a helper only when nothing it was started with has
+    /// changed. A failed install revokes the route and stops the kept ones too.
+    pub fn reconfigure_changed(
+        &self, kept: ports::Kept,
+        install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
+    ) -> Result<std::io::Result<()>, RunnerError> {
+        self.apply_network(kept, install)
     }
 
     fn apply_network(
         &self,
-        keep_chain: bool,
-        keep_glaux: bool,
+        kept: ports::Kept,
         install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
     ) -> Result<std::io::Result<()>, RunnerError> {
         let (answer, reply) = mpsc::channel();
-        self.submit(Job::Network(keep_chain, keep_glaux, Box::new(install), answer))?;
+        self.submit(Job::Network(kept, Box::new(install), answer))?;
         reply.recv().map_err(|_| RunnerError::Stopped)
     }
 

@@ -149,6 +149,7 @@ mod tests {
                 mined: None,
                 direct: false,
                 deferred_direct: false,
+                not_tor: false,
                 observation: Default::default(),
             });
         }

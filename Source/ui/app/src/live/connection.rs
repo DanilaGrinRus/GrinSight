@@ -637,6 +637,13 @@ impl State {
             && self.setup_result.is_some_and(|(_, answered, total)| answered == 0 && total > 0)
     }
 
+    /// Audit 24 A1: the first setup still says it is checking, and no check
+    /// is left: a new status stopped it, or what it found is for an older
+    /// status.
+    fn setup_lost_its_check(&self) -> bool {
+        self.setup == Some(SetupStage::Running) && self.check.is_none()
+    }
+
     fn waiting_for_answer(&self) -> bool {
         matches!(self.setup, Some(SetupStage::Automatic | SetupStage::Sync))
     }
@@ -2263,6 +2270,7 @@ fn tick_at(app: &App, now: Instant) {
     if let Step::Success(success) = &step {
         if !STATE.with(|state| state.borrow().status.as_ref().is_some_and(|s| success.matches_status(s, app.get_testnet()))) {
             show(app);
+            end_setup_without_check(app);
             return;
         }
         if !matches!(success.mode, Mode::WebTunnel | Mode::Own) {
@@ -2297,6 +2305,17 @@ fn tick_at(app: &App, now: Instant) {
             });
             show(app);
         }
+    }
+    end_setup_without_check(app);
+}
+
+/// Audit 24 A1: a first setup that lost its check does not go on saying
+/// «Checking the connection…»: it ends as if the owner had stopped it, and
+/// can be started again. While a decision is on its way to the wallet its
+/// answer ends the setup.
+fn end_setup_without_check(app: &App) {
+    if STATE.with(|state| state.borrow().setup_lost_its_check()) && !app.global::<ConnectionCheck>().get_busy() {
+        fail_setup(app, true);
     }
 }
 

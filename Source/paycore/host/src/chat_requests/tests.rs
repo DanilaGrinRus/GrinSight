@@ -382,3 +382,178 @@ fn issuing_never_evicts_a_live_invitation() -> TestResult {
     assert!(s.separate.is_empty());
     Ok(())
 }
+
+// The list of `fly-safe-display` and the line and paragraph separators.
+const NEVER_DRAWN: [(u32, u32); 15] = [
+    (0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F),
+    (0x200B, 0x200F), (0x2028, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0),
+    (0xFFF9, 0xFFFB), (0x1D173, 0x1D17A), (0xE0000, 0xE007F),
+];
+
+#[test]
+fn request_name_and_text_refuse_every_character_that_is_never_drawn() -> TestResult {
+    let sent = |name: &str, text: &str| -> TestResult<bool> {
+        let mut p = request("", [1; 32], [2; 32])?;
+        p.name = name.into();
+        p.text = text.into();
+        Ok(p.prepare(Network::Test, "", [1; 32], [2; 32]).is_ok())
+    };
+    assert!(sent("paypal", "hello")?);
+    for c in NEVER_DRAWN.into_iter().flat_map(|(first, last)| first..=last).filter_map(char::from_u32) {
+        assert!(!wire::valid_name(&format!("pay{c}pal")), "U+{:04X}", u32::from(c));
+        assert!(!wire::valid_name(&c.to_string()), "U+{:04X}", u32::from(c));
+        assert!(!sent("paypal", &format!("hel{c}lo"))?, "U+{:04X}", u32::from(c));
+    }
+    for text in ["Алиса Ёлкина", "山田太郎", "김철수", "Zoe\u{308} \u{1f600}\u{fe0f}", "أحمد"] {
+        assert!(wire::valid_name(text), "{text}");
+        assert!(sent(text, text)?, "{text}");
+    }
+    Ok(())
+}
+
+// "From anyone" costs a stranger nothing but a new key for each request. Requests declined by the
+// owner stay as records for a week; strangers may not take every place there is with them. The
+// last places are kept for people the owner gave an invitation code to.
+#[test]
+fn requests_of_strangers_leave_room_for_an_invited_person() -> TestResult {
+    let owner = [2; 32];
+    let net = Network::Test;
+    let mut s = Saved { owner, mode: Mode::Any, ..Saved::default() };
+    let stranger = |n: u16| -> Key {
+        let mut key = [7; 32];
+        key[..2].copy_from_slice(&n.to_be_bytes());
+        key
+    };
+    for n in 0..512u16 {
+        let from = stranger(n);
+        let _ = s.receive(net, (from, request("", from, owner)?.encode().ok().checked()?), 100);
+        // the owner declines every one of them, a screen at a time
+        if s.items.iter().filter(|i| i.phase == Phase::Incoming).count() == 64 {
+            let shown: Vec<String> = s.items.iter().filter(|i| i.phase == Phase::Incoming).map(|i| i.handle.clone()).collect();
+            for handle in shown {
+                s.decide(&handle, "decline").ok().checked()?;
+            }
+        }
+    }
+    assert!(s.items.len() >= 448, "the strangers' requests were taken while there was room: {}", s.items.len());
+    // the owner has had enough: by invitation only from now on
+    let shown: Vec<Value> = s.items.iter().filter(|i| i.phase == Phase::Incoming).map(|i| json!(i.handle)).collect();
+    s.set_mode(Mode::Card, &Value::Array(shown), 100).ok().checked()?;
+    let code = issue_one(&mut s)?;
+    let invited = [9; 32];
+    let asked = s.receive(net, (invited, request(&code, invited, owner)?.encode().ok().checked()?), 100);
+    assert!(asked.is_some(), "the invited person's request was refused: {} records", s.items.len());
+    assert!(s.items.iter().any(|i| i.peer == invited && i.phase == Phase::Incoming));
+    Ok(())
+}
+
+fn stranger(n: u16) -> Key {
+    let mut key = [7; 32];
+    key[..2].copy_from_slice(&n.to_be_bytes());
+    key
+}
+
+fn ask(s: &mut Saved, from: Key, now: u64) -> TestResult<Option<()>> {
+    let owner = s.owner;
+    Ok(s.receive(Network::Test, (from, request("", from, owner)?.encode().ok().checked()?), now))
+}
+
+fn waiting(s: &Saved, peer: Key) -> bool {
+    s.items.iter().any(|i| i.peer == peer && i.phase == Phase::Incoming)
+}
+
+fn count(s: &Saved, phase: Phase) -> usize {
+    s.items.iter().filter(|i| i.phase == phase).count()
+}
+
+// "From anyone": when the places for uninvited requests are taken, a new request is no longer
+// refused. It takes the place of the uninvited request that has waited longest for the owner.
+#[test]
+fn a_new_request_from_anyone_displaces_the_longest_waiting_one() -> TestResult {
+    let mut s = Saved { owner: [2; 32], mode: Mode::Any, ..Saved::default() };
+    // 448 requests of strangers: the owner declined six screens, the seventh is waiting
+    for n in 0..448u16 {
+        ask(&mut s, stranger(n), 100)?.checked()?;
+        if n < 384 && count(&s, Phase::Incoming) == 64 {
+            let shown: Vec<String> = s.items.iter().filter(|i| i.phase == Phase::Incoming).map(|i| i.handle.clone()).collect();
+            for handle in shown {
+                s.decide(&handle, "decline").ok().checked()?;
+            }
+        }
+    }
+    assert_eq!((s.items.len(), count(&s, Phase::Closed), count(&s, Phase::Incoming)), (448, 384, 64));
+    let real = [9; 32];
+    assert!(ask(&mut s, real, 100)?.is_some(), "a real request was refused because strangers hold every place");
+    assert!(waiting(&s, real));
+    assert!(!s.items.iter().any(|i| i.peer == stranger(384)), "the longest waiting stranger keeps its place");
+    assert!(waiting(&s, stranger(385)) && waiting(&s, stranger(447)));
+    // nothing grew, and no decision of the owner was given up for it
+    assert_eq!((s.items.len(), count(&s, Phase::Closed), count(&s, Phase::Incoming)), (448, 384, 64));
+
+    // a flood cannot turn the whole screen over at once: one place a minute
+    assert!(ask(&mut s, stranger(1000), 110)?.is_none());
+    assert!(waiting(&s, stranger(385)) && waiting(&s, real));
+    assert!(ask(&mut s, stranger(1000), 100 + DISPLACE_EVERY)?.is_some());
+    assert!(!waiting(&s, stranger(385)) && waiting(&s, stranger(386)) && waiting(&s, real));
+    // one key holds one place: its second request displaces nobody, whenever it comes
+    assert!(ask(&mut s, stranger(1000), 100 + 3 * DISPLACE_EVERY)?.is_none());
+    assert!(waiting(&s, stranger(386)));
+    assert_eq!((s.items.len(), count(&s, Phase::Closed), count(&s, Phase::Incoming)), (448, 384, 64));
+    Ok(())
+}
+
+#[test]
+fn displacement_keeps_decisions_blocks_and_invited_requests() -> TestResult {
+    let owner = [2; 32];
+    let net = Network::Test;
+    let mut s = Saved { owner, mode: Mode::Any, ..Saved::default() };
+    let handle = |s: &Saved, peer: Key| s.items.iter().find(|i| i.peer == peer).map(|i| i.handle.clone());
+    let (blocked, declined, accepted) = (stranger(1), stranger(2), stranger(3));
+    ask(&mut s, blocked, 100)?.checked()?;
+    let declined_frame = (declined, request("", declined, owner)?.encode().ok().checked()?);
+    s.receive(net, declined_frame.clone(), 100).checked()?;
+    ask(&mut s, accepted, 100)?.checked()?;
+    s.decide(&handle(&s, blocked).checked()?, "block").ok().checked()?;
+    s.decide(&handle(&s, declined).checked()?, "decline").ok().checked()?;
+    s.decide(&handle(&s, accepted).checked()?, "accept").ok().checked()?;
+    for n in 100..164u16 {
+        ask(&mut s, stranger(n), 100)?.checked()?;
+    }
+    assert_eq!(count(&s, Phase::Incoming), 64);
+    // every place turns over, a minute at a time
+    let mut now = 100;
+    for n in 200..264u16 {
+        now += DISPLACE_EVERY;
+        assert!(ask(&mut s, stranger(n), now)?.is_some());
+    }
+    assert!((100..164).all(|n| !waiting(&s, stranger(n))) && (200..264).all(|n| waiting(&s, stranger(n))));
+    // what the owner decided is still there
+    assert!(s.blocked.contains(&blocked));
+    assert!(s.items.iter().any(|i| i.peer == blocked && i.phase == Phase::Closed));
+    assert!(s.items.iter().any(|i| i.peer == declined && i.phase == Phase::Closed));
+    assert!(s.items.iter().any(|i| i.peer == accepted && i.phase == Phase::Approving));
+    assert_eq!(s.items.len(), 67);
+    // the blocked key does not come back through a freed place, nor does the declined request
+    now += DISPLACE_EVERY;
+    assert!(ask(&mut s, blocked, now)?.is_none());
+    assert!(s.receive(net, declined_frame, now).is_none());
+    assert!(waiting(&s, stranger(200)), "a refused sender displaced a waiting request");
+
+    // by invitation nothing is displaced: the 65th invited request waits for the owner as before
+    let shown: Vec<Value> = s.items.iter().filter(|i| i.phase == Phase::Incoming).map(|i| json!(i.handle)).collect();
+    s.set_mode(Mode::Card, &Value::Array(shown), now).ok().checked()?;
+    let issued = s.issue(&json!({"epoch":s.epoch,"limit":"unlimited"})).ok().checked()?;
+    let code = field(&issued, "code").to_owned();
+    let invite = |s: &mut Saved, n: u16, at: u64| -> TestResult<Option<()>> {
+        let mut p = request(&code, stranger(n), owner)?;
+        p.at = at;
+        p.prepare(net, &code, stranger(n), owner).ok().checked()?;
+        Ok(s.receive(net, (stranger(n), p.encode().ok().checked()?), at))
+    };
+    for n in 300..364u16 {
+        invite(&mut s, n, now)?.checked()?;
+    }
+    assert!(invite(&mut s, 364, now + 10 * DISPLACE_EVERY)?.is_none());
+    assert!((300..364).all(|n| waiting(&s, stranger(n))));
+    Ok(())
+}

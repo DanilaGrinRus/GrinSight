@@ -47,9 +47,7 @@ impl Asker {
     /// An asker that trusts the certificate authorities compiled into the
     /// program.
     pub fn new() -> Result<Asker, Failure> {
-        let mut roots = RootCertStore::empty();
-        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        Asker::trusting(roots)
+        Asker::trusting(crate::tls::roots())
     }
 
     /// An asker that trusts the authorities whose certificates are in
