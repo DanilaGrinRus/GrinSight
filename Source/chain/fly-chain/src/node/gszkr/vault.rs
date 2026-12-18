@@ -152,7 +152,7 @@ fn bytes(dir: &Path, bank: usize) -> io::Result<Files> {
     Ok(Files { m3, m5, extra })
 }
 
-pub(super) fn restore(root: &Path, now: u64) -> io::Result<Generation> {
+pub(in crate::node) fn restore(root: &Path, now: u64) -> io::Result<Generation> {
     let dir = root.join(DIRECTORY);
     gpu_point::store::Store::check_directory(&dir)?;
     let Marker { bank, id, seal } = marker(&dir)?;
@@ -170,7 +170,7 @@ pub(super) fn restore(root: &Path, now: u64) -> io::Result<Generation> {
     open(bank).or_else(|first| open(bank ^ 1).map_err(|_| first))
 }
 
-pub(super) struct Prepared {
+pub(in crate::node) struct Prepared {
     dir: std::path::PathBuf,
     record: Marker,
     previous: usize,
@@ -219,7 +219,7 @@ fn write_bank(
 
 // The large writes and all hashing run on a worker. Only the owner can
 // commit a prepared generation after checking the selected branch again.
-pub(super) fn prepare_bundle(
+pub(in crate::node) fn prepare_bundle(
     root: &Path,
     pair: VerifiedPair,
     range: &Candidate,

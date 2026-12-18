@@ -62,6 +62,7 @@ pub enum Wanted {
 }
 
 /// The collected state at the archive header.
+#[derive(Clone)]
 pub struct State {
     /// The archive header.
     pub header: BlockHeader,
@@ -87,8 +88,19 @@ pub const LARGE_OUTPUT_HEIGHT: u8 = 15;
 /// The segments of the output MMR every node gives: 2048 leaves.
 pub const SMALL_OUTPUT_HEIGHT: u8 = OUTPUT_SEGMENT_HEIGHT;
 
+/// Authenticated material otherwise lost when the trees are reduced to peaks.
+/// A replay rebuilds it from the same checked records, never a success flag.
+#[derive(Default)]
+pub struct ArchiveTail {
+    /// Final checked output segments, in PMMR order.
+    pub outputs: Vec<Segment<OutputIdentifier>>,
+    /// Final checked proof segment, including pruned subtrees.
+    pub proof: Option<Segment<RangeProof>>,
+}
+
 /// Collects the state at one archive header, segment by segment, in order.
 pub struct Collector {
+    pub(crate) tail: ArchiveTail,
     header: BlockHeader,
     bitmap_chunks: u64,
     bitmap_mmr_size: u64,
@@ -525,6 +537,7 @@ impl Collector {
             bitmap: None,
             outputs: Builder::new(),
             next_output: 0,
+            tail: ArchiveTail::default(),
             #[cfg(feature = "testkit")]
             output_assembly_failures: 0,
             unspent: Vec::new(),
@@ -785,6 +798,11 @@ impl Collector {
         };
         self.outputs = outputs;
         self.unspent.extend(found);
+        // Bounded independently of chain age. Include the segment straddling
+        // the start of the window. Neither the journal nor PIBD format changes.
+        if self.output_segments.saturating_sub(self.next_output) <= 1 + (65536_u64 >> self.output_height) {
+            self.tail.outputs.push(kept.clone());
+        }
         self.next_output = self.next_output.saturating_add(1);
         Ok(kept)
     }
@@ -805,6 +823,7 @@ impl Collector {
         }
         let (peaks, kept) = tail(segment, header.output_mmr_size, bitmap, header.range_proof_root)?;
         self.rangeproofs = Some(peaks);
+        self.tail.proof = Some(kept.clone());
         Ok(kept)
     }
 

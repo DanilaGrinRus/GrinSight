@@ -643,6 +643,7 @@ impl Node {
             if link.peer.send_kernel_segment_request(block, id).is_err() {
                 self.leave(addr, false, "a request could not be sent");
             } else {
+                self.ranges.local.traffic.sent(block,"kernel",id,addr);
                 self.note_bulk_request(addr);
             }
         }

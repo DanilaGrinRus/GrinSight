@@ -56,6 +56,7 @@ impl Node {
                 .as_ref()
                 .is_some_and(|roll| roll.needs_segments())
             || self.old.wanted(now)
+            || self.ranges.local.needs_segments()
             || self.history_kernels.active(now)
     }
 

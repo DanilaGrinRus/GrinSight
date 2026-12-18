@@ -51,6 +51,7 @@ fn synthetic_roots_need_the_exact_selected_header_and_bitmap(
     header.output_root = Hash::from_vec(&point.outputs().output_root());
     header.range_proof_root = Hash::from_vec(&point.outputs().range_proof_root());
     let candidate = Candidate {
+        verify_ms: 0,
         net: Net::Test,
         tip: tip(&header),
         point,
@@ -332,6 +333,7 @@ fn public_m6_native_h1() -> Result<(), Box<dyn std::error::Error>> {
             .take(limit.saturating_add(1))
             .read_to_end(&mut data)?;
         let candidate = Candidate {
+            verify_ms: 0,
             net: Net::Main,
             tip: tip(header),
             point: open_point(&data)?,
@@ -368,7 +370,10 @@ pub(in crate::node) fn check_release_import(chain: &HeaderChain, follow: &Follow
         assert_eq!(automatic.ready(chain, Some(follow)), !required);
         assert!(automatic.heights().contains(&Some(r)));
         automatic.tick(chain, follow, &mut old, Instant::now());
-        assert_eq!(automatic.status(chain, Some(follow)).receipt_height, Some(r));
+        assert_eq!(
+            automatic.status(chain, Some(follow)).receipt_height,
+            Some(r)
+        );
         assert!(automatic.ready(chain, Some(follow)));
         assert!(automatic.accepts_remote());
         assert!(!slot.exists() && !context.exists());

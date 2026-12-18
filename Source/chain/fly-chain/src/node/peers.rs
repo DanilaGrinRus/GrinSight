@@ -47,6 +47,7 @@ impl Node {
         let headers = usize::from(self.peer_survey.busy(addr) || self.requested_headers(addr)
             || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr)));
         bodies.saturating_add(state).saturating_add(self.old.outstanding(addr))
+            .saturating_add(self.ranges.local.outstanding(addr))
             .saturating_add(self.history_kernels.outstanding(addr))
             .saturating_add(discovery).saturating_add(headers)
     }
@@ -99,6 +100,7 @@ impl Node {
             queue.forget(addr);
         }
         self.old.forget(addr);
+        self.ranges.local.forget(addr);
         self.history_kernels.forget(addr);
         let now = Instant::now();
         if let Some(c) = self.candidate(addr) {

@@ -393,6 +393,43 @@ impl Node {
         Ok(())
     }
 
+    // Optional, read-only snapshot from the owner thread. No wallet data,
+    // peer addresses or paths. These fields never participate in selection.
+    fn acceptance_status(&self, view: &View, reference: Option<u64>) -> Value {
+        fn hex(bytes: &[u8]) -> String {
+            bytes.iter().map(|b| format!("{b:02x}")).collect()
+        }
+        fn header(h: &grin_core::core::BlockHeader) -> Value {
+            json!({
+                "height":h.height, "hash":hex(&fly_chain_headers::hash_bytes(h)),
+                "work":h.pow.total_difficulty.to_num(), "prev":hex(h.prev_hash.as_bytes()),
+                "prev_root":hex(h.prev_root.as_bytes()), "output_root":hex(h.output_root.as_bytes()),
+                "rangeproof_root":hex(h.range_proof_root.as_bytes()), "kernel_root":hex(h.kernel_root.as_bytes()),
+                "output_size":h.output_mmr_size, "kernel_size":h.kernel_mmr_size,
+                "kernel_offset":hex(h.total_kernel_offset.as_ref()),
+            })
+        }
+        let archive = view.state.as_ref().map(|s| json!({
+            "height":s.height, "hash":hex(&s.hash), "kept":s.kept,
+            "segments":s.segments, "done":s.done, "complete":s.complete,
+            "work_ms":s.work_ms, "again_from":s.again_from, "cut_bytes":s.cut_bytes,
+            "header":self.fetch.as_ref().map(|f| header(f.header())),
+        }));
+        let blocks = view.blocks.as_ref().map(|b| json!({
+            "height":b.height, "hash":hex(&b.hash), "base":b.base, "at_tip":b.at_tip,
+            "kept":b.kept, "cut_bytes":b.cut_bytes, "unspent":b.unspent,
+        }));
+        let previous = reference.filter(|h| *h <= view.height)
+            .and_then(|h| self.chain.header_at(h).ok().flatten());
+        json!({
+            "headers":header(self.chain.tip_header()), "reference":previous.as_ref().map(header),
+            "boundary":self.active_boundary().map(|pair| header(pair.header())),
+            "archive":archive, "blocks":blocks, "peers":view.peers,
+            "sync_payload_bytes":view.sync_payload_bytes, "caught_up":view.caught_up,
+            "switch_pending":self.chain.switch_pending(), "recovering":self.recovery.is_some(),
+        })
+    }
+
     pub(super) fn checkpoint_control(&mut self, data: &Value) -> Result<String, String> {
         let net = self.chain.net();
         let result = match data.get("action").and_then(Value::as_str) {
@@ -412,7 +449,12 @@ impl Node {
                 let mut status = self.export_status()?;
                 if let Some(obj) = status.as_object_mut() {
                     // The wallet RPC may have completed just before a same-height reorg.
-                    let wallet = self.current_view().wallet_status();
+                    let view = self.current_view();
+                    let wallet = view.wallet_status();
+                    if data.get("acceptance").and_then(Value::as_bool) == Some(true) {
+                        obj.insert("acceptance".into(),
+                            self.acceptance_status(&view, data.get("reference_height").and_then(Value::as_u64)));
+                    }
                     let cursor = wallet.selected.filter(|_| !wallet.provisional)
                         .map(|tip| (tip.height, tip.hash));
                     obj.insert("verified_cursor".into(), json!(cursor));
@@ -435,9 +477,13 @@ impl Node {
                         obj.insert("native_history".into(), self.native_status().report());
                     }
                     let ranges = self.ranges.status(&self.chain, self.follow.as_ref());
+                    if data["acceptance"] == true {
+                        obj.insert("segment_traffic".into(), self.ranges.local.traffic.report());
+                    }
                     obj.insert("ranges".into(), json!({
                         "required":ranges.required,
                         "receipt_height":ranges.receipt_height,
+                        "local_m6":self.ranges.local_report(&self.chain,self.follow.as_ref()),
                         "native_height":ranges.native_height,
                         "ready":self.ranges.ready(&self.chain,self.follow.as_ref()),
                         "reason":ranges.reason,

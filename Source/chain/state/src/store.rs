@@ -501,6 +501,12 @@ impl Store {
         self.write(KIND_KERNEL_TAIL, &[], encode(&kept)).map_err(AddError::Io)
     }
 
+    /// Hand off only material from a committed and complete assembly.
+    pub fn finish_with_tail(mut self) -> Option<(State, crate::archive::ArchiveTail)> {
+        let tail = std::mem::take(&mut self.collector.tail);
+        self.finish().map(|state| (state, tail))
+    }
+
     /// The collected state, once nothing more is wanted.
     pub fn finish(self) -> Option<State> {
         if self.pending.is_some() || self.unsynced != 0 {

@@ -299,8 +299,20 @@ impl Node {
                 if pair.header().height <= self.chain.tip().height && !self.linked_header(pair) {
                     return Err("M5.1 branch mismatch".into());
                 }
-            } else if self.candidate_link(pair, self.point_ready()) != Decision::Linked {
-                return Err("M5.1 candidate not linked".into());
+            } else {
+                let decision = self.candidate_link(pair, self.point_ready());
+                if decision == Decision::Unavailable && self.linked_header(pair) {
+                    if let (Some(point),Some(follow)) = (&range,&self.follow) {
+                        if self.ranges.offer_older(pair,point,&self.chain,follow) {
+                            // This is not a successful M5.1 import. In particular
+                            // do not commit Prepared, or change the active basis.
+                            return Err("M5.1 history_unavailable; M6 local check pending".into());
+                        }
+                    }
+                }
+                if decision != Decision::Linked {
+                    return Err("M5.1 candidate not linked".into());
+                }
             }
             let (a, b) = pair.export_history().ok_or("M5.1 history missing")?;
             let [m3, m51] = hashes(a, b);

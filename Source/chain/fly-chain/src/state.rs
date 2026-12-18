@@ -181,6 +181,7 @@ pub struct Fetch {
     dir: std::path::PathBuf,
     store: Option<Store>,
     state: Option<State>,
+    pub(crate) snapshot: Option<std::sync::Arc<(State, fly_chain_state::archive::ArchiveTail)>>,
     header: BlockHeader,
     block: Hash,
     schedule: Schedule<Piece>,
@@ -260,6 +261,7 @@ impl Fetch {
             file_len: store.file_len(),
             store: Some(store),
             state: None,
+            snapshot: None,
             block,
             header,
             schedule: Schedule::counted(&crate::schedule::ARCHIVE),
@@ -296,7 +298,10 @@ impl Fetch {
             // Release the losing transfer's slot before following blocks.
             self.schedule.withdraw(|_| true);
             self.hedged_head = None;
-            self.state = self.store.take().and_then(Store::finish);
+            if let Some((state, tail)) = self.store.take().and_then(Store::finish_with_tail) {
+                self.snapshot = Some(std::sync::Arc::new((state.clone(), tail)));
+                self.state = Some(state);
+            }
             self.unspent = self.state.as_ref().map(|state| u64::try_from(state.unspent.len()).unwrap_or(u64::MAX));
             self.ahead.clear();
         }

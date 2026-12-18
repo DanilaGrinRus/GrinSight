@@ -251,6 +251,15 @@ pub struct RangeProofPoint {
     version: PointVersion,
     outputs: VerifiedOutputs,
     bitmap: Vec<u8>,
+    peaks: VerifiedPeaks,
+}
+
+/// Both frontiers authenticated by the same receipt and state commitment.
+/// Distinct fields preserve tree identity and their order is left to right.
+#[derive(Clone, Debug)]
+struct VerifiedPeaks {
+    outputs: Vec<[u8; 32]>,
+    proofs: Vec<[u8; 32]>,
 }
 
 impl RangeProofPoint {
@@ -267,6 +276,16 @@ impl RangeProofPoint {
     /// Commitment verified against the pinned program.
     pub fn outputs(&self) -> &VerifiedOutputs {
         &self.outputs
+    }
+
+    /// Output PMMR peaks before combination with the bitmap root.
+    pub fn output_peaks(&self) -> &[[u8; 32]] {
+        &self.peaks.outputs
+    }
+
+    /// Range proof PMMR peaks for exactly the same leaves as the outputs.
+    pub fn proof_peaks(&self) -> &[[u8; 32]] {
+        &self.peaks.proofs
     }
 
     /// Whether this zero-based leaf was unspent at the point.
@@ -348,7 +367,11 @@ impl<'a> Reader<'a> {
 // rangeproof-core::State::body retains *complete* chunks only up to the
 // last nonempty one, then a deferred count and a zero-padded partial chunk.
 // Reconstruct them from the bitmap rather than trusting the state digest.
-fn check_parts(state: &VerifiedOutputs, body: &[u8], bitmap: &[u8]) -> Result<(), VerifyError> {
+fn check_parts(
+    state: &VerifiedOutputs,
+    body: &[u8],
+    bitmap: &[u8],
+) -> Result<VerifiedPeaks, VerifyError> {
     let leaves = state.leaves();
     if leaves > 8 * MAX_BITMAP as u64
         || bitmap.len() as u64 != leaves.div_ceil(8)
@@ -363,10 +386,12 @@ fn check_parts(state: &VerifiedOutputs, body: &[u8], bitmap: &[u8]) -> Result<()
     if input.count()? != leaves || input.count()? != state.unspent() {
         return Err(VerifyError::Parts("state counts"));
     }
-    if input.peaks(leaves)?.root() != state.output_pmmr_root() {
+    let outputs = input.peaks(leaves)?;
+    if outputs.root() != state.output_pmmr_root() {
         return Err(VerifyError::Parts("output peaks"));
     }
-    if input.peaks(leaves)?.root() != state.range_proof_root() {
+    let proofs = input.peaks(leaves)?;
+    if proofs.root() != state.range_proof_root() {
         return Err(VerifyError::Parts("range proof peaks"));
     }
     let set: u64 = bitmap.iter().map(|byte| u64::from(byte.count_ones())).sum();
@@ -405,7 +430,10 @@ fn check_parts(state: &VerifiedOutputs, body: &[u8], bitmap: &[u8]) -> Result<()
     if chunks.root() != state.bitmap_root() {
         return Err(VerifyError::Parts("bitmap root"));
     }
-    Ok(())
+    Ok(VerifiedPeaks {
+        outputs: outputs.peaks,
+        proofs: proofs.peaks,
+    })
 }
 
 /// Verify a GRINRPT1 or GRINRPT2 point. Only the outer point tag selects
@@ -427,11 +455,12 @@ pub fn open_point(bytes: &[u8]) -> Result<RangeProofPoint, VerifyError> {
         return Err(VerifyError::Format);
     }
     let outputs = verify_for(container, version)?;
-    check_parts(&outputs, body, bitmap)?;
+    let peaks = check_parts(&outputs, body, bitmap)?;
     Ok(RangeProofPoint {
         version,
         outputs,
         bitmap: bitmap.to_vec(),
+        peaks,
     })
 }
 

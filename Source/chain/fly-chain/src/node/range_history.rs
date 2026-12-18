@@ -12,6 +12,8 @@ use std::{
     time::Instant,
 };
 
+mod extend;
+mod local;
 mod native;
 mod storage;
 
@@ -32,6 +34,7 @@ pub(super) struct Status {
 
 #[derive(Clone)]
 pub(super) struct Candidate {
+    verify_ms: u128,
     net: Net,
     tip: Tip,
     point: RangeProofPoint,
@@ -112,8 +115,11 @@ impl Candidate {
     // An authenticated file may be retained while its local bitmap is
     // unavailable. A known mismatch must never displace a usable generation.
     pub(super) fn conflicts_with_state(&self, chain: &HeaderChain, follow: &Follow) -> bool {
-        current(chain, follow) && matches!(self.bind(chain, follow),
-            Err("m6_bitmap" | "m6_branch" | "m6_header_roots" | "m6_header_version"))
+        current(chain, follow)
+            && matches!(
+                self.bind(chain, follow),
+                Err("m6_bitmap" | "m6_branch" | "m6_header_roots" | "m6_header_version")
+            )
     }
 
     fn bind(&self, chain: &HeaderChain, follow: &Follow) -> Result<Bound, &'static str> {
@@ -173,6 +179,10 @@ impl Bound {
 }
 
 pub(super) struct Ranges {
+    pub(super) local: local::Local,
+    // Fully verified bundle whose older boundary cannot replace the basis.
+    extra: Option<Candidate>,
+    pending_extra: Option<super::zerorisk::VerifiedPair>,
     root: PathBuf,
     policy: Policy,
     staged: Option<Candidate>,
@@ -207,6 +217,9 @@ impl Ranges {
         let previous = storage::load(root, true);
         let invalid = staged.is_err() || current.is_err() || previous.is_err();
         Self {
+            local: local::Local::default(),
+            extra: None,
+            pending_extra: None,
             root: root.to_owned(),
             policy,
             staged: staged.ok().flatten(),
@@ -238,7 +251,54 @@ impl Ranges {
                 Err(_) => ranges.reason = "m6_invalid",
             }
         }
+        let private = root.join("local-m6-v1");
+        if net == Net::Main
+            && ranges.policy == Policy::Optional
+            && ranges.accepts_remote()
+            && private.join("gszkr-v1").is_dir()
+        {
+            // Never read this cache as a candidate for the public boundary.
+            if let Ok((_, Some(p))) =
+                super::gszkr::vault::restore(&private, super::clock_ms() / 1000)
+            {
+                ranges.extra = Some(p);
+            }
+        }
         ranges
+    }
+
+    pub(super) fn offer_older(
+        &mut self,
+        pair: &super::zerorisk::VerifiedPair,
+        point: &Candidate,
+        chain: &HeaderChain,
+        follow: &Follow,
+    ) -> bool {
+        let h = pair.header();
+        if self.policy != Policy::Optional
+            || !self.accepts_remote()
+            || !current(chain, follow)
+            || self.bound.is_some()
+            || h.height >= follow.base()
+            || pair.export_history().is_none()
+            || !selected(chain, tip(h))
+            || chain.header_at(h.height).ok().flatten().as_ref() != Some(h)
+            || point.check_header(chain.net(), h).is_err()
+            || point.conflicts_with_state(chain, follow)
+        {
+            return false;
+        }
+        if self
+            .extra
+            .as_ref()
+            .is_some_and(|p| p.tip == point.tip && p.raw() == point.raw())
+        {
+            return true;
+        }
+        self.local.cancel("m6_source_changed");
+        self.extra = Some(point.clone());
+        self.pending_extra = Some(pair.clone());
+        true
     }
 
     pub(super) fn accepts_remote(&self) -> bool {

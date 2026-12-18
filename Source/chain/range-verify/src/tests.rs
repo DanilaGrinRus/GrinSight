@@ -170,8 +170,10 @@ fn continuation_is_checked_even_with_its_digest_recomputed() {
         let state = VerifiedOutputs(reader.take(STATE).unwrap().try_into().unwrap());
         let body = reader.field(MAX_BODY).unwrap();
         let bitmap = reader.0;
-        check_parts(&state, body, bitmap).unwrap();
+        let peaks = check_parts(&state, body, bitmap).unwrap();
         let n = state.leaves().count_ones() as usize;
+        assert_eq!(peaks.outputs.as_flattened(), &body[16..16 + n * 32]);
+        assert_eq!(peaks.proofs.as_flattened(), &body[16 + n * 32..16 + n * 64]);
         for off in [
             0,
             8,

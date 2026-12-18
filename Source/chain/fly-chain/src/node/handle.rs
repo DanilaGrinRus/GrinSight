@@ -352,6 +352,18 @@ impl Node {
                     return;
                 }
                 // what was asked for the state that is collected anew goes there
+                if let Arrived::Rangeproof(segment) = &piece {
+                    if self.ranges.local.arrived(from,block,segment,&mut self.old) {
+                        return;
+                    }
+                    if self.follow.is_some() && self.rolling.is_none() {
+                        self.ranges.local.traffic.received(block,"wallet",segment.id(),from,piece.payload_bytes());
+                    } else {
+                        self.ranges.local.traffic.piece(block,piece.key(),from,Some(piece.payload_bytes()));
+                    }
+                } else {
+                    self.ranges.local.traffic.piece(block,piece.key(),from,Some(piece.payload_bytes()));
+                }
                 if let Some(rolling) = self.rolling.as_mut().filter(|rolling| rolling.awaits(from, block, &piece)) {
                     let outcome = rolling.arrived(from, block, piece);
                     if let Some(reason) = rolling.take_recovery() {

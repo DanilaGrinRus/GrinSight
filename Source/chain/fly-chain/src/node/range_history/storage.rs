@@ -98,8 +98,10 @@ fn decode(bytes: Vec<u8>) -> io::Result<Candidate> {
         height: u64::from_be_bytes(height.try_into().map_err(|_| invalid())?),
         hash: hash.try_into().map_err(|_| invalid())?,
     };
+    let started = std::time::Instant::now();
     let point = open_point(point).map_err(|_| invalid())?;
     Ok(Candidate {
+        verify_ms: started.elapsed().as_millis(),
         net,
         tip,
         point,

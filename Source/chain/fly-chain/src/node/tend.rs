@@ -50,6 +50,7 @@ impl Node {
     /// Fetch the outputs older than the blocks, while a wallet reads them.
     pub(super) fn tend_old(&mut self, now: Instant) {
         let Some(follow) = self.follow.as_ref() else {
+            self.ranges.local.cancel("m6_waiting_archive");
             return;
         };
         // nodes answer only for the archive header they have now, and
@@ -60,12 +61,28 @@ impl Node {
             }
         }
         self.ranges.tick(&self.chain, follow, &mut self.old, now);
+        self.ranges.local_tick(&self.chain, follow, self.fetch.as_ref(), &mut self.old);
+        for addr in self.ranges.local.expire(now) {
+            self.leave(addr, false, "no answer to archive proof requests");
+        }
         for addr in self.old.expire(now) {
             self.leave(addr, false, "no answer to requests for range proofs");
         }
         if !self.old.wanted(now) {
             // lets go of what is held
             self.old.plan(now, &[]);
+            if !self.ranges.local.needs_segments() { return; }
+            let mut peers = self.able(now);
+            peers.retain(|addr| self.bulk_available(*addr, now));
+            for (addr, block, id) in self.ranges.local.plan(now, &peers) {
+                if let Some(link) = self.links.iter().find(|l| l.addr == addr) {
+                    if link.peer.send_rangeproof_segment_request(block, id).is_err() {
+                        self.leave(addr, false, "archive proof request failed");
+                    } else {
+                        self.note_bulk_request(addr);
+                    }
+                }
+            }
             return;
         }
         let mut able = self.able(now);
@@ -79,6 +96,7 @@ impl Node {
             if link.peer.send_rangeproof_segment_request(block, id).is_err() {
                 failed.push(addr);
             } else {
+                self.ranges.local.traffic.sent(block,"wallet",id,addr);
                 self.note_bulk_request(addr);
             }
         }
@@ -275,6 +293,7 @@ impl Node {
             if sent.is_err() {
                 failed.push(addr);
             } else {
+                self.ranges.local.traffic.piece(block,piece,addr,None);
                 self.note_bulk_request(addr);
                 self.body_turn = true;
             }
@@ -326,6 +345,7 @@ impl Node {
                 request.last = now;
             }
             self.old.renew_deadlines(now);
+            self.ranges.local.renew_deadlines(now);
             self.history_kernels.renew_deadlines(now);
             if let Some(fetch) = &mut self.fetch { fetch.renew_deadlines(now); }
             if let Some(roll) = &mut self.rolling { roll.renew_deadlines(now); }

@@ -11,7 +11,7 @@ use std::{
 mod client;
 pub(super) mod history;
 mod server;
-mod vault;
+pub(super) mod vault;
 mod wire;
 
 fn now() -> u64 {
@@ -575,6 +575,14 @@ impl Node {
                     decision = Decision::Old;
                 }
                 let generation = self.follow.as_ref().map(|f| f.generation());
+                // A missing historical tally forbids promotion of the pair.
+                // Its independently verified receipt may still start a
+                // private range check on the already selected chain.
+                if decision == Decision::Unavailable && self.linked_header(pair) {
+                    if let (Some(point),Some(follow)) = (&self.points.range,&self.follow) {
+                        self.ranges.offer_older(pair,point,&self.chain,follow);
+                    }
+                }
                 if self.points.phase == Some("linked")
                     && self.points.range.is_some()
                     && (generation != self.points.bound_generation
