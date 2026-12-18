@@ -227,6 +227,7 @@ struct HostParams {
     proof_path: Option<PathBuf>,
     file_path: Option<PathBuf>,
     kernel_path: Option<PathBuf>,
+    m5_path: Option<PathBuf>,
     range_path: Option<PathBuf>,
     expected_height: Option<u64>,
     expected_kind: Option<String>,

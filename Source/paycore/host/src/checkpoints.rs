@@ -15,10 +15,18 @@ struct Preview {
 // grin_rangeproof_verify::MAX_POINT_BYTES (container + body + bitmap)
 const MAX_RANGE: u64 = 16 + 8 + 328 + (2 << 20) + 160 + 3 * 64 * 32 + (16 << 20);
 const MAX_M3: u64 = 2_163_106; // gpu_point::resume::MAX_POINT_BYTES
+const MAX_M5: u64 = 8 + 250 + (2 << 20) + 13 + 64 * 32; // grin_kernel_verify::MAX_POINT_BYTES
 const MAX_M51: u64 = 20 + 488 + 2 * (2 << 20);
 
 fn extension(file: &Path, suffix: &str) -> bool {
     file.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case(suffix))
+}
+
+fn companion(headers: &Path, file: &Path, suffix: &str) -> bool {
+    local_import_path(file)
+        && extension(file, suffix)
+        && file.parent() == headers.parent()
+        && file.file_stem() == headers.file_stem()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +47,15 @@ impl Receipt {
 
     fn requested(p: &HostParams, file: &Path) -> Result<Option<Self>, HostFail> {
         let invalid = || bad_params("select a matching receipt type, height and file extensions");
+        if let Some(m5) = p.m5_path.as_deref() {
+            if p.expected_kind.as_deref() != Some("gspair51")
+                || !companion(file, m5, "gskpoint")
+                || !p.kernel_path.as_deref().is_some_and(|k| companion(file, k, "gsk51"))
+                || p.range_path.as_deref().is_some_and(|r| !companion(file, r, "gsrpoint"))
+            {
+                return Err(invalid());
+            }
+        }
         if let Some(path) = p.range_path.as_deref() {
             if !extension(path, "gsrpoint") || !local_import_path(path) || path.parent() != file.parent()
                 || p.kernel_path.is_none() || p.expected_height.is_none()
@@ -83,6 +100,14 @@ impl Receipt {
                 .is_some_and(|v| v >= height
                     && Some(v) == status.pointer("/gpu_point/selected_height").and_then(Value::as_u64))
     }
+
+    fn range_offered(self, status: &Value, height: u64) -> bool {
+        // A verified four-file set may predate the local archive. Export
+        // eligibility does not imply that M6 was applied to the current state.
+        status.pointer("/ranges/receipt_height").and_then(Value::as_u64) == Some(height)
+            || self == Self::HistoryPair
+                && status.pointer("/gpu_point/bundle_height").and_then(Value::as_u64) == Some(height)
+    }
 }
 
 // Bind both directions to the actual bytes. Hashing is streamed and bounded
@@ -90,11 +115,32 @@ impl Receipt {
 struct PairFiles {
     m3: (u64, String),
     m51: (u64, String),
+    // Import is either the existing two-file operation or all four files.
+    bundle: Option<Companions>,
+}
+
+struct Companions {
+    m5: (u64, String),
+    m6: (u64, String),
 }
 
 fn digest(path: &Path, limit: u64) -> Option<(u64, String)> {
     use sha2::{Digest, Sha256};
     use std::io::Read;
+    if !local_import_path(path) {
+        return None;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // Reject junctions as well as file links before opening their targets.
+        let components: Vec<_> = path.ancestors().collect();
+        for entry in components.into_iter().rev() {
+            if entry.symlink_metadata().ok()?.file_attributes() & 0x400 != 0 {
+                return None;
+            }
+        }
+    }
     let meta = path.symlink_metadata().ok()?;
     if !meta.is_file() || meta.len() == 0 || meta.len() > limit {
         return None;
@@ -108,17 +154,37 @@ fn digest(path: &Path, limit: u64) -> Option<(u64, String)> {
     (len == meta.len()).then(|| (len, hex::encode(hash.finalize())))
 }
 
+fn confirmed_file(file: &(u64, String), reply: &Value, size: &str, hash: &str) -> bool {
+    reply[size].as_u64() == Some(file.0) && reply[hash].as_str() == Some(file.1.as_str())
+}
+
+fn companions_exported(p: &HostParams, reply: &Value) -> bool {
+    let check = |path: &Path, limit, size: &str, hash: &str| {
+        digest(path, limit).is_some_and(|file| confirmed_file(&file, reply, size, hash))
+    };
+    p.m5_path.as_deref().is_none_or(|path| check(path, MAX_M5, "m5_bytes", "m5_sha256"))
+        && p.range_path.as_deref().is_none_or(|path| check(path, MAX_RANGE, "range_bytes", "range_sha256"))
+}
+
 impl PairFiles {
     fn read(headers: &Path, kernels: &Path) -> Option<Self> {
-        Some(Self { m3: digest(headers, MAX_M3)?, m51: digest(kernels, MAX_M51)? })
+        Some(Self {
+            m3: digest(headers, MAX_M3)?,
+            m51: digest(kernels, MAX_M51)?,
+            bundle: None,
+        })
     }
 
     fn confirmed(&self, reply: &Value) -> bool {
         reply.get("kind").and_then(Value::as_str) == Some("gspair51")
-            && reply.get("bytes").and_then(Value::as_u64) == Some(self.m3.0)
-            && reply.get("kernel_bytes").and_then(Value::as_u64) == Some(self.m51.0)
-            && reply.get("m3_sha256").and_then(Value::as_str) == Some(self.m3.1.as_str())
-            && reply.get("m51_sha256").and_then(Value::as_str) == Some(self.m51.1.as_str())
+            && confirmed_file(&self.m3, reply, "bytes", "m3_sha256")
+            && confirmed_file(&self.m51, reply, "kernel_bytes", "m51_sha256")
+            && match &self.bundle {
+                Some(files) => reply["bundle_imported"] == true
+                    && confirmed_file(&files.m5, reply, "m5_bytes", "m5_sha256")
+                    && confirmed_file(&files.m6, reply, "range_bytes", "m6_sha256"),
+                None => reply["bundle_imported"] != true,
+            }
     }
 }
 
@@ -144,7 +210,7 @@ fn local_import_path(path: &Path) -> bool {
 }
 
 fn import_request(p: &HostParams) -> Result<(Value, PairFiles), HostFail> {
-    let invalid = || bad_params("select exactly one .gsz and one .gsk51 file");
+    let invalid = || bad_params("select .gsz and .gsk51 or a complete four-file set");
     if p.expected_kind.as_deref() != Some("gspair51") || p.expected_height.is_some()
         || p.checkpoint_path.is_some() || p.proof_path.is_some()
     {
@@ -152,9 +218,28 @@ fn import_request(p: &HostParams) -> Result<(Value, PairFiles), HostFail> {
     }
     let headers = p.file_path.as_deref().filter(|p| local_import_path(p) && extension(p, "gsz")).ok_or_else(invalid)?;
     let kernels = p.kernel_path.as_deref().filter(|p| local_import_path(p) && extension(p, "gsk51")).ok_or_else(invalid)?;
-    let files = PairFiles::read(headers, kernels).ok_or_else(invalid)?;
-    let request = json!({"action":"import_zerorisk","expected_kind":"gspair51",
+    let extra = match (p.m5_path.as_deref(), p.range_path.as_deref()) {
+        (None, None) => None,
+        (Some(m5), Some(m6)) if companion(headers, kernels, "gsk51")
+            && companion(headers, m5, "gskpoint")
+            && companion(headers, m6, "gsrpoint") => Some((m5, m6)),
+        _ => return Err(invalid()),
+    };
+    // All paths, including both companions, have been checked before any I/O.
+    let mut files = PairFiles::read(headers, kernels).ok_or_else(invalid)?;
+    let mut request = json!({"action":"import_zerorisk","expected_kind":"gspair51",
         "file_path":headers,"kernel_path":kernels,"m3_sha256":files.m3.1,"m51_sha256":files.m51.1});
+    if let Some((m5, m6)) = extra {
+        let bundle = Companions {
+            m5: digest(m5, MAX_M5).ok_or_else(invalid)?,
+            m6: digest(m6, MAX_RANGE).ok_or_else(invalid)?,
+        };
+        request["m5_path"] = json!(m5);
+        request["range_path"] = json!(m6);
+        request["m5_sha256"] = json!(bundle.m5.1);
+        request["m6_sha256"] = json!(bundle.m6.1);
+        files.bundle = Some(bundle);
+    }
     Ok((request, files))
 }
 
@@ -165,7 +250,13 @@ fn import_reply(reply: &Value, files: &PairFiles) -> Result<Value, HostFail> {
     }
     let height = reply.get("height").and_then(Value::as_u64).filter(|h| *h > 0).ok_or_else(refused)?;
     let hash = reply.get("hash").and_then(Value::as_str).filter(|h| hex_digest(h)).ok_or_else(refused)?;
-    Ok(json!({"imported":true,"kind":"gspair51","height":height,"hash":hash}))
+    let mut result = json!({"imported":true,"kind":"gspair51","height":height,"hash":hash});
+    if let Some(bundle) = &files.bundle {
+        result["bundle_imported"] = json!(true);
+        result["m5_bytes"] = json!(bundle.m5.0);
+        result["range_bytes"] = json!(bundle.m6.0);
+    }
+    Ok(result)
 }
 
 fn hex_digest(text: &str) -> bool {
@@ -354,8 +445,11 @@ impl Host {
             if let Some(kernel) = &p.kernel_path {
                 request["kernel_path"] = json!(kernel);
             }
+            if let Some(m5) = &p.m5_path {
+                request["m5_path"] = json!(m5);
+            }
             if let Some(range) = &p.range_path {
-                if offered.pointer("/ranges/receipt_height").and_then(Value::as_u64) != Some(height) {
+                if !receipt.range_offered(&offered, height) {
                     return Err(fail(-32033, "checkpoint_export_unavailable", ""));
                 }
                 request["range_path"] = json!(range);
@@ -393,13 +487,7 @@ impl Host {
             } else {
                 published("bytes", file) && p.kernel_path.as_ref().is_none_or(|p| published("kernel_bytes", p))
             };
-            let range_ok = p.range_path.as_deref().is_none_or(|path| {
-                digest(path, MAX_RANGE).is_some_and(|(len, hash)| {
-                    out["range_bytes"].as_u64() == Some(len)
-                        && out["range_sha256"].as_str() == Some(hash.as_str())
-                })
-            });
-            if height != expected || !confirmed || !range_ok {
+            if height != expected || !confirmed || !companions_exported(p, &out) {
                 return Err(refused());
             }
         }
@@ -415,6 +503,9 @@ impl Host {
         let mut result = json!({"exported":true,"height":height,"hash":hash,"samples":samples,"kind":kind});
         if matches!(kind, "gspoint" | "gspair" | "gspair51") {
             result["m3_only"] = json!(kind == "gspoint");
+            if p.m5_path.is_some() {
+                result["m5_exported"] = json!(true);
+            }
             if p.range_path.is_some() {
                 result["range_exported"] = json!(true);
             }
@@ -592,8 +683,105 @@ mod receipt_tests {
     }
 
     #[test]
+    fn full_import_requires_four_matching_files_and_acknowledgements() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let m3 = dir.path().join("point.gsz");
+        let m5 = m3.with_extension("gskpoint");
+        let m51 = m3.with_extension("gsk51");
+        let m6 = m3.with_extension("gsrpoint");
+        let mut p: HostParams = serde_json::from_value(json!({
+            "file_path":m3,"kernel_path":m51,"m5_path":m5,
+            "range_path":m6,"expected_kind":"gspair51"
+        }))?;
+        std::fs::write(&m3, b"headers")?;
+        std::fs::write(&m5, b"abc")?;
+        std::fs::write(&m51, b"history")?;
+        assert!(import_request(&p).is_err());
+        std::fs::write(&m6, b"test")?;
+        let (request, files) = import_request(&p).map_err(|e| std::io::Error::other(e.kind))?;
+        assert_eq!(request["m5_path"], json!(m5));
+        assert_eq!(request["range_path"], json!(m6));
+        assert_eq!(request["m5_sha256"], "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(request["m6_sha256"], "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08");
+        let reply = json!({"kind":"gspair51","height":4149868,"hash":"a".repeat(64),
+            "bytes":7,"kernel_bytes":7,"m5_bytes":3,"range_bytes":4,"bundle_imported":true,
+            "m3_sha256":request["m3_sha256"],"m51_sha256":request["m51_sha256"],
+            "m5_sha256":request["m5_sha256"],"m6_sha256":request["m6_sha256"]});
+        let confirmed = import_reply(&reply, &files).map_err(|e| std::io::Error::other(e.kind))?;
+        assert_eq!(confirmed["bundle_imported"], true);
+        assert_eq!(confirmed["m5_bytes"], 3);
+        assert_eq!(confirmed["range_bytes"], 4);
+        for field in ["bundle_imported", "m5_bytes", "range_bytes", "m5_sha256", "m6_sha256"] {
+            let mut missing = reply.clone();
+            missing[field] = Value::Null;
+            assert!(import_reply(&missing, &files).is_err(), "{field}");
+        }
+        std::fs::write(&m6, b"size")?;
+        let (_, changed) = import_request(&p).map_err(|e| std::io::Error::other(e.kind))?;
+        assert!(import_reply(&reply, &changed).is_err());
+        p.range_path = None;
+        assert!(import_request(&p).is_err());
+        p.range_path = Some(m6.clone());
+        p.m5_path = None;
+        assert!(import_request(&p).is_err());
+        let alternate = dir.path().join("other.gskpoint");
+        std::fs::write(&alternate, b"abc")?;
+        p.m5_path = Some(alternate);
+        assert!(import_request(&p).is_err());
+        p.m5_path = Some(m5.clone());
+        std::fs::File::create(&m5)?.set_len(MAX_M5 + 1)?;
+        assert!(import_request(&p).is_err());
+        std::fs::write(&m5, b"abc")?;
+        std::fs::File::create(&m6)?.set_len(MAX_RANGE + 1)?;
+        assert!(import_request(&p).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn m51_export_confirms_m5_and_m6_independently() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("point.gsz");
+        let m5 = file.with_extension("gskpoint");
+        let m6 = file.with_extension("gsrpoint");
+        std::fs::write(&m5, b"abc")?;
+        std::fs::write(&m6, b"test")?;
+        let reply = json!({"m5_bytes":3,"range_bytes":4,
+            "m5_sha256":digest(&m5, MAX_M5).unwrap().1,
+            "range_sha256":digest(&m6, MAX_RANGE).unwrap().1});
+        let mut p = HostParams {
+            file_path: Some(file.clone()),
+            expected_height: Some(101), expected_kind: Some("gspair51".into()),
+            kernel_path: Some(file.with_extension("gsk51")),
+            ..Default::default()
+        };
+        let offer = json!({"gpu_point":{"bundle_height":101},"ranges":{"receipt_height":102}});
+        assert!(Receipt::HistoryPair.range_offered(&offer, 101));
+        assert!(!Receipt::Pair.range_offered(&offer, 101));
+        assert!(Receipt::Pair.range_offered(&offer, 102));
+        assert!(!Receipt::HistoryPair.range_offered(&offer, 103));
+        for (include_m5, include_range) in [(false,false), (false,true), (true,false), (true,true)] {
+            p.m5_path = include_m5.then(|| m5.clone());
+            p.range_path = include_range.then(|| m6.clone());
+            assert!(export_destination(&p).is_ok());
+            assert!(companions_exported(&p, &reply));
+            for (field, required) in [("m5_sha256",include_m5), ("range_sha256",include_range)] {
+                let mut wrong = reply.clone();
+                wrong[field] = json!("a".repeat(64));
+                assert_eq!(companions_exported(&p, &wrong), !required, "{field}");
+            }
+        }
+        p.m5_path = Some(dir.path().join("wrong.gskpoint"));
+        assert!(export_destination(&p).is_err());
+        p.m5_path = Some(m5.clone());
+        p.expected_kind = Some("gspair".into());
+        p.kernel_path = Some(m5);
+        assert!(export_destination(&p).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn m51_import_requires_an_exact_worker_acknowledgement() {
-        let files = PairFiles { m3: (12, "b".repeat(64)), m51: (45, "c".repeat(64)) };
+        let files = PairFiles { m3: (12, "b".repeat(64)), m51: (45, "c".repeat(64)), bundle: None };
         let reply = json!({"kind":"gspair51","height":100,"hash":"a".repeat(64),
             "bytes":12,"kernel_bytes":45,"m3_sha256":files.m3.1,"m51_sha256":files.m51.1});
         assert!(import_reply(&reply, &files).is_ok_and(|v| v["imported"] == true));
@@ -637,12 +825,17 @@ mod receipt_tests {
             assert!(!export(&gsz), "export took {name}");
             assert!(preserved_destination(&HostParams { file_path: Some(path.with_extension("gshp")), ..Default::default() }).is_err(),
                 "the export of a kept point took {name}");
-            // each of the three export paths is checked on its own
-            for field in 0..2 {
+            // Each of the four export paths is checked on its own.
+            for field in 0..3 {
                 let mut p = HostParams { file_path: Some(local.clone()), expected_height: Some(100),
                     expected_kind: Some("gspair51".into()), kernel_path: Some(local.with_extension("gsk51")),
+                    m5_path: Some(local.with_extension("gskpoint")),
                     range_path: Some(local.with_extension("gsrpoint")), ..Default::default() };
-                if field == 0 { p.kernel_path = Some(gsz.with_extension("gsk51")); } else { p.range_path = Some(gsz.with_extension("gsrpoint")); }
+                match field {
+                    0 => p.kernel_path = Some(gsz.with_extension("gsk51")),
+                    1 => p.range_path = Some(gsz.with_extension("gsrpoint")),
+                    _ => p.m5_path = Some(gsz.with_extension("gskpoint")),
+                }
                 assert!(export_destination(&p).is_err(), "export took {name} as its path {field}");
             }
         }
