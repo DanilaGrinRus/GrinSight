@@ -15,15 +15,62 @@ use grin_chain::txhashset::BitmapChunk;
 use grin_core::core::hash::{Hash, ZERO_HASH};
 use grin_core::core::pmmr;
 use grin_core::ser::PMMRIndexHashable;
+use std::sync::Arc;
 
 /// Bits in a chunk.
 const BITS: u64 = 1024;
 
+// A candidate and the committed accumulator share untouched pages. Each
+// mutation must detach its page first, including truncation during undo.
+const PAGE: usize = 64;
+
+#[derive(Clone, Default)]
+struct Pages<T>(Vec<Arc<Vec<T>>>);
+
+impl<T: Clone> Pages<T> {
+    fn len(&self) -> usize {
+        self.0.last().map_or(0, |last| {
+            self.0.len().saturating_sub(1).saturating_mul(PAGE).saturating_add(last.len())
+        })
+    }
+
+    fn get(&self, at: usize) -> Option<&T> {
+        self.0.get(at / PAGE)?.get(at % PAGE)
+    }
+
+    fn get_mut(&mut self, at: usize) -> Option<&mut T> {
+        Arc::make_mut(self.0.get_mut(at / PAGE)?).get_mut(at % PAGE)
+    }
+
+    fn push(&mut self, value: T) {
+        if let Some(last) = self.0.last_mut().filter(|page| page.len() < PAGE) {
+            Arc::make_mut(last).push(value);
+        } else {
+            let mut page = Vec::with_capacity(PAGE);
+            page.push(value);
+            self.0.push(Arc::new(page));
+        }
+    }
+
+    fn truncate(&mut self, count: usize) {
+        if count >= self.len() {
+            return;
+        }
+        self.0.truncate(count.div_ceil(PAGE));
+        let tail = count % PAGE;
+        if tail != 0 {
+            if let Some(last) = self.0.last_mut() {
+                Arc::make_mut(last).truncate(tail);
+            }
+        }
+    }
+}
+
 /// The chunks of the bitmap and every node of their MMR.
 #[derive(Clone, Default)]
 pub struct Chunks {
-    chunks: Vec<BitmapChunk>,
-    nodes: Vec<Hash>,
+    chunks: Pages<BitmapChunk>,
+    nodes: Pages<Hash>,
 }
 
 fn chunk_of(index: u64) -> usize {
@@ -39,7 +86,7 @@ impl Chunks {
         for index in bitmap.iter().map(u64::from) {
             chunks.get_mut(chunk_of(index))?.set(index % BITS, true);
         }
-        let mut built = Chunks { chunks: Vec::with_capacity(count), nodes: Vec::new() };
+        let mut built = Chunks::default();
         for chunk in chunks {
             built.push(chunk);
         }
@@ -176,6 +223,49 @@ mod tests {
     use super::*;
     use grin_chain::txhashset::BitmapAccumulator;
     use grin_core::core::pmmr::ReadablePMMR;
+
+    #[test]
+    fn staged_change_and_undo_do_not_modify_the_published_pages() -> Result<(), String> {
+        let edge = u32::try_from(PAGE).map_err(|e| e.to_string())?.saturating_mul(1024);
+        let last = edge.saturating_mul(2).saturating_sub(1);
+        let mut bitmap = Bitmap::new();
+        bitmap.add(7);
+        bitmap.add(last);
+        let mut node = BitmapAccumulator::new();
+        let leaves = u64::from(last).saturating_add(1);
+        node.init(bitmap.iter().map(u64::from), leaves).map_err(|e| format!("{e:?}"))?;
+        let count = pmmr::n_leaves(node.readonly_pmmr().unpruned_size());
+        let published = Chunks::of(&bitmap, count).ok_or("build")?;
+        let original = node.root();
+        let mut staged = published.clone();
+        for (bit, set) in [(edge, true), (last.saturating_add(1), true),
+                           (last.saturating_add(1), false), (edge, false)] {
+            if set { bitmap.add(bit); } else { bitmap.remove(bit); }
+            let index = u64::from(bit);
+            let start = BitmapAccumulator::chunk_start_idx(index);
+            let size = leaves.max(u64::from(bitmap.maximum().ok_or("empty")?).saturating_add(1));
+            node.apply(std::iter::once(index), bitmap.iter().map(u64::from).filter(|i| *i >= start), size)
+                .map_err(|e| format!("{e:?}"))?;
+            staged.apply(&[index], &bitmap, size).ok_or("change")?;
+            assert_eq!(staged.root(), node.root());
+            assert_eq!(published.root(), original);
+            assert!(Arc::ptr_eq(published.chunks.0.first().ok_or("old")?, staged.chunks.0.first().ok_or("new")?));
+            assert!(Arc::ptr_eq(published.nodes.0.first().ok_or("old")?, staged.nodes.0.first().ok_or("new")?));
+        }
+        assert_eq!(staged.root(), original);
+        // Roll back through both a partial page and a complete page.
+        bitmap.remove(last);
+        let index = u64::from(last);
+        node.apply(std::iter::once(index), std::iter::empty(), leaves).map_err(|e| format!("{e:?}"))?;
+        staged.apply(&[index], &bitmap, leaves).ok_or("trim")?;
+        assert_eq!(staged.root(), node.root());
+        bitmap.remove(7);
+        node.apply(std::iter::once(7), std::iter::empty(), 0).map_err(|e| format!("{e:?}"))?;
+        staged.apply(&[7], &bitmap, 0).ok_or("clear")?;
+        assert_eq!(staged.root(), node.root());
+        assert_eq!(published.root(), original);
+        Ok(())
+    }
 
     /// Random spends and new outputs, and their reversal: the chunks and
     /// the node's accumulator give the same root after every step.
