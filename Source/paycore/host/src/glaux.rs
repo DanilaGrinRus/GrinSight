@@ -1,6 +1,6 @@
 //! GlauxMail contact invitations and the explicitly enabled local listener.
 mod invitations;
-mod reach;
+pub(crate) mod reach;
 mod signal;
 #[cfg(test)]
 #[path = "../../../test-support/checked.rs"]
