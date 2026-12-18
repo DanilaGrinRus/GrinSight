@@ -386,8 +386,13 @@ fn create_session(
     Ok(Outbound { id, control })
 }
 
+enum Recovery {
+    Building(String, std::thread::JoinHandle<io::Result<Outbound>>),
+    Ready(String, Arc<Outbound>),
+}
+
 pub(crate) struct Session {
-    fresh: Mutex<Option<(String, Arc<Outbound>)>>,
+    fresh: Mutex<Option<Recovery>>,
     retry_fresh: Retries,
     channel: Channel,
     id: String,
@@ -437,7 +442,42 @@ impl Session {
         &self.address
     }
 
-    pub(crate) fn connect(&self, addr: &str, revoked: &AtomicBool) -> io::Result<TcpStream> {
+    // A cold CREATE can take the whole BUILD interval. Keep trying the
+    // original session while it builds. Only the caller dials a peer, and
+    // the background worker receives neither an address nor a frame.
+    fn recovery(self: &Arc<Self>, addr: &str) -> io::Result<Option<Arc<Outbound>>> {
+        let mut slot = self.fresh.lock().map_err(|_| invalid())?;
+        running(self.alive())?;
+        if let Some(Recovery::Building(_, worker)) = slot.as_ref() {
+            if !worker.is_finished() {
+                return Ok(None);
+            }
+            if let Some(Recovery::Building(owner, worker)) = slot.take() {
+                let Ok(Ok(out)) = worker.join() else {
+                    return Ok(None);
+                };
+                *slot = Some(Recovery::Ready(owner, Arc::new(out)));
+            }
+        }
+        if let Some(Recovery::Ready(owner, out)) = slot.as_ref() {
+            if owner == addr && quiet(&out.control) {
+                return Ok(Some(out.clone()));
+            }
+            *slot = None;
+        }
+        let session = self.clone();
+        let worker = std::thread::Builder::new()
+            .name("glaux-i2p-recovery".into())
+            .spawn(move || {
+                let active = || session.alive();
+                let key = generate(&session.channel, &active)?;
+                create_session(&session.channel, &key, &active, || session.abort())
+            })?;
+        *slot = Some(Recovery::Building(addr.to_owned(), worker));
+        Ok(None)
+    }
+
+    pub(crate) fn connect(self: &Arc<Self>, addr: &str, revoked: &AtomicBool) -> io::Result<TcpStream> {
         if !valid_address(addr) || addr == self.address {
             return Err(invalid());
         }
@@ -446,34 +486,12 @@ impl Session {
         // Consume before any fallible operation. Failure to allocate a temporary
         // path must never trap other contacts (or this one) in recovery.
         let retry = self.retry_fresh.take(addr)?;
-        let temporary = if retry {
-            let mut slot = self
-                .fresh
-                .try_lock()
-                .map_err(|_| io::ErrorKind::WouldBlock)?;
-            if slot
-                .as_ref()
-                .is_some_and(|(owner, out)| owner != addr || !quiet(&out.control))
-            {
-                *slot = None;
-            }
-            if slot.is_none() {
-                let temp = generate(&self.channel, &active)?;
-                // Only one auxiliary CREATE at a time. It contains no
-                // remote address. Do not abort it mid-command on contact
-                // changes. Recheck consent before any STREAM CONNECT.
-                running(active())?;
-                let out = create_session(&self.channel, &temp, &|| self.alive(), || self.close())?;
-                running(active())?;
-                *slot = Some((addr.to_owned(), Arc::new(out)));
-            }
-            Some(slot.as_ref().ok_or_else(invalid)?.1.clone())
-        } else {
-            None
-        };
+        let temporary = if retry { self.recovery(addr)? } else { None };
+        running(active())?;
         let id = temporary.as_ref().map_or(&self.id, |out| &out.id);
         let result = self.dial(id, addr, &active);
-        if result.is_err() && !retry && matches!(self.channel, Channel::Embedded(_)) && active() {
+        fly_debug_log::dlog!(Host, Debug, "GlauxMail I2P dial: recovery={} connected={}", temporary.is_some(), result.is_ok());
+        if result.is_err() && temporary.is_none() && matches!(self.channel, Channel::Embedded(_)) && active() {
             self.retry_fresh.schedule(addr);
         }
         result
@@ -516,9 +534,18 @@ impl Session {
             && quiet(&self.control)
     }
 
-    pub(crate) fn close(&self) {
+    fn abort(&self) {
         self.closed.store(true, Ordering::Release);
         let _ = self.control.shutdown(Shutdown::Both);
+    }
+
+    pub(crate) fn close(&self) {
+        self.abort();
+        if let Ok(mut slot) = self.fresh.lock() {
+            if let Some(Recovery::Building(_, worker)) = slot.take() {
+                let _ = worker.join();
+            }
+        }
     }
 }
 
@@ -636,6 +663,90 @@ mod tests {
             assert!(result.is_err());
             assert_eq!(abandoned, !refused);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn primary_dial_does_not_wait_for_a_recovery_session() -> io::Result<()> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        listener.set_nonblocking(true)?;
+        let (control, _peer) = pair()?;
+        control.set_nonblocking(true)?;
+        let session = Arc::new(Session {
+            channel: Channel::Fixture(listener.local_addr()?.port()),
+            id: "primary".into(),
+            address: String::new(),
+            control,
+            stopped: Arc::new(AtomicBool::new(false)),
+            closed: AtomicBool::new(false),
+            fresh: Mutex::new(None),
+            retry_fresh: Retries::default(),
+        });
+        let remote = format!("{}a.b32.i2p", "a".repeat(51));
+        session.retry_fresh.schedule(&remote);
+        let client = session.clone();
+        let dial = thread::spawn(move || client.connect(&remote, &AtomicBool::new(false)));
+        let start = Instant::now();
+        let mut stalled = None;
+        let mut primary = None;
+        while start.elapsed() < Duration::from_secs(2) && (stalled.is_none() || primary.is_none()) {
+            let mut stream = match listener.accept() {
+                Ok((stream, _)) => stream,
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(10));
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
+            stream.set_nonblocking(false)?;
+            stream.set_read_timeout(Some(POLL))?;
+            assert!(line(&mut stream, Some(COMMAND), &|| true)?.starts_with("HELLO VERSION"));
+            stream.write_all(b"HELLO REPLY RESULT=OK VERSION=3.1\n")?;
+            let request = line(&mut stream, Some(COMMAND), &|| true)?;
+            if request.starts_with("DEST GENERATE ") {
+                stalled = Some(stream);
+            } else {
+                assert!(request.starts_with("STREAM CONNECT ID=primary "));
+                stream.write_all(b"STREAM STATUS RESULT=OK\n")?;
+                primary = Some(stream);
+            }
+        }
+        let result = dial.join().map_err(|_| invalid())?;
+        let begin_close = Instant::now();
+        session.close();
+        assert!(stalled.is_some() && primary.is_some() && result.is_ok(), "recovery blocked the working primary");
+        assert!(begin_close.elapsed() < Duration::from_secs(2));
+        assert!(session.fresh.lock().map_err(|_| invalid())?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_prepared_session_can_only_be_used_for_its_original_destination() -> io::Result<()> {
+        let (control, _peer) = pair()?;
+        let (out, _out_peer) = pair()?;
+        control.set_nonblocking(true)?;
+        out.set_nonblocking(true)?;
+        let worker = thread::spawn(move || Ok(Outbound { id: "backup".into(), control: out }));
+        let start = Instant::now();
+        while !worker.is_finished() && start.elapsed() < COMMAND {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let session = Arc::new(Session {
+            channel: Channel::Fixture(0),
+            id: "primary".into(),
+            address: String::new(),
+            control,
+            stopped: Arc::new(AtomicBool::new(false)),
+            closed: AtomicBool::new(false),
+            fresh: Mutex::new(Some(Recovery::Building("alice".into(), worker))),
+            retry_fresh: Retries::default(),
+        });
+        let first = session.recovery("alice")?.ok_or_else(invalid)?;
+        let second = session.recovery("alice")?.ok_or_else(invalid)?;
+        assert!(Arc::ptr_eq(&first, &second));
+        assert!(session.recovery("bob")?.is_none());
+        session.close();
+        assert!(session.recovery("alice").is_err());
         Ok(())
     }
 

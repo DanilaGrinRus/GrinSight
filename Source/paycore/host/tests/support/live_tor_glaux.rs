@@ -333,9 +333,41 @@ fn run_pair(scenario: Scenario) -> TestResult {
         // I2P diagnostics keep writing throughout bootstrap and retries.
         // Drain stderr so the OS pipe cannot block a long-running router.
         let mut host = Proc::spawn(cmd)?;
-        let mut diagnostics = host.child.stderr.take().checked()?;
+        let diagnostics = host.child.stderr.take().checked()?;
+        let label = name.to_owned();
         std::thread::spawn(move || {
-            let _ = std::io::copy(&mut diagnostics, &mut std::io::sink());
+            // Only numerical progress. Do not forward arbitrary stderr or addresses.
+            use std::io::{BufRead, BufReader};
+            let mut last = None;
+            for line in BufReader::new(diagnostics).lines().map_while(Result::ok) {
+                if let Some(n) = line
+                    .strip_prefix("I2P signed bootstrap entries=")
+                    .and_then(|s| s.parse::<usize>().ok())
+                {
+                    println!("I2P {label} bootstrap entries={n}");
+                    last = None;
+                }
+                let Some((connected, rest)) = line
+                    .strip_prefix("I2P connected=")
+                    .and_then(|s| s.split_once(" tunnels="))
+                else {
+                    continue;
+                };
+                let Some((built, failed)) = rest.split_once(" failed=") else {
+                    continue;
+                };
+                let (Ok(peers), Ok(tunnels), Ok(errors)) = (
+                    connected.parse::<usize>(),
+                    built.parse::<usize>(),
+                    failed.parse::<usize>(),
+                ) else {
+                    continue;
+                };
+                if last.is_none_or(|at: Instant| at.elapsed() >= Duration::from_secs(60)) {
+                    println!("I2P {label} peers={peers} tunnels={tunnels} failed={errors}");
+                    last = Some(Instant::now());
+                }
+            }
         });
         Ok(host)
     };

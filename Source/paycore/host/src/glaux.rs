@@ -1034,11 +1034,18 @@ mod invitation_tests {
         let (directory, mut alice, bob) = pair()?;
         // The listener needs the same numeric port for TCP and UDP. Reserve both
         // before assigning the STUN fixture its separate UDP port.
-        let (probe, udp) = (0..32).find_map(|_| {
-            let tcp = TcpListener::bind("127.0.0.1:0").ok()?;
-            let port = tcp.local_addr().ok()?.port();
-            let udp = UdpSocket::bind(("0.0.0.0", port)).ok()?;
-            Some((tcp, udp))
+        // Windows may assign a whole run of TCP ports reserved for UDP
+        // (or vice versa). Alternate which stack allocates the port.
+        let (probe, udp) = (0..32).find_map(|attempt| {
+            if attempt % 2 == 0 {
+                let udp = UdpSocket::bind("0.0.0.0:0").ok()?;
+                let tcp = TcpListener::bind(("127.0.0.1", udp.local_addr().ok()?.port())).ok()?;
+                Some((tcp, udp))
+            } else {
+                let tcp = TcpListener::bind("127.0.0.1:0").ok()?;
+                let udp = UdpSocket::bind(("0.0.0.0", tcp.local_addr().ok()?.port())).ok()?;
+                Some((tcp, udp))
+            }
         }).checked()?;
         let listen = probe.local_addr().checked()?;
         let stun = UdpSocket::bind("127.0.0.1:0").checked()?;

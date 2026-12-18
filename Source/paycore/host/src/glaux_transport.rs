@@ -871,6 +871,16 @@ impl GlauxMailbox {
             {
                 return Published::Busy;
             }
+            // A queued envelope can outlive the local router. No dial has
+            // failed yet, so bootstrap must not grow the peer's retry delay.
+            if self.shared.router.as_ref().is_some_and(|router| router.session().is_none()) {
+                let Ok((to, _)) = destination(e) else { return Published::Unknown };
+                let Ok(peers) = self.peers() else { return Published::Unknown };
+                let Some(peer) = peers.get(to) else { return Published::Unknown };
+                if peer.i2p.is_some() && !(self.shared.direct && peer.endpoint.is_some()) {
+                    return Published::Busy;
+                }
+            }
             if wallet_payment {
                 let Ok(plan) = Self::peer_route(&self.shared, e) else {
                     return Published::Unknown;
