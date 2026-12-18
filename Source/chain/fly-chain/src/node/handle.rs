@@ -177,6 +177,7 @@ impl Node {
             Event::Block { from, block, ticket } => {
                 crate::adapter::count_down(&self.waiting_segments);
                 if self.maturity_failure.is_none() && self.current_link(from, ticket) {
+                    if self.ranges.local.gap_arrived(from, &block) { return; }
                     let arrival = if let Some(follow) = self.follow.as_mut() {
                         let at = follow.header().height;
                         follow.queue.receive(from, *block, &self.chain, at)

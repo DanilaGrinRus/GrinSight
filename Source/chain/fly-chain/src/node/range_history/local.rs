@@ -27,7 +27,9 @@ use std::{
     time::Instant,
 };
 
+pub(super) mod blocks;
 mod control;
+pub(in crate::node::range_history) mod gap;
 #[cfg(test)]
 pub(super) mod replay;
 mod traffic;
@@ -64,6 +66,8 @@ struct Run {
     started: Instant,
     reused: u64,
     control: Option<control::Control>,
+    gap: Option<gap::Gap>,
+    suffix: Option<Arc<Vec<Proofs>>>,
 }
 fn ids(start: u64, end: u64) -> Result<VecDeque<Id>, &'static str> {
     if start > end || end > u64::from(u32::MAX) || end.saturating_sub(start) > 65536 {
@@ -137,6 +141,8 @@ impl Run {
             started: Instant::now(),
             reused: 0,
             control: None,
+            gap: None,
+            suffix: None,
         })
     }
     fn compatible(&self, p: &Candidate, chain: &HeaderChain, follow: &Follow) -> bool {
@@ -202,15 +208,35 @@ impl Run {
             return Ok(());
         }
         if let Some(worker) = self.worker.take() {
-            let mut result = worker.join().map_err(|_| "m6_worker")??;
+            let checked = worker.join().map_err(|_| "m6_worker")?;
             if !self.recheck(p, chain, follow) {
                 return Err("m6_generation");
+            }
+            if self.result.is_none() {
+                if let Some(gap) = self.gap.as_mut() {
+                    if (!gap.authorized() || checked.is_err()) && gap.retry() {
+                        return Ok(());
+                    }
+                }
+            }
+            let mut result = checked?;
+            if let Some(v) = result.get("need_boundary") {
+                let coords = serde_json::from_value(v.clone()).map_err(|_| "m6_boundary_size")?;
+                if self.gap.is_some() {
+                    return Err("m6_boundary_missing");
+                }
+                self.gap = Some(gap::Gap::new(coords, self));
+                return Ok(());
             }
             if let Some(control) = self.control.as_mut() {
                 control.commit(result, self.result.as_ref().ok_or("m6_control_target")?)?;
             } else {
                 result["elapsed_ms"] = json!(self.started.elapsed().as_millis());
                 result["reused_segments"] = json!(self.reused);
+                if let Some(g) = self.gap.as_ref() {
+                    result["boundary"] = g.report();
+                }
+                self.suffix = None;
                 self.result = Some(result);
                 // An independent second pass, only for an explicitly requested acceptance run.
                 if std::env::var_os("GRINSIGHT_M6_CONTROL").as_deref()
@@ -226,9 +252,20 @@ impl Run {
             let snapshot = self.snapshot.clone();
             let r = self.r.clone();
             let point = p.clone();
-            let proofs = std::mem::take(&mut self.received)
-                .into_values()
-                .collect::<Vec<_>>();
+            let links = self.gap.as_ref().and_then(|g| g.links.clone());
+            if self.gap.is_some() && links.is_none() {
+                return Ok(());
+            }
+            let proofs = self
+                .suffix
+                .get_or_insert_with(|| {
+                    Arc::new(
+                        std::mem::take(&mut self.received)
+                            .into_values()
+                            .collect::<Vec<_>>(),
+                    )
+                })
+                .clone();
             self.worker = Some(
                 std::thread::Builder::new()
                     .name("m6-archive".into())
@@ -240,13 +277,22 @@ impl Run {
                         let cut = tail.outputs.partition_point(|s| {
                             start == end || s.id().idx < (start >> s.id().height)
                         });
-                        extend::verify(
+                        let outputs = tail.outputs.get(cut..).ok_or("m6_tail_unavailable")?;
+                        match extend::verify_with_links(
                             &point,
                             &r,
                             state,
-                            tail.outputs.get(cut..).ok_or("m6_tail_unavailable")?,
+                            outputs,
                             &proofs,
-                        )
+                            links.as_ref(),
+                        ) {
+                            Err("m6_boundary_needed") if links.is_none() => {
+                                let span =
+                                    extend::boundary::plan(&point, &r, state, outputs, &proofs)?;
+                                Ok(json!({"need_boundary":span.coords()}))
+                            }
+                            outcome => outcome,
+                        }
                     })
                     .map_err(|_| "m6_worker")?,
             );
@@ -383,6 +429,11 @@ impl Ranges {
             .result
             .clone()
             .unwrap_or_else(|| json!({"r":p.tip.height,"a":f.base(),"reused_segments":run.reused}));
+        if run.result.is_none() {
+            if let Some(g) = &run.gap {
+                report["boundary"] = g.report();
+            }
+        }
         report["stage"] = json!(if run.error.is_some() {
             "refused"
         } else if self.local.writing.is_some() {
@@ -391,6 +442,8 @@ impl Ranges {
             "verified"
         } else if run.worker.is_some() {
             "checking"
+        } else if run.gap.is_some() {
+            "boundary"
         } else {
             "segments"
         });

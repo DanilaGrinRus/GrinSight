@@ -9,6 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 mod client;
+pub(super) mod edge;
 pub(super) mod history;
 mod server;
 pub(super) mod vault;
@@ -44,6 +45,7 @@ fn verify_bundle(
 
 #[derive(Default)]
 pub(super) struct Session {
+    edge: edge::Permission,
     history: super::zerorisk::history::History,
     importing: Option<history::Import>,
     traffic: wire::Traffic,
@@ -112,6 +114,7 @@ impl Session {
         }
     }
     fn halt(&mut self) {
+        self.edge.replace(Vec::new());
         self.mode = None;
         if !self.pending.as_ref().is_some_and(|p| p.1) {
             self.range = None;
@@ -893,6 +896,7 @@ impl Node {
         });
         self.points.listen = config.listen;
         if !config.sources.is_empty() {
+            let sources = config.sources.clone();
             self.points.last = Some(at);
             match client::Job::start(client::Source::Remote {
                 sources: config.sources,
@@ -903,6 +907,7 @@ impl Node {
                 traffic: self.points.traffic.clone(),
             }) {
                 Ok(job) => {
+                    self.points.edge.replace(sources);
                     self.points.job = Some(job);
                     self.points.phase = Some("search");
                 }

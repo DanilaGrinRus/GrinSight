@@ -79,6 +79,9 @@ impl Node {
     }
 
     pub(super) fn bulk_request(&self, now: Instant) -> Request {
+        if self.ranges.local.needs_archive_blocks() {
+            return Request::HistoricalBlock;
+        }
         if self.segment_work(now) {
             Request::Segments
         } else {

@@ -42,6 +42,8 @@ pub(in crate::node::range_history) fn check(
         started: Instant::now(),
         reused: 0,
         control: None,
+        gap: None,
+        suffix: None,
     };
     let mut old = Old::for_profile(root.path());
     let mut run = make();

@@ -62,6 +62,20 @@ impl Node {
         }
         self.ranges.tick(&self.chain, follow, &mut self.old, now);
         self.ranges.local_tick(&self.chain, follow, self.fetch.as_ref(), &mut self.old);
+        if self.ranges.local.needs_gap() {
+            let archives = self.links.iter()
+                .filter(|l| super::donors::Request::HistoricalBlock.eligible(l) && self.bulk_available(l.addr,now))
+                .map(|l|l.addr).collect::<Vec<_>>();
+            let sources = (self.ranges.accepts_remote() && self.gpu_point.public_basis(&self.profile_root))
+                .then_some(&self.points);
+            if let Some((addr,hash))=self.ranges.local.gap_plan(&self.chain,sources,&self.route,now,&archives) {
+                if let Some(link)=self.links.iter().find(|l|l.addr==addr) {
+                    if link.peer.send_block_request(hash,grin_chain::Options::SYNC).is_err() {
+                        self.leave(addr,false,"archive block request failed");
+                    } else {self.note_bulk_request(addr);}
+                }
+            }
+        }
         for addr in self.ranges.local.expire(now) {
             self.leave(addr, false, "no answer to archive proof requests");
         }

@@ -90,7 +90,7 @@ fn expand(
 
 // Bound system resolver work across sessions and never issue a direct
 // lookup on Tor. Only explicit dns: entries can reach this function.
-fn discover(
+pub(super) fn discover(
     sources: &[String],
     route: &Route,
     stop: Arc<AtomicBool>,
@@ -167,7 +167,7 @@ fn onion(s: &str) -> Option<(&str, u16)> {
     Some((name, port))
 }
 
-fn connect(
+pub(super) fn connect(
     route: &Route,
     name: &str,
     within: Duration,

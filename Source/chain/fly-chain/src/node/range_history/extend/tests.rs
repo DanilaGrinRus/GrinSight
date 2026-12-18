@@ -405,7 +405,7 @@ fn pruned_boundary() {
     assert_eq!(top, 5);
     pieces
         .nodes
-        .insert(pmmr::insertion_to_pmmr_index(2), (top, digest));
+        .insert((pmmr::insertion_to_pmmr_index(2), top), digest);
     assert_eq!(pieces.extend(peaks[2].clone(), 2, 5, &live, &mmr), Ok(1));
     assert!(pieces.extend(peaks[3].clone(), 3, 5, &live, &mmr).is_err());
     live.add(3);
@@ -441,7 +441,12 @@ fn empty_new_set_and_exact_segment_boundary() {
         parts.extend(before.clone(), i, i + 1, &live, &after),
         Err("m6_missing_detail")
     );
-    parts.nodes.insert(pos, (pos, x.hash_with_index(pos)));
+    parts.nodes.insert((pos, pos), x.hash_with_index(pos));
+    // The parent includes a live neighbour. The stored left child is usable.
+    let mut neighbour = live.clone();
+    neighbour.add(u32::try_from(i + 1).unwrap());
+    parts.nodes.insert((pos, pos + 2), Hash::from_vec(&[1; 32]));
+    assert_eq!(parts.subtree(i, i + 2, &neighbour).unwrap().2, i + 1);
     assert_eq!(parts.extend(before.clone(), i, i + 1, &live, &after), Ok(1));
     live.add(u32::try_from(i).unwrap());
     assert_eq!(

@@ -1,4 +1,4 @@
-//! GSZKR 0.4.6/0.4.7. Only the caller chooses a route, listener and publishable pair.
+//! GSZKR 0.4.6–0.4.8. Only the caller chooses a route, listener and publishable pair.
 //! A complete download is still an untrusted candidate.
 use crate::node::zerorisk::VerifiedPair;
 use sha2::{Digest, Sha256};
@@ -9,9 +9,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod boundary;
 mod channel;
 mod publish;
 mod race;
+pub(in crate::node) use boundary::{fetch_boundary, BoundaryReply};
 pub(super) use channel::Traffic;
 use channel::{check, deadline, Channel};
 pub(super) use publish::serve_scoped;
@@ -312,11 +314,19 @@ impl<D: FnMut(&str, Duration) -> io::Result<TcpStream>> Peer<'_, D> {
         kind: u8,
         id: Option<[u8; 32]>,
     ) -> io::Result<Channel<'_>> {
+        let mut request = version.header(kind);
+        if let Some(id) = id {
+            request.extend(id);
+        }
+        self.exchange(version, kind, &request)
+    }
+
+    fn exchange(&mut self, version: Version, kind: u8, request: &[u8]) -> io::Result<Channel<'_>> {
         let connection = self.traffic.connection(self.stop, self.end)?;
         check(self.stop, self.end)?;
         let remaining = self.end.saturating_duration_since(Instant::now());
         let socket = (self.dial)(self.source, CONNECT.min(remaining))?;
-        let span = if matches!(kind, CATALOG | HELLO) {
+        let span = if matches!(kind, CATALOG | HELLO | boundary::BOUNDARY) {
             LIST
         } else {
             FILE
@@ -324,11 +334,7 @@ impl<D: FnMut(&str, Duration) -> io::Result<TcpStream>> Peer<'_, D> {
         let until = self.end.min(deadline(span)?);
         let mut stream = Channel::new(socket, self.stop, self.traffic, until)?;
         stream.connection = Some(connection);
-        let mut request = version.header(kind);
-        if let Some(id) = id {
-            request.extend(id);
-        }
-        stream.send(&request)?;
+        stream.send(request)?;
         let mut first = [0];
         match stream.read(&mut first) {
             Ok(0) | Err(_) if self.stop.load(Ordering::Acquire) => {

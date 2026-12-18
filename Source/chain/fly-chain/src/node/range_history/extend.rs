@@ -23,6 +23,7 @@ use grin_util::ToHex;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, ops::RangeInclusive, time::Instant};
 
+pub(in crate::node) mod boundary;
 #[cfg(test)]
 mod tests;
 
@@ -37,8 +38,31 @@ fn frontier(size: u64, peaks: &[[u8; 32]], root: [u8; 32]) -> Result<Builder, &'
 // copying entire segments or expanding the pruned parts of the archive.
 struct Pieces<'a, T> {
     leaves: BTreeMap<u64, &'a T>,
-    // Leftmost leaf position -> (top position, subtree hash).
-    nodes: BTreeMap<u64, (u64, Hash)>,
+    // Several nested nodes can have the same leftmost PMMR position.
+    nodes: BTreeMap<(u64, u64), Hash>,
+}
+
+impl<T> Pieces<'_, T> {
+    fn subtree(&self, i: u64, end: u64, live: &Bitmap) -> Result<(u64, Hash, u64), &'static str> {
+        let pos = pmmr::insertion_to_pmmr_index(i);
+        let from = u32::try_from(i).map_err(|_| "m6_bounds")?;
+        let mut reason = "m6_missing_detail";
+        for (&(_, top), &hash) in self.nodes.range((pos, 0)..=(pos, u64::MAX)).rev() {
+            let height =
+                u32::try_from(pmmr::bintree_postorder_height(top)).map_err(|_| "m6_bounds")?;
+            let count = 1u64.checked_shl(height).ok_or("m6_bounds")?;
+            let next = i.checked_add(count).ok_or("m6_bounds")?;
+            if next > end {
+                continue;
+            }
+            let to = u32::try_from(next).map_err(|_| "m6_bounds")?;
+            if live.range_cardinality(from..to) == 0 {
+                return Ok((top, hash, next));
+            }
+            reason = "m6_pruned_live";
+        }
+        Err(reason)
+    }
 }
 
 impl<'a, T: PMMRIndexHashable> Pieces<'a, T> {
@@ -73,7 +97,6 @@ impl<'a, T: PMMRIndexHashable> Pieces<'a, T> {
         }
         let floor = pmmr::insertion_to_pmmr_index(start);
         let size = pmmr::insertion_to_pmmr_index(end);
-        let mut hashes = BTreeMap::new();
         for (idx, seg) in idxs.zip(segments) {
             if seg.id().height != height
                 || seg.id().idx != idx
@@ -100,17 +123,13 @@ impl<'a, T: PMMRIndexHashable> Pieces<'a, T> {
                     continue;
                 }
                 // A pruned parent and its left child start at the same leaf.
-                // Only hashes at the *same node* must be identical. Keep the
-                // widest available subtree; extend checks every covered bit.
-                if hashes.insert(top, hash).is_some_and(|old| old != hash) {
-                    return Err("m6_conflicting_subtree");
-                }
+                // Retain both. A wider one might include a live leaf.
                 if pieces
                     .nodes
-                    .get(&left)
-                    .is_none_or(|(prior, _)| top > *prior)
+                    .insert((left, top), hash)
+                    .is_some_and(|old| old != hash)
                 {
-                    pieces.nodes.insert(left, (top, hash));
+                    return Err("m6_conflicting_subtree");
                 }
             }
         }
@@ -140,19 +159,7 @@ impl<'a, T: PMMRIndexHashable> Pieces<'a, T> {
                 }
                 i = i.checked_add(1).ok_or("m6_bounds")?;
             } else {
-                let &(top, hash) = self.nodes.get(&pos).ok_or("m6_missing_detail")?;
-                let height =
-                    u32::try_from(pmmr::bintree_postorder_height(top)).map_err(|_| "m6_bounds")?;
-                let count = 1u64.checked_shl(height).ok_or("m6_bounds")?;
-                let next = i
-                    .checked_add(count)
-                    .filter(|n| *n <= end)
-                    .ok_or("m6_bounds")?;
-                let from = u32::try_from(i).map_err(|_| "m6_bounds")?;
-                let to = u32::try_from(next).map_err(|_| "m6_bounds")?;
-                if live.range_cardinality(from..to) != 0 {
-                    return Err("m6_pruned_live");
-                }
+                let (top, hash, next) = self.subtree(i, end, live)?;
                 tree.push_subtree(top, hash).map_err(|_| "m6_subtree")?;
                 subtrees = subtrees.checked_add(1).ok_or("m6_bounds")?;
                 i = next;
@@ -266,12 +273,24 @@ fn check_pairs(
     Ok(coinbase)
 }
 
+#[cfg(test)]
 pub(super) fn verify(
     candidate: &Candidate,
     r: &BlockHeader,
     state: &State,
     outputs: &[Segment<OutputIdentifier>],
     proofs: &[Segment<RangeProof>],
+) -> Result<Value, &'static str> {
+    verify_with_links(candidate, r, state, outputs, proofs, None)
+}
+
+pub(super) fn verify_with_links(
+    candidate: &Candidate,
+    r: &BlockHeader,
+    state: &State,
+    outputs: &[Segment<OutputIdentifier>],
+    proofs: &[Segment<RangeProof>],
+    links: Option<&(Vec<Hash>, Vec<Hash>)>,
 ) -> Result<Value, &'static str> {
     let clock = Instant::now();
     candidate.check_header(Net::Main, r)?;
@@ -337,13 +356,22 @@ pub(super) fn verify(
             .all(|(_, rp)| rp.plen == SINGLE_BULLET_PROOF_SIZE)
             && rangeproof_segment_holds(s, a, &live)
     })?;
-    let pruned_out = output_parts.extend(out, start, end, &live, &state.outputs)?;
-    let pruned_proof = proof_parts.extend(proof, start, end, &live, &state.rangeproofs)?;
+    let boundary = boundary::inspect(
+        start,
+        end,
+        &live,
+        (&output_parts, outputs),
+        (&proof_parts, proofs),
+    )?;
+    let ((out, oi), (proof, pi)) = boundary.apply((&out, &proof), links)?;
+    let pruned_out = output_parts.extend(out, oi, end, &live, &state.outputs)?;
+    let pruned_proof = proof_parts.extend(proof, pi, end, &live, &state.rangeproofs)?;
     let native_start = Instant::now();
     let new_coinbase = check_pairs(expected, &output_parts, &proof_parts)?;
     Ok(json!({
         "r": r.height, "a": a.height, "r_hash": r.hash().to_hex(), "a_hash": a.hash().to_hex(),
         "version": point.version() as u8, "leaves_r": start, "leaves_a": end,
+        "boundary": {"coords": boundary.coords(), "source":if boundary.needed() {"verified"}else{"not_needed"}},
         "mmr_size": a.output_mmr_size, "live_r": verified.unspent(), "live_a": live.cardinality(),
         "kept": kept, "spent": spent, "appended": appended, "spent_new": spent_new,
         "verified": new, "new_coinbase": new_coinbase, "pruned_out": pruned_out, "pruned_proof": pruned_proof,
