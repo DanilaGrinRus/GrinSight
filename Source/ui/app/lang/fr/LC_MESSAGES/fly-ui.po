@@ -10362,3 +10362,56 @@ msgstr "Associer les contacts"
 #. runtime
 msgid "Reopen the contact and check both addresses."
 msgstr "Rouvrez le contact et vérifiez les deux adresses."
+
+msgid "Select one file on desktop or all four on Android."
+msgstr "Sur ordinateur, choisissez un seul fichier. Sur Android, sélectionnez les quatre."
+
+msgid "Choose a complete checkpoint"
+msgstr "Choisir un point de contrôle complet"
+
+msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
+msgstr "Quatre fichiers sélectionnés. Après l’importation, ce portefeuille exigera l’historique des noyaux. Les preuves de plage seront appliquées après vérification de l’état local."
+
+#. runtime
+msgid "Select one file from the complete set"
+msgstr "Choisissez un fichier de l’ensemble complet"
+
+#. runtime
+msgid "Use four readable files with the same name and different extensions. To import only two, choose headers and kernel history."
+msgstr "Choisissez quatre fichiers lisibles de même nom avec des extensions différentes. Pour en importer deux, choisissez les en-têtes et l’historique des noyaux."
+
+#. runtime
+msgid "Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain."
+msgstr "Point de contrôle refusé. Choisissez des fichiers GSZKR 0.4.6 compatibles avec la chaîne sélectionnée."
+
+#. runtime
+msgid "Four proofs verified at block {}. Check local state and sync progress separately."
+msgstr "Quatre preuves vérifiées au bloc {}. Vérifiez séparément l’état local et la progression de la synchronisation."
+
+#. runtime
+msgid "Import matching .gsz and .gsk51 files from GSZKR 0.4.6."
+msgstr "Importez les fichiers .gsz et .gsk51 correspondants de GSZKR 0.4.6."
+
+#. runtime
+msgid "Files received. Checking four proofs."
+msgstr "Fichiers reçus. Vérification des quatre preuves."
+
+#. runtime
+msgid "Proofs verified. Waiting for local state."
+msgstr "Preuves vérifiées. En attente des données locales."
+
+#. runtime
+msgid "Checkpoint applied"
+msgstr "Point de contrôle appliqué"
+
+#. runtime
+msgid "Checkpoint rejected"
+msgstr "Point de contrôle refusé"
+
+#. runtime
+msgid "Active set"
+msgstr "Ensemble actif"
+
+#. runtime
+msgid "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6."
+msgstr "Restaurez le bloc {} avec les fichiers .gsz et .gsk51 correspondants de GSZKR 0.4.6."

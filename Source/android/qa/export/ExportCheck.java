@@ -193,12 +193,16 @@ public final class ExportCheck extends Instrumentation {
     }
 
     private void select(ExportActivity activity, String expected, Uri... documents) throws Exception {
+        selectFiles(activity, false, expected, documents);
+    }
+
+    private void selectFiles(ExportActivity activity, boolean bundle, String expected, Uri... documents) throws Exception {
         // Reuse the actual grants from DocumentsUI. Intercept only the choice
         // so that order, duplicates and cancellation are deterministic.
         activity.hold = true;
         int previous = activity.request;
         Path folder = Files.createTempDirectory(files, "qa-");
-        String request = "m51-" + UUID.randomUUID().toString().substring(0, 8) + "pick";
+        String request = (bundle ? "gs46-" : "m51-") + UUID.randomUUID().toString().substring(0, 8) + "pick";
         Path staging = Files.move(folder, files.resolve(request));
         try {
             submit(request, "pick", "application/x-grinsight-m51");
@@ -216,10 +220,16 @@ public final class ExportCheck extends Instrumentation {
             if ("selected".equals(expected)) {
                 require(read(request + "/point.gsz").equals("headers"));
                 require(read(request + "/point.gsk51").equals("history"));
+                if (bundle) {
+                    require(read(request + "/point.gskpoint").equals("kernels"));
+                    require(read(request + "/point.gsrpoint").equals("ranges"));
+                }
             }
         } finally {
             Files.deleteIfExists(staging.resolve("point.gsz"));
             Files.deleteIfExists(staging.resolve("point.gsk51"));
+            Files.deleteIfExists(staging.resolve("point.gskpoint"));
+            Files.deleteIfExists(staging.resolve("point.gsrpoint"));
             Files.deleteIfExists(staging);
         }
     }
@@ -244,6 +254,21 @@ public final class ExportCheck extends Instrumentation {
                 select(activity, "failed", m3, m3);
                 stage = "M51 reverse selection";
                 select(activity, "selected", m51, m3);
+                stage = "GSZKR full set requires four explicit grants";
+                selectFiles(activity, true, "failed", m51, m3);
+                Uri m5 = saveReceipt(activity, stem + ".gskpoint", "kernels", false);
+                try {
+                    Uri m6 = saveReceipt(activity, stem + ".gsrpoint", "ranges", false);
+                    try {
+                        selectFiles(activity, true, "failed", m3, m51, m5, m5);
+                        selectFiles(activity, false, "failed", m3, m5, m51, m6);
+                        selectFiles(activity, true, "selected", m6, m51, m3, m5);
+                    } finally {
+                        require(DocumentsContract.deleteDocument(resolver, m6));
+                    }
+                } finally {
+                    require(DocumentsContract.deleteDocument(resolver, m5));
+                }
             } finally {
                 require(DocumentsContract.deleteDocument(resolver, m51));
             }

@@ -10362,3 +10362,56 @@ msgstr "連絡先をリンク"
 #. runtime
 msgid "Reopen the contact and check both addresses."
 msgstr "連絡先を開き直し、両方のアドレスを確認してください。"
+
+msgid "Select one file on desktop or all four on Android."
+msgstr "パソコンでは1ファイル、Android では4ファイルすべてを選択してください。"
+
+msgid "Choose a complete checkpoint"
+msgstr "チェックポイント一式を選択"
+
+msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
+msgstr "4ファイルを選択しました。インポート後は、このウォレットにカーネル履歴が必要になります。範囲証明はローカル状態の確認後にのみ適用されます。"
+
+#. runtime
+msgid "Select one file from the complete set"
+msgstr "一式の中から1ファイルを選択してください"
+
+#. runtime
+msgid "Use four readable files with the same name and different extensions. To import only two, choose headers and kernel history."
+msgstr "同じ名前で拡張子が異なる、読み取り可能な4ファイルを使用してください。2ファイルだけを取り込むには、ブロックヘッダーとカーネル履歴を選びます。"
+
+#. runtime
+msgid "Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain."
+msgstr "チェックポイントが拒否されました。選択したチェーンに合う GSZKR 0.4.6 のファイル一式を使用してください。"
+
+#. runtime
+msgid "Four proofs verified at block {}. Check local state and sync progress separately."
+msgstr "ブロック {} の4つの証明を検証しました。ローカル状態と同期の進捗は別途確認してください。"
+
+#. runtime
+msgid "Import matching .gsz and .gsk51 files from GSZKR 0.4.6."
+msgstr "GSZKR 0.4.6 の対応する .gsz ファイルと .gsk51 ファイルをインポートしてください。"
+
+#. runtime
+msgid "Files received. Checking four proofs."
+msgstr "ファイルを受信しました。4つの証明を検証しています。"
+
+#. runtime
+msgid "Proofs verified. Waiting for local state."
+msgstr "証明を検証しました。ローカルデータを待っています。"
+
+#. runtime
+msgid "Checkpoint applied"
+msgstr "チェックポイントを適用しました"
+
+#. runtime
+msgid "Checkpoint rejected"
+msgstr "チェックポイントが拒否されました"
+
+#. runtime
+msgid "Active set"
+msgstr "使用中のセット"
+
+#. runtime
+msgid "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6."
+msgstr "GSZKR 0.4.6 の対応する .gsz ファイルと .gsk51 ファイルでブロック {} を復元してください。"

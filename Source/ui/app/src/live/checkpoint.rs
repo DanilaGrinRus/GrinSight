@@ -15,7 +15,7 @@ use summary::Kind;
 enum Action { Import = 1, Export = 2 }
 
 #[cfg(windows)]
-fn pick_json(action: Action, suggested_name: &str) -> Result<Vec<u8>, ()> {
+fn pick_json(action: Action, suggested_name: &str, bundle: bool) -> Result<Vec<u8>, ()> {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
     let system = std::env::var_os("SystemRoot").ok_or(())?;
@@ -25,10 +25,15 @@ fn pick_json(action: Action, suggested_name: &str) -> Result<Vec<u8>, ()> {
     let output = Command::new(shell)
         .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-Command",
             include_str!("pick-checkpoint.ps1")])
-        .env("GRINSIGHT_CHECKPOINT_ACTION", match action { Action::Export => "save", Action::Import => "pair" })
+        .env("GRINSIGHT_CHECKPOINT_ACTION", match action {
+            Action::Export => "save",
+            Action::Import if bundle => "bundle",
+            Action::Import => "pair",
+        })
         .env("GRINSIGHT_POINT_FILENAME", suggested_name)
         .env("GRINSIGHT_POINT_TITLE", match action {
             Action::Export => tr("Save checkpoint to a new .gshp file", "Сохранить точку в новый файл .gshp"),
+            Action::Import if bundle => tr("Select one file from the complete set", "Выберите один файл из полного комплекта"),
             Action::Import => tr("Select one .gsz and one .gsk51 file", "Выберите один файл .gsz и один .gsk51"),
         })
         .creation_flags(0x08000000)
@@ -297,7 +302,7 @@ pub(super) fn wire(app: &App) {
             app.set_checkpoint_file_action(Action::Export as i32);
             clear_export_result(&app);
             let name = with(|f| suggested_name(f.testnet, None));
-            spawn(&app, move || export_target(pick_json(Action::Export, &name)
+            spawn(&app, move || export_target(pick_json(Action::Export, &name, false)
                 .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|_| ()))),
                 |app, path| export_picked(app, path, "host.export_preserved_checkpoint"));
         });

@@ -64,9 +64,10 @@ export component SyncSheet inherits Sheet {
         + (root.zerorisk-range && root.save-range ? 4 : 0);
     in property <bool> zerorisk-import;
     in property <bool> zerorisk-selected;
+    in property <bool> zerorisk-bundle;
     in property <bool> zerorisk-reading;
     callback export-zerorisk(int);
-    callback import-zerorisk(bool);
+    callback import-zerorisk(bool, bool);
     property <bool> confirm-delete: false;
     property <bool> raw: false;
     title: @tr("Details");
@@ -129,7 +130,7 @@ export component SyncSheet inherits Sheet {
                 enabled: !root.previous-chain-busy;
             }
             if root.has-kernels: WalletCheckBox {
-                text: root.zerorisk-history ? @tr("Transaction kernel history") : @tr("Transaction kernels");
+                text: root.zerorisk-history ? @tr("Transaction kernel history") + " (M5 + M5.1)" : @tr("Transaction kernels");
                 checked <=> root.save-kernels; enabled: !root.previous-chain-busy;
             }
             if root.zerorisk-range: WalletCheckBox {
@@ -151,25 +152,40 @@ export component SyncSheet inherits Sheet {
     if root.zerorisk-import: VerticalLayout {
         spacing: 8px;
         if root.zerorisk-reading: Muted { text: @tr("Importing checkpoint…"); }
-        if !root.zerorisk-reading && !root.zerorisk-selected: Btn {
-            text: @tr("Choose block headers and kernel history");
-            wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-            clicked => { root.import-zerorisk(false); }
+        if !root.zerorisk-reading && !root.zerorisk-selected: VerticalLayout {
+            spacing: 6px;
+            Muted {
+                text: @tr("Select one file on desktop or all four on Android.") + "\n.gsz · .gskpoint · .gsk51 · .gsrpoint";
+                wrap: word-wrap;
+            }
+            Btn {
+                text: @tr("Choose a complete checkpoint");
+                wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
+                clicked => { root.import-zerorisk(false, true); }
+            }
+            Btn {
+                text: @tr("Choose block headers and kernel history");
+                wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
+                clicked => { root.import-zerorisk(false, false); }
+            }
         }
         if root.zerorisk-selected: VerticalLayout {
             spacing: 8px;
             Muted {
-                text: @tr("Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work.");
+                text: root.zerorisk-bundle
+                    ? @tr("Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check.")
+                    : @tr("Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work.");
                 color: Theme.warn;
+                wrap: word-wrap;
             }
             Btn {
                 text: @tr("Verify and import checkpoint");
                 wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-                clicked => { root.import-zerorisk(true); }
+                clicked => { root.import-zerorisk(true, root.zerorisk-bundle); }
             }
             Btn {
                 text: @tr("Cancel"); enabled: !root.previous-chain-busy;
-                clicked => { root.import-zerorisk(false); }
+                clicked => { root.import-zerorisk(false, root.zerorisk-bundle); }
             }
         }
     }

@@ -5665,3 +5665,12 @@ msgstr "Объединить контакты"
 
 msgid "Delivery to a grin1 address requires Tor. Choose a delivery method again."
 msgstr "Для доставки на адрес grin1 нужен Tor. Заново выберите способ доставки."
+
+msgid "Select one file on desktop or all four on Android."
+msgstr "На компьютере выберите один файл, а на Android все четыре."
+
+msgid "Choose a complete checkpoint"
+msgstr "Выбрать полный комплект точки"
+
+msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
+msgstr "Выбраны четыре файла. После импорта этому кошельку потребуется история ядер. Доказательства диапазонов применяются после сверки с локальными данными."

@@ -1,6 +1,7 @@
 //! H (receipt), A (archive) and T (selected headers) can all differ.
 //! Never infer a checked kernel, excess sum or exportable pair from A or T.
 use super::*;
+use crate::live::gszkr::{recovery, Bundle};
 use crate::sync::{spaced, Row};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,6 +14,8 @@ pub(super) struct Coverage {
     proof: Option<u64>,
     pair: Option<u64>,
     history: Option<u64>,
+    history_needed: Option<u64>,
+    bundle: Option<Bundle>,
     history_failed: bool,
     history_required: bool,
     verified: Option<u64>,
@@ -42,7 +45,9 @@ impl Coverage {
             .or_else(|| extra_policy.then_some(&missing))?;
         let kind = gpu.get("proof_kind").and_then(Value::as_str);
         let history_required = gpu["kernel_history_required"].as_bool() == Some(true);
-        let history_error = !gpu["kernel_history_error"].is_null();
+        let history_needed = gpu["kernel_history_needed"].as_u64().filter(|h| *h > 0);
+        let history_error = !gpu["kernel_history_error"].is_null() || history_needed.is_some();
+        let bundle = Bundle::read(gpu);
         let history_present = !gpu["kernel_history_height"].is_null();
         let mandatory = history_required
             || history_error
@@ -51,7 +56,7 @@ impl Coverage {
             || matches!(kind, Some("m3_m5" | "awaiting_pair_overlap"));
         let m5 = gpu
             .get("m5")
-            .or_else(|| (mandatory || extra_policy).then_some(&missing))?;
+            .or_else(|| (mandatory || extra_policy || bundle.is_some()).then_some(&missing))?;
         let phase = m5.get("phase").and_then(Value::as_str).unwrap_or_default();
         let required = mandatory || m5.get("required").and_then(Value::as_bool).unwrap_or(true);
         let pair = m5.get("height").and_then(Value::as_u64);
@@ -75,6 +80,7 @@ impl Coverage {
         });
         if !required
             && !extra_policy
+            && bundle.is_none()
             && phase == "disabled"
             && gpu.get("proof_height").and_then(Value::as_u64).is_none()
         {
@@ -116,6 +122,8 @@ impl Coverage {
             proof: gpu.get("proof_height").and_then(Value::as_u64),
             pair,
             history,
+            history_needed,
+            bundle,
             history_failed: history_error || (history_present && history.is_none()),
             history_required,
             verified: m5.get("verified_height").and_then(Value::as_u64),
@@ -127,8 +135,11 @@ impl Coverage {
     }
 
     pub(super) fn paired(&self) -> bool {
-        self.ranges_ok
-            && !self.history_failed
+        self.ranges_ok && self.kernel_chain_ready()
+    }
+
+    fn kernel_chain_ready(&self) -> bool {
+        !self.history_failed
             && (!self.history_required || self.history.is_some())
             && (!self.native_required || self.native_ready)
             && self.current
@@ -145,15 +156,28 @@ impl Coverage {
     }
 
     pub(super) fn legacy_export(&self, height: u64) -> bool {
-        self.history.is_none() && self.paired() && self.pair == Some(height) && self.proof == Some(height)
+        self.history.is_none()
+            && self.paired()
+            && self.pair == Some(height)
+            && self.proof == Some(height)
     }
 
     pub(super) fn range_export(&self) -> bool {
-        self.paired() && self.ranges_ok && self.range_receipt.is_some() && self.range_receipt == self.pair
+        self.bundle_export()
+            || (self.paired() && self.range_receipt.is_some() && self.range_receipt == self.pair)
+    }
+
+    // A stored bundle can be exported while its M6 awaits local state.
+    // This must never enable the payment or synchronization readiness path.
+    fn bundle_export(&self) -> bool {
+        self.history.is_some()
+            && self.history == self.bundle.as_ref().and_then(Bundle::active_height)
+            && self.kernel_chain_ready()
     }
 
     pub(super) fn history_export(&self) -> Option<u64> {
-        self.history.filter(|_| self.paired())
+        self.history
+            .filter(|_| self.paired() || self.bundle_export())
     }
 
     pub(super) fn covers(&self, tip: Option<u64>) -> bool {
@@ -252,9 +276,16 @@ impl Coverage {
             })
         };
         let number = |n: Option<u64>| n.map(spaced).unwrap_or_else(|| "—".to_owned());
+        if let Some(bundle) = &self.bundle {
+            let (message, tone) = bundle.message();
+            push("GSZKR 0.4.6", message, tone);
+        }
         push(
-            tr("Proof through block", "Доказательство до блока"),
-            number(self.proof),
+            &format!(
+                "M3 · {}",
+                tr("Proof through block", "Доказательство до блока")
+            ),
+            number(self.history.or(self.proof)),
             i32::from(self.current),
         );
         let (state, tone) = self.state();
@@ -262,10 +293,15 @@ impl Coverage {
             Some(height) => format!("{} · {state}", spaced(height)),
             None => state.to_string(),
         };
-        push(tr("Transaction kernels", "Ядра транзакций"), value, tone);
+        push(
+            &format!("M5 · {}", tr("Transaction kernels", "Ядра транзакций")),
+            value,
+            tone,
+        );
+        let history_label = format!("M5.1 · {}", tr("Kernel history", "История ядер"));
         if let Some(height) = self.history {
             push(
-                tr("Kernel history", "История ядер"),
+                &history_label,
                 fill(
                     tr(
                         "Kernel root history verified through block {}",
@@ -287,9 +323,11 @@ impl Coverage {
                     i32::from(checked == Some(tip)),
                 );
             }
+        } else if let Some(height) = self.history_needed {
+            push(&history_label, recovery(height), 2);
         } else if self.history_failed {
             push(
-                tr("Kernel history", "История ядер"),
+                &history_label,
                 tr(
                     "Kernel root history not verified. Import the matching .gsz and .gsk51 files again.",
                     "История корней ядер не проверена. Загрузите заново файлы .gsz и .gsk51 одной точки.",
@@ -298,7 +336,7 @@ impl Coverage {
             );
         } else if self.history_required {
             push(
-                tr("Kernel history", "История ядер"),
+                &history_label,
                 tr("Checking kernel history", "Проверяем историю ядер").into(),
                 0,
             );
@@ -364,13 +402,31 @@ impl Coverage {
                 i32::from(self.native_ready),
             );
         }
-        push(
-            tr("Range proof at block", "Доказательство диапазонов на блоке"),
-            self.range_receipt
-                .map(spaced)
-                .unwrap_or_else(|| tr("Not verified", "Не проверена").into()),
-            i32::from(self.range_receipt.is_some()),
+        let range_label = format!(
+            "M6 · {}",
+            tr("Range proof at block", "Доказательство диапазонов на блоке")
         );
+        let stored = self.bundle.as_ref().and_then(Bundle::active_height);
+        if let Some(height) = stored.filter(|h| Some(*h) != self.range_receipt) {
+            push(
+                &range_label,
+                format!("{} · {}", spaced(height), tr("Verified", "Проверено")),
+                0,
+            );
+            push(
+                tr("Active range proof", "Действующее доказательство диапазонов"),
+                number(self.range_receipt),
+                i32::from(self.range_receipt.is_some()),
+            );
+        } else {
+            push(
+                &range_label,
+                self.range_receipt
+                    .map(spaced)
+                    .unwrap_or_else(|| tr("Not verified", "Не проверена").into()),
+                i32::from(self.range_receipt.is_some()),
+            );
+        }
         if let Some(height) = self.range_native {
             push(
                 tr(

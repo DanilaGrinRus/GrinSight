@@ -256,6 +256,17 @@ fn phase(code: &str) -> (&'static str, bool) {
             ),
             true,
         ),
+        "proof_m51" | "history_required" => (
+            tr("Import matching .gsz and .gsk51 files from GSZKR 0.4.6.",
+               "Импортируйте файлы .gsz и .gsk51 одной точки GSZKR 0.4.6."),
+            true,
+        ),
+        "proof_m6" | "m6_invalid" => (tr("Range proof failed verification.", "Доказательство диапазонов не прошло проверку."), true),
+        "verification" | "incomplete" | "proof" => (
+            tr("Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain.",
+               "Точка отклонена. Выберите файлы одной точки GSZKR 0.4.6 на выбранной цепи."),
+            true,
+        ),
         "invalid" => (
             tr("The pair failed verification.", "Пара не прошла проверку."),
             true,
@@ -372,6 +383,91 @@ fn number(n: u64) -> String {
     crate::sync::spaced(n)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    Received,
+    Verified,
+    Waiting,
+    Applied,
+    Rejected,
+}
+
+/// A transfer report describes one set of public files. Wallet readiness
+/// and the active M6 height are determined independently by the chain.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Bundle {
+    stage: Stage,
+    height: Option<u64>,
+    reason: String,
+}
+
+impl Bundle {
+    pub(super) fn read(data: &Value) -> Option<Self> {
+        let height = data["bundle_height"].as_u64().filter(|h| *h > 0);
+        let stage = match data["bundle_status"].as_str()? {
+            "received" => Stage::Received,
+            "verified" => Stage::Verified,
+            "waiting" => Stage::Waiting,
+            "applied" if height.is_some() => Stage::Applied,
+            "rejected" => Stage::Rejected,
+            _ => return None,
+        };
+        Some(Self {
+            stage,
+            height,
+            reason: data["bundle_reason"].as_str().filter(|s| s.len() <= 48).unwrap_or_default().into(),
+        })
+    }
+
+    pub(super) fn active_height(&self) -> Option<u64> {
+        self.height
+    }
+
+    pub(super) fn message(&self) -> (String, i32) {
+        let (stage, tone) = match self.stage {
+            Stage::Received => (tr("Files received. Checking four proofs.", "Файлы получены. Проверяем четыре доказательства."), 0),
+            Stage::Verified => (tr("Proofs verified. Checking the selected chain…", "Доказательства проверены. Сверяем с выбранной цепью…"), 0),
+            Stage::Waiting => (tr("Proofs verified. Waiting for local state.", "Доказательства проверены. Ждём локальные данные."), 0),
+            Stage::Applied => (tr("Checkpoint applied", "Точка применена"), 1),
+            Stage::Rejected => (tr("Checkpoint rejected", "Точка отклонена"), 2),
+        };
+        let mut message = stage.to_owned();
+        // Only locally translated codes reach the window. Worker diagnostics
+        // can include paths or addresses and must stay out of these labels.
+        let detail = match self.reason.as_str() {
+            "m6_before_archive" | "m6_bitmap_unavailable" | "m6_bitmap" | "m6_branch" | "m6_header_roots" =>
+                range_issue("m6_rejected", &self.reason),
+            "m6_headers" => Some(tr("Waiting for headers", "Ждём заголовки")),
+            "m6_waiting_blocks" => Some(tr("Waiting for blocks", "Ждём блоки")),
+            "m6_unavailable" => Some(tr("Waiting for the archive", "Ждём архив")),
+            "m6_storage" => range_issue("m6_storage", ""),
+            "conflict" | "history_unavailable" | "storage" | "history_required" |
+            "metadata" | "proof_m3" | "proof_m5" | "proof_m51" | "proof_m6" =>
+                Some(phase(&self.reason).0),
+            "m6_invalid" | "m6_rejected" => Some(phase("proof_m6").0),
+            _ => None,
+        };
+        if let Some(detail) = detail {
+            message.push(' ');
+            message.push_str(detail);
+        } else if self.stage == Stage::Rejected {
+            message = phase("verification").0.into();
+        }
+        // The active snapshot may be older than a candidate being checked.
+        if let Some(height) = self.height {
+            message.push_str(&format!("\n{} · {}", tr("Active set", "Действующий комплект"), number(height)));
+        }
+        (message, tone)
+    }
+}
+
+pub(super) fn recovery(height: u64) -> String {
+    fill(tr(
+        "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6.",
+        "Для восстановления на блоке {} импортируйте файлы .gsz и .gsk51 одной точки GSZKR 0.4.6.",
+    ), &[&number(height)])
+}
+
 pub(super) fn render(app: &App, data: &Value, mode: i32) {
     let ui = app.global::<Gszkr>();
     let flag = |k: &str| data.get(k).and_then(Value::as_bool) == Some(true);
@@ -391,13 +487,29 @@ pub(super) fn render(app: &App, data: &Value, mode: i32) {
     ui.set_can_share(!tor && !mobile && flag("can_share"));
     ui.set_mode(mode);
     ui.set_serving(flag("serving"));
-    let (state, warning) = phase(code("phase"));
+    let (state, mut warning) = phase(code("phase"));
     let issue = range_issue(code("m6_reason"), code("m6_detail"));
     let mut state = match (code("phase"), issue) {
         ("m6_rejected", Some(message)) => message.to_string(),
         (_, Some(message)) => format!("{state}\n{message}"),
         _ => state.to_string(),
     };
+    let bundle = Bundle::read(data);
+    if let Some(set) = &bundle {
+        let (message, tone) = set.message();
+        if matches!(code("phase"), "idle" | "received" | "verified" | "applied" | "m6_waiting" | "m6_applied" | "m6_rejected") {
+            state = message;
+            warning = tone == 2;
+        } else {
+            state.push_str(&format!("\n{message}"));
+            warning |= tone == 2;
+        }
+    }
+    let needed = count("kernel_history_needed").filter(|h| *h > 0);
+    if let Some(height) = needed {
+        state.push_str(&format!("\n{}", recovery(height)));
+        warning = true;
+    }
     if let Some(n) = count("m6_height") {
         state.push_str(&format!(
             "\n{} · {}",
@@ -413,7 +525,8 @@ pub(super) fn render(app: &App, data: &Value, mode: i32) {
         });
     }
     ui.set_warning(warning || issue.is_some());
-    let message = if flag("ready") && app.get_verified_good() {
+    let message = if flag("ready") && app.get_verified_good() && needed.is_none()
+        && bundle.as_ref().is_none_or(|set| set.stage == Stage::Applied) {
         format!(
             "{state}\n{}",
             tr("Wallet ready for payments", "Кошелёк готов к платежам")
@@ -443,6 +556,8 @@ pub(super) fn render(app: &App, data: &Value, mode: i32) {
         .into(),
     );
     ui.set_proof(height("height").into());
+    ui.set_history(height("kernel_history_height").into());
+    ui.set_range_proof(height("m6_height").into());
     ui.set_archive(height("archive").into());
     ui.set_tip(height("tip").into());
     let hash = code("hash");
@@ -625,6 +740,8 @@ pub(super) fn clear(app: &App) {
     ui.set_lan_address("".into());
     ui.set_error("".into());
     ui.set_hash("".into());
+    ui.set_history("".into());
+    ui.set_range_proof("".into());
 }
 
 pub(super) fn wire(app: &App) {
@@ -679,6 +796,36 @@ pub(super) fn wire(app: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gszkr_046_transfer_stages_keep_the_active_height_separate() {
+        let mut seen = std::collections::HashSet::new();
+        for (stage, tone) in [
+            ("received", 0),
+            ("verified", 0),
+            ("waiting", 0),
+            ("applied", 1),
+            ("rejected", 2),
+        ] {
+            let bundle = Bundle::read(&json!({
+                "bundle_height":4149868,"bundle_status":stage,
+                "candidate":4149903,"bundle_reason":"private.example"
+            })).unwrap();
+            let (message, actual) = bundle.message();
+            assert_eq!(actual, tone);
+            assert!(message.contains("4 149 868"));
+            assert!(!message.contains("4 149 903"));
+            assert!(!message.contains("private.example"));
+            assert!(seen.insert(message));
+        }
+        assert!(Bundle::read(&json!({"bundle_height":0,"bundle_status":"applied"})).is_none());
+        assert!(Bundle::read(&json!({"bundle_status":"private.example"})).is_none());
+        assert!(Bundle::read(&json!({"bundle_status":"received"})).is_some());
+        let (message, _) = Bundle::read(&json!({
+            "bundle_height":4149868,"bundle_status":"waiting","bundle_reason":"m6_before_archive"
+        })).unwrap().message();
+        assert!(message.contains(range_issue("m6_rejected", "m6_before_archive").unwrap()));
+    }
 
     #[test]
     fn gszkr_only_an_explicit_share_may_open_a_specific_port() {

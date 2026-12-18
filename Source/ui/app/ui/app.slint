@@ -300,7 +300,7 @@ export component App inherits Window {
     callback delete-previous-chain();
     callback export-previous-chain-checkpoint();
     callback export-zerorisk(int);
-    callback import-zerorisk(bool);
+    callback import-zerorisk(bool, bool);
 
     // the conversation (page 4), all payments (page 5), password and words (sheets 7, 8)
     in property <bool> identity-made;
@@ -621,6 +621,7 @@ export component App inherits Window {
     in property <string> zerorisk-history;
     in property <bool> zerorisk-import;
     in property <bool> zerorisk-selected;
+    in property <bool> zerorisk-bundle;
     callback rescan-outputs();
     in property <bool> search-active;
     in property <float> search-progress: -1;
@@ -1733,9 +1734,10 @@ export component App inherits Window {
             zerorisk-history: root.live && !root.testnet && root.zerorisk-history != "";
             zerorisk-import: root.live && !root.testnet && root.page == 1 && root.zerorisk-import;
             zerorisk-selected: root.zerorisk-selected;
+            zerorisk-bundle: root.zerorisk-bundle;
             zerorisk-reading: root.checkpoint-file-action == 1;
             export-zerorisk(choice) => { root.export-zerorisk(choice); }
-            import-zerorisk(accept) => { root.import-zerorisk(accept); }
+            import-zerorisk(accept, bundle) => { root.import-zerorisk(accept, bundle); }
             // 0.5.3B: opened from the network center, it leads back there
             back-label: ConnectionCheck.back-to-center ? @tr("Network center") : "";
             go-back => { ConnectionCheck.back-to-center = false; root.sheet = 0; ConnectionCheck.center-open = true; }

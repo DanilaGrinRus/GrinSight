@@ -10362,3 +10362,56 @@ msgstr "关联联系人"
 #. runtime
 msgid "Reopen the contact and check both addresses."
 msgstr "请重新打开联系人并核对两个地址。"
+
+msgid "Select one file on desktop or all four on Android."
+msgstr "在电脑上选择一个文件，在 Android 上需选择全部四个文件。"
+
+msgid "Choose a complete checkpoint"
+msgstr "选择完整检查点"
+
+msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
+msgstr "已选择四个文件。导入后，此钱包将要求提供内核历史。范围证明只会在核对本地状态后应用。"
+
+#. runtime
+msgid "Select one file from the complete set"
+msgstr "从完整文件集中选择一个文件"
+
+#. runtime
+msgid "Use four readable files with the same name and different extensions. To import only two, choose headers and kernel history."
+msgstr "请选择四个名称相同、扩展名不同且可读取的文件。如只导入两个文件，请选区块头和内核历史。"
+
+#. runtime
+msgid "Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain."
+msgstr "检查点已被拒绝。请选择与所选链匹配的同一组 GSZKR 0.4.6 文件。"
+
+#. runtime
+msgid "Four proofs verified at block {}. Check local state and sync progress separately."
+msgstr "已验证区块 {} 的四项证明。请另行检查本地状态和同步进度。"
+
+#. runtime
+msgid "Import matching .gsz and .gsk51 files from GSZKR 0.4.6."
+msgstr "请导入 GSZKR 0.4.6 中匹配的 .gsz 和 .gsk51 文件。"
+
+#. runtime
+msgid "Files received. Checking four proofs."
+msgstr "已收到文件。正在验证四项证明。"
+
+#. runtime
+msgid "Proofs verified. Waiting for local state."
+msgstr "证明已验证。正在等待本地状态。"
+
+#. runtime
+msgid "Checkpoint applied"
+msgstr "已应用检查点"
+
+#. runtime
+msgid "Checkpoint rejected"
+msgstr "检查点已被拒绝"
+
+#. runtime
+msgid "Active set"
+msgstr "当前文件集"
+
+#. runtime
+msgid "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6."
+msgstr "请使用 GSZKR 0.4.6 中匹配的 .gsz 和 .gsk51 文件恢复区块 {}。"

@@ -111,6 +111,7 @@ impl Summary {
             gpu_replay_height: v.pointer("/gpu_point/height").and_then(Value::as_u64)
                 .filter(|_| v.pointer("/gpu_point/state").and_then(Value::as_str) == Some("replaying")),
             gpu_wait_detail: v.pointer("/gpu_point/error").and_then(Value::as_str)
+                .filter(|_| v.pointer("/gpu_point/kernel_history_needed").and_then(Value::as_u64).is_none())
                 .filter(|detail| !detail.is_empty()).map(str::to_owned),
             gpu_storage_failure: match (v.pointer("/gpu_point/state").and_then(Value::as_str), v.pointer("/gpu_point/error_kind")) {
                 (Some("error"), Some(kind)) if kind.as_str() == Some("storage") => Some(true),
@@ -425,7 +426,7 @@ mod tests {
             let rows = summary.rows();
             let label = if lang == "ru" { "История корней ядер проверена до блока 4 149 868" }
                 else { "Kernel root history verified through block 4 149 868" };
-            assert!(rows.iter().any(|row| row.label == tr("Kernel history", "История ядер") && row.value == label));
+            assert!(rows.iter().any(|row| row.label.starts_with("M5.1 · ") && row.value == label));
             assert!(rows.iter().any(|row| row.value == "1 / 1"));
             app.set_sync_rows(model(rows.into_iter().map(|row| crate::ui::SyncRow {
                 label: row.label.into(), value: row.value.into(), tone: row.tone,
@@ -436,6 +437,39 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    #[test]
+    fn gszkr_046_verified_bundle_exports_without_claiming_local_m6_or_readiness() {
+        let mut status = json!({"height":4149868,"export_kind":"gspoint",
+            "gpu_point":{"state":"current","proof_height":4149868,"selected_height":4149904,
+                "proof_kind":"m3_m5","pair_required":true,"pair_height":4149903,
+                "kernel_history_required":false,"kernel_history_height":4149903,"kernel_history_error":null,
+                "bundle_height":4149903,"bundle_status":"waiting","bundle_reason":"m6_before_archive",
+                "m5":{"required":true,"height":4149903,"phase":"ready","verified_height":4149904,
+                    "kernels":6487111,"sum_height":4149904,"carried_excess_height":4149904,
+                    "sum_status":"verified","sum_hash":"a".repeat(64),"selected_hash":"a".repeat(64)}},
+            "ranges":{"required":true,"ready":false,"receipt_height":null,"reason":"m6_before_archive"}});
+        let view = Summary::read(&status);
+        assert_eq!(view.history_export(), Some(4149903));
+        assert!(view.coverage.as_ref().unwrap().range_export());
+        assert!(!view.kernels_cover(Some(4149904)));
+        let rows = view.rows();
+        for code in ["M3 · ", "M5 · ", "M5.1 · ", "M6 · "] {
+            assert!(rows.iter().any(|row| row.label.starts_with(code)));
+        }
+        assert!(rows.iter().any(|r| r.label.starts_with("M3 · ") && r.value == "4 149 903"));
+        assert!(rows.iter().any(|r| r.label.starts_with("M6 · ") && r.value.contains("4 149 903") && r.tone == 0));
+        assert!(rows.iter().any(|r| r.label == tr("Active range proof", "Действующее доказательство диапазонов") && r.value == "—"));
+        status["gpu_point"]["bundle_height"] = json!(4149902);
+        assert!(!Summary::read(&status).coverage.unwrap().range_export());
+        let damaged = Summary::read(&json!({"export_reason":"gpu_rejected","gpu_point":{
+            "state":"error","kernel_history_needed":4149903,"error":"private.example"
+        }}));
+        assert!(!damaged.kernels_cover(Some(4149904)));
+        assert!(damaged.rows().iter().any(|r| r.tone == 2 && r.value.contains("4 149 903")
+            && r.value.contains(".gsz") && r.value.contains(".gsk51")));
+        assert!(!damaged.rows().iter().any(|r| r.value.contains("private.example")));
     }
 
     #[test]
@@ -450,7 +484,7 @@ mod tests {
         let partial = Summary::read(&status);
         assert!(!partial.kernels_cover(Some(130)));
         assert!(partial.history_export().is_none());
-        assert!(partial.rows().iter().any(|r| r.label == tr("Kernel history", "История ядер") && r.value.ends_with("120")));
+        assert!(partial.rows().iter().any(|r| r.label.starts_with("M5.1 · ") && r.value.ends_with("120")));
         assert!(partial.rows().iter().any(|r| r.value == "3 / 10"));
         status["gpu_point"]["m5"]["phase"] = json!("ready");
         status["gpu_point"]["m5"]["verified_height"] = json!(130);
@@ -478,7 +512,7 @@ mod tests {
             "kernel_history_height":null,"kernel_history_error":"history_required"});
         let blocked = Summary::read(&status);
         assert!(!blocked.kernels_cover(Some(130)));
-        assert!(blocked.rows().iter().any(|r| r.label == tr("Kernel history", "История ядер") && r.value.contains(".gsk51")));
+        assert!(blocked.rows().iter().any(|r| r.label.starts_with("M5.1 · ") && r.value.contains(".gsk51")));
     }
 
     #[test]
@@ -492,11 +526,11 @@ mod tests {
         let model = Summary::read(&status);
         assert!(model.can_export_pair());
         assert!(model.history_export().is_none());
-        assert!(!model.rows().iter().any(|r| r.label == tr("Kernel history", "История ядер")));
+        assert!(!model.rows().iter().any(|r| r.label.starts_with("M5.1 · ")));
         assert!(model.kernels_cover(Some(4149869)));
         let rows = model.rows();
         for (label, value) in [
-            ("Proof through block", "4 149 868"), ("Kernels checked through", "4 149 869"),
+            ("M3 · Proof through block", "4 149 868"), ("Kernels checked through", "4 149 869"),
             ("Checked kernels", "6 487 075"), ("Excess sum through", "4 149 868"),
             ("Archive", "4 146 480"), ("Network tip", "4 149 869"),
         ] {
@@ -574,7 +608,7 @@ mod tests {
             let model = Summary::read(&status);
             assert!(!model.can_export_pair());
             assert!(!model.kernels_cover(Some(104)));
-            assert!(model.rows().iter().any(|r| r.label == tr("Transaction kernels", "Ядра транзакций") && r.value.contains(message)));
+            assert!(model.rows().iter().any(|r| r.label.starts_with("M5 · ") && r.value.contains(message)));
         }
     }
 

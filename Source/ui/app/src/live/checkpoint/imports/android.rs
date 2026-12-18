@@ -6,6 +6,7 @@ use super::*;
 struct Pending {
     profile: PathBuf,
     directory: tempfile::TempDir,
+    bundle: bool,
     result: Option<Result<(), Failure>>,
 }
 
@@ -13,7 +14,7 @@ thread_local! {
     static PICKER: RefCell<Option<Pending>> = const { RefCell::new(None) };
 }
 
-pub(super) fn ask() -> bool {
+pub(super) fn ask(bundle: bool) -> bool {
     let Some(profile) = with(|flow| flow.profile.clone()) else {
         return false;
     };
@@ -24,7 +25,7 @@ pub(super) fn ask() -> bool {
         return false;
     };
     let Ok(directory) = tempfile::Builder::new()
-        .prefix("m51-")
+        .prefix(if bundle { "gs46-" } else { "m51-" })
         .rand_bytes(12)
         .tempdir_in(root)
     else {
@@ -37,7 +38,12 @@ pub(super) fn ask() -> bool {
         return false;
     }
     PICKER.with_borrow_mut(|slot| {
-        *slot = Some(Pending { profile, directory, result: None });
+        *slot = Some(Pending {
+            profile,
+            directory,
+            bundle,
+            result: None,
+        });
     });
     true
 }
@@ -50,6 +56,7 @@ pub(in crate::live) fn picked(word: &str) -> bool {
         request.result = Some(match word {
             "selected" => Ok(()),
             "cancelled" => Err(Failure::Cancelled),
+            _ if request.bundle => Err(Failure::Incomplete),
             _ => Err(Failure::Invalid),
         });
         true
@@ -61,11 +68,17 @@ pub(in crate::live) fn resume(app: &App) {
         return;
     }
     let Some(request) = PICKER.with_borrow_mut(|slot| {
-        if slot.as_ref()?.result.is_some() { slot.take() } else { None }
+        if slot.as_ref()?.result.is_some() {
+            slot.take()
+        } else {
+            None
+        }
     }) else {
         return;
     };
-    if app.get_testnet() || !with(|f| f.testnet == Some(false) && f.profile.as_ref() == Some(&request.profile)) {
+    if app.get_testnet()
+        || !with(|f| f.testnet == Some(false) && f.profile.as_ref() == Some(&request.profile))
+    {
         return;
     }
     if app.get_sheet() == 0 {
@@ -76,13 +89,25 @@ pub(in crate::live) fn resume(app: &App) {
         return finish(app, Err(error));
     }
     let directory = request.directory;
+    let bundle = request.bundle;
     app.set_checkpoint_file_action(Action::Import as i32);
-    spawn(app, move || {
-        let mut pair = Candidate::read(vec![
-            directory.path().join("point.gsz"),
-            directory.path().join("point.gsk51"),
-        ])?;
-        pair._folder = Some(directory);
-        Ok(pair)
-    }, selected);
+    spawn(
+        app,
+        move || {
+            let mut files = vec![
+                directory.path().join("point.gsz"),
+                directory.path().join("point.gsk51"),
+            ];
+            let mut pair = if bundle {
+                files.push(directory.path().join("point.gskpoint"));
+                files.push(directory.path().join("point.gsrpoint"));
+                Candidate::bundle(files)?
+            } else {
+                Candidate::read(files)?
+            };
+            pair._folder = Some(directory);
+            Ok(pair)
+        },
+        selected,
+    );
 }
