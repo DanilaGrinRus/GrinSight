@@ -11,21 +11,11 @@ const STORE: &str = "gpu-point";
 // downgrade an enrolled profile to the ordinary bootstrap.
 const REQUIRED: &str = "zerorisk-required-v1";
 pub(crate) static RELEASE_RECEIPT: &[u8] = include_bytes!("GrinSight-Mainnet-4149868.gsz");
-#[cfg(any(test, feature = "m51-acceptance"))]
 pub(crate) static RELEASE_HISTORY: &[u8] = include_bytes!("GrinSight-Mainnet-4149868.gsk51");
-#[cfg(feature = "m51-acceptance")]
-pub(crate) static RELEASE_KERNELS: &[u8] = {
-    // Reject a truncated built-in history at compile time.
-    let Some((size, payload)) = RELEASE_HISTORY.split_at(8).1.split_first_chunk::<4>() else {
-        unreachable!()
-    };
-    let n = u32::from_be_bytes(*size) as usize;
-    payload.split_at(n).0
-};
-#[cfg(not(feature = "m51-acceptance"))]
 pub(crate) static RELEASE_KERNELS: &[u8] = include_bytes!("GrinSight-Mainnet-4149868.gskpoint");
 
 pub(super) mod history;
+mod migration;
 mod pair;
 pub(super) use pair::RELEASE_HASH;
 pub(crate) use pair::VerifiedPair;
@@ -47,6 +37,9 @@ pub(super) enum Companion {
 pub(super) enum GpuPoint {
     Absent,
     Blocked(String),
+    // A verified reference for the import worker only. No selected anchor,
+    // wallet readiness or permission to publish until the owner repairs it.
+    Recovering { basis: Box<VerifiedPair>, height: u64 },
     Active {
         anchor: Box<Anchor<'static>>,
         companion: Companion,
@@ -84,7 +77,7 @@ fn install_release_store(
     storage: &Path,
     prior: Option<&Anchor<'_>>,
     now: u64,
-    progress: impl FnMut(u64) -> bool,
+    mut progress: impl FnMut(u64) -> bool,
 ) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     let stage = tempfile::Builder::new()
@@ -92,13 +85,14 @@ fn install_release_store(
         .tempdir_in(dir)?;
     {
         let mut store = Store::open(stage.path())?;
-        let staged = store.stage_pair(RELEASE_RECEIPT, prior, now, progress)?;
-        VerifiedPair::bind(staged.base_point(), RELEASE_KERNELS, now)?;
+        let staged = store.stage_pair(RELEASE_RECEIPT, prior, now, &mut progress)?;
+        history::bootstrap(stage.path(), staged.base_point(), prior.is_none(), now)?;
     }
-    #[cfg(feature = "m51-acceptance")]
-    if prior.is_none() {
-        history::bootstrap(stage.path(), now)?;
+    let reopened = Store::open(stage.path())?.resume_pair(None, RELEASE_RECEIPT, now, progress)?;
+    if prior.is_some_and(|old| reopened.point().tip() != old.point().tip()) {
+        return Err(io::Error::other("ZeroRisk migration changed the verified tip"));
     }
+    drop(reopened);
     fly_chain_headers::chain::sync_directory(stage.path())?;
     match fs::rename(stage.path(), storage) {
         Ok(()) => fly_chain_headers::chain::sync_directory(dir),
@@ -134,7 +128,7 @@ fn migrate(
             "ZeroRisk migration did not preserve the verified tip",
         ));
     }
-    let pair = VerifiedPair::bind(anchor.base_point(), RELEASE_KERNELS, now)?;
+    let pair = history::release_pair(anchor.base_point(), now)?;
     enroll(&dir.join(REQUIRED).join(PAIRED))?;
     Ok((anchor, pair))
 }
@@ -211,10 +205,22 @@ impl GpuPoint {
 
     /// A verified anchor gates the wallet tip; the sampled proof adds nothing.
     pub(super) fn gates_tip(&self) -> bool {
-        if matches!(self, Self::Active { .. }) {
-            return true;
+        matches!(self, Self::Active { .. } | Self::Recovering { .. })
+    }
+
+    pub(super) fn recovering(&self) -> bool {
+        matches!(self, Self::Recovering { .. })
+    }
+
+    pub(super) fn finish_recovery(&mut self, dir: &Path, now: u64) -> io::Result<()> {
+        if self.recovering() {
+            let recovered = Self::load(dir, Net::Main, now, &mut false, |_| true)?;
+            if recovered.anchor().is_none() || recovered.pair().is_none() {
+                return Err(io::Error::other("ZeroRisk recovery still needs a compatible pair"));
+            }
+            *self = recovered;
         }
-        false
+        Ok(())
     }
 
     pub(super) fn anchor(&self) -> Option<&gpu_point::anchor::Anchor<'static>> {
@@ -226,6 +232,7 @@ impl GpuPoint {
 
     pub(super) fn pair(&self) -> Option<&VerifiedPair> {
         match self {
+            Self::Recovering { basis, .. } => Some(basis),
             Self::Active {
                 companion: Companion::Bound(pair),
                 ..
@@ -242,15 +249,16 @@ impl GpuPoint {
 
     /// Explicit local imports never become publishable by coincidence.
     pub(super) fn public_basis(&self, dir: &Path) -> bool {
-        self.pair().is_some()
+        !self.recovering() && self.pair().is_some()
             && matches!(exists(&dir.join(INPUT)), Ok(false))
             && matches!(exists(&dir.join(REQUIRED).join(USER_M3)), Ok(false))
+            && history::public_origin(dir).unwrap_or(false)
     }
 
     pub(super) fn pair_required(&self) -> bool {
         matches!(
             self,
-            Self::Active {
+            Self::Recovering { .. } | Self::Active {
                 companion: Companion::Bound(_) | Companion::Upgrading(_),
                 ..
             }
@@ -331,6 +339,14 @@ impl GpuPoint {
         let imported = required.join(USER_M3);
         let switched = exists(&migrated)?;
         let mandatory = switched || exists(&paired)?;
+        for marker in [&paired, &imported] {
+            if exists(marker)? {
+                Store::check_directory(marker)?;
+            }
+        }
+        if let Some(point) = migration::open(dir, now, &mut progress)? {
+            return Ok(point);
+        }
         let store = Store::open(if switched { &migrated } else { &storage })?;
         let source = supplied.then_some(input.as_path());
         let mut anchor = if mandatory {
@@ -347,7 +363,7 @@ impl GpuPoint {
             enroll(&imported)?;
         }
         let companion = if pair::release(anchor.base_point()) {
-            let verified = VerifiedPair::bind(anchor.base_point(), RELEASE_KERNELS, now)?;
+            let verified = history::release_pair(anchor.base_point(), now)?;
             if !exists(&paired)? {
                 enroll(&paired)?;
             }
@@ -411,7 +427,7 @@ impl GpuPoint {
     pub(super) fn ready_for(&self, selected: &HeaderChain) -> bool {
         match self {
             Self::Absent => true,
-            Self::Blocked(_) => false,
+            Self::Blocked(_) | Self::Recovering { .. } => false,
             Self::Active { anchor, phase, .. } => {
                 *phase == "current"
                     && !selected.switch_pending()
@@ -424,6 +440,10 @@ impl GpuPoint {
         match self {
             Self::Absent => json!({"state":"absent"}),
             Self::Blocked(error) => json!({"state":"error","error":error}),
+            Self::Recovering { height, .. } => json!({
+                "state":"error","pair_required":true,"kernel_history_needed":height,
+                "error":migration::recovery_message(*height),
+            }),
             Self::Active {
                 anchor,
                 phase,
@@ -455,6 +475,7 @@ impl GpuPoint {
         match self {
             Self::Absent => None,
             Self::Blocked(why) => Some(format!("ZeroRisk point rejected: {why}")),
+            Self::Recovering { height, .. } => Some(migration::recovery_message(*height)),
             Self::Active { anchor, phase: "catching_up", .. } => Some(format!(
                 "Waiting for verified headers to catch up with the saved ZeroRisk anchor (selected block {}, anchor block {}).",
                 selected.tip().height, anchor.point().tip().height

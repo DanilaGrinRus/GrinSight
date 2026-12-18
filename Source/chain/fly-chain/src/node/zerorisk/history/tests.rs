@@ -85,11 +85,11 @@ fn m51_legacy_user_profile_stays_legacy_and_uses_two_exact_files() -> io::Result
     let expected = hashes(RELEASE_RECEIPT, RELEASE_HISTORY);
     assert_eq!(
         expected[0],
-        "e64fd45c86da3bf25ab91ac3fc85d8ce04f5f67cced5c778cd6b29d703188430"
+        "eeb49ce9391bb0ae22d584a7e01dfcf42a690489ac99d07fb6c823c1c1c603ef"
     );
     assert_eq!(
         expected[1],
-        "8461fb5d26080fbe26731a8b9a65364abe4e4820eac533169a44d511e12416dc"
+        "7f7811a077709c8aa31d48b52ef314f6b1c37d81d3581b717e4b2b294e89f9b5"
     );
     Prepared::import(root, &a, &b, expected.clone(), NOW)?.commit(root)?;
     fs::write(&b, RELEASE_KERNELS)?;
@@ -197,10 +197,7 @@ fn m51_offline_node_clean_restart_no_archive_and_stale_worker() -> io::Result<()
             );
             assert_eq!(gpu["pair_height"], HEIGHT);
             assert_eq!(gpu["kernel_history_required"], required);
-            assert_eq!(
-                gpu["kernel_history_height"],
-                json!(required.then_some(HEIGHT))
-            );
+            assert_eq!(gpu["kernel_history_height"], HEIGHT);
             assert_eq!(gpu["m5"]["kernels"], 6_487_074);
             if pass == 1 {
                 let active = n.active_boundary().unwrap();
@@ -229,5 +226,72 @@ fn m51_offline_node_clean_restart_no_archive_and_stale_worker() -> io::Result<()
     inspect(root, &record, |n| {
         assert_eq!(status(n)["kernel_history_height"], HEIGHT);
     });
+    // A retired one-shot import must still reach the node's import worker.
+    // The wallet and publisher remain gated throughout this offline recovery.
+    let personal = tempfile::tempdir()?;
+    let root = personal.path();
+    super::super::migration_tests::retained_profile(root, false, false)?;
+    enroll(&root.join(REQUIRED).join(super::super::USER_M3))?;
+    inspect(root, &record, |n| {
+        assert!(n.gpu_point.recovering());
+        assert!(n.active_boundary().is_none());
+        assert_eq!(status(n)["kernel_history_needed"], HEIGHT);
+        assert!(import(n, false).is_ok());
+        assert!(!n.gpu_point.recovering());
+        assert_eq!(status(n)["kernel_history_height"], HEIGHT);
+        assert!(!n.gpu_point.public_basis(root));
+    });
+    inspect(root, &record, |n| {
+        assert_eq!(status(n)["kernel_history_height"], HEIGHT);
+        assert!(!n.gpu_point.public_basis(root));
+    });
+    Ok(())
+}
+
+#[test]
+fn full_import_binds_private_origin_header_and_m6_to_the_selected_generation() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let point = super::super::GpuPoint::open(root, Net::Main, NOW);
+    let pair = point.pair().unwrap().clone();
+    let m6 = include_bytes!("../../GrinSight-Mainnet-4149868.gsrpoint");
+    let store = root.join(STORE);
+    let before = selection(&store)?;
+    assert!(point.public_basis(root));
+    assert!(Prepared::import_full(root, pair.clone(), &m6[..m6.len() - 1]).is_err());
+    drop(Prepared::import_full(root, pair.clone(), m6)?);
+    assert_eq!(selection(&store)?, before);
+    assert!(point.public_basis(root));
+    let checked = Prepared::import_full(root, pair.clone(), m6)?.commit(root)?;
+    assert!(!point.public_basis(root));
+    assert_eq!(
+        manual_range(root, &checked)?.as_ref().map(|point| point.raw()),
+        Some(m6.as_slice())
+    );
+    drop(point);
+    let point = super::super::GpuPoint::open(root, Net::Main, NOW);
+    let restored = History::load(root, NOW);
+    assert_eq!(
+        restored.pair().unwrap().export_history(),
+        pair.export_history()
+    );
+    assert_eq!(
+        manual_range(root, restored.pair().unwrap())?.as_ref().map(|point| point.raw()),
+        Some(m6.as_slice())
+    );
+    assert!(!point.public_basis(root));
+    let marker = selection(&store)?.unwrap();
+    let name = selected_bank(&marker).unwrap().0;
+    let mut bank = fs::read(store.join(name))?;
+    // Changing the metadata and updating the slot digest cannot make a
+    // different full header agree with the locally verified receipt.
+    bank[12] ^= 1;
+    let mut forged = marker;
+    forged[9..].copy_from_slice(&Sha256::digest(&bank));
+    fs::write(store.join(name), &bank)?;
+    fs::write(store.join(SELECTED), forged)?;
+    assert!(matches!(History::load(root, NOW), History::Damaged));
+    assert!(manual_range(root, &checked).is_err());
+    assert!(!point.public_basis(root));
     Ok(())
 }

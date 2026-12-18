@@ -30,6 +30,7 @@ pub(super) struct Status {
     pub(super) reason: &'static str,
 }
 
+#[derive(Clone)]
 pub(super) struct Candidate {
     net: Net,
     tip: Tip,
@@ -60,6 +61,10 @@ fn matches_bitmap(point: &RangeProofPoint, bitmap: &Bitmap) -> bool {
 }
 
 impl Candidate {
+    pub(super) fn raw(&self) -> &[u8] {
+        &self.bytes[storage::PREFIX..]
+    }
+
     pub(super) fn remote(header: &BlockHeader, raw: &[u8]) -> Result<Self, &'static str> {
         let point = storage::network(header, raw).map_err(|_| "m6_invalid")?;
         point.check_header(Net::Main, header)?;
@@ -102,6 +107,13 @@ impl Candidate {
             return Err("m6_bitmap");
         }
         Ok(())
+    }
+
+    // An authenticated file may be retained while its local bitmap is
+    // unavailable. A known mismatch must never displace a usable generation.
+    pub(super) fn conflicts_with_state(&self, chain: &HeaderChain, follow: &Follow) -> bool {
+        current(chain, follow) && matches!(self.bind(chain, follow),
+            Err("m6_bitmap" | "m6_branch" | "m6_header_roots" | "m6_header_version"))
     }
 
     fn bind(&self, chain: &HeaderChain, follow: &Follow) -> Result<Bound, &'static str> {
@@ -272,6 +284,16 @@ impl Ranges {
             return Err(self.reason);
         }
         Ok(())
+    }
+
+    /// Export of a verified proof is distinct from evidence of application.
+    /// Never use this accessor to satisfy a sync or publication gate.
+    pub(super) fn verified_bytes(&self, header: &BlockHeader) -> Option<&[u8]> {
+        [&self.current, &self.previous]
+            .into_iter()
+            .flatten()
+            .find(|point| point.check_header(Net::Main, header).is_ok())
+            .map(Candidate::raw)
     }
 
     pub(super) fn public_bytes(

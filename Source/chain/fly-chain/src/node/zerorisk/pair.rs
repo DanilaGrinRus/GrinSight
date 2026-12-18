@@ -1,4 +1,5 @@
 //! Bind the two independently authenticated Mainnet boundaries before use.
+#[cfg(test)]
 use super::{RELEASE_KERNELS, RELEASE_RECEIPT};
 use fly_chain_headers::{hash_bytes, rules::ahead_of, Net};
 use fly_chain_state::mmr::Builder;
@@ -56,6 +57,7 @@ fn mmr_size(count: u64) -> io::Result<u64> {
 /// companion merely because its height or header hash matches a release.
 #[derive(Clone)]
 enum Files {
+    #[cfg(test)]
     Embedded(&'static [u8], &'static [u8]),
     Received(Arc<[u8]>, Arc<[u8]>),
 }
@@ -64,8 +66,8 @@ enum Files {
 pub(crate) struct VerifiedPair {
     boundary: Boundary,
     files: Files,
-    // Present only after verification of the *outer* receipt. GSZKR keeps
-    // sending the original M5 slice, never the local M5.1 container.
+    // Present only after verification of the outer receipt. The M5 response
+    // is the exact inner slice. Command 0x51 returns the enclosing history.
     inner: Option<std::ops::Range<usize>>,
 }
 
@@ -140,6 +142,7 @@ impl VerifiedPair {
 
     /// Only for the release and its migration tests. The store supplies the
     /// immutable verified base, never the tip of an advanced local journal.
+    #[cfg(test)]
     pub(super) fn bind(base: &VerifiedPoint, m5: &[u8], now: u64) -> io::Result<Self> {
         let boundary = Boundary::verify(base, m5, now)?;
         let release_pair = release(base)
@@ -261,6 +264,7 @@ impl VerifiedPair {
 
     fn files(&self) -> (&[u8], &[u8]) {
         match &self.files {
+            #[cfg(test)]
             Files::Embedded(m3, m5) => (m3, m5),
             Files::Received(m3, m5) => (m3, m5),
         }

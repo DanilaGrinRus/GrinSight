@@ -4,6 +4,249 @@ use std::io::{Read, Seek, SeekFrom, Write};
 
 const FIRST: &[u8] = include_bytes!("../GrinSight-Mainnet-4134220.gsz");
 const NOW: u64 = 2_000_000_000;
+const RETIRED: &[u8] =
+    include_bytes!("../../../tests/fixtures/gszkr-legacy/GrinSight-Mainnet-4149868.gsz");
+const RETIRED_HISTORY: &[u8] =
+    include_bytes!("../../../tests/fixtures/gszkr-legacy/GrinSight-Mainnet-4149868.gsk51");
+const NEXT: &[u8] = include_bytes!("../../../tests/fixtures/gszkr-legacy/header-4149869.bin");
+
+pub(super) fn retained_profile(
+    root: &Path,
+    nested: bool,
+    suffix: bool,
+) -> io::Result<std::path::PathBuf> {
+    let required = root.join(REQUIRED);
+    let storage = root.join(STORE);
+    let original = if nested {
+        storage.join(PAIRED)
+    } else {
+        storage
+    };
+    enroll(&required)?;
+    enroll(&required.join(PAIRED))?;
+    // Manufacture only the old storage layout. No path in the current
+    // verifier accepts the retired image, even during fixture construction.
+    let mut store = Store::open(&original)?;
+    let mut anchor = store.stage_pair(RELEASE_RECEIPT, None, NOW, |_| true)?;
+    if suffix {
+        anchor.append(NEXT, NOW)?;
+    }
+    drop(anchor);
+    for bank in ["point-a.gspoint", "point-b.gspoint"] {
+        fs::write(original.join(bank), RETIRED)?;
+    }
+    Ok(original)
+}
+
+fn old_history(root: &Path, m3: &[u8], history: &[u8]) -> io::Result<Vec<u8>> {
+    use sha2::{Digest, Sha256};
+    let storage = root.join(STORE);
+    let mut bytes = (m3.len() as u32).to_be_bytes().to_vec();
+    bytes.extend_from_slice(m3);
+    bytes.extend_from_slice(history);
+    let mut pointer = b"GS51AB1\0\x01".to_vec();
+    pointer.extend(Sha256::digest(&bytes));
+    fs::write(storage.join("m51-b.pair"), &bytes)?;
+    fs::write(storage.join("m51-current"), &pointer)?;
+    enroll(&storage.join("kernel-history-v1"))?;
+    enroll(&root.join(REQUIRED).join("kernel-history-v1"))?;
+    Ok(pointer)
+}
+
+#[test]
+fn retired_release_replays_suffix_before_atomic_switch_and_never_rolls_back() -> io::Result<()> {
+    assert!(gpu_point::resume::VerifiedPoint::open(RETIRED).is_err());
+    assert!(VerifiedPair::verify_history(RELEASE_RECEIPT, RETIRED_HISTORY, NOW).is_err());
+    assert!(migration::previous_release(RETIRED));
+    for (nested, suffix) in [(true, false), (false, true)] {
+        let profile = tempfile::tempdir()?;
+        let root = profile.path();
+        let prior = retained_profile(root, nested, suffix)?;
+        let original = fs::read(prior.join("anchor-a.log"))?;
+        let current = root.join(STORE).join(migration::CURRENT);
+        let marker = root.join(REQUIRED).join(migration::CURRENT);
+        let end = HEIGHT + u64::from(suffix);
+        let interrupted = GpuPoint::load(root, Net::Main, NOW, &mut true, |h| h != end);
+        assert!(matches!(interrupted, Err(e) if e.kind() == io::ErrorKind::ConnectionAborted));
+        assert!(!current.exists() && !marker.exists());
+        assert_eq!(fs::read(prior.join("anchor-a.log"))?, original);
+        // Losing the reserve receipt does not invalidate a verified suffix.
+        fs::remove_file(prior.join("point-b.gspoint"))?;
+        let open = || GpuPoint::open(root, Net::Main, NOW);
+        let first = open();
+        let tip = first.anchor().unwrap().point().tip().clone();
+        assert_eq!(tip.height, end);
+        assert!(first.public_basis(root));
+        assert_eq!(
+            first.pair().unwrap().export_history(),
+            Some((RELEASE_RECEIPT, RELEASE_HISTORY))
+        );
+        assert!(!history::History::load(root, NOW).required());
+        assert_eq!(fs::read(current.join("anchor-b.log"))?, original);
+        drop(first);
+        // Simulate a crash after the atomic directory switch, before the
+        // outer enrollment marker was synchronized.
+        fs::remove_dir(&marker)?;
+        fs::write(current.join("point-a.gspoint"), b"damaged")?;
+        fs::remove_file(current.join("m51-b.pair"))?;
+        for _ in 0..2 {
+            let point = open();
+            assert_eq!(point.anchor().unwrap().point().tip(), &tip);
+            assert!(marker.is_dir() && point.public_basis(root));
+            assert_eq!(fs::read(prior.join("point-a.gspoint"))?, RETIRED);
+            assert_eq!(fs::read(prior.join("anchor-a.log"))?, original);
+        }
+        fs::write(current.join("point-b.gspoint"), b"damaged")?;
+        assert!(matches!(open(), GpuPoint::Blocked(_)));
+        fs::rename(&current, root.join("missing-generation"))?;
+        assert!(matches!(open(), GpuPoint::Blocked(_)));
+    }
+    Ok(())
+}
+
+#[test]
+fn invalid_legacy_suffix_is_not_trimmed_or_published() -> io::Result<()> {
+    let profile = tempfile::tempdir()?;
+    let root = profile.path();
+    let prior = retained_profile(root, false, true)?;
+    let path = prior.join("anchor-a.log");
+    let mut damaged = fs::read(&path)?;
+    damaged[72 + 2 + 10] ^= 1;
+    fs::write(&path, &damaged)?;
+    assert!(matches!(
+        GpuPoint::open(root, Net::Main, NOW),
+        GpuPoint::Blocked(_)
+    ));
+    assert_eq!(fs::read(path)?, damaged);
+    assert!(!prior.join(migration::CURRENT).exists());
+    Ok(())
+}
+
+#[test]
+fn required_history_reissued_once_with_legacy_bank_preserved() -> io::Result<()> {
+    let profile = tempfile::tempdir()?;
+    let root = profile.path();
+    let dir = retained_profile(root, false, false)?;
+    let old = old_history(root, RETIRED, RETIRED_HISTORY)?;
+    let bytes = fs::read(dir.join("m51-b.pair"))?;
+    let point = GpuPoint::open(root, Net::Main, NOW);
+    assert!(point.pair().is_some());
+    assert_eq!(fs::read(dir.join("m51-current"))?, old);
+    let history = history::History::load(root, NOW);
+    assert!(history.required());
+    assert_eq!(
+        history.pair().unwrap().export_history(),
+        Some((RELEASE_RECEIPT, RELEASE_HISTORY))
+    );
+    let active = fs::read(dir.join("m51-current"))?;
+    assert_ne!(active, old);
+    assert_eq!(active[8], 0);
+    assert_eq!(fs::read(dir.join("m51-b.pair"))?, bytes);
+    drop(point);
+    assert!(GpuPoint::open(root, Net::Main, NOW).pair().is_some());
+    assert!(history::History::load(root, NOW).pair().is_some());
+    assert_eq!(fs::read(dir.join("m51-current"))?, active);
+    fs::remove_file(dir.join("m51-a.pair"))?;
+    assert!(matches!(
+        history::History::load(root, NOW),
+        history::History::Damaged
+    ));
+    assert_eq!(fs::read(dir.join("m51-current"))?, active);
+    Ok(())
+}
+
+#[test]
+fn explicit_old_release_requires_owner_import_and_stays_private() -> io::Result<()> {
+    let profile = tempfile::tempdir()?;
+    let root = profile.path();
+    let prior = retained_profile(root, false, true)?;
+    enroll(&root.join(REQUIRED).join(USER_M3))?;
+    let mut point = GpuPoint::open(root, Net::Main, NOW);
+    assert!(point.recovering() && point.anchor().is_none() && !point.public_basis(root));
+    assert!(!prior.join(migration::CURRENT).exists());
+    assert_eq!(history::recovery_height(root), Some(HEIGHT));
+    assert!(matches!(
+        history::History::load(root, NOW),
+        history::History::Damaged
+    ));
+    let a = root.join("owned.gsz");
+    let b = root.join("owned.gsk51");
+    fs::write(&a, RELEASE_RECEIPT)?;
+    fs::write(&b, RELEASE_HISTORY)?;
+    let prepared = history::Prepared::import(
+        root,
+        &a,
+        &b,
+        history::hashes(RELEASE_RECEIPT, RELEASE_HISTORY),
+        NOW,
+    )?;
+    assert!(prepared.permits_replacement() && prepared.repairs_boundary());
+    prepared.commit(root)?;
+    point.finish_recovery(root, NOW)?;
+    assert_eq!(point.anchor().unwrap().point().tip().height, HEIGHT + 1);
+    assert!(!point.public_basis(root));
+    drop(point);
+    let restarted = GpuPoint::open(root, Net::Main, NOW);
+    assert_eq!(restarted.anchor().unwrap().point().tip().height, HEIGHT + 1);
+    assert_eq!(fs::read(prior.join("point-a.gspoint"))?, RETIRED);
+    assert!(!restarted.public_basis(root));
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires GSZKR_046_KIT with old and new public 4149902 proofs"]
+fn required_continuation_rejects_downgrade_and_repairs_the_same_boundary() -> io::Result<()> {
+    let kit = std::path::PathBuf::from(
+        std::env::var_os("GSZKR_046_KIT")
+            .ok_or_else(|| io::Error::other("missing GSZKR_046_KIT"))?,
+    );
+    let old = kit.join("negative/4149902/GrinSight-Mainnet-4149902");
+    let new = kit.join("points/4149902/GrinSight-Mainnet-4149902");
+    let base = kit.join("points/4149868/GrinSight-Mainnet-4149868");
+    let profile = tempfile::tempdir()?;
+    let root = profile.path();
+    let dir = retained_profile(root, false, true)?;
+    let old_m3 = fs::read(old.with_extension("gsz"))?;
+    let old_m51 = fs::read(old.with_extension("gsk51"))?;
+    let pointer = old_history(root, &old_m3, &old_m51)?;
+    assert!(GpuPoint::open(root, Net::Main, NOW).pair().is_some());
+    assert!(matches!(
+        history::History::load(root, NOW),
+        history::History::Damaged
+    ));
+    assert_eq!(history::recovery_height(root), Some(4_149_902));
+    let prepare = |files: &Path| {
+        let a = files.with_extension("gsz");
+        let b = files.with_extension("gsk51");
+        history::Prepared::import(
+            root,
+            &a,
+            &b,
+            history::hashes(&fs::read(&a)?, &fs::read(&b)?),
+            NOW,
+        )
+    };
+    assert!(prepare(&old).is_err());
+    let downgrade = prepare(&base)?;
+    assert!(!downgrade.permits_replacement());
+    assert!(downgrade.commit(root).is_err());
+    assert_eq!(fs::read(dir.join("m51-current"))?, pointer);
+    let same = prepare(&new)?;
+    assert!(same.permits_replacement() && same.repairs_boundary());
+    same.commit(root)?;
+    assert_eq!(
+        history::History::load(root, NOW)
+            .pair()
+            .unwrap()
+            .header()
+            .height,
+        4_149_902
+    );
+    let point = GpuPoint::open(root, Net::Main, NOW);
+    assert!(!point.public_basis(root));
+    assert_eq!(point.anchor().unwrap().point().tip().height, HEIGHT + 1);
+    Ok(())
+}
 
 #[test]
 fn user_choice_survives_one_shot_import_and_restart() -> io::Result<()> {
