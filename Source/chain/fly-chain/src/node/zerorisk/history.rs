@@ -80,7 +80,7 @@ fn selected_bytes(dir: &Path) -> io::Result<Vec<u8>> {
     let (name, digest) = selected_bank(&marker).ok_or_else(invalid)?;
     // An unselected generation may predate the user's policy or cover a
     // shorter prefix. Only an exact mirror of the selected bank is usable.
-    for slot in [name, BANKS[usize::from(name == BANKS[0])]] {
+    for slot in std::iter::once(name).chain(BANKS.into_iter().filter(|bank| *bank != name)) {
         if let Ok(bytes) = read(&dir.join(slot), LIMIT) {
             if Sha256::digest(&bytes)[..] == digest[..] {
                 return Ok(bytes);
@@ -146,20 +146,22 @@ pub(in crate::node) fn public_origin(root: &Path) -> io::Result<bool> {
     Store::check_directory(&dir.join(BUNDLED))?;
     let marker = selection(&dir)?.ok_or_else(invalid)?;
     let (_, digest) = selected_bank(&marker).ok_or_else(invalid)?;
-    Ok(digest == &release_seal())
+    Ok(release_seal().as_ref() == Some(digest))
 }
 
-fn legacy_seal(a: &[u8], b: &[u8]) -> [u8; 32] {
-    Sha256::new()
-        .chain_update((a.len() as u32).to_be_bytes())
-        .chain_update(a)
-        .chain_update(b)
-        .finalize()
-        .into()
+fn legacy_seal(a: &[u8], b: &[u8]) -> Option<[u8; 32]> {
+    Some(
+        Sha256::new()
+            .chain_update(u32::try_from(a.len()).ok()?.to_be_bytes())
+            .chain_update(a)
+            .chain_update(b)
+            .finalize()
+            .into(),
+    )
 }
 
-fn release_seal() -> [u8; 32] {
-    static SEAL: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
+fn release_seal() -> Option<[u8; 32]> {
+    static SEAL: std::sync::OnceLock<Option<[u8; 32]>> = std::sync::OnceLock::new();
     *SEAL.get_or_init(|| legacy_seal(super::RELEASE_RECEIPT, super::RELEASE_HISTORY))
 }
 
@@ -184,7 +186,11 @@ fn restore_or_reissue(dir: &Path, now: u64) -> io::Result<VerifiedPair> {
     {
         let pair = embedded(now)?;
         let kernels = pair.export_bytes().1;
-        if bank.history.get(12..12 + kernels.len()) != Some(kernels)
+        if bank
+            .history
+            .get(12..)
+            .and_then(|raw| raw.get(..kernels.len()))
+            != Some(kernels)
             || kernel_state(bank.history).is_none()
             || kernel_state(bank.history) != kernel_state(super::RELEASE_HISTORY)
         {
@@ -368,7 +374,7 @@ impl Prepared {
                     || self
                         .pair
                         .export_history()
-                        .is_some_and(|(a, b)| digest == &legacy_seal(a, b))
+                        .is_some_and(|(a, b)| legacy_seal(a, b).as_ref() == Some(digest))
             })
     }
 
@@ -440,8 +446,13 @@ impl Prepared {
             // is durable. A crash must leave a copy matching the old seal.
             if !read(&self.dir.join(name), LIMIT)
                 .is_ok_and(|b| Sha256::digest(&b)[..] == digest[..])
-                && read(&self.dir.join(BANKS[slot as usize]), LIMIT)
-                    .is_ok_and(|b| Sha256::digest(&b)[..] == digest[..])
+                && read(
+                    &self
+                        .dir
+                        .join(BANKS.get(usize::from(slot)).ok_or_else(invalid)?),
+                    LIMIT,
+                )
+                .is_ok_and(|b| Sha256::digest(&b)[..] == digest[..])
             {
                 slot ^= 1;
             }

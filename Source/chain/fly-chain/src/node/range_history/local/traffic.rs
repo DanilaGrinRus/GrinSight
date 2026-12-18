@@ -84,11 +84,20 @@ impl Traffic {
         }
     }
     pub(in crate::node) fn report(&self) -> Value {
-        let mut obj = json!({"target_changes":self.changes,"peers":self.peers.len()});
+        let mut obj = serde_json::Map::new();
+        obj.insert("target_changes".into(), json!(self.changes));
+        obj.insert("peers".into(), json!(self.peers.len()));
         for (name, c) in &self.by_kind {
-            obj[*name] = json!({"sent":c.sent,"unique_requests":c.requested.len(),"retries":c.sent.saturating_sub(c.requested.len() as u64),
- "replies":c.received,"distinct":c.seen.len(),"payload_bytes":c.bytes,"peers":c.peers});
+            obj.insert(
+                (*name).into(),
+                json!({
+                    "sent":c.sent, "unique_requests":c.requested.len(),
+                    "retries":c.sent.saturating_sub(c.requested.len() as u64),
+                    "replies":c.received, "distinct":c.seen.len(),
+                    "payload_bytes":c.bytes, "peers":c.peers
+                }),
+            );
         }
-        obj
+        Value::Object(obj)
     }
 }

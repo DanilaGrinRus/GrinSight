@@ -260,7 +260,9 @@ pub(super) struct Candidate {
 impl Candidate {
     pub(super) fn payload_len(&self) -> usize {
         // Each component is at most 3 MiB.
-        self.m3.len() + self.m5.len() + self.m51.len() + self.m6.len()
+        [self.m3.len(), self.m5.len(), self.m51.len(), self.m6.len()]
+            .into_iter()
+            .fold(0, usize::saturating_add)
     }
 }
 

@@ -231,10 +231,14 @@ impl Run {
             if let Some(control) = self.control.as_mut() {
                 control.commit(result, self.result.as_ref().ok_or("m6_control_target")?)?;
             } else {
-                result["elapsed_ms"] = json!(self.started.elapsed().as_millis());
-                result["reused_segments"] = json!(self.reused);
+                let fields = result.as_object_mut().ok_or("m6_report")?;
+                fields.insert(
+                    "elapsed_ms".into(),
+                    json!(self.started.elapsed().as_millis()),
+                );
+                fields.insert("reused_segments".into(), json!(self.reused));
                 if let Some(g) = self.gap.as_ref() {
-                    result["boundary"] = g.report();
+                    fields.insert("boundary".into(), g.report());
                 }
                 self.suffix = None;
                 self.result = Some(result);
@@ -429,12 +433,15 @@ impl Ranges {
             .result
             .clone()
             .unwrap_or_else(|| json!({"r":p.tip.height,"a":f.base(),"reused_segments":run.reused}));
+        let Some(fields) = report.as_object_mut() else {
+            return json!({"stage":"refused","reason":"m6_report"});
+        };
         if run.result.is_none() {
             if let Some(g) = &run.gap {
-                report["boundary"] = g.report();
+                fields.insert("boundary".into(), g.report());
             }
         }
-        report["stage"] = json!(if run.error.is_some() {
+        let stage = if run.error.is_some() {
             "refused"
         } else if self.local.writing.is_some() {
             "storing"
@@ -446,16 +453,18 @@ impl Ranges {
             "boundary"
         } else {
             "segments"
-        });
-        report["reason"] = json!(run.error);
-        report["policy"] = json!("optional");
-        report["m6_ms"] = json!(p.verify_ms);
-        report["generation"] = json!(run.generation);
-        report["remaining"] = json!(run.todo.len());
-        report["control"] = run
+        };
+        fields.insert("stage".into(), json!(stage));
+        fields.insert("reason".into(), json!(run.error));
+        fields.insert("policy".into(), json!("optional"));
+        fields.insert("m6_ms".into(), json!(p.verify_ms));
+        fields.insert("generation".into(), json!(run.generation));
+        fields.insert("remaining".into(), json!(run.todo.len()));
+        let control = run
             .control
             .as_ref()
             .map_or(Value::Null, control::Control::report);
+        fields.insert("control".into(), control);
         report
     }
 }

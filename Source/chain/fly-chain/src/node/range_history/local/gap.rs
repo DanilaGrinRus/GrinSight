@@ -156,7 +156,7 @@ impl Gap {
                     from,
                     hash,
                     height,
-                    deadline: now + Duration::from_secs(10),
+                    deadline: crate::node::later(now, Duration::from_secs(10)),
                 });
                 return Ok(Some((from, hash)));
             }

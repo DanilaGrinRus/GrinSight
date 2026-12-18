@@ -39,7 +39,8 @@ pub(super) fn endpoint(raw: &[u8]) -> Option<&[u8; 112]> {
 }
 
 pub(super) fn height(end: &[u8; 112]) -> u64 {
-    u64::from_be_bytes(end[..8].try_into().expect("fixed endpoint"))
+    let [a, b, c, d, e, f, g, h, ..] = *end;
+    u64::from_be_bytes([a, b, c, d, e, f, g, h])
 }
 
 fn context(raw: &[u8]) -> Option<&[u8]> {

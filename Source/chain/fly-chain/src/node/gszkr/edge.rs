@@ -83,7 +83,7 @@ impl Session {
         let worker = std::thread::Builder::new()
             .name("m6-boundary".into())
             .spawn(move || {
-                let end = Instant::now() + Duration::from_secs(12);
+                let end = crate::node::later(Instant::now(), Duration::from_secs(12));
                 let allowed = || !off.load(Ordering::Acquire) && !cancel.load(Ordering::Acquire);
                 if !allowed() {
                     return Err(io::ErrorKind::Interrupted.into());

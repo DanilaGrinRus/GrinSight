@@ -331,11 +331,12 @@ impl Node {
                 }
                 let m5 = pair.export_bytes().1;
                 let [d5, d6] = hashes(m5, candidate.raw());
-                response["bundle_imported"] = json!(true);
-                response["m5_bytes"] = json!(m5.len());
-                response["range_bytes"] = json!(candidate.raw().len());
-                response["m5_sha256"] = json!(d5);
-                response["m6_sha256"] = json!(d6);
+                let fields = response.as_object_mut().ok_or("invalid import report")?;
+                fields.insert("bundle_imported".into(), json!(true));
+                fields.insert("m5_bytes".into(), json!(m5.len()));
+                fields.insert("range_bytes".into(), json!(candidate.raw().len()));
+                fields.insert("m5_sha256".into(), json!(d5));
+                fields.insert("m6_sha256".into(), json!(d6));
             }
             self.invalidate_published_basis();
             let checked = match staged.commit(&self.profile_root) {

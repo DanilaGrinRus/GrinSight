@@ -68,7 +68,8 @@ impl<'a> Bank<'a> {
             if width > MAX_HEADER_LEN {
                 return Err(invalid());
             }
-            raw = buf.get(12 + width + 4 * 32..).ok_or_else(invalid)?;
+            let offset = width.checked_add(12 + 4 * 32).ok_or_else(invalid)?;
+            raw = buf.get(offset..).ok_or_else(invalid)?;
         }
         let n = length(&mut raw)?;
         let (m, k) = if manual {
@@ -76,16 +77,20 @@ impl<'a> Bank<'a> {
         } else {
             (raw.len().checked_sub(n).ok_or_else(invalid)?, 0)
         };
-        if !(1..=M3).contains(&n) || !(1..=M51).contains(&m) || k > M6 || raw.len() != n + m + k {
+        if !(1..=M3).contains(&n) || !(1..=M51).contains(&m) || k > M6 {
             return Err(invalid());
         }
-        let (headers, rest) = raw.split_at(n);
-        let (history, range) = rest.split_at(m);
+        let (headers, rest) = raw.split_at_checked(n).ok_or_else(invalid)?;
+        let (history, range) = rest.split_at_checked(m).ok_or_else(invalid)?;
+        if range.len() != k {
+            return Err(invalid());
+        }
+        let offset = buf.len().checked_sub(raw.len()).ok_or_else(invalid)?;
         Ok(Self {
             headers,
             history,
             range: (!range.is_empty()).then_some(range),
-            prefix: manual.then_some(&buf[..buf.len() - raw.len()]),
+            prefix: manual.then_some(buf.get(..offset).ok_or_else(invalid)?),
         })
     }
 

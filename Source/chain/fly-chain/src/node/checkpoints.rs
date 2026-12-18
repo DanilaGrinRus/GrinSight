@@ -281,22 +281,21 @@ impl Node {
             "m3_only": companion.is_none(), "height": height, "hash": hash,
             "bytes": bytes.len(), "kernel_bytes": companion.map(|(_, k)| k.len()),
         });
+        let fields = result.as_object_mut().ok_or("invalid checkpoint report")?;
         if let Some((_, proof)) = m5 {
             use sha2::{Digest, Sha256};
-            result["m5_exported"] = json!(true);
-            result["m5_bytes"] = json!(proof.len());
-            result["m5_sha256"] = json!(format!("{:x}", Sha256::digest(proof)));
+            fields.insert("m5_exported".into(), json!(true));
+            fields.insert("m5_bytes".into(), json!(proof.len()));
+            fields.insert("m5_sha256".into(), json!(format!("{:x}", Sha256::digest(proof))));
         }
         if let Some((_, proof)) = range {
-            result["range_exported"] = json!(true);
             use sha2::{Digest, Sha256};
-            let fields = result.as_object_mut().ok_or("invalid checkpoint report")?;
+            fields.insert("range_exported".into(), json!(true));
             fields.insert("range_bytes".into(), json!(proof.len()));
             fields.insert("range_sha256".into(), json!(format!("{:x}", Sha256::digest(proof))));
         }
         if let Some((_, kernels)) = companion.filter(|_| m51) {
             let [a,b] = super::zerorisk::history::hashes(&bytes, kernels);
-            let fields = result.as_object_mut().ok_or("invalid checkpoint report")?;
             fields.insert("m3_sha256".into(), json!(a));
             fields.insert("m51_sha256".into(), json!(b));
         }

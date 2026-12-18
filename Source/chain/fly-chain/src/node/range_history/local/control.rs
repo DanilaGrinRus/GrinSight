@@ -87,10 +87,11 @@ impl Control {
                     {
                         return Err("control_roots");
                     }
-                    result["output_set"] = json!(extend::output_set(state)?);
-                    result["live_a"] = json!(state.unspent.len());
-                    result["mmr_size"] = json!(h.output_mmr_size);
-                    result["a"] = json!(h.height);
+                    let fields = result.as_object_mut().ok_or("control_report")?;
+                    fields.insert("output_set".into(), json!(extend::output_set(state)?));
+                    fields.insert("live_a".into(), json!(state.unspent.len()));
+                    fields.insert("mmr_size".into(), json!(h.output_mmr_size));
+                    fields.insert("a".into(), json!(h.height));
                     for (key, hash) in [
                         ("a_hash", h.hash()),
                         ("output_root", h.output_root),
@@ -98,11 +99,12 @@ impl Control {
                         ("bitmap_root", state.bitmap.root()),
                         ("range_proof_root", state.rangeproofs.root()),
                     ] {
-                        result[key] = json!(hash
+                        let hex = hash
                             .as_bytes()
                             .iter()
                             .map(|b| format!("{b:02x}"))
-                            .collect::<String>());
+                            .collect::<String>();
+                        fields.insert(key.into(), json!(hex));
                     }
                 }
                 Ok(result)
@@ -111,22 +113,21 @@ impl Control {
             .map_err(|_| "control_worker")
     }
     pub(super) fn commit(&mut self, mut v: Value, accelerated: &Value) -> Result<(), &'static str> {
+        let fields = v.as_object_mut().ok_or("control_report")?;
+        let number = |name: &str| fields.get(name).and_then(Value::as_u64);
         self.remaining = self
             .remaining
             .checked_sub(
-                v["pieces"]
-                    .as_u64()
+                number("pieces")
                     .and_then(|n| usize::try_from(n).ok())
                     .ok_or("control_count")?,
             )
             .ok_or("control_extra")?;
         self.verified = self
             .verified
-            .checked_add(v["count"].as_u64().ok_or("control_count")?)
+            .checked_add(number("count").ok_or("control_count")?)
             .ok_or("control_extra")?;
-        self.ms = self
-            .ms
-            .saturating_add(v["ms"].as_u64().ok_or("control_time")?);
+        self.ms = self.ms.saturating_add(number("ms").ok_or("control_time")?);
         if self.remaining == 0 {
             for key in [
                 "a",
@@ -139,18 +140,22 @@ impl Control {
                 "bitmap_root",
                 "range_proof_root",
             ] {
-                if v[key].is_null() || v[key] != accelerated[key] {
+                let actual = fields.get(key).ok_or("control_mismatch")?;
+                if actual.is_null() || Some(actual) != accelerated.get(key) {
                     return Err("control_mismatch");
                 }
             }
-            if Some(self.verified) != v["live_a"].as_u64() {
+            if Some(self.verified) != number("live_a") {
                 return Err("control_gap");
             }
-            v["stage"] = json!("verified");
-            v["pieces"] = json!(self.expected);
-            v["count"] = json!(self.verified);
-            v["ms"] = json!(self.ms);
-            v["elapsed_ms"] = json!(self.started.elapsed().as_millis());
+            fields.insert("stage".into(), json!("verified"));
+            fields.insert("pieces".into(), json!(self.expected));
+            fields.insert("count".into(), json!(self.verified));
+            fields.insert("ms".into(), json!(self.ms));
+            fields.insert(
+                "elapsed_ms".into(),
+                json!(self.started.elapsed().as_millis()),
+            );
             self.report = Some(v);
         }
         Ok(())

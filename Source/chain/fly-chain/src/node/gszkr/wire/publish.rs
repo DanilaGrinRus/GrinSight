@@ -46,7 +46,10 @@ impl<'a> Snapshot<'a> {
         m51.length(grin_kernel_verify::history::LIMIT)?;
         m6.length(grin_rangeproof_verify::MAX_POINT_BYTES)?;
         // Each component is at most 3 MiB. Include both reply header formats.
-        let whole = m3.len() + m5.len() + history.len() + range.len() + 2 * (43 + 79);
+        let whole = [m3.len(), m5.len(), history.len(), range.len()]
+            .into_iter()
+            .try_fold(2 * (43 + 79), usize::checked_add)
+            .ok_or_else(|| invalid("GSZKR reply size"))?;
         Ok(Self {
             v2,
             v1,
@@ -68,14 +71,14 @@ impl<'a> Snapshot<'a> {
         match kind {
             CATALOG => {
                 let catalog = offer.catalog();
-                stream.allow_complete(catalog.len() + self.whole)?;
+                stream.allow_complete(catalog.len().saturating_add(self.whole))?;
                 return stream.reply(&catalog, &[]).map(|()| kind);
             }
             HELLO if version == Version::V2 => {
                 reply.extend(instance()?);
                 reply.extend(self.v1.map_or(0, |v| v.height).to_be_bytes());
                 reply.extend(offer.catalog());
-                stream.allow_complete(reply.len() + self.whole)?;
+                stream.allow_complete(reply.len().saturating_add(self.whole))?;
                 return stream.reply(&reply, &[]).map(|()| kind);
             }
             M3 | M5 | M6 | M51 => {}
@@ -119,7 +122,7 @@ pub(in crate::node::gszkr) fn serve_scoped(
     let mut outstanding = Vec::with_capacity(4);
     while !stop.load(Ordering::Acquire) && lan.is_none_or(|l| l.alive()) {
         if outstanding.is_empty() || advertised.is_none_or(|t: Instant| t.elapsed() >= ROUND) {
-            traffic.allow_reply(snapshot.whole + 224)?;
+            traffic.allow_reply(snapshot.whole.saturating_add(224))?;
         }
         match listener.accept() {
             Ok((socket, peer)) => {

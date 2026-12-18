@@ -65,7 +65,7 @@ fn matches_bitmap(point: &RangeProofPoint, bitmap: &Bitmap) -> bool {
 
 impl Candidate {
     pub(super) fn raw(&self) -> &[u8] {
-        &self.bytes[storage::PREFIX..]
+        self.bytes.get(storage::PREFIX..).unwrap_or_default()
     }
 
     pub(super) fn remote(header: &BlockHeader, raw: &[u8]) -> Result<Self, &'static str> {
