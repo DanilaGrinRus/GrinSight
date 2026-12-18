@@ -868,6 +868,31 @@ pub const HISTORY_OTHER_POINT: &str = "history: not proved for this point";
 /// The program's proof did not pass.
 pub const HISTORY_REFUSED: &str = "history: the proof did not pass";
 
+#[derive(Default)]
+struct StartMode {
+    automatic: bool,
+    ordinary: bool,
+}
+
+enum Restart {
+    Challenge(SocketAddr),
+    EarlierHeaders,
+}
+
+impl Node {
+    fn restart_candidates(&mut self) -> Vec<Candidate> {
+        self.candidates.retain_mut(|c| {
+            if c.onion.is_some() {
+                c.dialing_since = None;
+                c.state = Try::Idle;
+                return true;
+            }
+            c.dropped
+        });
+        std::mem::take(&mut self.candidates)
+    }
+}
+
 /// Run the node until `stop` is set. Blocks; meant for a thread of its own.
 /// The network must already be the process's global chain type: the
 /// network code runs on threads of its own and reads it from there.
@@ -882,20 +907,24 @@ pub fn run(
     inbox: Receiver<Event>,
 ) {
     let configured = settings.peers.clone();
+    let mut mode = StartMode { automatic: configured.is_empty(), ordinary: false };
     // Owner-configured onion peers can supply data, never votes.
     let mut retired = onion_peers::initial(&configured, settings.net, settings.route.is_tor());
     while !stop.load(Ordering::Relaxed) {
-        let Some((peer, exclusions)) = run_generation(
+        let Some((reason, exclusions, tor_off)) = run_generation(
             settings.clone(), view.clone(), stop.clone(), events.clone(), &inbox,
-            retired, configured.is_empty(),
+            retired, &mode,
             #[cfg(test)]
             None,
         ) else {
             return;
         };
-        // Prefer the challenger but preserve names. A transient DNS outage
-        // during the switch must not pin every later attempt to one IP.
-        settings.peers = challenge_peers(settings.net, &configured, peer);
+        match reason {
+            // Prefer the challenger but preserve names across DNS outages.
+            Restart::Challenge(peer) => settings.peers = challenge_peers(settings.net, &configured, peer),
+            Restart::EarlierHeaders => mode.ordinary = true,
+        }
+        settings.tor_off = tor_off;
         retired = exclusions;
     }
 }
@@ -949,9 +978,10 @@ fn run_generation(
     events: SyncSender<Event>,
     inbox: &Receiver<Event>,
     retired: Vec<Candidate>,
-    automatic: bool,
+    mode: &StartMode,
     #[cfg(test)] inspect: Option<&mut dyn FnMut(&mut Node)>,
-) -> Option<(SocketAddr, Vec<Candidate>)> {
+) -> Option<(Restart, Vec<Candidate>, bool)> {
+    let automatic = mode.automatic;
     let phase_start = Instant::now();
     let net = settings.net;
     let directory = settings.data_dir.clone();
@@ -1064,7 +1094,13 @@ fn run_generation(
         None
     };
     let cache = settings.data_dir.clone();
-    let header_dir = match gpu_archive::startup(&mut settings, &gpu_point) {
+    let built_in = settings.point.built_in();
+    let selection = if mode.ordinary && built_in {
+        Ok(directory.clone())
+    } else {
+        gpu_archive::startup(&mut settings, &gpu_point)
+    };
+    let header_dir = match selection {
         Ok(dir) => dir,
         Err(error) => {
             *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
@@ -1288,6 +1324,9 @@ fn run_generation(
     let mut last_service = Instant::now();
     let mut rotation_retry: Option<(Instant, Duration)> = None;
     let mut challenge_retry: Option<(Instant, Duration)> = None;
+    let mut maturity_retry = gpu_archive::MaturityRetry::default();
+    let release_seed = built_in && !mode.ordinary && node.point == crate::PointKind::ZeroRisk
+        && node.chain.start().height() == zerorisk::HEIGHT && node.gpu_point.release_basis(&directory);
     while !stop.load(Ordering::Relaxed) {
         let wait = if challenge_retry.is_some() {
             TICK
@@ -1365,17 +1404,7 @@ fn run_generation(
                     link.peer.stop("checking a competing branch");
                 }
                 return match challenge {
-                    Ok(()) => {
-                        node.candidates.retain_mut(|c| {
-                            if c.onion.is_some() {
-                                c.dialing_since = None;
-                                c.state = Try::Idle;
-                                return true;
-                            }
-                            c.dropped
-                        });
-                        Some((from, std::mem::take(&mut node.candidates)))
-                    },
+                    Ok(()) => Some((Restart::Challenge(from), node.restart_candidates(), node.tor_off.load(Ordering::Relaxed))),
                     Err(e) => {
                         view.lock().unwrap_or_else(|p| p.into_inner()).failed =
                             Some(format!("could not start branch verification: {e}"));
@@ -1386,6 +1415,16 @@ fn run_generation(
         }
         last_round = Instant::now();
         node.keep_house(last_round);
+        if release_seed && maturity_retry.needed(&node, last_round) {
+            // Start over with the original release record. Keep ZeroRisk
+            // mandatory and its selected header generation untouched.
+            node.invalidate_published_basis();
+            drop(node.sender.take());
+            for link in &node.links {
+                link.peer.stop("collecting earlier maturity headers");
+            }
+            return Some((Restart::EarlierHeaders, node.restart_candidates(), node.tor_off.load(Ordering::Relaxed)));
+        }
         if let Some(store) = autonomous.as_mut().filter(|_| !node.chain.switch_pending()
             && node.gpu_point.ready_for(&node.chain)
             && matches!(node.cached_archive, CachedArchive::Checked | CachedArchive::OtherBranch)

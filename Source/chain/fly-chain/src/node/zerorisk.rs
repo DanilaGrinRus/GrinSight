@@ -247,6 +247,11 @@ impl GpuPoint {
             && selected.hash_at(HEIGHT).is_some_and(|hash| hash != pair::RELEASE_HASH)
     }
 
+    pub(super) fn release_basis(&self, dir: &Path) -> bool {
+        self.anchor().is_some_and(|a| pair::release(a.base_point()))
+            && self.public_basis(dir)
+    }
+
     /// Explicit local imports never become publishable by coincidence.
     pub(super) fn public_basis(&self, dir: &Path) -> bool {
         !self.recovering() && self.pair().is_some()

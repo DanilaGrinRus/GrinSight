@@ -115,7 +115,7 @@ fn inspect(root: &Path, record: &[u8], mut examine: impl FnMut(&mut node::Node))
         events,
         &inbox,
         Vec::new(),
-        false,
+        &node::StartMode::default(),
         Some(&mut |node| {
             ran = true;
             examine(node);
