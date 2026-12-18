@@ -1739,6 +1739,70 @@ fn invitation_requires_an_inner_deadline_and_recipient_and_never_becomes_a_payme
 }
 
 #[test]
+fn cold_chat_subscribes_on_open_and_contact_add_without_polling() -> TestResult {
+    let relay = Relay::start()?;
+    let (me, first, second) = (Keys::generate(), Keys::generate(), Keys::generate());
+    let dir = Temp::new("chat-subscribe")?;
+    let first = first.public_key().to_bytes();
+    let mut pipe = behind_pipe(&me, vec![first], &dir, &relay)?;
+    for count in [1, 2] {
+        if count == 2 {
+            pipe.set_contacts(&[first, second.public_key().to_bytes()]).checked()?;
+        }
+        let start = std::time::Instant::now();
+        while relay.state.subs.lock().checked()?.len() < count {
+            assert!(start.elapsed() < Duration::from_secs(3), "waiting for an unrelated wallet call");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    assert_eq!(relay.state.connections.load(Ordering::SeqCst), 2);
+    Ok(())
+}
+
+#[test]
+fn cold_chat_reaches_the_recipient_on_a_later_relay() -> TestResult {
+    let first = Relay::start()?;
+    let common = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("cold-a")?, Temp::new("cold-b")?);
+    let delayed = format!("delayed:{}", common.url);
+    let urls = [first.url.as_str(), delayed.as_str()];
+    let mut a = mailbox_at(&alice, &[&bob], &urls, Duration::from_secs(3), &da, timing())?;
+    let mut b = mailbox(&bob, &[&alice], &common.url, &db, timing())?;
+    let chat = a.seal(&bob.public_key().to_bytes(), "GSTEXT1\nafter restart").checked()?;
+    assert_eq!(a.publish_chat(&chat), Published::Accepted);
+    assert_eq!(first.stored()?.len(), 1);
+    assert_eq!(common.stored()?.len(), 1, "the only common relay was still connecting");
+    assert_eq!(first.stored()?.first().checked()?.id, common.stored()?.first().checked()?.id);
+    let got = wait_incoming(&mut b);
+    assert_eq!(got.text, "GSTEXT1\nafter restart");
+    b.done(&got.id);
+    assert!(b.next_incoming().is_none());
+    // The newly opened subscription also has to survive the send.
+    let reply = b.seal(&alice.public_key().to_bytes(), "GSTEXT1\nreply").checked()?;
+    assert_eq!(b.publish_chat(&reply), Published::Accepted);
+    assert_eq!(wait_incoming(&mut a).id, reply.event_id);
+    assert_eq!(common.state.connections.load(Ordering::SeqCst), 2);
+    Ok(())
+}
+
+#[test]
+fn cold_chat_can_use_a_late_relay_while_the_first_is_silent() -> TestResult {
+    let first = Relay::start()?;
+    first.set(DOWN);
+    let common = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let dir = Temp::new("cold-silent")?;
+    let delayed = format!("delayed:{}", common.url);
+    let urls = [first.url.as_str(), delayed.as_str()];
+    let mut a = mailbox_at(&alice, &[&bob], &urls, Duration::from_secs(3), &dir, timing())?;
+    let chat = a.seal(&bob.public_key().to_bytes(), "GSTEXT1\nhello").checked()?;
+    assert_eq!(a.publish_chat(&chat), Published::Accepted);
+    assert_eq!(common.stored()?.len(), 1);
+    Ok(())
+}
+
+#[test]
 fn quick_primary_failure_waits_for_a_connecting_alternate() -> TestResult {
     let primary = Relay::start()?;
     primary.set(REFUSING);
