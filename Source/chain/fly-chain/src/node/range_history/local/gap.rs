@@ -13,6 +13,46 @@ struct Query {
     deadline: Instant,
 }
 
+// One historical body at a time. A disconnect frees the slot immediately
+// without blaming an otherwise good source for a local retirement.
+#[derive(Default)]
+pub(super) struct Requests {
+    query: Option<Query>,
+    failed: Vec<SocketAddr>,
+    interrupted: usize,
+}
+
+impl Requests {
+    fn exhausted(&self) -> bool {
+        self.failed.len().saturating_add(self.interrupted) >= 6
+    }
+
+    fn select(&mut self, now: Instant, peers: &[SocketAddr]) -> Option<SocketAddr> {
+        if let Some(q) = &self.query {
+            if now < q.deadline {
+                return None;
+            }
+            self.failed.push(q.from);
+            self.query = None;
+        }
+        if self.exhausted() {
+            return None;
+        }
+        peers.iter().copied().find(|p| !self.failed.contains(p))
+    }
+
+    pub(super) fn awaiting(&self, addr: SocketAddr) -> bool {
+        self.query.as_ref().is_some_and(|q| q.from == addr)
+    }
+
+    pub(super) fn forget(&mut self, addr: SocketAddr) {
+        if self.awaiting(addr) {
+            self.query = None;
+            self.interrupted = self.interrupted.saturating_add(1);
+        }
+    }
+}
+
 pub(super) struct Gap {
     coords: [u64; 5],
     started: Instant,
@@ -20,8 +60,7 @@ pub(super) struct Gap {
     transfer: Option<gszkr::edge::Fetch>,
     ordinal: usize,
     blocks: Option<ArchiveBlocks>,
-    query: Option<Query>,
-    failed: Vec<SocketAddr>,
+    pub(super) requests: Requests,
     attempts: u32,
     block_bytes: u64,
     wire_bytes: u64,
@@ -56,8 +95,7 @@ impl Gap {
             transfer: None,
             ordinal: 0,
             blocks: None,
-            query: None,
-            failed: Vec::new(),
+            requests: Requests::default(),
             attempts: 0,
             block_bytes: 0,
             wire_bytes: 0,
@@ -84,7 +122,8 @@ impl Gap {
         json!({"coords":self.coords,"source":self.source,"attempts":self.attempts,
             "block_bytes":self.block_bytes,"block_requests":self.attempts,
             "response_bytes":self.wire_bytes,"request_bytes":self.wire_requests,
-            "wire_attempts":self.ordinal,"retries":self.failed.len(),
+            "wire_attempts":self.ordinal,"retries":self.requests.failed.len(),
+            "interrupted":self.requests.interrupted,
             "outputs":self.links.as_ref().map_or(0,|p|p.0.len()), "proofs":self.links.as_ref().map_or(0,|p|p.1.len()),
             "elapsed_ms":self.started.elapsed().as_millis()})
     }
@@ -132,15 +171,12 @@ impl Gap {
         now: Instant,
         peers: &[SocketAddr],
     ) -> Result<Option<(SocketAddr, Hash)>, &'static str> {
-        if self.started.elapsed() > Duration::from_secs(180) || self.failed.len() >= 6 {
+        let source = self.requests.select(now, peers);
+        if self.started.elapsed() > Duration::from_secs(180) || self.requests.exhausted() {
             return Err("m6_boundary_unavailable");
         }
-        if let Some(q) = &self.query {
-            if now < q.deadline {
-                return Ok(None);
-            }
-            self.failed.push(q.from);
-            self.query = None;
+        if self.requests.query.is_some() {
+            return Ok(None);
         }
         if self.blocks.is_none() {
             let [_, lo, so, lp, sp] = self.coords;
@@ -150,9 +186,9 @@ impl Gap {
         }
         let batch = self.blocks.as_ref().ok_or("m6_boundary_missing")?;
         if let Some((height, hash)) = batch.needed()? {
-            if let Some(&from) = peers.iter().find(|p| !self.failed.contains(p)) {
+            if let Some(from) = source {
                 self.attempts = self.attempts.saturating_add(1);
-                self.query = Some(Query {
+                self.requests.query = Some(Query {
                     from,
                     hash,
                     height,
@@ -175,13 +211,18 @@ impl Local {
             .as_ref()
             .is_some_and(|r| r.gap.is_some() && r.result.is_none() && r.error.is_none())
     }
+    fn archive_requests(&self) -> Option<&Requests> {
+        self.run.as_ref()
+            .filter(|r| r.error.is_none())
+            .and_then(|r| r.gap.as_ref())
+            .filter(|g| g.links.is_none() && g.blocks.is_some() && !g.requests.exhausted())
+            .map(|g| &g.requests)
+    }
     pub(in crate::node) fn needs_archive_blocks(&self) -> bool {
-        self.run.as_ref().is_some_and(|r| {
-            r.error.is_none()
-                && r.gap
-                    .as_ref()
-                    .is_some_and(|g| g.links.is_none() && g.blocks.is_some())
-        })
+        self.archive_requests().is_some()
+    }
+    pub(in crate::node) fn rejected_archive_peer(&self, addr: SocketAddr) -> bool {
+        self.archive_requests().is_some_and(|r| r.failed.contains(&addr))
     }
     pub(in crate::node) fn gap_plan(
         &mut self,
@@ -202,6 +243,7 @@ impl Local {
         match g.block_plan(chain, &r.r, &r.snapshot.0.header, now, peers) {
             Ok(decision) => decision,
             Err(e) => {
+                g.requests.query = None;
                 r.error = Some(e);
                 None
             }
@@ -217,6 +259,7 @@ impl Local {
             return false;
         };
         let Some(q) = g
+            .requests
             .query
             .as_ref()
             .filter(|q| q.from == addr && q.height == b.header.height)
@@ -227,9 +270,63 @@ impl Local {
             || Instant::now() > q.deadline
             || !g.blocks.as_mut().is_some_and(|batch| batch.push(b).is_ok())
         {
-            g.failed.push(addr);
+            g.requests.failed.push(addr);
         }
-        g.query = None;
+        g.requests.query = None;
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn waiting(from: SocketAddr, deadline: Instant) -> Query {
+        Query {
+            from,
+            deadline,
+            hash: Hash::from_vec(&[1; 32]),
+            height: 10,
+        }
+    }
+
+    #[test]
+    fn restart_boundary_only_releases_the_disconnected_source() {
+        let now = Instant::now();
+        let a = SocketAddr::from(([127, 0, 0, 1], 1));
+        let b = SocketAddr::from(([127, 0, 0, 1], 2));
+        let mut requests = Requests {
+            query: Some(waiting(a, crate::node::later(now, Duration::from_secs(10)))),
+            ..Default::default()
+        };
+        requests.forget(b);
+        assert!(requests.awaiting(a));
+        assert_eq!(requests.select(now, &[b]), None);
+        requests.forget(a);
+        requests.forget(a);
+        assert!(!requests.awaiting(a));
+        assert_eq!(requests.select(now, &[b]), Some(b));
+        assert_eq!(requests.interrupted, 1);
+        assert!(requests.failed.is_empty());
+    }
+
+    #[test]
+    fn restart_boundary_timeouts_and_disconnects_share_the_retry_budget() {
+        let now = Instant::now();
+        let a = SocketAddr::from(([127, 0, 0, 1], 1));
+        let b = SocketAddr::from(([127, 0, 0, 1], 2));
+        let mut requests = Requests {
+            query: Some(waiting(a, now)),
+            ..Default::default()
+        };
+        assert_eq!(requests.select(now, &[a]), None);
+        assert_eq!(requests.failed, [a]);
+        for _ in 0..5 {
+            assert_eq!(requests.select(now, &[a, b]), Some(b));
+            requests.query = Some(waiting(b, now));
+            requests.forget(b);
+        }
+        assert!(requests.exhausted());
+        assert_eq!(requests.select(now, &[b]), None);
     }
 }

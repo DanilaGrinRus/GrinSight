@@ -269,8 +269,23 @@ impl Round {
         }
     }
 
+    // Existing links each cover one distinct network until their answers
+    // arrive. They reserve capacity, but cannot supply missing networks.
+    fn job_limit(&self) -> usize {
+        let free = PARALLEL.saturating_sub(self.result.waiting);
+        if self.result.reused == 0 {
+            free
+        } else {
+            PEER_GROUPS_MIN
+                .saturating_sub(self.result.groups)
+                .saturating_sub(self.result.waiting)
+                .min(free)
+        }
+    }
+
     fn launch(&mut self, now: Instant, route: &crate::net::Route, eligible: &[SocketAddr]) {
-        if self.result.waiting > 0 || now >= self.until {
+        let limit = self.job_limit();
+        if self.jobs.len() >= limit || now >= self.until {
             return;
         }
         // A pending address may have become busy or been excluded while
@@ -281,13 +296,6 @@ impl Round {
             .checked_add(budget)
             .unwrap_or(self.until)
             .min(self.until);
-        let limit = if self.result.reused == 0 {
-            PARALLEL
-        } else {
-            PEER_GROUPS_MIN
-                .saturating_sub(self.result.groups)
-                .min(PARALLEL)
-        };
         while self.jobs.len() < limit {
             let Some(addr) = self.pending.pop() else {
                 break;
@@ -543,7 +551,7 @@ impl Node {
         let selected = !self.accept.peer_selected && self.survey_selection(target.as_ref(), now).is_some();
         if !self.peer_survey.due(target.as_ref(), now, selected) {
             if self.peer_survey.round.as_ref().is_some_and(|r| {
-                r.result.waiting == 0 && r.jobs.len() < PARALLEL && !r.pending.is_empty()
+                !r.pending.is_empty() && r.jobs.len() < r.job_limit()
             }) {
                 let eligible = self.survey_candidates(now, POOL);
                 if let Some(round) = &mut self.peer_survey.round {

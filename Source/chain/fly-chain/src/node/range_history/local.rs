@@ -482,11 +482,17 @@ impl Local {
         self.reason = Some(reason);
     }
     pub(in crate::node) fn outstanding(&self, addr: SocketAddr) -> usize {
-        self.run.as_ref().map_or(0, |r| r.schedule.out_to(addr))
+        self.run.as_ref().map_or(0, |r| {
+            let block = r.gap.as_ref().is_some_and(|g| g.requests.awaiting(addr));
+            r.schedule.out_to(addr).saturating_add(usize::from(block))
+        })
     }
     pub(in crate::node) fn forget(&mut self, addr: SocketAddr) {
         if let Some(run) = self.run.as_mut() {
-            run.schedule.forget(addr)
+            run.schedule.forget(addr);
+            if let Some(gap) = run.gap.as_mut() {
+                gap.requests.forget(addr);
+            }
         }
     }
     pub(in crate::node) fn expire(&mut self, now: Instant) -> Vec<SocketAddr> {

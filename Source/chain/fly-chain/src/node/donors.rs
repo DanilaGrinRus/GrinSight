@@ -49,6 +49,13 @@ impl Request {
 }
 
 impl Node {
+    // A timed-out or invalid boundary reply rules out that peer only for
+    // this M6 run. Its other advertised services remain usable.
+    pub(super) fn usable_donor(&self, task: Request, link: &Link) -> bool {
+        task.eligible(link)
+            && !(task == Request::HistoricalBlock && self.ranges.local.rejected_archive_peer(link.addr))
+    }
+
     pub(super) fn segment_work(&self, now: Instant) -> bool {
         self.fetch.as_ref().is_some_and(|f| !f.complete())
             || self

@@ -3,6 +3,25 @@
 
 use super::*;
 
+// Only a missing donor warrants an extra connection. A busy but suitable
+// source can serve the next sequential request on its existing link.
+fn standby_target(needs_archive: bool, mut archives: impl Iterator<Item = SocketAddr>) -> usize {
+    if needs_archive && archives.next().is_none() {
+        TARGET_PEERS.saturating_add(1).min(BULK_PEERS)
+    } else {
+        TARGET_PEERS
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn restart_boundary_only_reserves_one_slot_when_no_archive_peer_can_serve() {
+    let peer = SocketAddr::from(([127, 0, 0, 1], 1));
+    assert_eq!(standby_target(false, std::iter::empty()), TARGET_PEERS);
+    assert_eq!(standby_target(true, std::iter::empty()), TARGET_PEERS.saturating_add(1));
+    assert_eq!(standby_target(true, std::iter::once(peer)), TARGET_PEERS);
+}
+
 impl Node {
     /// The blocks applied reach the tip of the verified header chain, and
     /// no connected node claims more work than that chain has.
@@ -208,7 +227,7 @@ impl Node {
         self.leave(source, true, "an invalid block");
     }
 
-    /// Only increase the Android target for a long catch-up.
+    /// Long catch-up and segment transfers have their own connection budgets.
     pub(super) fn target_peers(&self, now: Instant) -> usize {
         let lag = self.follow.as_ref().map_or(0, |f| self.chain.tip().height.saturating_sub(f.header().height));
         if lag > crate::follow::WINDOW {
@@ -216,7 +235,10 @@ impl Node {
         } else if self.segment_work(now) || self.transfer_run.is_some() {
             BULK_PEERS
         } else {
-            TARGET_PEERS
+            let archives = self.links.iter()
+                .filter(|l| self.usable_donor(donors::Request::HistoricalBlock, l))
+                .map(|l| l.addr);
+            standby_target(self.ranges.local.needs_archive_blocks(), archives)
         }
     }
 

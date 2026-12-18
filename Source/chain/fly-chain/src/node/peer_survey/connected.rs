@@ -299,6 +299,29 @@ mod tests {
     }
 
     #[test]
+    fn restart_survey_only_fills_missing_groups_and_waits_for_the_last_reply() -> TestResult {
+        let now = Instant::now();
+        let (mut s, _, _, _) = slot(now);
+        let round = s.round.as_mut().ok_or("round")?;
+        for (waiting, limit) in [(4, 0), (3, 0), (2, 1), (1, 2)] {
+            round.result.waiting = waiting;
+            round.result.reused = waiting;
+            assert_eq!(round.job_limit(), limit);
+            assert!(waiting.saturating_add(limit) <= PARALLEL);
+        }
+        round.result.record(Answer::Match, true);
+        assert_eq!(round.job_limit(), 1);
+        round.result.record(Answer::Match, true);
+        assert_eq!(round.job_limit(), 0);
+        round.pending.clear();
+        assert_eq!(round.phase(now), "checking");
+        let owner = round.request.clone();
+        s.finish(Some(owner), Answer::Conflict);
+        assert_eq!(s.round.ok_or("round")?.phase(now), "conflict");
+        Ok(())
+    }
+
+    #[test]
     fn three_networks_stop_new_dials_but_not_pending_checks() -> TestResult {
         let now = Instant::now();
         let (mut s, addr, ticket, headers) = slot(now);

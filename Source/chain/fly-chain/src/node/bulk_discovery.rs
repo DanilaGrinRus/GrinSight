@@ -1,5 +1,5 @@
 //! Background data source discovery and bounded header recovery without DNS.
-use super::{donors::Request, Candidate, Node, Try, BLOCK_PEERS, BULK_PEERS};
+use super::{donors::Request, Candidate, Node, Try, BLOCK_PEERS, TARGET_PEERS};
 
 /// Addresses nodes advertised that are remembered for bulk data. 0.5.2: on
 /// a computer there is room for the twelve peers of the blocks and for
@@ -146,7 +146,7 @@ impl Node {
         }
         // more peers, if there are too few
         let bulk_wanted =
-            self.target_peers(now) >= BULK_PEERS && self.control_links().next().is_some();
+            self.target_peers(now) > TARGET_PEERS && self.control_links().next().is_some();
         if bulk_wanted {
             self.discover_bulk(now);
             if self.links.iter().filter(|l| self.onion(l.addr).is_none()).count() >= self.target_peers(now)
@@ -249,6 +249,7 @@ impl Node {
                 .as_ref()
                 .is_some_and(|f| f.header().height < self.chain.tip().height)
             || self.old.wanted(now)
+            || self.ranges.local.needs_archive_blocks()
             || self.transfer_run.is_some()
     }
 
@@ -262,14 +263,14 @@ impl Node {
         let spare_control = self.control_links().filter(|l| l.peer.is_connected()).count() > 1;
         self.links.iter()
             .filter(|l| (l.bulk_only || spare_control) && self.onion(l.addr).is_none()
-                && !request.eligible(l) && self.bulk_outstanding(l) == 0)
+                && !self.usable_donor(request, l) && self.bulk_outstanding(l) == 0)
             .min_by_key(|l| !l.bulk_only)
             .map(|l| l.addr)
     }
 
     fn discover_bulk(&mut self, now: Instant) {
         let request = self.bulk_request(now);
-        let usable = self.links.iter().filter(|l| request.eligible(l)).count();
+        let usable = self.links.iter().filter(|l| self.usable_donor(request, l)).count();
         if usable >= self.target_peers(now)
             || (!room(&self.candidates) && !self.candidates.iter().any(replaceable))
             || !discovery_due(&mut self.bulk_discovery_at, now, usable)
@@ -317,7 +318,7 @@ impl Node {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::node::Names;
+    use crate::node::{Names, BULK_PEERS};
 
     #[test]
     fn referrals_keep_a_slot_for_other_sources_and_never_revive_a_rejected_ip() {
@@ -338,7 +339,7 @@ mod tests {
 
     #[test]
     fn shrinking_target_keeps_a_slot_for_the_last_named_peer() {
-        for target in [crate::node::TARGET_PEERS, BULK_PEERS] {
+        for target in [TARGET_PEERS, TARGET_PEERS.saturating_add(1), BULK_PEERS] {
             for data_links in BULK_PEERS..BLOCK_PEERS {
                 assert_eq!(connection_slots(target, data_links, true), 1);
                 // A pending or connected named peer already covers this need.
