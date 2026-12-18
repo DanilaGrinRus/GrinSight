@@ -50,7 +50,7 @@ fn verify(hp: &[u8], kp: &[u8]) -> Result<String, String> {
     let peaks = point.peaks.len();
     Ok(format!("VALID Grin Mainnet M3 + M5\npeaks_checked={peaks}\nheight={}\nblock_hash={}\nkernels={n}\nkernel_mmr_size={size}\nkernel_root={}\nexcess_sum={}\nheader_image={}\nkernel_image={}",
        tip.height,hex(&headers.endpoint().header_hash()),hex(&point.kernels.root()),hex(&point.kernels.sum()),
-       hex(&grin_history_verify::IMAGE_ID),hex(&grin_kernel_verify::JOIN_IMAGE)))
+       hex(&headers.endpoint().image_id()),hex(&grin_kernel_verify::JOIN_IMAGE)))
 }
 fn run() -> Result<(), String> {
     let args: Vec<_> = env::args_os().skip(1).collect();

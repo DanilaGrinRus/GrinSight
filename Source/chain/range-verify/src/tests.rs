@@ -13,10 +13,16 @@ fn local_pins_and_real_succinct_on_a_simulated_tree() {
         "3406cc9b92ab4932bc30b5e1f6a7b474c13e320a88a1954bee3d2185b56ac90e"
     );
     assert_eq!(
+        hex(&TRANSITION_IMAGE),
+        "df6f256b475196aaf0bb4d37fd0c794a6af7979f9ea5e029a0c8eae6dfdd168f"
+    );
+    assert_eq!(
         include_bytes!("../fixtures/chain-genesis.expected")[8..8 + STATE],
         empty_state()
     );
     let point = open_point(SAMPLE).unwrap();
+    assert_eq!(point.version(), PointVersion::V1);
+    assert!(SAMPLE.ends_with(point.bitmap()));
     let out = point.outputs();
     assert_eq!(
         (out.leaves(), out.unspent(), out.output_mmr_size()),
@@ -33,6 +39,80 @@ fn local_pins_and_real_succinct_on_a_simulated_tree() {
     assert_eq!((0..out.leaves()).filter(|i| point.covers(*i)).count(), 1088);
     assert!(!point.covers(out.leaves()));
     assert!(!point.covers(u64::MAX));
+}
+
+#[test]
+fn a_v1_receipt_cannot_be_relabelled_as_a_transition() {
+    // Exhaust all mixtures of the two point, container and journal tags
+    // and the two embedded IDs. Even a coherent rewrite must fail because
+    // the real receipt still authenticates the original v1 journal.
+    for mask in 1..16 {
+        let mut bad = SAMPLE.to_vec();
+        if mask & 1 != 0 {
+            bad[..8].copy_from_slice(b"GRINRPT2");
+        }
+        if mask & 2 != 0 {
+            bad[12..20].copy_from_slice(b"GRINRC2\0");
+        }
+        if mask & 4 != 0 {
+            bad[20..28].copy_from_slice(b"GRINRT1\0");
+        }
+        if mask & 8 != 0 {
+            bad[28..60].copy_from_slice(&TRANSITION_IMAGE);
+        }
+        let error = open_point(&bad).unwrap_err();
+        match mask {
+            7 | 8 => assert!(matches!(error, VerifyError::Image)),
+            15 => assert!(matches!(error, VerifyError::Proof(_))),
+            _ => assert!(matches!(error, VerifyError::Format), "mask {mask}"),
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires the GSZKR_046_KIT public acceptance vectors"]
+fn gszkr_046_range_versions_and_state_counts() {
+    use std::{fs::File, io::Read, path::PathBuf};
+    let kit = PathBuf::from(std::env::var_os("GSZKR_046_KIT").expect("GSZKR_046_KIT"));
+    for (h, version, leaves, unspent) in [
+        (4_149_868, PointVersion::V1, 9_444_505, 354_151),
+        (4_149_869, PointVersion::V1, 9_444_506, 354_152),
+        (4_149_902, PointVersion::V2, 9_444_542, 354_184),
+        (4_149_903, PointVersion::V2, 9_444_543, 354_185),
+    ] {
+        let path = kit.join(format!("points/{h}/GrinSight-Mainnet-{h}.gsrpoint"));
+        let mut raw = Vec::new();
+        File::open(path)
+            .unwrap()
+            .take(MAX_POINT_BYTES as u64 + 1)
+            .read_to_end(&mut raw)
+            .unwrap();
+        let point = open_point(&raw).unwrap();
+        assert_eq!(point.version(), version);
+        let state = point.outputs();
+        assert_eq!((state.leaves(), state.unspent()), (leaves, unspent));
+        assert!(raw.ends_with(point.bitmap()));
+        let mut reader = Reader(&raw[8..]);
+        let bare = verify(reader.field(MAX_CONTAINER_BYTES).unwrap()).unwrap();
+        assert_eq!(bare.0, state.0);
+        for at in [
+            7,
+            18,
+            25,
+            28,
+            60,
+            60 + STATE + 8,
+            60 + STATE + 40,
+            raw.len() - 1,
+        ] {
+            let mut bad = raw.clone();
+            bad[at] ^= if at == 7 || at == 18 { 3 } else { 1 };
+            assert!(open_point(&bad).is_err(), "height {h}, byte {at}");
+        }
+        assert!(open_point(&raw[..raw.len() - 1]).is_err());
+        raw.push(0);
+        assert!(open_point(&raw).is_err());
+    }
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! Standalone verifier of a range proof receipt. No Grin code in it.
 //!
-//! A receipt container is `GRINRC1\0 | join journal (328) | receipt`; a point file is a
+//! A receipt container is `GRINRC1\0` (join) or `GRINRC2\0` (transition),
+//! followed by the 328-byte journal and its receipt. A point file is a
 //! container with the output peaks and the bitmap of unspent leaves next to it (`open_point`). A valid
 //! one says: walking the output MMR from its first leaf to leaf number
 //! `leaves`, every output marked unspent has a valid range proof, and the
@@ -14,8 +15,45 @@ use blake2::{digest::consts::U32, Blake2b, Digest};
 use risc0_zkvm::{InnerReceipt, Receipt};
 use std::fmt;
 
-/// Image ID of the join program this build accepts.
+/// Original join program for GRINRPT1.
 pub const JOIN_IMAGE: [u8; 32] = include!("image.rs");
+
+/// Recursive transition program for GRINRPT2.
+pub const TRANSITION_IMAGE: [u8; 32] = [
+    0xdf, 0x6f, 0x25, 0x6b, 0x47, 0x51, 0x96, 0xaa, 0xf0, 0xbb, 0x4d, 0x37, 0xfd, 0x0c, 0x79, 0x4a,
+    0x6a, 0xf7, 0x97, 0x9f, 0x9e, 0xa5, 0xe0, 0x29, 0xa0, 0xc8, 0xea, 0xe6, 0xdf, 0xdd, 0x16, 0x8f,
+];
+
+/// M6 file format, independent of the transport version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum PointVersion {
+    V1 = 1,
+    V2 = 2,
+}
+
+impl PointVersion {
+    fn container_tag(self) -> &'static [u8; 8] {
+        match self {
+            Self::V1 => b"GRINRC1\0",
+            Self::V2 => b"GRINRC2\0",
+        }
+    }
+
+    fn journal_tag(self) -> &'static [u8; 8] {
+        match self {
+            Self::V1 => b"GRINRR1\0",
+            Self::V2 => b"GRINRT1\0",
+        }
+    }
+
+    pub fn image_id(self) -> [u8; 32] {
+        match self {
+            Self::V1 => JOIN_IMAGE,
+            Self::V2 => TRANSITION_IMAGE,
+        }
+    }
+}
 
 const STATE: usize = 144;
 const JOURNAL: usize = 8 + 32 + 2 * STATE;
@@ -120,25 +158,35 @@ fn empty_state() -> [u8; STATE] {
     state
 }
 
-fn image_words() -> [u32; 8] {
+fn image_words(image: [u8; 32]) -> [u32; 8] {
     core::array::from_fn(|i| {
-        u32::from_le_bytes(JOIN_IMAGE[4 * i..4 * i + 4].try_into().expect("4 bytes"))
+        u32::from_le_bytes(image[4 * i..4 * i + 4].try_into().expect("4 bytes"))
     })
 }
 
-/// Verify a receipt container against the pinned join program.
+/// Verify a bare receipt. Its container tag is the outermost format here.
 pub fn verify(container: &[u8]) -> Result<VerifiedOutputs, VerifyError> {
+    let version = match container.get(..8).ok_or(VerifyError::Format)? {
+        b"GRINRC1\0" => PointVersion::V1,
+        b"GRINRC2\0" => PointVersion::V2,
+        _ => return Err(VerifyError::Format),
+    };
+    verify_for(container, version)
+}
+
+fn verify_for(container: &[u8], version: PointVersion) -> Result<VerifiedOutputs, VerifyError> {
     if container.len() <= 8 + JOURNAL
         || container.len() > MAX_CONTAINER_BYTES
-        || &container[..8] != b"GRINRC1\0"
+        || &container[..8] != version.container_tag()
     {
         return Err(VerifyError::Format);
     }
     let (journal, receipt) = container[8..].split_at(JOURNAL);
-    if &journal[..8] != b"GRINRR1\0" {
+    if &journal[..8] != version.journal_tag() {
         return Err(VerifyError::Format);
     }
-    if journal[8..40] != JOIN_IMAGE {
+    let image = version.image_id();
+    if journal[8..40] != image {
         return Err(VerifyError::Image);
     }
     if journal[40..40 + STATE] != empty_state() {
@@ -189,7 +237,7 @@ pub fn verify(container: &[u8]) -> Result<VerifiedOutputs, VerifyError> {
             ));
         }
         decoded
-            .verify(image_words())
+            .verify(image_words(image))
             .map_err(|_| VerifyError::Proof("verification failed".into()))
     })
     .map_err(|_| VerifyError::Proof("invalid receipt encoding".into()))??;
@@ -200,11 +248,22 @@ pub fn verify(container: &[u8]) -> Result<VerifiedOutputs, VerifyError> {
 /// detached from its bitmap or replaced by a partially decoded state.
 #[derive(Clone, Debug)]
 pub struct RangeProofPoint {
+    version: PointVersion,
     outputs: VerifiedOutputs,
     bitmap: Vec<u8>,
 }
 
 impl RangeProofPoint {
+    /// Version authenticated by the matching tags, program and receipt.
+    pub fn version(&self) -> PointVersion {
+        self.version
+    }
+
+    /// Exact MSB-first bitmap checked against the authenticated state.
+    pub fn bitmap(&self) -> &[u8] {
+        &self.bitmap
+    }
+
     /// Commitment verified against the pinned program.
     pub fn outputs(&self) -> &VerifiedOutputs {
         &self.outputs
@@ -349,22 +408,28 @@ fn check_parts(state: &VerifiedOutputs, body: &[u8], bitmap: &[u8]) -> Result<()
     Ok(())
 }
 
-/// Verify a range proof point file:
-/// `GRINRPT1 | container length u32 | container | body length u32 | state body | bitmap`.
+/// Verify a GRINRPT1 or GRINRPT2 point. Only the outer point tag selects
+/// the allowed inner tags and image, even when a container is valid alone.
 pub fn open_point(bytes: &[u8]) -> Result<RangeProofPoint, VerifyError> {
     let mut reader = Reader(bytes);
-    if bytes.len() > MAX_POINT_BYTES || reader.take(8)? != b"GRINRPT1" {
+    if bytes.len() > MAX_POINT_BYTES {
         return Err(VerifyError::Format);
     }
+    let version = match reader.take(8)? {
+        b"GRINRPT1" => PointVersion::V1,
+        b"GRINRPT2" => PointVersion::V2,
+        _ => return Err(VerifyError::Format),
+    };
     let container = reader.field(MAX_CONTAINER_BYTES)?;
     let body = reader.field(MAX_BODY)?;
     let bitmap = reader.0;
     if bitmap.len() > MAX_BITMAP {
         return Err(VerifyError::Format);
     }
-    let outputs = verify(container)?;
+    let outputs = verify_for(container, version)?;
     check_parts(&outputs, body, bitmap)?;
     Ok(RangeProofPoint {
+        version,
         outputs,
         bitmap: bitmap.to_vec(),
     })

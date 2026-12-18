@@ -6,8 +6,8 @@
 //! such a receipt (§6 of the RFC) and, with the `context` feature, the
 //! context that lets a client continue validation after the endpoint (§4).
 //!
-//! It has no wallet state, no network access and no configuration: the image
-//! ID and the genesis endpoint are compiled in.
+//! It has no wallet state, no network access and no configuration. The image
+//! IDs, cutover and genesis endpoint are compiled in.
 #![forbid(unsafe_code)]
 
 #[cfg(feature = "context")]
@@ -22,8 +22,10 @@ const PREFIX_LEN: usize = MAGIC.len() + receipt::JOURNAL_LEN;
 /// A receipt container: tag, 264-byte journal, at most 2 MiB of receipt.
 pub const MAX_CONTAINER_BYTES: usize = PREFIX_LEN + receipt::MAX_RECEIPT_BYTES;
 
-/// Image ID of the header verification program this verifier accepts.
-pub const IMAGE_ID: [u8; 32] = receipt::RECURSIVE_IMAGE;
+pub use receipt::{image_for_height, CUT_HASH, CUT_HEIGHT, CUT_WORK};
+
+/// The active M3 program advertised in GSZKR catalogs.
+pub const IMAGE_ID: [u8; 32] = receipt::CUT_HEADER;
 
 /// A Mainnet endpoint authenticated by the pinned program.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -32,6 +34,11 @@ pub struct VerifiedEndpoint {
 }
 
 impl VerifiedEndpoint {
+    /// The image used to verify this receipt, including historical receipts.
+    pub fn image_id(&self) -> [u8; 32] {
+        image_for_height(self.height())
+    }
+
     pub fn height(&self) -> u64 {
         u64::from_be_bytes(self.authenticated[0..8].try_into().expect("height field"))
     }

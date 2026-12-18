@@ -46,7 +46,7 @@ fn main() -> ExitCode {
     };
 
     println!("VALID {kind}");
-    println!("image_id            {}", hex(&grin_history_verify::IMAGE_ID));
+    println!("image_id            {}", hex(&endpoint.image_id()));
     println!("height              {}", endpoint.height());
     println!("header_hash         {}", hex(&endpoint.header_hash()));
     println!("total_work          {}", endpoint.total_work());

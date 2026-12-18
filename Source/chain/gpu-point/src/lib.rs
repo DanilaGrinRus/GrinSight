@@ -9,8 +9,10 @@ pub mod store;
 
 use std::fmt;
 
-/// The only accepted M3 verifier image.
-pub const IMAGE_ID: [u8; 32] = receipt::RECURSIVE_IMAGE;
+pub use receipt::{image_for_height, CUT_HASH, CUT_HEIGHT, CUT_WORK};
+
+/// The active M3 program advertised in GSZKR catalogs.
+pub const IMAGE_ID: [u8; 32] = receipt::CUT_HEADER;
 
 const MAGIC: &[u8; 8] = b"GRINGP1\0";
 const PREFIX_LEN: usize = MAGIC.len() + receipt::JOURNAL_LEN;
@@ -25,6 +27,16 @@ pub struct VerifiedEndpoint {
 }
 
 impl VerifiedEndpoint {
+    /// The image used to verify this receipt, including historical receipts.
+    pub fn image_id(&self) -> [u8; 32] {
+        image_for_height(self.height())
+    }
+
+    /// The complete authenticated endpoint shared with the M5.1 journal.
+    pub fn as_bytes(&self) -> &[u8; receipt::ENDPOINT_LEN] {
+        &self.authenticated
+    }
+
     pub fn height(&self) -> u64 {
         u64::from_be_bytes(self.authenticated[0..8].try_into().expect("height field"))
     }
