@@ -278,7 +278,7 @@ def run(args, out, phase, previous):
                         ref = acc.get("reference") or {}
                         require(ref.get("hash")==previous["hash"] and ref.get("work")==previous["work"],"restart branch changed")
                         require(a["kept"]>0, "restarted without saved PIBD")
-                        prior = json.loads((out/"cold-next.json").read_text())["status"]
+                        prior = json.loads((out/args.restart_from).read_text())["status"]
                         require(a["header"]==prior["acceptance"]["archive"]["header"],"archive changed: rerun native control")
                         for k in (*MATCH,"r","r_hash"):
                             require(r.get(k)==prior["ranges"]["local_m6"].get(k),"restart mismatch "+k)
@@ -289,6 +289,10 @@ def run(args, out, phase, previous):
                     first = h
                     save(out/(phase+"-ready.json"),last)
                     print(phase,"verified",json.dumps(h),flush=True)
+                    if args.import_recheck:
+                        # This separate import test has a completed parent. No
+                        # extra block is claimed or recorded for its copies.
+                        return h
                 elif h["height"]==first["height"]+1:
                     require(h["prev"]==first["hash"] and h["work"]>first["work"],"next block not linked")
                     save(out/(phase+"-next.json"),last)
@@ -318,6 +322,8 @@ def main():
     p.add_argument("--next-timeout",type=int,default=900)
     p.add_argument("--no-control",action="store_true")
     p.add_argument("--reuse",help="external point test only, from a stopped successful native run")
+    p.add_argument("--import-recheck",action="store_true",
+                   help="only recheck file/loopback import and reopen after a completed live run")
     p.add_argument("--build",default="release")
     g=p.add_mutually_exclusive_group()
     g.add_argument("--import-height",choices=[4149903,4149904],type=int)
@@ -335,6 +341,7 @@ def main():
     digest = sha(args.exe)
     args.baseline = None
     if args.phase!="restart":
+        require(not args.import_recheck or args.reuse,"recheck requires a completed live run")
         points = {k:v for k,v in bundle(args.kit, 4149868).items() if k.endswith("_sha256")}
         out.mkdir()
         if args.reuse:
@@ -349,6 +356,13 @@ def main():
             require(json.loads((origin/"restart-stop.json").read_text())["exit"]==0,"parent is not stopped")
             baseline = json.loads((origin/"cold-next.json").read_text())
             require(check_snapshot(baseline["wallet"],baseline["status"],True,False),"unverified parent")
+            resumed = json.loads((origin/"restart-next.json").read_text())
+            require(check_snapshot(resumed["wallet"],resumed["status"],False,False),"unverified parent restart")
+            for stage, following in (("cold",baseline),("restart",resumed)):
+                before = json.loads((origin/(stage+"-ready.json")).read_text())["status"]["acceptance"]["headers"]
+                after = following["status"]["acceptance"]["headers"]
+                require(after["height"]==before["height"]+1 and after["prev"]==before["hash"]
+                        and after["work"]>before["work"],"parent next block")
             args.baseline = baseline["status"]["ranges"]["local_m6"]["control"]
             for f in (origin/"chain").rglob("*"):
                 require(not f.is_symlink() and f.resolve()==f and (f.is_dir() or f.is_file()),"linked data")
@@ -359,7 +373,7 @@ def main():
         dirty = subprocess.check_output(["git","-C",str(REPO),"status","--porcelain","--","Source/chain","Source/vendor/grin"])
         save(out/"build.json",dict(utc=utc(),build=args.build,commit=head,dirty=bool(dirty),sha256=digest,
              built_in=points,import_height=args.import_height,gszkr_port=args.gszkr_port,
-             expect_height=args.expect_height,no_control=args.no_control,reuse=args.reuse))
+             expect_height=args.expect_height,no_control=args.no_control,reuse=args.reuse,import_recheck=args.import_recheck))
         run(args,out,"cold",None)
     if args.phase!="cold":
         init = json.loads((out/"build.json").read_text())
@@ -367,7 +381,11 @@ def main():
         require(json.loads((out/"cold-stop.json").read_text())["exit"]==0,"cold not stopped cleanly")
         args.import_height, args.gszkr_port = init["import_height"], init["gszkr_port"]
         args.expect_height=init.get("expect_height",4149903)
-        previous = json.loads((out/"cold-next.json").read_text())["status"]["acceptance"]["headers"]
+        args.import_recheck = init.get("import_recheck",False)
+        require(not args.import_recheck or (init.get("reuse") and (args.import_height or args.gszkr_port)),
+                "invalid import recheck")
+        args.restart_from = "cold-ready.json" if args.import_recheck else "cold-next.json"
+        previous = json.loads((out/args.restart_from).read_text())["status"]["acceptance"]["headers"]
         run(args,out,"restart",previous)
 
 if __name__=="__main__":
