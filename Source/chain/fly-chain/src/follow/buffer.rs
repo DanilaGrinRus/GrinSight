@@ -21,6 +21,8 @@ use std::time::Instant;
 /// against this limit. Leave room for the missing head of a full window.
 const BUDGET: usize = 64 << 20;
 const MAX_BODY: usize = 8 << 20;
+// At MAX_WINDOW this retains at most 1 MiB, already charged to BUDGET.
+const INLINE_LIMIT: usize = 8 * 1024;
 
 fn fits(used: usize, added: usize, next: bool) -> bool {
     let limit = if next { BUDGET } else { BUDGET.saturating_sub(MAX_BODY) };
@@ -33,6 +35,7 @@ struct Job {
     previous: BlockHeader,
 }
 enum BodyFile {
+    Inline(Box<[u8]>),
     Stored(File),
     AwaitingStorage(Vec<u8>),
 }
@@ -52,13 +55,17 @@ fn spool(dir: &Path, bytes: &[u8]) -> std::io::Result<File> {
 
 /// Workers know nothing about wallet selections or mutable archive state.
 /// Local storage failures are retryable and never penalize the sender.
-fn check(job: Job, dir: &Path) -> Completed {
+fn check(job: Job, dir: &Path, inline_limit: usize) -> Completed {
     let height = job.header.height;
     let result = (|| {
         let receipt = BodyReceipt::verify(&job.bytes, &job.header, job.previous)?;
-        let body = match spool(dir, &job.bytes) {
-            Ok(file) => BodyFile::Stored(file),
-            Err(_) => BodyFile::AwaitingStorage(job.bytes),
+        let body = if job.bytes.len() <= inline_limit {
+            BodyFile::Inline(job.bytes.into_boxed_slice())
+        } else {
+            match spool(dir, &job.bytes) {
+                Ok(file) => BodyFile::Stored(file),
+                Err(_) => BodyFile::AwaitingStorage(job.bytes),
+            }
         };
         Ok(Staged { receipt, body, checked: Instant::now() })
     })();
@@ -98,7 +105,7 @@ struct Workers {
     done: mpsc::Receiver<Completed>,
 }
 impl Workers {
-    fn start(dir: PathBuf, net: Net, wake: Option<Wake>) -> Option<Self> {
+    fn start(dir: PathBuf, net: Net, wake: Option<Wake>, inline_limit: usize) -> Option<Self> {
         let (input, jobs) = mpsc::channel::<Job>();
         let (output, done) = mpsc::channel();
         let jobs = Arc::new(Mutex::new(jobs));
@@ -112,13 +119,14 @@ impl Workers {
                 thread::scope(|scope| {
                     let run = |jobs: &Mutex<mpsc::Receiver<Job>>, output: &mpsc::Sender<Completed>, dir: &Path| {
                         net.enter();
+                        grin_util::secp_static::init_verification_thread();
                         loop {
                             let job = jobs.lock().unwrap_or_else(|p| p.into_inner()).recv();
                             let Ok(job) = job else { break };
                             if cancel.load(Ordering::Acquire) {
                                 break;
                             }
-                            if output.send(check(job, dir)).is_err() {
+                            if output.send(check(job, dir, inline_limit)).is_err() {
                                 break;
                             }
                             if let Some(wake) = &wake {
@@ -182,6 +190,7 @@ pub(super) struct ReadyBody {
 
 pub(crate) struct BodyQueue {
     dir: PathBuf,
+    inline_limit: usize,
     net: Net,
     schedule: Schedule<u64>,
     requested_hashes: BTreeMap<u64, [u8; 32]>,
@@ -198,6 +207,7 @@ impl BodyQueue {
     pub(crate) fn new(dir: &Path, net: Net) -> Self {
         Self {
             dir: dir.into(),
+            inline_limit: INLINE_LIMIT,
             net,
             schedule: Schedule::counted(&crate::schedule::BLOCKS),
             requested_hashes: BTreeMap::new(),
@@ -439,7 +449,7 @@ impl BodyQueue {
         let header = job.header.clone();
         let height = header.height;
         if self.workers.is_none() {
-            self.workers = Workers::start(self.dir.clone(), self.net, self.wake.clone());
+            self.workers = Workers::start(self.dir.clone(), self.net, self.wake.clone(), self.inline_limit);
         }
         if !self
             .workers
@@ -508,7 +518,10 @@ impl BodyQueue {
     pub(super) fn next(&mut self, at: u64, read: impl Fn(u64) -> io::Result<Option<BlockHeader>>) -> io::Result<Option<ReadyBody>> {
         let Some(height) = at.checked_add(1) else { return Ok(None) };
         let Some(slot) = self.slots.get_mut(&height) else { return Ok(None) };
-        let Some(Staged { body: BodyFile::Stored(file), receipt, .. }) = slot.staged.as_mut() else { return Ok(None) };
+        let Some(Staged { body, receipt, .. }) = slot.staged.as_mut() else { return Ok(None) };
+        if matches!(body, BodyFile::AwaitingStorage(_)) {
+            return Ok(None);
+        }
         let Some(header) = read(height)?.filter(|header| *header == slot.header) else {
             self.remove(height);
             return Ok(None);
@@ -516,13 +529,20 @@ impl BodyQueue {
         // An unavailable file is not missing maturity context. Keep the
         // staged body and its reservation until both header reads succeed.
         let maturity = Maturity::try_at(height, read)?;
-        let mut bytes = vec![0; slot.size];
-        if let Err(error) = file.rewind().and_then(|()| file.read_exact(&mut bytes)) {
-            if error.kind() == io::ErrorKind::UnexpectedEof {
-                self.remove(height);
+        let bytes = match body {
+            BodyFile::Inline(bytes) => bytes.to_vec(),
+            BodyFile::Stored(file) => {
+                let mut bytes = vec![0; slot.size];
+                if let Err(error) = file.rewind().and_then(|()| file.read_exact(&mut bytes)) {
+                    if error.kind() == io::ErrorKind::UnexpectedEof {
+                        self.remove(height);
+                    }
+                    return Err(error);
+                }
+                bytes
             }
-            return Err(error);
-        }
+            BodyFile::AwaitingStorage(_) => return Ok(None),
+        };
         // Only the consumer knows when blocks.dat has accepted the body.
         Ok(Some(ReadyBody {
             from: slot.from,
@@ -584,7 +604,7 @@ mod tests {
         let bytes = ser::ser_vec(&body, ProtocolVersion::local()).map_err(|e| e.to_string())?;
         let mut workers = Vec::new();
         for net in [Net::Main, Net::Test] {
-            workers.push((net, Workers::start(dir.path().to_owned(), net, None).ok_or("worker pool")?));
+            workers.push((net, Workers::start(dir.path().to_owned(), net, None, INLINE_LIMIT).ok_or("worker pool")?));
         }
         for (_, pool) in &workers {
             let job = Job { bytes: bytes.clone(), header: body.header.clone(), previous: previous.clone() };
@@ -668,6 +688,7 @@ mod tests {
             .map_err(|e| format!("{e:?}"))?;
         let spool = dir.0.join("temporarily-unavailable");
         let mut queue = BodyQueue::new(&spool, Net::Automated);
+        queue.inline_limit = 0; // Exercise the disk path with a tiny fixture.
         let peer = SocketAddr::from(([127, 0, 0, 1], 1000));
         let now = Instant::now();
         let asks = queue.plan(now, &chain, &[peer], 20, 4);
@@ -722,6 +743,40 @@ mod tests {
     }
 
     #[test]
+    fn altered_inline_body_does_not_advance_the_journal() -> Result<(), String> {
+        use crate::follow::Follow;
+        use fly_chain_headers::testkit::TestChain;
+        use fly_chain_state::testkit::{Source, Temp};
+
+        let source = Source::thin(40);
+        let dir = Temp::new("damaged-body-inline");
+        let headers = source.headers();
+        let record = TestChain::from_headers(headers.clone()).record(14);
+        let (mut chain, _) = HeaderChain::open(&dir.0, Net::Automated, &record).map_err(|e| format!("{e:?}"))?;
+        chain.offer(headers.get(15..).ok_or("headers")?, 2_000_000_000).map_err(|e| format!("{e:?}"))?;
+        let mut follow = Follow::open(&dir.0, source.collect(), &chain).map_err(|e| format!("{e:?}"))?;
+        let peer = SocketAddr::from(([127, 0, 0, 1], 1000));
+        let mut now = Instant::now();
+        let block = source.blocks.get(21).ok_or("block")?;
+        for damage in [true, false] {
+            assert_eq!(follow.plan(now, &chain, &[peer]).first().map(|a| a.1), Some(21));
+            assert_eq!(follow.queue.receive(peer, block.clone(), &chain, 20), Got::Taken);
+            assert!(follow.queue.wait_for(21, &chain).is_none());
+            let staged = follow.queue.slots.get_mut(&21).and_then(|s| s.staged.as_mut()).ok_or("missing")?;
+            let BodyFile::Inline(bytes) = &mut staged.body else { return Err("expected inline".into()) };
+            assert_eq!(follow.queue.bytes, bytes.len());
+            if damage {
+                *bytes.last_mut().ok_or("empty body")? ^= 1;
+            }
+            assert_eq!(follow.apply_ready_at(now, &chain), Got::Taken);
+            assert_eq!(follow.header().height, if damage { 20 } else { 21 });
+            assert_eq!((follow.refused(), follow.queue.bytes), (None, 0));
+            now += crate::state::STORAGE_RETRY + crate::schedule::ASK_GAP;
+        }
+        Ok(())
+    }
+
+    #[test]
     fn damaged_spool_is_downloaded_again_without_penalizing_its_sender() -> Result<(), String> {
         use crate::follow::Follow;
         use fly_chain_headers::testkit::TestChain;
@@ -737,6 +792,7 @@ mod tests {
         let peer = SocketAddr::from(([127, 0, 0, 1], 1000));
         let mut now = Instant::now();
         let block = source.blocks.get(21).ok_or("body")?;
+        follow.queue.inline_limit = 0;
         for truncate in [false, true] {
             assert_eq!(follow.plan(now, &chain, &[peer]).first().map(|a| a.1), Some(21));
             assert_eq!(follow.queue.receive(peer, block.clone(), &chain, 20), Got::Taken);

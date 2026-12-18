@@ -358,7 +358,7 @@ impl Blocks {
         self.add_under(block, verified, Check::Arrived, maturity)
     }
 
-    /// Rebind temporary disk bytes to their in-memory verification receipt.
+    /// Rebind staged bytes (in memory or on disk) to their verification receipt.
     /// Input membership, maturity and all resulting roots are checked in order.
     pub fn add_received(
         &mut self,
