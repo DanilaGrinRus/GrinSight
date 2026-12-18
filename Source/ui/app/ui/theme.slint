@@ -20,36 +20,36 @@ export global Theme {
     pure function colours(t: Tint) -> Palette {
         if t == Tint.mono {
             return {
-                bg: #0e0f10, card: #1b1c1e, line: #303236, strong: #4d5055,
-                text: #f5f6f7, muted: #adb0b5, accent: #e4e7eb, ink: #111316,
-                low: #111213, high: #191b1e, shade: #777d86,
+                bg: #000000, card: #141416, line: #242428, strong: #38383f,
+                text: #f5f5f7, muted: #8e8e93, accent: #f5f5f7, ink: #0b0b0d,
+                low: #0a0a0c, high: #161619, shade: #6e6e73,
             };
         }
         if t == Tint.cyan {
             return {
-                bg: #0a1421, card: #12253a, line: #24435a, strong: #406883,
-                text: #ecf7ff, muted: #a5c2da, accent: #70e1ff, ink: #032033,
-                low: #0c3444, high: #172e51, shade: #287a9e,
+                bg: #070d14, card: #101a26, line: #1e2f44, strong: #314964,
+                text: #f0f8ff, muted: #8ba4bd, accent: #38bdf8, ink: #031926,
+                low: #0b1e30, high: #12243b, shade: #1f6c91,
             };
         }
         if t == Tint.emerald {
             return {
-                bg: #091914, card: #122923, line: #24473e, strong: #40685c,
-                text: #ebfbf5, muted: #a5c4b9, accent: #77f0c1, ink: #052019,
-                low: #0a3932, high: #18352b, shade: #22775d,
+                bg: #060e0b, card: #0e1c17, line: #1c332b, strong: #2f5146,
+                text: #ecfdf5, muted: #84a89b, accent: #34d399, ink: #041c13,
+                low: #09231b, high: #122a22, shade: #1d6f54,
             };
         }
         if t == Tint.aurora {
             return {
-                bg: #0e1723, card: #192536, line: #3a4b61, strong: #5c718a,
-                text: #f4f7ff, muted: #becde0, accent: #ffc61a, ink: #1a1300,
-                low: #125049, high: #473368, shade: #8c6008,
+                bg: #090e18, card: #131b2b, line: #263348, strong: #425470,
+                text: #f4f7ff, muted: #97a9c4, accent: #ffc61a, ink: #1a1300,
+                low: #0f3836, high: #31244d, shade: #8c6008,
             };
         }
         return {
-            bg: #121110, card: #201e1b, line: #37332d, strong: #544d42,
-            text: #f7f4ee, muted: #bbb3a7, accent: #ffbf32, ink: #211500,
-            low: #231d16, high: #312516, shade: #90590c,
+            bg: #08080a, card: #141417, line: #232329, strong: #34343e,
+            text: #f5f5f7, muted: #8e8e93, accent: #ffb81c, ink: #120d00,
+            low: #121114, high: #1a1814, shade: #8a5b08,
         };
     }
     private property <Palette> palette: root.colours(root.tint);
@@ -70,13 +70,14 @@ export global Theme {
         ? @linear-gradient(105deg, #e6fff923, #b8f5ff09 65%, #0c1a3033)
         : @linear-gradient(108deg, root.accent.with-alpha(0.085), #ffffff07 70%, #0000000e);
     out property <brush> sheet: !root.instrument ? root.bg : root.aurora
-        ? @linear-gradient(63deg, #123533, #111e2b 36%, #151c2d 68%, #362b52)
-        : @linear-gradient(63deg, root.palette.low.mix(root.bg, 0.45), root.bg 48%, root.palette.high.mix(root.bg, 0.4));
+        ? @linear-gradient(160deg, #152536, #131b2b 50%, #231e3b)
+        : root.text.mix(root.card, 0.025);
     out property <color> shade: root.instrument ? root.palette.shade : #00000088;
     out property <color> bg: root.instrument ? root.palette.bg
         : name == ThemeName.ice ? #0A0F1A : name == ThemeName.honey ? #0C0C0C : name == ThemeName.mono ? #0D0D0D : #0A0E14;
     out property <color> card: root.instrument ? root.palette.card
         : name == ThemeName.ice ? #101A2A : name == ThemeName.honey ? #171614 : name == ThemeName.mono ? #1A1A1AE0 : #111922;
+    out property <color> card-elevated: root.text.mix(root.card, 0.09);
     out property <color> line: root.instrument ? root.palette.line
         : name == ThemeName.ice ? #22344D : name == ThemeName.honey ? #302C22 : name == ThemeName.mono ? #363636 : #223041;
     out property <color> text: root.instrument ? root.palette.text
@@ -89,22 +90,22 @@ export global Theme {
         : name == ThemeName.ice ? #03111F : name == ThemeName.honey ? #151000 : name == ThemeName.mono ? #0D0D0D : #05140D;
     out property <color> soft: root.accent.with-alpha(0.12);
     out property <color> line-strong: root.instrument ? root.palette.strong : root.line;
-    out property <color> disabled-bg: root.instrument ? root.card.mix(root.bg, 0.3) : #1A2430;
-    out property <color> disabled-fg: root.instrument ? root.muted.mix(root.card, 0.34) : #5B6B7B;
+    out property <color> disabled-bg: root.instrument ? root.text.with-alpha(0.08) : #1A2430;
+    out property <color> disabled-fg: root.instrument ? root.muted.mix(root.card, 0.62) : #5B6B7B;
     // A stronger tint only on the balance, with opaque stops behind the digits.
     out property <brush> balance-panel: !root.instrument ? root.card : root.aurora
         ? @linear-gradient(113deg, #143d3e, root.card 52%, #352b53)
         : @linear-gradient(113deg, root.card.mix(root.palette.low, 0.46), root.card 51%, root.accent.mix(root.card, 0.085));
-    // Give the smaller instrument controls a slightly tighter radius.
+    // Keep generous continuous iOS-like radii for cards and controls.
     public pure function corner(r: length) -> length {
-        return root.flow ? min(r, 14px) : root.instrument ? min(r, 12px) : r;
+        return root.flow ? min(r, 16px) : root.instrument ? min(r, 20px) : r;
     }
     // the colours of a state: the same in every theme, so that a mark says
     // how things stand and not which theme is chosen (O44)
     out property <color> state-ok: #3DDC97;
     out property <color> outgoing: #c5cedb;
     out property <color> state-busy: #5AB0FF;
-    out property <color> state-alert: #F2B53A;
+    out property <color> state-alert: #DFAB52;
     out property <color> state-off: #7C8A99;
     out property <color> warn: root.state-alert;
     out property <color> warn-soft: root.warn.with-alpha(0.13);
@@ -364,7 +365,7 @@ export global Help {
 export global Settings {
     in-out property <string> language: "en";
     in-out property <string> font-license;
-    out property <string> primary-font: "Onest GrinSight";
+    out property <string> primary-font: "Inter GrinSight";
     out property <string> font-family: language == "ja" || language == "ko" || language == "zh" ? "Wallet CJK" : root.primary-font;
     in-out property <bool> choose-language: false;
     public function select-language(code: string) {

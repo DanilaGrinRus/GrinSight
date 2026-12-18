@@ -1,7 +1,7 @@
 // 0.5.3B: the pieces the settings, the setup and the activity block are made
 // of, so that they look alike: a group of rows on a card, a row with a
 // switch, a row that opens something, an item of a side rail, and the switch.
-import { Theme, Device } from "theme.slint";
+import { Theme, Tint, Device } from "theme.slint";
 import { Icon, Icons } from "parts.slint";
 
 // the switch itself: a track with a knob
@@ -9,33 +9,26 @@ export component Switch inherits Rectangle {
     in property <bool> on;
     in property <bool> enabled: true;
     in property <bool> small;
-    width: root.small ? 34px : 42px;
-    height: root.small ? 20px : 24px;
+    width: root.small ? 38px : 46px;
+    height: root.small ? 22px : 28px;
     border-radius: self.height / 2;
-    background: root.on ? Theme.accent : Theme.line-strong;
+    background: root.on ? (Theme.instrument ? Theme.state-ok : Theme.accent) : Theme.text.with-alpha(0.18);
     opacity: root.enabled ? 1.0 : 0.45;
-    animate background { duration: 120ms; }
+    animate background { duration: 160ms; easing: ease-out; }
     in property <length> inset: 2px;
-    Rectangle {
-        x: parent.border-width; y: self.x;
-        width: parent.width - self.x * 2;
-        height: parent.height - self.y * 2;
-        border-radius: self.height / 2;
-        background: @linear-gradient(180deg, #00000053 0%, #00000008 20%, #ffffff08 88%, #ffffff39 100%);
-    }
     Rectangle {
         x: root.on ? parent.width - self.width - root.inset : root.inset;
         y: root.inset;
         width: parent.height - root.inset * 2;
         height: self.width;
         border-radius: self.width / 2;
+        background: #ffffff;
         border-width: 1px;
-        border-color: root.on ? Theme.on-accent : #ccd4dc;
-        background: root.on ? Theme.on-accent : @linear-gradient(180deg, #ffffff, #d2d9e1);
+        border-color: #0000001c;
         drop-shadow-offset-y: 1px;
-        drop-shadow-blur: 2px;
-        drop-shadow-color: #00000050;
-        animate x { duration: 120ms; }
+        drop-shadow-blur: 3px;
+        drop-shadow-color: #00000044;
+        animate x { duration: 160ms; easing: ease-out; }
     }
 }
 
@@ -52,10 +45,9 @@ export component RowGroup inherits VerticalLayout {
         wrap: word-wrap;
     }
     Rectangle {
-        border-radius: Theme.corner(14px);
-        background: Theme.card;
-        border-width: 1px;
-        border-color: Theme.line;
+        border-radius: Theme.corner(16px);
+        background: Theme.text.with-alpha(0.045);
+        border-width: 0px;
         clip: true;
         VerticalLayout {
             @children
@@ -67,17 +59,23 @@ export component RowGroup inherits VerticalLayout {
 // a line between two rows of a group
 export component RowLine inherits Rectangle {
     height: 1px;
-    background: Theme.line;
+    background: transparent;
+    Rectangle {
+        x: 14px;
+        width: max(0px, parent.width - 28px);
+        height: 1px;
+        background: Theme.text.with-alpha(0.07);
+    }
 }
 
 // a sign in a soft round
 component RowSign inherits Rectangle {
     in property <string> sign;
-    in property <color> tint: Theme.accent;
+    in property <color> tint: Theme.instrument ? Theme.text.with-alpha(0.80) : Theme.accent;
     width: 32px;
     height: 32px;
     border-radius: 10px;
-    background: root.tint.with-alpha(0.13);
+    background: Theme.instrument ? Theme.text.with-alpha(0.08) : root.tint.with-alpha(0.13);
     Icon { x: 8px; y: 8px; size: 16px; sign: root.sign; tint: root.tint; }
 }
 
@@ -106,7 +104,7 @@ export component SwitchRow inherits Rectangle {
         padding-top: 8px;
         padding-bottom: 8px;
         spacing: 10px;
-        if root.sign != "": VerticalLayout { alignment: center; RowSign { sign: root.sign; tint: root.warn ? Theme.warn : Theme.accent; } }
+        if root.sign != "": VerticalLayout { alignment: center; RowSign { sign: root.sign; tint: root.warn ? Theme.warn : (Theme.instrument ? Theme.text.with-alpha(0.80) : Theme.accent); } }
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
@@ -167,10 +165,17 @@ export component NavItem inherits Rectangle {
     callback clicked;
     min-height: !root.compact && root.state != "" ? 52px : 44px;
     vertical-stretch: 0;
-    border-radius: Theme.corner(12px);
-    background: root.selected ? Theme.accent.with-alpha(0.09) : area.has-hover ? Theme.soft : transparent;
-    border-width: root.compact || root.selected ? 1px : 0px;
-    border-color: root.selected ? Theme.accent.with-alpha(0.35) : Theme.line;
+    background: transparent;
+    border-width: 0px;
+    Rectangle {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width;
+        height: root.compact ? min(parent.height, 36px) : parent.height;
+        border-radius: Theme.corner(12px);
+        background: root.selected ? Theme.card-elevated : area.has-hover ? Theme.text.with-alpha(0.10) : root.compact ? Theme.text.with-alpha(0.06) : transparent;
+        animate background { duration: 120ms; easing: ease-out; }
+    }
     accessible-role: button;
     accessible-checkable: true;
     accessible-checked: root.selected;
@@ -182,16 +187,16 @@ export component NavItem inherits Rectangle {
         padding-left: root.compact ? 6px : 12px;
         padding-right: root.compact ? 6px : 10px;
         spacing: 10px;
-        if !root.compact: VerticalLayout { alignment: center; Icon { sign: root.sign; size: 17px; tint: root.selected ? Theme.accent : Theme.muted; } }
+        if !root.compact: VerticalLayout { alignment: center; Icon { sign: root.sign; size: 17px; tint: root.selected ? Theme.text : Theme.muted; } }
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
             min-width: 0px;
             Text {
                 text: root.label;
-                color: root.selected ? Theme.accent : area.has-hover ? Theme.text : Theme.text.with-alpha(0.85);
+                color: root.selected ? Theme.text : area.has-hover ? Theme.text : Theme.text.with-alpha(0.78);
                 font-size: 13px;
-                font-weight: root.selected ? 700 : 500;
+                font-weight: root.selected ? 600 : 500;
                 horizontal-alignment: root.compact ? center : left;
                 wrap: root.compact ? word-wrap : no-wrap;
                 overflow: elide;
