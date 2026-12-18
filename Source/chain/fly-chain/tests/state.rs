@@ -391,6 +391,7 @@ fn what_stands_in_the_way_is_said() -> TestResult {
     let run = collect(&t, &[old.addr], 5)?;
     assert_eq!(run.code, 1, "{}", run.out);
     assert!(run.out.contains("no connected node gives its state out in segments"), "{}", run.out);
+    assert!(run.out.contains("PIBD_HIST_1"), "{}", run.out);
     assert_eq!(old.served.asked.load(Ordering::Relaxed), 0);
 
     // Eight such nodes take every place there is while the state is
@@ -405,6 +406,36 @@ fn what_stands_in_the_way_is_said() -> TestResult {
     assert!(run.out.contains("peers=8") && !run.out.contains("peers=9"), "{}", run.out);
     assert_eq!(old.served.asked.load(Ordering::Relaxed) + more.iter().map(|node| node.served.asked.load(Ordering::Relaxed)).sum::<usize>(), 0);
     assert_eq!(node.served.asked.load(Ordering::Relaxed), 4);
+    Ok(())
+}
+
+/// A real Grin handshake advertising the old encoding can still serve
+/// recent blocks. Use the same data directory across all three runs.
+#[test]
+fn legacy_segments_are_refused_but_recent_blocks_are_requested() -> TestResult {
+    use grin_p2p::Capabilities as C;
+    let source = shared();
+    let data = data("segment-encoding", &source, START)?;
+    let partial = C::PEER_LIST | C::TX_KERNEL_HASH | C::PIBD_HIST | C::PIHD_HIST;
+    let legacy = Node::with_services(&source, partial)?;
+    legacy.served.mute_blocks.store(true, Ordering::Relaxed);
+    let wait = collect(&data, &[legacy.addr], 4)?;
+    assert_eq!(wait.code, 1, "{}", wait.out);
+    assert!(wait.out.contains("PIBD_HIST_1"), "{}", wait.out);
+    assert_eq!(legacy.served.asked.load(Ordering::Relaxed), 0);
+
+    let current = Node::with_services(&source, C::PIBD_HIST_1)?;
+    current.served.mute_blocks.store(true, Ordering::Relaxed);
+    let state = collect(&data, &[current.addr], 30)?;
+    assert_eq!(state.code, 0, "{}", state.out);
+    assert_eq!(current.served.answered.load(Ordering::Relaxed), 4);
+
+    let recent = Node::with_services(&source, partial)?;
+    let run = apply(&data, &[recent.addr], 30)?;
+    assert_eq!(run.code, 0, "{}", run.out);
+    assert_eq!(number(&run, "applied:", "height")?, 40);
+    assert!(recent.served.blocks_asked.load(Ordering::Relaxed) > 0);
+    assert_eq!(recent.served.asked.load(Ordering::Relaxed), 0);
     Ok(())
 }
 

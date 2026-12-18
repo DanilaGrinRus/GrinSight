@@ -61,6 +61,7 @@ mod peer_survey;
 mod handle;
 mod archive;
 mod blocks;
+pub(crate) mod donors;
 mod tend;
 mod parallel_dns;
 mod report;
@@ -502,8 +503,6 @@ struct Link {
     fruitless: u32,
     /// Highest verified competing header on this link since the last advance.
     side_height: u64,
-    /// Whether the node says it gives its state out in segments.
-    pibd: bool,
 }
 
 /// A request for headers that is out.

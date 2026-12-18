@@ -628,12 +628,8 @@ impl Node {
         for addr in expired {
             self.leave(addr, false, "no answer to requests for kernel history");
         }
-        let peers = self
-            .links
-            .iter()
-            .filter(|link| link.pibd && self.bulk_available(link.addr, now))
-            .map(|link| link.addr)
-            .collect::<Vec<_>>();
+        let mut peers = if self.history_kernels.active(now) { self.able(now) } else { Vec::new() };
+        peers.retain(|addr| self.bulk_available(*addr, now));
         let plan = match &mut self.history_kernels.gap {
             Some(gap) if !gap.status().ready => gap.requests.plan(now, &peers),
             _ if self.history_kernels.native_requests.active(now) =>

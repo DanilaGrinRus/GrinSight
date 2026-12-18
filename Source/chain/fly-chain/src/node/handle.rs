@@ -37,14 +37,16 @@ impl Node {
                 match peer {
                     Ok(peer) => {
                         let (work, height) = (peer.info.total_difficulty().to_num(), peer.info.height());
-                        let pibd = peer.info.capabilities.contains(Capabilities::PIBD_HIST);
+                        let caps = peer.info.capabilities;
+                        let pibd = donors::Request::Segments.supported(caps);
                         let Some((bulk_only, named_unix)) = self.candidate(addr).map(|c| (c.bulk_only, c.named_unix)) else {
                             peer.stop("no longer a candidate");
                             return;
                         };
                         // A slow original handshake can finish after its replacement.
+                        let request = self.bulk_request(now);
                         let replacement = self.replacement_dial(addr);
-                        let replace = self.checked_swap(addr, work, pibd, bulk_only, now)
+                        let replace = self.checked_swap(addr, work, caps, bulk_only, now)
                             .filter(|_| peer.is_connected());
                         #[cfg(target_os = "android")]
                         let replace = replace.or_else(|| {
@@ -54,7 +56,9 @@ impl Node {
                             {
                                 return None;
                             }
-                            self.control_links().min_by_key(|l| l.heard.load(Ordering::Relaxed)).map(|l| l.addr)
+                            self.control_links()
+                                .filter(|l| request.preserves(l.peer.info.capabilities, caps))
+                                .min_by_key(|l| l.heard.load(Ordering::Relaxed)).map(|l| l.addr)
                         });
                         if replacement && replace.is_none() {
                             peer.stop("no suitable exchange");
@@ -72,9 +76,12 @@ impl Node {
                             }
                             return;
                         }
-                        if bulk_only && !pibd {
-                            peer.stop("bulk peer does not serve PIBD");
-                            self.leave(addr, true, "bulk peer does not serve PIBD");
+                        if !request.admit(caps, bulk_only) {
+                            // A referral is a hint. A version mismatch is not
+                            // misconduct and the address may serve blocks later.
+                            let why = format!("bulk peer lacks {:?}", request.required());
+                            peer.stop(&why);
+                            self.leave(addr, false, &why);
                             return;
                         }
                         let ours = self.our_work();
@@ -103,7 +110,6 @@ impl Node {
                             rest_until: now,
                             fruitless: 0,
                             side_height: 0,
-                            pibd,
                         });
                         if let Some(old) = replace {
                             self.leave(old, false, "replaced after a successful handshake");

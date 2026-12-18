@@ -1,6 +1,7 @@
 //! User-requested peer review. Measurements belong to a single connection,
 //! never to an IP across reconnections. Optional onion peers are scoped to this chain process.
 use super::*;
+use super::donors::Request;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 
@@ -190,6 +191,8 @@ impl Node {
             .or(self.prefetched.as_ref())
             .is_some_and(|q| q.outstanding(addr) > 0)
             || self.fetch.as_ref().is_some_and(|f| f.outstanding(addr) > 0)
+            || self.old.outstanding(addr) > 0
+            || self.history_kernels.outstanding(addr) > 0
             || self
                 .rolling
                 .as_ref()
@@ -262,7 +265,7 @@ impl Node {
         &mut self,
         new: SocketAddr,
         work: u64,
-        pibd: bool,
+        caps: Capabilities,
         bulk: bool,
         now: Instant,
     ) -> Option<SocketAddr> {
@@ -276,8 +279,9 @@ impl Node {
             .links
             .iter()
             .find(|l| l.addr == old && l.meter.since == since)?;
+        let request = self.bulk_request(now);
         if bulk != link.bulk_only
-            || (link.pibd && !pibd)
+            || !request.preserves(link.peer.info.capabilities, caps)
             || work < link.work
             || work < self.our_work()
             || self.fork_probe.is_some()
@@ -345,7 +349,8 @@ impl Node {
             } else {
                 self.peer_address(link.addr)
             };
-            rows.push(json!({"address":address, "onion":onion.is_some(), "pibd":link.pibd,
+            rows.push(json!({"address":address, "onion":onion.is_some(), "pibd":Request::Segments.eligible(link),
+                "block_history":Request::HistoricalBlock.eligible(link),
                 "tor":self.route.is_tor(),"data_only":link.bulk_only,
                 "received":received,"sent":sent,"window":seconds,
                 "down":down,"up":up,"delay":link.meter.delay(),"height":link.height,
@@ -364,7 +369,7 @@ impl Node {
         let connected = rows.iter().filter(|row| row["onion"] == true).count();
         let work = if self.history_kernels.active(now) {
             "m5"
-        } else if self.fetch.as_ref().is_some_and(|f| !f.complete()) || self.rolling.is_some() || self.old.wanted(now) {
+        } else if self.segment_work(now) {
             "pibd"
         } else if self.follow.as_ref().is_some_and(|f| f.header().height < self.chain.tip().height) {
             "blocks"
@@ -377,7 +382,8 @@ impl Node {
             "idle" => false,
             "headers" => !l.bulk_only && l.rest_until <= now && l.work > self.our_work()
                 && !self.transfer_run.as_ref().is_some_and(|r| r.uses(l.addr)),
-            _ => l.pibd,
+            "blocks" => self.block_request().eligible(l),
+            _ => Request::Segments.eligible(l),
         }).count();
         let swap = &mut self.peer_swap;
         if replace && swap.waiting.is_empty() && swap.pending.is_none() {

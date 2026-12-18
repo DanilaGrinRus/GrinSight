@@ -441,8 +441,8 @@ impl Session {
             .map(|reply| reply.map(|(batch, _, took)| HeaderBatch { headers: batch.0, took }))
     }
 
-    /// Addresses are only hints for bulk work. The pool shares the ordinary
-    /// follower's filtering before a hint becomes a connection candidate.
+    /// Header bootstrap needs ordinary peers, including non-PIBD ones.
+    /// Segment donors are requested separately by node::bulk_discovery.
     pub(crate) fn discover_candidates(&mut self) -> Result<Option<Vec<SocketAddr>>, String> {
         let request = GetPeerAddrs { capabilities: Capabilities::UNKNOWN };
         self.exchange::<_, PeerAddrs>(
@@ -452,7 +452,7 @@ impl Session {
 
     /// Whether the node says it gives its state out in segments.
     pub fn serves_state(&self) -> bool {
-        self.capabilities.contains(Capabilities::PIBD_HIST)
+        crate::node::donors::Request::Segments.supported(self.capabilities)
     }
 
     /// Whether the node says it gives header proofs.
