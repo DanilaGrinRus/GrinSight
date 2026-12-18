@@ -382,3 +382,31 @@ mod windows {
         Ok(())
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn unix_key_file_is_owner_only_and_rejects_symlinks() -> TestResult {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let t = Temp::new("unix-perms")?;
+    let p = Machine::new(9);
+    let (_g, origin) = OsGuard::open(&t.os(), &p).checked()?;
+    assert_eq!(origin, Origin::Created);
+
+    let key_path = t.os().join("guard.key");
+    let mode = fs::symlink_metadata(&key_path).checked()?.permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+
+    // No leftover temp files in guard directory.
+    for entry in fs::read_dir(&t.os()).checked()? {
+        let name = entry.checked()?.file_name().to_string_lossy().into_owned();
+        assert!(!name.ends_with(".tmp"), "unexpected temp file: {name}");
+    }
+
+    // Replacing guard.key with a symlink must be refused.
+    let outside = t.os().join("other.key");
+    fs::rename(&key_path, &outside).checked()?;
+    symlink(&outside, &key_path).checked()?;
+    assert!(matches!(OsGuard::open(&t.os(), &p), Err(OpenError::Io(_))));
+    Ok(())
+}

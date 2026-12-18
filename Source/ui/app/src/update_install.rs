@@ -11,7 +11,7 @@ use std::ffi::OsString;
 use std::io::{Read, Write};
 #[cfg(not(target_os = "android"))]
 use std::{
-    fs::{self, File, Metadata, OpenOptions},
+    fs::{self, File, Metadata},
     io::{self, Seek},
     path::{Component, Path, PathBuf},
     process::{Command, Stdio},
@@ -275,7 +275,7 @@ fn plain(path: &Path) -> io::Result<Metadata> {
 }
 
 #[cfg(not(target_os = "android"))]
-fn plain_file(path: &Path) -> io::Result<Metadata> {
+pub(crate) fn plain_file(path: &Path) -> io::Result<Metadata> {
     let metadata = plain(path)?;
     if !metadata.is_file() {
         return Err(io::Error::other("installation path is not a regular file"));
@@ -286,22 +286,37 @@ fn plain_file(path: &Path) -> io::Result<Metadata> {
 #[cfg(not(target_os = "android"))]
 fn open_readonly(path: &Path) -> io::Result<File> {
     plain_file(path)?;
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        options.share_mode(1).custom_flags(0x0020_0000); // FILE_SHARE_READ | OPEN_REPARSE_POINT (flags)
-    }
-    let file = options.open(path)?;
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        let meta = file.metadata()?;
-        if !meta.is_file() || meta.file_attributes() & 0x400 != 0 {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let file = {
+        use rustix::fs::{open, Mode, OFlags};
+        let fd = open(path, OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty())
+            .map_err(io::Error::from)?;
+        let file = File::from(fd);
+        if !file.metadata()?.is_file() {
             return Err(io::Error::other("expected a plain update file"));
         }
-    }
+        file
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let file = {
+        let mut options = fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.share_mode(1).custom_flags(0x0020_0000); // FILE_SHARE_READ | OPEN_REPARSE_POINT (flags)
+        }
+        let file = options.open(path)?;
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            let meta = file.metadata()?;
+            if !meta.is_file() || meta.file_attributes() & 0x400 != 0 {
+                return Err(io::Error::other("expected a plain update file"));
+            }
+        }
+        file
+    };
     Ok(file)
 }
 
@@ -378,7 +393,7 @@ fn pin_directories(program: &Path) -> io::Result<Vec<File>> {
     let mut dirs = Vec::new();
     for path in program.ancestors().skip(1).collect::<Vec<_>>().into_iter().rev() {
         if path.parent().is_none() { continue; } // The volume root has no parent entry.
-        let handle = OpenOptions::new()
+        let handle = fs::OpenOptions::new()
             .access_mode(0x80) // FILE_READ_ATTRIBUTES
             .share_mode(3) // READ | WRITE; keep this directory name stable.
             .custom_flags(0x0200_0000 | 0x0020_0000) // BACKUP_SEMANTICS | OPEN_REPARSE_POINT
@@ -405,7 +420,7 @@ fn copy_staged(
     source: &mut File,
     staged: &Path,
 ) -> Result<(), InstallError> {
-    let mut file = OpenOptions::new()
+    let mut file = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
         .open(staged)
@@ -555,7 +570,7 @@ fn portable_lock(program: &Path) -> io::Result<File> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
-    let lock = OpenOptions::new()
+    let lock = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .read(true)
@@ -800,7 +815,7 @@ mod linux {
             let path = stage.join(name);
             let parent = path.parent().ok_or(InstallError::BadArchive)?;
             fs::create_dir_all(parent).map_err(|_| InstallError::FileAccess)?;
-            let mut out = OpenOptions::new()
+            let mut out = fs::OpenOptions::new()
                 .create_new(true)
                 .write(true)
                 .open(path)
@@ -1088,7 +1103,7 @@ mod tests {
         let runner = std::env::current_exe()?;
         let old_size = fs::copy(&runner, &target)?;
         fs::copy(&runner, &staged)?;
-        OpenOptions::new()
+        fs::OpenOptions::new()
             .append(true)
             .open(&staged)?
             .write_all(b"new fixture")?;
@@ -1169,7 +1184,7 @@ mod tests {
         let staged = dir.path().join("staged.exe");
         fs::write(&target, b"previous")?;
         fs::write(&staged, b"replacement")?;
-        let _keep_staged_name = OpenOptions::new().read(true).share_mode(1).open(&staged)?;
+        let _keep_staged_name = fs::OpenOptions::new().read(true).share_mode(1).open(&staged)?;
         let replacement = Replacement::new(target.clone(), staged);
         let backup = replacement.backup.clone();
         assert_eq!(
@@ -1291,7 +1306,7 @@ mod tests {
         let signature = sign_manifest(manifest.as_bytes())?;
         let verified = verify_test_release("0.5.1", "99.1.0", asset, manifest.as_bytes(), signature.as_ref())?;
         let guard = verified_program(&path, &verified)?;
-        assert!(OpenOptions::new().write(true).open(&path).is_err());
+        assert!(fs::OpenOptions::new().write(true).open(&path).is_err());
         assert!(fs::rename(&stage, root.path().join("moved")).is_err());
         drop(guard);
         fs::write(&path, b"incomplete")?;
@@ -1392,6 +1407,20 @@ mod tests {
                 switches
             );
         }
+        Ok(())
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn open_readonly_rejects_symlinks_on_unix() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let base = dir.path().canonicalize()?;
+        let real = base.join("real.bin");
+        let link = base.join("link.bin");
+        fs::write(&real, b"verified-bytes")?;
+        std::os::unix::fs::symlink(&real, &link)?;
+        assert!(open_readonly(&real).is_ok());
+        assert!(open_readonly(&link).is_err());
         Ok(())
     }
 }
