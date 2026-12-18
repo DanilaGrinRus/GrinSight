@@ -1,4 +1,5 @@
 """Optional reference discovery check. Loopback only, no wallet or public DHT."""
+import argparse
 import hashlib
 import json
 import os
@@ -6,7 +7,6 @@ from pathlib import Path
 import socket
 import subprocess
 import time
-import sys
 
 HOST = "127.0.0.1"
 ROOM = hashlib.sha256(b"GSZKR/Grin-Mainnet/proof-node/cut-4149868/v2/tcp/19451").digest()[:20]
@@ -48,16 +48,28 @@ def isolated_beacon(child, port):
 
 
 def main():
-    kit = Path(os.environ["GSZKR_046_KIT"])
-    worker = Path(os.environ["GSZKR_046_WORKER"]).resolve(strict=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--047", dest="v047", action="store_true")
+    parser.add_argument("--ephemeral", action="store_true")
+    args = parser.parse_args()
+    if args.v047:
+        kit = Path(os.environ["GSZKR_047_KIT"])
+        worker = Path(os.environ["GSZKR_047_WORKER"]).resolve(strict=True)
+        expected = "9a8e01172e4ee7bc9253cbfa4d0ed676696daca6e71dda8bfba93f35d43093dd"
+        height = 4149904
+    else:
+        kit = Path(os.environ["GSZKR_046_KIT"])
+        worker = Path(os.environ["GSZKR_046_WORKER"]).resolve(strict=True)
+        expected = "289443ecc2690e540c60b89b61b98907782935cea75326fb2f9888f8d56d6a2c"
+        height = 4149903
     vectors = json.loads((kit / "vectors.json").read_text(encoding="utf-8"))
     digest = hashlib.sha256(worker.read_bytes()).hexdigest()
-    if digest != "289443ecc2690e540c60b89b61b98907782935cea75326fb2f9888f8d56d6a2c":
+    if digest != expected:
         raise ValueError("unexpected worker")
-    case = next(v for v in vectors["cases"] if v["height"] == 4149903 and not v["exit"])
-    proof = kit / "points/4149903/GrinSight-Mainnet-4149903.gsz"
+    case = next(v for v in vectors["cases"] if v["height"] == height and not v["exit"])
+    proof = kit / f"points/{height}/GrinSight-Mainnet-{height}.gsz"
     assert ROOM.hex() == "b02c3bb4e155b73ff2b9be63ceb73e28609ed928"
-    ephemeral = "--ephemeral" in sys.argv
+    ephemeral = args.ephemeral
     own = os.urandom(16)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as rx:
         rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

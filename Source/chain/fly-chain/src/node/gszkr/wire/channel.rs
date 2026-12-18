@@ -25,6 +25,7 @@ struct Session {
     sent: AtomicU64,
     upload_budget_used: AtomicU64,
     downloads: AtomicUsize,
+    connections: AtomicUsize,
     uploads: AtomicUsize,
     recent: Mutex<VecDeque<(Instant, Fingerprint)>>,
     // A separate, route-local and non-persistent history. Never feeds tip selection.
@@ -81,6 +82,18 @@ impl Traffic {
 
     pub(super) fn acquire_download(&self) -> io::Result<Slot<'_>> {
         acquire(&self.0.downloads, 2)
+    }
+
+    // Dialling and the open socket count as one slot, even if a previous
+    // round was cancelled while a native connect was still in the kernel.
+    pub(super) fn connection(&self, stop: &AtomicBool, end: Instant) -> io::Result<Slot<'_>> {
+        loop {
+            check(stop, end)?;
+            if let Ok(slot) = acquire(&self.0.connections, super::MAX_CONNECTIONS) {
+                return Ok(slot);
+            }
+            thread::sleep(POLL.min(end.saturating_duration_since(Instant::now())));
+        }
     }
 
     pub(super) fn acquire_upload(&self) -> io::Result<Slot<'_>> {
@@ -170,6 +183,7 @@ pub(super) fn check(stop: &AtomicBool, end: Instant) -> io::Result<()> {
 pub(super) struct Channel<'a> {
     pub(super) lan: Option<&'a crate::node::gszkr::server::Lan>,
     socket: TcpStream,
+    pub(super) connection: Option<Slot<'a>>,
     stop: &'a AtomicBool,
     traffic: &'a Traffic,
     end: Instant,
@@ -187,6 +201,7 @@ impl<'a> Channel<'a> {
         Ok(Self {
             lan: None,
             socket,
+            connection: None,
             stop,
             traffic,
             end,

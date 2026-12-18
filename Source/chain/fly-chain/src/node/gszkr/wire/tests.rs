@@ -1,5 +1,7 @@
 //! Loopback only. No external peer list, profile or proof generation.
 use super::*;
+#[path = "race_tests.rs"]
+mod race_tests;
 use crate::node::gszkr::{client, vault, Session};
 use crate::node::zerorisk::{RELEASE_HISTORY, RELEASE_KERNELS, RELEASE_RECEIPT};
 use std::{
@@ -229,7 +231,8 @@ fn response<T>(data: &[u8], test: impl FnOnce(Channel<'_>) -> io::Result<T>) -> 
     drop(server);
     let stop = AtomicBool::new(false);
     let traffic = Traffic::default();
-    test(Channel::new(client, &stop, &traffic, deadline(REQUEST)?)?)
+    let result = test(Channel::new(client, &stop, &traffic, deadline(REQUEST)?)?);
+    result
 }
 
 fn file(offer: Offer, kind: u8, data: &[u8]) -> io::Result<Vec<u8>> {
@@ -409,7 +412,7 @@ fn recent_tracks_all_four_digests_and_cancellation_releases_them() -> io::Result
 #[test]
 fn expired_deadline_never_dials_an_endpoint() {
     let result = fetch_until(
-        Instant::now(),
+        Round::serial(Instant::now()),
         &["a".to_owned()],
         |_, _| panic!("dialed after deadline"),
         |_| true,

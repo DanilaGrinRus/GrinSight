@@ -1,4 +1,4 @@
-//! GSZKR 0.4.6. Only the caller chooses a route, listener and publishable pair.
+//! GSZKR 0.4.6/0.4.7. Only the caller chooses a route, listener and publishable pair.
 //! A complete download is still an untrusted candidate.
 use crate::node::zerorisk::VerifiedPair;
 use sha2::{Digest, Sha256};
@@ -11,9 +11,11 @@ use std::{
 
 mod channel;
 mod publish;
+mod race;
 pub(super) use channel::Traffic;
 use channel::{check, deadline, Channel};
 pub(super) use publish::serve_scoped;
+pub(super) use race::{ordered, Round};
 
 #[cfg(test)]
 mod interop;
@@ -31,7 +33,8 @@ const HELLO: u8 = 0x45;
 const REPLY: u8 = 0x80;
 const FILE_LIMIT: usize = 3 * 1024 * 1024;
 const PAIR_LIMIT: usize = 6 * 1024 * 1024;
-const MAX_SOURCES: usize = 8;
+pub(super) const MAX_SOURCES: usize = 8;
+const MAX_CONNECTIONS: usize = 4;
 const POLL: Duration = Duration::from_millis(10);
 pub(super) const ROUND: Duration = Duration::from_secs(90);
 const CONNECT: Duration = Duration::from_secs(10);
@@ -309,6 +312,7 @@ impl<D: FnMut(&str, Duration) -> io::Result<TcpStream>> Peer<'_, D> {
         kind: u8,
         id: Option<[u8; 32]>,
     ) -> io::Result<Channel<'_>> {
+        let connection = self.traffic.connection(self.stop, self.end)?;
         check(self.stop, self.end)?;
         let remaining = self.end.saturating_duration_since(Instant::now());
         let socket = (self.dial)(self.source, CONNECT.min(remaining))?;
@@ -319,6 +323,7 @@ impl<D: FnMut(&str, Duration) -> io::Result<TcpStream>> Peer<'_, D> {
         };
         let until = self.end.min(deadline(span)?);
         let mut stream = Channel::new(socket, self.stop, self.traffic, until)?;
+        stream.connection = Some(connection);
         let mut request = version.header(kind);
         if let Some(id) = id {
             request.extend(id);
@@ -368,11 +373,18 @@ impl<D: FnMut(&str, Duration) -> io::Result<TcpStream>> Peer<'_, D> {
         })
     }
 
-    fn attempt(&mut self, mut accept: impl FnMut(&Offer) -> bool) -> io::Result<Option<Candidate>> {
-        let offer = match self.catalog(Version::V2) {
-            Err(e) if e.kind() == io::ErrorKind::Unsupported => self.catalog(Version::V1)?,
-            result => result?,
-        };
+    fn probe(&mut self) -> io::Result<Offer> {
+        match self.catalog(Version::V2) {
+            Err(e) if e.kind() == io::ErrorKind::Unsupported => self.catalog(Version::V1),
+            result => result,
+        }
+    }
+
+    fn transfer(
+        &mut self,
+        offer: Offer,
+        mut accept: impl FnMut(&Offer) -> bool,
+    ) -> io::Result<Option<Candidate>> {
         if !accept(&offer) {
             return Ok(None);
         }
@@ -402,7 +414,7 @@ pub(super) fn fetch(
     traffic: &Traffic,
 ) -> io::Result<(String, Candidate)> {
     fetch_until(
-        deadline(ROUND)?,
+        Round::serial(deadline(ROUND)?),
         sources,
         dial,
         accept,
@@ -416,7 +428,7 @@ pub(super) fn fetch(
 // Only the client can authenticate a complete download. A rejected set
 // lets the next source try, even if its catalog entries are identical.
 pub(super) fn fetch_until<T>(
-    end: Instant,
+    round: Round,
     sources: &[String],
     mut dial: impl FnMut(&str, Duration) -> io::Result<TcpStream>,
     mut accept: impl FnMut(&Offer) -> bool,
@@ -425,17 +437,13 @@ pub(super) fn fetch_until<T>(
     mut verify: impl FnMut(&str, Candidate, Duration) -> Option<T>,
 ) -> io::Result<T> {
     let _slot = traffic.acquire_download()?;
-    let mut seen = Vec::new();
     let mut last = None;
-    for source in sources.iter().take(MAX_SOURCES) {
-        if !source.is_empty() && source.len() <= 255 && !seen.contains(&source) {
-            seen.push(source);
-        }
-    }
-    traffic.prioritize(&mut seen);
-    for source in seen {
+    let end = round.end;
+    let mut probes = race::Probes::new(round, sources, traffic);
+    while let Some((source, probe_time, offer)) = probes.next(stop, &mut dial)? {
         check(stop, end)?;
-        let since = Instant::now();
+        let transfer = Instant::now();
+        let source = source.as_str();
         let mut peer = Peer {
             source,
             dial: &mut dial,
@@ -443,10 +451,13 @@ pub(super) fn fetch_until<T>(
             traffic,
             end,
         };
-        match peer.attempt(&mut accept) {
+        match offer.and_then(|offer| peer.transfer(offer, &mut accept)) {
             Ok(Some(candidate)) => {
                 check(stop, end)?;
-                if let Some(checked) = verify(source, candidate, since.elapsed()) {
+                // Do not charge a queued source for another donor's transfer
+                // or the local time spent authenticating that donor.
+                let delay = probe_time.saturating_add(transfer.elapsed());
+                if let Some(checked) = verify(source, candidate, delay) {
                     check(stop, end)?;
                     return Ok(checked);
                 }

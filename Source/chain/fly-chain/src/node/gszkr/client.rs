@@ -7,14 +7,14 @@ use crate::net::Route;
 use serde_json::Value;
 use std::{
     io,
-    net::SocketAddr,
+    net::{SocketAddr, TcpStream},
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicU8, Ordering},
         Arc,
     },
     thread,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 pub(super) fn permitted(route: &Route) -> bool {
@@ -50,49 +50,70 @@ fn seed(raw: &str) -> bool {
         && port.parse::<u16>().is_ok_and(|p| p >= 1024)
 }
 
-fn expand(sources: &[String], mut resolve: impl FnMut(&str) -> Vec<SocketAddr>) -> Vec<String> {
-    let mut out: Vec<_> = sources
-        .iter()
-        .filter(|s| !seed(s))
-        .take(8)
-        .cloned()
-        .collect();
-    for raw in sources.iter().filter(|s| seed(s)).take(8) {
-        if out.len() == 8 {
-            break;
+// One candidate per configured entry per pass. A seed with many aliases
+// cannot consume another seed's opportunity to supply a distinct prefix.
+fn expand(
+    sources: &[String],
+    traffic: &Traffic,
+    mut resolve: impl FnMut(&str) -> Vec<SocketAddr>,
+) -> Vec<String> {
+    let mut groups = Vec::new();
+    for raw in sources.iter().take(wire::MAX_SOURCES) {
+        if !seed(raw) {
+            groups.push(vec![raw.clone()]);
+            continue;
         }
-        let Some((host, port)) = raw[4..].rsplit_once(':') else {
+        let Some((host, port)) = raw.strip_prefix("dns:").and_then(|s| s.rsplit_once(':')) else {
             continue;
         };
-        for addr in resolve(&format!("{host}.:{port}")) {
+        let mut group = Vec::new();
+        for addr in resolve(&format!("{host}.:{port}"))
+            .into_iter()
+            .take(wire::MAX_SOURCES)
+        {
             let ip = addr.ip().to_canonical();
-            let name = SocketAddr::new(ip, addr.port()).to_string();
             if !matches!(ip, std::net::IpAddr::V6(v6) if !(0x2000..=0x3fff).contains(&v6.segments()[0]))
                 && fly_chain_tor::public(ip)
                 && addr.port().to_string() == port
-                && !out.contains(&name)
             {
-                out.push(name);
-                if out.len() == 8 {
-                    break;
-                }
+                group.push(SocketAddr::new(ip, addr.port()).to_string());
             }
         }
+        groups.push(group);
     }
-    out
+    let mut candidates = Vec::new();
+    for index in 0..wire::MAX_SOURCES {
+        candidates.extend(groups.iter().filter_map(|group| group.get(index).cloned()));
+    }
+    wire::ordered(&candidates, traffic)
 }
 
 // Bound system resolver work across sessions and never issue a direct
 // lookup on Tor. Only explicit dns: entries can reach this function.
-fn discover(sources: &[String], route: &Route, stop: Arc<AtomicBool>) -> Vec<String> {
-    let names: Vec<_> = sources.iter().filter(|s| seed(s)).cloned().collect();
+fn discover(
+    sources: &[String],
+    route: &Route,
+    stop: Arc<AtomicBool>,
+    end: Instant,
+    traffic: &Traffic,
+) -> Vec<String> {
+    let names: Vec<_> = sources
+        .iter()
+        .take(wire::MAX_SOURCES)
+        .filter(|s| seed(s))
+        .cloned()
+        .collect();
     if names.is_empty() || !matches!(route, Route::Native) {
-        return expand(sources, |_| Vec::new());
+        return expand(sources, traffic, |_| Vec::new());
     }
     let start = Instant::now();
     let until = start
         .checked_add(std::time::Duration::from_secs(5))
-        .unwrap_or(start);
+        .unwrap_or(start)
+        .min(end);
+    if stop.load(Ordering::Acquire) || start >= until {
+        return Vec::new();
+    }
     let (send, results) = std::sync::mpsc::channel();
     let cancel = stop.clone();
     let count = names.len();
@@ -101,7 +122,7 @@ fn discover(sources: &[String], route: &Route, stop: Arc<AtomicBool>) -> Vec<Str
         if cancel.load(Ordering::Acquire) || Instant::now() >= until {
             return false;
         }
-        let Some((host, port)) = name[4..].rsplit_once(':') else {
+        let Some((host, port)) = name.strip_prefix("dns:").and_then(|s| s.rsplit_once(':')) else {
             return false;
         };
         let target = format!("{host}.:{port}");
@@ -109,14 +130,16 @@ fn discover(sources: &[String], route: &Route, stop: Arc<AtomicBool>) -> Vec<Str
         send.send((target, addrs)).is_ok()
     }) {
         while found.len() < count && !stop.load(Ordering::Acquire) && Instant::now() < until {
-            match results.recv_timeout(std::time::Duration::from_millis(50)) {
+            match results.recv_timeout(
+                Duration::from_millis(50).min(until.saturating_duration_since(Instant::now())),
+            ) {
                 Ok(row) => found.push(row),
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
                 Err(_) => {}
             }
         }
     }
-    expand(sources, |name| {
+    expand(sources, traffic, |name| {
         found
             .iter()
             .find(|(key, _)| key == name)
@@ -144,6 +167,34 @@ fn onion(s: &str) -> Option<(&str, u16)> {
     Some((name, port))
 }
 
+fn connect(
+    route: &Route,
+    name: &str,
+    within: Duration,
+    stop: &AtomicBool,
+) -> io::Result<TcpStream> {
+    let cancelled = || stop.load(Ordering::Acquire);
+    if let Some((host, port)) = onion(name) {
+        route.point_onion(host, port, within, &cancelled)
+    } else {
+        let addr = endpoint(name).ok_or(io::ErrorKind::InvalidInput)?;
+        if !route.allowed(addr.ip().to_canonical()) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        route.connect_cancellable(&addr, within, Some(&cancelled))
+    }
+}
+
+fn round(route: &Route, end: Instant) -> wire::Round {
+    if matches!(route, Route::Native) {
+        wire::Round::direct(end, |name, within, stop| {
+            connect(&Route::Native, name, within, stop)
+        })
+    } else {
+        wire::Round::serial(end)
+    }
+}
+
 pub(super) struct Config {
     pub sources: Vec<String>,
     pub listen: Option<SocketAddr>,
@@ -151,7 +202,7 @@ pub(super) struct Config {
 
 pub(super) fn parse(data: &Value, route: &Route) -> Option<Config> {
     let sources = data["sources"].as_array()?;
-    if sources.len() > 8 {
+    if sources.len() > wire::MAX_SOURCES {
         return None;
     }
     let listen = match data["mode"].as_str()? {
@@ -251,15 +302,32 @@ pub(super) enum Source {
     },
 }
 
+struct Receipt {
+    traffic: Traffic,
+    files: wire::Fingerprint,
+    origin: String,
+    delay: Duration,
+    bytes: usize,
+}
+type Checked = Result<(Delivery, Option<Receipt>), &'static str>;
+
 pub(super) struct Job {
     stop: Arc<AtomicBool>,
+    cancel_probes: Arc<AtomicBool>,
     received: Arc<AtomicU8>,
-    join: thread::JoinHandle<Result<Delivery, &'static str>>,
+    join: thread::JoinHandle<Checked>,
     pub disk: bool,
 }
 
 impl Job {
     pub fn start(source: Source) -> io::Result<Self> {
+        let begin = Instant::now();
+        let end = begin.checked_add(wire::ROUND).unwrap_or(begin);
+        let plan = match &source {
+            Source::Remote { route, .. } => round(route, end),
+            Source::Disk(_) => wire::Round::serial(end),
+        };
+        let cancel_probes = plan.cancel_probes.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let received = Arc::new(AtomicU8::new(0));
         let halt = stop.clone();
@@ -281,21 +349,8 @@ impl Job {
                     let mut old = false;
                     let mut conflict = false;
                     let mut rejected = None;
-                    let begin = Instant::now();
-                    let end = begin.checked_add(wire::ROUND).unwrap_or(begin);
-                    let sources = discover(&sources, &route, halt.clone());
-                    let dial = |name: &str, within| {
-                        let cancelled = || halt.load(Ordering::Acquire);
-                        if let Some((host, port)) = onion(name) {
-                            route.point_onion(host, port, within, &cancelled)
-                        } else {
-                            let addr = endpoint(name).ok_or(io::ErrorKind::InvalidInput)?;
-                            if !route.allowed(addr.ip().to_canonical()) {
-                                return Err(io::ErrorKind::PermissionDenied.into());
-                            }
-                            route.connect_cancellable(&addr, within, Some(&cancelled))
-                        }
-                    };
+                    let sources = discover(&sources, &route, halt.clone(), end, &traffic);
+                    let dial = |name: &str, within| connect(&route, name, within, &halt);
                     // Equal-height recovery is allowed only for the authenticated
                     // local boundary. Missing M5.1 or M6 forces the entire transfer,
                     // even if this session has previously seen the same files.
@@ -306,7 +361,7 @@ impl Job {
                         .as_deref()
                         .map(|pair| fly_chain_headers::hash_bytes(pair.header()));
                     let found = wire::fetch_until(
-                        end,
+                        plan,
                         &sources,
                         dial,
                         |offer| {
@@ -344,11 +399,16 @@ impl Job {
                                 return None;
                             }
                             match checked {
-                                Ok(bundle) => {
-                                    traffic.remember(&files);
-                                    traffic.record(origin, Outcome::Valid { delay, bytes });
-                                    Some(bundle)
-                                }
+                                Ok(bundle) => Some((
+                                    bundle,
+                                    Receipt {
+                                        traffic: traffic.clone(),
+                                        files,
+                                        origin: origin.to_owned(),
+                                        delay,
+                                        bytes,
+                                    },
+                                )),
                                 Err(reason) => {
                                     if reason != "clock" {
                                         traffic.record(origin, Outcome::Invalid);
@@ -359,12 +419,12 @@ impl Job {
                             }
                         },
                     );
-                    let (pair, range) = found
+                    let ((pair, range), receipt) = found
                         .map_err(|e| rejected.unwrap_or_else(|| fetch_error(e, old, conflict)))?;
-                    Ok((pair, Some(range), None))
+                    Ok(((pair, Some(range), None), Some(receipt)))
                 } else if let Source::Disk(path) = source {
                     super::vault::restore(&path, super::now())
-                        .map(|(pair, range)| (pair, range, None))
+                        .map(|(pair, range)| ((pair, range, None), None))
                         .map_err(|e| match e.kind() {
                             io::ErrorKind::WouldBlock => "clock",
                             _ => "storage",
@@ -375,6 +435,7 @@ impl Job {
             })?;
         Ok(Self {
             stop,
+            cancel_probes,
             received,
             join,
             disk,
@@ -382,6 +443,9 @@ impl Job {
     }
     pub fn cancel(&self) {
         self.stop.store(true, Ordering::Release);
+        // The owner may still be inside a proof verifier. Catalog sockets
+        // observe cancellation independently of that CPU-bound work.
+        self.cancel_probes.store(true, Ordering::Release);
     }
     pub fn finished(&self) -> bool {
         self.join.is_finished()
@@ -391,7 +455,28 @@ impl Job {
     }
     pub fn finish(self) -> Option<Result<Delivery, &'static str>> {
         let result = self.join.join().unwrap_or(Err("invalid"));
-        (!self.stop.load(Ordering::Acquire)).then_some(result)
+        if self.stop.load(Ordering::Acquire) {
+            return None;
+        }
+        // Only the owner may remember success, after checking the generation.
+        // Cancellation may happen after verification but before collection.
+        Some(result.map(|(delivery, receipt)| {
+            if let Some(Receipt {
+                traffic,
+                files,
+                origin,
+                delay,
+                bytes,
+            }) = receipt
+            {
+                traffic.remember(&files);
+                traffic.record(
+                    &origin,
+                    crate::schedule::quality::Outcome::Valid { delay, bytes },
+                );
+            }
+            delivery
+        }))
     }
 }
 
@@ -410,20 +495,80 @@ mod tests {
         ] {
             assert!(!seed(bad));
         }
-        let list = expand(&["dns:points.example:19451".into()], |name| {
-            assert_eq!(name, "points.example.:19451");
-            [
-                "127.0.0.1:19451",
-                "192.168.0.1:19451",
-                "[::ffff:10.0.0.1]:19451",
-                "8.8.8.8:19451",
-                "8.8.8.8:19451",
-                "1.1.1.1:19451",
-            ]
-            .map(|s| s.parse().unwrap())
-            .to_vec()
-        });
+        let list = expand(
+            &["dns:points.example:19451".into()],
+            &Traffic::default(),
+            |name| {
+                assert_eq!(name, "points.example.:19451");
+                [
+                    "127.0.0.1:19451",
+                    "192.168.0.1:19451",
+                    "[::ffff:10.0.0.1]:19451",
+                    "8.8.8.8:19451",
+                    "8.8.8.8:19451",
+                    "1.1.1.1:19451",
+                ]
+                .map(|s| s.parse().unwrap())
+                .to_vec()
+            },
+        );
         assert_eq!(list, ["8.8.8.8:19451", "1.1.1.1:19451"]);
+    }
+
+    #[test]
+    fn dns_aliases_respect_fairness_prefix_limits_and_quality() {
+        use crate::schedule::quality::Outcome;
+        let traffic = Traffic::default();
+        let sources = [
+            "dns:many.example:19451",
+            "dns:one.example:19451",
+            "dns:alias.example:19451",
+            "[::ffff:1.1.1.1]:19451",
+        ]
+        .map(String::from);
+        let actual = expand(&sources, &traffic, |name| {
+            if name.starts_with("many.") {
+                (1..=8)
+                    .map(|i| format!("8.8.{i}.8:19451").parse().unwrap())
+                    .collect()
+            } else {
+                vec!["1.1.1.1:19451".parse().unwrap()]
+            }
+        });
+        assert_eq!(actual.len(), 8);
+        assert_eq!(actual[1], "1.1.1.1:19451");
+        assert_eq!(
+            actual
+                .iter()
+                .filter(|s| s.as_str() == "1.1.1.1:19451")
+                .count(),
+            1
+        );
+
+        let names = [
+            "8.8.8.8:1111",
+            "[::ffff:8.8.8.8]:1111",
+            "8.8.8.8:2222",
+            "8.8.8.9:3333",
+            "[2606:4700:1::1]:19451",
+            "[2606:4700:1:2::2]:19451",
+            "[2606:4700:1:3::3]:19451",
+            "[2606:4700:2::1]:19451",
+        ]
+        .map(String::from);
+        traffic.record(&names[0], Outcome::Invalid);
+        assert_eq!(
+            wire::ordered(&names, &traffic),
+            [2, 4, 7, 3, 5].map(|i| names[i].clone())
+        );
+        let lan = [
+            "192.168.1.1:19451",
+            "192.168.1.2:19451",
+            "192.168.1.3:19451",
+            "[::1]:19451",
+        ]
+        .map(String::from);
+        assert_eq!(wire::ordered(&lan, &traffic), lan);
     }
 
     #[test]
@@ -444,9 +589,35 @@ mod tests {
         let explicit = "127.0.0.1:19451";
         let stop = Arc::new(AtomicBool::new(false));
         assert_eq!(
-            discover(&[seed.into(), explicit.into()], &route, stop),
+            discover(
+                &[seed.into(), explicit.into()],
+                &route,
+                stop,
+                Instant::now() + wire::ROUND,
+                &Traffic::default()
+            ),
             [explicit]
         );
+        // Inject a failing Tor dial. Even a literal public address must go
+        // through this dial, with no native catalog probe behind its back.
+        let mut calls = Vec::new();
+        let source = "8.8.8.8:19451";
+        let plan = round(&route, Instant::now() + wire::ROUND);
+        assert!(!plan.has_direct_probe());
+        let result = wire::fetch_until(
+            plan,
+            &[source.into()],
+            |name, _| {
+                calls.push(name.to_owned());
+                Err(io::ErrorKind::ConnectionRefused.into())
+            },
+            |_| true,
+            &AtomicBool::new(false),
+            &Traffic::default(),
+            |_, _, _| Some(()),
+        );
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::ConnectionRefused);
+        assert_eq!(calls, [source]);
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 

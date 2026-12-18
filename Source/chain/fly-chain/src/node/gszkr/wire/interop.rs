@@ -1,4 +1,4 @@
-//! Optional acceptance against the public 0.4.6 kit and its pinned Windows
+//! Optional acceptance against the 0.4.6 and 0.4.7 kits and their pinned Windows
 //! CPU worker. No runtime or test dependency on a system GSZKR installation.
 use super::tests::{local, sharing, NOW};
 use super::*;
@@ -121,18 +121,40 @@ impl Case {
     }
 }
 
-fn each_case(mut run: impl FnMut(Case) -> io::Result<()>) -> io::Result<()> {
-    let kit = PathBuf::from(env::var_os("GSZKR_046_KIT").expect("set GSZKR_046_KIT"));
+struct Fixture {
+    kit: &'static str,
+    worker: &'static str,
+    sha256: &'static str,
+    heights: &'static [u64],
+}
+
+const V046: Fixture = Fixture {
+    kit: "GSZKR_046_KIT",
+    worker: "GSZKR_046_WORKER",
+    sha256: "289443ecc2690e540c60b89b61b98907782935cea75326fb2f9888f8d56d6a2c",
+    heights: &[4_149_868, 4_149_869, 4_149_902, 4_149_903],
+};
+const V047: Fixture = Fixture {
+    kit: "GSZKR_047_KIT",
+    worker: "GSZKR_047_WORKER",
+    sha256: "9a8e01172e4ee7bc9253cbfa4d0ed676696daca6e71dda8bfba93f35d43093dd",
+    heights: &[4_149_868, 4_149_869, 4_149_902, 4_149_903, 4_149_904],
+};
+
+fn each_case(fixture: &Fixture, mut run: impl FnMut(Case) -> io::Result<()>) -> io::Result<()> {
+    let kit = PathBuf::from(env::var_os(fixture.kit).expect(fixture.kit));
     let vectors: Value = serde_json::from_slice(&fs::read(kit.join("vectors.json"))?)?;
     fly_chain_headers::Net::Main.enter();
-    for height in [4_149_868u64, 4_149_869, 4_149_902, 4_149_903] {
+    for &height in fixture.heights {
         let data = vectors["cases"]
             .as_array()
             .unwrap()
             .iter()
             .find(|v| v["height"].as_u64() == Some(height) && v["exit"] == 0)
             .unwrap();
-        run(Case::read(&kit, data.clone(), height)?)?;
+        let case = Case::read(&kit, data.clone(), height)?;
+        assert_eq!(case.has_v1(), height <= 4_149_869);
+        run(case)?;
     }
     Ok(())
 }
@@ -140,7 +162,17 @@ fn each_case(mut run: impl FnMut(Case) -> io::Result<()>) -> io::Result<()> {
 #[test]
 #[ignore = "requires GSZKR_046_KIT containing public 0.4.6 points and vectors.json"]
 fn all_reference_catalogs() -> io::Result<()> {
-    each_case(|case| {
+    check_catalogs(&V046)
+}
+
+#[test]
+#[ignore = "requires GSZKR_047_KIT containing public 0.4.7 points and vectors.json"]
+fn gszkr_047_all_reference_catalogs() -> io::Result<()> {
+    check_catalogs(&V047)
+}
+
+fn check_catalogs(fixture: &Fixture) -> io::Result<()> {
+    each_case(fixture, |case| {
         let [m3, m5, m51, m6] = &case.files;
         let (pair, range) = verify_bundle(m3, m5, m51, m6, NOW).map_err(io::Error::other)?;
         sharing(&pair, range.raw(), |source, _| {
@@ -245,15 +277,22 @@ fn reference_receiver(exe: &Path, source: &str, case: &Case) -> io::Result<()> {
 #[test]
 #[ignore = "requires GSZKR_046_KIT and GSZKR_046_WORKER pointing at the kit's Windows cpu.exe"]
 fn reference_worker_both_directions() -> io::Result<()> {
-    let exe = PathBuf::from(env::var_os("GSZKR_046_WORKER").expect("set GSZKR_046_WORKER"));
+    both_directions(&V046)
+}
+
+#[test]
+#[ignore = "requires GSZKR_047_KIT and GSZKR_047_WORKER pointing at the kit's Windows cpu.exe"]
+fn gszkr_047_reference_worker_both_directions() -> io::Result<()> {
+    both_directions(&V047)
+}
+
+fn both_directions(fixture: &Fixture) -> io::Result<()> {
+    let exe = PathBuf::from(env::var_os(fixture.worker).expect(fixture.worker));
     assert!(exe.is_absolute());
     let mut hash = Sha256::new();
     io::copy(&mut fs::File::open(&exe)?, &mut hash)?;
-    assert_eq!(
-        hex(&hash.finalize()),
-        "289443ecc2690e540c60b89b61b98907782935cea75326fb2f9888f8d56d6a2c"
-    );
-    each_case(|case| {
+    assert_eq!(hex(&hash.finalize()), fixture.sha256);
+    each_case(fixture, |case| {
         reference_server(&exe, &case)?;
         let [m3, m5, m51, m6] = &case.files;
         let (pair, range) = verify_bundle(m3, m5, m51, m6, NOW).map_err(io::Error::other)?;
