@@ -8,6 +8,8 @@ use super::*;
 use fly_chain_state::advance::Live;
 use grin_core::core::OutputIdentifier;
 
+mod branch;
+
 pub(in crate::node::range_history) fn check(
     state: &State,
     p: &Candidate,
@@ -77,10 +79,9 @@ pub(in crate::node::range_history) fn check(
     restored.reuse(&mut old);
     assert_eq!((restored.reused, restored.todo.len()), (2, 0));
     let recovered = restored.received.into_values().collect::<Vec<_>>();
-    assert_eq!(
-        extend::verify(p, r, state, wide, &recovered).unwrap()["live_a"],
-        354998
-    );
+    let verified = extend::verify(p, r, state, wide, &recovered).unwrap();
+    assert_eq!(verified["live_a"], 354998);
+    branch::check(&snap, p, &recovered, &verified);
     restored.cache.save(hash, id, b"interrupted").unwrap();
     let mut damaged = make();
     damaged.reuse(&mut old);
