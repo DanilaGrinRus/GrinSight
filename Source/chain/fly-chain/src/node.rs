@@ -1336,6 +1336,9 @@ fn run_generation(
     while !stop.load(Ordering::Relaxed) {
         let wait = if challenge_retry.is_some() {
             TICK
+        } else if node.follow.as_mut().is_some_and(|f| f.take_sum_continuation()) {
+            // Still service inbound events and cancellation between sum batches.
+            Duration::ZERO
         } else {
             next_housekeeping_wait(last_round, Instant::now(), node.links.iter().filter_map(|link| link.last_bulk))
         };
