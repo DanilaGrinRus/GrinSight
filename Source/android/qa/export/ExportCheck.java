@@ -95,10 +95,16 @@ public final class ExportCheck extends Instrumentation {
             } finally {
                 require(DocumentsContract.deleteDocument(resolver, target));
             }
-            report.putString("export_check", "PASS saved recreate stale cancel logs=2 M51 two_saves second_cancel pick_pair duplicate wrong_count cancel");
+            report.putString("export_check", "PASS saved recreate stale cancel logs=2 M51 two_saves second_cancel pick_pair duplicate wrong_count cancel GS046 four_grants");
             finish(Activity.RESULT_OK, report);
         } catch (Throwable failure) {
-            report.putString("export_check", "FAIL " + stage + " " + failure.getClass().getSimpleName());
+            StringBuilder trace = new StringBuilder();
+            for (StackTraceElement frame : failure.getStackTrace()) {
+                if (ExportCheck.class.getName().equals(frame.getClassName())) {
+                    trace.append(" ").append(frame.getMethodName()).append("@").append(frame.getLineNumber());
+                }
+            }
+            report.putString("export_check", "FAIL " + stage + " " + failure.getClass().getSimpleName() + trace);
             finish(Activity.RESULT_CANCELED, report);
         }
     }
