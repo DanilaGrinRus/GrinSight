@@ -8,6 +8,8 @@ mod lan;
 mod punch;
 mod sam;
 mod store;
+mod transfer;
+pub(crate) use transfer::{snapshot_keys, valid_destination};
 mod udp;
 #[cfg(test)]
 mod live_tests;
@@ -340,6 +342,7 @@ impl Shared {
         frame: &[u8],
         authenticated: impl FnOnce([u8; 32]) -> io::Result<()>,
     ) -> io::Result<()> {
+        let _active = transfer::Activity::start(&self.me)?;
         let ack = {
             let peers = self.peers.read().map_err(|_| bad())?;
             let message = self.me.open(&peers, frame, false)?;
@@ -677,9 +680,11 @@ impl GlauxMailbox {
         let Some(punch) = self.punch.as_ref().filter(|_| known) else { return false };
         let Ok(path) = punch.accept(from, session, peer) else { return false };
         let shared = Arc::clone(&self.shared);
+        let Ok(active) = transfer::Activity::start(&shared.me) else { return false };
         match thread::Builder::new()
             .name("glauxmail-punched".into())
             .spawn(move || {
+                let _active = active;
                 let _ = shared.receive_punched(path, from);
             }) {
             Ok(worker) => {
@@ -886,9 +891,13 @@ impl GlauxMailbox {
                     return Published::Unknown;
                 };
                 let punch = self.punch.clone();
+                let Ok(active) = transfer::Activity::start(&self.shared.me) else { return Published::Busy };
                 match thread::Builder::new()
                     .name("glauxmail-connect".into())
-                    .spawn(move || Self::connect(punch, plan))
+                    .spawn(move || {
+                        let _active = active;
+                        Self::connect(punch, plan)
+                    })
                 {
                     Ok(w) => {
                         self.dialing.insert(e.event_id, w);
@@ -917,6 +926,7 @@ impl GlauxMailbox {
         }
         let shared = Arc::clone(&self.shared);
         let envelope = e.clone();
+        let Ok(active) = transfer::Activity::start(&shared.me) else { return Published::Busy };
         // A fresh eligibility check in the wallet's serialized pump authorizes
         // an outgoing S1 only for this call. No S1-writing worker survives it.
         let sent = if let Some(ready) = ready {
@@ -935,6 +945,7 @@ impl GlauxMailbox {
         match thread::Builder::new()
             .name("glauxmail-out".into())
             .spawn(move || {
+                let _active = active;
                 let connection = match sent {
                     Some(connection) => connection,
                     None => {

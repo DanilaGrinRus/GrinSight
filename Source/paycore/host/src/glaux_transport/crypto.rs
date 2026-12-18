@@ -21,27 +21,43 @@ pub(crate) struct GlauxIdentity {
     pub(super) storage_key: Zeroizing<[u8; 32]>,
 }
 
+pub(super) struct DerivedKeys {
+    pub(super) signing: Zeroizing<[u8; 32]>,
+    pub(super) encryption: Zeroizing<[u8; 32]>,
+    pub(super) storage: Zeroizing<[u8; 32]>,
+}
+
+impl DerivedKeys {
+    pub(super) fn derive(root: &[u8; 32]) -> io::Result<Self> {
+        let kdf = Hkdf::<Sha256>::new(Some(b"GrinSight GlauxMail v1"), root);
+        let expand = |purpose: &[u8]| {
+            let mut key = Zeroizing::new([0u8; 32]);
+            kdf.expand(purpose, key.as_mut())
+                .map_err(|_| io::Error::other("could not derive GlauxMail keys"))?;
+            Ok::<_, io::Error>(key)
+        };
+        Ok(Self {
+            signing: expand(b"Ed25519 signing")?,
+            encryption: expand(b"age X25519 encryption")?,
+            storage: expand(b"local reply integrity")?,
+        })
+    }
+}
+
 impl GlauxIdentity {
     pub(crate) fn from_profile_root(root: &[u8; 32]) -> io::Result<Self> {
         let derivation_failed = || io::Error::other("could not derive GlauxMail keys");
-        let kdf = Hkdf::<Sha256>::new(Some(b"GrinSight GlauxMail v1"), root);
-        let mut secret = Zeroizing::new([0u8; 32]);
-        kdf.expand(b"Ed25519 signing", &mut secret[..])
-            .map_err(|_| derivation_failed())?;
-        let signing = SigningKey::from_bytes(&secret);
-        kdf.expand(b"age X25519 encryption", &mut secret[..])
-            .map_err(|_| derivation_failed())?;
+        let keys = DerivedKeys::derive(root)?;
+        let signing = SigningKey::from_bytes(&keys.signing);
         let encoded = Zeroizing::new(
-            bech32::encode("age-secret-key-", secret.to_base32(), Variant::Bech32)
+            bech32::encode("age-secret-key-", keys.encryption.to_base32(), Variant::Bech32)
                 .map_err(|_| derivation_failed())?,
         );
         let decryption = encoded.parse().map_err(|_| derivation_failed())?;
-        kdf.expand(b"local reply integrity", &mut secret[..])
-            .map_err(|_| derivation_failed())?;
         Ok(Self {
             signing,
             decryption,
-            storage_key: secret,
+            storage_key: keys.storage,
         })
     }
 

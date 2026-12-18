@@ -2,6 +2,8 @@
 mod invitations;
 mod reach;
 mod signal;
+mod transfer;
+pub(crate) use transfer::{transfer_snapshot, GlauxSnapshot};
 #[cfg(test)]
 #[path = "../../../test-support/checked.rs"]
 mod checked;

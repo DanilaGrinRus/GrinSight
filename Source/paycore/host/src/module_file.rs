@@ -84,6 +84,12 @@ impl ModuleFile {
         }
     }
 
+    /// Compare typed records, including defaults filled by older readers.
+    /// Do not retain plaintext copies of the two module records in memory.
+    pub(super) fn check_current<T: Serialize + DeserializeOwned + Default>(&self, live: &T) -> io::Result<()> {
+        compare_records(&self.load::<T>()?, live)
+    }
+
     fn bytes(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
         let path = self.directory.join(name);
         match std::fs::symlink_metadata(&path) {
@@ -162,6 +168,27 @@ impl ModuleFile {
     }
 }
 
+fn compare_records<T: Serialize>(committed: &T, live: &T) -> io::Result<()> {
+    use sha2::{Digest, Sha256};
+    // Stream canonical typed JSON. Avoid two extra Vecs containing keys
+    // and messages for a board that may already consume 16 MiB.
+    struct Sink(Sha256);
+    impl Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.update(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> io::Result<()> { Ok(()) }
+    }
+    let digest = |value: &T| {
+        let mut sink = Sink(Sha256::new());
+        serde_json::to_writer(&mut sink, value).map_err(|_| invalid())?;
+        Ok::<_, io::Error>(sink.0.finalize())
+    };
+    if digest(committed)? != digest(live)? { return Err(invalid()); }
+    Ok(())
+}
+
 /// The exchange's last committed state is pinned outside the restorable profile.
 /// The only information in the encrypted guard is a digest of the encrypted file.
 #[cfg(feature = "exchange-orkoswap")]
@@ -172,6 +199,19 @@ pub(super) struct ExchangeFile {
 
 #[cfg(feature = "exchange-orkoswap")]
 impl ExchangeFile {
+    /// Unlike unlock this must not convert a legacy file or finish a staged write.
+    pub(super) fn check_current<T: Serialize + DeserializeOwned + Default>(&self, live: &T) -> io::Result<()> {
+        let expected: Option<String> = self.witness.load()?;
+        let committed: T = match (expected, self.data.bytes("state.bin")?) {
+            (None, None) => T::default(),
+            (Some(digest), Some(bytes)) if Self::digest(&bytes) == digest => {
+                self.data.decode_format(&bytes, Self::VERSION, Self::AAD)?
+            }
+            _ => return Err(invalid()),
+        };
+        compare_records(&committed, live)
+    }
+
     const VERSION: &'static [u8; 4] = b"GSM2";
     const AAD: &'static [u8] = b"GrinSight exchange witnessed state v2";
 
@@ -236,6 +276,28 @@ fn invalid() -> io::Error {
 mod tests {
     use super::*;
     use crate::checked::{Checked, TestResult};
+
+    #[test]
+    fn transfer_requires_committed_state_and_never_finishes_a_staged_write() -> TestResult {
+        let dir = tempfile::tempdir().checked()?;
+        let file = ExchangeFile {
+            data: ModuleFile::new(dir.path().join("data"), &[1; 32], b"test", 128).checked()?,
+            witness: ModuleFile::new(dir.path().join("guard"), &[2; 32], b"test", 128).checked()?,
+        };
+        file.check_current(&0u64).checked()?;
+        file.save(&1u64).checked()?;
+        file.check_current(&1u64).checked()?;
+        assert!(file.check_current(&0u64).is_err());
+        let first = file.data.bytes("state.bin").checked()?.checked()?;
+        let stage = file.data.encode_format(&2u64, ExchangeFile::VERSION, ExchangeFile::AAD).checked()?;
+        file.data.write("state.next", &stage).checked()?;
+        file.witness.save(&ExchangeFile::digest(&stage)).checked()?;
+        assert!(file.check_current(&1u64).is_err());
+        assert!(file.check_current(&2u64).is_err());
+        assert_eq!(file.data.bytes("state.bin").checked()?.checked()?, first);
+        assert_eq!(file.data.bytes("state.next").checked()?.checked()?, stage);
+        Ok(())
+    }
 
     #[test]
     fn two_open_module_files_isolate_profiles_and_keep_the_last_bounded_write() -> TestResult {

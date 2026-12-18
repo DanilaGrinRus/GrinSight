@@ -406,7 +406,7 @@ impl Route {
         route.valid().then_some(route)
     }
 
-    fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         if !self.profile_matches() || self.nostr_direct_at.is_some_and(|at| at == 0 || self.way == Way::Direct || (self.way == Way::Pending && !self.asked))
             || self.tor_return.is_some_and(|saved| self.way != Way::Direct || !self.route_profile.is_custom()
                 || saved.nostr_direct_at == Some(0) || !saved.profile.matches(self.sync_over_tor, saved.nostr_direct_at))

@@ -86,7 +86,60 @@ fn payment(event: &Value, auto: bool, at: u64) -> Option<(String, Got)> {
     Some((id.to_owned(), Got { slate_id: slate_id.to_owned(), from: from.to_owned(), amount: sum.to_owned(), at, auto }))
 }
 
+/// An unattended receipt has no wallet payment row. Bind its note to the
+/// observed output, never to another payment of the same amount.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Receipt {
+    slate_id: String,
+    contact: String,
+    at: u64,
+    commit: String,
+    amount: u64,
+}
+
+pub(crate) fn validate_receipts(notes: &[Receipt], wallet: &fly_paycore_wallet::transfer::WalletSnapshot) -> Result<(), String> {
+    let mut found: BTreeMap<_, _> = wallet.unrecorded.iter().filter(|o| !o.coinbase && o.height > 0)
+        .map(|o| (o.commit.as_str(), o.amount)).collect();
+    let mut ids = std::collections::BTreeSet::new();
+    if notes.len() > MAX_KEPT + MAX_WAITING || notes.iter().any(|note| {
+        !lower_hex(&note.slate_id, 16) || !lower_hex(&note.contact, 32) || !ids.insert(&note.slate_id)
+            || found.remove(note.commit.as_str()) != Some(note.amount)
+    }) { return Err("invalid:senders".into()); }
+    Ok(())
+}
+
 impl Service {
+    pub(super) fn complete_transfer(&self, wallet: &mut fly_paycore_wallet::transfer::WalletSnapshot)
+        -> Result<Vec<Receipt>, String>
+    {
+        let invalid = "invalid:senders";
+        if self.file.is_none() || self.output_file.is_none() { return Err(invalid.into()); }
+        let manual: BTreeMap<_, _> = self.saved.got.iter().filter(|n| !n.auto)
+            .map(|n| (n.slate_id.as_str(), n)).collect();
+        for payment in wallet.payments.iter_mut().filter(|p| p.incoming) {
+            let Some(note) = manual.get(payment.slate_id.as_str()) else { continue };
+            if note.amount.parse::<u64>().ok() != Some(payment.amount)
+                || payment.contact.as_ref().is_some_and(|c| c != &note.from)
+            { return Err(invalid.into()); }
+            payment.at.get_or_insert(note.at);
+            payment.contact.get_or_insert_with(|| note.from.clone());
+        }
+        let observed: BTreeMap<_, _> = wallet.unrecorded.iter().filter(|o| !o.coinbase && o.height > 0)
+            .map(|o| (o.commit.as_str(), o.amount)).collect();
+        let mut receipts = Vec::new();
+        for out in &self.outputs {
+            let note = &out.note;
+            let amount = note.amount.parse::<u64>().map_err(|_| invalid)?;
+            if out.pending || observed.get(out.commit.as_str()) != Some(&amount) {
+                return Err(format!("payment:{}", note.slate_id));
+            }
+            receipts.push(Receipt { slate_id: note.slate_id.clone(), contact: note.from.clone(),
+                at: note.at, commit: out.commit.clone(), amount });
+        }
+        Ok(receipts)
+    }
+
     pub(super) fn new(places: &Places, secrets: &Secrets) -> Self {
         Self::open(directory(&places.profile, &secrets.instance), &secrets.root)
     }
@@ -340,6 +393,35 @@ mod tests {
         let snapshot: Value = serde_json::from_str(&service.decorate_history(&raw.to_string()).ok_or("no history")?)?;
         assert!(snapshot.pointer("/result/incoming/0/from").is_none(), "a matching slate is not the automatic reply");
         snapshot.pointer("/result/received_from/0").cloned().ok_or_else(|| "missing sender".into())
+    }
+
+    #[test]
+    fn transfer_binds_auto_receipts_only_to_the_observed_output() -> Checked {
+        use fly_paycore_wallet::transfer::{FoundOutput, WalletSnapshot};
+        let home = tempfile::tempdir()?;
+        let open = || Service::open(home.path().join("senders"), &[5u8; 32]);
+        let commit = "08".repeat(33);
+        let mut wallet = WalletSnapshot {
+            address: String::new(), nostr: None, contacts: vec![], contact_links: vec![],
+            messages: vec![], groups: vec![], payments: vec![], kept: vec![],
+            unrecorded: vec![FoundOutput {
+                commit: commit.clone(), amount: 250, height: 100, by_search: false, coinbase: false, spent: None,
+            }],
+        };
+        let mut service = open();
+        service.observe(&auto_event(true, Some(&commit), Some(80))?, 80);
+        assert!(service.complete_transfer(&mut wallet).is_err());
+        service.observe(&auto_event(false, Some(&commit), Some(90))?, 90);
+        drop(service);
+        let service = open();
+        let mut receipts = service.complete_transfer(&mut wallet)?;
+        assert_eq!(receipts.len(), 1);
+        validate_receipts(&receipts, &wallet)?;
+        receipts.first_mut().ok_or("receipt")?.amount = 251;
+        assert!(validate_receipts(&receipts, &wallet).is_err());
+        wallet.unrecorded.first_mut().ok_or("output")?.commit = "09".repeat(33);
+        assert!(service.complete_transfer(&mut wallet).is_err());
+        Ok(())
     }
 
     #[test]

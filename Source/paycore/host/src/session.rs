@@ -352,7 +352,7 @@ pub(crate) fn signal_factory(profile: &Path, instance: &[u8; 16], launcher: &Lau
     Some(Box::new(move |spec| Ok(Box::new(HostMailbox::start(&launcher, spec, report.clone())))))
 }
 
-fn glaux_dir(profile: &Path, instance: &[u8; 16]) -> PathBuf {
+pub(crate) fn glaux_dir(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("glaux-{}", hex(instance)))
 }
 

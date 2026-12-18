@@ -139,6 +139,10 @@ pub(super) struct Transfers {
 }
 
 impl Transfers {
+    pub(super) fn queued_upload(&self) -> bool {
+        self.queued.as_ref().is_some_and(|(work, _)| work.upload)
+    }
+
     pub(super) fn expire(&mut self) {
         if self
             .queued
@@ -154,6 +158,12 @@ impl Transfers {
         {
             self.answer = None;
         }
+    }
+}
+
+impl Work {
+    pub(super) fn is_upload(&self) -> bool {
+        self.upload
     }
 }
 

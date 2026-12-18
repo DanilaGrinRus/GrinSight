@@ -1,5 +1,7 @@
 //! Classifieds profile state. Wallet keys never enter the classifieds pipe.
 mod photos;
+mod transfer;
+pub(crate) use transfer::BoardSnapshot;
 
 use crate::board_identity;
 use crate::connection::{Way, DEFAULT_RELAYS};

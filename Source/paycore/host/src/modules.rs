@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{value::RawValue, Value};
 
 pub(super) struct Modules {
+    transfer: crate::transfer::Slot,
     requests: crate::chat_requests::Service,
     board: crate::board::Service,
     senders: crate::senders::Service,
@@ -27,8 +28,9 @@ struct Request<'a> {
 }
 
 impl Modules {
-    pub(super) fn new(places: &Places, secrets: &Secrets) -> Self {
+    pub(super) fn new(places: &Places, secrets: &Secrets, transfer: crate::transfer::Slot) -> Self {
         Self {
+            transfer,
             requests: crate::chat_requests::Service::new(places, secrets),
             board: crate::board::Service::new(places, secrets),
             senders: crate::senders::Service::new(places, secrets),
@@ -44,7 +46,22 @@ impl ProfileServices<HostBridge> for Modules {
         let request: Request<'_> = serde_json::from_str(line).ok()?;
         let params = request.params.map_or("null", RawValue::get);
         let result: Result<Value, HostFail> =
-            if request.method == "host.chat_requests" {
+            if request.method == "host.transfer.capture" {
+                self.transfer.capture(|root, dir| {
+                    let mut wallet = bridge.transfer_snapshot()?;
+                    let automatic = self.senders.complete_transfer(&mut wallet)?;
+                    Ok(crate::transfer::Snapshot {
+                        wallet,
+                        automatic,
+                        board: self.board.transfer_snapshot()?,
+                        #[cfg(feature = "exchange-orkoswap")]
+                        exchange: Some(self.exchange.transfer_snapshot()?),
+                        #[cfg(not(feature = "exchange-orkoswap"))]
+                        exchange: None,
+                        glaux: crate::glaux::transfer_snapshot(root, dir)?,
+                    })
+                })
+            } else if request.method == "host.chat_requests" {
                 serde_json::from_str(params)
                     .map_err(|_| crate::bad_params("params"))
                     .and_then(|params| self.requests.call(bridge, params, now()))

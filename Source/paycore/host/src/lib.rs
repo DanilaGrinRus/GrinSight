@@ -39,6 +39,7 @@ mod session;
 mod checkpoints;
 mod own_point;
 pub mod tor_bridges;
+mod transfer;
 pub mod transport;
 mod relay_preferences;
 mod connection;
@@ -740,6 +741,7 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
 
 struct OpenWallet {
     runner: Runner,
+    transfer: transfer::Slot,
     lease: Arc<profile::Lease>,
     network: Network,
     instance: [u8; 16],
@@ -1558,10 +1560,12 @@ impl Host {
         let chain_report = self.chain_report.clone();
         let slot: Arc<Mutex<Option<Result<Opened, Fail>>>> = Arc::new(Mutex::new(None));
         let told = slot.clone();
+        let transfer = transfer::Slot::default();
+        let worker_slot = transfer.clone();
         let started = Runner::start_with_services(
             move || {
                 let (bridge, outcome) = match session::open(&secrets, &places, &setup, reset, &report, &chain_report) {
-                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets))), Ok(opened)),
+                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot))), Ok(opened)),
                     Err(why) => (Err(String::new()), Err(why)),
                 };
                 if let Ok(mut slot) = told.lock() {
@@ -1581,6 +1585,7 @@ impl Host {
                     }
                 }
                 self.runner = Some(OpenWallet {
+                    transfer,
                     runner, lease, network, instance, short_password: short_password(&p.password),
                     own_point: opened.own_point,
                     other_addresses,
@@ -1645,6 +1650,9 @@ impl Host {
     }
 
     fn host_call(&mut self, method: &str, id: &Value, line: &str) -> Zeroizing<String> {
+        if method == "host.profile.export_transfer" {
+            return answer(id, transfer::export(self, line));
+        }
         let request: HostRequest = match serde_json::from_str(line) {
             Ok(r) => r,
             Err(error) => return answer(id, Err(unread_params(&error))),

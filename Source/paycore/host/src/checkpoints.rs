@@ -191,7 +191,7 @@ impl PairFiles {
 // Validate every path that comes from the window lexically, before even
 // querying its metadata: a local disk only, no share, no device and no `..`.
 // The chain checks the same boundary again when installing the pair.
-fn local_import_path(path: &Path) -> bool {
+pub(super) fn local_import_path(path: &Path) -> bool {
     use std::path::Component;
     if !path.is_absolute() || path.components().any(|c| c == Component::ParentDir) {
         return false;

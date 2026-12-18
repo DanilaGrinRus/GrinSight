@@ -1,5 +1,7 @@
 //! Host side of the isolated OrkoSwap process.
 mod funding;
+mod transfer;
+pub(crate) use transfer::ExchangeSnapshot;
 
 use crate::connection::Way;
 use crate::module_file::{ExchangeFile, ModuleDirectGrant, ModuleFile};
