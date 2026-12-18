@@ -33,22 +33,14 @@ const TTL: Duration = Duration::from_secs(10);
 pub(super) struct Lan {
     pub(super) addr: SocketAddr,
     last: Arc<Mutex<(Instant, SystemTime)>>,
-    late_range: Arc<std::sync::OnceLock<Vec<u8>>>,
 }
 
 impl Lan {
     pub(super) fn new(addr: SocketAddr) -> Self {
         Self {
             addr,
-            late_range: Arc::default(),
             last: Arc::new(Mutex::new((Instant::now(), SystemTime::now()))),
         }
-    }
-    pub(super) fn attach_range(&self, bytes: &[u8]) -> bool {
-        self.alive() && self.late_range.set(bytes.to_vec()).is_ok()
-    }
-    pub(super) fn range(&self) -> Option<&[u8]> {
-        self.late_range.get().map(Vec::as_slice)
     }
     pub(super) fn allows(&self, addr: SocketAddr) -> bool {
         match (self.addr.ip(), addr.ip()) {
@@ -128,22 +120,22 @@ impl Server {
         traffic: Traffic,
         lan: Option<Lan>,
     ) -> io::Result<Self> {
+        let range = range
+            .filter(|bytes| !bytes.is_empty() && pair.export_history().is_some())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "GSZKR incomplete set"))?;
         let stop = Arc::new(AtomicBool::new(false));
         let halt = stop.clone();
         let header = pair.header().clone();
         let worker = thread::Builder::new()
             .name("gszkr-share".into())
             .spawn(move || {
-                wire::serve_scoped(
-                    listener,
-                    &pair,
-                    range.as_deref(),
-                    &halt,
-                    &traffic,
-                    lan.as_ref(),
-                )
+                wire::serve_scoped(listener, &pair, &range, &halt, &traffic, lan.as_ref())
             })?;
-        Ok(Self { header, stop, worker })
+        Ok(Self {
+            header,
+            stop,
+            worker,
+        })
     }
     pub fn finished(&self) -> bool {
         self.worker.is_finished()
@@ -162,19 +154,32 @@ impl Drop for Server {
 mod tests {
     use super::*;
     use crate::node::gszkr::{client, Session};
-    use crate::node::zerorisk::{RELEASE_KERNELS, RELEASE_RECEIPT};
+    use crate::node::zerorisk::{RELEASE_HISTORY, RELEASE_KERNELS, RELEASE_RECEIPT};
     use std::time::{Duration, Instant};
 
+    const RAW: &[u8] = include_bytes!("../GrinSight-Mainnet-4149868.gsrpoint");
+
     #[test]
-    fn lan_range_reaches_existing_worker_only_once() {
-        let grant = Lan::new("192.168.17.5:50000".parse().unwrap());
-        let worker = grant.clone();
-        assert!(worker.range().is_none());
-        assert!(grant.attach_range(b"verified"));
-        assert!(!grant.attach_range(b"different"));
-        assert_eq!(worker.range(), Some(b"verified".as_slice()));
-        grant.expire();
-        assert!(!worker.alive());
+    fn incomplete_sets_cannot_start_a_listener() -> io::Result<()> {
+        let pair = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, 2_000_000_000)?;
+        for range in [None, Some(RAW.to_vec())] {
+            assert!(Server::start(
+                TcpListener::bind("127.0.0.1:0")?,
+                pair.clone(),
+                range,
+                Traffic::default()
+            )
+            .is_err());
+        }
+        let full = VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_HISTORY, 2_000_000_000)?;
+        assert!(Server::start(
+            TcpListener::bind("127.0.0.1:0")?,
+            full,
+            None,
+            Traffic::default()
+        )
+        .is_err());
+        Ok(())
     }
 
     #[test]
@@ -204,14 +209,14 @@ mod tests {
     #[test]
     fn lan_rejects_outsiders_and_closes_without_heartbeat() -> io::Result<()> {
         use std::io::Read;
-        let pair = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, 2_000_000_000)?;
+        let pair = VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_HISTORY, 2_000_000_000)?;
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let addr = listener.local_addr()?;
         let lease = Lan::new("192.168.1.8:50000".parse().unwrap());
         let server = Server::scoped(
             listener,
             pair,
-            None,
+            Some(RAW.to_vec()),
             Traffic::default(),
             Some(lease.clone()),
         )?;
@@ -236,7 +241,7 @@ mod tests {
 
     #[test]
     fn live_worker_receives_after_dead_source_and_releases_port() -> io::Result<()> {
-        let pair = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, 2_000_000_000)?;
+        let pair = VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_HISTORY, 2_000_000_000)?;
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let addr = listener.local_addr()?;
         let dead = TcpListener::bind("127.0.0.1:0")?;
@@ -247,7 +252,7 @@ mod tests {
         session.server = Some(Server::start(
             listener,
             pair.clone(),
-            None,
+            Some(RAW.to_vec()),
             session.traffic.clone(),
         )?);
         drop(dead);
@@ -256,7 +261,7 @@ mod tests {
             route: crate::net::Route::Native,
             sources: vec![first.to_string(), addr.to_string()],
             range_base: None,
-            have_range: false,
+            have_complete: false,
             minimum: (4_144_219, 0),
             traffic: traffic.clone(),
         })?;
@@ -265,6 +270,8 @@ mod tests {
             .ok_or_else(|| io::Error::other("cancelled"))?
             .map_err(io::Error::other)?;
         assert_eq!(downloaded.0.export_bytes(), pair.export_bytes());
+        assert_eq!(downloaded.0.export_history(), pair.export_history());
+        assert!(downloaded.1.is_some());
         assert_eq!(traffic.received(), session.traffic.sent());
         session.halt();
         assert!(session.listen.is_none() && session.server.is_none());

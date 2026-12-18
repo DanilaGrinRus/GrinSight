@@ -1,34 +1,36 @@
-//! GSZKR v1. Only the caller chooses a route, listener and publishable pair.
+//! GSZKR 0.4.6. Only the caller chooses a route, listener and publishable pair.
 //! A complete download is still an untrusted candidate.
 use crate::node::zerorisk::VerifiedPair;
 use sha2::{Digest, Sha256};
 use std::{
-    cmp::Reverse,
     io::{self, Read},
-    net::{TcpListener, TcpStream},
+    net::TcpStream,
     sync::atomic::{AtomicBool, Ordering},
-    thread,
     time::{Duration, Instant},
 };
 
 mod channel;
+mod publish;
 pub(super) use channel::Traffic;
 use channel::{check, deadline, Channel};
+pub(super) use publish::serve_scoped;
 
+#[cfg(test)]
+mod interop;
 #[cfg(test)]
 mod tests;
 
 const MAGIC: &[u8; 4] = b"GSZK";
-const VERSION: u8 = 1;
 const MAINNET: u8 = 1;
 const CATALOG: u8 = 1;
 const M3: u8 = 3;
 const M5: u8 = 5;
 const M6: u8 = 6;
+const M51: u8 = 0x51;
+const HELLO: u8 = 0x45;
 const REPLY: u8 = 0x80;
 const FILE_LIMIT: usize = 3 * 1024 * 1024;
 const PAIR_LIMIT: usize = 6 * 1024 * 1024;
-const MAX_OFFERS: u8 = 16;
 const MAX_SOURCES: usize = 8;
 const POLL: Duration = Duration::from_millis(10);
 pub(super) const ROUND: Duration = Duration::from_secs(90);
@@ -47,29 +49,45 @@ fn fixed<const N: usize>(stream: &mut impl Read) -> io::Result<[u8; N]> {
     Ok(bytes)
 }
 
-fn header(kind: u8) -> Vec<u8> {
-    let mut data = MAGIC.to_vec();
-    data.extend([VERSION, MAINNET, kind]);
-    data
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub(super) enum Version {
+    V1 = 1,
+    V2 = 2,
 }
 
-fn read_header(stream: &mut impl Read) -> io::Result<u8> {
+impl Version {
+    fn header(self, kind: u8) -> Vec<u8> {
+        let mut data = MAGIC.to_vec();
+        data.extend([self as u8, MAINNET, kind]);
+        data
+    }
+
+    fn accepts_range(self, raw: &[u8]) -> bool {
+        raw.starts_with(b"GRINRPT1") || (self == Self::V2 && raw.starts_with(b"GRINRPT2"))
+    }
+}
+
+fn read_header(stream: &mut impl Read) -> io::Result<(Version, u8)> {
     if fixed::<4>(stream)? != *MAGIC {
         return Err(invalid("GSZKR wrong protocol"));
     }
     let [version, network, kind] = fixed(stream)?;
-    if version != VERSION {
-        return Err(invalid("GSZKR unsupported version"));
-    }
+    let version = match version {
+        1 => Version::V1,
+        2 => Version::V2,
+        _ => return Err(invalid("GSZKR unsupported version")),
+    };
     if network != MAINNET {
         return Err(invalid("GSZKR wrong network"));
     }
-    Ok(kind)
+    Ok((version, kind))
 }
 
 /// Canonical, digest-bound metadata. Only a hint until reconstructed locally.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Offer {
+    pub(super) version: Version,
     pub(super) id: [u8; 32],
     pub(super) height: u64,
     pub(super) hash: [u8; 32],
@@ -108,11 +126,16 @@ impl Part {
 }
 
 impl Offer {
-    /// Rebuild every field from the verified boundary and its two original files.
+    /// Preserve the original identifier of a local two-file cache.
     pub(super) fn new(pair: &VerifiedPair) -> io::Result<Self> {
+        Self::from_pair(pair, Version::V1)
+    }
+
+    pub(super) fn from_pair(pair: &VerifiedPair, version: Version) -> io::Result<Self> {
         let header = pair.header();
         let (m3, m5) = pair.export_bytes();
         let mut offer = Self {
+            version,
             id: [0; 32],
             height: header.height,
             hash: fly_chain_headers::hash_bytes(header),
@@ -121,7 +144,7 @@ impl Offer {
             m5: Part::new(m5)?,
         };
         offer.validate_sizes()?;
-        offer.id = Self::identifier(&offer.metadata());
+        offer.id = Self::identifier(version, &offer.metadata());
         Ok(offer)
     }
 
@@ -136,7 +159,7 @@ impl Offer {
 
     fn metadata(&self) -> Vec<u8> {
         let mut data = Vec::with_capacity(184);
-        data.extend(gpu_point::IMAGE_ID);
+        data.extend(gpu_point::image_for_height(self.height));
         data.extend(grin_kernel_verify::JOIN_IMAGE);
         data.extend(self.height.to_be_bytes());
         data.extend(self.hash);
@@ -148,16 +171,39 @@ impl Offer {
         data
     }
 
-    fn identifier(data: &[u8]) -> [u8; 32] {
+    fn catalog(self) -> Vec<u8> {
+        let mut reply = self.version.header(CATALOG | REPLY);
+        reply.push(1);
+        reply.extend(self.id);
+        reply.extend(self.metadata());
+        reply
+    }
+
+    fn check_boundary(&self) -> io::Result<()> {
+        // Cheap rejection only. The receipt and selected branch are checked separately.
+        use gpu_point::{CUT_HASH, CUT_HEIGHT, CUT_WORK};
+        if (self.height == CUT_HEIGHT && self.hash == CUT_HASH && self.work == CUT_WORK)
+            || (self.height > CUT_HEIGHT && self.work > CUT_WORK)
+        {
+            Ok(())
+        } else {
+            Err(invalid("GSZKR unsupported boundary"))
+        }
+    }
+
+    fn identifier(version: Version, data: &[u8]) -> [u8; 32] {
         Sha256::new()
             .chain_update(MAGIC)
-            .chain_update([VERSION, MAINNET])
+            .chain_update([version as u8, MAINNET])
             .chain_update(data)
             .finalize()
             .into()
     }
 
-    fn decode(stream: &mut impl Read) -> io::Result<Self> {
+    fn decode(version: Version, stream: &mut impl Read) -> io::Result<Self> {
+        if fixed::<1>(stream)? != [1] {
+            return Err(invalid("GSZKR expected a single offer"));
+        }
         let id = fixed(stream)?;
         let bytes = fixed::<184>(stream)?;
         let mut data = bytes.as_slice();
@@ -167,10 +213,11 @@ impl Offer {
         if fixed::<32>(&mut data)? != grin_kernel_verify::JOIN_IMAGE {
             return Err(invalid("GSZKR unknown M5 program"));
         }
-        if id != Self::identifier(&bytes) {
+        if id != Self::identifier(version, &bytes) {
             return Err(invalid("GSZKR wrong pair id"));
         }
         let offer = Self {
+            version,
             id,
             height: u64::from_be_bytes(fixed(&mut data)?),
             hash: fixed(&mut data)?,
@@ -179,7 +226,20 @@ impl Offer {
             m5: Part::decode(&mut data)?,
         };
         offer.validate_sizes()?;
+        offer.check_boundary()?;
         Ok(offer)
+    }
+}
+
+/// Only the four complete, digest-checked files identify a replay. A pair ID
+/// commits to neither M5.1 nor M6. Transport version alone can change the ID.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) struct Fingerprint([Part; 4]);
+
+impl Fingerprint {
+    fn matches(&self, offer: &Offer) -> bool {
+        let [m3, m5, ..] = self.0;
+        m3 == offer.m3 && m5 == offer.m5
     }
 }
 
@@ -187,44 +247,152 @@ pub(super) struct Candidate {
     pub(super) offer: Offer,
     pub(super) m3: Vec<u8>,
     pub(super) m5: Vec<u8>,
-    pub(super) payload_from_source: usize,
+    pub(super) m51: Vec<u8>,
+    pub(super) m6: Vec<u8>,
+    pub(super) fingerprint: Fingerprint,
 }
 
-fn catalog(mut stream: Channel<'_>) -> io::Result<Vec<Offer>> {
-    let [count] = fixed(&mut stream)?;
-    if count > MAX_OFFERS {
-        return Err(invalid("GSZKR too many offers"));
+impl Candidate {
+    pub(super) fn payload_len(&self) -> usize {
+        // Each component is at most 3 MiB.
+        self.m3.len() + self.m5.len() + self.m51.len() + self.m6.len()
     }
-    let mut offers = Vec::with_capacity(usize::from(count));
-    for _ in 0..count {
-        let offer = Offer::decode(&mut stream)?;
-        if !offers.contains(&offer) {
-            offers.push(offer);
-        }
-    }
-    stream.eof()?;
-    offers.sort_by_key(|offer| Reverse((offer.work, offer.height)));
-    Ok(offers)
 }
 
-fn download(mut stream: Channel<'_>, id: [u8; 32], part: Part) -> io::Result<Vec<u8>> {
-    if fixed::<32>(&mut stream)? != id {
+fn download(mut stream: Channel<'_>, offer: Offer, kind: u8) -> io::Result<(Part, Vec<u8>)> {
+    let (part, limit) = match kind {
+        M3 => (offer.m3, gpu_point::resume::MAX_POINT_BYTES),
+        M5 => (offer.m5, grin_kernel_verify::MAX_POINT_BYTES),
+        M51 => (
+            Part::decode(&mut stream)?,
+            grin_kernel_verify::history::LIMIT,
+        ),
+        M6 => (
+            Part::decode(&mut stream)?,
+            grin_rangeproof_verify::MAX_POINT_BYTES,
+        ),
+        _ => return Err(invalid("GSZKR unsupported file")),
+    };
+    let length = part.length(limit)?;
+    if fixed::<32>(&mut stream)? != offer.id {
         return Err(invalid("GSZKR changed pair id"));
     }
     if u32::from_be_bytes(fixed(&mut stream)?) != part.size {
         return Err(invalid("GSZKR changed file size"));
     }
-    // Offer::decode already applied both verifier limits before allocation.
-    let mut buffer = vec![0; part.length(FILE_LIMIT)?];
+    let mut buffer = vec![0; length];
     stream.read_exact(&mut buffer)?;
     stream.eof()?;
     if Part::new(&buffer)? != part {
         return Err(invalid("GSZKR file SHA-256 mismatch"));
     }
-    Ok(buffer)
+    if kind == M6 && !offer.version.accepts_range(&buffer) {
+        return Err(invalid("GSZKR incompatible M6"));
+    }
+    Ok((part, buffer))
 }
 
-/// One pass. No implicit DNS, retries, peer referrals or route fallback.
+/// One approved endpoint and route for an entire attempt. The only fallback
+/// is a fresh v1 catalog if the peer closes before sending any v2 response.
+struct Peer<'a, D> {
+    source: &'a str,
+    dial: D,
+    stop: &'a AtomicBool,
+    traffic: &'a Traffic,
+    end: Instant,
+}
+
+impl<D: FnMut(&str, Duration) -> io::Result<TcpStream>> Peer<'_, D> {
+    fn request(
+        &mut self,
+        version: Version,
+        kind: u8,
+        id: Option<[u8; 32]>,
+    ) -> io::Result<Channel<'_>> {
+        check(self.stop, self.end)?;
+        let remaining = self.end.saturating_duration_since(Instant::now());
+        let socket = (self.dial)(self.source, CONNECT.min(remaining))?;
+        let span = if matches!(kind, CATALOG | HELLO) {
+            LIST
+        } else {
+            FILE
+        };
+        let until = self.end.min(deadline(span)?);
+        let mut stream = Channel::new(socket, self.stop, self.traffic, until)?;
+        let mut request = version.header(kind);
+        if let Some(id) = id {
+            request.extend(id);
+        }
+        stream.send(&request)?;
+        let mut first = [0];
+        match stream.read(&mut first) {
+            Ok(0) | Err(_) if self.stop.load(Ordering::Acquire) => {
+                return Err(io::ErrorKind::ConnectionAborted.into());
+            }
+            Ok(0) => return Err(io::ErrorKind::Unsupported.into()),
+            Err(e) if e.kind() == io::ErrorKind::ConnectionReset => {
+                return Err(io::ErrorKind::Unsupported.into());
+            }
+            Err(e) => return Err(e),
+            Ok(_) => {}
+        }
+        if read_header(&mut first.as_slice().chain(&mut stream))? != (version, kind | REPLY) {
+            return Err(invalid("GSZKR unexpected response"));
+        }
+        Ok(stream)
+    }
+
+    fn catalog(&mut self, version: Version) -> io::Result<Offer> {
+        let mut response = self.request(version, CATALOG, None)?;
+        let offer = Offer::decode(version, &mut response)?;
+        response.eof()?;
+        Ok(offer)
+    }
+
+    fn files(&mut self, offer: Offer) -> io::Result<Candidate> {
+        let mut get = |kind| {
+            let response = self.request(offer.version, kind, Some(offer.id))?;
+            download(response, offer, kind)
+        };
+        let (_, m3) = get(M3)?;
+        let (_, m5) = get(M5)?;
+        let (p6, m6) = get(M6)?;
+        let (p51, m51) = get(M51)?;
+        Ok(Candidate {
+            offer,
+            m3,
+            m5,
+            m51,
+            m6,
+            fingerprint: Fingerprint([offer.m3, offer.m5, p51, p6]),
+        })
+    }
+
+    fn attempt(&mut self, mut accept: impl FnMut(&Offer) -> bool) -> io::Result<Option<Candidate>> {
+        let offer = match self.catalog(Version::V2) {
+            Err(e) if e.kind() == io::ErrorKind::Unsupported => self.catalog(Version::V1)?,
+            result => result?,
+        };
+        if !accept(&offer) {
+            return Ok(None);
+        }
+        // A stale request may be closed when the publisher replaces its
+        // snapshot. Permit one restart on a changed catalog, without reusing
+        // any prior part, and at most two catalog requests to one endpoint.
+        match self.files(offer) {
+            Err(e) if e.kind() == io::ErrorKind::Unsupported && offer.version == Version::V2 => {
+                let next = self.catalog(Version::V2)?;
+                if offer == next || !accept(&next) {
+                    return Err(invalid("GSZKR incomplete set"));
+                }
+                self.files(next).map(Some)
+            }
+            result => result.map(Some),
+        }
+    }
+}
+
+/// One pass. No implicit DNS, peer referrals or route fallback.
 #[cfg(test)]
 pub(super) fn fetch(
     sources: &[String],
@@ -245,8 +413,8 @@ pub(super) fn fetch(
 }
 
 // Keep one deadline, one slot and one pass over the approved endpoints.
-// Only the client can authenticate a complete download. A rejected pair
-// lets the next source try, even if its two file digests are identical.
+// Only the client can authenticate a complete download. A rejected set
+// lets the next source try, even if its catalog entries are identical.
 pub(super) fn fetch_until<T>(
     end: Instant,
     sources: &[String],
@@ -257,10 +425,7 @@ pub(super) fn fetch_until<T>(
     mut verify: impl FnMut(&str, Candidate, Duration) -> Option<T>,
 ) -> io::Result<T> {
     let _slot = traffic.acquire_download()?;
-    #[cfg(test)]
-    let started = Instant::now();
     let mut seen = Vec::new();
-    let mut staged: Option<(Offer, Vec<u8>)> = None;
     let mut last = None;
     for source in sources.iter().take(MAX_SOURCES) {
         if !source.is_empty() && source.len() <= 255 && !seen.contains(&source) {
@@ -271,59 +436,19 @@ pub(super) fn fetch_until<T>(
     for source in seen {
         check(stop, end)?;
         let since = Instant::now();
-        let mut query = |kind, id: Option<[u8; 32]>| {
-            check(stop, end)?;
-            let remaining = end.saturating_duration_since(Instant::now());
-            let socket = dial(source, CONNECT.min(remaining))?;
-            let span = if kind == CATALOG { LIST } else { FILE };
-            let until = end.min(deadline(span)?);
-            let mut stream = Channel::new(socket, stop, traffic, until)?;
-            let mut request = header(kind);
-            if let Some(id) = id {
-                request.extend(id);
-            }
-            stream.send(&request)?;
-            if read_header(&mut stream)? != (kind | REPLY) {
-                return Err(invalid("GSZKR unexpected response"));
-            }
-            Ok(stream)
+        let mut peer = Peer {
+            source,
+            dial: &mut dial,
+            stop,
+            traffic,
+            end,
         };
-        let attempt = (|| -> io::Result<Option<Candidate>> {
-            let offers = catalog(query(CATALOG, None)?)?;
-            let Some(offer) = offers.into_iter().find(|o| accept(o) && !traffic.recent(o)) else {
-                return Ok(None);
-            };
-            #[cfg(test)]
-            let found = started.elapsed();
-            let mut payload_from_source = 0usize;
-            if staged.as_ref().is_none_or(|(prior, _)| prior != &offer) {
-                // Release any stale bytes before allocating for a different id.
-                drop(staged.take());
-                let m3 = download(query(M3, Some(offer.id))?, offer.id, offer.m3)?;
-                payload_from_source = m3.len();
-                staged = Some((offer, m3));
-            }
-            let m5 = download(query(M5, Some(offer.id))?, offer.id, offer.m5)?;
-            let (_, m3) = staged.take().ok_or_else(|| invalid("GSZKR missing M3"))?;
-            check(stop, end)?;
-            #[cfg(test)]
-            eprintln!(
-                "GSZKR catalog_us={} download_us={}",
-                found.as_micros(),
-                started.elapsed().saturating_sub(found).as_micros()
-            );
-            payload_from_source = payload_from_source.saturating_add(m5.len());
-            Ok(Some(Candidate {
-                offer,
-                m3,
-                m5,
-                payload_from_source,
-            }))
-        })();
-        match attempt {
+        match peer.attempt(&mut accept) {
             Ok(Some(candidate)) => {
-                if let Some(pair) = verify(source, candidate, since.elapsed()) {
-                    return Ok(pair);
+                check(stop, end)?;
+                if let Some(checked) = verify(source, candidate, since.elapsed()) {
+                    check(stop, end)?;
+                    return Ok(checked);
                 }
             }
             Ok(None) => (),
@@ -331,247 +456,30 @@ pub(super) fn fetch_until<T>(
                 use crate::schedule::quality::Outcome;
                 if !stop.load(Ordering::Acquire) {
                     match error.kind() {
-                        io::ErrorKind::InvalidData => traffic.record(source, Outcome::Invalid),
+                        io::ErrorKind::InvalidData
+                        | io::ErrorKind::UnexpectedEof
+                        | io::ErrorKind::Unsupported => traffic.record(source, Outcome::Invalid),
                         io::ErrorKind::TimedOut | io::ErrorKind::ConnectionRefused => {
                             traffic.record(source, Outcome::Timeout)
                         }
                         _ => {}
                     }
                 }
-                last = Some(error);
+                // Keep a framing error visible even if the next source is offline.
+                let framing = |e: &io::Error| {
+                    matches!(
+                        e.kind(),
+                        io::ErrorKind::InvalidData
+                            | io::ErrorKind::UnexpectedEof
+                            | io::ErrorKind::Unsupported
+                    )
+                };
+                if last.as_ref().is_none_or(|err| !framing(err)) {
+                    last = Some(error);
+                }
             }
         }
     }
     check(stop, end)?;
-    Err(last.unwrap_or_else(|| io::Error::new(io::ErrorKind::NotFound, "GSZKR no eligible pair")))
-}
-
-// Ordered by diagnostic priority. A later source that lacks M6 or times
-// out cannot hide an invalid response. A valid response always wins.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(super) enum RangeFailure {
-    Missing,
-    Network,
-    Timeout,
-    Rejected,
-}
-
-impl From<io::Error> for RangeFailure {
-    fn from(error: io::Error) -> Self {
-        match error.kind() {
-            io::ErrorKind::NotFound => Self::Missing,
-            io::ErrorKind::TimedOut => Self::Timeout,
-            io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => Self::Rejected,
-            _ => Self::Network,
-        }
-    }
-}
-
-// A v1 server without M6 closes this optional request without replying.
-// Once a byte has arrived, a truncated header is an invalid reply.
-fn range_header(stream: &mut impl Read) -> io::Result<u8> {
-    let mut first = [0];
-    if stream.read(&mut first)? == 0 {
-        return Err(io::ErrorKind::NotFound.into());
-    }
-    read_header(&mut first.as_slice().chain(stream))
-}
-
-#[cfg(test)]
-#[test]
-fn missing_and_truncated_m6_are_distinct() {
-    assert_eq!(
-        range_header(&mut &[][..]).unwrap_err().kind(),
-        io::ErrorKind::NotFound
-    );
-    let bytes = header(M6 | REPLY);
-    for n in 1..bytes.len() {
-        assert_eq!(
-            RangeFailure::from(range_header(&mut &bytes[..n]).unwrap_err()),
-            RangeFailure::Rejected
-        );
-    }
-    assert_eq!(range_header(&mut bytes.as_slice()).unwrap(), M6 | REPLY);
-}
-
-// A separate optional request keeps the v1 catalog and pair ID unchanged.
-// Only request an ID the peer has advertised, never reveal a private anchor.
-pub(super) fn range(
-    sources: &[String],
-    pair: &VerifiedPair,
-    mut dial: impl FnMut(&str, Duration) -> io::Result<TcpStream>,
-    stop: &AtomicBool,
-    traffic: &Traffic,
-    end: Instant,
-) -> Result<crate::node::range_history::Candidate, RangeFailure> {
-    let _slot = traffic.acquire_download()?;
-    let expected = Offer::new(pair)?;
-    let mut failure = RangeFailure::Missing;
-    for source in sources.iter().take(MAX_SOURCES) {
-        if let Err(error) = check(stop, end) {
-            return Err(failure.max(error.into()));
-        }
-        let mut query = |kind| {
-            check(stop, end)?;
-            let socket = dial(
-                source,
-                CONNECT.min(end.saturating_duration_since(Instant::now())),
-            )?;
-            let mut stream = Channel::new(
-                socket,
-                stop,
-                traffic,
-                end.min(deadline(if kind == CATALOG { LIST } else { FILE })?),
-            )?;
-            let mut request = header(kind);
-            if kind == M6 {
-                request.extend(expected.id);
-            }
-            stream.send(&request)?;
-            let reply = if kind == M6 {
-                range_header(&mut stream)?
-            } else {
-                read_header(&mut stream)?
-            };
-            if reply != (kind | REPLY) {
-                return Err(invalid("GSZKR unexpected response"));
-            }
-            Ok(stream)
-        };
-        let attempt = (|| {
-            if !catalog(query(CATALOG)?)?.contains(&expected) {
-                return Err(io::ErrorKind::NotFound.into());
-            }
-            let mut stream = query(M6)?;
-            let part = Part::decode(&mut stream)?;
-            part.length(grin_rangeproof_verify::MAX_POINT_BYTES)?;
-            let raw = download(stream, expected.id, part)?;
-            check(stop, end)?;
-            crate::node::range_history::Candidate::remote(pair.header(), &raw).map_err(invalid)
-        })();
-        match attempt {
-            Ok(point) => return Ok(point),
-            Err(error) => failure = failure.max(error.into()),
-        }
-    }
-    Err(failure)
-}
-
-#[cfg(test)]
-pub(super) fn serve(
-    listener: TcpListener,
-    pair: &VerifiedPair,
-    stop: &AtomicBool,
-    traffic: &Traffic,
-) -> io::Result<()> {
-    serve_with_range(listener, pair, None, stop, traffic)
-}
-
-#[cfg(test)]
-pub(super) fn serve_with_range(
-    listener: TcpListener,
-    pair: &VerifiedPair,
-    range: Option<&[u8]>,
-    stop: &AtomicBool,
-    traffic: &Traffic,
-) -> io::Result<()> {
-    serve_scoped(listener, pair, range, stop, traffic, None)
-}
-
-pub(super) fn serve_scoped(
-    listener: TcpListener,
-    pair: &VerifiedPair,
-    range: Option<&[u8]>,
-    stop: &AtomicBool,
-    traffic: &Traffic,
-    lan: Option<&super::server::Lan>,
-) -> io::Result<()> {
-    let _slot = traffic.acquire_upload()?;
-    let mut range = range
-        .map(|bytes| Part::new(bytes).map(|part| (part, bytes)))
-        .transpose()?;
-    fly_chain_headers::Net::Main.enter();
-    let offer = Offer::new(pair)?;
-    let mut catalog_reply = header(CATALOG | REPLY);
-    catalog_reply.push(1);
-    catalog_reply.extend(offer.id);
-    catalog_reply.extend(offer.metadata());
-    listener.set_nonblocking(true)?;
-    // Both files of the pair with their reply framing.
-    let (m3, m5) = pair.export_bytes();
-    let whole = m3
-        .len()
-        .saturating_add(m5.len())
-        .saturating_add(header(M3 | REPLY).len().saturating_add(40).saturating_mul(2));
-    while !stop.load(Ordering::Acquire) && lan.is_none_or(|l| l.alive()) {
-        // A catalog that names a pair the quota can no longer carry would
-        // only lead receivers to a closed connection. Stop accepting clients
-        // then: the ended listener is what the panel reports.
-        traffic.allow_reply(whole)?;
-        match listener.accept() {
-            Ok((socket, peer)) => {
-                if lan.is_some_and(|l| !l.allows(peer)) {
-                    continue;
-                }
-                let Ok(mut stream) = Channel::new(socket, stop, traffic, deadline(REQUEST)?) else {
-                    continue;
-                };
-                stream.lan = lan;
-                if range.is_none() {
-                    if let Some(bytes) = lan.and_then(|lease| lease.range()) {
-                        range = Some((Part::new(bytes)?, bytes));
-                    }
-                }
-                // An invalid, slow or disconnected client cannot stop the listener.
-                let _ = respond(&mut stream, &offer, pair, range, &catalog_reply);
-            }
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => thread::sleep(POLL),
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::Interrupted
-                        | io::ErrorKind::ConnectionAborted
-                        | io::ErrorKind::ConnectionReset
-                ) => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(())
-}
-
-fn respond(
-    stream: &mut Channel<'_>,
-    offer: &Offer,
-    pair: &VerifiedPair,
-    range: Option<(Part, &[u8])>,
-    catalog_reply: &[u8],
-) -> io::Result<()> {
-    let kind = read_header(stream)?;
-    if kind == CATALOG {
-        return stream.reply(catalog_reply, &[]);
-    }
-    let mut reply = header(kind | REPLY);
-    let body = match kind {
-        M6 if fixed::<32>(stream)? == offer.id => {
-            let (part, bytes) = range.ok_or_else(|| invalid("GSZKR no range"))?;
-            reply.extend(part.size.to_be_bytes());
-            reply.extend(part.digest);
-            reply.extend(offer.id);
-            reply.extend(part.size.to_be_bytes());
-            bytes
-        }
-        M3 | M5 if fixed::<32>(stream)? == offer.id => {
-            let (m3, m5) = pair.export_bytes();
-            let (part, bytes) = if kind == M3 {
-                (offer.m3, m3)
-            } else {
-                (offer.m5, m5)
-            };
-            reply.extend(offer.id);
-            reply.extend(part.size.to_be_bytes());
-            bytes
-        }
-        _ => return Err(invalid("GSZKR unsupported request")),
-    };
-    stream.reply(&reply, body)
+    Err(last.unwrap_or_else(|| io::Error::new(io::ErrorKind::NotFound, "GSZKR no eligible set")))
 }

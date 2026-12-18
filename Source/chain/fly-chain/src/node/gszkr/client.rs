@@ -181,9 +181,10 @@ pub(super) fn parse(data: &Value, route: &Route) -> Option<Config> {
     })
 }
 
-type ResultPair = Result<VerifiedPair, &'static str>;
+type RangePoint = crate::node::range_history::Candidate;
+type Delivery = (VerifiedPair, Option<RangePoint>, Option<&'static str>);
 
-fn verification(error: io::Error) -> &'static str {
+pub(super) fn verification(error: io::Error) -> &'static str {
     if error.kind() == io::ErrorKind::WouldBlock {
         "clock"
     } else {
@@ -192,7 +193,7 @@ fn verification(error: io::Error) -> &'static str {
         let message = error.to_string();
         if message.starts_with("M3 and M5") {
             "boundary"
-        } else if message.starts_with("M3") {
+        } else if message.starts_with("M3") || message == "M5.1 invalid M3" {
             "proof_m3"
         } else if message.starts_with("M5") {
             "proof_m5"
@@ -208,21 +209,34 @@ fn fetch_error(e: io::Error, old: bool, conflict: bool) -> &'static str {
             "GSZKR wrong network" => "wrong_network",
             "GSZKR unknown M3 program" | "GSZKR unknown M5 program" => "program",
             "GSZKR file SHA-256 mismatch" => "digest",
+            "GSZKR incompatible M6" => "m6_rejected",
+            "GSZKR unsupported boundary" => "boundary",
             _ => "framing",
         },
+        io::ErrorKind::UnexpectedEof | io::ErrorKind::Unsupported => "framing",
         io::ErrorKind::NotFound if conflict => "conflict",
         io::ErrorKind::NotFound if old => "old",
         _ => "no_source",
     }
 }
 
-pub(super) fn authenticate(candidate: wire::Candidate, now: u64) -> ResultPair {
-    let pair =
-        VerifiedPair::verify_candidate(&candidate.m3, &candidate.m5, now).map_err(verification)?;
-    if Offer::new(&pair).map_err(verification)? != candidate.offer {
+pub(super) fn authenticate(
+    candidate: wire::Candidate,
+    now: u64,
+) -> Result<(VerifiedPair, RangePoint), &'static str> {
+    let (pair, range) = super::verify_bundle(
+        &candidate.m3,
+        &candidate.m5,
+        &candidate.m51,
+        &candidate.m6,
+        now,
+    )?;
+    // Decoding required the exact prefix, reply type, count and EOF. Rebuild
+    // the remaining fields, including the version-specific identifier.
+    if Offer::from_pair(&pair, candidate.offer.version).map_err(verification)? != candidate.offer {
         return Err("metadata");
     }
-    Ok(pair)
+    Ok((pair, range))
 }
 
 pub(super) enum Source {
@@ -232,26 +246,9 @@ pub(super) enum Source {
         route: Route,
         minimum: (u64, u64),
         range_base: Option<Box<VerifiedPair>>,
-        have_range: bool,
+        have_complete: bool,
         traffic: Traffic,
     },
-}
-
-type RangePoint = crate::node::range_history::Candidate;
-type Delivery = (VerifiedPair, Option<RangePoint>, Option<&'static str>);
-
-// Keep the pair and the diagnosis of its independent optional transfer.
-// Never forward a source's error string to the wallet.
-fn delivery(pair: VerifiedPair, result: Result<RangePoint, wire::RangeFailure>) -> Delivery {
-    use wire::RangeFailure;
-    let reason = match result {
-        Ok(point) => return (pair, Some(point), None),
-        Err(RangeFailure::Missing) => "m6_missing",
-        Err(RangeFailure::Network) => "m6_network",
-        Err(RangeFailure::Timeout) => "m6_timeout",
-        Err(RangeFailure::Rejected) => "m6_rejected",
-    };
-    (pair, None, Some(reason))
 }
 
 pub(super) struct Job {
@@ -277,7 +274,7 @@ impl Job {
                     route,
                     minimum,
                     range_base,
-                    have_range,
+                    have_complete,
                     traffic,
                 } = source
                 {
@@ -287,7 +284,7 @@ impl Job {
                     let begin = Instant::now();
                     let end = begin.checked_add(wire::ROUND).unwrap_or(begin);
                     let sources = discover(&sources, &route, halt.clone());
-                    let mut dial = |name: &str, within| {
+                    let dial = |name: &str, within| {
                         let cancelled = || halt.load(Ordering::Acquire);
                         if let Some((host, port)) = onion(name) {
                             route.point_onion(host, port, within, &cancelled)
@@ -299,21 +296,32 @@ impl Job {
                             route.connect_cancellable(&addr, within, Some(&cancelled))
                         }
                     };
-                    let base_offer = range_base
+                    // Equal-height recovery is allowed only for the authenticated
+                    // local boundary. Missing M5.1 or M6 forces the entire transfer,
+                    // even if this session has previously seen the same files.
+                    let recover = range_base
                         .as_deref()
-                        .map(Offer::new)
-                        .transpose()
-                        .map_err(verification)?;
-                    let mut same = false;
+                        .is_some_and(|pair| !have_complete || pair.export_history().is_none());
+                    let base_hash = range_base
+                        .as_deref()
+                        .map(|pair| fly_chain_headers::hash_bytes(pair.header()));
                     let found = wire::fetch_until(
                         end,
                         &sources,
-                        &mut dial,
+                        dial,
                         |offer| {
-                            same |= Some(*offer) == base_offer;
+                            if offer.height == minimum.0
+                                && offer.work == minimum.1
+                                && Some(offer.hash) == base_hash
+                                && recover
+                            {
+                                return true;
+                            }
                             if offer.height <= minimum.0 || offer.work <= minimum.1 {
                                 old = true;
-                                conflict |= offer.height > minimum.0 && offer.work <= minimum.1;
+                                conflict |= offer.height > minimum.0 && offer.work <= minimum.1
+                                    || offer.height == minimum.0
+                                        && base_hash.is_some_and(|h| offer.hash != h);
                                 false
                             } else {
                                 true
@@ -323,22 +331,23 @@ impl Job {
                         &traffic,
                         |origin, candidate, delay| {
                             use crate::schedule::quality::Outcome;
+                            let files = candidate.fingerprint;
+                            if !(recover && candidate.offer.height == minimum.0)
+                                && traffic.recent(&files)
+                            {
+                                return None;
+                            }
                             progress.store(1, Ordering::Release);
-                            let offer = candidate.offer;
-                            let bytes = candidate.payload_from_source;
+                            let bytes = candidate.payload_len();
                             let checked = authenticate(candidate, super::now());
                             if halt.load(Ordering::Acquire) || Instant::now() >= end {
                                 return None;
                             }
                             match checked {
-                                Ok(pair) => {
-                                    // Only a verified pair matching its catalog may suppress
-                                    // a later download with the same file digests.
-                                    if !traffic.remember(&offer) {
-                                        return None;
-                                    }
+                                Ok(bundle) => {
+                                    traffic.remember(&files);
                                     traffic.record(origin, Outcome::Valid { delay, bytes });
-                                    Some(pair)
+                                    Some(bundle)
                                 }
                                 Err(reason) => {
                                     if reason != "clock" {
@@ -350,23 +359,12 @@ impl Job {
                             }
                         },
                     );
-                    if found.is_err() && same && !have_range {
-                        if let Some(base) = range_base {
-                            let range =
-                                wire::range(&sources, &base, &mut dial, &halt, &traffic, end);
-                            return Ok(delivery(*base, range));
-                        }
-                    }
-                    let pair = found
+                    let (pair, range) = found
                         .map_err(|e| rejected.unwrap_or_else(|| fetch_error(e, old, conflict)))?;
-                    if range_base.is_none() {
-                        return Ok((pair, None, None));
-                    }
-                    let range = wire::range(&sources, &pair, dial, &halt, &traffic, end);
-                    Ok(delivery(pair, range))
+                    Ok((pair, Some(range), None))
                 } else if let Source::Disk(path) = source {
                     super::vault::restore(&path, super::now())
-                        .map(|pair| (pair, None, None))
+                        .map(|(pair, range)| (pair, range, None))
                         .map_err(|e| match e.kind() {
                             io::ErrorKind::WouldBlock => "clock",
                             _ => "storage",
@@ -426,6 +424,30 @@ mod tests {
             .to_vec()
         });
         assert_eq!(list, ["8.8.8.8:19451", "1.1.1.1:19451"]);
+    }
+
+    #[test]
+    fn private_route_never_resolves_seeds_or_listens() {
+        let dir = tempfile::tempdir().unwrap();
+        let route = Route::tor(
+            dir.path().to_owned(),
+            String::new(),
+            std::time::Duration::from_secs(2),
+        );
+        let seed = "dns:points.example:19451";
+        assert!(parse(&json!({"mode":"receive","sources":[seed]}), &route).is_none());
+        assert!(parse(
+            &json!({"mode":"share","sources":[],"listen":"127.0.0.1:19451"}),
+            &route
+        )
+        .is_none());
+        let explicit = "127.0.0.1:19451";
+        let stop = Arc::new(AtomicBool::new(false));
+        assert_eq!(
+            discover(&[seed.into(), explicit.into()], &route, stop),
+            [explicit]
+        );
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
     #[test]

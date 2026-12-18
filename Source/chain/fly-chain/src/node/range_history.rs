@@ -271,12 +271,15 @@ impl Ranges {
             return Err("m6_branch");
         }
         point.bind(chain, follow)?;
-        if self
-            .status(chain, Some(follow))
-            .receipt_height
-            .is_some_and(|h| h >= header.height)
-        {
-            return Ok(());
+        if let Some(h) = self.status(chain, Some(follow)).receipt_height {
+            // Returning success for a strictly older point would let the
+            // caller wait forever for a binding that we never installed.
+            if h > header.height {
+                return Err("m6_newer");
+            }
+            if h == header.height {
+                return Ok(());
+            }
         }
         self.staged = Some(point);
         self.refresh(chain, follow);

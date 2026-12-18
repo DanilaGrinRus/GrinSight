@@ -1,6 +1,7 @@
 //! Optional, read-only Mainnet fixtures for the two opposite archive orderings.
 //! No peer connection, wallet keys, or live profile required.
 use super::*;
+mod gszkr046;
 use crate::node::zerorisk::{VerifiedPair, OLD_M3, OLD_M5, RELEASE_KERNELS, RELEASE_RECEIPT};
 use fly_chain_headers::chain::HeaderChain;
 use fly_chain_state::{
@@ -126,14 +127,11 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
         start.elapsed().as_millis()
     );
     let local_proof = Instant::now();
-    #[cfg(not(feature = "m51-acceptance"))]
-    let embedded = VerifiedPair::open(RELEASE_RECEIPT, RELEASE_KERNELS, NOW).unwrap();
-    #[cfg(feature = "m51-acceptance")]
     let embedded = VerifiedPair::verify_history(
         RELEASE_RECEIPT, crate::node::zerorisk::RELEASE_HISTORY, NOW,
     ).unwrap();
     assert_eq!(embedded.export_bytes(), (RELEASE_RECEIPT, RELEASE_KERNELS));
-    assert_eq!(embedded.export_history().is_some(), cfg!(feature = "m51-acceptance"));
+    assert!(embedded.export_history().is_some());
     println!("source proof ms={}", local_proof.elapsed().as_millis());
     let exchange = env::var_os("GRINSIGHT_GSZKR_REPLAY").is_some();
     let pair = if exchange {
@@ -374,6 +372,14 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
         assert_eq!(plain.live().header(), chain.tip_header());
         assert_eq!(plain.live().roots(), roots);
         assert!(plain.live().unspent_between(0, u64::MAX) == outputs);
+        let tip = plain.live().header();
+        let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let (utxo, kernels) = reopened.live().tally().unwrap().raw();
+        println!("independent match height={} hash={} work={} live={}",
+            tip.height, hex(&fly_chain_headers::hash_bytes(tip)), tip.pow.total_difficulty.to_num(), outputs.len());
+        println!("roots outputs={} rangeproofs={} kernels={}",
+            hex(roots.0.as_bytes()), hex(roots.1.as_bytes()), hex(roots.2.as_bytes()));
+        println!("sums utxo={} kernels={}", hex(&utxo.0), hex(&kernels.0));
         println!(
             "control archive and blocks ms={} unspent={} all roots and outputs match",
             state_start.elapsed().as_millis(),
@@ -382,6 +388,10 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
         println!("control total ms={}", control_start.elapsed().as_millis());
         if exchange {
             check_continuation(&mut chain, &old, &pair, &mut reopened, &mut plain);
+            let week = env::var_os("GRINSIGHT_GS11_WEEK3");
+            if let Some(file) = &week {
+                gszkr046::extend(PathBuf::from(file), &mut chain, &mut reopened, &mut plain);
+            }
             let result = reopened.live().tally().unwrap().clone();
             drop(reopened);
             let (store, _) = Store::open(path, a.clone()).unwrap();
@@ -427,10 +437,13 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
             assert_eq!(hash_bytes(&forged), hash_bytes(selected));
             assert!(!sums_at(&last, &forged, Some(&current)));
             crate::node::range_history::tests::check_release_import(&chain, &last);
+            if week.is_some() {
+                gszkr046::receipts(PathBuf::from(env::var_os("GSZKR_046_KIT").unwrap()), &chain, &last);
+            }
             last.sum_error = Some(fly_chain_state::tally::Failure::Storage);
             assert!(!sums_at(&last, selected, Some(&current)));
             println!("Follow gate refused unsettled restart, changed pair, wrong branch with identical PoW hash, and storage failure");
-            println!("T+1 restart verified {}", chain.tip().height);
+            println!("continuation restart verified {}", chain.tip().height);
         }
     }
 }

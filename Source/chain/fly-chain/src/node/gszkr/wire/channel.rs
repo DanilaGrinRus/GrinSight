@@ -1,5 +1,5 @@
 //! Session-wide admission, replay suppression and bounded, cancellable I/O.
-use super::{invalid, Offer, FILE, POLL};
+use super::{invalid, Fingerprint, Offer, FILE, POLL};
 use crate::schedule::quality::{Outcome, Quality};
 use std::{
     collections::VecDeque,
@@ -26,7 +26,7 @@ struct Session {
     upload_budget_used: AtomicU64,
     downloads: AtomicUsize,
     uploads: AtomicUsize,
-    recent: Mutex<VecDeque<(Instant, Offer)>>,
+    recent: Mutex<VecDeque<(Instant, Fingerprint)>>,
     // A separate, route-local and non-persistent history. Never feeds tip selection.
     delivery: Mutex<VecDeque<(String, Quality)>>,
 }
@@ -88,21 +88,18 @@ impl Traffic {
     }
 
     // Digest identity prevents an attacker changing height/work to force
-    // repeated expensive proof verification of the same two byte strings.
-    fn seen(&self, offer: &Offer, insert: bool) -> bool {
+    // repeated expensive proof verification of the same four byte strings.
+    fn seen(&self, files: &Fingerprint, insert: bool) -> bool {
         let mut recent = self.0.recent.lock().unwrap_or_else(|e| e.into_inner());
         recent.retain(|(time, _)| time.elapsed() < REMEMBER);
-        if recent
-            .iter()
-            .any(|(_, old)| old.m3 == offer.m3 && old.m5 == offer.m5)
-        {
+        if recent.iter().any(|(_, old)| old == files) {
             return true;
         }
         if insert {
             if recent.len() >= MAX_RECENT {
                 recent.pop_front();
             }
-            recent.push_back((Instant::now(), *offer));
+            recent.push_back((Instant::now(), *files));
         }
         false
     }
@@ -132,19 +129,19 @@ impl Traffic {
         });
     }
 
-    pub(super) fn recent(&self, offer: &Offer) -> bool {
-        self.seen(offer, false)
+    pub(in crate::node::gszkr) fn recent(&self, files: &Fingerprint) -> bool {
+        self.seen(files, false)
     }
 
-    pub(in crate::node::gszkr) fn remember(&self, offer: &Offer) -> bool {
-        !self.seen(offer, true)
+    pub(in crate::node::gszkr) fn remember(&self, files: &Fingerprint) {
+        self.seen(files, true);
     }
 
     // Only for a verified pair the owner's own switch gave up before it was
     // applied: asking for it again is not a repeat forced from outside.
     pub(in crate::node::gszkr) fn forget(&self, offer: &Offer) {
         let mut recent = self.0.recent.lock().unwrap_or_else(|e| e.into_inner());
-        recent.retain(|(_, old)| old.m3 != offer.m3 || old.m5 != offer.m5);
+        recent.retain(|(_, old)| !old.matches(offer));
     }
 }
 
@@ -205,6 +202,10 @@ impl<'a> Channel<'a> {
 
     pub(super) fn send(&mut self, request: &[u8]) -> io::Result<()> {
         self.transmit(request, false)
+    }
+
+    pub(super) fn allow_complete(&self, bytes: usize) -> io::Result<()> {
+        self.traffic.allow_reply(bytes)
     }
 
     pub(super) fn reply(&mut self, header: &[u8], body: &[u8]) -> io::Result<()> {
@@ -282,25 +283,37 @@ fn session_quota_never_starts_a_truncated_reply() -> io::Result<()> {
 #[cfg(test)]
 #[test]
 fn a_listener_that_cannot_give_the_pair_out_any_more_ends() -> io::Result<()> {
-    use crate::node::zerorisk::{VerifiedPair, OLD_M3, OLD_M5};
-    let pair = VerifiedPair::verify_candidate(OLD_M3, OLD_M5, 2_000_000_000)?;
+    use crate::node::zerorisk::{VerifiedPair, RELEASE_HISTORY, RELEASE_RECEIPT};
+    let pair = VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_HISTORY, 2_000_000_000)?;
+    let range = include_bytes!("../../GrinSight-Mainnet-4149868.gsrpoint");
     let traffic = Traffic::default();
-    // room for the catalog and for either file, not for both
+    // Enough for the catalog and each single file, insufficient for the set.
     let (m3, m5) = pair.export_bytes();
-    let room = u64::try_from(m3.len().max(m5.len())).map_err(io::Error::other)?.saturating_add(1024);
-    traffic.0.upload_budget_used.store(UPLOAD_LIMIT.saturating_sub(room), Ordering::Relaxed);
+    let room = u64::try_from(m3.len().max(m5.len()).max(range.len()))
+        .map_err(io::Error::other)?
+        .saturating_add(1024);
+    traffic
+        .0
+        .upload_budget_used
+        .store(UPLOAD_LIMIT.saturating_sub(room), Ordering::Relaxed);
     let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
     let stop = AtomicBool::new(false);
     thread::scope(|scope| {
-        let worker = scope.spawn(|| super::serve(listener, &pair, &stop, &traffic));
+        let worker =
+            scope.spawn(|| super::serve_scoped(listener, &pair, range, &stop, &traffic, None));
         let began = Instant::now();
         while !worker.is_finished() && began.elapsed() < Duration::from_secs(2) {
             thread::sleep(Duration::from_millis(20));
         }
         let ended = worker.is_finished();
         stop.store(true, Ordering::Release);
-        let result = worker.join().map_err(|_| io::Error::other("listener panicked"))?;
-        assert!(ended, "the listener went on with a quota that cannot carry the pair");
+        let result = worker
+            .join()
+            .map_err(|_| io::Error::other("listener panicked"))?;
+        assert!(
+            ended,
+            "the listener went on with a quota that cannot carry the pair"
+        );
         assert!(result.is_err());
         Ok(())
     })

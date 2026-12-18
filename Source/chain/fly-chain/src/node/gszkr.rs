@@ -1,6 +1,6 @@
 //! A verified public pair is a supplementary proof boundary on the selected
 //! branch. It cannot replace a user's imported anchor or bypass chain startup.
-use super::{zerorisk::VerifiedPair, Node};
+use super::{range_history::Candidate, zerorisk::VerifiedPair, Node};
 use fly_chain_headers::{hash_bytes, Net};
 use serde_json::{json, Value};
 use std::{
@@ -16,6 +16,30 @@ mod wire;
 
 fn now() -> u64 {
     super::clock_ms() / 1000
+}
+
+/// One verifier for local files, remote responses and untrusted disk generations.
+/// Neither a catalog nor the transport's pair id authenticates M5.1 or M6.
+fn verify_bundle(
+    m3: &[u8],
+    m5: &[u8],
+    m51: &[u8],
+    m6: &[u8],
+    time: u64,
+) -> Result<(VerifiedPair, Candidate), &'static str> {
+    if m5.is_empty()
+        || m5.len() > grin_kernel_verify::MAX_POINT_BYTES
+        || m6.is_empty()
+        || m6.len() > grin_rangeproof_verify::MAX_POINT_BYTES
+    {
+        return Err("verification");
+    }
+    let pair = VerifiedPair::verify_history(m3, m51, time).map_err(client::verification)?;
+    if pair.header().height < gpu_point::CUT_HEIGHT || pair.export_bytes().1 != m5 {
+        return Err("boundary");
+    }
+    let range = Candidate::remote(pair.header(), m6).map_err(|_| "m6_rejected")?;
+    Ok((pair, range))
 }
 
 #[derive(Default)]
@@ -34,10 +58,15 @@ pub(super) struct Session {
     retiring: Option<server::Server>,
     pending: Option<(VerifiedPair, bool)>,
     active: Option<VerifiedPair>,
-    range: Option<super::range_history::Candidate>,
+    range: Option<Candidate>,
+    manual: Option<Candidate>,
+    retry_manual: Option<Instant>,
+    bound_generation: Option<u64>,
+    retry_remote: Option<Instant>,
     range_reason: Option<&'static str>,
     range_detail: Option<&'static str>,
     serving_range: bool,
+    serving_generation: Option<u64>,
     writing: Option<std::thread::JoinHandle<std::io::Result<vault::Prepared>>>,
     staged: Option<vault::Prepared>,
     mirroring: Option<std::thread::JoinHandle<std::io::Result<()>>>,
@@ -53,8 +82,12 @@ impl Session {
         let mut session = Self::default();
         if net == Net::Main {
             session.history = super::zerorisk::history::History::load(dir, now());
+            session.load_manual(dir);
         }
-        if net == Net::Main && !session.history.required() && dir.join("gszkr-v1").try_exists().unwrap_or(true) {
+        if net == Net::Main
+            && !session.history.required()
+            && dir.join("gszkr-v1").try_exists().unwrap_or(true)
+        {
             match client::Job::start(client::Source::Disk(dir.to_owned())) {
                 Ok(job) => session.job = Some(job),
                 Err(_) => session.phase = Some("storage"),
@@ -62,9 +95,17 @@ impl Session {
         }
         session
     }
+    fn load_manual(&mut self, dir: &Path) {
+        self.manual = self.history.pair().and_then(|pair| {
+            super::zerorisk::history::manual_range(dir, pair)
+                .ok()
+                .flatten()
+        });
+    }
     // Revocation is immediate. Wait for the previous listener to drop its
     // socket and quota slot asynchronously before binding a new generation.
     fn retire_server(&mut self) {
+        self.serving_generation = None;
         if let Some(server) = self.server.take() {
             server.stop();
             self.retiring = Some(server);
@@ -72,7 +113,10 @@ impl Session {
     }
     fn halt(&mut self) {
         self.mode = None;
-        self.range = None;
+        if !self.pending.as_ref().is_some_and(|p| p.1) {
+            self.range = None;
+            self.bound_generation = None;
+        }
         self.range_reason = None;
         self.range_detail = None;
         self.listen = None;
@@ -118,11 +162,16 @@ impl Session {
             let Some(staged) = self.staged.take() else {
                 let dir = dir.to_owned();
                 let pair = pair.clone();
+                let Some(range) = self.range.clone() else {
+                    self.phase = Some("m6_rejected");
+                    self.pending = None;
+                    return;
+                };
                 match std::thread::Builder::new()
                     .name("gszkr-stage".into())
                     .spawn(move || {
                         Net::Main.enter();
-                        vault::prepare(&dir, pair)
+                        vault::prepare_bundle(&dir, pair, &range)
                     }) {
                     Ok(handle) => self.writing = Some(handle),
                     Err(_) => {
@@ -171,7 +220,9 @@ impl Session {
             Some(Ok((pair, range, reason))) => {
                 self.range_reason = reason;
                 self.range_detail = None;
+                self.bound_generation = None;
                 self.range = range;
+                self.retry_remote = None;
                 self.pending = Some((pair, disk));
                 self.phase = Some("verified");
             }
@@ -236,22 +287,45 @@ impl Session {
         ready: bool,
         bind: impl FnOnce(super::range_history::Candidate, &VerifiedPair) -> Result<(), &'static str>,
     ) {
-        let Some((pair, _)) = &self.pending else { return };
+        let Some((pair, _)) = &self.pending else {
+            return;
+        };
         match decision {
             Decision::Wait => {
-                self.phase = Some(if self.range.is_some() { "m6_waiting" } else { "verified" });
+                self.phase = Some(if self.range.is_some() {
+                    "m6_waiting"
+                } else {
+                    "verified"
+                });
                 return;
             }
             Decision::Conflict | Decision::Unavailable => {
-                self.phase = Some(if decision == Decision::Conflict { "conflict" } else { "history_unavailable" });
+                self.phase = Some(if decision == Decision::Conflict {
+                    "conflict"
+                } else {
+                    "history_unavailable"
+                });
             }
             Decision::Old | Decision::Linked => {
-                if let Some(point) = self.range.take() {
+                if self
+                    .retry_remote
+                    .is_some_and(|last| last.elapsed() < Duration::from_secs(1))
+                {
+                    return;
+                }
+                self.retry_remote = None;
+                if let Some(point) = self
+                    .range
+                    .as_ref()
+                    .filter(|_| self.phase != Some("linked"))
+                    .cloned()
+                {
                     match bind(point, pair) {
                         Ok(()) => {
                             self.range_reason = None;
                             self.range_detail = None;
                             if decision == Decision::Old {
+                                self.range = None;
                                 self.phase = Some("m6_applied");
                                 self.pending = None;
                                 return;
@@ -261,14 +335,45 @@ impl Session {
                             self.phase = Some("linked");
                             return;
                         }
+                        Err("m6_newer") => {
+                            self.range_detail = None;
+                            self.range_reason = None;
+                            self.pending = None;
+                            self.range = None;
+                            self.phase = Some("old");
+                            return;
+                        }
                         Err(reason) => {
                             self.range_detail = Some(reason);
-                            self.range_reason = Some(if reason == "m6_storage" { reason } else { "m6_rejected" });
+                            if matches!(
+                                reason,
+                                "m6_headers"
+                                    | "m6_waiting_blocks"
+                                    | "m6_bitmap_unavailable"
+                                    | "m6_unavailable"
+                            ) {
+                                self.phase = Some("m6_waiting");
+                                self.retry_remote = Some(Instant::now());
+                                return;
+                            }
+                            self.range_reason = Some(if reason == "m6_storage" {
+                                reason
+                            } else {
+                                "m6_rejected"
+                            });
+                            self.pending = None;
+                            self.range = None;
+                            self.phase = self.range_reason;
+                            return;
                         }
                     }
                 }
                 if decision == Decision::Old {
-                    self.phase = Some(if self.range_detail.is_some() { "m6_rejected" } else { "old" });
+                    self.phase = Some(if self.range_detail.is_some() {
+                        "m6_rejected"
+                    } else {
+                        "old"
+                    });
                 } else if !ready {
                     self.phase = Some("m6_rejected");
                 } else {
@@ -301,14 +406,21 @@ impl Node {
             self.points.retire_server();
             self.points.active = None;
             self.points.phase = Some("conflict");
-        } else if self.points.server.is_some() && !self.point_ready() {
+        } else if self.points.server.is_some()
+            && (!self.point_ready()
+                || self.points.serving_generation != self.follow.as_ref().map(|f| f.generation()))
+        {
             self.points.retire_server();
         }
     }
     fn linked_header(&self, pair: &VerifiedPair) -> bool {
         let h = pair.header();
-        !self.chain.switch_pending() && self.m5_header(h.height).ok().flatten()
-            .is_some_and(|selected| history::same_boundary(pair, &selected))
+        !self.chain.switch_pending()
+            && self
+                .m5_header(h.height)
+                .ok()
+                .flatten()
+                .is_some_and(|selected| history::same_boundary(pair, &selected))
     }
     fn point_ready(&self) -> bool {
         self.at_tip() && self.selected_now()
@@ -324,6 +436,9 @@ impl Node {
     /// The local pair remains mandatory. Its verified M3 header journal
     /// authenticates the new H before any M5 shortcut is considered.
     pub(super) fn active_boundary(&self) -> Option<&VerifiedPair> {
+        if self.gpu_point.recovering() {
+            return None;
+        }
         let local = self.gpu_point.pair()?;
         if self.points.history.required() {
             let pair = self.points.history.pair()?;
@@ -352,19 +467,28 @@ impl Node {
         // Only activate the newer receipt when it also reproduces the
         // authenticated excess at that exact header in this generation.
         if h.height > base.header().height {
-            let Some(follow) = self.follow.as_ref() else { return Decision::Wait };
+            let Some(follow) = self.follow.as_ref() else {
+                return Decision::Wait;
+            };
             if h.height > follow.header().height {
                 return Decision::Wait;
             }
             if outside_history(h.height, follow.base(), follow.header().height)
-                && follow.on_chain(&self.chain) && !self.chain.switch_pending()
+                && follow.on_chain(&self.chain)
+                && !self.chain.switch_pending()
             {
                 return Decision::Unavailable;
             }
             let Some(at) = follow.live().tally_at(h.height) else {
-                return if ready { Decision::Unavailable } else { Decision::Wait };
+                return if ready {
+                    Decision::Unavailable
+                } else {
+                    Decision::Wait
+                };
             };
-            if at.header() != h || pair.raw_excess() != Some(at.raw().1) { return Decision::Conflict; }
+            if at.header() != h || pair.raw_excess() != Some(at.raw().1) {
+                return Decision::Conflict;
+            }
         }
         let matched = self.m5_header(h.height).ok().flatten().map(|v| v == *h);
         let tip = self.chain.tip();
@@ -380,6 +504,7 @@ impl Node {
     pub(super) fn maintain_points(&mut self) {
         self.finish_history_import();
         self.points.collect_storage();
+        self.bind_manual_range();
         if self.points.job.is_none()
             && self.points.pending.is_none()
             && self.points.active.is_none()
@@ -391,7 +516,7 @@ impl Node {
         // A new branch revokes serving before it can use the old boundary.
         self.revoke_changed_generation();
         if let Some((pair, _)) = &self.points.pending {
-            if !self.gpu_point.public_basis(&self.data_dir) {
+            if !self.gpu_point.public_basis(&self.profile_root) {
                 self.points.pending = None;
                 self.points.phase = Some("import");
             } else {
@@ -399,37 +524,84 @@ impl Node {
                 // Only the act of binding a received proof can run without
                 // an existing M6. All other checks, including sums, still apply.
                 let local = self.chain.net() == Net::Main
-                    && self.tip_state_current() && self.basis_before_range();
-                let same = self.active_boundary().is_some_and(|b| b.header() == pair.header());
+                    && self.tip_state_current()
+                    && self.basis_before_range();
+                let same = self
+                    .active_boundary()
+                    .is_some_and(|b| b.header() == pair.header());
                 // The authenticated local header suffices for M6 on the same
                 // boundary. Moving the boundary still needs external selection.
                 let attach = local && (same || self.selected_now());
                 let mut decision = self.candidate_link(pair, ready || attach);
-                // GSZKR v1 never supplies M5.1. Keep M6 processing, but do
-                // not allow an M5-only renewal to replace a required history.
+                // A remote receipt never replaces a mandatory local generation.
+                // Equal-height completion can fill a legacy two-part cache only
+                // after the same full header and kernel sum have been checked.
                 if self.points.history.required() && decision == Decision::Linked {
-                    decision = Decision::Old;
+                    decision = Decision::Unavailable;
+                }
+                if decision == Decision::Old && self.points.range.is_some() {
+                    if !same || !self.linked_header(pair) {
+                        decision = if local {
+                            Decision::Conflict
+                        } else {
+                            Decision::Wait
+                        };
+                    } else if !self.points.history.required()
+                        && self
+                            .active_boundary()
+                            .is_some_and(|b| b.export_history().is_none())
+                    {
+                        decision = if ready
+                            && self.active_boundary().is_some_and(|b| {
+                                b.raw_excess().is_some() && b.raw_excess() == pair.raw_excess()
+                            }) {
+                            Decision::Linked
+                        } else {
+                            Decision::Wait
+                        };
+                    }
                 }
                 if decision == Decision::Old && self.points.range.is_some() && !ready && !attach {
                     decision = Decision::Wait;
                 }
-                if !ready && !self.ranges.ready(&self.chain, self.follow.as_ref())
-                    && self.points.range.is_none() && self.points.range_reason.is_some()
+                if !ready
+                    && !self.ranges.ready(&self.chain, self.follow.as_ref())
+                    && self.points.range.is_none()
+                    && self.points.range_reason.is_some()
                     && decision == Decision::Wait
                 {
                     // No receipt can arrive from this completed job. A new
                     // request must be possible even with a missing quorum.
                     decision = Decision::Old;
                 }
-                if decision == Decision::Linked && self.points.phase == Some("linked")
-                    && (self.points.staged.is_some() || self.points.pending.as_ref().is_some_and(|p| p.1))
+                let generation = self.follow.as_ref().map(|f| f.generation());
+                if self.points.phase == Some("linked")
+                    && self.points.range.is_some()
+                    && (generation != self.points.bound_generation
+                        || !self.follow.as_ref().is_some_and(|f| {
+                            self.ranges
+                                .public_bytes(pair.header(), &self.chain, f)
+                                .is_some()
+                        }))
+                {
+                    self.points.phase = Some("m6_waiting");
+                }
+                if decision == Decision::Linked
+                    && self.points.phase == Some("linked")
+                    && (self.points.staged.is_some()
+                        || self.points.pending.as_ref().is_some_and(|p| p.1))
                 {
                     self.invalidate_published_basis();
                 }
-                self.points.progress(decision, &self.data_dir, ready, |point, pair| {
-                    let follow = self.follow.as_ref().ok_or("m6_unavailable")?;
-                    self.ranges.receive(point, pair.header(), &self.chain, follow)
-                });
+                self.points
+                    .progress(decision, &self.data_dir, ready, |point, pair| {
+                        let follow = self.follow.as_ref().ok_or("m6_unavailable")?;
+                        self.ranges
+                            .receive(point, pair.header(), &self.chain, follow)
+                    });
+                if self.points.phase == Some("linked") {
+                    self.points.bound_generation = generation;
+                }
             }
         }
         if self.points.pending.is_none() {
@@ -439,26 +611,142 @@ impl Node {
         self.maintain_publisher();
     }
 
+    fn bind_manual_range(&mut self) {
+        let Some(point) = self.points.manual.as_ref() else {
+            return;
+        };
+        let Some(follow) = self.follow.as_ref() else {
+            return;
+        };
+        let Some(pair) = self.points.history.pair() else {
+            return;
+        };
+        if self
+            .points
+            .retry_manual
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(3))
+            || !self.ranges.accepts_remote()
+            || self
+                .ranges
+                .status(&self.chain, Some(follow))
+                .receipt_height
+                .is_some_and(|h| h >= pair.header().height)
+            || !self.linked_header(pair)
+        {
+            return;
+        }
+        self.points.retry_manual = Some(Instant::now());
+        let result = self
+            .ranges
+            .receive(point.clone(), pair.header(), &self.chain, follow);
+        self.points.range_detail = result.err();
+    }
+
+    pub(super) fn export_range(&self, pair: &VerifiedPair) -> Option<&[u8]> {
+        if !self.linked_header(pair) {
+            return None;
+        }
+        if let Some(raw) = self.points.manual.as_ref().filter(|_| {
+            self.points
+                .history
+                .pair()
+                .is_some_and(|p| p.export_history() == pair.export_history())
+        }) {
+            return Some(raw.raw());
+        }
+        self.ranges.verified_bytes(pair.header())
+    }
+
+    fn bundle_report(&self, out: &mut Value) {
+        let phase = self.points.phase;
+        let active = self
+            .active_boundary()
+            .filter(|pair| pair.export_history().is_some() && self.export_range(pair).is_some());
+        let height = active.map(|p| p.header().height);
+        let ranges = self.ranges.status(&self.chain, self.follow.as_ref());
+        let reason = self.points.range_detail.or(self.points.range_reason);
+        let (status, why) = match phase {
+            Some("received") => ("received", None),
+            Some("verified") => ("verified", None),
+            Some("linked" | "m6_waiting") => ("waiting", reason),
+            Some(
+                code @ ("conflict"
+                | "history_unavailable"
+                | "storage"
+                | "verification"
+                | "m6_rejected"
+                | "m6_storage"
+                | "metadata"
+                | "m6_invalid"
+                | "proof_m3"
+                | "proof_m5"
+                | "boundary"
+                | "program"
+                | "framing"
+                | "digest"
+                | "wrong_network"),
+            ) => ("rejected", reason.or(Some(code))),
+            _ if self.gpu_point.recovering()
+                || matches!(
+                    self.points.history,
+                    super::zerorisk::history::History::Damaged
+                ) =>
+            {
+                ("rejected", Some("history_required"))
+            }
+            _ if height.is_some() && ranges.receipt_height == height && self.point_ready() => {
+                ("applied", None)
+            }
+            _ if height.is_some() => ("waiting", reason.or(Some(ranges.reason))),
+            _ => ("idle", None),
+        };
+        out["bundle_height"] = json!(height);
+        out["bundle_status"] = json!(status);
+        out["bundle_reason"] = json!(why);
+    }
+
     fn can_start_lan(&self) -> bool {
         matches!(self.route, crate::net::Route::Native)
             && self.points.mode.is_none()
             && self.points.server.is_none()
             && self.points.retiring.as_ref().is_none_or(|s| s.finished())
-            && self.points.job.is_none() && self.points.pending.is_none()
-            && self.points.writing.is_none() && self.points.mirroring.is_none()
-            && self.point_ready() && self.gpu_point.public_basis(&self.data_dir)
-            && self.active_boundary().is_some()
+            && self.points.job.is_none()
+            && self.points.pending.is_none()
+            && self.points.writing.is_none()
+            && self.points.mirroring.is_none()
+            && self.point_ready()
+            && self.gpu_point.public_basis(&self.profile_root)
+            && self.public_bundle().is_some()
+    }
+
+    fn public_bundle(&self) -> Option<(&VerifiedPair, &[u8])> {
+        let pair = self.active_boundary()?;
+        pair.export_history()?;
+        if !self.linked_header(pair) {
+            return None;
+        }
+        Some((
+            pair,
+            self.ranges
+                .public_bytes(pair.header(), &self.chain, self.follow.as_ref()?)?,
+        ))
     }
 
     fn start_lan(&mut self) -> Result<(), &'static str> {
-        if !self.can_start_lan() { return Err("configuration"); }
-        let pair = self.active_boundary().cloned().ok_or("import")?;
-        let range = self.follow.as_ref().and_then(|f| self.ranges.public_bytes(pair.header(), &self.chain, f));
-        let (server, lan) = server::Server::lan(pair, range.map(<[u8]>::to_vec), self.points.traffic.clone())
-            .map_err(|_| "lan_failed")?;
-        self.points.serving_range = range.is_some();
+        if !self.can_start_lan() {
+            return Err("configuration");
+        }
+        let (pair, range) = self.public_bundle().ok_or("import")?;
+        let (server, lan) = server::Server::lan(
+            pair.clone(),
+            Some(range.to_vec()),
+            self.points.traffic.clone(),
+        )
+        .map_err(|_| "lan_failed")?;
+        self.points.serving_range = true;
         self.points.listen = Some(lan.addr);
         self.points.lan = Some(lan);
+        self.points.serving_generation = self.follow.as_ref().map(|f| f.generation());
         self.points.server = Some(server);
         self.points.mode = Some("lan");
         self.points.phase = Some("lan_live");
@@ -471,19 +759,14 @@ impl Node {
             let valid = matches!(self.route, crate::net::Route::Native)
                 && self.points.lan.as_ref().is_some_and(|l| l.alive())
                 && self.points.server.as_ref().is_some_and(|s| !s.finished())
-                && self.point_ready() && self.gpu_point.public_basis(&self.data_dir)
-                && self.active_boundary().is_some_and(|pair| {
-                    self.points.server.as_ref().is_some_and(|s| &s.header == pair.header())
-                        && (!self.points.serving_range || self.follow.as_ref().is_some_and(|f|
-                            self.ranges.public_bytes(pair.header(), &self.chain, f).is_some()))
+                && self.point_ready()
+                && self.gpu_point.public_basis(&self.profile_root)
+                && self.public_bundle().is_some_and(|(pair, _)| {
+                    self.points
+                        .server
+                        .as_ref()
+                        .is_some_and(|s| &s.header == pair.header())
                 });
-            // Never reopen the listener or extend its lifetime to attach M6.
-            if valid && !self.points.serving_range {
-                if let Some(bytes) = self.active_boundary().and_then(|pair| self.follow.as_ref()
-                    .and_then(|f| self.ranges.public_bytes(pair.header(), &self.chain, f))) {
-                    self.points.serving_range = self.points.lan.as_ref().is_some_and(|l| l.attach_range(bytes));
-                }
-            }
             if !valid {
                 self.points.halt();
                 self.points.phase = Some("lan_expired");
@@ -495,19 +778,24 @@ impl Node {
         };
         if !client::permitted(&self.route)
             || !self.point_ready()
-            || !self.gpu_point.public_basis(&self.data_dir)
+            || !self.gpu_point.public_basis(&self.profile_root)
         {
             self.points.retire_server();
             return;
         }
-        let Some(pair) = self.active_boundary().cloned() else {
+        let Some((pair, _)) = self.public_bundle() else {
             self.points.retire_server();
+            self.points.serving_range = false;
             return;
         };
-        let range = self.follow.as_ref().and_then(|f| self.ranges.public_bytes(pair.header(), &self.chain, f));
-        if self.points.serving_range != range.is_some() {
+        if self
+            .points
+            .server
+            .as_ref()
+            .is_some_and(|s| &s.header != pair.header())
+        {
             self.points.retire_server();
-            self.points.serving_range = range.is_some();
+            return;
         }
         if let Some(retiring) = &self.points.retiring {
             if !retiring.finished() {
@@ -523,8 +811,16 @@ impl Node {
             }
             return;
         }
-        match server::Server::open(addr, pair, range.map(<[u8]>::to_vec), self.points.traffic.clone()) {
-            Ok(server) => self.points.server = Some(server),
+        let Some((pair, range)) = self.public_bundle() else {
+            return;
+        };
+        let (pair, range) = (pair.clone(), range.to_vec());
+        self.points.serving_range = true;
+        match server::Server::open(addr, pair, Some(range), self.points.traffic.clone()) {
+            Ok(server) => {
+                self.points.serving_generation = self.follow.as_ref().map(|f| f.generation());
+                self.points.server = Some(server);
+            }
             Err(_) => {
                 self.points.listen = None;
                 self.points.phase = Some("network");
@@ -543,7 +839,9 @@ impl Node {
             return None;
         }
         if data["mode"] == "lan" {
-            if data.get("listen").is_some() || data.get("sources").is_some() { return Some("configuration"); }
+            if data.get("listen").is_some() || data.get("sources").is_some() {
+                return Some("configuration");
+            }
             return self.start_lan().err();
         }
         if data["mode"] == "local" {
@@ -553,7 +851,7 @@ impl Node {
         if self.chain.net() != Net::Main {
             return Some("configuration");
         }
-        if !self.gpu_point.public_basis(&self.data_dir) {
+        if !self.gpu_point.public_basis(&self.profile_root) {
             return Some("import");
         }
         let Some(config) = client::parse(data, &self.route) else {
@@ -573,6 +871,10 @@ impl Node {
         let Some(pair) = self.active_boundary() else {
             return Some("import");
         };
+        if !config.sources.is_empty() && !self.ranges.accepts_remote() {
+            return Some("configuration");
+        }
+        let have_complete = self.public_bundle().is_some();
         let minimum = boundary(pair);
         let range_base = self.ranges.accepts_remote().then(|| Box::new(pair.clone()));
         self.points.halt();
@@ -587,7 +889,7 @@ impl Node {
             match client::Job::start(client::Source::Remote {
                 sources: config.sources,
                 range_base,
-                have_range: self.ranges.status(&self.chain, self.follow.as_ref()).receipt_height.is_some_and(|h| h >= minimum.0),
+                have_complete,
                 route: self.route.clone(),
                 minimum,
                 traffic: self.points.traffic.clone(),
@@ -615,7 +917,9 @@ impl Node {
         let error = self.point_configure(data, at);
         let lan_address = if data["mode"] == "lan" && error.is_none() {
             self.points.lan.as_ref().map(|l| l.addr.to_string())
-        } else { None };
+        } else {
+            None
+        };
         let session = &self.points;
         let pair = self.active_boundary();
         let height = pair.map(|pair| pair.header().height);
@@ -636,9 +940,9 @@ impl Node {
         } else {
             "local"
         };
-        Ok(json!({"mode":session.mode.unwrap_or("local"),"main":self.chain.net()==Net::Main,
+        let mut panel = json!({"mode":session.mode.unwrap_or("local"),"main":self.chain.net()==Net::Main,
             "can_lan":self.can_start_lan(),"lan_address":lan_address,
-            "tor":self.route.is_tor(),"can_share":client::permitted(&self.route) && self.chain.net()==Net::Main && self.gpu_point.public_basis(&self.data_dir),
+            "tor":self.route.is_tor(),"can_share":client::permitted(&self.route) && self.chain.net()==Net::Main && self.gpu_point.public_basis(&self.profile_root),
             "serving":session.server.as_ref().is_some_and(|s|!s.finished()),"height":height,"hash":hash,"source":source,
             "m6_reason":session.range_reason,"m6_detail":session.range_detail,
             "sharing_m6":session.serving_range && session.server.as_ref().is_some_and(|s| !s.finished()),
@@ -646,7 +950,9 @@ impl Node {
             "checked":session.checked,"phase":error.or(session.phase).unwrap_or("idle"),
             "candidate":session.pending.as_ref().map(|(pair,_)|pair.header().height),
             "archive":self.kernel_status().archive_height,"tip":self.chain.tip().height,"ready":self.point_ready(),
-            "sent":session.traffic.sent(),"received":session.traffic.received()}).to_string())
+            "sent":session.traffic.sent(),"received":session.traffic.received()});
+        self.history_report(&mut panel);
+        Ok(panel.to_string())
     }
 }
 
