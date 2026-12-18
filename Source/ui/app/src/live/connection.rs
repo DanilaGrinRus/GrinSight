@@ -2032,14 +2032,19 @@ fn resume_glaux(app: &App, confirmed: bool) {
         || check.get_busy() || !check.get_can_resume_glaux() {
         return;
     }
-    let Some(revision) = STATE.with(|s| s.borrow().status.as_ref().and_then(|status| status.revision)) else { return };
+    let Some((revision, route, profile)) = STATE.with(|state| {
+        let state = state.borrow();
+        let status = state.status.as_ref()?;
+        (status.glaux_paused && status.route != Route::Pending)
+            .then_some((status.revision?, status.route, status.route_profile))
+    }) else { return };
     let Some(host) = client() else { return };
     begin_route_change(app);
     let params = json!({"action":"glaux_resume", "confirmed":confirmed, "expected_revision":revision});
-    spawn(app, move || host.call("host.connection", params, super::SLOW), |app, result| {
+    spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
         app.global::<ConnectionCheck>().set_busy(false);
         match result.ok().as_ref().and_then(HostStatus::read)
-            .filter(|s| matches!(s.route, Route::Tor(_)) && s.route_profile == 0 && !s.glaux_paused) {
+            .filter(|s| s.route == route && s.route_profile == profile && s.revision == revision.checked_add(1) && !s.glaux_paused) {
             Some(status) => update(app, status),
             None => route_error(app, "glaux"),
         }

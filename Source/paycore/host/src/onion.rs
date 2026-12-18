@@ -90,10 +90,9 @@ pub struct HostOnion {
     requests: RequestIds,
 }
 
-// 0.5.3B: no address's Tor to wait for any longer
 impl Drop for HostOnion {
     fn drop(&mut self) {
-        self.given.off.set_onion_runs(false);
+        self.given.off.set_tor_up(false);
     }
 }
 
@@ -111,7 +110,7 @@ impl HostOnion {
             turn: 0,
             requests: RequestIds::default(),
         };
-        onion.given.off.set_onion_runs(false);
+        onion.given.off.set_tor_up(false);
         if !onion.given.off.onion_allowed() {
             onion.stage = Stage::Down(Instant::now(), TOR_OFF.to_string());
         } else {
@@ -139,13 +138,12 @@ impl HostOnion {
             Ok(starting) => Stage::Starting(starting),
             Err(why) => Stage::Down(Instant::now(), why.chars().take(200).collect()),
         };
-        self.given.off.set_onion_runs(matches!(self.stage, Stage::Starting(_)));
     }
 
     fn down(&mut self, why: &str) {
         // whatever was there is dropped here, and its process with it
         self.stage = Stage::Down(Instant::now(), why.chars().take(200).collect());
-        self.given.off.set_onion_runs(false);
+        self.given.off.set_tor_up(false);
     }
 
     /// Move the state on and return the process if it can be asked.
@@ -348,7 +346,8 @@ mod tests {
     fn the_tor_process_is_started_anew_only_for_its_own_route() -> TestResult {
         use crate::connection::{Route, Way};
         use fly_paycore_bridge::ports::Kept;
-        let all = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+        let all = Kept { chain: true, glaux: true, glaux_if_permitted: false, direct_modules: false,
+            nostr: true, onion: true, board: true, exchange: true };
         let tor = Route::tor(Way::Tor, String::new(), 1, None).checked()?;
         let off = crate::chain::TorSet::managed(tor.clone());
         let given = OnionProgram {

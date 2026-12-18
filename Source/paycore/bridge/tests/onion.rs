@@ -1081,7 +1081,8 @@ impl Routed {
         }).is_ok()
     }
 }
-const ALL_KEPT: Kept = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+const ALL_KEPT: Kept = Kept { chain: true, glaux: true, glaux_if_permitted: false, direct_modules: false,
+    nostr: true, onion: true, board: true, exchange: true };
 
 /// The same setting sent again changes no route: no helper is stopped or
 /// started, and the payment that waits for the owner still waits and can

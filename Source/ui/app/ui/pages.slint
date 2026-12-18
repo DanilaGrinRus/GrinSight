@@ -1,6 +1,7 @@
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
 import { PrivacyNotice } from "privacy.slint";
+import { ContactRoutes, ChatChannels } from "contact-routes.slint";
 import { Theme, Device, Settings, Words, Glaux, Find } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, Segmented, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
@@ -585,6 +586,8 @@ export component ContactCheckAction inherits Rectangle {
 }
 
 export component ChatPage inherits Rectangle {
+    in property <int> channel-index: -1;
+    callback channel(int);
     out property <bool> has-draft: conversation.has-draft;
     public function take-draft(words: string) { conversation.take-draft(words); }
     in property <string> name;
@@ -695,6 +698,11 @@ export component ChatPage inherits Rectangle {
                     }
                 }
             }
+        }
+        if ContactRoutes.peer(root.channel-index) >= 0: ChatChannels {
+            current: root.channel-index;
+            busy: root.busy;
+            choose(i) => { root.channel(i); }
         }
         if !root.apart && root.compact: WalletReleaseLine { version: root.app-version; padding-right: 8px; }
         if root.compact: HorizontalLayout {

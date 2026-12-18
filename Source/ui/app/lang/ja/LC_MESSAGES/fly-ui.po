@@ -3260,6 +3260,7 @@ msgstr "宛先: {} · {}"
 msgid "Choose a payment contact"
 msgstr "支払い先の連絡先を選択"
 
+#. runtime
 msgid "Nostr is turned off."
 msgstr "Nostr はオフです。"
 
@@ -7574,8 +7575,8 @@ msgstr "手動"
 msgid "How should the wallet go online?"
 msgstr "ウォレットのネット接続方法は？"
 
-msgid "Everything through Tor"
-msgstr "すべて Tor 経由"
+msgid "Tor except GlauxMail"
+msgstr "GlauxMail 以外は Tor"
 
 msgid "Choose by service"
 msgstr "サービスごとに選ぶ"
@@ -8806,8 +8807,8 @@ msgstr "既定値に戻す"
 msgid "Turn on Tor to select a routing profile."
 msgstr "経路プロファイルを選ぶには Tor をオンにしてください。"
 
-msgid "If Tor stops, services wait for it. GlauxMail is paused."
-msgstr "Tor が停止すると、各サービスは復旧を待ちます。GlauxMail は一時停止中です。"
+msgid "Services using Tor wait for it to reconnect. GlauxMail has its own settings."
+msgstr "Tor を使うサービスは再接続を待ちます。GlauxMail は個別に設定できます。"
 
 msgid "Apply"
 msgstr "適用"
@@ -9382,8 +9383,8 @@ msgstr "直接接続に切り替わると IP アドレスが相手に分かる�
 msgid "Direct only"
 msgstr "直接接続のみ"
 
-msgid "GlauxMail is paused while Everything through Tor is selected."
-msgstr "「すべて Tor 経由」を選択している間は GlauxMail が一時停止します。"
+msgid "Keep direct GlauxMail enabled when Tor is on"
+msgstr "Tor をオンにしても GlauxMail の直接接続を維持する"
 
 msgid "GlauxMail: exchange invitations to connect over I2P or directly."
 msgstr "GlauxMail の招待を交換すると、I2P 経由または直接接続できます。"
@@ -9436,8 +9437,8 @@ msgstr "Tor を経由しない GlauxMail を許可"
 msgid "Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."
 msgstr "ローカルの I2P 鍵を読み込むか保存することができません。ファイルへのアクセス権を確認し、受信を一度オフにしてから再度オンにしてください。鍵は削除しないでください。"
 
-msgid "GlauxMail is paused in Custom. Resuming allows connections outside Tor."
-msgstr "カスタム設定で GlauxMail を一時停止しています。再開すると Tor を経由しない接続が許可されます。"
+msgid "GlauxMail is paused. Resuming allows connections outside Tor."
+msgstr "GlauxMail は一時停止中です。再開すると Tor を経由しない接続が許可されます。"
 
 msgid "I2P outside Tor"
 msgstr "Tor を経由しない I2P"
@@ -10336,3 +10337,28 @@ msgstr "{} 承認"
 #. runtime
 msgid "In block"
 msgstr "ブロック"
+
+msgid "Linked GlauxMail contact"
+msgstr "リンク済みの GlauxMail 連絡先"
+
+msgid "Link a GlauxMail contact"
+msgstr "GlauxMail の連絡先をリンク"
+
+msgid "Save changes first. Changing the address separates the contacts."
+msgstr "先に変更を保存してください。アドレスを変更するとリンクが解除されます。"
+
+msgid "Choose the same person. Verify their GlauxMail key separately. Older versions may not open this wallet after linking."
+msgstr "同じ相手を選択し、GlauxMail の鍵を別途確認してください。リンクすると古いバージョンではこのウォレットを開けなくなることがあります。"
+
+msgid "The Grin addresses differ."
+msgstr "Grin アドレスが異なります。"
+
+msgid "Separate contacts"
+msgstr "連絡先のリンクを解除"
+
+msgid "Link contacts"
+msgstr "連絡先をリンク"
+
+#. runtime
+msgid "Reopen the contact and check both addresses."
+msgstr "連絡先を開き直し、両方のアドレスを確認してください。"

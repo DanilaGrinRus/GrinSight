@@ -108,6 +108,11 @@ pub trait Mailbox {
     fn ready_for_send(&mut self) -> bool {
         true
     }
+    /// True only while a publication occupies the helper's local command
+    /// channel. A stopped helper or a network bootstrap is not a publication.
+    fn publication_busy(&mut self) -> bool {
+        false
+    }
     /// Replace the contacts of a transport that supports live updates.
     fn set_contacts(&mut self, _contacts: &[[u8; 32]]) -> Result<(), String> {
         Err("this transport cannot update contacts".into())
@@ -124,6 +129,10 @@ pub trait Mailbox {
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String>;
     /// Publish a sealed envelope byte for byte.
     fn publish(&mut self, envelope: &Envelope) -> Published;
+    /// An outgoing payment awaiting a result from the relay helper.
+    fn publishing_payment(&self) -> Option<[u8; 32]> { None }
+    /// Stop that attempt before cancellation. Report a completed receipt, if any.
+    fn stop_payment(&mut self, _event: &[u8; 32]) -> Option<Published> { None }
     /// Publish an envelope from the wallet's separate text-message outbox.
     fn publish_chat(&mut self, envelope: &Envelope) -> Published {
         self.publish(envelope)

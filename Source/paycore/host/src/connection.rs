@@ -140,6 +140,10 @@ pub(crate) struct Route {
     custom: Option<CustomRoutes>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     services: Option<Services>,
+    // A legacy AllTor/Custom setting could have suspended an enabled
+    // listener. Preserve that choice independently of subsequent presets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    glaux_hold: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tor_return: Option<TorReturn>,
 }
@@ -209,7 +213,7 @@ impl Default for Route {
             version: VERSION, way: Way::Pending, bridges: String::new(), checked: None, direct_consent: None,
             revision: 0, migration: None, asked: false, declined_automatic: false, verified_relays: None,
             sync_over_tor: false, nostr_direct_at: None, route_profile: RouteProfile::Custom, custom: None, services: None,
-            tor_return: None,
+            tor_return: None, glaux_hold: None,
         }
     }
 }
@@ -247,11 +251,32 @@ impl Route {
     fn services(&self) -> Services {
         match self.route_profile {
             RouteProfile::Custom => self.services.unwrap_or_default(),
-            preset => Services { board: preset, exchange: preset, glaux_paused: preset == RouteProfile::AllTor },
+            preset => Services { board: preset, exchange: preset, glaux_paused: self.glaux_paused() },
         }
     }
 
-    pub(crate) fn glaux_paused(&self) -> bool { self.way.uses_tor() && self.services().glaux_paused }
+    fn legacy_glaux_pause(&self) -> bool {
+        match self.tor_return.map_or(self.route_profile, |saved| saved.profile) {
+            RouteProfile::AllTor => true,
+            RouteProfile::Custom => self.services.is_some_and(|saved| saved.glaux_paused),
+            RouteProfile::Address => false,
+        }
+    }
+
+    pub(crate) fn glaux_paused(&self) -> bool {
+        self.glaux_hold.unwrap_or_else(|| self.legacy_glaux_pause())
+    }
+
+    fn keep_glaux_pause(&mut self, paused: bool) {
+        self.glaux_hold = (self.legacy_glaux_pause() != paused).then_some(paused);
+    }
+
+    pub(crate) fn apply_profile(&mut self, profile: RouteProfile) {
+        let paused = self.glaux_paused();
+        self.route_profile = profile;
+        self.keep_glaux_pause(paused);
+    }
+
     pub(crate) fn board_forced_tor(&self) -> bool { self.way.uses_tor() && self.services().board == RouteProfile::AllTor }
     pub(crate) fn exchange_forced_tor(&self) -> bool { self.way.uses_tor() && self.services().exchange == RouteProfile::AllTor }
 
@@ -266,7 +291,7 @@ impl Route {
     pub(crate) fn individual(mut self, revision: u64) -> Self {
         if self.route_profile != RouteProfile::Custom {
             self.services = Some(self.services());
-            self.route_profile = RouteProfile::Custom;
+            self.apply_profile(RouteProfile::Custom);
         }
         self.revision = revision;
         self
@@ -280,17 +305,16 @@ impl Route {
         next
     }
 
-    /// An individual edit of another service preserves the pause inherited from
-    /// AllTor. Only an explicit, separate choice can resume mail in Custom.
-    pub(crate) fn resume_glaux(self, revision: u64) -> Option<Self> {
-        if !self.glaux_paused() {
+    /// Only an explicit, separate choice resumes a legacy pause. It must
+    /// never restore a previously saved direct route for another service.
+    pub(crate) fn resume_glaux(mut self, revision: u64) -> Option<Self> {
+        if self.way == Way::Pending || !self.glaux_paused() {
             return None;
         }
-        // Copy the active preset. Restoring an older custom profile could
-        // accidentally put other services back on their direct routes.
-        let mut next = self.individual(revision);
-        next.services.as_mut()?.glaux_paused = false;
-        next.valid().then_some(next)
+        self.revision = revision;
+        if let Some(services) = &mut self.services { services.glaux_paused = false; }
+        self.keep_glaux_pause(false);
+        self.valid().then_some(self)
     }
 
     fn current_routes(&self) -> CustomRoutes {
@@ -319,6 +343,7 @@ impl Route {
         } else if previous.way.uses_tor() && previous.route_profile == RouteProfile::Custom {
             self.custom = Some(previous.current_routes());
         }
+        self.keep_glaux_pause(previous.glaux_paused());
     }
 
     pub(crate) fn profile_matches(&self) -> bool {
@@ -332,7 +357,7 @@ impl Route {
             next.custom = Some(self.current_routes());
         }
         next.revision = revision;
-        next.route_profile = profile;
+        next.apply_profile(profile);
         let (sync, nostr) = match profile {
             RouteProfile::AllTor => (true, false),
             RouteProfile::Address => (false, true),
@@ -357,7 +382,7 @@ impl Route {
 
     /// The same route under a new revision with the owner's sync choice.
     pub(crate) fn with_sync_over_tor(&self, revision: u64, on: bool) -> Self {
-        Self { revision, sync_over_tor: on, route_profile: RouteProfile::Custom, ..self.clone() }
+        Self { sync_over_tor: on, ..self.clone().individual(revision) }
     }
 
     /// Only the evidence of a successful Tor check and its revision may change.
@@ -691,7 +716,7 @@ mod tests {
                 .ok_or_else(|| io::Error::other("tor"))?;
             resumed.inherit_profile(&checked);
             assert!(resumed.valid() && resumed.chain_sync_over_tor() && !resumed.nostr_direct());
-            assert!(resumed.board_forced_tor() && resumed.exchange_forced_tor() && resumed.glaux_paused());
+            assert!(resumed.board_forced_tor() && resumed.exchange_forced_tor() && !resumed.glaux_paused());
         }
         let address = old.select_profile(RouteProfile::Address, 8, 50)
             .ok_or_else(|| io::Error::other("address"))?;
@@ -721,18 +746,31 @@ mod tests {
     }
 
     #[test]
-    fn only_an_explicit_custom_choice_resumes_mail_after_an_individual_edit() -> io::Result<()> {
+    fn legacy_pause_survives_route_changes_until_the_owner_resumes_mail() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join(FILE);
         let tor = Route::tor(Way::Tor, String::new(), 1, None).ok_or_else(|| io::Error::other("tor"))?;
-        let all = tor.select_profile(RouteProfile::AllTor, 2, 8).ok_or_else(|| io::Error::other("all"))?;
+        let all = Route { route_profile: RouteProfile::AllTor, sync_over_tor: true, ..tor };
+        save(&path, &all)?;
+        let all = load(&path);
+        assert!(all.glaux_paused());
         let mail = all.clone().resume_glaux(3).ok_or_else(|| io::Error::other("resume from all"))?;
-        assert_eq!(mail.route_profile, RouteProfile::Custom);
+        assert_eq!(mail.route_profile, RouteProfile::AllTor);
         assert!(mail.sync_over_tor && !mail.nostr_direct());
         assert!(mail.board_forced_tor() && mail.exchange_forced_tor());
         assert!(!mail.glaux_paused());
-        assert!(mail.select_profile(RouteProfile::AllTor, 4, 9).is_some_and(|r| r.glaux_paused()));
+        assert!(mail.select_profile(RouteProfile::AllTor, 4, 9).is_some_and(|r| !r.glaux_paused()));
+        save(&path, &mail)?;
+        assert_eq!(load(&path), mail);
         assert!(Route::pending(3).resume_glaux(4).is_none());
+        let address = all.select_profile(RouteProfile::Address, 4, 9).ok_or_else(|| io::Error::other("address"))?;
+        save(&path, &address)?;
+        let address = load(&path);
+        assert!(address.glaux_paused());
+        let mut direct = Route::direct(5, 10, false).ok_or_else(|| io::Error::other("direct"))?;
+        direct.inherit_profile(&address);
+        assert!(direct.glaux_paused());
+        assert!(direct.resume_glaux(6).is_some_and(|r| !r.glaux_paused()));
         let custom = all.with_module_route(3, true, true);
         assert!(custom.glaux_paused());
         save(&path, &custom)?;
@@ -758,7 +796,7 @@ mod tests {
             assert_eq!(sync.nostr_direct(), direct);
             assert_eq!(sync.board_direct(), direct);
             assert_eq!(sync.exchange_direct(), direct);
-            assert_eq!(sync.glaux_paused(), !direct);
+            assert!(!sync.glaux_paused());
             let edited = preset.clone().with_module_route(4, true, !direct);
             save(&path, &edited)?;
             let saved = load(&path);
@@ -770,7 +808,7 @@ mod tests {
             assert_eq!(saved.exchange_forced_tor(), !direct);
             assert_eq!(saved.nostr_direct(), direct);
             assert_eq!(saved.chain_sync_over_tor(), !direct);
-            assert_eq!(saved.glaux_paused(), !direct);
+            assert!(!saved.glaux_paused());
         }
         Ok(())
     }

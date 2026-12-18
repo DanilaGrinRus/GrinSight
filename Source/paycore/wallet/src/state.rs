@@ -352,6 +352,11 @@ pub(crate) enum Event {
     ContactRemoved {
         key: Vec<u8>,
     },
+    /// The owner grouped two existing routes for display, or separated them.
+    ContactLink {
+        pair: ContactPair,
+        linked: bool,
+    },
     /// A text message to a contact, sealed, with its envelope (K121).
     MessageOut {
         id: Vec<u8>,
@@ -530,6 +535,7 @@ impl Event {
             Event::IdentitySet { .. } => "identity_set",
             Event::ContactSet { .. } => "contact_set",
             Event::ContactRemoved { .. } => "contact_removed",
+            Event::ContactLink { .. } => "contact_link",
             Event::MessageOut { .. } => "message_out",
             Event::MessageIn { .. } => "message_in",
             Event::MessageNote { .. } => "message_note",
@@ -704,6 +710,9 @@ pub(crate) struct State {
     /// Contacts by transport key (hex).
     #[serde(default)]
     pub contacts: BTreeMap<String, ContactRec>,
+    /// Each pair occurs once. No history or permissions move between its keys.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub contact_links: BTreeSet<ContactPair>,
     /// The search for old outputs: asked for, under way or over.
     #[serde(default)]
     pub old: Option<OldSearch>,
@@ -798,6 +807,25 @@ pub(crate) struct IdentityRec {
     pub imported: bool,
     /// Public keys of earlier identities, oldest first.
     pub previous: Vec<Vec<u8>>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ContactPair {
+    pub nostr: [u8; 32],
+    pub glaux: [u8; 32],
+}
+
+impl ContactPair {
+    pub fn other(&self, key: &[u8]) -> Option<[u8; 32]> {
+        if key == self.nostr {
+            Some(self.glaux)
+        } else if key == self.glaux {
+            Some(self.nostr)
+        } else {
+            None
+        }
+    }
 }
 
 /// Someone payments can be delivered to.

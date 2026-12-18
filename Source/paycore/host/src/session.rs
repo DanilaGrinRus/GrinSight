@@ -632,7 +632,6 @@ pub(crate) fn open(
     if let Some(link) = link {
         bridge.set_chain_feed(Box::new(link));
     }
-    // The mailbox checks whether the address is starting Tor before it launches.
     if let Some(given) = &places.onion {
         let data = onion_dir(&places.profile, &secrets.instance);
         make_private_dir(&data).map_err(|_| other("the Tor directory could not be made"))?;

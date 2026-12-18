@@ -1334,7 +1334,10 @@ async fn direct_and_proxied_payments_preserve_the_envelopes_across_revocation_an
     let incoming = wait_incoming(&mut b);
     assert_eq!((incoming.id, incoming.text.as_str()), (envelope.event_id, S1));
     primary.set(SILENT);
-    assert_eq!(b.reply(&incoming.id, S2), Published::Unknown);
+    assert_eq!(b.reply(&incoming.id, S2), Published::Busy);
+    assert!(b.incoming_info(&incoming.id).checked()?.0);
+    assert_eq!(primary.stored()?.len(), 1, "recorded before any relay publication");
+    assert_eq!(b.resend_reply(&incoming.id), Some(Published::Unknown));
     let signed_reply = primary.stored()?.get(1).checked()?.as_json();
     drop(b);
     bc.payments_without_tor = false;

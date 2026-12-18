@@ -607,6 +607,12 @@ impl Service {
         })
     }
 
+    pub(super) fn running_direct(&self) -> bool {
+        // A disabled board can still have a Tor-only contact backup helper.
+        self.saved.enabled && self.active_config.as_ref().is_some_and(|c| matches!(c.route, Route::Direct))
+            && self.tor.route().is_some_and(|route| self.direct_allowed(&route))
+    }
+
     /// The wallet's network is being set up anew.
     pub(super) fn pause_for_network(&mut self) {
         self.pause_with_reason("network");

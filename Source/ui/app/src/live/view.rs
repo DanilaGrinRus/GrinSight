@@ -43,6 +43,7 @@ pub(super) struct View {
     /// The wallet's block when the payments were listed.
     pub(super) history_tip: Option<u64>,
     pub(super) contacts: Vec<ContactRec>,
+    pub(super) links: contact_routes::Links,
     pub(super) contacts_known: bool,
     pub(super) auto_on: Option<bool>,
     /// Payments that arrived at the wallet's address through Tor and wait
@@ -499,6 +500,9 @@ pub(super) fn gather_from(
                 continue;
             };
             let raw_name = text(contact, "name").unwrap_or_default();
+            if let (Some(key), Some(other)) = (text(contact, "key"), text(contact, "linked_key")) {
+                view.links.insert(key, other);
+            }
             view.contacts.push(ContactRec {
                 key: text(contact, "key").unwrap_or_default(),
                 npub: text(contact, "npub").map(|key| foreign_line(&key, 80).text).unwrap_or_default(),
@@ -513,6 +517,7 @@ pub(super) fn gather_from(
             });
         }
     }
+    contact_routes::arrange(&mut view);
     // The first, nonblocking read can show local history, never a current
     // selection without the matching chain reply. Legacy pairs lack both fields.
     let coherent = match (cursor, chain_cursor) {

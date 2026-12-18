@@ -217,13 +217,21 @@ fn open_board(app: &App, people: bool) {
     let _ = app.show();
 }
 
+fn people(app: &App) -> slint::ModelRc<crate::ui::Contact> {
+    let rows = app.get_contacts();
+    match usize::try_from(app.global::<crate::ui::ContactRoutes>().get_count()) {
+        Ok(count) => crate::model(rows.iter().take(count).collect()),
+        Err(_) => rows,
+    }
+}
+
 /// Opens the window, or shows it again; `false` if none can be made here.
 pub(crate) fn open(app: &App) -> bool {
     if app.get_private_screen() { return false; }
     if PARENT.with_borrow(Option::is_some) { return true; }
     let shown = OPEN.with_borrow(|o| o.as_ref().map(|w| {
         sync_look(app, w);
-        w.set_contacts(app.get_contacts());
+        w.set_contacts(people(app));
         show_people(app, w);
         if w.window().is_minimized() { w.window().set_minimized(false); }
         w.show().is_ok()
@@ -235,7 +243,7 @@ pub(crate) fn open(app: &App) -> bool {
     let Ok(window) = AddressBookWindow::new() else { return false };
     sync_look(app, &window);
     window.global::<Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
-    window.set_contacts(app.get_contacts());
+    window.set_contacts(people(app));
     show_people(app, &window);
     // opened by a press, not from inside the refresh: the state can be read here
     super::FLOW.with(|flow| if let Ok(f) = flow.try_borrow() {
@@ -439,7 +447,7 @@ pub(crate) fn open(app: &App) -> bool {
 pub(crate) fn refresh(app: &App) {
     OPEN.with(|o| {
         if let Some(w) = o.borrow().as_ref() {
-            w.set_contacts(app.get_contacts());
+            w.set_contacts(people(app));
             show_people(app, w);
             show_goblins(w);
         }

@@ -11,7 +11,7 @@ pub(super) fn wire(app: &App) {
         address_book::forget_return();
         let inline = app.get_chat_inline() && app.get_page() == 1;
         let ready = glaux::can_chat(&app, &c);
-        let note = name_note(&c, ready);
+        let note = name_note(&c, ready, app.get_nostr_on());
         app.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
         app.set_chat_key(c.key.clone().into());
         with(|f| f.chat = Some(c.key));

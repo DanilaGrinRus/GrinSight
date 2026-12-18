@@ -3260,6 +3260,7 @@ msgstr "연락처: {} · {}"
 msgid "Choose a payment contact"
 msgstr "결제할 연락처 선택"
 
+#. runtime
 msgid "Nostr is turned off."
 msgstr "Nostr가 꺼져 있습니다."
 
@@ -7574,8 +7575,8 @@ msgstr "수동"
 msgid "How should the wallet go online?"
 msgstr "지갑이 어떻게 인터넷에 연결할까요?"
 
-msgid "Everything through Tor"
-msgstr "모두 Tor로"
+msgid "Tor except GlauxMail"
+msgstr "GlauxMail 외 모두 Tor"
 
 msgid "Choose by service"
 msgstr "서비스별 선택"
@@ -8806,8 +8807,8 @@ msgstr "기본값으로 재설정"
 msgid "Turn on Tor to select a routing profile."
 msgstr "경로 프로필을 선택하려면 Tor를 켜세요."
 
-msgid "If Tor stops, services wait for it. GlauxMail is paused."
-msgstr "Tor가 끊기면 서비스는 복구될 때까지 기다립니다. GlauxMail은 일시 중지됩니다."
+msgid "Services using Tor wait for it to reconnect. GlauxMail has its own settings."
+msgstr "Tor를 사용하는 서비스는 다시 연결될 때까지 기다립니다. GlauxMail은 별도로 설정합니다."
 
 msgid "Apply"
 msgstr "적용"
@@ -9382,8 +9383,8 @@ msgstr "직접 연결로 전환하면 내 IP가 노출될 수 있습니다. I2P�
 msgid "Direct only"
 msgstr "직접 연결만"
 
-msgid "GlauxMail is paused while Everything through Tor is selected."
-msgstr "‘모두 Tor 경유’ 모드에서는 GlauxMail이 일시 중지됩니다."
+msgid "Keep direct GlauxMail enabled when Tor is on"
+msgstr "Tor를 켜도 GlauxMail 직접 연결 유지"
 
 msgid "GlauxMail: exchange invitations to connect over I2P or directly."
 msgstr "GlauxMail 초대장을 교환하면 I2P를 통하거나 직접 연결할 수 있습니다."
@@ -9436,8 +9437,8 @@ msgstr "Tor 외부에서 GlauxMail 허용"
 msgid "Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."
 msgstr "로컬 I2P 키를 읽거나 저장할 수 없습니다. 파일 접근 권한을 확인하고 수신을 껐다가 다시 켜세요. 키를 삭제하지 마세요."
 
-msgid "GlauxMail is paused in Custom. Resuming allows connections outside Tor."
-msgstr "사용자 지정 모드에서 GlauxMail이 일시 중지되었습니다. 재개하면 Tor를 거치지 않는 연결이 허용됩니다."
+msgid "GlauxMail is paused. Resuming allows connections outside Tor."
+msgstr "GlauxMail이 일시 중지되었습니다. 재개하면 Tor를 거치지 않는 연결이 허용됩니다."
 
 msgid "I2P outside Tor"
 msgstr "Tor를 거치지 않는 I2P"
@@ -10336,3 +10337,28 @@ msgstr "확인 {}회"
 #. runtime
 msgid "In block"
 msgstr "블록"
+
+msgid "Linked GlauxMail contact"
+msgstr "연결된 GlauxMail 연락처"
+
+msgid "Link a GlauxMail contact"
+msgstr "GlauxMail 연락처 연결"
+
+msgid "Save changes first. Changing the address separates the contacts."
+msgstr "변경 사항을 먼저 저장하세요. 주소를 바꾸면 연락처 연결이 해제됩니다."
+
+msgid "Choose the same person. Verify their GlauxMail key separately. Older versions may not open this wallet after linking."
+msgstr "같은 사람을 선택하고 GlauxMail 키를 별도로 확인하세요. 연결 후 이전 버전에서 지갑을 열지 못할 수 있습니다."
+
+msgid "The Grin addresses differ."
+msgstr "Grin 주소가 일치하지 않습니다."
+
+msgid "Separate contacts"
+msgstr "연락처 분리"
+
+msgid "Link contacts"
+msgstr "연락처 연결"
+
+#. runtime
+msgid "Reopen the contact and check both addresses."
+msgstr "연락처를 다시 열고 두 주소를 확인하세요."

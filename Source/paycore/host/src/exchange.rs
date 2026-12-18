@@ -457,6 +457,10 @@ impl Service {
         Ok(())
     }
 
+    pub(super) fn running_direct(&self) -> bool {
+        self.active_route == Some(Path::Direct) && self.route() == Some(Path::Direct)
+    }
+
     pub(super) fn pause(&mut self) {
         if matches!(self.work, Some(Work::Logout)) {
             self.logout = Some(LogoutStatus::Unconfirmed);
@@ -1964,7 +1968,10 @@ mod status_tests {
             assert!(service.route() == Some(Path::Direct));
             places.tor.replace_route(address.clone().individual(5));
             assert!(service.route() == Some(Path::Direct));
+            service.active_route = Some(Path::Direct);
+            assert!(service.running_direct());
             places.tor.replace_route(private.clone());
+            assert!(!service.running_direct());
             assert!(matches!(service.route(), Some(Path::Tor(_))));
             service.configure(&json!({"enabled":true,"confirmed":true,(stop):false})).map_err(|e| e.kind)?;
             places.tor.replace_route(address.clone());

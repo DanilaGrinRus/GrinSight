@@ -1,6 +1,22 @@
 use crate::ports::{Envelope, GlauxControl, Incoming, Mailbox, Published};
 use std::collections::BTreeSet;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Route {
+    Glaux,
+    Nostr,
+}
+
+impl Route {
+    pub(super) fn of(envelope: &Envelope) -> Self {
+        if envelope.bytes.starts_with(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC) {
+            Self::Glaux
+        } else {
+            Self::Nostr
+        }
+    }
+}
+
 pub(super) struct Mailboxes {
     pub nostr: Option<Box<dyn Mailbox>>,
     pub glaux: Option<Box<dyn GlauxControl>>,
@@ -19,12 +35,14 @@ mod tests {
     struct Local {
         records: BTreeSet<[u8; 32]>,
         inbox: VecDeque<[u8; 32]>,
+        unreadable: bool,
     }
     impl Local {
         fn new(ids: &[[u8; 32]]) -> Self {
             Self {
                 records: ids.iter().copied().collect(),
                 inbox: ids.iter().copied().collect(),
+                unreadable: false,
             }
         }
     }
@@ -43,6 +61,9 @@ mod tests {
             })
         }
         fn owns_incoming(&mut self, id: &[u8; 32]) -> Result<bool, String> {
+            if self.unreadable {
+                return Err("unreadable".into());
+            }
             Ok(self.records.contains(id))
         }
         fn resend_reply(&mut self, id: &[u8; 32]) -> Option<Published> {
@@ -70,6 +91,19 @@ mod tests {
         }
         fn update_contacts(&mut self, _: &[([u8; 32], String)]) {}
     }
+    #[test]
+    fn damaged_glaux_inbox_cannot_block_a_known_relay_reply_or_authorize_an_unknown_one() {
+        let id = [1; 32];
+        let mut routes = Mailboxes::new(Some(Box::new(Local::new(&[id]))));
+        let mut glaux = Local::new(&[]);
+        glaux.unreadable = true;
+        routes.glaux = Some(Box::new(glaux));
+        assert_eq!(routes.resend_reply(&id), Some(Published::Accepted));
+        assert!(routes.finish_incoming(&id).is_ok());
+        assert_eq!(routes.resend_reply(&id), Some(Published::Busy));
+        assert!(matches!(routes.for_reply(&id), Err(error) if error == "unreadable"));
+    }
+
     #[test]
     fn unresolved_requests_do_not_limit_new_mail_and_restart_resolves_the_original_transport() {
         let ids: Vec<_> = (0u8..160).map(|n| [n; 32]).collect();
@@ -125,10 +159,7 @@ impl Mailboxes {
     }
 
     fn for_envelope(&mut self, envelope: &Envelope) -> Option<&mut dyn Mailbox> {
-        if envelope
-            .bytes
-            .starts_with(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC)
-        {
+        if Route::of(envelope) == Route::Glaux {
             return self.glaux.as_deref_mut().map(|m| m as &mut dyn Mailbox);
         }
         self.nostr.as_deref_mut().map(|m| m as &mut dyn Mailbox)
@@ -138,13 +169,14 @@ impl Mailboxes {
         let glaux = match self.current.filter(|(current, _)| current == id) {
             Some((_, route)) => route,
             None => {
-                if self
+                // An unrelated local read error must not hide a request the
+                // other mailbox positively identifies. Never guess an owner.
+                let owner = self
                     .glaux
                     .as_mut()
                     .map(|m| m.owns_incoming(id))
-                    .transpose()?
-                    .unwrap_or(false)
-                {
+                    .transpose();
+                if matches!(owner, Ok(Some(true))) {
                     true
                 } else if self
                     .nostr
@@ -155,7 +187,9 @@ impl Mailboxes {
                 {
                     false
                 } else {
-                    return Err("Unknown incoming message or its transport is unavailable".into());
+                    return Err(owner.err().unwrap_or_else(|| {
+                        "Unknown incoming message or its transport is unavailable".into()
+                    }));
                 }
             }
         };

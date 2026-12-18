@@ -3861,8 +3861,8 @@ msgstr "вручную"
 msgid "How should the wallet go online?"
 msgstr "Как кошельку выходить в сеть?"
 
-msgid "Everything through Tor"
-msgstr "Всё через Tor"
+msgid "Tor except GlauxMail"
+msgstr "Tor, кроме GlauxMail"
 
 msgid "Choose by service"
 msgstr "Выбрать по службам"
@@ -4755,8 +4755,8 @@ msgstr "Сбросить по умолчанию"
 msgid "Turn on Tor to select a routing profile."
 msgstr "Включите Tor, чтобы выбрать профиль маршрутизации."
 
-msgid "If Tor stops, services wait for it. GlauxMail is paused."
-msgstr "При сбое службы ждут восстановления Tor. GlauxMail приостановлен."
+msgid "Services using Tor wait for it to reconnect. GlauxMail has its own settings."
+msgstr "Службы, использующие Tor, ждут его восстановления. GlauxMail настраивается отдельно."
 
 msgid "Apply"
 msgstr "Применить"
@@ -5152,8 +5152,8 @@ msgstr "При прямом подключении контакт увидит �
 msgid "Direct only"
 msgstr "Только напрямую"
 
-msgid "GlauxMail is paused while Everything through Tor is selected."
-msgstr "В режиме «Всё через Tor» работа GlauxMail приостановлена."
+msgid "Keep direct GlauxMail enabled when Tor is on"
+msgstr "Оставлять прямое подключение GlauxMail при включении Tor"
 
 msgid "GlauxMail: exchange invitations to connect over I2P or directly."
 msgstr "Обменяйтесь приглашениями GlauxMail, чтобы связаться через I2P или напрямую."
@@ -5206,8 +5206,8 @@ msgstr "Разрешить GlauxMail вне Tor"
 msgid "Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."
 msgstr "Не удалось прочитать или сохранить локальный ключ I2P. Проверьте доступ к файлу, затем выключите и снова включите приём. Не удаляйте ключ."
 
-msgid "GlauxMail is paused in Custom. Resuming allows connections outside Tor."
-msgstr "В профиле «Свой» GlauxMail на паузе. Если снять паузу, GlauxMail сможет подключаться вне Tor."
+msgid "GlauxMail is paused. Resuming allows connections outside Tor."
+msgstr "GlauxMail на паузе. Если снять паузу, GlauxMail сможет подключаться вне Tor."
 
 msgid "I2P outside Tor"
 msgstr "I2P вне Tor"
@@ -5641,3 +5641,27 @@ msgstr "Очередь была заполнена. Часть ответов м
 
 msgid "Open next conversation"
 msgstr "Открыть следующий диалог"
+
+msgid "Linked GlauxMail contact"
+msgstr "Связанный контакт GlauxMail"
+
+msgid "Link a GlauxMail contact"
+msgstr "Привязать контакт GlauxMail"
+
+msgid "Save changes first. Changing the address separates the contacts."
+msgstr "Сначала сохраните изменения. При смене адреса контакты разделятся."
+
+msgid "Choose the same person. Verify their GlauxMail key separately. Older versions may not open this wallet after linking."
+msgstr "Выберите того же человека и отдельно сверьте его ключ GlauxMail. После объединения старые версии могут не открыть этот кошелёк."
+
+msgid "The Grin addresses differ."
+msgstr "Адреса Grin не совпадают."
+
+msgid "Separate contacts"
+msgstr "Разделить контакты"
+
+msgid "Link contacts"
+msgstr "Объединить контакты"
+
+msgid "Delivery to a grin1 address requires Tor. Choose a delivery method again."
+msgstr "Для доставки на адрес grin1 нужен Tor. Заново выберите способ доставки."

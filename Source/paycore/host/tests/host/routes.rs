@@ -195,7 +195,7 @@ fn individual_route_actions_are_scoped_revision_checked_and_persistent() -> Test
     assert_eq!(board.get_or_null("route_profile"), 0);
     assert_eq!(board.get_or_null("board_wants_direct"), true);
     assert_eq!(board.get_or_null("exchange_forced_tor"), true);
-    assert_eq!(board.get_or_null("glaux_paused"), true);
+    assert_eq!(board.get_or_null("glaux_paused"), false);
     assert_eq!(board.get_or_null("sync_over_tor"), true);
     assert_eq!(board.get_or_null("nostr_direct"), false);
     let at = board.get_or_null("revision");
@@ -580,8 +580,8 @@ fn pending_testnet_profile_does_not_start_helpers_and_route_changes_keep_it_unlo
 }
 
 #[test]
-fn tor_mailbox_waits_for_the_address_on_route_change_and_unlock() -> TestResult {
-    let tmp = Temp::new("tor-before-mailbox")?;
+fn tor_mailbox_advances_beside_the_address_on_route_change_and_unlock() -> TestResult {
+    let tmp = Temp::new("tor-beside-mailbox")?;
     let mut args = Command::new(HOST);
     args.arg("--profile").arg(tmp.0.join("p")).arg("--guard-dir").arg(tmp.0.join("p-guard"))
         .arg("--transport").arg(STUB).arg("--relay").arg(tmp.relay()?).arg("--onion").arg(ONION);
@@ -594,26 +594,26 @@ fn tor_mailbox_waits_for_the_address_on_route_change_and_unlock() -> TestResult 
     assert!(!net.exists());
     assert_eq!(host.status()?.get_or_null("transport").get_or_null("starts"), 0);
 
-    // Hold the address stub in Starting. Neither entry path may race it.
+    // Hold the address stub in Starting through both entry paths. Neither
+    // may block the separate relay helper or force it onto a direct route.
     std::fs::create_dir_all(&net).checked()?;
     let down = net.join("down");
     std::fs::write(&down, b"").checked()?;
-    let waiting = |host: &mut Proc| -> TestResult {
+    let independent = |host: &mut Proc| -> TestResult {
+        wait_for("Tor Nostr while the address is starting", || Ok(host.phase()? == "ready"))?;
         let status = host.status()?;
         let transport = status.get_or_null("transport");
-        assert_eq!(transport.get_or_null("starts"), 0);
-        assert_eq!(transport.get_or_null("problem"), "waiting for Tor to come up first");
+        assert!(transport.get_or_null("starts").as_u64().is_some_and(|n| n > 0));
+        assert_eq!(transport.get_or_null("direct_chat"), false);
+        assert_eq!(transport.get_or_null("payments_without_tor"), false);
         Ok(())
     };
     host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
-    waiting(&mut host)?;
+    independent(&mut host)?;
     host.ok("host.lock", json!({}))?;
     host.ok("host.unlock", json!({"password":password}))?;
-    waiting(&mut host)?;
-    std::fs::remove_file(&down).checked()?;
-    wait_for("Tor readiness without a UI query", || Ok(host.phase()? == "ready"))?;
+    independent(&mut host)?;
 
-    std::fs::write(&down, b"").checked()?;
     let status = host.status()?;
     let rev = status.get_or_null("connection").get_or_null("revision");
     host.ok("host.connection", json!({"action":"nostr_route","nostr_direct":true,

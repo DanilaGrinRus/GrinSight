@@ -118,11 +118,11 @@ impl ProfileServices<HostBridge> for Modules {
     // 0.5.4A: a helper whose route the change leaves alone goes on. Each
     // still compares its own configuration at its next step.
     fn pause_network_except(&mut self, kept: &fly_paycore_bridge::ports::Kept) {
-        if !kept.board {
+        if !(kept.board || (kept.direct_modules && self.board.running_direct())) {
             self.board.pause_for_network();
         }
         #[cfg(feature = "exchange-orkoswap")]
-        if !kept.exchange {
+        if !(kept.exchange || (kept.direct_modules && self.exchange.running_direct())) {
             self.exchange.pause();
         }
     }

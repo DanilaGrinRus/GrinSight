@@ -73,6 +73,12 @@ struct Settings {
     beside_tor: bool,
 }
 
+impl Settings {
+    fn allowed_beside_tor(&self) -> bool {
+        self.beside_tor || self.route == Route::I2p
+    }
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Invite {
@@ -339,7 +345,8 @@ impl Glaux {
 
     fn allowed_with(&self, settings: &Settings) -> bool {
         self.connection.as_ref().and_then(|connection| connection.route()).is_none_or(|route| {
-            route.way == crate::connection::Way::Direct || (route.way.uses_tor() && !route.glaux_paused() && (settings.beside_tor || settings.route == Route::I2p))
+            !route.glaux_paused() && (route.way == crate::connection::Way::Direct
+                || (route.way.uses_tor() && settings.allowed_beside_tor()))
         })
     }
 
@@ -647,6 +654,9 @@ impl Glaux {
 }
 
 impl GlauxControl for Glaux {
+    fn allowed_beside_tor(&self) -> bool {
+        self.settings.allowed_beside_tor()
+    }
     fn replace_signal_factory(&mut self, factory: Option<MailboxFactory>) {
         self.signal = None;
         if let Some(mailbox) = self.mailbox.as_mut() {
@@ -1270,7 +1280,7 @@ mod invitation_tests {
         assert!(a.may_connect());
         let custom = gate.route().checked()?;
         gate.replace_route(custom.select_profile(crate::connection::RouteProfile::AllTor, 3, 10).checked()?);
-        assert!(!a.may_connect());
+        assert!(a.may_connect());
         gate.replace_route(custom);
         a.configure(false, "", "")?;
         assert!(!a.may_connect());
@@ -1288,7 +1298,7 @@ mod invitation_tests {
     }
 
     #[test]
-    fn selecting_a_whole_profile_can_resume_glaux_with_saved_direct_consent() -> TestResult {
+    fn selecting_a_whole_profile_keeps_glaux_only_with_saved_direct_consent() -> TestResult {
         use crate::connection::{Route as NetworkRoute, RouteProfile, Way};
         for profile in [RouteProfile::Address, RouteProfile::Custom] {
             let (_dir, alice, _) = pair()?;
@@ -1300,10 +1310,9 @@ mod invitation_tests {
             assert!(mail.active() && load(&mail.dir)?.beside_tor);
 
             let all_tor = tor.select_profile(RouteProfile::AllTor, 2, 10).checked()?;
-            mail.suspend_network();
             gate.replace_route(all_tor.clone());
             mail.update_contacts(&[]);
-            assert!(!mail.active() && !mail.may_connect());
+            assert!(mail.active() && mail.may_connect());
 
             gate.replace_route(all_tor.select_profile(profile, 3, 11).checked()?);
             mail.update_contacts(&[]);
@@ -1317,7 +1326,7 @@ mod invitation_tests {
     }
 
     #[test]
-    fn i2p_only_is_separate_from_permission_for_ip_and_respects_offline_and_all_tor() -> TestResult {
+    fn i2p_only_is_independent_of_tor_and_still_respects_offline() -> TestResult {
         use crate::connection::{Route as NetworkRoute, RouteProfile, Way};
         let (_dir, alice, _) = pair()?;
         let gate = crate::chain::TorSet::managed(NetworkRoute::pending_answered(1));
@@ -1336,6 +1345,8 @@ mod invitation_tests {
         assert_eq!(a.settings.route, Route::I2p);
         assert_eq!(load(&a.dir)?.route, Route::I2p);
         gate.replace_route(tor.select_profile(RouteProfile::AllTor, 3, 10).checked()?);
+        assert!(a.may_connect());
+        gate.replace_route(NetworkRoute::pending_answered(4));
         assert!(!a.may_connect());
         a.suspend_network();
         a.update_contacts(&[]);

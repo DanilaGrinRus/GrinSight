@@ -51,9 +51,14 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // 0.5.2: the owner's consent to run beside Tor comes with the request that needs it
         let beside = p.0.contains_key("beside_tor").then(|| p.flag("beside_tor")).transpose()?;
         let route = p.0.contains_key("route").then(|| p.text("route")).transpose()?;
+        let previous = mailbox.status();
         mailbox.configure_route(p.flag("enabled")?, p.text("listen")?, advertise, beside, route)
             .map_err(|why| fail(-32035, "glaux_refused", &why))?;
-        Ok(mailbox.status())
+        let status = mailbox.status();
+        if ["enabled", "route", "listen", "auto"].iter().any(|field| previous.get(*field) != status.get(*field)) {
+            self.reset_retries(mailbox_route::Route::Glaux);
+        }
+        Ok(status)
     }
 
     pub(super) fn rpc_glaux_add_or_preview(&mut self, method: &str, p: &Params<'_>) -> Result<Value, Fail> {

@@ -162,7 +162,17 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // `release_locked`: the user was told that a payment locked
         // after a rollback may have been signed, and gives it up
         let op = p.bytes::<16>("op")?;
-        if p.flag("release_locked")? {
+        let release_locked = p.flag("release_locked")?;
+        if let Some(mailbox) = self.mailboxes.nostr.as_mut() {
+            if let Some(id) = mailbox.publishing_payment() {
+                // Even a rollback-locked operation has to stop its current
+                // attempt. Its envelope is no longer eligible for reading.
+                if self.publish_wait.get(&op).is_some_and(|wait| wait.is_relay_offer(&id)) {
+                    mailbox.stop_payment(&id);
+                }
+            }
+        }
+        if release_locked {
             self.core.send_release_locked(&op)?;
         } else {
             self.core.send_cancel(&op)?;

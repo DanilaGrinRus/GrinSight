@@ -1,4 +1,5 @@
 import { ChatRequests } from "request-state.slint";
+import { ContactRoutes, LinkChannels } from "contact-routes.slint";
 import { ScrollView } from "std-widgets.slint";
 // Screens and windows that do something: create and restore a wallet,
 // send, receive, sign, add a contact. Text from others reaches these only
@@ -1434,13 +1435,16 @@ component SendContactPicker inherits VerticalLayout {
                 rows := VerticalLayout {
                     width: parent.width;
                     for contact[i] in root.contacts: VerticalLayout {
-                        if root.query == "" || Find.matches(contact, root.query): VerticalLayout {
+                        if i < ContactRoutes.size(root.contacts.length) && (root.query == "" || Find.matches(contact, root.query)): VerticalLayout {
                             padding-bottom: 6px;
                             PaymentContactChoice {
                                 private property <bool> glaux: i < root.glaux-contacts.length && root.glaux-contacts[i];
                                 private property <bool> signed: i < root.needs-signed-invite.length && !root.needs-signed-invite[i];
-                                private property <string> name-and-route: contact + " · " + PaymentContactRoute.label(self.glaux);
-                                unavailable: PaymentContactRoute.reason(i, self.glaux, self.signed, root.nostr-on, root.contact-delivery);
+                                private property <string> name-and-route: contact + " · " + (ContactRoutes.peer(i) >= 0 ? "Nostr · GlauxMail" : PaymentContactRoute.label(self.glaux))
+                                    + (ContactRoutes.address(i) != "" ? " · grin1" : "");
+                                // The picker selects a person. Choosing a channel comes next.
+                                unavailable: ContactRoutes.peer(i) >= 0 || ContactRoutes.address(i) != "" ? ""
+                                    : PaymentContactRoute.reason(i, self.glaux, self.signed, root.nostr-on, root.contact-delivery);
                                 selectable: self.unavailable == "";
                                 text: self.name-and-route + (self.selectable ? "" : "\n" + self.unavailable);
                                 accessible-label: self.name-and-route;
@@ -1476,12 +1480,19 @@ export component SendSheet inherits Sheet {
     private property <bool> contact-chosen: root.to >= 0 && root.to < root.contacts.length;
     private property <bool> contact-glaux: root.contact-chosen && root.to < root.glaux-contacts.length && root.glaux-contacts[root.to];
     private property <bool> contact-has-invite: root.contact-chosen && root.to < root.needs-signed-invite.length && !root.needs-signed-invite[root.to];
-    private property <string> contact-reason: root.contact-chosen
+    private property <int> other-key: ContactRoutes.peer(root.to);
+    private property <string> saved-address: ContactRoutes.address(root.to);
+    private property <bool> over-tor: false;
+    private property <string> contact-channel: root.over-tor ? @tr("grin1 over Tor") : PaymentContactRoute.label(root.contact-glaux);
+    private property <string> contact-reason: root.over-tor
+        ? (root.tor-address && root.saved-address != "" ? "" : @tr("Delivery to a grin1 address requires Tor. Choose a delivery method again."))
+        : root.contact-chosen
         ? PaymentContactRoute.reason(root.to, root.contact-glaux, root.contact-has-invite, root.nostr-on, root.contact-delivery) : "";
     private property <bool> selected-delivery: root.contact-chosen && !root.by-hand && root.contact-reason == "";
     private property <bool> sign-automatically: Settings.auto-finalize-contacts;
     private property <bool> other-delivery: false;
     changed to => {
+        root.over-tor = false;
         root.sign-automatically = Settings.auto-finalize-contacts;
         root.other-delivery = false;
         if root.stepped { root.step = 1; }
@@ -1489,7 +1500,7 @@ export component SendSheet inherits Sheet {
     in property <bool> retrying;
     in property <bool> contact-tor-wait;
     in property <bool> contact-transport-starting;
-    private property <bool> contact-waiting: root.selected-delivery && !root.contact-glaux && root.contact-transport-starting;
+    private property <bool> contact-waiting: root.selected-delivery && !root.over-tor && !root.contact-glaux && root.contact-transport-starting;
     callback tor-bridges();
     in-out property <string> amount;
     in-out property <bool> includes-fee;
@@ -1586,8 +1597,8 @@ export component SendSheet inherits Sheet {
             spacing: 8px;
             alignment: start;
             for name[i] in root.contacts: Rectangle {
-                visible: i < 5;
-                width: i < 5 ? pill.preferred-width + 30px : 0px;
+                visible: i < min(5, ContactRoutes.size(root.contacts.length));
+                width: self.visible ? pill.preferred-width + 30px : 0px;
                 height: 40px;
                 border-radius: 20px;
                 background: root.to == i ? Theme.text : transparent;
@@ -1652,7 +1663,7 @@ export component SendSheet inherits Sheet {
                 alignment: center;
                 horizontal-stretch: 1;
                 Text { text: root.contacts[root.to]; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
-                Muted { text: PaymentContactRoute.label(root.contact-glaux); font-size: 12px; }
+                Muted { text: root.contact-channel; font-size: 12px; }
             }
             VerticalLayout { alignment: center; Btn { size: S; kind: text; link-arrow: false; text: @tr("Change"); enabled: !root.busy && !root.retrying; clicked => { root.pick-contact(); } } }
         }
@@ -1661,7 +1672,7 @@ export component SendSheet inherits Sheet {
         spacing: 6px;
         if !Theme.instrument: send-contact-option := PaymentContactChoice {
             text: root.contact-chosen && !root.by-hand
-                ? @tr("To a contact: {} · {}", root.contacts[root.to], PaymentContactRoute.label(root.contact-glaux))
+                ? @tr("To a contact: {} · {}", root.contacts[root.to], root.contact-channel)
                 : @tr("To a contact…");
             selectable: !root.by-hand && !root.busy && !root.retrying;
             chosen: root.contact-chosen && !root.by-hand;
@@ -1689,8 +1700,27 @@ export component SendSheet inherits Sheet {
             choose(i) => { root.choose-contact(i); }
             add-contact => { root.close-picker(); root.add-contact(); }
         }
+        if root.contact-chosen && !root.by-hand && !root.retrying && !root.picker-open
+            && (root.other-key >= 0 || root.saved-address != ""): Segmented {
+            if !root.contact-glaux || root.other-key >= 0: channel-nostr := Segment {
+                row: 0; col: 0; text: "Nostr"; selected: !root.contact-glaux && !root.over-tor;
+                enabled: !root.busy;
+                clicked => { root.over-tor = false; if root.contact-glaux { root.choose-contact(root.other-key); } }
+            }
+            if root.contact-glaux || root.other-key >= 0: channel-glaux := Segment {
+                row: 0; col: 1; text: "GlauxMail"; selected: root.contact-glaux && !root.over-tor;
+                enabled: !root.busy;
+                clicked => { root.over-tor = false; if !root.contact-glaux { root.choose-contact(root.other-key); } }
+            }
+            if root.saved-address != "": channel-tor := Segment {
+                row: 0; col: 2; text: "Tor"; selected: root.over-tor;
+                enabled: !root.busy && root.tor-address;
+                clicked => { root.over-tor = true; }
+            }
+        }
+        if root.over-tor && !root.picker-open: Muted { text: root.saved-address; wrap: char-wrap; }
         if root.contact-chosen && !root.by-hand && root.contact-reason != "": Muted { text: root.contact-reason; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
-        if root.selected-delivery && !root.contact-glaux && (root.contact-tor-wait || root.contact-waiting): VerticalLayout {
+        if root.selected-delivery && !root.over-tor && !root.contact-glaux && (root.contact-tor-wait || root.contact-waiting): VerticalLayout {
             spacing: 4px;
             contact-wait-hint := Muted {
                 text: root.contact-waiting ? @tr("Message delivery is starting")
@@ -1892,7 +1922,7 @@ export component SendSheet inherits Sheet {
         wrap: word-wrap;
     }
     // Прибор: the answer of a contact signed by itself, as one switch with its words under it
-    if root.on2 && (Theme.instrument && !Theme.flow && root.selected-delivery && !root.compact): WalletCheckBox {
+    if root.on2 && (Theme.instrument && !Theme.flow && root.selected-delivery && !root.over-tor && !root.compact): WalletCheckBox {
         text: @tr("Sign the reply automatically");
         detail: root.sign-automatically ? @tr("checks the amount and fee in the reply, then signs") : "";
         enabled: !root.busy;
@@ -1927,7 +1957,7 @@ export component SendSheet inherits Sheet {
         }
         VerticalLayout { alignment: center; Ask { title: @tr("Choose the outputs to pay with"); text: @tr("Your money is kept in outputs: one for every payment you got and for the change of every payment you made. By itself the wallet takes the largest first. Here you can name the outputs yourself: the payment is paid with exactly those, all of them, and the change comes back as one new output."); } }
     }
-    if root.on2 && (Theme.flow && root.selected-delivery && !root.compact): HorizontalLayout {
+    if root.on2 && (Theme.flow && root.selected-delivery && !root.over-tor && !root.compact): HorizontalLayout {
         spacing: 6px;
         alignment: start;
         flow-sign := ToggleChip { text: @tr("Sign the reply automatically"); selected: root.sign-automatically; enabled: !root.busy; clicked => { root.sign-automatically = !root.sign-automatically; } }
@@ -1995,7 +2025,7 @@ export component SendSheet inherits Sheet {
         }
     }
     @children
-    if root.on2 && (!Theme.instrument && root.selected-delivery): VerticalLayout {
+    if root.on2 && (!Theme.instrument && root.selected-delivery && !root.over-tor): VerticalLayout {
         spacing: 4px;
         sign-reply-automatically := WalletCheckBox {
             text: @tr("Sign the reply automatically");
@@ -2073,7 +2103,7 @@ export component SendSheet inherits Sheet {
                     min-width: 0px;
                     Text { text: root.whom; color: Theme.text; font-size: 17px; font-weight: 700; overflow: elide; }
                     Muted {
-                        text: root.contact-chosen ? PaymentContactRoute.label(root.contact-glaux)
+                        text: root.contact-chosen ? root.contact-channel
                             : root.to == -2 ? @tr("over Tor, straight to that wallet") : @tr("you pass the text on yourself");
                         font-size: 12px;
                     }
@@ -2104,7 +2134,8 @@ export component SendSheet inherits Sheet {
                 HorizontalLayout { Muted { text: @tr("Fee from amount"); font-size: 13px; horizontal-stretch: 1; } Text { text: root.includes-fee ? @tr("yes") : @tr("no"); color: Theme.text; font-size: 13px; } }
                 HorizontalLayout { Muted { text: @tr("Automatic fee"); font-size: 13px; horizontal-stretch: 1; } Text { text: root.auto-fee ? @tr("yes") : @tr("no"); color: Theme.text; font-size: 13px; } }
                 HorizontalLayout { Muted { text: @tr("Outputs to pay with"); font-size: 13px; horizontal-stretch: 1; } Text { text: root.choosing && root.picked-sum != "" ? @tr("Chosen: ") + root.picked-sum + " GRIN" : @tr("the wallet picks them"); color: Theme.text; font-size: 13px; } }
-                if root.selected-delivery: HorizontalLayout { Muted { text: @tr("The reply"); font-size: 13px; horizontal-stretch: 1; } Text { text: root.sign-automatically ? @tr("signed automatically") : @tr("you sign it yourself"); color: Theme.text; font-size: 13px; } }
+                if root.over-tor: Muted { text: root.saved-address; wrap: char-wrap; }
+                if root.selected-delivery: HorizontalLayout { Muted { text: @tr("The reply"); font-size: 13px; horizontal-stretch: 1; } Text { text: !root.over-tor && root.sign-automatically ? @tr("signed automatically") : @tr("you sign it yourself"); color: Theme.text; font-size: 13px; } }
             }
             HorizontalLayout { alignment: start; Btn { size: S; kind: text; text: @tr("Change the options"); enabled: !root.busy; clicked => { root.step = 2; } } }
         }
@@ -2162,7 +2193,10 @@ export component SendSheet inherits Sheet {
             : Theme.instrument && root.quote-ready && root.amount != "" ? @tr("Send {} GRIN", root.quote-adjusted != "" ? root.quote-adjusted : root.amount) : @tr("Send");
         enabled: root.can-prepare;
         opacity: root.can-prepare ? 1.0 : 0.65;
-        clicked => { if (root.can-prepare) { root.prepare(root.amount, root.to, root.address, root.selected-delivery && root.sign-automatically); } }
+        clicked => { if (root.can-prepare) {
+            if root.over-tor { root.prepare(root.amount, -2, root.saved-address, false); }
+            else { root.prepare(root.amount, root.to, root.address, root.selected-delivery && root.sign-automatically); }
+        } }
       }
     }
     if Theme.flow && !root.stepped && root.amount != "": Muted { text: @tr("Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."); font-size: 11px; horizontal-alignment: center; }
@@ -2526,8 +2560,10 @@ export component ReceiveSheet inherits Sheet {
                     clicked => { root.tab = 2; InvoiceFor.name = ""; root.standard = false; }
                 }
                 for name[i] in root.contacts: FilterChip {
-                    text: name;
-                    selected: InvoiceFor.name == name;
+                    text: ContactRoutes.peer(i) >= 0
+                        ? name + (ContactRoutes.rows[i].glaux ? " · GlauxMail" : " · Nostr") : name;
+                    selected: InvoiceFor.name != "" && (i < ContactRoutes.rows.length
+                        ? InvoiceFor.contact-key == ContactRoutes.rows[i].key : InvoiceFor.name == name);
                     enabled: !root.busy;
                     clicked => { InvoiceFor.choose(i); }
                 }
@@ -2815,6 +2851,11 @@ export component ContactSheet inherits Sheet {
         plain: true;
         with-paste: true;
         text <=> root.address;
+    }
+    if root.editing && !root.check-only && ContactRoutes.choices.length > 0: LinkChannels {
+        stored: root.stored-address;
+        unchanged: root.address == root.stored-address && root.name == ContactRoutes.editing-name;
+        busy: root.busy;
     }
     if root.editing: Rectangle {
         background: Theme.bg;

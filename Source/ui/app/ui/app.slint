@@ -1,4 +1,6 @@
 import { PrivacyView } from "privacy.slint";
+import { ContactRoutes, ContactEndpoint, LinkChoice } from "contact-routes.slint";
+export { ContactRoutes, ContactEndpoint, LinkChoice }
 import { BearJournal, ModuleHealth } from "bear-center.slint";
 export { BearJournal, ModuleHealth, BearMark }
 import { ScrollView } from "std-widgets.slint";
@@ -1065,6 +1067,8 @@ export component App inherits Window {
             all-ops => { root.sheet = 21; }
         }
         if root.page == 4: ChatPage {
+            channel-index: root.chat-index;
+            channel(i) => { root.open-chat(i); }
             app-version: root.app-version;
             settings => { root.sheet-error = ""; root.security-note = ""; root.sheet = 16; }
             lock => { root.leave(); }
@@ -2101,7 +2105,7 @@ export component App inherits Window {
             height: parent.height;
             address: root.address-full;
             has-key: root.identity-made;
-            contacts: root.contacts.length;
+            contacts: ContactRoutes.size(root.contacts.length);
             tor-ready: root.tor-on && root.tor-address;
             open(n) => { root.quick-sheet(n); }
             make-key => { root.make-identity(); }

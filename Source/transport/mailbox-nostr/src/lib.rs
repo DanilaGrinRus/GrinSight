@@ -159,6 +159,7 @@ impl Drop for Held {
 /// The `Mailbox` of one profile.
 pub struct NostrMailbox<C: Connector> {
     rt: tokio::runtime::Runtime,
+    defer_first_reply: bool,
     keys: Keys,
     connector: C,
     payment_relays: Vec<usize>,
@@ -313,6 +314,13 @@ async fn until_taken<'a>(mut all: Vec<Publishing<'a>>, grace: Duration) -> Vec<O
 }
 
 impl<C: Connector> NostrMailbox<C> {
+    /// The profile host can poll RESEND separately from the durable REPLY.
+    /// This leaves local output bookkeeping independent of a relay timeout.
+    pub fn defer_first_reply(mut self) -> Self {
+        self.defer_first_reply = true;
+        self
+    }
+
     fn contact_list(me: [u8; 32], contacts: &[[u8; 32]]) -> Result<Vec<[u8; 32]>, String> {
         if contacts.len() > MAX_CONTACTS {
             return Err("too many contacts".into());
@@ -400,6 +408,7 @@ impl<C: Connector> NostrMailbox<C> {
             .map_err(|_| "the reply store could not be read".to_string())?;
         Ok(NostrMailbox {
             chat_only: false,
+            defer_first_reply: false,
             rt,
             keys,
             connector,
@@ -1093,6 +1102,7 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
         // durable first, then the network
         let stored = StoredReply { contact, deadline, envelope };
         match self.remember(incoming, &stored, request_deadline) {
+            Ok(()) if self.defer_first_reply => Published::Busy,
             Ok(()) => self.publish_json(&contact, &stored.envelope, deadline, false),
             Err(StoreError::Full) => Published::Full,
             Err(StoreError::Io(_)) => Published::Busy,

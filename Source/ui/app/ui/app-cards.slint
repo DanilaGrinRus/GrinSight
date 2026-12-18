@@ -1,5 +1,6 @@
 // The cards of the main window: balance, waiting, requisites, contacts, conversation, GlauxMail, link, operations, incoming.
 // Moved out of app.slint unchanged (0.5.3).
+import { ContactRoutes, ChatChannels } from "contact-routes.slint";
 
 import { BalanceEye } from "privacy.slint";
 import { ChatRequests } from "request-state.slint";
@@ -560,7 +561,9 @@ export component ContactsCard inherits Card {
         }
         if root.contacts.length == 0: Muted { text: @tr("No contacts yet."); font-size: 14px; }
         for c[i] in root.contacts: Rectangle {
-            height: 64px;
+            visible: i < ContactRoutes.size(root.contacts.length);
+            height: self.visible ? 64px : 0px;
+            clip: true;
             border-radius: Theme.corner(10px);
             border-width: c.unread > 0 ? 1px : 0px;
             border-color: Theme.accent.with-alpha(0.55);
@@ -588,7 +591,7 @@ export component ContactsCard inherits Card {
                 VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("Actions on the contact"); clicked => { root.menu(i); } } }
             }
         }
-        if root.contacts.length > 0: HorizontalLayout { alignment: start; Btn { text: @tr("All contacts") + " · " + root.contacts.length; clicked => { root.open(14); } } }
+        if root.contacts.length > 0: HorizontalLayout { alignment: start; Btn { text: @tr("All contacts") + " · " + ContactRoutes.size(root.contacts.length); clicked => { root.open(14); } } }
         if root.contacts.length == 0: HorizontalLayout { alignment: start; Btn { text: @tr("Add a list"); clicked => { root.open(14); } } }
     }
 }
@@ -964,6 +967,11 @@ export component ConversationCard inherits Card {
                 clicked => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); }
             }
         }
+        if root.selected && ContactRoutes.peer(root.picked) >= 0: ChatChannels {
+            current: root.picked;
+            busy: root.chat-busy;
+            choose(i) => { root.select-contact(i); }
+        }
         if root.selected: ContactConfirmOffer {
             phrase: root.current.phrase;
             checked: root.current.checked;
@@ -1012,7 +1020,7 @@ export component ConversationCard inherits Card {
                 peer-check-compare => { root.peer-check-compare(root.picked); }
                 send(t) => { root.chat-send(t); }
             }
-            if root.width >= 980px && root.contacts.length > 1: Card {
+            if root.width >= 980px && ContactRoutes.size(root.contacts.length) > 1: Card {
                 width: 202px;
                 horizontal-stretch: 0;
                 VerticalLayout {
@@ -1027,7 +1035,8 @@ export component ConversationCard inherits Card {
                         contact-rows := VerticalLayout {
                             width: selector.visible-width;
                             spacing: 4px;
-                            for c[i] in root.contacts: HorizontalLayout {
+                            for c[i] in root.contacts: VerticalLayout {
+                              if i < ContactRoutes.size(root.contacts.length): HorizontalLayout {
                                 spacing: 4px;
                                 Btn {
                                     size: S;
@@ -1040,6 +1049,7 @@ export component ConversationCard inherits Card {
                                 }
                                 if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
                                 IconBtn { sign: Icons.edit; says: @tr("Change the contact's details") + " · " + c.name; clicked => { root.edit(i); } }
+                              }
                             }
                         }
                     }
@@ -1077,9 +1087,8 @@ export component GlauxSheet inherits Sheet {
     property <int> step: 1;
     init => { root.step = Glaux.can-invite && !root.paused ? 2 : 1; }
     if root.paused: Muted {
-        text: ConnectionCheck.pending ? @tr("Offline") : ConnectionCheck.route-profile == 0
-            ? @tr("GlauxMail is paused in Custom. Resuming allows connections outside Tor.") + " · " + Glaux.route-label
-            : @tr("GlauxMail is paused while Everything through Tor is selected.");
+        text: ConnectionCheck.pending ? @tr("Offline")
+            : @tr("GlauxMail is paused. Resuming allows connections outside Tor.") + " · " + Glaux.route-label;
         color: Theme.warn; wrap: word-wrap;
     }
     if Glaux.enabled && !root.paused: Muted {
@@ -1186,16 +1195,17 @@ export component GlauxSheet inherits Sheet {
             Btn { text: @tr("Archive damaged messages"); clicked => { if (!Glaux.busy) { Glaux.archive-damaged(); } } }
         }
         if Glaux.problem != "" && Glaux.inbox-issue == "": Muted { text: Glaux.problem; color: Theme.warn; wrap: word-wrap; }
-        // 0.5.2: through Tor the listener runs beside it only on the owner's word
-        if Glaux.known && !root.paused && root.needs-consent: VerticalLayout {
+        // Optional in Direct. Required beside Tor for any mode that can use IP.
+        if Glaux.known && !root.paused && root.direct && !Glaux.beside-tor: VerticalLayout {
             spacing: 6px;
             Choice {
-                text: @tr("I agree: contacts with my invitation see my IP address");
+                text: root.needs-consent ? @tr("I agree: contacts with my invitation see my IP address")
+                    : @tr("Keep direct GlauxMail enabled when Tor is on");
                 chosen: Glaux.allow-beside-tor;
                 clicked => { Glaux.allow-beside-tor = !Glaux.allow-beside-tor; }
             }
         }
-        if Glaux.known && !root.paused && (!Glaux.enabled || root.changed-route): Btn {
+        if Glaux.known && !root.paused && (!Glaux.enabled || root.changed-route || Glaux.allow-beside-tor): Btn {
             kind: primary; size: L;
             text: Glaux.enabled ? @tr("Apply listener settings") : @tr("Enable listener");
             enabled: root.may-enable;
@@ -1329,7 +1339,7 @@ export component ContactsSheet inherits Sheet {
     property <string> keys;
     property <string> addresses;
     property <string> search;
-    title: @tr("All contacts") + " · " + root.contacts.length;
+    title: @tr("All contacts") + " · " + ContactRoutes.size(root.contacts.length);
     close-icon: true;
     card-width: 620px;
     private property <bool> slim: Device.phone || root.width < 540px;
@@ -1362,7 +1372,7 @@ export component ContactsSheet inherits Sheet {
     }
     if root.contacts.length == 0: Muted { text: @tr("No contacts yet"); }
     for c[i] in root.contacts: Rectangle {
-        private property <bool> matches: root.search == "" || Find.matches(c.name, root.search);
+        private property <bool> matches: i < ContactRoutes.size(root.contacts.length) && (root.search == "" || Find.matches(c.name, root.search));
         visible: self.matches;
         height: self.matches ? contact-row.preferred-height : 0px;
         border-radius: Theme.corner(12px);
@@ -1393,9 +1403,13 @@ export component ContactsSheet inherits Sheet {
                     if c.traded: Muted { text: @tr("you have paid them: a payment is in a block"); font-size: 12px; wrap: word-wrap; min-width: 0px; }
                 }
                 if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
-                if root.asking != i: VerticalLayout {
+                if !root.slim && root.asking != i: VerticalLayout {
                     alignment: center;
                     IconBtn { sign: Icons.send; ink: Theme.accent; enabled: !root.working; says: @tr("Open conversation with {}", c.name); clicked => { root.chat(i); } }
+                }
+                if root.asking != i: VerticalLayout {
+                    alignment: center;
+                    IconBtn { sign: Icons.edit; enabled: !root.working; says: @tr("Change the contact's details") + " · " + c.name; clicked => { root.renew(i); } }
                 }
                 if root.asking != i: VerticalLayout {
                     alignment: center;

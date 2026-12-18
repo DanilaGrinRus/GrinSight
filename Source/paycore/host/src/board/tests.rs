@@ -578,8 +578,11 @@ fn consent_gates_module_and_outlives_restart_without_enabling_other_routes() -> 
     reopened.program = Some(home.path().join("would-start-board"));
     if !board_identity::direct_relays().is_empty() {
         assert!(matches!(reopened.config().map(|c| c.route), Some(Route::Direct)));
+        reopened.active_config = reopened.config();
+        assert!(reopened.running_direct());
     }
     places.tor.replace_route(tor.select_profile(crate::connection::RouteProfile::AllTor, 4, 10).checked()?);
+    assert!(!reopened.running_direct());
     assert!(matches!(reopened.config().map(|c| c.route), Some(Route::Tor { .. })));
     places.tor.replace_route(crate::connection::Route::pending_answered(4));
     assert!(reopened.config().is_none());
@@ -938,6 +941,8 @@ fn disabled_board_leaves_only_the_tor_backup_and_no_listing_jobs() -> TestResult
     assert!(!service.config().checked()?.backup_only);
     service.saved.enabled = false;
     assert!(service.config().checked()?.backup_only);
+    service.active_config = service.config();
+    assert!(!service.running_direct());
     let id = "a".repeat(64);
     service.saved.own.insert(id.clone(), own(&id, &"b".repeat(64), now())?);
     service.wanted_feed = [true; 2];

@@ -134,6 +134,18 @@ fn dual_mail(t: &Temp, mailbox: &str, relay: &str, socks: Option<u16>) -> TestRe
     let to_b = add(&mut a, "Bob · GlauxMail", ib, &gb)?;
     assert_ne!(kb, to_b["key"]);
     assert_ne!(ka, to_a["key"]);
+    // Keep the stub case as a control with two independent entries. With
+    // the real Nostr helper, exercise both routes of the same saved person.
+    if mailbox != STUB {
+        for (host, key, other, addr) in [(&mut a, &kb, &to_b["key"], &ab), (&mut b, &ka, &to_a["key"], &aa)] {
+            let records = host.ok("paycore.contacts.list", json!({}))?;
+            let saved = records["contacts"].as_array().checked()?.iter().find(|c| c["key"] == *other).checked()?;
+            let result = host.ok("paycore.contacts.link", json!({
+                "nostr":key, "glaux":other, "nostr_address":addr, "glaux_address":saved["address"], "linked":true
+            }))?;
+            assert_eq!(result["linked"], true);
+        }
+    }
     chat(&mut a, &mut b, &to_b["key"], &to_a["key"], "over I2P")?;
     chat(&mut a, &mut b, &kb, &ka, "after")?;
     a.ok("host.glaux.configure", json!({"enabled":false,"route":"i2p","listen":""}))?;
@@ -180,6 +192,16 @@ fn dual_mail(t: &Temp, mailbox: &str, relay: &str, socks: Option<u16>) -> TestRe
             && a.ok("paycore.send.status", json!({"op":send["op"]}))?["state"] == "confirmed")
     })?;
     chat(&mut b, &mut a, &to_a["key"], &to_b["key"], "I2P after payment")?;
+    if mailbox != STUB {
+        b.ok("host.nostr", json!({"enabled":false}))?;
+        assert_eq!(b.phase()?, "none");
+        let book = b.ok("paycore.contacts.list", json!({}))?;
+        assert!(book["contacts"].as_array().checked()?.iter()
+            .any(|c| c["key"] == ka && c["linked_key"] == to_a["key"]));
+        chat(&mut a, &mut b, &to_b["key"], &to_a["key"], "GlauxMail while Nostr is off")?;
+        chat(&mut b, &mut a, &to_a["key"], &to_b["key"], "GlauxMail reply with Nostr off")?;
+        assert_eq!(chain.posted()?.len(), 1);
+    }
     assert_eq!(a.end()?.0, 0);
     assert_eq!(b.end()?.0, 0);
     Ok(())
@@ -401,6 +423,31 @@ fn glaux_i2p_module_changes_pause_disable_and_restart() -> TestResult {
     let private = host.ok("host.connection", json!({
         "action":"route_profile","route_profile":1,"confirmed":true,"expected_revision":board["revision"]
     }))?;
+    assert_eq!(private["glaux_paused"], false);
+    for route in [
+        json!({"action":"direct","consent":true}),
+        json!({"action":"tor","way":"tor","bridges":""}),
+        json!({"action":"tor","way":"obfs4","bridges":format!("obfs4 192.0.2.1:443 {} cert=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefgh iat-mode=0", "A".repeat(40))}),
+    ] {
+        let state = host.ok("host.connection", route)?;
+        assert_eq!(state["glaux_paused"], false);
+        assert_eq!(host.ok("host.glaux.status", json!({}))?["i2p"], addr);
+        assert!(router.lock().checked()?.sessions.contains_key(&session));
+    }
+    assert_eq!(host.end()?.0, 0);
+    let mut host = start()?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    assert_eq!(ready(&mut host, &router)?, addr);
+    assert_eq!(host.end()?.0, 0);
+    // Repeat with an old AllTor record. Its implicit pause remains binding.
+    let path = t.0.join("wallet").join("connection-route.json");
+    let mut old: Value = serde_json::from_slice(&std::fs::read(&path).checked()?).checked()?;
+    assert_eq!(old.as_object_mut().checked()?.remove("glaux_hold"), Some(json!(false)));
+    std::fs::write(&path, serde_json::to_vec(&old).checked()?).checked()?;
+    let mut host = start()?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let private = host.ok("host.connection", json!({}))?;
+    assert_eq!(private["glaux_paused"], true);
     let paused = host.ok("host.glaux.status", json!({}))?;
     assert_eq!(paused["enabled"], false);
     assert_eq!(paused["configured_enabled"], true);
@@ -455,18 +502,19 @@ fn glaux_i2p_module_changes_pause_disable_and_restart() -> TestResult {
     let private = host.ok("host.connection", json!({
         "action":"route_profile","route_profile":1,"confirmed":true,"expected_revision":after["revision"]
     }))?;
-    assert_eq!(private["glaux_paused"], true);
+    assert_eq!(private["glaux_paused"], false);
     for params in [
         json!({"action":"glaux_resume","expected_revision":private["revision"]}),
         json!({"action":"glaux_resume","confirmed":true,"expected_revision":after["revision"]}),
     ] {
         assert!(host.call("host.connection", params)?.is_err());
-        assert_eq!(host.ok("host.glaux.status", json!({}))?["enabled"], false);
+        assert_eq!(host.ok("host.glaux.status", json!({}))?["enabled"], true);
     }
-    let allowed = host.ok("host.connection", json!({
+    assert!(host.call("host.connection", json!({
         "action":"glaux_resume","confirmed":true,"expected_revision":private["revision"]
-    }))?;
-    assert_eq!(allowed["route_profile"], 0);
+    }))?.is_err());
+    let allowed = host.ok("host.connection", json!({}))?;
+    assert_eq!(allowed["route_profile"], 1);
     assert_eq!(allowed["glaux_paused"], false);
     for key in ["way", "sync_over_tor", "nostr_direct", "board_forced_tor", "exchange_forced_tor"] {
         assert_eq!(allowed[key], private[key], "{key}");

@@ -1155,7 +1155,7 @@ impl Host {
             return Err(bad_params("direct sync needs explicit consent and a current revision"));
         }
         if action == "glaux_resume" {
-            return self.resume_glaux_route(current, explicit, revision);
+            return self.resume_glaux_route(current, p.expected_revision.is_some() && p.confirmed == Some(true), revision);
         }
         if matches!(action, "board_route" | "exchange_route") {
             return self.set_module_route(p, action, current, explicit, revision);
@@ -1331,7 +1331,7 @@ impl Host {
         mut next: connection::Route, profile: Option<connection::RouteProfile>, revision: u64,
     ) -> Result<connection::Route, HostFail> {
         if let Some(profile) = profile {
-            next.route_profile = profile;
+            next.apply_profile(profile);
             if !next.profile_matches() { return Err(bad_params("profile does not match routes")); }
         } else if !next.profile_matches() {
             // Editing just sync or Nostr while returning to Tor must keep the
@@ -2129,11 +2129,11 @@ mod device_key_tests {
     }
 }
 
-// A Tor exception may authorize direct mail only under the same saved consent.
-// Never preserve a listener across Pending, an all-Tor pause or a change of class.
+// An active listener under Tor is already permitted on a confirmed Direct
+// route. In the other direction the wallet must first check the mail grant.
 fn same_glaux_policy(old: &connection::Route, new: &connection::Route) -> bool {
-    (old.way == connection::Way::Direct && new.way == connection::Way::Direct)
-        || (old.way.uses_tor() && new.way.uses_tor() && !old.glaux_paused() && !new.glaux_paused())
+    !old.glaux_paused() && !new.glaux_paused() && old.way != connection::Way::Pending
+        && (new.way == connection::Way::Direct || (old.way.uses_tor() && new.way.uses_tor()))
 }
 
 /// 0.5.4A: which helpers a saved change of the connection leaves running.
@@ -2141,8 +2141,8 @@ fn same_glaux_policy(old: &connection::Route, new: &connection::Route) -> bool {
 /// both routes; whatever is in doubt starts it anew, for a helper that is
 /// kept goes on as it was started - directly, if that is how it ran.
 ///
-/// Every helper that may use Tor is started with the way and the bridge
-/// lines, so a change of either keeps none of them. Beyond that:
+/// Tor users follow the selected bridges. Direct users need no Tor
+/// configuration, but their individual permissions must stay in scope.
 /// - Nostr (and the GlauxMail signalling on the same launcher): whether it
 ///   connects directly, and the relays a connection check selected;
 /// - the Tor of the address: nothing more;
@@ -2153,14 +2153,20 @@ fn same_glaux_policy(old: &connection::Route, new: &connection::Route) -> bool {
 /// - the GlauxMail listener: [`same_glaux_policy`], as before.
 fn kept_helpers(old: &connection::Route, new: &connection::Route, chain: bool) -> Kept {
     let tor = old.way == new.way && old.bridges == new.bridges;
+    let same_board = old.board_direct() == new.board_direct() && old.board_forced_tor() == new.board_forced_tor();
+    let same_exchange = old.exchange_direct() == new.exchange_direct()
+        && old.exchange_forced_tor() == new.exchange_forced_tor();
     Kept {
         chain,
         glaux: same_glaux_policy(old, new),
-        nostr: tor && old.nostr_direct() == new.nostr_direct() && old.verified_relays == new.verified_relays,
+        glaux_if_permitted: old.way == connection::Way::Direct && new.way.uses_tor()
+            && !old.glaux_paused() && !new.glaux_paused(),
+        direct_modules: !tor && old.way.uses_tor() && new.way.uses_tor() && same_board && same_exchange,
+        nostr: (old.nostr_direct() && new.nostr_direct())
+            || (tor && old.nostr_direct() == new.nostr_direct() && old.verified_relays == new.verified_relays),
         onion: tor,
-        board: tor && old.board_direct() == new.board_direct() && old.board_forced_tor() == new.board_forced_tor(),
-        exchange: tor && old.exchange_direct() == new.exchange_direct()
-            && old.exchange_forced_tor() == new.exchange_forced_tor(),
+        board: tor && same_board,
+        exchange: tor && same_exchange,
     }
 }
 
@@ -2169,7 +2175,8 @@ mod kept_helpers_tests {
     use super::{chain, connection, kept_helpers, Kept};
     use connection::{Route, RouteProfile, Way};
 
-    const ALL: Kept = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+    const ALL: Kept = Kept { chain: true, glaux: true, glaux_if_permitted: false, direct_modules: false,
+        nostr: true, onion: true, board: true, exchange: true };
 
     fn some<T>(value: Option<T>) -> std::io::Result<T> {
         value.ok_or_else(|| std::io::Error::other("test route"))
@@ -2214,9 +2221,9 @@ mod kept_helpers_tests {
         // and the mail listener are never carried across "no route"
         let offline = Route::pending_answered(5);
         assert_eq!(kept(&offline, &Route::pending_answered(6)), Kept { chain: false, glaux: false, ..ALL });
-        // all through Tor again: the mail is paused before and after
+        // A preset change never pauses an independently enabled listener.
         let private = some(tor.select_profile(RouteProfile::AllTor, 2, 10))?;
-        assert_eq!(kept(&private, &edited(&private, |r| r.revision = 9)), Kept { glaux: false, ..ALL });
+        assert_eq!(kept(&private, &edited(&private, |r| r.revision = 9)), ALL);
         Ok(())
     }
 
@@ -2260,17 +2267,15 @@ mod kept_helpers_tests {
         assert_eq!(kept(&first, &second), Kept { nostr: false, ..ALL });
         assert_eq!(kept(&second, &checked), Kept { nostr: false, ..ALL });
         assert_eq!(kept(&first, &edited(&first, |r| r.revision = 11)), ALL);
-        // GlauxMail: an explicit resume after "all through Tor" turned custom
-        let paused = some(tor.select_profile(RouteProfile::AllTor, 2, 10))?.with_module_route(3, true, false);
+        // GlauxMail: an older preset may still have a suspended listener.
+        let paused = edited(&tor, |r| { r.route_profile = RouteProfile::AllTor; r.sync_over_tor = true; });
         let resumed = some(paused.clone().resume_glaux(4))?;
         assert_eq!(kept(&paused, &resumed), Kept { glaux: false, ..ALL });
         Ok(())
     }
 
-    /// (c) What every helper that may use Tor is started with: the way and
-    /// the bridge lines. A change of either starts all of them anew - most
-    /// of all from direct to Tor and back, where a kept helper would go on
-    /// outside Tor.
+    /// (c) Bridge changes restart Tor users. Keeping an IP listener on
+    /// entry into Tor is conditional on its independent permission.
     #[test]
     fn the_way_and_the_bridges_restart_every_helper_that_may_use_tor() -> std::io::Result<()> {
         let tor = some(Route::tor(Way::Tor, String::new(), 1, None))?;
@@ -2282,25 +2287,30 @@ mod kept_helpers_tests {
         let offline = Route::pending_answered(6);
         let none = Kept::default();
         for (old, new) in [
-            (&tor, &direct), (&direct, &tor),
-            (&bridged, &direct), (&direct, &bridged),
             (&tor, &offline), (&offline, &tor), (&direct, &offline), (&offline, &direct),
         ] {
             assert_eq!(kept(old, new), none, "{:?} -> {:?}", old.way, new.way);
         }
-        // Tor stays Tor, so the mail listener's policy stands; the chain syncs
-        // directly here and follows the bridges all the same
+        for route in [&tor, &bridged] {
+            assert_eq!(kept(route, &direct), Kept { glaux: true, ..none });
+            assert_eq!(kept(&direct, route), Kept { glaux_if_permitted: true, ..none });
+        }
+        // The chain also publishes through Tor, so it follows the bridges.
         for (old, new) in [(&tor, &bridged), (&bridged, &tor), (&bridged, &other_lines), (&other_lines, &bridged), (&bridged, &own), (&own, &bridged)] {
             let after = kept(old, new);
-            assert_eq!(Kept { glaux: true, chain: false, ..after }, Kept { glaux: true, ..none }, "{:?} -> {:?}", old.way, new.way);
+            assert_eq!(after, Kept { glaux: true, direct_modules: true, ..none }, "{:?} -> {:?}", old.way, new.way);
             assert!(after.glaux, "the listener does not use Tor");
         }
         // a preset moves several participants at once, and only those
         let address = some(tor.select_profile(RouteProfile::Address, 7, 10))?;
         assert_eq!(kept(&tor, &address), Kept { onion: true, glaux: true, chain: true, ..none });
+        let via_bridge = some(bridged.select_profile(RouteProfile::Address, 8, 11))?;
+        assert_eq!(kept(&address, &via_bridge), Kept { glaux: true, nostr: true, direct_modules: true, ..none });
+        assert_eq!(kept(&via_bridge, &direct), Kept { glaux: true, nostr: true, ..none });
+        assert_eq!(kept(&direct, &via_bridge), Kept { glaux_if_permitted: true, nostr: true, ..none });
         let private = some(address.select_profile(RouteProfile::AllTor, 8, 11))?;
-        assert_eq!(kept(&address, &private), Kept { onion: true, ..none });
-        assert_eq!(kept(&private, &address), Kept { onion: true, ..none });
+        assert_eq!(kept(&address, &private), Kept { glaux: true, onion: true, ..none });
+        assert_eq!(kept(&private, &address), Kept { glaux: true, onion: true, ..none });
         Ok(())
     }
 }
@@ -2313,7 +2323,9 @@ fn glaux_listener_survives_module_changes_but_not_policy_revocation() -> std::io
     let board = tor.clone().with_module_route(2, true, true);
     assert!(same_glaux_policy(&tor, &board));
     assert!(!same_glaux_policy(&board, &Route::pending(3)));
-    let paused = board.select_profile(RouteProfile::AllTor, 3, 15).ok_or_else(|| std::io::Error::other("profile"))?;
+    let mut paused = tor;
+    paused.route_profile = RouteProfile::AllTor;
+    paused.sync_over_tor = true;
     assert!(!same_glaux_policy(&board, &paused));
     assert!(!same_glaux_policy(&paused, &board));
     Ok(())

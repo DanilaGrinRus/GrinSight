@@ -321,6 +321,125 @@ fn frame(tag: u8, body: &[u8]) -> TestResult<Vec<u8>> {
 }
 
 #[test]
+fn split_publications_release_the_worker_and_collect_one_exact_response() -> TestResult {
+    use fly_paycore_pipe_link::{read_frame, write_frame, write_ready};
+    for (tag, answer) in [
+        (0x02, Some(Published::Accepted)),
+        (0x08, Some(Published::Accepted)),
+        (0x04, Some(Published::Accepted)),
+        (0x04, None),
+    ] {
+        let e = ends()?;
+        let (mut sr, mut sw) = (e.server_reads, e.server_writes);
+        let (release, held) = std::sync::mpsc::channel();
+        let server = std::thread::spawn(move || -> TestResult {
+            let _hello = read_frame(&mut sr, MAX_FRAME).checked()?.checked()?;
+            write_ready(&mut sw, VERSION, MAX_FRAME).checked()?;
+            let (command, data) = read_frame(&mut sr, MAX_FRAME).checked()?.checked()?;
+            assert_eq!(command, tag);
+            assert!(data.starts_with(&[4; 32]));
+            held.recv_timeout(Duration::from_secs(5)).checked()?;
+            if answer.is_some() {
+                write_frame(&mut sw, 0x83, &[1], MAX_FRAME).checked()?;
+            } else {
+                write_frame(&mut sw, 0x86, &[], MAX_FRAME).checked()?;
+            }
+            assert!(read_frame(&mut sr, MAX_FRAME).checked()?.is_none(), "no duplicate frame");
+            Ok(())
+        });
+        let mut m = PipeMailbox::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).checked()?;
+        m.split_publications();
+        let e = Envelope { event_id: [4; 32], bytes: vec![1], expires_at: u64::MAX };
+        let offer = |m: &mut PipeMailbox| match tag {
+            0x02 => Some(m.publish(&e)),
+            0x08 => Some(m.publish_chat(&e)),
+            _ => m.resend_reply(&e.event_id),
+        };
+        let started = Instant::now();
+        assert_eq!(offer(&mut m), Some(Published::Busy));
+        assert_eq!(offer(&mut m), Some(Published::Busy));
+        assert_eq!(m.resend_reply(&[3; 32]), Some(Published::Busy));
+        assert_eq!(m.stop_payment(&[3; 32]), None);
+        assert!(started.elapsed() < Duration::from_secs(1));
+        release.send(()).checked()?;
+        while !m.poll_publication() && started.elapsed() < Duration::from_secs(3) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        if tag == 0x02 {
+            assert_eq!(m.publishing_payment(), Some(e.event_id));
+            assert_eq!(m.next_incoming(), None, "outbound result first");
+        }
+        assert_eq!(offer(&mut m), answer);
+        assert_eq!(m.publishing_payment(), None);
+        drop(m);
+        server.join().checked()??;
+    }
+    Ok(())
+}
+
+#[test]
+fn split_reply_keeps_confirmed_storage_until_the_relay_responds() -> TestResult {
+    use fly_paycore_pipe_link::{read_frame, write_frame, write_ready};
+    let e = ends()?;
+    let (mut sr, mut sw) = (e.server_reads, e.server_writes);
+    let (release, held) = std::sync::mpsc::channel();
+    let server = std::thread::spawn(move || -> TestResult {
+        let _hello = read_frame(&mut sr, MAX_FRAME).checked()?.checked()?;
+        write_ready(&mut sw, VERSION, MAX_FRAME).checked()?;
+        let (command, data) = read_frame(&mut sr, MAX_FRAME).checked()?.checked()?;
+        assert_eq!(command, 0x05);
+        assert!(data.starts_with(&[7; 32]));
+        write_frame(&mut sw, 0x83, &[3], MAX_FRAME).checked()?;
+        assert_eq!(read_frame(&mut sr, MAX_FRAME).checked()?.checked()?, (0x0e, vec![7; 32]));
+        let mut info = vec![1];
+        info.extend_from_slice(&77u64.to_le_bytes());
+        write_frame(&mut sw, 0x87, &info, MAX_FRAME).checked()?;
+        assert_eq!(read_frame(&mut sr, MAX_FRAME).checked()?.checked()?, (0x04, vec![7; 32]));
+        held.recv_timeout(Duration::from_secs(5)).checked()?;
+        write_frame(&mut sw, 0x83, &[1], MAX_FRAME).checked()?;
+        assert!(read_frame(&mut sr, MAX_FRAME).checked()?.is_none());
+        Ok(())
+    });
+    let mut m = PipeMailbox::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).checked()?;
+    m.split_publications();
+    assert_eq!(m.reply(&[7; 32], "approved"), Published::Busy);
+    assert_eq!(m.stored_during_publication(&[7; 32]), Some((true, Some(77))));
+    assert_eq!(m.stored_during_publication(&[8; 32]), None);
+    release.send(()).checked()?;
+    let started = Instant::now();
+    while !m.poll_publication() && started.elapsed() < Duration::from_secs(3) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(m.resend_reply(&[7; 32]), Some(Published::Accepted));
+    drop(m);
+    server.join().checked()??;
+    Ok(())
+}
+
+#[test]
+fn split_cancellation_and_timeout_end_the_request_without_claiming_success() -> TestResult {
+    let mut m = raw_peer(vec![], true)?;
+    m.split_publications();
+    let e = Envelope { event_id: [9; 32], bytes: vec![1], expires_at: u64::MAX };
+    assert_eq!(m.publish(&e), Published::Busy);
+    assert_eq!(m.publishing_payment(), Some(e.event_id));
+    assert_eq!(m.stop_payment(&e.event_id), None);
+    assert_eq!(m.publishing_payment(), None);
+    assert!(!m.alive());
+
+    let mut m = raw_peer(vec![], true)?;
+    m.split_publications();
+    let started = Instant::now();
+    while m.alive() && started.elapsed() < Duration::from_secs(2) {
+        assert_eq!(m.resend_reply(&e.event_id), Some(Published::Busy));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!m.alive(), "polls must not extend the original IPC deadline");
+    assert!(started.elapsed() >= Duration::from_millis(350));
+    Ok(())
+}
+
+#[test]
 fn a_dead_or_silent_transport_is_never_overstated() -> TestResult {
     // gone right after the start
     let mut m = raw_peer(vec![], false)?;

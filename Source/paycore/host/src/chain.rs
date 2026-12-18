@@ -71,11 +71,8 @@ pub struct TorSet {
     route: Mutex<Option<Route>>,
     /// Does not authorize transactions or any of the other network ports.
     temporary_sync: Mutex<Option<std::time::Instant>>,
-    /// 0.5.3B: the Tor of the address has come up on the bridges as they are
-    /// now; the messages start after it, not beside it
+    /// The address listener's Tor has come up on the current bridges.
     up: std::sync::atomic::AtomicBool,
-    /// 0.5.3B: an address's Tor runs in this host: there is a Tor to wait for
-    onion: std::sync::atomic::AtomicBool,
 }
 
 impl TorSet {
@@ -98,16 +95,6 @@ impl TorSet {
 
     pub(crate) fn set_tor_up(&self, up: bool) {
         self.up.store(up, std::sync::atomic::Ordering::SeqCst);
-    }
-
-    /// 0.5.3B: whether an address's Tor runs to be waited for.
-    pub(crate) fn onion_runs(&self) -> bool {
-        self.onion.load(std::sync::atomic::Ordering::SeqCst)
-    }
-
-    pub(crate) fn set_onion_runs(&self, runs: bool) {
-        self.onion.store(runs, std::sync::atomic::Ordering::SeqCst);
-        if !runs { self.up.store(false, std::sync::atomic::Ordering::SeqCst); }
     }
 
     fn chain_turn(&self) -> u64 {
@@ -975,7 +962,8 @@ mod tests {
     /// none whatever is named, and a replaced route moves them all.
     #[test]
     fn a_route_change_turns_only_the_helpers_it_names() -> TestResult {
-        let all = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+        let all = Kept { chain: true, glaux: true, glaux_if_permitted: false, direct_modules: false,
+            nostr: true, onion: true, board: true, exchange: true };
         let turns = |gate: &TorSwitch| (gate.chain_turn(), bridges_turn(gate), nostr_turn(gate), gate.tor_up());
         let gate = TorSet::managed(Route::direct(1, 10, false).checked()?);
         gate.set_tor_up(true);

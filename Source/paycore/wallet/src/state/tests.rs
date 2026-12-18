@@ -14,7 +14,35 @@ fn old_contact_event_and_snapshot_keep_their_encoding() {
     let old_record: ContactRec = serde_json::from_value(fields).unwrap();
     assert_eq!(old_record, *record);
     assert!(serde_json::to_value(record).unwrap().get("glaux_invite").is_none());
+    assert!(serde_json::to_value(&state).unwrap().get("contact_links").is_none());
     assert!(State::decode(&state.encode().unwrap()).unwrap() == state);
+}
+
+#[test]
+fn contact_link_snapshot_rejects_missing_reversed_and_duplicate_routes() -> Result<(), CoreError> {
+    let mut state = State::new(0);
+    let nostr = [5u8; 32];
+    let glaux = ed25519_dalek::SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
+    let glaux2 = ed25519_dalek::SigningKey::from_bytes(&[9; 32]).verifying_key().to_bytes();
+    for key in [nostr, glaux, glaux2] {
+        state.apply(&Event::ContactSet {
+            key: key.to_vec(), name: "Bob".to_owned(), address: None,
+            glaux_invite: (key != nostr).then(|| "signed invite".to_owned()), chat_only: false,
+        })?;
+    }
+    let pair = ContactPair { nostr, glaux };
+    state.contact_links.insert(pair);
+    assert!(State::decode(&state.encode()?)? == state);
+    for bad in [
+        ContactPair { nostr: glaux, glaux: nostr },
+        ContactPair { nostr, glaux: [1; 32] },
+        ContactPair { nostr, glaux: glaux2 },
+    ] {
+        let mut broken = state.clone();
+        broken.contact_links.insert(bad);
+        assert!(matches!(State::decode(&broken.encode()?), Err(CoreError::Corrupt)));
+    }
+    Ok(())
 }
 
 /// The block the wallet knew its outputs up to travels in the event

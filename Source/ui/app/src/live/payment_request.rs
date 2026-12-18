@@ -16,16 +16,24 @@ pub(super) fn clear_selection(app: &App) {
 }
 
 pub(super) fn for_contact(app: &App, key: &str) -> bool {
-    let contact = with(|f| f.contacts.iter().find(|c| c.key == key).cloned());
-    let Some(contact) = contact else {
+    let target = with(|f| {
+        let c = f.contacts.iter().find(|c| c.key == key)?;
+        let label = if f.links.contains_key(key) {
+            format!("{} · {}", c.shown, if c.glaux { "GlauxMail" } else { "Nostr" })
+        } else {
+            c.shown.clone()
+        };
+        Some((label, contact_routes::address_for(f, c).unwrap_or_default().to_owned(), super::glaux::can_chat(app, c)))
+    });
+    let Some((label, address, chat)) = target else {
         clear_selection(app);
         return false;
     };
     let selected = app.global::<crate::ui::InvoiceFor>();
     selected.set_contact_key(key.into());
-    selected.set_address(contact.address.clone().unwrap_or_default().into());
-    selected.set_by_chat(super::glaux::can_chat(app, &contact));
-    selected.set_name(contact.shown.into());
+    selected.set_address(address.into());
+    selected.set_by_chat(chat);
+    selected.set_name(label.into());
     true
 }
 
@@ -63,7 +71,7 @@ pub(super) fn wire(app: &App) {
             return;
         }
         if selected.get_name().is_empty() || address(&payer).is_err()
-            || !with(|f| f.contacts.iter().any(|c| c.key == key && c.address.as_deref() == Some(payer.as_str()))) {
+            || !with(|f| f.contacts.iter().any(|c| c.key == key && contact_routes::address_for(f, c) == Some(payer.as_str()))) {
             return sheet_error(&app, tr("Add a wallet address to this contact or choose Slatepack.", "Добавьте контакту адрес кошелька или выберите Slatepack."));
         }
         let value = match parse_amount(&typed) { Ok(n) => n, Err(e) => return sheet_error(&app, amount_error(e)) };

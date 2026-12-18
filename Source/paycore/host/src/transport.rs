@@ -106,14 +106,7 @@ enum Stage {
     Down(Instant),
     /// The owner has Tor switched off: nothing runs, nothing is retried.
     Off,
-    /// 0.5.3B: over Tor the messages start after the address's Tor came
-    /// up, not beside it: two first connections at once slow both down
-    AfterTor(Instant),
 }
-
-/// 0.5.3B: the longest the messages wait for the address's Tor; past it
-/// they start anyway (no address, or its Tor is slow).
-const AFTER_TOR_AT_MOST: Duration = Duration::from_secs(150);
 
 /// Said while the owner has Tor switched off.
 pub const TOR_OFF: &str = "Tor is switched off";
@@ -169,7 +162,7 @@ impl HostMailbox {
         } else if mailbox.network_blocked() {
             mailbox.rest();
         } else {
-            mailbox.begin();
+            mailbox.launch();
         }
         mailbox
     }
@@ -189,21 +182,7 @@ impl HostMailbox {
         });
     }
 
-    /// 0.5.3B: a start over Tor waits for the address's Tor first.
-    fn begin(&mut self) {
-        if self.without_tor() || !self.launcher.off.onion_runs() || self.launcher.off.tor_up() {
-            self.launch();
-            return;
-        }
-        self.turn = crate::chain::nostr_turn(&self.launcher.off);
-        self.stage = Stage::AfterTor(Instant::now());
-        update(&self.report, |r| {
-            r.phase = Phase::Starting;
-            r.error = None;
-            r.problem = Some("waiting for Tor to come up first".to_string());
-        });
-    }
-
+    /// The relays use their own Tor client. The onion listener may still be starting.
     fn launch(&mut self) {
         self.config.tor_bridges = self.launcher.off.bridge_text();
         self.config.start_timeout_secs = crate::connection::bridge_start_seconds(&self.config.tor_bridges, START_TIMEOUT_SECS);
@@ -252,26 +231,22 @@ impl HostMailbox {
         }
         match (self.network_blocked(), matches!(self.stage, Stage::Off)) {
             (true, false) => self.rest(),
-            (false, true) => self.begin(),
+            (false, true) => self.launch(),
             // K201: the bridges were changed - a new process, on the new lines, at once
             (false, false) if (!self.without_tor() || self.launcher.off.way().is_some())
                 && crate::chain::nostr_turn(&self.launcher.off) != self.turn => {
                 // the old one first, to its end: two at once would contend for the same files
                 self.stage = Stage::Down(Instant::now());
-                self.begin();
+                self.launch();
             }
             _ => {}
         }
-        if let Stage::AfterTor(since) = self.stage {
-            if self.without_tor() || !self.launcher.off.onion_runs() || self.launcher.off.tor_up() || since.elapsed() >= AFTER_TOR_AT_MOST {
-                self.launch();
-            }
-        }
         match &mut self.stage {
-            Stage::Off | Stage::AfterTor(_) => {}
+            Stage::Off => {}
             Stage::Starting(starting) => match starting.poll() {
                 None => {}
-                Some(Ok(mailbox)) => {
+                Some(Ok(mut mailbox)) => {
+                    mailbox.split_publications();
                     self.stage = Stage::Ready(mailbox);
                     if !self.contacts_pending {
                         update(&self.report, |r| r.phase = Phase::Ready);
@@ -280,6 +255,7 @@ impl HostMailbox {
                 Some(Err(why)) => self.down(why),
             },
             Stage::Ready(mailbox) => {
+                mailbox.poll_publication();
                 if !mailbox.alive() {
                     self.down("the transport stopped".to_string());
                 }
@@ -296,6 +272,9 @@ impl HostMailbox {
     fn live(&mut self) -> Option<&mut PipeMailbox> {
         self.advance_launch();
         if let Stage::Ready(mailbox) = &mut self.stage {
+            if !mailbox.poll_publication() {
+                return None;
+            }
             if self.contacts_pending {
                 if let Err(why) = mailbox.set_contacts(&self.config.contacts) {
                     self.down(why);
@@ -369,8 +348,22 @@ impl Mailbox for HostMailbox {
         self.live().is_some()
     }
 
+    fn publication_busy(&mut self) -> bool {
+        let Stage::Ready(mailbox) = &mut self.stage else { return false };
+        !mailbox.poll_publication() && mailbox.alive()
+    }
+
     fn set_contacts(&mut self, contacts: &[[u8; 32]]) -> Result<(), String> {
         if self.config.contacts != contacts {
+            // A pending exchange cannot be crossed by a new contacts frame.
+            // When permission was revoked, close that helper before returning.
+            if self.config.contacts.iter().any(|key| !contacts.contains(key)) {
+                if let Stage::Ready(mailbox) = &mut self.stage {
+                    if !mailbox.poll_publication() {
+                        self.stage = Stage::Off;
+                    }
+                }
+            }
             self.config.contacts = contacts.to_vec();
             self.contacts_pending = true;
             let _ = self.live();
@@ -399,6 +392,20 @@ impl Mailbox for HostMailbox {
         }
         self.publish_envelope(envelope, false)
     }
+    fn publishing_payment(&self) -> Option<[u8; 32]> {
+        match &self.stage {
+            Stage::Ready(mailbox) => mailbox.publishing_payment(),
+            _ => None,
+        }
+    }
+    fn stop_payment(&mut self, event: &[u8; 32]) -> Option<Published> {
+        let Stage::Ready(mailbox) = &mut self.stage else { return None };
+        let reported = mailbox.stop_payment(event);
+        if !mailbox.alive() {
+            self.stage = Stage::Off;
+        }
+        reported
+    }
     fn publish_chat(&mut self, envelope: &Envelope) -> Published {
         self.publish_envelope(envelope, true)
     }
@@ -420,9 +427,15 @@ impl Mailbox for HostMailbox {
         incoming
     }
     fn owns_incoming(&mut self, incoming: &[u8; 32]) -> Result<bool, String> {
+        if let Stage::Ready(mailbox) = &self.stage {
+            if mailbox.stored_during_publication(incoming).is_some() { return Ok(true); }
+        }
         self.live().ok_or_else(|| "the transport is not ready".to_string())?.owns_incoming(incoming)
     }
     fn incoming_info(&mut self, incoming: &[u8; 32]) -> Result<(bool, Option<u64>), String> {
+        if let Stage::Ready(mailbox) = &self.stage {
+            if let Some(info) = mailbox.stored_during_publication(incoming) { return Ok(info); }
+        }
         self.live().ok_or("the transport is not ready")?.incoming_info(incoming)
     }
     fn decline_incoming(&mut self, incoming: &[u8; 32]) -> Result<(), String> {
@@ -552,10 +565,11 @@ mod tests {
         assert!(mailbox.next_incoming().is_none());
         assert_eq!(error(&report)?.as_deref(), Some(TOR_OFF), "nor retried");
         off.store(false, std::sync::atomic::Ordering::SeqCst);
-        // 0.5.3B: switched on, with an address's Tor running, it waits for it first
-        off.set_onion_runs(true);
+        // A pending onion bootstrap must not delay the Nostr launch.
+        assert!(!off.tor_up());
         assert!(mailbox.next_incoming().is_none());
-        assert!(matches!(mailbox.stage, Stage::AfterTor(_)), "waits for Tor");
+        assert!(matches!(mailbox.stage, Stage::Down(_)), "tried its own helper immediately");
+        assert!(!mailbox.without_tor());
         off.set_tor_up(true);
         assert!(mailbox.next_incoming().is_none());
         assert_eq!(error(&report)?.as_deref(), Some("the transport process could not be started"), "tried at once");
@@ -589,7 +603,9 @@ mod tests {
         tor.sync_over_tor = true;
         off.replace_route(tor.clone());
         mailbox.advance_launch();
-        assert!(matches!(mailbox.stage, Stage::AfterTor(_)));
+        assert!(!off.tor_up());
+        assert!(matches!(mailbox.stage, Stage::Down(_)));
+        assert_eq!(mailbox.turn, crate::chain::nostr_turn(&off));
         tor.nostr_direct_at = Some(1);
         off.replace_route(tor.clone());
         mailbox.advance_launch();
@@ -599,9 +615,9 @@ mod tests {
         tor.nostr_direct_at = None;
         off.replace_route(tor);
         mailbox.advance_launch();
-        assert!(matches!(mailbox.stage, Stage::AfterTor(_)));
-        off.set_tor_up(true);
-        mailbox.advance_launch();
+        assert!(!off.tor_up());
+        assert!(matches!(mailbox.stage, Stage::Down(_)));
+        assert_eq!(mailbox.turn, crate::chain::nostr_turn(&off));
         assert!(!mailbox.without_tor() && !mailbox.config.direct_chat && !mailbox.config.payments_without_tor);
         off.replace_route(crate::connection::Route::pending_answered(4));
         mailbox.advance_launch();
@@ -615,7 +631,8 @@ mod tests {
     #[test]
     fn the_transport_is_started_anew_only_for_its_own_route() -> TestResult {
         use fly_paycore_bridge::ports::Kept;
-        let all = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+        let all = Kept { chain: true, glaux: true, glaux_if_permitted: false, direct_modules: false,
+            nostr: true, onion: true, board: true, exchange: true };
         let tor = crate::connection::Route::tor(Way::Tor, String::new(), 1, None).checked()?;
         let off = crate::chain::TorSet::managed(tor.clone());
         let report = SharedReport::default();

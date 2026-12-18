@@ -433,7 +433,7 @@ pub(super) fn contact_send_params(amount: u64, contact: &str, auto_finalize: boo
     }
 }
 
-fn payment_address_key(saved: Option<&str>, testnet: bool) -> Result<Option<[u8; 32]>, &'static str> {
+pub(super) fn payment_address_key(saved: Option<&str>, testnet: bool) -> Result<Option<[u8; 32]>, &'static str> {
     let Some(saved) = saved else { return Ok(None) };
     address(saved).ok().filter(|a| a.testnet == testnet).and_then(|a| key_of_address(&a))
         .map(Some).ok_or_else(|| tr("Check the contact's Grin address and network before sending.",
@@ -548,14 +548,21 @@ pub(super) fn wire_sheets(app: &App) {
                     return Err(tr("Contact delivery is unavailable. Choose manual Slatepack or review the contact's connection.", "Доставка этому контакту недоступна. Выберите ручной Slatepack или проверьте соединение с контактом."));
                 }
                 let mut params = contact_send_params(value, &c.key, auto_finalize);
-                if let Some(key) = payment_address_key(c.address.as_deref(), testnet)? {
+                let saved = contact_routes::address_for(f, c);
+                if let Some(key) = payment_address_key(saved, testnet)? {
                     if let Some(fields) = params.as_object_mut() {
                         fields.insert("proof_to".into(), json!(hex(&key)));
                     }
                 }
-                return Ok((params, Some((c.shown.clone(), c.address.clone()))));
+                return Ok((params, Some((c.shown.clone(), saved.map(str::to_owned)))));
             }
             let typed_address = typed_address.trim();
+            if to == TO_ADDRESS && app.get_send_to() >= 0 {
+                let reviewed = f.contacts.get(app.get_send_to() as usize).and_then(|c| contact_routes::address_for(f, c));
+                if reviewed != Some(typed_address) {
+                    return Err(tr("Reopen the contact and check both addresses.", "Откройте контакт заново и сверьте оба адреса."));
+                }
+            }
             if typed_address.is_empty() {
                 if to == TO_ADDRESS {
                     return Err(tr("Type the recipient's grin1… address", "Впишите адрес получателя grin1…"));

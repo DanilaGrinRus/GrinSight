@@ -35,6 +35,7 @@ impl State {
             Event::ContactSet { key, name, address, glaux_invite, chat_only } => self.apply_contact_set(key, name, address, glaux_invite, chat_only),
             Event::ContactChecked { key, on } => self.apply_contact_checked(key, on),
             Event::ContactRemoved { key } => self.apply_contact_removed(key),
+            Event::ContactLink { pair, linked } => self.apply_contact_link(*pair, *linked),
             Event::MessageOut { id, to, at, text, group_choice, group_targets, envelope, expires_at } => self.apply_message_out(id, to, at, text, group_choice, group_targets, envelope, expires_at),
             Event::MessageIn { id, from, at, text } => self.apply_message_in(id, from, at, text),
             Event::MessageArchived { with, id, out, at, text, local_exit } => self.apply_message_archived(with, id, out, at, text, local_exit),

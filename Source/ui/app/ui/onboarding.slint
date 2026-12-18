@@ -494,13 +494,13 @@ export component OnboardingWindow inherits Rectangle {
                         Heading { text: @tr("How should the wallet go online?"); font-size: 20px; wrap: word-wrap; }
                         if root.wide: HorizontalLayout {
                             spacing: 8px;
-                            Pick { title: @tr("Everything through Tor"); sub: @tr("nodes and relays don't see your IP address"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
+                            Pick { title: @tr("Tor except GlauxMail"); sub: @tr("nodes and relays don't see your IP address"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
                             Pick { title: @tr("Address payments only"); sub: @tr("Direct sync and Nostr"); chosen: Onboarding.mode == 3; clicked => { Onboarding.mode = 3; } }
                             Pick { title: @tr("Choose by service"); sub: @tr("each on its own"); chosen: Onboarding.mode == 2; clicked => { Onboarding.mode = 2; } }
                         }
                         if !root.wide: VerticalLayout {
                             spacing: 8px;
-                            Pick { title: @tr("Everything through Tor"); sub: @tr("nodes and relays don't see your IP address"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
+                            Pick { title: @tr("Tor except GlauxMail"); sub: @tr("nodes and relays don't see your IP address"); chosen: Onboarding.mode == 0; clicked => { Onboarding.mode = 0; } }
                             Pick { title: @tr("Address payments only"); sub: @tr("Direct sync and Nostr"); chosen: Onboarding.mode == 3; clicked => { Onboarding.mode = 3; } }
                             Pick { title: @tr("Choose by service"); sub: @tr("each on its own"); chosen: Onboarding.mode == 2; clicked => { Onboarding.mode = 2; } }
                         }

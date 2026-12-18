@@ -128,8 +128,7 @@ export global ConnectionCheck {
     in-out property <bool> board-forced-tor;
     in-out property <bool> exchange-forced-tor;
     in-out property <bool> glaux-paused;
-    out property <bool> can-resume-glaux: root.glaux-paused && root.uses-tor && !root.pending
-        && (root.route-profile == 0 || root.route-profile == 1);
+    out property <bool> can-resume-glaux: root.glaux-paused && !root.pending;
     callback resume-glaux(bool);
     callback set-module-route(int, bool, bool);
     in property <bool> nostr-direct;

@@ -191,9 +191,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // the old one goes first: two transports must not answer for one identity
         self.mailboxes.drop_nostr();
         self.transport_error = None;
-        // a new transport has not been asked anything yet
-        self.publish_wait.retain(|_, wait| wait.draining_since.is_some());
-        self.message_wait.retain(|_, wait| wait.draining_since.is_some());
+        self.reset_retries(mailbox_route::Route::Nostr);
     }
 
     fn suspend_chain(&mut self) {
@@ -224,8 +222,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if !kept.onion {
             self.suspend_onion_network();
         }
+        // Read the live listener's own permission here on the wallet thread,
+        // before installing a new Tor route. The UI may have changed it.
+        let keep_mail = kept.glaux || (kept.glaux_if_permitted
+            && self.mailboxes.glaux.as_ref().is_some_and(|mail| mail.allowed_beside_tor()));
         if let Some(glaux) = self.mailboxes.glaux.as_mut() {
-            if !kept.glaux {
+            if !keep_mail {
                 glaux.suspend_network();
             } else if !kept.nostr {
                 // the signalling runs on the Nostr route
@@ -234,7 +236,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
         let result = install();
         if result.is_err() {
-            if kept.glaux {
+            if keep_mail {
                 if let Some(glaux) = self.mailboxes.glaux.as_mut() {
                     glaux.suspend_network();
                 }
@@ -249,8 +251,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.suspend_onion_network();
             }
         } else if !kept.onion {
-            // As on unlock, the mailbox must see the address starting Tor.
             self.resume_onion_network();
+        }
+        if !keep_mail || result.is_err() {
+            self.reset_retries(mailbox_route::Route::Glaux);
         }
         if !kept.nostr || result.is_err() {
             self.start_nostr();

@@ -178,6 +178,10 @@ pub struct Kept {
     pub chain: bool,
     /// The GlauxMail listener.
     pub glaux: bool,
+    /// On entry into Tor the listener itself must confirm a separate grant.
+    pub glaux_if_permitted: bool,
+    /// A bridge-only change may keep a running board or exchange on direct IP.
+    pub direct_modules: bool,
     /// The Nostr helper, and the GlauxMail signalling that shares its route.
     pub nostr: bool,
     /// The Tor of the wallet's address.
@@ -190,6 +194,8 @@ pub struct Kept {
 
 /// Local controls for the independent GlauxMail transport.
 pub trait GlauxControl: Mailbox {
+    /// True for I2P-only mail or a listener explicitly allowed alongside Tor.
+    fn allowed_beside_tor(&self) -> bool { false }
     /// Replace the Nostr signalling route, keeping direct GlauxMail available.
     fn replace_signal_factory(&mut self, _factory: Option<MailboxFactory>) {}
     /// Close the direct listener and active exchanges before policy changes.

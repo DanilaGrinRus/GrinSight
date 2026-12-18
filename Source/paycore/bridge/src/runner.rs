@@ -23,6 +23,9 @@ pub const MIN_TICK: Duration = Duration::from_millis(200);
 // Only poll the two payment sockets while a connect is outstanding. Ordinary
 // UI requests and the full chain/relay pump keep their own schedule.
 const DIAL_POLL: Duration = Duration::from_millis(20);
+// A fresh chat or payment can coincide with the previous relay ACK. Never
+// let that occupy the profile worker, or keep user input beyond the UI timeout.
+const SEAL_WAIT: Duration = Duration::from_secs(4);
 /// Requests waiting for the worker; more are refused instead of queued.
 pub const MAX_WAITING: usize = 64;
 
@@ -31,15 +34,44 @@ pub const MAX_WAITING: usize = 64;
 pub enum RunnerError {
     /// The worker is not running: the profile is locked.
     Stopped,
-    /// Too many requests are waiting.
+    /// The queue is full or a previous relay publication still owns the link.
     Busy,
 }
 
 enum Job {
-    Call(Zeroizing<String>, mpsc::Sender<String>),
+    Call(Zeroizing<String>, mpsc::Sender<CallReply>),
     Nostr(Option<NostrFactory>, Option<NostrFactory>, Box<dyn FnOnce() -> bool + Send>, mpsc::Sender<bool>),
     Network(ports::Kept, Box<dyn FnOnce() -> std::io::Result<()> + Send>, mpsc::Sender<std::io::Result<()>>),
     Stop,
+}
+
+enum CallReply {
+    Complete(String),
+    /// The dispatcher has not been called. No operation or envelope exists.
+    AwaitPublication(Zeroizing<String>),
+}
+
+fn handle_call<D: Dir, G: Guard, K: Keychain>(
+    bridge: &mut Bridge<D, G, K>,
+    services: &mut impl ProfileServices<Bridge<D, G, K>>,
+    request: Zeroizing<String>,
+) -> CallReply {
+    if request.len() <= crate::MAX_REQUEST_LEN
+        && bridge.mailboxes.nostr.as_mut().is_some_and(|m| m.publication_busy())
+        && serde_json::from_str::<Value>(&request).ok().is_some_and(|v| {
+            let field = match v.get("method").and_then(Value::as_str) {
+                Some("paycore.messages.send") => "key",
+                Some("paycore.send.prepare") => "deliver_to",
+                _ => return false,
+            };
+            v.get("params").and_then(Value::as_object)
+                .and_then(|p| crate::Params(p).bytes::<32>(field).ok())
+                .is_some_and(|key| !bridge.mailboxes.glaux_keys.contains(&key))
+        })
+    {
+        return CallReply::AwaitPublication(request);
+    }
+    CallReply::Complete(services.call(bridge, &request).unwrap_or_else(|| bridge.call(&request)))
 }
 
 /// A Nostr factory that can be moved to the wallet worker. The mailbox it
@@ -239,9 +271,7 @@ impl Runner {
                     }
                     match job {
                         Ok(Job::Call(request, answer)) => {
-                            let response = services.call(&mut bridge, &request)
-                                .unwrap_or_else(|| bridge.call(&request));
-                            let _ = answer.send(response);
+                            let _ = answer.send(handle_call(&mut bridge, &mut services, request));
                         }
                         Ok(Job::Nostr(factory, signal, still_allowed, answer)) => {
                             let factory = factory.map(|factory| -> ports::MailboxFactory { factory });
@@ -282,9 +312,7 @@ impl Runner {
                             while let Ok(job) = inbox.try_recv() {
                                 match job {
                                     Job::Call(request, answer) => {
-                                        let response = services.call(bridge, &request)
-                                            .unwrap_or_else(|| bridge.call(&request));
-                                        let _ = answer.send(response);
+                                        let _ = answer.send(handle_call(bridge, &mut services, request));
                                     }
                                     Job::Stop => {
                                         stop_job = true;
@@ -338,9 +366,18 @@ impl Runner {
     /// Handle one JSON-RPC request on the worker, after whatever it is
     /// doing now. May be called from any thread.
     pub fn call(&self, request: &str) -> Result<String, RunnerError> {
-        let (answer, reply) = mpsc::channel();
-        self.submit(Job::Call(Zeroizing::new(request.to_string()), answer))?;
-        reply.recv().map_err(|_| RunnerError::Stopped)
+        let started = Instant::now();
+        let mut pending = Zeroizing::new(request.to_string());
+        loop {
+            let (answer, reply) = mpsc::channel();
+            self.submit(Job::Call(pending, answer))?;
+            match reply.recv().map_err(|_| RunnerError::Stopped)? {
+                CallReply::Complete(response) => return Ok(response),
+                CallReply::AwaitPublication(original) => pending = original,
+            }
+            thread::sleep(Duration::from_millis(40));
+            if started.elapsed() >= SEAL_WAIT { return Err(RunnerError::Busy); }
+        }
     }
 
     /// Stop the old Nostr mailbox before attaching the new configuration.

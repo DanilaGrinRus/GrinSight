@@ -3260,6 +3260,7 @@ msgstr "发送给联系人：{} · {}"
 msgid "Choose a payment contact"
 msgstr "选择收款联系人"
 
+#. runtime
 msgid "Nostr is turned off."
 msgstr "Nostr 已关闭。"
 
@@ -7574,8 +7575,8 @@ msgstr "手动"
 msgid "How should the wallet go online?"
 msgstr "钱包应如何联网？"
 
-msgid "Everything through Tor"
-msgstr "全部通过 Tor"
+msgid "Tor except GlauxMail"
+msgstr "除 GlauxMail 外均使用 Tor"
 
 msgid "Choose by service"
 msgstr "按服务选择"
@@ -8806,8 +8807,8 @@ msgstr "恢复默认设置"
 msgid "Turn on Tor to select a routing profile."
 msgstr "请启用 Tor 以选择路由配置。"
 
-msgid "If Tor stops, services wait for it. GlauxMail is paused."
-msgstr "Tor 中断时，各服务会等待 Tor 恢复。GlauxMail 已暂停。"
+msgid "Services using Tor wait for it to reconnect. GlauxMail has its own settings."
+msgstr "使用 Tor 的服务将等待 Tor 重新连接。GlauxMail 可单独设置。"
 
 msgid "Apply"
 msgstr "应用"
@@ -9382,8 +9383,8 @@ msgstr "直接连接可能暴露你的 IP。即使 I2P 可用，邀请中也可�
 msgid "Direct only"
 msgstr "仅直接连接"
 
-msgid "GlauxMail is paused while Everything through Tor is selected."
-msgstr "在「全部通过 Tor」模式下，GlauxMail 已暂停。"
+msgid "Keep direct GlauxMail enabled when Tor is on"
+msgstr "开启 Tor 时保留 GlauxMail 直连"
 
 msgid "GlauxMail: exchange invitations to connect over I2P or directly."
 msgstr "交换 GlauxMail 邀请即可通过 I2P 或直接连接。"
@@ -9436,8 +9437,8 @@ msgstr "允许 GlauxMail 在 Tor 之外连接"
 msgid "Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."
 msgstr "无法读取或保存本地 I2P 密钥。请检查文件访问权限，然后关闭并重新开启接收。请勿删除密钥。"
 
-msgid "GlauxMail is paused in Custom. Resuming allows connections outside Tor."
-msgstr "在自定义模式下，GlauxMail 已暂停。恢复后允许在 Tor 之外连接。"
+msgid "GlauxMail is paused. Resuming allows connections outside Tor."
+msgstr "GlauxMail 已暂停。恢复后允许在 Tor 之外连接。"
 
 msgid "I2P outside Tor"
 msgstr "I2P 不经过 Tor"
@@ -10336,3 +10337,28 @@ msgstr "{} 次确认"
 #. runtime
 msgid "In block"
 msgstr "所在区块"
+
+msgid "Linked GlauxMail contact"
+msgstr "已关联的 GlauxMail 联系人"
+
+msgid "Link a GlauxMail contact"
+msgstr "关联 GlauxMail 联系人"
+
+msgid "Save changes first. Changing the address separates the contacts."
+msgstr "请先保存更改。更改地址会取消联系人关联。"
+
+msgid "Choose the same person. Verify their GlauxMail key separately. Older versions may not open this wallet after linking."
+msgstr "请选择同一个人，单独核对其 GlauxMail 密钥。关联后旧版本可能无法打开此钱包。"
+
+msgid "The Grin addresses differ."
+msgstr "Grin 地址不一致。"
+
+msgid "Separate contacts"
+msgstr "取消关联"
+
+msgid "Link contacts"
+msgstr "关联联系人"
+
+#. runtime
+msgid "Reopen the contact and check both addresses."
+msgstr "请重新打开联系人并核对两个地址。"

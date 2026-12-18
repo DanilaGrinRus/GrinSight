@@ -2,6 +2,7 @@
 //! Methods of `Bridge`, moved out of lib.rs unchanged (0.5.3).
 
 use super::*;
+use mailbox_route::Route;
 
 pub(super) struct Approval {
     pub id: [u8; 32],
@@ -14,14 +15,23 @@ pub(super) struct Approval {
 const RECEIPT_GRACE: Duration = Duration::from_secs(45);
 
 pub(super) struct PublishWait {
+    route: Route,
+    event: [u8; 32],
     due: Instant,
     refusal_delay: Option<Duration>,
-    pub(super) draining_since: Option<Instant>,
+    draining_since: Option<Instant>,
 }
 
 impl PublishWait {
-    fn new(at: Instant) -> Self {
-        Self { due: at, refusal_delay: None, draining_since: None }
+    fn new(at: Instant, envelope: &Envelope) -> Self {
+        Self {
+            route: Route::of(envelope), event: envelope.event_id,
+            due: at, refusal_delay: None, draining_since: None,
+        }
+    }
+
+    pub(super) fn is_relay_offer(&self, id: &[u8; 32]) -> bool {
+        self.route == Route::Nostr && self.event == *id
     }
 
     fn publish(
@@ -34,7 +44,10 @@ impl PublishWait {
         (first, longest): (Duration, Duration),
     ) -> Published {
         let outcome = if self.draining_since.is_some() || confirmed.is_some_and(|t| t >= envelope.expires_at) {
-            if !envelope.bytes.starts_with(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC) {
+            if self.route != Route::Glaux {
+                if !chat && mailboxes.nostr.as_mut().and_then(|m| m.stop_payment(&envelope.event_id)) == Some(Published::Accepted) {
+                    return Published::Accepted;
+                }
                 return Published::Expired;
             }
             // A receipt verified before expiry can be waiting for the next poll.
@@ -76,6 +89,14 @@ fn retain_pending<K: Ord, V>(scheduled: &mut BTreeMap<K, V>, pending: &[K]) {
 }
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
+    /// Wake only the envelopes using the replaced transport. A receipt
+    /// drain survives even a restart of its own route to forbid new writes.
+    pub(super) fn reset_retries(&mut self, route: Route) {
+        let keep = |wait: &PublishWait| wait.route != route || wait.draining_since.is_some();
+        self.publish_wait.retain(|_, wait| keep(wait));
+        self.message_wait.retain(|_, wait| keep(wait));
+    }
+
     /// A current header alone does not settle inputs after a gap in the chain.
     pub(crate) fn require_publication_tip(&self) -> Result<(), CoreError> {
         if (self.feed.is_some() && !self.at_tip) || self.core.old_search_running() {
@@ -227,10 +248,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let Some(envelope) = self.core.delivery_envelope(op) else {
             return Ok(None);
         };
-        if expected_glaux.is_some_and(|id| *id != envelope.event_id || !envelope.bytes.starts_with(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC)) {
+        if expected_glaux.is_some_and(|id| *id != envelope.event_id || Route::of(&envelope) != Route::Glaux) {
             return Ok(None);
         }
-        let wait = self.publish_wait.entry(*op).or_insert_with(|| PublishWait::new(at));
+        let wait = self.publish_wait.entry(*op).or_insert_with(|| PublishWait::new(at, &envelope));
         let outcome = wait.publish(
             &mut self.mailboxes, &envelope, false, self.ports.clock.confirmed_time(), at, self.publish_retry,
         );
@@ -249,10 +270,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if matches!(outcome, Published::Accepted | Published::Expired) {
             self.publish_wait.remove(op);
         }
-        // A Glaux retry always starts with Busy. Polling it is not a change
-        // of delivery status and should not append two journal entries per failure.
+        // Polling a pending attempt is not a change of delivery status.
         let polling_retry = outcome == Published::Busy
-            && envelope.bytes.starts_with(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC)
+            && (Route::of(&envelope) == Route::Glaux
+                || self.mailboxes.nostr.as_ref().and_then(|m| m.publishing_payment()) == Some(envelope.event_id))
             && self.core.delivery_status(op) == Some(DeliveryStatus::WaitingRelay);
         if !polling_retry {
             self.core.delivery_note(op, note)?;
@@ -272,12 +293,26 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             glaux.note_confirmed_time(time);
         }
         let pending = self.core.delivery_pending();
+        // A relay result must be consumed even when the caller never asks
+        // again for the operation, or it could block the next incoming S2.
+        let mut in_flight = None;
+        if let Some(mailbox) = self.mailboxes.nostr.as_mut() {
+            if let Some(id) = mailbox.publishing_payment() {
+                in_flight = pending.iter().find(|op| {
+                    self.publish_wait.get(*op).is_some_and(|wait| wait.is_relay_offer(&id))
+                }).copied();
+                if in_flight.is_none() {
+                    mailbox.stop_payment(&id);
+                }
+            }
+        }
         let started = Instant::now();
         let at = self.ports.clock.monotonic_now();
         retain_pending(&mut self.publish_wait, &pending);
         let due: Vec<_> = pending
             .iter()
-            .filter(|op| now || self.publish_wait.get(*op).is_none_or(|wait| at >= wait.due))
+            .filter(|op| now || in_flight.as_ref() == Some(*op)
+                || self.publish_wait.get(*op).is_none_or(|wait| at >= wait.due))
             .copied()
             .collect();
         let turn = due.len().min(MAX_PUMP);
@@ -309,7 +344,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             let Some(envelope) = self.core.message_envelope(id) else {
                 continue;
             };
-            let wait = self.message_wait.entry(*id).or_insert_with(|| PublishWait::new(at));
+            let wait = self.message_wait.entry(*id).or_insert_with(|| PublishWait::new(at, &envelope));
             let outcome = wait.publish(&mut self.mailboxes, &envelope, true, confirmed, at, self.publish_retry);
             self.last_message_attempt = Some(*id);
             if matches!(outcome, Published::Accepted | Published::Expired) {

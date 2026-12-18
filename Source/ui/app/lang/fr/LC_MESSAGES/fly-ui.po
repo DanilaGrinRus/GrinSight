@@ -3260,6 +3260,7 @@ msgstr "Au contact : {} · {}"
 msgid "Choose a payment contact"
 msgstr "Choisir un contact pour le paiement"
 
+#. runtime
 msgid "Nostr is turned off."
 msgstr "Nostr est désactivé."
 
@@ -7574,8 +7575,8 @@ msgstr "à la main"
 msgid "How should the wallet go online?"
 msgstr "Comment le portefeuille doit-il se connecter ?"
 
-msgid "Everything through Tor"
-msgstr "Tout via Tor"
+msgid "Tor except GlauxMail"
+msgstr "Tor sauf GlauxMail"
 
 msgid "Choose by service"
 msgstr "Choisir par service"
@@ -8806,8 +8807,8 @@ msgstr "Rétablir le profil par défaut"
 msgid "Turn on Tor to select a routing profile."
 msgstr "Activez Tor pour choisir un profil de routage."
 
-msgid "If Tor stops, services wait for it. GlauxMail is paused."
-msgstr "Les services attendent le rétablissement de Tor en cas de panne. GlauxMail est suspendu."
+msgid "Services using Tor wait for it to reconnect. GlauxMail has its own settings."
+msgstr "Les services utilisant Tor attendent son rétablissement. GlauxMail a ses propres réglages."
 
 msgid "Apply"
 msgstr "Appliquer"
@@ -9382,8 +9383,8 @@ msgstr "Une connexion directe peut révéler votre IP. L’invitation peut la co
 msgid "Direct only"
 msgstr "En direct uniquement"
 
-msgid "GlauxMail is paused while Everything through Tor is selected."
-msgstr "Le mode « Tout via Tor » met GlauxMail en pause."
+msgid "Keep direct GlauxMail enabled when Tor is on"
+msgstr "Garder la connexion directe de GlauxMail quand Tor est activé"
 
 msgid "GlauxMail: exchange invitations to connect over I2P or directly."
 msgstr "Échangez des invitations GlauxMail pour vous connecter via I2P ou en direct."
@@ -9436,8 +9437,8 @@ msgstr "Autoriser GlauxMail hors de Tor"
 msgid "Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."
 msgstr "Impossible de lire ou d’enregistrer la clé I2P locale. Vérifiez l’accès au fichier, puis désactivez et réactivez la réception. Ne supprimez pas la clé."
 
-msgid "GlauxMail is paused in Custom. Resuming allows connections outside Tor."
-msgstr "GlauxMail est en pause dans le profil personnalisé. La reprise autorise les connexions hors de Tor."
+msgid "GlauxMail is paused. Resuming allows connections outside Tor."
+msgstr "GlauxMail est en pause. La reprise autorise les connexions hors de Tor."
 
 msgid "I2P outside Tor"
 msgstr "I2P hors de Tor"
@@ -10336,3 +10337,28 @@ msgstr "{} confirmations"
 #. runtime
 msgid "In block"
 msgstr "Dans le bloc"
+
+msgid "Linked GlauxMail contact"
+msgstr "Contact GlauxMail associé"
+
+msgid "Link a GlauxMail contact"
+msgstr "Associer un contact GlauxMail"
+
+msgid "Save changes first. Changing the address separates the contacts."
+msgstr "Enregistrez les modifications. Un changement d’adresse sépare les contacts."
+
+msgid "Choose the same person. Verify their GlauxMail key separately. Older versions may not open this wallet after linking."
+msgstr "Choisissez la même personne et vérifiez séparément sa clé GlauxMail. Après association, les anciennes versions risquent de ne plus ouvrir ce portefeuille."
+
+msgid "The Grin addresses differ."
+msgstr "Les adresses Grin diffèrent."
+
+msgid "Separate contacts"
+msgstr "Séparer les contacts"
+
+msgid "Link contacts"
+msgstr "Associer les contacts"
+
+#. runtime
+msgid "Reopen the contact and check both addresses."
+msgstr "Rouvrez le contact et vérifiez les deux adresses."

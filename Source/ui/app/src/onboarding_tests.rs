@@ -53,7 +53,7 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     wizard.set_sync_now(false);
     let wait = crate::first_start_word(&app).ok_or("missing deferred setup")?;
     wizard.set_pending(false);
-    press(&app, "Everything through Tor")?;
+    press(&app, "Tor except GlauxMail")?;
     paint();
     assert!(wizard.get_chain() && !wizard.get_direct());
     wizard.set_pending(true);
@@ -149,7 +149,7 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
         assert!(shown(&app, "Tick at least one way."));
         check.set_try_obfs4(true);
         assert!(check.get_try_any());
-        press(&app, "Everything through Tor")?;
+        press(&app, "Tor except GlauxMail")?;
         paint();
         assert!(!onboarding.get_direct() && onboarding.get_chain());
         assert!(!shown(&app, "Start loading blocks right away"));
@@ -608,6 +608,8 @@ fn setup_separates_network_choices_and_waits_for_consent() -> Result<(), Box<dyn
     paint();
     assert!(shown(&app, "By service · I2P outside Tor"));
     check.set_route_profile(1);
+    paint();
+    assert!(shown(&app, "By service · I2P outside Tor"));
     check.set_glaux_paused(true);
     paint();
     assert!(!shown(&app, "By service · I2P outside Tor"));

@@ -82,7 +82,7 @@ fn serve_mailbox(without_tor_granted: bool) -> ExitCode {
                     .ok().filter(|a| a.port() != 0 && !a.ip().is_unspecified()).ok_or("invalid SOCKS5 proxy")?),
             };
             Ok(RelayConnector { route, relays })
-        })
+        }).map(|mailbox| mailbox.defer_first_reply())
     });
     match outcome {
         Ok(()) => ExitCode::SUCCESS,

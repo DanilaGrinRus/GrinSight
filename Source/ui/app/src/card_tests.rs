@@ -1996,7 +1996,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             assert_eq!(reroute.take(), Some((module, false)));
         }
         assert_eq!(change.get(), None);
-        button(&app, "Everything through Tor")?.invoke_accessible_default_action();
+        button(&app, "Tor except GlauxMail")?.invoke_accessible_default_action();
         assert_eq!(change.take(), Some(1));
         for (profile, label) in [(0, "Custom"), (2, "Address payments only")] {
             check.set_route_profile(1);

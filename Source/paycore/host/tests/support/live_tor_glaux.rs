@@ -41,11 +41,42 @@ impl Party {
         Ok(())
     }
 
-    fn check_contacts(&self, host: &mut Proc) -> TestResult {
+    fn link(&self, host: &mut Proc) -> TestResult {
+        let list = host.ok("paycore.contacts.list", json!({}))?;
+        let g = list["contacts"]
+            .as_array()
+            .checked()?
+            .iter()
+            .find(|c| c["key"] == self.glaux)
+            .checked()?;
+        let linked = host.ok(
+            "paycore.contacts.link",
+            json!({
+                "nostr":self.nostr, "glaux":self.glaux, "linked":true,
+                "nostr_address":self.address, "glaux_address":g["address"]
+            }),
+        )?;
+        assert_eq!(linked["linked"], true);
+        Ok(())
+    }
+
+    fn check_contacts(&self, host: &mut Proc, linked: bool) -> TestResult {
         let route = if self.i2p.is_empty() { "direct" } else { "i2p" };
         let book = host.ok("paycore.contacts.list", json!({}))?;
         let rows = book["contacts"].as_array().checked()?;
         assert_eq!(rows.len(), if self.glaux.is_null() { 1 } else { 2 });
+        for c in rows {
+            if linked {
+                let other = if c["key"] == self.glaux {
+                    &self.nostr
+                } else {
+                    &self.glaux
+                };
+                assert!(&c["linked_key"] == other);
+            } else {
+                assert!(c["linked_key"].is_null());
+            }
+        }
         assert!(rows.iter().any(|c| c["key"] == self.nostr
             && c["transport"] == "nostr"
             && c["address"] == self.address
@@ -53,9 +84,9 @@ impl Party {
         if self.glaux.is_null() {
             return Ok(());
         }
-        assert!(rows
-            .iter()
-            .any(|c| c["key"] == self.glaux && c["transport"] == "glaux" && c["glaux_route"] == route));
+        assert!(rows.iter().any(|c| c["key"] == self.glaux
+            && c["transport"] == "glaux"
+            && c["glaux_route"] == route));
         Ok(())
     }
 
@@ -64,14 +95,18 @@ impl Party {
     fn import_received(host: &mut Proc, text: &str) -> TestResult {
         use bech32::FromBase32;
         let query = text.strip_prefix("grinsight:contact?").checked()?;
-        let fields: std::collections::BTreeMap<_, _> = url::form_urlencoded::parse(query.as_bytes())
-            .into_owned()
-            .collect();
+        let fields: std::collections::BTreeMap<_, _> =
+            url::form_urlencoded::parse(query.as_bytes())
+                .into_owned()
+                .collect();
         assert_eq!(fields.get("v").checked()?, "1");
         let (hrp, encoded, variant) = bech32::decode(fields.get("a").checked()?).checked()?;
         assert_eq!(hrp, "tgrin");
         assert_eq!(variant, bech32::Variant::Bech32);
-        let address: [u8; 32] = Vec::<u8>::from_base32(&encoded).checked()?.try_into().checked()?;
+        let address: [u8; 32] = Vec::<u8>::from_base32(&encoded)
+            .checked()?
+            .try_into()
+            .checked()?;
         let before = host.ok("paycore.contacts.list", json!({}))?;
         let rows = before["contacts"].as_array().checked()?;
         assert_eq!(rows.len(), 1);
@@ -90,7 +125,8 @@ impl Party {
     fn add_glaux(&mut self, host: &mut Proc, invite: &str) -> TestResult {
         let preview = host.ok("host.glaux.preview", json!({"invite":invite}))?;
         if self.i2p.is_empty() {
-            let endpoint: std::net::SocketAddr = preview["endpoint"].as_str().checked()?.parse().checked()?;
+            let endpoint: std::net::SocketAddr =
+                preview["endpoint"].as_str().checked()?.parse().checked()?;
             assert!(endpoint.ip().is_loopback());
         } else {
             assert!(invite.starts_with("glaux5:"));
@@ -167,7 +203,10 @@ fn incoming(host: &mut Proc, key: &Value, text: &str) -> TestResult<Option<Strin
         .checked()?
         .iter()
         .filter(|m| m["dir"] == "in" && m["text"] == text);
-    let result = found.next().and_then(|m| m["text"].as_str()).map(str::to_owned);
+    let result = found
+        .next()
+        .and_then(|m| m["text"].as_str())
+        .map(str::to_owned);
     assert!(found.next().is_none(), "duplicate message");
     Ok(result)
 }
@@ -216,7 +255,21 @@ fn funds(host: &mut Proc) -> TestResult<u64> {
     host.spendable()?.parse().checked()
 }
 
-fn payment(chain: &mut Chain, from: &mut Proc, to: &mut Proc, dest: &Party, n: u8) -> TestResult {
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Channel {
+    Nostr,
+    Glaux,
+    Onion,
+}
+
+fn payment(
+    chain: &mut Chain,
+    from: &mut Proc,
+    to: &mut Proc,
+    dest: &Party,
+    n: u8,
+    channel: Channel,
+) -> TestResult {
     check_tor(from)?;
     check_tor(to)?;
     let amount = GRIN + u64::from(n) * 1_000_000;
@@ -225,16 +278,74 @@ fn payment(chain: &mut Chain, from: &mut Proc, to: &mut Proc, dest: &Party, n: u
     let old = chain.posted()?;
     assert_eq!(old.len(), usize::from(n - 1));
     let start = Instant::now();
-    let offer = from.ok(
-        "paycore.send.prepare",
-        json!({
-            "amount":amount.to_string(), "deliver_to":dest.nostr, "proof_to":dest.address,
-            "auto_finalize":true
-        }),
-    )?;
+    let mut params = json!({"amount":amount.to_string(), "proof_to":dest.address});
+    if channel != Channel::Onion {
+        params["deliver_to"] = if channel == Channel::Nostr {
+            dest.nostr.clone()
+        } else {
+            dest.glaux.clone()
+        };
+        params["auto_finalize"] = json!(true);
+    }
+    let offer = from.ok("paycore.send.prepare", params)?;
     let op = json!({"op":offer["op"]});
+    if channel == Channel::Onion {
+        network_wait("both address listeners", 240, || {
+            Ok(
+                from.ok("paycore.onion.status", json!({}))?["phase"] == "listening"
+                    && to.ok("paycore.onion.status", json!({}))?["phase"] == "listening",
+            )
+        })?;
+        let review = from.ok("paycore.send.review", op.clone())?;
+        assert!(review["slate_id"].is_string());
+        assert_eq!(
+            from.ok("paycore.onion.send", op.clone())?["state"],
+            "posted"
+        );
+        // The address protocol does not authenticate the claimed sender.
+        // Approve only this test offer, even when the sender is in the book.
+        network_wait("approve the matching Tor request", 150, || {
+            let status = to.ok("paycore.onion.status", json!({}))?;
+            let Some(ask) = status["asks"]
+                .as_array()
+                .checked()?
+                .iter()
+                .find(|ask| ask["slate_id"] == review["slate_id"])
+            else {
+                let state = from.ok("paycore.onion.status", json!({}))?;
+                if state["sends"]
+                    .as_array()
+                    .checked()?
+                    .iter()
+                    .any(|s| s["op"] == offer["op"] && s["state"] == "failed")
+                {
+                    return Err(TestFailure::new(format_args!(
+                        "onion delivery failed for {n}"
+                    )));
+                }
+                return Ok(false);
+            };
+            assert_eq!(ask["amount"], amount.to_string());
+            assert_eq!(ask["known_sender"], false);
+            let answer = to.ok(
+                "paycore.onion.accept",
+                json!({"id":ask["id"], "slate_id":ask["slate_id"]}),
+            )?;
+            assert_eq!(answer["reply_queued"], true);
+            Ok(true)
+        })?;
+        network_wait("reply to the selected Grin address", 180, || {
+            Ok(from.ok("paycore.send.status", op.clone())?["reply_held"] == true)
+        })?;
+        let signed = from.ok("paycore.send.finalize_held", op.clone())?;
+        assert!(!signed["payment_proof"].is_null());
+        from.ok("paycore.send.broadcast", op.clone())?;
+    }
     network_wait(
-        &format!("payment {n} to {} signed after Nostr reply", dest.name),
+        &format!(
+            "payment {n} to {} signed after {channel:?} reply",
+            dest.name
+        ),
         240,
         || Ok(chain.posted()?.len() > old.len()),
     )?;
@@ -279,6 +390,12 @@ fn new_contacts_from_glaux_cards_over_tor_and_restart() -> TestResult {
 }
 
 #[test]
+#[ignore = "two local GlauxMail listeners, public Nostr and two Grin addresses over Tor, synthetic funds only"]
+fn linked_contacts_pay_on_each_channel_before_and_after_restart() -> TestResult {
+    run_pair(Scenario::Linked)
+}
+
+#[test]
 #[ignore = "public Tor, GlauxMail on loopback, synthetic funds only"]
 fn tor_restart_with_local_glaux() -> TestResult {
     run_pair(Scenario::Local)
@@ -302,14 +419,22 @@ enum Scenario {
     Existing,
     New,
     Local,
+    Linked,
     StartI2p,
 }
 
 fn run_pair(scenario: Scenario) -> TestResult {
     let existing = matches!(scenario, Scenario::Existing | Scenario::NostrOnly);
     let with_glaux = scenario != Scenario::NostrOnly;
-    let local = matches!(scenario, Scenario::Local | Scenario::StartI2p);
-    assert_eq!(std::env::var("GRINSIGHT_LIVE_TOR_GLAUX").as_deref(), Ok("1"));
+    let linked = scenario == Scenario::Linked;
+    let local = matches!(
+        scenario,
+        Scenario::Local | Scenario::StartI2p | Scenario::Linked
+    );
+    assert_eq!(
+        std::env::var("GRINSIGHT_LIVE_TOR_GLAUX").as_deref(),
+        Ok("1")
+    );
     let mailbox = std::env::var("GRINSIGHT_AUDIT_MAILBOX").checked()?;
     let t = Temp::new("tor-glaux")?;
     let mut chain = Chain::new(&t.0)?;
@@ -317,6 +442,10 @@ fn run_pair(scenario: Scenario) -> TestResult {
     let peer = chain.peer()?;
     let open = |name: &str| -> TestResult<Proc> {
         let mut cmd = Command::new(HOST_TEST);
+        if linked {
+            cmd.arg("--onion")
+                .arg(std::env::var("GRINSIGHT_AUDIT_ONION").checked()?);
+        }
         cmd.arg("--profile")
             .arg(t.0.join(name))
             .arg("--guard-dir")
@@ -454,8 +583,8 @@ fn run_pair(scenario: Scenario) -> TestResult {
                 180,
             )?;
             bob.add_glaux(&mut a, &ib)?;
-            alice.check_contacts(&mut b)?;
-            bob.check_contacts(&mut a)?;
+            alice.check_contacts(&mut b, false)?;
+            bob.check_contacts(&mut a, false)?;
         } else {
             alice.add_glaux(&mut b, ca["invite"].as_str().checked()?)?;
             bob.add_glaux(&mut a, cb["invite"].as_str().checked()?)?;
@@ -483,16 +612,26 @@ fn run_pair(scenario: Scenario) -> TestResult {
             Party::import_received(&mut b, &card_a)?;
             Party::import_received(&mut a, &card_b)?;
             println!("PASS both Nostr contacts added from received cards");
+            if linked {
+                alice.link(&mut b)?;
+                bob.link(&mut a)?;
+                println!("PASS linked both pairs of endpoints");
+            }
             tor_ready(&mut a, &mut b)?;
         }
     }
 
     let mut failed_chat = None;
-    for n in [1, 3] {
-        let stage = if n == 1 { "after exchange" } else { "after restart" };
+    let per_round = if linked { 6 } else { 2 };
+    for n in [1, 1 + per_round] {
+        let stage = if n == 1 {
+            "after exchange"
+        } else {
+            "after restart"
+        };
         println!("Checking {stage} without importing any contacts again");
-        alice.check_contacts(&mut b)?;
-        bob.check_contacts(&mut a)?;
+        alice.check_contacts(&mut b, linked)?;
+        bob.check_contacts(&mut a, linked)?;
         check_tor(&mut a)?;
         check_tor(&mut b)?;
         let forward = exchange(
@@ -519,8 +658,15 @@ fn run_pair(scenario: Scenario) -> TestResult {
                 failed_chat = Some(error);
             }
         }
-        payment(&mut chain, &mut a, &mut b, &bob, n)?;
-        payment(&mut chain, &mut b, &mut a, &alice, n + 1)?;
+        for (i, &channel) in [Channel::Nostr, Channel::Glaux, Channel::Onion]
+            .iter()
+            .take(usize::from(per_round / 2))
+            .enumerate()
+        {
+            let first = n + 2 * (i as u8);
+            payment(&mut chain, &mut a, &mut b, &bob, first, channel)?;
+            payment(&mut chain, &mut b, &mut a, &alice, first + 1, channel)?;
+        }
         if n == 1 {
             if let Some(error) = failed_chat.take() {
                 return Err(error);
@@ -582,7 +728,7 @@ fn run_pair(scenario: Scenario) -> TestResult {
             )?;
         }
     }
-    assert_eq!(chain.posted()?.len(), 4);
+    assert_eq!(chain.posted()?.len(), usize::from(2 * per_round));
     assert_eq!(a.end()?.0, 0);
     assert_eq!(b.end()?.0, 0);
     if let Some(error) = failed_chat {

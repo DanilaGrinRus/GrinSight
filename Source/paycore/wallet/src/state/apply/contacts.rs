@@ -82,6 +82,9 @@ impl State {
         }
         // K199: the mark was for this key with this address; a name is the owner's own
         let checked = previous.is_some_and(|c| c.checked && c.address == *address);
+        if previous.is_some_and(|c| c.address != *address) {
+            self.contact_links.retain(|pair| pair.other(key).is_none());
+        }
         self.contacts.insert(
             k,
             ContactRec {
@@ -93,6 +96,19 @@ impl State {
                 checked,
             },
         );
+        Ok(())
+    }
+
+    pub(super) fn apply_contact_link(&mut self, pair: ContactPair, linked: bool) -> Result<(), CoreError> {
+        self.contact_pair(pair)?;
+        if linked {
+            if self.contact_links.iter().any(|p| p.other(&pair.nostr).is_some() || p.other(&pair.glaux).is_some()) {
+                return Err(CoreError::Conflict);
+            }
+            self.contact_links.insert(pair);
+        } else if !self.contact_links.remove(&pair) {
+            return Err(CoreError::Conflict);
+        }
         Ok(())
     }
 
@@ -126,6 +142,7 @@ impl State {
             ));
         }
         self.contacts.remove(&k);
+        self.contact_links.retain(|pair| pair.other(key).is_none());
         // the conversation goes with the contact (K122)
         if self.conversations.0.contains_key(&k) {
             std::sync::Arc::make_mut(&mut self.conversations.0).remove(&k);

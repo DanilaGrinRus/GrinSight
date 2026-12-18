@@ -43,8 +43,11 @@ pub(super) fn keep_choices(app: &App, f: &mut Flow, view: &View, full: String) {
         fn destination(c: &ContactRec) -> (&str, Option<&str>, bool, bool, glaux::Route) {
             (&c.key, c.address.as_deref(), c.glaux, c.needs_signed_invite, c.glaux_route)
         }
-        if app.get_sheet() == 1
-            && f.contacts.get(index).map(destination) != view.contacts.get(index).map(destination)
+        let previous = f.contacts.get(index);
+        let current = view.contacts.get(index);
+        if app.get_sheet() == 1 && (previous.map(destination) != current.map(destination)
+            || previous.and_then(|c| contact_routes::peer(&f.contacts, &f.links, c)).map(destination)
+              != current.and_then(|c| contact_routes::peer(&view.contacts, &view.links, c)).map(destination))
         {
             app.set_send_to(-1);
             app.set_send_amount(SharedString::new());
@@ -70,6 +73,7 @@ pub(super) fn keep_choices(app: &App, f: &mut Flow, view: &View, full: String) {
             app.get_nostr_on() && contact_phrase::has_self_details(app), Instant::now());
     }
     f.contacts = view.contacts.clone();
+    f.links.clone_from(&view.links);
     if app.get_sheet() == 6 {
         let stored = app.get_contact_stored_address();
         let editing = f.contacts.iter().find(|c| f.edit_key.as_deref() == Some(c.key.as_str())
@@ -79,7 +83,7 @@ pub(super) fn keep_choices(app: &App, f: &mut Flow, view: &View, full: String) {
     if let Some(c) = f.chat.as_ref().and_then(|key| f.contacts.iter().find(|c| &c.key == key)) {
         let ready = glaux::can_chat(app, c);
         app.set_chat_can_write(ready);
-        app.set_chat_note(name_note(c, ready).into());
+        app.set_chat_note(name_note(c, ready, app.get_nostr_on()).into());
     }
 }
 
@@ -104,7 +108,7 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
     }
     let mut activity = Vec::with_capacity(contacts.len());
     let mixed_routes = contacts.iter().any(|contact| contact.glaux);
-    let rows: Vec<_> = contacts.iter().enumerate().map(|(index, c)| {
+    let mut rows: Vec<_> = contacts.iter().enumerate().map(|(index, c)| {
         let shown = foreign_line(&c.raw_name, NAME_CHARS);
         let summary = summaries.and_then(|rows| rows.iter().find(|s| s.key == c.key));
         let received = summary.map_or_else(|| summaries.map(|_| 0), |s| s.received);
@@ -157,12 +161,21 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
             .map(|(c, row)| (c.key.clone(), row.name.to_string(), row.unread, row.last.to_string())).collect();
         fresh_unread = Some(seen);
     }
+    contact_routes::show(app, f, &mut rows);
     app.set_contacts(model(rows));
     // 0.5.3B: the keys go with the list: the window must not read the state again from here
     address_book::set_keys(contacts);
     activity.sort_unstable();
     // More than ever fit: the card shows as many as it has room for.
-    app.set_recent_contacts(model(activity.into_iter().take(8).map(|(_, _, index)| index).collect()));
+    let routes = app.global::<crate::ui::ContactRoutes>().get_rows();
+    let mut visible = Vec::new();
+    for (_, _, index) in activity {
+        let primary = routes.row_data(index as usize).filter(|r| r.glaux && r.peer >= 0)
+            .map_or(index, |r| r.peer);
+        if !visible.contains(&primary) { visible.push(primary); }
+        if visible.len() == 8 { break; }
+    }
+    app.set_recent_contacts(model(visible));
     let chat_index = open_chat.as_ref()
         .and_then(|key| contacts.iter().position(|contact| &contact.key == key))
         .and_then(|index| i32::try_from(index).ok())

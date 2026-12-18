@@ -15,7 +15,7 @@ pub(super) fn clear_session(app: &App) {
 
 /// 0.5.2A «Лента»: the names of the contacts, in the order of the list.
 pub(super) fn contact_names() -> Vec<String> {
-    with(|f| f.contacts.iter().map(|c| c.raw_name.clone()).collect())
+    with(|f| f.contacts.iter().take(f.contacts.len() - f.links.len() / 2).map(|c| c.raw_name.clone()).collect())
 }
 
 /// 0.5.2A: what the line finds for the words: the command it read first,

@@ -1985,10 +1985,7 @@ export component RouteConfirmation inherits Sheet {
         text: root.action == RouteChange.enable-board-direct || root.action == RouteChange.enable-exchange-direct
             ? @tr("Direct connection") : ConnectionCheck.pending ? @tr("Off") : @tr("through Tor");
     }
-    if root.resume-glaux && ConnectionCheck.route-profile == 1: MarketText {
-        text: @tr("Tor profile") + " · " + @tr("Everything through Tor") + " → " + @tr("Custom");
-    }
-    if root.resume-glaux || ((root.address || root.custom) && ConnectionCheck.glaux-paused): MarketText {
+    if root.resume-glaux: MarketText {
         text: @tr("If enabled, GlauxMail may resume outside Tor. Your IP is visible to contacts you connect to directly or to the I2P routers you use.");
         color: Theme.warn;
     }

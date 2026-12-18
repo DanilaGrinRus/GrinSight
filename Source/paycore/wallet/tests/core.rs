@@ -4296,6 +4296,104 @@ fn glaux_contacts_persist_and_cannot_be_retyped() -> TestResult {
 }
 
 #[test]
+fn contact_link_keeps_both_transports_history_and_trust_across_restart() -> TestResult {
+    net();
+    let sim = Sim::new();
+    let mut core = create(&sim, 1)?;
+    core.identity_create(false).checked()?;
+    let nostr = xonly(9)?;
+    let glaux = ed25519_dalek::SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
+    let address = Some(core.receive_address().checked()?);
+    core.contact_add_from_request(nostr, "Bob", address).checked()?;
+    core.contact_set_glaux(glaux, "Bob", "signed invite", None).checked()?;
+    assert_eq!(core.contact_linked_key(&nostr), None);
+    assert!(core.message_received(nostr, [1; 32], "Nostr", 42).checked()?);
+    assert!(core.message_received(glaux, [2; 32], "Glaux", 43).checked()?);
+    core.contact_link(nostr, glaux, address, None, true).checked()?;
+    assert!(!core.contact_allows_auto_receive(&nostr));
+    assert!(core.contact_allows_auto_receive(&glaux));
+    core.contact_check(&nostr, true).checked()?;
+    core.contact_set(nostr, "Robert", address).checked()?;
+    core.contact_set_glaux(glaux, "Other name", "new invite", None).checked()?;
+    let contacts = core.contacts();
+    assert!(contacts.iter().any(|c| c.key == nostr && c.checked && c.address == address));
+    assert!(contacts.iter().any(|c| c.key == glaux && !c.checked && c.address.is_none()));
+    let check = |core: &C| -> TestResult {
+        assert_eq!(core.contact_linked_key(&nostr), Some(glaux));
+        assert_eq!(core.contact_linked_key(&glaux), Some(nostr));
+        assert_eq!(core.contacts(), contacts);
+        assert_eq!(core.messages(&nostr).first().checked()?.text, "Nostr");
+        assert_eq!(core.messages(&glaux).first().checked()?.text, "Glaux");
+        Ok(())
+    };
+    drop(core);
+    let (mut core, _) = open(&sim, 1)?;
+    check(&core)?;
+    core.checkpoint(None).checked()?;
+    drop(core);
+    let (mut core, _) = open(&sim, 1)?;
+    check(&core)?;
+    core.contact_link(nostr, glaux, address, None, false).checked()?;
+    drop(core);
+    let (core, _) = open(&sim, 1)?;
+    assert_eq!(core.contact_linked_key(&nostr), None);
+    assert_eq!(core.contact_linked_key(&glaux), None);
+    assert_eq!(core.contacts(), contacts);
+    assert_eq!(core.conversations().len(), 2);
+    Ok(())
+}
+
+#[test]
+fn contact_link_rejects_conflicts_and_ends_on_address_change_or_removal() -> TestResult {
+    net();
+    let sim = Sim::new();
+    let mut core = create(&sim, 1)?;
+    let (n, n2) = (xonly(7)?, xonly(8)?);
+    let ed = |b| ed25519_dalek::SigningKey::from_bytes(&[b; 32]).verifying_key().to_bytes();
+    let (g, g2) = (ed(9), ed(10));
+    let (address, other) = (Some(ed(11)), Some(ed(12)));
+    core.contact_set(n, "One", address).checked()?;
+    core.contact_set(n2, "Two", address).checked()?;
+    core.contact_set_glaux(g, "One", "first invite", other).checked()?;
+    core.contact_set_glaux(g2, "Two", "second invite", address).checked()?;
+    let tail = core.journal_tail();
+    assert!(core.contact_link(n, g, address, other, true).is_err());
+    assert!(core.contact_link(n, g, address, address, true).is_err());
+    assert!(core.contact_link(n, n2, address, address, true).is_err());
+    assert!(core.contact_link(g2, n, address, address, true).is_err());
+    assert!(core.contact_link(n, n, address, address, true).is_err());
+    assert!(core.contact_link(n, g2, address, address, false).is_err());
+    assert_eq!(core.journal_tail(), tail);
+    core.contact_edit_glaux(g, "One", address).checked()?;
+    core.contact_link(n, g, address, address, true).checked()?;
+    let tail = core.journal_tail();
+    core.contact_link(n, g, address, address, true).checked()?;
+    assert!(core.contact_link(n, g2, address, address, true).is_err());
+    assert!(core.contact_link(n2, g, address, address, true).is_err());
+    assert!(core.contact_link(n2, g, address, address, false).is_err());
+    assert!(core.contact_link(n, g, None, address, false).is_err());
+    assert_eq!(core.journal_tail(), tail);
+    assert_eq!(core.contact_linked_key(&n), Some(g));
+    core.contact_set(n, "One", None).checked()?;
+    assert_eq!(core.contact_linked_key(&g), None);
+    core.contact_link(n, g, None, address, true).checked()?;
+    core.contact_edit_glaux(g, "One", None).checked()?;
+    assert_eq!(core.contact_linked_key(&n), None);
+    core.contact_link(n, g, None, None, true).checked()?;
+    core.contact_link(n2, g2, address, address, true).checked()?;
+    core.contact_remove(&g).checked()?;
+    core.contact_set_glaux(g, "New", "new invite", None).checked()?;
+    assert_eq!(core.contact_linked_key(&n), None);
+    assert_eq!(core.contact_linked_key(&n2), Some(g2));
+    core.contact_remove(&n2).checked()?;
+    drop(core);
+    let (core, _) = open(&sim, 1)?;
+    assert_eq!(core.contact_linked_key(&g2), None);
+    assert_eq!(core.contact_linked_key(&g), None);
+    Ok(())
+}
+
+#[test]
 fn glaux_messages_and_delivery_do_not_require_a_nostr_identity() -> TestResult {
     let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
     let secp = grin_util::static_secp_instance();

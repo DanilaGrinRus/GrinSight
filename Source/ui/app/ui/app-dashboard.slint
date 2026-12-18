@@ -1,4 +1,5 @@
 import { PrivacyButton, BalanceEye } from "privacy.slint";
+import { ContactRoutes } from "contact-routes.slint";
 import { BalanceSync } from "balance-sync.slint";
 import { CenterFrame } from "center-frame.slint";
 import { RouteProfiles } from "route-profiles.slint";
@@ -617,21 +618,22 @@ export component Dashboard inherits Rectangle {
                         // Choosing a conversation is explicit. Keeping the current
                         // contact in the list prevents the same slot changing its
                         // destination as soon as the owner opens a chat.
-                        if root.flow-chat && root.contacts.length > 1: flow-picker := FoldHeading {
-                            title: @tr("Choose a contact") + " · " + root.contacts.length;
+                        if root.flow-chat && ContactRoutes.size(root.contacts.length) > 1: flow-picker := FoldHeading {
+                            title: @tr("Choose a contact") + " · " + ContactRoutes.size(root.contacts.length);
                             title-size: 13px;
                             collapsed: !root.choosing-chat;
                             toggle => { root.choosing-chat = !root.choosing-chat; }
                         }
-                        if root.flow-chat && root.choosing-chat && root.contacts.length > 1: chat-choices := ScrollView {
-                            height: min(210px, root.contacts.length * 42px);
+                        if root.flow-chat && root.choosing-chat && ContactRoutes.size(root.contacts.length) > 1: chat-choices := ScrollView {
+                            height: min(210px, ContactRoutes.size(root.contacts.length) * 42px);
                             horizontal-scrollbar-policy: always-off;
                             content-width: self.visible-width;
                             content-height: choice-rows.preferred-height;
                             choice-rows := VerticalLayout {
                                 width: chat-choices.visible-width;
                                 spacing: 6px;
-                                for c[i] in root.contacts: HorizontalLayout {
+                                for c[i] in root.contacts: VerticalLayout {
+                                  if i < ContactRoutes.size(root.contacts.length): HorizontalLayout {
                                     spacing: 6px;
                                     Btn {
                                         horizontal-stretch: 1;
@@ -648,12 +650,13 @@ export component Dashboard inherits Rectangle {
                                         }
                                     }
                                     if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
+                                  }
                                 }
                             }
                         }
                         if !root.flow-chat && root.contacts.length > 0: VerticalLayout {
                             spacing: 6px;
-                            for index in min(5, root.contacts.length): recent := Rectangle {
+                            for index in min(5, ContactRoutes.size(root.contacts.length)): recent := Rectangle {
                                 property <Contact> entry: root.contacts[index];
                                 height: 54px;
                                 border-radius: 11px;
@@ -680,10 +683,10 @@ export component Dashboard inherits Rectangle {
                                 }
                             }
                         }
-                        if !root.flow-chat && root.contacts.length > 5: HorizontalLayout { alignment: end; Btn { size: S; kind: text; text: @tr("All contacts") + " · " + root.contacts.length; clicked => { root.open(14); } } }
+                        if !root.flow-chat && ContactRoutes.size(root.contacts.length) > 5: HorizontalLayout { alignment: end; Btn { size: S; kind: text; text: @tr("All contacts") + " · " + ContactRoutes.size(root.contacts.length); clicked => { root.open(14); } } }
                         flow-conversation := ConversationCard {
                             compact-empty: true;
-                            choosing-contact: root.choosing-chat && root.contacts.length > 1;
+                            choosing-contact: root.choosing-chat && ContactRoutes.size(root.contacts.length) > 1;
                             collapse => { root.choosing-chat = false; root.close-chat(); }
                             vertical-stretch: root.flow-chat || root.contacts.length == 0 ? 1 : 0;
                             clip-top: people-scroll.absolute-position.y;
