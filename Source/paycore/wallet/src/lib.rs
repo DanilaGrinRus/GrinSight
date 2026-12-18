@@ -27,6 +27,7 @@ pub mod request;
 mod slates;
 mod state;
 pub mod trace;
+pub mod transfer;
 // 0.5.3: the methods of `Core`, by what they do; each file holds one `impl Core`.
 mod lifecycle;
 mod identity;

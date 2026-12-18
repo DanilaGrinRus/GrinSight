@@ -6,6 +6,8 @@ mod checked;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
 #[path = "support/signing.rs"]
 mod signing;
+#[path = "support/transfer.rs"]
+mod transfer;
 use signing::FixtureSigning;
 
 use fly_paycore_keys::path::{classify, KeyPath};

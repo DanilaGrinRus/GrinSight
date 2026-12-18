@@ -35,6 +35,7 @@ pub use fly_paycore_onion_pipe as onion_pipe;
 mod onion;
 mod mailbox_route;
 mod historical_kernel;
+mod transfer;
 mod contact_phrase;
 pub mod ports;
 pub use onion::{OnionFactory, ONION_HOLD, ONION_MAX_ASKS, ONION_MIN_AMOUNT, ONION_POST_WITHIN};

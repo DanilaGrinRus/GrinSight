@@ -108,9 +108,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
     pub(super) fn rpc_history(&mut self) -> Result<Value, Fail> {
         let basis = self.wallet_basis();
-        let history_is_current = self.at_tip
-            && basis.state == fly_paycore_wallet::ChainState::AtTip
-            && self.core.old_search().is_none_or(|search| search.next.is_none());
+        let history_is_current = self.history_is_current(basis.state);
         let sends: Vec<Value> = self
             .core
             .sends()
