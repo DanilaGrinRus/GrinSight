@@ -2,8 +2,8 @@
 //! original directory remains available for recovery. A directory rename
 //! publishes both journals, both receipts and any private companion together.
 use super::{
-    enroll, exists, history, Companion, GpuPoint, Store, HEIGHT, INPUT, PAIRED,
-    RELEASE_RECEIPT, REQUIRED, STORE, USER_M3,
+    enroll, exists, history, Companion, GpuPoint, Store, HEIGHT, INPUT, PAIRED, RELEASE_RECEIPT,
+    REQUIRED, STORE, USER_M3,
 };
 use fly_chain_headers::chain::sync_directory;
 use sha2::{Digest, Sha256};

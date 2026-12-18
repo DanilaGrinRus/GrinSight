@@ -102,7 +102,8 @@ impl<'a> Bank<'a> {
                 return Err(invalid());
             }
         }
-        self.range.map(|raw| Candidate::remote(pair.header(), raw).map_err(io::Error::other))
+        self.range
+            .map(|raw| Candidate::remote(pair.header(), raw).map_err(io::Error::other))
             .transpose()
     }
 }
