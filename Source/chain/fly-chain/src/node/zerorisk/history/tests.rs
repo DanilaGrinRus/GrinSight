@@ -102,7 +102,16 @@ fn m51_legacy_user_profile_stays_legacy_and_uses_two_exact_files() -> io::Result
     Ok(())
 }
 
-fn inspect(root: &Path, record: &[u8], mut examine: impl FnMut(&mut node::Node)) {
+fn inspect(root: &Path, record: &[u8], examine: impl FnMut(&mut node::Node)) {
+    inspect_mode(root, record, &node::StartMode::default(), examine);
+}
+
+fn inspect_mode(
+    root: &Path,
+    record: &[u8],
+    mode: &node::StartMode,
+    mut examine: impl FnMut(&mut node::Node),
+) {
     let mut settings = offline_settings(root);
     settings.record = record.to_owned();
     let (events, inbox) = mpsc::sync_channel(4);
@@ -115,7 +124,7 @@ fn inspect(root: &Path, record: &[u8], mut examine: impl FnMut(&mut node::Node))
         events,
         &inbox,
         Vec::new(),
-        &node::StartMode::default(),
+        mode,
         Some(&mut |node| {
             ran = true;
             examine(node);
@@ -126,6 +135,38 @@ fn inspect(root: &Path, record: &[u8], mut examine: impl FnMut(&mut node::Node))
         "node startup failed: {:?}",
         view.lock().unwrap().failed
     );
+}
+
+#[test]
+fn short_archive_can_restart_earlier_without_publishing_or_losing_the_receipt() {
+    Net::Main.enter();
+    let dir = tempfile::tempdir().unwrap();
+    let record = fly_chain_headers::baked_point(Net::Main).unwrap().record;
+    let ordinary = fly_chain_headers::checkpoint::check(record, Net::Main).unwrap().height();
+    let root = dir.path();
+    let early = node::archive_height(4_154_399);
+    let mature = node::archive_height(4_154_400);
+    assert!(node::maturity_floor(early) < HEIGHT);
+    assert!(node::maturity_floor(mature) >= HEIGHT);
+    inspect(root, record, |n| {
+        assert_eq!(n.chain.start().height(), HEIGHT);
+        assert!(n.wait_for_maturity_context(early));
+        assert_eq!(n.archive_wait.as_ref().unwrap().release, Some(ordinary));
+        assert!(!n.wait_for_maturity_context(mature));
+        assert!(n.archive_wait.is_none());
+        assert!(n.current_view().wallet_status().selected.is_none());
+    });
+    let retry = node::StartMode { automatic: false, ordinary: true };
+    for mode in [retry, node::StartMode::default()] {
+        inspect_mode(root, record, &mode, |n| {
+            assert_eq!(n.chain.start().height(), ordinary);
+            assert!(n.gpu_point.release_basis(root));
+            assert!(!n.gpu_point.ready_for(&n.chain));
+            assert!(!n.gpu_basis_ready());
+            assert!(!n.wait_for_maturity_context(early));
+            assert!(n.current_view().wallet_status().selected.is_none());
+        });
+    }
 }
 
 #[test]
