@@ -10,6 +10,49 @@ diff -ruN a2/grin/Cargo.toml b2/grin/Cargo.toml
  
  [[bin]]
  name = "grin"
+diff -ruN a2/grin/core/src/core/pmmr/segment.rs b2/grin/core/src/core/pmmr/segment.rs
+--- a2/grin/core/src/core/pmmr/segment.rs
++++ b2/grin/core/src/core/pmmr/segment.rs
+@@ -258 +258,2 @@
+-	/// TODO - binary_search_by_key() here (can we assume these are sorted by pos?)
++	/// Construction and decoding order the positions. Use the lower bound
++	/// to preserve the first match even for repeated zero in from_parts.
+@@ -259,0 +261 @@
++		let at = self.hash_pos.partition_point(|&pos| pos < pos0);
+@@ -261,4 +263,4 @@
+-			.iter()
+-			.zip(&self.hashes)
+-			.find(|&(&p, _)| p == pos0)
+-			.map(|(_, &h)| h)
++			.get(at)
++			.filter(|&&pos| pos == pos0)
++			.and_then(|_| self.hashes.get(at))
++			.copied()
+@@ -432,0 +435 @@
++		let (mut peak_map, mut height) = pmmr::peak_map_height(segment_first_pos);
+@@ -434 +437 @@
+-			let height = pmmr::bintree_postorder_height(pos0);
++			debug_assert_eq!((peak_map, height), pmmr::peak_map_height(pos0));
+@@ -439,6 +442,4 @@
+-						let idx_1 = pmmr::n_leaves(pos0 + 1) - 1;
+-						let idx_2 = if pmmr::is_left_sibling(pos0) {
+-							idx_1 + 1
+-						} else {
+-							idx_1 - 1
+-						};
++						// At a leaf the peak map counts preceding insertions.
++						// Adjacent leaves differ only in the low bit.
++						let idx_1 = peak_map;
++						let idx_2 = idx_1 ^ 1;
+@@ -495,0 +497,8 @@
++			// In postorder each insertion is followed by one parent for
++			// every trailing one in its zero-based insertion index.
++			if height < u64::from(peak_map.trailing_ones()) {
++				height += 1;
++			} else {
++				peak_map += 1;
++				height = 0;
++			}
 diff -ruN a2/grin/core/src/libtx/build.rs b2/grin/core/src/libtx/build.rs
 --- a2/grin/core/src/libtx/build.rs	2026-11-20 23:09:31.000000000 +0700
 +++ b2/grin/core/src/libtx/build.rs	2026-12-08 09:39:44.000000000 +0700

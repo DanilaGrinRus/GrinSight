@@ -195,8 +195,16 @@ fn leaf_needed(bitmap: Option<&Bitmap>, pos: u64, mmr_size: u64) -> bool {
     let Some(bitmap) = bitmap else {
         return true;
     };
-    let index = leaf_index(pos);
-    let sibling = if pmmr::is_left_sibling(pos) { index.checked_add(1) } else { index.checked_sub(1) };
+    let (index, height) = pmmr::peak_map_height(pos);
+    // Only a leaf starts an insertion. Keep the general formula for a
+    // partial builder whose next position is an internal node.
+    let (index, sibling) = if height == 0 {
+        (index, Some(index ^ 1))
+    } else {
+        let index = leaf_index(pos);
+        let sibling = if pmmr::is_left_sibling(pos) { index.checked_add(1) } else { index.checked_sub(1) };
+        (index, sibling)
+    };
     let set = |i: Option<u64>| i.and_then(|i| u32::try_from(i).ok()).is_some_and(|i| bitmap.contains(i));
     set(Some(index)) || set(sibling) || pos.checked_add(1) == Some(mmr_size)
 }
@@ -207,12 +215,14 @@ fn subtree_spent(bitmap: Option<&Bitmap>, top: u64, mmr_size: u64) -> bool {
     let Some(bitmap) = bitmap else {
         return false;
     };
-    let height = pmmr::bintree_postorder_height(top);
+    let (last, height) = pmmr::peak_map_height(top);
     if top >= mmr_size || height == 0 || height >= 40 {
         return false;
     }
-    let first = leaf_index(pmmr::bintree_leftmost(top));
-    let end = first.saturating_add(1u64 << height);
+    // The peak map at a parent is the insertion index of its rightmost leaf.
+    let end = last.saturating_add(1);
+    let Some(first) = end.checked_sub(1u64 << height) else { return false };
+    debug_assert_eq!(first, leaf_index(pmmr::bintree_leftmost(top)));
     match (u32::try_from(first), u32::try_from(end)) {
         (Ok(first), Ok(end)) => bitmap.range_cardinality(first..end) == 0,
         _ => false,
@@ -284,6 +294,69 @@ impl Taken {
     fn is_identity(&self, hashes: usize, leaves: usize) -> bool {
         self.hashes.iter().copied().eq(0..hashes) && self.leaves.iter().copied().eq(0..leaves)
     }
+}
+
+#[test]
+fn segment_indices_match_grin_for_leaf_pairs_and_the_last_leaf() {
+    let boundaries = (1u32..=48).flat_map(|power| {
+        let center = 1u64 << power;
+        center.saturating_sub(3)..=center.saturating_add(3)
+    });
+    for pos in (0..131_072).chain(boundaries) {
+        let (map, height) = pmmr::peak_map_height(pos);
+        assert_eq!(height, pmmr::bintree_postorder_height(pos));
+        if height > 0 {
+            assert_eq!(map.saturating_add(1).checked_sub(1u64 << height),
+                       Some(leaf_index(pmmr::bintree_leftmost(pos))));
+        }
+        if height == 0 {
+            assert_eq!(map, leaf_index(pos));
+            assert_eq!(map ^ 1, if pmmr::is_left_sibling(pos) {
+                map.saturating_add(1)
+            } else {
+                map.saturating_sub(1)
+            });
+        }
+    }
+    let mut bitmap = Bitmap::new();
+    bitmap.add(1);
+    assert!(leaf_needed(Some(&bitmap), 0, 8));
+    assert!(leaf_needed(Some(&bitmap), 1, 8));
+    assert!(!leaf_needed(Some(&bitmap), 3, 8));
+    assert!(leaf_needed(Some(&bitmap), 7, 8));
+}
+
+#[test]
+fn segment_indices_follow_grin_in_pruned_segments_at_nonzero_offsets() -> Result<(), String> {
+    // Debug builds also check every postorder step against peak_map_height.
+    for (height, idx) in [(16, 0), (8, 1), (8, 7), (8, 16_383), (8, (1u64 << 27) - 1)] {
+        let id = SegmentIdentifier { height, idx };
+        let size = pmmr::insertion_to_pmmr_index((idx.saturating_add(1)) << height);
+        let proof = ser::deserialize_default(&mut [0u8; 8].as_slice()).map_err(|e| format!("{e:?}"))?;
+        let segment = Segment::<BitmapChunk>::from_parts(id, vec![], vec![], vec![], vec![], proof);
+        assert_eq!(segment.root(size, Some(&Bitmap::new())), Ok(None));
+        assert!(segment.root(size, None).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn pruned_lookup_matches_the_first_exact_hash() -> Result<(), String> {
+    let base = Hash::from_vec(&[1; 32]);
+    let other = Hash::from_vec(&[2; 32]);
+    for (positions, hashes, expected) in [
+        (vec![0, 0, 2], vec![base, other, other], Some((base, 1))),
+        (vec![2], vec![other], Some((other, 3))),
+        (vec![1], vec![other], None),
+        (vec![], vec![], None),
+    ] {
+        let proof: SegmentProof = ser::deserialize_default(&mut [0u8; 8].as_slice()).map_err(|e| format!("{e:?}"))?;
+        let segment = Segment::<BitmapChunk>::from_parts(
+            SegmentIdentifier { height: 0, idx: 0 }, positions, hashes, vec![], vec![], proof,
+        );
+        assert_eq!(segment.first_unpruned_parent(3, Some(&Bitmap::new())).ok(), expected);
+    }
+    Ok(())
 }
 
 #[test]
@@ -800,7 +873,8 @@ impl Collector {
         self.unspent.extend(found);
         // Bounded independently of chain age. Include the segment straddling
         // the start of the window. Neither the journal nor PIBD format changes.
-        if self.output_segments.saturating_sub(self.next_output) <= 1 + (65536_u64 >> self.output_height) {
+        let retained_segments = (65_536_u64 >> self.output_height).saturating_add(1);
+        if self.output_segments.saturating_sub(self.next_output) <= retained_segments {
             self.tail.outputs.push(kept.clone());
         }
         self.next_output = self.next_output.saturating_add(1);

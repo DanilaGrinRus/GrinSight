@@ -13,6 +13,7 @@ the history of this repository, not from a full comparison with upstream.
 
 | Where | What | Why | Test |
 |---|---|---|---|
+| `core/src/core/pmmr/segment.rs` | Find the first exact pruned hash by lower bound. Walk consecutive positions in postorder from the initial peak map and use it for sibling leaf indices. | Avoid repeated scans during PIBD and archive replay. Merkle proof and root checks are unchanged. | `chain/state/src/archive.rs` tests for exact hash lookup and Grin leaf indices, per-position debug assertions, Mainnet native comparison. |
 | `p2p/src/peer.rs` (`send_transaction`, `TrackingAdapter::transaction_received`) | Kernels of a transaction are read with `first()`; nothing is indexed before the transaction is validated. | A message from a peer is not trusted to have the shape of a valid transaction. | `chain/fly-chain/tests/post.rs`: `an_unusable_transaction_from_a_node_keeps_its_connection` (`--features test-net`) |
 | `p2p/src/handshake.rs` | Through a local proxy (Tor) the user agent is `MW/Grin 5.5.2 GrinSight/<version>`; directly it is the plain `MW/Grin 5.5.2`. | Nodes can tell GrinSight clients apart without an address being tied to a GrinSight wallet. | `chain/fly-chain` tests of the handshake; the version is kept equal to the window's by a test in `ui/app` |
 | `p2p/src/handshake.rs`, `p2p/src/peer.rs` | A connection can be made over a stream the caller opened (the selected route: direct or Tor). | The wallet's chain traffic follows the connection the user chose. | `chain/fly-chain/tests` (route and Tor tests) |

@@ -255,13 +255,15 @@ impl<T> Segment<T> {
 		self.identifier.segment_pos_range(mmr_size)
 	}
 
-	/// TODO - binary_search_by_key() here (can we assume these are sorted by pos?)
+	/// Construction and decoding order the positions. Use the lower bound
+	/// to preserve the first match even for repeated zero in from_parts.
 	fn get_hash(&self, pos0: u64) -> Result<Hash, SegmentError> {
+		let at = self.hash_pos.partition_point(|&pos| pos < pos0);
 		self.hash_pos
-			.iter()
-			.zip(&self.hashes)
-			.find(|&(&p, _)| p == pos0)
-			.map(|(_, &h)| h)
+			.get(at)
+			.filter(|&&pos| pos == pos0)
+			.and_then(|_| self.hashes.get(at))
+			.copied()
 			.ok_or(SegmentError::MissingHash(pos0))
 	}
 
@@ -430,18 +432,17 @@ where
 		let (segment_first_pos, segment_last_pos) = self.segment_pos_range(mmr_size);
 		let mut hashes = Vec::<Option<Hash>>::with_capacity(2 * (self.identifier.height as usize));
 		let mut leaves0 = self.leaf_pos.iter().zip(&self.leaf_data);
+		let (mut peak_map, mut height) = pmmr::peak_map_height(segment_first_pos);
 		for pos0 in segment_first_pos..=segment_last_pos {
-			let height = pmmr::bintree_postorder_height(pos0);
+			debug_assert_eq!((peak_map, height), pmmr::peak_map_height(pos0));
 			let hash = if height == 0 {
 				// Leaf
 				if bitmap
 					.map(|b| {
-						let idx_1 = pmmr::n_leaves(pos0 + 1) - 1;
-						let idx_2 = if pmmr::is_left_sibling(pos0) {
-							idx_1 + 1
-						} else {
-							idx_1 - 1
-						};
+						// At a leaf the peak map counts preceding insertions.
+						// Adjacent leaves differ only in the low bit.
+						let idx_1 = peak_map;
+						let idx_2 = idx_1 ^ 1;
 						b.contains(idx_1 as u32) || b.contains(idx_2 as u32) || pos0 == mmr_size - 1
 					})
 					.unwrap_or(true)
@@ -493,6 +494,14 @@ where
 				}
 			};
 			hashes.push(hash);
+			// In postorder each insertion is followed by one parent for
+			// every trailing one in its zero-based insertion index.
+			if height < u64::from(peak_map.trailing_ones()) {
+				height += 1;
+			} else {
+				peak_map += 1;
+				height = 0;
+			}
 		}
 
 		if self.full_segment(mmr_size) {
