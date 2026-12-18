@@ -185,6 +185,11 @@ def check_snapshot(status, snap, control, external):
         return False
     require(r["a"]==a["height"] and r["a_hash"]==a["hash"] and r["r"]<r["a"],"M6 archive")
     require(r["policy"]=="optional" and r["verified"]+r["kept"]==r["live_a"],"M6 accounting")
+    require(r["live_r"]==r["kept"]+r["spent"] and
+            r["leaves_a"]-r["leaves_r"]==r["verified"]+r["spent_new"],"M6 delta")
+    require(r["mmr_size"]==a["header"]["output_size"] and r["output_root"]==a["header"]["output_root"]
+            and r["range_proof_root"]==a["header"]["rangeproof_root"],"M6 header roots")
+    require(ranges.get("receipt_height") is None,"local coverage is not a new receipt")
     if not external:
         require(r["r"]==4149868==acc["boundary"]["height"] and r["r_hash"]==acc["boundary"]["hash"],"wrong base")
     else:
@@ -231,8 +236,12 @@ def run(args, out, phase, previous):
             b = acc.get("blocks") or {}
             r = (snap.get("ranges") or {}).get("local_m6") or {}
             native = r.get("control") or {}
+            # Test the missing historical tally only after the normal initial
+            # selection. A still-pending selection has a different decision.
             if (external and not injected and phase=="cold" and acc.get("boundary")
-                    and a.get("complete") and b.get("height",0) >= external and not acc["switch_pending"]):
+                    and a.get("complete") and b.get("height",0) >= external and not acc["switch_pending"]
+                    and w["level"]==2 and w["authenticated"] and not w["provisional"]
+                    and acc["caught_up"] and b.get("at_tip") and not acc["recovering"]):
                 injection = bundle(args.kit, args.import_height) if args.import_height else dict(
                     action="gszkr",mode="receive",sources=["127.0.0.1:"+str(args.gszkr_port)])
                 result = pipe.checkpoint(injection)
@@ -270,7 +279,7 @@ def run(args, out, phase, previous):
                         require(ref.get("hash")==previous["hash"] and ref.get("work")==previous["work"],"restart branch changed")
                         require(a["kept"]>0, "restarted without saved PIBD")
                         prior = json.loads((out/"cold-next.json").read_text())["status"]
-                        require(a["hash"]==prior["acceptance"]["archive"]["hash"],"archive changed: rerun native control")
+                        require(a["header"]==prior["acceptance"]["archive"]["header"],"archive changed: rerun native control")
                         for k in (*MATCH,"r","r_hash"):
                             require(r.get(k)==prior["ranges"]["local_m6"].get(k),"restart mismatch "+k)
                     next_due = elapsed()/1000+args.next_timeout
