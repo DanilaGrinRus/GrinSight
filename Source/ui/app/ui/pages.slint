@@ -1220,6 +1220,59 @@ export component WalletPaths inherits VerticalLayout {
     if root.guard-path != "": PathLine { path: root.guard-path; }
 }
 
+// Passwords live only in this sheet. Closing it destroys the fields.
+export component ProfileTransferSheet inherits Sheet {
+    in property <bool> busy;
+    in property <bool> system-picker;
+    in property <string> error;
+    in property <string> done-note;
+    in-out property <string> path;
+    callback choose();
+    callback save(string, string, string, string);
+    title: @tr("Profile transfer file");
+    title-icon: Icons.file-text;
+    can-close: !root.busy;
+    row-spacing: 8px;
+    Muted {
+        text: @tr("For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret.");
+        wrap: word-wrap;
+    }
+    Muted {
+        text: @tr("Keep your recovery words. You still need them to recover your coins.");
+        color: Theme.warn; wrap: word-wrap;
+    }
+    if !root.system-picker: HorizontalLayout {
+        spacing: 8px;
+        Field { hint: @tr("New local file (.gst)"); text <=> root.path; enabled: !root.busy; input-height: 42px; horizontal-stretch: 1; }
+        Btn { text: @tr("Choose"); enabled: !root.busy; clicked => { root.choose(); } }
+    }
+    wallet := Field {
+        label: @tr("Wallet password"); password-field: true; enabled: !root.busy; input-height: 42px;
+        accepted => { first.focus-it(); }
+    }
+    first := Field {
+        label: @tr("File password"); password-field: true; enabled: !root.busy; input-height: 42px;
+        accepted => { second.focus-it(); }
+    }
+    second := Field { label: @tr("Once more"); password-field: true; enabled: !root.busy; input-height: 42px; }
+    Muted {
+        text: @tr("Use a different password for the file. At least 12 characters, up to 512 bytes in UTF-8.");
+        wrap: word-wrap;
+    }
+    if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: char-wrap; }
+    if root.done-note != "": Muted { text: root.done-note; color: Theme.state-ok; wrap: word-wrap; }
+    Btn {
+        kind: primary; busy: root.busy; busy-text: @tr("Saving…"); text: @tr("Save to a file");
+        enabled: !root.busy && (root.system-picker || root.path != "") && wallet.text != "" && first.text != "" && second.text != "";
+        clicked => {
+            root.save(wallet.text, first.text, second.text, root.path);
+            wallet.clear();
+            first.clear();
+            second.clear();
+        }
+    }
+}
+
 enum SecurityPanel { closed, password, name, words, files, remove }
 
 export component SecuritySheet inherits Sheet {

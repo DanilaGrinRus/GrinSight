@@ -10415,3 +10415,49 @@ msgstr "활성 세트"
 #. runtime
 msgid "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6."
 msgstr "GSZKR 0.4.6의 일치하는 .gsz 및 .gsk51 파일로 블록 {}을 복구하세요."
+
+msgid "Profile transfer file"
+msgstr "프로필 이전 파일"
+
+msgid "Save an encrypted copy for GrinSight 0.5.5A"
+msgstr "GrinSight 0.5.5A용 암호화된 사본 저장"
+
+msgid "For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
+msgstr "GrinSight 0.5.5A용입니다. 연락처, 메시지, 결제 내역, 설정, 통신 키 및 저장된 거래소 토큰이 포함됩니다. 복구 단어는 포함되지 않습니다. 파일을 안전하게 보관하세요."
+
+msgid "Keep your recovery words. You still need them to recover your coins."
+msgstr "복구 단어를 보관하세요. 자금을 복구할 때 여전히 필요합니다."
+
+msgid "New local file (.gst)"
+msgstr "새 로컬 파일 (.gst)"
+
+msgid "File password"
+msgstr "파일 비밀번호"
+
+#. runtime
+msgid "Use a different password for the file. At least 12 characters, up to 512 bytes in UTF-8."
+msgstr "파일에는 지갑과 다른 비밀번호를 사용하세요. 최소 12자, UTF-8 기준 최대 512바이트입니다."
+
+#. runtime
+msgid "Choose a new local .gst file outside the wallet folders. Existing files are not replaced."
+msgstr "지갑 폴더 외부에 새 로컬 .gst 파일을 지정하세요. 기존 파일을 덮어쓰지 않습니다."
+
+#. runtime
+msgid "Could not confirm the transfer file was saved. Check the destination before trying again."
+msgstr "이전 파일의 저장 여부를 확인할 수 없습니다. 다시 시도하기 전에 저장 위치를 확인하세요."
+
+#. runtime
+msgid "The wallet could not verify all profile data. No file was saved."
+msgstr "지갑에서 모든 프로필 데이터를 검증할 수 없어 파일을 저장하지 않았습니다."
+
+#. runtime
+msgid "The profile exceeds the 64 MiB limit. No file was saved."
+msgstr "프로필이 64 MiB를 초과해 파일을 저장하지 않았습니다."
+
+#. runtime
+msgid "Resolve the pending operation before saving the profile."
+msgstr "프로필을 저장하기 전에 대기 중인 작업을 완료하세요."
+
+#. runtime
+msgid "Transfer file saved. Keep its password separate."
+msgstr "이전 파일을 저장했습니다. 비밀번호를 별도로 보관하세요."

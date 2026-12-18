@@ -5674,3 +5674,24 @@ msgstr "Выбрать полный комплект точки"
 
 msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
 msgstr "Выбраны четыре файла. После импорта этому кошельку потребуется история ядер. Доказательства диапазонов применяются после сверки с локальными данными."
+
+msgid "Profile transfer file"
+msgstr "Файл переноса"
+
+msgid "Save an encrypted copy for GrinSight 0.5.5A"
+msgstr "Сохранить зашифрованную копию для GrinSight 0.5.5A"
+
+msgid "For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
+msgstr "Для GrinSight 0.5.5A. В файле будут контакты, переписка, история платежей, настройки, ключи связи и сохранённый токен биржи. Слов восстановления в нём нет. Храните файл в секрете."
+
+msgid "Keep your recovery words. You still need them to recover your coins."
+msgstr "Сохраните слова восстановления. Они по-прежнему нужны для восстановления монет."
+
+msgid "New local file (.gst)"
+msgstr "Новый локальный файл (.gst)"
+
+msgid "File password"
+msgstr "Пароль файла"
+
+msgid "Use a different password for the file. At least 12 characters, up to 512 bytes in UTF-8."
+msgstr "Пароль файла должен отличаться от пароля кошелька. Минимум 12 символов, максимум 512 байт в UTF-8."

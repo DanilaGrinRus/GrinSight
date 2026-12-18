@@ -10415,3 +10415,49 @@ msgstr "当前文件集"
 #. runtime
 msgid "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6."
 msgstr "请使用 GSZKR 0.4.6 中匹配的 .gsz 和 .gsk51 文件恢复区块 {}。"
+
+msgid "Profile transfer file"
+msgstr "个人资料迁移文件"
+
+msgid "Save an encrypted copy for GrinSight 0.5.5A"
+msgstr "为 GrinSight 0.5.5A 保存加密副本"
+
+msgid "For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
+msgstr "供 GrinSight 0.5.5A 使用。包含联系人、消息、付款记录、设置、通信密钥和已保存的交易所令牌。不含助记词。请妥善保密。"
+
+msgid "Keep your recovery words. You still need them to recover your coins."
+msgstr "请妥善保管助记词。恢复资金时仍然需要这些词。"
+
+msgid "New local file (.gst)"
+msgstr "新建本地文件 (.gst)"
+
+msgid "File password"
+msgstr "文件密码"
+
+#. runtime
+msgid "Use a different password for the file. At least 12 characters, up to 512 bytes in UTF-8."
+msgstr "文件密码必须与钱包密码不同。至少 12 个字符，UTF-8 编码不得超过 512 字节。"
+
+#. runtime
+msgid "Choose a new local .gst file outside the wallet folders. Existing files are not replaced."
+msgstr "请在钱包目录外选择新的本地 .gst 文件。不会覆盖现有文件。"
+
+#. runtime
+msgid "Could not confirm the transfer file was saved. Check the destination before trying again."
+msgstr "无法确认迁移文件是否已保存。重试前请检查目标位置。"
+
+#. runtime
+msgid "The wallet could not verify all profile data. No file was saved."
+msgstr "钱包无法验证所有个人资料数据。未保存文件。"
+
+#. runtime
+msgid "The profile exceeds the 64 MiB limit. No file was saved."
+msgstr "个人资料超过 64 MiB 的限制。未保存文件。"
+
+#. runtime
+msgid "Resolve the pending operation before saving the profile."
+msgstr "保存个人资料前，请先处理待完成的操作。"
+
+#. runtime
+msgid "Transfer file saved. Keep its password separate."
+msgstr "迁移文件已保存。请单独保管密码。"

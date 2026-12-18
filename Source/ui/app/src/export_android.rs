@@ -25,6 +25,28 @@ pub(crate) fn private_files() -> Option<PathBuf> {
     PRIVATE_FILES.with(|dir| dir.get().cloned())
 }
 
+/// The host has already sealed the file in a private subdirectory on the
+/// same filesystem. Publish a link, not another in-memory copy of up to 64 MiB.
+pub(crate) fn request_transfer(file: &std::path::Path) -> bool {
+    let Some(dir) = private_files() else { return false };
+    let content = dir.join("export-content");
+    let ask = dir.join("export-request");
+    if content.try_exists().unwrap_or(true) || ask.try_exists().unwrap_or(true)
+        || dir.join("export-result").try_exists().unwrap_or(true) {
+        return false;
+    }
+    let Ok(mut request) = tempfile::NamedTempFile::new_in(&dir) else { return false };
+    if request.write_all(b"grinsight-profile.gst\napplication/octet-stream\n").is_err()
+        || fs::hard_link(file, &content).is_err() {
+        return false;
+    }
+    if request.persist_noclobber(ask).is_err() {
+        let _ = fs::remove_file(content);
+        return false;
+    }
+    true
+}
+
 pub(crate) fn request_bytes(name: &str, mime: &str, bytes: &[u8]) -> bool {
     PRIVATE_FILES.with(|dir| {
         let Some(dir) = dir.get() else { return false };

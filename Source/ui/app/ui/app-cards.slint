@@ -1322,6 +1322,7 @@ export component ContactsSheet inherits Sheet {
     in property <bool> book-good;
     // 0.5.3 (D3): and the message key, for the wallet's password
     callback export-book(bool, bool, string, bool, string);
+    callback open-transfer-file();
     callback import-book(string, string, string, bool);
     property <bool> take-settings;
     changed book-text => { root.take-settings = false; }
@@ -1451,6 +1452,11 @@ export component ContactsSheet inherits Sheet {
             text: @tr("Bring a book"); enabled: !root.working;
             clicked => { root.adding = false; root.asking-all = false; root.book-mode = root.book-mode == 2 ? 0 : 2; }
         }
+    }
+    if !root.adding && root.book-mode == 0: Btn {
+        size: S; leading-icon: Icons.file-text; enabled: !root.working;
+        text: @tr("Profile transfer file");
+        clicked => { root.open-transfer-file(); }
     }
     Btn {
         size: S; leading-icon: root.adding ? Icons.close : Icons.plus; enabled: !root.working;

@@ -67,6 +67,7 @@ mod chat;
 mod sheets;
 mod more;
 mod password_change;
+mod transfer_file;
 mod network;
 mod wallet_open;
 mod host;
@@ -790,6 +791,8 @@ struct Flow {
     // The system picker owns a single export slot. A lock drops its UI owner.
     #[cfg(target_os = "android")]
     android_export: Option<i32>,
+    #[cfg(target_os = "android")]
+    android_transfer: bool,
     observation_pending: bool,
     gszkr: gszkr::Session,
     client: Option<Arc<Client>>,
@@ -1111,6 +1114,7 @@ fn end_session(app: Option<&App>) {
     });
     if let Some(app) = app {
         marketplace::clear(app);
+        app.set_transfer_path(SharedString::new());
         crate::event_log::clear_session(app);
         app.global::<crate::ui::Files>().invoke_clear_export();
         let connection = app.global::<crate::ui::ConnectionCheck>();
@@ -2770,6 +2774,7 @@ impl Live {
                     if crate::board_photo::android::picked(&word) { return; }
                     if checkpoint::imports::android::picked(&word) { return; }
                     if checkpoint::receipts::picked(&app, &word) { return; }
+                    if transfer_file::picked(&app, &word) { return; }
                     let Some(request) = with(|flow| flow.android_export.take()) else { return };
                     if word.starts_with("grinsight-network-") {
                         finish_export(&app, request, format!("{} · Download/{}", tr("Saved", "Сохранено"), word));

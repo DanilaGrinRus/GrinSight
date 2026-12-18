@@ -1,6 +1,8 @@
 package org.grinsight.fly;
 
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
@@ -8,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 
 public final class ExportWriterTest {
     public static void main(String[] args) throws Exception {
+        transfer();
         byte[] bytes = {1, 2, 3};
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch closed = new CountDownLatch(1);
@@ -36,5 +39,34 @@ public final class ExportWriterTest {
         bytes[0] = 2;
         assert "failed".equals(ExportWriter.complete(bytes, () -> { throw new SecurityException(); }));
         assert bytes[0] == 0;
+    }
+
+    private static void transfer() throws IOException {
+        byte[] file = new byte[150_000];
+        java.nio.ByteBuffer.wrap(file).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .put("GrinSight-Move-1".getBytes(java.nio.charset.StandardCharsets.US_ASCII))
+                .put((byte) 1).put((byte) 2).putInt(58, file.length - 78);
+        file[file.length - 1] = 42;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ExportWriter.copyTransfer(new ByteArrayInputStream(file), out, file.length);
+        assert Arrays.equals(file, out.toByteArray());
+        for (int length : new int[]{file.length - 1, file.length + 1}) {
+            try {
+                ExportWriter.copyTransfer(new ByteArrayInputStream(Arrays.copyOf(file, length)), out, file.length);
+                throw new AssertionError("changed file");
+            } catch (IOException expected) {}
+        }
+        assert "failed".equals(ExportWriter.complete(new byte[0], () -> {
+            ExportWriter.copyTransfer(new ByteArrayInputStream(file), new java.io.OutputStream() {
+                public void write(int b) throws IOException { throw new IOException(); }
+            }, file.length);
+            return "saved";
+        }));
+        file[16] = 2;
+        out.reset();
+        try {
+            ExportWriter.copyTransfer(new ByteArrayInputStream(file), out, file.length);
+            throw new AssertionError("unknown version");
+        } catch (IOException expected) { assert out.size() == 0; }
     }
 }

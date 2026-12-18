@@ -58,6 +58,7 @@ final class FileExports {
     private FileObserver observer;
     private boolean ownsObserver;
     private byte[] pending;
+    private long transferSize;
     private Path importFolder;
     private Path photoFolder;
     private Uri captureUri;
@@ -166,6 +167,7 @@ final class FileExports {
         clearPhoto();
         Arrays.fill(pending, (byte) 0);
         pending = null;
+        transferSize = 0;
         importFolder = null;
         if (request == activePicker) {
             activePicker = 0;
@@ -228,12 +230,15 @@ final class FileExports {
         boolean receipt = lines.size() == 2
                 && lines.get(0).matches("GrinSight-(Mainnet|Testnet)-[1-9][0-9]{0,19}\\.(gsz|gskpoint|gsk51|gsrpoint)")
                 && lines.get(1).equals("application/octet-stream");
-        if (!receipt && !importing && (lines.size() != 2 || !lines.get(0).matches("[a-z0-9-]{1,40}\\.(txt|png)")
+        // An encrypted profile always goes to the user's document picker.
+        boolean transfer = lines.size() == 2 && lines.get(0).equals("grinsight-profile.gst")
+                && lines.get(1).equals("application/octet-stream");
+        if (!receipt && !importing && !transfer && (lines.size() != 2 || !lines.get(0).matches("[a-z0-9-]{1,40}\\.(txt|png)")
                 || !lines.get(1).matches("text/plain|image/png"))) {
             finish("failed");
             return;
         }
-        long limit = receipt ? receiptLimit(lines.get(0)) : MAX_BYTES;
+        long limit = transfer ? (64L << 20) + 78 : receipt ? receiptLimit(lines.get(0)) : MAX_BYTES;
         if ((receipt && useReceiptDownloads)
                 || LogDownload.applies(Build.VERSION.SDK_INT, lines.get(0), lines.get(1))) {
             // Only a requested diagnostic or a public receipt goes to Downloads.
@@ -266,6 +271,7 @@ final class FileExports {
         } else {
             create.setType(lines.get(1));
             create.putExtra(Intent.EXTRA_TITLE, lines.get(0));
+            if (transfer) create.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
         }
         PackageManager packages = activity.getPackageManager();
         List<ResolveInfo> pickers = packages.queryIntentActivities(
@@ -275,13 +281,19 @@ final class FileExports {
         create.setComponent(new ComponentName(picker.activityInfo.packageName, picker.activityInfo.name));
         try {
             importFolder = importing ? slot(lines.get(0)) : null;
-            pending = importing ? new byte[0] : snapshot(limit);
+            transferSize = transfer ? Files.size(slot(CONTENT)) : 0;
+            if (transfer && (transferSize <= 78 || transferSize > limit
+                    || !Files.isRegularFile(slot(CONTENT), java.nio.file.LinkOption.NOFOLLOW_LINKS))) {
+                throw new IOException("invalid transfer file");
+            }
+            pending = importing || transfer ? new byte[0] : snapshot(limit);
             request = activePicker = nextRequest++;
             activity.startActivityForResult(create, request);
         } catch (IOException | RuntimeException unavailable) {
             activePicker = 0;
             if (pending != null) Arrays.fill(pending, (byte) 0);
             pending = null;
+            transferSize = 0;
             importFolder = null;
             finish("failed");
         }
@@ -398,6 +410,8 @@ final class FileExports {
         activePicker = 0;
         byte[] bytes = pending;
         pending = null;
+        long size = transferSize;
+        transferSize = 0;
         if (photoFolder != null) {
             Path folder = photoFolder;
             boolean camera = captureUri != null;
@@ -427,6 +441,21 @@ final class FileExports {
         }
         writeAsync(bytes, () -> {
             if (!mayWrite(data, place)) return "failed";
+            if (size != 0) {
+                // CONTENT stays reserved until finish() reports the result.
+                // Only ACTION_CREATE_DOCUMENT returns a new transfer destination.
+                ContentResolver resolver = activity.getContentResolver();
+                try (InputStream input = Files.newInputStream(slot(CONTENT), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                     OutputStream out = resolver.openOutputStream(place, "wt")) {
+                    if (out == null) throw new IOException("no stream");
+                    ExportWriter.copyTransfer(input, out, size);
+                } catch (IOException | RuntimeException failure) {
+                    try { DocumentsContract.deleteDocument(resolver, place); }
+                    catch (IOException | RuntimeException ignored) { /* Provider may refuse cleanup. */ }
+                    return "failed";
+                }
+                return "saved";
+            }
             try (OutputStream out = activity.getContentResolver().openOutputStream(place, "wt")) {
                 if (out == null) return "failed";
                 out.write(bytes);

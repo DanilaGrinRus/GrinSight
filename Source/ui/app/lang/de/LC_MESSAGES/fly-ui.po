@@ -10415,3 +10415,49 @@ msgstr "Aktiver Dateisatz"
 #. runtime
 msgid "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6."
 msgstr "Stellen Sie Block {} mit den passenden .gsz- und .gsk51-Dateien aus GSZKR 0.4.6 wieder her."
+
+msgid "Profile transfer file"
+msgstr "Profildatei für den Umzug"
+
+msgid "Save an encrypted copy for GrinSight 0.5.5A"
+msgstr "Verschlüsselte Kopie für GrinSight 0.5.5A speichern"
+
+msgid "For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
+msgstr "Für GrinSight 0.5.5A. Enthält Kontakte, Nachrichten, Zahlungen, Einstellungen, Kommunikationsschlüssel und das gespeicherte Börsen-Token. Keine Wiederherstellungswörter. Halten Sie die Datei geheim."
+
+msgid "Keep your recovery words. You still need them to recover your coins."
+msgstr "Bewahren Sie die Wiederherstellungswörter auf. Sie benötigen sie weiterhin, um Ihre Münzen wiederherzustellen."
+
+msgid "New local file (.gst)"
+msgstr "Neue lokale Datei (.gst)"
+
+msgid "File password"
+msgstr "Dateipasswort"
+
+#. runtime
+msgid "Use a different password for the file. At least 12 characters, up to 512 bytes in UTF-8."
+msgstr "Verwenden Sie ein anderes Passwort für die Datei. Mindestens 12 Zeichen, höchstens 512 Byte in UTF-8."
+
+#. runtime
+msgid "Choose a new local .gst file outside the wallet folders. Existing files are not replaced."
+msgstr "Wählen Sie eine neue lokale .gst-Datei außerhalb der Wallet-Ordner. Vorhandene Dateien werden nicht überschrieben."
+
+#. runtime
+msgid "Could not confirm the transfer file was saved. Check the destination before trying again."
+msgstr "Das Speichern der Datei konnte nicht bestätigt werden. Prüfen Sie vor einem erneuten Versuch den Zielordner."
+
+#. runtime
+msgid "The wallet could not verify all profile data. No file was saved."
+msgstr "Die Wallet konnte nicht alle Profildaten prüfen. Es wurde keine Datei gespeichert."
+
+#. runtime
+msgid "The profile exceeds the 64 MiB limit. No file was saved."
+msgstr "Das Profil überschreitet die Grenze von 64 MiB. Es wurde keine Datei gespeichert."
+
+#. runtime
+msgid "Resolve the pending operation before saving the profile."
+msgstr "Schließen Sie vor dem Speichern des Profils den ausstehenden Vorgang ab."
+
+#. runtime
+msgid "Transfer file saved. Keep its password separate."
+msgstr "Die Datei wurde gespeichert. Bewahren Sie das Passwort getrennt auf."
