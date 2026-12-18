@@ -73,6 +73,26 @@ def check(raw, target, count, model):
     )
 
 
+def sources(peer, lab, run):
+    # Only an explicitly selected isolated direct run. Never read a wallet's
+    # address book or re-use Tor endpoints in a direct network measurement.
+    if run:
+        require(re.fullmatch(r"[A-Za-z0-9_-]{1,48}", run), "bad run name")
+        directory = lab / ("live-" + run)
+        build = directory / "build.json"
+        cache = directory / "chain" / "peers-v1-1-direct.json"
+        for path in (build, cache):
+            require(path.resolve(strict=True) == path and path.stat().st_size <= 1048576, "bad test path")
+        info = json.loads(build.read_bytes())
+        require(not info["reuse"] and not info["no_control"], "expected an isolated cold control")
+        rows = json.loads(cache.read_bytes())["rows"]
+        for host, _, _, successes, failures, *_ in rows[:256]:
+            ip, _, port = host.rpartition(":")
+            if port == "3414" and ":" not in ip and successes > 0 and failures == 0:
+                yield "direct", ip
+    yield from peer.publication_sources()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--height", required=True, type=int)
@@ -81,9 +101,11 @@ def main():
     parser.add_argument("--prev", type=str.lower)
     parser.add_argument("--offline", type=Path, help="verify saved continuation only (zero peers)")
     parser.add_argument("--lab", type=Path, required=True, help="existing directory for the new report")
+    parser.add_argument("--direct-run", help="also try successful public Grin peers of this cold lab run")
     args = parser.parse_args()
     output = args.lab.resolve(strict=True)
-    del args.lab
+    run = args.direct_run
+    del args.lab, args.direct_run
     require(re.fullmatch("[a-f0-9]{64}",args.hash), "invalid hash")
     require(not args.prev or re.fullmatch("[a-f0-9]{64}",args.prev), "invalid prev")
     for path, pin in PINS.items():
@@ -118,7 +140,7 @@ def main():
 
     save()
     seen, nets = set(), set()
-    for _, ip in peer.publication_sources():
+    for origin, ip in sources(peer, output, run):
         if len(nets) == 3:
             break
         address = ipaddress.IPv4Address(ip)
@@ -148,7 +170,7 @@ def main():
             continue
         if not rows or result["sha256"] != rows[0]["sha256"]:
             (out/(result["sha256"]+".bin")).write_bytes(raw)
-        result.update(utc=utc(),source=len(seen),distinct_prefix=len(nets)+1,download_ms=round((received-started)*1000))
+        result.update(utc=utc(),origin=origin if origin == "direct" else "seed",source=len(seen),distinct_prefix=len(nets)+1,download_ms=round((received-started)*1000))
         rows.append(result)
         print(json.dumps(result),flush=True)
         if not result["match"] or result["sha256"] != rows[0]["sha256"]:
