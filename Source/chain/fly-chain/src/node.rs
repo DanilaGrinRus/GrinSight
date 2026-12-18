@@ -79,6 +79,8 @@ pub const BLOCK_PEERS: usize = 12;
 /// Most addresses remembered from names and arguments.
 pub(crate) const MAX_CANDIDATES: usize = 64;
 const BACKUP_AFTER: Duration = Duration::from_secs(2);
+// A second locator is cheap. Keep the longer body and archive timeouts.
+const HEADER_BACKUP_AFTER: Duration = Duration::from_millis(800);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// An answer shorter than a full one is over when nothing more of it has
@@ -483,6 +485,7 @@ impl Names {
 
 struct Link {
     survey_lane: peer_survey::HeaderLane,
+    header_batch: Option<(Instant, Duration)>,
     bulk_only: bool,
     meter: peer_panel::Meter,
     discovery_ticket: Arc<AtomicBool>,
@@ -537,7 +540,10 @@ enum Verdict {
 fn headers_due(pending: &[Pending], now: Instant) -> bool {
     match pending {
         [] => true,
-        [p] => p.superseded || (!p.hedged && p.got == 0 && now.saturating_duration_since(p.at) >= BACKUP_AFTER),
+        [p] => {
+            let advanced = if p.progress { p.last } else { p.at };
+            p.superseded || (!p.hedged && now.saturating_duration_since(advanced) >= HEADER_BACKUP_AFTER)
+        }
         _ => false,
     }
 }
@@ -1522,6 +1528,28 @@ mod tests {
         // without an active anchor the old path is kept
         assert_eq!(past_for(Release, false, false, || Some(HISTORY_SAMPLED)), Some(HISTORY_SAMPLED));
         assert_eq!(past_for(Own, false, true, || Some(HISTORY_SAMPLED)), Some(HISTORY_SAMPLED));
+    }
+
+    #[test]
+    fn header_backup_uses_last_progress_and_only_one_other_peer() {
+        let t = Instant::now();
+        let at = |ms| t + Duration::from_millis(ms);
+        let mut p = Pending {
+            addr: SocketAddr::from(([127, 0, 0, 1], 1)), at: t, last: t, got: 0,
+            progress: false, hedged: false, superseded: false,
+        };
+        p.received(2, false, at(650));
+        assert!(!headers_due(&[p], at(700)));
+        assert!(headers_due(&[p], at(800)));
+        p.received(32, true, at(810));
+        p.received(32, false, at(1400));
+        assert!(!headers_due(&[p], at(1500)));
+        assert!(headers_due(&[p], at(1610)));
+        p.hedged = true;
+        assert!(!headers_due(&[p], at(1800)));
+        p.superseded = true;
+        assert!(!headers_due(&[p, p], at(1800)));
+        assert!(headers_due(&[p], at(1800)));
     }
 
     #[test]

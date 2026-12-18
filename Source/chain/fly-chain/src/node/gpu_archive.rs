@@ -241,7 +241,7 @@ mod tests {
         let (chain, _) =
             HeaderChain::open(&selected, Net::Main, &fresh.record).map_err(|e| format!("{e:?}"))?;
         assert_eq!(chain.start().height(), HEIGHT);
-        assert!(!binds_archive(&chain, &chain.tip_header()));
+        assert!(!binds_archive(&chain, chain.tip_header()));
         drop(chain);
         assert_eq!(startup(&mut settings.clone(), &gpu)?, selected);
         for kind in [PointKind::Own, PointKind::Genesis, PointKind::LocalGenesis] {

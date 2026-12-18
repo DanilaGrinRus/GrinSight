@@ -3,6 +3,16 @@
 
 use super::*;
 
+// Rank a whole advancing batch, not the first 32 headers. Give an unknown
+// peer a turn if the current one takes longer than the request interval.
+// Equal 50 ms buckets avoid switching streams for small timing variations.
+fn batch_rank(sample: Option<(Instant, Duration)>, now: Instant, continuing: bool) -> (u128, bool) {
+    let elapsed = sample
+        .filter(|(at, _)| now.saturating_duration_since(*at) < REQUEST_TIMEOUT)
+        .map_or(REQUEST_GAP, |(_, delay)| delay);
+    (elapsed.as_millis() / 50, !continuing)
+}
+
 // A reorg can trigger a restart from genesis with the challenger inserted
 // into the seed list. A fallback link may only extend the selected chain.
 fn recovery_extends(height: u64, hash: [u8; 32], first: &BlockHeader) -> bool {
@@ -130,14 +140,16 @@ impl Node {
                 && !self.peer_survey.busy(l.addr)
                 && !self.transfer_run.as_ref().is_some_and(|run| run.uses(l.addr))
                 && self.bulk_available(l.addr, now))
-            .filter_map(|l| {
+            .map(|l| {
                 let deadline = self.candidates.iter().find(|c| c.addr == l.addr)
                     .and_then(|c| c.claim.priority(now));
-                // Keep the current stream (including recovery) unless a
-                // waiting control source needs its turn.
-                (continuing.is_none() || deadline.is_some()).then_some((l, deadline))
+                (l, deadline)
             })
-            .min_by_key(|(link, deadline)| (deadline.is_none(), *deadline, link.meter.headers.rank(now)))
+            .min_by_key(|(link, deadline)| {
+                let (penalty, cost) = link.meter.headers.rank(now);
+                let pace = batch_rank(link.header_batch, now, continuing == Some(link.addr));
+                (deadline.is_none(), *deadline, penalty, pace, cost)
+            })
             .map(|(link, _)| link.addr)
             .or(continuing)
     }
@@ -444,6 +456,11 @@ impl Node {
             if let Some(pending) = self.asked.iter_mut().find(|p| p.addr == from) {
                 pending.received(headers.len(), requested && progress, now);
                 full = pending.verdict(now) == Verdict::Full;
+                if full && requested && selected_progress && !offered.held && !self.chain.switch_pending() {
+                    if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
+                        link.header_batch = Some((now, now.saturating_duration_since(pending.at)));
+                    }
+                }
             }
         }
         if full {
@@ -548,6 +565,17 @@ impl Node {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn header_stream_prefers_recent_fast_batches_and_explores_when_slow() {
+        let now = Instant::now();
+        let sample = |ms| Some((now, Duration::from_millis(ms)));
+        assert!(batch_rank(sample(100), now, false) < batch_rank(sample(500), now, true));
+        assert!(batch_rank(None, now, false) < batch_rank(sample(500), now, true));
+        assert!(batch_rank(sample(149), now, true) < batch_rank(sample(100), now, false));
+        let expired = now.checked_add(REQUEST_TIMEOUT).unwrap_or(now);
+        assert_eq!(batch_rank(sample(500), expired, true), batch_rank(None, expired, true));
+    }
 
     #[test]
     fn recovery_only_extends_the_current_tip_and_cannot_start_a_branch_challenge() {
