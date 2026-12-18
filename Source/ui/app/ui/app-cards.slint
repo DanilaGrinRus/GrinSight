@@ -6,7 +6,7 @@ import { ChatRequests } from "request-state.slint";
 import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
+import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, BtnSize, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -30,8 +30,8 @@ component SectionGlyph inherits Rectangle {
     width: 28px;
     height: 28px;
     border-radius: 9px;
-    background: Theme.soft;
-    Icon { sign: root.sign; size: 18px; tint: Theme.accent; }
+    background: Theme.instrument ? Theme.text.with-alpha(0.07) : Theme.soft;
+    Icon { sign: root.sign; size: 18px; tint: Theme.instrument ? Theme.text.with-alpha(0.78) : Theme.accent; }
 }
 
 export component BalanceCard inherits BalanceSurface {
@@ -144,9 +144,9 @@ export component BalanceCard inherits BalanceSurface {
             VerticalLayout {
                 alignment: start;
                 padding-top: 5px;
-                Rectangle { width: 8px; height: 8px; border-radius: Theme.corner(4px); background: Theme.warn; }
+                Rectangle { width: 6px; height: 6px; border-radius: Theme.corner(3px); background: Theme.warn; }
             }
-            Text { text: Money.display(root.incoming); color: Theme.warn; font-size: 14px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
+            Text { text: Money.display(root.incoming); color: Theme.instrument ? Theme.text.with-alpha(0.76) : Theme.warn; font-size: 13px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
         }
         if !Device.phone: HorizontalLayout {
             spacing: 10px;
@@ -183,20 +183,21 @@ export component WaitCard inherits Card {
     in property <bool> narrow;
     in property <string> note;
     callback act(int, bool);
-    edge: Theme.warn;
+    background: Theme.card;
+    edge: Theme.instrument ? Theme.text.with-alpha(0.08) : Theme.warn.with-alpha(0.18);
     VerticalLayout {
-        padding: 18px;
+        padding: 16px;
         spacing: 10px;
         alignment: start;
         HorizontalLayout {
             Heading { text: @tr("Waiting for you"); horizontal-stretch: 1; }
-            Chip { text: root.waiting.length; fg: #141000; fill: Theme.warn; height: 24px; }
+            Chip { text: root.waiting.length; fg: Theme.instrument ? Theme.text : #141000; fill: Theme.instrument ? Theme.text.with-alpha(0.13) : Theme.warn; height: 24px; }
         }
         // what the wallet refused when asked from this list
         if root.note != "": Text { text: root.note; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
         for w[i] in root.waiting: Rectangle {
-            background: Theme.bg;
-            border-radius: Theme.corner(12px);
+            background: Theme.text.with-alpha(0.045);
+            border-radius: Theme.corner(14px);
           // a layout around the two forms, so the row takes their height
           VerticalLayout {
             if !root.narrow: HorizontalLayout {
@@ -219,7 +220,7 @@ export component WaitCard inherits Card {
                     Text { text: w.what; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
                     if w.second != "": HorizontalLayout {
                         alignment: start;
-                        Btn { kind: text; size: S; text: w.second; horizontal-stretch: 0; clicked => { root.act(i, false); } }
+                        Btn { kind: text; link-arrow: false; size: S; text: w.second; horizontal-stretch: 0; clicked => { root.act(i, false); } }
                     }
                 }
                 VerticalLayout { alignment: center; Btn { kind: tonal; size: S; text: w.action; horizontal-stretch: 0; clicked => { root.act(i, true); } } }
@@ -448,18 +449,26 @@ export component RequisitesCard inherits Card {
             }
         }
         // Прибор: the connection the delivery depends on, in words, with its two actions named
-        if !root.public-only && Theme.instrument: HorizontalLayout {
-            spacing: 6px;
+        if !root.public-only && Theme.instrument: GridLayout {
+            spacing: root.narrow ? 8px : 6px;
             VerticalLayout {
+                row: 0;
+                col: 0;
+                colspan: root.narrow ? 2 : 1;
                 horizontal-stretch: 1;
+                min-width: 0px;
                 alignment: center;
                 Text { text: @tr("Connection"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
-                if !root.collapsed && (root.narrow || !Theme.instrument): requisites-lamps := Muted { text: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr; font-size: 13px; wrap: word-wrap; }
+                if !root.collapsed && (root.narrow || !Theme.instrument): requisites-lamps := Muted { text: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr; font-size: 13px; wrap: word-wrap; min-width: 0px; }
             }
             VerticalLayout {
+                row: root.narrow ? 1 : 0;
+                col: root.narrow ? 0 : 1;
+                horizontal-stretch: root.narrow ? 1 : 0;
                 alignment: center;
                 requisites-check := Btn {
                     size: S;
+                    wrap-label: true;
                     text: @tr("Check");
                     accessible-label: @tr("Check the connection");
                     enabled: ConnectionCheck.available;
@@ -467,9 +476,13 @@ export component RequisitesCard inherits Card {
                 }
             }
             VerticalLayout {
+                row: root.narrow ? 1 : 0;
+                col: root.narrow ? 1 : 2;
+                horizontal-stretch: root.narrow ? 1 : 0;
                 alignment: center;
                 requisites-network := Btn {
                     size: S;
+                    wrap-label: true;
                     text: @tr("Settings");
                     accessible-label: @tr("Network: Tor and Nostr");
                     clicked => { root.network-settings(); }
@@ -561,14 +574,14 @@ export component ContactsCard inherits Card {
         if root.contacts.length == 0: Muted { text: @tr("No contacts yet."); font-size: 14px; }
         for c[i] in root.contacts: Rectangle {
             height: 64px;
-            border-radius: Theme.corner(10px);
-            border-width: c.unread > 0 ? 1px : 0px;
-            border-color: Theme.accent.with-alpha(0.55);
-            background: c.unread > 0 ? Theme.accent.with-alpha(0.14) : row.has-hover ? Theme.soft : transparent;
+            border-radius: Theme.corner(14px);
+            border-width: 0px;
+            background: c.unread > 0 ? Theme.text.with-alpha(0.06) : row.has-hover ? Theme.text.with-alpha(0.045) : transparent;
             row := TouchArea { mouse-cursor: pointer; clicked => { root.chat(i); } double-clicked => { Marketplace.panel = 0; Marketplace.tab = 0; root.chat(i); } }
             HorizontalLayout {
                 spacing: 10px;
-                padding-left: c.unread > 0 ? 6px : 0px;
+                padding-left: c.unread > 0 ? 10px : 0px;
+                padding-right: c.unread > 0 ? 8px : 0px;
                 VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 42px; } }
                 VerticalLayout {
                     alignment: center;
@@ -585,7 +598,7 @@ export component ContactsCard inherits Card {
                         if c.unread > 0: CountBadge { count: c.unread; }
                     }
                 }
-                VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("Actions on the contact"); clicked => { root.menu(i); } } }
+                VerticalLayout { alignment: center; IconBtn { quiet: true; sign: Icons.more; says: @tr("Actions on the contact"); clicked => { root.menu(i); } } }
             }
         }
         if root.contacts.length > 0: HorizontalLayout { alignment: start; Btn { text: @tr("All contacts") + " · " + root.contacts.length; clicked => { root.open(14); } } }
@@ -1395,7 +1408,7 @@ export component ContactsSheet inherits Sheet {
                 if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
                 if root.asking != i: VerticalLayout {
                     alignment: center;
-                    IconBtn { sign: Icons.send; ink: Theme.accent; enabled: !root.working; says: @tr("Open conversation with {}", c.name); clicked => { root.chat(i); } }
+                    IconBtn { sign: Icons.send; ink: Theme.instrument ? Theme.text : Theme.accent; enabled: !root.working; says: @tr("Open conversation with {}", c.name); clicked => { root.chat(i); } }
                 }
                 if root.asking != i: VerticalLayout {
                     alignment: center;
@@ -2000,9 +2013,9 @@ export component IncomingRow inherits Rectangle {
     callback open();
     // 0.5.2B-ref: a row that waits for the owner is taller, with full-size buttons
     height: root.waits ? 48px : 44px;
-    border-radius: Theme.corner(10px);
-    background: Theme.bg;
-    border-width: root.waits ? 1px : 0px;
+    border-radius: Theme.instrument ? 12px : Theme.corner(10px);
+    background: Theme.instrument ? Theme.text.with-alpha(0.045) : Theme.bg;
+    border-width: Theme.instrument ? 0px : (root.waits ? 1px : 0px);
     border-color: Theme.warn.with-alpha(0.5);
     if root.step > 0: StepBar {
         x: 10px;
@@ -2027,8 +2040,8 @@ export component IncomingRow inherits Rectangle {
             Text { text: root.what; color: root.waits ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; wrap: no-wrap; }
         }
         if root.amount != "": Text { text: root.amount; color: Theme.text; font-size: 13px; font-weight: 700; vertical-alignment: center; }
-        if root.action != "": VerticalLayout { alignment: center; Btn { kind: primary; size: M; min-width: 110px; text: root.action; clicked => { root.act(true); } } }
-        if root.second != "": VerticalLayout { alignment: center; Btn { size: M; min-width: 110px; text: root.second; clicked => { root.act(false); } } }
+        if root.action != "": VerticalLayout { alignment: center; Btn { kind: Theme.instrument ? BtnKind.tonal : BtnKind.primary; size: Theme.instrument ? BtnSize.S : BtnSize.M; min-width: 96px; text: root.action; clicked => { root.act(true); } } }
+        if root.second != "": VerticalLayout { alignment: center; Btn { size: Theme.instrument ? BtnSize.S : BtnSize.M; min-width: 96px; text: root.second; clicked => { root.act(false); } } }
     }
 }
 
@@ -2040,7 +2053,7 @@ export component IncomingBox inherits Card {
     callback act(int, bool);
     callback all();
     private property <int> total: root.waiting.length + root.payments.length;
-    edge: root.waiting.length > 0 ? Theme.warn : Theme.line;
+    edge: Theme.instrument ? Theme.text.with-alpha(0.08) : (root.waiting.length > 0 ? Theme.warn : Theme.line);
     vertical-stretch: 0;
     VerticalLayout {
         padding: 14px;
@@ -2052,7 +2065,7 @@ export component IncomingBox inherits Card {
             min-height: 28px;
             SectionGlyph { sign: "M 5 16 L 6 13 L 6 10 A 6 6 0 0 1 18 10 L 18 13 L 20 17 L 4 17 Z M 10 20 Q 12 22 14 20 M 12 3 L 12 4"; }
             VerticalLayout { alignment: center; horizontal-stretch: 1; Heading { text: @tr("Notifications"); font-size: 16px; } }
-            if root.waiting.length > 0: VerticalLayout { alignment: center; Chip { text: root.waiting.length; fg: #141000; fill: Theme.warn; height: 22px; } }
+            if root.waiting.length > 0: VerticalLayout { alignment: center; Chip { text: root.waiting.length; fg: Theme.instrument ? Theme.text : #141000; fill: Theme.instrument ? Theme.text.with-alpha(0.13) : Theme.warn; height: 22px; } }
             if root.total > 3: incoming-all := Btn { size: S; kind: text; text: @tr("All ({})", root.total); clicked => { root.all(); } }
         }
         // room for three rows, whether or not they are there
@@ -2229,9 +2242,9 @@ export component OpsCard inherits Card {
                             spacing: 6px;
                             Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 650; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
                             if op.show: preview-slatepack := IconBtn { sign: Icons.copy; says: @tr("Show the Slatepack text"); clicked => { root.show(i); } }
-                            Text { text: op.amount; font-size: 14px; font-weight: 700; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; vertical-alignment: center; }
+                            Text { text: op.amount; font-size: 14px; font-weight: 700; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.state-ok : Theme.text; vertical-alignment: center; }
                         }
-                        Text { text: op.sub; color: op.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; accessible-role: text; accessible-label: op.sub; }
+                        Text { text: op.sub; color: op.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; min-width: 0px; accessible-role: text; accessible-label: op.sub; }
                     }
                 }
                 if op.cancel && !root.carded[i]: HorizontalLayout { padding-left: 38px; alignment: start; OpCancelLine { index: i; } }

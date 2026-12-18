@@ -385,10 +385,10 @@ export component WaitTile inherits Rectangle {
     in property <string> second;
     in property <WaitStep> at;
     callback act(bool);
-    border-radius: 14px;
-    background: Theme.card;
+    border-radius: 16px;
+    background: Theme.warn.mix(Theme.card, 0.06);
     border-width: 1px;
-    border-color: Theme.warn;
+    border-color: Theme.warn.with-alpha(0.32);
     min-height: tile.preferred-height;
     tile := VerticalLayout {
         padding: 16px;
@@ -453,8 +453,9 @@ export component FeedRow inherits Rectangle {
     accessible-label: root.line.who + " " + root.line.amount;
     accessible-action-default => { root.open(); }
     background: touch.has-hover ? Theme.card : transparent;
-    border-radius: 10px;
-    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    animate background { duration: 110ms; easing: ease-out; }
+    border-radius: 12px;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.text.with-alpha(0.065); }
     HorizontalLayout {
         padding-left: 6px;
         padding-right: 6px;

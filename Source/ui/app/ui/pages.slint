@@ -1015,6 +1015,7 @@ export component OpsPage inherits Rectangle {
         }
         // the filters, and when an incoming payment is called received
         VerticalLayout {
+            vertical-stretch: 0;
             spacing: 8px;
             HorizontalLayout {
                 spacing: 12px;
@@ -1041,10 +1042,10 @@ export component OpsPage inherits Rectangle {
         }
         Rectangle {
             vertical-stretch: 1;
-            border-radius: Theme.corner(16px);
+            border-radius: Theme.instrument ? 20px : Theme.corner(16px);
             border-width: 1px;
-            border-color: Theme.line;
-            background: Theme.card.with-alpha(0.6);
+            border-color: Theme.instrument ? Theme.text.with-alpha(0.075) : Theme.line;
+            background: Theme.instrument ? Theme.card : Theme.card.with-alpha(0.6);
             clip: true;
             VerticalLayout {
                 // the head of the table, on a window wide enough for one (O50)
@@ -1101,7 +1102,7 @@ export component OpsPage inherits Rectangle {
                                         }
                                         Text { text: op.retry-pending ? @tr("Sending…") : op.retry-note != "" ? op.retry-note : op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; min-width: 80px; preferred-width: 80px; vertical-alignment: center; }
                                         Text { text: op.block; color: Theme.muted; font-size: 12px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
-                                        Text { text: op.amount; font-size: 14px; font-weight: 700; width: 140px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; }
+                                        Text { text: op.amount; font-size: 14px; font-weight: 700; width: 140px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : Theme.text; }
                                         Rectangle { width: 86px; }
                                     }
                                 }
@@ -1130,7 +1131,7 @@ export component OpsPage inherits Rectangle {
                                         spacing: 8px;
                                         OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; }
                                         Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-                                        Text { text: op.amount; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : op.tone == 2 ? Theme.warn : Theme.text; }
+                                        Text { text: op.amount; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tor-failed ? Theme.warn : op.tone == 1 ? Theme.state-ok : Theme.text; }
                                     }
                                     Text { text: op.retry-pending ? @tr("Sending…") : op.retry-note != "" ? op.retry-note : op.sub; color: op.tor-failed || (!op.cancelled && op.tone == 2) ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; min-width: 0px; }
                                     if op.tor-failed || op.show: HorizontalLayout {

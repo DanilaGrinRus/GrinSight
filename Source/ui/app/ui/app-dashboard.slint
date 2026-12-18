@@ -1130,8 +1130,8 @@ export component Dashboard inherits Rectangle {
                 alignment: start;
                 if Device.phone && root.phone-tab == 0: BalanceSurface {
                     VerticalLayout {
-                        padding: 12px;
-                        spacing: 8px;
+                        padding: 16px;
+                        spacing: 10px;
                         PhoneBalance {
                             privacy => { root.privacy(); }
                             balance: root.balance; balance-note: root.balance-note; incoming: root.incoming;
@@ -1167,7 +1167,7 @@ export component Dashboard inherits Rectangle {
                         HorizontalLayout {
                             spacing: 8px;
                             Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; inset: 6px; horizontal-stretch: 1; clicked => { root.open(1); } }
-                            Btn { kind: tonal; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                            Btn { kind: Theme.instrument ? BtnKind.outline : BtnKind.tonal; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
                             // the exchange has its place in the row of ways under the payments
                         }
                     }

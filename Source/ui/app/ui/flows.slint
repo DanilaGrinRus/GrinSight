@@ -3,7 +3,7 @@ import { ScrollView } from "std-widgets.slint";
 // Screens and windows that do something: create and restore a wallet,
 // send, receive, sign, add a contact. Text from others reaches these only
 // after `fly-safe-display` (О1–О8); the signing window follows О10.
-import { Theme, Device, Files, Qr, Settings, Glaux, Find, InvoiceFor, Back, Words, Help } from "theme.slint";
+import { Theme, Tint, Device, Files, Qr, Settings, Glaux, Find, InvoiceFor, Back, Words, Help } from "theme.slint";
 import { RowSigns } from "setting-rows.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, BtnKind, BtnSize, Segmented, Segment, ToggleChip, FilterChips, FilterChip, ContactPeerHint } from "parts.slint";
@@ -55,7 +55,7 @@ export component Field inherits VerticalLayout {
     // OTPs and private keys use secret alone and never get a reveal button.
     in property <bool> password-field: false;
     in property <bool> secret: root.password-field;
-    in property <brush> input-fill: Theme.bg;
+    in property <brush> input-fill: Theme.instrument ? Theme.text.with-alpha(0.055) : Theme.bg;
     private property <bool> peek;
     private property <bool> revealed: root.password-field && root.peek && root.enabled && ti.has-focus && root.text != "";
     private property <length> eye-width: root.password-field ? 44px : 0px;
@@ -64,7 +64,7 @@ export component Field inherits VerticalLayout {
     in property <bool> plain: false;
     in property <bool> read-only: false;
     in property <bool> enabled: true;
-    in property <length> input-height: 46px;
+    in property <length> input-height: Device.phone && root.with-paste ? 52px : 46px;
     in property <length> input-font-size: 15px;
     in property <string> input-label: root.label != "" ? root.label : root.hint;
     in property <string> suffix;
@@ -86,11 +86,12 @@ export component Field inherits VerticalLayout {
     }
     Rectangle {
         height: root.input-height;
-        border-radius: Theme.corner(10px);
-        border-width: 1px;
+        border-radius: Theme.corner(12px);
+        border-width: ti.has-focus ? 1.5px : (Theme.instrument ? 0px : 1px);
         border-color: ti.has-focus ? Theme.accent : Theme.line;
         background: root.input-fill;
         clip: true;
+        animate border-color { duration: 140ms; easing: ease-out; }
         // A text longer than the field moves under it so that the cursor
         // stays in sight; without that the end of a long line is typed blind.
         view := Rectangle {
@@ -176,13 +177,17 @@ export component Field inherits VerticalLayout {
             conceal => { root.peek = false; }
         }
         paste := Btn {
+            kind: BtnKind.tonal;
             size: S;
-            enabled: root.enabled;
+            visual-height: 30px;
+            inset: 10px;
+            border-radius: 15px;
+            enabled: root.enabled && !root.read-only && root.with-paste;
             visible: root.with-paste;
-            x: parent.width - self.width - 6px - root.eye-width;
+            x: parent.width - self.width - 4px - root.eye-width;
             y: (parent.height - self.height) / 2;
             width: root.with-paste ? self.preferred-width : 0px;
-            height: self.min-height;
+            height: min(parent.height - 8px, self.min-height);
             text: @tr("Paste");
             // what was in the field goes, what was copied comes
             clicked => { ti.focus(); ti.select-all(); ti.paste(); }
@@ -217,8 +222,10 @@ export component QrView inherits Rectangle {
     in property <length> max-side: 372px;
     property <image> picture: Qr.picture(root.text);
     property <int> modules: root.picture.width;
-    property <int> zoom: max(1, floor(min(root.width, root.max-side) / 1px / max(1, root.modules)));
-    property <length> side: root.modules * root.zoom * 1px;
+    property <length> pad: 12px;
+    property <int> zoom: max(1, floor(max(1px, min(root.width, root.max-side) - root.pad * 2) / 1px / max(1, root.modules)));
+    property <length> code-side: root.modules * root.zoom * 1px;
+    property <length> side: root.code-side + root.pad * 2;
     // O61: what saving the picture answered
     property <string> saved: Files.export-kind == "qr" ? Files.export-note : "";
     private property <length> save-height: Device.phone ? 44px : 36px;
@@ -248,10 +255,14 @@ export component QrView inherits Rectangle {
         y: 0px;
         width: root.side;
         height: root.side;
+        border-radius: 18px;
         background: white;
+        clip: true;
         Image {
-            width: 100%;
-            height: 100%;
+            x: root.pad;
+            y: root.pad;
+            width: root.code-side;
+            height: root.code-side;
             source: root.picture;
             image-rendering: pixelated;
             accessible-role: image;
@@ -429,8 +440,8 @@ export component AddressLine inherits Rectangle {
     in property <bool> compact-controls: false;
     property <bool> as-qr: false;
     property <bool> copied: false;
-    background: root.compact-controls ? transparent : Theme.bg;
-    border-radius: Theme.corner(10px);
+    background: root.compact-controls ? transparent : (Theme.instrument ? Theme.text.with-alpha(0.045) : Theme.bg);
+    border-radius: Theme.corner(12px);
     function copy-value() {
         hidden.select-all();
         hidden.copy();
@@ -502,10 +513,12 @@ export component AddressLine inherits Rectangle {
             }
         }
         if !root.compact-controls && root.copyable && root.full != "": HorizontalLayout {
-            alignment: start;
+            alignment: root.with-qr ? LayoutAlignment.start : LayoutAlignment.stretch;
             spacing: 8px;
             Btn {
+                kind: root.with-qr ? BtnKind.outline : (Theme.instrument ? BtnKind.primary : BtnKind.tonal);
                 size: S;
+                horizontal-stretch: root.with-qr ? 0 : 1;
                 text: copied ? @tr("Address copied") : @tr("Copy the address");
                 leading-icon: copied ? Icons.tick : Icons.copy;
                 clicked => { root.copy-value(); }
@@ -523,10 +536,11 @@ export component AddressLine inherits Rectangle {
 }
 
 component SheetTool inherits IconBtn {
-    border-width: root.highlighted ? 1px : 0px;
-    border-color: Theme.line-strong;
-    ink: root.highlighted ? Theme.accent : Theme.muted;
-    background: root.highlighted ? Theme.soft : transparent;
+    visual-size: 32px;
+    border-radius: 16px;
+    border-width: 0px;
+    ink: root.highlighted ? Theme.accent : Theme.text.with-alpha(0.82);
+    background: root.highlighted ? Theme.text.with-alpha(0.16) : Theme.text.with-alpha(0.09);
 }
 
 // The title and close button stay above the scrolling form.
@@ -575,38 +589,99 @@ export component Sheet inherits Rectangle {
     changed back-go => {
         if Back.chosen == root.back-serial && root.can-close { if root.back-navigates { root.go-back(); } else { root.close(); } }
     }
-    private property <length> inset: root.width < 480px ? 14px : 18px;
+    private property <length> inset: root.width < 480px ? 16px : 20px;
     // A phone: the window comes up from the bottom edge, as wide as the screen.
     private property <bool> phone-sheet: Device.phone && !root.full-page;
-    private property <length> bottom-gap: root.phone-sheet && root.footer-label == "" ? 22px : 6px;
-    background: root.full-page ? Theme.bg : #000000a0;
-    TouchArea { }
+    private property <length> bottom-gap: root.phone-sheet && root.footer-label == "" ? 24px : 8px;
+    private property <bool> dragging: false;
+    private property <length> drag-target-y: 0px;
+    private property <length> drag-snap-y: 0px;
+    animate drag-snap-y { duration: 140ms; easing: ease-out; }
+    private property <length> drag-y: root.dragging ? root.drag-target-y : root.drag-snap-y;
+    private property <length> drag-start-abs-y: 0px;
+    changed can-close => {
+        if !root.can-close {
+            root.dragging = false;
+            root.drag-target-y = 0px;
+            root.drag-snap-y = 0px;
+        }
+    }
+    function dismiss-sheet() {
+        if root.can-close {
+            if root.back-navigates { root.go-back(); } else { root.close(); }
+        }
+    }
+    background: root.full-page ? Theme.bg : #000000a8;
+    sheet-backdrop := TouchArea {
+        clicked => {
+            if root.phone-sheet && root.can-close { root.dismiss-sheet(); }
+        }
+    }
     panel := Card {
         width: root.phone-sheet ? root.width : min(root.card-width, root.full-page ? root.width : root.width - 24px);
         height: root.full-page ? root.height : min(body-scroll.y + inner.preferred-height + footer.height + root.bottom-gap, root.height - (root.phone-sheet ? 44px : 24px));
         x: (root.width - self.width) / 2;
-        y: root.full-page ? 0px : root.phone-sheet ? root.height - self.height : (root.height - self.height) / 2;
-        border-bottom-left-radius: root.phone-sheet ? 0px : self.border-radius;
-        border-bottom-right-radius: root.phone-sheet ? 0px : self.border-radius;
+        y: root.full-page ? 0px : root.phone-sheet ? root.height - self.height + root.drag-y : (root.height - self.height) / 2;
+        border-top-left-radius: root.full-page ? 0px : root.phone-sheet ? 26px : Theme.corner(20px);
+        border-top-right-radius: root.full-page ? 0px : root.phone-sheet ? 26px : Theme.corner(20px);
+        border-bottom-left-radius: root.full-page || root.phone-sheet ? 0px : Theme.corner(20px);
+        border-bottom-right-radius: root.full-page || root.phone-sheet ? 0px : Theme.corner(20px);
         background: Theme.sheet;
-        edge: Theme.aurora ? #94a8c4 : Theme.line;
+        edge: Theme.aurora ? #94a8c4 : Theme.text.with-alpha(0.10);
         border-width: root.full-page ? 0px : 1px;
         clip: true;
-        Rectangle {
+        // Stop clicks inside the sheet from reaching sheet-backdrop.
+        TouchArea { }
+        // Clean unified iOS sheet surface (no unrounded diagonal glass band at the top corners).
+        if Theme.aurora: Rectangle {
             x: 1px;
             y: 1px;
             width: panel.width - 2px;
-            height: heading-row.y + heading-row.height + 4px;
-            background: Theme.glass;
-            if Theme.aurora: Rectangle {
-                y: 0px;
-                height: 1px;
-                background: @linear-gradient(90deg, #defcee99, #ffffff18 44%, #eee7ff88);
+            height: 1px;
+            background: @linear-gradient(90deg, #defcee99, #ffffff18 44%, #eee7ff88);
+        }
+        if Theme.instrument && !Theme.aurora && !root.full-page: Rectangle {
+            x: 28px;
+            y: 1px;
+            width: max(0px, panel.width - 56px);
+            height: 1px;
+            background: @linear-gradient(90deg, transparent, Theme.text.with-alpha(0.15) 50%, transparent);
+        }
+        // iOS swipe-down-to-dismiss gesture on the sheet grabber & header bar:
+        // tracks 1:1 in window space during drag, snaps back on cancel or short drag.
+        if root.phone-sheet: sheet-drag := TouchArea {
+            x: 0px;
+            y: 0px;
+            width: panel.width;
+            height: heading-row.y + heading-row.height + 6px;
+            moved => {
+                if root.dragging && self.pressed && root.can-close {
+                    root.drag-target-y = max(0px, (self.absolute-position.y + self.mouse-y) - root.drag-start-abs-y);
+                    root.drag-snap-y = root.drag-target-y;
+                }
+            }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left && root.can-close {
+                    root.dragging = true;
+                    root.drag-start-abs-y = self.absolute-position.y + self.mouse-y - root.drag-y;
+                    root.drag-target-y = root.drag-y;
+                    root.drag-snap-y = root.drag-y;
+                } else if event.kind == PointerEventKind.cancel {
+                    root.dragging = false;
+                    root.drag-target-y = 0px;
+                    root.drag-snap-y = 0px;
+                } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                    let should-dismiss = root.dragging && root.can-close && root.drag-target-y >= 72px;
+                    root.dragging = false;
+                    root.drag-target-y = 0px;
+                    root.drag-snap-y = 0px;
+                    if should-dismiss { root.dismiss-sheet(); }
+                }
             }
         }
         heading-row := HorizontalLayout {
             x: root.inset;
-            y: root.phone-sheet ? 14px : 9px;
+            y: root.phone-sheet ? 18px : 10px;
             width: panel.width - 2 * root.inset;
             height: max(title-text.preferred-height, Device.phone ? 44px : 40px);
             spacing: panel.width < 480px ? 4px : 10px;
@@ -643,7 +718,7 @@ export component Sheet inherits Rectangle {
                 clicked => { Help.title = root.help-title != "" ? root.help-title : root.title; Help.text = root.help-text; Help.open = true; }
             }
             dismiss := SheetTool {
-                border-width: root.close-icon || self.highlighted ? 1px : 0px;
+                border-width: self.highlighted ? 1px : 0px;
                 sign: Icons.close;
                 says: @tr("Close");
                 enabled: root.can-close;
@@ -653,17 +728,17 @@ export component Sheet inherits Rectangle {
         if root.phone-sheet: Rectangle {
             x: (panel.width - self.width) / 2;
             y: 8px;
-            width: 40px;
-            height: 4px;
-            border-radius: 2px;
-            background: Theme.line-strong;
+            width: 36px;
+            height: 5px;
+            border-radius: 2.5px;
+            background: Theme.text.with-alpha(0.28);
         }
         Rectangle {
             x: 1px;
-            y: heading-row.y + heading-row.height + 4px;
+            y: heading-row.y + heading-row.height + 6px;
             width: panel.width - 2px;
             height: 1px;
-            background: Theme.line;
+            background: Theme.text.with-alpha(0.08);
         }
         body-scroll := ScrollView {
             x: 1px;
@@ -836,43 +911,13 @@ export component WalletCheckBox inherits Rectangle {
     accessible-action-default => {
         if root.enabled { root.checked = !root.checked; root.toggled(root.checked); }
     }
-    if Theme.instrument: HorizontalLayout {
+    HorizontalLayout {
         padding-left: 8px;
-        padding-right: 8px;
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            padding-top: root.detail != "" ? 4px : 0px;
-            padding-bottom: root.detail != "" ? 4px : 0px;
-            Text { text: root.text; color: root.enabled ? Theme.text : Theme.muted; font-size: 14px; wrap: word-wrap; }
-            if root.detail != "": Text { text: root.detail; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-        }
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 34px;
-                height: 18px;
-                border-radius: Theme.corner(4px);
-                border-width: 1px;
-                border-color: root.checked ? Theme.accent : Theme.line-strong;
-                background: root.checked ? Theme.soft : transparent;
-                Rectangle {
-                    x: root.checked ? parent.width - self.width - 3px : 3px;
-                    y: 3px;
-                    width: 12px;
-                    height: 12px;
-                    border-radius: Theme.corner(2px);
-                    background: root.checked ? Theme.accent : Theme.muted;
-                    animate x { duration: 120ms; }
-                }
-            }
-        }
-    }
-    if !Theme.instrument: HorizontalLayout {
-        padding-left: 8px;
-        spacing: 9px;
-        VerticalLayout {
+        padding-right: Theme.instrument ? 8px : 0px;
+        padding-top: Theme.instrument && root.detail != "" ? 8px : 4px;
+        padding-bottom: Theme.instrument && root.detail != "" ? 8px : 4px;
+        spacing: Theme.instrument ? 12px : 9px;
+        if !Theme.instrument: VerticalLayout {
             alignment: center;
             Rectangle {
                 width: 19px;
@@ -884,7 +929,40 @@ export component WalletCheckBox inherits Rectangle {
                 if root.checked: Icon { x: 2px; y: 2px; sign: Icons.tick; size: 15px; tint: Theme.on-accent; }
             }
         }
-        Text { text: root.text; color: root.enabled ? Theme.text : Theme.muted; font-size: 14px; vertical-alignment: center; wrap: word-wrap; }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            spacing: 2px;
+            Text { text: root.text; color: root.enabled ? Theme.text : Theme.muted; font-size: 14px; wrap: word-wrap; min-width: 0px; }
+            if Theme.instrument && root.detail != "": Text { text: root.detail; color: Theme.muted; font-size: 12px; wrap: word-wrap; min-width: 0px; }
+        }
+        if Theme.instrument: VerticalLayout {
+            alignment: center;
+            // Native iOS capsule switch with sliding circular thumb.
+            Rectangle {
+                width: 46px;
+                height: 28px;
+                border-radius: 14px;
+                background: root.checked ? Theme.state-ok : Theme.text.with-alpha(0.18);
+                opacity: root.enabled ? 1.0 : 0.45;
+                animate background { duration: 160ms; easing: ease-out; }
+                Rectangle {
+                    x: root.checked ? parent.width - self.width - 2px : 2px;
+                    y: 2px;
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 12px;
+                    background: #ffffff;
+                    border-width: 1px;
+                    border-color: #0000001c;
+                    drop-shadow-offset-y: 1px;
+                    drop-shadow-blur: 3px;
+                    drop-shadow-color: #00000044;
+                    animate x { duration: 160ms; easing: ease-out; }
+                }
+            }
+        }
     }
     check-focus := FocusScope {
         enabled: root.enabled;
@@ -1321,10 +1399,9 @@ export component RestorePage inherits Rectangle {
                 }
             }
             if root.own-keys: HorizontalLayout {
-                alignment: start;
                 spacing: 8px;
-                if root.entered.length >= root.count: Btn { size: S; enabled: !root.busy; text: @tr("Erase the last word"); clicked => { root.words = Words.fewer(root.words); } }
-                Btn { size: S; enabled: !root.busy; text: @tr("Type or paste with the phone's keyboard"); clicked => { root.typing = ""; root.own-keys = false; } }
+                if root.entered.length >= root.count: Btn { size: S; wrap-label: true; min-width: 0px; horizontal-stretch: 1; enabled: !root.busy; text: @tr("Erase the last word"); clicked => { root.words = Words.fewer(root.words); } }
+                Btn { size: S; wrap-label: true; min-width: 0px; horizontal-stretch: 1; enabled: !root.busy; text: @tr("Type or paste with the phone's keyboard"); clicked => { root.typing = ""; root.own-keys = false; } }
             }
             r1 := Field { label: @tr("New password"); hint: Device.phone ? @tr("Password for this phone") : @tr("Password for this computer"); password-field: true; text <=> root.pw1; accepted => { r2.focus-it(); } }
             r2 := Field { label: @tr("Once more"); hint: @tr("Repeat the password"); password-field: true; text <=> root.pw2; }
@@ -1608,6 +1685,9 @@ export component SendSheet inherits Sheet {
         route-contact := Segment {
             row: 0;
             col: 0;
+            inset: root.width < 360px ? 4px : 6px;
+            label-size: 13px;
+            min-width: self.preferred-width;
             text: @tr("Contact");
             selected: (root.contact-chosen && !root.by-hand) || root.listing;
             enabled: !root.by-hand && !root.busy;
@@ -1616,6 +1696,10 @@ export component SendSheet inherits Sheet {
         if !root.by-hand && root.tor-address: route-address := Segment {
             row: 0;
             col: 1;
+            inset: root.width < 360px ? 4px : 6px;
+            label-size: 13px;
+            min-width: 0px;
+            wrap-label: true;
             text: @tr("grin1 over Tor");
             selected: root.to == -2 && !root.listing;
             enabled: !root.busy;
@@ -1624,6 +1708,9 @@ export component SendSheet inherits Sheet {
         route-hand := Segment {
             row: 0;
             col: 2;
+            inset: root.width < 360px ? 4px : 6px;
+            label-size: 13px;
+            min-width: self.preferred-width;
             text: @tr("By hand");
             selected: root.to == -1 && !root.listing;
             enabled: !root.busy;
@@ -1718,6 +1805,8 @@ export component SendSheet inherits Sheet {
             if !root.by-hand && root.tor-address: Segment {
                 row: 0;
                 col: 0;
+                min-width: 0px;
+                wrap-label: true;
                 text: @tr("To a grin1 address — the wallet sends it itself, over Tor");
                 selected: root.to == -2;
                 enabled: !root.busy;
@@ -1726,6 +1815,8 @@ export component SendSheet inherits Sheet {
             Segment {
                 row: 1;
                 col: 0;
+                min-width: 0px;
+                wrap-label: true;
                 text: @tr("By hand — I pass the Slatepack text on myself");
                 selected: root.to == -1;
                 enabled: !root.busy;
@@ -1733,16 +1824,16 @@ export component SendSheet inherits Sheet {
             }
         }
     }
-    if root.on1 && (root.to == -2) && !root.listing: Field {
+    if root.on1 && (root.to == -2) && !root.listing: send-address-field := Field {
         label: @tr("Recipient's address");
         // Прибор: the explanation behind the «?» of the field
         help: Theme.instrument ? @tr("The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies.") : "";
-        hint: @tr("grin1… — the wallet there must be open"); plain: true; read-only: root.busy; text <=> root.address;
+        hint: @tr("grin1… — the wallet there must be open"); plain: true; with-paste: !root.busy; read-only: root.busy; text <=> root.address;
     }
-    if root.on1 && (root.to == -1) && !root.listing: Field {
+    if root.on1 && (root.to == -1) && !root.listing: send-address-opt-field := Field {
         label: @tr("Recipient's address (optional)");
         help: Theme.instrument ? @tr("You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there.") : "";
-        hint: @tr("grin1… — for a payment proof"); plain: true; read-only: root.busy; text <=> root.address;
+        hint: @tr("grin1… — for a payment proof"); plain: true; with-paste: !root.busy; read-only: root.busy; text <=> root.address;
     }
     if root.on1 && (!Theme.instrument && root.to == -2): Muted { text: @tr("The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."); }
     // 0.5.3: to an exchange account on Gate: the MEMO is the decimals of the amount
@@ -1829,7 +1920,7 @@ export component SendSheet inherits Sheet {
     }
     if root.on2 && (!root.retrying): HorizontalLayout {
         spacing: 6px;
-        alignment: Theme.flow ? LayoutAlignment.stretch : LayoutAlignment.start;
+        alignment: Theme.flow || Device.phone ? LayoutAlignment.stretch : LayoutAlignment.start;
         // 0.5.3B «Лента»: what is available, on the line of the shares
         if Theme.flow && !root.tight-shares: Muted { text: @tr("Available ") + root.spendable + " GRIN"; font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
         send-share-field := Field {
@@ -1867,8 +1958,9 @@ export component SendSheet inherits Sheet {
         }
         send-all-funds := Btn {
             size: S;
-            inset: root.tight-shares ? 4px : 10px;
+            inset: root.tight-shares ? 6px : 10px;
             min-width: 0px;
+            horizontal-stretch: Device.phone ? 1 : 0;
             wrap-label: true;
             leading-icon: Device.phone || root.tight-shares ? "" : Icons.outgoing-payment;
             text: @tr("Send all");
@@ -2450,9 +2542,6 @@ export component SlateSheet inherits Sheet {
 component ReceiveMethod inherits Segment {
     min-width: 0px;
     wrap-label: true;
-    background: root.selected ? Theme.card : root.hovered ? Theme.soft : transparent;
-    border-color: root.focused ? Theme.accent : root.selected ? Theme.line : transparent;
-    foreground: root.selected ? Theme.accent : Theme.muted;
 }
 
 export component ReceiveSheet inherits Sheet {
@@ -2485,10 +2574,9 @@ export component ReceiveSheet inherits Sheet {
         ReceiveMethod { row: 0; col: 2; text: Theme.flow ? @tr("Payment text") : @tr("Paste a text"); leading-icon: root.wide ? Icons.file-text : ""; enabled: !root.busy; selected: root.tab == 1; clicked => { root.tab = 1; } }
     }
     if root.tab == 0: Rectangle {
-        border-radius: Theme.corner(14px);
-        background: Theme.bg;
-        border-color: Theme.line;
-        border-width: 1px;
+        border-radius: Theme.corner(16px);
+        background: Theme.text.with-alpha(0.045);
+        border-width: 0px;
         GridLayout {
             padding: 14px;
             spacing: 12px;

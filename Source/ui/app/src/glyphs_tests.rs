@@ -7,7 +7,7 @@ use slint::{ComponentHandle, PhysicalSize, SharedString};
 
 slint::slint! {
     #[edition = "1.19"]
-    import "../fonts/Onest-Regular.ttf";
+    import "../fonts/InterGrinSight-Regular.ttf";
     import "../fonts/Inter-Regular.otf";
     import "../fonts/WalletCJK.otf";
     import "../fonts/DejaVuSansMono.ttf";
@@ -46,7 +46,7 @@ fn signs_typed_with_alt_are_kept_and_drawn() -> Result<(), Box<dyn std::error::E
     let probe = GlyphProbe::new()?;
     window.set_size(PhysicalSize::new(400, 120));
     probe.show()?;
-    assert_eq!(probe.get_app_family().as_str(), "Onest GrinSight");
+    assert_eq!(probe.get_app_family().as_str(), "Inter GrinSight");
     probe.set_family(probe.get_app_family());
     let width_of = |text: &str| {
         probe.set_shown(text.into());

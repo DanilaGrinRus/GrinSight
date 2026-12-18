@@ -1089,3 +1089,101 @@ fn payment_notices_are_painted_in_both_layouts() -> Result<(), Box<dyn std::erro
     app.hide()?;
     Ok(())
 }
+
+
+#[test]
+fn ios_sheet_backdrop_swipe_and_paste_mechanics() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::ios_sheet_backdrop_swipe_and_paste_mechanics")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.global::<crate::ui::Device>().set_phone(true);
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    window.set_size(PhysicalSize::new(390, 844));
+    app.set_page(1);
+    app.set_live(true);
+    app.set_tor_on(true);
+    app.set_tor_address(true);
+    app.show()?;
+
+    // 1. Tap inside phone sheet panel is absorbed; tap dimmed backdrop dismisses sheet.
+    app.set_sheet(4);
+    slint::platform::update_timers_and_animations();
+    let title = i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, "Receive")
+        .find(|el| el.accessible_role() == Some(AccessibleRole::Text) && el.absolute_position().x < 60.0)
+        .ok_or("Receive sheet title not found")?;
+    let inside_pt = LogicalPosition::new(title.absolute_position().x + 24.0, title.absolute_position().y + 6.0);
+    window.dispatch_event(WindowEvent::PointerPressed { position: inside_pt, button: slint::platform::PointerEventButton::Left });
+    window.dispatch_event(WindowEvent::PointerReleased { position: inside_pt, button: slint::platform::PointerEventButton::Left });
+    slint::platform::update_timers_and_animations();
+    assert_eq!(app.get_sheet(), 4, "tapping inside sheet panel must not dismiss");
+
+    let backdrop_pt = LogicalPosition::new(24.0, 24.0);
+    window.dispatch_event(WindowEvent::PointerPressed { position: backdrop_pt, button: slint::platform::PointerEventButton::Left });
+    window.dispatch_event(WindowEvent::PointerReleased { position: backdrop_pt, button: slint::platform::PointerEventButton::Left });
+    slint::platform::update_timers_and_animations();
+    assert_eq!(app.get_sheet(), 0, "tapping dimmed backdrop should dismiss phone sheet");
+
+    // 2. Short swipe (< 72px) snaps back; OS pointer cancel (PointerExited/cancel) never dismisses;
+    //    full downward swipe (>= 72px) + release dismisses cleanly.
+    app.set_sheet(4);
+    slint::platform::update_timers_and_animations();
+    let title = i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, "Receive")
+        .find(|el| el.accessible_role() == Some(AccessibleRole::Text) && el.absolute_position().x < 60.0)
+        .ok_or("Receive sheet title not found")?;
+    let start = LogicalPosition::new(title.absolute_position().x + 24.0, title.absolute_position().y + 6.0);
+    window.dispatch_event(WindowEvent::PointerPressed { position: start, button: slint::platform::PointerEventButton::Left });
+    window.dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(start.x, start.y + 20.0) });
+    window.dispatch_event(WindowEvent::PointerReleased { position: LogicalPosition::new(start.x, start.y + 20.0), button: slint::platform::PointerEventButton::Left });
+    slint::platform::update_timers_and_animations();
+    assert_eq!(app.get_sheet(), 4, "short 20px drag must snap back and keep sheet open");
+
+    window.dispatch_event(WindowEvent::PointerPressed { position: start, button: slint::platform::PointerEventButton::Left });
+    window.dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(start.x, start.y + 40.0) });
+    window.dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(start.x, start.y + 96.0) });
+    window.dispatch_event(WindowEvent::PointerReleased { position: LogicalPosition::new(start.x, start.y + 96.0), button: slint::platform::PointerEventButton::Left });
+    slint::platform::update_timers_and_animations();
+    assert_eq!(app.get_sheet(), 0, "downward swipe >= 72px should dismiss phone sheet");
+
+    // 3. Desktop centered modal must NOT dismiss on stray backdrop click.
+    app.global::<crate::ui::Device>().set_phone(false);
+    window.set_size(PhysicalSize::new(1280, 800));
+    app.set_sheet(4);
+    slint::platform::update_timers_and_animations();
+    window.dispatch_event(WindowEvent::PointerPressed { position: backdrop_pt, button: slint::platform::PointerEventButton::Left });
+    window.dispatch_event(WindowEvent::PointerReleased { position: backdrop_pt, button: slint::platform::PointerEventButton::Left });
+    slint::platform::update_timers_and_animations();
+    assert_eq!(app.get_sheet(), 4, "desktop backdrop click must not discard modal");
+    app.set_sheet(0);
+
+    // 4. SendSheet recipient address field exposes inline Paste (>=44px on phone), disabled when busy.
+    app.global::<crate::ui::Device>().set_phone(true);
+    window.set_size(PhysicalSize::new(390, 844));
+    app.set_sheet(1);
+    app.set_send_to(-2);
+    app.set_sheet_busy(false);
+    slint::platform::update_timers_and_animations();
+    let paste = button(&app, "Paste")?;
+    let (at, size) = (paste.absolute_position(), paste.size());
+    assert_eq!(paste.accessible_enabled(), Some(true), "paste must be enabled when idle");
+    assert!(size.width >= 44.0 && size.height >= 44.0, "paste target too small on phone: {size:?}");
+    assert!(at.x >= 0.0 && at.x + size.width <= 390.0, "paste button overflows 390px phone: {at:?} {size:?}");
+
+    // When sheet_busy == true (can-close == false): Paste is disabled, backdrop tap & swipe do NOT dismiss!
+    app.set_sheet_busy(true);
+    slint::platform::update_timers_and_animations();
+    if let Ok(paste_busy) = button(&app, "Paste") {
+        assert_eq!(paste_busy.accessible_enabled(), Some(false), "paste must be disabled when sheet_busy");
+    }
+    window.dispatch_event(WindowEvent::PointerPressed { position: backdrop_pt, button: slint::platform::PointerEventButton::Left });
+    window.dispatch_event(WindowEvent::PointerReleased { position: backdrop_pt, button: slint::platform::PointerEventButton::Left });
+    slint::platform::update_timers_and_animations();
+    assert_eq!(app.get_sheet(), 1, "backdrop tap must NOT dismiss sheet when can-close is false");
+    app.set_sheet_busy(false);
+
+    app.hide()?;
+    Ok(())
+}
