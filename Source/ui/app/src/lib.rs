@@ -1446,6 +1446,7 @@ const DEFAULT_RELAY: &str = "wss://relay.floonet.dev";
 
 /// The file the Windows installer puts next to the program. With it the
 /// wallet's data are not kept in the program's folder.
+#[cfg(windows)]
 const INSTALLED_MARK: &str = "installed.txt";
 
 #[cfg(windows)]
@@ -1454,7 +1455,7 @@ fn stop_previous_helpers(base: &Path) {
     const CREATE_NO_WINDOW: u32 = 0x08000000;
     let script = base.join("stop-own.ps1");
     let Some(system) = std::env::var_os("SystemRoot").map(PathBuf::from).filter(|dir| dir.is_absolute()) else { return };
-    if script.is_file() {
+    if update_install::plain_file(&script).is_ok() {
         let _ = std::process::Command::new(system.join("System32/WindowsPowerShell/v1.0/powershell.exe"))
             .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
             .arg(script)
@@ -1502,7 +1503,10 @@ fn portable(args: &mut Args) {
         p.is_file().then_some(p)
     };
     let Some(host) = program("grinsight-host") else { return };
-    let installed_windows = cfg!(windows) && base.join(INSTALLED_MARK).is_file();
+    #[cfg(windows)]
+    let installed_windows = update_install::plain_file(&base.join(INSTALLED_MARK)).is_ok();
+    #[cfg(not(windows))]
+    let installed_windows = false;
     #[cfg(windows)]
     if installed_windows {
         stop_previous_helpers(&base);

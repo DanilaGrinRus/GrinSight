@@ -159,7 +159,7 @@ fn open_browser(url: &str) -> bool {
 
 #[cfg(not(any(windows, target_os = "android")))]
 fn open_browser(url: &str) -> bool {
-    let program = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "xdg-open" };
+    let program = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "/usr/bin/xdg-open" };
     Command::new(program).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .status().is_ok_and(|status| status.success())
 }

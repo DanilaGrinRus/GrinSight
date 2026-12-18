@@ -46,7 +46,6 @@ pub use access::storage_has_shared_grants;
 pub use dpapi::Dpapi;
 
 const KEY_FILE: &str = "guard.key";
-const KEY_TMP: &str = "guard.key.tmp";
 const MAGIC: &[u8; 8] = b"FLYGKW01";
 /// A wrapped 32-byte key is a few hundred bytes; anything larger is not ours.
 const MAX_BLOB_LEN: usize = 4096;
@@ -125,11 +124,35 @@ fn value_path(dir: &Path, key: &[u8; KEY_LEN]) -> PathBuf {
 }
 
 fn read_key_file(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    let file = match File::open(path) {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => {}
+        Ok(_) => return Err(invalid("key file is not a regular file")),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    let file = match options.open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
     };
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(invalid("key file is not a regular file"));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Err(invalid("key file is not a regular file"));
+        }
+    }
     let limit = MAGIC
         .len()
         .saturating_add(4)
@@ -157,18 +180,32 @@ fn write_key_file(dir: &Path, blob: &[u8]) -> io::Result<()> {
         return Err(invalid("wrapped key size"));
     }
     let len = u32::try_from(blob.len()).map_err(|_| invalid("wrapped key size"))?;
-    let tmp = dir.join(KEY_TMP);
-    let mut f = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&tmp)?;
-    f.write_all(MAGIC)?;
-    f.write_all(&len.to_le_bytes())?;
-    f.write_all(blob)?;
-    f.sync_all()?;
+    let mut salt = [0u8; 8];
+    getrandom::getrandom(&mut salt).map_err(|_| io::Error::other("no randomness"))?;
+    let tmp = dir.join(format!("guard.key.{:016x}.tmp", u64::from_le_bytes(salt)));
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut f = options.open(&tmp)?;
+    let write_res = (|| -> io::Result<()> {
+        f.write_all(MAGIC)?;
+        f.write_all(&len.to_le_bytes())?;
+        f.write_all(blob)?;
+        f.sync_all()
+    })();
     drop(f);
-    fs::rename(&tmp, dir.join(KEY_FILE))?;
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = fs::rename(&tmp, dir.join(KEY_FILE)) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
     // make the rename itself durable where the platform lets a directory be
     // opened; where it does not, the next start simply finds no key
     if let Ok(d) = File::open(dir) {
