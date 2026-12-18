@@ -478,6 +478,15 @@ fn a_source_that_later_names_the_tip_takes_its_own_claim_back() -> TestResult {
         world.blocks.push(block(height, 7, T0 + world.at));
         world.look()?;
         assert!(!world.history.holds(&orphan));
+        // The unsuccessful round doubled the interval. Mining the rival
+        // consumed one minute, but did not settle the outstanding claim.
+        let remaining = (ASK_GAP * 2).min(ASK_GAP_MAX).as_secs().saturating_sub(60);
+        if remaining > 0 {
+            world.pass(remaining - 1)?;
+            assert!(accept.tend(&world.facts()?).is_none());
+            assert_eq!(accept.selected(), None);
+            world.pass(1)?;
+        }
         let ask = accept.tend(&world.facts()?).checked()?;
         let mut news = world.news(&ask, CONFIRMED, true)?;
         news.confirms = vec![who.to_string()];
