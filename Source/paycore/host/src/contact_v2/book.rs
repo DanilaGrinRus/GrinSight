@@ -216,7 +216,11 @@ impl Book {
         let (nostr, glaux) = match evidence {
             Evidence::Public if c.i2p.is_none() => (false, false),
             Evidence::MutualQr => (true, true),
-            Evidence::Nostr(event) if event.sender() == card && event.recipient() == self.owner => {
+            Evidence::Nostr(event)
+                if event.authenticated()
+                    && event.sender() == card
+                    && event.recipient() == self.owner =>
+            {
                 (true, false)
             }
             _ => return Err("unproven channel"),

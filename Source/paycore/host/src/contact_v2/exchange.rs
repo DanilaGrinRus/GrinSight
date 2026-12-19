@@ -10,6 +10,7 @@ const GLAUX: &[u8] = b"GrinSight/glaux/v2";
 /// A verified introduction, including a correlation ID and both endpoints.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Introduction {
+    authenticated: bool,
     kind: u8,
     id: [u8; 16],
     recipient: Key,
@@ -36,6 +37,7 @@ impl Introduction {
             return Err("wrong request owner");
         }
         Ok(Self {
+            authenticated: false,
             kind: REQUEST,
             id,
             recipient,
@@ -50,6 +52,7 @@ impl Introduction {
         let mut id = [0; 16];
         getrandom::getrandom(&mut id).map_err(|_| "request entropy")?;
         Ok(Self {
+            authenticated: false,
             kind: REQUEST,
             id,
             recipient: recipient.id(),
@@ -63,6 +66,7 @@ impl Introduction {
             return Err("wrong introduction recipient");
         }
         Ok(Self {
+            authenticated: false,
             kind: ACCEPT,
             id: self.id,
             recipient: self.sender.id(),
@@ -90,33 +94,45 @@ impl Introduction {
         verified_nostr: Key,
         pending: Option<&Self>,
     ) -> Result<Self> {
+        let mut event = Self::envelope(raw, owner.network, verified_nostr)?;
+        if event.recipient != owner.id() {
+            return Err("wrong introduction address");
+        }
+        match (event.kind, pending) {
+            (REQUEST, None) => {}
+            (ACCEPT, Some(req))
+                if req.kind == REQUEST
+                    && req.id == event.id
+                    && req.recipient == event.sender.id()
+                    && req.sender.id() == event.recipient
+                    && req.sender.network == owner.network => {}
+            _ => return Err("unmatched introduction"),
+        }
+        event.authenticated = true;
+        Ok(event)
+    }
+    pub(super) fn authenticated(&self) -> bool {
+        self.authenticated
+    }
+    pub(crate) fn envelope(raw: &[u8], network: Network, verified_nostr: Key) -> Result<Self> {
         let mut r = Reader(raw);
-        r.header(b"GSQ\x02", owner.network)?;
+        r.header(b"GSQ\x02", network)?;
         let kind = r.byte()?;
         let id = r.fixed()?;
         let source = r.fixed()?;
         let recipient = r.fixed()?;
-        if recipient != owner.id() || source == recipient {
+        if !matches!(kind, REQUEST | ACCEPT) || source == recipient {
             return Err("wrong introduction address");
         }
         let len = usize::from(u16::from_be_bytes(r.fixed()?));
         let card = r.take(len)?;
         r.finish()?;
-        let sender = Card::decode(card, owner.network)?;
+        let sender = Card::decode(card, network)?;
         if sender.id() != source || verified_nostr != sender.channels.nostr {
             return Err("wrong introduction signer");
         }
-        match (kind, pending) {
-            (REQUEST, None) => {}
-            (ACCEPT, Some(req))
-                if req.kind == REQUEST
-                    && req.id == id
-                    && req.recipient == source
-                    && req.sender.id() == recipient
-                    && req.sender.network == owner.network => {}
-            _ => return Err("unmatched introduction"),
-        }
         Ok(Self {
+            authenticated: false,
             kind,
             id,
             recipient,
