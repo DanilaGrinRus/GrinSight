@@ -93,7 +93,7 @@ pub(super) fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catch
     }
     // O67: a starting point far below the chain - a new one is offered, once it has not been made in this opening
     if let Some(gap) = crate::sync::point_gap(&view.sync)
-        .filter(|gap| *gap > crate::sync::POINT_OLD && f.point_made.is_none() && view.sync.checkpoint.permits_own_point()) {
+        .filter(|gap| *gap > crate::sync::POINT_OLD && !f.point_made && view.sync.checkpoint.permits_own_point()) {
         waits.push(Wait::Point(gap));
     }
     f.direct_ops = view.sends.iter().filter(|row| row.direct).map(|row| row.op.clone()).collect();

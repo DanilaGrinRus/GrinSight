@@ -1399,24 +1399,8 @@ pub(crate) fn point_gap(f: &Facts) -> Option<u64> {
     checked.checked_sub(start)
 }
 
-/// O67: below this many blocks a new starting point saves little.
-pub(crate) const POINT_LITTLE: u64 = 20_000;
 /// O67: above this many blocks a new starting point is offered.
 pub(crate) const POINT_OLD: u64 = 30_000;
-
-/// O67: what is said next to the button that makes a starting point,
-/// by how far the present one lies below the checked chain.
-pub(crate) fn point_hint(gap: Option<u64>) -> String {
-    let Some(gap) = gap else { return String::new() };
-    let blocks = spaced(gap);
-    if gap < POINT_LITTLE {
-        crate::fill(tr("The present point is {} blocks below the checked chain: a new one would save almost nothing now. It pays off past 20 000 blocks.", "Нынешняя точка на {} блоков ниже проверенной цепи: новая сейчас почти ничего не даст. Она окупается после 20 000 блоков."), &[&blocks])
-    } else if gap > POINT_OLD {
-        crate::fill(tr("The present point is {} blocks below the checked chain: a new one will make the next opening noticeably faster.", "Нынешняя точка на {} блоков ниже проверенной цепи: с новой следующий вход будет заметно быстрее."), &[&blocks])
-    } else {
-        crate::fill(tr("The present point is {} blocks below the checked chain: a new one would save some time at the next opening.", "Нынешняя точка на {} блоков ниже проверенной цепи: новая немного ускорит следующий вход."), &[&blocks])
-    }
-}
 
 /// How the chain process says that another one has its files (`fly-chain`, `node.rs`).
 const CHAIN_HELD: &str = "another chain process has the header file open";

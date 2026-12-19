@@ -992,11 +992,9 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         fill_sample(&app);
         fill_sample_sheets(&app);
         window.set_size(PhysicalSize::new(WIDTH.saturating_mul(scale()), height().saturating_mul(scale())));
-        // what stands under "Details", with a point just made (O38)
+        // Sync details
         app.set_page(1);
         app.set_sheet(15);
-        app.set_point_good(true);
-        app.set_point_note(fill(tr("Your own starting point is made: block {}. The wallet starts from it at the next unlock.", "Своя стартовая точка сделана: блок {}. Кошелёк начнёт с неё со следующего входа."), &["4 115 760"]).into());
         std::thread::sleep(std::time::Duration::from_millis(50));
         slint::platform::update_timers_and_animations();
         draw(&window, &dir.join("main-details.bmp"))?;
@@ -1016,7 +1014,6 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         draw(&window, &dir.join("wallet-guide.bmp"))?;
         wallet_guide.set_open(false);
         app.set_sheet(0);
-        app.set_point_note(SharedString::new());
         // with Tor switched off by the owner (O42): the main screen and the options
         let off = sync::Facts { tor_off: true, transport: sync::Part::default(), onion: sync::Part::default(), ..sample_facts() };
         show_sync(&app, &off, &sample_journal());

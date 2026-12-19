@@ -323,11 +323,6 @@ fn the_starting_point_is_weighed_by_its_distance() {
     assert_eq!(point_gap(&says("asking public nodes about the tip")), None);
     let down = Facts { chain: Part { phase: "down".into(), ..says("headers verified to 9 from a release starting point (5)").chain }, ..says("") };
     assert_eq!(point_gap(&down), None);
-    assert_eq!(point_hint(None), "");
-    assert!(point_hint(Some(19_999)).contains("almost nothing") && point_hint(Some(19_999)).contains("19 999"));
-    assert!(point_hint(Some(20_000)).contains("some time"));
-    assert!(point_hint(Some(30_000)).contains("some time"));
-    assert!(point_hint(Some(30_001)).contains("noticeably faster"));
 }
 
 /// O66: a chain process that cannot start because another one holds

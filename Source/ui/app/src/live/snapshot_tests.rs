@@ -132,8 +132,7 @@ fn the_text_is_offered_again_only_where_there_is_one() -> Result<(), Box<dyn std
 
 /// O67: a starting point more than 30 000 blocks below the checked
 /// chain is offered anew under "Waiting for you" - and no longer once
-/// one was made in this opening; a nearer one is only spoken of next to
-/// the button. Nothing is made without the owner.
+/// one was made in this opening. Nothing is made without the owner.
 #[test]
 fn an_old_starting_point_is_offered_anew() -> Result<(), Box<dyn std::error::Error>> {
     use slint::Model;
@@ -147,20 +146,18 @@ fn an_old_starting_point_is_offered_anew() -> Result<(), Box<dyn std::error::Err
     let offered = |app: &App| app.get_waiting().iter().filter(|w| w.who == "Starting point").map(|w| (w.what.to_string(), w.action.to_string())).collect::<Vec<_>>();
     apply(&app, View { sync: says("headers verified to 4150000 from a release starting point (4115520)"), ..View::default() });
     assert_eq!(offered(&app), [("is 34 480 blocks below the checked chain — with a new one the wallet opens faster next time".to_string(), "Make a new point".to_string())]);
-    assert!(app.get_point_hint().contains("noticeably faster"));
     assert_eq!(with(|f| f.waits.iter().filter(|w| matches!(w, Wait::Point(34_480))).count()), 1);
-    // nearer than that: spoken of, not offered
+    // Exactly 30,000 blocks behind must not trigger the offer.
+    apply(&app, View { sync: says("headers verified to 4145520 from a release starting point (4115520)"), ..View::default() });
+    assert!(offered(&app).is_empty());
     apply(&app, View { sync: says("headers verified to 4140000 from a release starting point (4115520)"), ..View::default() });
-    assert!(offered(&app).is_empty() && app.get_point_hint().contains("some time"));
+    assert!(offered(&app).is_empty());
     apply(&app, View { sync: says("headers verified to 4120000 from a release starting point (4115520)"), ..View::default() });
-    assert!(offered(&app).is_empty() && app.get_point_hint().contains("almost nothing"));
+    assert!(offered(&app).is_empty());
     // made in this opening: not offered again, though the chain process still counts from the old one
-    with(|f| f.point_made = Some("4 147 200".into()));
+    with(|f| f.point_made = true);
     apply(&app, View { sync: says("headers verified to 4150000 from a release starting point (4115520)"), ..View::default() });
     assert!(offered(&app).is_empty());
-    app.set_point_good(true);
-    say_again(&app);
-    assert_eq!(app.get_point_note(), "Your own starting point is made: block 4 147 200. The wallet starts from it at the next unlock.");
     Ok(())
 }
 
@@ -391,13 +388,13 @@ fn wallet_switch_forgets_notices_and_pending_publication() -> Result<(), Box<dyn
     app.set_op_detail(0);
     with(|f| {
         f.switch_to = Some((0, OpenMode::Restore));
-        f.point_made = Some("123".into());
+        f.point_made = true;
         f.auto_pending = true;
         f.replies.insert("s".into(), "old reply".into());
         f.issued = Some("invoice".into());
     });
     assert!(matches!(begin_lock(Some(&app)), Some((0, OpenMode::Restore))));
-    assert!(with(|f| f.point_made.is_none() && !f.auto_pending && f.replies.is_empty()));
+    assert!(with(|f| !f.point_made && !f.auto_pending && f.replies.is_empty()));
     assert!(!update_has_pending_signing());
     // Even without a receipt, the next attempt is a plain lock.
     assert!(begin_lock(Some(&app)).is_none());

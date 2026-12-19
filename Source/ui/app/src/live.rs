@@ -861,8 +861,8 @@ struct Flow {
     requests: std::collections::BTreeSet<String>,
     /// K200: the incoming payment whose reply is shown, when its sender's text can be shown too.
     request_of: Option<String>,
-    /// O67: the block of the starting point made in this opening, if one was.
-    point_made: Option<String>,
+    /// Suppress a second offer once the user has made a point in this session.
+    point_made: bool,
     /// K198: the payments the owner agreed to send directly, by the wallet's last history.
     direct_ops: std::collections::BTreeSet<String>,
     /// The wallet's outputs as last listed, and those chosen for the
@@ -1437,22 +1437,10 @@ fn sign_doubt_words(why: &str) -> String {
     )
 }
 
-/// What is said when a starting point of the wallet's own was made.
-fn point_made_words(block: &str) -> String {
-    fill(tr("Your own starting point is made: block {}. The wallet starts from it at the next unlock.", "Своя стартовая точка сделана: блок {}. Кошелёк начнёт с неё со следующего входа."), &[block])
-}
-
-/// What the window wrote once in the language of the moment, written
-/// again after the language was changed: how Tor is reached, and the
-/// note about a starting point made in this opening.
+/// Refresh connection details after a language change.
 pub(crate) fn say_again(app: &App) {
     tor_way(app);
     connection::show(app);
-    if let Some(block) = with(|f| f.point_made.clone()) {
-        if app.get_point_good() {
-            app.set_point_note(point_made_words(&block).into());
-        }
-    }
 }
 
 /// K198: what stands under a signed payment about the direct way: said

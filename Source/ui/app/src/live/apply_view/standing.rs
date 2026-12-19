@@ -147,7 +147,6 @@ pub(super) fn show_connection(app: &App, view: &View) {
         app.set_confirmations(i32::try_from(view.k_conf).unwrap_or(i32::MAX));
     }
     app.set_gather(crate::gather());
-    app.set_point_hint(crate::sync::point_hint(crate::sync::point_gap(&view.sync)).into());
     // O60: a doubt about Tor is said in the window to sign - unless the
     // owner already agreed that everything goes directly when Tor fails
     let tor_doubt = crate::sync::tor_doubt(&view.sync);
