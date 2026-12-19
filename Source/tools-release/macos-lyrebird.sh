@@ -4,14 +4,15 @@ set -euo pipefail
 app=$1
 shift
 [[ $# -ge 1 ]] || { echo "Expected an app architecture" >&2; exit 2; }
-version=16.0.4
+pins="$(dirname -- "$0")/tor-bundle.txt"
+version=$(awk -F= '$1 == "version" { sub(/\r$/, "", $2); print $2 }' "$pins")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 parts=()
 for arch in "$@"; do
   case "$arch" in
-    arm64)  bundle_arch=aarch64; digest=cad68d130daeaa24a10a6dd3c42174f5c20cbc0a91e84a9e0a88422fafebf0c8 ;;
-    x86_64) bundle_arch=x86_64; digest=ef8d2b4e251b4649816caccac4b1006c0b44aa1d61ee7f08f3e10bb7724a6fd0 ;;
+    arm64)  bundle_arch=aarch64; digest=$(awk -F= '$1 == "macos-aarch64" { sub(/\r$/, "", $2); print $2 }' "$pins") ;;
+    x86_64) bundle_arch=x86_64; digest=$(awk -F= '$1 == "macos-x86_64" { sub(/\r$/, "", $2); print $2 }' "$pins") ;;
     *) echo "Unsupported macOS architecture: $arch" >&2; exit 2 ;;
   esac
   archive="tor-expert-bundle-macos-$bundle_arch-$version.tar.gz"

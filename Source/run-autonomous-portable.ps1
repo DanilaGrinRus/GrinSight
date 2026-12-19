@@ -25,13 +25,12 @@ $mark = Get-GrinSightPackageMark
 $name = "GrinSight-$version$mark-windows-x64-portable"
 # The program for Tor bridges is not built here: it is the lyrebird of the official Tor Expert
 # Bundle, fetched and checked by get-tor-bridge-programs.ps1 (the archive's SHA-256 is pinned
-# there). The two files taken from it are pinned here as well: they are the very bytes every
-# Windows package has carried since 0.4.6. Change these together with the archive's pin.
-$torVersion = '16.0.4'
+# in tools-release/tor-bundle.txt). Change the two file pins together with the archive's pin.
+$torVersion = (ConvertFrom-StringData (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'tools-release\tor-bundle.txt') -Raw -ErrorAction Stop)).version
 $torPlatform = 'windows-x86_64'
 $torParts = @(
     @{ from = 'tor\pluggable_transports\lyrebird.exe'; to = 'bin\lyrebird.exe'
-       sha256 = '9339fb4b7a41fab806e6a7961dc15afed29b8931291c4d2b756db74c471438ac' },
+       sha256 = 'a4db7e0d98079297231b804dee9f530face815bc1127b19636a158eef77a417c' },
     @{ from = 'docs\lyrebird.txt'; to = 'LICENSE-lyrebird.txt'
        sha256 = '93cc0affdffdaed8abca7e19b74fe31c3268d8117ddc45506872a300f77d166b' })
 $torReport = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'get-tor-bridge-programs.ps1') `
