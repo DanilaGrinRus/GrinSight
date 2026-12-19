@@ -138,9 +138,6 @@ fn show(app: &App, dir: &Path) {
     let shown = notice(dir, news.get_enabled(), APP_VERSION);
     news.set_github_url(release_link(&shown, APP_VERSION).unwrap_or_default().into());
     news.set_version(shown.into());
-    if news.get_menu_open() {
-        news.invoke_update_inspect();
-    }
 }
 
 #[cfg(windows)]
@@ -420,7 +417,6 @@ pub(crate) fn install(app: &App, args: &Args) -> Option<Watch> {
             news.set_save_error(saved.is_err());
             news.set_version("".into());
             news.set_github_url(release_link("", APP_VERSION).unwrap_or_default().into());
-            news.invoke_update_inspect();
         }
     });
     let timer = slint::Timer::default();
@@ -528,7 +524,7 @@ mod tests {
             crate::snapshot::draw(&window, &pictures.join(name))
         };
         let watch = install(&app, &args);
-        let update_watch = crate::updates::wire(&app, &args);
+        crate::updates::clean_legacy(&args);
         let news = app.global::<ReleaseNews>();
         // 0.5.4A: on with no saved choice; what an earlier check found is shown
         assert!(news.get_available() && news.get_enabled());
@@ -541,12 +537,8 @@ mod tests {
         assert!(news.get_enabled());
         assert_eq!(news.get_version().as_str(), "999.1.0");
         assert!(!dir.join("last-attempt").exists());
-        if !fly_update::public_key_configured() {
-            assert!(update_watch.is_none());
+        {
             news.set_menu_open(true);
-            news.invoke_update_download();
-            assert!(!news.get_update_capable());
-            assert_eq!(news.get_update_phase(), crate::ui::UpdatePhase::Unavailable);
             assert!(!root.join("updates").exists());
             crate::set_language(&app, "ru");
             picture("no-key-update-menu.bmp")?;

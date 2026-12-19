@@ -1,78 +1,18 @@
-//! Update UI and process lifetime. The chain helper is the only network client.
-use crate::{
-    ui::{ReleaseNews, UpdatePhase},
-    update_install::{self, Target},
-    App, Args, APP_VERSION,
-};
-#[cfg(not(target_os = "android"))]
-use crate::update_install::{InstallError, InstallOutcome};
+//! Remove verified packages left behind by older versions.
+use crate::{update_install, Args, APP_VERSION};
 use fly_update::{Asset, MANIFEST_FILENAME, SIGNATURE_FILENAME};
-#[cfg(not(target_os = "android"))]
-use fly_update::{VerifiedAsset, MAX_SIGNATURE_BYTES, MAX_SUMS_BYTES};
-use slint::ComponentHandle;
 use std::{
     fs::{self, File, OpenOptions},
-    io::{self, BufRead, BufReader, Read},
+    io,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc, Arc, Mutex,
-    },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
-const CHECK_TIME: Duration = Duration::from_secs(200);
-// Allow the helper to finish its two-hour transfer and persist an
-// interrupted response, even after Tor startup and metadata requests.
-const DOWNLOAD_TIME: Duration = Duration::from_secs(8_100);
-const CANCEL_TIME: Duration = Duration::from_secs(20);
-const MAX_LINE: u64 = 4096;
-
-#[derive(Clone)]
-struct Selection {
-    version: String,
-    direct: bool,
-}
-
-struct Context {
-    dir: PathBuf,
-    /// 0.5.3 (T4): Tor's state, shared with the check for a new release
-    tor: PathBuf,
-    helper: PathBuf,
-    target: Target,
-    selection: Mutex<Option<Selection>>,
-    active: Mutex<Option<Arc<AtomicBool>>>,
-    #[cfg(target_os = "linux")]
-    restart_pipe: Mutex<Option<std::process::ChildStdin>>,
-}
-
-pub(crate) struct Watch(Arc<Context>);
-impl Drop for Watch {
-    fn drop(&mut self) {
-        cancel_active(&self.0);
-        #[cfg(target_os = "linux")]
-        if let Ok(mut pipe) = self.0.restart_pipe.lock() {
-            // The Live wallet has already shut down when its update watch
-            // drops. Only now can the replacement window open the profile.
-            *pipe = None;
-        }
-    }
-}
-
-fn cancel_active(ctx: &Context) {
-    if let Ok(active) = ctx.active.lock() {
-        if let Some(cancel) = &*active {
-            cancel.store(true, Ordering::Relaxed);
-        }
-    }
-}
-
-/// 0.5.3 (T4): one folder for the state of Tor that the check for a new
-/// release and the updater both use: the same entry relays and directory,
-/// not two of each. The folders each of them kept before are let go.
 pub(crate) fn shared_tor(root: &Path) -> PathBuf {
-    for old in [root.join("release-check").join("tor"), root.join("updates").join("tor")] {
+    for old in [
+        root.join("release-check").join("tor"),
+        root.join("updates").join("tor"),
+    ] {
         if old.is_dir() {
             let _ = std::fs::remove_dir_all(&old);
         }
@@ -88,7 +28,9 @@ fn open_lock(dir: &Path) -> io::Result<File> {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600).custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32);
+        options.mode(0o600).custom_flags(
+            (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
+        );
     }
     #[cfg(windows)]
     {
@@ -143,26 +85,6 @@ fn check_file(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(not(target_os = "android"))]
-fn read_limited(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
-    check_file(path)?;
-    let mut bytes = Vec::new();
-    File::open(path)?
-        .take(u64::try_from(limit.saturating_add(1)).map_err(io::Error::other)?)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() > limit {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "update metadata exceeds its limit",
-        ));
-    }
-    Ok(bytes)
-}
-
-fn ready_directory(dir: &Path, version: &str, asset: Asset) -> PathBuf {
-    dir.join(format!("verified-{version}-{}", asset.kind()))
-}
-
 fn remove_package(dir: &Path, filename: &str) {
     if check_dir(dir).is_ok() {
         for name in [filename, MANIFEST_FILENAME, SIGNATURE_FILENAME] {
@@ -211,516 +133,20 @@ fn clean_finished(dir: &Path) -> bool {
     complete
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Failure {
-    Unavailable,
-    Network,
-    Storage,
-    Integrity,
-    Cancelled,
-    Busy,
-    Install,
-    /// 0.5.0: the release carries no package for this processor.
-    OtherMachine,
-    #[cfg(not(target_os = "android"))]
-    Lock,
-    #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
-    Rollback,
-}
-
-impl Failure {
-    fn from_wire(code: &str) -> Self {
-        match code {
-            "cancelled" => Self::Cancelled,
-            "network" | "interrupted" => Self::Network,
-            "storage" => Self::Storage,
-            "busy" => Self::Busy,
-            "other-machine" => Self::OtherMachine,
-            "unavailable" | "refused" | "version" | "asset" | "signature" => Self::Unavailable,
-            _ => Self::Integrity,
-        }
-    }
-
-    fn display(self) -> i32 {
-        match self {
-            Self::Unavailable => 0,
-            Self::Network => 1,
-            Self::Storage => 2,
-            Self::Integrity => 3,
-            Self::Cancelled => 4,
-            Self::Busy => 5,
-            Self::Install => 6,
-            #[cfg(not(target_os = "android"))]
-            Self::Lock => 7,
-            #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
-            Self::Rollback => 8,
-            Self::OtherMachine => 9,
-        }
-    }
-}
-
-#[cfg(not(target_os = "android"))]
-impl From<InstallError> for Failure {
-    fn from(error: InstallError) -> Self {
-        match error {
-            InstallError::UnverifiedFile => Self::Integrity,
-            #[cfg(target_os = "linux")]
-            InstallError::BadArchive => Self::Integrity,
-            InstallError::FileAccess => Self::Storage,
-            #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
-            InstallError::AnotherUpdate => Self::Busy,
-            InstallError::StartFailed => Self::Install,
-            #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
-            InstallError::RollbackFailed => Self::Rollback,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Event {
-    Ready,
-    Downloaded,
-    Progress { downloaded: u64, total: u64 },
-    Failed(Failure),
-}
-
-fn event(bytes: &[u8]) -> Option<Event> {
-    let data: serde_json::Value = serde_json::from_slice(bytes).ok()?;
-    Some(match data.get("state")?.as_str()? {
-        "ready" => Event::Ready,
-        "downloaded" => Event::Downloaded,
-        "error" => Event::Failed(Failure::from_wire(data.get("code")?.as_str()?)),
-        "progress" => {
-            let downloaded = data.get("downloaded")?.as_u64()?;
-            let total = data.get("total")?.as_u64()?;
-            if downloaded > total || total == 0 || total > fly_update::MAX_ASSET_BYTES {
-                return None;
-            }
-            Event::Progress { downloaded, total }
-        }
-        _ => return None,
-    })
-}
-
-fn process(
-    ctx: &Context,
-    chosen: &Selection,
-    download: bool,
-    cancel: &AtomicBool,
-    mut progress: impl FnMut(u64, u64),
-) -> Result<(), Failure> {
-    let recipe = crate::live::release_recipe().filter(|(direct, _)| *direct == chosen.direct)
-        .ok_or(Failure::Network)?;
-    std::fs::create_dir_all(&ctx.dir).map_err(|_| Failure::Storage)?;
-    std::fs::create_dir_all(&ctx.tor).map_err(|_| Failure::Storage)?;
-    let bridges = tempfile::NamedTempFile::new_in(&ctx.dir).map_err(|_| Failure::Storage)?;
-    std::fs::write(bridges.path(), recipe.1.as_bytes()).map_err(|_| Failure::Storage)?;
-    let mut cmd = Command::new(&ctx.helper);
-    cmd.arg("release-update")
-        .arg(if download { "download" } else { "check" })
-        .arg(&ctx.dir)
-        .arg(bridges.path())
-        .arg(if chosen.direct { "direct" } else { "tor" })
-        .arg(&chosen.version)
-        .arg(ctx.target.asset().kind())
-        .arg(&ctx.tor)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000);
-    }
-    let mut child = cmd.spawn().map_err(|_| Failure::Storage)?;
-    let Some(pipe) = child.stdout.take() else {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(Failure::Storage);
-    };
-    let (sender, receiver) = mpsc::sync_channel(8);
-    let reader = std::thread::Builder::new()
-        .name("update-progress".into())
-        .spawn(move || {
-            let mut reader = BufReader::new(pipe);
-            loop {
-                let mut bytes = Vec::new();
-                match (&mut reader)
-                    .take(MAX_LINE.saturating_add(1))
-                    .read_until(b'\n', &mut bytes)
-                {
-                    Ok(0) => return,
-                    Ok(n) if u64::try_from(n).is_ok_and(|n| n <= MAX_LINE) => {
-                        if sender.send(event(&bytes)).is_err() {
-                            return;
-                        }
-                    }
-                    _ => {
-                        let _ = sender.send(None);
-                        return;
-                    }
-                }
-            }
-        });
-    if reader.is_err() {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(Failure::Storage);
-    }
-    let expected = if download {
-        Event::Downloaded
-    } else {
-        Event::Ready
-    };
-    let start = Instant::now();
-    let mut cancelled_at = None;
-    let mut terminal = None;
-    let mut drained = false;
-    let result = loop {
-        if cancelled_at.is_none()
-            && (cancel.load(Ordering::Relaxed) || crate::live::release_recipe().as_ref() != Some(&recipe))
-        {
-            drop(child.stdin.take());
-            cancelled_at = Some(Instant::now());
-        }
-        if cancelled_at.is_some_and(|at| at.elapsed() >= CANCEL_TIME) {
-            break Err(Failure::Cancelled);
-        }
-        if cancelled_at.is_none()
-            && start.elapsed() >= if download { DOWNLOAD_TIME } else { CHECK_TIME }
-        {
-            break Err(Failure::Network);
-        }
-        if drained {
-            match child.try_wait() {
-                Ok(Some(status)) => {
-                    break if cancelled_at.is_some() {
-                        Err(Failure::Cancelled)
-                    } else if let Some(Event::Failed(why)) = terminal {
-                        Err(why)
-                    } else if status.success() && terminal == Some(expected) {
-                        Ok(())
-                    } else {
-                        Err(Failure::Network)
-                    }
-                }
-                Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-                Err(_) => break Err(Failure::Storage),
-            }
-            continue;
-        }
-        match receiver.recv_timeout(Duration::from_millis(100)) {
-            Ok(Some(Event::Progress { downloaded, total })) if download && terminal.is_none() => {
-                progress(downloaded, total);
-            }
-            Ok(Some(final_event))
-                if terminal.is_none()
-                    && matches!(
-                        final_event,
-                        Event::Ready | Event::Downloaded | Event::Failed(_)
-                    ) =>
-            {
-                terminal = Some(final_event);
-            }
-            Ok(_) => break Err(Failure::Integrity),
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => drained = true,
-        }
-    };
-    let _ = child.kill();
-    let _ = child.wait();
-    result
-}
-
-fn failed(app: &App, why: Failure, can_offer_direct: bool) {
-    let news = app.global::<ReleaseNews>();
-    news.set_update_error(why.display());
-    news.set_update_offer_direct(can_offer_direct && why == Failure::Network
-        && crate::live::selected_release_route() == Some(true));
-    news.set_update_phase(UpdatePhase::Failed);
-}
-
-pub(crate) fn show_install_failure(app: &App) {
-    failed(app, Failure::Install, false);
-    app.global::<ReleaseNews>().set_menu_open(true);
-}
-
-fn reset_direct(ctx: &Context) {
-    if let Ok(mut current) = ctx.selection.lock() {
-        if let Some(chosen) = current.as_mut() {
-            chosen.direct = false;
-        }
-    }
-}
-
-fn begin(app: &App, ctx: Arc<Context>, chosen: Selection, download: bool) {
-    let download = download && !cfg!(target_os = "android");
-    let news = app.global::<ReleaseNews>();
-    if news.get_version().as_str() != chosen.version {
-        return;
-    }
-    news.set_update_retry_download(download);
-    news.set_update_direct_selected(chosen.direct);
-    if crate::live::selected_release_route() != Some(chosen.direct) {
-        return failed(app, Failure::Network, true);
-    }
-    let flag = Arc::new(AtomicBool::new(false));
-    let Ok(mut active) = ctx.active.lock() else {
-        return failed(app, Failure::Storage, false);
-    };
-    if active.is_some() {
-        return;
-    }
-    *active = Some(flag.clone());
-    drop(active);
-    news.set_update_offer_direct(false);
-    news.set_update_cancelling(false);
-    news.set_update_received("0".into());
-    news.set_update_total("".into());
-    news.set_update_percent(0);
-    news.set_update_phase(if download {
-        UpdatePhase::Downloading
-    } else {
-        UpdatePhase::Checking
-    });
-    let weak = app.as_weak();
-    let released = ctx.clone();
-    if std::thread::Builder::new()
-        .name("release-update".into())
-        .spawn(move || {
-            let mut last_progress = None::<Instant>;
-            let result = process(&ctx, &chosen, download, &flag, |done, total| {
-                if done != total
-                    && last_progress.is_some_and(|at| at.elapsed() < Duration::from_millis(120))
-                {
-                    return;
-                }
-                last_progress = Some(Instant::now());
-                let _ = weak.upgrade_in_event_loop(move |app| {
-                    let news = app.global::<ReleaseNews>();
-                    news.set_update_received(mib(done).into());
-                    news.set_update_total(mib(total).into());
-                    let percent = done
-                        .saturating_mul(100)
-                        .checked_div(total)
-                        .unwrap_or_default();
-                    news.set_update_percent(i32::try_from(percent).unwrap_or_default());
-                });
-            });
-            let _ = weak.upgrade_in_event_loop(move |app| {
-                if let Ok(mut active) = ctx.active.lock() {
-                    *active = None;
-                }
-                let news = app.global::<ReleaseNews>();
-                news.set_update_cancelling(false);
-                if news.get_version().as_str() != chosen.version {
-                    if download && result.is_ok() {
-                        discard_verified(&ctx, &chosen);
-                    }
-                    news.set_update_phase(UpdatePhase::Idle);
-                    inspect(&app, &ctx);
-                } else if flag.load(Ordering::Relaxed) {
-                    if download && result.is_ok() {
-                        discard_verified(&ctx, &chosen);
-                    }
-                    reset_direct(&ctx);
-                    failed(&app, Failure::Cancelled, false);
-                } else {
-                    match result {
-                        Ok(()) if download => {
-                            reset_direct(&ctx);
-                            news.set_update_pending_signing(
-                                app.get_page() != 0 && crate::live::update_has_pending_signing(),
-                            );
-                            news.set_update_phase(UpdatePhase::Confirm);
-                        }
-                        Ok(()) => news.set_update_phase(UpdatePhase::Ready),
-                        Err(why) => {
-                            reset_direct(&ctx);
-                            failed(&app, why, true);
-                        }
-                    }
-                }
-            });
-        })
-        .is_err()
-    {
-        if let Ok(mut active) = released.active.lock() {
-            *active = None;
-        }
-        reset_direct(&released);
-        failed(app, Failure::Storage, false);
-    }
-}
-
-fn mib(bytes: u64) -> String {
-    const MIB: u64 = 1_048_576;
-    let tenths = bytes
-        .saturating_mul(10)
-        .checked_div(MIB)
-        .unwrap_or_default();
-    format!(
-        "{}.{}",
-        tenths.checked_div(10).unwrap_or_default(),
-        tenths.checked_rem(10).unwrap_or_default()
-    )
-}
-
-fn inspect(app: &App, ctx: &Arc<Context>) {
-    let news = app.global::<ReleaseNews>();
-    if matches!(
-        news.get_update_phase(),
-        UpdatePhase::Installing | UpdatePhase::SystemPending
-    ) {
-        return;
-    }
-    if news.get_update_phase() == UpdatePhase::Failed
-        && news.get_update_error() == Failure::Install.display()
-        && ctx.selection.lock().is_ok_and(|current| current.is_none())
+pub(crate) fn clean_legacy(args: &Args) {
+    if args.host.is_none()
+        || !args.host_args.windows(2).any(|pair| pair[0] == "--chain")
+        || update_install::target(args).is_none()
     {
         return;
     }
-    let version = news.get_version().to_string();
-    let Ok(mut selection) = ctx.selection.lock() else {
-        return failed(app, Failure::Storage, false);
-    };
-    if selection
-        .as_ref()
-        .is_some_and(|chosen| chosen.version == version)
-        && news.get_update_phase() != UpdatePhase::Idle
-    {
+    let Some(settings) = crate::settings_path(args) else {
         return;
-    }
-    if ctx.active.lock().is_ok_and(|active| active.is_some()) {
-        return;
-    }
-    if let Some(old) = selection.take() {
-        if news.get_update_phase() == UpdatePhase::Confirm {
-            discard_verified(ctx, &old);
-        }
-    }
-    if !news.get_update_capable()
-        || !matches!((fly_update::version(&version), fly_update::version(APP_VERSION)), (Some(next), Some(current)) if next > current)
-    {
-        news.set_update_phase(UpdatePhase::Unavailable);
-        return;
-    }
-    let chosen = Selection {
-        version,
-        direct: false,
     };
-    *selection = Some(chosen.clone());
-    drop(selection);
-    begin(app, ctx.clone(), chosen, false);
-}
-
-fn discard_verified(ctx: &Context, chosen: &Selection) {
-    if let Ok(_lock) = open_lock(&ctx.dir) {
-        let asset = ctx.target.asset();
-        remove_ready(
-            &ready_directory(&ctx.dir, &chosen.version, asset),
-            asset,
-            &chosen.version,
-        );
-    }
-}
-
-#[cfg(not(target_os = "android"))]
-fn staged(ctx: &Context, chosen: &Selection) -> Result<(PathBuf, VerifiedAsset), Failure> {
-    let asset = ctx.target.asset();
-    let dir = ready_directory(&ctx.dir, &chosen.version, asset);
-    check_dir(&dir).map_err(|_| Failure::Storage)?;
-    let manifest = read_limited(&dir.join(MANIFEST_FILENAME), MAX_SUMS_BYTES)
-        .map_err(|_| Failure::Integrity)?;
-    let signature = read_limited(&dir.join(SIGNATURE_FILENAME), MAX_SIGNATURE_BYTES)
-        .map_err(|_| Failure::Integrity)?;
-    let verified =
-        fly_update::verify_release(APP_VERSION, &chosen.version, asset, &manifest, &signature)
-            .map_err(|_| Failure::Integrity)?;
-    let package = dir.join(verified.filename());
-    check_file(&package).map_err(|_| Failure::Storage)?;
-    Ok((package, verified))
-}
-
-#[cfg(not(target_os = "android"))]
-fn install_verified(app: &App, ctx: Arc<Context>) {
-    let chosen = ctx
-        .selection
-        .lock()
-        .ok()
-        .and_then(|selected| selected.clone());
-    let Some(chosen) = chosen else {
-        return failed(app, Failure::Install, false);
+    let Some(root) = settings.parent() else {
+        return;
     };
-    let weak = app.as_weak();
-    app.set_busy(true);
-    if std::thread::Builder::new()
-        .name("install-update".into())
-        .spawn(move || {
-            let result = (|| {
-                let _lock = open_lock(&ctx.dir).map_err(|_| Failure::Busy)?;
-                let (package, verified) = staged(&ctx, &chosen)?;
-                let outcome = ctx
-                    .target
-                    .install(&verified, &package)
-                    .map_err(Failure::from)?;
-                if matches!(
-                    ctx.target.asset(),
-                    Asset::WindowsPortable | Asset::LinuxTarGz
-                ) {
-                    let dir = ready_directory(&ctx.dir, &chosen.version, ctx.target.asset());
-                    remove_package(&dir, verified.filename());
-                }
-                Ok(outcome)
-            })();
-            let _ = weak.upgrade_in_event_loop(move |app| {
-                app.set_busy(false);
-                match result {
-                    #[cfg(windows)]
-                    Ok(InstallOutcome::Exit) => {
-                        crate::live::apart::close_all();
-                        let _ = slint::quit_event_loop();
-                    }
-                    #[cfg(target_os = "linux")]
-                    Ok(InstallOutcome::Restart(pipe)) => {
-                        if let Ok(mut restart) = ctx.restart_pipe.lock() {
-                            *restart = Some(pipe);
-                        }
-                        crate::live::apart::close_all();
-                        let _ = slint::quit_event_loop();
-                    }
-                    #[cfg(any(target_os = "linux", target_os = "macos"))]
-                    Ok(InstallOutcome::AwaitSystem) => {
-                        app.global::<ReleaseNews>()
-                            .set_update_phase(UpdatePhase::Done);
-                    }
-                    Err(why) => failed(&app, why, false),
-                }
-            });
-        })
-        .is_err()
-    {
-        app.set_busy(false);
-        failed(app, Failure::Install, false);
-    }
-}
-
-/// Whether the program downloads and installs a verified update itself.
-const IN_APP_UPDATES: bool = false;
-
-pub(crate) fn wire(app: &App, args: &Args) -> Option<Watch> {
-    let news = app.global::<ReleaseNews>();
-    news.set_update_phase(UpdatePhase::Unavailable);
-    news.set_update_manual(cfg!(target_os = "android"));
-    args.host.as_ref()?;
-    let settings = crate::settings_path(args)?;
-    let root = settings.parent()?;
-    let helper = args.host_args.windows(2).find_map(|pair| match pair {
-        [name, path] if name == "--chain" => Some(PathBuf::from(path)),
-        _ => None,
-    })?;
     let dir = root.join("updates");
-    let target = update_install::target(args)?;
     // Cleanup is useful for a successful update even if the next build removes its key.
     if dir.is_dir() && !clean_finished(&dir) {
         // Setup may still be closing its executable when it starts the new
@@ -737,168 +163,6 @@ pub(crate) fn wire(app: &App, args: &Args) -> Option<Watch> {
                 }
             });
     }
-    // 0.4.9A: no update is downloaded or installed from inside the program
-    // while the packages carry no publisher signature the systems trust:
-    // Windows and Android take a program that fetches and starts other
-    // programs for suspicious. The release page, the site and Telegram stay
-    // as links; what an update left behind above is still cleaned up.
-    if !IN_APP_UPDATES || !fly_update::public_key_configured() {
-        return None;
-    }
-    news.set_update_capable(true);
-    news.set_update_phase(UpdatePhase::Idle);
-    let tor = shared_tor(root);
-    let ctx = Arc::new(Context {
-        dir,
-        tor,
-        helper,
-        target,
-        selection: Mutex::new(None),
-        active: Mutex::new(None),
-        #[cfg(target_os = "linux")]
-        restart_pipe: Mutex::new(None),
-    });
-    let weak = app.as_weak();
-    let c = ctx.clone();
-    news.on_update_inspect(move || {
-        if let Some(app) = weak.upgrade() {
-            inspect(&app, &c);
-        }
-    });
-    let weak = app.as_weak();
-    let c = ctx.clone();
-    news.on_update_direct(move || {
-        let Some(app) = weak.upgrade() else { return };
-        let news = app.global::<ReleaseNews>();
-        if news.get_update_phase() != UpdatePhase::Failed || !news.get_update_offer_direct()
-            || crate::live::selected_release_route() != Some(true)
-        {
-            return;
-        }
-        let chosen = c.selection.lock().ok().and_then(|mut selection| {
-            let current = selection.as_mut()?;
-            current.direct = true;
-            Some(current.clone())
-        });
-        if let Some(chosen) = chosen {
-            let resuming = news.get_update_retry_download();
-            begin(&app, c.clone(), chosen, resuming);
-        }
-    });
-    #[cfg(not(target_os = "android"))]
-    {
-        let weak = app.as_weak();
-        let c = ctx.clone();
-        news.on_update_download(move || {
-            let Some(app) = weak.upgrade() else { return };
-            let news = app.global::<ReleaseNews>();
-            if news.get_update_phase() != UpdatePhase::Ready {
-                return;
-            }
-            let chosen = c
-                .selection
-                .lock()
-                .ok()
-                .and_then(|selected| selected.clone());
-            if let Some(chosen) = chosen.filter(|s| s.version == news.get_version().as_str()) {
-                begin(&app, c.clone(), chosen, true);
-            }
-        });
-    }
-    let weak = app.as_weak();
-    let c = ctx.clone();
-    news.on_update_retry(move || {
-        let Some(app) = weak.upgrade() else { return };
-        let news = app.global::<ReleaseNews>();
-        if news.get_update_phase() != UpdatePhase::Failed {
-            return;
-        }
-        let chosen = c
-            .selection
-            .lock()
-            .ok()
-            .and_then(|selected| selected.clone());
-        if let Some(chosen) = chosen {
-            let resuming = news.get_update_retry_download();
-            begin(&app, c.clone(), chosen, resuming);
-        } else {
-            news.set_update_phase(UpdatePhase::Idle);
-            inspect(&app, &c);
-        }
-    });
-    let weak = app.as_weak();
-    let c = ctx.clone();
-    news.on_update_cancel(move || {
-        let Some(app) = weak.upgrade() else { return };
-        let news = app.global::<ReleaseNews>();
-        match news.get_update_phase() {
-            UpdatePhase::Checking | UpdatePhase::Downloading => {
-                news.set_update_cancelling(true);
-                cancel_active(&c);
-            }
-            UpdatePhase::Confirm => {
-                let Ok(_lock) = open_lock(&c.dir) else {
-                    return failed(&app, Failure::Busy, false);
-                };
-                let chosen = c
-                    .selection
-                    .lock()
-                    .ok()
-                    .and_then(|selected| selected.clone());
-                if let Some(chosen) = chosen {
-                    let asset = c.target.asset();
-                    remove_ready(
-                        &ready_directory(&c.dir, &chosen.version, asset),
-                        asset,
-                        &chosen.version,
-                    );
-                }
-                reset_direct(&c);
-                failed(&app, Failure::Cancelled, false);
-            }
-            _ => {}
-        }
-    });
-    #[cfg(not(target_os = "android"))]
-    {
-        let weak = app.as_weak();
-        let c = ctx.clone();
-        news.on_update_install(move || {
-            let Some(app) = weak.upgrade() else { return };
-            let news = app.global::<ReleaseNews>();
-            let selected = c.selection.lock().is_ok_and(|chosen| {
-                chosen
-                    .as_ref()
-                    .is_some_and(|chosen| chosen.version == news.get_version().as_str())
-            });
-            if news.get_update_phase() != UpdatePhase::Confirm {
-                return;
-            }
-            let pending = app.get_page() != 0 && crate::live::update_has_pending_signing();
-            if pending && !news.get_update_pending_signing() {
-                news.set_update_pending_signing(true);
-                return;
-            }
-            if selected && !app.get_busy() && !app.get_sheet_busy() && news.get_update_host_ready() {
-                news.set_update_phase(UpdatePhase::Installing);
-                app.invoke_leave();
-            }
-        });
-        let weak = app.as_weak();
-        let c = ctx.clone();
-        news.on_update_lock_result(move |locked| {
-            let Some(app) = weak.upgrade() else { return };
-            if app.global::<ReleaseNews>().get_update_phase() != UpdatePhase::Installing {
-                return;
-            }
-            if locked {
-                install_verified(&app, c.clone());
-            } else {
-                failed(&app, Failure::Lock, false);
-            }
-        });
-    }
-    Some(Watch(ctx))
 }
 
 #[cfg(test)]
@@ -917,21 +181,22 @@ mod tests {
     }
 
     #[test]
-    fn update_progress_has_a_strict_size_and_known_event_types() {
-        assert_eq!(
-            event(br#"{"state":"progress","downloaded":1,"total":2}"#),
-            Some(Event::Progress {
-                downloaded: 1,
-                total: 2
-            })
-        );
-        for input in [
-            br#"{"state":"progress","downloaded":9,"total":8}"#.as_slice(),
-            br#"{"state":"progress","downloaded":0,"total":0}"#.as_slice(),
-            br#"{"state":"progress","downloaded":1,"total":4294967296}"#.as_slice(),
-            br#"{"state":"unknown"}"#.as_slice(),
-        ] {
-            assert_eq!(event(input), None);
-        }
+    fn cleanup_keeps_unknown_and_future_files() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let other = dir.path().join("unrelated");
+        let future = dir.path().join("verified-999.0.0-windows-setup");
+        let old = dir.path().join("verified-0.4.9-windows-setup");
+        fs::create_dir(&old)?;
+        let asset = Asset::WindowsSetup
+            .filename("0.4.9")
+            .map_err(|_| io::Error::other("fixture"))?;
+        fs::write(old.join(asset), b"obsolete")?;
+        fs::write(&other, b"untouched")?;
+        fs::create_dir(&future)?;
+        assert!(clean_finished(dir.path()));
+        assert!(!old.exists());
+        assert!(future.exists());
+        assert_eq!(fs::read(other)?, b"untouched");
+        Ok(())
     }
 }

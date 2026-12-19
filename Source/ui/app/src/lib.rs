@@ -1754,9 +1754,11 @@ fn run_window(args: &Args) {
     // 0.5.2B-ref: the first window is armed by the creation or the restoring of
     // a wallet (live.rs), not by the start of the program
     let _release_watch = release_news::install(&app, args);
-    let _update_watch = updates::wire(&app, args);
+    updates::clean_legacy(args);
     if args.update_failed {
-        updates::show_install_failure(&app);
+        let news = app.global::<crate::ui::ReleaseNews>();
+        news.set_previous_install_failed(true);
+        news.set_menu_open(true);
     }
     app.set_direct_post(direct());
     app.set_tor_on(!tor_off());
@@ -1840,7 +1842,6 @@ fn run_window(args: &Args) {
 
 /// What the main window lets go of when it is closed.
 pub(crate) fn main_window_closing(app: &ui::App) {
-    app.global::<crate::ui::ReleaseNews>().invoke_update_cancel();
     // O74: words or a message key copied and still on the clipboard do not outlive the window
     app.invoke_clear_copied_words();
 }

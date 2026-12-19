@@ -395,7 +395,11 @@ fn wallet_switch_forgets_notices_and_pending_publication() -> Result<(), Box<dyn
     });
     assert!(matches!(begin_lock(Some(&app)), Some((0, OpenMode::Restore))));
     assert!(with(|f| !f.point_made && !f.auto_pending && f.replies.is_empty()));
-    assert!(!update_has_pending_signing());
+    assert!(with(|f| {
+        f.send.is_none() && f.issued.is_none() && f.invoice_pending.is_none()
+            && !f.contact_cards.iter().any(|card| card.can_cancel)
+            && !f.waits.iter().any(|wait| matches!(wait, Wait::Sign(_) | Wait::Reply(_) | Wait::Sent(_)))
+    }));
     // Even without a receipt, the next attempt is a plain lock.
     assert!(begin_lock(Some(&app)).is_none());
     assert!(!commands.get_open());

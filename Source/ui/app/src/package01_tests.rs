@@ -134,7 +134,7 @@ fn one_output_enables_the_move_review() -> Result<(), Box<dyn std::error::Error>
 
 #[test]
 fn android_verified_update_offers_the_release_page() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::ui::{Device, UpdatePhase};
+    use crate::ui::Device;
 
     if !in_layout_test_process("package01_tests::android_verified_update_offers_the_release_page")? {
         return Ok(());
@@ -148,9 +148,6 @@ fn android_verified_update_offers_the_release_page() -> Result<(), Box<dyn std::
     let news = app.global::<ReleaseNews>();
     news.set_available(true);
     news.set_version("0.4.9".into());
-    news.set_update_manual(true);
-    news.set_update_capable(true);
-    news.set_update_phase(UpdatePhase::Ready);
     news.set_menu_open(true);
     let opened = Rc::new(Cell::new(None));
     let destination = opened.clone();
@@ -167,7 +164,7 @@ fn android_verified_update_offers_the_release_page() -> Result<(), Box<dyn std::
 
 #[test]
 fn without_in_app_updates_the_release_page_is_offered() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::ui::{Device, UpdatePhase};
+    use crate::ui::Device;
 
     if !in_layout_test_process("package01_tests::without_in_app_updates_the_release_page_is_offered")? {
         return Ok(());
@@ -182,9 +179,6 @@ fn without_in_app_updates_the_release_page_is_offered() -> Result<(), Box<dyn st
         let news = app.global::<ReleaseNews>();
         news.set_available(true);
         news.set_version("0.5.0".into());
-        news.set_update_manual(phone);
-        news.set_update_capable(false);
-        news.set_update_phase(UpdatePhase::Unavailable);
         news.set_menu_open(true);
         let opened = Rc::new(Cell::new(None));
         let destination = opened.clone();

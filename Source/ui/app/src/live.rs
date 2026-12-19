@@ -957,16 +957,6 @@ fn client() -> Option<Arc<Client>> {
     with(|f| f.client.clone())
 }
 
-pub(crate) fn update_has_pending_signing() -> bool {
-    with(|f| {
-        f.send.is_some()
-            || f.issued.is_some()
-            || f.invoice_pending.is_some()
-            || f.contact_cards.iter().any(|card| card.can_cancel)
-            || f.waits.iter().any(|wait| matches!(wait, Wait::Sign(_) | Wait::Reply(_) | Wait::Sent(_)))
-    })
-}
-
 thread_local! {
     static SESSION: RefCell<Arc<()>> = RefCell::new(Arc::new(()));
     #[cfg(target_os = "android")]
@@ -2851,7 +2841,6 @@ impl Live {
                     if !restart_if_switched(&app) {
                         app.set_login_error(unavailable.into());
                     }
-                    app.global::<crate::ui::ReleaseNews>().invoke_update_lock_result(false);
                     return;
                 };
                 app.set_busy(true);
@@ -2868,7 +2857,6 @@ impl Live {
                     // a process started anew holds no open wallet: that is a lock too
                     if restart_if_switched(app) {
                         app.set_switching(SharedString::new());
-                        app.global::<crate::ui::ReleaseNews>().invoke_update_lock_result(false);
                         return;
                     }
                     if receipt.is_ok() {
@@ -2881,11 +2869,9 @@ impl Live {
                         app.set_switching(SharedString::new());
                         app.set_login_error(unavailable.into());
                     }
-                    app.global::<crate::ui::ReleaseNews>().invoke_update_lock_result(receipt.is_ok());
                 });
             }
         });
-        app.global::<crate::ui::ReleaseNews>().set_update_host_ready(true);
         #[cfg(target_os = "android")]
         ANDROID_WINDOW.with_borrow_mut(|slot| *slot = Some(app.as_weak()));
         if unlocked {

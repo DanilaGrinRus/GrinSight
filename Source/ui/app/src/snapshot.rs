@@ -971,16 +971,10 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         news.set_site_url("https://danilagrinrus.github.io/GrinSight/".into());
         news.set_site_en_url("https://danilagrinrus.github.io/GrinSight/en/".into());
         // 0.4.9A: the program does not update itself: the release page by hand
-        news.set_update_manual(true);
-        news.set_update_capable(false);
-        news.set_update_phase(ui::UpdatePhase::Unavailable);
         news.set_menu_open(true);
         slint::platform::update_timers_and_animations();
         draw(&window, &dir.join("phone-update-manual.bmp"))?;
         news.set_menu_open(false);
-        news.set_update_phase(ui::UpdatePhase::Idle);
-        news.set_update_capable(false);
-        news.set_update_manual(false);
         news.set_version(SharedString::new());
         news.set_available(available);
         app.set_sheet(0);
