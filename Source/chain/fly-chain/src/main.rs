@@ -38,16 +38,22 @@
 mod release_check;
 mod moat_fetch;
 mod nip05_fetch;
-use fly_chain::feed::{describe, Feed};
+use fly_chain::feed::Feed;
+#[cfg(feature = "qa-tools")]
+use fly_chain::feed::describe;
+#[cfg(feature = "qa-tools")]
 use fly_chain::node::View;
 use fly_chain_headers::Net;
 use fly_paycore_chain_pipe::{serve, Config};
+#[cfg(feature = "qa-tools")]
 use fly_paycore_chain_port::ChainFeed;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(feature = "qa-tools")]
+use std::time::Instant;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -74,6 +80,7 @@ fn pipe() -> ExitCode {
     }
 }
 
+#[cfg(feature = "qa-tools")]
 struct Trial {
     net: Net,
     data: PathBuf,
@@ -101,6 +108,7 @@ struct Trial {
     roll_after: Option<u64>,
 }
 
+#[cfg(feature = "qa-tools")]
 fn trial_args(args: &[String]) -> Result<Trial, String> {
     let (mut net, mut data, mut peers, mut seconds, mut steady, mut nodes) = (None, None, Vec::new(), 600u64, 20u32, 2usize);
     #[cfg(feature = "header-proofs-probe")]
@@ -158,6 +166,7 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
 
 /// How far a trial run goes.
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg(feature = "qa-tools")]
 enum Goal {
     /// The headers have caught up with the nodes.
     Headers,
@@ -174,6 +183,7 @@ enum Goal {
 
 /// What reading the old outputs has come to.
 #[derive(Default)]
+#[cfg(feature = "qa-tools")]
 struct OldRead {
     next: u64,
     pieces: u64,
@@ -185,6 +195,7 @@ struct OldRead {
 
 /// Follow the headers and say how it goes; go on to the state and to the
 /// blocks if that is the goal.
+#[cfg(feature = "qa-tools")]
 fn run_trial(args: &[String], goal: Goal) -> ExitCode {
     let state = goal != Goal::Headers;
     let trial = match trial_args(args) {
@@ -434,6 +445,7 @@ struct Kind {
     heights: Vec<u64>,
 }
 
+#[cfg(feature = "qa-tools")]
 fn millis(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
@@ -704,6 +716,7 @@ fn run_proofs(args: &[String]) -> ExitCode {
 /// check every answer the way the usual ones are checked: against the
 /// roots in the verified header, with the verified bitmap. A measurement
 /// of what nodes give; nothing here is used by the wallet.
+#[cfg(feature = "qa-tools")]
 fn run_segments(args: &[String]) -> ExitCode {
     use fly_chain::probe::Session;
     use fly_chain::state::Fetch;
@@ -864,6 +877,7 @@ fn run_segments(args: &[String]) -> ExitCode {
 }
 
 /// Make the record of a release point from the verified headers.
+#[cfg(feature = "qa-tools")]
 fn run_point(args: &[String]) -> ExitCode {
     use fly_chain_headers::chain::HeaderChain;
     use fly_chain_headers::origin::{Confirmed, Kind, Origin};
@@ -1030,12 +1044,14 @@ fn run_point(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+#[cfg(any(test, feature = "qa-tools"))]
 fn tor_peer_line(to: &std::net::SocketAddr, height: u64, agent: &str, elapsed: Duration) -> String {
     let agent = fly_chain::probe::display_agent(agent);
     format!("network: {to} height={height} agent={agent} seconds={:.1}", elapsed.as_secs_f32())
 }
 
 /// Bring Tor up and reach through it every way a transaction would go.
+#[cfg(feature = "qa-tools")]
 fn run_tor(args: &[String]) -> ExitCode {
     use fly_chain::adapter::{Adapter, OurTip, Watch};
     use grin_core::pow::Difficulty;
@@ -1159,10 +1175,10 @@ fn run_tor(args: &[String]) -> ExitCode {
 #[cfg(feature = "header-proofs-probe")]
 const PROOFS_HELP: &str = "fly-chain proofs --network main|test --data <directory> --peer host:port... [--rounds N] [--sample N]";
 
-#[cfg(not(feature = "header-proofs-probe"))]
+#[cfg(all(feature = "qa-tools", not(feature = "header-proofs-probe")))]
 const PROOFS_HELP: &str = "Проба доказательств заголовков отложена и не входит в эту сборку (собрать с --features header-proofs-probe)";
 
-#[cfg(not(feature = "header-proofs-probe"))]
+#[cfg(all(feature = "qa-tools", not(feature = "header-proofs-probe")))]
 fn run_proofs(_: &[String]) -> ExitCode {
     eprintln!("{PROOFS_HELP}");
     ExitCode::from(2)
@@ -1297,15 +1313,30 @@ fn main() -> ExitCode {
                 Err(e) => { eprintln!("checkpoint verification failed: {e}"); ExitCode::FAILURE }
             }
         }
+        #[cfg(feature = "qa-tools")]
         Some("headers") => run_trial(args.get(1..).unwrap_or(&[]), Goal::Headers),
+        #[cfg(feature = "qa-tools")]
         Some("state") => run_trial(args.get(1..).unwrap_or(&[]), Goal::State),
+        #[cfg(feature = "qa-tools")]
         Some("blocks") => run_trial(args.get(1..).unwrap_or(&[]), Goal::Blocks),
+        #[cfg(feature = "qa-tools")]
         Some("old") => run_trial(args.get(1..).unwrap_or(&[]), Goal::Old),
+        #[cfg(feature = "qa-tools")]
         Some("select") => run_trial(args.get(1..).unwrap_or(&[]), Goal::Select),
+        #[cfg(feature = "qa-tools")]
         Some("segments") => run_segments(args.get(1..).unwrap_or(&[])),
+        #[cfg(feature = "qa-tools")]
         Some("proofs") => run_proofs(args.get(1..).unwrap_or(&[])),
+        #[cfg(feature = "qa-tools")]
         Some("point") => run_point(args.get(1..).unwrap_or(&[])),
+        #[cfg(feature = "qa-tools")]
         Some("tor") => run_tor(args.get(1..).unwrap_or(&[])),
+        #[cfg(not(feature = "qa-tools"))]
+        Some(_) => {
+            eprintln!("fly-chain: unsupported command");
+            ExitCode::from(2)
+        }
+        #[cfg(feature = "qa-tools")]
         Some(_) => {
             eprintln!("fly-chain: started without arguments by the wallet process, or as: fly-chain headers|state|blocks|old|select|segments|point|tor --network main|test --data <directory> [--peer host:port]... [--seconds N]");
             eprintln!("{PROOFS_HELP}");

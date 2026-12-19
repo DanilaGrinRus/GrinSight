@@ -18,7 +18,7 @@ fn header_proofs_are_opt_in() -> TestResult {
     Ok(())
 }
 
-#[cfg(not(feature = "header-proofs-probe"))]
+#[cfg(all(feature = "qa-tools", not(feature = "header-proofs-probe")))]
 #[test]
 fn the_disabled_probe_exits_before_network_or_storage() -> TestResult {
     let socket = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).checked()?;
@@ -42,7 +42,15 @@ fn the_disabled_probe_exits_before_network_or_storage() -> TestResult {
 fn probe_help_matches_compiled_availability() -> TestResult {
     let out = Command::new(FLY).arg("--help").output().checked()?;
     let help = String::from_utf8_lossy(&out.stderr);
-    if cfg!(feature = "header-proofs-probe") {
+    if !cfg!(feature = "qa-tools") {
+        assert_eq!(help.trim(), "fly-chain: unsupported command");
+        for command in ["headers", "state", "blocks", "old", "select", "segments", "proofs", "point", "tor"] {
+            let rejected = Command::new(FLY).arg(command).output().checked()?;
+            assert_eq!(rejected.status.code(), Some(2));
+            assert_eq!(rejected.stderr, out.stderr);
+            assert!(rejected.stdout.is_empty());
+        }
+    } else if cfg!(feature = "header-proofs-probe") {
         assert!(help.contains("fly-chain proofs --network"));
         assert!(!help.contains(DEFERRED));
     } else {

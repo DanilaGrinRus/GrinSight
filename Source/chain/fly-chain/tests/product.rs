@@ -25,7 +25,11 @@ fn the_product_does_not_serve_the_test_network() -> TestResult {
     assert_eq!(out.status.code(), Some(2));
     assert_eq!(
         String::from_utf8_lossy(&out.stderr).trim(),
-        "fly-chain: the network of automated tests is not served by this program"
+        if cfg!(feature = "qa-tools") {
+            "fly-chain: the network of automated tests is not served by this program"
+        } else {
+            "fly-chain: unsupported command"
+        }
     );
     assert!(out.stdout.is_empty());
     Ok(())
