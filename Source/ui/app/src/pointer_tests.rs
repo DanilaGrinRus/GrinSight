@@ -416,6 +416,11 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     assert!(!groups.get_open());
     click(&app, "Address book")?;
     assert_eq!(book.get(), 1);
+    tap(&app, by_id(&app, "FlowRail::rail-people")?);
+    assert_eq!(book.get(), 2);
+    tap(&app, by_id(&app, "FlowRail::rail-settings")?);
+    assert_eq!(app.get_sheet(), 16);
+    dismiss(&app, 0)?;
     for (id, initial) in [("rail-board", 1), ("rail-exchange", 2)] {
         tap(&app, by_id(&app, &format!("FlowRail::{id}"))?);
         assert!(market.get_modules_open());
@@ -427,7 +432,7 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
         tap(&app, by_id(&app, "ModulesWindow::modules-close")?);
         assert!(!market.get_modules_open());
     }
-    assert_eq!(book.get(), 1);
+    assert_eq!(book.get(), 2);
     app.hide()?;
     Ok(())
 }

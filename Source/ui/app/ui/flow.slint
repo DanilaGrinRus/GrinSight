@@ -7,6 +7,7 @@ import { Btn, BtnKind, BtnSize, Icon, Icons, IconBtn, FlipLogo, Muted, StepBar }
 import { OpLine, OperationGlyph } from "pages.slint";
 import { ContactPayment } from "contact-payment.slint";
 import { Groups } from "groups.slint";
+import { ScrollView } from "std-widgets.slint";
 
 // The plain commands: Rust reads the words and says what it understood;
 // running one opens the window that checks it, nothing goes by itself.
@@ -70,15 +71,21 @@ export component RailButton inherits Rectangle {
     in property <bool> current;
     in property <bool> news;
     callback clicked;
-    width: 48px;
-    height: 48px;
+    width: 80px;
+    height: 62px;
     border-radius: 12px;
     background: root.current ? Theme.card : touch.has-hover ? Theme.card : transparent;
     accessible-role: button;
     accessible-label: root.says;
     accessible-action-default => { root.clicked(); }
-    Icon { x: 14px; y: 14px; size: 20px; sign: root.sign; tint: root.current ? Theme.text : Theme.muted; }
-    if root.news: Rectangle { x: 31px; y: 9px; width: 8px; height: 8px; border-radius: 4px; background: Theme.warn; }
+    Icon { x: 29px; y: 8px; size: 22px; sign: root.sign; tint: root.current ? Theme.accent : Theme.muted; }
+    Text {
+        x: 2px; y: 31px; width: 76px; height: 29px;
+        text: root.says; color: root.current ? Theme.accent : Theme.text;
+        horizontal-alignment: center; vertical-alignment: center;
+        font-size: 11px; overflow: elide; wrap: word-wrap;
+    }
+    if root.news: Rectangle { x: 54px; y: 9px; width: 8px; height: 8px; border-radius: 4px; background: Theme.warn; }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -115,34 +122,32 @@ export component FlowRail inherits Rectangle {
     in property <bool> board-news;
     in property <bool> people-shown;
     callback wallet();
+    callback people();
     callback board();
     callback exchange();
     callback settings();
     callback lock();
-    width: 76px;
+    width: 100px;
     background: Theme.rail;
     Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
-    VerticalLayout {
-        padding-top: 18px;
-        padding-bottom: 18px;
-        spacing: 8px;
-        alignment: start;
-        HorizontalLayout {
-            alignment: center;
-            // 0.5.2B-ref: the program's own mark instead of the placeholder letter.
-            FlipLogo { width: 36px; height: 36px; }
-        }
-        Rectangle { height: 14px; }
+    // A short desktop window and several profiles share one scroll range.
+    rail-scroll := ScrollView {
+        horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
+        content-height: max(self.visible-height, rail-stack.preferred-height);
+        rail-stack := VerticalLayout {
+            width: rail-scroll.visible-width; height: rail-scroll.content-height;
+            padding-top: 12px;
+            padding-bottom: 16px;
+            spacing: 5px;
+        HorizontalLayout { alignment: center; FlipLogo { width: 36px; height: 36px; } }
         HorizontalLayout { alignment: center; RailButton { sign: FlowSigns.wallet; says: @tr("Wallet"); current: !root.people-shown; clicked => { root.wallet(); } } }
+        HorizontalLayout { alignment: center; rail-people := RailButton { sign: FlowSigns.people; says: @tr("People"); clicked => { root.people(); } } }
         // 0.5.3B: the group conversations, beside the address book
         HorizontalLayout { alignment: center; rail-groups := RailButton { sign: FlowSigns.groups; says: @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } } }
         HorizontalLayout { alignment: center; rail-board := RailButton { sign: FlowSigns.board; says: @tr("Board"); news: root.board-news; clicked => { root.board(); } } }
         HorizontalLayout { alignment: center; rail-exchange := RailButton { sign: FlowSigns.exchange; says: @tr("Exchange service"); clicked => { root.exchange(); } } }
-    }
-    VerticalLayout {
-        padding-bottom: 18px;
-        spacing: 8px;
-        alignment: end;
+        HorizontalLayout { alignment: center; rail-settings := RailButton { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } } }
+        Rectangle { min-height: 8px; vertical-stretch: 1; }
         // the wallets of this computer: the open one light; another locks this one
         if Wallets.available: VerticalLayout {
             spacing: 6px;
@@ -163,8 +168,7 @@ export component FlowRail inherits Rectangle {
                 rail-add-wallet := WalletSquare { label: "+"; says: @tr("Another wallet"); clicked => { Commands.switch-wallet(0); } }
             }
         }
-        // 0.5.3B: the lock and the settings are in the header only; the
-        // address book opens from the people, by the groups
+        }
     }
 }
 
