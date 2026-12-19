@@ -44,14 +44,29 @@ impl Cards {
             self.public = Some(record);
         }
     }
-    pub(super) fn get(&self, personal: bool, network: Network, owner: Key, last: u64) -> Result<Option<Card>> {
-        let entry = if personal { &self.personal } else { &self.public };
-        let Some(entry) = entry else {return Ok(None)};
+    pub(super) fn get(
+        &self,
+        personal: bool,
+        network: Network,
+        owner: Key,
+        last: u64,
+    ) -> Result<Option<Card>> {
+        let entry = if personal {
+            &self.personal
+        } else {
+            &self.public
+        };
+        let Some(entry) = entry else { return Ok(None) };
         let card = Card::parse(&entry.signed, network)?;
         let c = card.channels();
-        if entry.personal != personal || card.id() != owner || card.serial() > last
-            || entry.i2p != c.i2p.is_some() || entry.grin != c.grin.is_some()
-            || (!personal && entry.i2p) || card.link() != entry.signed {
+        if entry.personal != personal
+            || card.id() != owner
+            || card.serial() > last
+            || entry.i2p != c.i2p.is_some()
+            || entry.grin != c.grin.is_some()
+            || (!personal && entry.i2p)
+            || card.link() != entry.signed
+        {
             return Err("invalid saved presentation");
         }
         Ok(Some(card))
@@ -60,8 +75,14 @@ impl Cards {
         let personal = self.get(true, network, owner, last)?;
         let public = self.get(false, network, owner, last)?;
         if let Some(pair) = &self.invitation {
-            if personal.is_none() || [&pair.epoch, &pair.handle, &pair.code].iter().any(|s| s.len()!=32 ||
-                !s.bytes().all(|b|b.is_ascii_hexdigit()&&!b.is_ascii_uppercase())) {
+            if personal.is_none()
+                || [&pair.epoch, &pair.handle, &pair.code].iter().any(|s| {
+                    s.len() != 32
+                        || !s
+                            .bytes()
+                            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                })
+            {
                 return Err("invalid saved invitation");
             }
         }

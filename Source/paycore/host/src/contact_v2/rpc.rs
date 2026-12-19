@@ -2,6 +2,8 @@
 //! operations. Channel evidence comes exclusively from the unlocked host.
 #[path = "rpc_actions.rs"]
 mod actions;
+#[path = "rpc_show.rs"]
+mod display;
 #[path = "rpc_legacy.rs"]
 mod legacy;
 #[path = "rpc_mail.rs"]
@@ -154,13 +156,14 @@ struct Issue {
     audience: Visibility,
     include_i2p: bool,
     include_grin: bool,
+    confirm_upgrade: bool,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Invitation {
-    password: Secret,
-    link: String,
-    confirm_issue: bool,
+struct Show {
+    audience: Visibility,
+    #[serde(default)]
+    new_invitation: bool,
 }
 
 fn request<T: serde::de::DeserializeOwned>(line: &str) -> Result<T> {
@@ -286,15 +289,16 @@ fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
         return Err("public cards cannot include I2P");
     }
     let allowed = relays(host)?;
-    if p.relays.iter().any(|r| !allowed.contains(&r.as_str())) {
+    if !display::ordered(&p.relays, &allowed) {
         return Err("select a configured relay");
     }
-    let card = super::vault::with_lease(
+    super::vault::with_display(
         &wallet.lease,
         p.password.0.as_bytes(),
         host.setup.kdf_min_log_n,
         (wallet.network, wallet.instance),
-        false,
+        p.confirm_upgrade,
+        Some(&wallet.contact_display),
         |identity, draft, secrets| {
             let glaux = GlauxIdentity::from_profile_root(&secrets.root)
                 .map_err(|_| "GlauxMail identity")?;
@@ -325,55 +329,12 @@ fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
             };
             // Read one fresh status from the wallet worker instead of the UI cache.
             let ms = instant_ms(&query(wallet, "paycore.wallet.chain_status")?)?;
-            draft.issue(identity, fields, audience, ms)
+            let card = draft.issue(identity, fields, audience, ms)?;
+            draft.cards.put(&card, audience);
+            Ok(())
         },
     )?;
-    presentation(wallet, &card, audience == Audience::Personal, false)
-}
-
-fn invitation(host: &Host, wallet: &OpenWallet, p: Invitation) -> Result<Value> {
-    if !p.confirm_issue {
-        return Err("confirm invitation");
-    }
-    let card = Card::parse(&p.link, wallet.network)?;
-    let secrets = host
-        .profile_for_session(p.password.0.as_bytes())
-        .map_err(|_| "profile authentication")?;
-    if card.id() != Identity::from_profile(&secrets)?.id()
-        || card.channels().nostr != key_hex(&query(wallet, "paycore.identity.get")?, "public")?
-    {
-        return Err("not a current owner card");
-    }
-    presentation(wallet, &card, true, true)
-}
-
-fn presentation(wallet: &OpenWallet, card: &Card, personal: bool, required: bool) -> Result<Value> {
-    let mut code = None;
-    if personal {
-        let status = invoke(wallet, "host.chat_requests", json!({"action":"status"}))?;
-        if status.get("mode").and_then(Value::as_str) == Some("card") {
-            let issued = invoke(
-                wallet,
-                "host.chat_requests",
-                json!({
-                    "action":"issue","epoch":status.get("epoch"),"limit":1
-                }),
-            )?;
-            let token = issued
-                .pointer("/issued/code")
-                .and_then(Value::as_str)
-                .ok_or("invitation unavailable")?;
-            let mut raw = [0; 16];
-            hex::decode_to_slice(token, &mut raw).map_err(|_| "invalid invitation")?;
-            code = Some(raw);
-        } else if required {
-            return Err("invitation mode disabled");
-        }
-    }
-    let (link, qr) = card.present(code)?;
-    Ok(
-        json!({"link":link,"serial":card.serial().to_string(),"qr_modules":qr.size(),"has_invitation":code.is_some()}),
-    )
+    display::show(host, wallet, audience == Audience::Personal, false)
 }
 
 pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Value, HostFail> {
@@ -416,8 +377,15 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
             Ok(json!({"network":s.network.name(),"id":hex::encode(identity.id())}))
         }
         "issue" => issue(host, wallet, request(line).map_err(bad_params)?).map_err(bad_params),
-        "invitation" => {
-            invitation(host, wallet, request(line).map_err(bad_params)?).map_err(bad_params)
+        "show" => {
+            let p: Show = request(line).map_err(bad_params)?;
+            display::show(
+                host,
+                wallet,
+                matches!(p.audience, Visibility::Personal),
+                p.new_invitation,
+            )
+            .map_err(bad_params)
         }
         "propose_move" => {
             let p: Proposal = request(line).map_err(bad_params)?;
@@ -501,7 +469,7 @@ mod tests {
         for value in [json!(null), json!(0), json!(u64::MAX), json!("clock")] {
             assert!(instant_ms(&json!({"confirmed_time":value})).is_err());
         }
-        let input = json!({"method":"host.contact_v2.issue","params":{"password":"fixture","name":"A","relays":["wss://relay.test"],"audience":"public","include_i2p":false,"include_grin":false}});
+        let input = json!({"method":"host.contact_v2.issue","params":{"password":"fixture","name":"A","relays":["wss://relay.test"],"audience":"public","include_i2p":false,"include_grin":false,"confirm_upgrade":true}});
         assert!(request::<Issue>(&input.to_string()).is_ok());
         let mut bad = input;
         if let Some(p) = bad.get_mut("params").and_then(Value::as_object_mut) {

@@ -84,6 +84,65 @@ fn apply<T>(
 }
 
 #[test]
+fn two_saved_cards_share_one_counter_and_reopen_without_a_private_identity() -> Result<()> {
+    let tmp = tempfile::tempdir().map_err(|_| "temporary profile")?;
+    let dir = tmp.path();
+    install(dir, 7)?;
+    let issue = |activate: bool, audience: Audience| {
+        apply(dir, activate, |id, draft| {
+            let card = draft.issue(id, channels()?, audience, 91)?;
+            draft.cards.put(&card, audience);
+            Ok(card)
+        })
+    };
+    assert!(issue(false, Audience::Personal).is_err());
+    assert!(!dir.join(ACTIVE).exists());
+    let personal = issue(true, Audience::Personal)?;
+    let public = issue(false, Audience::Public)?;
+    assert_eq!(public.serial(), 92);
+    assert!(public.channels().i2p.is_none());
+    let stored = fs::read(dir.join(ACTIVE)).map_err(|_| "stored cards")?;
+    let lease = profile::Lease::acquire(dir).map_err(|_| "lease")?;
+    let opened = profile::open_profile(dir, b"test", 10).map_err(|_| "open")?;
+    let (_, session) = check_active(&lease, &opened)?;
+    drop(opened);
+    let display = session.ok_or("session")?;
+    for _ in 0..200 {
+        let draft = display.read(&lease)?;
+        assert_eq!(draft.last_issue, 92);
+        assert!(
+            draft
+                .cards
+                .get(true, Network::Test, personal.id(), 92)?
+                .as_ref()
+                == Some(&personal)
+        );
+        assert!(
+            draft
+                .cards
+                .get(false, Network::Test, public.id(), 92)?
+                .as_ref()
+                == Some(&public)
+        );
+    }
+    let draft = display.read(&lease)?;
+    assert!(draft
+        .cards
+        .get(true, Network::Main, personal.id(), 92)
+        .is_err());
+    assert!(draft
+        .cards
+        .get(true, Network::Test, identity(9)?.id(), 92)
+        .is_err());
+    assert!(draft
+        .cards
+        .get(true, Network::Test, personal.id(), 1)
+        .is_err());
+    assert!(fs::read(dir.join(ACTIVE)).map_err(|_| "read after")? == stored);
+    Ok(())
+}
+
+#[test]
 fn two_wallet_introduction_and_reply_survive_independent_restarts() -> Result<()> {
     let a = tempfile::tempdir().map_err(|_| "temp")?;
     let b = tempfile::tempdir().map_err(|_| "temp")?;

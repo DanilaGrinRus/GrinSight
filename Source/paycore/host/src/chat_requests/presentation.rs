@@ -3,6 +3,10 @@ use crate::contact_v2::Permit;
 use sha2::{Digest, Sha256};
 use std::io;
 
+#[cfg(test)]
+#[path = "presentation_tests.rs"]
+mod tests;
+
 /// The operation identifies the exact signed record and profile generation.
 /// Persist the association in the same transaction as the new one-use code.
 #[derive(Clone, Default, Serialize, Deserialize)]
