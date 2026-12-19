@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 75
     env:
       PYTHONDONTWRITEBYTECODE: '1'
-      RUSTUP_TOOLCHAIN: '1.99.1'
+      RUSTUP_TOOLCHAIN: '1.100.1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

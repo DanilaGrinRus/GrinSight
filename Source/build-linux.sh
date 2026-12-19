@@ -104,10 +104,11 @@ if [ ! -x "$OLD/root/.cargo/bin/cargo" ]; then
     apt-get update -q >/dev/null
     apt-get install -y -q --no-install-recommends build-essential pkg-config curl ca-certificates dpkg-dev file \
       libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev libegl1-mesa-dev clang >/dev/null
-    curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.99.1 >/dev/null'
+    curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.1 >/dev/null'
 fi
 chroot "$OLD" bash -c 'ldd --version | head -1; /root/.cargo/bin/rustc --version'
 
+chroot "$OLD" bash -c 'set -e; export PATH=/root/.cargo/bin:$PATH; rustup toolchain install 1.100.1 --profile minimal --no-self-update'
 say "copying the candidate sources from $SOURCE"
 WORK=$(mktemp -d "$OLD/root/grinsight-linux.XXXXXXXX")
 CHROOT_WORK="/root/${WORK##*/}"

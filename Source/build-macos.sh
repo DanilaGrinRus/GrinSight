@@ -8,7 +8,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")" && pwd)
 cd "$ROOT"
-TOOLCHAIN=${TOOLCHAIN:-1.99.1}
+TOOLCHAIN=${TOOLCHAIN:-1.100.1}
 OUT="$ROOT/dist-macos"
 STAMP=$(date +%Y%m%d-%H%M)
 VER=$(awk -v field=display -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs")
