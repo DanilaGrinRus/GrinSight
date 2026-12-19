@@ -639,19 +639,42 @@ fn setup_separates_network_choices_and_waits_for_consent() -> Result<(), Box<dyn
         recorded.borrow_mut().push((id, direct));
     });
     check.set_route_profile(1);
+    check.set_available(true);
+    market.set_board_route("tor".into());
+    market.set_exchange_route("direct".into());
+    let owner = app.as_weak();
+    market.on_network_center(move |id| {
+        if let Some(app) = owner.upgrade() {
+            app.global::<Marketplace>().set_center_service(id);
+            app.global::<ConnectionCheck>().set_center_open(true);
+        }
+    });
     welcome.set_step(3);
     paint();
     assert!(modules.borrow().is_empty());
-    press(&app, "Classifieds · Tor")?;
+    // Route badges navigate without reconfiguring a service. Changes
+    // happen only on the selected row of the main connection map.
+    press(&app, "Network center · Classifieds · via Tor")?;
+    paint();
+    assert!(check.get_center_open() && market.get_center_service() == 5);
+    assert!(modules.borrow().is_empty());
+    press(&app, "Board · Tor")?;
     paint();
     assert!(modules.borrow().is_empty());
-    press(&app, "Apply")?;
+    press(&app, "Board · Direct")?;
     assert_eq!(modules.borrow().as_slice(), &[(5, true)]);
-    check.set_route_profile(2);
-    check.set_exchange_wants_direct(true);
+    check.set_center_open(false);
     paint();
+    assert!(welcome.get_open() && welcome.get_step() == 3);
+    press(&app, "Network center · Exchange · Directly")?;
+    paint();
+    assert!(check.get_center_open() && market.get_center_service() == 2);
+    press(&app, "OrkoSwap · Direct")?;
+    paint();
+    assert_eq!(modules.borrow().as_slice(), &[(5, true)]);
     press(&app, "OrkoSwap · Tor")?;
     assert_eq!(modules.borrow().as_slice(), &[(5, true), (2, false)]);
+    check.set_center_open(false);
     check.set_route_profile(0);
     check.set_exchange_wants_direct(false);
     if let Some(path) = std::env::var_os("GRINSIGHT_ROUTES_SHOT") {

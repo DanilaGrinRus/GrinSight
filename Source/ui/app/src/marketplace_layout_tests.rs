@@ -99,10 +99,16 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
     assert!(button(&app, "Newest first").is_ok());
     assert!(ElementHandle::find_by_accessible_label(&app, "Found: 3").next().is_some());
     for (label, tab) in [("Bookmarks", 3), ("Replies", 4), ("Mine", 2), ("Feed", 1)] {
-        button(&app, label)?.invoke_accessible_default_action();
+        in_scroll(&app, label, button, &|| paint(360))?.invoke_accessible_default_action();
         paint(360);
         assert_eq!(m.get_tab(), tab);
-        if tab == 3 { assert!(button(&app, "Remove bookmark").is_ok()); }
+        if tab == 3 {
+            assert_eq!(m.get_board_results().row_count(), 1);
+            let saved = m.get_board_results().row_data(0).ok_or("missing bookmark")?;
+            assert!(saved.bookmarked && saved.id == "Lamp");
+            let action = in_scroll(&app, "Remove bookmark", button, &|| paint(360))?;
+            assert_eq!(action.accessible_enabled(), Some(true));
+        }
     }
     // This string is in fly-ui.po, not fly-ui-layout.po. Exercise the
     // compiled Slint bundle, independently of Rust-side translations.
@@ -226,17 +232,20 @@ fn in_scroll(
     find: fn(&App, &str) -> TestResult<ElementHandle>,
     paint: &impl Fn(),
 ) -> TestResult<ElementHandle> {
-    for _ in 0..8 {
-        if let Ok(item) = find(app, name) {
-            return Ok(item);
-        }
-        app.window()
-            .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
-                position: slint::LogicalPosition::new(410., 340.),
-                delta_x: 0.,
-                delta_y: -220.,
+    // The route badge can move actions below the fold. Scroll inside
+    // the actual viewport (x=410 was outside both phone fixtures), and
+    // allow returning to tabs above the current position.
+    let size = app.window().size().to_logical(app.window().scale_factor());
+    let position = slint::LogicalPosition::new((size.width * 0.5).min(410.), (size.height * 0.5).min(340.));
+    for delta_y in [-220., 220.] {
+        for _ in 0..8 {
+            if let Ok(item) = find(app, name) { return Ok(item); }
+            app.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+                position, delta_x: 0., delta_y,
             });
-        paint();
+            slint::platform::update_timers_and_animations();
+            paint();
+        }
     }
     find(app, name)
 }
@@ -595,7 +604,7 @@ fn phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen(
     let order = in_scroll(&app, "Review order", button, &paint)?;
     assert_eq!(order.accessible_enabled(), Some(false));
     for part in ["Order", "Order book", "Mine"] {
-        let tab = button(&app, part)?;
+        let tab = in_scroll(&app, part, button, &paint)?;
         assert!(
             tab.absolute_position().x >= 0. && tab.absolute_position().x + tab.size().width <= 390.,
             "the part {part} leaves the screen",
