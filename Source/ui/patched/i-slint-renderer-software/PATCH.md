@@ -3,8 +3,8 @@
 This folder is the crate `i-slint-renderer-software` 1.19.1 as published on
 crates.io (Slint commit `5d235f5fbf237c74d18c1c6af4dd1821fe46acd0`, path
 `internal/renderers/software`), with two changes. The interface is built with
-this copy instead of the one in `ui/vendor-crates`
-(`[patch.crates-io]` in `ui/app/Cargo.toml`). The crate stays under its own
+this copy instead of the one in `Source/vendor-crates`
+(`[patch.crates-io]` in `Source/Cargo.toml`). The crate stays under its own
 licence; GrinSight uses it under GPL-3.0-only (`LICENSES/`).
 
 ## What is changed, and why
@@ -30,7 +30,7 @@ whole pixel and hints) was made with the same two changes.
 
 Take the new version of the crate from the vendored set, make the same two
 changes, keep this file, and update the version here, in
-`ui/app/Cargo.toml` and in `ui/app/Cargo.lock` (the package has no `source`
+`Source/Cargo.toml` and in `ui/app/Cargo.lock` (the package has no `source`
 and no `checksum` there: it is a path). Then draw the screens again
 (`fly-ui --snapshot`) and look at the semibold text.
 
