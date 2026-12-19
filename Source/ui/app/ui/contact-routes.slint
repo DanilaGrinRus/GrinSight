@@ -2,6 +2,7 @@ import { Btn, Segmented, Segment, Muted, Heading } from "parts.slint";
 import { Theme } from "theme.slint";
 
 export struct ContactEndpoint {
+    preview: string, short-address: string, npub: string, hidden: bool, blocked: bool,
     verified: bool, address-verified: bool,
     pay-ready: bool, tor-ready: bool,
     mode: int, available: bool, i2p: bool, route: string, reason: string,
@@ -28,6 +29,7 @@ export global ContactRoutes {
     callback payment(string, bool);
     callback prefer(string, int);
     callback goblin();
+    callback hide(string, bool);
     in-out property <int> book-action;
     public pure function preferred(i: int) -> int {
         if self.peer(i) < 0 { return i; }

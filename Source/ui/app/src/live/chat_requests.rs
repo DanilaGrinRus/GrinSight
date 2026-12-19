@@ -130,6 +130,17 @@ pub(super) fn apply(app: &App, status: Value) {
     if !ui.get_outgoing().iter().eq(sent.iter().cloned()) {
         ui.set_outgoing(model(sent));
     }
+    let contacts: Vec<SharedString> = list(&status, "blocked_contacts")
+        .filter_map(Value::as_str)
+        .filter(|key| key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map(SharedString::from).collect();
+    if !ui.get_blocked_contacts().iter().eq(contacts.iter().cloned()) {
+        let routes = app.global::<crate::ui::ContactRoutes>();
+        let mut rows: Vec<_> = routes.get_rows().iter().collect();
+        for row in &mut rows { row.blocked = contacts.contains(&row.key); }
+        routes.set_rows(model(rows));
+        ui.set_blocked_contacts(model(contacts));
+    }
     let blocked: Vec<_> = list(&status, "blocked")
         .filter_map(|s| row(s.as_str()?))
         .collect();
@@ -368,6 +379,14 @@ pub(super) fn wire(app: &App) {
             }
             "rotate" => json!({"action":"rotate"}),
             "accept" | "decline" | "block" => json!({"action":action.as_str(),"id":value.as_str()}),
+            "block-contact" | "unblock-contact" => {
+                let rows = app.global::<crate::ui::ContactRoutes>().get_rows();
+                let peer = rows.iter().find(|r| r.key == value)
+                    .and_then(|r| usize::try_from(r.peer).ok())
+                    .and_then(|i| rows.row_data(i))
+                    .map(|r| r.key.to_string()).unwrap_or_default();
+                json!({"action": action.as_str(), "key": value.as_str(), "peer":peer})
+            }
             "unblock" => json!({"action":"unblock","npub":value.as_str()}),
             _ => return,
         };

@@ -70,6 +70,12 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
     // A choice lives only in this unlocked profile and only for the
     // reciprocal pair that the owner actually selected. Indices can change.
     let old = routes.get_rows();
+    let hidden: std::collections::HashSet<_> = old.iter().filter(|r| r.hidden).map(|r| r.key.to_string()).collect();
+    let previews: HashMap<_, _> = f.summaries.iter().flatten()
+        .filter_map(|s| s.preview.as_ref().map(|p| (s.key.as_str(), p))).collect();
+    let now = unix_now();
+    let blocked: std::collections::HashSet<_> = app.global::<crate::ui::ChatRequests>()
+        .get_blocked_contacts().iter().map(|k| k.to_string()).collect();
     let mut choices = HashMap::new();
     for row in old.iter().filter(|r| r.mode != 0 && r.peer >= 0) {
         if let Some(peer) = old.row_data(row.peer as usize) {
@@ -98,7 +104,22 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
                 }
             }
         }
+        let preview = std::iter::once(i).chain(other)
+            .filter_map(|j| previews.get(f.contacts[j].key.as_str()).copied())
+            .max_by_key(|(at, _)| *at);
+        if let Some((at, _)) = preview {
+            rows[i].time = when(*at, now).into();
+        }
         endpoints.push(ContactEndpoint {
+            hidden: hidden.contains(&c.key),
+            blocked: blocked.contains(&c.key),
+            npub: c.npub.as_str().into(),
+            preview: preview.map(|(_, line)| line.as_str()).unwrap_or_default().into(),
+            short_address: match addr {
+                Some(a) if a.is_ascii() && a.len() > 18 => format!("{}…{}", &a[..9], &a[a.len()-6..]).into(),
+                Some(a) => a.into(),
+                None => Default::default(),
+            },
             key: c.key.clone().into(),
             glaux: c.glaux,
             nostr: !c.glaux && !c.npub.is_empty(),
@@ -201,6 +222,16 @@ fn tor_enabled(app: &App) -> bool {
 }
 
 pub(super) fn wire(app: &App) {
+    let weak = app.as_weak();
+    app.global::<ContactRoutes>().on_hide(move |key, hidden| {
+        let Some(app) = weak.upgrade() else { return };
+        let routes = app.global::<ContactRoutes>();
+        let mut rows: Vec<_> = routes.get_rows().iter().collect();
+        if let Some(row) = rows.iter_mut().find(|r| r.key == key) {
+            row.hidden = hidden;
+            routes.set_rows(model(rows));
+        }
+    });
     let weak = app.as_weak();
     app.global::<ContactRoutes>().on_payment(move |key, tor| {
         let Some(app) = weak.upgrade() else { return };
@@ -392,6 +423,11 @@ mod tests {
         assert_eq!((g.peer, g.unread), (0, 3));
         assert_eq!(g.address, crate::SAMPLE_ADDRESS);
         wire(&app);
+        routes.invoke_hide(g.key.clone(), true);
+        show(&app, &f, &mut rows);
+        assert!(routes.get_rows().row_data(1).ok_or("hidden")?.hidden);
+        routes.invoke_hide(g.key.clone(), false);
+        assert!(!routes.get_rows().row_data(1).ok_or("restored")?.hidden);
         routes.invoke_prefer(g.key.clone(), 2);
         show(&app, &f, &mut rows);
         assert_eq!(routes.get_rows().row_data(0).ok_or("Nostr")?.mode, 2);

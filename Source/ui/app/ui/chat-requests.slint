@@ -179,6 +179,11 @@ export component ChatRequestsSheet inherits Sheet {
             Muted { text: row.key; }
             Delivery { status: row.status; }
         }
+        if ChatRequests.blocked-contacts.length > 0: Heading { text: @tr("Blocked contacts"); font-size: 15px; }
+        for key in ChatRequests.blocked-contacts: VerticalLayout {
+            Muted { text: key; wrap: char-wrap; }
+            Btn { size: BtnSize.S; text: @tr("Unblock"); enabled: !ChatRequests.busy; clicked => { ChatRequests.act("unblock-contact", key); } }
+        }
         if ChatRequests.blocked.length > 0: Heading { text: @tr("Blocked senders"); font-size: 15px; }
         for row in ChatRequests.blocked: VerticalLayout {
             Muted { text: row.key; }

@@ -1,10 +1,10 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Glaux, Find, Settings, Lamps } from "theme.slint";
+import { Theme, Device, Glaux, Find, Settings, Lamps, Money, InvoiceFor } from "theme.slint";
 import { Btn, IconBtn, Icon, Icons, Heading, Muted, Card, Segment, Segmented } from "parts.slint";
 import { Field, WalletCheckBox } from "flows.slint";
 import { Contact } from "app-types.slint";
 import { ChatBox, ChatLine } from "pages.slint";
-import { ContactRoutes, ChatChannels } from "contact-routes.slint";
+import { ContactRoutes } from "contact-routes.slint";
 import { Groups } from "groups.slint";
 import { Marketplace } from "marketplace.slint";
 import { ChatRequests, ChatRequestRow } from "request-state.slint";
@@ -24,6 +24,7 @@ component PersonRow inherits Rectangle {
     in property <string> label;
     in property <string> detail;
     in property <string> suffix;
+    in property <int> unread;
     in property <string> initial;
     in property <string> sign;
     in property <bool> chosen;
@@ -51,51 +52,91 @@ component PersonRow inherits Rectangle {
             Text { text: root.label; color: Theme.text; overflow: elide; font-size: 15px; font-weight: 600; }
             if root.detail != "": Text { text: root.detail; color: Theme.muted; overflow: elide; font-size: 12px; }
         }
-        if root.suffix != "": Text {
-            vertical-alignment: center; text: root.suffix; color: root.chosen ? Theme.accent : Theme.muted; font-size: 12px;
+        if root.suffix != "" || root.unread > 0: VerticalLayout {
+            alignment: center; spacing: 4px;
+            if root.suffix != "": Text { horizontal-alignment: right; text: root.suffix; color: Theme.muted; font-size: 12px; }
+            if root.unread > 0: HorizontalLayout {
+                alignment: end;
+                Rectangle {
+                    width: max(22px, count.preferred-width + 12px); height: 20px; border-radius: 10px; background: Theme.accent;
+                    count := Text { text: root.unread > 99 ? "99+" : "" + root.unread; color: Theme.on-accent; font-size: 12px;
+                        horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
         }
     }
     hit := TouchArea { mouse-cursor: pointer; clicked => { root.pick(); } }
 }
 
-component ContactChannel inherits VerticalLayout {
-    in property <int> index;
-    in property <string> channel;
-    in property <bool> tor: root.channel == "Tor";
-    in property <bool> busy;
-    callback write(int);
-    private property <bool> present: root.index >= 0 && root.index < ContactRoutes.rows.length
-        && (root.tor ? ContactRoutes.address(root.index) != "" : ContactRoutes.chat(root.index));
-    private property <bool> payable: root.present && (root.tor ? ContactRoutes.rows[root.index].tor-ready
-        : ContactRoutes.rows[root.index].pay-ready);
-    private property <bool> writable: root.present && !root.tor && ContactRoutes.rows[root.index].available;
-    private property <string> service: root.tor ? Lamps.tor : root.channel == "Nostr" ? Lamps.nostr
-        : !Glaux.enabled ? @tr("Off") : Glaux.problem != "" ? Glaux.problem
-        : root.present && !root.writable ? ContactRoutes.rows[root.index].reason
-        : Glaux.route == "i2p" ? Glaux.i2p-status : Glaux.route-label;
-    spacing: 5px;
-    HorizontalLayout {
-        spacing: 8px;
-        Text { text: root.channel; font-size: 15px; font-weight: 600; color: Theme.text; }
-        Text { text: root.present ? @tr("Details saved") : @tr("Details missing");
-            color: root.present ? Theme.state-ok : Theme.muted; font-size: 13px;
-            horizontal-stretch: 1; horizontal-alignment: right; overflow: elide; }
+export component PaymentMethods inherits VerticalLayout {
+    in property <int> contact;
+    in property <bool> address-up;
+    callback choose(string, bool);
+    pure function endpoint(channel: string) -> int {
+        return channel == "Tor" ? root.contact : ContactRoutes.endpoint(root.contact, channel == "GlauxMail");
     }
-    Muted { text: @tr("Service") + " · " + (root.service != "" ? root.service : @tr("Not checked")); wrap: word-wrap; }
-    HorizontalLayout {
-        spacing: 6px;
-        if !root.tor: Btn {
-            text: @tr("Message"); size: S; elide-label: true;
-            enabled: root.writable && !root.busy;
-            clicked => { root.write(root.index); }
+    pure function allowed(channel: string) -> bool {
+        let i = root.endpoint(channel);
+        return i >= 0 && i < ContactRoutes.rows.length && !Settings.by-hand
+            && (channel == "Tor" ? ContactRoutes.address(i) != "" && ContactRoutes.rows[i].tor-ready
+                : ContactRoutes.rows[i].pay-ready);
+    }
+    pure function checked(channel: string) -> bool {
+        let i = root.endpoint(channel);
+        return i >= 0 && i < ContactRoutes.rows.length && (channel == "Tor"
+            ? ContactRoutes.rows[i].address-verified : ContactRoutes.rows[i].verified);
+    }
+    pure function ready(channel: string) -> bool {
+        if !root.allowed(channel) { return false; }
+        if channel == "Tor" { return root.address-up && Lamps.tor-tone == 1; }
+        if channel == "Nostr" { return Lamps.nostr-tone == 1 && Lamps.nostr-route != ""; }
+        return Glaux.known && Glaux.enabled && Glaux.problem == "" && Glaux.i2p-ready
+            && ContactRoutes.rows[root.endpoint(channel)].i2p;
+    }
+    private property <string> best: root.ready("Nostr") && root.checked("Nostr") ? "Nostr"
+        : root.ready("Tor") && root.checked("Tor") ? "Tor"
+        : root.ready("GlauxMail") && root.checked("GlauxMail") ? "GlauxMail" : "";
+    spacing: 10px;
+    for channel in ["Nostr", "Tor", "GlauxMail"]: VerticalLayout {
+        private property <int> idx: root.endpoint(channel);
+        private property <bool> present: idx >= 0 && (channel != "Tor" || ContactRoutes.address(idx) != "");
+        spacing: 4px;
+        method-choice := Btn {
+            text: channel + (channel == root.best ? " · " + @tr("Recommended") : "");
+            kind: channel == root.best ? primary : outline;
+            enabled: root.allowed(channel);
+            clicked => {
+                if root.allowed(channel) { root.choose(ContactRoutes.rows[root.endpoint(channel)].key, channel == "Tor"); }
+            }
         }
-        Btn {
-            text: @tr("Send GRIN"); kind: tonal; size: S; elide-label: true;
-            enabled: root.payable && !root.busy;
-            clicked => { ContactRoutes.payment(ContactRoutes.rows[root.index].key, root.tor); }
+        Muted {
+            wrap: word-wrap;
+            text: !parent.present ? @tr("Details missing") : !root.allowed(channel) ? @tr("Unavailable")
+                : (root.ready(channel) ? @tr("Service ready") : @tr("Service not confirmed"))
+                    + " · " + (root.checked(channel) ? @tr("Verified") : @tr("Not checked"));
         }
     }
-    Rectangle { height: 1px; background: Theme.line; }
+}
+
+component BookGroup inherits Rectangle {
+    border-width: 1px; border-color: Theme.line; border-radius: 12px; background: Theme.card;
+    in property <string> heading;
+    VerticalLayout {
+        padding: 10px;
+        if root.heading != "": Muted { text: root.heading; font-size: 12px; }
+        @children
+    }
+}
+
+component BookRow inherits PersonRow {
+    suffix: "›";
+}
+
+component MailEntry inherits PersonRow {
+    label: "GlauxMail"; sign: "M 3 5 H 21 V 19 H 3 Z M 3 5 L 12 13 L 21 5"; suffix: "›";
+    detail: !Glaux.enabled ? @tr("Off") : Glaux.problem != "" ? Glaux.problem
+        : Glaux.route == "i2p" ? "I2P · " + Glaux.i2p-status : Glaux.route-label;
+    pick => { Glaux.open(); }
 }
 
 export component PeoplePage inherits Rectangle {
@@ -122,12 +163,42 @@ export component PeoplePage inherits Rectangle {
     callback remove(int);
     private property <string> first;
     private property <string> group-name;
-    background: Theme.bg;
+    background: Theme.backdrop;
     clip: true;
     private property <bool> compact: Device.phone || root.width < 760px;
     private property <int> tab: People.tab;
     private property <string> query;
     private property <int> filter;
+    private property <bool> filters;
+    private property <bool> adding;
+    private property <bool> menu-open;
+    private property <bool> verified: root.valid && root.contacts[root.selected].checked;
+    private property <string> verification: root.verified ? "✓ " + @tr("Verified") : @tr("Not checked");
+    private property <bool> blocked: root.valid && ContactRoutes.rows[root.selected].blocked;
+    function close-popover() { root.adding = false; root.picking = false; root.menu-open = false; }
+    private property <bool> picking;
+    private property <bool> full-address;
+    private property <int> target: root.valid ? ContactRoutes.preferred(root.selected) : -1;
+    private property <int> mode: root.valid ? ContactRoutes.rows[root.selected].mode : 0;
+    private property <bool> write-ready: ContactRoutes.chat(root.target) && ContactRoutes.rows[root.target].available;
+    private property <bool> payment-ready: root.valid && (ContactRoutes.rows[root.selected].pay-ready
+        || (ContactRoutes.address(root.selected) != "" && ContactRoutes.rows[root.selected].tor-ready)
+        || (ContactRoutes.peer(root.selected) >= 0 && ContactRoutes.rows[ContactRoutes.peer(root.selected)].pay-ready));
+    pure function route-info(i: int) -> string {
+        if !ContactRoutes.chat(i) { return @tr("Details missing"); }
+        let r = ContactRoutes.rows[i];
+        let label = r.glaux ? "GlauxMail" : "Nostr";
+        if !r.available { return label + " · " + (r.reason == "" ? @tr("Unavailable") : r.reason); }
+        return label + " · " + (r.glaux ? r.i2p ? "I2P" : @tr("IP may be visible")
+            : Lamps.nostr-tone != 1 ? (Lamps.nostr == "" ? @tr("Service not confirmed") : Lamps.nostr)
+            : r.route == "tor" ? @tr("via Tor") : r.route == "socks5" ? "SOCKS5" : @tr("IP may be visible"));
+    }
+    function new-group() {
+        root.adding = false; root.group-name = ""; root.first = "";
+        People.creating = true; Groups.open = true; Groups.start-new();
+    }
+    changed selected-key => { root.full-address = false; root.menu-open = false; root.picking = false; }
+    changed valid => { if !root.valid { root.menu-open = false; root.picking = false; } }
     private property <int> selected: -1;
     private property <string> selected-key;
     private property <bool> valid: root.selected >= 0 && root.selected < root.contacts.length
@@ -139,9 +210,10 @@ export component PeoplePage inherits Rectangle {
         && root.current >= 0 && root.current < ContactRoutes.rows.length && root.chat-key == ContactRoutes.rows[root.current].key;
     changed talking => { People.reading = root.talking; }
     init => { People.reading = root.talking; }
-    changed tab => { if root.tab != 0 { root.back(); } root.query = ""; root.filter = 0; }
+    changed tab => { root.filters = false; root.query = ""; root.filter = 0; }
     function back() {
-        root.detail = false; root.selected = -1; root.token = "";
+        root.detail = false; root.selected = -1; root.token = ""; root.adding = false;
+        root.filters = false; root.full-address = false; root.menu-open = false; root.picking = false;
         if root.creating && !Groups.busy { Groups.back(); Groups.open = false; People.creating = false; }
     }
     function write(i: int) {
@@ -166,32 +238,50 @@ export component PeoplePage inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 Heading { text: @tr("People"); vertical-alignment: center; horizontal-stretch: 1; }
-                if Glaux.available: Btn { size: S; text: "GlauxMail"; kind: tonal; clicked => { Glaux.open(); } }
-                Btn { size: S; text: @tr("Back"); enabled: !Groups.busy; clicked => { root.back(); People.open = false; } }
+                people-book := IconBtn {
+                    sign: Icons.address-book; says: @tr("Address book");
+                    clicked => { root.back(); People.tab = 1; root.detail = true; }
+                }
+                if root.compact: people-add := IconBtn {
+                    sign: Icons.plus; says: @tr("Add contact"); ink: Theme.accent;
+                    clicked => { root.adding = !root.adding; }
+                }
             }
             HorizontalLayout {
                 spacing: 4px;
-                for title[i] in [@tr("Conversations"), @tr("All contacts"), @tr("Requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "")]: Btn {
+                for title[i] in [@tr("Conversations"), root.compact ? @tr("Contacts") : @tr("All contacts"), @tr("Requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "")]: Btn {
                     text: title; size: S; kind: root.tab == i ? primary : outline; elide-label: true; inset: 4px;
                     enabled: !root.creating;
-                    clicked => { People.tab = i; }
+                    clicked => { root.back(); People.tab = i; }
                 }
             }
-            if root.tab != 2: Field { hint: @tr("Find by name"); text <=> root.query; }
-            if root.tab == 1: VerticalLayout {
+            if !root.compact && Glaux.available: MailEntry {}
+            if root.tab != 2: HorizontalLayout {
+                spacing: 6px;
+                Field { hint: @tr("Name, key or address"); text <=> root.query; horizontal-stretch: 1; min-width: 0px; }
+                people-filters := IconBtn {
+                    sign: Icons.settings; says: @tr("Filters"); ink: root.filter == 0 ? Theme.text : Theme.accent;
+                    clicked => { root.filters = !root.filters; }
+                }
+            }
+            if root.compact && root.filter != 0 && !root.filters: Btn {
+                size: S; kind: tonal; text: (root.filter == 1 ? @tr("Verified") : root.filter == 2 ? @tr("Groups") : @tr("Hidden")) + "  ×";
+                clicked => { root.filter = 0; }
+            }
+            if root.tab != 2 && (root.compact || root.tab != 1 ? root.filters : !root.filters): VerticalLayout {
                 spacing: 4px;
                 HorizontalLayout {
                     spacing: 4px;
                     for title[i] in [@tr("All"), @tr("Verified"), @tr("Groups")]: Btn {
                         size: S; elide-label: true; text: title; kind: root.filter == i ? tonal : outline;
-                        clicked => { root.filter = i; }
+                        clicked => { root.filter = i; root.filters = false; }
                     }
                 }
                 HorizontalLayout {
                     spacing: 4px;
                     Btn { size: S; elide-label: true; text: @tr("From board"); clicked => { root.board(); } }
                     Btn { size: S; elide-label: true; text: @tr("By name"); clicked => { ContactRoutes.goblin(); } }
-                    Btn { size: S; elide-label: true; text: @tr("Hidden"); clicked => { Marketplace.board-action("hidden","",false); } }
+                    Btn { size: S; elide-label: true; text: @tr("Hidden"); kind: root.filter == 3 ? tonal : outline; clicked => { root.filter = 3; root.filters = false; } }
                 }
             }
             ScrollView {
@@ -204,16 +294,21 @@ export component PeoplePage inherits Rectangle {
                     if root.tab != 2: VerticalLayout {
                         alignment: start;
                         for g[i] in Groups.list: PersonRow {
-                            show: root.filter != 1 && (root.query == "" || Find.matches(g.name, root.query));
-                            label: g.name; detail: g.members; suffix: g.unread > 0 ? "" + g.unread : g.when;
+                            show: (root.filter == 0 || root.filter == 2) && (root.query == "" || Find.matches(g.name, root.query));
+                            label: g.name; detail: root.tab == 0 && i < Groups.previews.length ? Money.display(Groups.previews[i]) : g.members;
+                            suffix: g.when; unread: g.unread;
                             sign: Icons.relay;
                             pick => { if !root.creating { People.creating = false; Groups.open = true; Groups.open-group(i); } }
                         }
                         for c[i] in root.contacts: contact-entry := PersonRow {
                             show: i < ContactRoutes.size(root.contacts.length) && root.filter != 2 && (root.filter != 1 || c.checked)
-                                && (root.tab == 1 || ContactRoutes.chat(i)) && (root.query == "" || Find.matches(c.name, root.query));
+                                && (root.tab == 1 || ContactRoutes.chat(i)) && (root.filter == 3) == (i < ContactRoutes.rows.length && ContactRoutes.rows[i].hidden)
+                                && (root.query == "" || Find.matches(c.name, root.query) || Find.matches(ContactRoutes.address(i), root.query)
+                                    || (i < ContactRoutes.rows.length && (Find.matches(ContactRoutes.rows[i].key, root.query) || Find.matches(ContactRoutes.rows[i].npub, root.query))));
                             label: c.name + (c.checked ? " ✓" : ""); initial: c.initial;
-                            detail: ContactRoutes.channels(i); suffix: c.unread > 0 ? "" + c.unread : "";
+                            detail: c.attention ? c.last : root.tab == 0 && i < ContactRoutes.rows.length && ContactRoutes.rows[i].preview != ""
+                                ? Money.display(ContactRoutes.rows[i].preview) : ContactRoutes.channels(i);
+                            suffix: root.tab == 0 ? c.time : ""; unread: c.unread;
                             chosen: root.tab == 1 ? root.valid && root.selected == i : root.talking && (root.current == i || root.current == ContactRoutes.peer(i));
                             pick => {
                                 if !root.creating && i < ContactRoutes.rows.length {
@@ -238,18 +333,18 @@ export component PeoplePage inherits Rectangle {
                 }
             }
             if root.tab == 2: Btn { text: @tr("Who can contact me first"); clicked => { ChatRequests.show(false); } }
-            if root.tab != 2: HorizontalLayout {
+            if !root.compact && root.tab != 2: HorizontalLayout {
                 spacing: 6px;
                 Btn { text: @tr("New group"); elide-label: true; enabled: !root.creating;
-                    clicked => { root.group-name = ""; root.first = ""; People.creating = true; Groups.open = true; Groups.start-new(); } }
+                    clicked => { root.new-group(); } }
                 Btn { text: @tr("Add contact"); elide-label: true; kind: primary; clicked => { root.open(6); } }
             }
-            if root.compact && root.tab == 1: Btn { text: @tr("Address book"); clicked => { root.selected = -1; root.detail = true; } }
+            if root.compact && Glaux.available: MailEntry {}
         }
         if !root.compact: Rectangle { width: 1px; background: Theme.line; }
         if !root.compact || root.detail || root.creating: VerticalLayout {
             horizontal-stretch: 1; min-width: 0px; spacing: 8px; padding: 12px;
-            if root.compact && !root.creating: Btn { size: S; text: @tr("Back"); clicked => { root.back(); } }
+            if root.compact && !root.creating && !(root.tab == 1 && root.valid): Btn { size: S; text: @tr("Back"); clicked => { root.back(); } }
             if !root.creating && root.tab == 0 && !root.talking: Muted { text: @tr("Choose a contact"); }
             if root.talking: VerticalLayout {
                 spacing: 6px;
@@ -305,54 +400,112 @@ export component PeoplePage inherits Rectangle {
                         }
                     }
                     if !root.creating && root.tab == 1 && !root.valid: VerticalLayout {
-                        spacing: 4px;
-                        Heading { text: @tr("Address book"); }
-                        PersonRow { sign: Icons.plus; label: @tr("Add contact"); pick => { root.open(6); } }
-                        PersonRow { sign: Icons.plus; label: @tr("Add a list"); pick => { root.book(3); } }
-                        PersonRow { label: "Goblin · " + @tr("Find by name"); pick => { ContactRoutes.goblin(); } }
-                        PersonRow { label: @tr("From board"); pick => { root.board(); } }
-                        PersonRow { label: @tr("Publish my contact"); pick => { Marketplace.publish-contact(); } }
-                        Heading { text: @tr("Save and restore"); }
-                        PersonRow { label: @tr("Export book"); pick => { root.book(1); } }
-                        PersonRow { label: @tr("Import book"); pick => { root.book(2); } }
-                        if Marketplace.backup-available: PersonRow { label: @tr("Look for a copy on Nostr"); pick => { root.book(0); Marketplace.backup("look", false); } }
-                        PersonRow { label: @tr("Transfer file") + " · .gst"; pick => { root.open(28); } }
-                        Heading { text: @tr("Settings"); }
-                        PersonRow { label: @tr("Ask the board again"); pick => { root.book(0); Marketplace.refresh-names(); } }
-                        PersonRow { label: @tr("Ask relays again"); pick => { Marketplace.ask-relays(); } }
-                        PersonRow { label: @tr("My card and keys"); pick => { root.open(23); } }
-                        PersonRow { label: @tr("Blocked"); pick => { ChatRequests.show(false); } }
-                        PersonRow { sign: Icons.trash; label: @tr("Delete every contact and conversation"); pick => { root.book(4); } }
+                        spacing: 10px;
+                        HorizontalLayout {
+                            Heading { text: @tr("Address book"); horizontal-stretch: 1; }
+                            Muted { text: "" + ContactRoutes.size(root.contacts.length); }
+                        }
+                        BookGroup {
+                            heading: @tr("Find and add");
+                            BookRow { sign: Icons.plus; label: @tr("Add a list"); detail: @tr("Keys and addresses"); pick => { root.book(3); } }
+                            BookRow { sign: Icons.find; label: @tr("Find by name"); detail: "Goblin · " + @tr("alice@service"); pick => { ContactRoutes.goblin(); } }
+                            BookRow { sign: Icons.announce; label: @tr("From board"); detail: @tr("Published contacts"); pick => { root.board(); } }
+                            BookRow { sign: Icons.contact-card; label: @tr("Publish my contact"); detail: @tr("Classifieds"); pick => { Marketplace.publish-contact(); } }
+                        }
+                        BookGroup {
+                            heading: @tr("Save and restore");
+                            BookRow { sign: Icons.incoming-payment; label: @tr("Export book"); detail: @tr("With or without a password"); pick => { root.book(1); } }
+                            BookRow { sign: Icons.outgoing-payment; label: @tr("Import book"); detail: @tr("File or text"); pick => { root.book(2); } }
+                            if Marketplace.backup-available: BookRow { sign: Icons.relay; label: @tr("Look for a copy on Nostr"); detail: @tr("Restore missing contacts"); pick => { root.book(0); Marketplace.backup("look", false); } }
+                            BookRow { sign: Icons.file-text; label: @tr("Transfer file") + " · .gst"; detail: @tr("Transfer profile data"); pick => { root.open(28); } }
+                            BookRow { sign: Icons.retry; label: @tr("Ask the board again"); detail: @tr("Refresh names"); pick => { root.book(0); Marketplace.refresh-names(); } }
+                            BookRow { sign: Icons.relay; label: @tr("Ask relays again"); detail: "Nostr"; pick => { Marketplace.ask-relays(); } }
+                        }
+                        BookGroup {
+                            heading: @tr("Settings");
+                            BookRow { sign: Icons.contact-card; label: @tr("My card and keys"); detail: @tr("Share contact details"); pick => { root.open(23); } }
+                            BookRow { sign: Icons.eye-off; label: @tr("Hidden"); detail: @tr("This session"); pick => { root.back(); root.query = ""; root.filter = 3; } }
+                            BookRow { sign: Icons.eye-off; label: @tr("Hidden authors"); detail: @tr("Classifieds"); pick => { Marketplace.board-action("hidden","",false); } }
+                            BookRow { sign: Icons.lock; label: @tr("Blocked"); detail: @tr("Requests"); pick => { ChatRequests.show(false); } }
+                            BookRow { sign: Icons.trash; label: @tr("Delete all contacts"); detail: @tr("Confirmation required"); pick => { root.book(4); } }
+                        }
                     }
                     if !root.creating && root.tab == 1 && root.valid: VerticalLayout {
                         spacing: 12px;
-                        if !root.compact: Btn { text: @tr("Address book"); size: S; clicked => { root.back(); } }
-                        Heading { text: root.contacts[root.selected].name; wrap: word-wrap; }
-                        Muted { text: root.contacts[root.selected].checked ? @tr("Verified") : @tr("Not checked"); }
-                        for service-name in ["Tor", "Nostr", "GlauxMail"]: ContactChannel {
-                            channel: service-name;
-                            index: service-name == "Tor" ? root.selected : ContactRoutes.endpoint(root.selected, service-name == "GlauxMail");
-                            busy: root.busy;
-                            write(i) => {
-                                if ContactRoutes.peer(i) >= 0 {
-                                    ContactRoutes.prefer(ContactRoutes.rows[i].key, ContactRoutes.rows[i].glaux ? 1 : 2);
+                        HorizontalLayout {
+                            spacing: 10px;
+                            if !root.compact: IconBtn { sign: Icons.address-book; says: @tr("Address book"); clicked => { root.back(); } }
+                            if root.compact: IconBtn { sign: "M 20 12 H 4 L 11 5 M 4 12 L 11 19"; says: @tr("Back"); clicked => { root.back(); } }
+                            HorizontalLayout {
+                                horizontal-stretch: 1; min-width: 0px;
+                                alignment: root.compact ? center : start; spacing: 10px;
+                                Rectangle {
+                                    height: 60px; width: 60px; background: Theme.soft; border-radius: 30px;
+                                    Text { text: root.contacts[root.selected].initial; color: Theme.text; font-size: 24px; horizontal-alignment: center; vertical-alignment: center; }
                                 }
-                                root.write(i);
+                                if !root.compact: VerticalLayout {
+                                    alignment: center; spacing: 4px;
+                                    Heading { text: root.contacts[root.selected].name; wrap: char-wrap; }
+                                    Text { text: root.verification; color: root.verified ? Theme.state-ok : Theme.warn; font-size: 13px; }
+                                }
+                            }
+                            contact-more := IconBtn { sign: Icons.more; says: @tr("More"); clicked => { root.menu-open = true; } }
+                        }
+                        if root.compact: VerticalLayout {
+                            spacing: 4px;
+                            Heading { text: root.contacts[root.selected].name; horizontal-alignment: center; wrap: char-wrap; }
+                            Text { text: root.verification; color: root.verified ? Theme.state-ok : Theme.warn; horizontal-alignment: center; font-size: 13px; }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            write-contact := Btn {
+                                text: @tr("Write"); leading-icon: root.width >= 980px ? Icons.send : ""; kind: primary;
+                                enabled: root.write-ready && !root.busy; inset: 4px; elide-label: true;
+                                clicked => { root.write(root.target); }
+                            }
+                            payment-methods := Btn {
+                                text: @tr("Send"); leading-icon: root.width >= 980px ? Icons.outgoing-payment : "";
+                                enabled: root.payment-ready && !root.busy; inset: 4px; elide-label: true;
+                                clicked => { root.pay(root.selected); }
+                            }
+                            request-contact := Btn {
+                                text: @tr("Request"); leading-icon: root.width >= 980px ? Icons.incoming-payment : "";
+                                enabled: root.write-ready && !root.busy && !Settings.by-hand; inset: 4px; elide-label: true;
+                                clicked => { InvoiceFor.choose(root.target); if InvoiceFor.contact-key == ContactRoutes.rows[root.target].key { root.open(4); } }
                             }
                         }
-                        if ContactRoutes.chat(root.selected): ChatChannels {
-                            current: ContactRoutes.preferred(root.selected);
-                            busy: root.busy; edit => { root.edit(root.selected); }
+                        if !root.write-ready || !root.payment-ready || Settings.by-hand: Muted {
+                            text: (root.write-ready && !Settings.by-hand ? "" : @tr("Write") + " · " + @tr("Request") + " — " + root.route-info(root.target))
+                                + (root.payment-ready && !Settings.by-hand ? "" : "  " + @tr("Send") + " — " + (Settings.by-hand ? @tr("By hand") : @tr("Unavailable")));
+                            wrap: word-wrap;
                         }
-                        if ContactRoutes.address(root.selected) != "": VerticalLayout {
-                            spacing: 6px;
-                            Muted { text: @tr("Wallet address"); }
-                            address := TextInput { text: ContactRoutes.address(root.selected); read-only: true; wrap: char-wrap; color: Theme.text; }
-                            Btn { size: S; text: @tr("Copy address"); clicked => { address.select-all(); address.copy(); } }
+                        if !root.verified: PersonRow {
+                            sign: Icons.shield; label: @tr("Compare six words"); detail: @tr("By phone or in person"); suffix: "›";
+                            chosen: true; pick => { root.compare(root.selected); }
                         }
-                        Btn { text: @tr("Compare"); clicked => { root.compare(root.selected); } }
-                        Btn { text: @tr("Edit"); clicked => { root.edit(root.selected); } }
-                        Btn { text: @tr("Delete"); kind: danger; clicked => { root.remove(root.selected); } }
+                        BookGroup {
+                            channel-choice := PersonRow {
+                                sign: Icons.bridge; suffix: "›";
+                                label: @tr("Chat via") + " · " + (root.mode == 1 ? @tr("GlauxMail only") : root.mode == 2 ? @tr("Nostr only") : @tr("Auto"));
+                                detail: root.route-info(root.target);
+                                pick => { root.picking = true; }
+                            }
+                            if ContactRoutes.address(root.selected) != "": HorizontalLayout {
+                                spacing: 6px;
+                                PersonRow { sign: Icons.key; label: @tr("Wallet address");
+                                    detail: ContactRoutes.rows[root.selected].short-address != "" ? ContactRoutes.rows[root.selected].short-address : ContactRoutes.address(root.selected);
+                                    horizontal-stretch: 1; min-width: 0px;
+                                    pick => { root.full-address = !root.full-address; } }
+                                VerticalLayout {
+                                    alignment: center;
+                                    IconBtn { sign: Icons.copy; says: @tr("Copy address"); clicked => { address.select-all(); address.copy(); } }
+                                }
+                            }
+                            address := TextInput {
+                                visible: root.full-address; height: root.full-address ? self.preferred-height : 0px;
+                                text: ContactRoutes.address(root.selected); read-only: true; wrap: char-wrap; color: Theme.text;
+                            }
+                        }
                     }
                     if !root.creating && root.tab == 2: VerticalLayout {
                         spacing: 8px;
@@ -370,6 +523,70 @@ export component PeoplePage inherits Rectangle {
                             }
                         }
                         Btn { text: @tr("Blocked"); clicked => { ChatRequests.show(false); } }
+                    }
+                }
+            }
+        }
+    }
+    if root.picking || root.menu-open || root.adding: Rectangle {
+        background: #0009;
+        TouchArea { clicked => { root.close-popover(); } }
+        Rectangle {
+            width: min(450px, parent.width); height: min(parent.height, content.preferred-height + 28px);
+            x: (parent.width - self.width) / 2;
+            y: root.compact ? parent.height - self.height : (parent.height - self.height) / 2;
+            background: Theme.card; border-color: Theme.line; border-width: 1px; border-radius: 16px;
+            TouchArea {}
+            ScrollView {
+                x: 12px; width: parent.width - 24px; y: 12px; height: parent.height - 24px;
+                content-width: self.visible-width; content-height: content.preferred-height; horizontal-scrollbar-policy: always-off;
+                content := VerticalLayout {
+                    width: parent.visible-width; height: self.preferred-height; spacing: 4px;
+                    HorizontalLayout {
+                        Heading { horizontal-stretch: 1; vertical-alignment: center;
+                            text: root.adding ? @tr("Add contact") : root.menu-open ? @tr("More") : @tr("Chat via"); }
+                        close-popover-button := IconBtn { sign: Icons.close; says: @tr("Close"); clicked => { root.close-popover(); } }
+                    }
+                    if root.adding: VerticalLayout {
+                        PersonRow { sign: Icons.person; label: @tr("Add contact"); pick => { root.close-popover(); root.open(6); } }
+                        PersonRow { sign: Icons.plus; label: @tr("New group"); pick => { root.new-group(); } }
+                        PersonRow { sign: Icons.address-book; label: @tr("Add a list"); pick => { root.close-popover(); root.book(3); } }
+                    }
+                    if root.menu-open && root.valid: VerticalLayout {
+                        PersonRow { sign: Icons.edit; label: @tr("Edit"); pick => { root.close-popover(); root.edit(root.selected); } }
+                        PersonRow {
+                            sign: Icons.eye-off; label: ContactRoutes.rows[root.selected].hidden ? @tr("Show") : @tr("Hide");
+                            detail: @tr("This session");
+                            pick => { root.close-popover(); ContactRoutes.hide(root.selected-key, !ContactRoutes.rows[root.selected].hidden); root.back(); }
+                        }
+                        PersonRow {
+                            sign: Icons.lock; label: root.blocked ? @tr("Unblock") : @tr("Block sender");
+                            detail: @tr("Messages only. Payments are unaffected.");
+                            pick => {
+                                if !ChatRequests.busy {
+                                    root.close-popover();
+                                    root.act(root.blocked ? "unblock-contact" : "block-contact", root.selected-key);
+                                }
+                            }
+                        }
+                        PersonRow { sign: Icons.trash; label: @tr("Delete"); pick => { root.close-popover(); root.remove(root.selected); } }
+                    }
+                    if root.picking && root.valid: VerticalLayout {
+                        spacing: 6px;
+                        for title[m] in [@tr("Auto"), @tr("GlauxMail only"), @tr("Nostr only")]: PersonRow {
+                            private property <int> i: m == 0 ? root.target : ContactRoutes.endpoint(root.selected, m == 1);
+                            label: title; chosen: root.mode == m;
+                            sign: m == 0 ? Icons.retry : m == 1 ? Icons.send : Icons.relay;
+                            detail: root.route-info(self.i); suffix: self.chosen ? "✓" : "";
+                            opacity: self.i < 0 ? 0.5 : 1;
+                            pick => {
+                                if self.i >= 0 && !root.busy {
+                                    ContactRoutes.prefer(root.selected-key, m);
+                                    root.close-popover();
+                                }
+                            }
+                        }
+                        Muted { text: @tr("Choose Tor for a single payment when sending."); wrap: word-wrap; }
                     }
                 }
             }

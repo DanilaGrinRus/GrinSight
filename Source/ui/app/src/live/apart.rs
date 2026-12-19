@@ -799,6 +799,7 @@ mod tests {
             contacts_known: true,
             contacts: contacts(),
             summaries: Some(vec![ConversationSummary {
+                preview: None,
                 key: "Alice".into(), count: received, last_at: 123, received: Some(received), revision: None,
             }]),
             ..Default::default()

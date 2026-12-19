@@ -484,6 +484,7 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
         summaries, chat: Some(("Alice".into(), Vec::new())), ..View::default()
     };
     let summary = |key: &str, count, last_at, received| ConversationSummary {
+        preview: None,
         key: key.into(), count, last_at, received: Some(received), revision: None,
     };
     with(|f| f.chat = Some("Alice".into()));

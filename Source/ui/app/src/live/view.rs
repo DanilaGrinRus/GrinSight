@@ -63,6 +63,7 @@ pub(super) struct View {
 
 #[derive(Clone)]
 pub(super) struct ConversationSummary {
+    pub(super) preview: Option<(u64, String)>,
     pub(super) key: String,
     pub(super) count: u64,
     pub(super) last_at: u64,
@@ -76,6 +77,7 @@ impl ConversationSummary {
             key: text(value, "key")?,
             count: value.get("count")?.as_u64()?,
             last_at: value.get("last_at")?.as_u64()?,
+            preview: None,
             received: value.get("received_in_session").and_then(Value::as_u64),
             revision: text(value, "revision"),
         })
@@ -223,7 +225,7 @@ pub(super) fn gather_from(
     if let Ok(sum) = call("paycore.messages.summary", json!({})) {
         view.summaries = sum.get("conversations").and_then(Value::as_array)
             .and_then(|rows| rows.iter().map(ConversationSummary::read).collect());
-        if let Some(summaries) = &view.summaries {
+        if let Some(summaries) = &mut view.summaries {
             view.groups = Some(super::groups::gather_from(summaries, &sum["group_choices"], &mut call));
         }
     }

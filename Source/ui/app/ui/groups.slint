@@ -34,6 +34,7 @@ export global Groups {
     // 0 the list, 1 a new group, 2 one group, 3 edit members, 4 exchange contacts
     in-out property <int> view;
     in-out property <[GroupRow]> list;
+    in-out property <[string]> previews;
     in-out property <int> unread;
     out property <string> label: root.unread > 0 ? @tr("Unread in groups: {}", root.unread)
         : root.list.length > 0 ? @tr("Groups") + " · " + root.list.length : @tr("Groups");
