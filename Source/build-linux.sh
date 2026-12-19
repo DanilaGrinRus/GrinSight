@@ -127,11 +127,23 @@ for dir in vendor-crates ui/vendor-crates transport/vendor-sets; do
 done
 
 say "building (glibc 2.28)"
-chroot "$OLD" bash -c 'set -e; export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_DIR="$2/target"
+# The builder lock remains held through packaging. Keep Cargo artifacts
+# separate from the temporary source tree and package staging.
+CHROOT_CACHE=/root/grinsight-cargo
+CACHE="$OLD$CHROOT_CACHE"
+mkdir -p "$CACHE"
+core_jobs=1
+ui_jobs=1
+if command -v python3 >/dev/null; then
+  core_jobs=$(python3 "$SOURCE/tools-release/build-jobs.py" core)
+  ui_jobs=$(python3 "$SOURCE/tools-release/build-jobs.py" ui)
+fi
+chroot "$OLD" bash -c 'set -e; export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_DIR="$7/target"
   build_dir=$2
+  export CARGO_BUILD_JOBS="$5"
   b() {
     local t=$SECONDS
-    (cd "$build_dir/src/$1" && shift && cargo build --release --locked --offline -q "$@")
+    (cd "$build_dir/src/$1" && shift && cargo build --release --locked --offline --timings -q "$@")
     echo "  built in $((SECONDS - t)) s"
   }
   flags=()
@@ -143,11 +155,11 @@ chroot "$OLD" bash -c 'set -e; export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_D
   if [[ $4 == 1 ]]; then b transport/exchange-orkoswap --bin fly-exchange; fi
   b onion --bin fly-onion
   if [[ $1 == core ]]; then exit 0; fi
-  CARGO_TARGET_DIR="$2/target-ui" b ui/app --jobs 1 --bin fly-ui' bash "$PHASE" "$CHROOT_WORK" "$host_features_csv" "$with_exchange"
+  CARGO_TARGET_DIR="$7/target-ui" b ui/app --jobs "$6" --bin fly-ui' bash "$PHASE" "$CHROOT_WORK" "$host_features_csv" "$with_exchange" "$core_jobs" "$ui_jobs" "$CHROOT_CACHE"
 if [[ $PHASE == core ]]; then say "core phase complete"; exit 0; fi
 
 layout_check="$SRC/ui/app/layout/stages/check.py"
-layout_deps="$WORK/target-ui/release/fly-ui.d"
+layout_deps="$CACHE/target-ui/release/fly-ui.d"
 if command -v python3 >/dev/null; then
   python3 "$layout_check" --dep-info "$layout_deps"
 else
@@ -156,7 +168,7 @@ fi
 
 say "scenario on Debian 10 (the oldest system)"
 chroot "$OLD" bash -c 'set -euo pipefail; T=$(mktemp -d); trap '\''rm -rf "$T"'\'' EXIT
-  "$1/target-ui/release/fly-ui" --scenario "$T/out" --host "$1/target/release/fly-paycore-host" --profile "$T/p" --guard-dir "$T/g" | tail -1' bash "$CHROOT_WORK"
+  "$1/target-ui/release/fly-ui" --scenario "$T/out" --host "$1/target/release/fly-paycore-host" --profile "$T/p" --guard-dir "$T/g" | tail -1' bash "$CHROOT_CACHE"
 
 # ---- one fresh tree for every package
 PACK_WORK=$(mktemp -d /tmp/grinsight-linux-package.XXXXXXXX)
@@ -165,12 +177,12 @@ mkdir "$TREE"
 # Keep the published Flutter package grinsight installable alongside this one.
 PACKAGE=grinsight-wallet
 LIB=/usr/lib/$PACKAGE
-install -D -m755 "$WORK/target-ui/release/fly-ui" "$TREE$LIB/grinsight"
-install -D -m755 "$WORK/target/release/fly-paycore-host" "$TREE$LIB/bin/grinsight-host"
+install -D -m755 "$CACHE/target-ui/release/fly-ui" "$TREE$LIB/grinsight"
+install -D -m755 "$CACHE/target/release/fly-paycore-host" "$TREE$LIB/bin/grinsight-host"
 helpers=(chain mailbox onion board)
 [[ "$with_exchange" == 0 ]] || helpers+=(exchange)
 for p in "${helpers[@]}"; do
-  install -D -m755 "$WORK/target/release/fly-$p" "$TREE$LIB/bin/grinsight-$p"
+  install -D -m755 "$CACHE/target/release/fly-$p" "$TREE$LIB/bin/grinsight-$p"
 done
 strip "$TREE$LIB/grinsight" "$TREE$LIB/bin/"*
 # The program for Tor bridges is not built here: the lyrebird of the official Tor Expert
@@ -223,7 +235,7 @@ DEPS=$(chroot "$OLD" bash -c 'set -e; build_dir=$1; shift; w=$(mktemp -d); trap 
   elf=(-e "$build_dir/target-ui/release/fly-ui" -e "$build_dir/target/release/fly-paycore-host")
   for helper in "$@"; do elf+=(-e "$build_dir/target/release/fly-$helper"); done
   dpkg-shlibdeps -O "${elf[@]}" 2>/dev/null' \
-  bash "$CHROOT_WORK" "${helpers[@]}" | sed -n 's/^shlibs:Depends=//p')
+  bash "$CHROOT_CACHE" "${helpers[@]}" | sed -n 's/^shlibs:Depends=//p')
 [ -n "$DEPS" ] || { say 'No ELF dependency metadata'; exit 1; }
 cat > "$D/DEBIAN/control" <<CTRL
 Package: $PACKAGE

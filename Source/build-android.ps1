@@ -12,7 +12,7 @@
 # a one-use test certificate. A later XT build requires a fresh test install.
 # Add -M51Acceptance only to that local prototype to start with the M5.1 pair.
 # The default (also -StagedLayout for old callers) builds four UI stages
-# using one Cargo job. -MonolithicLayout is only for local comparisons.
+# with a memory-based job limit. -MonolithicLayout is only for local comparisons.
 # -WorkRoot (or GRINSIGHT_ANDROID_WORK) is the folder with android-link-stub,
 # probe-debug.keystore, the Android targets and out; C:\DHW\ui-probe by default.
 param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX86_64, [switch]$UnsignedCandidate,
@@ -164,29 +164,33 @@ if (-not $NoBuild) {
     $env:CARGO_ENCODED_RUSTFLAGS = ($releaseFlags + @('-L', "native=$stub")) -join [char]31
     foreach ($t in $targets) {
         $triple = $t.triple
+        $workers = & py -3 "$core\tools-release\build-jobs.py" core
+        if ($LASTEXITCODE -ne 0 -or $workers -notmatch '^[1-8]$') { throw 'Invalid build job count.' }
         foreach ($job in $coreJobs) {
             $name, $dir, $extra = $job.name, $job.dir, $job.flags
             $env:CARGO_TARGET_DIR = $coreTarget
             $started = Get-Date
             $part = Join-Path $out "build-$name-$triple.log"
             Push-Location $dir
-            cmd /c "cargo build --release --locked --offline --target $triple $extra 2>&1" | Out-File -FilePath $part -Encoding utf8
+            cmd /c "cargo build --release --locked --offline --jobs $workers --timings --target $triple $extra 2>&1" | Out-File -FilePath $part -Encoding utf8
             $code = $LASTEXITCODE
             Pop-Location
-            Say "$name $triple build exit=$code seconds=$([int]((Get-Date) - $started).TotalSeconds)"
+            Say "$name $triple build exit=$code jobs=$workers seconds=$([int]((Get-Date) - $started).TotalSeconds)"
             if ($code -ne 0) { Select-String -Path $part -Pattern 'error' | Select-Object -First 15 | ForEach-Object { Say ("   " + $_.Line) }; exit 1 }
         }
         if ($CoreOnly) { continue }
         # Both Cargo and the pinned Skia binary input are offline.
+        $workers = & py -3 "$core\tools-release\build-jobs.py" ui
+        if ($LASTEXITCODE -ne 0 -or $workers -notmatch '^[1-8]$') { throw 'Invalid UI job count.' }
         $env:CARGO_TARGET_DIR = $uiTarget
         $started = Get-Date
         $part = Join-Path $out "build-ui-$triple.log"
         Push-Location "$core\ui\app"
         $uiFlags = if ($MonolithicLayout) { '--no-default-features' } else { '' }
-        cmd /c "cargo build --release --locked --offline --jobs 1 --lib --target $triple $uiFlags 2>&1" | Out-File -FilePath $part -Encoding utf8
+        cmd /c "cargo build --release --locked --offline --jobs $workers --timings --lib --target $triple $uiFlags 2>&1" | Out-File -FilePath $part -Encoding utf8
         $code = $LASTEXITCODE
         Pop-Location
-        Say "ui $triple build exit=$code seconds=$([int]((Get-Date) - $started).TotalSeconds)"
+        Say "ui $triple build exit=$code jobs=$workers seconds=$([int]((Get-Date) - $started).TotalSeconds)"
         if ($code -ne 0) { Select-String -Path $part -Pattern 'error' | Select-Object -First 15 | ForEach-Object { Say ("   " + $_.Line) }; exit 1 }
         if (!$MonolithicLayout) {
             & py -3 "$core\ui\app\layout\stages\check.py" --dep-info "$uiTarget\$triple\release\libfly_ui.d"

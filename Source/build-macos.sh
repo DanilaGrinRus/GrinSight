@@ -73,7 +73,10 @@ export CARGO_TARGET_DIR="$ROOT/target-macos"
 path_check="$ROOT/tools-release/build-paths.py"
 CARGO_ENCODED_RUSTFLAGS=$(python3 "$path_check" encoded "$CARGO_TARGET_DIR")
 export CARGO_ENCODED_RUSTFLAGS
-build() { local what=$1 dir=$2 t=$3; shift 3; local s=$SECONDS; (cd "$dir" && cargo build --release --locked -q --target "$t" "$@"); say "$what $t built in $((SECONDS - s)) s"; }
+build() { local what=$1 dir=$2 t=$3; shift 3; local s=$SECONDS kind=core jobs
+  if [[ $what == ui ]]; then kind=ui; fi
+  jobs=$(python3 "$ROOT/tools-release/build-jobs.py" "$kind")
+  (cd "$dir" && cargo build --jobs "$jobs" --timings --release --locked -q --target "$t" "$@"); say "$what $t built in $((SECONDS - s)) s"; }
 for t in "${targets[@]}"; do
   build host paycore/host "$t" --bin fly-paycore-host "${host_flags[@]}"
   build chain chain/fly-chain "$t"
@@ -81,7 +84,7 @@ for t in "${targets[@]}"; do
   build board transport/board-nostr "$t" --bin fly-board
   if [[ "$with_exchange" == 1 ]]; then build exchange transport/exchange-orkoswap "$t" --bin fly-exchange; fi
   build onion onion "$t" --bin fly-onion
-  build ui ui/app "$t" --jobs 1 --bin fly-ui
+  build ui ui/app "$t" --bin fly-ui
   python3 "$ROOT/ui/app/layout/stages/check.py" --dep-info "$CARGO_TARGET_DIR/$t/release/fly-ui.d"
 done
 
