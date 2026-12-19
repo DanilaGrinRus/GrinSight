@@ -21,6 +21,12 @@ fn published_055_transfer_vectors() -> Test {
     };
     let simple = read("automated.gst")?.map_err(|_| "0.5.5 contact")?;
     assert!(simple.snapshot.wallet.payments.is_empty());
+    #[cfg(not(feature = "exchange-orkoswap"))]
+    {
+        assert!(simple.snapshot.exchange.is_some());
+        // The reference reader must never discard real exchange state.
+        assert!(read("history.gst")?.is_err());
+    }
     assert!(serde_json::to_string(&simple)?.contains("Ива"));
     #[cfg(feature = "exchange-orkoswap")]
     {

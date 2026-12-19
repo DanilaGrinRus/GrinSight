@@ -58,15 +58,15 @@ pub(super) fn read(
 }
 
 pub(super) fn parse(body: &[u8], network: Network) -> Result<Document, ()> {
-    let doc: Document = serde_json::from_slice(body).map_err(|_| ())?;
+    let doc: Document = serde_json::from_slice(body).map_err(|e| eprintln!("transfer fixture schema at {}:{}", e.line(), e.column()))?;
     // Named fields in v1 always have the documented order. This also catches
     // arrays supplied for structs, missing nulls and duplicate map keys.
     let mut check = Exact(body);
-    serde_json::to_writer(&mut check, &doc).map_err(|_| ())?;
+    serde_json::to_writer(&mut check, &doc).map_err(|_| eprintln!("transfer fixture noncanonical at byte {}", body.len().saturating_sub(check.0.len())))?;
     if !check.0.is_empty() {
         return Err(());
     }
-    doc.validate(network).map_err(|_| ())?;
+    doc.validate(network).map_err(|_| eprintln!("transfer fixture validation"))?;
     Ok(doc)
 }
 

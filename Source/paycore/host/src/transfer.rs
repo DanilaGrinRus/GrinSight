@@ -67,8 +67,22 @@ struct Document {
 
 #[cfg(feature = "exchange-orkoswap")]
 type Exchange = crate::exchange::ExchangeSnapshot;
-#[cfg(not(feature = "exchange-orkoswap"))]
+#[cfg(all(not(test), not(feature = "exchange-orkoswap")))]
 type Exchange = ();
+
+// The 0.5.5 desktop fixture includes an empty exchange object even when
+// no account was used. The offline reference reader in a no-exchange test
+// build may decode only that shape. No credentials or history are accepted.
+#[cfg(all(test, not(feature = "exchange-orkoswap")))]
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Exchange {
+    enabled: bool,
+    token: (),
+    remembered_owner: (),
+    history: [(); 0],
+    movement: (),
+}
 
 fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
     d: D,
