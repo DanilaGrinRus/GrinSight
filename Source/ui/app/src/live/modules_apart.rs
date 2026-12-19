@@ -162,7 +162,7 @@ struct Open {
     window: ModulesApart,
     main: slint::Weak<App>,
     last: Last,
-    behind_exchange: bool,
+    behind_main: bool,
 }
 
 thread_local! {
@@ -343,12 +343,13 @@ fn sync() {
         meet(&m, &a, &mut open.last);
         // The terminal and protected login/2FA sheets belong to the main
         // window. Keep the detached overview from covering those sheets.
-        let sheet = a.get_apart_exchange() && m.get_exchange_dialog();
-        if sheet && !open.behind_exchange && open.window.window().is_visible() {
+        let sheet = app.global::<ConnectionCheck>().get_center_open()
+            || (a.get_apart_exchange() && m.get_exchange_dialog());
+        if sheet && !open.behind_main && open.window.window().is_visible() {
             if app.window().is_minimized() { app.window().set_minimized(false); }
-            open.behind_exchange = open.window.hide().is_ok();
-        } else if !sheet && open.behind_exchange && !app.get_private_screen() && app.get_page() == 1 {
-            open.behind_exchange = open.window.show().is_err();
+            open.behind_main = open.window.hide().is_ok();
+        } else if !sheet && open.behind_main && !app.get_private_screen() && app.get_page() == 1 {
+            open.behind_main = open.window.show().is_err();
         }
         // Route choices come from the main window only. The label and the
         // corresponding enable action must agree even after a profile switch.
@@ -425,7 +426,7 @@ fn open(app: &App) {
         a.set_modules_view(m.get_modules_view());
         a.set_modules_open(true);
         sync();
-        if OPEN.with_borrow(|entry| entry.as_ref().is_some_and(|o| o.behind_exchange)) { return; }
+        if OPEN.with_borrow(|entry| entry.as_ref().is_some_and(|o| o.behind_main)) { return; }
         if window.window().is_minimized() { window.window().set_minimized(false); }
         // A second show() on an already visible winit window does nothing.
         // Reuse the same component, including its forms and unsent drafts.
@@ -460,7 +461,7 @@ fn open(app: &App) {
         slint::CloseRequestResponse::HideWindow
     });
     OPEN.with_borrow_mut(|open| {
-        *open = Some(Open { window: window.clone_strong(), main: app.as_weak(), last: Last::default(), behind_exchange: false })
+        *open = Some(Open { window: window.clone_strong(), main: app.as_weak(), last: Last::default(), behind_main: false })
     });
     sync();
     m.set_apart_open(true);
@@ -476,39 +477,12 @@ fn forward(window: &ModulesApart) {
         if let Some(app) = main_app() { app.global::<Marketplace>().invoke_open_apart(); }
         sync();
     });
-    let current_main = {
-        let weak = window.as_weak();
-        move || {
-            let window = weak.upgrade()?;
-            let check = window.global::<ConnectionCheck>();
-            let revision = check.get_route_revision();
-            let remembered = check.get_ip_acknowledged();
-            sync();
-            main_app().filter(|app| {
-                let main = app.global::<ConnectionCheck>();
-                main.get_route_revision() == revision && main.get_ip_acknowledged() == remembered
-            })
+    // Route edits belong to the main window. Never synthesize a consent,
+    // retry a publication or restart a service on the way to the map.
+    a.on_network_center(move |service| {
+        if let Some(app) = main_app() {
+            app.global::<Marketplace>().invoke_network_center(service);
         }
-    };
-    let route_main = current_main.clone();
-    let notice_main = current_main.clone();
-    window.global::<ConnectionCheck>().on_remember_ip(move |remember| {
-        if let Some(app) = notice_main() {
-            app.global::<ConnectionCheck>().invoke_remember_ip(remember);
-        }
-        sync();
-    });
-    window.global::<ConnectionCheck>().on_set_module_route(move |module, direct, accepted| {
-        if let Some(app) = route_main() {
-            app.global::<ConnectionCheck>().invoke_set_module_route(module, direct, accepted);
-        }
-        sync();
-    });
-    a.on_configure(move |which, enabled, accepted| {
-        if let Some(app) = current_main() {
-            app.global::<Marketplace>().invoke_configure(which, enabled, accepted);
-        }
-        sync();
     });
     a.on_reload_board(move || {
         sync();
@@ -658,6 +632,19 @@ pub(super) fn wire(app: &App) {
         });
     });
     let m = app.global::<Marketplace>();
+    let weak = app.as_weak();
+    m.on_network_center(move |service| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_page() != 1 || app.get_private_screen() || !matches!(app.get_sheet(), 0 | 16)
+            || !matches!(service, 2 | 5) { return; }
+        let market = app.global::<Marketplace>();
+        if !(if service == 5 { market.get_board_available() } else { market.get_exchange_available() }) {
+            return;
+        }
+        market.set_center_service(service);
+        app.global::<ConnectionCheck>().set_center_open(true);
+        sync();
+    });
     m.set_apart_capable(!cfg!(target_os = "android"));
     m.set_apart_open(false);
     let weak = app.as_weak();
@@ -1385,45 +1372,29 @@ mod tests {
         let a = window.global::<Marketplace>();
         assert!(a.get_apart_exchange() && !a.get_exchange_enabled());
         assert!(!a.get_exchange_open());
-        let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-        let recorded = calls.clone();
-        m.on_configure(move |name, enabled, accepted| {
-            assert!(accepted);
-            recorded.borrow_mut().push((name.to_string(), enabled));
-        });
-        app.global::<ConnectionCheck>().set_exchange_wants_direct(true);
-        sync();
-        assert!(a.get_exchange_enable_direct());
-        assert!(!a.get_board_enable_direct());
-        assert!(calls.borrow().is_empty());
-        a.invoke_set_exchange(true);
-        assert!(calls.borrow().is_empty());
-        assert!(window.global::<ConnectionCheck>().get_reviewing());
-        app.global::<ConnectionCheck>().set_route_revision("2".into());
-        sync();
-        assert!(!window.global::<ConnectionCheck>().get_reviewing());
-        assert!(calls.borrow().is_empty());
-        a.invoke_set_exchange(true);
-        frames(3);
-        press(&window, "Применить")?;
-        assert_eq!(calls.borrow().as_slice(), &[("exchange-enable-direct".to_owned(), true)]);
-        calls.borrow_mut().clear();
+        let called = Rc::new(std::cell::Cell::new(false));
+        let record = called.clone();
+        m.on_configure(move |_, _, _| record.set(true));
+        let record = called.clone();
+        m.on_reload_board(move || record.set(true));
+        let record = called.clone();
+        m.on_exchange_refresh(move || record.set(true));
         let check = app.global::<ConnectionCheck>();
-        check.set_ip_acknowledged(true);
-        sync();
-        a.invoke_set_exchange(true);
-        assert_eq!(calls.borrow().as_slice(), &[("exchange-enable-direct".to_owned(), true)]);
-        calls.borrow_mut().clear();
-        check.set_ip_acknowledged(false);
-        // Reset in the main window before the next detached-window refresh.
-        a.invoke_set_exchange(true);
-        assert!(calls.borrow().is_empty());
-        a.invoke_set_exchange(true);
-        assert!(window.global::<ConnectionCheck>().get_reviewing());
-        window.global::<ConnectionCheck>().invoke_cancel_review();
-        app.global::<ConnectionCheck>().set_pending(true);
-        sync();
-        assert!(!a.get_exchange_enable_direct());
+        for service in [2, 5] {
+            a.invoke_network_center(service);
+            assert!(check.get_center_open());
+            assert_eq!(m.get_center_service(), service);
+            assert!(!window.window().is_visible() && !a.get_exchange_enabled());
+            assert!(!check.get_reviewing() && !window.global::<ConnectionCheck>().get_reviewing());
+            check.set_center_open(false);
+            sync();
+            assert!(window.window().is_visible());
+            assert_eq!(a.get_thread_draft(), "unsent");
+        }
+        app.invoke_cover(true);
+        a.invoke_network_center(2);
+        assert!(!check.get_center_open() && !called.get());
+        app.invoke_cover(false);
         close_all();
         Ok(())
     }

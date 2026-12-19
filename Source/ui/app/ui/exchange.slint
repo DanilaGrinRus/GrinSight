@@ -6,7 +6,7 @@ import { Theme, Device, Settings } from "theme.slint";
 import { ConnectionCheck } from "connection-state.slint";
 import { Btn, BtnKind, Card, Choice, FilterChip, FilterChips, Segment, Segmented, IconBtn } from "parts.slint";
 import { Field, Sheet } from "flows.slint";
-import { Marketplace, FundingRow, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, MarketText, MarketHeading } from "marketplace.slint";
+import { Marketplace, ModuleRoute, FundingRow, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, MarketText, MarketHeading } from "marketplace.slint";
 
 global Deal {
     out property <color> buy: Theme.state-ok;
@@ -46,48 +46,15 @@ component Lamp inherits HorizontalLayout {
         }
     }
     MarketText {
-        text: Marketplace.exchange-ready ? (Marketplace.exchange-route == "direct" ? @tr("directly, without Tor")
-            : Marketplace.exchange-error != "" ? "Tor" : @tr("via Tor, connected"))
+        text: Marketplace.exchange-ready ? @tr("Ready")
             : Marketplace.exchange-phase == "starting" ? @tr("Connecting…") : @tr("not connected");
-        color: Marketplace.exchange-ready && Marketplace.exchange-route == "direct" ? Theme.warn : Theme.muted;
+        color: Theme.muted;
         font-size: 13px;
         vertical-alignment: center;
     }
 }
 
 // The wallet works without Tor and the exchange has not been allowed to.
-component DirectAsk inherits VerticalLayout {
-    spacing: 6px;
-    MarketText {
-        text: @tr("The wallet works without Tor. Reaching the exchange that way needs a separate permission.");
-        color: Theme.warn;
-        font-size: 13px;
-    }
-    Btn {
-        text: @tr("Allow without Tor");
-        enabled: !Marketplace.exchange-busy;
-        clicked => { Marketplace.allow-exchange(true); }
-    }
-}
-
-component DirectStop inherits Btn {
-    size: S;
-    text: @tr("Stop reaching the exchange without Tor");
-    enabled: !Marketplace.exchange-busy;
-    clicked => { Marketplace.allow-exchange(false); }
-}
-
-// When Tor is available this button changes only the exchange route.
-component ExchangeRoute inherits Btn {
-    size: S;
-    kind: Marketplace.exchange-direct-selected ? BtnKind.outline : BtnKind.text;
-    text: Marketplace.exchange-direct-selected ? @tr("Back to Tor") : @tr("Direct connection");
-    accessible-label: Marketplace.exchange-direct-selected ? @tr("Reach the exchange via Tor again")
-        : @tr("Reach only the exchange directly, without Tor");
-    enabled: Marketplace.exchange-enabled && !Marketplace.exchange-busy && !ConnectionCheck.pending;
-    clicked => { ConnectionCheck.choose-module(2, !Marketplace.exchange-direct-selected); }
-}
-
 component MarketChips inherits FilterChips {
     for quote in Marketplace.quotes: FilterChip {
         text: "GRIN / " + quote.asset;
@@ -1097,9 +1064,9 @@ export component ExchangeLoginSheet inherits Sheet {
                 : @tr("OrkoSwap needs Tor. The exchange is unavailable right now.");
         color: Theme.muted;
     }
-    if Marketplace.exchange-reason == "exchange_direct_consent": DirectAsk {}
     if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
     MarketText { text: @tr("Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."); color: Theme.muted; font-size: 13px; }
+    if Marketplace.exchange-reason == "exchange_direct_consent": ModuleRoute { service: 2; }
     Field { label: @tr("Exchange username"); text <=> root.user-name; }
     Field { label: @tr("Exchange password"); password-field: true; text <=> root.password; }
     Field { label: @tr("2FA code"); secret: true; text <=> root.otp; }
@@ -1339,7 +1306,7 @@ export component ExchangePanel inherits Card {
         HorizontalLayout {
             spacing: 8px;
             MarketHeading { text: "OrkoSwap"; vertical-alignment: center; }
-            if Marketplace.exchange-enabled: Lamp { horizontal-stretch: 1; }
+            if Marketplace.exchange-enabled: ModuleRoute { service: 2; }
             if Marketplace.exchange-enabled && Marketplace.can-snapshot: IconBtn {
                 sign: Deal.refresh;
                 says: @tr("Refresh exchange data");
@@ -1348,7 +1315,6 @@ export component ExchangePanel inherits Card {
             }
         }
         if !Marketplace.exchange-enabled: MarketText { text: @tr("We have not confirmed an independent audit of OrkoSwap."); color: Theme.muted; }
-        if Marketplace.exchange-reason == "exchange_direct_consent": DirectAsk {}
         if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
         if Marketplace.exchange-enabled && Marketplace.quotes.length > 0: Rectangle {
             border-radius: Theme.corner(10px);
@@ -1390,10 +1356,10 @@ export component ExchangePanel inherits Card {
         }
         if !Marketplace.exchange-enabled: Btn {
             wrap-label: true;
-            text: @tr("Enable exchange via OrkoSwap") + (Marketplace.exchange-enable-direct ? " · Direct" : "");
+            text: @tr("Network center");
             kind: BtnKind.primary;
             enabled: !Marketplace.exchange-busy;
-            clicked => { Marketplace.set-exchange(true); }
+            clicked => { Marketplace.network-center(2); }
         }
         if Marketplace.exchange-enabled && !Marketplace.signed-in: HorizontalLayout {
             spacing: 8px;
@@ -1492,7 +1458,7 @@ export component ExchangeSheet inherits Sheet {
         spacing: 8px;
         MarketChips { horizontal-stretch: 1; }
         if root.wide: Lamp {}
-        if root.wide && ConnectionCheck.uses-tor: ExchangeRoute {}
+        if root.wide: ModuleRoute { service: 2; }
         if Marketplace.signed-in || Marketplace.remembered-exchange-login: Btn {
             size: S;
             kind: root.details ? BtnKind.tonal : BtnKind.outline;
@@ -1515,16 +1481,11 @@ export component ExchangeSheet inherits Sheet {
     if !root.wide: HorizontalLayout {
         spacing: 8px;
         Lamp { horizontal-stretch: 1; }
-        if ConnectionCheck.uses-tor: ExchangeRoute {}
+        ModuleRoute { service: 2; }
     }
     if ConnectionCheck.failed("exchange_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
     if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
     if Marketplace.exchange-retry != "": MarketText { text: @tr("Next possible request") + ": " + Marketplace.exchange-retry; color: Theme.warn; }
-    if Marketplace.exchange-reason == "exchange_direct_consent": DirectAsk {}
-    if Marketplace.exchange-route == "direct" && !ConnectionCheck.uses-tor: HorizontalLayout {
-        alignment: start;
-        DirectStop {}
-    }
     FundsCard {
         wide: root.wide;
         wallet: root.wallet;

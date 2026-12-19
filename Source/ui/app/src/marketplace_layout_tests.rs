@@ -190,6 +190,19 @@ fn board_receipts_follow_only_rows_shown_in_an_uncovered_thread() -> Result<(), 
     Ok(())
 }
 
+fn record_map_requests(app: &App) -> std::rc::Rc<std::cell::Cell<i32>> {
+    let requested = std::rc::Rc::new(std::cell::Cell::new(0));
+    let record = requested.clone();
+    let weak = app.as_weak();
+    app.global::<Marketplace>().on_network_center(move |service| {
+        record.set(service);
+        if let Some(app) = weak.upgrade() {
+            app.global::<crate::ui::ConnectionCheck>().set_center_open(true);
+        }
+    });
+    requested
+}
+
 fn button(app: &App, name: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_accessible_label(app, name)
         .find(|item| {
@@ -306,40 +319,32 @@ fn only_a_board_grant_allows_direct_actions_without_repeat_prompts(
     m.invoke_open_service(1);
     paint();
     assert!(configured.borrow().is_empty());
-    button(&app, "Enable classifieds")?.invoke_accessible_default_action();
-    paint();
-    button(&app, "Cancel")?.invoke_accessible_default_action();
-    paint();
-    assert!(configured.borrow().is_empty());
-    button(&app, "Enable classifieds")?.invoke_accessible_default_action();
-    paint();
-    button(&app, "Apply")?.invoke_accessible_default_action();
-    assert_eq!(configured.borrow().as_slice(), &[("board".into(), true)]);
-
+    let requested = record_map_requests(&app);
+    button(&app, "Network center")?.invoke_accessible_default_action();
+    assert_eq!(requested.get(), 5);
+    assert!(configured.borrow().is_empty() && !m.get_board_enabled());
+    let check = app.global::<crate::ui::ConnectionCheck>();
+    check.set_center_open(false);
     m.set_board_enabled(true);
     m.set_board_route("direct".into());
     m.set_board_phase("consent".into());
     assert!(!m.get_direct_allowed());
     paint();
-    button(&app, "Allow direct classifieds")?.invoke_accessible_default_action();
-    paint();
-    assert_eq!(configured.borrow().len(), 1);
-    button(&app, "Apply")?.invoke_accessible_default_action();
-    assert_eq!(configured.borrow().as_slice(), &[("board".into(), true), ("direct".into(), true)]);
+    assert!(button(&app, "Allow direct classifieds").is_err());
+    m.invoke_confirm_board("extend".into(), "listing".into());
+    assert!(sent.borrow().is_empty());
     m.set_direct_allowed(true);
     m.set_board_phase("ready".into());
-    let check = app.global::<crate::ui::ConnectionCheck>();
-    let route = Rc::new(std::cell::Cell::new(None));
-    let recorded = route.clone();
-    check.on_set_module_route(move |id, direct, accepted| {
-        assert_eq!(direct, accepted);
-        recorded.set(Some((id, direct)));
-    });
     check.set_uses_tor(true);
+    m.set_board_search("unsent".into());
     paint();
-    button(&app, "Back to Tor")?.invoke_accessible_default_action();
-    assert_eq!(route.get(), Some((5, false)));
-    assert_eq!(configured.borrow().len(), 2);
+    button(&app, "Network center · Classifieds · Directly")?.invoke_accessible_default_action();
+    paint();
+    assert!(check.get_center_open() && !check.get_reviewing());
+    assert!(configured.borrow().is_empty());
+    check.set_center_open(false);
+    paint();
+    assert_eq!(m.get_board_search(), "unsent");
     m.set_modules_open(false);
     paint();
     m.invoke_confirm_board("extend".into(), "listing".into());
@@ -923,21 +928,20 @@ fn the_exchange_asks_separately_before_it_goes_without_tor(
     m.invoke_exchange();
     paint();
     assert!(configured.borrow().is_empty());
-    button(&app, "Allow without Tor")?.invoke_accessible_default_action();
-    paint();
-    assert!(configured.borrow().is_empty());
-    button(&app, "Apply")?.invoke_accessible_default_action();
-    paint();
-    assert_eq!(configured.borrow().as_slice(), &[("exchange-direct".to_owned(), true)]);
-    // On the direct route the terminal says so and offers to take it back.
+    assert!(button(&app, "Allow without Tor").is_err());
+    let requested = record_map_requests(&app);
     m.set_exchange_reason("".into());
     m.set_exchange_phase("ready".into());
     m.set_exchange_ready(true);
     m.set_exchange_route("direct".into());
     paint();
-    assert!(ElementHandle::find_by_accessible_label(&app, "directly, without Tor").next().is_some());
-    button(&app, "Stop reaching the exchange without Tor")?.invoke_accessible_default_action();
-    assert_eq!(configured.borrow().last(), Some(&("exchange-direct".to_owned(), false)));
+    button(&app, "Network center · Exchange · Directly")?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(requested.get(), 2);
+    assert!(m.get_exchange_open() && configured.borrow().is_empty());
+    app.global::<crate::ui::ConnectionCheck>().set_center_open(false);
+    paint();
+    assert!(m.get_exchange_open() && configured.borrow().is_empty());
     app.hide()?;
     Ok(())
 }
@@ -2040,7 +2044,7 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     paint(390);
     button(&app, "Close")?.invoke_accessible_default_action();
     paint(390);
-    // Navigation does not connect. The labelled button enables only this service.
+    // Navigation opens the network map, without enabling the exchange.
     let configured = Rc::new(RefCell::new(Vec::new()));
     let events = configured.clone();
     m.on_configure(move |module, enabled, accepted| {
@@ -2053,11 +2057,12 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     assert!(m.get_modules_open() && !m.get_exchange_open());
     assert_eq!(m.get_modules_view(), 2);
     assert!(configured.borrow().is_empty());
-    button(&app, "Enable exchange via OrkoSwap · Direct")?.invoke_accessible_default_action();
+    let requested = record_map_requests(&app);
+    button(&app, "Network center")?.invoke_accessible_default_action();
     paint(390);
-    assert!(configured.borrow().is_empty());
-    button(&app, "Apply")?.invoke_accessible_default_action();
-    assert_eq!(configured.borrow().as_slice(), &[("exchange-enable-direct".to_owned(), true)]);
+    assert_eq!(requested.get(), 2);
+    assert!(configured.borrow().is_empty() && !m.get_exchange_enabled());
+    app.global::<crate::ui::ConnectionCheck>().set_center_open(false);
     m.set_modules_open(false);
     m.set_exchange_enabled(true);
     paint(390);

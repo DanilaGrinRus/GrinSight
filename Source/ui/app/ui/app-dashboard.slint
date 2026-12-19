@@ -77,6 +77,7 @@ export component Dashboard inherits Rectangle {
         || (ConnectionCheck.route-profile == 1 && Lamps.nostr-route == "socks5"));
     changed link-open => {
         if !root.link-open {
+            Marketplace.center-service = 0;
             root.peers-masked = true;
             if Files.export-kind == "network" { Files.clear-export(); }
             if !ConnectionCheck.back-to-center { root.tab = 0; root.stack = 0; root.checks = false; }
@@ -1375,6 +1376,12 @@ export component Dashboard inherits Rectangle {
             spacing: 8px;
             if !root.checks: VerticalLayout {
                 spacing: 10px;
+                if Marketplace.center-service != 0: Muted {
+                    wrap: word-wrap;
+                    text: Marketplace.center-service == 2
+                        ? @tr("Without Tor, OrkoSwap and your internet provider see your device's address.")
+                        : @tr("Without Tor, the relay sees your device's address.");
+                }
                 RouteProfiles { }
                 center-map := BearMap {
                     room: connection-window.map-room;

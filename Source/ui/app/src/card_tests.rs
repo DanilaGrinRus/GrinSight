@@ -2507,13 +2507,16 @@ fn one_ip_question_covers_explicit_choices_until_reset() -> Result<(), Box<dyn s
     button(&app, "Direct connection")?.invoke_accessible_default_action();
     assert!(check.get_known_direct());
     assert_eq!(calls.take(), vec![("nostr".to_owned(), true, true)]);
-    market.invoke_set_board(true);
-    market.invoke_set_board(false);
-    assert!(!check.get_reviewing());
-    assert_eq!(calls.take(), vec![("board-enable-direct".to_owned(), true, true), ("board".to_owned(), false, false)]);
+    let opened = Rc::new(std::cell::Cell::new(0));
+    let target = opened.clone();
+    market.on_network_center(move |service| target.set(service));
+    market.invoke_network_center(5);
+    assert_eq!(opened.get(), 5);
+    assert!(!check.get_reviewing() && calls.borrow().is_empty());
     check.invoke_remember_ip(false);
-    market.invoke_set_board(true);
-    assert!(check.get_review_current() && calls.borrow().is_empty());
+    market.invoke_network_center(2);
+    assert_eq!(opened.get(), 2);
+    assert!(!check.get_reviewing() && calls.borrow().is_empty());
     app.hide()?;
     Ok(())
 }
@@ -2563,7 +2566,8 @@ fn cancelling_a_route_in_the_main_window_never_dispatches_it() -> Result<(), Box
     review(&|| check.invoke_choose_module(2, true), "Apply", "2")?;
     market.set_exchange_enabled(false);
     check.set_exchange_wants_direct(true);
-    review(&|| market.invoke_set_exchange(true), "Apply", "exchange-enable-direct")?;
+    market.invoke_network_center(2);
+    assert!(!check.get_reviewing() && calls.borrow().is_empty());
 
     check.invoke_choose_nostr(true);
     screen.paint(1280);

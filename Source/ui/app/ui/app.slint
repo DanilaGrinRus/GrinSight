@@ -748,6 +748,10 @@ export component App inherits Window {
         if root.page == 0 && Onboarding.setup-only { Onboarding.cancel-setup(); return true; }
         if Help.open { Help.open = false; return true; }
         if root.incoming-open { root.incoming-open = false; return true; }
+        if ConnectionCheck.center-open && !ConnectionCheck.open {
+            ConnectionCheck.center-open = false;
+            return true;
+        }
         if root.page == 1 && WalletGuideData.open { WalletGuideData.open = false; return true; }
         if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && !Marketplace.exchange-dialog {
             Marketplace.modules-open = false;
@@ -1769,6 +1773,8 @@ export component App inherits Window {
             close => { ConnectionCheck.back-to-center = false; root.sheet = 0; }
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 16: SettingsSheet {
+            visible: !ConnectionCheck.center-open;
+            modules-available: root.page == 1;
             wallet-page: root.page == 1 || root.page == 4;
             tor-on: root.tor-on;
             nostr-on: root.nostr-on;
@@ -2059,9 +2065,14 @@ export component App inherits Window {
             }
         }
         // 0.5.1: the board and exchange in a window of their own
-        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && (!Marketplace.apart-capable || !root.apart-view): modules-window := ModulesWindow { wallet: root.balance; }
+        // Opening the map must not destroy an editor or discard a ticket.
+        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && (!Marketplace.apart-capable || !root.apart-view): modules-window := ModulesWindow {
+            visible: !ConnectionCheck.center-open;
+            wallet: root.balance;
+        }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0
             && Marketplace.board-enabled && Marketplace.reply-notice != "": board-reply-notice := Card {
+            visible: !ConnectionCheck.center-open;
             width: min(420px, parent.width - 24px);
             height: reply-notice-content.preferred-height;
             x: parent.width - self.width - 12px;
@@ -2095,20 +2106,21 @@ export component App inherits Window {
         }
         // 0.5.1G: with the modules in a window of their own, the exchange's windows are there
         // 0.5.2: the board's window of its own has no exchange: its sheets are here
-        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { wallet: root.balance; }
-        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.signed-in && !Marketplace.exchange-open && Marketplace.funding-form != 0: FundingSheet { wallet: root.balance; }
-        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.explain-open: ExchangeExplanationSheet {}
-        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.login-open && !Marketplace.signed-in: ExchangeLoginSheet {}
-        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.register-open && !Marketplace.signed-in: ExchangeRegisterSheet {}
-        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.signed-in && Marketplace.address-open: DepositAddressSheet {}
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { visible: !ConnectionCheck.center-open; wallet: root.balance; }
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.signed-in && !Marketplace.exchange-open && Marketplace.funding-form != 0: FundingSheet { visible: !ConnectionCheck.center-open; wallet: root.balance; }
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.explain-open: ExchangeExplanationSheet { visible: !ConnectionCheck.center-open;}
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.login-open && !Marketplace.signed-in: ExchangeLoginSheet { visible: !ConnectionCheck.center-open;}
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.register-open && !Marketplace.signed-in: ExchangeRegisterSheet { visible: !ConnectionCheck.center-open;}
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.signed-in && Marketplace.address-open: DepositAddressSheet { visible: !ConnectionCheck.center-open;}
         // with the modules in a window of their own, the board's sheets are there
-        if root.page == 1 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.compose: BoardCompose {}
-        if root.page == 1 && root.sheet == 0 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.detail-id != "" && Marketplace.thread-listing == "": BoardListingSheet {}
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.compose: BoardCompose { visible: !ConnectionCheck.center-open; }
+        if root.page == 1 && root.sheet == 0 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.detail-id != "" && Marketplace.thread-listing == "": BoardListingSheet { visible: !ConnectionCheck.center-open;}
         if root.page == 1 && root.sheet == 0 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.thread-listing != "": BoardThread {
+            visible: !ConnectionCheck.center-open;
             reading: root.board-thread-visible;
         }
-        if root.page == 1 && !Marketplace.apart-open && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
-        if root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && !Theme.flow: PeopleOffer {}
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.glaux-confirm: GlauxOfferConfirmation { visible: !ConnectionCheck.center-open;}
+        if root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && !Theme.flow: PeopleOffer { visible: !ConnectionCheck.center-open;}
         // 0.5.2A «Лента»: the first window leads through Tor, Nostr, the board and the exchange
         // 0.5.3: the three ways to pay on the new wallet, once, before the first window
         // Keep these overlays inside the parent's system-bar and keyboard insets.
@@ -2132,6 +2144,7 @@ export component App inherits Window {
             make-key => { root.make-identity(); }
         }
         if root.page == 1 && root.sheet == 0 && Welcome.open && !Onboarding.open && !Onboarding.ways-due && !Onboarding.interface-due && !Marketplace.compose && !ConnectionCheck.open: WelcomeSheet {
+            visible: !ConnectionCheck.center-open;
             x: 0px;
             y: 0px;
             width: parent.width;
@@ -2158,8 +2171,8 @@ export component App inherits Window {
             finish => { Onboarding.open = false; Onboarding.tour = false; Welcome.step = 0; Welcome.open = true; }
             leave => { Onboarding.open = false; Onboarding.tour = false; }
         }
-        if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
-        if root.page == 1 && !Marketplace.apart-open && Marketplace.hidden-open: HiddenAuthors {}
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation { visible: !ConnectionCheck.center-open;}
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.hidden-open: HiddenAuthors { visible: !ConnectionCheck.center-open;}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             nostr-available: root.nostr-on;
             // 0.5.1: a topic of Help takes the owner to its place

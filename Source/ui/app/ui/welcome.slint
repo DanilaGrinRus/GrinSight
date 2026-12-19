@@ -9,7 +9,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme, Settings, Device, Glaux } from "theme.slint";
 import { Btn, BtnKind, BtnSize, Icon, Icons, IconBtn, ToggleChip } from "parts.slint";
 import { ConnectionCheck } from "connection.slint";
-import { Marketplace, MarketText, MarketHeading } from "marketplace.slint";
+import { Marketplace, MarketText, MarketHeading, ModuleSettings } from "marketplace.slint";
 
 export global Welcome {
     // set when a wallet has been created or restored: the next wallet opened shows it
@@ -394,46 +394,7 @@ export component WelcomeSheet inherits Rectangle {
                         if Welcome.step == 3: VerticalLayout {
                             spacing: 14px;
                             MarketHeading { text: @tr("Board and exchange"); font-size: 22px; }
-                            if Marketplace.board-available: WelcomeSwitch {
-                                title: @tr("Classifieds") + (!Marketplace.board-enabled && Marketplace.board-enable-direct ? " · Direct" : "");
-                                detail: @tr("Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal.");
-                                on: Marketplace.board-enabled;
-                                enabled: !Marketplace.board-busy;
-                                toggled(v) => { Marketplace.set-board(v); }
-                            }
-                            if Marketplace.exchange-available: WelcomeSwitch {
-                                title: @tr("Exchange via OrkoSwap") + (!Marketplace.exchange-enabled && Marketplace.exchange-enable-direct ? " · Direct" : "");
-                                detail: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap.") + " " + @tr("We have not confirmed an independent audit of OrkoSwap.");
-                                on: Marketplace.exchange-enabled;
-                                enabled: !Marketplace.exchange-busy;
-                                toggled(v) => { Marketplace.set-exchange(v); }
-                            }
-                            if Marketplace.board-available && Marketplace.board-enabled && root.through-tor: WelcomeSwitch {
-                                title: @tr("Classifieds") + " · Tor";
-                                detail: Marketplace.board-direct-selected ? @tr("The board connects directly. Nostr contact backups wait for Tor.") : @tr("through Tor");
-                                on: !Marketplace.board-direct-selected;
-                                enabled: !Marketplace.board-busy;
-                                toggled(v) => { ConnectionCheck.choose-module(5, !v); }
-                            }
-                            if ConnectionCheck.failed("board_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
-                            if Marketplace.exchange-available && Marketplace.exchange-enabled && root.through-tor: WelcomeSwitch {
-                                title: "OrkoSwap · Tor";
-                                detail: Marketplace.exchange-direct-selected ? @tr("Without Tor, OrkoSwap and your internet provider see your device's address.") : @tr("through Tor");
-                                on: !Marketplace.exchange-direct-selected;
-                                enabled: !Marketplace.exchange-busy;
-                                toggled(v) => { ConnectionCheck.choose-module(2, !v); }
-                            }
-                            if ConnectionCheck.failed("exchange_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
-                            if Marketplace.exchange-available && Marketplace.exchange-enabled && ConnectionCheck.direct-active: Btn {
-                                text: Marketplace.exchange-route == "direct" ? @tr("Stop reaching the exchange without Tor") : @tr("Reach the exchange without Tor");
-                                enabled: !Marketplace.exchange-busy;
-                                clicked => { Marketplace.allow-exchange(Marketplace.exchange-route != "direct"); }
-                            }
-                            if Marketplace.board-enabled && Marketplace.direct-allowed && ConnectionCheck.direct-active: Btn {
-                                text: @tr("Turn off direct classifieds");
-                                enabled: !Marketplace.board-busy;
-                                clicked => { Marketplace.allow-board(false); }
-                            }
+                            ModuleSettings { heading: false; }
                             MarketText { text: @tr("GlauxMail: exchange invitations to connect over I2P or directly."); color: Theme.muted; }
                             Btn { text: @tr("GlauxMail settings"); clicked => { Glaux.open(); } }
                             if Marketplace.exchange-available: MarketText { text: @tr("We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."); color: Theme.warn; font-size: 13px; }
@@ -441,20 +402,6 @@ export component WelcomeSheet inherits Rectangle {
                             if !Marketplace.board-available: MarketText { text: @tr("The board is not reachable yet: waiting for Nostr."); color: Theme.muted; }
                             if Marketplace.board-available: VerticalLayout {
                                 spacing: 12px;
-                                if Marketplace.board-enabled && Marketplace.board-phase == "consent": VerticalLayout {
-                                    spacing: 10px;
-                                    MarketText { text: @tr("Classifieds need separate permission to connect directly."); }
-                                    MarketText { text: @tr("Without Tor, the relay will see your device's address next to the listing and its replies."); color: Theme.warn; }
-                                    HorizontalLayout {
-                                        alignment: start;
-                                        Btn {
-                                            text: @tr("Allow direct classifieds");
-                                            kind: BtnKind.primary;
-                                            enabled: !Marketplace.board-busy;
-                                            clicked => { Marketplace.allow-board(true); }
-                                        }
-                                    }
-                                }
                                 if Marketplace.board-error != "": MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
                                 if Marketplace.board-enabled: VerticalLayout {
                                     spacing: 10px;
@@ -485,7 +432,7 @@ export component WelcomeSheet inherits Rectangle {
                                     // why publishing waits, said instead of a grey button
                                     if Marketplace.board-phase != "ready": MarketText {
                                         text: Marketplace.board-phase == "starting" ? @tr("Connecting…")
-                                            : Marketplace.board-phase == "consent" ? @tr("Classifieds need separate permission to connect directly.")
+                                            : Marketplace.board-phase == "consent" ? @tr("Network center")
                                             : Marketplace.tor-waiting && Marketplace.board-route != "direct" ? @tr("Waiting for Tor: it is still starting. The board connects once it is up.")
                                             : Marketplace.board-reason == "board_direct_relays" ? Marketplace.error-text("board_direct_relays")
                                             : @tr("Classifieds are offline.");

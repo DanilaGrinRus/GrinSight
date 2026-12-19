@@ -154,7 +154,7 @@ export global Marketplace {
         : root.board-phase == "ready" ? ""
         : root.tor-waiting && root.board-route != "direct" ? @tr("waiting for Tor")
         : root.board-phase == "starting" ? @tr("connecting to Nostr…")
-        : root.board-phase == "consent" ? @tr("needs permission to connect directly")
+        : root.board-phase == "consent" ? @tr("Network center")
         : @tr("the Nostr relays do not answer");
     // 0.5.3: the relays were just asked again; the button rests a few seconds
     in-out property <bool> relays-asked;
@@ -183,7 +183,7 @@ export global Marketplace {
     in-out property <string> own-contact;
     out property <bool> show-publish-wait: root.board-available && root.board-enabled
         && root.own-contact != "checking" && root.own-contact != "yes" && root.board-wait != "";
-    // Consent opens the board's existing permission screen. It never publishes directly.
+    // A disabled route takes the user to the map without publishing.
     out property <bool> can-open-publication: root.board-available && root.own-contact != "checking"
         && (!root.show-publish-wait || root.board-phase == "consent");
     callback check-own-contact();
@@ -193,8 +193,7 @@ export global Marketplace {
         root.people = true;
         if root.own-contact == "yes" { root.pick(2); return; }
         if root.board-enabled && root.board-phase == "consent" {
-            root.open-service(1);
-            root.people = true;
+            root.network-center(5);
             return;
         }
         if !root.board-enabled || root.board-phase != "ready" || root.board-busy { root.pick(1); return; }
@@ -423,30 +422,9 @@ export global Marketplace {
     out property <bool> exchange-enable-direct: !ConnectionCheck.pending && ConnectionCheck.exchange-wants-direct;
     out property <bool> board-direct-selected: ConnectionCheck.board-wants-direct || (!ConnectionCheck.board-forced-tor && root.board-direct-only);
     out property <bool> exchange-direct-selected: ConnectionCheck.exchange-wants-direct || (!ConnectionCheck.exchange-forced-tor && root.exchange-direct-only);
-    public function set-board(on: bool) {
-        if on && root.board-enable-direct && ConnectionCheck.known-direct && !ConnectionCheck.busy && !ConnectionCheck.reviewing {
-            root.configure("board-enable-direct", true, ConnectionCheck.ip-acknowledged);
-        } else if on { ConnectionCheck.review(root.board-enable-direct ? RouteChange.enable-board-direct : RouteChange.enable-board); }
-        else { root.configure("board", false, false); }
-    }
-    public function set-exchange(on: bool) {
-        if on && root.exchange-enable-direct && ConnectionCheck.known-direct && !ConnectionCheck.busy && !ConnectionCheck.reviewing {
-            root.configure("exchange-enable-direct", true, ConnectionCheck.ip-acknowledged);
-        } else if on { ConnectionCheck.review(root.exchange-enable-direct ? RouteChange.enable-exchange-direct : RouteChange.enable-exchange); }
-        else { root.configure("exchange", false, false); }
-    }
-    public function allow-board(on: bool) {
-        if on && ConnectionCheck.known-direct && !ConnectionCheck.busy && !ConnectionCheck.reviewing {
-            root.configure("direct", true, ConnectionCheck.ip-acknowledged);
-        } else if on { ConnectionCheck.review(RouteChange.allow-board); }
-        else { root.configure("direct", false, false); }
-    }
-    public function allow-exchange(on: bool) {
-        if on && ConnectionCheck.known-direct && !ConnectionCheck.busy && !ConnectionCheck.reviewing {
-            root.configure("exchange-direct", true, ConnectionCheck.ip-acknowledged);
-        } else if on { ConnectionCheck.review(RouteChange.allow-exchange); }
-        else { root.configure("exchange-direct", false, false); }
-    }
+    // A route badge only navigates. The map owns all three service choices.
+    callback network-center(int);
+    in-out property <int> center-service;
     callback reload-board();
     // 0.5.3: read the listings from the relays now, not at the next poll
     callback ask-relays();
@@ -663,25 +641,38 @@ component ModuleSwitch inherits HorizontalLayout {
     }
 }
 
+export component ModuleRoute inherits Btn {
+    in property <int> service;
+    private property <bool> board: root.service == 5;
+    private property <bool> on: root.board ? Marketplace.board-enabled : Marketplace.exchange-enabled;
+    private property <string> path-name: root.board ? Marketplace.board-route : Marketplace.exchange-route;
+    private property <bool> unavailable: root.board ? Marketplace.board-phase == "unavailable" : Marketplace.exchange-phase == "unavailable";
+    kind: tonal;
+    size: S;
+    text: !root.on ? @tr("Off") : root.path-name == "direct" ? @tr("Directly")
+        : root.path-name == "tor" ? (root.unavailable ? @tr("Tor unavailable") : @tr("via Tor"))
+        : @tr("Offline");
+    accessible-label: @tr("Network center") + " · " + (root.board ? @tr("Classifieds") : @tr("Exchange")) + " · " + self.text;
+    clicked => { Marketplace.network-center(root.service); }
+}
+
 export component ModuleSettings inherits VerticalLayout {
     in property <bool> heading: true;
-    spacing: 4px;
+    spacing: 6px;
     min-width: 0px;
     if root.heading: Rectangle { height: 1px; background: Theme.line; }
     if root.heading: MarketHeading { text: @tr("Modules"); }
-    if Marketplace.board-available: ModuleSwitch {
-        title: @tr("Classifieds") + (!Marketplace.board-enabled && Marketplace.board-enable-direct ? " · Direct" : "");
-        help: @tr("Listings and replies use their own keys. You decide when to share your contact details.");
-        on: Marketplace.board-enabled;
-        enabled: !Marketplace.board-busy;
-        switch => { Marketplace.set-board(!Marketplace.board-enabled); }
+    if Marketplace.board-available: HorizontalLayout {
+        spacing: 6px;
+        MarketText { text: @tr("Classifieds"); vertical-alignment: center; horizontal-stretch: 1; }
+        Ask { title: @tr("Classifieds"); text: @tr("Listings and replies use their own keys. You decide when to share your contact details."); }
+        ModuleRoute { service: 5; }
     }
-    if Marketplace.exchange-available: ModuleSwitch {
-        title: @tr("Exchange via an exchange service") + (!Marketplace.exchange-enabled && Marketplace.exchange-enable-direct ? " · Direct" : "");
-        help: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap.");
-        on: Marketplace.exchange-enabled;
-        enabled: !Marketplace.exchange-busy;
-        switch => { Marketplace.set-exchange(!Marketplace.exchange-enabled); }
+    if Marketplace.exchange-available: HorizontalLayout {
+        spacing: 6px;
+        MarketText { text: @tr("Exchange via an exchange service"); vertical-alignment: center; horizontal-stretch: 1; }
+        Ask { title: @tr("Exchange"); text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap."); }
+        ModuleRoute { service: 2; }
     }
     if Marketplace.board-error != "" && Marketplace.tab == 0: MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
     if Marketplace.exchange-error != "" && !Marketplace.exchange-open: MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
@@ -1320,11 +1311,7 @@ export component BoardPanel inherits Card {
                 text: @tr("Classifieds"); font-size: 21px; font-weight: 800;
                 vertical-alignment: center; horizontal-stretch: 1;
             }
-            if !root.stacked && Marketplace.board-route != "": MarketText {
-                text: Marketplace.board-route == "tor" ? @tr("via Tor") : @tr("directly, without Tor");
-                color: Marketplace.board-route == "tor" ? Theme.state-ok : Theme.warn;
-                font-size: 12px; vertical-alignment: center;
-            }
+            if !root.stacked: ModuleRoute { service: 5; }
             if Device.phone: IconBtn {
                 sign: Icons.person; says: @tr("People");
                 clicked => { Marketplace.people = true; Marketplace.pick(1); }
@@ -1356,6 +1343,10 @@ export component BoardPanel inherits Card {
                     Marketplace.compose = true;
                 }
             }
+        }
+        if root.stacked && Marketplace.board-enabled: HorizontalLayout {
+            alignment: end;
+            ModuleRoute { service: 5; }
         }
         if Marketplace.board-enabled: BoardTabs { compact: root.stacked; }
         if Marketplace.board-available && (!Marketplace.board-enabled || !root.stacked): HorizontalLayout {
@@ -1401,10 +1392,10 @@ export component BoardPanel inherits Card {
                             padding-top: 4px;
                             Btn {
                                 wrap-label: true;
-                                text: @tr("Enable classifieds") + (Marketplace.board-enable-direct ? " · Direct" : "");
+                                text: @tr("Network center");
                                 kind: BtnKind.primary;
                                 enabled: !Marketplace.board-busy;
-                                clicked => { Marketplace.set-board(true); }
+                                clicked => { Marketplace.network-center(5); }
                             }
                         }
                     }
@@ -1414,29 +1405,10 @@ export component BoardPanel inherits Card {
         if Marketplace.board-enabled && Marketplace.board-phase != "ready": MarketText {
             text: (Marketplace.board-phase == "starting" || Marketplace.board-phase == "unavailable") && Marketplace.tor-waiting && Marketplace.board-route != "direct" ? @tr("Waiting for Tor: it is still starting. The board connects once it is up.")
                 : Marketplace.board-phase == "starting" ? @tr("Connecting…")
-                : Marketplace.board-phase == "consent" ? @tr("Classifieds need separate permission to connect directly.")
+                : Marketplace.board-phase == "consent" ? @tr("Network center")
                 : Marketplace.board-reason == "board_direct_relays" ? Marketplace.error-text("board_direct_relays")
                 : @tr("Classifieds are offline.");
             color: Theme.muted;
-        }
-        if Marketplace.board-enabled && Marketplace.board-route == "direct": GridLayout {
-            spacing: 8px;
-            MarketText { row: 0; col: 0; text: ConnectionCheck.known-direct ? @tr("Direct connection") : @tr("Without Tor, the relay sees your device's address."); color: ConnectionCheck.known-direct ? Theme.muted : Theme.warn; horizontal-stretch: 1; vertical-alignment: center; }
-            Btn {
-                row: Device.phone ? 1 : 0; col: Device.phone ? 0 : 1;
-                text: !Marketplace.direct-allowed ? @tr("Allow direct classifieds")
-                    : ConnectionCheck.uses-tor ? @tr("Back to Tor") : @tr("Turn off direct classifieds");
-                size: S;
-                horizontal-stretch: 0;
-                enabled: !Marketplace.board-busy;
-                clicked => {
-                    if ConnectionCheck.uses-tor && Marketplace.direct-allowed {
-                        ConnectionCheck.choose-module(5, false);
-                    } else {
-                        Marketplace.allow-board(!Marketplace.direct-allowed);
-                    }
-                }
-            }
         }
         if ConnectionCheck.failed("board_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
         if Marketplace.board-error != "": MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
@@ -1628,10 +1600,10 @@ export component BoardCompose inherits Sheet {
         Marketplace.publish(root.listing-title, root.description, root.category,
             root.negotiable || root.person ? "" : root.price, root.place, root.tags, root.symbol, root.notifications, root.direct && Marketplace.direct-allowed);
     }
-    // 0.5.3B: the form opens before the board is connected; Publish waits, and says why
+    HorizontalLayout { alignment: end; ModuleRoute { service: 5; } }
     if Marketplace.board-phase != "ready" && Marketplace.publish-state != "working": MarketText {
         text: Marketplace.board-phase == "starting" ? @tr("Connecting…")
-            : Marketplace.board-phase == "consent" ? @tr("Classifieds need separate permission to connect directly.")
+            : Marketplace.board-phase == "consent" ? @tr("Network center")
             : Marketplace.tor-waiting && Marketplace.board-route != "direct" ? @tr("Waiting for Tor: it is still starting. The board connects once it is up.")
             : Marketplace.board-reason == "board_direct_relays" ? Marketplace.error-text("board_direct_relays")
             : @tr("Classifieds are offline.");

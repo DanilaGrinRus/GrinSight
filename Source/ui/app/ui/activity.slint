@@ -7,7 +7,7 @@ import { Theme, Settings } from "theme.slint";
 import { IconBtn, Btn, BtnKind, BtnSize, Icon, Icons, CountBadge } from "parts.slint";
 import { Switch, RowSigns } from "setting-rows.slint";
 import { FlowSigns } from "flow.slint";
-import { Marketplace } from "marketplace.slint";
+import { Marketplace, ModuleRoute } from "marketplace.slint";
 import { ModuleHealth } from "bear-center.slint";
 import { Sheet } from "flows.slint";
 import { NoticeFeed } from "notice-popups.slint";
@@ -63,7 +63,7 @@ component ModuleTile inherits Rectangle {
     private property <color> ink: !root.available || !root.active ? Theme.muted
         : root.good ? (root.loaded ? Theme.state-ok : Theme.muted) : root.starting && !root.permission ? Theme.state-busy : Theme.warn;
     private property <string> status: !root.available ? @tr("Unavailable")
-        : !root.active ? @tr("Off") : root.permission ? @tr("Permission needed")
+        : !root.active ? @tr("Off") : root.permission ? @tr("Off")
         : root.starting ? @tr("Connecting…") : root.trouble ? @tr("Check status")
         : !root.good ? @tr("No connection")
         : root.route == "direct" ? @tr("Direct") : root.route == "tor" ? @tr("via Tor") : @tr("Ready to use");
@@ -258,15 +258,7 @@ export component ActivityBlock inherits Rectangle {
                     font-size: 12px;
                     wrap: word-wrap;
                 }
-                if root.failed && !Marketplace.edit-result && Marketplace.board-route == "direct": Text {
-                    text: @tr("The relay will see your device's address.");
-                    color: Theme.warn;
-                    wrap: word-wrap;
-                    font-size: 12px;
-                }
-                if root.failed && !Marketplace.edit-result && Marketplace.board-route == "tor": Text {
-                    text: "Tor"; color: Theme.muted; font-size: 12px;
-                }
+                if root.failed && !Marketplace.edit-result: ModuleRoute { service: 5; }
             }
             if root.phase == "working": VerticalLayout { alignment: center; Icon { sign: Icons.spinner; size: 16px; tint: Theme.accent; } }
             if root.failed && !Marketplace.edit-result: VerticalLayout { alignment: center;

@@ -294,6 +294,7 @@ export enum SettingsCategory { appearance, security, network, payments, recovery
 
 export component SettingsSheet inherits Sheet {
     in property <bool> wallet-page;
+    in property <bool> modules-available;
     in property <bool> tor-on;
     in property <bool> nostr-on;
     callback switch-tor(bool);
@@ -631,7 +632,7 @@ export component SettingsSheet inherits Sheet {
                     LinkRow { sign: RowSigns.network; title: @tr("GlauxMail settings"); clicked => { Glaux.open(); } }
                     if Glaux.feedback != "": Text { text: Glaux.feedback; color: Theme.warn; wrap: word-wrap; font-size: 13px; }
                 }
-                if Marketplace.board-available || Marketplace.exchange-available: RowGroup {
+                if root.modules-available && (Marketplace.board-available || Marketplace.exchange-available): RowGroup {
                     caption: @tr("Modules");
                     VerticalLayout { padding: 12px; ModuleSettings { heading: false; } }
                 }
