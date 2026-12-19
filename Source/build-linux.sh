@@ -87,6 +87,7 @@ if [ ! -x "$OLD/usr/bin/apt-get" ]; then
   debootstrap --variant=minbase --keyring="$KEYS" buster "$OLD" http://archive.debian.org/debian >/dev/null
 fi
 command -v rpmbuild >/dev/null || apt-get install -y -q --no-install-recommends rpm >/dev/null
+command -v python3 >/dev/null || apt-get install -y -q --no-install-recommends python3 >/dev/null
 if ! mountpoint -q "$OLD/proc"; then
   owned_mounts+=("$OLD/proc")
   mount -t proc proc "$OLD/proc"
@@ -133,12 +134,9 @@ say "building (glibc 2.28)"
 CHROOT_CACHE=/root/grinsight-cargo
 CACHE="$OLD$CHROOT_CACHE"
 mkdir -p "$CACHE"
-core_jobs=1
-ui_jobs=1
-if command -v python3 >/dev/null; then
-  core_jobs=$(python3 "$SOURCE/tools-release/build-jobs.py" core)
-  ui_jobs=$(python3 "$SOURCE/tools-release/build-jobs.py" ui)
-fi
+core_jobs=$(python3 "$SOURCE/tools-release/build-jobs.py" core)
+ui_jobs=$(python3 "$SOURCE/tools-release/build-jobs.py" ui)
+say "Cargo jobs: core=$core_jobs ui=$ui_jobs"
 chroot "$OLD" bash -c 'set -e; export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_DIR="$7/target"
   build_dir=$2
   export CARGO_BUILD_JOBS="$5"
