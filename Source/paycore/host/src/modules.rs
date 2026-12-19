@@ -9,6 +9,8 @@ use serde::Deserialize;
 use serde_json::{value::RawValue, Value};
 
 pub(super) struct Modules {
+    #[cfg(any(test,feature="contact-v2-preview"))]
+    contact_slot: crate::contact_v2::Slot,
     transfer: crate::transfer::Slot,
     requests: crate::chat_requests::Service,
     board: crate::board::Service,
@@ -28,8 +30,11 @@ struct Request<'a> {
 }
 
 impl Modules {
-    pub(super) fn new(places: &Places, secrets: &Secrets, transfer: crate::transfer::Slot) -> Self {
+    pub(super) fn new(places: &Places, secrets: &Secrets, transfer: crate::transfer::Slot,
+        #[cfg(any(test,feature="contact-v2-preview"))] contact_slot:crate::contact_v2::Slot) -> Self {
         Self {
+            #[cfg(any(test,feature="contact-v2-preview"))]
+            contact_slot,
             transfer,
             requests: crate::chat_requests::Service::new(places, secrets),
             board: crate::board::Service::new(places, secrets),
@@ -61,6 +66,11 @@ impl ProfileServices<HostBridge> for Modules {
                         glaux: crate::glaux::transfer_snapshot(root, dir)?,
                     })
                 })
+            } else if request.method == "host.contact_commit" {
+                #[cfg(any(test,feature="contact-v2-preview"))]
+                {self.contact_slot.run(bridge).map_err(crate::bad_params).map(|_|Value::Null)}
+                #[cfg(not(any(test,feature="contact-v2-preview")))]
+                {return None;}
             } else if request.method == "host.contact_legacy" {
                 #[cfg(any(test,feature="contact-v2-preview"))]
                 {

@@ -88,6 +88,63 @@ impl Row {
 }
 
 impl Book {
+    #[cfg(any(test, feature = "contact-v2-preview"))]
+    pub(super) fn summaries(&self, limit: usize) -> Result<Vec<serde_json::Value>> {
+        self.rows.iter().take(limit).map(|row|{
+            let card=Card::parse(&row.card,self.network)?;
+            Ok(serde_json::json!({"id":hex::encode(card.id()),"name":card.channels().name,"serial":card.serial().to_string(),
+                "checked":row.compared,"moved":!row.moves.is_empty()}))
+        }).collect()
+    }
+    pub(super) fn routes(&self) -> Result<fly_paycore_bridge::PersonRoutes> {
+        use fly_paycore_bridge::{ContactChannel, PersonRoutes};
+        let mut routes = PersonRoutes::default();
+        for row in &self.rows {
+            let card = Card::parse(&row.card, self.network)?;
+            let c = card.channels();
+            for key in &row.links {
+                let glaux = *key == c.signing;
+                let active = if glaux {
+                    row.glaux_proven
+                } else {
+                    *key == c.nostr && row.nostr_proven
+                };
+                if !routes.bind(
+                    *key,
+                    ContactChannel {
+                        id: card.id(),
+                        glaux,
+                        active,
+                        checked: row.compared,
+                        moved: !row.moves.is_empty(),
+                    },
+                ) {
+                    return Err("conflicting channel history");
+                }
+            }
+        }
+        Ok(routes)
+    }
+
+    #[cfg(any(test, feature = "contact-v2-preview"))]
+    pub(super) fn reserve_nostr(&mut self, id: Key, serial: u64) -> Result<Card> {
+        let row = self.active(id)?.ok_or("unknown identity")?;
+        let card = Card::parse(&row.card, self.network)?;
+        if !row.nostr_proven || !row.compared || card.serial() != serial {
+            return Err("review and compare this identity first");
+        }
+        let key = card.channels().nostr;
+        if !row.links.contains(&key) {
+            if self.rows.iter().any(|r| r.links.contains(&key)) {
+                return Err("channel belongs to another history");
+            }
+            let mut next = row.clone();
+            next.links.push(key);
+            self.save_row(id, next)?;
+        }
+        Ok(card)
+    }
+
     /// Recheck every signed row and chain once at the session boundary.
     pub(super) fn validate(&self) -> Result<()> {
         use std::collections::BTreeSet;

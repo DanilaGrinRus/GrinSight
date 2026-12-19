@@ -18,6 +18,7 @@ impl Route {
 }
 
 pub(super) struct Mailboxes {
+    pub people: super::PersonRoutes,
     pub nostr: Option<Box<dyn Mailbox>>,
     pub glaux: Option<Box<dyn GlauxControl>>,
     pub glaux_keys: BTreeSet<[u8; 32]>,
@@ -125,6 +126,7 @@ mod tests {
 impl Mailboxes {
     pub fn new(nostr: Option<Box<dyn Mailbox>>) -> Self {
         Self {
+            people: super::PersonRoutes::default(),
             nostr,
             glaux: None,
             glaux_keys: BTreeSet::new(),
@@ -221,6 +223,9 @@ impl Mailboxes {
 
 impl Mailbox for Mailboxes {
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
+        if !self.people.permits(to, self.glaux_keys.contains(to)) {
+            return Err("contact channel needs a new approval".into());
+        }
         let route: Option<&mut dyn Mailbox> = if self.glaux_keys.contains(to) {
             self.glaux.as_deref_mut().map(|m| m as &mut dyn Mailbox)
         } else {

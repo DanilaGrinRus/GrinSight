@@ -6,6 +6,8 @@ mod actions;
 mod legacy;
 #[path = "rpc_mail.rs"]
 mod mail;
+#[path = "rpc_routes.rs"]
+mod routes;
 use super::*;
 use crate::{bad_params, fail, glaux_transport::GlauxIdentity, Host, HostFail, OpenWallet, Secret};
 use bech32::{FromBase32, ToBase32, Variant};
@@ -56,14 +58,13 @@ fn accept_qr(host: &Host, wallet: &OpenWallet, p: AcceptQr) -> Result<Value> {
         return Err("mutual QR confirmation required");
     }
     let card = Card::parse(&p.link, wallet.network)?;
-    super::vault::with_lease(
-        &wallet.lease,
-        p.password.0.as_bytes(),
-        host.setup.kdf_min_log_n,
-        (wallet.network, wallet.instance),
+    super::slot::change(
+        host,
+        wallet,
+        &p.password,
         p.confirm_upgrade,
-        |_, draft, s| {
-            let old = legacy::approved(wallet, &card, s, &p.merge_token)?;
+        move |_, draft, s, bridge| {
+            let old = legacy::approved(bridge, &card, s, &p.merge_token)?;
             draft
                 .book()
                 .accept(&card, Evidence::MutualQr, &old, !p.merge_token.is_empty())?;
@@ -332,6 +333,9 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
         .filter(|_| !host.window_suspended)
         .ok_or_else(|| fail(-32040, "locked", ""))?;
     match op {
+        "list" => routes::list(host, wallet, line).map_err(bad_params),
+        "routes" => routes::routes(host, wallet, line).map_err(bad_params),
+        "enable_nostr" => routes::enable(host, wallet, line).map_err(bad_params),
         "apply_move" => actions::apply_move(host, wallet, line).map_err(bad_params),
         "words" => actions::words(host, wallet, line).map_err(bad_params),
         "compare" => actions::compare(host, wallet, line).map_err(bad_params),

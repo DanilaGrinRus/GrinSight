@@ -20,11 +20,16 @@ const LIMIT: usize = 8 * 1024 * 1024;
 
 // Gate session creation and Android resume. A v1 profile must never open
 // an orphaned book left between staging and profile publication.
-pub(crate) fn check_active(lease: &Lease, profile: &profile::OpenProfile) -> Result<()> {
+pub(crate) fn check_active(
+    lease: &Lease,
+    profile: &profile::OpenProfile,
+) -> Result<fly_paycore_bridge::PersonRoutes> {
     let Some(generation) = profile.contact_generation() else {
-        return Ok(());
+        return Ok(Default::default());
     };
-    read_active(lease, &profile.secrets, generation)?.validate()
+    let book = read_active(lease, &profile.secrets, generation)?;
+    book.validate()?;
+    book.routes()
 }
 
 pub(super) fn read_active(lease: &Lease, secrets: &Secrets, generation: Key) -> Result<Book> {

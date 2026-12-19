@@ -741,6 +741,8 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
 }
 
 struct OpenWallet {
+    #[cfg(any(test,feature="contact-v2-preview"))]
+    contact_slot: contact_v2::Slot,
     runner: Runner,
     transfer: transfer::Slot,
     lease: Arc<profile::Lease>,
@@ -1515,17 +1517,17 @@ impl Host {
         Ok(())
     }
 
-    fn unlock_secrets(&self, lease: &profile::Lease, pass: &[u8]) -> Result<Secrets, HostFail> {
+    fn unlock_secrets(&self, lease: &profile::Lease, pass: &[u8]) -> Result<(Secrets, fly_paycore_bridge::PersonRoutes), HostFail> {
         let opened = self.opened_for_session(pass)?;
-        contact_v2::check_active(lease, &opened).map_err(ProfileError::Damaged)?;
-        Ok(opened.secrets)
+        let routes = contact_v2::check_active(lease, &opened).map_err(ProfileError::Damaged)?;
+        Ok((opened.secrets, routes))
     }
 
     fn unlock(&mut self, p: &HostParams) -> Result<Value, HostFail> {
         if self.window_suspended && self.runner.is_some() {
             let pass = password(&p.password, "password")?;
             let lease = self.lease()?;
-            let secrets = self.unlock_secrets(&lease, &pass)?;
+            let (secrets, _) = self.unlock_secrets(&lease, &pass)?;
             if p.setup_pending == Some(true) || p.reset_guard == Some(true) {
                 // A setup or guard reset needs an ordinary, fully closed session.
                 return Err(fail(-32045, "already_unlocked", ""));
@@ -1538,7 +1540,7 @@ impl Host {
         }
         let pass = password(&p.password, "password")?;
         let lease = self.lease()?;
-        let secrets = self.unlock_secrets(&lease, &pass)?;
+        let (secrets, routes) = self.unlock_secrets(&lease, &pass)?;
         self.reload_locked_connection(Some(&lease));
         if secrets.network == Network::Automated && !self.setup.allow_automated {
             return Err(ProfileError::Damaged("network").into());
@@ -1570,10 +1572,15 @@ impl Host {
         let told = slot.clone();
         let transfer = transfer::Slot::default();
         let worker_slot = transfer.clone();
+        #[cfg(any(test,feature="contact-v2-preview"))]
+        let contact_slot = contact_v2::Slot::default();
+        #[cfg(any(test,feature="contact-v2-preview"))]
+        let contact_worker = contact_slot.clone();
         let started = Runner::start_with_services(
             move || {
-                let (bridge, outcome) = match session::open(&secrets, &places, &setup, reset, &report, &chain_report) {
-                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot))), Ok(opened)),
+                let (bridge, outcome) = match session::open(&secrets, &places, &setup, reset, &report, &chain_report, routes) {
+                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot,
+                        #[cfg(any(test,feature="contact-v2-preview"))] contact_worker))), Ok(opened)),
                     Err(why) => (Err(String::new()), Err(why)),
                 };
                 if let Ok(mut slot) = told.lock() {
@@ -1593,6 +1600,8 @@ impl Host {
                     }
                 }
                 self.runner = Some(OpenWallet {
+                    #[cfg(any(test,feature="contact-v2-preview"))]
+                    contact_slot,
                     transfer,
                     runner, lease, network, instance, short_password: short_password(&p.password),
                     own_point: opened.own_point,

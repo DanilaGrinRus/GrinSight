@@ -139,14 +139,13 @@ pub(super) fn decide(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
         }
         Some(card)
     };
-    let result = super::super::vault::with_lease(
-        &wallet.lease,
-        p.password.0.as_bytes(),
-        host.setup.kdf_min_log_n,
-        (wallet.network, wallet.instance),
+    let result = super::super::slot::change(
+        host,
+        wallet,
+        &p.password,
         p.confirm_upgrade,
-        |identity, draft, secrets| {
-            let old = legacy::approved(wallet, event.sender(), secrets, &p.merge_token)?;
+        move |identity, draft, secrets, bridge| {
+            let old = legacy::approved(bridge, event.sender(), secrets, &p.merge_token)?;
             let merge = !p.merge_token.is_empty();
             draft.receive_with_merge(identity, &bytes, sender, &old, merge)?;
             if event.is_reply() {

@@ -548,6 +548,7 @@ pub(crate) fn open(
     reset_guard: bool,
     report: &SharedReport,
     chain_report: &crate::chain::SharedChainReport,
+    routes: fly_paycore_bridge::PersonRoutes,
 ) -> Result<(HostBridge, Opened), Fail> {
     let (identity, maturity) = chain(secrets);
     let keychain = keychain(secrets)?;
@@ -624,6 +625,7 @@ pub(crate) fn open(
             mailbox: None,
         },
     );
+    bridge.set_person_routes(routes);
     bridge.set_slatepack(true);
     bridge.set_auto_receive_default(true);
     if let Some(glaux) = glaux {

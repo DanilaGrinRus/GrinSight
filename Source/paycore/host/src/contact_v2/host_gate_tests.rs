@@ -154,6 +154,67 @@ fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
 }
 
 #[test]
+fn explicit_enablement_is_chat_only_survives_restart_and_never_replaces_existing_records(
+) -> Result<()> {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let password = "test route password";
+    launch(
+        root,
+        "host.profile.create",
+        json!({"password":password,"network":"test"}),
+    )?;
+    let call = |op: &str, p: Value| rpc(root, Some(password), &format!("host.contact_v2.{op}"), p);
+    let c = card(7)?;
+    let id = hex::encode(c.id());
+    let auth = json!({"password":password,"id":id});
+    let enable = |confirmed, serial: &str| {
+        call(
+            "enable_nostr",
+            json!({"password":password,"id":id,"serial":serial,"confirm_enable":confirmed}),
+        )
+    };
+    call(
+        "accept_qr",
+        json!({"link":c.link(),"password":password,"confirm_upgrade":true,"confirm_mutual":true}),
+    )?;
+    assert_eq!(
+        call("list", json!({"password":password}))?.pointer("/contacts/0/id"),
+        Some(&json!(id))
+    );
+    assert!(enable(true, "1").is_err());
+    let phrase = call("words", auth.clone())?;
+    call(
+        "compare",
+        json!({"password":password,"id":id,"words":phrase.get("words"),"confirmed":true}),
+    )?;
+    assert!(enable(false, "1").is_err());
+    assert!(enable(true, "2").is_err());
+    assert_eq!(
+        call("routes", auth.clone())?.get("active_nostr"),
+        Some(&json!(false))
+    );
+    assert_eq!(enable(true, "1")?.get("enabled"), Some(&json!(true)));
+    assert_eq!(
+        call("routes", auth)?.get("active_nostr"),
+        Some(&json!(true))
+    );
+    assert!(enable(true, "1").is_err());
+    let records = rpc(root, Some(password), "paycore.contacts.list", json!({}))?;
+    assert_eq!(records.pointer("/contacts/0/person_id"), Some(&json!(id)));
+    assert_eq!(records.pointer("/contacts/0/chat_only"), Some(&json!(true)));
+    assert_eq!(
+        records
+            .get("contacts")
+            .and_then(Value::as_array)
+            .map(Vec::len),
+        Some(1)
+    );
+    Ok(())
+}
+
+#[test]
 fn prior_nostr_record_needs_current_merge_approval_without_modifying_the_old_entry() -> Result<()> {
     use serde_json::json;
     let tmp = tempfile::tempdir().map_err(|_| "temp")?;

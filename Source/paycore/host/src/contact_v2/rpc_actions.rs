@@ -25,7 +25,7 @@ struct Compare {
     confirmed: bool,
 }
 
-fn key_id(text: &str) -> Result<Key> {
+pub(super) fn key_id(text: &str) -> Result<Key> {
     let mut id = [0; 32];
     hex::decode_to_slice(text, &mut id).map_err(|_| "identity format")?;
     if hex::encode(id) != text {
@@ -47,14 +47,13 @@ pub(super) fn apply_move(host: &Host, wallet: &OpenWallet, line: &str) -> Result
     if !movement.matches(&card) {
         return Err("move destination mismatch");
     }
-    super::super::vault::with_lease(
-        &wallet.lease,
-        p.password.0.as_bytes(),
-        host.setup.kdf_min_log_n,
-        (wallet.network, wallet.instance),
+    super::super::slot::change(
+        host,
+        wallet,
+        &p.password,
         false,
-        |_, draft, secrets| {
-            let old = legacy::approved(wallet, &card, secrets, "")?;
+        move |_, draft, secrets, bridge| {
+            let old = legacy::approved(bridge, &card, secrets, "")?;
             draft.book().relocate(&movement, &card, &old)?;
             let row = draft.book().lookup(card.id())?.ok_or("missing target")?;
             if row.card.id() != card.id() {
@@ -81,18 +80,11 @@ pub(super) fn words(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Valu
 pub(super) fn compare(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
     let p: Compare = request(line)?;
     let id = key_id(&p.id)?;
-    super::super::vault::with_lease(
-        &wallet.lease,
-        p.password.0.as_bytes(),
-        host.setup.kdf_min_log_n,
-        (wallet.network, wallet.instance),
-        false,
-        |_, draft, _| {
-            if draft.book().words(id)?.as_slice() != p.words.as_slice() {
-                return Err("check words changed");
-            }
-            draft.book().compared(id, p.confirmed)?;
-            Ok(json!({"checked":p.confirmed}))
-        },
-    )
+    super::super::slot::change(host, wallet, &p.password, false, move |_, draft, _, _| {
+        if draft.book().words(id)?.as_slice() != p.words.as_slice() {
+            return Err("check words changed");
+        }
+        draft.book().compared(id, p.confirmed)?;
+        Ok(json!({"checked":p.confirmed}))
+    })
 }

@@ -71,6 +71,14 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     // K199: the owner compared the check code with this contact
                     "checked": c.checked,
                 });
+                if let Some(person) = self.mailboxes.people.get(&c.key) {
+                    if let Some(fields) = record.as_object_mut() {
+                        fields.insert("person_id".into(), hex(&person.id).into());
+                        fields.insert("person_moved".into(), person.moved.into());
+                        fields.insert("channel_active".into(), self.mailboxes.people.permits(&c.key,c.glaux_invite.is_some()).into());
+                        fields.insert("checked".into(), (person.checked && person.active).into());
+                    }
+                }
                 if self.core.contact_from_request(&c.key) {
                     if let Some(fields) = record.as_object_mut() {
                         fields.insert("chat_only".into(), Value::Bool(true));

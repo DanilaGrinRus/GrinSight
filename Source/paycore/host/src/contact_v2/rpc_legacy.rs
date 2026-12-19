@@ -49,12 +49,19 @@ pub(super) fn preview(wallet: &OpenWallet, card: &Card, response: &mut Value) ->
 }
 
 pub(super) fn approved(
-    wallet: &OpenWallet,
+    bridge: &crate::session::HostBridge,
     card: &Card,
     secrets: &Secrets,
     token: &str,
 ) -> Result<Vec<Legacy>> {
-    let raw = query(wallet, "host.contact_legacy")?;
+    let raw = Value::Array(
+        bridge
+            .core()
+            .contacts()
+            .into_iter()
+            .map(|c| json!({"key":hex::encode(c.key),"name":c.name,"invite":c.glaux_invite}))
+            .collect(),
+    );
     let rows = raw.as_array().ok_or("contact list")?;
     let (_, expected) = review(rows, card)?;
     if expected != token {
@@ -70,7 +77,7 @@ pub(super) fn approved(
                 continue;
             }
             let peer =
-                crate::glaux::Glaux::historical_channel(&local, wallet.network.tag(), invite)
+                crate::glaux::Glaux::historical_channel(&local, secrets.network.tag(), invite)
                     .map_err(|_| "renew signed GlauxMail invitation")?;
             if peer.key != reference {
                 return Err("GlauxMail key mismatch");
