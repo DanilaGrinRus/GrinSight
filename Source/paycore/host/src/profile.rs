@@ -636,10 +636,10 @@ mod tests {
         let dir = PathBuf::from(std::env::var_os("GS_TEST_PROFILE_V2").checked()?);
         let password = Zeroizing::new(std::env::var("GS_TEST_PASSWORD_V2")
             .map_err(|_| "missing test password")?);
-        if !dir.is_absolute() || dir.file_name() != Some(std::ffi::OsStr::new("data"))
+        if !dir.is_absolute() || !dir.ends_with("data/profile")
             || network(&dir).checked()? != Network::Test
         {
-            return Err("expected an absolute path to a Testnet data copy".into());
+            return Err("expected an absolute path to a Testnet data/profile copy".into());
         }
         let lease = Lease::acquire(&dir).checked()?;
         let before = open(&dir, password.as_bytes(), 10).checked()?;
