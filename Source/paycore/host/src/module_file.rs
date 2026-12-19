@@ -1,7 +1,7 @@
 //! An encrypted, bounded snapshot inside an already leased open profile.
 use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
-    XChaCha20Poly1305, XNonce,
+    XChaCha20Poly1305,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use std::{
@@ -118,7 +118,7 @@ impl ModuleFile {
         let plain = Zeroizing::new(
             cipher
                 .decrypt(
-                    XNonce::from_slice(nonce),
+                    nonce.into(),
                     Payload {
                         msg: encrypted,
                         aad,
@@ -143,7 +143,7 @@ impl ModuleFile {
         let cipher = XChaCha20Poly1305::new((&*self.key).into());
         let encrypted = cipher
             .encrypt(
-                XNonce::from_slice(&nonce),
+                (&nonce).into(),
                 Payload {
                     msg: &plain,
                     aad,

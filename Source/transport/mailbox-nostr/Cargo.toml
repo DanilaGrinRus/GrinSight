@@ -16,7 +16,7 @@ fly-tor = { path = "../tor" }
 nostr-sdk = { version = "=0.45.7", default-features = false }
 nostr = { version = "=0.45.11", default-features = false, features = ["std", "nip59", "os-rng"] }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time"] }
-chacha20poly1305 = "=0.10.1"
+chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc"] }
 sha2 = "=0.10.9"
 hmac = "0.12"
 tempfile = "3.27"

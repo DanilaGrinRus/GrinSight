@@ -399,7 +399,7 @@ fn protector(places: &Places, secrets: &Secrets) -> wrap::Wrap {
 #[cfg(not(windows))]
 mod wrap {
     use chacha20poly1305::aead::{Aead, KeyInit};
-    use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+    use chacha20poly1305::XChaCha20Poly1305;
     use fly_paycore_guard_os::Protector;
     use std::io;
     use zeroize::Zeroizing;
@@ -415,7 +415,7 @@ mod wrap {
         let mut nonce = [0u8; 24];
         getrandom::getrandom(&mut nonce).map_err(|_| io::Error::other("no randomness"))?;
         let sealed = XChaCha20Poly1305::new(key.into())
-            .encrypt(XNonce::from_slice(&nonce), plain)
+            .encrypt((&nonce).into(), plain)
             .map_err(|_| io::Error::other("wrapping failed"))?;
         let mut out = nonce.to_vec();
         out.extend_from_slice(&sealed);
@@ -427,7 +427,7 @@ mod wrap {
             .split_first_chunk::<24>()
             .ok_or_else(|| io::Error::other("not a wrapped key"))?;
         XChaCha20Poly1305::new(key.into())
-            .decrypt(XNonce::from_slice(nonce), sealed)
+            .decrypt(nonce.into(), sealed)
             .map(Zeroizing::new)
             .map_err(|_| io::Error::other("the key does not unwrap"))
     }

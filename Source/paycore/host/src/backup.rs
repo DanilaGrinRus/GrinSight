@@ -19,7 +19,7 @@
 //! Fields and cards a later version adds are passed over, not refused.
 use crate::profile::Network;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use chacha20poly1305::XChaCha20Poly1305;
 use grin_keychain::{ExtKeychain, Keychain, SwitchCommitmentType};
 use grin_util::secp::key::{PublicKey, SecretKey};
 use hkdf::Hkdf;
@@ -125,7 +125,7 @@ fn seal_text(keys: &Keys, json: &[u8]) -> Option<String> {
     getrandom::getrandom(&mut nonce).ok()?;
     let cipher = XChaCha20Poly1305::new_from_slice(keys.seal.as_ref()).ok()?;
     let aad = aad(keys);
-    let sealed = cipher.encrypt(XNonce::from_slice(&nonce), Payload { msg: text.as_ref(), aad: &aad }).ok()?;
+    let sealed = cipher.encrypt((&nonce).into(), Payload { msg: text.as_ref(), aad: &aad }).ok()?;
     let mut out = Vec::with_capacity(sealed.len().saturating_add(25));
     out.push(VERSION);
     out.extend_from_slice(&nonce);
@@ -144,10 +144,10 @@ pub(crate) fn open(keys: &Keys, content: &str) -> Option<Plain> {
     if version != VERSION || rest.len() != PLAIN_SIZE.checked_add(40)? {
         return None;
     }
-    let (nonce, sealed) = rest.split_at(24);
+    let (nonce, sealed) = rest.split_first_chunk::<24>()?;
     let cipher = XChaCha20Poly1305::new_from_slice(keys.seal.as_ref()).ok()?;
     let aad = aad(keys);
-    let text = Zeroizing::new(cipher.decrypt(XNonce::from_slice(nonce), Payload { msg: sealed, aad: &aad }).ok()?);
+    let text = Zeroizing::new(cipher.decrypt(nonce.into(), Payload { msg: sealed, aad: &aad }).ok()?);
     let length = usize::try_from(u32::from_le_bytes(text.get(..4)?.try_into().ok()?)).ok()?;
     let json = text.get(4..length.checked_add(4)?)?;
     let mut plain: Plain = serde_json::from_slice(json).ok()?;

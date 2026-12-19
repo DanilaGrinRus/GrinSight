@@ -16,7 +16,7 @@ mod checked;
 use checked::{Checked, TestResult};
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use chacha20poly1305::XChaCha20Poly1305;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -265,7 +265,7 @@ pub fn seal(secrets: &Secrets, password: &[u8], log_n: u8) -> Result<String, Pro
     let aad = bound(secrets.network, log_n, &salt);
     let sealed = XChaCha20Poly1305::new(key.as_ref().into())
         .encrypt(
-            XNonce::from_slice(&nonce),
+            (&nonce).into(),
             Payload {
                 msg: plain.as_slice(),
                 aad: &aad,
@@ -363,7 +363,7 @@ pub fn open(dir: &Path, password: &[u8], min_log_n: u8) -> Result<Secrets, Profi
     let plain = Zeroizing::new(
         XChaCha20Poly1305::new(key.as_ref().into())
             .decrypt(
-                XNonce::from_slice(&nonce),
+                (&nonce).into(),
                 Payload {
                     msg: sealed.as_slice(),
                     aad: &aad,

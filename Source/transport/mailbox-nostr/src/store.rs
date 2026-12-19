@@ -6,7 +6,7 @@
 //! file per incoming message, encrypted with a key the host supplies, under
 //! a name that reveals nothing about the message it answers.
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use chacha20poly1305::XChaCha20Poly1305;
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -104,7 +104,7 @@ mod tests {
         plain.extend_from_slice(envelope.as_bytes());
         let cipher = XChaCha20Poly1305::new((&key).into());
         let nonce = [5; NONCE_LEN];
-        let sealed = cipher.encrypt(XNonce::from_slice(&nonce), Payload { msg: &plain, aad: AAD_V2 })
+        let sealed = cipher.encrypt((&nonce).into(), Payload { msg: &plain, aad: AAD_V2 })
             .map_err(|_| invalid())?;
         let mut encoded = nonce.to_vec();
         encoded.extend_from_slice(&sealed);
@@ -284,7 +284,7 @@ impl ReplyStore {
         file.take(u64::try_from(limit).map_err(|_| invalid())?).read_to_end(&mut buf)?;
         let (nonce, sealed) = buf.split_first_chunk::<NONCE_LEN>().ok_or_else(invalid)?;
         let cipher = XChaCha20Poly1305::new(self.key.as_ref().into());
-        let decrypt = |aad| cipher.decrypt(XNonce::from_slice(nonce), Payload { msg: sealed, aad });
+        let decrypt = |aad| cipher.decrypt(nonce.into(), Payload { msg: sealed, aad });
         let (plain, has_request_deadline) = match decrypt(AAD) {
             Ok(plain) => (Zeroizing::new(plain), true),
             Err(_) => (Zeroizing::new(decrypt(AAD_V2).map_err(|_| invalid())?), false),
@@ -377,7 +377,7 @@ impl ReplyStore {
         plain.extend_from_slice(reply.envelope.as_bytes());
         let cipher = XChaCha20Poly1305::new(self.key.as_ref().into());
         let sealed = cipher
-            .encrypt(XNonce::from_slice(&nonce), Payload { msg: plain.as_slice(), aad: AAD })
+            .encrypt((&nonce).into(), Payload { msg: plain.as_slice(), aad: AAD })
             .map_err(|_| StoreError::Io(io::ErrorKind::Other))?;
         let mut f = tempfile::NamedTempFile::new_in(&self.dir).map_err(io_err)?;
         f.write_all(&nonce).map_err(io_err)?;

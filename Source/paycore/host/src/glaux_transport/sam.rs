@@ -5,7 +5,7 @@
 use bech32::ToBase32;
 use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
-    XChaCha20Poly1305, XNonce,
+    XChaCha20Poly1305,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -157,7 +157,7 @@ pub(super) fn load(dir: &Path, secret: &[u8; 32]) -> io::Result<Option<Zeroizing
     let plain = Zeroizing::new(
         cipher(secret)?
             .decrypt(
-                XNonce::from_slice(nonce),
+                nonce.into(),
                 Payload {
                     msg: sealed,
                     aad: DOMAIN,
@@ -175,7 +175,7 @@ fn save_new(dir: &Path, secret: &[u8; 32], key: &str, stopped: &AtomicBool) -> i
     getrandom::getrandom(&mut nonce).map_err(|_| invalid())?;
     let sealed = cipher(secret)?
         .encrypt(
-            XNonce::from_slice(&nonce),
+            (&nonce).into(),
             Payload {
                 msg: key.as_bytes(),
                 aad: DOMAIN,

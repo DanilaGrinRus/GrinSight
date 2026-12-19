@@ -2,8 +2,8 @@
 //! on the writer, live profile, endpoints, or dispatch. No production RPC.
 use super::{Document, Network};
 use chacha20poly1305::{
-    aead::{AeadInPlace, KeyInit},
-    XChaCha20Poly1305, XNonce,
+    aead::{AeadInOut, KeyInit},
+    XChaCha20Poly1305,
 };
 use std::io::{self, Read, Write};
 use zeroize::Zeroizing;
@@ -47,10 +47,10 @@ pub(super) fn read(
     )
     .map_err(|_| ())?;
     XChaCha20Poly1305::new((&*key).into())
-        .decrypt_in_place_detached(
-            XNonce::from_slice(header.get(34..58).ok_or(())?),
+        .decrypt_inout_detached(
+            header.get(34..58).ok_or(())?.try_into().map_err(|_| ())?,
             &header,
-            &mut body,
+            body.as_mut_slice().into(),
             (&mac).into(),
         )
         .map_err(|_| ())?;

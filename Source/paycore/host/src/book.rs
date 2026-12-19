@@ -8,7 +8,7 @@
 //! reordered or left out of the middle unnoticed.
 use crate::{bad_params, fail, HostFail};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use chacha20poly1305::XChaCha20Poly1305;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
@@ -64,7 +64,7 @@ fn seal(text: &str, index: u64, last: bool, password: &str) -> Result<String, Ho
     getrandom::getrandom(&mut nonce).map_err(|_| refused("book_seal"))?;
     let key = key(password, &salt, LOG_N)?;
     let sealed = XChaCha20Poly1305::new(key.as_ref().into())
-        .encrypt(XNonce::from_slice(&nonce), Payload { msg: text.as_bytes(), aad: &bound(index, last) })
+        .encrypt((&nonce).into(), Payload { msg: text.as_bytes(), aad: &bound(index, last) })
         .map_err(|_| refused("book_seal"))?;
     Ok(format!("{MARK}.{}.{}.{}", hex(&salt), hex(&nonce), hex(&sealed)))
 }
@@ -89,7 +89,7 @@ fn open(piece: &str, index: u64, last: bool, password: &str) -> Result<Zeroizing
     let key = key(password, &salt, log_n)?;
     // a wrong password and a changed piece look the same, and are said so
     let plain = XChaCha20Poly1305::new(key.as_ref().into())
-        .decrypt(XNonce::from_slice(&nonce), Payload { msg: sealed.as_slice(), aad: &bound(index, last) })
+        .decrypt(nonce.as_slice().try_into().map_err(|_| refused("book_file"))?, Payload { msg: sealed.as_slice(), aad: &bound(index, last) })
         .map_err(|_| refused("book_password"))?;
     String::from_utf8(plain).map(Zeroizing::new).map_err(|_| refused("book_file"))
 }
@@ -127,7 +127,7 @@ mod tests {
         let (salt, nonce) = ([7u8; 16], [9u8; 24]);
         let old_key = key("1", &salt, OLD_LOG_N).map_err(|_| "key")?;
         let sealed = XChaCha20Poly1305::new(old_key.as_ref().into())
-            .encrypt(XNonce::from_slice(&nonce), Payload { msg: "прежняя".as_bytes(), aad: &bound(0, true) })
+            .encrypt((&nonce).into(), Payload { msg: "прежняя".as_bytes(), aad: &bound(0, true) })
             .map_err(|_| "old seal")?;
         let old = format!("{}.{}.{}", hex(&salt), hex(&nonce), hex(&sealed));
         assert_eq!(open(&old, 0, true, "1").map_err(|_| "old open")?.as_str(), "прежняя");
