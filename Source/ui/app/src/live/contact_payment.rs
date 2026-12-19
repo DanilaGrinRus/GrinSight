@@ -279,6 +279,7 @@ fn open_retry(app: &App, op: String) {
 
 pub(super) type Attempts = BTreeMap<String, Attempt>;
 
+#[cfg(any(test, feature = "qa-tools"))]
 pub(super) fn sample(shot: usize) -> ContactPayment {
     let (progress, state) = match shot {
         1 => (Progress::InNetwork, "finalized"),

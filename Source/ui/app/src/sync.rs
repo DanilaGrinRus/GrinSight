@@ -1605,6 +1605,7 @@ pub(crate) const KEPT: usize = 24;
 pub(crate) const SHOWN: usize = 3;
 
 impl Journal {
+    #[cfg(any(test, feature = "qa-tools"))]
     /// A complete snapshot (fixtures and previews).
     pub(crate) fn note(&mut self, now: u64, current: &[Trouble]) {
         self.record(now, current, |kind| !kind.is_command());

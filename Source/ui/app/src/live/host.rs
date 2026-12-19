@@ -69,6 +69,7 @@ pub(super) fn tor_program_present(args: &[String]) -> bool {
 
 /// Whether the wallet process takes small outputs along with payments
 /// now, as it says itself (K196). For the scenario.
+#[cfg(any(test, feature = "qa-tools"))]
 pub(crate) fn gather_at_host() -> Option<bool> {
     client()?.call("paycore.history", json!({"paged":true}), QUICK).ok()?.get("gather")?.as_bool()
 }

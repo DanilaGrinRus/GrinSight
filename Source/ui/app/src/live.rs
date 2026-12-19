@@ -37,6 +37,7 @@ mod marketplace;
 mod modules_apart;
 mod payment_diagnostics;
 mod tx_observation;
+#[cfg(any(test, feature = "qa-tools"))]
 pub(crate) use marketplace::wire_composer_helpers;
 mod other_coins;
 mod card_ui;
@@ -728,6 +729,7 @@ fn wait_of(row: &SendRow) -> Option<Wait> {
     })
 }
 
+#[cfg(any(test, feature = "qa-tools"))]
 pub(crate) fn sample_contact_payment(state: usize) -> crate::ui::ContactPayment {
     contact_payment::sample(state)
 }
@@ -2236,10 +2238,12 @@ fn show_signed(app: &App, op: String, waiting: bool) {
 // ----- the conversation, the key for messages, auto-receive, the password
 
 /// Whether the wallet process of this window answers (for the scenario).
+#[cfg(any(test, feature = "qa-tools"))]
 pub fn answers() -> bool {
     client().is_some_and(|c| c.call("host.status", json!({}), QUICK).is_ok())
 }
 
+#[cfg(any(test, feature = "qa-tools"))]
 pub(super) fn profile_locked_at_host() -> bool {
     client().and_then(|c| c.call("host.status", json!({}), QUICK).ok())
         .is_some_and(|status| status.get("profile").and_then(Value::as_str) == Some("locked"))

@@ -16,6 +16,7 @@ thread_local! {
 }
 
 /// For the scenario run of the window: save into `dir` without asking.
+#[cfg(any(test, feature = "qa-tools"))]
 pub(crate) fn use_folder(dir: PathBuf) {
     FIXED.with(|fixed| *fixed.borrow_mut() = Some(dir));
 }
