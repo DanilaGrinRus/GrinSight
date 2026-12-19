@@ -10,6 +10,35 @@ const OWNER: &str = "automated test wallet only";
 const PASSWORD: &str = "GrinSight-test-vector-1";
 const EXPORT: &str = "host.profile.export_transfer";
 
+// Read the published bytes, independently of the current writer. Never
+// regenerate the reference set as part of the compatibility test.
+#[test]
+fn published_055_transfer_vectors() -> Test {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/test-vectors/0.5.5");
+    let read = |name: &str| -> Result<_, Box<dyn std::error::Error>> {
+        let bytes = fs::read(dir.join(name))?;
+        Ok(reader::read(bytes.as_slice(), Network::Automated, PASSWORD))
+    };
+    let simple = read("automated.gst")?.map_err(|_| "0.5.5 contact")?;
+    assert!(simple.snapshot.wallet.payments.is_empty());
+    assert!(serde_json::to_string(&simple)?.contains("Ива"));
+    #[cfg(feature = "exchange-orkoswap")]
+    {
+        let full = read("history.gst")?.map_err(|_| "0.5.5 history")?;
+        let wallet = &full.snapshot.wallet;
+        assert_eq!(wallet.contact_links.len(), 1);
+        assert_eq!(wallet.kept.len(), 1);
+        assert_eq!(wallet.groups.len(), 1);
+        let mut amounts: Vec<_> = wallet.payments.iter().map(|p| p.amount).collect();
+        amounts.sort_unstable();
+        assert_eq!(amounts, [100_000_000, 200_000_000, 300_000_000]);
+    }
+    for name in ["damaged.gst", "short.gst", "joined.gst", "unknown.gst"] {
+        assert!(read(name)?.is_err(), "accepted {name}");
+    }
+    Ok(())
+}
+
 fn host(dir: &Path) -> Result<Host, String> {
     let setup = crate::Setup {
         allow_automated: true,
