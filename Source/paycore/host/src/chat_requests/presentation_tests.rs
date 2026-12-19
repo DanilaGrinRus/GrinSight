@@ -39,8 +39,7 @@ fn contact_v2_two_hundred_views_recover_an_interrupted_invitation_and_use_one_sl
             attempt: None,
         })
     };
-    let args =
-        json!({"operation":"de".repeat(32),"nostr":hex::encode([3;32]),"renew":false,"pair":null});
+    let args = json!({"operation":"de".repeat(32),"nostr":hex::encode([3;32]),"pair":null});
     let mut service = start()?;
     let reply = service.present(initial()?, &args).ok().checked()?;
     let code = read(&reply)?;
@@ -69,12 +68,54 @@ fn contact_v2_two_hundred_views_recover_an_interrupted_invitation_and_use_one_sl
         .contains(&code.code));
     next["pair"]["code"] = json!("bc".repeat(16));
     assert!(service.present(state.clone(), &next).is_err());
-    let mut spent = state.clone();
-    spent.separate.first_mut().checked()?.used = 1;
-    service.save(spent).ok().checked()?;
+
+    let mut rotate = args.clone();
+    rotate["pair"] = json!(code);
+    rotate["expected_handle"] = json!(code.handle);
+    // Force a write failure before the inbox commit.
+    service.invitation_guard = Some(
+        ModuleFile::new(temp.path().join("guard"), &[4; 32], b"test presentation", 1)
+            .ok()
+            .checked()?,
+    );
+    assert!(service.present(state.clone(), &rotate).is_err());
+    service = start()?;
+    service.load_guarded(1).ok().checked()?;
+    let old = service.state().ok().checked()?.clone();
+    assert!(read(&service.present(old.clone(), &args).ok().checked()?)? == code);
+    // Fail after the guard was saved. The existing inbox fits, but the
+    // candidate has an additional blocked entry and cannot be written.
+    let max = usize::try_from(
+        std::fs::metadata(temp.path().join("inbox/state.bin"))
+            .ok()
+            .checked()?
+            .len(),
+    )
+    .ok()
+    .checked()?;
+    service.file = Some(
+        ModuleFile::new(
+            temp.path().join("inbox"),
+            &[4; 32],
+            b"test presentation",
+            max,
+        )
+        .ok()
+        .checked()?,
+    );
+    let mut too_large = old.clone();
+    too_large.blocked.insert([8; 32]);
+    assert!(service.present(too_large, &rotate).is_err());
+    service = start()?;
+    service.load_guarded(1).ok().checked()?;
+    let old = service.state().ok().checked()?.clone();
+    assert!(read(&service.present(old.clone(), &args).ok().checked()?)? == code);
+    let updated = service.present(old, &rotate).ok().checked()?;
+    assert!(updated["previous_invalid"] == true && read(&updated)?.code != code.code);
     let after = service.state().ok().checked()?.clone();
-    let updated = service.present(after, &args).ok().checked()?;
-    assert!(read(&updated)?.code != code.code);
+    assert!(service.present(after.clone(), &rotate).is_err());
+    let recovered = service.present(after, &args).ok().checked()?;
+    assert!(read(&recovered)? == read(&updated)?);
     // Only the old inbox was restored. The separate guard still knows it changed.
     service
         .file
@@ -87,61 +128,128 @@ fn contact_v2_two_hundred_views_recover_an_interrupted_invitation_and_use_one_sl
     restored.load_guarded(2).ok().checked()?;
     let state = restored.state().ok().checked()?.clone();
     assert!(state.separate.is_empty());
-    let replacement = read(&restored.present(state, &args).ok().checked()?)?;
+
+    let replaced = restored.present(state, &args).ok().checked()?;
+    assert_eq!(replaced["previous_invalid"], true);
+    let replacement = read(&replaced)?;
     assert!(replacement.epoch != code.epoch && replacement.code != code.code);
     Ok(())
 }
 
-#[test]
-fn contact_v2_consumption_individual_and_mass_revocation_modes_and_capacity() -> TestResult {
-    let mut state = initial()?;
-    let op = "ae".repeat(32);
-    let (first, changed) = state.presentation(&op, None, false).ok().checked()?;
-    assert!(changed);
-    let first = read(&first)?;
-    state.separate.first_mut().checked()?.used = 1;
-    let (second, changed) = state
-        .presentation(&op, Some(&first), false)
+fn receive(state: &mut Saved, code: &str, from: Key) -> TestResult<bool> {
+    let mut packet = Packet {
+        network: Network::Test.name().into(),
+        id: random_id().ok().checked()?,
+        at: 100,
+        accept: false,
+        name: "Alice".into(),
+        text: "hello".into(),
+        address: String::new(),
+        tag: String::new(),
+        work: 0,
+    };
+    packet
+        .prepare(Network::Test, code, from, state.owner)
         .ok()
         .checked()?;
-    let second = read(&second)?;
-    assert!(changed && first.code != second.code);
+    Ok(state
+        .receive(Network::Test, (from, packet.encode().ok().checked()?), 100)
+        .is_some())
+}
+
+#[test]
+fn contact_v2_permanent_code_is_independent_of_legacy_limits_and_other_requests() -> TestResult {
+    let mut state = initial()?;
+    let op = "ae".repeat(32);
+    let legacy = state
+        .issue(&json!({"epoch":state.epoch,"limit":1}))
+        .ok()
+        .checked()?;
+    let (first, changed) = state.presentation(&op, None, None).ok().checked()?;
+    assert!(changed && first["previous_invalid"] == false);
+    let first = read(&first)?;
+    assert!(receive(&mut state, &first.code, [4; 32])?);
+    assert!(receive(&mut state, &first.code, [5; 32])?);
+    assert!(!receive(&mut state, &"bd".repeat(16), [6; 32])?);
+    assert_eq!(state.items.len(), 2);
+    let active = state
+        .separate
+        .iter()
+        .find(|c| c.handle == first.handle)
+        .checked()?;
+    assert!(active.used == 0 && active.limit.remaining(active.used).is_none());
+    let (view, changed) = state.presentation(&op, Some(&first), None).ok().checked()?;
+    assert!(!changed && read(&view)? == first);
+    let (rotated, changed) = state
+        .presentation(&op, Some(&first), Some(&first.handle))
+        .ok()
+        .checked()?;
+    assert!(changed && rotated["previous_invalid"] == true);
+    let second = read(&rotated)?;
+    assert!(first.epoch == second.epoch && first.code != second.code);
+    assert!(!receive(&mut state, &first.code, [7; 32])?);
+    assert!(receive(&mut state, &second.code, [7; 32])?);
+    assert!(receive(&mut state, field(&legacy, "code"), [8; 32])?);
+    assert!(!receive(&mut state, field(&legacy, "code"), [9; 32])?);
+    assert_eq!(state.items.len(), 4);
     state.revoke(&second.handle).ok().checked()?;
-    let third = read(
+    let third = state
+        .presentation(&op, Some(&second), None)
+        .ok()
+        .checked()?
+        .0;
+    assert_eq!(third["previous_invalid"], true);
+    let third = read(&third)?;
+    assert!(second.code != third.code);
+    state.change_mode(Mode::Card, 10).ok().checked()?;
+    assert!(state.separate.is_empty() && state.items.iter().all(|i| i.phase == Phase::Incoming));
+    let fourth = state
+        .presentation(&op, Some(&third), None)
+        .ok()
+        .checked()?
+        .0;
+    assert_eq!(fourth["previous_invalid"], true);
+    let fourth = read(&fourth)?;
+    assert!(fourth.epoch != third.epoch && fourth.code != third.code);
+    assert!(!receive(&mut state, &third.code, [9; 32])?);
+    for mode in [Mode::Any, Mode::Off, Mode::Any] {
+        state.change_mode(mode, 12).ok().checked()?;
+        let (view, changed) = state.presentation(&op, None, None).ok().checked()?;
+        assert!(!changed && view.get("pair").is_none() && state.separate.is_empty());
+        assert!(state
+            .presentation(&op, Some(&fourth), Some(&fourth.handle))
+            .is_err());
+    }
+    state.change_mode(Mode::Card, 13).ok().checked()?;
+    let next = state.presentation(&op, None, None).ok().checked()?.0;
+    assert!(next["previous_invalid"] == true && read(&next)?.code != fourth.code);
+    Ok(())
+}
+
+#[test]
+fn contact_v2_full_list_replaces_only_own_slot() -> TestResult {
+    let mut state = initial()?;
+    let op = "cd".repeat(32);
+    for _ in 0..MAX_SEPARATE {
+        state.issue(&json!({"epoch":state.epoch})).ok().checked()?;
+    }
+    let before = state.witness().ok().checked()?;
+    let (full, changed) = state.presentation(&op, None, None).ok().checked()?;
+    assert!(!changed && full["state"] == "full" && full.get("pair").is_none());
+    assert_eq!(before, state.witness().ok().checked()?);
+    state.separate.pop().checked()?;
+    let legacy: Vec<_> = state.separate.iter().map(|c| c.handle.clone()).collect();
+    let first = read(&state.presentation(&op, None, None).ok().checked()?.0)?;
+    let second = read(
         &state
-            .presentation(&op, Some(&second), false)
+            .presentation(&op, Some(&first), Some(&first.handle))
             .ok()
             .checked()?
             .0,
     )?;
-    assert!(second.code != third.code);
-    state.change_mode(Mode::Card, 10).ok().checked()?;
-    for _ in 0..2 {
-        let (held, changed) = state
-            .presentation(&op, Some(&third), false)
-            .ok()
-            .checked()?;
-        assert!(!changed && held["state"] == "revoked" && state.separate.is_empty());
-    }
-    let fourth = read(&state.presentation(&op, None, true).ok().checked()?.0)?;
-    assert!(fourth.epoch != third.epoch && fourth.code != third.code);
-    for mode in [Mode::Any, Mode::Off, Mode::Any] {
-        state.change_mode(mode, 12).ok().checked()?;
-        let (view, changed) = state.presentation(&op, None, false).ok().checked()?;
-        assert!(!changed && view.get("pair").is_none() && state.separate.is_empty());
-    }
-    state.change_mode(Mode::Card, 13).ok().checked()?;
-    let next = read(&state.presentation(&op, None, false).ok().checked()?.0)?;
-    assert!(next.code != fourth.code && next.epoch != fourth.epoch);
-    while state.separate.len() < MAX_SEPARATE {
-        state.issue(&json!({"epoch":state.epoch})).ok().checked()?;
-    }
-    let before = state.witness().ok().checked()?;
-    let (full, changed) = state
-        .presentation(&"ff".repeat(32), None, false)
-        .ok()
-        .checked()?;
-    assert!(!changed && full["state"] == "full" && full.get("pair").is_none());
-    assert_eq!(before, state.witness().ok().checked()?);
+    assert!(first.code != second.code && state.separate.len() == MAX_SEPARATE);
+    assert!(legacy
+        .iter()
+        .all(|id| state.separate.iter().any(|c| &c.handle == id)));
     Ok(())
 }

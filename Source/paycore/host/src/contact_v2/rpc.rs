@@ -164,6 +164,7 @@ struct Show {
     audience: Visibility,
     #[serde(default)]
     new_invitation: bool,
+    expected_handle: Option<String>,
 }
 
 fn request<T: serde::de::DeserializeOwned>(line: &str) -> Result<T> {
@@ -334,7 +335,7 @@ fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
             Ok(())
         },
     )?;
-    display::show(host, wallet, audience == Audience::Personal, false)
+    display::show(host, wallet, audience == Audience::Personal, None)
 }
 
 pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Value, HostFail> {
@@ -383,7 +384,11 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
                 host,
                 wallet,
                 matches!(p.audience, Visibility::Personal),
-                p.new_invitation,
+                match (p.new_invitation, p.expected_handle.as_deref()) {
+                    (false, None | Some("")) => None,
+                    (true, Some(handle)) if handle.len() == 32 => Some(handle),
+                    _ => return Err(bad_params("confirm the personal code to replace")),
+                },
             )
             .map_err(bad_params)
         }

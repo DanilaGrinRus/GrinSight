@@ -105,7 +105,10 @@ fn two_saved_cards_share_one_counter_and_reopen_without_a_private_identity() -> 
     let lease = profile::Lease::acquire(dir).map_err(|_| "lease")?;
     let opened = profile::open_profile(dir, b"test", 10).map_err(|_| "open")?;
     let (_, session) = check_active(&lease, &opened)?;
-    drop(opened);
+    let mut foreign = opened;
+    foreign.secrets.account ^= 1;
+    assert!(check_active(&lease, &foreign).is_err());
+    drop(foreign);
     let display = session.ok_or("session")?;
     for _ in 0..200 {
         let draft = display.read(&lease)?;

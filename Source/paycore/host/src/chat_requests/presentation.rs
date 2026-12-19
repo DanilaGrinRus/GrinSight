@@ -8,20 +8,18 @@ use std::io;
 mod tests;
 
 /// The operation identifies the exact signed record and profile generation.
-/// Persist the association in the same transaction as the new one-use code.
+/// Persist the association in the same transaction as the permanent code.
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Binding {
     operation: String,
     pub(super) handle: String,
-    hold: bool,
     pub(super) managed: bool,
 }
 impl Binding {
-    pub(super) fn clear(&mut self, hold: bool) {
+    pub(super) fn clear(&mut self) {
         self.operation.clear();
         self.handle.clear();
-        self.hold = hold;
     }
 }
 
@@ -34,7 +32,7 @@ impl Saved {
             .ok_or_else(|| bad_params("unknown invitation"))?;
         self.separate.remove(index);
         if self.presentation.handle == id {
-            self.presentation.clear(false);
+            self.presentation.clear();
         }
         Ok(())
     }
@@ -60,7 +58,7 @@ impl Saved {
         if self.presentation.managed && Some(self.witness().map_err(profile_io)?) == witness {
             return Ok(false);
         }
-        // Restored admission state is not proof that a token is unspent.
+        // Restored admission state is not proof that a token is still valid.
         // Preserve outstanding decisions and rotate only the invitation epoch.
         self.separate.clear();
         self.legacy_code.clear();
@@ -70,7 +68,7 @@ impl Saved {
             String::new()
         };
         self.since = self.since.max(now);
-        self.presentation.clear(false);
+        self.presentation.clear();
         self.presentation.managed = true;
         Ok(true)
     }
@@ -79,9 +77,12 @@ impl Saved {
         &mut self,
         operation: &str,
         previous: Option<&Permit>,
-        renew: bool,
+        rotate: Option<&str>,
     ) -> Result<(Value, bool), HostFail> {
         if self.mode != Mode::Card {
+            if rotate.is_some() {
+                return Err(bad_params("invitation mode changed"));
+            }
             return Ok((json!({"state":"ready","mode":self.mode}), false));
         }
         if self.epoch.is_empty()
@@ -90,27 +91,50 @@ impl Saved {
         {
             return Err(bad_params("invalid invitation operation"));
         }
-        if self.presentation.hold && !renew {
-            return Ok((json!({"state":"revoked","mode":self.mode}), false));
-        }
-        if self.presentation.operation == operation {
-            if let Some(c) = self
-                .separate
-                .iter()
-                .find(|c| c.handle == self.presentation.handle)
+        let previous_invalid = self.presentation.managed || previous.is_some();
+        let active = self
+            .separate
+            .iter()
+            .position(|c| c.handle == self.presentation.handle);
+        if let Some(expected) = rotate {
+            if active.is_none()
+                || expected.is_empty()
+                || expected != self.presentation.handle
+                || self.presentation.operation != operation
+                || previous.is_none_or(|p| p.handle != expected)
             {
-                if c.limit.remaining(c.used) == Some(1) && c.used == 0 {
-                    let pair = Permit {
-                        epoch: self.epoch.clone(),
-                        handle: c.handle.clone(),
-                        code: c.code.clone(),
-                    };
-                    if previous.is_some_and(|p| p.handle == pair.handle && p != &pair) {
-                        return Err(bad_params("saved invitation mismatch"));
-                    }
-                    return Ok((json!({"state":"ready","mode":self.mode,"pair":pair}), false));
-                }
+                return Err(bad_params("invitation changed"));
             }
+        }
+        if let Some(index) = active {
+            let c = self
+                .separate
+                .get(index)
+                .ok_or_else(|| bad_params("invitation"))?;
+            let pair = Permit {
+                epoch: self.epoch.clone(),
+                handle: c.handle.clone(),
+                code: c.code.clone(),
+            };
+            if previous.is_some_and(|p| p.handle == pair.handle && p != &pair) {
+                return Err(bad_params("saved invitation mismatch"));
+            }
+            if rotate.is_none() && matches!(c.limit, CardLimit::Unlimited) {
+                // Rebind a new signature to the same live profile invitation.
+                // A missing or older pair can mean the vault write was interrupted.
+                let changed = self.presentation.operation != operation;
+                if changed {
+                    self.presentation.operation = operation.to_owned();
+                }
+                let replaced = previous.is_some_and(|p| p.handle != pair.handle);
+                return Ok((
+                    json!({"state":"ready","mode":self.mode,"pair":pair,"previous_invalid":replaced}),
+                    changed,
+                ));
+            }
+            // Replace our slot in the candidate copy only. Never evict another
+            // active invitation, including at maximum capacity.
+            self.separate.remove(index);
         }
         if self.separate.len() >= MAX_SEPARATE
             && self
@@ -120,7 +144,7 @@ impl Saved {
         {
             return Ok((json!({"state":"full","mode":self.mode}), false));
         }
-        let issued = self.issue(&json!({"epoch":self.epoch,"limit":1}))?;
+        let issued = self.issue(&json!({"epoch":self.epoch,"limit":"unlimited"}))?;
         let pair = Permit {
             epoch: self.epoch.clone(),
             handle: field(&issued, "id").to_owned(),
@@ -129,10 +153,12 @@ impl Saved {
         self.presentation = Binding {
             operation: operation.to_owned(),
             handle: pair.handle.clone(),
-            hold: false,
             managed: true,
         };
-        Ok((json!({"state":"ready","mode":self.mode,"pair":pair}), true))
+        Ok((
+            json!({"state":"ready","mode":self.mode,"pair":pair,"previous_invalid":previous_invalid}),
+            true,
+        ))
     }
 }
 
@@ -146,7 +172,7 @@ impl Service {
         let (result, changed) = draft.presentation(
             field(args, "operation"),
             prior.as_ref(),
-            args["renew"].as_bool() == Some(true),
+            args["expected_handle"].as_str(),
         )?;
         if changed {
             self.save(draft)?;
@@ -154,18 +180,39 @@ impl Service {
         Ok(result)
     }
 
-    pub(super) fn save_witness(&self, draft: &Saved) -> io::Result<()> {
+    pub(super) fn save_guarded(&self, file: &ModuleFile, draft: &Saved) -> io::Result<()> {
         if !draft.presentation.managed {
-            return Ok(());
+            return file.save(draft);
         }
         let next = draft.witness()?;
-        if self.saved.as_ref().map(Saved::witness).transpose()? == Some(next) {
-            return Ok(());
-        }
-        self.invitation_guard
+        let old = self
+            .saved
             .as_ref()
-            .ok_or_else(|| io::Error::other("invitation guard unavailable"))?
-            .save(&Some(next))
+            .filter(|s| s.presentation.managed)
+            .map(Saved::witness)
+            .transpose()?;
+        if old == Some(next) {
+            return file.save(draft);
+        }
+        let guard = self
+            .invitation_guard
+            .as_ref()
+            .ok_or_else(|| io::Error::other("invitation guard unavailable"))?;
+        guard.save(&Some(next))?;
+        if let Err(error) = file.save(draft) {
+            // A sync error may occur even after replacement. Restore the
+            // previous witness only when the prior inbox is still on disk.
+            // An ambiguous commit must trigger normal recovery on reload.
+            if self
+                .saved
+                .as_ref()
+                .is_some_and(|prior| file.check_current(prior).is_ok())
+            {
+                guard.save(&old)?;
+            }
+            return Err(error);
+        }
+        Ok(())
     }
 
     pub(super) fn load_guarded(&mut self, now: u64) -> Result<(), HostFail> {

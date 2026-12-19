@@ -74,6 +74,13 @@ fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
         "host.profile.create",
         serde_json::json!({"password":password,"network":"test"}),
     )?;
+    assert!(rpc(
+        root,
+        None,
+        "host.contact_v2.show",
+        serde_json::json!({"audience":"personal"})
+    )
+    .is_err());
     let (link, _) = card(7)?.present(Some([9; 16]))?;
     let preview = || {
         rpc(

@@ -360,7 +360,9 @@ impl Saved {
             Admission::Open => (),
             Admission::Separate(index) => {
                 let card = self.separate.get_mut(index)?;
-                if card.handle != self.presentation.handle || !matches!(card.limit, CardLimit::Unlimited) {
+                if card.handle != self.presentation.handle
+                    || !matches!(card.limit, CardLimit::Unlimited)
+                {
                     card.used = card.used.saturating_add(1);
                 }
             }
@@ -488,7 +490,7 @@ impl Saved {
         self.since = now;
         self.legacy_code.clear();
         self.separate.clear();
-        self.presentation.clear(rotating);
+        self.presentation.clear();
         // Renewing access to the inbox must not discard its contents.
         if rotating {
             return Ok(());
@@ -552,7 +554,7 @@ impl Service {
             .file
             .as_ref()
             .ok_or_else(|| bad_params("request store"))?;
-        if let Err(error) = self.save_witness(&draft).and_then(|()| file.save(&draft)) {
+        if let Err(error) = self.save_guarded(file, &draft) {
             // A directory sync can fail after replacement. Reload before
             // allowing another request against a potentially stale count.
             self.saved = None;
@@ -581,8 +583,6 @@ impl Service {
             };
             fresh.presentation.managed = s.presentation.managed;
             fresh.change_mode(fresh.mode, if s.owner == [0; 32] { 0 } else { now })?;
-            // Initializing a new Nostr owner is not a user-requested mass revocation.
-            fresh.presentation.clear(false);
             self.save(fresh)?;
         } else if s.mode == Mode::Card && s.epoch.is_empty() {
             let mut migrated = s.clone();
