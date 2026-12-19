@@ -426,6 +426,12 @@ function Assert-ApkLyrebird([string]$unsigned, [string[]]$abis, [object[]]$libra
         }
     } finally { $archive.Dispose() }
 }
+function Test-ApkSignerField([string[]]$Lines, [string]$Field, [string]$Expected) {
+    # Build Tools 37 labels the signing scheme instead of numbering the signer.
+    $rows = @($Lines -cmatch ([regex]::Escape(" certificate ${Field}: ")))
+    if ($rows.Count -ne 1) { return $false }
+    return $rows[0] -cmatch ('^(?:Signer #1|V3\.0 Signer:)' + [regex]::Escape(" certificate ${Field}: $Expected") + '$')
+}
 function Sign-ReleaseApk([string]$unsigned, [string]$signedPath, [string[]]$abis) {
     if ($LocalXT) { throw 'XT cannot use release signing.' }
     $ks = Join-Path $root 'probe-debug.keystore'
@@ -461,7 +467,7 @@ function Sign-ReleaseApk([string]$unsigned, [string]$signedPath, [string[]]$abis
     }
     if ($result -ne 0 -or !(Test-Path -LiteralPath $signedPath -PathType Leaf)) { throw 'APK signing failed.' }
     $certificate = & $signer verify --print-certs $signedPath
-    if ($LASTEXITCODE -ne 0 -or $certificate -notcontains 'Signer #1 certificate SHA-256 digest: 891600203fa03bc1d3f5e2a8e2c3b6bd60d73bd1246b368984d003d54f54ba0a') {
+    if ($LASTEXITCODE -ne 0 -or !(Test-ApkSignerField $certificate 'SHA-256 digest' '891600203fa03bc1d3f5e2a8e2c3b6bd60d73bd1246b368984d003d54f54ba0a')) {
         throw 'Android signing certificate differs from the published 0.4.6 APK.'
     }
 }
@@ -509,7 +515,7 @@ foreach ($t in $targets) {
             '--key-pass','env:GRINSIGHT_XT_TEMP_PASS','--out',$apk,$aligned)
         if ($c -ne 0) { throw 'XT test signing failed.' }
         $certificate = & $signer verify --print-certs $apk
-        if ($LASTEXITCODE -ne 0 -or $certificate -cnotcontains 'Signer #1 certificate DN: CN=GrinSight XT Local') {
+        if ($LASTEXITCODE -ne 0 -or !(Test-ApkSignerField $certificate 'DN' 'CN=GrinSight XT Local')) {
             throw 'XT test signature verification failed.'
         }
     } else {
