@@ -3758,77 +3758,11 @@ msgstr "ネットワーク時刻の確認を待っています。"
 msgid "Waiting for the search for your older funds to finish."
 msgstr "以前の資金の検索が終わるのを待っています。"
 
-msgid "This release cannot be verified. Download it from GitHub."
-msgstr "このリリースは検証できません。GitHub からダウンロードしてください。"
-
-msgid "Checking the update signature…"
-msgstr "更新の署名を確認しています…"
-
-msgid "Starting download…"
-msgstr "ダウンロードを開始しています…"
-
-msgid "{} of {} MiB downloaded"
-msgstr "{} / {} MiB ダウンロード済み"
-
-msgid "Using a direct connection to GitHub."
-msgstr "GitHub に直接接続しています。"
-
-msgid "Cancelling…"
-msgstr "キャンセルしています…"
-
-msgid "Install the verified update? The wallet will lock first."
-msgstr "検証済みの更新をインストールしますか？先にウォレットをロックします。"
-
-msgid "Payments are waiting for signatures. Locking ends unfinished signing sessions."
-msgstr "署名待ちの支払いがあります。ロックすると未完了の署名セッションが終了します。"
-
-msgid "Install update"
-msgstr "更新をインストール"
-
-msgid "Preparing to install the update…"
-msgstr "更新のインストールを準備しています…"
-
-msgid "Confirm installation in the system window."
-msgstr "システムの画面でインストールを確認してください。"
-
-msgid "The verified update was handed to the system installer."
-msgstr "検証済みの更新をシステムのインストーラーに渡しました。"
-
-msgid "The connection was interrupted."
-msgstr "接続が中断されました。"
-
-msgid "The update files could not be accessed."
-msgstr "更新ファイルにアクセスできませんでした。"
-
-msgid "The downloaded update failed verification."
-msgstr "ダウンロードした更新の検証に失敗しました。"
-
-msgid "Update cancelled."
-msgstr "更新をキャンセルしました。"
-
-msgid "Another update is in progress."
-msgstr "別の更新が進行中です。"
-
-msgid "The wallet could not confirm that it is locked."
-msgstr "ウォレットのロックを確認できませんでした。"
-
-msgid "The update could not restore the previous file automatically."
-msgstr "更新前のファイルを自動で復元できませんでした。"
-
-msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
-msgstr "新しいバージョンは Apple シリコン搭載の Mac（M1 以降）専用です。この Mac は Intel プロセッサです。"
-
 msgid "The installer could not complete the update."
 msgstr "インストーラーが更新を完了できませんでした。"
 
-msgid "Resume download"
-msgstr "ダウンロードを再開"
-
 msgid "Try again"
 msgstr "再試行"
-
-msgid "A direct connection shows your IP address to GitHub."
-msgstr "直接接続すると IP アドレスが GitHub に伝わります。"
 
 msgid "Connect directly"
 msgstr "直接接続"
@@ -4060,9 +3994,6 @@ msgstr "フレーズの照合を利用できません"
 
 msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
 msgstr "両方のウォレットに Nostr キーと Grin アドレスが必要です。照合する前に、連絡先の両方の情報を保存してください。"
-
-msgid "Version v{} is signed and verified. Download the APK from the release page and open it to update."
-msgstr "v{} は署名済みで、検証されました。リリースページから APK をダウンロードし、開いて更新してください。"
 
 msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
 msgstr "このバージョンに上書きしてインストールしてください。先に GrinSight をアンインストールすると、この端末のウォレットファイルが削除されます。"

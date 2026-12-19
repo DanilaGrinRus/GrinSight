@@ -1290,83 +1290,14 @@ msgstr "Не удалось собрать состояние архива. Со
 msgid "Archive collection stopped because the wallet could not assemble the state."
 msgstr "Не удалось собрать состояние архива. Сбор остановлен из-за ошибки кошелька."
 
-msgid "This release cannot be verified. Download it from GitHub."
-msgstr "Этот выпуск нельзя проверить — скачайте его со страницы GitHub."
-
-msgid "Checking the update signature…"
-msgstr "Проверяем подпись обновления…"
-
-msgid "Starting download…"
-msgstr "Начинаем загрузку…"
-
-msgid "{} of {} MiB downloaded"
-msgstr "Загружено {} из {} МиБ"
-
-msgid "Using a direct connection to GitHub."
-msgstr "Используется прямое подключение к GitHub."
-
-msgid "Cancelling…"
-msgstr "Отменяем…"
-
-msgid "Install the verified update? The wallet will lock first."
-msgstr "Установить проверенное обновление? Сначала кошелёк заблокируется."
-
-msgid "Payments are waiting for signatures. Locking ends unfinished signing sessions."
-msgstr "Есть платежи, ожидающие подписи. Блокировка завершит незаконченные сеансы подписи."
-
-msgid "Install update"
-msgstr "Установить обновление"
-
-msgid "Preparing to install the update…"
-msgstr "Готовим обновление к установке…"
-
-msgid "Confirm installation in the system window."
-msgstr "Подтвердите установку в системном окне."
-
-msgid "The verified update was handed to the system installer."
-msgstr "Проверенное обновление передано системному установщику."
-
-msgid "The connection was interrupted."
-msgstr "Подключение прервалось."
-
-msgid "The update files could not be accessed."
-msgstr "Не удалось получить доступ к файлам обновления."
-
-msgid "The downloaded update failed verification."
-msgstr "Скачанное обновление не прошло проверку."
-
-msgid "Update cancelled."
-msgstr "Обновление отменено."
-
-msgid "Another update is in progress."
-msgstr "Уже выполняется другое обновление."
-
-msgid "The wallet could not confirm that it is locked."
-msgstr "Кошелёк не подтвердил блокировку."
-
-msgid "The update could not restore the previous file automatically."
-msgstr "Не удалось автоматически вернуть прежний файл программы."
-
-msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
-msgstr "Новые версии собираются только для Mac с процессором Apple (M1 и новее). У этого Mac процессор Intel."
-
 msgid "The installer could not complete the update."
 msgstr "Установщик не смог завершить обновление."
-
-msgid "Resume download"
-msgstr "Продолжить загрузку"
 
 msgid "Try again"
 msgstr "Повторить"
 
-msgid "A direct connection shows your IP address to GitHub."
-msgstr "При прямом подключении GitHub видит ваш IP-адрес."
-
 msgid "Connect directly"
 msgstr "Подключиться напрямую"
-
-msgid "Version v{} is signed and verified. Download the APK from the release page and open it to update."
-msgstr "Версия v{} подписана и проверена. Скачайте APK на странице выпуска и откройте его, чтобы обновиться."
 
 msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
 msgstr "Устанавливайте поверх этой версии. Если сначала удалить GrinSight, файлы кошельков на этом телефоне удалятся."

@@ -3758,77 +3758,11 @@ msgstr "Die Wallet wartet auf die bestätigte Netzwerkzeit."
 msgid "Waiting for the search for your older funds to finish."
 msgstr "Die Wallet wartet auf das Ende der Suche nach älteren Guthaben."
 
-msgid "This release cannot be verified. Download it from GitHub."
-msgstr "Diese Version kann nicht verifiziert werden. Laden Sie sie von GitHub herunter."
-
-msgid "Checking the update signature…"
-msgstr "Updatesignatur wird geprüft …"
-
-msgid "Starting download…"
-msgstr "Download wird gestartet …"
-
-msgid "{} of {} MiB downloaded"
-msgstr "{} von {} MiB heruntergeladen"
-
-msgid "Using a direct connection to GitHub."
-msgstr "Direkte Verbindung zu GitHub wird verwendet."
-
-msgid "Cancelling…"
-msgstr "Abbruch läuft …"
-
-msgid "Install the verified update? The wallet will lock first."
-msgstr "Das verifizierte Update installieren? Die Wallet wird zuerst gesperrt."
-
-msgid "Payments are waiting for signatures. Locking ends unfinished signing sessions."
-msgstr "Zahlungen warten auf Unterschriften. Beim Sperren enden offene Signatursitzungen."
-
-msgid "Install update"
-msgstr "Update installieren"
-
-msgid "Preparing to install the update…"
-msgstr "Installation des Updates wird vorbereitet …"
-
-msgid "Confirm installation in the system window."
-msgstr "Bestätigen Sie die Installation im Systemdialog."
-
-msgid "The verified update was handed to the system installer."
-msgstr "Das verifizierte Update wurde an das Installationsprogramm des Systems übergeben."
-
-msgid "The connection was interrupted."
-msgstr "Die Verbindung wurde unterbrochen."
-
-msgid "The update files could not be accessed."
-msgstr "Auf die Update-Dateien konnte nicht zugegriffen werden."
-
-msgid "The downloaded update failed verification."
-msgstr "Das heruntergeladene Update hat die Prüfung nicht bestanden."
-
-msgid "Update cancelled."
-msgstr "Update abgebrochen."
-
-msgid "Another update is in progress."
-msgstr "Ein anderes Update läuft bereits."
-
-msgid "The wallet could not confirm that it is locked."
-msgstr "Die Wallet konnte die Sperrung nicht bestätigen."
-
-msgid "The update could not restore the previous file automatically."
-msgstr "Die vorherige Programmdatei konnte nicht automatisch wiederhergestellt werden."
-
-msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
-msgstr "Neue Versionen werden nur für Macs mit Apple-Chip (M1 und neuer) gebaut. Dieser Mac hat einen Intel-Prozessor."
-
 msgid "The installer could not complete the update."
 msgstr "Das Installationsprogramm konnte das Update nicht abschließen."
 
-msgid "Resume download"
-msgstr "Download fortsetzen"
-
 msgid "Try again"
 msgstr "Erneut versuchen"
-
-msgid "A direct connection shows your IP address to GitHub."
-msgstr "Bei einer direkten Verbindung sieht GitHub Ihre IP-Adresse."
 
 msgid "Connect directly"
 msgstr "Direkt verbinden"
@@ -4060,9 +3994,6 @@ msgstr "Der Abgleich der Prüfphrase ist nicht verfügbar"
 
 msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
 msgstr "Beide Wallets benötigen einen Nostr-Schlüssel und eine Grin-Adresse. Speichern Sie vor dem Abgleich beide Angaben des Kontakts."
-
-msgid "Version v{} is signed and verified. Download the APK from the release page and open it to update."
-msgstr "Version v{} ist signiert und geprüft. Laden Sie die APK auf der Release-Seite herunter und öffnen Sie sie, um zu aktualisieren."
 
 msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
 msgstr "Installieren Sie sie über diese Version. Wenn Sie GrinSight zuerst deinstallieren, werden die Wallet-Dateien auf diesem Telefon gelöscht."

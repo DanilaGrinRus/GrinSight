@@ -3758,77 +3758,11 @@ msgstr "正在等待网络时间得到确认。"
 msgid "Waiting for the search for your older funds to finish."
 msgstr "正在等待查找旧资金的过程完成。"
 
-msgid "This release cannot be verified. Download it from GitHub."
-msgstr "无法验证此版本。请从 GitHub 下载。"
-
-msgid "Checking the update signature…"
-msgstr "正在验证更新签名…"
-
-msgid "Starting download…"
-msgstr "正在开始下载…"
-
-msgid "{} of {} MiB downloaded"
-msgstr "已下载 {} / {} MiB"
-
-msgid "Using a direct connection to GitHub."
-msgstr "正在直接连接 GitHub。"
-
-msgid "Cancelling…"
-msgstr "正在取消…"
-
-msgid "Install the verified update? The wallet will lock first."
-msgstr "要安装已验证的更新吗？钱包会先锁定。"
-
-msgid "Payments are waiting for signatures. Locking ends unfinished signing sessions."
-msgstr "有付款正在等待签名。锁定钱包将结束未完成的签名会话。"
-
-msgid "Install update"
-msgstr "安装更新"
-
-msgid "Preparing to install the update…"
-msgstr "正在准备安装更新…"
-
-msgid "Confirm installation in the system window."
-msgstr "请在系统窗口中确认安装。"
-
-msgid "The verified update was handed to the system installer."
-msgstr "已将验证过的更新交给系统安装程序。"
-
-msgid "The connection was interrupted."
-msgstr "连接已中断。"
-
-msgid "The update files could not be accessed."
-msgstr "无法访问更新文件。"
-
-msgid "The downloaded update failed verification."
-msgstr "下载的更新未通过验证。"
-
-msgid "Update cancelled."
-msgstr "更新已取消。"
-
-msgid "Another update is in progress."
-msgstr "正在进行另一项更新。"
-
-msgid "The wallet could not confirm that it is locked."
-msgstr "钱包无法确认已锁定。"
-
-msgid "The update could not restore the previous file automatically."
-msgstr "无法自动恢复原来的程序文件。"
-
-msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
-msgstr "新版本仅为搭载 Apple 芯片（M1 及更新机型）的 Mac 构建。这台 Mac 使用 Intel 处理器。"
-
 msgid "The installer could not complete the update."
 msgstr "安装程序未能完成更新。"
 
-msgid "Resume download"
-msgstr "继续下载"
-
 msgid "Try again"
 msgstr "重试"
-
-msgid "A direct connection shows your IP address to GitHub."
-msgstr "直接连接会向 GitHub 暴露您的 IP 地址。"
 
 msgid "Connect directly"
 msgstr "直接连接"
@@ -4060,9 +3994,6 @@ msgstr "暂时无法核对短语"
 
 msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
 msgstr "两个钱包都需要 Nostr 密钥和 Grin 地址。请先保存联系人的这两项信息，再进行核对。"
-
-msgid "Version v{} is signed and verified. Download the APK from the release page and open it to update."
-msgstr "v{} 版本已签名并通过验证。请在版本页面下载 APK 并打开以完成更新。"
 
 msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
 msgstr "请直接覆盖安装当前版本。如果先卸载 GrinSight，此手机上的钱包文件会被删除。"
