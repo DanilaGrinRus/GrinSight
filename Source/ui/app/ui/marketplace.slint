@@ -803,6 +803,7 @@ component CategoryButtons inherits FilterChips {
 
 // 0.5.2: the name of a category, for the line under a listing's title
 global BoardWords {
+    // Bound the depth of the generated Rust expressions for the staged build.
     pure public function icon-label(name: string) -> string {
         if name == "phone" { return @tr("Phone"); }
         if name == "laptop" { return @tr("Laptop"); }
@@ -814,6 +815,9 @@ global BoardWords {
         if name == "tv" { return @tr("Television"); }
         if name == "clothes" { return @tr("Clothing"); }
         if name == "shoes" { return @tr("Shoes"); }
+        return root.icon-label-1(name);
+    }
+    pure public function icon-label-1(name: string) -> string {
         if name == "jewelry" { return @tr("Jewelry"); }
         if name == "watch" { return @tr("Watch"); }
         if name == "glasses" { return @tr("Glasses"); }
@@ -824,6 +828,9 @@ global BoardWords {
         if name == "plants" { return @tr("Plants"); }
         if name == "pets" { return @tr("Pets"); }
         if name == "kids" { return @tr("Children’s goods"); }
+        return root.icon-label-2(name);
+    }
+    pure public function icon-label-2(name: string) -> string {
         if name == "toys" { return @tr("Toys"); }
         if name == "books" { return @tr("Books"); }
         if name == "art" { return @tr("Art"); }
@@ -834,6 +841,9 @@ global BoardWords {
         if name == "moto" { return @tr("Motorcycle"); }
         if name == "parts-auto" { return @tr("Vehicle parts"); }
         if name == "home" { return @tr("Housing"); }
+        return root.icon-label-3(name);
+    }
+    pure public function icon-label-3(name: string) -> string {
         if name == "food" { return @tr("Food"); }
         if name == "gift" { return @tr("Gifts"); }
         if name == "repair" { return @tr("Repair"); }
