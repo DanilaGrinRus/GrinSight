@@ -31,7 +31,7 @@
   "Source/tor-bridges/Cargo.lock": "4b9e132b3635476b7a28036e0a052ddc86153616cfd48de505ab105d13997cde",
   "Source/transport/nostr/Cargo.lock": "4d8a2f0404cfa436f994e3dbf0b06d8298f9b2e82b3dd11d412726d3581a97df",
   "Source/transport/tor/Cargo.lock": "1758dc2ae5990a2c234cbdff049a684bb073b3cad501ae9ddabf9cc9243e3240",
-  "Source/transport/vendor": "bd7f01c86f81606113715b70dca6b5ad15b76a7bccc936ef92b9a8cba0f86e2a",
+  "Source/transport/vendor": "3923b2df47a6d2354165875875b96187fc1dc8198d745403250a53d6638c4306",
   "Source/transport/vendor/goblin-bc62dd68/Cargo.lock": "88210938c8117910378dccff00fadaa7253858746f318de511a172e2ed7344dc",
   "Source/ui/host-link/Cargo.lock": "006b1c618f433eb06f7d56f6feac7c1cfd70ed411bb3b6715b7a3559af415fd2",
   "Source/ui/safe-display/Cargo.lock": "f28f804e1b32421d18865532c0e69948c59925cee8d9e0b1f5bc4f605d932b94",
