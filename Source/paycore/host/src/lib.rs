@@ -35,6 +35,7 @@ mod checked;
 pub mod chain;
 pub mod onion;
 pub mod profile;
+pub mod contact_v2;
 mod session;
 mod checkpoints;
 mod own_point;
