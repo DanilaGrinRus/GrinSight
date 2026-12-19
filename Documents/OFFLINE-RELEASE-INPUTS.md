@@ -10,7 +10,9 @@ py -3.15 Source/tools-audit/release-cargo-sources.py fingerprint
 
 On Linux and macOS the same script runs with `python3`. Offline preparation needs the locked crates and registry index in Cargo's local cache. A preparer with network access can use `prepare` to fetch missing inputs. Both modes run Cargo with `--locked`.
 
-The three destinations are `Source/vendor-crates`, `Source/ui/vendor-crates` and `Source/transport/vendor-sets/nostr-tor`. The core group includes the host, the shipped `chain/fly-chain` binary and the onion helper. The chain's lockfile includes the native GPU-point verifier dependencies. The shipping wallet verifies receipts on CPU.
+All seven programs use the workspace lock at `Source/Cargo.lock` and one registry at `Source/vendor-crates`. The registry also includes the standalone board key tool and Nostr interoperability tests. The wallet verifies receipts on CPU.
+
+Build each program from its own directory with the shared target directory. A combined workspace build would merge dependency features. For example the Android host and chain differ in 66 shared packages, including Tokio and rustls. The mailbox and board also request different features of tokio-rustls. Use `python3 tools-release/compare-features.py --target aarch64-linux-android` from Source to review the differences before grouping targets.
 
 Preparation stages each missing directory before installing it and checks an existing directory as supplied. Use a clean checkout or a fresh destination when the release has different inputs. Preserve the previous release's vendor directories. Give the builder the fingerprint through an independent trusted channel. The receiving builder checks the transferred sets before producing release packages.
 
