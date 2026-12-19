@@ -23,26 +23,29 @@ const LIMIT: usize = 8 * 1024 * 1024;
 pub(crate) fn check_active(
     lease: &Lease,
     profile: &profile::OpenProfile,
-) -> Result<fly_paycore_bridge::PersonRoutes> {
+) -> Result<(fly_paycore_bridge::PersonRoutes, Option<Display>)> {
     let Some(generation) = profile.contact_generation() else {
         return Ok(Default::default());
     };
     let book = read_active(lease, &profile.secrets, generation)?;
     book.validate()?;
-    book.routes()
+    let display = Display::new(&profile.secrets, Vault::new(&profile.secrets, book.owner, Some(generation))?)?;
+    Ok((book.routes()?, Some(display)))
 }
 
 pub(super) fn read_active(lease: &Lease, secrets: &Secrets, generation: Key) -> Result<Book> {
     let owner = Identity::from_profile(secrets)?;
     let vault = Vault::new(secrets, owner.id(), Some(generation))?;
     Ok(vault
-        .load(&lease.contact_directory().join(ACTIVE), &owner, true)?
+        .load(&lease.contact_directory().join(ACTIVE), true)?
         .book)
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Persisted {
+    #[serde(default)]
+    cards: present::Cards,
     version: u8,
     last_issue: u64,
     rows: Vec<Row>,
@@ -50,6 +53,8 @@ struct Persisted {
 }
 
 struct Vault {
+    owner: Key,
+    network: Network,
     cipher: XChaCha20Poly1305,
     aad: Vec<u8>,
 }
@@ -68,20 +73,23 @@ impl Vault {
             .expand(&binding, key.as_mut())
             .map_err(|_| "contact store key")?;
         Ok(Self {
+            owner,
+            network: s.network,
             cipher: XChaCha20Poly1305::new((&*key).into()),
             aad: binding,
         })
     }
 
-    fn load(&self, path: &Path, owner: &Identity, required: bool) -> Result<Draft> {
+    fn load(&self, path: &Path, required: bool) -> Result<Draft> {
         let exists = match profile::file_kind(path) {
             Ok(true) => true,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound && !required => false,
             _ => return Err("missing or invalid contact store"),
         };
-        let mut book = Book::new(owner);
+        let mut book = Book {owner:self.owner, network:self.network, rows:Vec::new()};
         if !exists {
             return Ok(Draft {
+                cards: Default::default(),
                 book,
                 queue: vec![],
                 last_issue: 0,
@@ -110,11 +118,13 @@ impl Vault {
         );
         let data: Persisted =
             serde_json::from_slice(&plaintext).map_err(|_| "contact store format")?;
-        if data.version != 2 || required == data.rows.is_empty() {
+        data.cards.validate(self.network, self.owner, data.last_issue)?;
+        if data.version != 2 || required == (data.rows.is_empty() && data.cards.empty()) {
             return Err("wrong contact store generation");
         }
         book.rows = data.rows;
         Ok(Draft {
+            cards:data.cards,
             book,
             queue: data.queue,
             last_issue: data.last_issue,
@@ -122,7 +132,9 @@ impl Vault {
     }
 
     fn publish(&self, dir: &Path, path: &Path, draft: Draft) -> Result<()> {
+        draft.cards.validate(self.network, self.owner, draft.last_issue)?;
         let persisted = Persisted {
+            cards:draft.cards,
             version: 2,
             rows: draft.book.rows,
             last_issue: draft.last_issue,
@@ -195,6 +207,43 @@ pub(super) fn with_lease<T>(
     allow_activation: bool,
     operation: impl FnOnce(&Identity, &mut Draft, &Secrets) -> Result<T>,
 ) -> Result<T> {
+    with_display(lease,password,minimum,expected,allow_activation,None,operation)
+}
+
+/// Only the per-generation store cipher and public values survive unlock.
+pub(crate) struct Display {
+    vault: Vault,
+    pub(super) glaux: (String,String),
+    account: u32,
+}
+impl Display {
+    fn new(s:&Secrets,vault:Vault) -> Result<Self> {
+        let g=crate::glaux_transport::GlauxIdentity::from_profile_root(&s.root).map_err(|_|"GlauxMail unavailable")?;
+        Ok(Self{vault,glaux:(g.public(),g.recipient()),account:s.account})
+    }
+    pub(super) fn operation(&self,card:&Card)->String{
+        use sha2::Digest;
+        hex::encode(Sha256::new().chain_update(b"GrinSight/presentation/v2").chain_update(&self.vault.aad)
+            .chain_update(self.account.to_be_bytes()).chain_update(card.bytes()).finalize())
+    }
+    pub(super) fn read(&self,lease:&Lease)->Result<Draft> {
+        self.vault.load(&lease.contact_directory().join(ACTIVE),true)
+    }
+    pub(super) fn persist(&self,lease:&Lease,draft:Draft)->Result<()> {
+        let dir=lease.contact_directory();
+        self.vault.publish(dir,&dir.join(ACTIVE),draft)
+    }
+}
+
+pub(super) fn with_display<T>(
+    lease: &Lease,
+    password: &[u8],
+    minimum: u8,
+    expected: (Network, [u8; 16]),
+    allow_activation: bool,
+    display:Option<&std::sync::Mutex<Option<Display>>>,
+    operation: impl FnOnce(&Identity, &mut Draft, &Secrets) -> Result<T>,
+) -> Result<T> {
     let dir = lease.contact_directory();
     let opened =
         profile::open_profile(dir, password, minimum).map_err(|_| "profile authentication")?;
@@ -210,15 +259,15 @@ pub(super) fn with_lease<T>(
     } else {
         STAGING
     });
-    let mut draft = vault.load(&path, &owner, generation.is_some())?;
+    let mut draft = vault.load(&path, generation.is_some())?;
     let output = operation(&owner, &mut draft, s)?;
     if draft.book.owner != owner.id()
         || draft.book.network != s.network
-        || (generation.is_some() && draft.book.rows.is_empty())
+        || (generation.is_some() && draft.book.rows.is_empty() && draft.cards.empty())
     {
         return Err("wrong contact book");
     }
-    if generation.is_none() && !draft.book.rows.is_empty() {
+    let active_vault=if generation.is_none() && (!draft.book.rows.is_empty() || !draft.cards.empty()) {
         if !allow_activation {
             return Err("profile upgrade consent required");
         }
@@ -227,12 +276,17 @@ pub(super) fn with_lease<T>(
         let next = Vault::new(s, owner.id(), Some(id))?;
         let active = dir.join(ACTIVE);
         next.publish(dir, &active, draft)?;
-        next.load(&active, &owner, true)?.book.validate()?;
+        next.load(&active, true)?.book.validate()?;
         lease
             .activate_contact_v2(password, minimum, s.network, s.instance, id)
             .map_err(|_| MAY_HAVE_COMMITTED)?;
+        next
     } else {
         vault.publish(dir, &path, draft)?;
+        vault
+    };
+    if let Some(lock)=display {
+        *lock.lock().map_err(|_|"display unavailable")?=Some(Display::new(s,active_vault)?);
     }
     Ok(output)
 }

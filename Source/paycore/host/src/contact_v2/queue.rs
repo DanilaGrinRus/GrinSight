@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 /// All changes are made to a candidate and published as a unit by the store.
 pub struct Draft {
+    pub(super) cards: present::Cards,
     pub(super) book: Book,
     pub(super) queue: Vec<Exchange>,
     pub(super) last_issue: u64,

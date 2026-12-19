@@ -249,6 +249,7 @@ impl Service {
         }
         let mut state = self.state()?.clone();
         match field(&args, "action") {
+            "presentation" => return self.present(state, &args),
             "inbox" => {
                 let mut incoming = Vec::new();
                 for item in state

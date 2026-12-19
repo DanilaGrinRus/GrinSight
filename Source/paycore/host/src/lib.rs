@@ -743,6 +743,7 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
 }
 
 struct OpenWallet {
+    contact_display: Mutex<Option<contact_v2::Display>>,
     witnesses: module_file::RouteWitnesses,
     contact_slot: contact_v2::Slot,
     runner: Runner,
@@ -1596,20 +1597,23 @@ impl Host {
         Ok(())
     }
 
-    fn unlock_secrets(&self, lease: &profile::Lease, pass: &[u8]) -> Result<(Secrets, fly_paycore_bridge::PersonRoutes), HostFail> {
+    fn unlock_secrets(&self, lease: &profile::Lease, pass: &[u8]) -> Result<(Secrets, fly_paycore_bridge::PersonRoutes, Option<contact_v2::Display>), HostFail> {
         let opened = self.opened_for_session(pass)?;
-        let routes = contact_v2::check_active(lease, &opened).map_err(ProfileError::Damaged)?;
-        Ok((opened.secrets, routes))
+        let (routes, display) = contact_v2::check_active(lease, &opened).map_err(ProfileError::Damaged)?;
+        Ok((opened.secrets, routes, display))
     }
 
     fn unlock(&mut self, p: &HostParams) -> Result<Value, HostFail> {
         if self.window_suspended && self.runner.is_some() {
             let pass = password(&p.password, "password")?;
             let lease = self.lease()?;
-            let (secrets, _) = self.unlock_secrets(&lease, &pass)?;
+            let (secrets, _, display) = self.unlock_secrets(&lease, &pass)?;
             if p.setup_pending == Some(true) || p.reset_guard == Some(true) {
                 // A setup or guard reset needs an ordinary, fully closed session.
                 return Err(fail(-32045, "already_unlocked", ""));
+            }
+            if let Some(wallet) = &self.runner {
+                *wallet.contact_display.lock().map_err(|_| bad_params("display unavailable"))? = display;
             }
             self.window_suspended = false;
             return Ok(json!({"resumed": true, "word_count": word_count(&secrets.seed)}));
@@ -1619,7 +1623,7 @@ impl Host {
         }
         let pass = password(&p.password, "password")?;
         let lease = self.lease()?;
-        let (secrets, routes) = self.unlock_secrets(&lease, &pass)?;
+        let (secrets, routes, display) = self.unlock_secrets(&lease, &pass)?;
         self.reload_locked_connection(Some(&lease));
         if secrets.network == Network::Automated && !self.setup.allow_automated {
             return Err(ProfileError::Damaged("network").into());
@@ -1677,6 +1681,7 @@ impl Host {
                     }
                 }
                 self.runner = Some(OpenWallet {
+                    contact_display: Mutex::new(display),
                     contact_slot,
                     transfer,
                     runner, lease, network, instance, short_password: short_password(&p.password),
@@ -1759,6 +1764,9 @@ impl Host {
             #[cfg(any(target_os = "android", feature = "test-chain"))]
             "host.window.suspend" => {
                 self.window_suspended = self.runner.is_some();
+                if let Some(wallet) = &self.runner {
+                    wallet.contact_display.lock().unwrap_or_else(|e| e.into_inner()).take();
+                }
                 self.stop_temporary_sync().map(|()| self.status())
             }
             "host.status" => {

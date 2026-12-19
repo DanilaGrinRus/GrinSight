@@ -3,6 +3,7 @@
 mod tests;
 mod wire;
 mod v2;
+mod presentation;
 
 use crate::{
     bad_params,
@@ -146,6 +147,8 @@ impl Item {
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 struct Saved {
+    #[serde(default)]
+    presentation: presentation::Binding,
     owner: Key,
     mode: Mode,
     // A generation invalidates stale issuance requests. It never admits an incoming packet.
@@ -226,6 +229,9 @@ impl Saved {
             .iter_mut()
             .find(|c| c.code == code)
             .ok_or_else(|| bad_params("code"))?;
+        if self.presentation.handle == card.handle {
+            return Err(bad_params("one-use personal invitation"));
+        }
         card.limit = CardLimit::read(&args["limit"])?;
         Ok(())
     }
@@ -461,6 +467,7 @@ impl Saved {
         self.since = now;
         self.legacy_code.clear();
         self.separate.clear();
+        self.presentation.clear(rotating);
         // Renewing access to the inbox must not discard its contents.
         if rotating {
             return Ok(());
@@ -479,6 +486,7 @@ fn field<'a>(args: &'a Value, key: &str) -> &'a str {
 }
 
 pub(super) struct Service {
+    invitation_guard: Option<ModuleFile>,
     identity:Option<Key>,
     file: Option<ModuleFile>,
     net: Network,
@@ -500,6 +508,9 @@ impl Service {
         .ok();
         Self {
             file,
+            invitation_guard: crate::session::guard_path(places, &secrets.instance).ok()
+                .and_then(|dir| ModuleFile::new(dir.join("contact-invitations"), &secrets.root,
+                    b"GrinSight personal invitation witness v2", 512).ok()),
             identity:crate::contact_v2::Identity::from_profile(secrets).ok().map(|id|id.id()),
             net: secrets.network,
             saved: None,
@@ -520,7 +531,7 @@ impl Service {
             .file
             .as_ref()
             .ok_or_else(|| bad_params("request store"))?;
-        if let Err(error) = file.save(&draft) {
+        if let Err(error) = self.save_witness(&draft).and_then(|()| file.save(&draft)) {
             // A directory sync can fail after replacement. Reload before
             // allowing another request against a potentially stale count.
             self.saved = None;
@@ -536,13 +547,7 @@ impl Service {
             return Ok(false);
         };
         if self.saved.is_none() {
-            self.saved = Some(
-                self.file
-                    .as_ref()
-                    .ok_or_else(|| bad_params("request store"))?
-                    .load()
-                    .map_err(profile_io)?,
-            );
+            self.load_guarded(now)?;
         }
         let s = self.state()?;
         if s.owner != id.public {
@@ -552,6 +557,7 @@ impl Service {
                 blocked: s.blocked.clone(),
                 ..Saved::default()
             };
+            fresh.presentation.managed = s.presentation.managed;
             fresh.change_mode(fresh.mode, if s.owner == [0; 32] { 0 } else { now })?;
             self.save(fresh)?;
         } else if s.mode == Mode::Card && s.epoch.is_empty() {
@@ -664,6 +670,7 @@ impl Service {
                 d.set_mode(mode, &args["confirmed_incoming"], now)?;
             }
             "rotate" if d.mode == Mode::Card => d.change_mode(Mode::Card, now)?,
+            "revoke" if d.mode == Mode::Card => d.revoke(field(&args,"id"))?,
             "unblock" => {
                 d.blocked.remove(&peer_key(field(&args, "npub"))?);
             }
