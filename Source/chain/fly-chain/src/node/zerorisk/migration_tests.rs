@@ -367,10 +367,10 @@ fn clean_profile_and_healthy_spare_survive_restart_but_two_unreadable_banks_stop
 #[test]
 fn old_release_waits_for_an_authenticated_intersection() -> io::Result<()> {
     let m3 = OLD_M3;
-    {
-        let dir = tempfile::tempdir()?;
-        let root = dir.path().join(STORE);
-        Store::open(&root)?.install_at(m3, NOW)?;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join(STORE);
+    Store::open(&root)?.install_at(m3, NOW)?;
+    for _ in 0..2 {
         let point = GpuPoint::open(dir.path(), Net::Main, NOW);
         assert!(point.pair_required());
         assert!(point.pair().is_none());
