@@ -34,6 +34,7 @@ struct Entry {
 #[derive(Default)]
 struct Feed {
     serial: i32,
+    drafts: VecDeque<(SharedString, SharedString)>,
     entries: VecDeque<Entry>,
     // Endpoint aliases are reconstructed on refresh, never inferred from a display name.
     aliases: BTreeMap<String, (String, String)>,
@@ -52,6 +53,19 @@ thread_local! {
 }
 
 impl Feed {
+    // A notification can switch an existing phone conversation. Keep unsent
+    // text in this session only, and only for the exact destination key.
+    fn switch_draft(&mut self, old: SharedString, draft: SharedString, new: SharedString) -> SharedString {
+        self.drafts.retain(|(key, _)| key != &old);
+        if !old.is_empty() && !draft.is_empty() && draft.len() <= 16_384 && self.aliases.contains_key(old.as_str()) {
+            self.drafts.push_front((old, draft));
+        }
+        let restored = self.drafts.iter().position(|(key, _)| key == &new)
+            .and_then(|i| self.drafts.remove(i)).map(|(_, words)| words).unwrap_or_default();
+        self.drafts.truncate(MOST);
+        restored
+    }
+
     fn identity<'a>(&'a self, entry: &'a Entry) -> (&'a str, &'a str) {
         self.aliases.get(&entry.peer).map_or((entry.peer.as_str(), entry.label.as_str()),
             |(key, name)| (key.as_str(), name.as_str()))
@@ -141,6 +155,7 @@ pub(super) fn note(app: &App, kind: usize, text: &str, target: &str) {
 pub(super) fn read_chat(app: &App, key: &str, clear: bool) {
     let changed = FEED.with_borrow_mut(|feed| {
         let mut changed = false;
+        if clear { feed.drafts.retain(|(owner, _)| owner.as_str() != key); }
         feed.entries.retain_mut(|e| {
             if let Destination::Chat(peer) = &e.dest {
                 if peer == key {
@@ -184,7 +199,11 @@ pub(in crate::live) fn refresh(app: &App, view: &View) {
                 aliases.insert(key.clone(), identity.clone());
             }
         }
-        if aliases != feed.aliases { feed.aliases = aliases; changed = true; }
+        if aliases != feed.aliases {
+            feed.drafts.retain(|(key, _)| aliases.contains_key(key.as_str()));
+            feed.aliases = aliases;
+            changed = true;
+        }
         feed.opening.retain(|key, since| {
             if let Some(i) = f.contacts.iter().position(|c| c.key == *key || c.npub == *key) {
                 if let Ok(index) = i32::try_from(i) { accepted.push((key.clone(), index)); }
@@ -407,6 +426,7 @@ fn open(app: &App, token: i32) {
 pub(super) fn wire(app: &App) {
     let ui = app.global::<NoticeFeed>();
     let weak = app.as_weak();
+    ui.on_switch_draft(|old, words, new| FEED.with_borrow_mut(|feed| feed.switch_draft(old, words, new)));
     ui.on_pause(move |pause| {
         if let Some(app) = weak.upgrade() {
             app.global::<NoticeFeed>().set_paused(pause);
@@ -464,6 +484,16 @@ mod tests {
 
     fn line(feed: &mut Feed, key: &str) {
         feed.push(key.into(), "Same".into(), "text".into(), Destination::Chat(key.into()), 1, true);
+    }
+
+    #[test]
+    fn phone_drafts_follow_exact_keys_even_for_linked_channels() {
+        let mut feed = Feed::default();
+        for key in ["a", "b"] { feed.aliases.insert(key.into(), ("same".into(), "same".into())); }
+        assert!(feed.switch_draft("a".into(), "mine".into(), "b".into()).is_empty());
+        assert_eq!(feed.switch_draft("b".into(), "".into(), "a".into()), "mine");
+        assert!(feed.drafts.is_empty());
+        assert!(Feed::default().switch_draft("a".into(), "gone".into(), "b".into()).is_empty());
     }
 
     #[test]

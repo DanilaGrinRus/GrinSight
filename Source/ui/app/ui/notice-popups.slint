@@ -14,6 +14,7 @@ export global NoticeFeed {
     in-out property <int> count;
     in-out property <int> expanded;
     in-out property <string> new-contact;
+    callback switch-draft(string, string, string) -> string;
     callback navigate(int);
     callback dismiss(int, bool);
     callback history(int);

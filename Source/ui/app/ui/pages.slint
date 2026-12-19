@@ -240,7 +240,11 @@ export component ChatBox inherits VerticalLayout {
     pin-timer := Timer { interval: 600ms; running: root.pin; triggered => { root.pin = false; } }
     changed draft-key => {
         // A new window may receive its draft before the initial key change runs.
-        if root.draft-owner != root.draft-key { root.draft = ""; }
+        if root.draft-owner != root.draft-key {
+            root.draft = Device.phone
+                ? NoticeFeed.switch-draft(root.draft-owner, root.submitted == "" ? root.draft : "", root.draft-key)
+                : "";
+        }
         root.draft-owner = root.draft-key;
         root.submitted = "";
         root.follow();
