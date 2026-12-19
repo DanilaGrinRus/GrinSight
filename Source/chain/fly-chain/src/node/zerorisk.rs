@@ -371,6 +371,14 @@ impl GpuPoint {
             store.resume_pair(source, RELEASE_RECEIPT, now, &mut progress)?
         } else {
             let banks = store.receipt_banks()?;
+            if banks.is_empty() && source.is_none() {
+                // Keep the original empty-store diagnosis after a busy lease.
+                // There is no receipt to verify and no recovery input.
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "no verified GPU point; load a point file",
+                ));
+            }
             if banks.iter().any(|b| b == RELEASE_RECEIPT) || banks.is_empty() {
                 store.resume_pair(source, RELEASE_RECEIPT, now, &mut progress)?
             } else if banks.iter().any(|b| b == pair::OLD_M3) {
