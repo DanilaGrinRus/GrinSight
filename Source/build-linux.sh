@@ -192,9 +192,10 @@ strip "$TREE$LIB/grinsight" "$TREE$LIB/bin/"*
 # The program for Tor bridges is not built here: the lyrebird of the official Tor Expert
 # Bundle. Its SHA-256 is the one of the list of checksums signed by the Tor Browser
 # developers (checked when the Windows package is made: get-tor-bridge-programs.ps1).
-PT_VER=16.0.4
+pins="$SOURCE/tools-release/tor-bundle.txt"
+PT_VER=$(awk -F= '$1 == "version" { sub(/\r$/, "", $2); print $2 }' "$pins")
 PT=tor-expert-bundle-linux-x86_64-$PT_VER.tar.gz
-PT_SUM=a5ac5838df392c793e98170ff86b4de01d85e9ac11a6471e5c8b6b60c83fc6c7
+PT_SUM=$(awk -F= '$1 == "linux-x86_64" { sub(/\r$/, "", $2); print $2 }' "$pins")
 PT_ARCHIVE="$PACK_WORK/$PT"
 if [ -f "/root/$PT" ]; then
   cp -- "/root/$PT" "$PT_ARCHIVE"
@@ -208,7 +209,7 @@ install -D -m644 "$PACK_WORK/pt/docs/lyrebird.txt" "$TREE/usr/share/doc/$PACKAGE
 say "lyrebird: $(sha256sum "$TREE$LIB/bin/lyrebird" | cut -c1-16) $(stat -c %s "$TREE$LIB/bin/lyrebird") bytes"
 mkdir -p "$TREE/usr/bin"
 install -m755 "$SRC/dist-files/grinsight-wallet.sh" "$TREE/usr/bin/$PACKAGE"
-# The window's 1254 px picture scaled to 768 px; remake it when ui/app/images/icon.png changes.
+# The window's 1254 px picture scaled to 768 px; remake it when dist-files/grinsight-icon-source.png changes.
 install -D -m644 "$SRC/dist-files/grinsight-icon-768.png" "$TREE/usr/share/pixmaps/$PACKAGE.png"
 mkdir -p "$TREE/usr/share/applications" "$TREE/usr/share/doc/$PACKAGE" "$TREE/usr/share/licenses/$PACKAGE"
 cat > "$TREE/usr/share/applications/$PACKAGE.desktop" <<DESK

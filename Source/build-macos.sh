@@ -116,8 +116,8 @@ bash "$ROOT/tools-release/macos-lyrebird.sh" "$APP" "${archs[@]}"
 ICONSET="$OUT/icon.iconset"
 mkdir -p "$ICONSET"
 for s in 16 32 64 128 256 512; do
-  sips -z $s $s "$ROOT/ui/app/images/icon.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
-  d=$((s * 2)); sips -z $d $d "$ROOT/ui/app/images/icon.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+  sips -z $s $s "$ROOT/dist-files/grinsight-icon-source.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+  d=$((s * 2)); sips -z $d $d "$ROOT/dist-files/grinsight-icon-source.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/GrinSight.icns"
 rm -rf "$ICONSET"
