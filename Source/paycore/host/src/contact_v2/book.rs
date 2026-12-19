@@ -112,6 +112,10 @@ impl Book {
                 if !routes.bind(
                     *key,
                     ContactChannel {
+                        owner: self.owner,
+                        network: net(self.network)?,
+                        encryption: c.encryption,
+                        destination: row.private_address,
                         id: card.id(),
                         glaux,
                         active,

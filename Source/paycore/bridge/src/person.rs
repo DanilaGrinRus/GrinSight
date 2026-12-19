@@ -5,6 +5,14 @@ use super::*;
 /// A local channel binding. Historical keys are retained for history only.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContactChannel {
+    /// Wallet's public identity and protocol network (0 main, 1 test).
+    pub owner: [u8; 32],
+    /// Grin network tag from the authenticated contact book.
+    pub network: u8,
+    /// Accepted GlauxMail age key and optional I2P destination.
+    pub encryption: [u8; 32],
+    /// Accepted private endpoint, if present.
+    pub destination: Option<[u8; 32]>,
     /// Current person identifier.
     pub id: [u8; 32],
     /// Transport kind, independent of the key's encoding.
@@ -18,7 +26,7 @@ pub struct ContactChannel {
 }
 
 /// Per-session view, never a source for wallet reconstruction.
-#[derive(Default, Clone)]
+#[derive(Default, Clone, PartialEq, Eq)]
 pub struct PersonRoutes(BTreeMap<[u8; 32], ContactChannel>);
 
 impl PersonRoutes {
@@ -30,7 +38,8 @@ impl PersonRoutes {
         self.0.insert(key, channel);
         true
     }
-    pub(super) fn get(&self, key: &[u8; 32]) -> Option<&ContactChannel> {
+    /// Look up public binding data for envelope authentication.
+    pub fn get(&self, key: &[u8; 32]) -> Option<&ContactChannel> {
         self.0.get(key)
     }
     pub(super) fn permits(&self, key: &[u8; 32], glaux: bool) -> bool {
@@ -45,6 +54,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Update both live contact filters without restarting the chain or
     /// initiating any message, payment, or approval.
     pub fn set_person_routes(&mut self, routes: PersonRoutes) {
+        if self.mailboxes.people == routes {
+            return;
+        }
         let before = self.contact_keys();
         self.mailboxes.people = routes;
         self.update_glaux_contacts();
@@ -66,6 +78,10 @@ fn contact_v2_filters_allow_only_the_reviewed_transport_and_never_restore_retire
     let key = [7; 32];
     assert!(routes.permits(&key, false) && routes.permits(&key, true));
     let mut channel = ContactChannel {
+        owner: [3; 32],
+        network: 1,
+        encryption: [4; 32],
+        destination: None,
         id: [1; 32],
         active: true,
         glaux: false,

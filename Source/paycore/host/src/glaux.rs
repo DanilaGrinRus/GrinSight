@@ -214,11 +214,22 @@ impl GlauxPeer {
 }
 
 impl Glaux {
+    #[cfg(test)]
     pub(crate) fn new(
         root: &[u8; 32],
         network: u8,
         address: Option<[u8; 32]>,
         dir: PathBuf,
+    ) -> std::io::Result<Self> {
+        Self::new_with_routes(root, network, address, dir, &Default::default())
+    }
+
+    pub(crate) fn new_with_routes(
+        root: &[u8; 32],
+        network: u8,
+        address: Option<[u8; 32]>,
+        dir: PathBuf,
+        routes: &fly_paycore_bridge::PersonRoutes,
     ) -> std::io::Result<Self> {
         let mut this = Self {
             identity: GlauxIdentity::from_profile_root(root)?,
@@ -243,6 +254,7 @@ impl Glaux {
             Ok(settings) => this.settings = settings,
             Err(e) => this.problem = Some(e),
         }
+        this.identity.set_person_routes(routes);
         this.refresh_offline_inbox();
         Ok(this)
     }
@@ -667,6 +679,9 @@ impl Glaux {
 }
 
 impl GlauxControl for Glaux {
+    fn set_person_routes(&mut self, routes: &fly_paycore_bridge::PersonRoutes) {
+        self.identity.set_person_routes(routes);
+    }
     fn allowed_beside_tor(&self) -> bool {
         self.settings.allowed_beside_tor()
     }
@@ -925,7 +940,7 @@ impl GlauxControl for Glaux {
                 self.parse_invite(invite, None)
                     .ok()
                     .map(|(_, peer)| peer)
-                    .filter(|peer| peer.key == *key)
+                    .filter(|peer| peer.key == *key && self.identity.accepts_peer(peer))
             })
             .collect();
         // A sealed Nostr offer and queued UDP answers belong to the old

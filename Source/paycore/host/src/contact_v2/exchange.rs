@@ -168,17 +168,40 @@ impl GlauxData {
         payload: &[u8],
     ) -> Result<Vec<u8>> {
         let me = Identity::from_profile(profile)?;
-        if me.network != recipient.network
-            || me.id() == recipient.id()
+        if me.network != recipient.network {
+            return Err("wrong network");
+        }
+        let channel =
+            GlauxIdentity::from_profile_root(&profile.root).map_err(|_| "GlauxMail unavailable")?;
+        Self::seal(
+            &channel,
+            net(me.network)?,
+            me.id(),
+            recipient.id(),
+            id,
+            payload,
+        )
+    }
+
+    pub(crate) fn seal(
+        channel: &GlauxIdentity,
+        network: u8,
+        from: Key,
+        to: Key,
+        id: [u8; 16],
+        payload: &[u8],
+    ) -> Result<Vec<u8>> {
+        if network > 1
+            || from == to
             || payload.is_empty()
             || payload.len() > fly_paycore_bridge::MAX_INCOMING_TEXT.saturating_sub(153)
         {
             return Err("invalid GlauxMail payload or recipient");
         }
         let mut body = b"GSE\x02".to_vec();
-        body.push(net(me.network)?);
-        body.extend_from_slice(&me.id());
-        body.extend_from_slice(&recipient.id());
+        body.push(network);
+        body.extend_from_slice(&from);
+        body.extend_from_slice(&to);
         body.extend_from_slice(&id);
         body.extend_from_slice(
             &u32::try_from(payload.len())
@@ -186,8 +209,6 @@ impl GlauxData {
                 .to_be_bytes(),
         );
         body.extend_from_slice(payload);
-        let channel =
-            GlauxIdentity::from_profile_root(&profile.root).map_err(|_| "GlauxMail unavailable")?;
         let signature = channel.sign_invite(&tagged(GLAUX, &body));
         body.extend_from_slice(&signature);
         Ok(body)
@@ -207,12 +228,36 @@ impl GlauxData {
         {
             return Err("unrecognized channel");
         }
+        Self::authenticate(
+            raw,
+            net(owner.network)?,
+            accepted.id(),
+            owner.id(),
+            outer_signer,
+        )
+    }
+
+    pub(crate) fn authenticate(
+        raw: &[u8],
+        network: u8,
+        from: Key,
+        to: Key,
+        outer_signer: Key,
+    ) -> Result<([u8; 16], &[u8])> {
+        if from == to || raw.len() > fly_paycore_bridge::MAX_INCOMING_TEXT {
+            return Err("unrecognized channel");
+        }
+        let network = match network {
+            0 => Network::Main,
+            1 => Network::Test,
+            _ => return Err("unsupported network"),
+        };
         let (body, sig) = raw
             .split_last_chunk::<64>()
             .ok_or("short GlauxMail signature")?;
         let mut r = Reader(body);
-        r.header(b"GSE\x02", owner.network)?;
-        if r.fixed::<32>()? != accepted.id() || r.fixed::<32>()? != owner.id() {
+        r.header(b"GSE\x02", network)?;
+        if r.fixed::<32>()? != from || r.fixed::<32>()? != to {
             return Err("wrong GlauxMail identity");
         }
         let id = r.fixed()?;
