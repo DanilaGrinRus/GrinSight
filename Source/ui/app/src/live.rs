@@ -839,6 +839,10 @@ struct Flow {
     card_invite: Option<Zeroizing<String>>,
     card_v2: Option<Arc<Zeroizing<String>>>,
     card_v2_review: Option<(String, bool)>,
+    card_v2_mail: Vec<(String, Zeroizing<String>, bool)>,
+    card_v2_selected: Option<(String, bool)>,
+    card_v2_own: Option<Zeroizing<String>>,
+    card_v2_merge: Option<Zeroizing<String>>,
     contact_mismatches: std::collections::BTreeMap<String, String>,
     phrase_checks: contact_phrase::Session,
     collect_preview: Option<CollectPreview>,
@@ -2097,7 +2101,11 @@ fn install_rest(app: &App) {
     app.on_sheet_changed(move || {
         drop_deferred();
         if let Some(app) = weak.upgrade() {
-            if app.get_sheet() != 6 && app.get_contact_v2_open() { card_ui::clear_v2(&app); }
+            if app.get_sheet() == 6 {
+                card_ui::check_v2(&app);
+            } else if app.get_contact_v2_open() || app.get_contact_v2_available() {
+                card_ui::clear_v2(&app);
+            }
             address_book::sheet_changed(&app);
         }
     });

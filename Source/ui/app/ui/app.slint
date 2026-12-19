@@ -264,7 +264,16 @@ export component App inherits Window {
     in property <string> contact-v2-details;
     in property <bool> contact-v2-upgrade;
     in property <bool> contact-v2-saved;
-    callback contact-v2-accept(string, bool, bool);
+    in property <string> contact-v2-legacy;
+    callback contact-v2-accept(string, bool, bool, bool);
+    in property <bool> contact-v2-available;
+    in property <[string]> contact-v2-inbox;
+    in property <int> contact-v2-incoming;
+    in property <string> contact-v2-own;
+    in property <string> contact-v2-result;
+    callback contact-v2-read(int);
+    callback contact-v2-prepare(string);
+    callback contact-v2-mail(string, string, bool, bool, bool, bool);
     pure callback contact-card-link(string, string, string) -> string;
     // the journal under a filter: whether this line is the first seen one of its day
     pure callback op-heads-day(int, int, string, string) -> bool;
@@ -1853,7 +1862,13 @@ export component App inherits Window {
             details: root.contact-v2-details;
             upgrade: root.contact-v2-upgrade;
             saved: root.contact-v2-saved;
-            save-card(password, mutual, upgrade) => { root.contact-v2-accept(password, mutual, upgrade); }
+            incoming: root.contact-v2-incoming;
+            own: root.contact-v2-own;
+            result: root.contact-v2-result;
+            prepare(link) => { root.contact-v2-prepare(link); }
+            legacy: root.contact-v2-legacy;
+            mail(pw, code, send, upgrade, decline, merge) => { root.contact-v2-mail(pw, code, send, upgrade, decline, merge); }
+            save-card(password, mutual, upgrade, merge) => { root.contact-v2-accept(password, mutual, upgrade, merge); }
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && !root.contact-v2-open: ContactSheet {
@@ -1880,6 +1895,9 @@ export component App inherits Window {
             previous-address: root.contact-card-previous-address;
             can-update-address: root.contact-card-can-update;
             paste-card(t) => { root.contact-paste-card(t); }
+            signed-ready: root.contact-v2-available;
+            inbox: root.contact-v2-inbox;
+            review-request(i) => { root.contact-v2-read(i); }
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
             add(n, k, a) => { root.contact-add(n, k, a); }
         }

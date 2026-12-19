@@ -2760,49 +2760,134 @@ export component ContactPreviewV2 inherits Sheet {
     private property <string> password;
     private property <bool> mutual;
     private property <bool> consent;
-    callback save-card(string, bool, bool);
+    callback save-card(string, bool, bool, bool);
+    in property <string> legacy;
+    private property <bool> merge;
+    private property <bool> merging: root.legacy != "" && !root.decline && (!root.nostr || root.incoming != 0);
+    in property <int> incoming; // 0 link, 1 Nostr request, 2 response
+    in property <string> own;
+    in property <string> result;
+    callback prepare(string);
+    callback mail(string, string, bool, bool, bool, bool);
+    private property <bool> via-nostr;
+    private property <bool> expanded;
+    row-spacing: root.width < 440px ? 5px : 9px;
+    private property <bool> decline;
+    private property <bool> send;
+    private property <string> invitation;
+    private property <bool> nostr: root.incoming != 0 || root.via-nostr;
+    private property <bool> shares: root.nostr && !root.decline && root.incoming != 2;
+    private property <bool> upgrades: root.upgrade && !root.decline && (!root.nostr || root.incoming != 0);
+    private property <bool> ready: (root.nostr ? (root.send && (!root.shares || root.own != "")) : root.mutual)
+        && (!root.upgrades || root.consent) && (!root.merging || root.merge);
+    function reset-choice() {
+        root.password = "";
+        root.invitation = "";
+        root.mutual = false;
+        root.merge = false;
+        root.consent = false;
+        root.send = false;
+    }
+    changed identity => { root.expanded = false; root.reset-choice(); }
+    changed incoming => { root.reset-choice(); }
+    changed legacy => { root.reset-choice(); }
+    changed saved => { root.reset-choice(); }
+    changed via-nostr => { root.reset-choice(); }
+    changed decline => { root.reset-choice(); }
+    changed own => { root.reset-choice(); }
     can-close: !root.busy;
     title: @tr("Signed contact card") + " · v2";
     card-width: 510px;
-    footer-label: root.saved ? @tr("Done") : root.busy ? @tr("Saving…") : @tr("Save to the v2 address book");
+    footer-label: root.saved ? @tr("Done") : root.busy ? @tr("Please wait…")
+        : root.decline ? @tr("Decline request") : root.incoming != 0 ? @tr("Accept contact")
+        : root.nostr ? @tr("Send request via Nostr") : @tr("Save to the v2 address book");
     footer-cancel: root.saved || root.busy ? "" : @tr("Cancel");
     footer-cancel-danger: false;
-    footer-enabled: root.saved || (!root.busy && root.identity != "" && root.mutual
-        && (!root.upgrade || root.consent) && root.password != "");
-    footer-cancelled => { if !root.busy { root.close(); } }
+    footer-enabled: root.saved || (!root.busy && root.identity != "" && root.ready && root.password != "");
+    footer-cancelled => { if !root.busy { root.reset-choice(); root.close(); } }
     footer-action => {
         if root.saved { root.close(); }
         else if root.footer-enabled {
-            root.save-card(root.password, root.mutual, root.consent);
+            if root.nostr {
+                root.mail(root.password, root.invitation, root.send, root.consent, root.decline, root.merge);
+            } else {
+                root.save-card(root.password, root.mutual, root.consent, root.merge);
+            }
+            root.invitation = "";
             root.password = "";
         }
     }
     Heading { text: root.name; wrap: char-wrap; }
-    Muted { text: @tr("Signature valid"); color: Theme.state-ok; wrap: word-wrap; }
-    Muted { text: @tr("Identity not verified"); color: Theme.warn; wrap: word-wrap; }
+    HorizontalLayout {
+        spacing: 6px;
+        Muted { text: @tr("Signature valid"); color: Theme.state-ok; wrap: word-wrap; }
+        Muted { text: @tr("Identity not verified"); color: Theme.warn; wrap: word-wrap; }
+    }
     Muted { text: "ID · " + root.identity; wrap: char-wrap; }
     if root.saved: Muted {
-        text: @tr("Saved in the v2 address book. No message was sent. Compare the six words separately.");
+        text: root.result != "" ? root.result : @tr("Saved in the v2 address book. No message was sent. Compare the six words separately.");
         wrap: word-wrap;
     }
     if !root.saved: VerticalLayout {
-        spacing: 10px;
-        Muted { text: root.details; wrap: char-wrap; }
-        Muted {
+        spacing: root.width < 440px ? 5px : 10px;
+        if root.width < 440px: Btn {
+            size: S; text: root.expanded ? @tr("Hide details") : @tr("Show signed details");
+            clicked => { root.expanded = !root.expanded; }
+        }
+        if root.width >= 440px || root.expanded: Muted { text: root.details; wrap: char-wrap; }
+        if root.incoming == 0: HorizontalLayout {
+            spacing: 8px;
+            Segment { text: @tr("Mutual QR"); selected: !root.via-nostr; enabled: !root.busy; clicked => { root.via-nostr = false; } }
+            Segment { text: "Nostr"; selected: root.via-nostr; enabled: !root.busy; clicked => { root.via-nostr = true; } }
+        }
+        if root.incoming != 0: HorizontalLayout {
+            spacing: 8px;
+            Segment { text: @tr("Accept"); selected: !root.decline; enabled: !root.busy; clicked => { root.decline = false; } }
+            Segment { text: @tr("Decline"); selected: root.decline; enabled: !root.busy; clicked => { root.decline = true; } }
+        }
+        if !root.nostr: Muted {
             text: @tr("Only save here after exchanging QR codes in person. A link alone is not enough.");
             wrap: word-wrap;
         }
-        mutual-check := WalletCheckBox {
+        if !root.nostr: mutual-check := WalletCheckBox {
             text: @tr("We scanned each other’s QR codes");
             checked <=> root.mutual;
             enabled: !root.busy;
         }
-        if root.upgrade: Muted {
+        if root.shares: VerticalLayout {
+            spacing: 8px;
+            Btn { text: @tr("Paste my signed v2 card"); enabled: !root.busy;
+                clicked => { mine.text = ""; mine.paste(); root.prepare(mine.text); mine.text = ""; }
+            }
+            mine := TextInput { width: 0px; height: 0px; visible: false; }
+            if root.own != "": Muted { text: root.own; wrap: char-wrap; }
+            if root.incoming == 0: Field {
+                label: @tr("Invitation code (if required)");
+                enabled: !root.busy;
+                text <=> root.invitation;
+                secret: true;
+                with-paste: true;
+            }
+        }
+        if root.nostr: WalletCheckBox {
+            text: root.decline ? @tr("Discard this request without adding a contact")
+                : root.incoming == 2 ? @tr("Save this reply as a contact")
+                : @tr("Send my displayed card to this person via Nostr");
+            checked <=> root.send;
+            enabled: !root.busy && (!root.shares || root.own != "");
+        }
+        if root.merging: Muted { text: @tr("Existing contacts") + "\n" + root.legacy; wrap: char-wrap; }
+        if root.merging: WalletCheckBox {
+            text: @tr("Link these contacts and compare six words again");
+            checked <=> root.merge;
+            enabled: !root.busy;
+        }
+        if root.upgrades: Muted {
             text: @tr("Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged.");
             wrap: word-wrap;
             color: Theme.warn;
         }
-        if root.upgrade: upgrade-check := WalletCheckBox {
+        if root.upgrades: upgrade-check := WalletCheckBox {
             text: @tr("I agree to upgrade this profile");
             checked <=> root.consent;
             enabled: !root.busy;
@@ -2811,7 +2896,7 @@ export component ContactPreviewV2 inherits Sheet {
             label: @tr("Wallet password");
             password-field: true;
             text <=> root.password;
-            enabled: !root.busy && root.mutual && (!root.upgrade || root.consent);
+            enabled: !root.busy && root.ready;
         }
         if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: word-wrap; }
     }
@@ -2823,6 +2908,9 @@ export component ContactSheet inherits Sheet {
     can-close: !root.busy;
     callback add(string, string, string);
     callback paste-card(string);
+    in property <bool> signed-ready;
+    in property <[string]> inbox;
+    callback review-request(int);
     // 0.5.0: the files of the wallet's folder a card can be taken from
     private property <bool> card-picking: false;
     private property <[string]> card-files;
@@ -2891,6 +2979,13 @@ export component ContactSheet inherits Sheet {
                 root.card-picking = false;
                 root.paste-card(Files.load(i));
             }
+        }
+    }
+    if !root.editing && root.signed-ready: VerticalLayout {
+        spacing: 6px;
+        Btn { size: S; enabled: !root.busy; text: @tr("Signed requests via Nostr"); clicked => { root.review-request(-1); } }
+        for item[i] in root.inbox: Btn {
+            size: S; enabled: !root.busy; text: item; clicked => { root.review-request(i); }
         }
     }
     card-clipboard := TextInput { width: 0px; height: 0px; visible: false; }
