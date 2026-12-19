@@ -5064,6 +5064,7 @@ msgstr "{} / {} 字符"
 msgid "Exchange service"
 msgstr "交易所"
 
+#. runtime
 msgid "Active"
 msgstr "有效"
 
@@ -10518,9 +10519,6 @@ msgstr "请检查密码、身份和签名数据。"
 msgid "Copy ID for verification"
 msgstr "复制 ID 以核对"
 
-msgid "Six words"
-msgstr "六个词"
-
 msgid "Move identity"
 msgstr "迁移身份"
 
@@ -10610,3 +10608,50 @@ msgstr "复制双方签名"
 
 msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
 msgstr "请先完成未结束的交换。旧版本无法保证正在传输的消息送达。"
+
+#. runtime
+msgid "Inactive"
+msgstr "未启用"
+
+#. runtime
+msgid "No saved v2 contacts."
+msgstr "没有保存的 v2 联系人。"
+
+#. runtime
+msgid "Showing 512 contacts. Enter another ID manually."
+msgstr "已显示 512 位联系人。可手动输入其他 ID。"
+
+#. runtime
+msgid "Could not add Nostr. Check the password and review the latest card first."
+msgstr "无法添加 Nostr。请先检查密码并查看最新名片。"
+
+msgid "Saved v2 contacts"
+msgstr "已保存的 v2 联系人"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "选择联系人或在下方输入 ID。"
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "此名片与已有联系人冲突。不会覆盖任何数据。"
+
+msgid "Nostr contact added."
+msgstr "已添加 Nostr 联系人。"
+
+msgid "Load saved contacts"
+msgstr "加载已保存的联系人"
+
+msgid "Review contact and channels"
+msgstr "查看联系人和渠道"
+
+msgid "I checked the name and Nostr key above"
+msgstr "已核对上方的名称和 Nostr 密钥"
+
+msgid "Add Nostr to active contacts"
+msgstr "将 Nostr 添加到活跃联系人"
+
+msgid "Saved cards"
+msgstr "已保存的名片"
+
+#. runtime
+msgid "Identity moved. Verify again."
+msgstr "身份已迁移。请重新核对。"

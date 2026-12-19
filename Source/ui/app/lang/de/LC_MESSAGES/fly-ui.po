@@ -5064,6 +5064,7 @@ msgstr "{} / {} Zeichen"
 msgid "Exchange service"
 msgstr "Börse"
 
+#. runtime
 msgid "Active"
 msgstr "Aktiv"
 
@@ -10518,9 +10519,6 @@ msgstr "Passwort, Identität und signierte Daten prüfen."
 msgid "Copy ID for verification"
 msgstr "ID zum Prüfen kopieren"
 
-msgid "Six words"
-msgstr "Sechs Wörter"
-
 msgid "Move identity"
 msgstr "Identität übertragen"
 
@@ -10610,3 +10608,50 @@ msgstr "Beide Signaturen kopieren"
 
 msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
 msgstr "Schließen Sie laufende Vorgänge erst ab. Ältere Versionen garantieren keine Zustellung unterwegs befindlicher Nachrichten."
+
+#. runtime
+msgid "Inactive"
+msgstr "Inaktiv"
+
+#. runtime
+msgid "No saved v2 contacts."
+msgstr "Keine gespeicherten v2-Kontakte."
+
+#. runtime
+msgid "Showing 512 contacts. Enter another ID manually."
+msgstr "512 Kontakte angezeigt. Andere ID manuell eingeben."
+
+#. runtime
+msgid "Could not add Nostr. Check the password and review the latest card first."
+msgstr "Nostr konnte nicht hinzugefügt werden. Passwort prüfen und die neueste Karte ansehen."
+
+msgid "Saved v2 contacts"
+msgstr "Gespeicherte v2-Kontakte"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "Kontakt auswählen oder unten ID eingeben."
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "Konflikt mit vorhandenem Kontakt. Nichts wird überschrieben."
+
+msgid "Nostr contact added."
+msgstr "Nostr-Kontakt hinzugefügt."
+
+msgid "Load saved contacts"
+msgstr "Kontakte laden"
+
+msgid "Review contact and channels"
+msgstr "Kontakt und Kanäle prüfen"
+
+msgid "I checked the name and Nostr key above"
+msgstr "Ich habe Namen und Nostr-Schlüssel oben geprüft"
+
+msgid "Add Nostr to active contacts"
+msgstr "Nostr zu aktiven Kontakten hinzufügen"
+
+msgid "Saved cards"
+msgstr "Gespeicherte Karten"
+
+#. runtime
+msgid "Identity moved. Verify again."
+msgstr "Identität übertragen. Erneut prüfen."

@@ -5064,6 +5064,7 @@ msgstr "{} / {} 文字"
 msgid "Exchange service"
 msgstr "取引所"
 
+#. runtime
 msgid "Active"
 msgstr "公開中"
 
@@ -10518,9 +10519,6 @@ msgstr "パスワード、本人情報、署名済みデータを確認してく
 msgid "Copy ID for verification"
 msgstr "照合用IDをコピー"
 
-msgid "Six words"
-msgstr "6つの単語"
-
 msgid "Move identity"
 msgstr "本人情報の移行"
 
@@ -10610,3 +10608,50 @@ msgstr "両方の署名をコピー"
 
 msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
 msgstr "進行中のやり取りを先に完了してください。旧版では送信中のメッセージの配信を保証できません。"
+
+#. runtime
+msgid "Inactive"
+msgstr "無効"
+
+#. runtime
+msgid "No saved v2 contacts."
+msgstr "保存済みの v2 連絡先はありません。"
+
+#. runtime
+msgid "Showing 512 contacts. Enter another ID manually."
+msgstr "512件表示中。他のIDは手入力してください。"
+
+#. runtime
+msgid "Could not add Nostr. Check the password and review the latest card first."
+msgstr "Nostr を追加できません。パスワードと最新の名刺を確認してください。"
+
+msgid "Saved v2 contacts"
+msgstr "保存済み v2 連絡先"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "連絡先を選ぶか下にIDを入力してください。"
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "既存の連絡先と競合しています。データは上書きされません。"
+
+msgid "Nostr contact added."
+msgstr "Nostr の連絡先を追加しました。"
+
+msgid "Load saved contacts"
+msgstr "保存済み連絡先を読み込む"
+
+msgid "Review contact and channels"
+msgstr "連絡先と経路を確認"
+
+msgid "I checked the name and Nostr key above"
+msgstr "上の名前と Nostr の鍵を確認しました"
+
+msgid "Add Nostr to active contacts"
+msgstr "有効な連絡先に Nostr を追加"
+
+msgid "Saved cards"
+msgstr "保存済み名刺"
+
+#. runtime
+msgid "Identity moved. Verify again."
+msgstr "本人情報が移行されました。再確認してください。"

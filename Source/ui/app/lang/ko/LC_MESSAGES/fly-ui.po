@@ -5064,6 +5064,7 @@ msgstr "{} / {}자"
 msgid "Exchange service"
 msgstr "거래소"
 
+#. runtime
 msgid "Active"
 msgstr "게시 중"
 
@@ -10518,9 +10519,6 @@ msgstr "비밀번호, 신원 및 서명된 데이터를 확인하세요."
 msgid "Copy ID for verification"
 msgstr "확인용 ID 복사"
 
-msgid "Six words"
-msgstr "여섯 단어"
-
 msgid "Move identity"
 msgstr "신원 이전"
 
@@ -10610,3 +10608,50 @@ msgstr "두 서명 복사"
 
 msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
 msgstr "진행 중인 교환을 먼저 완료하세요. 이전 버전에서는 전송 중인 메시지의 전달이 보장되지 않습니다."
+
+#. runtime
+msgid "Inactive"
+msgstr "비활성"
+
+#. runtime
+msgid "No saved v2 contacts."
+msgstr "저장된 v2 연락처가 없습니다."
+
+#. runtime
+msgid "Showing 512 contacts. Enter another ID manually."
+msgstr "연락처 512개가 표시됩니다. 다른 ID는 직접 입력하세요."
+
+#. runtime
+msgid "Could not add Nostr. Check the password and review the latest card first."
+msgstr "Nostr를 추가할 수 없습니다. 비밀번호를 확인하고 최신 명함을 검토하세요."
+
+msgid "Saved v2 contacts"
+msgstr "저장된 v2 연락처"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "연락처를 선택하거나 아래에 ID를 입력하세요."
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "기존 연락처와 충돌합니다. 덮어쓰지 않습니다."
+
+msgid "Nostr contact added."
+msgstr "Nostr 연락처가 추가되었습니다."
+
+msgid "Load saved contacts"
+msgstr "저장된 연락처 불러오기"
+
+msgid "Review contact and channels"
+msgstr "연락처 및 채널 확인"
+
+msgid "I checked the name and Nostr key above"
+msgstr "위 이름과 Nostr 키를 확인했습니다"
+
+msgid "Add Nostr to active contacts"
+msgstr "활성 연락처에 Nostr 추가"
+
+msgid "Saved cards"
+msgstr "저장된 명함"
+
+#. runtime
+msgid "Identity moved. Verify again."
+msgstr "신원이 이전되었습니다. 다시 확인하세요."

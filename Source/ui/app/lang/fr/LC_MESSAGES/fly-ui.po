@@ -5064,6 +5064,7 @@ msgstr "{} / {} caractères"
 msgid "Exchange service"
 msgstr "Plateforme"
 
+#. runtime
 msgid "Active"
 msgstr "Active"
 
@@ -10518,9 +10519,6 @@ msgstr "Vérifiez le mot de passe, l’identité et les données signées."
 msgid "Copy ID for verification"
 msgstr "Copier l’identifiant pour vérification"
 
-msgid "Six words"
-msgstr "Six mots"
-
 msgid "Move identity"
 msgstr "Transférer l’identité"
 
@@ -10610,3 +10608,50 @@ msgstr "Copier les deux signatures"
 
 msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
 msgstr "Terminez les échanges en cours. Les anciennes versions ne garantissent pas la livraison des messages en transit."
+
+#. runtime
+msgid "Inactive"
+msgstr "Inactif"
+
+#. runtime
+msgid "No saved v2 contacts."
+msgstr "Aucun contact v2 enregistré."
+
+#. runtime
+msgid "Showing 512 contacts. Enter another ID manually."
+msgstr "512 contacts affichés. Saisissez un autre identifiant manuellement."
+
+#. runtime
+msgid "Could not add Nostr. Check the password and review the latest card first."
+msgstr "Ajout de Nostr impossible. Vérifiez le mot de passe et consultez la dernière carte."
+
+msgid "Saved v2 contacts"
+msgstr "Contacts v2 enregistrés"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "Choisissez un contact ou saisissez son identifiant."
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "Conflit avec un contact existant. Rien ne sera écrasé."
+
+msgid "Nostr contact added."
+msgstr "Contact Nostr ajouté."
+
+msgid "Load saved contacts"
+msgstr "Charger les contacts"
+
+msgid "Review contact and channels"
+msgstr "Vérifier le contact et les canaux"
+
+msgid "I checked the name and Nostr key above"
+msgstr "J’ai vérifié le nom et la clé Nostr ci-dessus"
+
+msgid "Add Nostr to active contacts"
+msgstr "Ajouter Nostr aux contacts actifs"
+
+msgid "Saved cards"
+msgstr "Cartes enregistrées"
+
+#. runtime
+msgid "Identity moved. Verify again."
+msgstr "Identité transférée. Vérifiez à nouveau."

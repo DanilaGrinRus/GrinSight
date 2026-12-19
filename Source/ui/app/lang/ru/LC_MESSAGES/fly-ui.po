@@ -5702,9 +5702,6 @@ msgstr "Передайте код отдельно"
 msgid "Copy ID for verification"
 msgstr "Скопировать ID для сверки"
 
-msgid "Six words"
-msgstr "Шесть слов"
-
 msgid "Move identity"
 msgstr "Переезд"
 
@@ -5794,3 +5791,30 @@ msgstr "Скопировать обе подписи"
 
 msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
 msgstr "Сначала завершите текущие обмены. Старые версии могут не доставить сообщения в пути."
+
+msgid "Saved v2 contacts"
+msgstr "Сохранённые контакты v2"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "Выберите контакт или введите ID ниже."
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "Визитка конфликтует с существующим контактом. Его данные не изменятся."
+
+msgid "Nostr contact added."
+msgstr "Контакт Nostr добавлен."
+
+msgid "Load saved contacts"
+msgstr "Загрузить контакты"
+
+msgid "Review contact and channels"
+msgstr "Посмотреть контакт и каналы"
+
+msgid "I checked the name and Nostr key above"
+msgstr "Я сверил имя и ключ Nostr выше"
+
+msgid "Add Nostr to active contacts"
+msgstr "Добавить Nostr в контакты"
+
+msgid "Saved cards"
+msgstr "Визитки"
