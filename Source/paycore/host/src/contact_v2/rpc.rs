@@ -1,5 +1,7 @@
 //! Opt-in host boundary. Card previews never accept, publish or start network
 //! operations. Channel evidence comes exclusively from the unlocked host.
+#[path = "rpc_legacy.rs"]
+mod legacy;
 #[path = "rpc_mail.rs"]
 mod mail;
 use super::*;
@@ -33,36 +35,20 @@ struct AcceptQr {
     password: Secret,
     confirm_mutual: bool,
     confirm_upgrade: bool,
+    #[serde(default)]
+    merge_token: String,
 }
 
-fn legacy(wallet: &OpenWallet, card: &Card) -> Result<Vec<Legacy>> {
-    let contacts = query(wallet, "paycore.contacts.list")?;
-    let mut refs = Vec::new();
-    for row in contacts
-        .get("contacts")
-        .and_then(Value::as_array)
-        .ok_or("contacts unavailable")?
-    {
-        let reference = key_hex(row, "key")?;
-        match row.get("transport").and_then(Value::as_str) {
-            Some("nostr") if reference == card.channels().nostr => {
-                refs.push(Legacy {
-                    reference,
-                    nostr: Some(reference),
-                    glaux: None,
-                    destination: None,
-                });
-            }
-            Some("glaux") if reference == card.channels().signing => {
-                return Err("existing GlauxMail channel needs review");
-            }
-            Some("nostr" | "glaux") => {}
-            _ => return Err("unsupported legacy channel"),
-        }
+fn recipient(text: &str) -> Result<Key> {
+    let (hrp, words, variant) = bech32::decode(text).map_err(|_| "GlauxMail recipient")?;
+    if hrp != "age" || variant != Variant::Bech32 {
+        return Err("GlauxMail recipient format");
     }
-    Ok(refs)
+    Vec::<u8>::from_base32(&words)
+        .map_err(|_| "recipient key")?
+        .try_into()
+        .map_err(|_| "recipient length")
 }
-
 fn accept_qr(host: &Host, wallet: &OpenWallet, p: AcceptQr) -> Result<Value> {
     if !p.confirm_mutual {
         return Err("mutual QR confirmation required");
@@ -74,11 +60,11 @@ fn accept_qr(host: &Host, wallet: &OpenWallet, p: AcceptQr) -> Result<Value> {
         host.setup.kdf_min_log_n,
         (wallet.network, wallet.instance),
         p.confirm_upgrade,
-        |_, draft, _| {
-            let old = legacy(wallet, &card)?;
+        |_, draft, s| {
+            let old = legacy::approved(wallet, &card, s, &p.merge_token)?;
             draft
                 .book()
-                .accept(&card, Evidence::MutualQr, &old, false)?;
+                .accept(&card, Evidence::MutualQr, &old, !p.merge_token.is_empty())?;
             let saved = draft
                 .book()
                 .lookup(card.id())?
@@ -306,15 +292,7 @@ fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
                 .map_err(|_| "GlauxMail key")?
                 .try_into()
                 .map_err(|_| "GlauxMail key")?;
-            let (hrp, words, variant) =
-                bech32::decode(&glaux.recipient()).map_err(|_| "GlauxMail recipient")?;
-            if hrp != "age" || variant != Variant::Bech32 {
-                return Err("GlauxMail recipient format");
-            }
-            let encryption = Vec::<u8>::from_base32(&words)
-                .map_err(|_| "recipient key")?
-                .try_into()
-                .map_err(|_| "recipient length")?;
+            let encryption = recipient(&glaux.recipient())?;
             let nostr = key_hex(&query(wallet, "paycore.identity.get")?, "public")?;
             let i2p = if p.include_i2p {
                 Some(destination(&query(wallet, "host.glaux.status")?)?)
@@ -357,9 +335,10 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
         "decide" => mail::decide(host, wallet, line).map_err(bad_params),
         "relays" => Ok(json!({"relays":relays(host).map_err(bad_params)?})),
         "preview" => {
-            let mut response = request(line)
-                .and_then(|p| preview(p, wallet.network))
-                .map_err(bad_params)?;
+            let input: Preview = request(line).map_err(bad_params)?;
+            let card = Card::parse(&input.link, wallet.network).map_err(bad_params)?;
+            let mut response = preview(input, wallet.network).map_err(bad_params)?;
+            legacy::preview(wallet, &card, &mut response).map_err(bad_params)?;
             let upgrade = crate::profile::contact_upgrade_required(&host.places.profile)?;
             response
                 .as_object_mut()

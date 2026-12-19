@@ -18,6 +18,8 @@ struct Decision {
     password: Secret,
     own_link: String,
     confirm_upgrade: bool,
+    #[serde(default)]
+    merge_token: String,
     accept: bool,
 }
 
@@ -143,15 +145,16 @@ pub(super) fn decide(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
         host.setup.kdf_min_log_n,
         (wallet.network, wallet.instance),
         p.confirm_upgrade,
-        |identity, draft, _| {
-            let old = legacy(wallet, event.sender())?;
-            draft.receive(identity, &bytes, sender, &old)?;
+        |identity, draft, secrets| {
+            let old = legacy::approved(wallet, event.sender(), secrets, &p.merge_token)?;
+            let merge = !p.merge_token.is_empty();
+            draft.receive_with_merge(identity, &bytes, sender, &old, merge)?;
             if event.is_reply() {
                 return Ok(None);
             }
             let peer = event.sender().id();
             let id = event.request_id();
-            draft.decide(identity, peer, id, own, &old, false)?;
+            draft.decide(identity, peer, id, own, &old, merge)?;
             let response = draft
                 .outgoing()?
                 .into_iter()

@@ -61,6 +61,16 @@ impl ProfileServices<HostBridge> for Modules {
                         glaux: crate::glaux::transfer_snapshot(root, dir)?,
                     })
                 })
+            } else if request.method == "host.contact_legacy" {
+                #[cfg(any(test,feature="contact-v2-preview"))]
+                {
+                    let records:Vec<_> = bridge.core().contacts().into_iter().map(|c|
+                        serde_json::json!({"key":hex::encode(c.key),"name":c.name,"invite":c.glaux_invite})
+                    ).collect();
+                    Ok(Value::Array(records))
+                }
+                #[cfg(not(any(test,feature="contact-v2-preview")))]
+                {return None;}
             } else if request.method == "host.contact_mail" {
                 // Not a public host method. Only the authenticated contact
                 // workflow in the outer host can submit this worker command.

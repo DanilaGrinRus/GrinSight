@@ -83,6 +83,17 @@ impl Draft {
         signer: Key,
         legacy: &[Legacy],
     ) -> Result<bool> {
+        self.receive_with_merge(owner, raw, signer, legacy, false)
+    }
+
+    pub(super) fn receive_with_merge(
+        &mut self,
+        owner: &Identity,
+        raw: &[u8],
+        signer: Key,
+        legacy: &[Legacy],
+        merge: bool,
+    ) -> Result<bool> {
         if owner.id() != self.book.owner || owner.network != self.book.network {
             return Err("wrong recipient");
         }
@@ -118,7 +129,7 @@ impl Draft {
                 return Err("missing received request");
             }
             self.book
-                .accept(received.sender(), Evidence::Nostr(&received), legacy, false)?;
+                .accept(received.sender(), Evidence::Nostr(&received), legacy, merge)?;
             existing.inbound = Some(wire);
             existing.delivered = true;
             return Ok(false);

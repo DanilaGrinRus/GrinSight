@@ -38,7 +38,7 @@ fn channels() -> Result<Channels> {
     })
 }
 
-fn card(n: u8) -> Result<Card> {
+pub(super) fn card(n: u8) -> Result<Card> {
     identity(n)?.issue(channels()?, Audience::Personal, 1, 0, |_| Ok(()))
 }
 

@@ -259,6 +259,7 @@ impl Book {
         next.private_address = c.i2p.or(next.private_address);
         next.card = card.link();
         let previous = next.links.len();
+        let known_nostr = legacy.iter().any(|old| old.nostr == Some(c.nostr));
         for old in legacy {
             if next.links.contains(&old.reference) {
                 continue;
@@ -275,8 +276,12 @@ impl Book {
                 }
                 continue;
             }
+            // A historical GlauxMail invitation authenticates both of its
+            // channel keys. Linking its history after a mutual Nostr exchange
+            // requires the owner's explicit choice and never grants GlauxMail
+            // auto-receive or activates an address from the old invitation.
             if n && !next.nostr_proven
-                || g && !next.glaux_proven
+                || g && !(next.glaux_proven || merge && nostr && known_nostr)
                 || self.rows.iter().any(|r| r.links.contains(&old.reference))
             {
                 return Err("legacy proof required");
