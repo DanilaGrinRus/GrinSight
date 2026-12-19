@@ -10344,3 +10344,46 @@ msgstr "채널"
 
 msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
 msgstr "두 연락처를 저장한 후 Nostr 연락처를 편집하여 GlauxMail 연락처를 연결하세요."
+
+msgid "Signed contact card"
+msgstr "서명된 연락처 카드"
+
+msgid "Save to the v2 address book"
+msgstr "주소록 v2에 저장"
+
+msgid "Signature valid"
+msgstr "유효한 서명"
+
+msgid "Identity not verified"
+msgstr "신원 미확인"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "주소록 v2에 저장했습니다. 메시지를 보내지 않았습니다. 단어 6개를 따로 비교하세요."
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "직접 만나 서로의 QR 코드를 스캔한 경우에만 저장하세요. 링크만으로는 충분하지 않습니다."
+
+msgid "We scanned each other’s QR codes"
+msgstr "서로의 QR 코드를 스캔했습니다"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "저장하면 이 프로필이 영구적으로 업데이트되어 GrinSight 0.5.5에서 더 이상 열 수 없습니다. 변경하지 않으려면 취소하세요."
+
+msgid "I agree to upgrade this profile"
+msgstr "이 프로필 업데이트에 동의합니다"
+
+#. runtime
+msgid "The name mixes alphabets. Check the identity carefully."
+msgstr "이름에 여러 문자 체계가 섞여 있습니다. 신원을 주의 깊게 확인하세요."
+
+#. runtime
+msgid "This build cannot open signed v2 cards."
+msgstr "이 버전은 서명된 v2 카드를 열 수 없습니다."
+
+#. runtime
+msgid "Could not verify this card. Check the full link and the wallet network."
+msgstr "카드를 확인할 수 없습니다. 전체 링크와 지갑 네트워크를 확인하세요."
+
+#. runtime
+msgid "Saving was not confirmed. Check the address book before retrying."
+msgstr "저장을 확인하지 못했습니다. 재시도하기 전에 주소록을 확인하세요."

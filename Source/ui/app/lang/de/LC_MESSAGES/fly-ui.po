@@ -10344,3 +10344,46 @@ msgstr "Kanal"
 
 msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
 msgstr "Beide Kontakte speichern. Im Nostr-Kontakt den GlauxMail-Kontakt verknüpfen."
+
+msgid "Signed contact card"
+msgstr "Signierte Kontaktkarte"
+
+msgid "Save to the v2 address book"
+msgstr "Im Adressbuch v2 speichern"
+
+msgid "Signature valid"
+msgstr "Signatur gültig"
+
+msgid "Identity not verified"
+msgstr "Identität nicht überprüft"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "Karte im Adressbuch v2 gespeichert. Keine Nachricht versandt. Vergleichen Sie die sechs Wörter separat."
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "Speichern Sie die Karte hier nur nach einem persönlichen QR-Austausch. Ein Link allein reicht nicht."
+
+msgid "We scanned each other’s QR codes"
+msgstr "Wir haben gegenseitig unsere QR-Codes gescannt"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "Speichern aktualisiert dieses Profil unwiderruflich. GrinSight 0.5.5 kann es danach nicht mehr öffnen. Abbrechen lässt alles unverändert."
+
+msgid "I agree to upgrade this profile"
+msgstr "Ich stimme der Aktualisierung dieses Profils zu"
+
+#. runtime
+msgid "The name mixes alphabets. Check the identity carefully."
+msgstr "Der Name enthält mehrere Schriftsysteme. Prüfen Sie die Identität sorgfältig."
+
+#. runtime
+msgid "This build cannot open signed v2 cards."
+msgstr "Diese Version kann signierte v2-Karten nicht öffnen."
+
+#. runtime
+msgid "Could not verify this card. Check the full link and the wallet network."
+msgstr "Karte konnte nicht überprüft werden. Prüfen Sie den vollständigen Link und das Wallet-Netzwerk."
+
+#. runtime
+msgid "Saving was not confirmed. Check the address book before retrying."
+msgstr "Speicherung nicht bestätigt. Prüfen Sie vor einem erneuten Versuch das Adressbuch."

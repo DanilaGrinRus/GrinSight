@@ -10344,3 +10344,46 @@ msgstr "聊天渠道"
 
 msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
 msgstr "保存两个联系人，然后编辑 Nostr 联系人并关联 GlauxMail 联系人。"
+
+msgid "Signed contact card"
+msgstr "已签名的名片"
+
+msgid "Save to the v2 address book"
+msgstr "保存到新版通讯录"
+
+msgid "Signature valid"
+msgstr "签名有效"
+
+msgid "Identity not verified"
+msgstr "身份未核实"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "已保存到新版通讯录。没有发送消息。请另行核对六个词。"
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "仅在当面互扫二维码后保存。只有链接还不够。"
+
+msgid "We scanned each other’s QR codes"
+msgstr "我们已互扫二维码"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "保存名片会永久升级此配置。GrinSight 0.5.5 将无法再打开它。取消即可保持原样。"
+
+msgid "I agree to upgrade this profile"
+msgstr "我同意升级此配置"
+
+#. runtime
+msgid "The name mixes alphabets. Check the identity carefully."
+msgstr "名称混用了不同文字。请仔细核实身份。"
+
+#. runtime
+msgid "This build cannot open signed v2 cards."
+msgstr "此版本无法打开已签名的 v2 名片。"
+
+#. runtime
+msgid "Could not verify this card. Check the full link and the wallet network."
+msgstr "无法验证名片。请检查完整链接和钱包网络。"
+
+#. runtime
+msgid "Saving was not confirmed. Check the address book before retrying."
+msgstr "尚未确认保存成功。重试前请先检查通讯录。"

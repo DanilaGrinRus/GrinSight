@@ -10344,3 +10344,46 @@ msgstr "Canal"
 
 msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
 msgstr "Enregistrez les deux contacts. Modifiez le contact Nostr pour y associer le contact GlauxMail."
+
+msgid "Signed contact card"
+msgstr "Carte de contact signée"
+
+msgid "Save to the v2 address book"
+msgstr "Enregistrer dans le carnet v2"
+
+msgid "Signature valid"
+msgstr "Signature valide"
+
+msgid "Identity not verified"
+msgstr "Identité non vérifiée"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "Carte enregistrée dans le carnet v2. Aucun message envoyé. Comparez les six mots séparément."
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "Enregistrez ici uniquement après avoir échangé vos codes QR en personne. Un lien seul ne suffit pas."
+
+msgid "We scanned each other’s QR codes"
+msgstr "Nous avons scanné nos codes QR respectifs"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "L’enregistrement mettra définitivement ce profil à jour. GrinSight 0.5.5 ne pourra plus l’ouvrir. Annulez pour le laisser intact."
+
+msgid "I agree to upgrade this profile"
+msgstr "J’accepte la mise à jour de ce profil"
+
+#. runtime
+msgid "The name mixes alphabets. Check the identity carefully."
+msgstr "Ce nom mélange plusieurs alphabets. Vérifiez bien l’identité."
+
+#. runtime
+msgid "This build cannot open signed v2 cards."
+msgstr "Cette version ne peut pas ouvrir les cartes v2 signées."
+
+#. runtime
+msgid "Could not verify this card. Check the full link and the wallet network."
+msgstr "Impossible de vérifier cette carte. Vérifiez le lien complet et le réseau du portefeuille."
+
+#. runtime
+msgid "Saving was not confirmed. Check the address book before retrying."
+msgstr "Enregistrement non confirmé. Vérifiez le carnet avant de réessayer."

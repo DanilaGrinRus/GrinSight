@@ -5596,3 +5596,30 @@ msgstr "Канал"
 
 msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
 msgstr "Сохраните оба контакта. В карточке Nostr нажмите «Привязать контакт GlauxMail»."
+
+msgid "Signed contact card"
+msgstr "Подписанная визитка"
+
+msgid "Save to the v2 address book"
+msgstr "Сохранить в книгу v2"
+
+msgid "Signature valid"
+msgstr "Подпись верна"
+
+msgid "Identity not verified"
+msgstr "Личность не сверена"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "Визитка сохранена в книге v2. Сообщения не отправлялись. Сверьте шесть слов отдельно."
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "Сохраняйте здесь только после личного обмена QR-кодами. Одной ссылки недостаточно."
+
+msgid "We scanned each other’s QR codes"
+msgstr "Мы отсканировали QR-коды друг друга"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "Сохранение визитки необратимо обновит профиль. GrinSight 0.5.5 больше не сможет его открыть. Отмените действие, чтобы оставить всё как есть."
+
+msgid "I agree to upgrade this profile"
+msgstr "Я согласен обновить профиль"

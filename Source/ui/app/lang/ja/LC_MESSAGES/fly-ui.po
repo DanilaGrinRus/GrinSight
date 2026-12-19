@@ -10344,3 +10344,46 @@ msgstr "通信方法"
 
 msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
 msgstr "両方の連絡先を保存し、Nostr の連絡先を編集して GlauxMail の連絡先を関連付けてください。"
+
+msgid "Signed contact card"
+msgstr "署名付き連絡先カード"
+
+msgid "Save to the v2 address book"
+msgstr "アドレス帳 v2 に保存"
+
+msgid "Signature valid"
+msgstr "署名は有効です"
+
+msgid "Identity not verified"
+msgstr "本人確認は未完了です"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "アドレス帳 v2 に保存しました。メッセージは送信していません。別途6単語を照合してください。"
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "対面で互いのQRコードを読み取った場合のみ保存してください。リンクだけでは不十分です。"
+
+msgid "We scanned each other’s QR codes"
+msgstr "互いのQRコードを読み取りました"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "保存するとプロファイルが更新され、元に戻せません。GrinSight 0.5.5 では開けなくなります。キャンセルすると変更されません。"
+
+msgid "I agree to upgrade this profile"
+msgstr "このプロファイルの更新に同意します"
+
+#. runtime
+msgid "The name mixes alphabets. Check the identity carefully."
+msgstr "名前に複数の文字体系が混在しています。本人確認を慎重に行ってください。"
+
+#. runtime
+msgid "This build cannot open signed v2 cards."
+msgstr "このバージョンでは署名付き v2 カードを開けません。"
+
+#. runtime
+msgid "Could not verify this card. Check the full link and the wallet network."
+msgstr "カードを検証できません。リンク全体とウォレットのネットワークを確認してください。"
+
+#. runtime
+msgid "Saving was not confirmed. Check the address book before retrying."
+msgstr "保存を確認できませんでした。再試行の前にアドレス帳を確認してください。"
