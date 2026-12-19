@@ -10801,3 +10801,9 @@ msgstr "迁移文件"
 
 msgid "Who can contact me first"
 msgstr "谁可以主动联系我"
+
+msgid "Some direct"
+msgstr "部分直连"
+
+msgid "All via Tor"
+msgstr "全部通过 Tor"

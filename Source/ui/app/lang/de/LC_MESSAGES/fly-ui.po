@@ -10801,3 +10801,9 @@ msgstr "Übertragungsdatei"
 
 msgid "Who can contact me first"
 msgstr "Wer mich zuerst anschreiben darf"
+
+msgid "Some direct"
+msgstr "Teils direkt"
+
+msgid "All via Tor"
+msgstr "Alles über Tor"

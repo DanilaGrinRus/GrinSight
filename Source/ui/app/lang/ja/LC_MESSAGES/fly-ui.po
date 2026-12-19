@@ -10801,3 +10801,9 @@ msgstr "移行ファイル"
 
 msgid "Who can contact me first"
 msgstr "最初に連絡できる人"
+
+msgid "Some direct"
+msgstr "一部直接"
+
+msgid "All via Tor"
+msgstr "すべて Tor 経由"

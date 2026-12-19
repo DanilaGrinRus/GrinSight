@@ -145,6 +145,18 @@ export component Dashboard inherits Rectangle {
     changed tab => { if root.tab != 3 { root.peers-masked = true; } }
     private property <int> stack;
     private property <bool> checks;
+    private property <bool> some-direct: !ConnectionCheck.sync-over-tor
+        || (root.nostr-on && (ConnectionCheck.nostr-direct || Lamps.nostr-route == "direct"))
+        || (Marketplace.board-enabled && Marketplace.board-route == "direct")
+        || (Marketplace.exchange-enabled && Marketplace.exchange-route == "direct");
+    private property <bool> all-tor: !root.some-direct && !Glaux.enabled
+        && (!root.nostr-on || Lamps.nostr-route == "tor")
+        && (!Marketplace.board-enabled || Marketplace.board-route == "tor")
+        && (!Marketplace.exchange-enabled || Marketplace.exchange-route == "tor");
+    private property <string> path-label: !root.tor-on ? @tr("Tor off")
+        : Lamps.tor-tone == 2 ? "Tor · !" : Lamps.tor-tone == 3 || ConnectionCheck.pending ? "Tor · …"
+        : Lamps.tor-tone != 1 ? "Tor · —" : root.some-direct ? @tr("Some direct")
+        : root.all-tor ? @tr("All via Tor") : @tr("Tor on");
     private property <bool> route-warning: ConnectionCheck.uses-tor && (
         (Lamps.nostr-route == "direct" && !ConnectionCheck.nostr-direct)
         || (Lamps.nostr-route == "tor" && ConnectionCheck.nostr-direct)
@@ -422,12 +434,11 @@ export component Dashboard inherits Rectangle {
                                 flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { status-focus.focus(); root.open(15); } }
                             }
                             flow-tor := ToggleChip {
-                                text: !root.tor-on ? @tr("Tor off") : Lamps.tor-tone == 1 ? @tr("Tor on")
-                                    : Lamps.tor-tone == 2 ? "Tor · !" : Lamps.tor-tone == 3 ? "Tor · …" : "Tor · —";
+                                text: root.path-label;
                                 selected: root.tor-on && Lamps.tor-tone == 1;
                                 warning: root.tor-on && Lamps.tor-tone == 2;
                                 leading-icon: Icons.shield;
-                                clicked => { root.tor-menu = true; }
+                                clicked => { if root.tor-on { root.link-open = true; } else { root.tor-menu = true; } }
                             }
                         }
                     }

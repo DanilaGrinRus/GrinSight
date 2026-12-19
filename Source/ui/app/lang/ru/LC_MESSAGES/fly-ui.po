@@ -5925,3 +5925,9 @@ msgstr "Файл переноса"
 
 msgid "Who can contact me first"
 msgstr "Кто может писать первым"
+
+msgid "Some direct"
+msgstr "Часть напрямую"
+
+msgid "All via Tor"
+msgstr "Всё через Tor"

@@ -1377,7 +1377,9 @@ mod tests {
         m.set_exchange_ready(false);
         m.set_exchange_phase("off".into());
         frames(4);
-        press(&app, "Биржа · Выкл")?;
+        assert!(ElementHandle::find_by_accessible_label(&app, "Биржа · Выкл").next().is_none());
+        // A saved notice can still open a disabled market without starting it.
+        m.invoke_open_service(2);
         frames(6);
         let window = apart().ok_or("off exchange")?;
         let a = window.global::<Marketplace>();
