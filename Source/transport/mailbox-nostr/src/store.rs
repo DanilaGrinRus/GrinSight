@@ -283,7 +283,7 @@ impl ReplyStore {
         let mut buf = Vec::new();
         file.take(u64::try_from(limit).map_err(|_| invalid())?).read_to_end(&mut buf)?;
         let (nonce, sealed) = buf.split_first_chunk::<NONCE_LEN>().ok_or_else(invalid)?;
-        let cipher = XChaCha20Poly1305::new(self.key.as_ref().into());
+        let cipher = XChaCha20Poly1305::new((&*self.key).into());
         let decrypt = |aad| cipher.decrypt(nonce.into(), Payload { msg: sealed, aad });
         let (plain, has_request_deadline) = match decrypt(AAD) {
             Ok(plain) => (Zeroizing::new(plain), true),
@@ -375,7 +375,7 @@ impl ReplyStore {
         plain.extend_from_slice(&reply.deadline.to_le_bytes());
         plain.extend_from_slice(&request_deadline.unwrap_or(0).to_le_bytes());
         plain.extend_from_slice(reply.envelope.as_bytes());
-        let cipher = XChaCha20Poly1305::new(self.key.as_ref().into());
+        let cipher = XChaCha20Poly1305::new((&*self.key).into());
         let sealed = cipher
             .encrypt((&nonce).into(), Payload { msg: plain.as_slice(), aad: AAD })
             .map_err(|_| StoreError::Io(io::ErrorKind::Other))?;
