@@ -684,6 +684,9 @@ fn forward(window: &ModulesApart) {
     a.on_order_part(move |p0, p1, p2, p3| {
         main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_order_part(p0, p1, p2, p3))
     });
+    a.on_open_registration(move || {
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_open_registration(); }
+    });
     a.on_exchange_login(move |p0, p1, p2, p3| {
         sync();
         if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_login(p0, p1, p2, p3); }

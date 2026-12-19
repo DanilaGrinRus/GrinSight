@@ -1622,6 +1622,11 @@ fn phone_register_then_sign_in_uses_the_exchange_sheet() -> Result<(), Box<dyn s
     let count = Rc::new(std::cell::Cell::new(0));
     let calls = count.clone();
     m.on_exchange_login(move |_, _, _, _| calls.set(calls.get() + 1));
+    let launches = Rc::new(std::cell::Cell::new(0));
+    let browser = launches.clone();
+    // Leave the system browser closed to exercise the copy fallback.
+    m.on_open_registration(move || browser.set(browser.get() + 1));
+    m.set_exchange_route("tor".into());
     app.show()?;
     window.set_size(PhysicalSize::new(360, 800));
     let paint = || {
@@ -1641,6 +1646,7 @@ fn phone_register_then_sign_in_uses_the_exchange_sheet() -> Result<(), Box<dyn s
     let id = |label: &str| ElementHandle::find_by_element_id(&app, label).next().ok_or("control missing");
     click(button(&app, "Зарегистрироваться")?);
     assert!(m.get_register_open() && !m.get_login_open());
+    assert_eq!(launches.get(), 0);
     assert!(ElementHandle::find_by_accessible_label(&app, m.get_exchange_site().as_str()).next().is_some());
     click(id("ExchangeRegisterSheet::copy-site")?);
     click(id("ExchangeRegisterSheet::register-sign-in")?);
@@ -1674,6 +1680,16 @@ fn phone_register_then_sign_in_uses_the_exchange_sheet() -> Result<(), Box<dyn s
     crate::set_language(&app, "en");
     paint();
     input(&app, "Exchange username")?.set_accessible_value("local-test");
+    m.set_exchange_route("direct".into());
+    paint();
+    assert_eq!(launches.get(), 0);
+    click(id("ExchangeLoginSheet::login-account")?);
+    assert_eq!(launches.get(), 1);
+    assert!(ElementHandle::find_by_accessible_label(&app, "https://orkoswap.io/#register").next().is_some());
+    click(id("ExchangeRegisterSheet::copy-site")?);
+    click(id("ExchangeRegisterSheet::register-sign-in")?);
+    assert_eq!(input(&app, "Exchange username")?.accessible_value().as_deref(), Some("local-test"));
+    assert_eq!(count.get(), 0);
     input(&app, "Exchange password")?.set_accessible_value("local-only");
     paint();
     assert!(id("ExchangeLoginSheet::login-account").is_err());
@@ -1684,8 +1700,7 @@ fn phone_register_then_sign_in_uses_the_exchange_sheet() -> Result<(), Box<dyn s
     Ok(())
 }
 
-/// "Register" shows the exchange's own onion address, the one
-/// the wallet's exchange pipe talks to, and no other.
+/// Manual Tor registration uses the very same onion as the exchange pipe.
 #[test]
 fn the_account_line_shows_the_exchanges_own_address() {
     let pipe = include_str!("../../../paycore/exchange-pipe/src/lib.rs");

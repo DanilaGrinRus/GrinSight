@@ -141,7 +141,7 @@ fn show(app: &App, dir: &Path) {
 }
 
 #[cfg(windows)]
-fn open_browser(url: &str) -> bool {
+pub(crate) fn open_browser(url: &str) -> bool {
     use windows::{core::HSTRING, Foundation::Uri, System::Launcher};
     Uri::CreateUri(&HSTRING::from(url))
         .and_then(|uri| Launcher::LaunchUriAsync(&uri))
@@ -150,12 +150,12 @@ fn open_browser(url: &str) -> bool {
 }
 
 #[cfg(target_os = "android")]
-fn open_browser(url: &str) -> bool {
+pub(crate) fn open_browser(url: &str) -> bool {
     webbrowser::open(url).is_ok()
 }
 
 #[cfg(not(any(windows, target_os = "android")))]
-fn open_browser(url: &str) -> bool {
+pub(crate) fn open_browser(url: &str) -> bool {
     let program = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "xdg-open" };
     Command::new(program).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .status().is_ok_and(|status| status.success())

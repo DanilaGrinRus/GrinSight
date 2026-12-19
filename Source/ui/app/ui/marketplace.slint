@@ -359,8 +359,13 @@ export global Marketplace {
     // 0.5.1G: the wallet's spendable GRIN, for the exchange in the modules
     // window, which is a window of its own and does not see the main one
     in-out property <string> wallet-balance;
-    // 0.5.1G: where an OrkoSwap account is made: the exchange's own onion
-    // address (exchange-pipe ONION). An ordinary browser does not open it.
+    // Only a click on an active direct route can launch the external browser.
+    // Tor and uncertain states offer the public onion address for manual copy.
+    callback open-registration();
+    out property <bool> registration-direct: root.exchange-enabled && !root.signed-in
+        && root.exchange-route == "direct" && root.exchange-reason != "exchange_direct_consent"
+        && !ConnectionCheck.exchange-forced-tor && !ConnectionCheck.pending && !ConnectionCheck.busy;
+    out property <string> exchange-web-site: "https://orkoswap.io/#register";
     out property <string> exchange-site: "http://orkoowht3omiom3pvfmsehmiqml5z6nmpo5htj66eozc7lpoomtzfhad.onion/";
     // what the terminal opens on: 0 trading, 1 a deposit, 2 a withdrawal, 3 the funds
     in-out property <int> exchange-focus;

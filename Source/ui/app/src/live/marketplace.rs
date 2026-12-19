@@ -2330,6 +2330,18 @@ fn wire_exchange(app: &App) {
         refresh_exchange(&app, false);
     });
     let weak = app.as_weak();
+    m.on_open_registration(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let market = app.global::<Marketplace>();
+        // Recheck the main window's route in case the detached view was stale.
+        if !market.get_registration_direct() { return; }
+        let url = market.get_exchange_web_site().to_string();
+        // The sheet always offers a manual copy, including on spawn/launch failure.
+        let _ = std::thread::Builder::new().name("exchange-registration".into()).spawn(move || {
+            let _ = crate::release_news::open_browser(&url);
+        });
+    });
+    let weak = app.as_weak();
     m.on_exchange_login(move |user, password, code, remember| {
         if let Some(app) = weak.upgrade() {
             exchange_login(&app, user, password, code, remember);

@@ -546,12 +546,15 @@ export component ExchangeExplanationSheet inherits Sheet {
     ExchangeExplanation {}
 }
 
-// Registration is handled by OrkoSwap. Only its public onion address is
-// copied, never the contents of the sign-in form.
+// The external browser never receives sign-in fields. Keep a copyable
+// address on screen even if the system cannot start the browser.
 component AccountLink inherits Btn {
     text: @tr("Register");
     wrap-label: true;
-    clicked => { Marketplace.register-open = true; }
+    clicked => {
+        Marketplace.register-open = true;
+        if Marketplace.registration-direct { Marketplace.open-registration(); }
+    }
 }
 
 export component ExchangeRegisterSheet inherits Sheet {
@@ -560,25 +563,29 @@ export component ExchangeRegisterSheet inherits Sheet {
     close-icon: true;
     close => { Marketplace.register-open = false; }
     private property <bool> copied;
+    private property <string> site: Marketplace.registration-direct ? Marketplace.exchange-web-site : Marketplace.exchange-site;
+    changed site => { root.copied = false; }
     MarketText {
-        text: @tr("Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA.");
+        text: Marketplace.registration-direct
+            ? @tr("If the browser didn’t open, copy this address and open it in your browser.")
+            : @tr("Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA.");
     }
     Card {
         VerticalLayout {
             padding: 14px;
             spacing: 10px;
             Text {
-                text: Marketplace.exchange-site;
+                text: root.site;
                 color: Theme.text;
                 font-size: 14px;
                 wrap: char-wrap;
                 min-width: 0px;
                 accessible-role: text;
-                accessible-label: Marketplace.exchange-site;
+                accessible-label: root.site;
             }
             copy-site := Btn {
                 text: root.copied ? @tr("Copied") : @tr("Copy address");
-                kind: tonal;
+                kind: primary;
                 clicked => {
                     site-copy.select-all();
                     site-copy.copy();
@@ -588,20 +595,16 @@ export component ExchangeRegisterSheet inherits Sheet {
             }
         }
     }
-    MarketText {
-        text: @tr("An ordinary browser does not open .onion addresses. Then come back and sign in here.");
-        color: Theme.muted;
-        font-size: 13px;
-    }
     register-sign-in := Btn {
-        text: @tr("Sign in");
-        kind: primary;
+        text: @tr("I already have an account");
+        wrap-label: true;
+        kind: outline;
         clicked => {
             Marketplace.register-open = false;
             Marketplace.login-open = true;
         }
     }
-    site-copy := TextInput { text: Marketplace.exchange-site; read-only: true; visible: false; width: 0px; height: 0px; }
+    site-copy := TextInput { text: root.site; read-only: true; visible: false; width: 0px; height: 0px; }
 }
 
 component AssetOption inherits Segment {
@@ -1111,8 +1114,8 @@ export component ExchangeLoginSheet inherits Sheet {
             root.otp = "";
         }
     }
-    // Do not show registration over a partially filled credential form.
-    if root.user-name == "" && root.password == "" && root.otp == "": login-account := AccountLink {}
+    // Keep the username in this sheet. Never leave password or 2FA behind the browser.
+    if root.password == "" && root.otp == "": login-account := AccountLink {}
     MarketText {
         text: @tr("OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address.");
         color: Theme.muted;
