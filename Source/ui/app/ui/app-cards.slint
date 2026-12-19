@@ -138,7 +138,7 @@ export component BalanceCard inherits BalanceSurface {
             min-height: 28px;
             max-height: 28px;
             alignment: start;
-            if root.incoming != "": Chip { text: Money.display(root.incoming); text-size: 15px; }
+            if root.incoming != "": Chip { fg: Theme.muted; fill: Theme.soft; text: Money.display(root.incoming); text-size: 15px; }
         }
         if Device.phone && root.incoming != "": HorizontalLayout {
             spacing: 8px;

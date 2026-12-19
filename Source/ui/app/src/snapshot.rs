@@ -1337,7 +1337,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
         routes.set_rows(model(vec![
             ui::ContactEndpoint { key: "anna".into(), preview: tr("See you!", "До встречи!").into(),
                 short_address: "tgrin1…x9".into(), verified: true, address_verified: true, peer: 3, nostr: true, available: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
-            ui::ContactEndpoint { key: "paul".into(), peer: -1, nostr: true, available: true, pay_ready: true, ..Default::default() },
+            ui::ContactEndpoint { key: "paul".into(), preview: tr("Thank you!", "Спасибо!").into(), peer: -1, nostr: true, available: true, pay_ready: true, ..Default::default() },
             ui::ContactEndpoint { key: "coffee".into(), peer: -1, glaux: true, available: false, i2p: true, ..Default::default() },
             ui::ContactEndpoint { key: "anna-mail".into(), peer: 0, glaux: true, available: true, i2p: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
         ]));
@@ -1369,6 +1369,12 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                     for _ in 0..3 { slint::platform::update_timers_and_animations(); }
                     draw(&window,&dir.join(format!("{lang}-{scheme}-{width}-{page}.bmp")))
                 };
+                let close_sheet = || {
+                    app.set_sheet(0);
+                    for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                    assert_eq!(app.get_sheet(), 0, "{lang} {scheme} {width} sheet back stack");
+                };
+                assert_eq!(app.get_sheet(), 0);
                 shot("wallet")?;
                 {
                     let activate = |id: &str| -> Result<(), String> {
@@ -1381,7 +1387,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                     people.set_open(true);
                     shot("chats")?;
                     people.set_tab(1);
-                    shot("people")?;
+                    slint::platform::update_timers_and_animations();
                     let compact = i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "PeoplePage::people-add").next().is_some();
                     if compact { activate("PeoplePage::people-filters")?; }
                     shot("filters")?;
@@ -1409,7 +1415,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                     activate("PeoplePage::payment-methods")?;
                     assert_eq!(app.get_sheet(), 115);
                     shot("methods")?;
-                    app.set_sheet(0);
+                    close_sheet();
                     people.set_open(false);
                 }
                 {
@@ -1431,7 +1437,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                     app.set_contact_v2_invite(false);
                     app.set_contact_v2_card_state("".into());
                     app.set_contact_v2_tool(0);
-                    app.set_sheet(0);
+                    close_sheet();
                 }
             }
         }

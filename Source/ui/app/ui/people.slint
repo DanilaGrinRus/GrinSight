@@ -258,7 +258,7 @@ export component PeoplePage inherits Rectangle {
             }
             HorizontalLayout {
                 spacing: 4px;
-                for title[i] in [@tr("Conversations"), root.compact ? @tr("Contacts") : @tr("All contacts"), @tr("Requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "")]: Btn {
+                for title[i] in [@tr("Conversations"), root.compact ? @tr("Contact list") : @tr("All contacts"), @tr("Requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "")]: Btn {
                     text: title; size: S; kind: root.tab == i ? primary : outline; elide-label: true; inset: 4px;
                     enabled: !root.creating;
                     clicked => { root.back(); People.tab = i; }
@@ -315,9 +315,8 @@ export component PeoplePage inherits Rectangle {
                                 && (root.query == "" || Find.matches(c.name, root.query) || Find.matches(ContactRoutes.address(i), root.query)
                                     || (i < ContactRoutes.rows.length && (Find.matches(ContactRoutes.rows[i].key, root.query) || Find.matches(ContactRoutes.rows[i].npub, root.query))));
                             label: c.name + (c.checked ? " ✓" : ""); initial: c.initial;
-                            warning: c.attention;
-                            detail: c.attention ? c.last : root.tab == 0 && i < ContactRoutes.rows.length && ContactRoutes.rows[i].preview != ""
-                                ? Money.display(ContactRoutes.rows[i].preview) : ContactRoutes.channels(i);
+                            detail: root.tab == 0 && i < ContactRoutes.rows.length && ContactRoutes.rows[i].preview != ""
+                                ? Money.display(ContactRoutes.rows[i].preview) : root.tab == 0 && c.attention ? Money.display(c.last) : ContactRoutes.channels(i);
                             suffix: root.tab == 0 ? c.time : ""; unread: c.unread;
                             chosen: root.tab == 1 ? root.valid && root.selected == i : root.talking && (root.current == i || root.current == ContactRoutes.peer(i));
                             pick => {
@@ -497,7 +496,7 @@ export component PeoplePage inherits Rectangle {
                             channel-choice := PersonRow {
                                 warning: root.route-warning(root.target);
                                 sign: Icons.bridge; suffix: "›";
-                                label: @tr("Chat via") + " · " + (root.mode == 1 ? @tr("GlauxMail only") : root.mode == 2 ? @tr("Nostr only") : @tr("Auto"));
+                                label: @tr("Communication") + ": " + (root.mode == 1 ? @tr("GlauxMail only") : root.mode == 2 ? @tr("Nostr only") : @tr("Auto"));
                                 detail: root.route-info(root.target);
                                 pick => { root.picking = true; }
                             }

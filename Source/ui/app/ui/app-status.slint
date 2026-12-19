@@ -386,7 +386,7 @@ export component BalanceAmount inherits HorizontalLayout {
     }
     VerticalLayout {
         alignment: center;
-        unit := GrinSign { size: max(12px, root.digit-size * 0.88); tint: Theme.accent; }
+        unit := GrinSign { size: max(12px, root.digit-size * 0.88); tint: Theme.muted; }
     }
 }
 
@@ -421,15 +421,15 @@ export component PhoneBalance inherits VerticalLayout {
     if !Money.concealed && Money.known && (Money.has-reserved || Money.has-maturing): HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        if Money.has-reserved: Chip { text: Money.reserved + " " + @tr("in reserve"); height: 26px; }
+        if Money.has-reserved: Chip { fg: Theme.muted; fill: Theme.soft; text: Money.reserved + " " + @tr("in reserve"); height: 26px; }
         if Money.has-maturing: Chip { text: Money.maturing + " " + @tr("maturing"); fg: Theme.muted; fill: Theme.soft; height: 26px; }
     }
     if !Money.concealed && root.incoming != "": HorizontalLayout {
         spacing: 8px;
-        VerticalLayout { alignment: start; padding-top: 5px; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.warn; } }
-        Text { text: root.incoming; color: Theme.warn; font-size: 14px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
+        VerticalLayout { alignment: start; padding-top: 5px; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.muted; } }
+        Text { text: root.incoming; color: Theme.muted; font-size: 14px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
     }
-    if Money.known && Money.searching: Muted { text: @tr("The search for your money is still running: the amount can grow."); font-size: 13px; wrap: word-wrap; color: Theme.warn; }
+    if Money.known && Money.searching: Muted { text: @tr("The search for your money is still running: the amount can grow."); font-size: 13px; wrap: word-wrap; color: Theme.muted; }
     if !Money.concealed && !Money.known && root.balance-note != "": Muted { text: root.balance-note; font-size: 14px; wrap: word-wrap; }
 }
 
