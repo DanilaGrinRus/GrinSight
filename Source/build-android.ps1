@@ -94,12 +94,16 @@ if (!$NoBuild -and !$CoreOnly) {
 }
 
 $sdk = 'C:\DHW\.toolchain\android-sdk'
-$ndk = Get-ChildItem (Join-Path $sdk 'ndk') -Directory | Sort-Object { [version]$_.Name } | Select-Object -Last 1 | ForEach-Object FullName
-$bt = Join-Path $sdk 'build-tools\36.0.0'
-$jar = Join-Path $sdk 'platforms\android-36\android.jar'
+$ndk = Join-Path $sdk 'ndk\30.0.16248370'
+$bt = Join-Path $sdk 'build-tools\37.0.0'
+$jar = Join-Path $sdk 'platforms\android-37.2\android.jar'
 $adb = Join-Path $sdk 'platform-tools\adb.exe'
 $emu = Join-Path $sdk 'emulator\emulator.exe'
 $llvm = Join-Path $ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin'
+foreach ($required in $jar, "$bt\aapt2.exe", "$bt\d8.bat", "$bt\apksigner.bat", "$bt\zipalign.exe", "$llvm\llvm-ar.exe") {
+    if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing Android SDK component: $required" }
+}
+# Update the compiler independently of Android runtime behaviour and device support.
 $api = 26
 # Pin the ABI and filename spelling for each build.
 $targets = @(@{ triple = 'aarch64-linux-android'; abi = 'arm64-v8a'; label = 'arm64' })
@@ -258,10 +262,9 @@ $res = Join-Path $out 'res'
 New-Item -ItemType Directory -Force -Path "$res\drawable-nodpi" | Out-Null
 Copy-Item -Path "$core\android\res\*" -Destination $res -Recurse
 # The window's 1254 px picture scaled to 768 px: the largest the launcher and the splash screen
-# draw it is 668 px (xxxhdpi). Remake dist-files\grinsight-icon-768.png when images\icon.png changes.
+# draw it is 668 px (xxxhdpi). Remake dist-files\grinsight-icon-768.png when dist-files\grinsight-icon-source.png changes.
 Copy-Item "$core\dist-files\grinsight-icon-768.png" "$res\drawable-nodpi\grinsight_mark.png"
 # ---- Java: the window's activity and the core service (core-v0.2\android\java)
-$bt36 = $bt
 $obj = Join-Path $out 'obj'; $dex = Join-Path $out 'dex'
 foreach ($d in $obj, $dex) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
 $java = Get-ChildItem "$core\android\java" -Recurse -Filter *.java | ForEach-Object FullName
@@ -279,7 +282,7 @@ foreach ($t in $tests) {
     if ($c -ne 0) { exit 1 }
 }
 $classes = Get-ChildItem $obj -Recurse -Filter *.class | ForEach-Object FullName
-$c = Tool (Join-Path $bt36 'd8.bat') (@('--release', '--min-api', "$api", '--lib', $jar, '--output', $dex) + $classes)
+$c = Tool (Join-Path $bt 'd8.bat') (@('--release', '--min-api', "$api", '--lib', $jar, '--output', $dex) + $classes)
 if ($c -ne 0) { Say "d8 failed"; exit 1 }
 $manifest = Join-Path $out 'AndroidManifest.xml'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
