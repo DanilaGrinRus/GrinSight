@@ -71,6 +71,20 @@ fn replace_pair(banks: &[Vec<u8>], saved: Option<&[u8; 112]>) -> bool {
         })
 }
 
+// receipt_banks deduplicates matching copies and skips unreadable slots.
+// Require both physical banks to match before replacing an older paired
+// generation with no saved boundary. Only the embedded pair is installed.
+fn matching_older_pair(storage: &Path, banks: &[Vec<u8>]) -> bool {
+    let [raw] = banks else { return false };
+    raw.as_slice() != super::pair::OLD_M3
+        && endpoint(raw).is_some_and(|end| height(end) < HEIGHT)
+        && superseded(raw)
+        && ["point-a.gspoint", "point-b.gspoint"].iter().all(|name| {
+            history::read(&storage.join(name), raw.len())
+                .is_ok_and(|copy| copy.as_slice() == raw.as_slice())
+        })
+}
+
 pub(super) fn previous_release(raw: &[u8]) -> bool {
     format!("{:x}", Sha256::digest(raw)) == OLD_M3
         && endpoint(raw).is_some_and(|e| Some(e) == endpoint(RELEASE_RECEIPT))
@@ -242,14 +256,19 @@ pub(super) fn open(
     }
     let nested = root.join(PAIRED);
     let paired = exists(&nested)?;
-    let previous = Store::open(if paired { &nested } else { &root })?;
+    let storage = if paired { &nested } else { &root };
+    let previous = Store::open(storage)?;
     let banks = previous.receipt_banks()?;
     let saved = pending(dir)?;
     if saved.is_none() && banks.iter().any(|b| b == RELEASE_RECEIPT) {
         return Ok(None);
     }
     let Some(old) = banks.iter().find(|b| previous_release(b)) else {
-        if replace_pair(&banks, saved.as_ref()) {
+        if replace_pair(&banks, saved.as_ref())
+            || (saved.is_none()
+                && (paired || exists(&required.join(PAIRED))?)
+                && matching_older_pair(storage, &banks))
+        {
             return pinned(dir, now, progress).map(Some);
         }
         return if saved.is_some() {

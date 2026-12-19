@@ -300,6 +300,41 @@ fn foreign_receipts_are_never_a_basis_even_at_the_release_height() -> io::Result
 }
 
 #[test]
+fn earlier_foreign_pair_needs_identical_banks_and_never_overrides_a_commit() -> io::Result<()> {
+    for nested in [true, false] {
+        let profile = tempfile::tempdir()?;
+        let root = profile.path();
+        let prior = retained_profile(root, nested, false)?;
+        let open = || GpuPoint::open(root, Net::Main, NOW);
+        let mut earlier = RELEASE_RECEIPT.to_vec();
+        earlier[172..180].copy_from_slice(&(HEIGHT - 1).to_be_bytes());
+        let a = prior.join("point-a.gspoint");
+        let b = prior.join("point-b.gspoint");
+        fs::write(&a, &earlier)?;
+        fs::write(&b, b"broken")?;
+        assert!(matches!(open(), GpuPoint::Blocked(_)));
+        let mut other = earlier.clone();
+        other[300] ^= 1;
+        fs::write(&b, &other)?;
+        assert!(matches!(open(), GpuPoint::Blocked(_)));
+        fs::write(&b, &earlier)?;
+        assert!(migration::pending(root)?.is_none());
+        for _ in 0..2 {
+            let point = open();
+            assert_eq!(point.pair().unwrap().export_bytes().0, RELEASE_RECEIPT);
+            assert!(!point.public_basis(root));
+            assert_eq!(fs::read(&a)?, earlier);
+            assert_eq!(fs::read(&b)?, earlier);
+        }
+        let committed = root.join(STORE).join("paired-4149868-pinned");
+        fs::rename(&committed, root.join("missing-generation"))?;
+        assert!(matches!(open(), GpuPoint::Blocked(_)));
+        assert!(!committed.exists());
+    }
+    Ok(())
+}
+
+#[test]
 fn clean_profile_and_healthy_spare_survive_restart_but_two_unreadable_banks_stop() -> io::Result<()> {
     let profile = tempfile::tempdir()?;
     let root = profile.path();
