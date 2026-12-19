@@ -10807,3 +10807,12 @@ msgstr "部分直连"
 
 msgid "All via Tor"
 msgstr "全部通过 Tor"
+
+msgid "Details saved"
+msgstr "已保存信息"
+
+msgid "Details missing"
+msgstr "缺少信息"
+
+msgid "Service"
+msgstr "服务"

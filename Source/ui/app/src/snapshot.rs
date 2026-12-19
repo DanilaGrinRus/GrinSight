@@ -1308,6 +1308,26 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
         app.global::<ui::Settings>().set_first_steps_hidden(true);
         app.set_wallet_name(tr("Main", "Основной").into());
         app.set_network("Testnet".into());
+        app.set_address_full(crate::SAMPLE_ADDRESS.into());
+        app.set_tor_address(true);
+        app.set_nostr_on(true);
+        let glaux = app.global::<ui::Glaux>();
+        glaux.set_available(true);
+        glaux.set_enabled(true);
+        glaux.set_known(true);
+        glaux.set_route("i2p".into());
+        glaux.set_i2p_state("ready".into());
+        glaux.set_i2p("test-contact.b32.i2p".into());
+        app.global::<ui::Lamps>().set_nostr(tr("Connected", "Подключено").into());
+        app.global::<ui::Lamps>().set_tor(tr("Connected", "Подключено").into());
+        let routes = app.global::<ui::ContactRoutes>();
+        routes.set_count(3);
+        routes.set_rows(model(vec![
+            ui::ContactEndpoint { key: "anna".into(), peer: 3, nostr: true, available: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+            ui::ContactEndpoint { key: "paul".into(), peer: -1, nostr: true, available: true, pay_ready: true, ..Default::default() },
+            ui::ContactEndpoint { key: "coffee".into(), peer: -1, glaux: true, available: false, i2p: true, ..Default::default() },
+            ui::ContactEndpoint { key: "anna-mail".into(), peer: 0, glaux: true, available: true, i2p: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+        ]));
         app.set_verified_good(true);
         app.set_verified_chip(tr("Synced", "Синхронизирован").into());
         app.set_waiting(model(vec![Waiting {
@@ -1341,6 +1361,9 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                     people.set_tab(1);
                     people.set_open(true);
                     shot("people")?;
+                    i_slint_backend_testing::ElementHandle::find_by_element_id(&app,"PeoplePage::contact-entry")
+                        .next().ok_or("no visible contact")?.invoke_accessible_default_action();
+                    shot("contact")?;
                     people.set_open(false);
                     app.set_contact_v2_available(true);
                     app.set_sheet(23);

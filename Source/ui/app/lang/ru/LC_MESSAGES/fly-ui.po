@@ -5931,3 +5931,12 @@ msgstr "Часть напрямую"
 
 msgid "All via Tor"
 msgstr "Всё через Tor"
+
+msgid "Details saved"
+msgstr "Реквизиты есть"
+
+msgid "Details missing"
+msgstr "Нет реквизитов"
+
+msgid "Service"
+msgstr "Служба"

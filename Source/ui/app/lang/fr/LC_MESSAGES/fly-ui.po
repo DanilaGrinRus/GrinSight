@@ -10807,3 +10807,12 @@ msgstr "En partie direct"
 
 msgid "All via Tor"
 msgstr "Tout via Tor"
+
+msgid "Details saved"
+msgstr "Coordonnées enregistrées"
+
+msgid "Details missing"
+msgstr "Coordonnées absentes"
+
+msgid "Service"
+msgstr "Service"
