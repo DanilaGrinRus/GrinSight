@@ -7,13 +7,20 @@ pub(crate) fn check_v2(app: &App) {
     // This call reads local configuration only. Older hosts do not expose v2.
     spawn(app, move || client.call("host.contact_v2.relays", json!({}), QUICK), |app, result| {
         if active(app) && !app.get_contact_v2_open() {
-            app.set_contact_v2_available(result.is_ok_and(|v| v.get("relays").is_some_and(Value::is_array)));
+            let available = matches!(&result, Err(CallError::Rpc { name, .. }) if name == "bad_params");
+            let relays = result.as_ref().ok().and_then(|v| v.get("relays")?.as_array());
+            app.set_contact_v2_available(available || relays.is_some());
+            let selected: Vec<String> = relays.into_iter().flatten().filter_map(Value::as_str)
+                .filter(|s| s.starts_with("wss://") && s.bytes().all(|b| b.is_ascii_graphic()))
+                .take(3).map(str::to_owned).collect();
+            app.set_contact_v2_relays(model(selected.iter().map(|s| SharedString::from(s.as_str())).collect()));
+            with(|f| f.card_v2_relays = selected);
         }
     });
 }
 
 fn inbox(app: &App, index: i32) {
-    if !active(app) || !app.get_contact_v2_available() || app.get_contact_v2_open() || app.get_sheet_busy() { return; }
+    if !active(app) || !app.get_contact_v2_available() || app.get_contact_v2_open() || app.get_contact_v2_tool() != 0 || app.get_sheet_busy() { return; }
     if let Ok(index) = usize::try_from(index) {
         let Some(((id, link, reply), network)) = with(|f| f.card_v2_mail.get(index).cloned().zip(f.testnet)) else { return };
         begin(app, &link, network, Some((id, reply)));

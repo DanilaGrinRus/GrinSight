@@ -31,7 +31,7 @@ pub(super) fn wire_import(app: &App) {
     let weak = app.as_weak();
     app.on_contact_paste_card(move |text| {
         let Some(app) = weak.upgrade() else { return };
-        if app.get_sheet() == 6 && !app.get_contact_editing() && !app.get_sheet_busy() && !app.get_contact_v2_open() {
+        if app.get_sheet() == 6 && !app.get_contact_editing() && !app.get_sheet_busy() && !app.get_contact_v2_open() && app.get_contact_v2_tool() == 0 {
             let Some(testnet) = with(|f| f.testnet) else {
                 return sheet_error(&app, tr("Wallet network unavailable", "Сеть кошелька недоступна"));
             };
@@ -130,7 +130,7 @@ pub(super) enum Save {
 /// Re-check the latest contact list before an explicit save from a card.
 /// When replacing the address, keep the current saved name.
 pub(super) fn review_save(app: &App, npub: &str, new_address: &str) -> Option<Save> {
-    if app.get_contact_v2_open() { return None; }
+    if app.get_contact_v2_open() || app.get_contact_v2_tool() != 0 { return None; }
     if !app.get_contact_card_filled() || app.get_contact_editing() {
         return Some(Save::Ordinary);
     }

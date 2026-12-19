@@ -2902,6 +2902,61 @@ export component ContactPreviewV2 inherits Sheet {
     }
 }
 
+export component ContactIssueV2 inherits Sheet {
+    in property <bool> busy;
+    in property <string> error;
+    in property <[string]> relays;
+    in property <string> link;
+    in property <string> invite;
+    private property <string> password;
+    private property <string> name;
+    private property <bool> first: true;
+    private property <bool> second;
+    private property <bool> third;
+    private property <bool> grin;
+    private property <bool> i2p;
+    private property <int> selected: (root.first ? 1 : 0) + (root.second ? 2 : 0) + (root.third ? 4 : 0);
+    callback issue(string, string, int, bool, bool);
+    callback make-code();
+    can-close: !root.busy;
+    title: @tr("My signed v2 card");
+    card-width: 510px;
+    row-spacing: 6px;
+    footer-label: root.link == "" ? @tr("Sign my contact card") : @tr("Done");
+    footer-enabled: !root.busy && (root.link != "" || (root.relays.length > 0 && root.selected != 0 && root.password != "" && root.name != ""));
+    footer-action => {
+        if root.link != "" { root.close(); }
+        else if root.footer-enabled {
+            root.issue(root.name, root.password, root.selected, root.i2p, root.grin);
+            root.password = "";
+        }
+    }
+    if root.link == "": VerticalLayout {
+        spacing: 6px;
+        Muted { text: @tr("For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."); wrap: word-wrap; }
+        Field { label: @tr("Name"); text <=> root.name; enabled: !root.busy; }
+        if root.relays.length == 0: Muted { text: @tr("Choose Nostr relays in the connection settings first."); color: Theme.warn; wrap: word-wrap; }
+        if root.relays.length > 0: WalletCheckBox { text: root.relays[0]; checked <=> root.first; enabled: !root.busy; }
+        if root.relays.length > 1: WalletCheckBox { text: root.relays[1]; checked <=> root.second; enabled: !root.busy; }
+        if root.relays.length > 2: WalletCheckBox { text: root.relays[2]; checked <=> root.third; enabled: !root.busy; }
+        WalletCheckBox { text: @tr("Include my I2P address"); checked <=> root.i2p; enabled: !root.busy; }
+        WalletCheckBox { text: @tr("Include my GRIN address"); checked <=> root.grin; enabled: !root.busy; }
+        Field { label: @tr("Wallet password"); password-field: true; text <=> root.password; enabled: !root.busy; }
+    }
+    if root.link != "": VerticalLayout {
+        spacing: 8px;
+        Heading { text: root.name; wrap: char-wrap; }
+        QrView { text: root.link; max-side: min(root.width - 50px, 320px); allow-save: false; }
+        Btn { text: @tr("Copy signed card"); clicked => {
+            copy.text = root.link; copy.select-all(); copy.copy(); copy.text = "";
+        } }
+        if root.invite == "": Btn { text: @tr("Create one-use invitation code"); enabled: !root.busy; clicked => { root.make-code(); } }
+        if root.invite != "": Muted { text: @tr("Send this code separately") + "\n" + root.invite; wrap: char-wrap; }
+        copy := TextInput { visible: false; width: 0px; height: 0px; }
+    }
+    if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: word-wrap; }
+}
+
 export component ContactSheet inherits Sheet {
     in property <bool> busy;
     in property <string> error;
@@ -2911,6 +2966,7 @@ export component ContactSheet inherits Sheet {
     in property <bool> signed-ready;
     in property <[string]> inbox;
     callback review-request(int);
+    callback show-tool(int);
     // 0.5.0: the files of the wallet's folder a card can be taken from
     private property <bool> card-picking: false;
     private property <[string]> card-files;
@@ -2984,6 +3040,7 @@ export component ContactSheet inherits Sheet {
     if !root.editing && root.signed-ready: VerticalLayout {
         spacing: 6px;
         Btn { size: S; enabled: !root.busy; text: @tr("Signed requests via Nostr"); clicked => { root.review-request(-1); } }
+        Btn { size: S; enabled: !root.busy; text: @tr("Create my signed v2 card"); clicked => { root.show-tool(1); } }
         for item[i] in root.inbox: Btn {
             size: S; enabled: !root.busy; text: item; clicked => { root.review-request(i); }
         }

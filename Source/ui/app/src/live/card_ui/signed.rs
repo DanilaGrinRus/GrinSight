@@ -2,6 +2,7 @@
 use super::*;
 
 mod mail;
+mod issue;
 pub(crate) use mail::check_v2;
 
 const PREFIX: &str = "grinsight:contact?v=2&d=";
@@ -12,6 +13,7 @@ fn active(app: &App) -> bool {
 }
 
 pub(crate) fn clear_v2(app: &App) {
+    issue::clear(app);
     with(|f| {
         f.card_v2 = None;
         f.card_v2_review = None;
@@ -183,6 +185,7 @@ fn accepted(response: &Value, id: &str) -> bool {
 
 pub(super) fn wire(app: &App) {
     mail::wire(app);
+    issue::wire(app);
     let weak = app.as_weak();
     app.on_contact_v2_accept(move |password, mutual, consent, merge| {
         let Some(app) = weak.upgrade() else { return };

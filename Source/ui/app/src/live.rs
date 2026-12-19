@@ -843,6 +843,8 @@ struct Flow {
     card_v2_selected: Option<(String, bool)>,
     card_v2_own: Option<Zeroizing<String>>,
     card_v2_merge: Option<Zeroizing<String>>,
+    card_v2_relays: Vec<String>,
+    card_v2_tool: Option<Arc<()>>,
     contact_mismatches: std::collections::BTreeMap<String, String>,
     phrase_checks: contact_phrase::Session,
     collect_preview: Option<CollectPreview>,
