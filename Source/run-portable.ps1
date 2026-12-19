@@ -58,7 +58,7 @@ Copy-Item 'C:\DHW\dist\target-chain\release\fly-onion.exe' "$pack\bin\grinsight-
 # SHA-256 is pinned there; the list of checksums is signed by the Tor Browser developers).
 powershell -NoProfile -ExecutionPolicy Bypass -File "$core\get-tor-bridge-programs.ps1" 2>&1 | ForEach-Object { Say "$_" }
 if ($LASTEXITCODE -ne 0) { Say 'the Tor Expert Bundle was not accepted'; exit 1 }
-$bundle = 'C:\DHW\dist\tor-expert-bundle\16.0.1\windows-x86_64\files'
+$bundle = 'C:\DHW\dist\tor-expert-bundle\16.0.4\windows-x86_64\files'
 Copy-Item "$bundle\tor\pluggable_transports\lyrebird.exe" "$pack\bin\"
 Copy-Item "$bundle\docs\lyrebird.txt" "$pack\LICENSE-lyrebird.txt"
 Copy-Item "$core\dist-files\README.txt" "$pack\"

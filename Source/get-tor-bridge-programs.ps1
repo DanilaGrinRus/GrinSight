@@ -5,7 +5,7 @@
 #   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\get-tor-bridge-programs.ps1
 # Nothing is run from the archive here. Result: C:\DHW\dist\tor-expert-bundle\<version>\<platform>\
 param(
-    [string]$Version = '16.0.1',
+    [string]$Version = '16.0.4',
     [string]$Platform = 'windows-x86_64',
     [string]$Store = 'C:\DHW\dist\tor-expert-bundle',
     [string]$AndroidLyrebirdDirectory
@@ -14,14 +14,14 @@ $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 # SHA-256 of the archives this project was built with. An archive that differs is refused.
 $pinned = @{
-    'windows-x86_64-16.0.1'  = '9eed3c3ff1fe43df034ce360196c9ec95472560d77ff55614d0cd5120edea27b'
-    'linux-x86_64-16.0.1'    = '7039cb16060ab22e669852e55774d894b55f25ea8bd0ab7194d3478429a58725'
-    'linux-aarch64-16.0.1'   = '67040520d44c87ccaaf5aa7df0dc1ff122eb938dbb600ae7722e8b6b75282a4b'
-    'macos-aarch64-16.0.1'   = '0b7d022017c31e3f972d06465bcd7ac50feb66ac825547419a934914fe4bb156'
-    'macos-x86_64-16.0.1'    = '15464d99adc3bb4de1308260d79878336b04a1ac1aeff83e10f192de7d235946'
-    'android-aarch64-16.0.1' = '0091927b9fd72992a88021d55416b23a8380dc39a70c4b73a2cca9ee6a3dbcec'
-    'android-armv7-16.0.1'   = 'dc41baf7fcd23eca898085fa1833c9cb7fd3c4ce0018972d509e17f588de998f'
-    'android-x86_64-16.0.1'  = 'cdb1b567ffe8f93ed21b5a8ca3cc72571387e8cf16055ce76084bb81ddc56674'
+    'windows-x86_64-16.0.4'  = 'a604c095282582fb7a466a47c945715f0ea148cbe8bbfe71a070970c702dbbd9'
+    'linux-x86_64-16.0.4'    = 'a5ac5838df392c793e98170ff86b4de01d85e9ac11a6471e5c8b6b60c83fc6c7'
+    'linux-aarch64-16.0.4'   = 'e0d3c391e5e94a9052e2a88c3d37548923b6f4a1b6011645d399a0ee7932ce98'
+    'macos-aarch64-16.0.4'   = 'cad68d130daeaa24a10a6dd3c42174f5c20cbc0a91e84a9e0a88422fafebf0c8'
+    'macos-x86_64-16.0.4'    = 'ef8d2b4e251b4649816caccac4b1006c0b44aa1d61ee7f08f3e10bb7724a6fd0'
+    'android-aarch64-16.0.4' = 'b2f633359e1484912cd4edf5ea1290aebb0a9f3f1993f4efcf73cb8fe3e9b9b0'
+    'android-armv7-16.0.4'   = 'b4790014395aa1c0c05a01961069bc71b54a3ba6b50684cf4d78d3327d0a753f'
+    'android-x86_64-16.0.4'  = '012130ae0cdc85ac53447e2b0b27741622a3472406e831ffebf4f4deab0b7e46'
 }
 # The key Tor Browser releases are signed with (torbrowser@torproject.org).
 $signer = 'EF6E286DDA85EA2A4BA7DE684E2C6E8793298290'

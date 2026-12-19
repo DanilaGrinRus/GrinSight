@@ -192,9 +192,9 @@ strip "$TREE$LIB/grinsight" "$TREE$LIB/bin/"*
 # The program for Tor bridges is not built here: the lyrebird of the official Tor Expert
 # Bundle. Its SHA-256 is the one of the list of checksums signed by the Tor Browser
 # developers (checked when the Windows package is made: get-tor-bridge-programs.ps1).
-PT_VER=16.0.1
+PT_VER=16.0.4
 PT=tor-expert-bundle-linux-x86_64-$PT_VER.tar.gz
-PT_SUM=7039cb16060ab22e669852e55774d894b55f25ea8bd0ab7194d3478429a58725
+PT_SUM=a5ac5838df392c793e98170ff86b4de01d85e9ac11a6471e5c8b6b60c83fc6c7
 PT_ARCHIVE="$PACK_WORK/$PT"
 if [ -f "/root/$PT" ]; then
   cp -- "/root/$PT" "$PT_ARCHIVE"

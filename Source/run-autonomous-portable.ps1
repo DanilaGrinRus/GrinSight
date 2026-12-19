@@ -27,7 +27,7 @@ $name = "GrinSight-$version$mark-windows-x64-portable"
 # Bundle, fetched and checked by get-tor-bridge-programs.ps1 (the archive's SHA-256 is pinned
 # there). The two files taken from it are pinned here as well: they are the very bytes every
 # Windows package has carried since 0.4.6. Change these together with the archive's pin.
-$torVersion = '16.0.1'
+$torVersion = '16.0.4'
 $torPlatform = 'windows-x86_64'
 $torParts = @(
     @{ from = 'tor\pluggable_transports\lyrebird.exe'; to = 'bin\lyrebird.exe'

@@ -14,7 +14,7 @@ $scratch = Join-Path $env:CARGO_TARGET_DIR 'test-tmp'
 New-Item -ItemType Directory -Force -Path $scratch | Out-Null
 function Say($text) { $text | Out-File -FilePath $log -Append -Encoding utf8; Write-Host $text }
 Say "started $(Get-Date -Format s)"
-$version = '16.0.1'; $platform = 'windows-x86_64'
+$version = '16.0.4'; $platform = 'windows-x86_64'
 powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'get-tor-bridge-programs.ps1') -Version $version -Platform $platform 2>&1 | ForEach-Object { Say "$_" }
 if ($LASTEXITCODE -ne 0) { Say "the bundle was not accepted: exit=$LASTEXITCODE"; exit 2 }
 $files = "C:\DHW\dist\tor-expert-bundle\$version\$platform\files"

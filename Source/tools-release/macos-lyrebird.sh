@@ -4,14 +4,14 @@ set -euo pipefail
 app=$1
 shift
 [[ $# -ge 1 ]] || { echo "Expected an app architecture" >&2; exit 2; }
-version=16.0.1
+version=16.0.4
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 parts=()
 for arch in "$@"; do
   case "$arch" in
-    arm64)  bundle_arch=aarch64; digest=0b7d022017c31e3f972d06465bcd7ac50feb66ac825547419a934914fe4bb156 ;;
-    x86_64) bundle_arch=x86_64; digest=15464d99adc3bb4de1308260d79878336b04a1ac1aeff83e10f192de7d235946 ;;
+    arm64)  bundle_arch=aarch64; digest=cad68d130daeaa24a10a6dd3c42174f5c20cbc0a91e84a9e0a88422fafebf0c8 ;;
+    x86_64) bundle_arch=x86_64; digest=ef8d2b4e251b4649816caccac4b1006c0b44aa1d61ee7f08f3e10bb7724a6fd0 ;;
     *) echo "Unsupported macOS architecture: $arch" >&2; exit 2 ;;
   esac
   archive="tor-expert-bundle-macos-$bundle_arch-$version.tar.gz"
