@@ -155,7 +155,7 @@ impl Client {
                 time::sleep(Duration::from_secs(3)).await;
 
                 // Refresh NIP-65
-                if let Err(e) = client
+                if let Err(_e) = client
                     .refresh_gossip_list_kind_in_background(
                         gossip,
                         GossipListKind::Nip65,
@@ -170,7 +170,7 @@ impl Client {
                 }
 
                 // Refresh NIP-17
-                if let Err(e) = client
+                if let Err(_e) = client
                     .refresh_gossip_list_kind_in_background(
                         gossip,
                         GossipListKind::Nip17,

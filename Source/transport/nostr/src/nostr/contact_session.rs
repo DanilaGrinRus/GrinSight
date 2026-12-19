@@ -6,7 +6,7 @@ use std::{collections::{HashSet, VecDeque}, time::Duration};
 use fly_tor::SharedTor;
 use ::nostr::prelude::{FinalizeEvent as _, FinalizeUnsignedEvent as _, FinalizeEventAsync as _, GiftWrapBuilder};
 use ::nostr::prelude::{ClientMessage, Event, EventId, EventBuilder, Filter, Keys, Kind, PublicKey, RelayMessage,
-    SubscriptionId, Tag, Timestamp, Url, ClientAuthentication, RelayUrl};
+    SubscriptionId, Tag, Timestamp, UnsignedEvent, Url, ClientAuthentication, RelayUrl};
 use futures_util::future::BoxFuture as BoxedFuture;
 use nostr_sdk::client::{Client, ClientBuilder, ClientNotification, ReqTarget};
 use nostr_sdk::relay::{Relay, RelayStatus};

@@ -185,7 +185,7 @@ async fn upload_neg_events(
                 Ok(None) => {
                     // Event not found
                 }
-                Err(e) => crate::fly_private_log!(
+                Err(_e) => crate::fly_private_log!(
                     url = %relay.url(),
                     error = %e,
                     "Can't upload event."
@@ -278,7 +278,7 @@ async fn req_neg_events(
 /// Returns `true` if the events was in the `in_flight_up` collection.
 #[inline(never)]
 fn handle_neg_ok(
-    relay: &Relay,
+    _relay: &Relay,
     in_flight_up: &mut HashSet<EventId>,
     event_id: EventId,
     status: bool,

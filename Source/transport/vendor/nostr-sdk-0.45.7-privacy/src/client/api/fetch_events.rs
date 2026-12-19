@@ -86,7 +86,7 @@ where
             let mut events: BTreeSet<Event> = BTreeSet::new();
 
             // Collect events
-            while let Some((url, result)) = stream.next().await {
+            while let Some((_url, result)) = stream.next().await {
                 // NOTE: not propagate the error here! A single error by any of the relays would stop the entire fetching process.
                 match result {
                     Ok(event) => {
@@ -97,7 +97,7 @@ where
 
                         events.insert(event);
                     }
-                    Err(e) => {
+                    Err(_e) => {
                         crate::fly_private_log!(url = %url, error = %e, "Failed to handle streamed event");
                     }
                 }

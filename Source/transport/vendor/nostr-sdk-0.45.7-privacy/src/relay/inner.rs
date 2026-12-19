@@ -601,7 +601,7 @@ impl InnerRelay {
                 Ok(status) => {
                     // Connection rejected, update status and break the loop.
                     if let AdmitStatus::Rejected { reason } = status {
-                        if let Some(reason) = reason {
+                        if let Some(_reason) = reason {
                             crate::fly_private_log!(reason = %reason, "Connection rejected by admission policy.");
                         }
 
@@ -610,7 +610,7 @@ impl InnerRelay {
                         break;
                     }
                 }
-                Err(e) => crate::fly_private_log!(error = %e, "Impossible to check connection policy."),
+                Err(_e) => crate::fly_private_log!(error = %e, "Impossible to check connection policy."),
             }
 
             // Connect and run message handler
@@ -821,7 +821,7 @@ impl InnerRelay {
     ) {
         // (Re)subscribe to relay
         if self.capabilities.can_read() {
-            if let Err(e) = self.resubscribe().await {
+            if let Err(_e) = self.resubscribe().await {
                 crate::fly_private_log!(url = %self.url, error = %e, "Impossible to subscribe.")
             }
         }
@@ -837,17 +837,17 @@ impl InnerRelay {
             // Message sender handler
             res = self.sender_message_handler(&mut ws_tx, rx_nostr, &ping) => match res {
                 Ok(()) => crate::fly_private_log!(url = %self.url, "Relay sender exited."),
-                Err(e) => crate::fly_private_log!(url = %self.url, error = %e, "Relay sender exited with error.")
+                Err(_e) => crate::fly_private_log!(url = %self.url, error = %e, "Relay sender exited with error.")
             },
             // Message receiver handler
             res = self.receiver_message_handler(ws_rx, &ping, ingester_tx) => match res {
                 Ok(()) => crate::fly_private_log!(url = %self.url, "Relay receiver exited."),
-                Err(e) => crate::fly_private_log!(url = %self.url, error = %e, "Relay receiver exited with error.")
+                Err(_e) => crate::fly_private_log!(url = %self.url, error = %e, "Relay receiver exited with error.")
             },
             // Ingester: perform actions
             res = self.ingester(ingester_rx) => match res {
                 Ok(()) => crate::fly_private_log!(url = %self.url, "Relay ingester exited."),
-                Err(e) => crate::fly_private_log!(url = %self.url, error = %e, "Relay ingester exited with error.")
+                Err(_e) => crate::fly_private_log!(url = %self.url, error = %e, "Relay ingester exited with error.")
             },
             // Monitor when the relay can go to sleep
             _ = self.sleep_when_idle_monitor() => {},
@@ -860,7 +860,7 @@ impl InnerRelay {
         // Always try to close the WebSocket connection
         match close_ws(&mut ws_tx).await {
             Ok(..) => crate::fly_private_log!("WebSocket connection closed."),
-            Err(e) => crate::fly_private_log!(error = %e, "Can't close WebSocket connection."),
+            Err(_e) => crate::fly_private_log!(error = %e, "Can't close WebSocket connection."),
         }
     }
 
@@ -980,7 +980,7 @@ impl InnerRelay {
                 #[cfg(not(target_arch = "wasm32"))]
                 Message::Close(None) => break,
                 #[cfg(not(target_arch = "wasm32"))]
-                Message::Close(Some(frame)) => {
+                Message::Close(Some(_frame)) => {
                     crate::fly_private_log!(code = %frame.code, reason = %frame.reason, "Connection closed by peer.");
                     break;
                 }
@@ -1005,7 +1005,7 @@ impl InnerRelay {
                     crate::fly_private_log!(url = %self.url, "Authenticated to relay.");
 
                     // TODO: ?
-                    if let Err(e) = self.resubscribe().await {
+                    if let Err(_e) = self.resubscribe().await {
                         crate::fly_private_log!(
                             url = %self.url,
                             error = %e,
@@ -1013,7 +1013,7 @@ impl InnerRelay {
                         );
                     }
                 }
-                Err(e) => {
+                Err(_e) => {
                     self.send_notification(RelayNotification::AuthenticationFailed, false);
 
                     crate::fly_private_log!(
@@ -1134,7 +1134,7 @@ impl InnerRelay {
                 );
             }
             Ok(None) => (),
-            Err(e) => crate::fly_private_log!(
+            Err(_e) => crate::fly_private_log!(
                 url = %self.url,
                 msg = %msg,
                 error = %e,

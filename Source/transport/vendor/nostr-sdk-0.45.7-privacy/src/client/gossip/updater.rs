@@ -173,7 +173,7 @@ impl Client {
 
     async fn sync_gossip_public_keys_with_negentropy(
         &self,
-        sync_id: u64,
+        _sync_id: u64,
         gossip: &Arc<dyn NostrGossip>,
         gossip_kinds: &[GossipListKind],
         outdated_public_keys: BTreeSet<PublicKey>,
@@ -224,7 +224,7 @@ impl Client {
 
     async fn fetch_newer_gossip_lists_from_failed_relays(
         &self,
-        sync_id: u64,
+        _sync_id: u64,
         gossip: &Arc<dyn NostrGossip>,
         gossip_kinds: &[GossipListKind],
         output: &Output<SyncSummary>,
@@ -283,7 +283,7 @@ impl Client {
                 )
                 .await?;
 
-            while let Some((url, event)) = stream.next().await {
+            while let Some((_url, event)) = stream.next().await {
                 match event {
                     RelayStreamEvent::Event(event) => {
                         for gossip_kind in gossip_kinds {
@@ -292,7 +292,7 @@ impl Client {
                                 .await?;
                         }
                     }
-                    RelayStreamEvent::Error(e) => {
+                    RelayStreamEvent::Error(_e) => {
                         crate::fly_private_log!(%url, error = %e, "Failed to fetch outdated gossip data from relay.");
                     }
                     RelayStreamEvent::Completed => {}
@@ -305,7 +305,7 @@ impl Client {
 
     async fn fetch_missing_gossip_lists_from_failed_relays(
         &self,
-        sync_id: u64,
+        _sync_id: u64,
         gossip_kinds: &[GossipListKind],
         output: &Output<SyncSummary>,
         missing_public_keys: &BTreeSet<PublicKey>,
@@ -344,12 +344,12 @@ impl Client {
 
         let mut completed_fetch: bool = false;
 
-        while let Some((url, event)) = stream.next().await {
+        while let Some((_url, event)) = stream.next().await {
             match event {
                 RelayStreamEvent::Event(..) | RelayStreamEvent::Completed => {
                     completed_fetch = true;
                 }
-                RelayStreamEvent::Error(e) => {
+                RelayStreamEvent::Error(_e) => {
                     crate::fly_private_log!(%url, error = %e, "Failed to fetch missing gossip data from relay.");
                 }
             }
