@@ -51,6 +51,7 @@ pub(super) fn clear(app: &App) {
     people.set_reading(false);
     people.set_creating(false);
     routes.set_book_action(0);
+    routes.set_pending_tor(Default::default());
     routes.set_rows(Default::default());
     routes.set_choices(Default::default());
     routes.set_editing_name(Default::default());
@@ -102,6 +103,8 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             glaux: c.glaux,
             nostr: !c.glaux && !c.npub.is_empty(),
             available: glaux::can_chat(app, c),
+            pay_ready: can_pay(app, c),
+            tor_ready: tor_enabled(app),
             route: if c.glaux { app.global::<crate::ui::Glaux>().get_route() }
                 else { app.global::<crate::ui::Lamps>().get_nostr_route() },
             reason: if c.glaux {
@@ -184,7 +187,41 @@ fn request(f: &Flow, npub: &str, stored: &str, choice: &LinkChoice, link: bool) 
     Some(json!({"nostr":n.key, "glaux":g.key, "linked":link, "nostr_address":a, "glaux_address":b}))
 }
 
+fn can_pay(app: &App, c: &ContactRec) -> bool {
+    !app.global::<crate::ui::Settings>().get_by_hand()
+        && glaux::can_chat(app, c)
+        && (c.glaux || (!c.npub.is_empty() && app.get_contact_delivery()))
+}
+
+fn tor_enabled(app: &App) -> bool {
+    !app.global::<crate::ui::Settings>().get_by_hand() && app.get_tor_on() && app.get_tor_address()
+}
+
 pub(super) fn wire(app: &App) {
+    let weak = app.as_weak();
+    app.global::<ContactRoutes>().on_payment(move |key, tor| {
+        let Some(app) = weak.upgrade() else { return };
+        if key.is_empty() || app.get_sheet() != 0 || app.get_sheet_busy() || app.get_send_contact_retry() {
+            return;
+        }
+        // Recheck by endpoint identity. Never replace a missing endpoint
+        // with its linked neighbour, even if that service is available.
+        let Some(i) = with(|f| {
+            let i = f.contacts.iter().position(|c| c.key == key.as_str())?;
+            let c = &f.contacts[i];
+            let allowed = if tor {
+                tor_enabled(&app) && address_for(f, c).is_some_and(|a| !a.is_empty())
+            } else {
+                can_pay(&app, c)
+            };
+            allowed.then_some(i).and_then(|i| i32::try_from(i).ok())
+        }) else { return };
+        app.global::<ContactRoutes>().set_pending_tor(if tor { key } else { Default::default() });
+        app.invoke_contact_pay(i);
+        if app.get_sheet() != 1 {
+            app.global::<ContactRoutes>().set_pending_tor(Default::default());
+        }
+    });
     let weak = app.as_weak();
     app.global::<ContactRoutes>().on_goblin(move || {
         if let Some(app) = weak.upgrade() {

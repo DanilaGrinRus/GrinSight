@@ -1484,6 +1484,15 @@ export component SendSheet inherits Sheet {
     private property <int> other-key: ContactRoutes.peer(root.to);
     private property <string> saved-address: ContactRoutes.address(root.to);
     private property <bool> over-tor: false;
+    private property <string> opening-key;
+    init => {
+        root.opening-key = ContactRoutes.pending-tor;
+        ContactRoutes.pending-tor = "";
+        if root.opening-key != "" && !root.retrying && root.to >= 0 && root.to < ContactRoutes.rows.length
+            && ContactRoutes.rows[root.to].key == root.opening-key {
+            root.over-tor = true;
+        }
+    }
     private property <string> contact-channel: root.over-tor ? @tr("grin1 over Tor") : PaymentContactRoute.label(root.contact-glaux);
     private property <string> contact-reason: root.over-tor
         ? (root.tor-address && root.saved-address != "" ? "" : @tr("Delivery to a grin1 address requires Tor. Choose a delivery method again."))
@@ -1493,7 +1502,11 @@ export component SendSheet inherits Sheet {
     private property <bool> sign-automatically: Settings.auto-finalize-contacts;
     private property <bool> other-delivery: false;
     changed to => {
-        root.over-tor = false;
+        if root.opening-key == "" || root.to < 0 || root.to >= ContactRoutes.rows.length
+            || ContactRoutes.rows[root.to].key != root.opening-key {
+            root.over-tor = false;
+            root.opening-key = "";
+        }
         root.sign-automatically = Settings.auto-finalize-contacts;
         root.other-delivery = false;
         if root.stepped { root.step = 1; }

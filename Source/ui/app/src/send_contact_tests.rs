@@ -48,6 +48,45 @@ fn linked_contact_selects_one_explicit_payment_channel_even_with_a_neighbour_off
     Ok(())
 }
 
+#[test]
+fn explicit_tor_from_a_contact_is_consumed_once_and_never_follows_a_new_recipient(
+) -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{ContactEndpoint, ContactRoutes};
+    let screen = Screen::new()?;
+    let app = screen.show(true, 360, 810)?;
+    app.set_sheet(0);
+    screen.draw(360, 810);
+    app.set_tor_address(true);
+    app.set_nostr_on(true);
+    let routes = app.global::<ContactRoutes>();
+    routes.set_rows(crate::model(vec![
+        ContactEndpoint { key: "n".into(), peer: 1, nostr: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+        ContactEndpoint { key: "g".into(), peer: 0, glaux: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+    ]));
+    routes.set_pending_tor("n".into());
+    app.set_send_to(0);
+    app.set_send_quote_ready(true);
+    let calls = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let log = calls.clone();
+    app.on_send_prepare(move |_, to, _, _| log.borrow_mut().push(to));
+    app.set_sheet(1);
+    screen.draw(360, 810);
+    assert!(routes.get_pending_tor().is_empty());
+    let pay = "SendSheet::prepare-payment";
+    element(&app, pay)?.invoke_accessible_default_action();
+    app.set_send_to(1);
+    screen.draw(360, 810);
+    element(&app, pay)?.invoke_accessible_default_action();
+    app.set_sheet(0);
+    screen.draw(360, 810);
+    app.set_send_to(0);
+    app.set_sheet(1);
+    screen.draw(360, 810);
+    element(&app, pay)?.invoke_accessible_default_action();
+    assert_eq!(*calls.borrow(), [-2, 1, 0]);
+    Ok(())
+}
+
 fn element(app: &App, id: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_element_id(app, id)
         .next()

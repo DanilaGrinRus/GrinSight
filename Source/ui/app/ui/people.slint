@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Glaux, Find, Settings } from "theme.slint";
+import { Theme, Device, Glaux, Find, Settings, Lamps } from "theme.slint";
 import { Btn, IconBtn, Icon, Icons, Heading, Muted, Card, Segment, Segmented } from "parts.slint";
 import { Field, WalletCheckBox } from "flows.slint";
 import { Contact } from "app-types.slint";
@@ -8,7 +8,6 @@ import { ContactRoutes, ChatChannels } from "contact-routes.slint";
 import { Groups } from "groups.slint";
 import { Marketplace } from "marketplace.slint";
 import { ChatRequests, ChatRequestRow } from "request-state.slint";
-import { ConnectionCheck } from "connection-state.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 
 export global People {
@@ -57,6 +56,46 @@ component PersonRow inherits Rectangle {
         }
     }
     hit := TouchArea { mouse-cursor: pointer; clicked => { root.pick(); } }
+}
+
+component ContactChannel inherits VerticalLayout {
+    in property <int> index;
+    in property <string> channel;
+    in property <bool> tor: root.channel == "Tor";
+    in property <bool> busy;
+    callback write(int);
+    private property <bool> present: root.index >= 0 && root.index < ContactRoutes.rows.length
+        && (root.tor ? ContactRoutes.address(root.index) != "" : ContactRoutes.chat(root.index));
+    private property <bool> payable: root.present && (root.tor ? ContactRoutes.rows[root.index].tor-ready
+        : ContactRoutes.rows[root.index].pay-ready);
+    private property <bool> writable: root.present && !root.tor && ContactRoutes.rows[root.index].available;
+    private property <string> service: root.tor ? Lamps.tor : root.channel == "Nostr" ? Lamps.nostr
+        : !Glaux.enabled ? @tr("Off") : Glaux.problem != "" ? Glaux.problem
+        : root.present && !root.writable ? ContactRoutes.rows[root.index].reason
+        : Glaux.route == "i2p" ? Glaux.i2p-status : Glaux.route-label;
+    spacing: 5px;
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: root.channel; font-size: 15px; font-weight: 600; color: Theme.text; }
+        Text { text: root.present ? @tr("Details saved") : @tr("Details missing");
+            color: root.present ? Theme.state-ok : Theme.muted; font-size: 13px;
+            horizontal-stretch: 1; horizontal-alignment: right; overflow: elide; }
+    }
+    Muted { text: @tr("Service") + " · " + (root.service != "" ? root.service : @tr("Not checked")); wrap: word-wrap; }
+    HorizontalLayout {
+        spacing: 6px;
+        if !root.tor: Btn {
+            text: @tr("Message"); size: S; elide-label: true;
+            enabled: root.writable && !root.busy;
+            clicked => { root.write(root.index); }
+        }
+        Btn {
+            text: @tr("Send GRIN"); kind: tonal; size: S; elide-label: true;
+            enabled: root.payable && !root.busy;
+            clicked => { ContactRoutes.payment(ContactRoutes.rows[root.index].key, root.tor); }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.line; }
 }
 
 export component PeoplePage inherits Rectangle {
@@ -126,6 +165,7 @@ export component PeoplePage inherits Rectangle {
             padding: 12px; spacing: 8px;
             HorizontalLayout {
                 Heading { text: @tr("People"); vertical-alignment: center; horizontal-stretch: 1; }
+                if Glaux.available: Btn { size: S; text: "GlauxMail"; kind: tonal; clicked => { Glaux.open(); } }
                 Btn { size: S; text: @tr("Back"); enabled: !Groups.busy; clicked => { root.back(); People.open = false; } }
             }
             HorizontalLayout {
@@ -135,12 +175,6 @@ export component PeoplePage inherits Rectangle {
                     enabled: !root.creating;
                     clicked => { People.tab = i; }
                 }
-            }
-            if Glaux.available: PersonRow {
-                label: "GlauxMail"; sign: Icons.send;
-                suffix: !Glaux.enabled ? @tr("Off") : ConnectionCheck.glaux-paused ? @tr("Paused")
-                    : Glaux.route == "i2p" ? "I2P · " + Glaux.i2p-status : Glaux.route-label;
-                pick => { Glaux.open(); }
             }
             if root.tab != 2: Field { hint: @tr("Find by name"); text <=> root.query; }
             if root.tab == 1: VerticalLayout {
@@ -164,19 +198,20 @@ export component PeoplePage inherits Rectangle {
                 horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
                 content-height: max(self.visible-height, list.preferred-height);
                 list := VerticalLayout {
-                    width: parent.visible-width; height: self.preferred-height; alignment: start;
+                    width: parent.visible-width; height: self.preferred-height; alignment: start; vertical-stretch: 0;
                     if root.tab != 2: VerticalLayout {
+                        alignment: start;
                         for g[i] in Groups.list: PersonRow {
                             show: root.filter != 1 && (root.query == "" || Find.matches(g.name, root.query));
                             label: g.name; detail: g.members; suffix: g.unread > 0 ? "" + g.unread : g.when;
                             sign: Icons.relay;
                             pick => { if !root.creating { People.creating = false; Groups.open = true; Groups.open-group(i); } }
                         }
-                        for c[i] in root.contacts: PersonRow {
+                        for c[i] in root.contacts: contact-entry := PersonRow {
                             show: i < ContactRoutes.size(root.contacts.length) && root.filter != 2 && (root.filter != 1 || c.checked)
                                 && (root.tab == 1 || ContactRoutes.chat(i)) && (root.query == "" || Find.matches(c.name, root.query));
                             label: c.name + (c.checked ? " ✓" : ""); initial: c.initial;
-                            detail: c.last; suffix: c.unread > 0 ? "" + c.unread : "";
+                            detail: ContactRoutes.channels(i); suffix: c.unread > 0 ? "" + c.unread : "";
                             chosen: root.tab == 1 ? root.valid && root.selected == i : root.talking && (root.current == i || root.current == ContactRoutes.peer(i));
                             pick => {
                                 if !root.creating && i < ContactRoutes.rows.length {
@@ -248,7 +283,7 @@ export component PeoplePage inherits Rectangle {
                 horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
                 content-height: max(self.visible-height, panel.preferred-height);
                 panel := VerticalLayout {
-                    width: parent.visible-width; height: self.preferred-height; alignment: start;
+                    width: parent.visible-width; height: self.preferred-height; alignment: start; vertical-stretch: 0;
                     if root.creating: VerticalLayout {
                         spacing: 10px;
                         Heading { text: @tr("New group"); }
@@ -291,14 +326,19 @@ export component PeoplePage inherits Rectangle {
                         if !root.compact: Btn { text: @tr("Address book"); size: S; clicked => { root.back(); } }
                         Heading { text: root.contacts[root.selected].name; wrap: word-wrap; }
                         Muted { text: root.contacts[root.selected].checked ? @tr("Verified") : @tr("Not checked"); }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            Btn { text: @tr("Message"); enabled: ContactRoutes.chat(root.selected); kind: primary;
-                                clicked => { root.write(ContactRoutes.preferred(root.selected)); } }
-                            Btn { text: @tr("Send GRIN"); clicked => { root.pay(root.selected); } }
+                        for service-name in ["Tor", "Nostr", "GlauxMail"]: ContactChannel {
+                            channel: service-name;
+                            index: service-name == "Tor" ? root.selected : ContactRoutes.endpoint(root.selected, service-name == "GlauxMail");
+                            busy: root.busy;
+                            write(i) => {
+                                if ContactRoutes.peer(i) >= 0 {
+                                    ContactRoutes.prefer(ContactRoutes.rows[i].key, ContactRoutes.rows[i].glaux ? 1 : 2);
+                                }
+                                root.write(i);
+                            }
                         }
                         if ContactRoutes.chat(root.selected): ChatChannels {
-                            current: ContactRoutes.preferred(root.selected); always-open: true;
+                            current: ContactRoutes.preferred(root.selected);
                             busy: root.busy; edit => { root.edit(root.selected); }
                         }
                         if ContactRoutes.address(root.selected) != "": VerticalLayout {
@@ -309,7 +349,7 @@ export component PeoplePage inherits Rectangle {
                         }
                         Btn { text: @tr("Compare"); clicked => { root.compare(root.selected); } }
                         Btn { text: @tr("Edit"); clicked => { root.edit(root.selected); } }
-                        Btn { text: @tr("Delete"); kind: danger; clicked => { root.book(0); } }
+                        Btn { text: @tr("Delete"); kind: danger; clicked => { root.remove(root.selected); } }
                     }
                     if !root.creating && root.tab == 2: VerticalLayout {
                         spacing: 8px;
