@@ -414,14 +414,27 @@ fn router_name(name: &str) -> Option<&str> {
 
 fn unzip(content: &[u8]) -> Option<BTreeMap<String, Vec<u8>>> {
     use std::io::{Cursor, Read};
+    if content.len() > MAX_BUNDLE {
+        return None;
+    }
     let mut archive = zip::ZipArchive::new(Cursor::new(content)).ok()?;
-    if archive.len() > MAX_ENTRIES {
+    // ZipArchive indexes by name, so len() alone does not bound duplicate records.
+    if archive.len() > MAX_ENTRIES
+        || archive.has_duplicate_names()
+        || archive.has_overlapping_entries().ok()?
+    {
         return None;
     }
     let mut entries = BTreeMap::new();
     for index in 0..archive.len() {
-        let file = archive.by_index(index).ok()?;
-        let Some(hash) = router_name(file.name()).map(str::to_owned) else {
+        let options = zip::ZipReadOptions::new().enforce_header_consistency(true);
+        let file = archive.by_index_with_options(index, options).ok()?;
+        // RouterInfo names are ASCII on the wire. Never use decoded path aliases.
+        let Some(hash) = std::str::from_utf8(file.name_raw())
+            .ok()
+            .and_then(router_name)
+            .map(str::to_owned)
+        else {
             continue;
         };
         let size = usize::try_from(file.size()).ok()?;
@@ -637,20 +650,69 @@ mod tests {
         );
     }
 
-    #[test]
-    fn in_memory_archive_has_strict_names_and_size_bounds() {
+    fn archive(count: usize, size: usize, method: zip::CompressionMethod) -> Vec<u8> {
         use std::io::{Cursor, Write};
-        let name = format!("routerInfo-{}=.dat", "A".repeat(43));
-        assert!(router_name(&format!("../{name}")).is_none());
-        let archive = |size| {
-            let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-            zip.start_file(&name, zip::write::FileOptions::default())
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default().compression_method(method);
+        for i in 0..count {
+            zip.start_file(format!("routerInfo-{i:043}=.dat"), options)
                 .unwrap();
             zip.write_all(&vec![1; size]).unwrap();
-            zip.finish().unwrap().into_inner()
-        };
-        assert_eq!(unzip(&archive(500)).unwrap().len(), 1);
-        assert!(unzip(&archive(MAX_ROUTER + 1)).is_none());
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn in_memory_archive_has_strict_names_and_size_bounds() {
+        use zip::CompressionMethod::{Deflated, Stored};
+        let name = format!("routerInfo-{}=.dat", "A".repeat(43));
+        assert!(router_name(&format!("../{name}")).is_none());
+        for method in [Stored, Deflated] {
+            for size in [387, MAX_ROUTER] {
+                let entries = unzip(&archive(1, size, method)).unwrap();
+                assert_eq!(entries[&"0".repeat(43)], vec![1; size]);
+            }
+            for size in [386, MAX_ROUTER + 1] {
+                assert!(unzip(&archive(1, size, method)).is_none());
+            }
+        }
+        assert_eq!(
+            unzip(&archive(MAX_ENTRIES, 387, Stored)).unwrap().len(),
+            MAX_ENTRIES
+        );
+        assert!(unzip(&archive(MAX_ENTRIES + 1, 387, Stored)).is_none());
+    }
+
+    #[test]
+    fn corrupt_archive_never_returns_partial_routers() {
+        use zip::CompressionMethod::{Deflated, Stored};
+        let data = archive(2, 500, Stored);
+        assert!(unzip(&data[..data.len() - 1]).is_none());
+        let mut damaged = data.clone();
+        let second_body = damaged.windows(500).rposition(|w| w == [1; 500]).unwrap();
+        damaged[second_body] ^= 1;
+        assert!(unzip(&damaged).is_none());
+        let mut duplicate = data;
+        let name = format!("routerInfo-{:043}=.dat", 1);
+        for _ in 0..2 {
+            let pos = duplicate
+                .windows(name.len())
+                .position(|w| w == name.as_bytes())
+                .unwrap();
+            duplicate[pos + "routerInfo-".len() + 42] = b'0';
+        }
+        assert!(unzip(&duplicate).is_none());
+
+        // Both size declarations agree but the stream expands to more bytes.
+        let mut deflate = archive(1, 500, Deflated);
+        let central = deflate
+            .windows(4)
+            .rposition(|w| w == b"PK\x01\x02")
+            .unwrap();
+        for offset in [22, central + 24] {
+            deflate[offset..offset + 4].copy_from_slice(&499u32.to_le_bytes());
+        }
+        assert!(unzip(&deflate).is_none());
     }
 
     #[tokio::test]

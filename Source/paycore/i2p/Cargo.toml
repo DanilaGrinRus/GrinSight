@@ -20,4 +20,4 @@ sha2 = "=0.10.9"
 tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync", "macros"] }
 tokio-util = { version = "0.7", features = ["compat"] }
 webpki-roots = "=1.0.12"
-zip = { version = "=0.5.13", default-features = false, features = ["deflate"] }
+zip = { version = "=9.10.0", default-features = false, features = ["deflate-flate2"] }
