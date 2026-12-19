@@ -17,7 +17,6 @@ pub(super) const CURRENT: &str = "paired-4149868-046";
 const PINNED: &str = "paired-4149868-pinned";
 const PENDING: &str = "recover-m3-046";
 const OLD_M3: &str = "e64fd45c86da3bf25ab91ac3fc85d8ce04f5f67cced5c778cd6b29d703188430";
-const OLD_IMAGE: &str = "8a6b7979c2d26e891a41c7fed254e5785f6421e21c406496266e7b4e7c277cf7";
 
 fn invalid() -> io::Error {
     io::Error::new(
@@ -53,20 +52,29 @@ fn context(raw: &[u8]) -> Option<&[u8]> {
 // Recognize an existing profile without feeding unapproved bytes into the
 // verifier. This permits only a fresh start on the embedded, pinned pair.
 pub(super) fn superseded(raw: &[u8]) -> bool {
-    endpoint(raw).is_some_and(|end| height(end) != HEIGHT) && context(raw).is_some()
+    raw != RELEASE_RECEIPT
+        && endpoint(raw).is_some()
+        && context(raw).is_some()
+        && !previous_release(raw)
+}
+
+// Prefer either intact release bank over a broken spare. A committed pair
+// cannot be recovered from a single unrelated, older unpaired receipt.
+fn replace_pair(banks: &[Vec<u8>], saved: Option<&[u8; 112]>) -> bool {
+    !banks.iter().any(|b| b == RELEASE_RECEIPT || previous_release(b))
+        && banks.iter().any(|b| {
+            superseded(b)
+                && endpoint(b).is_some_and(|end| match saved {
+                    Some(expected) => end == expected,
+                    None => height(end) >= HEIGHT,
+                })
+        })
 }
 
 pub(super) fn previous_release(raw: &[u8]) -> bool {
     format!("{:x}", Sha256::digest(raw)) == OLD_M3
         && endpoint(raw).is_some_and(|e| Some(e) == endpoint(RELEASE_RECEIPT))
         && context(raw).is_some_and(|c| Some(c) == context(RELEASE_RECEIPT))
-}
-
-fn retired(raw: &[u8]) -> bool {
-    endpoint(raw).is_some_and(|e| height(e) >= HEIGHT)
-        && raw.get(28..60).is_some_and(|id| {
-            id.iter().map(|b| format!("{b:02x}")).collect::<String>() == OLD_IMAGE
-        })
 }
 
 pub(super) fn public_generation(dir: &Path) -> io::Result<bool> {
@@ -190,17 +198,18 @@ pub(super) fn open(
         if source.is_some() && !exists(&required.join(USER_M3))? {
             enroll(&required.join(USER_M3))?;
         }
-        if !public_generation(dir)? {
-            let saved = history::read(&required.join(PENDING), 112)?;
-            let saved: [u8; 112] = saved.try_into().map_err(|_| invalid())?;
-            if height(&saved) != HEIGHT {
-                Store::check_directory(&required.join(USER_M3))?;
-                let banks = Store::open(&active)?.receipt_banks()?;
-                if !banks.iter().any(|b| superseded(b) && endpoint(b) == Some(&saved)) {
-                    return Err(invalid());
-                }
-                return pinned(dir, now, progress).map(Some);
-            }
+        let saved = if public_generation(dir)? {
+            None
+        } else {
+            Store::check_directory(&required.join(USER_M3))?;
+            let bytes = history::read(&required.join(PENDING), 112)?;
+            Some(<[u8; 112]>::try_from(bytes).map_err(|_| invalid())?)
+        };
+        if replace_pair(&Store::open(&active)?.receipt_banks()?, saved.as_ref()) {
+            return pinned(dir, now, progress).map(Some);
+        }
+        if saved.as_ref().is_some_and(|end| height(end) != HEIGHT) {
+            return Err(invalid());
         }
         let point = open_generation(&active, source, now, &mut progress)?;
         let pair = point.pair().ok_or_else(invalid)?;
@@ -235,33 +244,33 @@ pub(super) fn open(
     let paired = exists(&nested)?;
     let previous = Store::open(if paired { &nested } else { &root })?;
     let banks = previous.receipt_banks()?;
-    let private = exists(&required.join(USER_M3))?
-        || exists(&dir.join(INPUT))?
-        || !exists(&required)?
-        || !(paired || exists(&required.join(PAIRED))?)
-        || pending(dir)?.is_some();
-    let old = banks
-        .iter()
-        .filter(|b| retired(b) && (private || previous_release(b)))
-        .max_by_key(|b| endpoint(b).map(height));
-    let Some(old) = old else {
-        return if pending(dir)?.is_some() {
+    let saved = pending(dir)?;
+    if saved.is_none() && banks.iter().any(|b| b == RELEASE_RECEIPT) {
+        return Ok(None);
+    }
+    let Some(old) = banks.iter().find(|b| previous_release(b)) else {
+        if replace_pair(&banks, saved.as_ref()) {
+            return pinned(dir, now, progress).map(Some);
+        }
+        return if saved.is_some() {
             Err(invalid())
         } else {
             Ok(None)
         };
     };
+    let private = exists(&required.join(USER_M3))?
+        || exists(&dir.join(INPUT))?
+        || !exists(&required)?
+        || !(paired || exists(&required.join(PAIRED))?)
+        || saved.is_some();
     let end = endpoint(old).ok_or_else(invalid)?;
-    if superseded(old) {
-        return pinned(dir, now, progress).map(Some);
-    }
     let pair = if private {
         require_import(dir, end)?;
         match history::restored_import(dir, now)? {
             Some(p) if endpoint(p.export_bytes().0) == Some(end) => p,
             // A user-selected release may also require a later history.
             // An explicit repair of that later boundary authenticates H.
-            Some(p) if previous_release(old) && p.header().height > HEIGHT => {
+            Some(p) if p.header().height > HEIGHT => {
                 history::embedded(now)?
             }
             _ => {

@@ -504,6 +504,16 @@ mod startup_tests {
         assert!(start(net, root.path()).is_err());
         assert!(starting_point(net, root.path()).is_err());
         assert_eq!(fs::read(&file)?, serde_json::to_vec(&envelope)?);
+        let foreign = tempfile::tempdir()?;
+        let copied = foreign.path().join(bootstrap::owned::OWNED);
+        fs::copy(&file, &copied)?;
+        assert!(choose_start(net, foreign.path(), StartSource::Wallet(None), true).is_err());
+        let mut changed = envelope.clone();
+        changed["record"] = serde_json::Value::String(format!("{} ", std::str::from_utf8(record)?));
+        fs::write(&file, serde_json::to_vec(&changed)?)?;
+        assert!(choose_start(net, root.path(), StartSource::Wallet(Some(digest)), true).is_err());
+        assert_eq!(fs::read(&file)?, serde_json::to_vec(&changed)?);
+        assert_eq!(fs::read(&copied)?, serde_json::to_vec(&envelope)?);
         Ok(())
     }
 

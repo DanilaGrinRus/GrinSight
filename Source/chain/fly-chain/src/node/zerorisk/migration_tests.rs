@@ -273,6 +273,63 @@ fn superseded_profile_keeps_both_banks_across_restarts() -> io::Result<()> {
 }
 
 #[test]
+fn foreign_receipts_are_never_a_basis_even_at_the_release_height() -> io::Result<()> {
+    assert!(!migration::superseded(RELEASE_RECEIPT));
+    assert!(!migration::superseded(RETIRED));
+    for (height, nested) in [(HEIGHT + 1, false), (HEIGHT, true), (HEIGHT, false)] {
+        let profile = tempfile::tempdir()?;
+        let root = profile.path();
+        let prior = retained_profile(root, nested, false)?;
+        // A recognizable envelope with a different, untrusted proof.
+        let mut foreign = RELEASE_RECEIPT.to_vec();
+        foreign[172..180].copy_from_slice(&height.to_be_bytes());
+        foreign[300] ^= 1;
+        assert!(migration::superseded(&foreign));
+        let spare = if nested { &b"broken"[..] } else { &foreign[..] };
+        fs::write(prior.join("point-a.gspoint"), &foreign)?;
+        fs::write(prior.join("point-b.gspoint"), spare)?;
+        for _ in 0..2 {
+            let point = GpuPoint::open(root, Net::Main, NOW);
+            assert_eq!(point.pair().unwrap().export_bytes().0, RELEASE_RECEIPT);
+            assert!(!point.public_basis(root));
+            assert_eq!(fs::read(prior.join("point-a.gspoint"))?, foreign);
+            assert_eq!(fs::read(prior.join("point-b.gspoint"))?, spare);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn clean_profile_and_healthy_spare_survive_restart_but_two_unreadable_banks_stop() -> io::Result<()> {
+    let profile = tempfile::tempdir()?;
+    let root = profile.path();
+    let open = || GpuPoint::open(root, Net::Main, NOW);
+    let store = root.join(STORE);
+    let check = || {
+        let point = open();
+        assert_eq!(point.pair().unwrap().export_bytes().0, RELEASE_RECEIPT);
+        assert!(point.public_basis(root));
+    };
+    check();
+    check();
+    let a = store.join("point-a.gspoint");
+    let b = store.join("point-b.gspoint");
+    let mut damaged = RELEASE_RECEIPT.to_vec();
+    damaged[300] ^= 1;
+    fs::write(&a, &damaged)?;
+    check();
+    fs::write(&a, b"broken-a")?;
+    check();
+    fs::write(&b, b"broken-b")?;
+    for _ in 0..2 {
+        assert!(matches!(open(), GpuPoint::Blocked(_)));
+        assert_eq!(fs::read(&a)?, b"broken-a");
+        assert_eq!(fs::read(&b)?, b"broken-b");
+    }
+    Ok(())
+}
+
+#[test]
 fn old_release_waits_for_an_authenticated_intersection() -> io::Result<()> {
     let m3 = OLD_M3;
     {
