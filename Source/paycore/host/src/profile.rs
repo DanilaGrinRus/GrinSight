@@ -631,6 +631,29 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires an isolated 0.5.5 Testnet copy and explicit test credentials"]
+    fn activate_testnet_copy_for_legacy_contact_v2_check() -> TestResult {
+        let dir = PathBuf::from(std::env::var_os("GS_TEST_PROFILE_V2").checked()?);
+        let password = Zeroizing::new(std::env::var("GS_TEST_PASSWORD_V2")
+            .map_err(|_| "missing test password")?);
+        if !dir.is_absolute() || dir.file_name() != Some(std::ffi::OsStr::new("data"))
+            || network(&dir).checked()? != Network::Test
+        {
+            return Err("expected an absolute path to a Testnet data copy".into());
+        }
+        let lease = Lease::acquire(&dir).checked()?;
+        let before = open(&dir, password.as_bytes(), 10).checked()?;
+        assert_eq!(before.network, Network::Test);
+        lease.activate_contact_v2(password.as_bytes(), 10, Network::Test, before.instance, [7; 32]).checked()?;
+        drop(lease);
+        let after = open_profile(&dir, password.as_bytes(), 10).checked()?;
+        assert!(same(&before, &after.secrets));
+        assert_eq!(after.generation, Some([7; 32]));
+        assert!(!legacy_header_accepted(&fs::read_to_string(dir.join(FILE)).checked()?)?);
+        Ok(())
+    }
+
+    #[test]
     fn contact_upgrade_requires_password_and_matching_session() -> TestResult {
         let dir = tempfile::tempdir().checked()?;
         let lease = Lease::acquire(dir.path()).checked()?;
