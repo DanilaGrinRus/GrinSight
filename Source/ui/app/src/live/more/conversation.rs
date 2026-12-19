@@ -41,11 +41,16 @@ pub(super) fn wire(app: &App) {
             app.set_chat_index(-1);
         }
     });
-    // 0.5.3: the address book in a window of its own; where none can be made, the list in the main window
+    // The classic desktop still uses the native book.
     let weak = app.as_weak();
     app.on_address_book(move || {
         let Some(app) = weak.upgrade() else { return };
-        if !address_book::open(&app) {
+        if app.global::<crate::ui::Theme>().get_flow() || app.global::<crate::ui::Device>().get_phone() {
+            let people = app.global::<crate::ui::People>();
+            if app.get_page() != 1 { app.set_page(1); }
+            people.set_tab(1);
+            people.set_open(true);
+        } else if !address_book::open(&app) {
             app.set_sheet_error(SharedString::new());
             app.set_sheet(14);
         }

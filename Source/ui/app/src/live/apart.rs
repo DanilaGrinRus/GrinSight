@@ -198,6 +198,14 @@ fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
     let Ok(window) = ChatWindow::new() else { return Opened::No };
     sync_theme(app, &window);
     connect_notices(app, &window);
+    let owner = app.as_weak();
+    let chat = window.as_weak();
+    window.global::<crate::ui::ContactRoutes>().on_prefer(move |key, mode| {
+        let (Some(app), Some(window)) = (owner.upgrade(), chat.upgrade()) else { return };
+        let routes = app.global::<crate::ui::ContactRoutes>();
+        routes.invoke_prefer(key, mode);
+        window.global::<crate::ui::ContactRoutes>().set_rows(routes.get_rows());
+    });
     window.set_welcome(welcome);
     show_contact(app, &window, &c);
     window.set_people(model(people()));

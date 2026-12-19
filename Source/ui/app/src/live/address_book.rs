@@ -466,6 +466,16 @@ fn sync_look(app: &App, book: &AddressBookWindow) {
 #[derive(Clone, Copy, PartialEq)]
 enum Child { Sheet, Board, Chat }
 
+pub(crate) fn open_goblin(app: &App) {
+    if open(app) {
+        if let Some(book) = visible_book() {
+            book.set_section(1);
+        }
+    } else {
+        app.set_sheet(6);
+    }
+}
+
 fn visible_book() -> Option<AddressBookWindow> {
     OPEN.with_borrow(|o| o.as_ref().filter(|w| w.window().is_visible()).map(ComponentHandle::clone_strong))
 }

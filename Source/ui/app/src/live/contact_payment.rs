@@ -166,6 +166,7 @@ impl Progress {
         };
         let can_cancel = row.state == "prepared" && !matches!(self, Self::Expired);
         ContactPayment {
+            peer_key: row.to.as_deref().unwrap_or_default().into(),
             op: row.op.as_str().into(),
             who: who.into(),
             status: status.into(),

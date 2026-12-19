@@ -2,6 +2,7 @@ import { Btn, Segmented, Segment, Muted, Heading } from "parts.slint";
 import { Theme } from "theme.slint";
 
 export struct ContactEndpoint {
+    mode: int, available: bool, i2p: bool, route: string, reason: string,
     key: string, glaux: bool, nostr: bool, peer: int, address: string, unread: int,
 }
 
@@ -10,6 +11,15 @@ export struct LinkChoice {
 }
 
 export global ContactRoutes {
+    callback prefer(string, int);
+    callback goblin();
+    in-out property <int> book-action;
+    public pure function preferred(i: int) -> int {
+        if self.peer(i) < 0 { return i; }
+        let g = self.rows[i].glaux ? i : self.peer(i);
+        let n = self.rows[i].glaux ? self.peer(i) : i;
+        return self.rows[i].mode == 1 || (self.rows[i].mode == 0 && self.rows[g].available) ? g : n;
+    }
     in property <[ContactEndpoint]> rows;
     // The visible prefix contains one row per person. A hidden endpoint still
     // has its own stable key, conversation, check mark and payment history.
@@ -38,54 +48,60 @@ export global ContactRoutes {
 export component ChatChannels inherits VerticalLayout {
     in property <int> current;
     in property <bool> busy;
+    in property <bool> always-open;
     callback choose(int);
     callback edit();
-    private property <bool> instructions;
-    changed current => { root.instructions = false; }
+    private property <bool> expanded;
     private property <int> other: ContactRoutes.peer(root.current);
     private property <bool> glaux: ContactRoutes.chat(root.current) && ContactRoutes.rows[root.current].glaux;
-    private property <int> nostr-index: root.glaux ? root.other : root.current;
-    private property <int> glaux-index: root.glaux ? root.current : root.other;
-    padding-left: 10px;
-    padding-right: 10px;
-    spacing: 4px;
-    HorizontalLayout {
-        spacing: 6px;
-        Muted { text: @tr("Chat via"); vertical-alignment: center; }
-        if root.other < 0: Heading {
-            text: root.glaux ? "GlauxMail" : "Nostr";
-            vertical-alignment: center;
-            font-size: 14px;
-        }
-        if root.other < 0: Btn {
-            size: S; kind: tonal; text: @tr("Link contacts"); elide-label: true;
-            enabled: !root.busy;
-            clicked => { root.instructions = !root.instructions; }
-        }
-        if root.other >= 0: Segmented {
-            Segment {
-                row: 0; col: 0; text: "Nostr" + ContactRoutes.badge(root.nostr-index);
-                selected: !root.glaux; enabled: !root.busy;
-                clicked => { if root.glaux { root.choose(root.nostr-index); } }
-            }
-            Segment {
-                row: 0; col: 1; text: "GlauxMail" + ContactRoutes.badge(root.glaux-index);
-                selected: root.glaux; enabled: !root.busy;
-                clicked => { if !root.glaux { root.choose(root.glaux-index); } }
-            }
+    private property <int> n: root.glaux ? root.other : root.current;
+    private property <int> g: root.glaux ? root.current : root.other;
+    private property <int> mode: root.other < 0 ? 0 : ContactRoutes.rows[root.current].mode;
+    function select(mode: int) {
+        if !root.busy && root.other >= 0 {
+            ContactRoutes.prefer(ContactRoutes.rows[root.current].key, mode);
+            root.expanded = false;
+            let target = mode == 1 || (mode == 0 && ContactRoutes.rows[root.g].available) ? root.g : root.n;
+            if target != root.current { root.choose(target); }
         }
     }
-    if root.other < 0 && root.instructions: VerticalLayout {
+    changed current => { root.expanded = false; }
+    padding-left: 8px; padding-right: 8px; spacing: 4px;
+    Btn {
+        size: S; kind: tonal; elide-label: true;
+        text: @tr("Chat via") + " · " + (root.glaux ? "GlauxMail" : "Nostr")
+            + (root.other >= 0 && root.mode == 0 ? " · " + @tr("Auto") : "") + (root.always-open ? "" : "  ⌄");
+        enabled: !root.busy && !root.always-open;
+        clicked => { root.expanded = !root.expanded; }
+    }
+    if root.expanded || root.always-open: VerticalLayout {
         spacing: 4px;
-        Muted {
-            text: @tr("Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”.");
-            wrap: word-wrap;
+        if root.other >= 0: Btn {
+            size: S; kind: root.mode == 0 ? tonal : outline; text: @tr("Auto");
+            enabled: !root.busy; clicked => { root.select(0); }
         }
-        if !root.glaux: Btn {
-            size: S; text: @tr("Change the contact's details");
-            enabled: !root.busy;
-            clicked => { root.edit(); }
+        for i in [root.g, root.n]: VerticalLayout {
+            private property <bool> valid: ContactRoutes.chat(i);
+            private property <bool> g: self.valid && ContactRoutes.rows[i].glaux;
+            private property <string> route: self.valid ? ContactRoutes.rows[i].route : "";
+            if self.valid: Btn {
+                size: S; kind: (parent.g ? root.mode == 1 : root.mode == 2) ? tonal : outline;
+                text: (parent.g ? @tr("GlauxMail only") : @tr("Nostr only")) + ContactRoutes.badge(i);
+                enabled: !root.busy && root.other >= 0;
+                clicked => { root.select(parent.g ? 1 : 2); }
+            }
+            if self.valid: Muted {
+                text: (!ContactRoutes.rows[i].available ? @tr("Unavailable")
+                    : parent.g ? @tr("Ready") : ContactRoutes.rows[i].reason)
+                    + (!ContactRoutes.rows[i].available ? " · " + ContactRoutes.rows[i].reason
+                    : ContactRoutes.rows[i].i2p ? " · I2P"
+                    : parent.route == "tor" ? " · " + @tr("via Tor")
+                    : parent.route == "socks5" ? " · SOCKS5" : " · " + @tr("IP may be visible"));
+                wrap: word-wrap;
+            }
         }
+        if root.other < 0: Muted { text: @tr("Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."); wrap: word-wrap; }
+        if root.other < 0 && !root.glaux: Btn { size: S; text: @tr("Link contacts"); enabled: !root.busy; clicked => { root.edit(); } }
     }
 }
 

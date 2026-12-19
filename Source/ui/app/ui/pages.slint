@@ -166,6 +166,9 @@ export global ChatRead {
 }
 
 export component ChatBox inherits VerticalLayout {
+    in property <int> channel-index: -1;
+    callback channel(int);
+    callback edit-route();
     in property <string> name;
     in property <string> draft-key: root.name;
     in property <[ChatLine]> lines;
@@ -407,12 +410,12 @@ export component ChatBox inherits VerticalLayout {
                             if !Device.phone: HorizontalLayout {
                                 spacing: 8px;
                                 alignment: end;
-                                Text { text: l.when; color: Theme.muted; font-size: 12px; }
+                                Text { text: l.when + (l.mine && ContactRoutes.chat(root.channel-index) ? ContactRoutes.rows[root.channel-index].glaux ? " · GlauxMail" : " · Nostr" : ""); color: Theme.muted; font-size: 12px; }
                                 if l.state != "": Text { text: l.state; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; }
                             }
                             if Device.phone: VerticalLayout {
                                 spacing: 2px;
-                                Text { text: l.when; color: Theme.muted; font-size: 12px; horizontal-alignment: l.mine ? right : left; }
+                                Text { text: l.when + (l.mine && ContactRoutes.chat(root.channel-index) ? ContactRoutes.rows[root.channel-index].glaux ? " · GlauxMail" : " · Nostr" : ""); color: Theme.muted; font-size: 12px; horizontal-alignment: l.mine ? right : left; }
                                 if l.state != "": Text {
                                     text: l.state;
                                     color: l.warn ? Theme.warn : Theme.muted;
@@ -433,6 +436,12 @@ export component ChatBox inherits VerticalLayout {
         contact-name: root.name;
         compare => { root.peer-check-compare(); }
         dismiss => { root.peer-check-dismiss(); }
+    }
+    if ContactRoutes.chat(root.channel-index): ChatChannels {
+        current: root.channel-index;
+        busy: root.busy || root.has-draft;
+        choose(i) => { root.channel(i); }
+        edit => { root.edit-route(); }
     }
     if root.can-write: HorizontalLayout {
         spacing: 8px;
@@ -731,12 +740,6 @@ export component ChatPage inherits Rectangle {
                 }
             }
         }
-        if ContactRoutes.chat(root.channel-index): ChatChannels {
-            edit => { root.edit(); }
-            current: root.channel-index;
-            busy: root.busy;
-            choose(i) => { root.channel(i); }
-        }
         if !root.apart && root.compact: WalletReleaseLine { version: root.app-version; padding-right: 8px; }
         if root.compact: HorizontalLayout {
             padding-left: 8px;
@@ -779,6 +782,9 @@ export component ChatPage inherits Rectangle {
             spacing: 12px;
             padding: root.small ? 10px : 16px;
             conversation := ChatBox {
+                channel-index: root.channel-index;
+                channel(i) => { root.channel(i); }
+                edit-route => { root.edit(); }
                 vertical-stretch: 1;
                 horizontal-stretch: 1;
                 min-width: 0px;

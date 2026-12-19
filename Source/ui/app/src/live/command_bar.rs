@@ -90,7 +90,7 @@ pub(super) fn pick_place(app: &App, id: &str) {
             commands.set_invoice_amount(SharedString::new());
             app.set_sheet(4);
         }
-        "contacts" => app.set_sheet(14),
+        "contacts" => app.invoke_address_book(),
         "my-contact" => app.set_sheet(23),
         "message-key" => app.set_sheet(26),
         "glaux" => app.global::<crate::ui::Glaux>().invoke_open(),

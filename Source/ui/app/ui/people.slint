@@ -1,0 +1,335 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Device, Glaux, Find, Settings } from "theme.slint";
+import { Btn, IconBtn, Icon, Icons, Heading, Muted, Card, Segment, Segmented } from "parts.slint";
+import { Field, WalletCheckBox } from "flows.slint";
+import { Contact } from "app-types.slint";
+import { ChatBox, ChatLine } from "pages.slint";
+import { ContactRoutes, ChatChannels } from "contact-routes.slint";
+import { Groups } from "groups.slint";
+import { Marketplace } from "marketplace.slint";
+import { ChatRequests, ChatRequestRow } from "request-state.slint";
+import { ConnectionCheck } from "connection-state.slint";
+import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
+
+export global People {
+    in-out property <bool> open;
+    in-out property <int> tab;
+    in-out property <bool> creating;
+    in-out property <bool> reading;
+    changed open => {
+        if !root.open { root.reading = false; root.creating = false; }
+    }
+}
+
+component PersonRow inherits Rectangle {
+    in property <string> label;
+    in property <string> detail;
+    in property <string> suffix;
+    in property <string> initial;
+    in property <string> sign;
+    in property <bool> chosen;
+    in property <bool> show: true;
+    callback pick();
+    visible: root.show;
+    height: !root.show ? 0px : root.detail == "" ? 44px : 62px;
+    background: root.chosen ? Theme.card : hit.has-hover ? Theme.soft : transparent;
+    border-width: root.chosen ? 1px : 0px;
+    border-radius: 12px; border-color: Theme.accent;
+    accessible-role: button; accessible-label: root.label + (root.detail == "" ? "" : " · " + root.detail);
+    accessible-action-default => { if root.show { root.pick(); } }
+    HorizontalLayout {
+        padding-left: 10px; padding-right: 10px; spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            if root.sign != "": Icon { sign: root.sign; tint: Theme.accent; size: 19px; }
+            if root.initial != "": Rectangle {
+                width: 36px; height: 36px; border-radius: 18px; background: Theme.soft;
+                Text { text: root.initial; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+        VerticalLayout {
+            alignment: center; spacing: 4px; horizontal-stretch: 1; min-width: 0px;
+            Text { text: root.label; color: Theme.text; overflow: elide; font-size: 15px; font-weight: 600; }
+            if root.detail != "": Text { text: root.detail; color: Theme.muted; overflow: elide; font-size: 12px; }
+        }
+        if root.suffix != "": Text {
+            vertical-alignment: center; text: root.suffix; color: root.chosen ? Theme.accent : Theme.muted; font-size: 12px;
+        }
+    }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.pick(); } }
+}
+
+export component PeoplePage inherits Rectangle {
+    in property <[Contact]> contacts;
+    in property <int> current;
+    in property <string> chat-key;
+    in property <string> chat-name;
+    in property <string> chat-note;
+    in property <[ChatLine]> lines;
+    in property <bool> busy;
+    in property <bool> sent;
+    in property <string> error;
+    in property <bool> can-write;
+    in property <[ContactPayment]> payments;
+    callback payment-action(string, int);
+    callback open(int);
+    callback chat(int);
+    callback chat-send(string);
+    callback pay(int);
+    callback menu(int);
+    callback apart(int);
+    callback edit(int);
+    callback compare(int);
+    callback remove(int);
+    private property <string> first;
+    private property <string> group-name;
+    background: Theme.bg;
+    clip: true;
+    private property <bool> compact: Device.phone || root.width < 760px;
+    private property <int> tab: People.tab;
+    private property <string> query;
+    private property <int> filter;
+    private property <int> selected: -1;
+    private property <string> selected-key;
+    private property <bool> valid: root.selected >= 0 && root.selected < root.contacts.length
+        && root.selected < ContactRoutes.rows.length && root.selected-key == ContactRoutes.rows[root.selected].key;
+    private property <bool> detail;
+    private property <string> token;
+    private property <bool> creating: Groups.open && Groups.view == 1 && People.creating;
+    private property <bool> talking: root.tab == 0 && !root.creating && (root.detail || !root.compact)
+        && root.current >= 0 && root.current < ContactRoutes.rows.length && root.chat-key == ContactRoutes.rows[root.current].key;
+    changed talking => { People.reading = root.talking; }
+    init => { People.reading = root.talking; }
+    changed tab => { if root.tab != 0 { root.back(); } root.query = ""; root.filter = 0; }
+    function back() {
+        root.detail = false; root.selected = -1; root.token = "";
+        if root.creating && !Groups.busy { Groups.back(); Groups.open = false; People.creating = false; }
+    }
+    function write(i: int) {
+        People.tab = 0;
+        root.chat(i);
+        root.detail = true;
+    }
+    function book(action: int) {
+        ContactRoutes.book-action = action;
+        root.open(114);
+    }
+    function board() {
+        Marketplace.open-service(1); Marketplace.people = true; Marketplace.choose-scope(false);
+    }
+    function act(action: string, token: string) {
+        ChatRequests.show(false); ChatRequests.act(action, token);
+    }
+    HorizontalLayout {
+        if !root.compact || (!root.detail && !root.creating): VerticalLayout {
+            width: root.compact ? root.width : min(430px, root.width * 0.4);
+            padding: 12px; spacing: 8px;
+            HorizontalLayout {
+                Heading { text: @tr("People"); vertical-alignment: center; horizontal-stretch: 1; }
+                Btn { size: S; text: @tr("Back"); enabled: !Groups.busy; clicked => { root.back(); People.open = false; } }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                for title[i] in [@tr("Conversations"), @tr("All contacts"), @tr("Requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "")]: Btn {
+                    text: title; size: S; kind: root.tab == i ? primary : outline; elide-label: true; inset: 4px;
+                    enabled: !root.creating;
+                    clicked => { People.tab = i; }
+                }
+            }
+            if Glaux.available: PersonRow {
+                label: "GlauxMail"; sign: Icons.send;
+                suffix: !Glaux.enabled ? @tr("Off") : ConnectionCheck.glaux-paused ? @tr("Paused")
+                    : Glaux.route == "i2p" ? "I2P · " + Glaux.i2p-status : Glaux.route-label;
+                pick => { Glaux.open(); }
+            }
+            if root.tab != 2: Field { hint: @tr("Find by name"); text <=> root.query; }
+            if root.tab == 1: VerticalLayout {
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 4px;
+                    for title[i] in [@tr("All"), @tr("Verified"), @tr("Groups")]: Btn {
+                        size: S; elide-label: true; text: title; kind: root.filter == i ? tonal : outline;
+                        clicked => { root.filter = i; }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Btn { size: S; elide-label: true; text: @tr("From board"); clicked => { root.board(); } }
+                    Btn { size: S; elide-label: true; text: @tr("By name"); clicked => { ContactRoutes.goblin(); } }
+                    Btn { size: S; elide-label: true; text: @tr("Hidden"); clicked => { Marketplace.board-action("hidden","",false); } }
+                }
+            }
+            ScrollView {
+                vertical-stretch: 1; min-height: 0px;
+                horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
+                content-height: max(self.visible-height, list.preferred-height);
+                list := VerticalLayout {
+                    width: parent.visible-width; height: self.preferred-height; alignment: start;
+                    if root.tab != 2: VerticalLayout {
+                        for g[i] in Groups.list: PersonRow {
+                            show: root.filter != 1 && (root.query == "" || Find.matches(g.name, root.query));
+                            label: g.name; detail: g.members; suffix: g.unread > 0 ? "" + g.unread : g.when;
+                            sign: Icons.relay;
+                            pick => { if !root.creating { People.creating = false; Groups.open = true; Groups.open-group(i); } }
+                        }
+                        for c[i] in root.contacts: PersonRow {
+                            show: i < ContactRoutes.size(root.contacts.length) && root.filter != 2 && (root.filter != 1 || c.checked)
+                                && (root.tab == 1 || ContactRoutes.chat(i)) && (root.query == "" || Find.matches(c.name, root.query));
+                            label: c.name + (c.checked ? " ✓" : ""); initial: c.initial;
+                            detail: c.last; suffix: c.unread > 0 ? "" + c.unread : "";
+                            chosen: root.tab == 1 ? root.valid && root.selected == i : root.talking && (root.current == i || root.current == ContactRoutes.peer(i));
+                            pick => {
+                                if !root.creating && i < ContactRoutes.rows.length {
+                                    if root.tab == 0 { root.write(ContactRoutes.preferred(i)); }
+                                    else { root.selected = i; root.selected-key = ContactRoutes.rows[i].key; root.detail = true; }
+                                }
+                            }
+                        }
+                    }
+                    if root.tab == 2: VerticalLayout {
+                        Heading { text: @tr("Incoming"); }
+                        for r in ChatRequests.incoming: PersonRow {
+                            label: r.name; detail: r.message; chosen: r.token == root.token;
+                            pick => { root.token = r.token; root.detail = true; }
+                        }
+                        Heading { text: @tr("Outgoing"); }
+                        for r in ChatRequests.outgoing: PersonRow {
+                            label: r.name; detail: r.status;
+                            pick => { ChatRequests.show(false); }
+                        }
+                    }
+                }
+            }
+            if root.tab == 2: Btn { text: @tr("Who can contact me first"); clicked => { ChatRequests.show(false); } }
+            if root.tab != 2: HorizontalLayout {
+                spacing: 6px;
+                Btn { text: @tr("New group"); elide-label: true; enabled: !root.creating;
+                    clicked => { root.group-name = ""; root.first = ""; People.creating = true; Groups.open = true; Groups.start-new(); } }
+                Btn { text: @tr("Add contact"); elide-label: true; kind: primary; clicked => { root.open(6); } }
+            }
+            if root.compact && root.tab == 1: Btn { text: @tr("Address book"); clicked => { root.selected = -1; root.detail = true; } }
+        }
+        if !root.compact: Rectangle { width: 1px; background: Theme.line; }
+        if !root.compact || root.detail || root.creating: VerticalLayout {
+            horizontal-stretch: 1; min-width: 0px; spacing: 8px; padding: 12px;
+            if root.compact && !root.creating: Btn { size: S; text: @tr("Back"); clicked => { root.back(); } }
+            if !root.creating && root.tab == 0 && !root.talking: Muted { text: @tr("Choose a contact"); }
+            if root.talking: VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: root.chat-name; color: Theme.text; font-weight: 600; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+                    Btn { text: @tr("Send GRIN"); kind: tonal; size: S; clicked => { root.pay(root.current); } }
+                    if !root.compact: Btn { size: S; text: "↗"; clicked => { root.apart(root.current); } }
+                    Btn { size: S; text: "…"; clicked => { root.menu(root.current); } }
+                }
+                if root.chat-note != "": Muted { text: root.chat-note; overflow: elide; }
+                for payment in root.payments: VerticalLayout {
+                    if payment.peer-key == root.chat-key: ScrollView {
+                        height: min(240px, root.height * 0.32); horizontal-scrollbar-policy: always-off;
+                        content-width: self.visible-width; content-height: card.preferred-height;
+                        card := ContactPaymentCard {
+                            width: parent.visible-width; height: self.preferred-height;
+                            payment: payment; action(key, a) => { root.payment-action(key, a); }
+                        }
+                    }
+                }
+                ChatBox {
+                    name: root.chat-name; lines: root.lines; busy: root.busy; sent: root.sent; error: root.error;
+                    can-write: root.can-write; draft-key: root.chat-key; flat: true; vertical-stretch: 1;
+                    channel-index: root.current;
+                    channel(i) => { root.write(i); }
+                    edit-route => { root.edit(root.current); }
+                    send(t) => { root.chat-send(t); }
+                }
+            }
+            if !root.talking: ScrollView {
+                vertical-stretch: 1; min-height: 0px;
+                horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
+                content-height: max(self.visible-height, panel.preferred-height);
+                panel := VerticalLayout {
+                    width: parent.visible-width; height: self.preferred-height; alignment: start;
+                    if root.creating: VerticalLayout {
+                        spacing: 10px;
+                        Heading { text: @tr("New group"); }
+                        Field { label: @tr("Name of the group (optional)"); enabled: !Groups.busy; text <=> root.group-name; }
+                        Muted { text: @tr("Tick your recipients. Each contact decides separately who receives their messages."); wrap: word-wrap; }
+                        for p[i] in Groups.picks: WalletCheckBox {
+                            text: p.name; checked: p.picked; enabled: !Groups.busy; toggled => { Groups.pick(i); }
+                        }
+                        Field { label: @tr("First message"); enabled: !Groups.busy; text <=> root.first; }
+                        if Groups.error != "": Text { text: Groups.error; wrap: word-wrap; color: Theme.warn; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Btn { text: @tr("Cancel"); enabled: !Groups.busy; clicked => { root.back(); } }
+                            Btn { text: @tr("Send"); kind: primary; enabled: !Groups.busy && Groups.picked >= 2 && root.first != "";
+                                clicked => { Groups.create(root.group-name, root.first); } }
+                        }
+                    }
+                    if !root.creating && root.tab == 1 && !root.valid: VerticalLayout {
+                        spacing: 4px;
+                        Heading { text: @tr("Address book"); }
+                        PersonRow { sign: Icons.plus; label: @tr("Add contact"); pick => { root.open(6); } }
+                        PersonRow { sign: Icons.plus; label: @tr("Add a list"); pick => { root.book(3); } }
+                        PersonRow { label: "Goblin · " + @tr("Find by name"); pick => { ContactRoutes.goblin(); } }
+                        PersonRow { label: @tr("From board"); pick => { root.board(); } }
+                        PersonRow { label: @tr("Publish my contact"); pick => { Marketplace.publish-contact(); } }
+                        Heading { text: @tr("Save and restore"); }
+                        PersonRow { label: @tr("Export book"); pick => { root.book(1); } }
+                        PersonRow { label: @tr("Import book"); pick => { root.book(2); } }
+                        if Marketplace.backup-available: PersonRow { label: @tr("Look for a copy on Nostr"); pick => { root.book(0); Marketplace.backup("look", false); } }
+                        PersonRow { label: @tr("Transfer file") + " · .gst"; pick => { root.open(28); } }
+                        Heading { text: @tr("Settings"); }
+                        PersonRow { label: @tr("Ask the board again"); pick => { root.book(0); Marketplace.refresh-names(); } }
+                        PersonRow { label: @tr("Ask relays again"); pick => { Marketplace.ask-relays(); } }
+                        PersonRow { label: @tr("My card and keys"); pick => { root.open(23); } }
+                        PersonRow { label: @tr("Blocked"); pick => { ChatRequests.show(false); } }
+                        PersonRow { sign: Icons.trash; label: @tr("Delete every contact and conversation"); pick => { root.book(4); } }
+                    }
+                    if !root.creating && root.tab == 1 && root.valid: VerticalLayout {
+                        spacing: 12px;
+                        if !root.compact: Btn { text: @tr("Address book"); size: S; clicked => { root.back(); } }
+                        Heading { text: root.contacts[root.selected].name; wrap: word-wrap; }
+                        Muted { text: root.contacts[root.selected].checked ? @tr("Verified") : @tr("Not checked"); }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Btn { text: @tr("Message"); enabled: ContactRoutes.chat(root.selected); kind: primary;
+                                clicked => { root.write(ContactRoutes.preferred(root.selected)); } }
+                            Btn { text: @tr("Send GRIN"); clicked => { root.pay(root.selected); } }
+                        }
+                        if ContactRoutes.chat(root.selected): ChatChannels {
+                            current: ContactRoutes.preferred(root.selected); always-open: true;
+                            busy: root.busy; edit => { root.edit(root.selected); }
+                        }
+                        if ContactRoutes.address(root.selected) != "": VerticalLayout {
+                            spacing: 6px;
+                            Muted { text: @tr("Wallet address"); }
+                            address := TextInput { text: ContactRoutes.address(root.selected); read-only: true; wrap: char-wrap; color: Theme.text; }
+                            Btn { size: S; text: @tr("Copy address"); clicked => { address.select-all(); address.copy(); } }
+                        }
+                        Btn { text: @tr("Compare"); clicked => { root.compare(root.selected); } }
+                        Btn { text: @tr("Edit"); clicked => { root.edit(root.selected); } }
+                        Btn { text: @tr("Delete"); kind: danger; clicked => { root.book(0); } }
+                    }
+                    if !root.creating && root.tab == 2: VerticalLayout {
+                        spacing: 8px;
+                        Heading { text: @tr("Requests"); }
+                        for r in ChatRequests.incoming: VerticalLayout {
+                            if r.token == root.token: VerticalLayout {
+                                spacing: 10px;
+                                Heading { text: r.name; wrap: char-wrap; }
+                                Muted { text: r.npub; wrap: char-wrap; }
+                                if r.address != "": Muted { text: r.address; wrap: char-wrap; }
+                                Text { text: r.message; color: Theme.text; wrap: word-wrap; }
+                                Btn { text: @tr("Accept"); kind: primary; enabled: ChatRequests.ready && !ChatRequests.busy; clicked => { root.act("accept", r.token); } }
+                                Btn { text: @tr("Decline"); enabled: ChatRequests.ready && !ChatRequests.busy; clicked => { root.act("decline", r.token); } }
+                                Btn { text: @tr("Block sender"); enabled: ChatRequests.ready && !ChatRequests.busy; clicked => { root.act("block", r.token); } }
+                            }
+                        }
+                        Btn { text: @tr("Blocked"); clicked => { ChatRequests.show(false); } }
+                    }
+                }
+            }
+        }
+    }
+}

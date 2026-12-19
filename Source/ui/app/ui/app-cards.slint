@@ -1,6 +1,6 @@
 // The cards of the main window: balance, waiting, requisites, contacts, conversation, GlauxMail, link, operations, incoming.
 // Moved out of app.slint unchanged (0.5.3).
-import { ContactRoutes, ChatChannels } from "contact-routes.slint";
+import { ContactRoutes } from "contact-routes.slint";
 
 import { BalanceEye } from "privacy.slint";
 import { ChatRequests } from "request-state.slint";
@@ -967,12 +967,6 @@ export component ConversationCard inherits Card {
                 clicked => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); }
             }
         }
-        if root.selected && ContactRoutes.chat(root.picked): ChatChannels {
-            edit => { root.edit(root.picked); }
-            current: root.picked;
-            busy: root.chat-busy;
-            choose(i) => { root.select-contact(i); }
-        }
         if root.selected: ContactConfirmOffer {
             phrase: root.current.phrase;
             checked: root.current.checked;
@@ -994,6 +988,9 @@ export component ConversationCard inherits Card {
             padding: 14px;
             padding-top: 8px;
             ChatBox {
+                channel-index: root.selected ? root.picked : -1;
+                channel(i) => { root.select-contact(i); }
+                edit-route => { root.edit(root.picked); }
                 clip-top: root.clip-top;
                 clip-bottom: root.clip-bottom;
                 vertical-stretch: 1;
@@ -1306,6 +1303,12 @@ export component GlauxSheet inherits Sheet {
 }
 
 export component ContactsSheet inherits Sheet {
+    init => {
+        root.adding = ContactRoutes.book-action == 3;
+        root.asking-all = ContactRoutes.book-action == 4;
+        root.book-mode = ContactRoutes.book-action <= 2 ? ContactRoutes.book-action : 0;
+        ContactRoutes.book-action = 0;
+    }
     in property <[Contact]> contacts;
     in property <[bool]> needs-signed-invite;
     in property <string> note;

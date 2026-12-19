@@ -45,6 +45,12 @@ pub(super) fn address_for<'a>(f: &'a Flow, c: &'a ContactRec) -> Option<&'a str>
 
 pub(super) fn clear(app: &App) {
     let routes = app.global::<ContactRoutes>();
+    let people = app.global::<crate::ui::People>();
+    people.set_open(false);
+    people.set_tab(0);
+    people.set_reading(false);
+    people.set_creating(false);
+    routes.set_book_action(0);
     routes.set_rows(Default::default());
     routes.set_choices(Default::default());
     routes.set_editing_name(Default::default());
@@ -60,6 +66,15 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
         .map(|(i, c)| (&c.key, i))
         .collect();
     let routes = app.global::<ContactRoutes>();
+    // A choice lives only in this unlocked profile and only for the
+    // reciprocal pair that the owner actually selected. Indices can change.
+    let old = routes.get_rows();
+    let mut choices = HashMap::new();
+    for row in old.iter().filter(|r| r.mode != 0 && r.peer >= 0) {
+        if let Some(peer) = old.row_data(row.peer as usize) {
+            choices.insert(row.key.to_string(), (peer.key, row.mode));
+        }
+    }
     let mut endpoints = Vec::with_capacity(rows.len());
     let count = rows.len() - f.links.len() / 2;
     for (i, c) in f.contacts.iter().enumerate() {
@@ -86,6 +101,20 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             key: c.key.clone().into(),
             glaux: c.glaux,
             nostr: !c.glaux && !c.npub.is_empty(),
+            available: glaux::can_chat(app, c),
+            route: if c.glaux { app.global::<crate::ui::Glaux>().get_route() }
+                else { app.global::<crate::ui::Lamps>().get_nostr_route() },
+            reason: if c.glaux {
+                if c.needs_signed_invite { glaux::renew_note().into() }
+                else if !app.global::<crate::ui::Glaux>().get_enabled() { tr("Off", "Выключено").into() }
+                else if !glaux::can_chat(app, c) { app.global::<crate::ui::Glaux>().get_i2p_status() }
+                else { Default::default() }
+            } else { app.global::<crate::ui::Lamps>().get_nostr() },
+            i2p: c.glaux && (c.glaux_route == glaux::Route::I2p
+                || app.global::<crate::ui::Glaux>().get_route() == "i2p"),
+            mode: choices.get(&c.key)
+                .filter(|(peer, _)| other.is_some_and(|j| peer.as_str() == f.contacts[j].key))
+                .map_or(0, |(_, mode)| *mode),
             peer: other.and_then(|j| i32::try_from(j).ok()).unwrap_or(-1),
             address: addr.unwrap_or_default().into(),
             unread,
@@ -156,6 +185,26 @@ fn request(f: &Flow, npub: &str, stored: &str, choice: &LinkChoice, link: bool) 
 }
 
 pub(super) fn wire(app: &App) {
+    let weak = app.as_weak();
+    app.global::<ContactRoutes>().on_goblin(move || {
+        if let Some(app) = weak.upgrade() {
+            address_book::open_goblin(&app);
+        }
+    });
+    let weak = app.as_weak();
+    app.global::<ContactRoutes>().on_prefer(move |key, mode| {
+        let Some(app) = weak.upgrade() else { return };
+        let routes = app.global::<ContactRoutes>();
+        let mut rows: Vec<_> = routes.get_rows().iter().collect();
+        let Some(i) = rows.iter().position(|r| r.key == key) else { return };
+        let Ok(j) = usize::try_from(rows[i].peer) else { return };
+        if !(0..=2).contains(&mode) || !rows.get(j).is_some_and(|p| p.peer == i as i32 && p.glaux != rows[i].glaux) {
+            return;
+        }
+        rows[i].mode = mode;
+        rows[j].mode = mode;
+        routes.set_rows(model(rows));
+    });
     let weak = app.as_weak();
     app.global::<ContactRoutes>()
         .on_change(move |choice, link| {
@@ -302,6 +351,13 @@ mod tests {
         let g = endpoints.row_data(1).ok_or("GlauxMail")?;
         assert_eq!((g.peer, g.unread), (0, 3));
         assert_eq!(g.address, crate::SAMPLE_ADDRESS);
+        wire(&app);
+        routes.invoke_prefer(g.key.clone(), 2);
+        show(&app, &f, &mut rows);
+        assert_eq!(routes.get_rows().row_data(0).ok_or("Nostr")?.mode, 2);
+        assert_eq!(routes.get_rows().row_data(1).ok_or("GlauxMail")?.mode, 2);
+        routes.invoke_prefer(g.key.clone(), 1);
+        assert_eq!(routes.get_rows().row_data(0).ok_or("Nostr")?.mode, 1);
         app.set_sheet(1);
         app.set_send_to(0);
         app.set_send_amount("1".into());
@@ -318,6 +374,9 @@ mod tests {
         apply(&app, view);
         assert_eq!(app.get_send_to(), -1);
         assert!(app.get_send_amount().is_empty());
+        assert_eq!(routes.get_rows().row_data(0).ok_or("unlinked")?.mode, 0);
+        clear(&app);
+        assert_eq!(routes.get_rows().row_count(), 0);
         Ok(())
     }
 }
