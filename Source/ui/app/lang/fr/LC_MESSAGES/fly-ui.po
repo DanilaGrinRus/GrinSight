@@ -10510,3 +10510,103 @@ msgstr "Créer un code d’invitation à usage unique"
 
 msgid "Send this code separately"
 msgstr "Envoyez ce code séparément"
+
+#. runtime
+msgid "Check the password, identity and signed data."
+msgstr "Vérifiez le mot de passe, l’identité et les données signées."
+
+msgid "Copy ID for verification"
+msgstr "Copier l’identifiant pour vérification"
+
+msgid "Six words"
+msgstr "Six mots"
+
+msgid "Move identity"
+msgstr "Transférer l’identité"
+
+msgid "Compare six words"
+msgstr "Comparer six mots"
+
+msgid "Contact ID from the signed card"
+msgstr "Identifiant de la carte signée"
+
+msgid "Compare in person or by a trusted call. Do not send the words in this chat."
+msgstr "Comparez en personne ou lors d’un appel de confiance. N’envoyez pas les mots dans ce chat."
+
+msgid "Different"
+msgstr "Différents"
+
+msgid "All match"
+msgstr "Tous identiques"
+
+msgid "Verified by six words"
+msgstr "Vérifié par six mots"
+
+msgid "Possible address substitution. Do not pay. Ask for a fresh card another way."
+msgstr "Substitution d’adresse possible. Ne payez pas. Demandez une nouvelle carte par un autre canal."
+
+msgid "Show six words"
+msgstr "Afficher les six mots"
+
+msgid "My ID"
+msgstr "Mon identifiant"
+
+msgid "Old wallet"
+msgstr "Ancien portefeuille"
+
+msgid "Start in the new wallet. Take its ID to the old wallet."
+msgstr "Commencez dans le nouveau portefeuille. Reportez son identifiant dans l’ancien."
+
+msgid "New wallet ID"
+msgstr "Identifiant du nouveau portefeuille"
+
+msgid "New signed card"
+msgstr "Nouvelle carte signée"
+
+msgid "Signed offer"
+msgstr "Proposition signée"
+
+msgid "Both signatures"
+msgstr "Deux signatures"
+
+msgid "Old ID"
+msgstr "Ancien identifiant"
+
+msgid "Anyone with the old recovery words can claim a move. Check independently. Verification will be reset."
+msgstr "Toute personne ayant les anciens mots de récupération peut demander ce transfert. Vérifiez séparément. La vérification sera annulée."
+
+msgid "Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here."
+msgstr "Seule l’identité est transférée. Les fonds, les contacts et l’historique restent sur place. Ne saisissez jamais les anciens mots ici."
+
+msgid "I checked both IDs and agree to the move"
+msgstr "J’ai vérifié les deux identifiants et j’accepte le transfert"
+
+msgid "Review"
+msgstr "Examiner"
+
+msgid "Apply move"
+msgstr "Appliquer le transfert"
+
+msgid "Sign move"
+msgstr "Signer le transfert"
+
+msgid "Take the signed offer to the new wallet."
+msgstr "Apportez la proposition signée au nouveau portefeuille."
+
+msgid "Share both signatures and your new signed card with your contacts."
+msgstr "Partagez les deux signatures et votre nouvelle carte signée avec vos contacts."
+
+msgid "Identity moved. Compare six words again before paying."
+msgstr "Identité transférée. Comparez à nouveau les six mots avant tout paiement."
+
+msgid "Copy ID"
+msgstr "Copier l’identifiant"
+
+msgid "Copy offer"
+msgstr "Copier la proposition"
+
+msgid "Copy both signatures"
+msgstr "Copier les deux signatures"
+
+msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
+msgstr "Terminez les échanges en cours. Les anciennes versions ne garantissent pas la livraison des messages en transit."

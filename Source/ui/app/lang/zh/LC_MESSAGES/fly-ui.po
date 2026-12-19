@@ -10510,3 +10510,103 @@ msgstr "生成一次性邀请码"
 
 msgid "Send this code separately"
 msgstr "请单独发送此码"
+
+#. runtime
+msgid "Check the password, identity and signed data."
+msgstr "请检查密码、身份和签名数据。"
+
+msgid "Copy ID for verification"
+msgstr "复制 ID 以核对"
+
+msgid "Six words"
+msgstr "六个词"
+
+msgid "Move identity"
+msgstr "迁移身份"
+
+msgid "Compare six words"
+msgstr "核对六个词"
+
+msgid "Contact ID from the signed card"
+msgstr "签名名片中的联系人 ID"
+
+msgid "Compare in person or by a trusted call. Do not send the words in this chat."
+msgstr "请当面或通过可信通话核对。不要在本聊天中发送这些词。"
+
+msgid "Different"
+msgstr "不同"
+
+msgid "All match"
+msgstr "全部一致"
+
+msgid "Verified by six words"
+msgstr "已核对六个词"
+
+msgid "Possible address substitution. Do not pay. Ask for a fresh card another way."
+msgstr "地址可能被替换。请勿付款。请通过其他渠道索取新名片。"
+
+msgid "Show six words"
+msgstr "显示六个词"
+
+msgid "My ID"
+msgstr "我的 ID"
+
+msgid "Old wallet"
+msgstr "旧钱包"
+
+msgid "Start in the new wallet. Take its ID to the old wallet."
+msgstr "从新钱包开始。将其 ID 带到旧钱包。"
+
+msgid "New wallet ID"
+msgstr "新钱包 ID"
+
+msgid "New signed card"
+msgstr "新签名名片"
+
+msgid "Signed offer"
+msgstr "已签名的提议"
+
+msgid "Both signatures"
+msgstr "双方签名"
+
+msgid "Old ID"
+msgstr "旧 ID"
+
+msgid "Anyone with the old recovery words can claim a move. Check independently. Verification will be reset."
+msgstr "持有旧助记词的任何人都能发起迁移。请独立核实。验证状态将被重置。"
+
+msgid "Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here."
+msgstr "仅迁移身份。资金、联系人和历史记录保留在原处。切勿在此输入旧助记词。"
+
+msgid "I checked both IDs and agree to the move"
+msgstr "已核对两个 ID 并同意迁移"
+
+msgid "Review"
+msgstr "核对"
+
+msgid "Apply move"
+msgstr "应用迁移"
+
+msgid "Sign move"
+msgstr "签署迁移"
+
+msgid "Take the signed offer to the new wallet."
+msgstr "将已签名的提议带到新钱包。"
+
+msgid "Share both signatures and your new signed card with your contacts."
+msgstr "将双方签名和新签名名片分享给联系人。"
+
+msgid "Identity moved. Compare six words again before paying."
+msgstr "身份已迁移。付款前请重新核对六个词。"
+
+msgid "Copy ID"
+msgstr "复制 ID"
+
+msgid "Copy offer"
+msgstr "复制提议"
+
+msgid "Copy both signatures"
+msgstr "复制双方签名"
+
+msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
+msgstr "请先完成未结束的交换。旧版本无法保证正在传输的消息送达。"

@@ -5698,3 +5698,99 @@ msgstr "Создать одноразовый код приглашения"
 
 msgid "Send this code separately"
 msgstr "Передайте код отдельно"
+
+msgid "Copy ID for verification"
+msgstr "Скопировать ID для сверки"
+
+msgid "Six words"
+msgstr "Шесть слов"
+
+msgid "Move identity"
+msgstr "Переезд"
+
+msgid "Compare six words"
+msgstr "Сверить шесть слов"
+
+msgid "Contact ID from the signed card"
+msgstr "ID контакта из подписанной визитки"
+
+msgid "Compare in person or by a trusted call. Do not send the words in this chat."
+msgstr "Сверьте слова лично или по доверенному звонку. Не отправляйте их в этом чате."
+
+msgid "Different"
+msgstr "Не совпали"
+
+msgid "All match"
+msgstr "Совпали"
+
+msgid "Verified by six words"
+msgstr "Личность сверена по шести словам"
+
+msgid "Possible address substitution. Do not pay. Ask for a fresh card another way."
+msgstr "Возможна подмена адреса. Не платите. Попросите новую визитку другим путём."
+
+msgid "Show six words"
+msgstr "Показать шесть слов"
+
+msgid "My ID"
+msgstr "Мой ID"
+
+msgid "Old wallet"
+msgstr "Старый кошелёк"
+
+msgid "Start in the new wallet. Take its ID to the old wallet."
+msgstr "Начните с нового кошелька. Перенесите его ID в старый кошелёк."
+
+msgid "New wallet ID"
+msgstr "ID нового кошелька"
+
+msgid "New signed card"
+msgstr "Новая подписанная визитка"
+
+msgid "Signed offer"
+msgstr "Подписанное предложение"
+
+msgid "Both signatures"
+msgstr "Обе подписи"
+
+msgid "Old ID"
+msgstr "Прежний ID"
+
+msgid "Anyone with the old recovery words can claim a move. Check independently. Verification will be reset."
+msgstr "Любой, кто знает прежние слова восстановления, может объявить о переезде. Проверьте его другим способом. Сверка сбросится."
+
+msgid "Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here."
+msgstr "Переезжает только личность. Монеты, контакты и история останутся в старом кошельке. Не вводите здесь прежние слова восстановления."
+
+msgid "I checked both IDs and agree to the move"
+msgstr "Я сверил оба ID и подтверждаю переезд"
+
+msgid "Review"
+msgstr "Проверить"
+
+msgid "Apply move"
+msgstr "Принять переезд"
+
+msgid "Sign move"
+msgstr "Подписать переезд"
+
+msgid "Take the signed offer to the new wallet."
+msgstr "Передайте подписанное предложение в новый кошелёк."
+
+msgid "Share both signatures and your new signed card with your contacts."
+msgstr "Передайте контактам обе подписи и новую подписанную визитку."
+
+msgid "Identity moved. Compare six words again before paying."
+msgstr "Переезд принят. Перед оплатой заново сверьте шесть слов."
+
+msgid "Copy ID"
+msgstr "Скопировать ID"
+
+msgid "Copy offer"
+msgstr "Скопировать предложение"
+
+msgid "Copy both signatures"
+msgstr "Скопировать обе подписи"
+
+msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
+msgstr "Сначала завершите текущие обмены. Старые версии могут не доставить сообщения в пути."

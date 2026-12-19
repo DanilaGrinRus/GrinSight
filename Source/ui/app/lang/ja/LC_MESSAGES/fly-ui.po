@@ -10510,3 +10510,103 @@ msgstr "使い捨て招待コードを作成"
 
 msgid "Send this code separately"
 msgstr "コードは別に送ってください"
+
+#. runtime
+msgid "Check the password, identity and signed data."
+msgstr "パスワード、本人情報、署名済みデータを確認してください。"
+
+msgid "Copy ID for verification"
+msgstr "照合用IDをコピー"
+
+msgid "Six words"
+msgstr "6つの単語"
+
+msgid "Move identity"
+msgstr "本人情報の移行"
+
+msgid "Compare six words"
+msgstr "6つの単語を照合"
+
+msgid "Contact ID from the signed card"
+msgstr "署名済み名刺の連絡先ID"
+
+msgid "Compare in person or by a trusted call. Do not send the words in this chat."
+msgstr "対面または信頼できる通話で照合してください。このチャットには単語を送らないでください。"
+
+msgid "Different"
+msgstr "異なる"
+
+msgid "All match"
+msgstr "すべて一致"
+
+msgid "Verified by six words"
+msgstr "6つの単語で確認済み"
+
+msgid "Possible address substitution. Do not pay. Ask for a fresh card another way."
+msgstr "アドレスが置き換えられた可能性があります。支払わず、別の経路で新しい名刺を求めてください。"
+
+msgid "Show six words"
+msgstr "6つの単語を表示"
+
+msgid "My ID"
+msgstr "自分のID"
+
+msgid "Old wallet"
+msgstr "旧ウォレット"
+
+msgid "Start in the new wallet. Take its ID to the old wallet."
+msgstr "新ウォレットから始めます。そのIDを旧ウォレットに渡してください。"
+
+msgid "New wallet ID"
+msgstr "新ウォレットのID"
+
+msgid "New signed card"
+msgstr "新しい署名済み名刺"
+
+msgid "Signed offer"
+msgstr "署名済み提案"
+
+msgid "Both signatures"
+msgstr "両方の署名"
+
+msgid "Old ID"
+msgstr "旧ID"
+
+msgid "Anyone with the old recovery words can claim a move. Check independently. Verification will be reset."
+msgstr "旧復元フレーズを持つ人は誰でも移行を申請できます。別途確認してください。確認済み状態は解除されます。"
+
+msgid "Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here."
+msgstr "移行するのは本人情報のみです。資金、連絡先、履歴は元に残ります。ここに旧復元フレーズを入力しないでください。"
+
+msgid "I checked both IDs and agree to the move"
+msgstr "両方のIDを確認し移行に同意します"
+
+msgid "Review"
+msgstr "確認"
+
+msgid "Apply move"
+msgstr "移行を適用"
+
+msgid "Sign move"
+msgstr "移行に署名"
+
+msgid "Take the signed offer to the new wallet."
+msgstr "署名済み提案を新ウォレットに渡してください。"
+
+msgid "Share both signatures and your new signed card with your contacts."
+msgstr "両方の署名と新しい署名済み名刺を連絡先に共有してください。"
+
+msgid "Identity moved. Compare six words again before paying."
+msgstr "移行しました。支払い前にもう一度6つの単語を照合してください。"
+
+msgid "Copy ID"
+msgstr "IDをコピー"
+
+msgid "Copy offer"
+msgstr "提案をコピー"
+
+msgid "Copy both signatures"
+msgstr "両方の署名をコピー"
+
+msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
+msgstr "進行中のやり取りを先に完了してください。旧版では送信中のメッセージの配信を保証できません。"

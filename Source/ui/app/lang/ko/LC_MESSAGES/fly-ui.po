@@ -10510,3 +10510,103 @@ msgstr "일회용 초대 코드 만들기"
 
 msgid "Send this code separately"
 msgstr "이 코드는 별도로 보내세요"
+
+#. runtime
+msgid "Check the password, identity and signed data."
+msgstr "비밀번호, 신원 및 서명된 데이터를 확인하세요."
+
+msgid "Copy ID for verification"
+msgstr "확인용 ID 복사"
+
+msgid "Six words"
+msgstr "여섯 단어"
+
+msgid "Move identity"
+msgstr "신원 이전"
+
+msgid "Compare six words"
+msgstr "여섯 단어 대조"
+
+msgid "Contact ID from the signed card"
+msgstr "서명된 명함의 연락처 ID"
+
+msgid "Compare in person or by a trusted call. Do not send the words in this chat."
+msgstr "직접 만나거나 신뢰할 수 있는 통화로 대조하세요. 이 채팅에 단어를 보내지 마세요."
+
+msgid "Different"
+msgstr "다름"
+
+msgid "All match"
+msgstr "모두 일치"
+
+msgid "Verified by six words"
+msgstr "여섯 단어 확인됨"
+
+msgid "Possible address substitution. Do not pay. Ask for a fresh card another way."
+msgstr "주소가 바뀌었을 수 있습니다. 결제하지 마세요. 다른 경로로 새 명함을 요청하세요."
+
+msgid "Show six words"
+msgstr "여섯 단어 표시"
+
+msgid "My ID"
+msgstr "내 ID"
+
+msgid "Old wallet"
+msgstr "이전 지갑"
+
+msgid "Start in the new wallet. Take its ID to the old wallet."
+msgstr "새 지갑에서 시작하세요. 해당 ID를 이전 지갑에 전달하세요."
+
+msgid "New wallet ID"
+msgstr "새 지갑 ID"
+
+msgid "New signed card"
+msgstr "새 서명 명함"
+
+msgid "Signed offer"
+msgstr "서명된 제안"
+
+msgid "Both signatures"
+msgstr "두 서명"
+
+msgid "Old ID"
+msgstr "이전 ID"
+
+msgid "Anyone with the old recovery words can claim a move. Check independently. Verification will be reset."
+msgstr "이전 복구 단어를 가진 누구나 이전을 요청할 수 있습니다. 별도로 확인하세요. 확인 상태가 초기화됩니다."
+
+msgid "Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here."
+msgstr "신원만 이전합니다. 자금, 연락처 및 기록은 그대로 남습니다. 여기에 이전 복구 단어를 입력하지 마세요."
+
+msgid "I checked both IDs and agree to the move"
+msgstr "두 ID를 확인했으며 이전에 동의합니다"
+
+msgid "Review"
+msgstr "검토"
+
+msgid "Apply move"
+msgstr "이전 적용"
+
+msgid "Sign move"
+msgstr "이전 서명"
+
+msgid "Take the signed offer to the new wallet."
+msgstr "서명된 제안을 새 지갑에 전달하세요."
+
+msgid "Share both signatures and your new signed card with your contacts."
+msgstr "두 서명과 새 명함을 연락처에 공유하세요."
+
+msgid "Identity moved. Compare six words again before paying."
+msgstr "신원이 이전되었습니다. 결제하기 전에 여섯 단어를 다시 대조하세요."
+
+msgid "Copy ID"
+msgstr "ID 복사"
+
+msgid "Copy offer"
+msgstr "제안 복사"
+
+msgid "Copy both signatures"
+msgstr "두 서명 복사"
+
+msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
+msgstr "진행 중인 교환을 먼저 완료하세요. 이전 버전에서는 전송 중인 메시지의 전달이 보장되지 않습니다."
