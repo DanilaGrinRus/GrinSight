@@ -38,8 +38,8 @@ impl Failure {
                 "Нужны четыре доступных файла с одним именем и разными расширениями. Для импорта пары выберите заголовки и историю ядер.",
             ),
             Self::Rejected => tr(
-                "Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain.",
-                "Точка отклонена. Выберите файлы одной точки GSZKR 0.4.6 на выбранной цепи.",
+                "Checkpoint rejected. Use exact copies of the built-in files for Mainnet block 4 149 868.",
+                "Точка отклонена. Нужны точные копии встроенных файлов Mainnet для блока 4 149 868.",
             ),
             Self::Unavailable => tr("Wallet service is unavailable.", "Служба кошелька недоступна."),
             Self::Unconfirmed => tr(
@@ -292,7 +292,7 @@ fn choose(bundle: bool) -> Result<Candidate, Failure> {
         Err(Failure::Picker)
     };
     if bundle {
-        Candidate::bundle(vec![pick("GSZKR 0.4.6")?])
+        Candidate::bundle(vec![pick("GSZKR Mainnet 4 149 868")?])
     } else {
         Candidate::read(vec![pick("gsz")?, pick("gsk51")?])
     }

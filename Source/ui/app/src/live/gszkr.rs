@@ -8,8 +8,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[derive(Default)]
 pub(super) struct Session {
     active: Option<Arc<AtomicBool>>,
-    retry: Option<Value>,
-    sent: Option<Instant>,
 }
 
 impl Drop for Session {
@@ -20,113 +18,24 @@ impl Drop for Session {
     }
 }
 
-fn public(ip: IpAddr) -> bool {
-    match ip.to_canonical() {
-        IpAddr::V4(ip) => {
-            let [a, b, c, _] = ip.octets();
-            !ip.is_private()
-                && !ip.is_loopback()
-                && !ip.is_link_local()
-                && !ip.is_documentation()
-                && a != 0
-                && a < 224
-                && !(a == 100 && (64..=127).contains(&b))
-                && !(a == 192 && b == 0 && c == 0)
-                && !(a == 198 && (18..=19).contains(&b))
-        }
-        IpAddr::V6(ip) => {
-            let [a, b, ..] = ip.segments();
-            (0x2000..=0x3fff).contains(&a) && a != 0x2002 && !matches!((a, b), (0x2001, 0 | 0xdb8))
-        }
-    }
-}
-
-fn endpoint(raw: &str, tor: bool) -> bool {
-    if let Ok(addr) = raw.parse::<SocketAddr>() {
-        let ip = addr.ip().to_canonical();
-        return addr.port() >= 1024
-            && !raw.contains('%')
-            && !ip.is_unspecified()
-            && !ip.is_multicast()
-            && !matches!(ip, IpAddr::V4(v) if v.is_broadcast())
-            && (!tor || public(ip));
-    }
-    let Some((host, port)) = raw.rsplit_once(':') else {
+fn endpoint(raw: &str) -> bool {
+    let Ok(addr) = raw.parse::<SocketAddr>() else {
         return false;
     };
-    tor && port.parse::<u16>().is_ok_and(|n| n >= 1024)
-        && host.strip_suffix(".onion").is_some_and(|id| {
-            id.len() == 56
-                && id
-                    .bytes()
-                    .all(|c| c.is_ascii_lowercase() || (b'2'..=b'7').contains(&c))
-        })
+    let ip = addr.ip().to_canonical();
+    addr.port() >= 1024
+        && !raw.contains('%')
+        && !ip.is_unspecified()
+        && !ip.is_multicast()
+        && !matches!(ip, IpAddr::V4(v) if v.is_broadcast())
 }
 
-fn seed(raw: &str) -> bool {
-    let Some((host, port)) = raw.strip_prefix("dns:").and_then(|s| s.rsplit_once(':')) else {
-        return false;
-    };
-    raw.len() <= 255
-        && host.contains('.')
-        && !host.ends_with('.')
-        && !matches!(
-            host.rsplit('.')
-                .next()
-                .unwrap_or("")
-                .to_ascii_lowercase()
-                .as_str(),
-            "onion" | "local" | "localhost" | "i2p" | "internal" | "arpa"
-        )
-        && host
-            .rsplit('.')
-            .next()
-            .is_some_and(|t| t.bytes().all(|b| b.is_ascii_alphabetic()))
-        && host.split('.').all(|l| {
-            !l.is_empty()
-                && l.len() <= 63
-                && !l.starts_with('-')
-                && !l.ends_with('-')
-                && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        })
-        && port.parse::<u16>().is_ok_and(|p| p >= 1024)
-}
-
-fn configure(
-    mode: i32,
-    input: &str,
-    listen: &str,
-    tor: bool,
-    share: bool,
-) -> Result<Value, &'static str> {
-    if mode == 0 {
-        return Ok(json!({"action":"gszkr","mode":"local","sources":[]}));
-    }
-    let sources: Vec<_> = input.split_whitespace().take(9).collect();
-    if input.len() > 1024
-        || sources.len() > 8
-        || (sources.is_empty() && mode == 1)
-        || !sources
-            .iter()
-            .all(|s| endpoint(s, tor) || (!tor && seed(s)))
-    {
-        return Err(if tor {
-            tr(
-                "Enter up to 8 public IP or v3 onion addresses with ports 1024–65535.",
-                "Укажите до 8 публичных IP или адресов onion v3 с портами 1024–65535.",
-            )
-        } else {
-            tr(
-                "Enter up to 8 IP:port or dns:host:port sources (1024–65535).",
-                "До 8 источников IP:порт или dns:имя:порт (1024–65535).",
-            )
-        });
-    }
+fn configure(mode: i32, listen: &str, tor: bool, share: bool) -> Result<Value, &'static str> {
     let addr = listen.trim();
     match mode {
-        1 => Ok(json!({"action":"gszkr","mode":"receive","sources":sources})),
-        2 if share && !tor && endpoint(addr, false) => {
-            Ok(json!({"action":"gszkr","mode":"share","sources":sources,"listen":addr}))
+        0 => Ok(json!({"action":"gszkr","mode":"local","sources":[]})),
+        2 if share && !tor && endpoint(addr) => {
+            Ok(json!({"action":"gszkr","mode":"share","sources":[],"listen":addr}))
         }
         _ => Err(tr(
             "Select a specific local IP and a port from 1024 to 65535.",
@@ -142,8 +51,8 @@ fn phase(code: &str) -> (&'static str, bool) {
         "lan_live" => (tr("Sharing verified checkpoints locally", "Раздаём проверенные точки по локальной сети"), false),
         "history_unavailable" => (
             tr(
-                "This checkpoint predates the available sums. Try a newer checkpoint.",
-                "Точка старше доступной истории сумм. Запросите более свежую точку.",
+                "This checkpoint predates the available sums. Local verification is required.",
+                "Точка старше доступной истории сумм. Нужна локальная проверка.",
             ),
             true,
         ),
@@ -257,14 +166,14 @@ fn phase(code: &str) -> (&'static str, bool) {
             true,
         ),
         "proof_m51" | "history_required" => (
-            tr("Import matching .gsz and .gsk51 files from GSZKR 0.4.6.",
-               "Импортируйте файлы .gsz и .gsk51 одной точки GSZKR 0.4.6."),
+            tr("Import exact copies of the built-in .gsz and .gsk51 files.",
+               "Импортируйте точные копии встроенных файлов .gsz и .gsk51."),
             true,
         ),
         "proof_m6" | "m6_invalid" => (tr("Range proof failed verification.", "Доказательство диапазонов не прошло проверку."), true),
         "verification" | "incomplete" | "proof" => (
-            tr("Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain.",
-               "Точка отклонена. Выберите файлы одной точки GSZKR 0.4.6 на выбранной цепи."),
+            tr("Checkpoint rejected. Use exact copies of the built-in files for Mainnet block 4 149 868.",
+               "Точка отклонена. Нужны точные копии встроенных файлов Mainnet для блока 4 149 868."),
             true,
         ),
         "invalid" => (
@@ -372,7 +281,6 @@ fn report_mode(data: &Value) -> Option<i32> {
     data.get("phase")?.as_str()?;
     match data.get("mode")?.as_str()? {
         "local" => Some(0),
-        "receive" => Some(1),
         "share" => Some(2),
         "lan" => Some(3),
         _ => None,
@@ -465,8 +373,8 @@ impl Bundle {
 
 pub(super) fn recovery(height: u64) -> String {
     fill(tr(
-        "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6.",
-        "Для восстановления на блоке {} импортируйте файлы .gsz и .gsk51 одной точки GSZKR 0.4.6.",
+        "To restore block {}, use exact copies of the built-in .gsz and .gsk51 files.",
+        "Для восстановления на блоке {} импортируйте точные копии встроенных файлов .gsz и .gsk51.",
     ), &[&number(height)])
 }
 
@@ -631,13 +539,9 @@ fn request(app: &App, query: Value) {
             return false;
         }
         // An explicit action supersedes a read. Stop supersedes either and
-        // does not wait for the retry interval or the next polling tick.
+        // does not wait for the next polling tick.
         if let Some(old) = session.active.replace(token.clone()) {
             old.store(false, Ordering::Release);
-        }
-        if change {
-            session.retry = None;
-            session.sent = (!stop).then(Instant::now);
         }
         true
     }) {
@@ -646,7 +550,6 @@ fn request(app: &App, query: Value) {
     if change {
         ui.set_changing(true);
         ui.set_stopping(stop);
-        ui.set_can_retry(false);
         ui.set_error("".into());
     }
     let params = json!({"request":query});
@@ -700,29 +603,6 @@ fn request(app: &App, query: Value) {
             if switched || accepted {
                 ui.set_reset(ui.get_reset().wrapping_add(1));
             }
-            let (again, cooling) = with(|f| {
-                let session = &mut f.gszkr;
-                if switched || mode == 0 {
-                    session.retry = None;
-                }
-                if accepted
-                    && mode != 0
-                    && query
-                        .get("sources")
-                        .and_then(Value::as_array)
-                        .is_some_and(|s| !s.is_empty())
-                {
-                    session.retry = Some(query);
-                }
-                (
-                    session.retry.is_some(),
-                    session
-                        .sent
-                        .is_some_and(|t| t.elapsed() < Duration::from_secs(5)),
-                )
-            });
-            ui.set_can_retry(again && (mode == 1 || data["serving"] == true));
-            ui.set_cooling(cooling);
             render(app, data, mode);
         },
     );
@@ -736,7 +616,6 @@ pub(super) fn clear(app: &App) {
     ui.set_stopping(false);
     ui.set_serving(false);
     ui.set_available(false);
-    ui.set_can_retry(false);
     ui.set_can_share(false);
     ui.set_can_lan(false);
     ui.set_lan_address("".into());
@@ -765,32 +644,21 @@ pub(super) fn wire(app: &App) {
         }
     });
     let weak = app.as_weak();
-    ui.on_configure(move |mode, sources, listen| {
+    ui.on_configure(move |mode, listen| {
         let Some(app) = weak.upgrade() else { return };
         let ui = app.global::<Gszkr>();
         if mode != 0 && (!ui.get_available() || !ui.get_main()) {
             return;
         }
         if mode == 3 {
-            if ui.get_can_lan() && !ui.get_tor() && ui.get_mode() == 0 && sources.is_empty() && listen.is_empty() {
+            if ui.get_can_lan() && !ui.get_tor() && ui.get_mode() == 0 && listen.is_empty() {
                 request(&app, json!({"action":"gszkr","mode":"lan"}));
             }
             return;
         }
-        match configure(mode, &sources, &listen, ui.get_tor(), ui.get_can_share()) {
+        match configure(mode, &listen, ui.get_tor(), ui.get_can_share()) {
             Ok(query) => request(&app, query),
             Err(message) => ui.set_error(message.into()),
-        }
-    });
-    let weak = app.as_weak();
-    ui.on_retry(move || {
-        let Some(app) = weak.upgrade() else { return };
-        let ui = app.global::<Gszkr>();
-        if !ui.get_available() || !ui.get_can_retry() || ui.get_cooling() {
-            return;
-        }
-        if let Some(query) = with(|f| f.gszkr.retry.clone()) {
-            request(&app, query);
         }
     });
 }
@@ -832,29 +700,22 @@ mod tests {
     #[test]
     fn gszkr_only_an_explicit_share_may_open_a_specific_port() {
         let listener = "127.0.0.1:30444";
-        let draft = |mode, input: &str, bind: &str| configure(mode, input, bind, false, true);
         assert_eq!(
-            draft(0, "bad", "bad"),
+            configure(0, "bad", true, false),
             Ok(json!({"action":"gszkr","mode":"local","sources":[]}))
         );
-        assert!(draft(1, "", listener).is_err());
+        for tor in [true, false] {
+            assert!(configure(1, listener, tor, true).is_err());
+        }
         assert_eq!(
-            draft(1, "127.0.0.1:2456\n[::1]:65535", listener),
-            Ok(json!({
-                "action":"gszkr","mode":"receive","sources":["127.0.0.1:2456","[::1]:65535"]
-            }))
+            configure(2, listener, false, true),
+            Ok(json!({"action":"gszkr","mode":"share","sources":[],"listen":listener}))
         );
-        assert!(draft(1, &"127.0.0.1:2456\n".repeat(9), "").is_err());
-        assert!(draft(1, &"127.0.0.1:2456\n".repeat(8), "").is_ok());
-        assert_eq!(
-            draft(2, "", listener),
-            Ok(json!({
-                "action":"gszkr","mode":"share","sources":[],"listen":listener
-            }))
-        );
-        assert!(configure(2, "", listener, true, true).is_err());
-        assert!(configure(2, "", listener, false, false).is_err());
+        assert!(configure(2, listener, true, true).is_err());
+        assert!(configure(2, listener, false, false).is_err());
         for addr in [
+            "dns:points.example:19451",
+            "invalid.onion:3333",
             "",
             "0.0.0.0:2345",
             "[::]:2345",
@@ -864,31 +725,7 @@ mod tests {
             "224.0.0.1:2345",
             "127.0.0.1:65536",
         ] {
-            assert!(draft(2, "", addr).is_err(), "{addr}");
-        }
-    }
-
-    #[test]
-    fn gszkr_tor_rejects_local_destinations_and_never_resolves_a_hostname() {
-        assert!(configure(1, "dns:points.example:19451", "", false, false).is_ok());
-        assert!(configure(1, "dns:points.example:19451", "", true, false).is_err());
-        assert!(configure(2, "", "dns:points.example:19451", false, true).is_err());
-        let onion = format!("{}.onion:3344", "a".repeat(56));
-        assert!(endpoint(&onion, true));
-        assert!(!endpoint(&onion, false));
-        assert!(endpoint("8.8.8.8:1024", true));
-        for addr in [
-            "127.0.0.1:3333",
-            "10.0.0.1:3333",
-            "[::ffff:192.168.1.2]:3333",
-            "169.254.9.2:3333",
-            "[fc00::1]:3333",
-            "[fe80::1]:3333",
-            "example.org:3333",
-            "invalid.onion:3333",
-            "8.8.8.8:1023",
-        ] {
-            assert!(!endpoint(addr, true), "{addr}");
+            assert!(configure(2, addr, false, true).is_err(), "{addr}");
         }
     }
 

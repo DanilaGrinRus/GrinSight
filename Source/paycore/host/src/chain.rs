@@ -521,6 +521,23 @@ impl Drop for HostChain {
     }
 }
 
+// Reject obsolete download requests before starting or reconnecting the
+// chain worker. Reads and explicit publication never need remote sources.
+fn gszkr_publication_only(request: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    if request.get("sources").is_some_and(|s| !s.as_array().is_some_and(Vec::is_empty)) {
+        return false;
+    }
+    match request.get("mode") {
+        None => request.get("listen").is_none(),
+        Some(mode) => match mode.as_str() {
+            Some("local" | "lan") => request.get("listen").is_none(),
+            Some("share") => request.get("listen").and_then(Value::as_str).is_some(),
+            _ => false,
+        },
+    }
+}
+
 /// The peer panel also accepts edits and replacement requests. During a Tor
 /// check only forward the two known report formats, including the wallet
 /// cursor supplied by the bridge. Future control fields must opt in.
@@ -621,9 +638,12 @@ impl ChainFeed for HostChain {
         }
     }
     fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
-        if serde_json::from_str::<serde_json::Value>(request)
-            .is_ok_and(|v| v.get("action").and_then(serde_json::Value::as_str) == Some("tx_observation"))
-        {
+        let control = serde_json::from_str::<serde_json::Value>(request).ok();
+        let action = control.as_ref().and_then(|v| v.get("action")?.as_str());
+        if action == Some("gszkr") && !control.as_ref().is_some_and(gszkr_publication_only) {
+            return Err("GSZKR checkpoint downloads are disabled".into());
+        }
+        if action == Some("tx_observation") {
             // This optional report must never start or reconnect a worker,
             // apply a Tor change or consult a worker from the previous route.
             let route = &self.launcher.tor_off;
@@ -838,6 +858,28 @@ mod checked;
 mod tests {
     use super::*;
     use super::checked::{Checked, TestResult};
+
+    #[test]
+    fn gszkr_rejects_legacy_downloads_even_in_share_mode() {
+        use serde_json::json;
+        for request in [
+            json!({"action":"gszkr"}),
+            json!({"action":"gszkr","keep_lan":"127.0.0.1:2456"}),
+            json!({"action":"gszkr","mode":"local","sources":[]}),
+            json!({"action":"gszkr","mode":"lan"}),
+            json!({"action":"gszkr","mode":"share","sources":[],"listen":"127.0.0.1:2456"}),
+        ] {
+            assert!(gszkr_publication_only(&request));
+        }
+        for request in [
+            json!({"action":"gszkr","mode":"receive","sources":[]}),
+            json!({"action":"gszkr","mode":"receive","sources":["127.0.0.1:2456"]}),
+            json!({"action":"gszkr","mode":"share","listen":"127.0.0.1:2456","sources":["dns:points.example:19451"]}),
+            json!({"action":"gszkr","mode":"share","listen":"127.0.0.1:2456","sources":null}),
+        ] {
+            assert!(!gszkr_publication_only(&request));
+        }
+    }
 
     /// With no chain process to ask, every answer is the cautious one:
     /// the state is unknown, no time is confirmed, no tip is selected, the

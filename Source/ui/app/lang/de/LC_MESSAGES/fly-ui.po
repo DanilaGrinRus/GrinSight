@@ -9452,9 +9452,6 @@ msgid "Could not save the pair. Check available storage."
 msgstr "Paar konnte nicht gespeichert werden. Freien Speicher prüfen."
 
 #. runtime
-msgid "Enter up to 8 public IP or v3 onion addresses with ports 1024–65535."
-msgstr "Bis zu 8 öffentliche IP- oder Onion-v3-Adressen mit Ports von 1024 bis 65535 eingeben."
-
 #. runtime
 msgid "File checksum mismatch."
 msgstr "Prüfsumme der Datei stimmt nicht überein."
@@ -9608,9 +9605,6 @@ msgid "Could not save the range proof. Check available storage."
 msgstr "Bereichsnachweis konnte nicht gespeichert werden. Freien Speicherplatz prüfen."
 
 #. runtime
-msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
-msgstr "Bis zu 8 Quellen als IP:port oder dns:host:port eingeben (1024–65535)."
-
 #. runtime
 msgid "Global sums"
 msgstr "Gesamtsummen"
@@ -9704,8 +9698,8 @@ msgid "The output bitmap at the range proof height is unavailable."
 msgstr "Ausgabe-Bitmap auf Bereichsnachweis-Höhe nicht verfügbar."
 
 #. runtime
-msgid "This checkpoint predates the available sums. Try a newer checkpoint."
-msgstr "Dieser Checkpoint ist älter als die verfügbaren Summen. Neueren Checkpoint versuchen."
+msgid "This checkpoint predates the available sums. Local verification is required."
+msgstr "Dieser Prüfpunkt ist älter als die verfügbaren Summen. Eine lokale Prüfung ist nötig."
 
 #. runtime
 msgid "Verified at block"
@@ -9824,11 +9818,8 @@ msgstr "Zuerst Tor prüfen"
 msgid "Local only"
 msgstr "Nur lokal"
 
-msgid "Receive only"
-msgstr "Nur empfangen"
-
-msgid "Receive and share"
-msgstr "Empfangen und teilen"
+msgid "Share checkpoints"
+msgstr "Prüfpunkte freigeben"
 
 msgid "GSZKR checkpoints"
 msgstr "GSZKR-Prüfpunkte"
@@ -9848,11 +9839,11 @@ msgstr "Verfügbarkeit wird geprüft…"
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "Prüfpunkte lassen sich nur im Mainnet übertragen."
 
-msgid "This mode lasts until you leave the session or change routes."
-msgstr "Dieser Modus gilt bis zum Sitzungsende oder bis Sie die Verbindung ändern."
+msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
+msgstr "Nur integrierte Prüfpunkte sind zulässig. Die Freigabe endet mit der Sitzung oder bei einem Routenwechsel."
 
-msgid "Tor supports receiving only."
-msgstr "Über Tor ist nur Empfang möglich."
+msgid "Checkpoint sharing is unavailable over Tor."
+msgstr "Über Tor können keine Prüfpunkte freigegeben werden."
 
 msgid "Use a trusted network. Devices matching the first three IPv4 numbers can fetch public checkpoints. Keep this tab open."
 msgstr "Nutzen Sie ein vertrauenswürdiges Netz. Geräte mit denselben ersten drei IPv4-Zahlen können öffentliche Prüfpunkte abrufen. Lassen Sie diesen Tab geöffnet."
@@ -9860,26 +9851,17 @@ msgstr "Nutzen Sie ein vertrauenswürdiges Netz. Geräte mit denselben ersten dr
 msgid "Enable local network sharing"
 msgstr "Im lokalen Netz teilen"
 
-msgid "Choose Receive only on the other device and enter this address. Keep this tab open."
-msgstr "Wählen Sie auf dem anderen Gerät „Nur empfangen“ und geben Sie diese Adresse ein. Lassen Sie diesen Tab geöffnet."
-
-msgid "GSZKR sources · up to 8 addresses, one per line"
-msgstr "GSZKR-Quellen · bis zu 8 Adressen, eine pro Zeile"
+msgid "Share this address with a compatible client. Keep this tab open."
+msgstr "Teilen Sie diese Adresse einem kompatiblen Client mit. Lassen Sie diesen Tab geöffnet."
 
 msgid "This device’s IP address and port from 1024 to 65535"
 msgstr "IP-Adresse dieses Geräts und Port von 1024 bis 65535"
 
-msgid "This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty."
-msgstr "Ein eingehender Port wird geöffnet, um geprüfte öffentliche Nachweise für Blockheader, Kernel und, falls vorhanden, Wertebereiche zu teilen. Die Quellenliste darf leer bleiben."
+msgid "This opens a listening port to share verified public checkpoints. Other devices can see your IP address."
+msgstr "Zur Freigabe geprüfter öffentlicher Prüfpunkte wird ein Port für eingehende Verbindungen geöffnet. Andere Geräte sehen Ihre IP-Adresse."
 
 msgid "Enable sharing"
 msgstr "Freigabe aktivieren"
-
-msgid "Get checkpoints"
-msgstr "Prüfpunkte abrufen"
-
-msgid "Get again"
-msgstr "Erneut abrufen"
 
 msgid "Proof"
 msgstr "Nachweis"
@@ -10254,8 +10236,8 @@ msgstr "Kontakte verknüpfen"
 msgid "Reopen the contact and check both addresses."
 msgstr "Öffnen Sie den Kontakt erneut und prüfen Sie beide Adressen."
 
-msgid "Select one file on desktop or all four on Android."
-msgstr "Wählen Sie am Computer eine Datei und unter Android alle vier aus."
+msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
+msgstr "Nur exakte Kopien des integrierten Mainnet-Prüfpunkts bei Block 4 149 868 sind zulässig. Für den vollständigen Satz wählen Sie am Computer eine Datei, unter Android alle vier."
 
 msgid "Choose a complete checkpoint"
 msgstr "Vollständigen Prüfpunkt auswählen"
@@ -10272,16 +10254,16 @@ msgid "Use four readable files with the same name and different extensions. To i
 msgstr "Wählen Sie vier lesbare Dateien mit gleichem Namen und unterschiedlichen Endungen. Für zwei Dateien wählen Sie Blockheader und Kernel-Verlauf."
 
 #. runtime
-msgid "Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain."
-msgstr "Prüfpunkt abgelehnt. Wählen Sie zusammengehörige GSZKR 0.4.6-Dateien für die ausgewählte Kette."
+msgid "Checkpoint rejected. Use exact copies of the built-in files for Mainnet block 4 149 868."
+msgstr "Prüfpunkt abgelehnt. Verwenden Sie exakte Kopien der integrierten Dateien für Mainnet-Block 4 149 868."
 
 #. runtime
 msgid "Four proofs verified at block {}. Check local state and sync progress separately."
 msgstr "Vier Nachweise bei Block {} geprüft. Prüfen Sie den lokalen Zustand und den Synchronisationsfortschritt separat."
 
 #. runtime
-msgid "Import matching .gsz and .gsk51 files from GSZKR 0.4.6."
-msgstr "Importieren Sie zusammengehörige .gsz- und .gsk51-Dateien aus GSZKR 0.4.6."
+msgid "Import exact copies of the built-in .gsz and .gsk51 files."
+msgstr "Importieren Sie exakte Kopien der integrierten .gsz- und .gsk51-Dateien."
 
 #. runtime
 msgid "Files received. Checking four proofs."
@@ -10304,8 +10286,8 @@ msgid "Active set"
 msgstr "Aktiver Dateisatz"
 
 #. runtime
-msgid "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6."
-msgstr "Stellen Sie Block {} mit den passenden .gsz- und .gsk51-Dateien aus GSZKR 0.4.6 wieder her."
+msgid "To restore block {}, use exact copies of the built-in .gsz and .gsk51 files."
+msgstr "Verwenden Sie zur Wiederherstellung von Block {} exakte Kopien der integrierten .gsz- und .gsk51-Dateien."
 
 msgid "Profile transfer file"
 msgstr "Profildatei für den Umzug"

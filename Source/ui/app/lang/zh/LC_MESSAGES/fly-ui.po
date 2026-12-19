@@ -9452,9 +9452,6 @@ msgid "Could not save the pair. Check available storage."
 msgstr "无法保存证明对。请检查可用空间。"
 
 #. runtime
-msgid "Enter up to 8 public IP or v3 onion addresses with ports 1024–65535."
-msgstr "最多可输入 8 个公网 IP 或 onion v3 地址，端口范围为 1024–65535。"
-
 #. runtime
 msgid "File checksum mismatch."
 msgstr "文件校验和不匹配。"
@@ -9608,9 +9605,6 @@ msgid "Could not save the range proof. Check available storage."
 msgstr "无法保存范围证明。请检查剩余存储空间。"
 
 #. runtime
-msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
-msgstr "最多输入 8 个来源，格式为 IP:port 或 dns:host:port（1024–65535）。"
-
 #. runtime
 msgid "Global sums"
 msgstr "全局总和"
@@ -9704,8 +9698,8 @@ msgid "The output bitmap at the range proof height is unavailable."
 msgstr "无法获取范围证明 高度的输出位图。"
 
 #. runtime
-msgid "This checkpoint predates the available sums. Try a newer checkpoint."
-msgstr "此检查点早于可用的总和记录。请尝试较新的检查点。"
+msgid "This checkpoint predates the available sums. Local verification is required."
+msgstr "此检查点早于可用的总和数据。需要在本地验证。"
 
 #. runtime
 msgid "Verified at block"
@@ -9824,11 +9818,8 @@ msgstr "先检查 Tor"
 msgid "Local only"
 msgstr "仅本地"
 
-msgid "Receive only"
-msgstr "仅接收"
-
-msgid "Receive and share"
-msgstr "接收并共享"
+msgid "Share checkpoints"
+msgstr "共享检查点"
 
 msgid "GSZKR checkpoints"
 msgstr "GSZKR 检查点"
@@ -9848,11 +9839,11 @@ msgstr "正在检查可用性…"
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "只能在 Mainnet 上传输检查点。"
 
-msgid "This mode lasts until you leave the session or change routes."
-msgstr "此模式持续到会话结束或连接路径更改。"
+msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
+msgstr "仅接受内置检查点。结束会话或切换线路时将停止共享。"
 
-msgid "Tor supports receiving only."
-msgstr "通过 Tor 只能接收。"
+msgid "Checkpoint sharing is unavailable over Tor."
+msgstr "无法通过 Tor 共享检查点。"
 
 msgid "Use a trusted network. Devices matching the first three IPv4 numbers can fetch public checkpoints. Keep this tab open."
 msgstr "请使用可信网络。IPv4 地址前三段相同的设备可以获取公开检查点。请保持此选项卡打开。"
@@ -9860,26 +9851,17 @@ msgstr "请使用可信网络。IPv4 地址前三段相同的设备可以获取�
 msgid "Enable local network sharing"
 msgstr "开启局域网共享"
 
-msgid "Choose Receive only on the other device and enter this address. Keep this tab open."
-msgstr "在另一台设备上选择“仅接收”并输入此地址。请保持此选项卡打开。"
-
-msgid "GSZKR sources · up to 8 addresses, one per line"
-msgstr "GSZKR 来源 · 最多 8 个地址，每行一个"
+msgid "Share this address with a compatible client. Keep this tab open."
+msgstr "将此地址提供给兼容的客户端。请保持此标签页打开。"
 
 msgid "This device’s IP address and port from 1024 to 65535"
 msgstr "本设备的 IP 地址和端口（1024 至 65535）"
 
-msgid "This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty."
-msgstr "将打开入站端口，以共享已验证的公开区块头证明、内核证明和可用的范围证明。来源列表可以留空。"
+msgid "This opens a listening port to share verified public checkpoints. Other devices can see your IP address."
+msgstr "将打开监听端口以共享已验证的公开检查点。其他设备可以看到你的 IP 地址。"
 
 msgid "Enable sharing"
 msgstr "开启共享"
-
-msgid "Get checkpoints"
-msgstr "获取检查点"
-
-msgid "Get again"
-msgstr "重新获取"
 
 msgid "Proof"
 msgstr "证明"
@@ -10254,8 +10236,8 @@ msgstr "关联联系人"
 msgid "Reopen the contact and check both addresses."
 msgstr "请重新打开联系人并核对两个地址。"
 
-msgid "Select one file on desktop or all four on Android."
-msgstr "在电脑上选择一个文件，在 Android 上需选择全部四个文件。"
+msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
+msgstr "仅接受与内置 Mainnet 第 4 149 868 区块检查点完全一致的副本。导入整套文件时，电脑上选择一个文件，Android 上选择全部四个文件。"
 
 msgid "Choose a complete checkpoint"
 msgstr "选择完整检查点"
@@ -10272,16 +10254,16 @@ msgid "Use four readable files with the same name and different extensions. To i
 msgstr "请选择四个名称相同、扩展名不同且可读取的文件。如只导入两个文件，请选区块头和内核历史。"
 
 #. runtime
-msgid "Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain."
-msgstr "检查点已被拒绝。请选择与所选链匹配的同一组 GSZKR 0.4.6 文件。"
+msgid "Checkpoint rejected. Use exact copies of the built-in files for Mainnet block 4 149 868."
+msgstr "检查点被拒绝。请使用与内置 Mainnet 第 4 149 868 区块文件完全一致的副本。"
 
 #. runtime
 msgid "Four proofs verified at block {}. Check local state and sync progress separately."
 msgstr "已验证区块 {} 的四项证明。请另行检查本地状态和同步进度。"
 
 #. runtime
-msgid "Import matching .gsz and .gsk51 files from GSZKR 0.4.6."
-msgstr "请导入 GSZKR 0.4.6 中匹配的 .gsz 和 .gsk51 文件。"
+msgid "Import exact copies of the built-in .gsz and .gsk51 files."
+msgstr "请导入与内置 .gsz 和 .gsk51 文件完全一致的副本。"
 
 #. runtime
 msgid "Files received. Checking four proofs."
@@ -10304,8 +10286,8 @@ msgid "Active set"
 msgstr "当前文件集"
 
 #. runtime
-msgid "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6."
-msgstr "请使用 GSZKR 0.4.6 中匹配的 .gsz 和 .gsk51 文件恢复区块 {}。"
+msgid "To restore block {}, use exact copies of the built-in .gsz and .gsk51 files."
+msgstr "要恢复第 {} 区块，请使用与内置 .gsz 和 .gsk51 文件完全一致的副本。"
 
 msgid "Profile transfer file"
 msgstr "个人资料迁移文件"

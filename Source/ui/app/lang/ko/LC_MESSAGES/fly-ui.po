@@ -9452,9 +9452,6 @@ msgid "Could not save the pair. Check available storage."
 msgstr "증명 쌍을 저장할 수 없습니다. 저장 공간을 확인하세요."
 
 #. runtime
-msgid "Enter up to 8 public IP or v3 onion addresses with ports 1024–65535."
-msgstr "공인 IP 또는 onion v3 주소를 최대 8개까지 입력하세요. 포트 범위는 1024~65535입니다."
-
 #. runtime
 msgid "File checksum mismatch."
 msgstr "파일 체크섬이 일치하지 않습니다."
@@ -9608,9 +9605,6 @@ msgid "Could not save the range proof. Check available storage."
 msgstr "범위 증명을 저장할 수 없습니다. 저장 공간을 확인하세요."
 
 #. runtime
-msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
-msgstr "IP:port 또는 dns:host:port 형식으로 최대 8개를 입력하세요(1024–65535)."
-
 #. runtime
 msgid "Global sums"
 msgstr "전체 합계"
@@ -9704,8 +9698,8 @@ msgid "The output bitmap at the range proof height is unavailable."
 msgstr "범위 증명 높이의 출력 비트맵을 사용할 수 없습니다."
 
 #. runtime
-msgid "This checkpoint predates the available sums. Try a newer checkpoint."
-msgstr "이 체크포인트가 사용 가능한 합계보다 오래되었습니다. 더 최근의 체크포인트를 사용하세요."
+msgid "This checkpoint predates the available sums. Local verification is required."
+msgstr "이 체크포인트는 사용 가능한 합계보다 오래되어 로컬 검증이 필요합니다."
 
 #. runtime
 msgid "Verified at block"
@@ -9824,11 +9818,8 @@ msgstr "먼저 Tor 확인"
 msgid "Local only"
 msgstr "로컬만"
 
-msgid "Receive only"
-msgstr "받기만"
-
-msgid "Receive and share"
-msgstr "받기 및 공유"
+msgid "Share checkpoints"
+msgstr "체크포인트 공유"
 
 msgid "GSZKR checkpoints"
 msgstr "GSZKR 체크포인트"
@@ -9848,11 +9839,11 @@ msgstr "사용 가능 여부 확인 중…"
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "Mainnet에서만 체크포인트를 전송할 수 있습니다."
 
-msgid "This mode lasts until you leave the session or change routes."
-msgstr "세션을 종료하거나 경로를 바꿀 때까지 이 모드가 유지됩니다."
+msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
+msgstr "내장된 체크포인트만 허용됩니다. 세션을 종료하거나 경로를 변경하면 공유가 중지됩니다."
 
-msgid "Tor supports receiving only."
-msgstr "Tor에서는 받기만 가능합니다."
+msgid "Checkpoint sharing is unavailable over Tor."
+msgstr "Tor를 통해 체크포인트를 공유할 수 없습니다."
 
 msgid "Use a trusted network. Devices matching the first three IPv4 numbers can fetch public checkpoints. Keep this tab open."
 msgstr "신뢰하는 네트워크에서 사용하세요. IPv4 주소의 앞 세 숫자가 같은 기기에서 공개 체크포인트를 받을 수 있습니다. 이 탭을 열어 두세요."
@@ -9860,26 +9851,17 @@ msgstr "신뢰하는 네트워크에서 사용하세요. IPv4 주소의 앞 세 
 msgid "Enable local network sharing"
 msgstr "로컬 네트워크 공유 켜기"
 
-msgid "Choose Receive only on the other device and enter this address. Keep this tab open."
-msgstr "다른 기기에서 ‘받기만’을 선택하고 이 주소를 입력하세요. 이 탭을 열어 두세요."
-
-msgid "GSZKR sources · up to 8 addresses, one per line"
-msgstr "GSZKR 출처 · 한 줄에 하나씩 주소 최대 8개"
+msgid "Share this address with a compatible client. Keep this tab open."
+msgstr "호환되는 클라이언트에 이 주소를 전달하고 이 탭을 열어 두세요."
 
 msgid "This device’s IP address and port from 1024 to 65535"
 msgstr "이 기기의 IP 주소와 포트(1024~65535)"
 
-msgid "This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty."
-msgstr "수신 포트를 열어 검증된 공개 헤더 및 커널 증명을 공유합니다. 범위 증명이 있으면 함께 공유합니다. 출처 목록은 비워 두어도 됩니다."
+msgid "This opens a listening port to share verified public checkpoints. Other devices can see your IP address."
+msgstr "검증된 공개 체크포인트를 공유하기 위해 수신 포트가 열립니다. 다른 기기에서 내 IP 주소를 볼 수 있습니다."
 
 msgid "Enable sharing"
 msgstr "공유 켜기"
-
-msgid "Get checkpoints"
-msgstr "체크포인트 받기"
-
-msgid "Get again"
-msgstr "다시 받기"
 
 msgid "Proof"
 msgstr "증명"
@@ -10254,8 +10236,8 @@ msgstr "연락처 연결"
 msgid "Reopen the contact and check both addresses."
 msgstr "연락처를 다시 열고 두 주소를 확인하세요."
 
-msgid "Select one file on desktop or all four on Android."
-msgstr "컴퓨터에서는 파일 하나를, Android에서는 네 파일을 모두 선택하세요."
+msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
+msgstr "Mainnet 블록 4 149 868의 내장 체크포인트와 정확히 일치하는 파일만 허용됩니다. 전체 세트를 가져오려면 컴퓨터에서는 파일 하나를, Android에서는 네 개를 모두 선택하세요."
 
 msgid "Choose a complete checkpoint"
 msgstr "전체 체크포인트 선택"
@@ -10272,16 +10254,16 @@ msgid "Use four readable files with the same name and different extensions. To i
 msgstr "이름이 같고 확장자가 다른 읽기 가능한 파일 네 개를 사용하세요. 두 개만 가져오려면 블록 헤더와 커널 이력을 선택하세요."
 
 #. runtime
-msgid "Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain."
-msgstr "체크포인트가 거부됐습니다. 선택한 체인에 맞는 같은 세트의 GSZKR 0.4.6 파일을 사용하세요."
+msgid "Checkpoint rejected. Use exact copies of the built-in files for Mainnet block 4 149 868."
+msgstr "체크포인트가 거부되었습니다. Mainnet 블록 4 149 868의 내장 파일과 정확히 일치하는 사본을 사용하세요."
 
 #. runtime
 msgid "Four proofs verified at block {}. Check local state and sync progress separately."
 msgstr "블록 {}에서 증명 네 개를 검증했습니다. 로컬 상태와 동기화 진행 상황은 별도로 확인하세요."
 
 #. runtime
-msgid "Import matching .gsz and .gsk51 files from GSZKR 0.4.6."
-msgstr "GSZKR 0.4.6에서 서로 일치하는 .gsz 및 .gsk51 파일을 가져오세요."
+msgid "Import exact copies of the built-in .gsz and .gsk51 files."
+msgstr "내장된 .gsz 및 .gsk51 파일과 정확히 일치하는 사본을 가져오세요."
 
 #. runtime
 msgid "Files received. Checking four proofs."
@@ -10304,8 +10286,8 @@ msgid "Active set"
 msgstr "활성 세트"
 
 #. runtime
-msgid "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6."
-msgstr "GSZKR 0.4.6의 일치하는 .gsz 및 .gsk51 파일로 블록 {}을 복구하세요."
+msgid "To restore block {}, use exact copies of the built-in .gsz and .gsk51 files."
+msgstr "블록 {}을 복원하려면 내장된 .gsz 및 .gsk51 파일과 정확히 일치하는 사본을 사용하세요."
 
 msgid "Profile transfer file"
 msgstr "프로필 이전 파일"

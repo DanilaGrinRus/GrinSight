@@ -16,7 +16,7 @@ try {
         $dialog.CheckFileExists = $true
         $dialog.Multiselect = $true
         $dialog.Filter = if ($bundle) {
-            'GSZKR 0.4.6 (*.gsz, *.gskpoint, *.gsk51, *.gsrpoint)|*.gsz;*.gskpoint;*.gsk51;*.gsrpoint'
+            'GSZKR Mainnet 4 149 868 (*.gsz, *.gskpoint, *.gsk51, *.gsrpoint)|*.gsz;*.gskpoint;*.gsk51;*.gsrpoint'
         } else {
             'M3 + M5.1 (*.gsz, *.gsk51)|*.gsz;*.gsk51'
         }

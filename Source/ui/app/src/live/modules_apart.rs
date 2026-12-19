@@ -964,23 +964,22 @@ mod tests {
             // The panel refreshes every three seconds. A slow render must
             // re-read the latest fixture, not restore the initial route.
             let report = Rc::new(RefCell::new((json!({
-                "mode":"receive","tor":false,"main":true,"serving":false,"can_share":true,
+                "mode":"local","tor":false,"main":true,"serving":false,"can_share":true,
                 "height":4149868,"hash":"b17e".repeat(16),"source":"peer","phase":"linked",
                 "candidate":4150200,"archive":4149000,"tip":4155123,"ready":false,
                 "sent":512,"received":1115244,"checked":1797201600
-            }), 1)));
+            }), 0)));
             let current = report.clone();
             let weak = app.as_weak();
             ui.on_refresh(move || {
                 if let Some(app) = weak.upgrade() {
                     let state = current.borrow();
                     crate::live::gszkr::render(&app, &state.0, state.1);
-                    app.global::<Gszkr>().set_can_retry(true);
                 }
             });
             let changes = Rc::new(Cell::new(None));
             let change = changes.clone();
-            ui.on_configure(move |mode, _, _| change.set(Some(mode)));
+            ui.on_configure(move |mode, _| change.set(Some(mode)));
             frames(3);
             press(&app, "GSZKR")?;
             frames(3);
@@ -994,7 +993,8 @@ mod tests {
                 let width = if phone { 360 } else { 1280 };
                 crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("gszkr-{width}-{lang}.bmp")))?;
             }
-            let share = if ru { "Получать и раздавать" } else { "Receive and share" };
+            assert!(press(&app, if ru { "Получать" } else { "Receive only" }).is_err());
+            let share = if ru { "Раздавать точки" } else { "Share checkpoints" };
             if phone {
                 assert!(press(&app, share).is_err());
             } else {
@@ -1003,7 +1003,7 @@ mod tests {
                 assert_eq!(changes.get(), None, "a draft cannot start a server");
                 *report.borrow_mut() = (json!({
                     "tor":true,"main":true,"can_share":true,"phase":"idle","serving":false
-                }), 1);
+                }), 0);
                 ui.invoke_refresh();
                 frames(2);
                 assert!(!ui.get_can_share() && press(&app, share).is_err());

@@ -5194,11 +5194,8 @@ msgstr "Сначала проверить Tor"
 msgid "Local only"
 msgstr "Только локальные"
 
-msgid "Receive only"
-msgstr "Получать"
-
-msgid "Receive and share"
-msgstr "Получать и раздавать"
+msgid "Share checkpoints"
+msgstr "Раздавать точки"
 
 msgid "GSZKR checkpoints"
 msgstr "Точки GSZKR"
@@ -5218,11 +5215,11 @@ msgstr "Проверяем доступность…"
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "Обмен точками доступен только в основной сети Mainnet."
 
-msgid "This mode lasts until you leave the session or change routes."
-msgstr "Режим действует до конца сеанса или смены маршрута."
+msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
+msgstr "Кошелёк принимает только встроенные точки. Раздача остановится при выходе или смене маршрута."
 
-msgid "Tor supports receiving only."
-msgstr "Через Tor доступно только получение."
+msgid "Checkpoint sharing is unavailable over Tor."
+msgstr "Через Tor раздача точек недоступна."
 
 msgid "Use a trusted network. Devices matching the first three IPv4 numbers can fetch public checkpoints. Keep this tab open."
 msgstr "На доверенной сети устройства с теми же первыми тремя числами IPv4 смогут получить публичные точки. Оставьте эту вкладку открытой."
@@ -5230,26 +5227,17 @@ msgstr "На доверенной сети устройства с теми же
 msgid "Enable local network sharing"
 msgstr "Включить раздачу в локальной сети"
 
-msgid "Choose Receive only on the other device and enter this address. Keep this tab open."
-msgstr "На втором устройстве выберите «Получать» и введите адрес. Оставьте вкладку открытой."
-
-msgid "GSZKR sources · up to 8 addresses, one per line"
-msgstr "Источники GSZKR · до 8 адресов, по одному в строке"
+msgid "Share this address with a compatible client. Keep this tab open."
+msgstr "Передайте этот адрес пользователю совместимого клиента. Оставьте вкладку открытой."
 
 msgid "This device’s IP address and port from 1024 to 65535"
 msgstr "Адрес этого устройства и порт от 1024 до 65535"
 
-msgid "This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty."
-msgstr "Откроется входящий порт для раздачи проверенных публичных доказательств заголовков, ядер и, если доступны, диапазонов. Список источников можно оставить пустым."
+msgid "This opens a listening port to share verified public checkpoints. Other devices can see your IP address."
+msgstr "Для раздачи проверенных публичных точек откроется входящий порт. Другие устройства увидят ваш IP-адрес."
 
 msgid "Enable sharing"
 msgstr "Включить раздачу"
-
-msgid "Get checkpoints"
-msgstr "Получить точки"
-
-msgid "Get again"
-msgstr "Получить ещё"
 
 msgid "Proof"
 msgstr "Доказательство"
@@ -5573,8 +5561,8 @@ msgstr "Объединить контакты"
 msgid "Delivery to a grin1 address requires Tor. Choose a delivery method again."
 msgstr "Для доставки на адрес grin1 нужен Tor. Заново выберите способ доставки."
 
-msgid "Select one file on desktop or all four on Android."
-msgstr "На компьютере выберите один файл, а на Android все четыре."
+msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
+msgstr "Подходят только точные копии встроенной точки Mainnet на блоке 4 149 868. Для полного комплекта выберите один файл на компьютере или все четыре на Android."
 
 msgid "Choose a complete checkpoint"
 msgstr "Выбрать полный комплект точки"
