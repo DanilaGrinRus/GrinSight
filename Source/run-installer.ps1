@@ -36,9 +36,9 @@ function Sha($path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.T
 Say "started $(Get-Date -Format s)"
 Say "pack: $src"
 
-$iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
+$iscc = @("${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe") |
     Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
-if (-not $iscc) { Say "Inno Setup 6 is not installed (ISCC.exe not found). Install it: winget install JRSoftware.InnoSetup"; exit 3 }
+if (-not $iscc) { Say "Inno Setup 7.1.1 is required (ISCC.exe not found)."; exit 3 }
 Say "iscc: $iscc"
 
 # the pack must be whole: its own sums

@@ -1,4 +1,4 @@
-﻿; GrinSight: the Windows installer (Inno Setup 6). Built by run-installer.ps1:
+﻿; GrinSight: the Windows installer (Inno Setup 7.1.1). Built by run-installer.ps1:
 ;   ISCC.exe /DAppVersion=<the version from ui\app\src\lib.rs> /DSourceDir=<portable folder> /DExtraDir=<folder with README.txt and installed.txt>
 ;            /DOutDir=<folder> /DOutName=<file name without .exe> installer\grinsight.iss
 ; For one user, without administrator rights. The programs go to
@@ -10,6 +10,11 @@
 ; in an interactive setup on a page of its own: the old data folders are moved
 ; to an archive beside them, or deleted for good after a second warning. A
 ; silent setup and an update never show the page and never touch the data.
+
+; PREPROCVER encodes major, minor, revision and build in successive bytes.
+#if (PREPROCVER < EncodeVer(7,1,1)) || (PREPROCVER >= EncodeVer(7,1,2))
+  #error GrinSight requires Inno Setup 7.1.1
+#endif
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
