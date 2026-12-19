@@ -166,7 +166,7 @@ impl GlauxData {
         {
             return Err("unrecognized channel");
         }
-        let (sig, body) = raw
+        let (body, sig) = raw
             .split_last_chunk::<64>()
             .ok_or("short GlauxMail signature")?;
         let mut r = Reader(body);

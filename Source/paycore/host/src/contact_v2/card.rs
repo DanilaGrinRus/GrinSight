@@ -166,7 +166,7 @@ impl Card {
         if raw.len() > MAX {
             return Err("card too large");
         }
-        let (signature, body) = raw.split_last_chunk::<64>().ok_or("short signature")?;
+        let (body, signature) = raw.split_last_chunk::<64>().ok_or("short signature")?;
         let mut r = Reader(body);
         r.header(b"GSC\x02", network)?;
         let flags = r.byte()?;

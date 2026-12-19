@@ -41,7 +41,7 @@ impl Identity {
             return Err("not the move recipient");
         }
         let mut raw = offer.raw.clone();
-        let (_, body) = raw.split_last_chunk::<64>().ok_or("short offer")?;
+        let (body, _) = raw.split_last_chunk::<64>().ok_or("short offer")?;
         let sig = self.sign(TO, body);
         raw.extend_from_slice(&sig);
         Move::decode(&raw, self.network)
@@ -51,7 +51,7 @@ impl Identity {
 impl MoveOffer {
     /// Verify before displaying the old and new IDs for approval.
     pub fn decode(raw: &[u8], network: Network) -> Result<Self> {
-        let (signature, body) = raw.split_last_chunk::<64>().ok_or("short offer")?;
+        let (body, signature) = raw.split_last_chunk::<64>().ok_or("short offer")?;
         let mut r = Reader(body);
         r.header(b"GSM\x01", network)?;
         let from = r.fixed()?;
@@ -84,9 +84,9 @@ impl MoveOffer {
 impl Move {
     /// Verify both signatures on the same original body, in their distinct domains.
     pub fn decode(raw: &[u8], network: Network) -> Result<Self> {
-        let (signature, first) = raw.split_last_chunk::<64>().ok_or("short move")?;
+        let (first, signature) = raw.split_last_chunk::<64>().ok_or("short move")?;
         let offer = MoveOffer::decode(first, network)?;
-        let (_, body) = first.split_last_chunk::<64>().ok_or("short offer")?;
+        let (body, _) = first.split_last_chunk::<64>().ok_or("short offer")?;
         verify(&offer.to, TO, body, signature)?;
         Ok(Self {
             offer,
