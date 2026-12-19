@@ -70,6 +70,7 @@ component SoftDepth inherits Rectangle {
 }
 
 export component Btn inherits Rectangle {
+    in property <int> font-weight: root.kind == BtnKind.primary || root.large ? 700 : 600;
     in property <bool> raised: root.kind != BtnKind.text && !root.danger-quiet;
     in property <string> text;
     in property <string> font-family: Settings.font-family;
@@ -172,7 +173,7 @@ export component Btn inherits Rectangle {
             font-family: root.font-family;
             color: root.foreground;
             font-size: root.large ? 16px : root.compact ? 13px : 15px;
-            font-weight: root.kind == BtnKind.primary || root.large ? 700 : 600;
+            font-weight: root.font-weight;
             min-width: 0px;
             // Compact network controls may grow vertically in longer translations.
             wrap: root.wrap-label ? word-wrap : no-wrap;
@@ -314,10 +315,10 @@ export component ToggleChip inherits Btn {
     border-radius: Theme.corner(20px);
     min-height: max(Device.phone ? 44px : 36px, root.caption-height + 8px);
     border-color: root.focused ? Theme.accent : !root.enabled ? transparent
-        : root.selected ? (root.warning ? #F5B800 : transparent) : Theme.line;
+        : root.selected ? (root.warning ? Theme.warn : transparent) : Theme.line;
     background: !root.enabled ? Theme.disabled-bg : root.selected ? (root.warning ? #2A2108 : ButtonColors.tonal-bg)
         : root.hovered ? Theme.soft : transparent;
-    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? (root.warning ? #FFD66B : ButtonColors.tonal-text) : Theme.text;
+    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? (root.warning ? Theme.warn : ButtonColors.tonal-text) : Theme.text;
     accessible-checkable: true;
     accessible-checked: root.selected;
 }
@@ -628,6 +629,7 @@ export component Ground inherits Rectangle {
 
 // O75: the signs of the actions on a contact, drawn as lines (24-unit box).
 export global Icons {
+    out property <string> caution: "M 12 3 L 22 21 H 2 Z M 12 9 V 14 M 12 17 V 17.2";
     out property <string> address-book: "M 6 2.5 H 18 Q 20 2.5 20 4.5 V 19.5 Q 20 21.5 18 21.5 H 6 Q 4.5 21.5 4.5 20 V 4 Q 4.5 2.5 6 2.5 Z M 2.5 7 H 6.5 M 2.5 12 H 6.5 M 2.5 17 H 6.5 M 15.6 9 A 2.6 2.6 0 1 1 10.4 9 A 2.6 2.6 0 1 1 15.6 9 M 9 17 C 9 12.5 17 12.5 17 17";
     out property <string> announce: "M 4 9 H 8 L 17 4 V 19 L 8 14 H 4 Q 2 14 2 11.5 Q 2 9 4 9 Z M 8 9 V 14 M 5 14 L 6.8 20.5 H 10 L 8.5 15 M 20 9 Q 23 11.5 20 14";
     out property <string> swap: "M 3 8 H 20 M 15.5 3.5 L 20 8 L 15.5 12.5 M 21 16 H 4 M 8.5 11.5 L 4 16 L 8.5 20.5";

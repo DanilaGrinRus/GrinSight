@@ -1293,6 +1293,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Headless(window.clone())))?;
     let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
     app.show()?;
     let theme = app.global::<Theme>();
     let market = app.global::<ui::Marketplace>();
@@ -1322,7 +1323,11 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
         app.global::<ui::Lamps>().set_tor(tr("Connected", "Подключено").into());
         let routes = app.global::<ui::ContactRoutes>();
         let mut contacts: Vec<_> = app.get_contacts().iter().collect();
-        if let Some(first) = contacts.first_mut() { first.checked = true; }
+        if let Some(first) = contacts.first_mut() {
+            first.checked = true;
+            first.time = "16:42".into();
+            first.unread = 2;
+        }
         app.set_contacts(model(contacts));
         app.set_addr_good(true);
         app.global::<ui::Lamps>().set_tor_tone(1);
@@ -1330,7 +1335,8 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
         app.global::<ui::Lamps>().set_nostr_route("tor".into());
         routes.set_count(3);
         routes.set_rows(model(vec![
-            ui::ContactEndpoint { key: "anna".into(), verified: true, address_verified: true, peer: 3, nostr: true, available: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+            ui::ContactEndpoint { key: "anna".into(), preview: tr("See you!", "До встречи!").into(),
+                short_address: "tgrin1…x9".into(), verified: true, address_verified: true, peer: 3, nostr: true, available: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
             ui::ContactEndpoint { key: "paul".into(), peer: -1, nostr: true, available: true, pay_ready: true, ..Default::default() },
             ui::ContactEndpoint { key: "coffee".into(), peer: -1, glaux: true, available: false, i2p: true, ..Default::default() },
             ui::ContactEndpoint { key: "anna-mail".into(), peer: 0, glaux: true, available: true, i2p: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
@@ -1364,24 +1370,66 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                     draw(&window,&dir.join(format!("{lang}-{scheme}-{width}-{page}.bmp")))
                 };
                 shot("wallet")?;
-                if lang == "ru" && scheme == "aurora" {
-                    people.set_tab(1);
+                {
+                    let activate = |id: &str| -> Result<(), String> {
+                        i_slint_backend_testing::ElementHandle::find_by_element_id(&app, id)
+                            .next().ok_or_else(|| format!("{lang} {width}: {id}"))?
+                            .invoke_accessible_default_action();
+                        Ok(())
+                    };
+                    people.set_tab(0);
                     people.set_open(true);
+                    shot("chats")?;
+                    people.set_tab(1);
                     shot("people")?;
-                    i_slint_backend_testing::ElementHandle::find_by_element_id(&app,"PeoplePage::contact-entry")
-                        .next().ok_or("no visible contact")?.invoke_accessible_default_action();
+                    let compact = i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "PeoplePage::people-add").next().is_some();
+                    if compact { activate("PeoplePage::people-filters")?; }
+                    shot("filters")?;
+                    activate("PeoplePage::people-book")?;
+                    shot("book")?;
+                    if compact { activate("PeoplePage::book-back")?; }
+                    shot("people")?;
+                    activate("PeoplePage::contact-entry")?;
                     shot("contact")?;
-                    i_slint_backend_testing::ElementHandle::find_by_element_id(&app,"PeoplePage::payment-methods")
-                        .next().ok_or("no payment chooser")?.invoke_accessible_default_action();
+                    let mut right = 0.;
+                    for id in ["PeoplePage::write-contact","PeoplePage::payment-methods","PeoplePage::request-contact"] {
+                        let mut actions = i_slint_backend_testing::ElementHandle::find_by_element_id(&app,id);
+                        let action = actions.next().ok_or_else(|| format!("{lang} {width}: missing {id}"))?;
+                        let left = action.absolute_position().x;
+                        assert!(actions.next().is_none() && left >= right, "{lang} {width} {id} duplicate or overlaps");
+                        right = left + action.size().width;
+                        assert!(right <= width as f32 + 1., "{lang} {width} {id} clipped at {right}");
+                    }
+                    activate("PeoplePage::channel-choice")?;
+                    shot("channel")?;
+                    activate("PeoplePage::close-popover-button")?;
+                    activate("PeoplePage::contact-more")?;
+                    shot("more")?;
+                    activate("PeoplePage::close-popover-button")?;
+                    activate("PeoplePage::payment-methods")?;
                     assert_eq!(app.get_sheet(), 115);
                     shot("methods")?;
                     app.set_sheet(0);
                     people.set_open(false);
+                }
+                {
                     app.set_contact_v2_available(true);
                     app.set_sheet(23);
                     app.set_contact_v2_tool(1);
                     app.set_contact_v2_relays(model(vec!["wss://relay.test".into()]));
+                    app.set_contact_v2_name("Alice".into());
+                    app.set_contact_v2_card_state("ready".into());
+                    app.set_contact_v2_card_mode("card".into());
+                    // Synthetic fixture for layout only. No live invitation or wallet.
+                    app.set_contact_v2_issued(format!("grinsight:contact?v=2&d={}&i={}", "A".repeat(555), "B".repeat(22)).into());
+                    app.set_contact_v2_invite(true);
+                    app.set_contact_v2_count(1);
+                    app.set_contact_v2_i2p(true);
+                    app.set_contact_v2_grin("Included".into());
                     shot("card")?;
+                    app.set_contact_v2_issued("".into());
+                    app.set_contact_v2_invite(false);
+                    app.set_contact_v2_card_state("".into());
                     app.set_contact_v2_tool(0);
                     app.set_sheet(0);
                 }

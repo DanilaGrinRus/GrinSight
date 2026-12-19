@@ -34,15 +34,6 @@ export global Activity {
 }
 
 // a round sign, soft behind it
-component Round inherits Rectangle {
-    in property <string> sign;
-    in property <color> tint: Theme.accent;
-    width: 34px;
-    height: 34px;
-    border-radius: 11px;
-    background: root.tint.with-alpha(0.14);
-    Icon { x: 9px; y: 9px; size: 16px; sign: root.sign; tint: root.tint; }
-}
 
 // The module status is independent of its activity journal. Opening it
 // never grants consent, acknowledges a notice or submits a request.
@@ -61,7 +52,7 @@ export component ModuleTile inherits Rectangle {
     callback clicked();
     private property <bool> good: root.available && root.active && root.ready && !root.trouble && !root.permission;
     private property <color> ink: !root.available || !root.active ? Theme.muted
-        : root.good ? (root.loaded ? Theme.state-ok : Theme.muted) : root.starting && !root.permission ? Theme.state-busy : Theme.warn;
+        : root.good ? (root.loaded ? Theme.state-ok : Theme.muted) : root.starting || root.permission ? Theme.muted : Theme.warn;
     private property <string> status: !root.available ? @tr("Unavailable")
         : !root.active ? @tr("Off") : root.permission ? @tr("Off")
         : root.starting ? @tr("Connecting…") : root.trouble ? @tr("Check status")
@@ -122,7 +113,7 @@ export component ModuleTile inherits Rectangle {
             HorizontalLayout {
                 spacing: 5px;
                 VerticalLayout { alignment: center; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.ink; } }
-                Text { text: root.good ? root.detail : root.status; font-size: 12px; color: root.ink; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+                Text { text: root.good ? root.detail : (root.ink == Theme.warn ? Theme.caution : "") + root.status; font-size: 12px; color: root.ink; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
             }
             if root.good && (root.route == "tor" || root.route == "direct"): Text {
                 text: root.status; color: Theme.muted; font-size: 11px; overflow: elide;
@@ -202,46 +193,11 @@ component SwitchCell inherits Rectangle {
 }
 
 export component ActivityBlock inherits Rectangle {
-    in property <bool> show-services: true;
-    // what waits for the owner: its count, the first one and its action
-    in property <int> waiting;
-    in property <string> first-who;
-    in property <string> first-what;
-    in property <string> first-action;
-    in property <bool> auto-on;
-    in property <bool> auto-known;
-    callback act-first();
-    callback set-auto(bool);
-    private property <bool> expanded;
     private property <string> phase: Marketplace.publish-state;
     private property <bool> failed: root.phase == "refused" || root.phase == "unknown";
-    private property <bool> compact: root.width < 340px;
     vertical-stretch: 0;
     VerticalLayout {
         spacing: 8px;
-        Rectangle { height: 1px; background: Theme.line; }
-        HorizontalLayout {
-            spacing: 6px;
-            Text { text: @tr("Activity"); color: Theme.text; font-size: 16px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
-            notice-history := Btn {
-                size: S;
-                kind: text;
-                leading-icon: Icons.file-text;
-                text: root.compact ? @tr("Notifications") : @tr("Notification history");
-                elide-label: true;
-                min-width: 0px;
-                link-arrow: false;
-                accessible-label: @tr("Notification history");
-                clicked => { Activity.open = 4; NoticeFeed.history(0); }
-            }
-            activity-options := IconBtn {
-                width: 34px;
-                sign: Icons.settings;
-                says: @tr("Activity settings");
-                ink: root.expanded ? Theme.accent : Theme.muted;
-                clicked => { root.expanded = !root.expanded; }
-            }
-        }
         // Keep progress and retries separate from the board's connection state.
         if root.phase == "working" || root.phase == "accepted" || root.failed: HorizontalLayout {
             spacing: 8px;
@@ -255,13 +211,13 @@ export component ActivityBlock inherits Rectangle {
                         : root.phase == "accepted" ? Marketplace.accepted-text
                         : root.phase == "unknown" && !Marketplace.edit-result ? @tr("Publication unconfirmed")
                         : Marketplace.edit-result ? @tr("Check My listings") : @tr("Not published");
-                    color: root.failed ? Theme.warn : root.phase == "accepted" ? Theme.state-ok : Theme.muted;
+                    color: root.failed ? Theme.failure : root.phase == "accepted" ? Theme.state-ok : Theme.muted;
                     font-size: 12px;
                     wrap: word-wrap;
                 }
                 if root.failed && !Marketplace.edit-result: ModuleRoute { service: 5; }
             }
-            if root.phase == "working": VerticalLayout { alignment: center; Icon { sign: Icons.spinner; size: 16px; tint: Theme.accent; } }
+            if root.phase == "working": VerticalLayout { alignment: center; Icon { sign: Icons.spinner; size: 16px; tint: Theme.muted; } }
             if root.failed && !Marketplace.edit-result: VerticalLayout { alignment: center;
                 draft := TextInput { visible: false; read-only: true; text: Marketplace.retry-text; }
                 Btn { size: BtnSize.S; text: @tr("Copy text"); clicked => { draft.select-all(); draft.copy(); draft.clear-selection(); } }
@@ -294,56 +250,28 @@ export component ActivityBlock inherits Rectangle {
             if Activity.contacts > 0: NoticeTile { sign: RowSigns.chat; label: @tr("Contacts"); count: Activity.contacts; clicked => { Activity.open = 1; Activity.seen(1); } }
             if Activity.board > 0: NoticeTile { sign: RowSigns.board; label: @tr("Listings"); count: Activity.board; clicked => { Activity.open = 2; Activity.seen(2); } }
         }
-        // 3: what waits for the owner: sign, accept and the rest
-        if root.waiting > 0: Rectangle {
-            border-radius: Theme.corner(12px);
-            background: Theme.soft;
-            HorizontalLayout {
-                padding: 8px;
-                spacing: 10px;
-                Round { sign: RowSigns.wait; tint: Theme.accent; }
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 1;
-                    min-width: 0px;
-                    spacing: 1px;
-                    Text { text: @tr("Waiting for you") + " · " + root.waiting; color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; }
-                    Text { text: root.first-who + " · " + root.first-what; color: Theme.muted; font-size: 12px; overflow: elide; }
-                }
-                if root.waiting > 1: VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.text; link-arrow: false; text: @tr("All"); accessible-label: @tr("Waiting for you") + " · " + root.waiting; clicked => { Activity.open = 3; } } }
-                if root.first-action != "": VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; text: root.first-action; clicked => { root.act-first(); } } }
-            }
-        }
-        if root.show-services: HorizontalLayout {
-            spacing: 8px;
-            activity-board := ModuleTile {
-                sign: RowSigns.board;
-                label: root.compact ? @tr("Board") : @tr("Classifieds");
-                available: Marketplace.board-available;
-                active: Marketplace.board-enabled;
-                ready: Marketplace.board-phase == "ready";
-                starting: Marketplace.board-phase == "starting";
-                permission: Marketplace.board-phase == "consent";
-                trouble: ModuleHealth.board-trouble;
-                loaded: ModuleHealth.board-read;
-                detail: ModuleHealth.board;
-                route: Marketplace.board-route;
-                clicked => { Marketplace.open-service(1); }
-            }
-            activity-exchange := ModuleTile {
-                sign: FlowSigns.exchange;
-                label: @tr("Exchange service");
-                available: Marketplace.exchange-available;
-                active: Marketplace.exchange-enabled;
-                ready: Marketplace.exchange-ready;
-                starting: Marketplace.exchange-phase == "starting";
-                permission: Marketplace.exchange-reason == "exchange_direct_consent";
-                trouble: ModuleHealth.exchange-trouble;
-                loaded: ModuleHealth.exchange-read;
-                detail: ModuleHealth.exchange;
-                route: Marketplace.exchange-route;
-                clicked => { Marketplace.open-service(2); }
-            }
+    }
+}
+
+// the journal of one kind of notice, or of what waits for the owner
+export component ActivityJournal inherits Sheet {
+    in property <bool> auto-on;
+    in property <bool> auto-known;
+    callback set-auto(bool);
+    private property <bool> expanded;
+    in property <[Waiting]> waiting;
+    callback act-waiting(int);
+    title: Activity.open == 0 ? @tr("Journal: address book") : Activity.open == 1 ? @tr("Journal: contacts")
+        : Activity.open == 2 ? @tr("Journal: listings") : Activity.open == 3 ? @tr("Waiting for you") : @tr("Notification history");
+    card-width: 520px;
+    close-icon: true;
+    close => { Activity.open = -1; }
+    if Activity.open == 4: VerticalLayout {
+        spacing: 8px;
+        activity-options := Btn {
+            size: S; kind: outline; leading-icon: Icons.settings;
+            text: @tr("Activity settings");
+            clicked => { root.expanded = !root.expanded; }
         }
         if root.expanded: VerticalLayout {
             spacing: 6px;
@@ -357,20 +285,6 @@ export component ActivityBlock inherits Rectangle {
                 toggled(v) => { Settings.notices-muted = !v; Settings.save(); }
             }
         }
-    }
-}
-
-// the journal of one kind of notice, or of what waits for the owner
-export component ActivityJournal inherits Sheet {
-    in property <[Waiting]> waiting;
-    callback act-waiting(int);
-    title: Activity.open == 0 ? @tr("Journal: address book") : Activity.open == 1 ? @tr("Journal: contacts")
-        : Activity.open == 2 ? @tr("Journal: listings") : Activity.open == 3 ? @tr("Waiting for you") : @tr("Notification history");
-    card-width: 520px;
-    close-icon: true;
-    close => { Activity.open = -1; }
-    if Activity.open == 4: VerticalLayout {
-        spacing: 8px;
         if root.waiting.length > 0: Btn {
             text: @tr("Waiting for you") + " · " + root.waiting.length;
             clicked => { Activity.open = 3; }

@@ -16,6 +16,9 @@ fn contact_entry_recommends_only_a_ready_verified_endpoint() -> Result<(), Box<d
     use crate::ui::{ContactEndpoint, ContactRoutes, Lamps};
     let screen = Screen::new()?;
     let app = screen.show(true, 360, 800)?;
+    crate::set_language(&app, "en");
+    app.set_nostr_on(true);
+    app.set_tor_address(true);
     app.set_sheet(0);
     app.set_page(1);
     app.set_contacts(crate::model(vec![crate::ui::Contact { name: "Anna".into(), ..Default::default() }]));
@@ -38,7 +41,9 @@ fn contact_entry_recommends_only_a_ready_verified_endpoint() -> Result<(), Box<d
     assert!(button("Nostr · Recommended").is_none());
     routes.set_rows(crate::model(vec![ContactEndpoint { verified: true, ..row.clone() }]));
     screen.draw(360,800);
-    assert!(button("Nostr · Recommended").is_some());
+    assert!(button("Nostr · Recommended").is_some(), "choices: {:?}",
+        ElementHandle::find_by_element_id(&app, "PaymentMethods::method-choice")
+            .map(|e| e.accessible_label()).collect::<Vec<_>>());
     lamps.set_nostr_tone(3);
     screen.draw(360,800);
     assert!(button("Nostr · Recommended").is_none());

@@ -29,13 +29,13 @@ export global Theme {
             return {
                 bg: #0e1723, card: #192536, line: #3a4b61, strong: #5c718a,
                 text: #f4f7ff, muted: #becde0, accent: #ffc61a, ink: #1a1300,
-                low: #125049, high: #473368, shade: #8c6008,
+                low: #10433f, high: #473368, shade: #8c6008,
             };
         }
         return {
             bg: #0e0f10, card: #1b1c1e, line: #303236, strong: #4d5055,
             text: #f5f6f7, muted: #adb0b5, accent: #ffbf32, ink: #211500,
-            low: #111213, high: #191b1e, shade: #90590c,
+            low: #1d180e, high: #2a2212, shade: #90590c,
         };
     }
     private property <Palette> palette: root.colours(root.tint);
@@ -92,8 +92,10 @@ export global Theme {
     out property <color> state-ok: #3DDC97;
     out property <color> outgoing: #c5cedb;
     out property <color> state-busy: #5AB0FF;
-    out property <color> state-alert: #F2B53A;
-    out property <color> state-off: #7C8A99;
+    out property <color> state-alert: #FF8A3D;
+    out property <color> state-off: root.muted;
+    out property <string> caution: "!  ";
+    out property <color> failure: #FF9A9E;
     out property <color> warn: root.state-alert;
     out property <color> warn-soft: root.warn.with-alpha(0.13);
     // Ч/Б: dotted ground; buttons turn black and yellow under the pointer or focus.

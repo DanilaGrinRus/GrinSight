@@ -301,7 +301,24 @@ export component App inherits Window {
     callback contact-v2-compare(string, string, int);
     callback contact-v2-relocate(int, string, string, string, bool);
     callback contact-v2-issue(string, string, int, bool, bool, bool);
-    callback contact-v2-make-code(string);
+    in property <string> contact-v2-card-state: "missing";
+    in property <string> contact-v2-card-mode;
+    in property <bool> contact-v2-copied;
+    in property <string> contact-v2-handle;
+    in property <bool> contact-v2-previous-invalid;
+    in property <int> contact-v2-card-mask;
+    in-out property <bool> contact-v2-public;
+    out property <bool> contact-v2-concealed: root.private-screen || root.secret-covered || ChatRequests.open;
+    changed contact-v2-concealed => {
+        if root.contact-v2-tool == 1 { root.contact-v2-present(root.contact-v2-concealed ? "hide" : "resume"); }
+    }
+    callback contact-v2-present(string);
+    callback contact-v2-copy-fresh(string);
+    contact-v2-copy-fresh(link) => {
+        if root.contact-v2-tool == 1 && !root.contact-v2-concealed && link != "" && root.contact-v2-issued == link {
+            fresh-card.text = link; fresh-card.select-all(); fresh-card.copy(); fresh-card.text = "";
+        }
+    }
     in property <[string]> contact-v2-inbox;
     in property <int> contact-v2-incoming;
     in property <string> contact-v2-own;
@@ -1235,11 +1252,11 @@ export component App inherits Window {
             if op-details.line.contact != "" && op-details.line.contact != op-details.line.who: OpFact { label: @tr("Contact"); value: op-details.line.contact; }
             OpFact { label: @tr("State"); value: op-details.line.sub; prose: true; }
             if op-details.line.retry-pending || op-details.line.retry-note != "": Muted {
-                text: op-details.line.retry-pending ? @tr("Sending…") : op-details.line.retry-note;
-                color: Theme.warn;
+                text: op-details.line.retry-pending ? @tr("Sending…") : Theme.caution + op-details.line.retry-note;
+                color: op-details.line.retry-pending ? Theme.muted : Theme.warn;
             }
             if op-details.line.block-progress == "" || root.history-stale: OpFact { label: @tr("Block"); value: op-details.line.block; }
-            if root.history-stale: Muted { text: @tr("Payment history could not be refreshed."); color: Theme.warn; wrap: word-wrap; }
+            if root.history-stale: Muted { text: Theme.caution + @tr("Payment history could not be refreshed."); color: Theme.warn; wrap: word-wrap; }
             if !root.history-stale && op-details.line.phase != PaymentPhase.none: PaymentDiagnostics {
                 phase: op-details.line.phase;
                 detail: root.observation-kernel != "" ? root.observation-message : op-details.line.block-progress;
@@ -1287,7 +1304,7 @@ export component App inherits Window {
                     spacing: 8px;
                     OpFact { label: @tr("Back to you"); value: root.return-amount + " GRIN"; }
                     OpFact { label: @tr("Network fee"); value: root.return-fee + " GRIN"; }
-                    Muted { color: Theme.warn; wrap: word-wrap; text: @tr("Only one payment can be confirmed. If the original payment wins, the recipient gets the money. Otherwise the funds return to you minus the fee."); }
+                    Muted { color: Theme.warn; wrap: word-wrap; text: Theme.caution + @tr("Only one payment can be confirmed. If the original payment wins, the recipient gets the money. Otherwise the funds return to you minus the fee."); }
                     Btn {
                         text: @tr("Sign self-payment");
                         enabled: !root.return-busy;
@@ -1301,7 +1318,7 @@ export component App inherits Window {
                 if op-details.closing-signature: Muted {
                     color: Theme.warn;
                     wrap: word-wrap;
-                    text: @tr("The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice.");
+                    text: Theme.caution + @tr("The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice.");
                 }
                 Btn {
                     enabled: !root.return-busy;
@@ -1316,7 +1333,7 @@ export component App inherits Window {
                 if op-details.closing-signature: Btn { text: @tr("Cancel"); kind: text; clicked => { op-details.closing-signature = false; } }
             }
             if op-details.line.cancel: OpCancelLine { index: root.op-detail; }
-            if OpCancel.error != "": detail-cancel-refusal := Muted { text: OpCancel.error; color: Theme.warn; wrap: word-wrap; }
+            if OpCancel.error != "": detail-cancel-refusal := Muted { text: OpCancel.error; color: Theme.failure; wrap: word-wrap; }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 115: Sheet {
             private property <bool> valid: root.payment-index >= 0 && root.payment-index < root.contacts.length
@@ -1450,12 +1467,12 @@ export component App inherits Window {
             close => { Glaux.channel-ask = false; }
             Muted { text: @tr("Send a GlauxMail invitation to “{}” in this chat?", Glaux.channel-name); wrap: word-wrap; }
             if Glaux.enabled: Muted { text: Glaux.route-label + (Glaux.can-invite ? " · " + Glaux.invite-format : ""); wrap: word-wrap; }
-            if Glaux.enabled && Glaux.route == "auto": Muted { text: Glaux.auto-warning; color: Theme.warn; wrap: word-wrap; }
+            if Glaux.enabled && Glaux.route == "auto": Muted { text: Theme.caution + Glaux.auto-warning; color: Theme.warn; wrap: word-wrap; }
             if Glaux.i2p-ready: Muted { text: Glaux.i2p; wrap: char-wrap; }
-            if Glaux.enabled && Glaux.route != "i2p" && Glaux.advertise != "": Text { text: @tr("The contact will see the address of your computer") + ": " + Glaux.advertise; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+            if Glaux.enabled && Glaux.route != "i2p" && Glaux.advertise != "": Text { text: Theme.caution + @tr("The contact will see the address of your computer") + ": " + Glaux.advertise; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
             if Glaux.enabled && !Glaux.can-invite: Muted { text: Glaux.route != "direct" ? Glaux.i2p-note : @tr("The wallet is still looking for an address your contact can reach. Try again in a few seconds."); wrap: word-wrap; }
-            if !Glaux.enabled: Text { text: @tr("GlauxMail reception is off. Turn it on first: the invitation holds the address at which your wallet answers."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
-            if Glaux.channel-note != "": Text { text: Glaux.channel-note; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+            if !Glaux.enabled: Text { text: @tr("GlauxMail reception is off. Turn it on first: the invitation holds the address at which your wallet answers."); color: Theme.muted; font-size: 14px; wrap: word-wrap; }
+            if Glaux.channel-note != "": Text { text: Glaux.channel-note; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
@@ -1475,7 +1492,7 @@ export component App inherits Window {
                 wrap: word-wrap;
             }
             if Glaux.offer-endpoint != "" && Glaux.can-invite && Glaux.route == "auto": Muted {
-                text: Glaux.auto-warning; color: Theme.warn; wrap: word-wrap;
+                text: Theme.caution + Glaux.auto-warning; color: Theme.warn; wrap: word-wrap;
             }
             if Glaux.offer-endpoint != "" && Glaux.can-invite && !ConnectionCheck.pending && !ConnectionCheck.glaux-paused: Choice {
                 text: Glaux.route == "direct" ? @tr("Send my invitation back: the contact will see the address of my computer") + " (" + Glaux.advertise + ")"
@@ -1485,10 +1502,10 @@ export component App inherits Window {
             }
             if Glaux.offer-endpoint != "" && !Glaux.can-invite: Muted {
                 text: @tr("Your GlauxMail invitation is not ready. You can send it later from this chat.");
-                color: Theme.warn;
+                color: Theme.muted;
                 wrap: word-wrap;
             }
-            if Glaux.offer-note != "": Text { text: Glaux.offer-note; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+            if Glaux.offer-note != "": Text { text: Glaux.offer-note; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
@@ -1606,7 +1623,7 @@ export component App inherits Window {
                 for row in root.problem-report-rows: VerticalLayout {
                     spacing: 2px;
                     Text {
-                        text: row.title; color: row.active ? Theme.warn : Theme.text;
+                        text: (row.active ? Theme.caution : "") + row.title; color: row.active ? Theme.warn : Theme.text;
                         font-weight: 600; wrap: word-wrap;
                         accessible-role: text; accessible-label: self.text;
                     }
@@ -1993,8 +2010,20 @@ export component App inherits Window {
             invite: root.contact-v2-invite;
             allow-legacy: root.sheet == 23;
             legacy => { root.contact-v2-show-tool(0); }
-            issue(n, pw, selected, i2p, grin, publishable) => { root.contact-v2-issue(n, pw, selected, i2p, grin, publishable); }
-            make-code(pw) => { root.contact-v2-make-code(pw); }
+            status: root.contact-v2-card-state;
+            mode: root.contact-v2-card-mode;
+            copied: root.contact-v2-copied;
+            previous-invalid: root.contact-v2-previous-invalid;
+            card-name: root.contact-v2-name;
+            relay-count: root.contact-v2-count;
+            card-mask: root.contact-v2-card-mask;
+            signed-grin: root.contact-v2-grin != "";
+            signed-i2p: root.contact-v2-i2p;
+            publishable <=> root.contact-v2-public;
+            upgrade: root.contact-v2-upgrade;
+            concealed: root.contact-v2-concealed;
+            issue(n, pw, selected, i2p, grin, consent) => { root.contact-v2-issue(n, pw, selected, i2p, grin, consent); }
+            present(action) => { root.contact-v2-present(action); }
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && !root.contact-v2-open && root.contact-v2-tool == 0: ContactSheet {
@@ -2386,6 +2415,8 @@ export component App inherits Window {
             }
         }
         if !root.alerts-paused && Activity.open >= 0: ActivityJournal {
+            auto-on: root.auto-on; auto-known: root.auto-known;
+            set-auto(v) => { root.set-auto(v); }
             waiting: root.waiting;
             act-waiting(i) => { root.act(i, true); }
         }
@@ -2445,6 +2476,7 @@ export component App inherits Window {
     }
     }
     // O74: the clipboard, through fields nobody sees
+    fresh-card := TextInput { visible: false; width: 0px; height: 0px; }
     words-out := TextInput { width: 0px; height: 0px; visible: false; }
     report-out := TextInput { text: root.problem-report-text; read-only: true; width: 0px; height: 0px; visible: false; }
     log-out := TextInput { text: root.problem-log-text; read-only: true; width: 0px; height: 0px; visible: false; }

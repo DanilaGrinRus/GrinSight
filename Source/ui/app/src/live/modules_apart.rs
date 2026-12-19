@@ -1342,14 +1342,17 @@ mod tests {
                 crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("activity-{width}.bmp")))?;
             }
         }
-        let block = ElementHandle::find_by_element_id(&app, "Dashboard::flow-activity").next().ok_or("activity")?;
-        let folded = block.size().height;
+        let journal = app.global::<crate::ui::Activity>();
+        crate::live::notices::wire(&app);
+        press(&app, "Журнал уведомлений · 0")?;
+        frames(3);
+        assert_eq!(journal.get_open(), 4);
         press(&app, "Настройки активности")?;
         frames(3);
-        assert!(block.size().height > folded + 100.);
+        assert!(ElementHandle::find_by_element_id(&app, "ActivityJournal::activity-options").next().is_some());
         press(&app, "Настройки активности")?;
+        journal.set_open(-1);
         frames(3);
-        assert!((block.size().height - folded).abs() < 1.);
         press(&app, "Доска · через Tor")?;
         frames(6);
         assert!(apart().ok_or("board window")?.global::<Marketplace>().get_board_shown());

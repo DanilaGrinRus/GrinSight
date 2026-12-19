@@ -362,7 +362,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.min_auto_amount = nanogrin;
     }
 
-    /// The core, for reads by the host.
     /// The host owns this list in encrypted profile storage. The receiver
     /// checks it only after classifying a plain chat envelope.
     pub fn set_blocked_chat(&mut self, keys: &BTreeSet<[u8; 32]>) {
@@ -371,6 +370,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
     }
 
+    /// The core, for reads by the host.
     pub fn core(&self) -> &Core<D, G, K> {
         &self.core
     }

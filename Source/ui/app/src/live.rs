@@ -591,36 +591,6 @@ fn found_words(row: &FoundRow, tip: Option<u64>, k_conf: u64, catching_up: bool)
     }
 }
 
-pub(super) trait FeedAmount {
-    /// The feed anchors the decimal separator to a fixed column. Split the
-    /// display string only. Copy, accessibility and payment details keep it whole.
-    fn with_feed_amount(self, value: SharedString) -> Self;
-}
-
-impl FeedAmount for OpLine {
-    fn with_feed_amount(mut self, value: SharedString) -> Self {
-        if let Some(at) = value.find(['.', ',']) {
-            let (whole, fraction) = value.split_at(at);
-            self.feed_whole = whole.into();
-            self.feed_fraction = fraction.into();
-        } else {
-            self.feed_whole = value.clone();
-            self.feed_fraction = SharedString::new();
-        }
-        self.amount = value;
-        self
-    }
-}
-
-#[test]
-fn feed_split_preserves_the_original_payment_amount() {
-    for text in ["−1", "+0.01", "1,23456789", "0.000000001", "—"] {
-        let line = OpLine::default().with_feed_amount(text.into());
-        assert_eq!(line.amount.as_str(), text);
-        assert_eq!(format!("{}{}", line.feed_whole, line.feed_fraction), text);
-    }
-}
-
 /// Whether the owner hid an operation in this window (O50): one that
 /// stands at or below the block the history was hidden through. What is
 /// still under way stands above every block and so is never hidden; with

@@ -5673,9 +5673,6 @@ msgstr "Добавить адрес I2P"
 msgid "Include my GRIN address"
 msgstr "Добавить адрес GRIN"
 
-msgid "Copy signed card"
-msgstr "Скопировать визитку"
-
 msgid "Copy ID for verification"
 msgstr "Скопировать ID для сверки"
 
@@ -5811,9 +5808,6 @@ msgstr "Только добавить"
 msgid "For older versions"
 msgstr "Для старых версий"
 
-msgid "For one person. An invitation is included if you require one."
-msgstr "Для одного человека. Если вы принимаете запросы по приглашению, код добавится автоматически."
-
 msgid "For publication"
 msgstr "Для публикации"
 
@@ -5835,9 +5829,6 @@ msgstr "Приглашение уже в ссылке."
 msgid "Key and relays"
 msgstr "Ключ и реле"
 
-msgid "New invitation code"
-msgstr "Новый код приглашения"
-
 msgid "No I2P address or invitation code. Nothing is posted automatically."
 msgstr "Без адреса I2P и кода приглашения. Автоматической публикации нет."
 
@@ -5856,9 +5847,6 @@ msgstr "Наведите камеру телефона на QR-код и отк�
 
 msgid "Show in person"
 msgstr "Показать лично"
-
-msgid "The card stays the same. Previously issued codes are not revoked."
-msgstr "Визитка останется прежней. Выданные коды не отзываются."
 
 msgid "This address can reveal when you are online."
 msgstr "По этому адресу можно узнать, когда вы в сети."
@@ -5946,3 +5934,93 @@ msgstr "Как отправить GRIN"
 
 msgid "Service not confirmed"
 msgstr "Готовность службы не подтверждена"
+
+msgid "Change code"
+msgstr "Сменить код"
+
+msgid "Change setting"
+msgstr "Изменить настройку"
+
+msgid "Chat requests will not arrive."
+msgstr "Запрос на общение не дойдёт."
+
+msgid "Details changed. Update your card."
+msgstr "Данные изменились, обновите визитку."
+
+msgid "If your card is forwarded, a stranger can request a chat. The chat starts only if you agree."
+msgstr "Если визитку перешлют, незнакомый человек сможет отправить запрос. Переписка начнётся только после вашего согласия."
+
+msgid "Invitations revoked. Reopen your card to get a new code."
+msgstr "Приглашения отозваны. Откройте визитку заново, чтобы получить новый код."
+
+msgid "Permanent code"
+msgstr "Постоянный код"
+
+msgid "The old QR code will stop working for new requests. Your other invitations will still work."
+msgstr "По старому QR нельзя будет отправлять новые запросы. Остальные приглашения продолжат действовать."
+
+msgid "The previous QR code no longer works for new requests."
+msgstr "Прежний QR больше не подходит для новых запросов."
+
+msgid "Your personal card includes a permanent code when you require an invitation."
+msgstr "В режиме «По приглашению» личная визитка содержит постоянный код."
+
+msgid "Blocked contacts"
+msgstr "Заблокированные контакты"
+
+msgid "By phone or in person"
+msgstr "По телефону или при встрече"
+
+msgid "Choose Tor for a single payment when sending."
+msgstr "Для разового платежа через Tor выберите его при отправке."
+
+msgid "Confirmation required"
+msgstr "С подтверждением"
+
+msgid "Delete all contacts"
+msgstr "Удалить все контакты"
+
+msgid "File or text"
+msgstr "Файл или текст"
+
+msgid "Filters"
+msgstr "Фильтры"
+
+msgid "Find and add"
+msgstr "Найти и добавить"
+
+msgid "Keys and addresses"
+msgstr "Ключи и адреса"
+
+msgid "Messages only. Payments are unaffected."
+msgstr "Только сообщения. Платежи продолжат поступать."
+
+msgid "Name, key or address"
+msgstr "Имя, ключ или адрес"
+
+msgid "Published contacts"
+msgstr "Опубликованные контакты"
+
+msgid "Refresh names"
+msgstr "Обновить имена"
+
+msgid "Request"
+msgstr "Запросить"
+
+msgid "Restore missing contacts"
+msgstr "Вернуть недостающие контакты"
+
+msgid "Share contact details"
+msgstr "Поделиться реквизитами"
+
+msgid "Transfer profile data"
+msgstr "Перенести данные профиля"
+
+msgid "With or without a password"
+msgstr "С паролем или без"
+
+msgid "Write"
+msgstr "Написать"
+
+msgid "alice@service"
+msgstr "алиса@сервис"

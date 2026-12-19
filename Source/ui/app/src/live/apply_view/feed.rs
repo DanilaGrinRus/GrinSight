@@ -202,6 +202,7 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, through: u64, ops: Vec<
     let mut lines: Vec<_> = order.iter().filter_map(|&at| details.get(at).cloned()).zip(&ops).zip(&refs).zip(&days)
         .map(|(((line, op), reference), day)| OpLine {
             day: day.clone(),
+            amount: op.amount.clone(),
             who: op.who.clone(),
             sub: op.sub.clone(),
             tone: op.tone,
@@ -209,7 +210,7 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, through: u64, ops: Vec<
             cancel: reference.cancels(),
             show: reference.shows(),
             ..line
-        }.with_feed_amount(op.amount.clone()))
+        })
         .collect();
     // 0.5.3B: the journal's tiles: the last 30 days in and out, what is under way
     let (mut came, mut went, mut under_way) = (0u64, 0u64, 0i32);

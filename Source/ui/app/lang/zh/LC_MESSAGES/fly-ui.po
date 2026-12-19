@@ -10502,10 +10502,6 @@ msgstr "请使用不含控制字符的较短名称。"
 msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
 msgstr "无法创建名片。请检查密码、已验证的时间和所选渠道。请缩短名称或减少中继数量。"
 
-#. runtime
-msgid "Code unavailable. Check the invitation settings."
-msgstr "无法获取邀请码。请检查邀请设置。"
-
 msgid "Create my signed v2 card"
 msgstr "创建我的 v2 签名名片"
 
@@ -10520,9 +10516,6 @@ msgstr "包含我的 I2P 地址"
 
 msgid "Include my GRIN address"
 msgstr "包含我的 GRIN 地址"
-
-msgid "Copy signed card"
-msgstr "复制签名名片"
 
 #. runtime
 msgid "Check the password, identity and signed data."
@@ -10687,15 +10680,13 @@ msgstr "无法添加此渠道。请检查密码和最新名片。"
 msgid "For older versions"
 msgstr "适用于旧版本"
 
-msgid "For one person. An invitation is included if you require one."
-msgstr "仅供一人使用。如果您要求提供邀请码，系统会自动添加。"
-
 msgid "For publication"
 msgstr "公开使用"
 
 msgid "I checked the name and GlauxMail key above"
 msgstr "我已核对以上姓名和 GlauxMail 密钥"
 
+#. runtime
 msgid "Included"
 msgstr "已包含"
 
@@ -10710,9 +10701,6 @@ msgstr "链接中已包含邀请。"
 
 msgid "Key and relays"
 msgstr "密钥和中继"
-
-msgid "New invitation code"
-msgstr "新邀请码"
 
 msgid "No I2P address or invitation code. Nothing is posted automatically."
 msgstr "不含 I2P 地址或邀请码。不会自动发布。"
@@ -10732,9 +10720,6 @@ msgstr "用手机相机扫描二维码并在 GrinSight 中打开链接，或在�
 
 msgid "Show in person"
 msgstr "当面出示"
-
-msgid "The card stays the same. Previously issued codes are not revoked."
-msgstr "名片保持不变。之前发放的邀请码不会被撤销。"
 
 msgid "This address can reveal when you are online."
 msgstr "此地址可能会透露您何时在线。"
@@ -10822,3 +10807,101 @@ msgstr "选择 GRIN 发送方式"
 
 msgid "Service not confirmed"
 msgstr "服务状态未确认"
+
+msgid "Change code"
+msgstr "更换邀请码"
+
+msgid "Change setting"
+msgstr "更改设置"
+
+msgid "Chat requests will not arrive."
+msgstr "你将收不到聊天请求。"
+
+#. runtime
+msgid "Could not verify the card. Check your channels and try again."
+msgstr "无法验证名片。请检查通信渠道后重试。"
+
+msgid "Details changed. Update your card."
+msgstr "信息已变更，请更新名片。"
+
+msgid "If your card is forwarded, a stranger can request a chat. The chat starts only if you agree."
+msgstr "名片被转发后，陌生人也能发送聊天请求。只有你同意后才能开始聊天。"
+
+msgid "Invitations revoked. Reopen your card to get a new code."
+msgstr "邀请已撤销。重新打开名片即可获取新邀请码。"
+
+msgid "Permanent code"
+msgstr "固定邀请码"
+
+#. runtime
+msgid "The QR code changed. Review the card and try again."
+msgstr "二维码已变更。请核对名片后重试。"
+
+msgid "The old QR code will stop working for new requests. Your other invitations will still work."
+msgstr "旧二维码将不能再用于发送新请求。其他邀请仍然有效。"
+
+msgid "The previous QR code no longer works for new requests."
+msgstr "旧二维码已不能用于发送新请求。"
+
+msgid "Your personal card includes a permanent code when you require an invitation."
+msgstr "启用邀请制后，个人名片会包含固定邀请码。"
+
+msgid "Blocked contacts"
+msgstr "已屏蔽的联系人"
+
+msgid "By phone or in person"
+msgstr "通过电话或当面"
+
+msgid "Choose Tor for a single payment when sending."
+msgstr "发送时可为单笔付款选择 Tor。"
+
+msgid "Confirmation required"
+msgstr "需确认"
+
+msgid "Delete all contacts"
+msgstr "删除所有联系人"
+
+msgid "File or text"
+msgstr "文件或文本"
+
+msgid "Filters"
+msgstr "筛选"
+
+msgid "Find and add"
+msgstr "查找并添加"
+
+msgid "Keys and addresses"
+msgstr "密钥和地址"
+
+msgid "Messages only. Payments are unaffected."
+msgstr "仅屏蔽消息，不影响付款。"
+
+msgid "Name, key or address"
+msgstr "姓名、密钥或地址"
+
+msgid "Published contacts"
+msgstr "已发布的联系人"
+
+msgid "Refresh names"
+msgstr "刷新名称"
+
+msgid "Request"
+msgstr "请求"
+
+msgid "Restore missing contacts"
+msgstr "恢复缺失的联系人"
+
+msgid "Share contact details"
+msgstr "分享联系信息"
+
+msgid "Transfer profile data"
+msgstr "迁移个人资料"
+
+msgid "With or without a password"
+msgstr "可选密码"
+
+msgid "Write"
+msgstr "发消息"
+
+msgid "alice@service"
+msgstr "alice@service"

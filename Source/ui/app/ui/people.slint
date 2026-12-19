@@ -354,7 +354,7 @@ export component PeoplePage inherits Rectangle {
         if !root.compact: Rectangle { width: 1px; background: Theme.line; }
         if !root.compact || root.detail || root.creating: VerticalLayout {
             horizontal-stretch: 1; min-width: 0px; spacing: 8px; padding: 12px;
-            if root.compact && !root.creating && !(root.tab == 1 && root.valid): Btn { size: S; text: @tr("Back"); clicked => { root.back(); } }
+            if root.compact && !root.creating && !(root.tab == 1 && root.valid): book-back := Btn { size: S; text: @tr("Back"); clicked => { root.back(); } }
             if !root.creating && root.tab == 0 && !root.talking: Muted { text: @tr("Choose a contact"); }
             if root.talking: VerticalLayout {
                 spacing: 6px;

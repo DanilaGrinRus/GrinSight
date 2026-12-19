@@ -10502,10 +10502,6 @@ msgstr "制御文字を含まない短い名前を選んでください。"
 msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
 msgstr "名刺を作成できません。パスワード、検証済みの時刻、選択した経路を確認し、名前を短くするかリレーを減らしてください。"
 
-#. runtime
-msgid "Code unavailable. Check the invitation settings."
-msgstr "コードが利用できません。招待設定を確認してください。"
-
 msgid "Create my signed v2 card"
 msgstr "自分の署名済み v2 名刺を作成"
 
@@ -10520,9 +10516,6 @@ msgstr "自分の I2P アドレスを含める"
 
 msgid "Include my GRIN address"
 msgstr "自分の GRIN アドレスを含める"
-
-msgid "Copy signed card"
-msgstr "署名済み名刺をコピー"
 
 #. runtime
 msgid "Check the password, identity and signed data."
@@ -10687,15 +10680,13 @@ msgstr "通信手段を追加できませんでした。パスワードと最新
 msgid "For older versions"
 msgstr "旧バージョン用"
 
-msgid "For one person. An invitation is included if you require one."
-msgstr "個人用です。招待が必要な設定の場合は招待コードが付きます。"
-
 msgid "For publication"
 msgstr "公開用"
 
 msgid "I checked the name and GlauxMail key above"
 msgstr "上の名前とGlauxMail鍵を確認しました"
 
+#. runtime
 msgid "Included"
 msgstr "含まれています"
 
@@ -10710,9 +10701,6 @@ msgstr "リンクに招待が含まれています。"
 
 msgid "Key and relays"
 msgstr "鍵とリレー"
-
-msgid "New invitation code"
-msgstr "新しい招待コード"
 
 msgid "No I2P address or invitation code. Nothing is posted automatically."
 msgstr "I2Pアドレスと招待コードは含みません。自動で公開されることはありません。"
@@ -10732,9 +10720,6 @@ msgstr "スマホのカメラでQRコードを読み取り、GrinSightでリン�
 
 msgid "Show in person"
 msgstr "直接見せる"
-
-msgid "The card stays the same. Previously issued codes are not revoked."
-msgstr "名刺は変わりません。以前のコードは取り消されません。"
 
 msgid "This address can reveal when you are online."
 msgstr "このアドレスからオンラインの時間帯が分かる場合があります。"
@@ -10822,3 +10807,101 @@ msgstr "GRIN の送信方法"
 
 msgid "Service not confirmed"
 msgstr "サービス未確認"
+
+msgid "Change code"
+msgstr "コードを変更"
+
+msgid "Change setting"
+msgstr "設定を変更"
+
+msgid "Chat requests will not arrive."
+msgstr "チャットのリクエストは届きません。"
+
+#. runtime
+msgid "Could not verify the card. Check your channels and try again."
+msgstr "名刺を確認できませんでした。通信経路を確認してから再試行してください。"
+
+msgid "Details changed. Update your card."
+msgstr "情報が変わりました。名刺を更新してください。"
+
+msgid "If your card is forwarded, a stranger can request a chat. The chat starts only if you agree."
+msgstr "名刺が転送されると、知らない人でもチャットをリクエストできます。承認するまでチャットは始まりません。"
+
+msgid "Invitations revoked. Reopen your card to get a new code."
+msgstr "招待を取り消しました。名刺を開き直すと新しいコードが発行されます。"
+
+msgid "Permanent code"
+msgstr "常設コード"
+
+#. runtime
+msgid "The QR code changed. Review the card and try again."
+msgstr "QR コードが変わりました。名刺を確認してから再試行してください。"
+
+msgid "The old QR code will stop working for new requests. Your other invitations will still work."
+msgstr "古い QR コードでは新しいリクエストを送れなくなります。他の招待は引き続き有効です。"
+
+msgid "The previous QR code no longer works for new requests."
+msgstr "以前の QR コードで新しいリクエストを送ることはできません。"
+
+msgid "Your personal card includes a permanent code when you require an invitation."
+msgstr "招待制の場合、個人用の名刺に常設コードが含まれます。"
+
+msgid "Blocked contacts"
+msgstr "ブロック中の連絡先"
+
+msgid "By phone or in person"
+msgstr "電話または対面で"
+
+msgid "Choose Tor for a single payment when sending."
+msgstr "送金時にその支払いだけ Tor を選べます。"
+
+msgid "Confirmation required"
+msgstr "確認が必要です"
+
+msgid "Delete all contacts"
+msgstr "すべての連絡先を削除"
+
+msgid "File or text"
+msgstr "ファイルまたはテキスト"
+
+msgid "Filters"
+msgstr "フィルター"
+
+msgid "Find and add"
+msgstr "検索して追加"
+
+msgid "Keys and addresses"
+msgstr "鍵とアドレス"
+
+msgid "Messages only. Payments are unaffected."
+msgstr "メッセージのみ。支払いには影響しません。"
+
+msgid "Name, key or address"
+msgstr "名前、鍵、アドレス"
+
+msgid "Published contacts"
+msgstr "公開された連絡先"
+
+msgid "Refresh names"
+msgstr "名前を更新"
+
+msgid "Request"
+msgstr "請求"
+
+msgid "Restore missing contacts"
+msgstr "不足している連絡先を復元"
+
+msgid "Share contact details"
+msgstr "連絡先を共有"
+
+msgid "Transfer profile data"
+msgstr "プロフィールを移行"
+
+msgid "With or without a password"
+msgstr "パスワードの有無を選択"
+
+msgid "Write"
+msgstr "メッセージ"
+
+msgid "alice@service"
+msgstr "alice@service"

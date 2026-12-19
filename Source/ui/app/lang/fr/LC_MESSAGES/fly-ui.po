@@ -10502,10 +10502,6 @@ msgstr "Choisissez un nom plus court sans caractères de contrôle."
 msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
 msgstr "Création impossible. Vérifiez le mot de passe, l’heure validée et les canaux. Raccourcissez le nom ou utilisez moins de relais."
 
-#. runtime
-msgid "Code unavailable. Check the invitation settings."
-msgstr "Code indisponible. Vérifiez les paramètres d’invitation."
-
 msgid "Create my signed v2 card"
 msgstr "Créer ma carte v2 signée"
 
@@ -10520,9 +10516,6 @@ msgstr "Inclure mon adresse I2P"
 
 msgid "Include my GRIN address"
 msgstr "Inclure mon adresse GRIN"
-
-msgid "Copy signed card"
-msgstr "Copier la carte signée"
 
 #. runtime
 msgid "Check the password, identity and signed data."
@@ -10687,15 +10680,13 @@ msgstr "Impossible d’ajouter ce canal. Vérifiez le mot de passe et la derniè
 msgid "For older versions"
 msgstr "Pour les anciennes versions"
 
-msgid "For one person. An invitation is included if you require one."
-msgstr "Pour une personne. Une invitation est incluse si vous l’exigez."
-
 msgid "For publication"
 msgstr "Pour publication"
 
 msgid "I checked the name and GlauxMail key above"
 msgstr "J’ai vérifié le nom et la clé GlauxMail ci-dessus"
 
+#. runtime
 msgid "Included"
 msgstr "Inclus"
 
@@ -10710,9 +10701,6 @@ msgstr "L’invitation est incluse dans le lien."
 
 msgid "Key and relays"
 msgstr "Clé et relais"
-
-msgid "New invitation code"
-msgstr "Nouveau code d’invitation"
 
 msgid "No I2P address or invitation code. Nothing is posted automatically."
 msgstr "Sans adresse I2P ni code d’invitation. Rien n’est publié automatiquement."
@@ -10732,9 +10720,6 @@ msgstr "Scannez le code QR avec votre téléphone et ouvrez le lien dans GrinSig
 
 msgid "Show in person"
 msgstr "En personne"
-
-msgid "The card stays the same. Previously issued codes are not revoked."
-msgstr "La carte reste inchangée. Les codes précédents ne sont pas révoqués."
 
 msgid "This address can reveal when you are online."
 msgstr "Cette adresse peut révéler quand vous êtes en ligne."
@@ -10822,3 +10807,101 @@ msgstr "Comment envoyer des GRIN"
 
 msgid "Service not confirmed"
 msgstr "Service non confirmé"
+
+msgid "Change code"
+msgstr "Changer le code"
+
+msgid "Change setting"
+msgstr "Modifier le réglage"
+
+msgid "Chat requests will not arrive."
+msgstr "Les demandes de discussion n’arriveront pas."
+
+#. runtime
+msgid "Could not verify the card. Check your channels and try again."
+msgstr "Impossible de vérifier la carte. Vérifiez vos canaux de communication et réessayez."
+
+msgid "Details changed. Update your card."
+msgstr "Les coordonnées ont changé. Mettez votre carte à jour."
+
+msgid "If your card is forwarded, a stranger can request a chat. The chat starts only if you agree."
+msgstr "Si votre carte est transférée, un inconnu pourra vous envoyer une demande. La discussion ne commencera qu’avec votre accord."
+
+msgid "Invitations revoked. Reopen your card to get a new code."
+msgstr "Invitations révoquées. Rouvrez la carte pour obtenir un nouveau code."
+
+msgid "Permanent code"
+msgstr "Code permanent"
+
+#. runtime
+msgid "The QR code changed. Review the card and try again."
+msgstr "Le code QR a changé. Vérifiez la carte et réessayez."
+
+msgid "The old QR code will stop working for new requests. Your other invitations will still work."
+msgstr "L’ancien code QR ne permettra plus d’envoyer de nouvelles demandes. Vos autres invitations resteront valides."
+
+msgid "The previous QR code no longer works for new requests."
+msgstr "L’ancien code QR ne permet plus d’envoyer de nouvelles demandes."
+
+msgid "Your personal card includes a permanent code when you require an invitation."
+msgstr "Si une invitation est requise, votre carte personnelle contient un code permanent."
+
+msgid "Blocked contacts"
+msgstr "Contacts bloqués"
+
+msgid "By phone or in person"
+msgstr "Par téléphone ou en personne"
+
+msgid "Choose Tor for a single payment when sending."
+msgstr "Choisissez Tor à l’envoi pour un paiement unique."
+
+msgid "Confirmation required"
+msgstr "Confirmation requise"
+
+msgid "Delete all contacts"
+msgstr "Supprimer tous les contacts"
+
+msgid "File or text"
+msgstr "Fichier ou texte"
+
+msgid "Filters"
+msgstr "Filtres"
+
+msgid "Find and add"
+msgstr "Rechercher et ajouter"
+
+msgid "Keys and addresses"
+msgstr "Clés et adresses"
+
+msgid "Messages only. Payments are unaffected."
+msgstr "Uniquement les messages. Les paiements restent possibles."
+
+msgid "Name, key or address"
+msgstr "Nom, clé ou adresse"
+
+msgid "Published contacts"
+msgstr "Contacts publiés"
+
+msgid "Refresh names"
+msgstr "Actualiser les noms"
+
+msgid "Request"
+msgstr "Demander"
+
+msgid "Restore missing contacts"
+msgstr "Restaurer les contacts manquants"
+
+msgid "Share contact details"
+msgstr "Partager mes coordonnées"
+
+msgid "Transfer profile data"
+msgstr "Transférer les données du profil"
+
+msgid "With or without a password"
+msgstr "Avec ou sans mot de passe"
+
+msgid "Write"
+msgstr "Écrire"
+
+msgid "alice@service"
+msgstr "alice@service"
