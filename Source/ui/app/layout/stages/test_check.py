@@ -42,6 +42,7 @@ class LayoutCheck(unittest.TestCase):
             ("windows", "root", "other"), ("windows", "App", "Other"),
             ("base", "name", "changed"), ("sheets", "sc_2", "sc_0"),
             ("panels", "mod sc_", "mod gone_"),
+            ("base", "pub fn", "pub \n (super) fn"),
         ]:
             with self.subTest(part=part, change=old), contextlib.redirect_stdout(io.StringIO()):
                 path = self.out / f"{part}.rs"

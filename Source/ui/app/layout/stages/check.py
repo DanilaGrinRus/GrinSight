@@ -28,12 +28,14 @@ def components(source):
         yield name, source[match.start():end].strip().removesuffix(b"pub").strip()
 
 
-def normalized(source):
+def normalized(source, *, original=False):
     # Compare one module at a time. The formatter changes indentation and
     # line breaks. Keep spaces and escapes in all Slint string literals.
     pieces = re.split(rb'("(?:[^"\\]|\\.)*")', source)
     for i in range(0, len(pieces), 2):
-        code = re.sub(rb"pub\s*\(\s*super\s*\)", b"pub", pieces[i])
+        code = pieces[i]
+        if original:
+            code = re.sub(rb"\bpub\s*\(\s*super\s*\)", b"pub", code)
         pieces[i] = re.sub(rb"\s+", b"", code)
     return b"".join(pieces)
 
@@ -49,7 +51,7 @@ def check(directory):
             key, ref = next(original, (None, None))
             if name != key or name in seen:
                 raise ValueError(f"Missing, repeated or reordered component near {name!r}")
-            if normalized(ref) != normalized(code):
+            if normalized(ref, original=True) != normalized(code):
                 raise ValueError(f"Component changed in {part}: {name!r}")
             seen.add(name)
         if before == len(seen):

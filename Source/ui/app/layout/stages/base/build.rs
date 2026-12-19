@@ -109,27 +109,34 @@ fn simple_visibility(module: &str) -> bool {
     }
     let mut literal = false;
     for piece in module.split('"') {
-        if literal && piece.contains("pub (super)") {
+        if literal && piece.contains("super") {
             return false;
         }
         literal = !literal;
     }
     // An even number of quotes produces an odd number of pieces.
     literal
-        && module
-            .match_indices("pub (super)")
-            .all(|(i, _)| i == 0 || module.as_bytes()[i - 1].is_ascii_whitespace())
 }
 
 fn emit_component(name: &str, module: &str, out: &mut Vec<u8>) -> Result<()> {
     if simple_visibility(module) {
-        let mut tail = module;
-        while let Some((prefix, next)) = tail.split_once("pub (super)") {
-            out.extend_from_slice(prefix.as_bytes());
-            out.extend_from_slice(b"pub");
-            tail = next;
+        // Slint can wrap the visibility at any token boundary. Keep line
+        // breaks outside the qualifier and leave super:: paths untouched.
+        let mut start = 0;
+        for (pos, _) in module.match_indices("super") {
+            let before = module[..pos].trim_end();
+            let Some(prefix) = before.strip_suffix('(') else { continue };
+            let Some(head) = prefix.trim_end().strip_suffix("pub") else { continue };
+            if !head.is_empty() && !head.ends_with(char::is_whitespace) {
+                continue;
+            }
+            let after = module[pos + "super".len()..].trim_start();
+            let Some(rest) = after.strip_prefix(')') else { continue };
+            out.extend_from_slice(&module.as_bytes()[start..head.len()]);
+            out.extend_from_slice(b"pub ");
+            start = module.len() - rest.len();
         }
-        out.extend_from_slice(tail.as_bytes());
+        out.extend_from_slice(&module.as_bytes()[start..]);
         return Ok(());
     }
     let tokens = expose(TokenStream::from_str(module)?);
