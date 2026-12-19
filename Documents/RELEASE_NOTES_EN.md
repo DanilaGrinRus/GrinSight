@@ -1,6 +1,16 @@
 # GrinSight releases
 
-[0.5.4A](RELEASE-0.5.4A.md#en) · [Compare source](../CHANGELOG.md) · [0.5.4A guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+[0.5.5](RELEASE-0.5.5.md#en) · [Compare source](../CHANGELOG.md) · [0.5.5 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+
+## GrinSight 0.5.5
+
+- **Profile export.** Open Settings → Recovery → Transfer file. Confirm the wallet password and choose a separate password for the encrypted `.gst` file. On Android, select the destination in the system file picker.
+- **Sync.** The wallet rechecks saved blocks in parallel with bounded memory on restart. Peer discovery starts earlier. Grin API nodes serve as a fallback when peer coverage is insufficient.
+- **History verification.** GrinSight supports GSZKR 0.4.6–0.4.8. When the archive is newer than the embedded proof, the wallet verifies the changes locally. Recovery covers older outputs, including block rewards from before the first hard fork.
+- **Contacts and payments.** Choose a payment channel for a linked contact. Configure Tor, Nostr and GlauxMail independently. The wallet distinguishes relay acknowledgement from the recipient's reply.
+- **Classifieds.** Restore hidden authors and manage direct connection consent per wallet.
+
+**Important.** Version 0.5.5 supports export only. The file contains history, contacts, settings, communication keys and any saved exchange token. Keep it separate from its password. It excludes recovery words and spending keys. You still need the wallet recovery words to recover coins.
 
 ## GrinSight 0.5.4A
 

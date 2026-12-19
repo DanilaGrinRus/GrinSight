@@ -1,8 +1,8 @@
 # GrinSight · Документация / Documentation
 
-[Русский](../README.ru.md) · [English](../README.md) · [Скачать 0.5.4A / Download 0.5.4A](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A)
+[Русский](../README.ru.md) · [English](../README.md) · [Скачать 0.5.5 / Download 0.5.5](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.5)
 
-## Кошелёк 0.5.4A / Using 0.5.4A
+## Кошелёк 0.5.5 / Using 0.5.5
 
 | Русский | English |
 | --- | --- |
@@ -18,6 +18,7 @@
 
 | Статус / Status | Русский | English |
 | --- | --- | --- |
+| 0.5.5 · Выпущена / Released | [Файл переноса и платежи](RELEASE-0.5.5.md#ru) | [Profile export and payments](RELEASE-0.5.5.md#en) |
 | 0.5.4A · Выпущена / Released | [Изменения и ограничения](RELEASE-0.5.4A.md#ru) | [Changes and limitations](RELEASE-0.5.4A.md#en) |
 | 0.5.4 · Выпущена / Released | [Изменения и результаты проверок](RELEASE-0.5.4.md#русский) | [Changes and test results](RELEASE-0.5.4.md) |
 | История / History | [Предыдущие версии](RELEASE_NOTES_RU.md) · [Сравнить код](../CHANGELOG.md) | [Earlier releases](RELEASE_NOTES_EN.md) · [Compare the code](../CHANGELOG.md) |

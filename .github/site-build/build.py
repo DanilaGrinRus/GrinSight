@@ -19,7 +19,7 @@ SIG = SUMS + ".sig"
 SUFFIXES = (
     "windows-x64-setup.exe", "windows-x64-portable.exe", "macos-arm64.dmg",
     "linux-amd64.deb", "linux-x86_64.rpm", "linux-x86_64.tar.gz",
-    "android-arm64.apk", "android-x86_64.apk",
+    "android-arm64.apk",
 )
 
 

@@ -2,7 +2,11 @@
 
 [First steps](HOW_IT_WORKS_EN.md) · [Math and assumptions](MATHEMATICS_EN.md) · [Run the checks](VERIFY_EN.md) · [Русский](PROOFS_RU.md)
 
-**GrinSight 0.5.4A · Mainnet.** Your wallet gets chain data from the network, checks it on your device and uses your keys to find your coins. It calculates your balance locally.
+**GrinSight 0.5.5 · Mainnet.** Your wallet gets chain data from the network, checks it on your device and uses your keys to find your coins. It calculates your balance locally.
+
+## What if the archive is newer than the proof?
+
+The wallet checks the archive and proof boundaries. It verifies outputs outside the covered range locally and requests missing data from peers. A checkpoint alone cannot establish the current balance.
 
 ## An example with two payments
 
@@ -20,7 +24,7 @@ Now imagine restoring the wallet on a new phone. You have the keys but no local 
 
 Each block has a compact summary called a **header**. It links to the previous block and commits to the chain data. Starting with the first header and checking millions of them on a new phone takes time.
 
-Version 0.5.4A includes a **ZeroRisk** file for Mainnet. It contains a RISC Zero receipt and the data needed to continue checking headers from block **4,149,868**. The receipt lets your wallet verify the result of a particular program that checked header history. The release pins the program identifier and the starting point of the network.
+Version 0.5.5 includes a **ZeroRisk** file for Mainnet. It contains a RISC Zero receipt and the data needed to continue checking headers from block **4,149,868**. The receipt lets your wallet verify the result of a particular program that checked header history. The release pins the program identifier and the starting point of the network.
 
 Two other proofs serve different purposes. Kernel history supplies the cumulative sum used to check the chain state. The range proof covers hidden amounts at a specific block and applies when the verified state matches. Your device still scans for outputs using your own keys.
 
@@ -71,7 +75,7 @@ Open **All payments** and select the payment. Message delivery means the communi
 
 ## What you still rely on
 
-- An authentic release, correct verification code and the cryptographic assumptions behind RISC Zero. You can check the receipt and inspect the pinned program ID. The 0.5.4A tag does not include a complete reproducible build from the zkVM guest source to that ID.
+- An authentic release, correct verification code and the cryptographic assumptions behind RISC Zero. You can check the receipt and inspect the pinned program ID. The 0.5.5 tag does not include a complete reproducible build from the zkVM guest source to that ID.
 - Access to current data from independent sources. Missing confirmations can delay readiness.
 - Keeping your recovery words safe. A checkpoint or payment proof cannot restore access to your coins.
 

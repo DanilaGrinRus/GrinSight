@@ -1,6 +1,12 @@
-# First steps with GrinSight 0.5.4A
+# First steps with GrinSight 0.5.5
 
-[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
+[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.5) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
+
+## Export a profile
+
+**Profile export.** Open Settings → Recovery → Transfer file. Confirm the wallet password and choose a separate password for the encrypted `.gst` file. On Android, select the destination in the system file picker.
+
+**Important.** Version 0.5.5 supports export only. The file contains history, contacts, settings, communication keys and any saved exchange token. Keep it separate from its password. It excludes recovery words and spending keys. You still need the wallet recovery words to recover coins.
 
 ## Where to start
 
@@ -75,7 +81,7 @@ Photos go to a public Blossom server. Copies can remain even if you delete the l
 
 **If replies stop after you turn off Tor**, switch the board back to Tor. Over a direct connection the wallet only checks replies for listings where you have confirmed a direct post, change or reply. Allowing a photo download is a separate choice.
 
-Once you save photos or confirm a direct board action, older releases may be unable to open the board data. Return to 0.5.4A to read it. Keep your profile.
+Once you save photos or confirm a direct board action, older releases may be unable to open the board data. Return to 0.5.5 to read it. Keep your profile.
 
 ### Restore hidden authors in the test build
 
@@ -97,4 +103,4 @@ Open **Hidden authors** on the board or in the address book. On a phone, tap the
 | macOS | `~/Library/Application Support/GrinSight` |
 | Android | the app's own storage |
 
-[Release checks](RELEASE-0.5.4A.md#en) · [All documents](README.md)
+[Release checks](RELEASE-0.5.5.md#en) · [All documents](README.md)
