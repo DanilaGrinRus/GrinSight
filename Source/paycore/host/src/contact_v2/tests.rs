@@ -1,5 +1,7 @@
 use super::*;
 use sha2::Digest;
+#[path = "exchange_tests.rs"]
+mod exchange_tests;
 
 fn profile(n: u8) -> Secrets {
     Secrets {

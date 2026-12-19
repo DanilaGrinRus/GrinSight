@@ -8,10 +8,12 @@ use sha2::Sha256;
 use zeroize::Zeroizing;
 
 mod card;
+mod exchange;
 mod movement;
 #[cfg(test)]
 mod tests;
 pub use card::{Audience, Card, Channels};
+pub use exchange::{GlauxData, Introduction};
 pub use movement::{Move, MoveOffer};
 
 /// Public identity, channel key or address.
