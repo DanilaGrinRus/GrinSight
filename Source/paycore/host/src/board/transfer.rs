@@ -219,7 +219,6 @@ fn conversation(rows: &[Chat]) -> Result<Vec<Reply>, String> {
 
 fn pending(job: &Job) -> bool {
     match job {
-        Job::Photo(work) => work.is_upload(),
         Job::Edit { .. }
         | Job::PrepareReply { .. }
         | Job::DeliverReply { .. }
@@ -239,7 +238,6 @@ impl Service {
                 .backup_queued
                 .as_ref()
                 .is_some_and(|(job, _)| pending(job))
-            || self.photos.queued_upload()
         {
             return Err("board:active".into());
         }
@@ -548,6 +546,7 @@ mod tests {
         src.hidden.insert(peer.clone());
         src.direct_inbox.insert(id.clone());
         let draft = Draft {
+            icon: String::new(),
             photos: vec![Photo {
                 host: "blossom.nostr.build".into(),
                 sha256: "aa".repeat(32),
@@ -570,6 +569,7 @@ mod tests {
             price: draft.price.clone(),
             location: None,
             tags: vec![],
+            icon: draft.icon.clone(),
             photos: draft.photos.clone(),
             created_at: 100,
             expires_at: 200,

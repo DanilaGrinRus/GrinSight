@@ -21,7 +21,7 @@ async fn escaped_reply_is_checked_before_wrapping() {
 
 #[test]
 fn photo_overflow_preserves_signed_text() -> Result<(), Box<dyn std::error::Error>> {
-    use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS, PROOF_BITS};
+    use fly_paycore_board_pipe::{MAX_PHOTOS, PROOF_BITS};
     let key = Keys::generate();
     let mut tags = vec![
         Tag::parse(["d","overflow"] )?, Tag::parse(["title","Six photos"])?,
@@ -29,36 +29,34 @@ fn photo_overflow_preserves_signed_text() -> Result<(), Box<dyn std::error::Erro
         Tag::parse(["expiration", &(NOW + LISTING_SECS).to_string()])?,
     ];
     for i in 0..=MAX_PHOTOS {
-        let photo = Photo { host: PHOTO_HOSTS[0].into(), sha256: format!("{i:064x}") };
-        tags.push(Tag::parse(["image", &photo.url()])?);
+        tags.push(Tag::parse(["image", &format!("https://example.invalid/{i}.jpg")])?);
     }
     let event = EventBuilder::new(listing::KIND, "Keep this text").tags(tags)
         .custom_created_at(Timestamp::from_secs(NOW)).finalize_unsigned(key.public_key())
         .mine(&SingleThreadPow, std::num::NonZeroU8::try_from(u8::try_from(PROOF_BITS)?)?)?.finalize(&key)?;
     let item = listing::read(&event, BOARD, NOW).ok_or_else(err)?;
     assert_eq!(item.text, "Keep this text");
-    assert_eq!(item.photos.len(), MAX_PHOTOS);
+    assert!(item.photos.is_empty());
+    assert_eq!(item.icon, "other");
     Ok(())
 }
 
 #[test]
-fn photo_listing_fits_previous_tag_limit() -> Result<(), Box<dyn std::error::Error>> {
-    use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS};
+fn icon_listing_fits_previous_tag_limit() -> Result<(), Box<dyn std::error::Error>> {
     let key = Keys::generate();
     let mut ad = draft();
-    ad.photos = (0..MAX_PHOTOS).map(|i| Photo {
-        host: PHOTO_HOSTS[0].into(), sha256: format!("{i:064x}"),
-    }).collect();
+    ad.icon = "camera".into();
+    ad.tags = (0..5).map(|i| format!("topic{i}")).collect();
     let build = |draft: &Draft| listing::build(listing::Publication {
         key: &key, identifier: "compat", coordinate: BOARD, draft, locale: "ru",
         created_at: NOW, published_at: NOW, sold: false,
     }, &AtomicBool::new(false));
-    assert_eq!(fly_paycore_board_pipe::hashtag_limit(true, true, false, MAX_PHOTOS), 0);
+    assert_eq!(fly_paycore_board_pipe::hashtag_limit(true, true, false, 1), 4);
     assert!(build(&ad).is_none());
-    ad.tags.clear();
+    ad.tags.pop();
     let event = build(&ad).ok_or_else(err)?;
     assert_eq!(event.tags.len(), 16);
-    assert_eq!(listing::read(&event, BOARD, NOW).ok_or_else(err)?.photos, ad.photos);
+    assert_eq!(listing::read(&event, BOARD, NOW).ok_or_else(err)?.icon, ad.icon);
     Ok(())
 }
 
@@ -218,7 +216,7 @@ fn draft() -> Draft {
     Draft {
         title: "Synthetic listing".into(), text: "Test text".into(), category: Category::Sell,
         price: Some("0.35".into()), location: Some("Берлин".into()),
-        tags: vec!["furniture".into()], photos: Vec::new(),
+        tags: vec!["furniture".into()], photos: Vec::new(), icon: String::new(),
     }
 }
 
@@ -246,29 +244,23 @@ fn merged_page_is_bounded_deduplicated_and_newest_first() -> Result<(), Box<dyn 
 }
 
 #[test]
-fn photos_keep_cover_and_disappear_on_withdrawal() -> Result<(), Box<dyn std::error::Error>> {
-    use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS};
+fn unknown_icon_falls_back_and_disappears_on_withdrawal() -> Result<(), Box<dyn std::error::Error>> {
     let key = Keys::generate();
     let mut ad = draft();
     ad.tags.clear();
-    ad.photos = (0..MAX_PHOTOS).rev().map(|i| Photo {
-        host: PHOTO_HOSTS[0].into(), sha256: format!("{i:064x}"),
-    }).collect();
+    ad.icon = "unknown".into();
     let build = |d: &Draft, sold: bool| listing::build(listing::Publication {
         key: &key, identifier: "gallery", coordinate: BOARD, draft: d, locale: "ru",
         created_at: NOW, published_at: NOW, sold,
     }, &AtomicBool::new(false));
     let event = build(&ad, false).ok_or_else(err)?;
-    assert_eq!(event.tags.len(), 16);
+    assert_eq!(event.tags.len(), 12);
     assert!(event.tags.len() <= usize::from(super::listing_tag_limit()));
     let view = listing::read(&event, BOARD, NOW).ok_or_else(err)?;
-    assert_eq!(view.photos, ad.photos);
+    assert_eq!(view.icon, "other");
     let sold = build(&ad, true).ok_or_else(err)?;
-    assert!(listing::read(&sold, BOARD, NOW).ok_or_else(err)?.photos.is_empty());
+    assert!(listing::read(&sold, BOARD, NOW).ok_or_else(err)?.icon.is_empty());
     ad.category = Category::People;
-    assert!(build(&ad, false).is_none());
-    ad.category = Category::Sell;
-    ad.photos.push(Photo { host: PHOTO_HOSTS[1].into(), sha256: "ff".repeat(32) });
     assert!(build(&ad, false).is_none());
     Ok(())
 }
@@ -503,7 +495,7 @@ fn a_published_contact_carries_grinsight_and_its_own_tags() -> Result<(), Box<dy
     let key = Keys::generate();
     let person = Draft {
         title: "Anna".into(), text: "Synthetic person".into(), category: Category::People,
-        price: None, location: Some("Berlin".into()), tags: vec!["design".into(), "tea".into()], photos: Vec::new(),
+        price: None, location: Some("Berlin".into()), tags: vec!["design".into(), "tea".into()], photos: Vec::new(), icon: String::new(),
     };
     let event = listing::build(listing::Publication {
         key:&key,identifier:"person",coordinate:BOARD,draft:&person,locale:"en",

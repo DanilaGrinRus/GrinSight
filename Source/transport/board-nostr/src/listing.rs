@@ -3,7 +3,7 @@ use fly_board_pow::{leading_zero_bits, mine, nonce_tag, EventTemplate};
 use fly_nostr::nostr::sanitize::is_display_dangerous;
 use fly_paycore_board_pipe::{
     listing_warning, location_tag, valid_listing_tag, Category, Draft, Listing, LISTING_SECS,
-    valid_photos, Photo, MAX_EVENT, MAX_LISTING_TEXT, MAX_PHOTOS, PROOF_BITS,
+    board_icon, MAX_PHOTOS, MAX_EVENT, MAX_LISTING_TEXT, PROOF_BITS,
 };
 pub(crate) use fly_paycore_board_pipe::has_wallet_reference;
 use ::nostr::prelude::FinalizeEvent as _;
@@ -68,7 +68,7 @@ pub(crate) struct Publication<'a> {
 pub(crate) fn build(input: Publication<'_>, cancelled: &AtomicBool) -> Option<Event> {
     let Publication { key, identifier, coordinate, draft, locale, created_at, published_at, sold } = input;
     if !is_identifier(identifier) || draft.title.is_empty() || draft.title.chars().count() > MAX_TITLE
-        || !valid_photos(&draft.photos) || (draft.category == Category::People && !draft.photos.is_empty())
+        || (draft.category == Category::People && !draft.icon.is_empty())
         || draft.text.is_empty() || draft.text.chars().count() > MAX_TEXT || draft.tags.len() > 5
         || draft.price.as_ref().is_some_and(|price| !valid_price(price))
         || draft.tags.iter().any(|tag| !valid_listing_tag(tag) || category(tag).is_some() || tag == "grin" || tag == PEOPLE_TAG)
@@ -120,11 +120,9 @@ pub(crate) fn build(input: Publication<'_>, cancelled: &AtomicBool) -> Option<Ev
         }
         tags.push(vec!["status".into(), "sold".into()]);
     } else {
-        if tags.len().saturating_add(draft.photos.len()).saturating_add(1) > MAX_TAGS {
-            return None;
-        }
-        for photo in &draft.photos {
-            tags.push(vec!["image".into(), photo.url()]);
+        if draft.category != Category::People {
+            if tags.len().saturating_add(2) > MAX_TAGS { return None; }
+            tags.push(vec!["icon".into(), board_icon(&draft.icon).into()]);
         }
     }
     let author = key.public_key().to_hex();
@@ -198,23 +196,15 @@ pub(crate) fn read(event: &Event, coordinate: &str, now: u64) -> Option<Listing>
         _ => None,
     };
     let sold = value(event, "status") == Some("sold");
-    let mut photos = Vec::new();
-    if !sold && cat != Some(Category::People) {
-        for image in images {
-            if let Some(photo) = image.get(1).and_then(|s| Photo::parse(s)) {
-                if !photos.iter().any(|p: &Photo| p.sha256 == photo.sha256) {
-                    photos.push(photo);
-                    if photos.len() == MAX_PHOTOS { break; }
-                }
-            }
-        }
-    }
+    // Ignore legacy image tags, even if the sender supplied an external URL.
+    let icon = if sold || cat == Some(Category::People) { String::new() }
+        else { board_icon(value(event, "icon").unwrap_or_default()).to_owned() };
     Some(Listing {
         id: hex(&id_hash), event_id: event.id.to_hex(), author, identifier: id.to_owned(),
         title: oneline(title, MAX_TITLE), text: display(&event.content, MAX_TEXT),
         category: cat, price, location,
         tags: tags.into_iter().map(|tag| oneline(tag, 32)).filter(|s| !s.is_empty()).collect(),
-        created_at: created, expires_at: expires, sold, others, photos,
+        created_at: created, expires_at: expires, sold, others, icon, photos: Vec::new(),
     })
 }
 

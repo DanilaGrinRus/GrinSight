@@ -5,7 +5,6 @@ use fly_paycore_board_pipe::Category;
 use zeroize::Zeroizing;
 
 use crate::module_file::fixture;
-mod photos;
 
 fn success<T>(result: Result<T, HostFail>) -> TestResult<T> {
     result.map_err(|error| TestFailure::new(error.kind))
@@ -19,7 +18,7 @@ fn draft() -> Draft {
         price: None,
         location: None,
         tags: vec![],
-        photos: vec![],
+        photos: vec![], icon: "other".into(),
     }
 }
 
@@ -36,7 +35,7 @@ fn view(id: &str, author: &str, time: u64) -> Listing {
         price: draft.price,
         location: draft.location,
         tags: draft.tags,
-        photos: draft.photos,
+        photos: draft.photos, icon: draft.icon,
         created_at: time,
         expires_at: time.saturating_add(fly_paycore_board_pipe::LISTING_SECS),
         sold: false,

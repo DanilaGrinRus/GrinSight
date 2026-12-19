@@ -1,5 +1,4 @@
 //! Classifieds profile state. Wallet keys never enter the classifieds pipe.
-mod photos;
 mod transfer;
 pub(crate) use transfer::BoardSnapshot;
 
@@ -257,7 +256,6 @@ struct Activity {
 }
 
 enum Job {
-    Photo(photos::Work),
     BackupRead(BackupRead),
     // Consume the pending reply without applying it after a change of mind.
     RetiredBackupRead,
@@ -283,7 +281,6 @@ struct Diag {
 
 fn job_name(job: &Job) -> &'static str {
     match job {
-        Job::Photo(_) => "photo",
         Job::Feed { .. } => "feed",
         Job::Edit { .. } => "edit",
         Job::PrepareReply { .. } | Job::DeliverReply { .. } => "reply",
@@ -317,7 +314,6 @@ pub(super) struct Service {
     active_config: Option<Config>,
     in_flight: Option<Job>,
     queued: Option<(Job, Request)>,
-    photos: photos::Transfers,
     pending_done: VecDeque<String>,
     activity: Option<Activity>,
     feed: [Vec<Listing>; 2],
@@ -556,7 +552,7 @@ impl Service {
             tor: places.tor.clone(), network: secrets.network, program: helper(), profile: places.profile.clone(),
             relays: relays.into_iter().collect(), file, hidden_titles, direct_grant, direct_address, direct_only,
             saved: loaded.unwrap_or_default(), damaged, process: Process::Off, active_config: None,
-            in_flight: None, queued: None, photos: photos::Transfers::default(), pending_done: VecDeque::new(), activity: None,
+            in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
             feed: [Vec::new(), Vec::new()], feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
             page: None, selected_scope: false, inbox_cursors: [0; 3], inbox_slot: 0, next_inbox: time,
             last_background_was_inbox: false, diag: Diag::default(), next_renew: time,
@@ -640,7 +636,6 @@ impl Service {
             self.backup_failed();
         }
         self.queued = None;
-        self.photos = photos::Transfers::default();
         self.pending_done.clear();
         self.page = None;
         self.feed = [Vec::new(), Vec::new()];
@@ -655,7 +650,6 @@ impl Service {
     fn connection_lost(&mut self) {
         self.stopped("lost");
         // Never retry a public upload after an interruption.
-        self.photos = photos::Transfers::default();
         // Cursors belong to the old fly-board process.
         self.page = None;
         self.next_feed = [Instant::now(); 2];
@@ -724,7 +718,6 @@ impl Service {
         json!({
             "available":self.program.is_some() && board_identity::identity().is_some() && !self.damaged,
             "enabled": self.saved.enabled, "direct_allowed":allowed,
-            "photo_host":self.saved.photo_host(), "auto_photos":self.saved.auto_photos,
             "direct_only": self.direct_only.allowed(),
             "route": if effective_way == Way::Direct { "direct" } else { route_name(&self.active_config) },
             "phase":phase, "reason":reason, "activity":self.activity,
@@ -765,7 +758,6 @@ impl Service {
 
     fn configure(&mut self, params: &Value) -> Result<Value, HostFail> {
         let mut saved = self.saved.clone();
-        saved.configure_photos(params)?;
         if let Some(enabled) = field(params, "enabled") {
             if enabled && !flag(params, "confirmed") {
                 return Err(module_error("board_notice_required"));
@@ -1004,11 +996,6 @@ impl Service {
             None => true,
         };
         fields.remove("direct_confirmed");
-        let photo_count = if check_only {
-            fields.remove("photo_count").map(|n| n.as_u64().and_then(|n| usize::try_from(n).ok())
-                .filter(|n| *n <= fly_paycore_board_pipe::MAX_PHOTOS)
-                .ok_or_else(|| bad_params("photo_count"))).transpose()?.unwrap_or(0)
-        } else { 0 };
         let token = fields.remove("publication_token").map(|v| v.as_str()
             .filter(|s| !s.is_empty() && s.len() <= 80 && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
             .map(str::to_owned).ok_or_else(|| bad_params("publication_token"))).transpose()?;
@@ -1017,32 +1004,28 @@ impl Service {
         let mut reference = vec![draft.title.as_str(), draft.text.as_str()];
         reference.extend(draft.tags.iter().map(String::as_str));
         reference.extend(draft.location.as_deref());
-        reference.extend(draft.photos.iter().map(|photo| photo.host.as_str()));
+        if !draft.photos.is_empty() { return Err(bad_params("listing")); }
+        if draft.category != fly_paycore_board_pipe::Category::People {
+            draft.icon = fly_paycore_board_pipe::board_icon(&draft.icon).to_owned();
+        } else if !draft.icon.is_empty() { return Err(bad_params("icon")); }
         if own_reference(bridge, &reference)? { return Err(module_error("board_private_reference")); }
         let limit = fly_paycore_board_pipe::hashtag_limit(draft.price.is_some(), draft.location.is_some(),
-            draft.category == fly_paycore_board_pipe::Category::People, photo_count.max(draft.photos.len()));
+            draft.category == fly_paycore_board_pipe::Category::People,
+            usize::from(!draft.icon.is_empty()));
         if draft.title.chars().count() > 120 || draft.text.chars().count() > listing_body_limit(&locale) || draft.tags.len() > limit {
             return Err(bad_params("listing"));
         }
-        // Run the same wallet-reference and capacity checks *before* the
-        // first public photo PUT. No listing is created or reserved here.
         if check_only {
-            if !draft.photos.is_empty() || draft.category == fly_paycore_board_pipe::Category::People
-                || !photos::fits_event(&draft, &locale, photo_count, self.saved.photo_host())
-            {
-                return Err(bad_params("listing"));
-            }
             if self.saved.own.values().filter(|entry| !entry.archived).count() >= MAX_ACTIVE {
                 return Err(module_error("board_listings_full"));
             }
-            return Ok(json!({"photo_host":self.saved.photo_host()}));
+            return Ok(json!({}));
         }
         self.publish_draft(draft, locale, token, notifications, direct_confirmed)
     }
 
     fn publish_draft(&mut self, draft: Draft, locale: String, token: Option<String>,
         notifications: bool, direct_confirmed: bool) -> Result<Value, HostFail> {
-        self.saved.validate_photos(&draft)?;
         if let Some((id, entry)) = self.saved.own.iter().find(|(_, entry)| {
             if token.is_some() && entry.publication_token == token { return true; }
             entry.retryable_publication(now()) && entry.draft == draft && entry.locale == locale
@@ -1067,7 +1050,7 @@ impl Service {
             id:id.clone(), event_id:String::new(), author, identifier:identifier.clone(),
             title:tag_room(&draft.title), text:tag_room(&draft.text), category:Some(draft.category),
             price:draft.price.clone(), location:draft.location.clone(), tags:draft.tags.clone(),
-            photos:draft.photos.clone(),
+            photos: Vec::new(), icon: draft.icon.clone(),
             created_at, expires_at:created_at.saturating_add(fly_paycore_board_pipe::LISTING_SECS),
             others:false,sold:false,
         };
@@ -1419,12 +1402,6 @@ impl Service {
             "seen" if self.saved.enabled => self.seen(&params),
             "check_listing" => self.prepare_listing(bridge, &params, true),
             "publish" => self.prepare_listing(bridge, &params, false),
-            "photo_upload" | "photo_download" => self.start_photo(method, params),
-            "photo_result" => Ok(self.photo_result(text(&params, "ticket")?)),
-            "photo_cancel" => {
-                self.cancel_photo(text(&params, "ticket")?);
-                Ok(json!({}))
-            }
             "cancel" => {
                 let requested = params.get("id").and_then(Value::as_str);
                 if self.activity.as_ref().is_some_and(|work| work.state == "working" && requested.is_none_or(|id| id == work.id)) {
@@ -1456,7 +1433,6 @@ impl Service {
     fn next_job(&mut self) -> Option<(Job, Request)> {
         if self.saved.enabled {
             if let Some(user) = self.queued.take() { return Some(user); }
-            if let Some(photo) = self.next_photo() { return Some(photo); }
         }
         if self.backup_queued.as_ref().is_some_and(|(job, _)| !self.saved.backup.wants_job(job)) {
             self.backup_queued = None;
@@ -1544,11 +1520,14 @@ impl Service {
         let mut saved = self.saved.clone();
         let Some(own) = saved.own.get_mut(id) else { self.finish("unknown"); return; };
         if listing.id != id || listing.author != own.view.author || listing.identifier != own.view.identifier
-            || (edit != Edit::Withdraw && listing.photos != own.draft.photos)
-            || (edit == Edit::Withdraw && !listing.photos.is_empty()) {
+            || !listing.photos.is_empty()
+            || (edit != Edit::Withdraw && own.draft.category != fly_paycore_board_pipe::Category::People
+                && listing.icon != fly_paycore_board_pipe::board_icon(&own.draft.icon)) {
             self.finish("unknown");
             return;
         }
+        own.draft.photos.clear();
+        own.draft.icon = listing.icon.clone();
         own.view = listing;
         let accepted = status == Delivery::Accepted && (edit != Edit::Withdraw || deletion == Some(Delivery::Accepted));
         own.publication_pending = !accepted;
@@ -1620,7 +1599,6 @@ impl Service {
 
     fn response(&mut self, job: Job, response: Response) -> Option<String> {
         match (job, response) {
-            (Job::Photo(work), answer) => self.complete_photo(work, answer),
             (Job::BackupRead(purpose), Response::Backups { copies }) => self.backup_read(purpose, &copies),
             (Job::BackupWrite { seq, created, hash, forget }, Response::BackupWritten { status }) =>
                 self.backup_written(seq, created, hash, forget, status),
@@ -2019,7 +1997,6 @@ impl Service {
 
     pub(super) fn poll(&mut self) -> Vec<String> {
         self.advance_connection();
-        self.photos.expire();
         self.renew_contact();
         self.backup_step();
         let result = match (&mut self.process, &self.in_flight) {

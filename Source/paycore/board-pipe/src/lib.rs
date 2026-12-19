@@ -18,14 +18,27 @@ use zeroize::{Zeroize, Zeroizing};
 
 mod places;
 mod photos;
-pub use photos::{valid_photo_host, valid_photos, Photo, MAX_PHOTOS, MAX_PHOTO_BYTES, PHOTO_HOSTS};
+pub use photos::{valid_photo_host, valid_photos, Photo, MAX_PHOTOS};
+
+// The wire value is a name, never a URL or arbitrary image data.
+pub fn board_icon(name: &str) -> &'static str {
+    static ICONS: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| {
+        #[derive(Deserialize)]
+        struct Set<'a> { #[serde(borrow)] icons: Vec<Icon<'a>> }
+        #[derive(Deserialize)]
+        struct Icon<'a> { name: &'a str }
+        serde_json::from_str::<Set<'static>>(include_str!("../board-icons.json"))
+            .map(|s| s.icons.into_iter().map(|i| i.name).collect()).unwrap_or_default()
+    });
+    ICONS.iter().copied().find(|item| *item == name).unwrap_or("other")
+}
 pub use places::{has_wallet_reference, location_tag, place_suggestions, valid_listing_tag};
 
 pub const MAX_FRAME: usize = 256 * 1024;
 pub const MAX_EVENT: usize = 8 * 1024;
 
 /// Seven fixed tags plus nonce. Price, two place tags, the people marker
-/// and individual image URLs share the remaining eight slots with hashtags.
+/// and the optional built-in icon share the remaining slots with hashtags.
 pub fn hashtag_limit(price: bool, place: bool, people: bool, images: usize) -> usize {
     8usize.saturating_sub(usize::from(price))
         .saturating_sub(if place { 2 } else { 0 })
@@ -140,6 +153,8 @@ impl Category {
 pub struct Draft {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub photos: Vec<Photo>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icon: String,
     pub title: String,
     pub text: String,
     pub category: Category,
@@ -156,6 +171,8 @@ pub struct Draft {
 pub struct Listing {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub photos: Vec<Photo>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icon: String,
     /// Stable local identifier derived from the author and the NIP-01 d tag.
     pub id: String,
     pub event_id: String,
@@ -229,8 +246,6 @@ fn reply_limits_include_utf8_and_escaped_json() {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
-    UploadPhoto { host: String, data: String, direct_confirmed: bool },
-    DownloadPhoto { photo: Photo, direct_confirmed: bool },
     Feed {
         others: bool,
         offset: Option<usize>,
@@ -305,8 +320,6 @@ pub enum Delivery {
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Response {
-    UploadedPhoto { photo: Photo },
-    DownloadedPhoto { data: String },
     Feed {
         listings: Vec<Listing>,
         next: Option<usize>,

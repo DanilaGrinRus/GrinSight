@@ -5,7 +5,6 @@
     clippy::arithmetic_side_effects, clippy::cast_possible_truncation
 )]
 
-mod blossom;
 mod listing;
 #[cfg(test)]
 mod tests;
@@ -14,8 +13,6 @@ mod tests;
 compile_error!("The board loopback test transport requires a debug build");
 
 use fly_nostr::nostr::{tor_transport, verified_unwrap::unwrap_verified_sender};
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
-use fly_paycore_board_pipe::{valid_photo_host, MAX_PHOTO_BYTES};
 use fly_paycore_board_pipe::{
     BackupCopy, Config, Delivery, Edit, ErrorCode, Key, Listing, Message, MessageKind, Request, Response, Route,
     PrivateReply, MAX_BACKUP, MAX_EVENT, MAX_FEED, MAX_REPLY, MAX_REPLY_BYTES, PAGE_SIZE, REPLY_WINDOW, WIDE_SECS,
@@ -605,40 +602,6 @@ impl Board {
         }
         match request {
             Request::Feed { others, offset } => self.feed(others, offset).await,
-            Request::UploadPhoto { host, data, direct_confirmed } => {
-                if matches!(self.config.route, Route::Direct) && !direct_confirmed {
-                    return error(ErrorCode::DirectConsent);
-                }
-                if !valid_photo_host(&host) || data.len() > MAX_PHOTO_BYTES.saturating_mul(4).div_ceil(3).saturating_add(2) {
-                    return error(ErrorCode::BadRequest);
-                }
-                let Ok(jpeg) = BASE64.decode(data) else { return error(ErrorCode::BadRequest) };
-                if jpeg.len() > MAX_PHOTO_BYTES || !jpeg.starts_with(&[0xff,0xd8,0xff]) || !jpeg.ends_with(&[0xff,0xd9]) {
-                    return error(ErrorCode::BadRequest);
-                }
-                let tor = self.tor.as_ref().map(fly_tor::SharedTor::isolated);
-                if matches!(self.config.route, Route::Tor { .. }) && tor.is_none() {
-                    return error(ErrorCode::Unavailable);
-                }
-                match blossom::upload(tor.as_ref(), &host, &jpeg).await {
-                    Some(photo) if photo.valid() && photo.host == host => Response::UploadedPhoto { photo },
-                    _ => error(ErrorCode::Unavailable),
-                }
-            }
-            Request::DownloadPhoto { photo, direct_confirmed } => {
-                if matches!(self.config.route, Route::Direct) && !direct_confirmed {
-                    return error(ErrorCode::DirectConsent);
-                }
-                if !photo.valid() { return error(ErrorCode::BadRequest); }
-                let tor = self.tor.as_ref().map(fly_tor::SharedTor::isolated);
-                if matches!(self.config.route, Route::Tor { .. }) && tor.is_none() {
-                    return error(ErrorCode::Unavailable);
-                }
-                match blossom::download(tor.as_ref(), &photo).await {
-                    Some(jpeg) if jpeg.len() <= MAX_PHOTO_BYTES => Response::DownloadedPhoto { data: BASE64.encode(jpeg) },
-                    _ => error(ErrorCode::Unavailable),
-                }
-            }
             Request::Publish { edit, key, identifier, draft, locale, published_at, previous_created_at, direct_confirmed } => {
                 if matches!(self.config.route, Route::Direct) && !direct_confirmed {
                     return error(ErrorCode::DirectConsent);
