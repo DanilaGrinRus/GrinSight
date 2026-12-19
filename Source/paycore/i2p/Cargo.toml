@@ -15,7 +15,7 @@ futures = "0.3"
 futures-rustls = { version = "=0.26.0", default-features = false, features = ["ring", "tls12"] }
 httparse = "=1.10.1"
 rand = "0.10"
-rsa = "=0.9.10"
+rsa = { version = "=0.10.0", default-features = false, features = ["pkcs1v15"] }
 sha2 = "=0.10.9"
 tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync", "macros"] }
 tokio-util = { version = "0.7", features = ["compat"] }

@@ -13,7 +13,7 @@ use futures_rustls::{
     TlsConnector,
 };
 use rand::seq::SliceRandom;
-use rsa::{BigUint, Pkcs1v15Sign, RsaPublicKey};
+use rsa::{BoxedUint, Pkcs1v15Sign, RsaPublicKey};
 use sha2::{Digest, Sha512};
 use std::{
     collections::BTreeMap,
@@ -328,8 +328,9 @@ fn pinned_key(id: &str, issued: u64, now: u64) -> Result<(&'static str, RsaPubli
     if !(start..=end).contains(&issued) {
         return Err(Rejected::IssuedOutsideKeyValidity { signer, issued });
     }
-    BigUint::parse_bytes(modulus.as_bytes(), 16)
-        .and_then(|modulus| RsaPublicKey::new(modulus, BigUint::from(65_537_u32)).ok())
+    BoxedUint::from_str_radix_vartime(modulus, 16)
+        .ok()
+        .and_then(|modulus| RsaPublicKey::new(modulus, BoxedUint::from(65_537_u32)).ok())
         .map(|key| (signer, key))
         .ok_or(Rejected::UnusableKey { signer })
 }
@@ -484,17 +485,16 @@ mod tests {
         // Digest and signature of emissary-util 0.4.0 assets/i2pseeds.su3.
         // Only the test vector is embedded, never the bundled routers.
         let key = signer_key("r4sas-reseed@mail.i2p", 1745582702, 1745582702).unwrap();
-        let digest = BigUint::parse_bytes(
+        let digest = BoxedUint::from_str_radix_vartime(
             concat!(
                 "662813b406cfbf20de3010b682aa830352380eb93b0f0e270f2b9081bb16623a2408ca7cfd5a4161",
                 "98b45fb947bac4398b25a56a7e0fb718dc2d02ecd9c68ab8",
-            )
-            .as_bytes(),
+            ),
             16,
         )
         .unwrap()
-        .to_bytes_be();
-        let mut signature = BigUint::parse_bytes(
+        .to_be_bytes();
+        let mut signature = BoxedUint::from_str_radix_vartime(
             concat!(
                 "0e011c590003424915c1369bc3475c581be695044978384b714b8cb79f16c53f64e0387f629b2492",
                 "dd041f2dbd26cfb3283da28f047058ab06ef4b557d8f26a11337df2fd315d82fb56c6a9e553f80a7",
@@ -509,13 +509,14 @@ mod tests {
                 "8c57fed84c074a0cd9323b3a7852b9d2600305803b186a644fa70810abb96fd1a74f83d23874e13a",
                 "9eb37e79d6f89f639d5489459b5be86f628cf79117d8a657ff87a10b9b9be80ca776b97d90808a49",
                 "b9d09f220f2f116531fad0dcbb4e0c2f4b3f9b45698f0c10dd2e95dcbc65a7bf",
-            )
-            .as_bytes(),
+            ),
             16,
         )
         .unwrap()
-        .to_bytes_be();
+        .to_be_bytes();
+        assert_eq!((digest.len(), signature.len()), (64, 512));
         assert!(valid_signature(&key, &digest, &signature));
+        assert!(!valid_signature(&key, &digest, &signature[..511]));
         signature[0] ^= 1;
         assert!(!valid_signature(&key, &digest, &signature));
     }
